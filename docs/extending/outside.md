@@ -97,9 +97,38 @@ GNSS first: at most 46.8 m from the line
 
 The ranking can be changed in flight. If something finds out that the receiver is being deceived, it can take GNSS out.
 
-!!! note "Arming still needs GNSS"
-    Before the flight, the alignment takes the position of the start from GNSS only, whatever the ranking says. The ranking
-    counts from the moment when the vehicle is armed.
+## Arming without GNSS
+
+A disarmed vehicle finds out where it stands from the best source that it has heard for 5 s, so it needs no GNSS. Three things
+are different then:
+
+- **The source has to know the height too.** The vehicle starts from its position in all three directions.
+- **It has to say where it is on the Earth.** A place in a hall has to be turned into latitude, longitude and height once.
+- **The vehicle still needs a heading.** That comes from its magnetometer, or you state it as `AlignmentConfig::heading`. No
+  source from outside can give one yet.
+
+While something is missing, `Disarmed::ready` says so, for instance "nothing from position source 1 in the last 5 s". `Disarmed::starts_from` is the source that it would start
+from now. **Look at it before you arm:** if the best source is silent, that is the next one.
+
+In this example, an x500 has no receiver. A source that is good to 1 m along each axis tells it where it is, twice a second:
+
+```bash
+cargo run --release -p brant-examples --example without_gnss
+```
+
+```rust
+--8<-- "crates/brant-examples/examples/without_gnss.rs:ranking"
+```
+
+```text
+  0.0 s: finds out where it stands
+ 12.0 s: ready, so it is armed
+ 12.0 s: source 1 leads
+ 68.8 s: landed
+0.4 m from where it started
+```
+
+![The way of the vehicle from above. It flies round a square of 40 m and stays within 2 m of it](../figures/without_gnss.svg)
 
 ## What to send
 
@@ -130,6 +159,10 @@ lands. All 20 flights with each source finished:
 
 With GNSS first, 13 sources were tried: a good one, and others that jump, drift, stop, come late, send NaN or state a wrong
 time or uncertainty. Each flew one short mission, and that was the same to the last bit as without a source.
+
+Then whole missions from the arming to the landing, 60 m there and back, with positions good to 1.5 m twice a second and
+nothing from GNSS, or GNSS that is 1 km off from the start on. All 20 flights finished, and landed 1.5 m from the start on
+average and 3.8 m at most.
 
 Then the ranking, with 20 flights for each row. GNSS that is led astray moves by 0.5 m/s and goes on saying that it is good:
 

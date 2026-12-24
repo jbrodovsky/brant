@@ -137,6 +137,7 @@ const fn armed(armed: &Armed) -> Message {
 const fn disarmed(ready: Result<(), NotReady>, gave_up: Option<Doubts>) -> Message {
     status(&CommanderStatus::Disarmed(Disarmed {
         ready,
+        starts_from: PositionSource::Outside(u8::MAX),
         gave_up,
         failed: None,
     }))
@@ -338,6 +339,7 @@ pub(crate) fn all_missing() -> Vec<Missing> {
     all.extend(MOVEMENTS.map(|movement| time(Some(movement))));
     all.extend(MOVEMENTS.map(Missing::HiddenMovement));
     all.extend(PROBLEMS.map(Missing::Fixes));
+    all.extend(PROBLEMS.map(|problem| Missing::Positions { source: 7, problem }));
     all.extend(PROBLEMS.map(Missing::BaroSamples));
     all.extend(PROBLEMS.map(Missing::MagSamples));
     all.push(Missing::Other);
@@ -360,6 +362,7 @@ fn failsafes() -> Vec<Message> {
         .to_vec();
     all.push(status(&CommanderStatus::Disarmed(Disarmed {
         ready: Err(not_ready(Obstacle::CrossesFence { item: 3, fence: 2 })),
+        starts_from: PositionSource::Gnss,
         gave_up: None,
         failed: Some(LONGEST_FAILURE),
     })));

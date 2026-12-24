@@ -22,6 +22,12 @@
 //! An estimator that fuses two sources can't tell which one is wrong. In simulated flights, a source that drifted by
 //! 0.3 m/s pulled an x500 32 m away in two minutes, although its GNSS was good all the time. In reserve it can't.
 //!
+//! # Where the vehicle starts from
+//!
+//! A [`Commander`](crate::Commander) that is disarmed takes its position from one source too. That is the best one that
+//! has been heard for 5 s, or the best that is heard at all as long as there is none. After the arming it leads until a
+//! better one fits.
+//!
 //! # A source that is doubted
 //!
 //! A source is doubted, and can't lead, until a position of it fits the solution:
@@ -150,7 +156,7 @@ impl Default for SourceRanking {
 }
 
 /// A place in a ranking: the smaller, the better.
-type Rank = (usize, u16);
+pub(crate) type Rank = (usize, u16);
 
 impl SourceRanking {
     /// The best source first. Those that aren't named come after them: first GNSS, then the others by their number.
@@ -198,7 +204,7 @@ impl SourceRanking {
     }
 
     /// `None` if `source` is left out.
-    fn rank(&self, source: PositionSource) -> Option<Rank> {
+    pub(crate) fn rank(&self, source: PositionSource) -> Option<Rank> {
         if let Some(place) = self.place(source) {
             return Some((place, 0));
         }
@@ -207,6 +213,11 @@ impl SourceRanking {
             PositionSource::Outside(SourceId(number)) => u16::from(number).saturating_add(1),
         };
         self.allows_others.then_some((MOST_RANKED, among_others))
+    }
+
+    /// The source that is trusted most.
+    pub(crate) fn first(&self) -> PositionSource {
+        self.named.first().copied().flatten().unwrap_or(PositionSource::Gnss)
     }
 
     /// Whether anything from `source` may be used.
@@ -296,7 +307,8 @@ pub(crate) struct Standings {
 }
 
 impl Standings {
-    /// Those at the time `start`. GNSS counts as good then if the estimator started with what it had said.
+    /// Those at the time `start`. GNSS counts as good then if the estimator started with what it had said, unless
+    /// [`start_from`](Self::start_from) says something else.
     pub(crate) fn new(start: Micros, had_gnss: bool) -> Self {
         let gnss = Standing {
             good_at: had_gnss.then_some(start),
@@ -307,6 +319,25 @@ impl Standings {
             ranking: SourceRanking::default(),
             gnss,
             others: [None; MOST_AIDS],
+        }
+    }
+
+    /// Notes that the estimator started at `start` with what `source` had said, so that this one counts as good then. All
+    /// others are new.
+    pub(crate) fn start_from(&mut self, start: Micros, source: PositionSource) {
+        let good = Standing {
+            good_at: Some(start),
+            trust: Trust::Settled,
+            ..Standing::new(source, start)
+        };
+        self.gnss = Standing::new(PositionSource::Gnss, start);
+        self.others = [None; MOST_AIDS];
+        let place = match source {
+            PositionSource::Gnss => Some(&mut self.gnss),
+            PositionSource::Outside(_) => self.others.first_mut().map(|place| place.insert(good)),
+        };
+        if let Some(place) = place {
+            *place = good;
         }
     }
 
@@ -435,6 +466,16 @@ mod tests {
     const GNSS: PositionSource = PositionSource::Gnss;
     const FIRST: PositionSource = PositionSource::Outside(SourceId(1));
     const SECOND: PositionSource = PositionSource::Outside(SourceId(2));
+
+    #[test]
+    fn the_source_that_the_estimator_started_from_leads_at_once() {
+        let mut standings = Standings::new(Micros(0), true);
+        standings.start_from(Micros(0), FIRST);
+        assert_eq!(standings.leader(Micros(0)), Some(FIRST));
+        assert!(standings.is_doubted(GNSS), "it has to fit once");
+        standings.start_from(Micros(0), GNSS);
+        assert_eq!(standings.leader(Micros(0)), Some(GNSS));
+    }
 
     fn seconds(seconds: f64) -> Micros {
         Micros::from_seconds(seconds).unwrap()

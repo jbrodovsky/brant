@@ -430,6 +430,10 @@ impl Listener {
         leader.filter(|leader| *leader != PositionSource::Gnss || self.gnss.is_some())
     }
 
+    pub(crate) fn start_from(&mut self, start: Micros, source: PositionSource) {
+        self.standings.start_from(start, source);
+    }
+
     pub(crate) fn rank_sources(&mut self, ranking: SourceRanking) {
         self.standings.rank(ranking);
     }
@@ -610,7 +614,7 @@ impl Listener {
 }
 
 /// The larger standard deviation of those to the north and to the east, in metres.
-fn deviation_along_ground(covariance: &Covariance<Ned, Position>) -> f64 {
+pub(crate) fn deviation_along_ground(covariance: &Covariance<Ned, Position>) -> f64 {
     let [north, east, _] = covariance.standard_deviations::<length::meter>();
     north.max(east)
 }
@@ -629,6 +633,18 @@ const fn sender(sample: &SensorSample) -> Option<(SourceId, Aid)> {
         SensorSample::Position(fix) => Some((fix.source, Aid::Position)),
         SensorSample::Velocity(fix) => Some((fix.source, Aid::Velocity)),
         _ => None,
+    }
+}
+
+/// A position from outside with a deviation that can be believed. Anything else stays as it is, and so does a covariance
+/// that can't be one, so that whoever gets it can refuse it.
+pub(crate) fn as_believed(sample: SensorSample) -> SensorSample {
+    match sample {
+        SensorSample::Position(fix) if check_covariance(&sample).is_ok() => SensorSample::Position(PositionFix {
+            covariance: at_least(fix.covariance, SMALLEST_POSITION_DEVIATION),
+            ..fix
+        }),
+        other => other,
     }
 }
 

@@ -310,6 +310,8 @@ pub(crate) struct Trip {
     /// Where positions or velocities come from beside its sensors.
     pub(crate) source: Option<Source>,
     pub(crate) imu_fails: bool,
+    /// Which source it said it would start from when it was armed.
+    pub(crate) started_from: Option<PositionSource>,
     pub(crate) moments: Vec<Moment>,
     /// The first contact with the ground in a landing.
     first_touch: Option<Touch>,
@@ -452,6 +454,7 @@ impl Trip {
             gnss_wrong_by: 0.0,
             source: None,
             imu_fails: false,
+            started_from: None,
             moments: Vec::new(),
             first_touch: None,
         }
@@ -474,11 +477,15 @@ impl Trip {
 
     /// Arms the vehicle as soon as it is ready. That may take a minute at most.
     pub(crate) fn arm(mut self) -> Self {
-        let ready =
-            |status: &CommanderStatus| matches!(status, CommanderStatus::Disarmed(Disarmed { ready: Ok(()), .. }));
         loop {
             let status = self.step();
-            if ready(&status) {
+            if let CommanderStatus::Disarmed(Disarmed {
+                ready: Ok(()),
+                starts_from,
+                ..
+            }) = status
+            {
+                self.started_from = Some(starts_from);
                 break;
             }
             assert!(self.moments.len() < 60 * SAMPLES_PER_SECOND, "{status:?}");
