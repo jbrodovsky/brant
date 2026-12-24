@@ -7,7 +7,7 @@ use std::thread;
 
 use brant_flight::regulate::geometric::AttitudeController;
 use brant_flight::{
-    AttitudeLaw, CourseLaw, FixedWing, FromPath, Leg, Multirotor, PathLaws, PidAttitude, Turn, Vehicle,
+    AttitudeLaw, AttitudeThrust, CourseLaw, FixedWing, FromPath, Leg, Multirotor, PathLaws, PidAttitude, Turn, Vehicle,
 };
 use strapdown::InsFilter;
 use strapdown_physics as physics;
@@ -44,7 +44,7 @@ struct Limits {
 /// A vehicle that flies with every combination of the other parts.
 trait TestVehicle: 'static {
     type Airframe: Airframe<4>;
-    type Control: Vehicle<Command: FromPath>;
+    type Control: Vehicle<Command: FromPath, Motion = AttitudeThrust>;
 
     const NAME: &str;
     const LIMITS: Limits;

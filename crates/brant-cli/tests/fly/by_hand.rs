@@ -13,8 +13,8 @@ use brant_cli::config::{
 use brant_cli::fly::{self, ActuatorSettings, FlightRecord};
 use brant_flight::orientate::vehicle::path::{IntegralLineOfSight, LineOfSight, PurePursuit, VectorField};
 use brant_flight::{
-    AttitudeLaw, Autopilot, AutopilotConfig, CourseLaw, FixedWing, FixedWingActuators, FromPath, Leg, Multirotor,
-    PathFollower, PathPoint, Turn, Vehicle, aerosonde, x500,
+    AttitudeLaw, AttitudeThrust, Autopilot, AutopilotConfig, CourseLaw, FixedWing, FixedWingActuators, FromPath, Leg,
+    Multirotor, PathFollower, PathPoint, Turn, Vehicle, aerosonde, x500,
 };
 use strapdown::nalgebra::{SVector, UnitQuaternion, Vector3};
 use strapdown::uom::si::angle::{degree, radian};
@@ -195,7 +195,7 @@ fn check<F, L, A, V>(
     F: Airframe<4>,
     L: CourseLaw,
     A: AttitudeLaw,
-    V: Vehicle<Command: FromPath>,
+    V: Vehicle<Command: FromPath, Motion = AttitudeThrust>,
 {
     let summary = fly::run(config).unwrap();
     let items = read_log(&config.output.folder.join("flight.mcap"));

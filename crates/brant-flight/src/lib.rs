@@ -8,13 +8,16 @@
 //! and a vehicle. Its [`step`](Autopilot::step) is called with every IMU sample. The [`autopilot`] module says what
 //! it does, also when a part fails.
 //!
-//! The parts can be used without it, too. One round of control goes through three of them:
+//! The parts can be used without it, too. One round of control of an aircraft goes through three of them:
 //!
 //! 1. A [`Vehicle`] turns its command into a wanted attitude and thrust ([`AttitudeThrust`]).
 //! 2. An attitude controller turns that into a torque ([`TorqueThrust`]). It is any [`AttitudeLaw`], and
 //!    [`torque_and_thrust`] calls it. The [`attitude`] module says which there are.
 //! 3. The [`Vehicle`] turns the torque and thrust into settings of its actuators ([`Allocated`]). The torque that
 //!    these could not give goes back to the attitude controller, with [`AttitudeLaw::hold_integrals`].
+//!
+//! A boat or a rover goes the same way with a [`HeadingSpeed`] and a [`YawThrust`] instead, and [`PidSteering`] between
+//! them. The [`motion`] module says how the two kinds fit into one [`Autopilot`].
 //!
 //! The command can come from a [`PathFollower`]. It follows a line or an orbit with any [`CourseLaw`], and the
 //! [`path`] module says which there are.
@@ -40,7 +43,9 @@
 //! | Estimator | [`Estimator`](strapdown::Estimator), or only [a part of it](strapdown::Estimator#an-estimator-of-ones-own) | `tests/closed_loop/own_estimators.rs` |
 //! | Path law | `orientate`'s [`Guidance`](orientate::Guidance) | at [`CourseLaw`] |
 //! | Attitude law | `regulate`'s [`Controller`](regulate::Controller), and [`AttitudeLaw`] | at [`AttitudeLaw`] |
-//! | Vehicle | [`Vehicle`], and [`FromPath`] for its command | at [`Vehicle`] |
+//! | Aircraft | [`Vehicle`], and [`FromPath`] for its command | at [`Vehicle`] |
+//! | Boat or rover | [`Vehicle`] | at [`HeadingSpeed`] |
+//! | Law for another kind of vehicle | [`Motion`] and [`MotionLaw`] | [`HeadingSpeed`] and [`PidSteering`] |
 //! | Vehicle for whole missions | [`Manoeuvres`] as well | at [`Manoeuvres`] |
 //!
 //! The settings do depend on each other. The attitude law must be fast enough for the vehicle, as
@@ -68,10 +73,12 @@ mod height_watch;
 pub mod manoeuvre;
 pub mod mission;
 pub mod mode;
+pub mod motion;
 pub mod multirotor;
 pub mod path;
 pub mod route;
 pub mod state;
+pub mod steering;
 #[cfg(test)]
 mod testing;
 pub mod vehicle;
@@ -94,6 +101,7 @@ pub use geofence::{Geofence, GeofenceError, MOST_CORNERS, Place};
 pub use manoeuvre::{Instruction, Manoeuvre, Manoeuvres, Progress, Situation};
 pub use mission::{MOST_ITEMS, Mission, MissionError, MissionItem};
 pub use mode::{Mode, Refusal, Request};
+pub use motion::{Motion, MotionLaw};
 pub use multirotor::{
     Multirotor, MultirotorCommand, MultirotorManoeuvres, MultirotorMemory, MultirotorPilot, MultirotorProperties,
     MultirotorResponse, TrajectoryPoint,
@@ -103,6 +111,7 @@ pub use path::{CourseLaw, FromPath, Leg, LegDistance, PathFollower, PathLaws, Pa
 pub use regulate;
 pub use route::Stage;
 pub use state::FlightState;
+pub use steering::{HeadingSpeed, PidSteering, YawThrust};
 pub use strapdown;
 pub use vehicle::{Allocated, AttitudeThrust, TorqueThrust, Vehicle};
 

@@ -461,19 +461,20 @@ fn check_that_it_can_fly_them(control: &Multirotor, numbers: &MultirotorManoeuvr
 
 impl Vehicle for MultirotorPilot {
     type Command = MultirotorCommand;
+    type Motion = AttitudeThrust;
     /// The speed of each motor, as for a [`Multirotor`].
     type Actuators = [AngularVelocity; 4];
 
-    fn attitude_and_thrust(
+    fn motion(
         &mut self,
         command: &MultirotorCommand,
         now: &FlightState,
         elapsed: Time,
     ) -> Result<AttitudeThrust, ControlFault> {
         match *command {
-            MultirotorCommand::Fly(point) => self.control.attitude_and_thrust(&point, now, elapsed),
+            MultirotorCommand::Fly(point) => self.control.motion(&point, now, elapsed),
             MultirotorCommand::Sink(rate) => {
-                let wanted = self.control.attitude_and_thrust(&sinking(rate, now), now, elapsed)?;
+                let wanted = self.control.motion(&sinking(rate, now), now, elapsed)?;
                 Ok(level(wanted.thrust, now))
             }
             MultirotorCommand::LetGo(part_of_weight) => {

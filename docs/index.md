@@ -42,6 +42,7 @@ Every part is a type parameter, so a swap is a change of one line, and costs not
 | Estimator | `Estimator` | `Ins` |
 | Path law | `CourseLaw` | `LineOfSight`, `IntegralLineOfSight`, `VectorField`, `PurePursuit` of [orientate](https://jbrodovsky.github.io/orientate/) |
 | Attitude law | `AttitudeLaw` | `AttitudeController` of [regulate](https://jbrodovsky.github.io/regulate/), `PidAttitude` |
+| Law for a boat or a rover | `MotionLaw` | `PidSteering` |
 | Vehicle | `Vehicle` | `Multirotor`, `FixedWing` |
 
 All 32 combinations of two filters, four path laws, two attitude laws and two vehicles fly in the tests.

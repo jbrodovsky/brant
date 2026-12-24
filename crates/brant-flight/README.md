@@ -17,12 +17,15 @@ This crate is the core of [Brant](../../README.md). It has:
   isn't turned in that time, and it keeps its thrust;
 - the state that control works on, relative to a local tangent plane (`FlightState`), made from a
   navigation solution of `strapdown` and a gyroscope's rate;
-- the interface of a class of vehicle (`Vehicle`): from its command to an attitude and a thrust, from
-  a torque and a thrust to its actuators, and how fast a path may turn it;
+- the interface of a class of vehicle (`Vehicle`): from its command to the motion that it needs, from
+  a demand to its actuators, and how fast a path may turn it. An aircraft needs an attitude and a thrust
+  (`AttitudeThrust`), and a boat or a rover a heading and a speed (`HeadingSpeed`);
 - attitude control in between (`AttitudeLaw`), with two controllers from the parts of
   [`regulate`](https://github.com/jbrodovsky/regulate): its own `AttitudeController`, and `PidAttitude`,
   which is made of three of its PIDs. They are told which torque the actuators could not give, so that an
   integral doesn't run on;
+- steering for boats and rovers (`PidSteering`), with a PID for the turn and one for the speed. There is no such
+  vehicle in here yet, only a simulated [boat](tests/closed_loop/boat.rs) in the tests;
 - a multirotor with four rotors (`Multirotor`). It follows a `TrajectoryPoint`: a position, a velocity, an
   acceleration and a heading;
 - a pilot for it (`MultirotorPilot`), which flies whole missions. **To land,** it sinks quickly while the ground is far
@@ -62,6 +65,10 @@ that it estimates from an IMU, a GNSS receiver, a barometer and a magnetometer w
 - The Aerosonde has a pitot tube too. On a line, it makes no difference if that fails for 40 s.
 - On the ground, a commander aligns the x500 and arms it. It could take off 2 to 3 s later.
 
+**A [boat](tests/closed_loop/on_the_water.rs) goes through the same step.** It is simulated with two propellers, on its
+true state. It holds a heading and a speed, also backwards, and with each path law it stays within 0.25 m RMS of a line
+and an orbit in a current of a quarter of its speed.
+
 **The x500 also flies [whole missions](tests/closed_loop/multirotor_mission/)**, from disarmed to disarmed, in a wind of
 6.25 m/s with moderate gusts, on its true state and on the estimated one. In 20 flights of each, it stays within 3 m of
 where it loiters, and lands within 3 m of its start at less than 1 m/s. That also holds with a range finder that is
@@ -90,7 +97,8 @@ and the last one is a test. Those of the vehicles are both: the tests fly them, 
 |---|---|---|---|
 | Path law | `orientate`'s `Guidance` | 13 | `CourseLaw` |
 | Attitude law | `regulate`'s `Controller`, and `AttitudeLaw` | 21 | `AttitudeLaw` |
-| Class of vehicle | `Vehicle`, and `FromPath` for its command | 59 | `Vehicle` |
+| Class of aircraft | `Vehicle`, and `FromPath` for its command | 60 | `Vehicle` |
+| Boat or rover | `Vehicle` | 39 | `HeadingSpeed` |
 | Class of vehicle, for whole missions | `Manoeuvres` as well | 40 | `Manoeuvres` |
 | Estimator | `strapdown`'s `Estimator`, or a filter that an `Ins` runs | 9 to 43 | [`own_estimators.rs`](tests/closed_loop/own_estimators.rs) |
 

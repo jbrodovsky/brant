@@ -6,11 +6,29 @@ No part knows which others it works with. So you can write one, and use the rest
 |---|---|---|---|
 | Path law | `orientate`'s `Guidance` | 13 | below |
 | Attitude law | `regulate`'s `Controller`, and `AttitudeLaw` | 21 | documentation of `AttitudeLaw` |
-| Vehicle | `Vehicle`, and `FromPath` for its command | 59 | documentation of `Vehicle` |
+| Aircraft | `Vehicle`, and `FromPath` for its command | 60 | documentation of `Vehicle` |
+| Boat or rover | `Vehicle` | 39 | documentation of `HeadingSpeed` |
 | Vehicle for whole missions | `Manoeuvres` as well | 40 | documentation of `Manoeuvres` |
 | Estimator | `Estimator`, or a filter that an `Ins` runs | 9 to 43 | [`own_estimators.rs`](https://github.com/jbrodovsky/brant/blob/main/crates/brant-flight/tests/closed_loop/own_estimators.rs) |
 
 The documentation is that of `cargo doc --workspace --no-deps --open`.
+
+## Vehicles that don't fly
+
+An aircraft needs an attitude and a thrust to follow its command. A boat or a rover needs a heading and a speed. A
+`Vehicle` says which with its type `Motion`, and the law between the vehicle's command and its actuators has to fit:
+
+| Vehicle | `Motion` | What the law asks the actuators for | Law |
+|---|---|---|---|
+| Aircraft | `AttitudeThrust` | `TorqueThrust`: a torque about each axis and a thrust | any `AttitudeLaw` |
+| Boat or rover | `HeadingSpeed` | `YawThrust`: a torque about the down axis and a thrust | `PidSteering` |
+
+All else is the same `Autopilot`: the estimator, the path laws, and what happens when a part fails. A law for the wrong
+kind doesn't compile. For a vehicle that fits neither, implement `Motion` and `MotionLaw`.
+
+!!! note
+    The tests have a simulated boat, and nothing else that doesn't fly. `brant fly` has none, and nobody has sent one
+    through a whole mission.
 
 ## Example: a path law
 

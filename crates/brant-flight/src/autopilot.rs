@@ -10,6 +10,9 @@
 //! 5. The **vehicle** shares the torque and the thrust out among its actuators. The attitude law is told what they
 //!    can't give.
 //!
+//! That is an aircraft. A boat or a rover needs a heading and a speed instead of an attitude and a thrust, and a law for
+//! steering in place of the attitude law. All else is the same. The [`motion`](crate::motion) module has both.
+//!
 //! Steps 2 and 3 are slower than the others: they run with every few samples only
 //! ([`AutopilotConfig::samples_per_command`]).
 //!
@@ -117,8 +120,7 @@ use strapdown::{
 };
 
 use crate::{
-    AttitudeLaw, AttitudeThrust, ControlFault, CourseLaw, FlightState, FromPath, Leg, PathFollower, PathSetpoint,
-    TorqueThrust, Vehicle, torque_and_thrust,
+    ControlFault, CourseLaw, FlightState, FromPath, Leg, Motion, MotionLaw, PathFollower, PathSetpoint, Vehicle,
 };
 
 /// How old a reading of the airspeed may be. An older one counts as none.
@@ -172,9 +174,9 @@ pub struct Status {
     pub state: Option<Failure>,
     /// The [`PathFollower`] failed, or there is neither a leg nor a command yet.
     pub path: Option<Failure>,
-    /// [`Vehicle::attitude_and_thrust`] failed.
+    /// [`Vehicle::motion`] failed.
     pub command: Option<Failure>,
-    /// The [`AttitudeLaw`] failed.
+    /// The [`MotionLaw`] failed: the attitude law of an aircraft, or the steering of a boat or a rover.
     pub attitude: Option<Failure>,
     /// [`Vehicle::allocate`] failed.
     pub allocation: Option<Failure>,
@@ -206,8 +208,9 @@ pub struct Failure {
 
 /// Flies a vehicle along legs or with commands, from sensor events to actuator settings. The [module](self) says how.
 ///
-/// `E`, `L`, `A` and `V` are its parts: any [`Estimator`], a [`PathFollower`] with any [`CourseLaw`], any
-/// [`AttitudeLaw`] and any [`Vehicle`] whose command can be made [from a path](FromPath).
+/// `E`, `L`, `A` and `V` are its parts: any [`Estimator`], a [`PathFollower`] with any [`CourseLaw`], any [`Vehicle`]
+/// whose command can be made [from a path](FromPath), and any [`MotionLaw`] for that kind of vehicle. For an aircraft,
+/// that is any [`AttitudeLaw`](crate::AttitudeLaw).
 ///
 /// # Examples
 ///
@@ -270,8 +273,8 @@ pub struct Failure {
 /// # use brant_flight::regulate::geometric::AttitudeController;
 /// # use brant_flight::strapdown::Estimator;
 /// # use brant_flight::strapdown::uom::si::f64::Angle;
-/// # use brant_flight::{Autopilot, AutopilotConfig, ControlFault, PathFollower, Vehicle};
-/// fn assemble<V: Vehicle<Command = Angle>>(
+/// # use brant_flight::{AttitudeThrust, Autopilot, AutopilotConfig, ControlFault, PathFollower, Vehicle};
+/// fn assemble<V: Vehicle<Command = Angle, Motion = AttitudeThrust>>(
 ///     estimator: impl Estimator,
 ///     follower: PathFollower<LineOfSight<f64>>,
 ///     attitude_law: AttitudeController<f64>,
@@ -286,7 +289,7 @@ pub struct Failure {
 pub struct Autopilot<E, L, A, V: Vehicle> {
     estimator: E,
     follower: PathFollower<L>,
-    attitude_law: A,
+    motion_law: A,
     vehicle: V,
     config: AutopilotConfig<V::Actuators>,
     progress: Progress,
@@ -305,7 +308,9 @@ pub struct Autopilot<E, L, A, V: Vehicle> {
     /// For the present leg.
     setpoint: Option<PathSetpoint>,
     /// What the last command needs. `None` before the first, and while the actuators are set directly.
-    wanted: Option<AttitudeThrust>,
+    wanted: Option<V::Motion>,
+    /// What the actuators were asked for last. `None` as for the motion.
+    demand: Option<<V::Motion as Motion>::Demand>,
     /// The last one that there was.
     last_state: Option<FlightState>,
     actuators: V::Actuators,
@@ -325,14 +330,14 @@ impl<E, L, A, V> Autopilot<E, L, A, V>
 where
     E: Estimator,
     L: CourseLaw,
-    A: AttitudeLaw,
+    A: MotionLaw<V::Motion>,
     V: Vehicle,
     V::Command: FromPath,
 {
     /// An autopilot of these parts. It has nothing to do yet: call [`follow`](Self::follow),
     /// [`command`](Self::command) or [`set_actuators`](Self::set_actuators).
     ///
-    /// The attitude law has to be fast enough for the vehicle, and nothing checks that here. For a multirotor,
+    /// The control law has to be fast enough for the vehicle, and nothing checks that here. For a multirotor,
     /// [`MultirotorResponse`](crate::MultirotorResponse) has the rule.
     ///
     /// # Errors
@@ -341,7 +346,7 @@ where
     pub fn new(
         estimator: E,
         follower: PathFollower<L>,
-        attitude_law: A,
+        motion_law: A,
         vehicle: V,
         config: AutopilotConfig<V::Actuators>,
     ) -> Result<Self, ControlFault> {
@@ -352,7 +357,7 @@ where
             imu_data_end: estimator.solution().time,
             estimator,
             follower,
-            attitude_law,
+            motion_law,
             vehicle,
             progress: Progress::default(),
             newest_sample: None,
@@ -363,6 +368,7 @@ where
             task: Task::FollowLeg,
             setpoint: None,
             wanted: None,
+            demand: None,
             last_state: None,
             actuators: config.start_actuators,
             config,
@@ -379,8 +385,8 @@ where
         &self.vehicle
     }
 
-    /// Follows `leg` from now on, at `speed`. **That is the speed over the ground for a multirotor, and the true
-    /// airspeed for a fixed-wing.** The course turns by up to the vehicle's
+    /// Follows `leg` from now on, at `speed`. **That is the speed over the ground for a multirotor or a boat, and the
+    /// true airspeed for a fixed-wing.** The course turns by up to the vehicle's
     /// [`max_course_rate`](Vehicle::max_course_rate) at that speed, and at the height of the leg's highest point.
     /// [`PathFollower::start`], which this calls, says more about both, and how much more room an orbit needs in wind.
     ///
@@ -415,11 +421,12 @@ where
     /// one.
     pub fn set_actuators(&mut self, actuators: V::Actuators) {
         self.stop_following();
-        self.attitude_law.reset();
+        self.motion_law.start_afresh();
         self.progress.command = PartProgress::default();
         self.progress.attitude = PartProgress::default();
         self.progress.allocation = PartProgress::default();
         self.wanted = None;
+        self.demand = None;
         self.task = Task::LeaveActuators;
         self.actuators = actuators;
     }
@@ -626,15 +633,17 @@ where
         if self.samples_since_command >= self.config.samples_per_command {
             self.samples_since_command = 0;
             let command_time = sample_time * f64::from(self.config.samples_per_command);
-            self.wanted = self.find_attitude(state, command_time).or_else(|| self.held_attitude());
+            self.wanted = self
+                .find_motion(state, command_time)
+                .or_else(|| self.wanted.map(Motion::held));
         }
         if let Some(wanted) = self.wanted {
-            self.turn_to(&wanted, state, sample_time);
+            self.bring_about(&wanted, state, sample_time);
         }
     }
 
-    /// The attitude and thrust that the vehicle needs now, or `None` if the path or the vehicle fails.
-    fn find_attitude(&mut self, state: &FlightState, usual_time: Time) -> Option<AttitudeThrust> {
+    /// The motion that the vehicle needs now, or `None` if the path or the vehicle fails.
+    fn find_motion(&mut self, state: &FlightState, usual_time: Time) -> Option<V::Motion> {
         let from_path;
         let command = match &self.task {
             Task::HoldCommand(command) => command,
@@ -645,17 +654,8 @@ where
             Task::LeaveActuators => return None,
         };
         let elapsed = self.progress.command.elapsed(state.time, usual_time);
-        let wanted = self.vehicle.attitude_and_thrust(command, state, elapsed);
+        let wanted = self.vehicle.motion(command, state, elapsed);
         self.progress.command.note(state.time, wanted)
-    }
-
-    /// The last wanted attitude and thrust, but at rest. The rate was that of the way from one attitude to the next,
-    /// and this one stays.
-    fn held_attitude(&self) -> Option<AttitudeThrust> {
-        self.wanted.map(|wanted| AttitudeThrust {
-            rate: Vec3::zeros(),
-            ..wanted
-        })
     }
 
     /// The command that takes the vehicle on along its leg, or `None` if the path fails.
@@ -667,36 +667,32 @@ where
         Some(V::Command::from_path(&setpoint, state))
     }
 
-    /// Sets the actuators so that the vehicle gets the `wanted` attitude and thrust. If a part fails, they stay as they
-    /// are.
-    fn turn_to(&mut self, wanted: &AttitudeThrust, state: &FlightState, usual_time: Time) {
+    /// Sets the actuators so that the vehicle gets the `wanted` motion. If a part fails, they stay as they are.
+    fn bring_about(&mut self, wanted: &V::Motion, state: &FlightState, usual_time: Time) {
         let now = state.time;
 
         let elapsed = self.progress.attitude.elapsed(now, usual_time);
-        let demand = torque_and_thrust(&mut self.attitude_law, wanted, state, elapsed);
+        let demand = self.motion_law.demand(wanted, state, elapsed);
         let Some(demand) = self.progress.attitude.note(now, demand) else {
             return;
         };
+        self.demand = Some(demand);
 
         let allocated = self.vehicle.allocate(&demand, state);
         let Some(allocated) = self.progress.allocation.note(now, allocated) else {
             return;
         };
-        self.attitude_law.hold_integrals(&allocated.missing_torque);
+        self.motion_law.note_missing(&allocated.missing);
         self.actuators = allocated.actuators;
     }
 
     /// Sets the actuators so that the vehicle keeps its thrust, but isn't turned any more. If it can't say how, they
     /// stay as they are.
     fn stop_turning(&mut self, now: Micros) {
-        let Some((wanted, last_state)) = self.wanted.zip(self.last_state) else {
+        let Some((demand, last_state)) = self.demand.zip(self.last_state) else {
             return;
         };
-        let demand = TorqueThrust {
-            torque: Vec3::zeros(),
-            thrust: wanted.thrust,
-        };
-        let allocated = self.vehicle.allocate(&demand, &last_state);
+        let allocated = self.vehicle.allocate(&V::Motion::without_turning(&demand), &last_state);
         if let Some(allocated) = self.progress.allocation.note(now, allocated) {
             self.actuators = allocated.actuators;
         }
@@ -994,14 +990,10 @@ mod tests {
 
     impl Vehicle for CountingVehicle {
         type Command = Order;
+        type Motion = AttitudeThrust;
         type Actuators = Setting;
 
-        fn attitude_and_thrust(
-            &mut self,
-            order: &Order,
-            now: &FlightState,
-            elapsed: Time,
-        ) -> Result<AttitudeThrust, ControlFault> {
+        fn motion(&mut self, order: &Order, now: &FlightState, elapsed: Time) -> Result<AttitudeThrust, ControlFault> {
             self.switch.check(Trouble::Command, COMMAND_ERROR)?;
             self.commands.push(Commanded {
                 order: *order,
@@ -1024,7 +1016,7 @@ mod tests {
                     allocation: self.allocations,
                     thrust: demand.thrust,
                 },
-                missing_torque: missing_torque(),
+                missing: missing_torque(),
             })
         }
 
@@ -1204,9 +1196,9 @@ mod tests {
         let commands = &bench.autopilot.vehicle.commands;
         let between_commands: Vec<f64> = commands.iter().map(|command| command.elapsed).collect();
         assert_near(&between_commands, 0.02);
-        assert_near(&bench.autopilot.attitude_law.elapsed, 0.004);
-        assert_eq!(bench.autopilot.attitude_law.missing, missing_torque());
-        assert_eq!(bench.autopilot.attitude_law.holds, 246);
+        assert_near(&bench.autopilot.motion_law.elapsed, 0.004);
+        assert_eq!(bench.autopilot.motion_law.missing, missing_torque());
+        assert_eq!(bench.autopilot.motion_law.holds, 246);
     }
 
     #[test]
@@ -1349,7 +1341,7 @@ mod tests {
         assert_eq!(output.status.path, None);
         // It isn't told of the time that it has waited.
         assert_near(&[bench.autopilot.vehicle.commands[0].elapsed], 0.02);
-        assert_near(&bench.autopilot.attitude_law.elapsed, 0.004);
+        assert_near(&bench.autopilot.motion_law.elapsed, 0.004);
     }
 
     /// Lets a part fail with the samples 11 to 20, and checks what that does to the actuators and what the status says
@@ -1455,8 +1447,8 @@ mod tests {
         bench.autopilot.follow(leg(100.0), speed()).unwrap();
         assert_eq!(bench.step().actuators, setting(7, 3.0));
         assert_near(&[bench.autopilot.vehicle.commands[2].elapsed], 0.02);
-        assert_near(&bench.autopilot.attitude_law.elapsed, 0.004);
-        assert_eq!(bench.autopilot.attitude_law.resets, 1);
+        assert_near(&bench.autopilot.motion_law.elapsed, 0.004);
+        assert_eq!(bench.autopilot.motion_law.resets, 1);
 
         bench.autopilot.set_actuators(idle);
         bench.autopilot.command(Order::Stay);
@@ -1514,17 +1506,13 @@ mod tests {
         for trouble in [Trouble::Path, Trouble::Command] {
             let mut bench = Bench::new();
             bench.steps(14);
-            assert_eq!(bench.autopilot.attitude_law.wanted_rate, Vector3::z());
+            assert_eq!(bench.autopilot.motion_law.wanted_rate, Vector3::z());
             bench.switch.0.set(trouble);
             bench.step();
-            assert_eq!(
-                bench.autopilot.attitude_law.wanted_rate,
-                Vector3::zeros(),
-                "{trouble:?}"
-            );
+            assert_eq!(bench.autopilot.motion_law.wanted_rate, Vector3::zeros(), "{trouble:?}");
             bench.switch.0.set(Trouble::None);
             bench.steps(5);
-            assert_eq!(bench.autopilot.attitude_law.wanted_rate, Vector3::z(), "{trouble:?}");
+            assert_eq!(bench.autopilot.motion_law.wanted_rate, Vector3::z(), "{trouble:?}");
         }
     }
 
@@ -1577,15 +1565,7 @@ mod tests {
             bench.steps(5);
             let last = match trouble {
                 Trouble::Command => bench.autopilot.vehicle.commands.last().unwrap().elapsed,
-                _ => bench
-                    .autopilot
-                    .attitude_law
-                    .elapsed
-                    .iter()
-                    .rev()
-                    .nth(4)
-                    .copied()
-                    .unwrap(),
+                _ => bench.autopilot.motion_law.elapsed.iter().rev().nth(4).copied().unwrap(),
             };
             assert_near(&[last], elapsed);
         }
@@ -1622,7 +1602,7 @@ mod tests {
         let result = Autopilot::new(
             autopilot.estimator,
             autopilot.follower,
-            autopilot.attitude_law,
+            autopilot.motion_law,
             autopilot.vehicle,
             config(0),
         );

@@ -8,8 +8,8 @@ use brant_flight::orientate::vehicle::path::LineOfSight;
 use brant_flight::regulate::geometric::{AttitudeReference, AttitudeState};
 use brant_flight::regulate::{ControlError, Controller};
 use brant_flight::{
-    Armed, AttitudeLaw, Commander, CommanderConfig, CommanderOutput, CommanderStatus, Disarmed, Manoeuvre, Manoeuvres,
-    Mission, MissionItem, PathFollower, Vehicle, lost_limits,
+    Armed, AttitudeLaw, AttitudeThrust, Commander, CommanderConfig, CommanderOutput, CommanderStatus, Disarmed,
+    Manoeuvre, Manoeuvres, Mission, MissionItem, PathFollower, Vehicle, lost_limits,
 };
 use strapdown::nalgebra::Vector3;
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Time};
@@ -193,7 +193,7 @@ impl Bench {
 
 impl<V> Bench<V>
 where
-    V: Vehicle<Command = Word, Actuators = Word> + Manoeuvres + Clone,
+    V: Vehicle<Command = Word, Motion = AttitudeThrust, Actuators = Word> + Manoeuvres + Clone,
 {
     /// The estimator is sure of its position after `sure_after`.
     pub(crate) fn with(vehicle: V, sure_after: Micros) -> Self {

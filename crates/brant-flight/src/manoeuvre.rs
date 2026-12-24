@@ -142,7 +142,7 @@ pub trait Manoeuvres: Vehicle {
     ///
     /// This is called with every IMU sample, as long as there is a state for the present time.
     ///
-    /// It is called on the vehicle that the autopilot flies. So what [`Vehicle::attitude_and_thrust`] and the other
+    /// It is called on the vehicle that the autopilot flies. So what [`Vehicle::motion`] and the other
     /// functions of [`Vehicle`] have kept in it is there to be read, such as the thrust that was wanted last.
     /// [`check`](Self::check) is asked of another copy, the one that was given to
     /// [`Commander::new`](crate::Commander::new) and has never flown.

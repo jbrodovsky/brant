@@ -29,7 +29,7 @@ use std::cell::Cell;
 use std::ops::Range;
 use std::rc::Rc;
 
-use brant_flight::{AttitudeLaw, CourseLaw, FromPath, Leg, Vehicle};
+use brant_flight::{AttitudeLaw, AttitudeThrust, CourseLaw, FromPath, Leg, Vehicle};
 use strapdown::uom::si::{angle, length};
 use strapdown::{
     Estimator, Geodetic, InsFilter, MeasurementKind, Micros, NavSolution, Outcome, SensorEvent, SensorSample,
@@ -106,7 +106,7 @@ where
     F: Airframe<4>,
     L: CourseLaw,
     A: AttitudeLaw,
-    V: Vehicle<Command: FromPath>,
+    V: Vehicle<Command: FromPath, Motion = AttitudeThrust>,
 {
     let corner = corner(seed);
     let mut steps = Vec::new();

@@ -43,15 +43,16 @@ struct Standing(Multirotor);
 
 impl Vehicle for Standing {
     type Command = TrajectoryPoint;
+    type Motion = AttitudeThrust;
     type Actuators = Motors;
 
-    fn attitude_and_thrust(
+    fn motion(
         &mut self,
         command: &TrajectoryPoint,
         now: &FlightState,
         elapsed: Time,
     ) -> Result<AttitudeThrust, ControlFault> {
-        self.0.attitude_and_thrust(command, now, elapsed)
+        self.0.motion(command, now, elapsed)
     }
 
     fn allocate(&mut self, demand: &TorqueThrust, now: &FlightState) -> Result<Allocated<Motors>, ControlFault> {

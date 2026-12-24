@@ -17,7 +17,7 @@ use std::ops::RangeInclusive;
 use std::rc::Rc;
 use std::thread;
 
-use brant_flight::{AttitudeLaw, CourseLaw, FromPath, Leg, PathPoint, Turn, Vehicle};
+use brant_flight::{AttitudeLaw, AttitudeThrust, CourseLaw, FromPath, Leg, PathPoint, Turn, Vehicle};
 use rand_chacha::ChaCha12Rng;
 use rand_core::SeedableRng;
 use rand_distr::{Distribution, StandardNormal};
@@ -252,7 +252,7 @@ where
     F: Airframe<4>,
     L: CourseLaw,
     A: AttitudeLaw,
-    V: Vehicle<Command: FromPath>,
+    V: Vehicle<Command: FromPath, Motion = AttitudeThrust>,
 {
     flight.follow(leg(0, &flight.world, radius));
     let mut later_legs = (1..).zip(LATER_LEGS).peekable();
