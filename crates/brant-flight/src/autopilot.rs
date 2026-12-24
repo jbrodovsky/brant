@@ -427,6 +427,12 @@ where
         })
     }
 
+    /// Says that the estimator started with a position from `source`, which then leads from the first moment on. Without
+    /// this call, that is GNSS. Call it before the first step.
+    pub fn start_from(&mut self, source: PositionSource) {
+        self.listener.start_from(self.imu_data_end, source);
+    }
+
     /// The estimator, with the solution that the last step worked with.
     pub const fn estimator(&self) -> &E {
         &self.estimator

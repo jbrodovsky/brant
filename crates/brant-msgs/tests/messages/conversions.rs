@@ -62,6 +62,10 @@ fn all_missing() -> Vec<Missing> {
     all.extend(movements.map(|movement| time(Some(movement))));
     all.extend(movements.map(Missing::HiddenMovement));
     all.extend(problems.map(Missing::Fixes));
+    all.extend(problems.map(|problem| Missing::Positions {
+        source: SourceId(7),
+        problem,
+    }));
     all.extend(problems.map(Missing::BaroSamples));
     all.extend(problems.map(Missing::MagSamples));
     all

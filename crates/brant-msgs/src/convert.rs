@@ -394,6 +394,10 @@ impl From<strapdown::Missing> for Missing {
                 after: after.map(HiddenMovement::from),
             },
             strapdown::Missing::Fixes(problem) => Self::Fixes(problem.into()),
+            strapdown::Missing::Positions { source, problem } => Self::Positions {
+                source: source.0,
+                problem: problem.into(),
+            },
             strapdown::Missing::BaroSamples(problem) => Self::BaroSamples(problem.into()),
             strapdown::Missing::MagneticModel => Self::MagneticModel,
             strapdown::Missing::MagSamples(problem) => Self::MagSamples(problem.into()),
@@ -443,6 +447,10 @@ impl Missing {
                 after: after.map(strapdown::HiddenMovement::from),
             },
             Self::Fixes(problem) => strapdown::Missing::Fixes(problem.into()),
+            Self::Positions { source, problem } => strapdown::Missing::Positions {
+                source: SourceId(source),
+                problem: problem.into(),
+            },
             Self::BaroSamples(problem) => strapdown::Missing::BaroSamples(problem.into()),
             Self::MagneticModel => strapdown::Missing::MagneticModel,
             Self::MagSamples(problem) => strapdown::Missing::MagSamples(problem.into()),

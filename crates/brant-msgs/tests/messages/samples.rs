@@ -338,6 +338,7 @@ pub(crate) fn all_missing() -> Vec<Missing> {
     all.extend(MOVEMENTS.map(|movement| time(Some(movement))));
     all.extend(MOVEMENTS.map(Missing::HiddenMovement));
     all.extend(PROBLEMS.map(Missing::Fixes));
+    all.extend(PROBLEMS.map(|problem| Missing::Positions { source: 7, problem }));
     all.extend(PROBLEMS.map(Missing::BaroSamples));
     all.extend(PROBLEMS.map(Missing::MagSamples));
     all.push(Missing::Other);

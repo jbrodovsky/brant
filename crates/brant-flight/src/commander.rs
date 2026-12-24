@@ -27,6 +27,9 @@
 //! There is no estimator yet: one that stands for long grows sure of what nothing has measured. With every step,
 //! [`Disarmed::ready`] says all that still keeps the vehicle from being armed.
 //!
+//! The position comes from GNSS or from [outside](crate::outside), whichever is the best source in the
+//! [ranking](crate::ranking). A vehicle without GNSS needs one that also knows the height.
+//!
 //! # Armed
 //!
 //! [`Request::Arm`] makes an estimator from what the alignment has found, and puts the autopilot around it. Then the
@@ -58,14 +61,18 @@
 use core::fmt;
 
 use strapdown::uom::si::f64::Length;
-use strapdown::{Alignment, Estimator, HealthLimits, MeasurementReport, Micros, NavError, SensorEvent, StartState};
+use strapdown::{
+    Alignment, Estimator, HealthLimits, MeasurementReport, Micros, NavError, SensorEvent, SensorSample, StartState,
+};
 
 use crate::flight::{End, Flight, Parts};
 use crate::mode::{Activity, Decision, answer};
+use crate::outside::as_believed;
 use crate::route::Route;
+use crate::start_source::StartSources;
 use crate::{
     Armed, ControlFault, CourseLaw, Doubts, Failure, Fences, FromPath, Manoeuvres, Mission, MotionLaw, NotReady,
-    Obstacle, PathFollower, Refusal, Request, SourceRanking, arming,
+    Obstacle, PathFollower, PositionSource, Refusal, Request, SourceRanking, arming,
 };
 
 /// The settings of a [`Commander`]. `A` is what the vehicle's actuators are set to.
@@ -129,6 +136,8 @@ pub struct Commander<E, L, A, V: Manoeuvres, F> {
     mission: Option<Mission>,
     fences: Fences,
     ranking: SourceRanking,
+    /// What is heard of them while the vehicle is disarmed.
+    start_sources: StartSources,
     /// What the fences say to the mission.
     crossed_fence: Option<Obstacle>,
     /// `None` while the vehicle is disarmed.
@@ -197,6 +206,7 @@ where
             mission: None,
             fences: Fences::default(),
             ranking: SourceRanking::default(),
+            start_sources: StartSources::default(),
             crossed_fence: None,
             flight: None,
             gave_up: None,
@@ -245,8 +255,8 @@ where
     /// This also works in flight, unlike most settings: whoever finds out that a source is wrong can't wait for the
     /// landing. Another order gives sources that are doubted another chance. The same one again changes nothing.
     ///
-    /// **While the vehicle is disarmed, the [`Alignment`] uses GNSS whatever the ranking says,** and without a fix the
-    /// vehicle can't be armed.
+    /// **It also says where the vehicle starts from.** While it is disarmed, the [`Alignment`] takes the position from the
+    /// best source that has been heard for 5 s. If that changes, the vehicle can be armed again after about 6 s.
     pub fn rank_sources(&mut self, ranking: SourceRanking) {
         self.ranking = ranking;
         if let Some(flight) = &mut self.flight {
@@ -327,6 +337,7 @@ where
         let estimator = (self.make_estimator)(&start).map_err(|error| Refusal::Fault(error.into()))?;
         let flight = Flight::new(estimator, self.parts.clone(), &self.config, &start, &route);
         let mut flight = flight.map_err(Refusal::Fault)?;
+        flight.start_from(self.alignment.position_from().into());
         flight.rank_sources(self.ranking);
         self.flight = Some(flight);
         self.gave_up = None;
@@ -337,12 +348,14 @@ where
     /// Ends the flight. The alignment has heard nothing since its beginning, so it starts over.
     fn disarm(&mut self) {
         self.flight = None;
+        self.start_sources = StartSources::default();
         self.alignment.start_over();
     }
 
     /// The alignment takes in `events`, also those after one that it refuses.
     fn align(&mut self, events: &[SensorEvent]) -> Disarmed {
-        let handled = events.iter().map(|event| self.alignment.handle(event));
+        self.choose_start_source();
+        let handled = events.iter().map(|event| self.align_with(event));
         let event = handled.fold(None, |first, handled| first.or_else(|| handled.err()));
         Disarmed {
             ready: self.check_ready().map(drop),
@@ -350,6 +363,37 @@ where
             gave_up: self.gave_up,
             failed: self.failed,
         }
+    }
+
+    /// Gives the alignment one event, unless the ranking leaves its source out.
+    fn align_with(&mut self, event: &SensorEvent) -> Result<(), NavError> {
+        let is_left_out = match event.sample {
+            SensorSample::Gnss(_) => !self.ranking.allows(PositionSource::Gnss),
+            SensorSample::Position(fix) => !self.ranking.allows(PositionSource::Outside(fix.source)),
+            _ => false,
+        };
+        if is_left_out {
+            return Ok(());
+        }
+        let event = SensorEvent {
+            sample: as_believed(event.sample),
+            ..*event
+        };
+        self.alignment.handle(&event)?;
+        self.start_sources.hear(self.now, &event.sample);
+        if self.choose_start_source() {
+            // It wasn't asked before, so the alignment has only checked it.
+            self.alignment.handle(&event)?;
+        }
+        Ok(())
+    }
+
+    /// Has the alignment take the position from the best source, and says whether that is another one than before.
+    fn choose_start_source(&mut self) -> bool {
+        let best = self.start_sources.best(self.now, &self.ranking).into();
+        let is_new = self.alignment.position_from() != best;
+        self.alignment.take_positions_from(best);
+        is_new
     }
 
     fn check_ready(&self) -> Result<(StartState, Route), NotReady> {

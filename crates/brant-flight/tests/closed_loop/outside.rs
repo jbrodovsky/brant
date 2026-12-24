@@ -603,30 +603,60 @@ fn a_better_source_that_is_far_off_makes_room() {
     }
 }
 
-/// Without a fix from the take-off to the landing, as in a hall. Only the alignment has had some.
-#[test]
-fn a_whole_mission_without_gnss() {
+/// Flies from the arming to the landing, with a source of positions that is there before the arming.
+fn whole_mission(seed: u64, ranking: SourceRanking, change: fn(&mut Trip)) -> Trip {
+    let items = [
+        MissionItem::TakeOff { height: meters(10.0) },
+        waypoint(60.0, 0.0, 10.0),
+        MissionItem::Return,
+        MissionItem::Land,
+    ];
+    let mut trip = Trip::disarmed(Knowledge::Estimated, seed, &items);
+    trip.rank_sources(ranking);
+    trip.source = Some(Source::positions(seed));
+    change(&mut trip);
+    trip.arm()
+}
+
+fn assert_flies_without_gnss(name: &str, ranking: SourceRanking, gnss: Option<GnssUse>, change: fn(&mut Trip)) {
     let landings = for_seeds(SEEDS, |seed| {
-        let items = [
-            MissionItem::TakeOff { height: meters(10.0) },
-            waypoint(60.0, 0.0, 10.0),
-            MissionItem::Return,
-            MissionItem::Land,
-        ];
-        let mut trip = Trip::armed(Knowledge::Estimated, seed, &items);
-        trip.rank_sources(SourceRanking::only(&[FROM_SOURCE]).unwrap());
-        trip.gnss_wrong_by = 1_000.0;
-        trip.source = Some(Source::positions(seed));
+        let mut trip = whole_mission(seed, ranking, change);
         let landing = trip.go_on_to_the_end();
         let flying = || trip.moments.iter().filter(|moment| moment.armed.is_some());
-        assert!(flying().all(|moment| moment.gnss.is_none_or(|gnss| gnss == GnssUse::LeftOut)));
-        assert!(flying().all(|moment| moment.failsafe.is_none()));
+        assert!(
+            flying().all(|moment| moment.gnss.is_none() || moment.gnss == gnss),
+            "{seed}"
+        );
+        assert!(
+            flying().all(|moment| moment.position_source == Some(FROM_SOURCE)),
+            "{seed}"
+        );
+        assert!(flying().all(|moment| moment.failsafe.is_none()), "{seed}");
         landing
     });
     let distances: Vec<_> = landings.iter().map(|landing| landing.distance).collect();
-    println!("without GNSS: lands {} from the start", mean_and_worst(&distances));
+    println!("{name}: lands {} from the start", mean_and_worst(&distances));
     for (seed, landing) in (1..).zip(landings) {
         assert!(landing.distance < 4.0, "{seed}: {landing:.2?}");
         landing.check_down(&format!("{seed}: {landing:.2?}"));
     }
+}
+
+#[test]
+fn it_arms_and_flies_a_whole_mission_without_a_gnss_receiver() {
+    let ranking = SourceRanking::default();
+    assert_flies_without_gnss("no receiver", ranking, None, |trip| trip.gnss_fails = true);
+}
+
+#[test]
+fn it_arms_and_flies_a_whole_mission_with_gnss_that_is_wrong_from_the_start() {
+    let deceive = |trip: &mut Trip| trip.gnss_wrong_by = 1_000.0;
+    assert_flies_without_gnss("GNSS 1 km off", source_first(), Some(GnssUse::Doubted), deceive);
+}
+
+#[test]
+fn it_arms_and_flies_a_whole_mission_with_gnss_left_out() {
+    let deceive = |trip: &mut Trip| trip.gnss_wrong_by = 1_000.0;
+    let ranking = SourceRanking::only(&[FROM_SOURCE]).unwrap();
+    assert_flies_without_gnss("GNSS left out", ranking, Some(GnssUse::LeftOut), deceive);
 }

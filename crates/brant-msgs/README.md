@@ -50,7 +50,7 @@ of a message, and a `Reader` finds the messages in what comes back.
 damage, the next zero is a border again. This asks the vehicle to hold:
 
 ```text
-00 02 03 07 01 02 7e 2a dc d8 00
+00 02 04 07 01 02 b4 92 dc c1 00
 ```
 
 - **Damage is noticed:** the tests flip each bit of each kind of message, and cut frames at each byte. About one in

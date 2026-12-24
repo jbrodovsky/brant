@@ -368,8 +368,15 @@ pub enum Missing {
         /// Why it had to start over, if it did because of this.
         after: Option<HiddenMovement>,
     },
-    /// There are no fixes that a start could rest on.
+    /// There are no fixes of GNSS that a start could rest on.
     Fixes(SensorProblem),
+    /// The same for the positions of a source from outside, if the vehicle is to start from those.
+    Positions {
+        /// The number of the source.
+        source: u8,
+        /// What is wrong with its positions.
+        problem: SensorProblem,
+    },
     /// There are no samples of the barometer that a start could rest on.
     BaroSamples(SensorProblem),
     /// The Earth's magnetic field here isn't known.
@@ -410,7 +417,7 @@ pub enum HiddenMovement {
         /// By how much.
         tilt_deg: f32,
     },
-    /// GNSS says that the vehicle has drifted.
+    /// The fixes say that the vehicle has drifted.
     Distance {
         /// How far.
         distance_m: f32,
