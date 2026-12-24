@@ -74,6 +74,26 @@ that it is good. The stated uncertainty only decides whether a source is good en
 - **A better source that comes back corrects the navigation,** also if a worse one has led it astray in the meantime.
 - **A leader that jumps is rejected,** and after 5 s the next one leads.
 
+An x500 flies along a line, and from 20 s on GNSS moves away to the side by 0.5 m/s. The other source is good to 2 m:
+
+![The distance from the line over the time. With GNSS first it grows to 47 m, and with the other source first it stays below 3 m](../figures/ranking.svg)
+
+```bash
+cargo run --release -p brant-examples --example ranking
+```
+
+```text
+The other source first:
+   1.0 s: GNSS: in reserve
+  32.0 s: GNSS: it doesn't fit the rest of the navigation
+  34.0 s: GNSS: in reserve
+  35.0 s: GNSS: it doesn't fit the rest of the navigation
+GNSS first:
+   1.0 s: GNSS: in use
+the other source first: at most 2.5 m from the line
+GNSS first: at most 46.8 m from the line
+```
+
 The ranking can be changed in flight. If something finds out that the receiver is being deceived, it can take GNSS out.
 
 !!! note "Arming still needs GNSS"
