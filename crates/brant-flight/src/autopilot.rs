@@ -111,7 +111,7 @@
 //! # Positions and velocities from outside
 //!
 //! A program on a companion computer, or whoever else knows where the vehicle is, can send that as one more event. The
-//! module [`outside`](crate::outside) says how it is checked. [`Status::outside`] says of each source whether it is of
+//! module [`outside`](crate::outside) says how it is checked, and [`ranking`](crate::ranking) which source goes first. [`Status::outside`] says of each source whether it is of
 //! use. If none ever sends anything, nothing changes, and if one stops or is wrong, the flight goes on without it.
 //!
 //! # Before the first leg or command
@@ -128,8 +128,8 @@ use strapdown::{
 
 use crate::outside::Listener;
 use crate::{
-    ControlFault, CourseLaw, FlightState, FromPath, Leg, Motion, MotionLaw, OutsideAids, PathFollower, PathSetpoint,
-    Vehicle,
+    ControlFault, CourseLaw, FlightState, FromPath, GnssUse, Leg, Motion, MotionLaw, OutsideAids, PathFollower,
+    PathSetpoint, PositionSource, SourceRanking, Vehicle,
 };
 
 /// How old a reading of the airspeed may be. An older one counts as none.
@@ -198,6 +198,11 @@ pub struct Status {
     /// How each source of positions and velocities [from outside](crate::outside) is getting on. Empty if none has sent
     /// anything. **A trouble in here is no failure of the autopilot**, which goes on without that source.
     pub outside: OutsideAids,
+    /// What became of the last fix of GNSS. `None` if none has come.
+    pub gnss: Option<GnssUse>,
+    /// The source whose positions [lead](crate::ranking). `None` if no source gives good ones, or if the estimator
+    /// doesn't report what becomes of them.
+    pub position_source: Option<PositionSource>,
     /// What the path asked for last, with the distance from the leg and the way that is left. `None` until the path
     /// has been worked out for the leg given to [`Autopilot::follow`] last, and while the vehicle holds a command.
     pub setpoint: Option<PathSetpoint>,
@@ -455,6 +460,14 @@ where
         self.ignores_airspeed = true;
     }
 
+    /// Trusts the sources of positions in this order from now on, also in flight. The module [`ranking`](crate::ranking)
+    /// says what follows from it. Without this call, GNSS is first.
+    ///
+    /// Do this only when the order changes: every call gives sources that are doubted another chance.
+    pub fn rank_sources(&mut self, ranking: SourceRanking) {
+        self.listener.rank_sources(ranking);
+    }
+
     fn stop_following(&mut self) {
         self.follower.stop();
         self.progress.path = PartProgress::default();
@@ -503,7 +516,7 @@ where
         Output {
             actuators: self.actuators,
             state,
-            status: self.status(),
+            status: self.status(now),
         }
     }
 
@@ -525,8 +538,12 @@ where
                     noted.and(handled)
                 }
                 SensorSample::Gnss(fix) => {
-                    self.listener.look_at_gnss(&fix);
-                    self.give(now, event, report)
+                    let solution = self.estimator.solution();
+                    if self.listener.hear_gnss(now, event.measured_at, &fix, &solution) {
+                        self.give(now, event, report)
+                    } else {
+                        Ok(())
+                    }
                 }
                 SensorSample::Position(_) | SensorSample::Velocity(_) => self.listen(now, event, report),
                 _ => self.estimator.handle(event, report),
@@ -755,7 +772,7 @@ where
         }
     }
 
-    const fn status(&self) -> Status {
+    fn status(&self, now: Micros) -> Status {
         let Progress {
             event,
             state,
@@ -774,6 +791,8 @@ where
             allocation: allocation.failure,
             airspeed: airspeed.failure,
             outside: *self.listener.aids(),
+            gnss: self.listener.gnss(),
+            position_source: self.listener.leader(now),
             setpoint: self.setpoint,
             without_imu_data: self.without_imu_data,
         }

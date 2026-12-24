@@ -1,6 +1,6 @@
 //! From the types of `strapdown` and `brant-flight` to those of the line, and back.
 
-use brant_flight::{ControlFault, Failsafe, Mode, Obstacle, OutsideAids, Refusal};
+use brant_flight::{ControlFault, Failsafe, GnssUse, Mode, Obstacle, PositionSource, Refusal, Status};
 use brant_msgs::message;
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Velocity};
 use strapdown::uom::si::{acceleration, angle, angular_velocity, length, magnetic_flux_density, velocity};
@@ -239,6 +239,7 @@ fn a_position_from_outside_becomes_an_event() {
             position: Geodetic::new(below, meters(123.5)).unwrap().to_ecef(),
             covariance: Covariance::from_standard_deviations::<length::meter>([1.0, 2.0, 3.0]),
             lever_arm: Vec3::forward_right_down::<length::meter>(0.5, -0.25, 0.125),
+            is_reference: false,
         }),
     };
     assert_eq!(FIX.to_event(Micros(1_500)), expected);
@@ -284,10 +285,55 @@ fn a_place_that_does_not_exist_is_no_number() {
 
 #[test]
 fn without_a_source_its_status_is_empty() {
-    let status = message::OutsideStatus::new(Micros(5), &OutsideAids::default());
+    let status = message::OutsideStatus::new(Micros(5), &Status::default());
     let empty = message::OutsideStatus {
         time_us: 5,
+        position_source: None,
+        gnss: None,
         aids: [None; message::MOST_AIDS],
     };
     assert_eq!(status, empty);
+}
+
+#[test]
+fn the_status_says_which_source_leads() {
+    let source = |number| PositionSource::Outside(SourceId(number));
+    let cases = [
+        (
+            PositionSource::Gnss,
+            GnssUse::InUse,
+            message::PositionSource::Gnss,
+            message::GnssUse::InUse,
+        ),
+        (
+            source(0),
+            GnssUse::InReserve,
+            message::PositionSource::Outside(0),
+            message::GnssUse::InReserve,
+        ),
+        (
+            source(9),
+            GnssUse::Doubted,
+            message::PositionSource::Outside(9),
+            message::GnssUse::Doubted,
+        ),
+        (
+            source(255),
+            GnssUse::LeftOut,
+            message::PositionSource::Outside(255),
+            message::GnssUse::LeftOut,
+        ),
+    ];
+    for (leader, gnss, expected_leader, expected_gnss) in cases {
+        let status = Status {
+            position_source: Some(leader),
+            gnss: Some(gnss),
+            ..Status::default()
+        };
+        let sent = message::OutsideStatus::new(Micros(5), &status);
+        assert_eq!(
+            (sent.position_source, sent.gnss),
+            (Some(expected_leader), Some(expected_gnss))
+        );
+    }
 }

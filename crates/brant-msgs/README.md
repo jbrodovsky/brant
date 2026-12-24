@@ -26,13 +26,13 @@ before there is a board.
 | Answer to a mission | `Ok`, or the item that is wrong |
 | Status | Mode, item, what is doubted and since when, what keeps it from arming, what fails, and what it does about that |
 | Solution | Position, velocity, attitude, and how uncertain each is |
-| Outside status | For each source of outside fixes: whether it is used or in reserve, or what is wrong with it, and since when |
+| Outside status | Which source of positions leads, whether GNSS is used, and for each source of outside fixes it is used or in reserve, or what is wrong with it, and since when |
 
 - **There is no request to take off.** Arming starts the mission.
 - **A mission counts only when it is complete** and its checksum is right. Until then, the vehicle keeps the one before.
   If an upload stops, Linux sends all items again, in any order.
 - **Outside fixes are welcome, but never needed.** The vehicle flies the same without them, and there is no answer to one.
-  The outside status says how each source is getting on. [Positions from outside](../../docs/extending/outside.md) has the
+  The outside status says how each source is getting on. [Sources of positions](../../docs/extending/outside.md) has the
   rules.
 - **`Ok` to a mission says that it is stored,** not that this vehicle can fly it. The next status says that.
 
@@ -50,7 +50,7 @@ of a message, and a `Reader` finds the messages in what comes back.
 damage, the next zero is a border again. This asks the vehicle to hold:
 
 ```text
-00 02 02 07 01 02 c6 80 99 05 00
+00 02 03 07 01 02 7e 2a dc d8 00
 ```
 
 - **Damage is noticed:** the tests flip each bit of each kind of message, and cut frames at each byte. About one in
@@ -76,7 +76,7 @@ proposals: this crate sends nothing by itself.
 | Answer to a mission | 16 | 113 | now and then | |
 | Status | 36 | 244 | 2 times a second | 1.2 % |
 | Solution | 95 | 100 | 5 times a second | 8.2 % |
-| Outside status | 34 | 177 | once a second | 0.6 % |
+| Outside status | 39 | 182 | once a second | 0.7 % |
 
 A frame has at most 256 bytes. The longest mission has 32 items, which take a quarter of a second.
 
@@ -86,6 +86,8 @@ A frame has at most 256 bytes. The longest mission has 32 items, which take a qu
   kind. The whole of both is in the vehicle's log.
 - **Fences.** No message brings them, so the program on the vehicle sets them with `Commander::set_fences`. If a mission
   file has fences, uploading the mission leaves them behind, and the vehicle's answer doesn't show it.
+- **The ranking of the sources of positions.** The program on the vehicle sets it with `Commander::rank_sources`. A line
+  that could change it could also switch GNSS off.
 - **Two clocks.** All times are those of the vehicle's clock. On a real line, Linux has to find out how far its own
   clock is off before it compares the two, or stamps an outside fix.
 - **A serial port.** The program that uses this crate moves the bytes, and sends again what gets no answer.

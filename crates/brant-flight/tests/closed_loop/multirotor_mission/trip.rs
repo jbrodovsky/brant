@@ -7,9 +7,9 @@ use brant_flight::orientate::vehicle::path::LineOfSight;
 use brant_flight::regulate::geometric::AttitudeController;
 use brant_flight::{
     Allocated, Armed, AttitudeThrust, Commander, CommanderConfig, CommanderStatus, ControlFault, Disarmed, Failsafe,
-    Fences, FlightState, Instruction, Manoeuvre, Manoeuvres, Mission, MissionItem, Mode, MultirotorCommand,
-    MultirotorMemory, MultirotorPilot, OutsideAids, PathFollower, Progress, Request, Situation, TorqueThrust, Vehicle,
-    lost_limits, x500,
+    Fences, FlightState, GnssUse, Instruction, Manoeuvre, Manoeuvres, Mission, MissionItem, Mode, MultirotorCommand,
+    MultirotorMemory, MultirotorPilot, OutsideAids, PathFollower, PositionSource, Progress, Request, Situation,
+    SourceRanking, Status, TorqueThrust, Vehicle, lost_limits, x500,
 };
 use strapdown::estimate::gaussian::Ekf;
 use strapdown::nalgebra::{SVector, Vector3};
@@ -215,6 +215,8 @@ pub(crate) struct Moment {
     pub(crate) off_by_sigmas: f64,
     /// How the sources from outside are getting on.
     pub(crate) outside: OutsideAids,
+    pub(crate) gnss: Option<GnssUse>,
+    pub(crate) position_source: Option<PositionSource>,
 }
 
 impl Moment {
@@ -302,6 +304,9 @@ pub(crate) struct Trip {
     pub(crate) range_finder: RangeFinder,
     range_finder_has_stopped: bool,
     pub(crate) gnss_fails: bool,
+    /// How fast somebody leads the fixes away to the north, in m/s, and how far they are off by now, in metres.
+    pub(crate) gnss_drift: f64,
+    pub(crate) gnss_wrong_by: f64,
     /// Where positions or velocities come from beside its sensors.
     pub(crate) source: Option<Source>,
     pub(crate) imu_fails: bool,
@@ -443,6 +448,8 @@ impl Trip {
             range_finder: RangeFinder::Good,
             range_finder_has_stopped: false,
             gnss_fails: false,
+            gnss_drift: 0.0,
+            gnss_wrong_by: 0.0,
             source: None,
             imu_fails: false,
             moments: Vec::new(),
@@ -482,6 +489,7 @@ impl Trip {
     }
 
     fn step(&mut self) -> CommanderStatus {
+        self.gnss_wrong_by += self.gnss_drift * SAMPLE.as_seconds();
         let mut events = Vec::new();
         while let Some(event) = self.world.next().unwrap() {
             events.extend(self.sensed(event));
@@ -509,6 +517,9 @@ impl Trip {
     fn sensed(&mut self, mut event: SensorEvent) -> Option<SensorEvent> {
         match &mut event.sample {
             SensorSample::Gnss(_) if self.gnss_fails => return None,
+            SensorSample::Gnss(fix) => {
+                fix.position = fix.position + plane().axes() * Vec3::from_si(Vector3::x() * self.gnss_wrong_by);
+            }
             SensorSample::Imu(_) if self.imu_fails => return None,
             SensorSample::Range(range) => match self.range_finder {
                 RangeFinder::Good => {}
@@ -532,7 +543,7 @@ impl Trip {
     /// Keeps what is true now. No part of the autopilot may ever fail.
     fn note(&mut self, status: &CommanderStatus) {
         let (place, _, tilt) = seen_from_the_start(self.world.state());
-        let (armed, known_height, failsafe, outside) = match status {
+        let (armed, known_height, failsafe, status) = match status {
             CommanderStatus::Armed(Armed {
                 stage,
                 state,
@@ -554,10 +565,10 @@ impl Trip {
                     Some(doing),
                     state.map_or(0.0, |state| -state.position.si().z - STANDING),
                     *failsafe,
-                    autopilot.outside,
+                    *autopilot,
                 )
             }
-            CommanderStatus::Disarmed(_) => (None, 0.0, None, OutsideAids::default()),
+            CommanderStatus::Disarmed(_) => (None, 0.0, None, Status::default()),
         };
         let estimator = self.commander.estimator();
         let off_by_sigmas = estimator.map(|estimator| off_by_sigmas(&estimator.solution(), self.world.state()));
@@ -570,7 +581,9 @@ impl Trip {
             touches: self.world.is_on_ground(),
             failsafe,
             off_by_sigmas: off_by_sigmas.unwrap_or(0.0),
-            outside,
+            outside: status.outside,
+            gnss: status.gnss,
+            position_source: status.position_source,
         };
         // Also asked for while it doesn't land, because it touches the ground when it takes off.
         let touchdown = self.world.take_touchdown();
@@ -586,6 +599,10 @@ impl Trip {
             });
         }
         self.moments.push(moment);
+    }
+
+    pub(crate) fn rank_sources(&mut self, ranking: SourceRanking) {
+        self.commander.rank_sources(ranking);
     }
 
     /// Puts up fences. The vehicle must be disarmed.
@@ -642,6 +659,8 @@ impl Trip {
                 failsafe: None,
                 off_by_sigmas: 0.0,
                 outside: OutsideAids::default(),
+                gnss: None,
+                position_source: None,
             });
             self.move_on(speeds);
         }

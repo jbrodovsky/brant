@@ -1,10 +1,10 @@
 //! Messages of every kind, with everything that can be in them.
 
 use brant_msgs::message::{
-    Aid, Armed, CommanderStatus, Disarmed, Doubt, Doubted, Doubts, Failsafe, Failure, Failures, Fault, HiddenMovement,
-    Manoeuvre, Missing, MissionAnswer, MissionItem, MissionRefusal, Mode, NotReady, NumberedItem, Obstacle, OutsideAid,
-    OutsideFix, OutsideMeasurement, OutsideStatus, OutsideTrouble, Refusal, Request, RequestAnswer, SensorProblem,
-    Solution, Stage, Status,
+    Aid, Armed, CommanderStatus, Disarmed, Doubt, Doubted, Doubts, Failsafe, Failure, Failures, Fault, GnssUse,
+    HiddenMovement, Manoeuvre, Missing, MissionAnswer, MissionItem, MissionRefusal, Mode, NotReady, NumberedItem,
+    Obstacle, OutsideAid, OutsideFix, OutsideMeasurement, OutsideStatus, OutsideTrouble, PositionSource, Refusal,
+    Request, RequestAnswer, SensorProblem, Solution, Stage, Status,
 };
 use brant_msgs::{FromVehicle, Message, ToVehicle};
 
@@ -198,10 +198,15 @@ const LONGEST_AID: OutsideAid = OutsideAid {
 };
 
 const fn outside_status(aids: [Option<OutsideAid>; 6]) -> Message {
-    Message::FromVehicle(FromVehicle::Outside(OutsideStatus { time_us: HOUR_US, aids }))
+    Message::FromVehicle(FromVehicle::Outside(OutsideStatus {
+        time_us: HOUR_US,
+        position_source: Some(PositionSource::Outside(u8::MAX)),
+        gnss: Some(GnssUse::LeftOut),
+        aids,
+    }))
 }
 
-const TROUBLES: [OutsideTrouble; 7] = [
+const TROUBLES: [OutsideTrouble; 8] = [
     OutsideTrouble::Silent,
     OutsideTrouble::FromTheFuture,
     OutsideTrouble::TooOld,
@@ -209,6 +214,7 @@ const TROUBLES: [OutsideTrouble; 7] = [
     OutsideTrouble::Refused,
     OutsideTrouble::Rejected,
     OutsideTrouble::Unused,
+    OutsideTrouble::LeftOut,
 ];
 
 const fn same_doubts(doubted: Option<Doubted>) -> Doubts {
@@ -375,6 +381,17 @@ fn from_outside() -> Vec<Message> {
     let mut all: Vec<_> = aids
         .map(|aid| outside_status([None, Some(aid), None, None, None, None]))
         .collect();
+    let uses = [GnssUse::InUse, GnssUse::InReserve, GnssUse::Doubted, GnssUse::LeftOut];
+    let sources = [None, Some(PositionSource::Gnss), Some(PositionSource::Outside(3)), None];
+    let without_aids = uses.into_iter().zip(sources).map(|(gnss, position_source)| {
+        Message::FromVehicle(FromVehicle::Outside(OutsideStatus {
+            time_us: HOUR_US,
+            position_source,
+            gnss: Some(gnss),
+            aids: [None; 6],
+        }))
+    });
+    all.extend(without_aids);
     all.push(outside(HOUR_US, VELOCITY));
     all
 }

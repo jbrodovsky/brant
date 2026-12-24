@@ -1,8 +1,10 @@
-# Positions from outside
+# Sources of positions
 
-A program that finds the position or the velocity of the vehicle in its own way can tell the autopilot: from a beacon, a
-map or a camera, say. Brant doesn't know how it works. It listens, and **it flies just the same if nobody ever says
-anything.**
+A vehicle can learn its position from a GNSS receiver, from motion capture, or from markers and a map. **Brant doesn't
+presume any of them.** You say which source you trust most, which comes next and so on. The best one that works leads.
+
+GNSS comes from its driver. Any other program that finds a position or a velocity in its own way can tell the autopilot,
+and Brant doesn't have to know how it works.
 
 ## Example
 
@@ -26,7 +28,7 @@ cargo run --release -p brant-examples --example outside
 ```
 
 ```text
-   0.2 s: the position of source 1: in reserve while there is GNSS
+   0.2 s: the position of source 1: in reserve
   22.2 s: the position of source 1: in use
 with it: at most 2.3 m from the line
 without it: at most 66.3 m from the line
@@ -40,20 +42,43 @@ A velocity is a `SensorSample::Velocity`. From a second computer, both come as a
 1. **Its time is checked.** It may be up to 1 s old. One from the future is refused, and so is one that is no newer than
    the last.
 2. **It is moved to the present,** by what the estimator says of the motion since then.
-3. **While there is GNSS, it stays in reserve.** It is compared with the navigation, but not used.
-4. **Without GNSS, it is used** if it fits what the estimator knows. That is after 3 s without a fix that is good to 10 m.
+3. **While a better source leads, it stays in reserve.** It is compared with the navigation, but not used.
+4. **Otherwise it is used** if it fits what the estimator knows.
 
 `Status::outside` says of each source whether it is in use or in reserve, or what is wrong and since when: silent, too
-late, refused or rejected. No failsafe looks at that. They look at the navigation as a whole, so with a good source the
-vehicle can finish its mission, and without one it [comes down](../flight/missions.md#failsafes) when its position is lost.
+late, refused or rejected. `Status::position_source` says who leads, and `Status::gnss` whether GNSS is used. No failsafe
+looks at that. They look at the navigation as a whole, so with a good source the vehicle can finish its mission, and
+without one it [comes down](../flight/missions.md#failsafes) when its position is lost.
 
-## Why GNSS goes first
+## Which source goes first
 
-An estimator that uses both can't tell which of them is wrong. Before this rule, a source that drifted by 0.3 m/s pulled a
-simulated x500 32 m away in two minutes, although its GNSS was good. Now a source can't change a flight while GNSS works.
+```rust
+use brant_flight::{PositionSource, SourceRanking};
 
-The price is that a source that is better than GNSS doesn't help either while there is GNSS. And if GNSS itself is wrong
-but says that it is good, no source helps.
+const MOTION_CAPTURE: PositionSource = PositionSource::Outside(SourceId(1));
+
+commander.rank_sources(SourceRanking::new(&[MOTION_CAPTURE, PositionSource::Gnss])?);
+```
+
+`SourceRanking::new` puts the sources that it doesn't name last. `SourceRanking::only` leaves them out, so that nobody can
+add one. Without a ranking, GNSS is first and the others follow by their number.
+
+**The order is yours, and not a matter of who claims to be most accurate.** A receiver that is being deceived also says
+that it is good. The stated uncertainty only decides whether a source is good enough to lead: 10 m or better.
+
+- **Only one source leads.** An estimator that uses two can't tell which of them is wrong. A source that drifted by 0.3 m/s
+  pulled a simulated x500 32 m away in two minutes, although its GNSS was good.
+- **If it stops for 3 s, the next one leads.**
+- **A source that contradicts a better one is doubted.** It can't take over until it fits the navigation again.
+- **A new source has to fit once** before it can lead. So a wrong map doesn't pull the vehicle away.
+- **A better source that comes back corrects the navigation,** also if a worse one has led it astray in the meantime.
+- **A leader that jumps is rejected,** and after 5 s the next one leads.
+
+The ranking can be changed in flight. If something finds out that the receiver is being deceived, it can take GNSS out.
+
+!!! note "Arming still needs GNSS"
+    Before the flight, the alignment takes the position of the start from GNSS only, whatever the ranking says. The ranking
+    counts from the moment when the vehicle is armed.
 
 ## What to send
 
@@ -64,9 +89,10 @@ but says that it is good, no source helps.
 - **Only news.** Ten messages from one picture count as ten measurements.
 - **A number for each source,** at most six kinds of message in all.
 
-!!! warning "A source can lead the vehicle astray"
-    Without GNSS, nothing notices a source that is slowly going wrong. In simulation, the x500 followed one that drifted by
-    0.3 m/s for 30 m. When GNSS came back, it was on its place again within 30 s.
+!!! warning "The leader can lead the vehicle astray"
+    These checks find what is implausible. They don't prove that a source is right. If the leader slowly goes wrong, the
+    vehicle goes along with it: in simulation, an x500 followed one that drifted by 0.3 m/s for 30 m. And when the leader
+    stops, a source that was doubted fits again once the navigation has become uncertain enough.
 
 ## How far this was tested
 
@@ -80,5 +106,16 @@ lands. All 20 flights with each source finished:
 | Velocities, 0.2 m/s, ten times a second | 1.5 m on average, 2.9 m at most |
 | None | the navigation is lost after 42 s or more, and it comes down |
 
-With GNSS, 13 sources were tried: a good one, and others that jump, drift, stop, come late, send NaN or state a wrong time
-or uncertainty. Each flew one short mission, and that was the same to the last bit as without a source.
+With GNSS first, 13 sources were tried: a good one, and others that jump, drift, stop, come late, send NaN or state a wrong
+time or uncertainty. Each flew one short mission, and that was the same to the last bit as without a source.
+
+Then the ranking, with 20 flights for each row. GNSS that is led astray moves by 0.5 m/s and goes on saying that it is good:
+
+| Order | What happens | Distance from its place |
+|---|---|---|
+| The source, GNSS | GNSS is led astray for 100 s | 3.0 m on average, 4.2 m at most |
+| GNSS, the source | The same | 46 m on average, 48 m at most |
+| The source, GNSS | The source is away for 60 s, while GNSS leads the vehicle 26 m astray | 1.4 m on average, 2.6 m at most, 30 s after it is back |
+| GNSS, then only the source | GNSS leads the vehicle 26 m astray, and then the ranking is changed | 1.2 m on average, 2.2 m at most, 30 s later |
+| The source, GNSS | The source is 100 m off from the start | 2.1 m on average, 2.2 m at most |
+| The source, GNSS | The source jumps by 100 m while it leads | 3.8 m on average, 8.0 m at most |

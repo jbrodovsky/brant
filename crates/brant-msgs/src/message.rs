@@ -57,7 +57,7 @@ pub enum FromVehicle {
     Status(Status),
     /// Where the vehicle is and how it moves. There is none while it is disarmed, since it has no estimator then.
     Solution(Solution),
-    /// How the sources of [`ToVehicle::Outside`] are getting on. There is none while the vehicle is disarmed.
+    /// Where the position comes from, and how the sources of [`ToVehicle::Outside`] are getting on. There is none while the vehicle is disarmed.
     Outside(OutsideStatus),
 }
 
@@ -604,13 +604,40 @@ pub enum OutsideMeasurement {
     },
 }
 
-/// How all sources outside of the autopilot are getting on that the vehicle has heard since it was armed.
+/// Where the vehicle has its position from, and how all sources outside of the autopilot are getting on that it has heard
+/// since it was armed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OutsideStatus {
     /// The time for which this holds.
     pub time_us: u64,
+    /// The source whose positions lead. `None` if none gives good ones.
+    pub position_source: Option<PositionSource>,
+    /// What became of the last fix of GNSS. `None` if none has come.
+    pub gnss: Option<GnssUse>,
     /// Each kind of message of each source. The last places can be empty.
     pub aids: [Option<OutsideAid>; MOST_AIDS],
+}
+
+/// Where a position comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PositionSource {
+    /// The vehicle's GNSS receiver.
+    Gnss,
+    /// The source with this number.
+    Outside(u8),
+}
+
+/// What became of a fix of GNSS.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GnssUse {
+    /// It was used.
+    InUse,
+    /// It fits, but a better source leads.
+    InReserve,
+    /// It contradicts a better source, or did and hasn't fitted since.
+    Doubted,
+    /// The vehicle's ranking leaves GNSS out.
+    LeftOut,
 }
 
 /// How many entries an [`OutsideStatus`] has room for.
@@ -623,7 +650,8 @@ pub struct OutsideAid {
     pub source: u8,
     /// What it measures.
     pub aid: Aid,
-    /// Whether the last message was only compared with what the vehicle knows, because it has GNSS.
+    /// Whether the last message was only compared with what the vehicle knows, because a better source leads or this one is
+    /// doubted.
     pub is_in_reserve: bool,
     /// When the vehicle has used a message of it last. `None` if it never has.
     pub used_at_us: Option<u64>,
@@ -659,4 +687,6 @@ pub enum OutsideTrouble {
     Rejected,
     /// The estimator hasn't used the last message, for another reason.
     Unused,
+    /// The vehicle's ranking leaves this source out.
+    LeftOut,
 }

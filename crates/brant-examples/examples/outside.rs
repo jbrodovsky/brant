@@ -56,6 +56,7 @@ impl Finder {
                 position: world.state().position + self.axes * error,
                 covariance: Covariance::from_standard_deviations::<length::meter>([2.0; 3]),
                 lever_arm: Vec3::zeros(),
+                is_reference: false,
             }),
         }
     }

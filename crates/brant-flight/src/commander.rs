@@ -65,7 +65,7 @@ use crate::mode::{Activity, Decision, answer};
 use crate::route::Route;
 use crate::{
     Armed, ControlFault, CourseLaw, Doubts, Failure, Fences, FromPath, Manoeuvres, Mission, MotionLaw, NotReady,
-    Obstacle, PathFollower, Refusal, Request, arming,
+    Obstacle, PathFollower, Refusal, Request, SourceRanking, arming,
 };
 
 /// The settings of a [`Commander`]. `A` is what the vehicle's actuators are set to.
@@ -128,6 +128,7 @@ pub struct Commander<E, L, A, V: Manoeuvres, F> {
     config: CommanderConfig<V::Actuators>,
     mission: Option<Mission>,
     fences: Fences,
+    ranking: SourceRanking,
     /// What the fences say to the mission.
     crossed_fence: Option<Obstacle>,
     /// `None` while the vehicle is disarmed.
@@ -195,6 +196,7 @@ where
             config,
             mission: None,
             fences: Fences::default(),
+            ranking: SourceRanking::default(),
             crossed_fence: None,
             flight: None,
             gave_up: None,
@@ -235,6 +237,21 @@ where
         self.fences = fences;
         self.check_fences();
         Ok(())
+    }
+
+    /// Trusts the sources of positions in this order from now on, for this flight and those after it. The module
+    /// [`ranking`](crate::ranking) says what follows from it. Without this call, GNSS is first.
+    ///
+    /// This also works in flight, unlike most settings: whoever finds out that a source is wrong can't wait for the
+    /// landing. Do it only when the order changes, because every call gives sources that are doubted another chance.
+    ///
+    /// **While the vehicle is disarmed, the [`Alignment`] uses GNSS whatever the ranking says,** and without a fix the
+    /// vehicle can't be armed.
+    pub fn rank_sources(&mut self, ranking: SourceRanking) {
+        self.ranking = ranking;
+        if let Some(flight) = &mut self.flight {
+            flight.rank_sources(ranking);
+        }
     }
 
     /// This takes long for many fences, so it isn't done with every step.
@@ -309,7 +326,9 @@ where
         let (start, route) = self.check_ready().map_err(Refusal::NotReady)?;
         let estimator = (self.make_estimator)(&start).map_err(|error| Refusal::Fault(error.into()))?;
         let flight = Flight::new(estimator, self.parts.clone(), &self.config, &start, &route);
-        self.flight = Some(flight.map_err(Refusal::Fault)?);
+        let mut flight = flight.map_err(Refusal::Fault)?;
+        flight.rank_sources(self.ranking);
+        self.flight = Some(flight);
         self.gave_up = None;
         self.failed = None;
         Ok(())
