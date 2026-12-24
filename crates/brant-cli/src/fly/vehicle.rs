@@ -3,8 +3,8 @@
 use std::ops::RangeInclusive;
 
 use brant_flight::{
-    ControlFault, FixedWing, FixedWingActuators, FixedWingPilot, FromPath, Manoeuvres, Multirotor, MultirotorPilot,
-    PathLaws, Vehicle, aerosonde, x500,
+    AttitudeThrust, ControlFault, FixedWing, FixedWingActuators, FixedWingPilot, FromPath, Manoeuvres, Multirotor,
+    MultirotorPilot, PathLaws, Vehicle, aerosonde, x500,
 };
 use strapdown::nalgebra::{SVector, Vector3};
 use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, Velocity};
@@ -26,9 +26,9 @@ pub(super) trait SimulatedVehicle {
     /// How it moves in the simulator.
     type Airframe: Airframe<4>;
     /// How the autopilot controls it.
-    type Control: Vehicle<Command: FromPath>;
+    type Control: Vehicle<Command: FromPath, Motion = AttitudeThrust>;
     /// How it flies the parts of a mission.
-    type Pilot: Manoeuvres<Actuators = Actuators<Self>, Command: FromPath> + Clone;
+    type Pilot: Manoeuvres<Actuators = Actuators<Self>, Command: FromPath, Motion = AttitudeThrust> + Clone;
 
     /// Whether it needs an airspeed sensor.
     const NEEDS_AIRSPEED: bool;

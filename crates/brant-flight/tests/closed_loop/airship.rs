@@ -39,9 +39,10 @@ pub(crate) struct Propellers {
 
 impl Vehicle for Airship {
     type Command = Heading;
+    type Motion = AttitudeThrust;
     type Actuators = Propellers;
 
-    fn attitude_and_thrust(
+    fn motion(
         &mut self,
         command: &Heading,
         _now: &FlightState,
@@ -69,7 +70,7 @@ impl Vehicle for Airship {
                 right: (demand.thrust - difference) / 2.0,
             },
             // No actuator turns it about the other two axes, so all of that is missing.
-            missing_torque: Vec3::forward_right_down::<torque::newton_meter>(roll, pitch, 0.0),
+            missing: Vec3::forward_right_down::<torque::newton_meter>(roll, pitch, 0.0),
         })
     }
 

@@ -16,8 +16,8 @@ use crate::height_watch::HeightWatch;
 use crate::mode::Activity;
 use crate::route::Route;
 use crate::{
-    AttitudeLaw, Autopilot, AutopilotConfig, CommanderConfig, ControlFault, CourseLaw, Doubts, Failsafe, Failure,
-    Fences, FlightState, FromPath, Instruction, Leg, Manoeuvre, Manoeuvres, Mode, Output, PathFollower, PathPoint,
+    Autopilot, AutopilotConfig, CommanderConfig, ControlFault, CourseLaw, Doubts, Failsafe, Failure, Fences,
+    FlightState, FromPath, Instruction, Leg, Manoeuvre, Manoeuvres, Mode, MotionLaw, Output, PathFollower, PathPoint,
     Progress, Situation, Stage, Status,
 };
 
@@ -64,7 +64,7 @@ pub(crate) enum End {
 #[derive(Debug, Clone)]
 pub(crate) struct Parts<L, A, V> {
     pub(crate) follower: PathFollower<L>,
-    pub(crate) attitude_law: A,
+    pub(crate) motion_law: A,
     pub(crate) vehicle: V,
 }
 
@@ -146,7 +146,7 @@ impl<E, L, A, V> Flight<E, L, A, V>
 where
     E: Estimator,
     L: CourseLaw,
-    A: AttitudeLaw,
+    A: MotionLaw<V::Motion>,
     V: Manoeuvres,
     V::Command: FromPath,
 {
@@ -183,12 +183,12 @@ where
         };
         let Parts {
             follower,
-            attitude_law,
+            motion_law,
             vehicle,
         } = parts;
         let start_place = PathPoint::start(origin.height());
         Ok(Self {
-            autopilot: Autopilot::new(estimator, follower, attitude_law, vehicle, autopilot_config)?,
+            autopilot: Autopilot::new(estimator, follower, motion_law, vehicle, autopilot_config)?,
             health,
             doubts,
             stage: route.first(),

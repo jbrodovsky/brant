@@ -64,7 +64,7 @@ use crate::flight::{End, Flight, Parts};
 use crate::mode::{Activity, Decision, answer};
 use crate::route::Route;
 use crate::{
-    Armed, AttitudeLaw, ControlFault, CourseLaw, Doubts, Failure, Fences, FromPath, Manoeuvres, Mission, NotReady,
+    Armed, ControlFault, CourseLaw, Doubts, Failure, Fences, FromPath, Manoeuvres, Mission, MotionLaw, NotReady,
     Obstacle, PathFollower, Refusal, Request, arming,
 };
 
@@ -152,7 +152,7 @@ impl<E, L, A, V, F> Commander<E, L, A, V, F>
 where
     E: Estimator,
     L: CourseLaw + Clone,
-    A: AttitudeLaw + Clone,
+    A: MotionLaw<V::Motion> + Clone,
     V: Manoeuvres + Clone,
     V::Command: FromPath,
     F: Fn(&StartState) -> Result<E, NavError>,
@@ -172,7 +172,7 @@ where
         alignment: Alignment,
         make_estimator: F,
         follower: PathFollower<L>,
-        attitude_law: A,
+        motion_law: A,
         vehicle: V,
         config: CommanderConfig<V::Actuators>,
     ) -> Result<Self, ControlFault> {
@@ -189,7 +189,7 @@ where
             make_estimator,
             parts: Parts {
                 follower,
-                attitude_law,
+                motion_law,
                 vehicle,
             },
             config,

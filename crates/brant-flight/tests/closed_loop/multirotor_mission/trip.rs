@@ -144,15 +144,16 @@ struct Pilot {
 
 impl Vehicle for Pilot {
     type Command = MultirotorCommand;
+    type Motion = AttitudeThrust;
     type Actuators = Motors;
 
-    fn attitude_and_thrust(
+    fn motion(
         &mut self,
         command: &MultirotorCommand,
         now: &FlightState,
         elapsed: Time,
     ) -> Result<AttitudeThrust, ControlFault> {
-        self.pilot.attitude_and_thrust(command, now, elapsed)
+        self.pilot.motion(command, now, elapsed)
     }
 
     fn allocate(&mut self, demand: &TorqueThrust, now: &FlightState) -> Result<Allocated<Motors>, ControlFault> {

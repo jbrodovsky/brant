@@ -5,7 +5,8 @@
 use brant_flight::orientate::vehicle::path::LineOfSight;
 use brant_flight::regulate::geometric::AttitudeController;
 use brant_flight::{
-    AttitudeLaw, CourseLaw, FromPath, Leg, Multirotor, PathLaws, PidAttitude, TrajectoryPoint, Turn, Vehicle, x500,
+    AttitudeLaw, AttitudeThrust, CourseLaw, FromPath, Leg, Multirotor, PathLaws, PidAttitude, TrajectoryPoint, Turn,
+    Vehicle, x500,
 };
 use strapdown::nalgebra::{SVector, Vector2};
 use strapdown::uom::si::f64::{Angle, AngularVelocity};
@@ -98,7 +99,7 @@ where
     E: Estimator,
     L: CourseLaw,
     A: AttitudeLaw,
-    V: Vehicle<Actuators = [AngularVelocity; 4], Command: FromPath>,
+    V: Vehicle<Actuators = [AngularVelocity; 4], Command: FromPath, Motion = AttitudeThrust>,
 {
     let parts = Parts {
         estimator,

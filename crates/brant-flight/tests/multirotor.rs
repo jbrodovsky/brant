@@ -175,16 +175,13 @@ impl<L: AttitudeLaw> Flight<L> {
 
     /// Follows `command` until the next one is due. Returns the torque that the motors left undone at the end.
     fn follow(&mut self, command: &TrajectoryPoint) -> Vec3<Body, TorqueVector> {
-        let wanted = self
-            .vehicle
-            .attitude_and_thrust(command, &self.state(), COMMAND.as_time())
-            .unwrap();
+        let wanted = self.vehicle.motion(command, &self.state(), COMMAND.as_time()).unwrap();
         let mut missing = Vec3::zeros();
         for _ in 0..COMMAND.0 / SAMPLE.0 {
             let now = self.state();
             let demand = torque_and_thrust(&mut self.law, &wanted, &now, SAMPLE.as_time()).unwrap();
             let allocated = self.vehicle.allocate(&demand, &now).unwrap();
-            missing = allocated.missing_torque;
+            missing = allocated.missing;
             self.law.hold_integrals(&missing);
             for _ in 0..SAMPLE.0 / STEP.0 {
                 self.body.step(&allocated.actuators, STEP).unwrap();

@@ -212,15 +212,12 @@ impl<L: AttitudeLaw> Flight<L> {
 
     /// Follows `command` until the next one is due.
     fn follow(&mut self, command: &CourseSpeedHeight) {
-        let wanted = self
-            .vehicle
-            .attitude_and_thrust(command, &self.state(), COMMAND.as_time())
-            .unwrap();
+        let wanted = self.vehicle.motion(command, &self.state(), COMMAND.as_time()).unwrap();
         for _ in 0..COMMAND.0 / SAMPLE.0 {
             let now = self.state();
             let demand = torque_and_thrust(&mut self.law, &wanted, &now, SAMPLE.as_time()).unwrap();
             let allocated = self.vehicle.allocate(&demand, &now).unwrap();
-            self.law.hold_integrals(&allocated.missing_torque);
+            self.law.hold_integrals(&allocated.missing);
             self.body.step(&for_airframe(&allocated.actuators), SAMPLE).unwrap();
         }
     }

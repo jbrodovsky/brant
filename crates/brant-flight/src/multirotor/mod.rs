@@ -12,7 +12,7 @@
 //!    [`weighted_least_squares`] shares it and the thrust out among the motors, and if they can't give both, yaw is
 //!    given up first.
 //!
-//! The first three are [`Vehicle::attitude_and_thrust`], and the last is [`Vehicle::allocate`].
+//! The first three are [`Vehicle::motion`], and the last is [`Vehicle::allocate`].
 //!
 //! # Motors
 //!
@@ -81,7 +81,7 @@
 //!     dynamic_pressure: None,
 //! };
 //! let elapsed = Time::new::<time::millisecond>(20.0);
-//! let wanted = vehicle.attitude_and_thrust(&command, &now, elapsed)?;
+//! let wanted = vehicle.motion(&command, &now, elapsed)?;
 //! assert!(wanted.attitude.roll_pitch_heading().pitch < Angle::new::<angle::degree>(-30.0));
 //!
 //! let demand = torque_and_thrust(&mut law, &wanted, &now, elapsed)?;
@@ -516,10 +516,11 @@ fn effect_of_motors(tilt: f64, turn: f64) -> Matrix4<f64> {
 
 impl Vehicle for Multirotor {
     type Command = TrajectoryPoint;
+    type Motion = AttitudeThrust;
     /// The speed of each motor, in the order of the [module](self)'s table.
     type Actuators = [AngularVelocity; 4];
 
-    fn attitude_and_thrust(
+    fn motion(
         &mut self,
         command: &TrajectoryPoint,
         now: &FlightState,
@@ -554,7 +555,7 @@ impl Vehicle for Multirotor {
         self.motors_are_limited |= missing != Vector4::zeros();
         Ok(Allocated {
             actuators: thrusts.map(|thrust| self.speed_for(thrust)).into(),
-            missing_torque: Vec3::from_si(missing.xyz()),
+            missing: Vec3::from_si(missing.xyz()),
         })
     }
 
@@ -802,7 +803,7 @@ mod tests {
 
     /// What the vehicle wants after one call.
     fn wanted(vehicle: &mut Multirotor, command: &TrajectoryPoint, now: &FlightState) -> AttitudeThrust {
-        vehicle.attitude_and_thrust(command, now, seconds(0.02)).unwrap()
+        vehicle.motion(command, now, seconds(0.02)).unwrap()
     }
 
     /// The angle between the wanted up axis and the plane's, in degrees.
@@ -1002,7 +1003,7 @@ mod tests {
             let expected = asked.torque.si().push(asked.thrust.value);
             let found = given(allocated.actuators);
             assert!((found - expected).amax() < 2.7e-5, "{found:?} and not {expected:?}");
-            assert_eq!(allocated.missing_torque, Vec3::zeros());
+            assert_eq!(allocated.missing, Vec3::zeros());
         }
     }
 
@@ -1026,7 +1027,7 @@ mod tests {
             // Up to 0.1 % of the 2.97 N m and the 34.2 N that the motors can give.
             assert!(left.xy().amax() < 0.001 * 2.97, "{left:?}");
             assert!(left.w.abs() < 0.001 * 34.2, "{left:?}");
-            let missing = allocated.missing_torque.si();
+            let missing = allocated.missing.si();
             assert_eq!((missing.x, missing.y), (0.0, 0.0));
             assert!((missing.z - left.z).abs() < 1e-9);
             assert!(missing.z * direction > 0.2, "{missing:?}");
@@ -1052,14 +1053,11 @@ mod tests {
         };
         let not_finite = Err(ControlFault::Control(ControlError::NonFinite));
         let short = seconds(0.02);
-        assert_eq!(vehicle.attitude_and_thrust(&command, &lost, short), not_finite);
-        assert_eq!(vehicle.attitude_and_thrust(&no_heading, &level(), short), not_finite);
+        assert_eq!(vehicle.motion(&command, &lost, short), not_finite);
+        assert_eq!(vehicle.motion(&no_heading, &level(), short), not_finite);
+        assert_eq!(vehicle.motion(&command, &at_rest(nowhere), short), not_finite);
         assert_eq!(
-            vehicle.attitude_and_thrust(&command, &at_rest(nowhere), short),
-            not_finite
-        );
-        assert_eq!(
-            vehicle.attitude_and_thrust(&command, &level(), seconds(0.0)),
+            vehicle.motion(&command, &level(), seconds(0.0)),
             Err(ControlFault::Control(ControlError::InvalidParameter))
         );
         assert!(vehicle.allocate(&demand(0.0, f64::NAN, 0.0, 19.6), &level()).is_err());
@@ -1073,7 +1071,7 @@ mod tests {
             acceleration: Vec3::north_east_down::<acceleration::meter_per_second_squared>(1e155, 0.0, 0.0),
             ..stay_at(0.0, 0.0, 0.0)
         };
-        assert!(vehicle.attitude_and_thrust(&absurd, &level(), seconds(0.02)).is_ok());
+        assert!(vehicle.motion(&absurd, &level(), seconds(0.02)).is_ok());
         let next = wanted(&mut vehicle, &stay_at(0.0, 0.0, 0.0), &level());
         assert!(tilt(&next) < 1e-6, "{} degrees", tilt(&next));
     }

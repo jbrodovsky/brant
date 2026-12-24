@@ -4,7 +4,8 @@ use std::ops::Range;
 use std::thread;
 
 use brant_flight::{
-    AttitudeLaw, Autopilot, AutopilotConfig, CourseLaw, FromPath, Leg, Output, PathFollower, PathPoint, Status, Vehicle,
+    AttitudeLaw, AttitudeThrust, Autopilot, AutopilotConfig, CourseLaw, FromPath, Leg, Output, PathFollower, PathPoint,
+    Status, Vehicle,
 };
 use strapdown::nalgebra::{Vector2, Vector3};
 use strapdown::uom::si::f64::Velocity;
@@ -79,7 +80,7 @@ where
     E: Estimator,
     L: CourseLaw,
     A: AttitudeLaw,
-    V: Vehicle<Command: FromPath>,
+    V: Vehicle<Command: FromPath, Motion = AttitudeThrust>,
 {
     /// An autopilot of these `parts`, in `world`. Until its first command, the actuators stay at `start_actuators`.
     pub(crate) fn new(

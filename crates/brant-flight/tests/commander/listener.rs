@@ -41,15 +41,11 @@ pub(crate) struct Listener {
 
 impl Vehicle for Listener {
     type Command = Word;
+    type Motion = AttitudeThrust;
     type Actuators = Word;
 
-    fn attitude_and_thrust(
-        &mut self,
-        command: &Word,
-        now: &FlightState,
-        elapsed: Time,
-    ) -> Result<AttitudeThrust, ControlFault> {
-        self.vehicle.attitude_and_thrust(command, now, elapsed)
+    fn motion(&mut self, command: &Word, now: &FlightState, elapsed: Time) -> Result<AttitudeThrust, ControlFault> {
+        self.vehicle.motion(command, now, elapsed)
     }
 
     fn allocate(&mut self, demand: &TorqueThrust, now: &FlightState) -> Result<Allocated<Word>, ControlFault> {

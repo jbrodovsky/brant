@@ -11,7 +11,7 @@
 //!    [`weighted_least_squares`](regulate::allocation::weighted_least_squares) shares it out among the ailerons, the
 //!    elevator and the rudder. The throttle follows from the thrust.
 //!
-//! The first two are [`Vehicle::attitude_and_thrust`], and the last is [`Vehicle::allocate`].
+//! The first two are [`Vehicle::motion`], and the last is [`Vehicle::allocate`].
 //!
 //! # Airspeeds and height
 //!
@@ -176,7 +176,7 @@
 //!     dynamic_pressure: Some(Pressure::new::<pressure::pascal>(379.0)),
 //! };
 //! let elapsed = seconds(0.02);
-//! let wanted = vehicle.attitude_and_thrust(&command, &now, elapsed)?;
+//! let wanted = vehicle.motion(&command, &now, elapsed)?;
 //! let angles = wanted.attitude.roll_pitch_heading();
 //! assert!(angles.roll > degrees(45.0) && angles.pitch > degrees(10.0));
 //!
@@ -574,9 +574,10 @@ impl FixedWing {
 
 impl Vehicle for FixedWing {
     type Command = CourseSpeedHeight;
+    type Motion = AttitudeThrust;
     type Actuators = FixedWingActuators;
 
-    fn attitude_and_thrust(
+    fn motion(
         &mut self,
         command: &CourseSpeedHeight,
         now: &FlightState,
@@ -612,7 +613,7 @@ impl Vehicle for FixedWing {
                 rudder,
                 throttle,
             },
-            missing_torque: Vec3::from_si(missing_torque),
+            missing: Vec3::from_si(missing_torque),
         })
     }
 
@@ -903,7 +904,7 @@ mod tests {
 
     /// The first command after the start: roll and pitch in degrees, and the thrust in N.
     fn first(command: &CourseSpeedHeight, now: &FlightState) -> [f64; 3] {
-        let wanted = vehicle().attitude_and_thrust(command, now, seconds(0.02)).unwrap();
+        let wanted = vehicle().motion(command, now, seconds(0.02)).unwrap();
         let RollPitchHeading { roll, pitch, .. } = wanted.attitude.roll_pitch_heading();
         [
             roll.get::<angle::degree>(),
@@ -1010,7 +1011,7 @@ mod tests {
             };
             let now = flying(airspeed);
             let mut vehicle = vehicle();
-            let wanted = vehicle.attitude_and_thrust(&command, &now, seconds(0.02)).unwrap();
+            let wanted = vehicle.motion(&command, &now, seconds(0.02)).unwrap();
             let demand = TorqueThrust {
                 torque: Vec3::zeros(),
                 thrust: wanted.thrust,
@@ -1168,7 +1169,7 @@ mod tests {
     fn the_power_for_the_climb_that_is_left_teaches_no_drag() {
         let mut vehicle = vehicle();
         let mut next_thrust = || {
-            let wanted = vehicle.attitude_and_thrust(&straight(), &still_climbing(), seconds(0.02));
+            let wanted = vehicle.motion(&straight(), &still_climbing(), seconds(0.02));
             wanted.unwrap().thrust.value
         };
         let (before, after) = (next_thrust(), next_thrust());
@@ -1262,9 +1263,7 @@ mod tests {
             ..response()
         };
         let mut vehicle = FixedWing::new(&properties(), &response).unwrap();
-        let wanted = vehicle
-            .attitude_and_thrust(&slower, &flying(30.0), seconds(0.02))
-            .unwrap();
+        let wanted = vehicle.motion(&slower, &flying(30.0), seconds(0.02)).unwrap();
         let pitch = wanted.attitude.roll_pitch_heading().pitch;
         assert!((pitch - properties().fast.pitch).abs() < degrees(ROUNDING), "{pitch:?}");
     }
@@ -1295,7 +1294,7 @@ mod tests {
         };
         let mut vehicle = vehicle();
         let mut pitch = || {
-            let wanted = vehicle.attitude_and_thrust(&climbing, &flying(25.0), seconds(0.02));
+            let wanted = vehicle.motion(&climbing, &flying(25.0), seconds(0.02));
             let angles = wanted.unwrap().attitude.roll_pitch_heading();
             angles.pitch.get::<angle::degree>()
         };
@@ -1319,13 +1318,9 @@ mod tests {
         };
         let mut vehicle = FixedWing::new(&properties(), &response).unwrap();
         for _ in 0..3_000 {
-            vehicle
-                .attitude_and_thrust(&climbing, &flying(25.0), seconds(0.02))
-                .unwrap();
+            vehicle.motion(&climbing, &flying(25.0), seconds(0.02)).unwrap();
         }
-        let level = vehicle
-            .attitude_and_thrust(&straight(), &flying(25.0), seconds(0.02))
-            .unwrap();
+        let level = vehicle.motion(&straight(), &flying(25.0), seconds(0.02)).unwrap();
         // With 5 degrees and a quarter of the static thrust learned, the motor can still hold the height. An integral
         // stops before the step that would take it past its limit. A step is no more than
         // 3 m/s / 25 m/s * 0.02 s / 6 s = 0.023 degrees, and 3 m/s * 107.9 N / 25 m/s * 0.02 s / 6 s = 0.043 N.
@@ -1426,7 +1421,7 @@ mod tests {
                 ..banked(&flying(25.0), 30.0)
             };
             let command = CourseSpeedHeight { height, ..straight() };
-            let wanted = vehicle().attitude_and_thrust(&command, &now, seconds(0.02)).unwrap();
+            let wanted = vehicle().motion(&command, &now, seconds(0.02)).unwrap();
             let expected = GRAVITY * libm::tan(30.0_f64.to_radians()) / 25.0;
             let rate = *(wanted.attitude * wanted.rate).si();
             assert!((rate - Vector3::new(0.0, 0.0, expected)).amax() < ROUNDING, "{rate:?}");
@@ -1456,7 +1451,7 @@ mod tests {
     #[test]
     fn a_bank_in_which_the_wing_cannot_carry_it_turns_it_no_faster() {
         let now = banked(&flying(25.0), 85.0);
-        let wanted = vehicle().attitude_and_thrust(&straight(), &now, seconds(0.02)).unwrap();
+        let wanted = vehicle().motion(&straight(), &now, seconds(0.02)).unwrap();
         let rate = (wanted.attitude * wanted.rate).si().z;
         let most = max_course_rate(25.0, 0.0) / 0.8;
         assert!((rate - most).abs() < ROUNDING, "{rate}");
@@ -1471,12 +1466,8 @@ mod tests {
             ..flying(22.0)
         };
         let mut vehicle = vehicle();
-        vehicle
-            .attitude_and_thrust(&straight(), &without, seconds(0.02))
-            .unwrap();
-        let wanted = vehicle
-            .attitude_and_thrust(&straight(), &flying(22.0), seconds(0.02))
-            .unwrap();
+        vehicle.motion(&straight(), &without, seconds(0.02)).unwrap();
+        let wanted = vehicle.motion(&straight(), &flying(22.0), seconds(0.02)).unwrap();
         let expected = first(&straight(), &flying(22.0))[2];
         assert!((wanted.thrust.value - expected).abs() < ROUNDING, "{:?}", wanted.thrust);
     }
@@ -1488,7 +1479,7 @@ mod tests {
                 torque,
                 thrust: Force::new::<force::newton>(10.0),
             };
-            vehicle().allocate(&demand, &flying(25.0)).unwrap().missing_torque
+            vehicle().allocate(&demand, &flying(25.0)).unwrap().missing
         };
         assert_eq!(missing(newton_meters(20.0, 5.0, -5.0)), Vec3::zeros());
         let much = missing(newton_meters(100.0, 0.0, 0.0));
@@ -1512,9 +1503,7 @@ mod tests {
     fn a_number_that_is_not_finite_is_refused_and_changes_nothing() {
         let nan = f64::NAN;
         let mut vehicle = vehicle();
-        vehicle
-            .attitude_and_thrust(&straight(), &flying(24.0), seconds(0.02))
-            .unwrap();
+        vehicle.motion(&straight(), &flying(24.0), seconds(0.02)).unwrap();
         let before = vehicle;
         for command in [
             CourseSpeedHeight {
@@ -1534,11 +1523,7 @@ mod tests {
                 ..straight()
             },
         ] {
-            assert!(
-                vehicle
-                    .attitude_and_thrust(&command, &flying(25.0), seconds(0.02))
-                    .is_err()
-            );
+            assert!(vehicle.motion(&command, &flying(25.0), seconds(0.02)).is_err());
         }
         let lost = FlightState {
             velocity: flying(nan).velocity,
@@ -1549,14 +1534,10 @@ mod tests {
             ..flying(25.0)
         });
         for now in [lost, nowhere, too_low, too_high] {
-            assert!(vehicle.attitude_and_thrust(&straight(), &now, seconds(0.02)).is_err());
+            assert!(vehicle.motion(&straight(), &now, seconds(0.02)).is_err());
         }
         for elapsed in [0.0, -0.02, nan] {
-            assert!(
-                vehicle
-                    .attitude_and_thrust(&straight(), &flying(25.0), seconds(elapsed))
-                    .is_err()
-            );
+            assert!(vehicle.motion(&straight(), &flying(25.0), seconds(elapsed)).is_err());
         }
         for (torque, thrust) in [(newton_meters(nan, 0.0, 0.0), 0.0), (Vec3::zeros(), nan)] {
             let demand = TorqueThrust {

@@ -1,16 +1,16 @@
-//! What every class of vehicle does for the autopilot, and what it exchanges with the attitude controller.
+//! What every class of vehicle does for the autopilot, and what an aircraft exchanges with its attitude controller.
 
 use strapdown::uom::si::f64::{AngularVelocity, Force, Length, Time, Velocity};
 use strapdown::{AngularRate, Body, Ltp, Rot, TorqueVector, Vec3};
 
-use crate::{ControlFault, FlightState};
+use crate::{ControlFault, FlightState, Motion};
 
 /// How much of the course rate that a vehicle can fly a path gets. See [`Vehicle::max_course_rate`].
 pub(crate) const PART_OF_COURSE_RATE: f64 = 0.8;
 
-/// The attitude and thrust that a vehicle needs to follow its command.
+/// The attitude and thrust that an aircraft needs to follow its command.
 ///
-/// Every class of vehicle can fly this, so the same attitude controllers work for all of them.
+/// Every class of aircraft can fly this, so the same attitude controllers work for all of them.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AttitudeThrust {
     /// The wanted attitude.
@@ -35,12 +35,34 @@ pub struct TorqueThrust {
     pub thrust: Force,
 }
 
-/// Settings of the actuators, and the torque that they leave undone.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Allocated<A> {
+impl Motion for AttitudeThrust {
+    type Demand = TorqueThrust;
+    /// Only the torque. Thrust that is missing isn't reported, because only the vehicle's own integrals depend on it.
+    type Missing = Vec3<Body, TorqueVector>;
+
+    fn held(self) -> Self {
+        // The rate was that of the way from one attitude to the next, and this one stays.
+        Self {
+            rate: Vec3::zeros(),
+            ..self
+        }
+    }
+
+    fn without_turning(demand: &TorqueThrust) -> TorqueThrust {
+        TorqueThrust {
+            torque: Vec3::zeros(),
+            ..*demand
+        }
+    }
+}
+
+/// Settings of the actuators, and what they leave undone. `A` is what the actuators are set to, and `M` is the
+/// [`Missing`](Motion::Missing) of the vehicle's motion: for an aircraft, a torque.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Allocated<A, M = Vec3<Body, TorqueVector>> {
     /// The settings.
     pub actuators: A,
-    /// The torque that was asked for, minus the one that the settings give.
+    /// What was asked for, minus what the settings give.
     ///
     /// Each axis is zero unless an actuator at its limit, or the lack of one, keeps a part of the demand that matters
     /// from being met. Report a rest that is too small to matter as zero, on each axis for itself and whether or not
@@ -48,17 +70,15 @@ pub struct Allocated<A> {
     /// always leaves such rests: when it gives up yaw, a little of roll and pitch is missing too. The attitude
     /// controller stops an integral for as long as anything is missing on its axis, so a rest that stays would stop it
     /// for good.
-    ///
-    /// Thrust that is missing isn't reported, because only the vehicle's own integrals depend on it.
-    pub missing_torque: Vec3<Body, TorqueVector>,
+    pub missing: M,
 }
 
 /// A class of vehicle: how it follows a command, and which actuators it has.
 ///
-/// The autopilot calls [`attitude_and_thrust`](Self::attitude_and_thrust) and then [`allocate`](Self::allocate), with
-/// the attitude controller between them: [`torque_and_thrust`](crate::torque_and_thrust) turns the result of the first
-/// into the argument of the second. The torque that the second reports as missing then goes to
-/// [`AttitudeLaw::hold_integrals`](crate::AttitudeLaw::hold_integrals).
+/// The autopilot calls [`motion`](Self::motion) and then [`allocate`](Self::allocate), with a control law between them:
+/// any [`MotionLaw`](crate::MotionLaw) for the vehicle's [`Motion`](Self::Motion) turns the result of the first into the
+/// argument of the second. What the second reports as missing then goes back to the law. For an aircraft, that is any
+/// [`AttitudeLaw`](crate::AttitudeLaw).
 ///
 /// # Examples
 ///
@@ -69,25 +89,30 @@ pub struct Allocated<A> {
 /// ```
 #[doc = include_str!("../tests/closed_loop/airship.rs")]
 /// ```
+///
+/// [`HeadingSpeed`](crate::HeadingSpeed) has the same for a boat.
 pub trait Vehicle {
     /// What this class of vehicle can follow.
     type Command;
+    /// What it needs to follow its command: an [`AttitudeThrust`] for an aircraft, and a
+    /// [`HeadingSpeed`](crate::HeadingSpeed) for a vehicle on the water or on the ground.
+    type Motion: Motion;
     /// The settings of its actuators.
     type Actuators: Copy;
 
-    /// The attitude and thrust with which the vehicle follows `command`. `elapsed` is the time since the last
+    /// The motion with which the vehicle follows `command`. `elapsed` is the time since the last
     /// call.
     ///
     /// # Errors
     ///
     /// Returns a [`ControlFault`] if the command or the state cannot be used. The vehicle is then as it was before
     /// the call.
-    fn attitude_and_thrust(
+    fn motion(
         &mut self,
         command: &Self::Command,
         now: &FlightState,
         elapsed: Time,
-    ) -> Result<AttitudeThrust, ControlFault>;
+    ) -> Result<Self::Motion, ControlFault>;
 
     /// The settings of the actuators that come closest to `demand`.
     ///
@@ -97,9 +122,9 @@ pub trait Vehicle {
     /// the call.
     fn allocate(
         &mut self,
-        demand: &TorqueThrust,
+        demand: &<Self::Motion as Motion>::Demand,
         now: &FlightState,
-    ) -> Result<Allocated<Self::Actuators>, ControlFault>;
+    ) -> Result<Allocated<Self::Actuators, <Self::Motion as Motion>::Missing>, ControlFault>;
 
     /// How fast a path may turn the vehicle's course while it flies at `speed` and at this `height`, in still air. The
     /// speed is the one of its legs: over the ground for a multirotor, and through the air for a fixed-wing. The height

@@ -1,6 +1,6 @@
 //! What the vehicle does with the bytes from Linux.
 
-use brant_flight::{self as autopilot, AttitudeLaw, Commander, CourseLaw, FromPath, Manoeuvres, Mission};
+use brant_flight::{self as autopilot, Commander, CourseLaw, FromPath, Manoeuvres, Mission, MotionLaw};
 use strapdown::{Estimator, Micros, NavError, SensorEvent, StartState};
 
 use crate::message::{MissionAnswer, NumberedItem, Request, RequestAnswer};
@@ -30,7 +30,7 @@ impl<E, L, A, V, F> Decides for Commander<E, L, A, V, F>
 where
     E: Estimator,
     L: CourseLaw + Clone,
-    A: AttitudeLaw + Clone,
+    A: MotionLaw<V::Motion> + Clone,
     V: Manoeuvres + Clone,
     V::Command: FromPath,
     F: Fn(&StartState) -> Result<E, NavError>,

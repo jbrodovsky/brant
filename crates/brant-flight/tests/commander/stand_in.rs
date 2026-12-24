@@ -26,14 +26,10 @@ impl FromPath for Word {
 
 impl Vehicle for StandIn {
     type Command = Word;
+    type Motion = AttitudeThrust;
     type Actuators = Word;
 
-    fn attitude_and_thrust(
-        &mut self,
-        command: &Word,
-        _: &FlightState,
-        _: Time,
-    ) -> Result<AttitudeThrust, ControlFault> {
+    fn motion(&mut self, command: &Word, _: &FlightState, _: Time) -> Result<AttitudeThrust, ControlFault> {
         self.command = *command;
         Ok(AttitudeThrust {
             attitude: Rot::level_north(),
@@ -45,7 +41,7 @@ impl Vehicle for StandIn {
     fn allocate(&mut self, _: &TorqueThrust, _: &FlightState) -> Result<Allocated<Word>, ControlFault> {
         Ok(Allocated {
             actuators: self.command,
-            missing_torque: Vec3::zeros(),
+            missing: Vec3::zeros(),
         })
     }
 

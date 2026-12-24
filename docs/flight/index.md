@@ -17,6 +17,9 @@ leg --path law--> setpoint --vehicle--> attitude and thrust --attitude law--> to
 | Which actuators give that torque | `Vehicle` | [Multirotor](multirotor.md), [Fixed-wing](fixed-wing.md) |
 | Which leg comes next, and what to do when something fails | `Commander` | [Missions and failsafes](missions.md) |
 
+That is an aircraft. A boat or a rover takes a heading and a speed instead of an attitude and a thrust, and
+[goes through the same steps](../extending/parts.md#vehicles-that-dont-fly).
+
 Two attitude laws are there. `AttitudeController`, from `regulate`, works on the rotation itself and knows the inertia.
 `PidAttitude` has a PID for each axis, and cancels a steady torque over time. Both turn the shortest way. If the actuators
 can't give the whole torque, the law hears about it, so that its integral doesn't run on.

@@ -52,7 +52,7 @@ impl FixedWing {
         elapsed: Time,
     ) -> Result<AttitudeThrust, ControlFault> {
         match *command {
-            FixedWingCommand::Steer(command) => self.attitude_and_thrust(&command, now, elapsed),
+            FixedWingCommand::Steer(command) => self.motion(&command, now, elapsed),
             FixedWingCommand::ClimbOut { airspeed } => {
                 self.fly_straight(airspeed, airspeed * AS_STEEP_AS_IT_CAN, 1.0, now, elapsed)
             }

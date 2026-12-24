@@ -99,18 +99,19 @@ impl<A: AttitudeLaw> AttitudeLaw for Unreliable<A> {
     }
 }
 
-impl<V: Vehicle> Vehicle for Unreliable<V> {
+impl<V: Vehicle<Motion = AttitudeThrust>> Vehicle for Unreliable<V> {
     type Command = V::Command;
+    type Motion = AttitudeThrust;
     type Actuators = V::Actuators;
 
-    fn attitude_and_thrust(
+    fn motion(
         &mut self,
         command: &V::Command,
         now: &FlightState,
         elapsed: Time,
     ) -> Result<AttitudeThrust, ControlFault> {
         self.check(PART_ERROR)?;
-        self.part.attitude_and_thrust(command, now, elapsed)
+        self.part.motion(command, now, elapsed)
     }
 
     fn allocate(&mut self, demand: &TorqueThrust, now: &FlightState) -> Result<Allocated<V::Actuators>, ControlFault> {
@@ -126,17 +127,18 @@ impl<V: Vehicle> Vehicle for Unreliable<V> {
 /// A vehicle whose outer loop fails for as long as the switch is on. Its actuators still get their settings.
 struct UnreliableOuterLoop<V>(Unreliable<V>);
 
-impl<V: Vehicle> Vehicle for UnreliableOuterLoop<V> {
+impl<V: Vehicle<Motion = AttitudeThrust>> Vehicle for UnreliableOuterLoop<V> {
     type Command = V::Command;
+    type Motion = AttitudeThrust;
     type Actuators = V::Actuators;
 
-    fn attitude_and_thrust(
+    fn motion(
         &mut self,
         command: &V::Command,
         now: &FlightState,
         elapsed: Time,
     ) -> Result<AttitudeThrust, ControlFault> {
-        self.0.attitude_and_thrust(command, now, elapsed)
+        self.0.motion(command, now, elapsed)
     }
 
     fn allocate(&mut self, demand: &TorqueThrust, now: &FlightState) -> Result<Allocated<V::Actuators>, ControlFault> {
@@ -167,7 +169,7 @@ fn fly_with_a_failure<E, A, V>(
 where
     E: Estimator,
     A: AttitudeLaw,
-    V: Vehicle<Actuators = [AngularVelocity; 4], Command: FromPath>,
+    V: Vehicle<Actuators = [AngularVelocity; 4], Command: FromPath, Motion = AttitudeThrust>,
 {
     let mut flight = flight(world, estimator, line_of_sight(), attitude_law, vehicle);
     flight.follow(climb());
@@ -262,7 +264,7 @@ type FlightOf<V> = Flight<physics::Multirotor, InsWith<Ekf<State>>, LineOfSight<
 /// The flight of `vehicle` at 15 s, just as it comes to a corner of 90 degrees.
 fn at_a_corner<V>(seed: u64, vehicle: V) -> FlightOf<V>
 where
-    V: Vehicle<Actuators = [AngularVelocity; 4], Command: FromPath>,
+    V: Vehicle<Actuators = [AngularVelocity; 4], Command: FromPath, Motion = AttitudeThrust>,
 {
     let world = world(seed);
     let estimator = ins(ekf, &world);
@@ -368,7 +370,7 @@ where
     E: Estimator,
     L: CourseLaw,
     A: AttitudeLaw,
-    V: Vehicle<Command: FromPath>,
+    V: Vehicle<Command: FromPath, Motion = AttitudeThrust>,
     Flight<F, E, L, A, V>: Clone,
 {
     let end = Micros(changed.end.0.saturating_add(10_000_000));

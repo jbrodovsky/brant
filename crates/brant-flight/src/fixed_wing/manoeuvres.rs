@@ -290,9 +290,10 @@ impl Manoeuvres for FixedWingPilot {
 
 impl Vehicle for FixedWingPilot {
     type Command = FixedWingCommand;
+    type Motion = AttitudeThrust;
     type Actuators = FixedWingActuators;
 
-    fn attitude_and_thrust(
+    fn motion(
         &mut self,
         command: &FixedWingCommand,
         now: &FlightState,
@@ -521,7 +522,7 @@ mod tests {
             let climb_out = FixedWingCommand::ClimbOut {
                 airspeed: Velocity::new::<velocity::meter_per_second>(25.0),
             };
-            pilot.attitude_and_thrust(&climb_out, &state, seconds(0.02)).unwrap();
+            pilot.motion(&climb_out, &state, seconds(0.02)).unwrap();
             pilot.landing_course(&now).get::<angle::degree>()
         };
         // The wind blows to the south, so it lands to the north.
