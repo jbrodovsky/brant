@@ -1,7 +1,7 @@
 //! What the vehicle does with the bytes from Linux.
 
+use brant_flight::{self as autopilot, AttitudeLaw, Commander, CourseLaw, FromPath, Manoeuvres, Mission};
 use strapdown::{Estimator, Micros, NavError, StartState};
-use strapdown_autopilot::{self as autopilot, AttitudeLaw, Commander, CourseLaw, FromPath, Manoeuvres, Mission};
 
 use crate::message::{MissionAnswer, NumberedItem, Request, RequestAnswer};
 use crate::{FrameError, FromVehicle, Message, Reader, ToVehicle, Upload};

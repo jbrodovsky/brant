@@ -5,12 +5,12 @@
 
 use std::f64::consts::TAU;
 
+use brant_flight::{Geofence, GeofenceError, MOST_CORNERS, PathPoint, Place};
 use rand_chacha::ChaCha12Rng;
 use rand_core::{Rng as _, SeedableRng as _};
 use strapdown::nalgebra::{Matrix2, Vector2};
 use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length;
-use strapdown_autopilot::{Geofence, GeofenceError, MOST_CORNERS, PathPoint, Place};
 
 fn meters(number: f64) -> Length {
     Length::new::<length::meter>(number)

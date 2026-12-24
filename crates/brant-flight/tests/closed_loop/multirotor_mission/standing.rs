@@ -1,7 +1,7 @@
 //! The x500 on the ground, before it takes off.
 
 use super::{Knowledge, SEEDS, Trip, for_seeds, up};
-use strapdown_autopilot::x500;
+use brant_flight::x500;
 
 /// Its motors idle for a minute. The wind and the updrafts of its gusts must neither move nor tip it.
 #[test]

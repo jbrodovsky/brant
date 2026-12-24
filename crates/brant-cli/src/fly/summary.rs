@@ -2,21 +2,21 @@
 
 use std::fmt;
 
+use brant_flight::{ControlFault, Failure, LegDistance, Status};
 use strapdown::nalgebra::{Matrix3, Vector3};
 use strapdown::uom::si::f64::{Angle, Length, Velocity};
 use strapdown::uom::si::{angle, length, velocity};
 use strapdown::{Geodetic, MeasurementKind, MeasurementReport, Micros, NavError};
-use strapdown_autopilot::{ControlFault, Failure, LegDistance, Status};
 
 use super::mission_total::MissionSummary;
 use super::recorder::Moment;
 use super::world::Outage;
-use crate::outcomes::OutcomeCounts;
-use crate::table::table;
+use strapdown_cli::OutcomeCounts;
+use strapdown_cli::table::table;
 
 /// How a flight went, up to the end of its last leg or its mission or to the moment when it ended badly.
 ///
-/// Its `Display` is what `strapdown fly` prints.
+/// Its `Display` is what `brant fly` prints.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FlightSummary {
     /// How long the flight took.

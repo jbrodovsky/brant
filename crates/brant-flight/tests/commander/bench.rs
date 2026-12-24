@@ -4,6 +4,13 @@ use std::cell::Cell;
 use std::ops::Range;
 use std::rc::Rc;
 
+use brant_flight::orientate::vehicle::path::LineOfSight;
+use brant_flight::regulate::geometric::{AttitudeReference, AttitudeState};
+use brant_flight::regulate::{ControlError, Controller};
+use brant_flight::{
+    Armed, AttitudeLaw, Commander, CommanderConfig, CommanderOutput, CommanderStatus, Disarmed, Manoeuvre, Manoeuvres,
+    Mission, MissionItem, PathFollower, Vehicle, lost_limits,
+};
 use strapdown::nalgebra::Vector3;
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Time};
 use strapdown::uom::si::{acceleration, angle, angular_velocity, length, magnetic_flux_density, time, velocity};
@@ -12,13 +19,6 @@ use strapdown::{
     FixVelocity, Geodetic, GnssFix, GyroBiasWalk, GyroNoise, HealthLimits, ImuIncrement, InsConfig, InsNoise,
     LatitudeLongitude, MagBiasWalk, MeasurementKind, MeasurementReport, Micros, NavError, NavSolution, Outcome,
     SensorEvent, SensorSample, StartState, StatedHeading, Vec3,
-};
-use strapdown_autopilot::orientate::vehicle::path::LineOfSight;
-use strapdown_autopilot::regulate::geometric::{AttitudeReference, AttitudeState};
-use strapdown_autopilot::regulate::{ControlError, Controller};
-use strapdown_autopilot::{
-    Armed, AttitudeLaw, Commander, CommanderConfig, CommanderOutput, CommanderStatus, Disarmed, Manoeuvre, Manoeuvres,
-    Mission, MissionItem, PathFollower, Vehicle, lost_limits,
 };
 
 use crate::stand_in::{StandIn, Word};

@@ -1,9 +1,9 @@
 //! What the Aerosonde does by itself when something goes wrong.
 
+use brant_flight::{Failsafe, Fences, Geofence, MissionItem, Mode, Place};
 use strapdown::uom::si::f64::Pressure;
 use strapdown::uom::si::pressure;
 use strapdown::{SensorEvent, SensorSample};
-use strapdown_autopilot::{Failsafe, Fences, Geofence, MissionItem, Mode, Place};
 
 use crate::flight::for_seeds;
 use crate::sensing::{meters, moderate_gusts, seconds};

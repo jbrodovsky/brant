@@ -2,13 +2,13 @@
 
 use std::io::{Write, stdout};
 
+use brant_examples::figure::{Color, Figure};
+use brant_examples::setup::{meters, meters_per_second};
+use brant_examples::x500::{SAMPLE, hovering, navigation, plane, point, position};
+use brant_examples::{ExampleResult, wants_figure};
+use brant_flight::{Autopilot, AutopilotConfig, Leg, Multirotor, PathFollower, PathPoint, Turn, x500};
 use strapdown::uom::si::length;
 use strapdown::{Micros, Plant, SensorSource};
-use strapdown_autopilot::{Autopilot, AutopilotConfig, Leg, Multirotor, PathFollower, PathPoint, Turn, x500};
-use strapdown_examples::figure::{Color, Figure};
-use strapdown_examples::setup::{meters, meters_per_second};
-use strapdown_examples::x500::{SAMPLE, hovering, navigation, plane, point, position};
-use strapdown_examples::{ExampleResult, wants_figure};
 
 const SEED: u64 = 1;
 

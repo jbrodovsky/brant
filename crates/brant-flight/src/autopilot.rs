@@ -214,11 +214,11 @@ pub struct Failure {
 /// The parts are made one by one, so another path law or attitude controller changes one line:
 ///
 /// ```
-/// use strapdown_autopilot::orientate::vehicle::path::LineOfSight;
-/// use strapdown_autopilot::regulate::geometric::AttitudeController;
-/// use strapdown_autopilot::strapdown::uom::si::f64::{AngularVelocity, Velocity};
-/// use strapdown_autopilot::strapdown::{Estimator, Micros, SensorEvent};
-/// use strapdown_autopilot::{Autopilot, AutopilotConfig, ControlFault, Leg, Multirotor, PathFollower};
+/// use brant_flight::orientate::vehicle::path::LineOfSight;
+/// use brant_flight::regulate::geometric::AttitudeController;
+/// use brant_flight::strapdown::uom::si::f64::{AngularVelocity, Velocity};
+/// use brant_flight::strapdown::{Estimator, Micros, SensorEvent};
+/// use brant_flight::{Autopilot, AutopilotConfig, ControlFault, Leg, Multirotor, PathFollower};
 ///
 /// /// The motors' speeds after the first `events` of a flight along `leg`.
 /// fn first_step(
@@ -246,11 +246,11 @@ pub struct Failure {
 /// Parts that don't fit don't compile. A PID for one axis is no attitude controller:
 ///
 /// ```compile_fail,E0277
-/// # use strapdown_autopilot::orientate::vehicle::path::LineOfSight;
-/// # use strapdown_autopilot::regulate::pid::Pid;
-/// # use strapdown_autopilot::strapdown::Estimator;
-/// # use strapdown_autopilot::strapdown::uom::si::f64::AngularVelocity;
-/// # use strapdown_autopilot::{Autopilot, AutopilotConfig, ControlFault, Multirotor, PathFollower};
+/// # use brant_flight::orientate::vehicle::path::LineOfSight;
+/// # use brant_flight::regulate::pid::Pid;
+/// # use brant_flight::strapdown::Estimator;
+/// # use brant_flight::strapdown::uom::si::f64::AngularVelocity;
+/// # use brant_flight::{Autopilot, AutopilotConfig, ControlFault, Multirotor, PathFollower};
 /// fn assemble(
 ///     estimator: impl Estimator,
 ///     follower: PathFollower<LineOfSight<f64>>,
@@ -266,11 +266,11 @@ pub struct Failure {
 /// Nor can a vehicle follow a path if its command isn't made from one. This one takes a heading:
 ///
 /// ```compile_fail,E0277
-/// # use strapdown_autopilot::orientate::vehicle::path::LineOfSight;
-/// # use strapdown_autopilot::regulate::geometric::AttitudeController;
-/// # use strapdown_autopilot::strapdown::Estimator;
-/// # use strapdown_autopilot::strapdown::uom::si::f64::Angle;
-/// # use strapdown_autopilot::{Autopilot, AutopilotConfig, ControlFault, PathFollower, Vehicle};
+/// # use brant_flight::orientate::vehicle::path::LineOfSight;
+/// # use brant_flight::regulate::geometric::AttitudeController;
+/// # use brant_flight::strapdown::Estimator;
+/// # use brant_flight::strapdown::uom::si::f64::Angle;
+/// # use brant_flight::{Autopilot, AutopilotConfig, ControlFault, PathFollower, Vehicle};
 /// fn assemble<V: Vehicle<Command = Angle>>(
 ///     estimator: impl Estimator,
 ///     follower: PathFollower<LineOfSight<f64>>,

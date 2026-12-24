@@ -1,7 +1,7 @@
 //! The mission of the design's demo, against the limits that the design has for it.
 
+use brant_flight::{Manoeuvre, MissionItem, Mode};
 use strapdown::nalgebra::Vector3;
-use strapdown_autopilot::{Manoeuvre, MissionItem, Mode};
 
 use super::{BOTH, Knowledge, Landing, Moment, SEEDS, Trip, for_seeds, waypoint};
 use crate::sensing::{meters, seconds};

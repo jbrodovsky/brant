@@ -17,6 +17,7 @@ use std::ops::RangeInclusive;
 use std::rc::Rc;
 use std::thread;
 
+use brant_flight::{AttitudeLaw, CourseLaw, FromPath, Leg, PathPoint, Turn, Vehicle};
 use rand_chacha::ChaCha12Rng;
 use rand_core::SeedableRng;
 use rand_distr::{Distribution, StandardNormal};
@@ -27,7 +28,6 @@ use strapdown::{
     Estimator, Geodetic, InsFilter, MeasurementKind, MeasurementReport, Micros, NavError, NavSolution, Outcome, Rot,
     SensorEvent, StartBiases, StartState, Vec3, pressure_height,
 };
-use strapdown_autopilot::{AttitudeLaw, CourseLaw, FromPath, Leg, PathPoint, Turn, Vehicle};
 use strapdown_physics::{Airframe, Simulator};
 
 use crate::flight::{Flight, point};

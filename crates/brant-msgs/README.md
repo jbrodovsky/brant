@@ -1,15 +1,14 @@
-# strapdown-msgs
+# brant-msgs
 
 Messages between the two computers of a vehicle: a microcontroller that flies it, and a Linux computer that plans.
 `no_std`, without allocation.
 
-This crate is part of strapdown v2, which is in development on the `v2` branch of
-[strapdown-rs](https://github.com/jbrodovsky/strapdown-rs).
+This crate is part of [Brant](../../README.md).
 
 **Linux asks, and the vehicle decides.** Linux never sends an actuator setting. Every request and every mission goes to
 the vehicle's `Commander`, which can refuse it, and the vehicle flies on without Linux.
 
-In 2.0, both sides run in one desktop program, and every message still goes through its bytes. So the split is real
+For now, both sides run in one desktop program, and every message still goes through its bytes. So the split is real
 before there is a board.
 
 ## Who sends what

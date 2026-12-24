@@ -1,6 +1,6 @@
 # Flight
 
-An autopilot turns "fly along this line" into settings for motors and surfaces, several times a second. strapdown does
+An autopilot turns "fly along this line" into settings for motors and surfaces, several times a second. Brant does
 it in steps, each with a part of its own:
 
 ```text
@@ -24,19 +24,19 @@ can't give the whole torque, the law hears about it, so that its integral doesn'
 ## Example
 
 ```bash
-cargo run --release -p strapdown-examples --example autopilot
+cargo run --release -p brant-examples --example autopilot
 ```
 
 An autopilot for the simulated x500, a quadrotor of 2 kg, from its parts:
 
 ```rust
---8<-- "crates/strapdown-examples/examples/autopilot.rs:parts"
+--8<-- "crates/brant-examples/examples/autopilot.rs:parts"
 ```
 
 The program gives it a line and then an orbit, in a wind of 5 m/s:
 
 ```rust
---8<-- "crates/strapdown-examples/examples/autopilot.rs:loop"
+--8<-- "crates/brant-examples/examples/autopilot.rs:loop"
 ```
 
 ```text

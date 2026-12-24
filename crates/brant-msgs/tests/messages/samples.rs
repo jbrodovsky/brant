@@ -1,11 +1,11 @@
 //! Messages of every kind, with everything that can be in them.
 
-use strapdown_msgs::message::{
+use brant_msgs::message::{
     Armed, CommanderStatus, Disarmed, Doubt, Doubted, Doubts, Failsafe, Failure, Failures, Fault, HiddenMovement,
     Manoeuvre, Missing, MissionAnswer, MissionItem, MissionRefusal, Mode, NotReady, NumberedItem, Obstacle, Refusal,
     Request, RequestAnswer, SensorProblem, Solution, Stage, Status,
 };
-use strapdown_msgs::{FromVehicle, Message, ToVehicle};
+use brant_msgs::{FromVehicle, Message, ToVehicle};
 
 /// A time after an hour of flight.
 const HOUR_US: u64 = 3_600_000_000;

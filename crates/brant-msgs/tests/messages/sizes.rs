@@ -1,6 +1,6 @@
 //! The table of sizes in the README.
 
-use strapdown_msgs::{LONGEST_FRAME, Message};
+use brant_msgs::{LONGEST_FRAME, Message};
 
 use crate::line::frame;
 use crate::samples::{LONGEST, USUAL};

@@ -1,8 +1,8 @@
 //! Messages there and back, and what is no message.
 
+use brant_msgs::message::{MissionItem, NumberedItem, Request};
+use brant_msgs::{FrameError, LONGEST_FRAME, Message, Reader, ToVehicle, VERSION};
 use crc::{CRC_32_ISCSI, Crc};
-use strapdown_msgs::message::{MissionItem, NumberedItem, Request};
-use strapdown_msgs::{FrameError, LONGEST_FRAME, Message, Reader, ToVehicle, VERSION};
 
 use crate::line::{frame, frame_with, read};
 use crate::samples;

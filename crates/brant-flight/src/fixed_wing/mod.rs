@@ -107,16 +107,16 @@
 //! One round of control for an Aerosonde that flies north at 25 m/s, and should turn to the east and climb:
 //!
 //! ```
-//! use strapdown_autopilot::regulate::geometric::{AttitudeController, AttitudeGains};
-//! use strapdown_autopilot::strapdown::nalgebra::{Matrix3, Vector3};
-//! use strapdown_autopilot::strapdown::uom::si::f64::{
+//! use brant_flight::regulate::geometric::{AttitudeController, AttitudeGains};
+//! use brant_flight::strapdown::nalgebra::{Matrix3, Vector3};
+//! use brant_flight::strapdown::uom::si::f64::{
 //!     Angle, AngularVelocity, Force, Length, Mass, Pressure, Time, Velocity,
 //! };
-//! use strapdown_autopilot::strapdown::uom::si::{
+//! use brant_flight::strapdown::uom::si::{
 //!     angle, angular_velocity, force, length, mass, pressure, time, torque, velocity,
 //! };
-//! use strapdown_autopilot::strapdown::{Micros, RollPitchHeading, Rot, Vec3};
-//! use strapdown_autopilot::{
+//! use brant_flight::strapdown::{Micros, RollPitchHeading, Rot, Vec3};
+//! use brant_flight::{
 //!     CourseSpeedHeight, FixedWing, FixedWingProperties, FixedWingResponse, FlightState, LevelFlight, Vehicle,
 //!     torque_and_thrust, torque_limits,
 //! };
@@ -184,7 +184,7 @@
 //! let actuators = vehicle.allocate(&demand, &now)?.actuators;
 //! assert!(actuators.aileron > degrees(10.0) && actuators.elevator < degrees(-10.0));
 //! assert!(actuators.throttle > 0.99);
-//! # Ok::<(), strapdown_autopilot::ControlFault>(())
+//! # Ok::<(), brant_flight::ControlFault>(())
 //! ```
 
 mod commands;

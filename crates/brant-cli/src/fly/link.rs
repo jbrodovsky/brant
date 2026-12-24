@@ -4,11 +4,11 @@
 //! and has the vehicle armed when that is ready. Here both run in one program, but **every message goes over the line as
 //! bytes**, as it would on a real vehicle.
 
+use brant_flight::{CommanderStatus, Mission};
+use brant_msgs::message::{self, Doubts, Manoeuvre, Refusal, Request, RequestAnswer, Status};
+use brant_msgs::vehicle_end::Decides;
+use brant_msgs::{FromVehicle, LONGEST_FRAME, Message, Reader, ToVehicle, VehicleEnd, upload, write};
 use strapdown::Micros;
-use strapdown_autopilot::{CommanderStatus, Mission};
-use strapdown_msgs::message::{self, Doubts, Manoeuvre, Refusal, Request, RequestAnswer, Status};
-use strapdown_msgs::vehicle_end::Decides;
-use strapdown_msgs::{FromVehicle, LONGEST_FRAME, Message, Reader, ToVehicle, VehicleEnd, upload, write};
 
 use super::error::BadEnd;
 
@@ -190,10 +190,10 @@ fn waits_for_its_launch(armed: &message::Armed) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use brant_flight::{Disarmed, MissionItem, Refusal as Refused, Request as Requested};
+    use brant_msgs::message::{MissionAnswer, Obstacle};
     use strapdown::uom::si::f64::Length;
     use strapdown::uom::si::length;
-    use strapdown_autopilot::{Disarmed, MissionItem, Refusal as Refused, Request as Requested};
-    use strapdown_msgs::message::{MissionAnswer, Obstacle};
 
     use super::*;
 

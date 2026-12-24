@@ -1,10 +1,10 @@
 //! The search for a route over the places of a grid.
 
+use brant_flight::PathPoint;
 use pathfinding::directed::astar::astar;
 use pathfinding::num_traits::ToPrimitive;
 use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length::millimeter;
-use strapdown_autopilot::PathPoint;
 
 use super::rule::FlightRule;
 use super::way_between;

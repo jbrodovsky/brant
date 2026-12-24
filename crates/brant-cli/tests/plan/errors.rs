@@ -1,9 +1,9 @@
 //! Requests for which there is no route, and what the message says.
 
+use brant_cli::config::VehicleKind;
+use brant_cli::plan::plan_route;
 use strapdown::uom::si::f64::Velocity;
 use strapdown::uom::si::velocity;
-use strapdown_cli::config::VehicleKind;
-use strapdown_cli::plan::plan_route;
 
 use crate::common::{Fence, Map, Mound, rectangle};
 

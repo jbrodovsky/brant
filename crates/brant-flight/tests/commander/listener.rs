@@ -3,13 +3,13 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use strapdown::Micros;
-use strapdown::uom::si::f64::{AngularVelocity, Length, Time, Velocity};
-use strapdown::uom::si::velocity;
-use strapdown_autopilot::{
+use brant_flight::{
     Allocated, AttitudeThrust, ControlFault, FlightState, Instruction, Manoeuvre, Manoeuvres, Progress, Request,
     Situation, TorqueThrust, Vehicle,
 };
+use strapdown::Micros;
+use strapdown::uom::si::f64::{AngularVelocity, Length, Time, Velocity};
+use strapdown::uom::si::velocity;
 
 use crate::bench::{Bench, demo_mission};
 use crate::stand_in::{StandIn, Word};

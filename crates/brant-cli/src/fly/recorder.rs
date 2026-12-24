@@ -4,21 +4,21 @@ use std::fs::{self, File};
 use std::io::Write as _;
 use std::path::PathBuf;
 
+use brant_flight::PathSetpoint;
 use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::{length, velocity};
 use strapdown::{
     Ecef, Geodetic, MeasurementReport, Micros, NavSolution, Position, SensorEvent, SensorSample, StartState, Vec3,
 };
-use strapdown_autopilot::PathSetpoint;
 use strapdown_physics::VehicleId;
 
 use super::error::{FlightError, Section};
 use super::flight_record::{ActuatorSettings, FlightRecord};
 use super::legs::PlannedLeg;
 use crate::config::Output;
-use crate::files::{FileError, Unfinished, io_error};
-use crate::log::{FlightTruth, LogError, LogItem, LogWriter, SolutionInterval};
-use crate::plot::{GroundTrack, TimePlot};
+use strapdown_cli::files::{FileError, Unfinished, io_error};
+use strapdown_cli::log::{FlightTruth, LogError, LogItem, LogWriter, SolutionInterval};
+use strapdown_cli::plot::{GroundTrack, TimePlot};
 
 /// The least time between two points of a line in the plots. A multirotor flies 1 m in it, and an aircraft 5 m.
 const PLOT_SPACING: Micros = Micros(200_000);
@@ -248,17 +248,17 @@ impl Recorder {
 
 #[cfg(test)]
 mod tests {
+    use brant_flight::{FixedWingActuators, PathPoint};
     use strapdown::uom::si::f64::{Angle, AngularVelocity, Velocity};
     use strapdown::uom::si::{angle, angular_velocity};
     use strapdown::{Covariance, FixVelocity, GnssFix, StartBiases};
-    use strapdown_autopilot::{FixedWingActuators, PathPoint};
 
     use super::super::legs;
     use super::super::made_up::{moment, plane, scratch};
     use super::super::world::start_sigmas;
     use super::*;
     use crate::config::LegConfig;
-    use crate::log::LogReader;
+    use strapdown_cli::log::LogReader;
 
     fn meters(number: f64) -> Length {
         Length::new::<length::meter>(number)

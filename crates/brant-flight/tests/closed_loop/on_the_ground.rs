@@ -1,6 +1,13 @@
 //! A commander with the real parts, on an x500 that stands on the grass: it aligns, is armed, and waits until it could
 //! take off.
 
+use brant_flight::orientate::vehicle::path::LineOfSight;
+use brant_flight::regulate::geometric::AttitudeController;
+use brant_flight::{
+    Allocated, Armed, AttitudeThrust, Commander, CommanderConfig, CommanderOutput, CommanderStatus, ControlFault,
+    Disarmed, FlightState, Instruction, Manoeuvre, Manoeuvres, Mission, MissionItem, Mode, Multirotor, PathFollower,
+    Progress, Request, Situation, TorqueThrust, TrajectoryPoint, Vehicle, lost_limits,
+};
 use strapdown::estimate::gaussian::Ekf;
 use strapdown::nalgebra::{SVector, Vector3};
 use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, Time, Velocity};
@@ -8,13 +15,6 @@ use strapdown::uom::si::{angle, angular_velocity, length};
 use strapdown::{
     Alignment, AlignmentConfig, BiasSigmas, HealthLimits, LatitudeLongitude, Micros, NavError, Plant, SensorSource,
     StartState,
-};
-use strapdown_autopilot::orientate::vehicle::path::LineOfSight;
-use strapdown_autopilot::regulate::geometric::AttitudeController;
-use strapdown_autopilot::{
-    Allocated, Armed, AttitudeThrust, Commander, CommanderConfig, CommanderOutput, CommanderStatus, ControlFault,
-    Disarmed, FlightState, Instruction, Manoeuvre, Manoeuvres, Mission, MissionItem, Mode, Multirotor, PathFollower,
-    Progress, Request, Situation, TorqueThrust, TrajectoryPoint, Vehicle, lost_limits,
 };
 use strapdown_physics as physics;
 use strapdown_physics::{Earth, Environment, FlightDynamics, Ground, Seed, SensorSuite, Simulator, SimulatorConfig};

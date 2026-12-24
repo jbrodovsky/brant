@@ -1,20 +1,20 @@
 //! The parts of the autopilot that a config chooses: the path law and the attitude controller.
 //!
-//! An [`Autopilot`](strapdown_autopilot::Autopilot) is generic over its parts, so each kind of part is an `enum` that
-//! is a part itself, as [`AnyIns`](crate::replay::AnyIns) is for the estimator. That way the program has one flight for
+//! An [`Autopilot`](brant_flight::Autopilot) is generic over its parts, so each kind of part is an `enum` that
+//! is a part itself, as [`AnyIns`](strapdown_cli::replay::AnyIns) is for the estimator. That way the program has one flight for
 //! each vehicle, and not one for each combination.
 
 use std::f64::consts::FRAC_PI_2;
 
-use strapdown::nalgebra::Vector3;
-use strapdown::{Body, TorqueVector, Vec3};
-use strapdown_autopilot::orientate::vehicle::path::{
+use brant_flight::orientate::vehicle::path::{
     CourseSetpoint, IntegralLineOfSight, LineOfSight, PathState, PurePursuit, VectorField,
 };
-use strapdown_autopilot::orientate::{Guidance, GuidanceError};
-use strapdown_autopilot::regulate::geometric::{AttitudeController, AttitudeReference, AttitudeState};
-use strapdown_autopilot::regulate::{ControlError, Controller};
-use strapdown_autopilot::{AttitudeLaw, PathLaws, PidAttitude};
+use brant_flight::orientate::{Guidance, GuidanceError};
+use brant_flight::regulate::geometric::{AttitudeController, AttitudeReference, AttitudeState};
+use brant_flight::regulate::{ControlError, Controller};
+use brant_flight::{AttitudeLaw, PathLaws, PidAttitude};
+use strapdown::nalgebra::Vector3;
+use strapdown::{Body, TorqueVector, Vec3};
 
 use super::error::{FlightError, Section};
 use crate::config::GuidanceConfig;

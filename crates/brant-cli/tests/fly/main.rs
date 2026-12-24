@@ -1,4 +1,4 @@
-//! Flights in the simulator, as `strapdown fly` makes them.
+//! Flights in the simulator, as `brant fly` makes them.
 
 // Says that the helpers are test code too, so that Clippy lets them unwrap.
 #![cfg(test)]

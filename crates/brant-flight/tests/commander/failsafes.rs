@@ -1,10 +1,10 @@
 //! What a vehicle does by itself when something goes wrong, and how it finds back.
 
-use strapdown::{Micros, NavQuantity};
-use strapdown_autopilot::{
+use brant_flight::{
     Failsafe, Fences, Geofence, LASTING_DOUBT, LASTING_FAILURE, Manoeuvre, Mode, Obstacle, Place, Progress, Refusal,
     Request,
 };
+use strapdown::{Micros, NavQuantity};
 
 use crate::bench::{Belief, Bench, SAMPLE, after, armed, disarmed, in_words, is_disarmed, meters};
 use crate::listener::listen;
@@ -22,7 +22,7 @@ fn fences() -> Fences {
     Fences::new(&[Geofence::keep_out(&corners).unwrap()]).unwrap()
 }
 
-fn believe(bench: &Bench<impl strapdown_autopilot::Manoeuvres>, change: impl FnOnce(&mut Belief)) {
+fn believe(bench: &Bench<impl brant_flight::Manoeuvres>, change: impl FnOnce(&mut Belief)) {
     let mut belief = bench.belief.get();
     change(&mut belief);
     bench.belief.set(belief);

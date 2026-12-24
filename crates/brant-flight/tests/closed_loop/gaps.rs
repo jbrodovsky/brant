@@ -29,11 +29,11 @@ use std::cell::Cell;
 use std::ops::Range;
 use std::rc::Rc;
 
+use brant_flight::{AttitudeLaw, CourseLaw, FromPath, Leg, Vehicle};
 use strapdown::uom::si::{angle, length};
 use strapdown::{
     Estimator, Geodetic, InsFilter, MeasurementKind, Micros, NavSolution, Outcome, SensorEvent, SensorSample,
 };
-use strapdown_autopilot::{AttitudeLaw, CourseLaw, FromPath, Leg, Vehicle};
 use strapdown_physics::{Airframe, Simulator};
 
 use crate::consistency::{Nees, band_of_all, band_of_the_tilt, delay, drawn_start, every_flight, mean, true_state};

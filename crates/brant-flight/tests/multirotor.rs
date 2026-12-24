@@ -5,18 +5,18 @@
 // Says that the helpers are test code too, so that Clippy lets them unwrap.
 #![cfg(test)]
 
+use brant_flight::regulate::geometric::AttitudeController;
+use brant_flight::regulate::pid::{Gains, Pid};
+use brant_flight::{
+    AttitudeLaw, FlightState, Multirotor, PidAttitude, TorqueThrust, TrajectoryPoint, Vehicle, torque_and_thrust,
+    torque_limits, x500,
+};
 use strapdown::nalgebra::{SVector, UnitQuaternion, Vector3};
 use strapdown::uom::si::f64::{Angle, AngularVelocity, Force, Length, Time};
 use strapdown::uom::si::{angle, angular_velocity, force, length, time, torque, velocity};
 use strapdown::{
     Body, Geodetic, LatitudeLongitude, Ltp, Micros, NavError, RollPitchHeading, Rot, TangentPlane, TorqueVector, Vec3,
     earth_rate, standard_atmosphere,
-};
-use strapdown_autopilot::regulate::geometric::AttitudeController;
-use strapdown_autopilot::regulate::pid::{Gains, Pid};
-use strapdown_autopilot::{
-    AttitudeLaw, FlightState, Multirotor, PidAttitude, TorqueThrust, TrajectoryPoint, Vehicle, torque_and_thrust,
-    torque_limits, x500,
 };
 use strapdown_physics as physics;
 use strapdown_physics::{

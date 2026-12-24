@@ -10,6 +10,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use brant_flight::Leg;
 use strapdown::estimate::FilterError;
 use strapdown::estimate::filter::{Filter, InflateObserved, Predict, Update, UpdateReport};
 use strapdown::estimate::gaussian::Ekf;
@@ -19,7 +20,6 @@ use strapdown::{
     Covariance, Ecef, Estimator, GyroNoise, InsNoise, MeasurementReport, Micros, Motion, NavError, NavSolution,
     Position, SensorEvent, Vec3,
 };
-use strapdown_autopilot::Leg;
 use strapdown_physics::BodyState;
 
 use crate::flight::{assert_all_healthy, check_limits};

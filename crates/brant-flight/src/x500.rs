@@ -1,7 +1,7 @@
 //! PX4's x500, a quadrotor of 2 kg: the numbers that a [`Multirotor`](crate::Multirotor) flies it with.
 //!
 //! They fit the simulated x500 of `strapdown-physics`, `Multirotor::x500`. The tests of this crate fly with them, and
-//! so does `strapdown fly`. For another vehicle, each function says how its numbers were found.
+//! so does `brant fly`. For another vehicle, each function says how its numbers were found.
 
 use core::f64::consts::FRAC_PI_3;
 

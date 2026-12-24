@@ -3,6 +3,14 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use brant_flight::orientate::vehicle::path::LineOfSight;
+use brant_flight::regulate::geometric::AttitudeController;
+use brant_flight::{
+    Allocated, Armed, AttitudeThrust, Commander, CommanderConfig, CommanderStatus, ControlFault, Disarmed, Failsafe,
+    Fences, FlightState, Instruction, Manoeuvre, Manoeuvres, Mission, MissionItem, Mode, MultirotorCommand,
+    MultirotorMemory, MultirotorPilot, PathFollower, Progress, Request, Situation, TorqueThrust, Vehicle, lost_limits,
+    x500,
+};
 use strapdown::estimate::gaussian::Ekf;
 use strapdown::nalgebra::{SVector, Vector3};
 use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, MagneticFluxDensity, Time, Velocity};
@@ -10,14 +18,6 @@ use strapdown::uom::si::{angle, length, velocity};
 use strapdown::{
     Alignment, AlignmentConfig, BiasSigmas, Estimator, HealthLimits, LatitudeLongitude, MeasurementReport, Micros,
     NavError, NavSolution, Plant, SensorEvent, SensorSample, SensorSource, StartState, Vec3,
-};
-use strapdown_autopilot::orientate::vehicle::path::LineOfSight;
-use strapdown_autopilot::regulate::geometric::AttitudeController;
-use strapdown_autopilot::{
-    Allocated, Armed, AttitudeThrust, Commander, CommanderConfig, CommanderStatus, ControlFault, Disarmed, Failsafe,
-    Fences, FlightState, Instruction, Manoeuvre, Manoeuvres, Mission, MissionItem, Mode, MultirotorCommand,
-    MultirotorMemory, MultirotorPilot, PathFollower, Progress, Request, Situation, TorqueThrust, Vehicle, lost_limits,
-    x500,
 };
 use strapdown_physics::{
     Airframe, BodyState, Conditions, ContactPoint, Earth, Environment, FlightDynamics, Ground, Loads, MassProperties,

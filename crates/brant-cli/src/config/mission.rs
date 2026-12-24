@@ -3,10 +3,10 @@
 use std::fmt;
 use std::path::Path;
 
+use brant_flight::{Geofence, GeofenceError, Mission, MissionError, MissionItem, Place};
 use serde::{Deserialize, Deserializer};
 use strapdown::uom::si::f64::{Length, Time};
 use strapdown::uom::si::{length, time};
-use strapdown_autopilot::{Geofence, GeofenceError, Mission, MissionError, MissionItem, Place};
 
 use super::ConfigError;
 use super::sections::{numbered_sections, part_section};
@@ -14,12 +14,12 @@ use super::sections::{numbered_sections, part_section};
 /// A mission as a file has it: its items, and the fences around it.
 ///
 /// All places and heights are from the start, which is where the vehicle stands when it is armed. Both vehicles can fly
-/// the same file, and `strapdown plan` writes one. Its text as TOML is what [`Display`](fmt::Display) prints.
+/// the same file, and `brant plan` writes one. Its text as TOML is what [`Display`](fmt::Display) prints.
 ///
 /// # Examples
 ///
 /// ```
-/// use strapdown_cli::config::MissionConfig;
+/// use brant_cli::config::MissionConfig;
 ///
 /// let file = r#"
 ///     [[item]]
@@ -150,7 +150,7 @@ impl MissionConfig {
         super::read_file(path)
     }
 
-    /// The mission, for a [`Commander`](strapdown_autopilot::Commander).
+    /// The mission, for a [`Commander`](brant_flight::Commander).
     ///
     /// # Errors
     ///

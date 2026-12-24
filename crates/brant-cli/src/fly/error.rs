@@ -4,16 +4,16 @@ use std::fmt::{self, Display};
 use std::ops::RangeInclusive;
 use std::path::PathBuf;
 
+use brant_flight::{ControlFault, Failure};
+use brant_msgs::{FrameError, TooLong, message};
 use strapdown::uom::si::f64::{Length, Time, Velocity};
 use strapdown::uom::si::{length, time, velocity};
 use strapdown::{Micros, NavError};
-use strapdown_autopilot::{ControlFault, Failure};
-use strapdown_msgs::{FrameError, TooLong, message};
 
 use super::summary::FlightSummary;
 use crate::config::ConfigError;
-use crate::files::FileError;
-use crate::log::LogError;
+use strapdown_cli::files::FileError;
+use strapdown_cli::log::LogError;
 
 /// Why there is no flight, or why it ended badly.
 #[derive(Debug, thiserror::Error)]

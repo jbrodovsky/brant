@@ -4,13 +4,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use strapdown::uom::si::f64::Length;
-use strapdown_autopilot::{
+use brant_cli::config::{FenceConfig, FenceKind, HillConfig, ItemConfig, MissionConfig, RouteConfig, VehicleKind};
+use brant_cli::plan::plan_mission;
+use brant_flight::{
     FixedWing, FixedWingPilot, Manoeuvre, Manoeuvres, MissionItem, Multirotor, MultirotorPilot, PathPoint, aerosonde,
     x500,
 };
-use strapdown_cli::config::{FenceConfig, FenceKind, HillConfig, ItemConfig, MissionConfig, RouteConfig, VehicleKind};
-use strapdown_cli::plan::plan_mission;
+use strapdown::uom::si::f64::Length;
 
 use crate::common::meters;
 
@@ -206,8 +206,8 @@ fn numbers_that_can_not_be_are_refused() {
     );
 }
 
-fn strapdown_plan(route: &Path, output: &Path) -> Output {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_strapdown"));
+fn brant_plan(route: &Path, output: &Path) -> Output {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_brant"));
     command.arg("plan").arg(route).arg("-o").arg(output);
     command.output().unwrap()
 }
@@ -217,7 +217,7 @@ fn the_command_writes_the_mission_or_leaves_the_old_one() {
     let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("plan-command");
     fs::create_dir_all(&folder).unwrap();
     let output = folder.join("mission.toml");
-    let done = strapdown_plan(&example_path(), &output);
+    let done = brant_plan(&example_path(), &output);
     let printed = String::from_utf8(done.stdout).unwrap();
     assert!(done.status.success() && printed.contains("km to the goal"), "{printed}");
     let mission = MissionConfig::read(&output).unwrap();
@@ -226,7 +226,7 @@ fn the_command_writes_the_mission_or_leaves_the_old_one() {
     let bad_route = folder.join("route.toml");
     let text = fs::read_to_string(example_path()).unwrap();
     fs::write(&bad_route, text.replace("height_m = 120", "height_m = 10")).unwrap();
-    let failed = strapdown_plan(&bad_route, &output);
+    let failed = brant_plan(&bad_route, &output);
     let message = String::from_utf8(failed.stderr).unwrap();
     assert!(!failed.status.success() && message.contains("the goal"), "{message}");
     assert_eq!(MissionConfig::read(&output).unwrap(), mission);

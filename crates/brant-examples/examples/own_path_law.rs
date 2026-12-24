@@ -3,15 +3,15 @@
 use std::f64::consts::FRAC_PI_4;
 use std::io::{Write, stdout};
 
+use brant_examples::figure::{Color, Corner, Figure};
+use brant_examples::setup::meters_per_second;
+use brant_examples::x500::{SAMPLE, hovering, navigation, plane, point, position};
+use brant_examples::{ExampleResult, wants_figure};
+use brant_flight::orientate::vehicle::path::{CourseSetpoint, PathState};
+use brant_flight::orientate::{Guidance, GuidanceError};
+use brant_flight::{Autopilot, AutopilotConfig, CourseLaw, Leg, Multirotor, PathFollower, x500};
 use strapdown::uom::si::length;
 use strapdown::{Micros, Plant, SensorSource};
-use strapdown_autopilot::orientate::vehicle::path::{CourseSetpoint, PathState};
-use strapdown_autopilot::orientate::{Guidance, GuidanceError};
-use strapdown_autopilot::{Autopilot, AutopilotConfig, CourseLaw, Leg, Multirotor, PathFollower, x500};
-use strapdown_examples::figure::{Color, Corner, Figure};
-use strapdown_examples::setup::meters_per_second;
-use strapdown_examples::x500::{SAMPLE, hovering, navigation, plane, point, position};
-use strapdown_examples::{ExampleResult, wants_figure};
 
 const DURATION: Micros = Micros(40_000_000);
 const SEED: u64 = 1;

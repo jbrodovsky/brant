@@ -1,7 +1,7 @@
-use strapdown_autopilot::strapdown::uom::si::f64::{Angle, AngularVelocity, Force, Length, Time, Velocity};
-use strapdown_autopilot::strapdown::uom::si::{angle, angular_velocity, force, length, torque, velocity};
-use strapdown_autopilot::strapdown::{RollPitchHeading, Rot, Vec3};
-use strapdown_autopilot::{
+use brant_flight::strapdown::uom::si::f64::{Angle, AngularVelocity, Force, Length, Time, Velocity};
+use brant_flight::strapdown::uom::si::{angle, angular_velocity, force, length, torque, velocity};
+use brant_flight::strapdown::{RollPitchHeading, Rot, Vec3};
+use brant_flight::{
     Allocated, AttitudeThrust, ControlFault, FlightState, FromPath, PathSetpoint, TorqueThrust, Vehicle,
 };
 

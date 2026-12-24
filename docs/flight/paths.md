@@ -21,7 +21,7 @@ The laws are from `orientate`, whose guide explains each one:
 | [`VectorField`](https://jbrodovsky.github.io/orientate/guidance/vector-field/) | gives a course for each place around the path |
 | [`PurePursuit`](https://jbrodovsky.github.io/orientate/guidance/pure-pursuit/) | steers by its turn rate alone, and leaves a steady offset |
 
-## In strapdown
+## In Brant
 
 A `PathFollower` holds one `Leg`, a line or an orbit:
 

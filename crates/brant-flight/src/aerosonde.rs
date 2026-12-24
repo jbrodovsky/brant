@@ -2,7 +2,7 @@
 //! flies it with.
 //!
 //! They fit the simulated `Aerosonde` of `strapdown-physics`. The tests of this crate fly with them, and so does
-//! `strapdown fly`. For another aircraft, each function says how its numbers were found.
+//! `brant fly`. For another aircraft, each function says how its numbers were found.
 
 use orientate::vehicle::path::{IntegralLineOfSight, LineOfSight, PurePursuit, VectorField};
 use regulate::geometric::{AttitudeController, AttitudeGains};

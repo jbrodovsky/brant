@@ -1,11 +1,11 @@
-//! From the types of `strapdown` and `strapdown-autopilot` to those of the line, and back.
+//! From the types of `strapdown` and `brant-flight` to those of the line, and back.
 //!
 //! What only the vehicle sends goes one way, but for what the other side needs to [print](crate::display) it.
 
+use brant_flight as autopilot;
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Time, Velocity};
 use strapdown::uom::si::{acceleration, angle, angular_velocity, length, magnetic_flux_density, time, velocity};
 use strapdown::{Body, Geodetic, Micros, Movement, NavError, NavQuantity, NavSolution, Ned, RollPitchHeading, Rot};
-use strapdown_autopilot as autopilot;
 
 use crate::message::{
     Armed, CommanderStatus, Disarmed, Doubt, Doubted, Doubts, Failsafe, Failure, Failures, Fault, HiddenMovement,

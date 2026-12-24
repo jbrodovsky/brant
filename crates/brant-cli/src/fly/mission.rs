@@ -6,16 +6,16 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use brant_flight::{
+    Armed, Commander, CommanderConfig, CommanderStatus, Disarmed, Fences, Manoeuvre, Mission, MissionItem, Mode,
+    PathFollower, Stage, lost_limits,
+};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::f64::{Length, Time, Velocity};
 use strapdown::uom::si::{length, time, velocity};
 use strapdown::{
     Alignment, AlignmentConfig, BiasSigmas, Geodetic, HealthLimits, MeasurementReport, Micros, NavError, Plant,
     SensorEvent, StartState, TangentPlane, Vec3,
-};
-use strapdown_autopilot::{
-    Armed, Commander, CommanderConfig, CommanderStatus, Disarmed, Fences, Manoeuvre, Mission, MissionItem, Mode,
-    PathFollower, Stage, lost_limits,
 };
 use strapdown_physics::{Simulator, Touchdown};
 
@@ -29,9 +29,9 @@ use super::vehicle::{Actuators, SimulatedVehicle};
 use super::world::{Outage, Start};
 use super::{EXTRA_TIME, SAMPLE, SAMPLES_PER_COMMAND, TIME_FACTOR, estimator, events_up_to_sample, world};
 use crate::config::{FlightConfig, MissionConfig, MissionSource};
-use crate::log::FlightTruth;
-use crate::magnetic_field::earth_magnetic_field;
-use crate::replay::AnyIns;
+use strapdown_cli::log::FlightTruth;
+use strapdown_cli::magnetic_field::earth_magnetic_field;
+use strapdown_cli::replay::AnyIns;
 
 /// How long the vehicle may take until it can be armed. It needs some seconds of fixes for that.
 const LONGEST_WAIT: Micros = Micros(120_000_000);

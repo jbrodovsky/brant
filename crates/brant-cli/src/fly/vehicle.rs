@@ -2,14 +2,14 @@
 
 use std::ops::RangeInclusive;
 
+use brant_flight::{
+    ControlFault, FixedWing, FixedWingActuators, FixedWingPilot, FromPath, Manoeuvres, Multirotor, MultirotorPilot,
+    PathLaws, Vehicle, aerosonde, x500,
+};
 use strapdown::nalgebra::{SVector, Vector3};
 use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, Velocity};
 use strapdown::uom::si::{angle, angular_velocity, length, velocity};
 use strapdown::{Body, Geodetic, LinearVelocity, Micros, NavError, Ned, RollPitchHeading, Rot, Vec3};
-use strapdown_autopilot::{
-    ControlFault, FixedWing, FixedWingActuators, FixedWingPilot, FromPath, Manoeuvres, Multirotor, MultirotorPilot,
-    PathLaws, Vehicle, aerosonde, x500,
-};
 use strapdown_physics as physics;
 use strapdown_physics::{Airframe, Environment, FlightDynamics, Ground, Launcher};
 

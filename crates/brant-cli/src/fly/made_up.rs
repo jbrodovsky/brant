@@ -3,22 +3,22 @@
 use std::fs;
 use std::path::PathBuf;
 
+use brant_flight::FixedWingActuators;
 use strapdown::nalgebra::UnitQuaternion;
 use strapdown::uom::si::f64::{Angle, Length, Velocity};
 use strapdown::uom::si::{angle, length, velocity};
 use strapdown::{
     Covariance, Geodetic, LatitudeLongitude, LinearAcceleration, Micros, NavSolution, Rot, TangentPlane, Vec3,
 };
-use strapdown_autopilot::FixedWingActuators;
 use strapdown_physics::BodyState;
 
 use super::flight_record::ActuatorSettings;
 use super::recorder::Moment;
-use crate::log::FlightTruth;
+use strapdown_cli::log::FlightTruth;
 
 /// A new empty folder for the files of the test `name`.
 pub(super) fn scratch(name: &str) -> PathBuf {
-    let folder = std::env::temp_dir().join(format!("strapdown_{name}_{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("brant_{name}_{}", std::process::id()));
     fs::create_dir_all(&folder).unwrap();
     folder
 }

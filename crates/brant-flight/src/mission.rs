@@ -103,9 +103,9 @@ impl MissionItem {
 /// # Examples
 ///
 /// ```
-/// use strapdown_autopilot::strapdown::uom::si::f64::{Length, Time};
-/// use strapdown_autopilot::strapdown::uom::si::{length, time};
-/// use strapdown_autopilot::{Mission, MissionItem};
+/// use brant_flight::strapdown::uom::si::f64::{Length, Time};
+/// use brant_flight::strapdown::uom::si::{length, time};
+/// use brant_flight::{Mission, MissionItem};
 ///
 /// let meters = Length::new::<length::meter>;
 /// let there_and_back = [

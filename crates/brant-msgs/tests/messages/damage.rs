@@ -1,9 +1,9 @@
 //! Lost, damaged and invented bytes.
 
+use brant_msgs::message::Request;
+use brant_msgs::{FrameError, Message, ToVehicle, Upload};
 use rand_chacha::ChaCha12Rng;
 use rand_chacha::rand_core::{Rng, SeedableRng};
-use strapdown_msgs::message::Request;
-use strapdown_msgs::{FrameError, Message, ToVehicle, Upload};
 
 use crate::line::{content, frame, frame_with, messages, read};
 use crate::samples;

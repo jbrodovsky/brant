@@ -5,10 +5,10 @@
 
 use std::fs;
 
+use brant_cli::config::FlightConfig;
+use brant_cli::fly;
 use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length;
-use strapdown_cli::config::FlightConfig;
-use strapdown_cli::fly;
 
 use crate::common::folder;
 

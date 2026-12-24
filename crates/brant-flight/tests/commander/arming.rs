@@ -1,10 +1,8 @@
 //! When a vehicle can be armed, and all that keeps it from that.
 
+use brant_flight::orientate::vehicle::path::LineOfSight;
+use brant_flight::{Commander, CommanderConfig, ControlFault, Mission, MissionItem, PathFollower, Refusal, Request};
 use strapdown::{HealthLimits, Micros, NavError};
-use strapdown_autopilot::orientate::vehicle::path::LineOfSight;
-use strapdown_autopilot::{
-    Commander, CommanderConfig, ControlFault, Mission, MissionItem, PathFollower, Refusal, Request,
-};
 
 use crate::bench::{
     Bench, MakeEstimator, NoTorque, after, alignment, config, demo_mission, demo_mission_with_radius, disarmed, meters,

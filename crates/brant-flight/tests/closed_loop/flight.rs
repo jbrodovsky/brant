@@ -3,13 +3,13 @@
 use std::ops::Range;
 use std::thread;
 
+use brant_flight::{
+    AttitudeLaw, Autopilot, AutopilotConfig, CourseLaw, FromPath, Leg, Output, PathFollower, PathPoint, Status, Vehicle,
+};
 use strapdown::nalgebra::{Vector2, Vector3};
 use strapdown::uom::si::f64::Velocity;
 use strapdown::uom::si::{length, velocity};
 use strapdown::{Estimator, Geodetic, Micros, Plant, SensorEvent, SensorSource};
-use strapdown_autopilot::{
-    AttitudeLaw, Autopilot, AutopilotConfig, CourseLaw, FromPath, Leg, Output, PathFollower, PathPoint, Status, Vehicle,
-};
 use strapdown_physics::{Airframe, Simulator};
 
 use crate::sensing::{meters, plane};

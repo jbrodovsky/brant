@@ -5,6 +5,13 @@ use std::cell::Cell;
 use std::ops::Range;
 use std::rc::Rc;
 
+use brant_flight::orientate::vehicle::path::LineOfSight;
+use brant_flight::regulate::geometric::{AttitudeController, AttitudeReference, AttitudeState};
+use brant_flight::regulate::{ControlError, Controller};
+use brant_flight::{
+    Allocated, AttitudeLaw, AttitudeThrust, ControlFault, CourseLaw, Failure, FlightState, FromPath, Leg, Multirotor,
+    Status, TorqueThrust, Vehicle,
+};
 use strapdown::estimate::gaussian::Ekf;
 use strapdown::nalgebra::Vector3;
 use strapdown::uom::si::f64::{AngularVelocity, Length, Time, Velocity};
@@ -12,13 +19,6 @@ use strapdown::uom::si::pressure;
 use strapdown::{
     BaroSample, Body, Estimator, MeasurementReport, Micros, NavError, NavSolution, SensorEvent, SensorSample,
     TorqueVector, Vec3, standard_atmosphere,
-};
-use strapdown_autopilot::orientate::vehicle::path::LineOfSight;
-use strapdown_autopilot::regulate::geometric::{AttitudeController, AttitudeReference, AttitudeState};
-use strapdown_autopilot::regulate::{ControlError, Controller};
-use strapdown_autopilot::{
-    Allocated, AttitudeLaw, AttitudeThrust, ControlFault, CourseLaw, Failure, FlightState, FromPath, Leg, Multirotor,
-    Status, TorqueThrust, Vehicle,
 };
 use strapdown_physics as physics;
 use strapdown_physics::{Aerosonde, Airframe, Simulator};

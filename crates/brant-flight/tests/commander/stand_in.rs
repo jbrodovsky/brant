@@ -1,9 +1,9 @@
 //! A vehicle that only pretends to fly: each manoeuvre is over after a second.
 
-use strapdown_autopilot::strapdown::uom::si::f64::{AngularVelocity, Force, Length, Time, Velocity};
-use strapdown_autopilot::strapdown::uom::si::{angular_velocity, length, time, velocity};
-use strapdown_autopilot::strapdown::{Rot, Vec3};
-use strapdown_autopilot::{
+use brant_flight::strapdown::uom::si::f64::{AngularVelocity, Force, Length, Time, Velocity};
+use brant_flight::strapdown::uom::si::{angular_velocity, length, time, velocity};
+use brant_flight::strapdown::{Rot, Vec3};
+use brant_flight::{
     Allocated, AttitudeThrust, ControlFault, FlightState, FromPath, Instruction, Leg, Manoeuvre, Manoeuvres,
     PathSetpoint, Progress, Situation, TorqueThrust, Vehicle,
 };

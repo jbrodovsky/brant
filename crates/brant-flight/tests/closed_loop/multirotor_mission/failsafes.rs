@@ -1,6 +1,6 @@
 //! What the x500 does by itself when something goes wrong.
 
-use strapdown_autopilot::{Failsafe, Fences, Geofence, MissionItem, Mode, Place, Request};
+use brant_flight::{Failsafe, Fences, Geofence, MissionItem, Mode, Place, Request};
 
 use super::{Knowledge, Moment, SEEDS, Trip, for_seeds, up, waypoint};
 use crate::flight::SAMPLES_PER_SECOND;

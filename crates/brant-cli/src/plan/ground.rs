@@ -1,10 +1,10 @@
 //! How high the ground is.
 
+use brant_flight::Place;
 use pathfinding::matrix::Matrix;
 use pathfinding::num_traits::ToPrimitive;
 use strapdown::uom::si::f64::{Length, Ratio};
 use strapdown::uom::si::ratio;
-use strapdown_autopilot::Place;
 
 use super::length_of;
 

@@ -1,6 +1,6 @@
 //! What is refused, and that it changes nothing.
 
-use strapdown_autopilot::{Mode, Refusal, Request};
+use brant_flight::{Mode, Refusal, Request};
 
 use crate::bench::{Bench, armed, demo_mission, disarmed, in_words};
 use crate::stand_in::Word;

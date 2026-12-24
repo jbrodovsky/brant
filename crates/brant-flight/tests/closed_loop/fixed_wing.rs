@@ -3,17 +3,17 @@
 //! It starts in steady flight at 25 m/s, on its leg or on the way that it is told to hold. Each kind of flight is in
 //! still air and in a wind of a quarter of its airspeed.
 
+use brant_flight::orientate::vehicle::path::LineOfSight;
+use brant_flight::regulate::geometric::AttitudeController;
+use brant_flight::{
+    AttitudeLaw, CourseLaw, CourseSpeedHeight, FixedWing, FixedWingActuators, Leg, PathLaws, PidAttitude, Turn,
+    aerosonde,
+};
 use strapdown::estimate::gaussian::Ekf;
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::f64::{Angle, AngularVelocity};
 use strapdown::uom::si::{angle, angular_velocity, length, velocity};
 use strapdown::{Estimator, InsFilter, Micros, RollPitchHeading, Rot, Vec3, earth_rate};
-use strapdown_autopilot::orientate::vehicle::path::LineOfSight;
-use strapdown_autopilot::regulate::geometric::AttitudeController;
-use strapdown_autopilot::{
-    AttitudeLaw, CourseLaw, CourseSpeedHeight, FixedWing, FixedWingActuators, Leg, PathLaws, PidAttitude, Turn,
-    aerosonde,
-};
 use strapdown_physics as physics;
 use strapdown_physics::{
     Aerosonde, AirspeedErrors, BodyState, Earth, Environment, FlightDynamics, Seed, SensorErrors, SensorSuite,

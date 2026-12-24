@@ -3,12 +3,10 @@
 // Says that the helpers are test code too, so that Clippy lets them unwrap.
 #![cfg(test)]
 
+use brant_flight::{ControlFault, FixedWing, LevelFlight, Multirotor, MultirotorProperties, PathLaws, aerosonde, x500};
 use strapdown::nalgebra::SVector;
 use strapdown::uom::si::f64::Velocity;
 use strapdown::uom::si::velocity;
-use strapdown_autopilot::{
-    ControlFault, FixedWing, LevelFlight, Multirotor, MultirotorProperties, PathLaws, aerosonde, x500,
-};
 use strapdown_physics as physics;
 use strapdown_physics::Airframe;
 

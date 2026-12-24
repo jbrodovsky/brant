@@ -27,7 +27,7 @@ A `Mission` says what and not how, so a multirotor and a fixed-wing can fly the 
 
 ## From arming to disarming
 
-1. **Disarmed.** An [alignment](../navigation/alignment.md) finds out how the vehicle stands. `Disarmed::ready` lists
+1. **Disarmed.** An [alignment](https://github.com/jbrodovsky/strapdown-rs/blob/v2/docs/navigation/alignment.md) finds out how the vehicle stands. `Disarmed::ready` lists
    everything that still keeps it from arming.
 2. **Armed.** `Request::Arm` starts the mission. The vehicle waits with its motors idle until it can trust its navigation, for some 2 to 3 s.
 3. **In the air.** It can be asked to hold, go on, return or land. An answer comes at once, and a refusal has a reason.
@@ -60,7 +60,7 @@ If several go wrong at once, the first of them in the table counts. Everything e
 
 A geofence is measured from where the vehicle is armed. If you arm it elsewhere, the fence moves with it.
 
-## In strapdown
+## In Brant
 
 `Commander::step` takes the same events as an autopilot, and `Commander::request` a `Request`. The link to a second computer
 is in [Firmware and messages](../extending/firmware.md). To fly a mission from files, see [Fly](../tool/fly.md).

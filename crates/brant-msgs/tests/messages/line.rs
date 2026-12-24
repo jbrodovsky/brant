@@ -1,7 +1,7 @@
 //! A line in memory.
 
+use brant_msgs::{FrameError, LONGEST_FRAME, Message, Reader, write};
 use crc::{CRC_32_ISCSI, Crc};
-use strapdown_msgs::{FrameError, LONGEST_FRAME, Message, Reader, write};
 
 /// The bytes of `message` on the line.
 pub(crate) fn frame(message: &Message) -> Vec<u8> {

@@ -62,9 +62,9 @@ const SHORTEST_LINE: f64 = 1.0;
 /// ```
 /// use std::f64::consts::FRAC_PI_4;
 ///
-/// use strapdown_autopilot::PathFollower;
-/// use strapdown_autopilot::orientate::vehicle::path::{CourseSetpoint, PathState};
-/// use strapdown_autopilot::orientate::{Guidance, GuidanceError};
+/// use brant_flight::PathFollower;
+/// use brant_flight::orientate::vehicle::path::{CourseSetpoint, PathState};
+/// use brant_flight::orientate::{Guidance, GuidanceError};
 ///
 /// struct Proportional {
 ///     /// In rad for each metre.
@@ -407,11 +407,11 @@ pub trait FromPath {
 /// A vehicle flies north, 20 m to the right of a line to the north that climbs from 100 m to 150 m:
 ///
 /// ```
-/// use strapdown_autopilot::orientate::vehicle::path::LineOfSight;
-/// use strapdown_autopilot::strapdown::uom::si::f64::{AngularVelocity, Length, Time, Velocity};
-/// use strapdown_autopilot::strapdown::uom::si::{angle, angular_velocity, length, time, velocity};
-/// use strapdown_autopilot::strapdown::{Micros, Rot, Vec3};
-/// use strapdown_autopilot::{FlightState, Leg, PathFollower, PathPoint};
+/// use brant_flight::orientate::vehicle::path::LineOfSight;
+/// use brant_flight::strapdown::uom::si::f64::{AngularVelocity, Length, Time, Velocity};
+/// use brant_flight::strapdown::uom::si::{angle, angular_velocity, length, time, velocity};
+/// use brant_flight::strapdown::{Micros, Rot, Vec3};
+/// use brant_flight::{FlightState, Leg, PathFollower, PathPoint};
 ///
 /// let north = |north, height| PathPoint {
 ///     north: Length::new::<length::meter>(north),
@@ -440,7 +440,7 @@ pub trait FromPath {
 /// assert!((setpoint.course.get::<angle::degree>() + 45.0).abs() < 1e-12);
 /// assert_eq!(setpoint.closest.height, Length::new::<length::meter>(120.0));
 /// assert_eq!(setpoint.remaining, Some(Length::new::<length::meter>(600.0)));
-/// # Ok::<(), strapdown_autopilot::ControlFault>(())
+/// # Ok::<(), brant_flight::ControlFault>(())
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PathFollower<L> {

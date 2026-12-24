@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Deserializer};
 
 use super::sections::{numbered_sections, part_section};
-use super::{ConfigError, Date, EstimatorConfig, Output, REPLAY, estimator_section, read};
+use super::{ConfigError, Date, EstimatorConfig, Output, estimator_section, read_flight};
 
 /// The settings of a flight in the simulator.
 ///
@@ -17,7 +17,7 @@ use super::{ConfigError, Date, EstimatorConfig, Output, REPLAY, estimator_sectio
 /// ```
 /// use std::path::PathBuf;
 ///
-/// use strapdown_cli::config::{
+/// use brant_cli::config::{
 ///     ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig, LegConfig,
 ///     Output, SensorsConfig, SimulatorKind, SimulatorSource, StartConfig, VehicleConfig, VehicleKind, WindConfig,
 /// };
@@ -119,7 +119,7 @@ impl FlightConfig {
     /// Returns a [`ConfigError`] if the file cannot be read, is not TOML, lacks a key, has a key or a part that is not
     /// known, or is for a replay. [`run`](crate::fly::run) checks the values.
     pub fn read(path: &Path) -> Result<Self, ConfigError> {
-        read(path, REPLAY)
+        read_flight(path)
     }
 }
 
@@ -145,7 +145,7 @@ pub struct SimulatorSource {
     /// Which random numbers the sensors and the gusts get. The same config with the same seed gives the same flight, bit
     /// for bit.
     pub seed: u64,
-    /// The day of the flight, for the [Earth's magnetic field](crate::magnetic_field).
+    /// The day of the flight, for the [Earth's magnetic field](strapdown_cli::magnetic_field).
     pub date: Date,
     /// Where the flight starts, and how.
     pub start: StartConfig,

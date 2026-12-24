@@ -1,7 +1,7 @@
 # Fly
 
 ```bash
-cargo run --release -p strapdown-cli -- fly examples/multirotor.toml
+cargo run --release -p brant-cli -- fly examples/multirotor.toml
 ```
 
 `fly` puts a simulated vehicle, its sensors and an autopilot together from a config file. There are four to start from:
@@ -51,7 +51,7 @@ turns = 1.5
 ```
 
 What the vehicle can't fly is refused before the start, with a message that says what is possible.
-[All keys and their defaults](https://github.com/jbrodovsky/strapdown-rs/blob/v2/crates/strapdown-cli/README.md#the-config-of-a-flight) are in the README of the tool.
+[All keys and their defaults](https://github.com/jbrodovsky/brant/blob/main/crates/brant-cli/README.md#the-config-of-a-flight) are in the README of the tool.
 
 ## What comes out
 
@@ -71,4 +71,4 @@ noise is set too low.
 ## Next
 
 - [Plan](plan.md) a mission around obstacles.
-- [Replay](replay.md#replay-a-flight) the log of a flight with another filter.
+- [Replay](https://github.com/jbrodovsky/strapdown-rs/blob/v2/docs/tool/replay.md#replay-a-flight) the log of a flight with another filter. `strapdown replay` does that.

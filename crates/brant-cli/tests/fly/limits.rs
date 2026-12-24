@@ -1,10 +1,10 @@
 //! What a vehicle can just fly is flown well, and what it can't is refused.
 
+use brant_cli::config::{FlightConfig, LegConfig, OrbitDirection, VehicleKind, WindConfig};
+use brant_cli::fly::{self, FlightError, FlightSummary};
+use brant_flight::{FixedWing, Multirotor, aerosonde, x500};
 use strapdown::uom::si::f64::{Length, Velocity};
 use strapdown::uom::si::{length, velocity};
-use strapdown_autopilot::{FixedWing, Multirotor, aerosonde, x500};
-use strapdown_cli::config::{FlightConfig, LegConfig, OrbitDirection, VehicleKind, WindConfig};
-use strapdown_cli::fly::{self, FlightError, FlightSummary};
 
 use crate::common::{folder, one_line};
 

@@ -1,5 +1,6 @@
 //! A simulated x500 in the air, for the programs that fly.
 
+use brant_flight::{PathPoint, x500};
 use strapdown::estimate::covariance::Dense;
 use strapdown::estimate::gaussian::Ekf;
 use strapdown::nalgebra::SVector;
@@ -9,7 +10,6 @@ use strapdown::{
     Geodetic, Ins, InsConfig, MagneticField, Micros, NavState15, NavState19, Ned, RollPitchHeading, Rot, StartSigmas,
     StartState, TangentPlane, Vec3, earth_rate,
 };
-use strapdown_autopilot::{PathPoint, x500};
 use strapdown_physics::{
     BaroErrors, BodyState, Earth, Environment, FlightDynamics, GnssErrors, MagErrors, Multirotor, Seed, SensorErrors,
     SensorSuite, Simulator, SimulatorConfig, Wind,

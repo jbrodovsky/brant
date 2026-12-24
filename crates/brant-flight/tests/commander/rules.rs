@@ -1,9 +1,9 @@
 //! The rules that a commander keeps, whatever it is asked and whenever.
 
+use brant_flight::{Armed, CommanderStatus, Manoeuvre, Mode, Request};
 use rand_chacha::ChaCha12Rng;
 use rand_core::{Rng, SeedableRng};
 use strapdown::Micros;
-use strapdown_autopilot::{Armed, CommanderStatus, Manoeuvre, Mode, Request};
 
 use crate::bench::{Bench, after, is_disarmed};
 use crate::stand_in::Word;

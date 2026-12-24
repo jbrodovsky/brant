@@ -1,5 +1,6 @@
 //! The simulated world of a flight: the wind, the sensors, and the vehicle in steady flight.
 
+use brant_flight::PathPoint;
 use strapdown::nalgebra::{UnitQuaternion, Vector3};
 use strapdown::uom::si::f64::{
     Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Pressure, Time, Velocity,
@@ -11,7 +12,6 @@ use strapdown::{
     AccelBiasWalk, Geodetic, GyroBiasWalk, LatitudeLongitude, LinearVelocity, Micros, Ned, Rot, StartBiases,
     StartSigmas, StartState, TangentPlane, Vec3, earth_rate,
 };
-use strapdown_autopilot::PathPoint;
 use strapdown_physics::{
     AirspeedErrors, BaroErrors, BodyState, Earth, Environment, FlightDynamics, GnssErrors, GustConditions, Gusts,
     ImuErrors, MagErrors, RangeErrors, Seed, SensorErrors, SensorSuite, Simulator, SimulatorConfig, Wind,
@@ -20,7 +20,7 @@ use strapdown_physics::{
 use super::error::{FlightError, Section};
 use super::vehicle::{SimulatedVehicle, SteadyFlight};
 use crate::config::{SensorsConfig, SimulatorSource, StartConfig, WindConfig};
-use crate::magnetic_field::earth_magnetic_field;
+use strapdown_cli::magnetic_field::earth_magnetic_field;
 
 /// The start of a flight as the config has it, checked.
 pub(super) struct Start {

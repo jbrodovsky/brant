@@ -2,17 +2,17 @@
 
 use std::fmt;
 
+use brant_flight::{Armed, ControlFault, Failsafe, Leg, LegDistance, Manoeuvre, Mode, PathPoint, Stage};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::f64::{Angle, Length, Time, Velocity};
 use strapdown::uom::si::{angle, length, velocity};
 use strapdown::{Ltp, Micros, Position, TangentPlane, Vec3};
-use strapdown_autopilot::{Armed, ControlFault, Failsafe, Leg, LegDistance, Manoeuvre, Mode, PathPoint, Stage};
 use strapdown_physics::Touchdown;
 
 use super::summary::{Size, SizeTotal};
 use super::world::Outage;
-use crate::log::FlightTruth;
-use crate::table::table;
+use strapdown_cli::log::FlightTruth;
+use strapdown_cli::table::table;
 
 /// A vehicle has reached a line as soon as it is closer to it than this, in metres, and moves along it.
 const BESIDE: f64 = 5.0;
@@ -332,10 +332,10 @@ impl fmt::Display for TouchdownSummary {
 
 #[cfg(test)]
 mod tests {
+    use brant_flight::{Doubts, Status};
     use strapdown::nalgebra::UnitQuaternion;
     use strapdown::uom::si::time;
     use strapdown::{Micros, Rot};
-    use strapdown_autopilot::{Doubts, Status};
 
     use super::super::made_up::{moment, plane};
     use super::*;

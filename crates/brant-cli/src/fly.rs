@@ -4,8 +4,8 @@
 //! ground. It says how close the vehicle stayed to its way and how well its estimator knew where it was. In the output
 //! folder it writes:
 //!
-//! - `flight.mcap`, a [log](crate::log) with everything that the estimator was given, its solutions and reports, and
-//!   beside them the truth, the actuators and what the path asked for. A [replay](mod@crate::replay) of it with the same
+//! - `flight.mcap`, a [log](strapdown_cli::log) with everything that the estimator was given, its solutions and reports, and
+//!   beside them the truth, the actuators and what the path asked for. A [replay](mod@strapdown_cli::replay) of it with the same
 //!   estimator gives the same solutions and reports, bit for bit.
 //! - `track.svg`, a plot of the path, the true track, the estimated one and the fixes from above.
 //! - `height-airspeed.svg`, a plot of the height and the airspeed over time.
@@ -35,18 +35,18 @@ mod world;
 
 use std::mem;
 
+use brant_flight::{Autopilot, AutopilotConfig, Output, PathFollower};
 use strapdown::uom::si::f64::{Length, Time};
 use strapdown::uom::si::time;
 use strapdown::{
     Estimator, Geodetic, LinearVelocity, MeasurementReport, Micros, NavError, Ned, Plant, SensorEvent, SensorSample,
     SensorSource, StartState, TangentPlane, Vec3,
 };
-use strapdown_autopilot::{Autopilot, AutopilotConfig, Output, PathFollower};
 use strapdown_physics::Simulator;
 
 use crate::config::{FlightConfig, MissionSource, VehicleKind};
-use crate::log::FlightTruth;
-use crate::replay::AnyIns;
+use strapdown_cli::log::FlightTruth;
+use strapdown_cli::replay::AnyIns;
 
 pub(crate) use abilities::{Abilities, mission_style};
 pub use error::{BadEnd, FlightError, FlightPart};
@@ -89,8 +89,8 @@ const SHORT_FLIGHT: f64 = 1.0;
 /// ```no_run
 /// use std::path::Path;
 ///
-/// use strapdown_cli::config::FlightConfig;
-/// use strapdown_cli::fly::{FlightError, run};
+/// use brant_cli::config::FlightConfig;
+/// use brant_cli::fly::{FlightError, run};
 ///
 /// let config = FlightConfig::read(Path::new("examples/multirotor.toml"))?;
 /// println!("{}", run(&config)?);

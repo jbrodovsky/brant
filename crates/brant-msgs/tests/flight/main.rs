@@ -4,20 +4,18 @@
 // Says that the helpers are test code too, so that Clippy lets them unwrap.
 #![cfg(test)]
 
-#[path = "../../../strapdown-autopilot/tests/commander/bench.rs"]
+#[path = "../../../brant-flight/tests/commander/bench.rs"]
 mod bench;
-#[path = "../../../strapdown-autopilot/tests/commander/stand_in.rs"]
+#[path = "../../../brant-flight/tests/commander/stand_in.rs"]
 mod stand_in;
 
-use strapdown::Estimator;
-use strapdown_autopilot::{Mission, Mode};
-use strapdown_msgs::message::{
+use brant_flight::{Mission, Mode};
+use brant_msgs::message::{
     CommanderStatus, Failsafe, Fault, Missing, MissionAnswer, MissionRefusal, NotReady, Obstacle, Refusal, Request,
     RequestAnswer, Solution, Status,
 };
-use strapdown_msgs::{
-    FromVehicle, LONGEST_FRAME, Message, Reader, ToVehicle, VehicleEnd, mission_checksum, upload, write,
-};
+use brant_msgs::{FromVehicle, LONGEST_FRAME, Message, Reader, ToVehicle, VehicleEnd, mission_checksum, upload, write};
+use strapdown::Estimator;
 
 use crate::bench::{Bench, armed, demo_mission, demo_mission_with_radius, disarmed, in_words, is_disarmed};
 
@@ -111,7 +109,7 @@ fn words_of(status: &Status) -> String {
         return "disarmed".to_string();
     };
     let manoeuvre = match armed.stage.manoeuvre {
-        strapdown_msgs::message::Manoeuvre::TakeOff => "take off".to_string(),
+        brant_msgs::message::Manoeuvre::TakeOff => "take off".to_string(),
         other => format!("{other:?}").to_lowercase(),
     };
     let whereabouts = match (armed.is_on_the_ground, armed.is_committed) {

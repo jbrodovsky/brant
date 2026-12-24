@@ -56,9 +56,9 @@ impl From<PathPoint> for Place {
 /// A square of 100 m that nobody may fly over:
 ///
 /// ```
-/// use strapdown_autopilot::strapdown::uom::si::f64::Length;
-/// use strapdown_autopilot::strapdown::uom::si::length;
-/// use strapdown_autopilot::{Geofence, Place};
+/// use brant_flight::strapdown::uom::si::f64::Length;
+/// use brant_flight::strapdown::uom::si::length;
+/// use brant_flight::{Geofence, Place};
 ///
 /// let meters = Length::new::<length::meter>;
 /// let place = |north, east| Place { north: meters(north), east: meters(east) };
@@ -69,7 +69,7 @@ impl From<PathPoint> for Place {
 /// assert!(fence.allows(place(-30.0, 50.0)));
 /// // A leg past its southern side, 30 m away from it.
 /// assert_eq!(fence.distance_from_border(place(-30.0, -500.0), place(-30.0, 500.0)), meters(30.0));
-/// # Ok::<(), strapdown_autopilot::GeofenceError>(())
+/// # Ok::<(), brant_flight::GeofenceError>(())
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Geofence {

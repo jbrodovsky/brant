@@ -14,7 +14,7 @@ A multirotor can push only along its own up axis, so it moves by tilting.
 If the motors can't give all that is asked for, something has to give. The heading is given up first, because a multirotor flies well with its nose in
 any direction, but not upside down.
 
-## In strapdown
+## In Brant
 
 `Multirotor` is the `Vehicle`. Its command is a `TrajectoryPoint`: a position, a velocity, an acceleration and a
 heading. `MultirotorProperties` is what the vehicle is, and `MultirotorResponse` how fast it should react:
@@ -37,7 +37,7 @@ it stays where it is for half a second, it stands on the ground, and the motors 
 ## Example
 
 ```bash
-cargo run --release -p strapdown-cli -- fly examples/multirotor.toml
+cargo run --release -p brant-cli -- fly examples/multirotor.toml
 ```
 
 An x500 flies three lines and an orbit in gusts:

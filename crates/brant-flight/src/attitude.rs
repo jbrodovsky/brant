@@ -32,10 +32,10 @@ use crate::{AttitudeThrust, ControlFault, FlightState, TorqueThrust};
 /// A spring that pulls the vehicle to the wanted attitude, and a damper:
 ///
 /// ```
-/// use strapdown_autopilot::AttitudeLaw;
-/// use strapdown_autopilot::regulate::geometric::{AttitudeReference, AttitudeState, attitude_error};
-/// use strapdown_autopilot::regulate::{ControlError, Controller};
-/// use strapdown_autopilot::strapdown::nalgebra::{UnitQuaternion, Vector3};
+/// use brant_flight::AttitudeLaw;
+/// use brant_flight::regulate::geometric::{AttitudeReference, AttitudeState, attitude_error};
+/// use brant_flight::regulate::{ControlError, Controller};
+/// use brant_flight::strapdown::nalgebra::{UnitQuaternion, Vector3};
 ///
 /// struct SpringAndDamper {
 ///     /// In N m for each rad.

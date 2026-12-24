@@ -2,11 +2,11 @@
 
 use std::ops::RangeInclusive;
 
+use brant_flight::{ControlFault, Vehicle};
 use strapdown::nalgebra::Vector3;
 use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, Velocity};
 use strapdown::uom::si::velocity;
 use strapdown::{LinearVelocity, Ned, Vec3};
-use strapdown_autopilot::{ControlFault, Vehicle};
 
 use super::vehicle::{Aerosonde, MissionStyle, SimulatedVehicle, X500};
 use crate::config::VehicleKind;

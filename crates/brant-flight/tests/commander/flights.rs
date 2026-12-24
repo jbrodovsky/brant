@@ -1,10 +1,10 @@
 //! Whole flights, from disarmed to disarmed, and what the vehicle is told meanwhile.
 
-use strapdown::uom::si::{angle, length, time};
-use strapdown::{Doubt, Micros, NavQuantity, RangeSample, SensorSample};
-use strapdown_autopilot::{
+use brant_flight::{
     ControlFault, Failsafe, Failure, LASTING_DOUBT, LASTING_FAILURE, Manoeuvre, Mode, PathPoint, Progress, Request,
 };
+use strapdown::uom::si::{angle, length, time};
+use strapdown::{Doubt, Micros, NavQuantity, RangeSample, SensorSample};
 
 use crate::bench::{Bench, HEADING, SAMPLE, after, armed, demo_mission, disarmed, in_words, is_disarmed, meters};
 use crate::listener::{Told, listen};

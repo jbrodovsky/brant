@@ -58,7 +58,7 @@ pub fn write<'a>(message: &Message, buffer: &'a mut [u8; LONGEST_FRAME]) -> Resu
 /// # Examples
 ///
 /// ```
-/// use strapdown_msgs::{LONGEST_FRAME, Message, Reader, ToVehicle, write};
+/// use brant_msgs::{LONGEST_FRAME, Message, Reader, ToVehicle, write};
 ///
 /// let message = Message::ToVehicle(ToVehicle::Heartbeat);
 /// let mut buffer = [0; LONGEST_FRAME];
@@ -67,7 +67,7 @@ pub fn write<'a>(message: &Message, buffer: &'a mut [u8; LONGEST_FRAME]) -> Resu
 /// let mut reader = Reader::new();
 /// let received: Vec<_> = frame.iter().filter_map(|byte| reader.push(*byte)).collect();
 /// assert_eq!(received, [Ok(message)]);
-/// # Ok::<(), strapdown_msgs::TooLong>(())
+/// # Ok::<(), brant_msgs::TooLong>(())
 /// ```
 #[derive(Debug, Clone)]
 pub struct Reader {

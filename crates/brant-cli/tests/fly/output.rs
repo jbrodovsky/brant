@@ -4,10 +4,10 @@ use std::fs;
 use std::path::Path;
 use std::process::{Command, Output as Printed};
 
+use brant_cli::config::{FlightConfig, LegConfig, VehicleKind, WindConfig};
+use brant_cli::fly::{self, ActuatorSettings, BadEnd, FlightError, FlightPart, FlightRecord};
 use strapdown::uom::si::{length, velocity};
 use strapdown::{Geodetic, LatitudeLongitude, MeasurementKind, Micros, NavSolution, SensorSample, TangentPlane};
-use strapdown_cli::config::{FlightConfig, LegConfig, VehicleKind, WindConfig};
-use strapdown_cli::fly::{self, ActuatorSettings, BadEnd, FlightError, FlightPart, FlightRecord};
 use strapdown_cli::log::{FlightTruth, LogItem};
 use strapdown_cli::{FileError, OutcomeCounts};
 
@@ -155,7 +155,7 @@ fn an_error_is_also_given_in_standard_deviations() {
     ] {
         assert!((deviations - 1.0).abs() < 0.2, "{summary}");
     }
-    assert_eq!(summary.measurements, [] as [strapdown_cli::fly::MeasurementSummary; 0]);
+    assert_eq!(summary.measurements, [] as [brant_cli::fly::MeasurementSummary; 0]);
 }
 
 /// The kinds of the actuators, and the legs that the path was on, in their order.
@@ -396,9 +396,9 @@ fn a_flight_without_an_airspeed_sensor_says_so_if_the_vehicle_needs_one() {
     }
 }
 
-/// Runs `strapdown fly flight.toml` in `folder`.
+/// Runs `brant fly flight.toml` in `folder`.
 fn fly_command(folder: &Path) -> Printed {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_strapdown"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_brant"));
     command.args(["fly", "flight.toml"]).current_dir(folder);
     command.output().unwrap()
 }

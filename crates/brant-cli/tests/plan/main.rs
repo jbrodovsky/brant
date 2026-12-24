@@ -1,4 +1,4 @@
-//! Routes around fences and hills, as `strapdown_cli::plan` finds them.
+//! Routes around fences and hills, as `brant_cli::plan` finds them.
 
 // Says that the helpers are test code too, so that Clippy lets them unwrap.
 #![cfg(test)]

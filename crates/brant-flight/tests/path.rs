@@ -17,16 +17,16 @@
 
 use std::f64::consts::FRAC_PI_3;
 
+use brant_flight::orientate::vehicle::path::{IntegralLineOfSight, LineOfSight, PurePursuit, VectorField};
+use brant_flight::orientate::vehicle::wrap_angle;
+use brant_flight::{
+    CourseLaw, CourseSpeedHeight, FlightState, FromPath, Leg, PathFollower, PathPoint, PathSetpoint, TrajectoryPoint,
+    Turn,
+};
 use strapdown::nalgebra::{Vector2, Vector3};
 use strapdown::uom::si::f64::{AngularVelocity, Length, Time, Velocity};
 use strapdown::uom::si::{angle, angular_velocity, length, time, velocity};
 use strapdown::{Micros, Rot, Vec3};
-use strapdown_autopilot::orientate::vehicle::path::{IntegralLineOfSight, LineOfSight, PurePursuit, VectorField};
-use strapdown_autopilot::orientate::vehicle::wrap_angle;
-use strapdown_autopilot::{
-    CourseLaw, CourseSpeedHeight, FlightState, FromPath, Leg, PathFollower, PathPoint, PathSetpoint, TrajectoryPoint,
-    Turn,
-};
 
 /// The time between two setpoints, in seconds.
 const STEP: f64 = 0.02;

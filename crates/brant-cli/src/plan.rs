@@ -5,7 +5,7 @@
 //! straight leg from each to the next. An autopilot can follow these legs as they are.
 //!
 //! [`plan_mission`] makes a whole mission of it: a take-off, the route, a loiter at the goal and the way back. This is what
-//! `strapdown plan` does with a [`RouteConfig`](crate::config::RouteConfig).
+//! `brant plan` does with a [`RouteConfig`](crate::config::RouteConfig).
 //!
 //! **One rule says what the vehicle can fly**, in `plan/rule.rs`. Each step of the search is a leg by this rule, and so is
 //! each leg of the route.
@@ -25,9 +25,9 @@ mod mission;
 mod rule;
 mod search;
 
+use brant_flight::{Geofence, PathPoint};
 use strapdown::uom::si::f64::{Length, Velocity};
 use strapdown::uom::si::length::meter;
-use strapdown_autopilot::{Geofence, PathPoint};
 
 use crate::config::VehicleKind;
 use crate::fly::Abilities;
@@ -80,11 +80,11 @@ pub struct RouteRequest {
 /// Past an area that is forbidden, and over flat ground:
 ///
 /// ```
-/// use strapdown_autopilot::strapdown::uom::si::f64::{Length, Velocity};
-/// use strapdown_autopilot::strapdown::uom::si::{length, velocity};
-/// use strapdown_autopilot::{Geofence, PathPoint, Place};
-/// use strapdown_cli::config::VehicleKind;
-/// use strapdown_cli::plan::{GroundMap, RouteRequest, plan_route};
+/// use brant_flight::strapdown::uom::si::f64::{Length, Velocity};
+/// use brant_flight::strapdown::uom::si::{length, velocity};
+/// use brant_flight::{Geofence, PathPoint, Place};
+/// use brant_cli::config::VehicleKind;
+/// use brant_cli::plan::{GroundMap, RouteRequest, plan_route};
 ///
 /// let meters = Length::new::<length::meter>;
 /// let place = |north, east| Place { north: meters(north), east: meters(east) };

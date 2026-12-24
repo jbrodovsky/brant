@@ -2,11 +2,11 @@
 
 use std::f64::consts::TAU;
 
+use brant_flight::{Leg, PathFollower, PathPoint, Turn, Vehicle};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::f64::{Angle, Length, Time, Velocity};
 use strapdown::uom::si::{angle, length, velocity};
 use strapdown::{LinearVelocity, Ned, Vec3};
-use strapdown_autopilot::{Leg, PathFollower, PathPoint, Turn, Vehicle};
 
 use super::error::{FlightError, Section};
 use super::limits::{check_climb, check_speed};
@@ -244,11 +244,11 @@ fn ground(point: &PathPoint) -> Vector2<f64> {
 
 #[cfg(test)]
 mod tests {
+    use brant_flight::{FixedWing, FlightState, aerosonde};
     use strapdown::nalgebra::Vector3;
     use strapdown::uom::si::f64::AngularVelocity;
     use strapdown::uom::si::{angular_velocity, time};
     use strapdown::{Micros, Rot};
-    use strapdown_autopilot::{FixedWing, FlightState, aerosonde};
 
     use super::super::vehicle::Aerosonde;
     use super::*;

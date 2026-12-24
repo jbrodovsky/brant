@@ -3,13 +3,13 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use strapdown::MeasurementKind;
-use strapdown_cli::config::{
+use brant_cli::config::{
     ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig, LegConfig,
     OrbitDirection, Output, SensorsConfig, SimulatorKind, SimulatorSource, StartConfig, VehicleConfig, VehicleKind,
     WindConfig,
 };
-use strapdown_cli::fly::FlightSummary;
+use brant_cli::fly::FlightSummary;
+use strapdown::MeasurementKind;
 use strapdown_cli::log::{LogItem, LogReader};
 
 /// A new empty folder for the output of one test. Each test needs its own name.

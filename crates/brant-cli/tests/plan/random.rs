@@ -4,10 +4,10 @@ use std::collections::BTreeSet;
 use std::f64::consts::TAU;
 use std::time::{Duration, Instant};
 
+use brant_cli::config::VehicleKind;
+use brant_cli::plan::{Obstacle, PlaceProblem, RouteError, plan_route};
 use rand_chacha::ChaCha12Rng;
 use rand_core::{Rng as _, SeedableRng as _};
-use strapdown_cli::config::VehicleKind;
-use strapdown_cli::plan::{Obstacle, PlaceProblem, RouteError, plan_route};
 
 use crate::checker::{check, highest_ground, room, trouble};
 use crate::common::{Fence, Map, Mound};

@@ -1,6 +1,6 @@
 # The demo mission with the Aerosonde, an aircraft of 11 kg, in the simulator. Run it from the root of the repository:
 #
-#     cargo run --release -p strapdown-cli -- fly examples/demo/fixed-wing.toml
+#     cargo run --release -p brant-cli -- fly examples/demo/fixed-wing.toml
 #
 # It takes some seconds and leaves target/demo/fixed-wing/flight.mcap, track.svg and height-airspeed.svg.
 # crates/strapdown-cli/README.md lists all keys with their defaults.

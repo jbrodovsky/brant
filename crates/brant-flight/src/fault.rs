@@ -14,8 +14,8 @@ use strapdown::NavError;
 /// # Examples
 ///
 /// ```
-/// use strapdown_autopilot::ControlFault;
-/// use strapdown_autopilot::regulate::{ControlError, OutputLimits};
+/// use brant_flight::ControlFault;
+/// use brant_flight::regulate::{ControlError, OutputLimits};
 ///
 /// fn motor_limits(max: f64) -> Result<OutputLimits<f64>, ControlFault> {
 ///     Ok(OutputLimits::new(0.0, max)?)

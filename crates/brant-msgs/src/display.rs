@@ -2,8 +2,8 @@
 
 use core::fmt;
 
+use brant_flight as autopilot;
 use strapdown::NavQuantity;
-use strapdown_autopilot as autopilot;
 
 use crate::message::{Doubts, Failsafe, Fault, Missing, MissionRefusal, Mode, NotReady, Obstacle, Refusal};
 

@@ -2,11 +2,20 @@
 //! a setting that doesn't arrive, or arrives in the wrong place, shows.
 //!
 //! There are two kinds. In one, the config says no more than it must, and the numbers here are those of the autopilot's
-//! own tests in `strapdown-autopilot/tests/closed_loop`. In the other, each key has a number that isn't its default.
+//! own tests in `brant-flight/tests/closed_loop`. In the other, each key has a number that isn't its default.
 
 use std::f64::consts::{FRAC_PI_2, TAU};
 use std::fs;
 
+use brant_cli::config::{
+    ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig, SensorsConfig, VehicleKind,
+};
+use brant_cli::fly::{self, ActuatorSettings, FlightRecord};
+use brant_flight::orientate::vehicle::path::{IntegralLineOfSight, LineOfSight, PurePursuit, VectorField};
+use brant_flight::{
+    AttitudeLaw, Autopilot, AutopilotConfig, CourseLaw, FixedWing, FixedWingActuators, FromPath, Leg, Multirotor,
+    PathFollower, PathPoint, Turn, Vehicle, aerosonde, x500,
+};
 use strapdown::nalgebra::{SVector, UnitQuaternion, Vector3};
 use strapdown::uom::si::angle::{degree, radian};
 use strapdown::uom::si::f64::{
@@ -21,15 +30,6 @@ use strapdown::{
     AccelBiasWalk, Estimator, Geodetic, GyroBiasWalk, LatitudeLongitude, LinearVelocity, Ltp, Micros, Plant,
     RollPitchHeading, Rot, SensorSource, StartBiases, StartSigmas, StartState, TangentPlane, Vec3, earth_rate,
 };
-use strapdown_autopilot::orientate::vehicle::path::{IntegralLineOfSight, LineOfSight, PurePursuit, VectorField};
-use strapdown_autopilot::{
-    AttitudeLaw, Autopilot, AutopilotConfig, CourseLaw, FixedWing, FixedWingActuators, FromPath, Leg, Multirotor,
-    PathFollower, PathPoint, Turn, Vehicle, aerosonde, x500,
-};
-use strapdown_cli::config::{
-    ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig, SensorsConfig, VehicleKind,
-};
-use strapdown_cli::fly::{self, ActuatorSettings, FlightRecord};
 use strapdown_cli::log::{FlightTruth, LogItem};
 use strapdown_cli::magnetic_field::earth_magnetic_field;
 use strapdown_cli::replay::AnyIns;

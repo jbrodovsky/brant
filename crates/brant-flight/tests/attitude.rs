@@ -6,14 +6,14 @@
 // Says that the helpers are test code too, so that Clippy lets them unwrap.
 #![cfg(test)]
 
+use brant_flight::regulate::geometric::{AttitudeController, AttitudeGains};
+use brant_flight::regulate::pid::{Gains, Pid};
+use brant_flight::x500::{inertia_kg_m2, spare_torque};
+use brant_flight::{AttitudeLaw, AttitudeThrust, FlightState, PidAttitude, torque_and_thrust, torque_limits};
 use strapdown::nalgebra::{UnitQuaternion, Vector3};
 use strapdown::uom::si::f64::{Force, Length, Time};
 use strapdown::uom::si::{force, length, time, torque};
 use strapdown::{Body, Micros, Rot, TorqueVector, Vec3};
-use strapdown_autopilot::regulate::geometric::{AttitudeController, AttitudeGains};
-use strapdown_autopilot::regulate::pid::{Gains, Pid};
-use strapdown_autopilot::x500::{inertia_kg_m2, spare_torque};
-use strapdown_autopilot::{AttitudeLaw, AttitudeThrust, FlightState, PidAttitude, torque_and_thrust, torque_limits};
 
 /// The time between two IMU samples, in seconds.
 const SAMPLE: f64 = 0.004;

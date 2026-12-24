@@ -3,13 +3,14 @@
 use std::fs;
 use std::path::Path;
 
-use strapdown::{MeasurementReport, Micros, NavSolution, SensorSample};
-use strapdown_cli::config::{
-    ControllerKind, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig, Output, ReplayConfig, Source,
-    VehicleKind,
+use brant_cli::config::{
+    ControllerKind, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig, Output, VehicleKind,
 };
+use brant_cli::fly;
+use strapdown::{MeasurementReport, Micros, NavSolution, SensorSample};
+use strapdown_cli::config::{ReplayConfig, Source};
 use strapdown_cli::log::LogItem;
-use strapdown_cli::{fly, replay};
+use strapdown_cli::replay;
 
 use crate::common::{assert_all_kinds_accepted, file, folder, in_code, one_line, read_log};
 

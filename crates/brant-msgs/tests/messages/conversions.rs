@@ -1,13 +1,13 @@
-//! From the types of `strapdown` and `strapdown-autopilot` to those of the line, and back.
+//! From the types of `strapdown` and `brant-flight` to those of the line, and back.
 
+use brant_flight::{ControlFault, Failsafe, Mode, Obstacle, Refusal};
+use brant_msgs::message;
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Velocity};
 use strapdown::uom::si::{acceleration, angle, angular_velocity, length, magnetic_flux_density, velocity};
 use strapdown::{
     Covariance, Geodetic, HiddenMovement, LatitudeLongitude, Micros, Missing, Movement, NavError, NavSolution,
     RollPitchHeading, Rot, SensorProblem, Vec3,
 };
-use strapdown_autopilot::{ControlFault, Failsafe, Mode, Obstacle, Refusal};
-use strapdown_msgs::message;
 
 use crate::samples;
 
@@ -85,7 +85,7 @@ fn what_an_alignment_lacks_reads_the_same_on_the_other_side() {
 #[test]
 fn requests_come_back_as_they_were() {
     for request in samples::REQUESTS {
-        let there = strapdown_autopilot::Request::from(request);
+        let there = brant_flight::Request::from(request);
         assert_eq!(format!("{there:?}"), format!("{request:?}"));
         assert_eq!(message::Request::from(there), request);
     }
@@ -135,11 +135,11 @@ fn a_fault_goes_as_its_kind() {
         (ControlFault::Path("there is no leg to follow"), message::Fault::Path),
         (NavError::NearEarthCentre.into(), message::Fault::Navigation),
         (
-            strapdown_autopilot::regulate::ControlError::NonFinite.into(),
+            brant_flight::regulate::ControlError::NonFinite.into(),
             message::Fault::Control,
         ),
         (
-            strapdown_autopilot::orientate::GuidanceError::NonFinite.into(),
+            brant_flight::orientate::GuidanceError::NonFinite.into(),
             message::Fault::Guidance,
         ),
         (ControlFault::AirspeedMissing, message::Fault::AirspeedMissing),

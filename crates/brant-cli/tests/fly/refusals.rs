@@ -4,8 +4,8 @@ use std::fs;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use strapdown_cli::config::{FlightConfig, LegConfig, ReplayConfig, VehicleKind};
-use strapdown_cli::fly;
+use brant_cli::config::{FlightConfig, LegConfig, VehicleKind};
+use brant_cli::fly;
 
 use crate::common::{file, folder, in_code};
 
@@ -80,8 +80,8 @@ fn a_part_that_does_not_exist() {
 }
 
 #[test]
-fn the_file_of_another_command() {
-    let folder = folder("other_command");
+fn the_file_of_a_replay() {
+    let folder = folder("of_a_replay");
     let replay = "[source]\nkind = \"recording\"\npath = \"drive.mcap\"\n[[estimator]]\nkind = \"ekf\"\n\
                   [output]\nfolder = \"out\"\n";
     let path = folder.join("replay.toml");
@@ -89,14 +89,6 @@ fn the_file_of_another_command() {
     let message = FlightConfig::read(&path).unwrap_err().to_string();
     assert!(
         message.contains("recording") && message.contains("`strapdown replay`"),
-        "{message}"
-    );
-
-    let path = folder.join("flight.toml");
-    fs::write(&path, file(VehicleKind::Multirotor, &folder.join("out"))).unwrap();
-    let message = ReplayConfig::read(&path).unwrap_err().to_string();
-    assert!(
-        message.contains("simulator") && message.contains("`strapdown fly`"),
         "{message}"
     );
 }

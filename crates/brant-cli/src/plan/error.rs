@@ -3,10 +3,10 @@
 use std::fmt;
 use std::ops::RangeInclusive;
 
+use brant_flight::ControlFault;
 use strapdown::uom::si::f64::{Length, Velocity};
 use strapdown::uom::si::length::meter;
 use strapdown::uom::si::velocity::meter_per_second;
-use strapdown_autopilot::ControlFault;
 
 /// Why there is no route.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]

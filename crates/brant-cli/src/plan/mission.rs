@@ -4,15 +4,15 @@ use std::io::Write as _;
 use std::iter;
 use std::path::Path;
 
+use brant_flight::{MissionError, PathPoint, Place};
 use strapdown::uom::si::f64::{Length, Velocity};
 use strapdown::uom::si::length::{meter, millimeter};
 use strapdown::uom::si::velocity::meter_per_second;
-use strapdown_autopilot::{MissionError, PathPoint, Place};
 
 use super::{GroundError, GroundMap, Hill, RouteError, RouteRequest, abilities_at, plan_route};
 use crate::config::{ConfigError, FenceError, ItemConfig, MissionConfig, RouteConfig, geofences};
-use crate::files::{FileError, Unfinished, io_error};
 use crate::fly::mission_style;
+use strapdown_cli::files::{FileError, Unfinished, io_error};
 
 /// Why there is no mission.
 #[derive(Debug, thiserror::Error)]

@@ -2,15 +2,15 @@
 //!
 //! It starts in the air and at rest, in a steady wind of 5 m/s.
 
+use brant_flight::orientate::vehicle::path::LineOfSight;
+use brant_flight::regulate::geometric::AttitudeController;
+use brant_flight::{
+    AttitudeLaw, CourseLaw, FromPath, Leg, Multirotor, PathLaws, PidAttitude, TrajectoryPoint, Turn, Vehicle, x500,
+};
 use strapdown::nalgebra::{SVector, Vector2};
 use strapdown::uom::si::f64::{Angle, AngularVelocity};
 use strapdown::uom::si::{angle, angular_velocity, length};
 use strapdown::{Estimator, InsFilter, Micros, RollPitchHeading, Rot, Vec3, earth_rate};
-use strapdown_autopilot::orientate::vehicle::path::LineOfSight;
-use strapdown_autopilot::regulate::geometric::AttitudeController;
-use strapdown_autopilot::{
-    AttitudeLaw, CourseLaw, FromPath, Leg, Multirotor, PathLaws, PidAttitude, TrajectoryPoint, Turn, Vehicle, x500,
-};
 use strapdown_physics as physics;
 use strapdown_physics::{
     BodyState, Earth, Environment, FlightDynamics, Seed, SensorSuite, Simulator, SimulatorConfig, Wind,

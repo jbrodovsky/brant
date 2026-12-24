@@ -3,13 +3,13 @@
 use std::fs;
 use std::path::Path;
 
-use strapdown::uom::si::f64::{Angle, Length};
-use strapdown::uom::si::{angle, length};
-use strapdown::{Geodetic, LatitudeLongitude, TangentPlane};
-use strapdown_cli::config::{
+use brant_cli::config::{
     ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig, LegConfig,
     Output, SensorsConfig, SimulatorKind, SimulatorSource, StartConfig, VehicleConfig, VehicleKind, WindConfig,
 };
+use strapdown::uom::si::f64::{Angle, Length};
+use strapdown::uom::si::{angle, length};
+use strapdown::{Geodetic, LatitudeLongitude, TangentPlane};
 use strapdown_cli::log::{LogItem, LogReader};
 
 use crate::checker::{check, highest_ground, room, room_to_the_fences};
@@ -97,7 +97,7 @@ fn true_track(map: &Map, config: &FlightConfig) -> Vec<[f64; 3]> {
 fn margins(map: &Map, route: &[[f64; 3]], bearing: f64, guidance: &GuidanceConfig, name: &str) -> [f64; 2] {
     let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("plan").join(name);
     let config = flight(map, route, bearing, *guidance, &folder);
-    let summary = strapdown_cli::fly::run(&config).unwrap();
+    let summary = brant_cli::fly::run(&config).unwrap();
     assert!(summary.failures.is_empty(), "{summary}");
     let track = true_track(map, &config);
     fs::remove_dir_all(&folder).unwrap();

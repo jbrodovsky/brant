@@ -5,11 +5,11 @@
 
 use std::thread;
 
-use strapdown::InsFilter;
-use strapdown_autopilot::regulate::geometric::AttitudeController;
-use strapdown_autopilot::{
+use brant_flight::regulate::geometric::AttitudeController;
+use brant_flight::{
     AttitudeLaw, CourseLaw, FixedWing, FromPath, Leg, Multirotor, PathLaws, PidAttitude, Turn, Vehicle,
 };
+use strapdown::InsFilter;
 use strapdown_physics as physics;
 use strapdown_physics::Airframe;
 

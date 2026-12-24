@@ -1,4 +1,4 @@
-//! What `strapdown plan` plans a mission for: the vehicle, the goal, and what is in the way.
+//! What `brant plan` plans a mission for: the vehicle, the goal, and what is in the way.
 
 use std::path::Path;
 
@@ -15,7 +15,7 @@ use super::{ConfigError, FenceConfig, VehicleConfig, read_file};
 /// # Examples
 ///
 /// ```
-/// use strapdown_cli::config::{RouteConfig, VehicleKind};
+/// use brant_cli::config::{RouteConfig, VehicleKind};
 ///
 /// let file = r#"
 ///     clearance_m = 20

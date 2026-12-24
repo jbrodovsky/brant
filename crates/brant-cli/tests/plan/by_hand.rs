@@ -2,7 +2,7 @@
 
 use std::f64::consts::SQRT_2;
 
-use strapdown_cli::config::VehicleKind;
+use brant_cli::config::VehicleKind;
 
 use crate::checker::{check, room};
 use crate::common::{Fence, Map, Mound, distance, length, rectangle};

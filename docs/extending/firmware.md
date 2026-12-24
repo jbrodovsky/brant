@@ -5,11 +5,11 @@
 
 ## On a microcontroller
 
-`strapdown`, `strapdown-autopilot`, `strapdown-msgs` and `strapdown-physics` are `no_std` and never allocate. CI builds
+`strapdown`, `brant-flight`, `brant-msgs` and `strapdown-physics` are `no_std` and never allocate. CI builds
 them for this target:
 
 ```bash
-cargo build -p strapdown -p strapdown-autopilot -p strapdown-msgs --target thumbv7em-none-eabihf
+cargo build -p brant-flight -p brant-msgs --target thumbv7em-none-eabihf
 ```
 
 A firmware has to do three things: turn what the drivers read into `SensorEvent`s, call `step` at a fixed rate, and write
@@ -29,7 +29,7 @@ with an FPU for `f64`,** such as an STM32H7, and compile for it with `-C target-
 
 ## With a second computer
 
-A vehicle often has a Linux computer beside its microcontroller, for route planning. `strapdown-msgs` has the messages
+A vehicle often has a Linux computer beside its microcontroller, for route planning. `brant-msgs` has the messages
 between the two:
 
 - **Linux asks, and the vehicle decides.** Linux sends missions and requests, never an actuator setting.
@@ -42,5 +42,5 @@ between the two:
 
 `VehicleEnd` does the vehicle's side. The crate makes and reads bytes. To move them over a serial line is up to your program.
 
-In `strapdown fly`, a mission already goes through these bytes, although both sides run in one program.
-[The README](https://github.com/jbrodovsky/strapdown-rs/blob/v2/crates/strapdown-msgs/README.md) has the frame and the size of each message.
+In `brant fly`, a mission already goes through these bytes, although both sides run in one program.
+[The README](https://github.com/jbrodovsky/brant/blob/main/crates/brant-msgs/README.md) has the frame and the size of each message.

@@ -1,6 +1,6 @@
 //! What is asked of the x500 while it takes off and while it lands.
 
-use strapdown_autopilot::Request;
+use brant_flight::Request;
 
 use super::{BOTH, Landing, Moment, SEEDS, Trip, for_seeds, up};
 

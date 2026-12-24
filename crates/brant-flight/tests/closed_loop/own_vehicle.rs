@@ -1,4 +1,4 @@
-//! A vehicle of one's own: the airship that the docs of [`Vehicle`](strapdown_autopilot::Vehicle) have as their
+//! A vehicle of one's own: the airship that the docs of [`Vehicle`](brant_flight::Vehicle) have as their
 //! example. The docs and this test share its file, so what people copy from there has flown.
 //!
 //! It floats level, which no airframe of `strapdown-physics` can. So it has a small simulation of its own here, and the
@@ -7,15 +7,15 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use brant_flight::regulate::geometric::{AttitudeController, AttitudeGains};
+use brant_flight::{
+    Autopilot, AutopilotConfig, CourseLaw, Leg, PathFollower, PathLaws, Turn, aerosonde, torque_limits,
+};
 use strapdown::nalgebra::{Matrix3, Vector2};
 use strapdown::uom::si::f64::{Angle, Force};
 use strapdown::uom::si::{angle, angular_velocity, force, length, torque, velocity};
 use strapdown::{
     ImuIncrement, Micros, NavSolution, RollPitchHeading, Rot, SensorEvent, SensorSample, Vec3, earth_rate,
-};
-use strapdown_autopilot::regulate::geometric::{AttitudeController, AttitudeGains};
-use strapdown_autopilot::{
-    Autopilot, AutopilotConfig, CourseLaw, Leg, PathFollower, PathLaws, Turn, aerosonde, torque_limits,
 };
 use strapdown_physics::BodyState;
 

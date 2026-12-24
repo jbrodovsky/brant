@@ -1,8 +1,8 @@
 //! The one rule for what a vehicle can fly.
 
+use brant_flight::{Geofence, PathPoint};
 use strapdown::uom::si::f64::{Length, Ratio, Time};
 use strapdown::uom::si::{ratio, time};
-use strapdown_autopilot::{Geofence, PathPoint};
 
 use super::error::PlaceProblem;
 use super::ground::GroundMap;

@@ -8,7 +8,7 @@ No part knows which others it works with. So you can write one, and use the rest
 | Attitude law | `regulate`'s `Controller`, and `AttitudeLaw` | 21 | documentation of `AttitudeLaw` |
 | Vehicle | `Vehicle`, and `FromPath` for its command | 59 | documentation of `Vehicle` |
 | Vehicle for whole missions | `Manoeuvres` as well | 40 | documentation of `Manoeuvres` |
-| Estimator | `Estimator`, or a filter that an `Ins` runs | 9 to 43 | [`own_estimators.rs`](https://github.com/jbrodovsky/strapdown-rs/blob/v2/crates/strapdown-autopilot/tests/closed_loop/own_estimators.rs) |
+| Estimator | `Estimator`, or a filter that an `Ins` runs | 9 to 43 | [`own_estimators.rs`](https://github.com/jbrodovsky/brant/blob/main/crates/brant-flight/tests/closed_loop/own_estimators.rs) |
 
 The documentation is that of `cargo doc --workspace --no-deps --open`.
 
@@ -17,17 +17,17 @@ The documentation is that of `cargo doc --workspace --no-deps --open`.
 This law flies towards its leg at an angle that grows with the distance, up to 45°:
 
 ```rust
---8<-- "crates/strapdown-examples/examples/own_path_law.rs:law"
+--8<-- "crates/brant-examples/examples/own_path_law.rs:law"
 ```
 
 It goes where the other one was. Nothing else changes:
 
 ```rust
---8<-- "crates/strapdown-examples/examples/own_path_law.rs:swap"
+--8<-- "crates/brant-examples/examples/own_path_law.rs:swap"
 ```
 
 ```bash
-cargo run --release -p strapdown-examples --example own_path_law
+cargo run --release -p brant-examples --example own_path_law
 ```
 
 An x500 starts 20 m beside a line, once with this law and once with `LineOfSight`:

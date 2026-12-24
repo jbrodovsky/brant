@@ -1,14 +1,14 @@
 //! What only the log of a flight has: the actuators, and what the path asked for.
 
+use brant_flight::{FixedWingActuators, PathPoint, PathSetpoint};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize, Serializer, ser};
 use serde_json::{Map, Value};
 use strapdown::Micros;
 use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, Velocity};
 use strapdown::uom::si::{angle, angular_velocity, length, velocity};
-use strapdown_autopilot::{FixedWingActuators, PathPoint, PathSetpoint};
 
-use crate::log::LogItem;
+use strapdown_cli::log::LogItem;
 
 /// The name of the records with the actuators.
 const ACTUATORS: &str = "actuators";
@@ -18,7 +18,7 @@ const PATH: &str = "path";
 /// What the actuators of a vehicle are set to.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ActuatorSettings {
-    /// The speed of each rotor of a multirotor, in the order of [`strapdown_autopilot::multirotor`].
+    /// The speed of each rotor of a multirotor, in the order of [`brant_flight::multirotor`].
     Multirotor([AngularVelocity; 4]),
     /// The control surfaces and the throttle of a fixed-wing.
     FixedWing(FixedWingActuators),

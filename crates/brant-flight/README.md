@@ -1,9 +1,8 @@
-# strapdown-autopilot
+# brant-flight
 
 From sensor events to actuator settings, with parts that can be swapped. `no_std`.
 
-This crate is part of strapdown v2, which is in development on the `v2` branch of
-[strapdown-rs](https://github.com/jbrodovsky/strapdown-rs). It has:
+This crate is the core of [Brant](../../README.md). It has:
 
 - a commander (`Commander`), which takes a vehicle through a whole `Mission`: take off, fly to waypoints, loiter,
   return and land. It aligns the navigation on the ground, says all that still keeps the vehicle from being armed,
@@ -57,7 +56,7 @@ that it estimates from an IMU, a GNSS receiver, a barometer and a magnetometer w
   gusts.
 - In three runs of each combination, the x500 stays within 2 m RMS of its legs in a wind of 5 m/s, and the Aerosonde
   within 3 m RMS in a wind of a quarter of its airspeed. The
-  [design](../../docs/superpowers/specs/2026-12-21-strapdown-v2-design.md#what-flying-both-vehicles-changed) has the
+  [design](https://github.com/jbrodovsky/strapdown-rs/blob/1219064bb4462456bf899ba7c034608a82992881/docs/superpowers/specs/2026-12-21-strapdown-v2-design.md#what-flying-both-vehicles-changed) has the
   numbers of 40 runs.
 - The x500 also hovers in that wind.
 - The Aerosonde has a pitot tube too. On a line, it makes no difference if that fails for 40 s.
@@ -77,10 +76,10 @@ What the commander itself does is [tested](tests/commander/) with a vehicle that
 This flies the 32 combinations and prints how far each one was from its legs:
 
 ```bash
-cargo test --release -p strapdown-autopilot --test closed_loop every_combination -- --nocapture
+cargo test --release -p brant-flight --test closed_loop every_combination -- --nocapture
 ```
 
-To fly one of them without writing code, use [`strapdown fly`](../strapdown-cli/README.md#flying-in-the-simulator).
+To fly one of them without writing code, use [`brant fly`](../brant-cli/README.md#flying-in-the-simulator).
 
 ## Parts of your own
 
@@ -107,9 +106,9 @@ use strapdown::nalgebra::{Matrix3, Vector3};
 use strapdown::uom::si::f64::{Angle, Force, Length, Time};
 use strapdown::uom::si::{angle, force, length, time, torque};
 use strapdown::{Micros, RollPitchHeading, Rot, Vec3};
-use strapdown_autopilot::regulate::geometric::{AttitudeController, AttitudeGains};
-use strapdown_autopilot::regulate::pid::{Gains, Pid};
-use strapdown_autopilot::{AttitudeThrust, FlightState, PidAttitude, torque_and_thrust, torque_limits};
+use brant_flight::regulate::geometric::{AttitudeController, AttitudeGains};
+use brant_flight::regulate::pid::{Gains, Pid};
+use brant_flight::{AttitudeThrust, FlightState, PidAttitude, torque_and_thrust, torque_limits};
 
 let roll = Angle::new::<angle::degree>(10.0);
 let now = FlightState {
@@ -141,7 +140,7 @@ let rate = limits.map(|limit| Pid::new(gains, limit));
 let mut pid = PidAttitude::new(Time::new::<time::second>(0.35), rate)?;
 let demand = torque_and_thrust(&mut pid, &level, &now, elapsed)?;
 assert!(demand.torque.get::<torque::newton_meter>().x < -0.1);
-# Ok::<(), strapdown_autopilot::ControlFault>(())
+# Ok::<(), brant_flight::ControlFault>(())
 ```
 
 It re-exports `strapdown`, `regulate` and `orientate`, so that a program gets the versions that fit.

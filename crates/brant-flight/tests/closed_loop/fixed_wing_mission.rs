@@ -7,8 +7,8 @@
 //! **One seed in some hundred breaks one of the limits in such gusts.** 240 missions with more seeds, which were flown
 //! once by hand, came 5.9 m off the circle.
 
+use brant_flight::{MissionItem, Mode, Refusal, Request};
 use strapdown::{RangeSample, SensorEvent, SensorSample};
-use strapdown_autopilot::{MissionItem, Mode, Refusal, Request};
 use strapdown_physics::Wind;
 
 use crate::flight::for_seeds;

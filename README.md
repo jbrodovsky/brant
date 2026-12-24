@@ -1,1 +1,59 @@
-# brant
+# Brant
+
+An autopilot for multirotors and fixed-wing aircraft, in Rust. It is in development, and has flown in simulation only.
+
+It is built on four open crates: [`strapdown`](https://github.com/jbrodovsky/strapdown-rs/tree/v2) for navigation and
+simulation, [`estimate`](https://github.com/jbrodovsky/estimate) for filters,
+[`regulate`](https://github.com/jbrodovsky/regulate) for controllers and
+[`orientate`](https://github.com/jbrodovsky/orientate) for guidance.
+
+## The demo
+
+```bash
+cargo run --release -p brant-cli -- fly examples/demo/multirotor.toml
+cargo run --release -p brant-cli -- fly examples/demo/fixed-wing.toml
+```
+
+Both vehicles fly [one mission](examples/demo/mission.toml): take off, go to a waypoint, loiter for 60 s, return and
+land. A wind of 6 m/s blows, and on the way to the waypoint there is no GNSS for 30 s. The autopilot gets nothing but
+what the simulated sensors measure.
+
+<p>
+  <img src="examples/demo/multirotor.svg" width="49%" alt="The multirotor's track, a straight line there and back. Without GNSS it drifts 32 m off, and then it returns to the line.">
+  <img src="examples/demo/fixed-wing.svg" width="49%" alt="The fixed-wing's track: the launch to the north, the way to a circle round the waypoint, the way back, and a circle and a straight glide down to the start.">
+</p>
+
+Each command prints how the flight went, and leaves this plot, one of the height and the airspeed, and a log in
+`target/demo`. `strapdown replay` can run the log through other filters.
+
+To swap a part, change a word in the config file:
+
+| Part | Key | Choices |
+|---|---|---|
+| Filter | `kind` in `[estimator]` | `"ekf"`, `"ukf"` |
+| Law that steers along the path | `kind` in `[guidance]` | `"vector-field"`, `"line-of-sight"`, `"integral-line-of-sight"`, `"pure-pursuit"` |
+| Attitude controller | `kind` in `[controller]` | `"geometric"`, `"pid"` |
+
+All 32 combinations of these with the two vehicles fly in the tests. A part of your own is a trait to implement:
+[here is an example of each](crates/brant-flight/README.md#parts-of-your-own).
+
+## Which crate does what
+
+| Crate | What it does | `no_std` |
+|---|---|---|
+| [`brant-flight`](crates/brant-flight/) | The autopilot: guidance, control, mixing, the mission and failsafes | yes |
+| [`brant-msgs`](crates/brant-msgs/) | The messages between the microcontroller that flies and a computer that plans | yes |
+| [`brant-cli`](crates/brant-cli/) | The `brant` command: fly in the simulator, and plan routes | no |
+| [`brant-examples`](crates/brant-examples/) | The programs that the guide quotes | no |
+
+The guide is in [`docs/`](docs/index.md). `uvx --with-requirements docs/requirements.txt mkdocs serve` shows it.
+
+## Where the history is from
+
+The crates were part of strapdown v2 until December 2026, and came here with their history. In commits from before the
+move, issue and pull request numbers are those of
+[strapdown-rs](https://github.com/jbrodovsky/strapdown-rs).
+
+## License
+
+Licensed under either the [Apache License, Version 2.0](LICENSE-APACHE) or the [MIT license](LICENSE-MIT), at your option.

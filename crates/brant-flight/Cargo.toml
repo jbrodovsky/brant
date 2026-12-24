@@ -1,5 +1,5 @@
 [package]
-name = "strapdown-autopilot"
+name = "brant-flight"
 description = "Control for multirotors and fixed-wing aircraft on a strapdown navigation solution."
 readme = "README.md"
 version.workspace = true
@@ -7,6 +7,7 @@ authors.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+publish.workspace = true
 categories.workspace = true
 keywords.workspace = true
 rust-version.workspace = true

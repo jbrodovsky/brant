@@ -1,6 +1,6 @@
 # A flight of PX4's x500, a quadrotor of 2 kg, in the simulator. Run it from the root of the repository:
 #
-#     cargo run --release -p strapdown-cli -- fly examples/multirotor.toml
+#     cargo run --release -p brant-cli -- fly examples/multirotor.toml
 #
 # It takes a few seconds and leaves target/multirotor/flight.mcap, track.svg and height-airspeed.svg. An unknown key or part
 # is an error. crates/strapdown-cli/README.md lists all keys with their defaults.

@@ -32,16 +32,16 @@
 //! there, for which the motors at the back turn faster:
 //!
 //! ```
-//! use strapdown_autopilot::regulate::geometric::{AttitudeController, AttitudeGains};
-//! use strapdown_autopilot::strapdown::nalgebra::{Matrix3, Vector3};
-//! use strapdown_autopilot::strapdown::uom::si::f64::{
+//! use brant_flight::regulate::geometric::{AttitudeController, AttitudeGains};
+//! use brant_flight::strapdown::nalgebra::{Matrix3, Vector3};
+//! use brant_flight::strapdown::uom::si::f64::{
 //!     Angle, AngularVelocity, Force, Length, Mass, MassRate, Time, Velocity,
 //! };
-//! use strapdown_autopilot::strapdown::uom::si::{
+//! use brant_flight::strapdown::uom::si::{
 //!     angle, angular_velocity, force, length, mass, mass_rate, time, torque, velocity,
 //! };
-//! use strapdown_autopilot::strapdown::{Micros, Rot, Vec3};
-//! use strapdown_autopilot::{
+//! use brant_flight::strapdown::{Micros, Rot, Vec3};
+//! use brant_flight::{
 //!     FlightState, Multirotor, MultirotorProperties, MultirotorResponse, TrajectoryPoint, Vehicle, torque_and_thrust,
 //!     torque_limits,
 //! };
@@ -87,7 +87,7 @@
 //! let demand = torque_and_thrust(&mut law, &wanted, &now, elapsed)?;
 //! let [front_right, back_left, front_left, back_right] = vehicle.allocate(&demand, &now)?.actuators;
 //! assert!(back_left > front_right && back_right > front_left);
-//! # Ok::<(), strapdown_autopilot::ControlFault>(())
+//! # Ok::<(), brant_flight::ControlFault>(())
 //! ```
 
 pub mod manoeuvres;

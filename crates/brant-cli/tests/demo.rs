@@ -7,19 +7,19 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::{panic, thread};
 
+use brant_cli::config::{
+    ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig,
+    MissionSource, OutageConfig, Output, RouteConfig, SensorsConfig, SimulatorKind, SimulatorSource, StartConfig,
+    VehicleConfig, VehicleKind, WindConfig,
+};
+use brant_cli::fly::{self, BadEnd, FlightError, FlightPart, FlightSummary, StageSummary};
+use brant_cli::plan::plan_mission;
+use brant_flight::{Manoeuvre, Mode, Place};
 use strapdown::uom::si::f64::{Length, Velocity};
 use strapdown::uom::si::{angle, length, velocity};
 use strapdown::{Geodetic, Micros, SensorSample, TangentPlane};
-use strapdown_autopilot::{Manoeuvre, Mode, Place};
-use strapdown_cli::config::{
-    ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig,
-    MissionSource, OutageConfig, Output, ReplayConfig, RouteConfig, SensorsConfig, SimulatorKind, SimulatorSource,
-    Source, StartConfig, VehicleConfig, VehicleKind, WindConfig,
-};
-use strapdown_cli::fly::{self, BadEnd, FlightError, FlightPart, FlightSummary, StageSummary};
-use strapdown_cli::import::{self, Stamps, TableOptions};
+use strapdown_cli::config::{ReplayConfig, Source};
 use strapdown_cli::log::{LogItem, LogReader};
-use strapdown_cli::plan::plan_mission;
 use strapdown_cli::replay;
 
 const VEHICLES: [VehicleKind; 2] = [VehicleKind::Multirotor, VehicleKind::FixedWing];
@@ -408,45 +408,6 @@ fn code_and_file_give_the_same_bytes_and_so_does_a_replay() {
     }
 }
 
-/// The shipped recording of a phone, with the estimator of the demo. Only what a recording must state for itself is
-/// another: the noise of the phone, where its antenna is, and that the table has no barometer and no magnetometer.
-#[test]
-fn the_estimator_of_the_demo_replays_a_real_recording() {
-    let folder = folder("recording");
-    let table = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/test_data.csv");
-    let log = folder.join("test_data.mcap");
-    let options = TableOptions {
-        stamps: Stamps::Start,
-        fix_offset: strapdown::uom::si::f64::Time::new::<strapdown::uom::si::time::second>(0.805),
-    };
-    import::to_file(&table, &log, |out| import::table(&table, options, out)).unwrap();
-
-    let phone = EstimatorConfig::new(EstimatorKind::Ekf);
-    let estimator = EstimatorConfig {
-        accel_noise_m_s2_per_sqrt_hz: phone.accel_noise_m_s2_per_sqrt_hz,
-        gyro_noise_rad_s_per_sqrt_hz: phone.gyro_noise_rad_s_per_sqrt_hz,
-        accel_bias_walk_m_s2_per_sqrt_s: phone.accel_bias_walk_m_s2_per_sqrt_s,
-        gyro_bias_walk_rad_s_per_sqrt_s: phone.gyro_bias_walk_rad_s_per_sqrt_s,
-        gnss_lever_arm_m: phone.gnss_lever_arm_m,
-        baro: false,
-        baro_bias_walk_m_per_sqrt_h: None,
-        mag: false,
-        ..demo(VehicleKind::Multirotor, &folder).estimator
-    };
-    let summaries = replay::run(&ReplayConfig {
-        source: Source::Recording {
-            path: log,
-            date: None,
-            align: false,
-        },
-        estimator: vec![estimator],
-        output: Output::new(folder.join("replay")),
-    })
-    .unwrap();
-    println!("{}", replay::summary_table(&summaries));
-    assert_eq!(summaries[0].warning(), None);
-}
-
 fn refused(change: impl FnOnce(&mut FlightConfig), parts: &[&str]) {
     let folder = folder("refused").join("out");
     let mut config = demo(VehicleKind::Multirotor, &folder);
@@ -463,7 +424,7 @@ fn refused(change: impl FnOnce(&mut FlightConfig), parts: &[&str]) {
 fn what_cannot_be_flown_is_refused_before_anything_is_written() {
     refused(
         |config| {
-            config.leg.push(strapdown_cli::config::LegConfig::Line {
+            config.leg.push(brant_cli::config::LegConfig::Line {
                 north_m: 10.0,
                 east_m: 0.0,
                 height_m: 250.0,
