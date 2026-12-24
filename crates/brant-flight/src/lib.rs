@@ -82,6 +82,7 @@ pub mod motion;
 pub mod multirotor;
 pub mod outside;
 pub mod path;
+mod pose_memory;
 pub mod ranking;
 pub mod route;
 mod start_source;

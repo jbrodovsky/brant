@@ -105,8 +105,8 @@ pub struct Situation {
     pub setpoint: Option<PathSetpoint>,
     /// How uncertain the height of the state is: one standard deviation, as the estimator states it.
     pub height_deviation: Length,
-    /// The height above the ground that the range finder shows. `None` without a reading from the last 0.3 s, or while
-    /// it doesn't look down.
+    /// The height above the ground that the range finder saw last, which follows the height of the state from one reading
+    /// to the next. `None` without a reading from the last 0.3 s, or while it doesn't look down.
     pub height_above_ground: Option<Length>,
     /// Where the vehicle stood when it was armed.
     pub start: PathPoint,

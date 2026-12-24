@@ -4,9 +4,8 @@ use strapdown::Micros;
 use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length;
 
-/// How old a reading of the range finder may be. A vehicle that lands at 1 m/s comes 0.3 m closer to the ground in this
-/// time.
-const OLDEST: Micros = Micros(300_000);
+/// How old a reading of the range finder may be. The ground can rise and fall below a vehicle that has moved on since.
+pub(crate) const OLDEST: Micros = Micros(300_000);
 
 /// Two readings that put the ground at heights that differ by less than this, in metres, agree. The ground can rise and
 /// fall between them, and the vehicle's own height isn't exact.
@@ -20,10 +19,8 @@ const ENOUGH: u32 = 3;
 /// Where the ground is, and where it may be instead.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct GroundWatch {
-    /// The newest reading that is believed: when it was measured, and how high above the ground the vehicle was.
+    /// The newest reading that is believed: when it was measured, and how high above the ellipsoid the ground is by it.
     believed: Option<(Micros, Length)>,
-    /// The height of the ground above the ellipsoid by that reading.
-    ground: Option<Length>,
     /// Readings that don't agree with it, but with each other.
     others: Option<Others>,
 }
@@ -37,8 +34,8 @@ struct Others {
 }
 
 impl GroundWatch {
-    /// Takes in a reading of the time `measured_at`. By that, the vehicle is `above` the ground, and by its navigation at
-    /// this `height` above the ellipsoid.
+    /// Takes in a reading of the time `measured_at`. By that, the vehicle was `above` the ground, and by its navigation
+    /// at this `height` above the ellipsoid, both at that time.
     ///
     /// **One that is zero or less isn't a distance.** Many range finders say zero if they see nothing.
     pub(crate) fn add(&mut self, measured_at: Micros, above: Length, height: Length) {
@@ -47,11 +44,10 @@ impl GroundWatch {
         }
         let ground = height - above;
         let agrees = |with: Length| (ground - with).abs() < Length::new::<length::meter>(AGREE);
-        if !self.ground.is_some_and(agrees) && !self.is_confirmed(measured_at, ground, agrees) {
+        if !self.believed.is_some_and(|(_, ground)| agrees(ground)) && !self.is_confirmed(measured_at, ground, agrees) {
             return;
         }
-        self.believed = Some((measured_at, above));
-        self.ground = Some(ground);
+        self.believed = Some((measured_at, ground));
         self.others = None;
     }
 
@@ -73,11 +69,12 @@ impl GroundWatch {
         others.count >= ENOUGH && lasted >= LONG_ENOUGH
     }
 
-    /// How high the vehicle is above the ground, if a reading that is believed is new enough.
-    pub(crate) fn above(&self, now: Micros) -> Option<Length> {
-        let (measured_at, above) = self.believed?;
+    /// How high a vehicle at this `height` above the ellipsoid is above the ground, if a reading that is believed is new
+    /// enough. The vehicle may have climbed or sunk since that reading.
+    pub(crate) fn above(&self, now: Micros, height: Length) -> Option<Length> {
+        let (measured_at, ground) = self.believed?;
         let is_new = now.since(measured_at).is_some_and(|age| age <= OLDEST);
-        is_new.then_some(above)
+        is_new.then(|| height - ground)
     }
 }
 
@@ -93,7 +90,7 @@ mod tests {
         let heard = readings.iter().zip(begin..).map(|(reading, step)| {
             let time = Micros(step.saturating_mul(20_000));
             watch.add(time, meters(*reading), meters(100.0));
-            watch.above(time).map(|above| above.value)
+            watch.above(time, meters(100.0)).map(|above| above.value)
         });
         heard.collect()
     }

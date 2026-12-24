@@ -6,8 +6,10 @@ use brant_flight::{
 use strapdown::uom::si::{angle, length, time};
 use strapdown::{Doubt, Micros, NavQuantity, RangeSample, SensorSample};
 
-use crate::bench::{Bench, HEADING, SAMPLE, after, armed, demo_mission, disarmed, in_words, is_disarmed, meters};
-use crate::listener::{Told, listen};
+use crate::bench::{
+    Belief, Bench, HEADING, SAMPLE, after, armed, demo_mission, disarmed, in_words, is_disarmed, meters,
+};
+use crate::listener::{Script, Told, listen};
 use crate::stand_in::{StandIn, Word};
 
 /// What a flight of the demo mission says of itself, what its actuators do meanwhile, and for how many seconds. At
@@ -216,11 +218,6 @@ fn every_manoeuvre_begins_afresh_unless_it_was_held() {
 #[test]
 fn the_vehicle_knows_the_newest_good_reading_of_its_range_finder() {
     let (mut bench, script) = listen();
-    let range = |distance| {
-        let sigma = meters(0.05);
-        let distance = meters(distance);
-        SensorSample::Range(RangeSample { distance, sigma })
-    };
     let height = || script.told.borrow().last().unwrap().situation.height_above_ground;
     bench.go_on(0.1);
     assert_eq!(height(), None);
@@ -244,6 +241,68 @@ fn the_vehicle_knows_the_newest_good_reading_of_its_range_finder() {
     assert!(height().is_some());
     bench.go_on(0.02);
     assert_eq!(height(), None);
+}
+
+/// A reading of the range finder, in metres.
+fn range(distance: f64) -> SensorSample {
+    let sigma = meters(0.05);
+    let distance = meters(distance);
+    SensorSample::Range(RangeSample { distance, sigma })
+}
+
+/// The bench stands 200 m above the ellipsoid. This is what the vehicle was told last of the height of the ground.
+#[track_caller]
+fn assert_ground_at_200_m(script: &Script) {
+    let situation = script.told.borrow().last().unwrap().situation;
+    let ground = situation.state.height - situation.height_above_ground.unwrap();
+    assert!((ground - meters(200.0)).abs() < meters(1e-3), "{ground:?}");
+}
+
+#[test]
+fn between_two_readings_the_height_above_the_ground_follows_the_vehicle() {
+    let (mut bench, script) = listen();
+    bench.go_on(0.7);
+    bench.belief.set(Belief {
+        up: 5.0,
+        ..bench.belief.get()
+    });
+    for _ in 0..60 {
+        bench.late = vec![(range(5.0), Micros(0))];
+        bench.step();
+    }
+    assert_ground_at_200_m(&script);
+    // From here on, the range finder is silent.
+    for up in [4.5, 4.0, 3.5, 3.0] {
+        bench.belief.set(Belief {
+            up,
+            ..bench.belief.get()
+        });
+        bench.go_on(0.05);
+        assert_ground_at_200_m(&script);
+    }
+}
+
+#[test]
+fn a_late_reading_counts_from_where_the_vehicle_was_then() {
+    // 100 ms, in which the vehicle comes down by half a metre.
+    const LATE_BY: u32 = 25;
+    let (mut bench, script) = listen();
+    bench.go_on(0.7);
+    let up = |step: u32| 20.0 - 0.02 * f64::from(step);
+    for step in 0..200 {
+        bench.belief.set(Belief {
+            up: up(step),
+            ..bench.belief.get()
+        });
+        if let Some(then) = step.checked_sub(LATE_BY) {
+            bench.late = vec![(range(up(then)), Micros(100_000))];
+        }
+        bench.step();
+        // It has to agree with itself for 0.2 s.
+        if step > LATE_BY + 60 {
+            assert_ground_at_200_m(&script);
+        }
+    }
 }
 
 #[test]
