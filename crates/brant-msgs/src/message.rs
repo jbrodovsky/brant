@@ -214,6 +214,8 @@ pub enum CommanderStatus {
 pub struct Disarmed {
     /// Whether it can be armed now, or all that keeps it from that.
     pub ready: Result<(), NotReady>,
+    /// The source of positions that it would start from now.
+    pub starts_from: PositionSource,
     /// If it gave up its last take-off, what it couldn't trust.
     pub gave_up: Option<Doubts>,
     /// If its last flight ended because a part failed, how that was. **It may have been in the air.**

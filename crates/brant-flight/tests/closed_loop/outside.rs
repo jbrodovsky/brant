@@ -621,6 +621,7 @@ fn whole_mission(seed: u64, ranking: SourceRanking, change: fn(&mut Trip)) -> Tr
 fn assert_flies_without_gnss(name: &str, ranking: SourceRanking, gnss: Option<GnssUse>, change: fn(&mut Trip)) {
     let landings = for_seeds(SEEDS, |seed| {
         let mut trip = whole_mission(seed, ranking, change);
+        assert_eq!(trip.started_from, Some(FROM_SOURCE), "{seed}");
         let landing = trip.go_on_to_the_end();
         let flying = || trip.moments.iter().filter(|moment| moment.armed.is_some());
         assert!(

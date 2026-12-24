@@ -114,6 +114,9 @@ pub enum CommanderStatus {
 pub struct Disarmed {
     /// Whether it can be armed now, or all that keeps it from that.
     pub ready: Result<(), NotReady>,
+    /// The source of positions that it would start from now. If none is heard, that is the first one of the
+    /// [ranking](crate::ranking).
+    pub starts_from: PositionSource,
     /// The first event of this step that the alignment refused. After an IMU sample that it refuses, it starts over.
     pub event: Option<NavError>,
     /// If the vehicle gave up its last take-off, what it couldn't trust. This stays until it is armed again.
@@ -359,6 +362,7 @@ where
         let event = handled.fold(None, |first, handled| first.or_else(|| handled.err()));
         Disarmed {
             ready: self.check_ready().map(drop),
+            starts_from: self.alignment.position_from().into(),
             event,
             gave_up: self.gave_up,
             failed: self.failed,
@@ -380,10 +384,12 @@ where
             ..*event
         };
         self.alignment.handle(&event)?;
-        self.start_sources.hear(self.now, &event.sample);
-        if self.choose_start_source() {
-            // It wasn't asked before, so the alignment has only checked it.
-            self.alignment.handle(&event)?;
+        if matches!(event.sample, SensorSample::Gnss(_) | SensorSample::Position(_)) {
+            self.start_sources.hear(self.now, &event.sample);
+            if self.choose_start_source() {
+                // The alignment asked another source until now, so it has only checked this position.
+                self.alignment.handle(&event)?;
+            }
         }
         Ok(())
     }

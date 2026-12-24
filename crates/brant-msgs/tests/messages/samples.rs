@@ -137,6 +137,7 @@ const fn armed(armed: &Armed) -> Message {
 const fn disarmed(ready: Result<(), NotReady>, gave_up: Option<Doubts>) -> Message {
     status(&CommanderStatus::Disarmed(Disarmed {
         ready,
+        starts_from: PositionSource::Outside(u8::MAX),
         gave_up,
         failed: None,
     }))
@@ -361,6 +362,7 @@ fn failsafes() -> Vec<Message> {
         .to_vec();
     all.push(status(&CommanderStatus::Disarmed(Disarmed {
         ready: Err(not_ready(Obstacle::CrossesFence { item: 3, fence: 2 })),
+        starts_from: PositionSource::Gnss,
         gave_up: None,
         failed: Some(LONGEST_FAILURE),
     })));

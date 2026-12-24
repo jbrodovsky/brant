@@ -180,6 +180,7 @@ impl From<&autopilot::Disarmed> for Disarmed {
     fn from(disarmed: &autopilot::Disarmed) -> Self {
         Self {
             ready: disarmed.ready.map_err(NotReady::from),
+            starts_from: disarmed.starts_from.into(),
             gave_up: disarmed.gave_up.map(Doubts::from),
             failed: disarmed.failed.map(Failure::from),
         }

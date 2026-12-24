@@ -107,7 +107,8 @@ are different then:
 - **The vehicle still needs a heading.** That comes from its magnetometer, or you state it as `AlignmentConfig::heading`. No
   source from outside can give one yet.
 
-While something is missing, `Disarmed::ready` says so, for instance "nothing from position source 1 in the last 5 s".
+While something is missing, `Disarmed::ready` says so, for instance "nothing from position source 1 in the last 5 s". `Disarmed::starts_from` is the source that it would start
+from now. **Look at it before you arm:** if the best source is silent, that is the next one.
 
 In this example, an x500 has no receiver. A source that is good to 1 m along each axis tells it where it is, twice a second:
 
