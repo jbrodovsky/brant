@@ -4,15 +4,15 @@ use brant_flight::{PathPoint, x500};
 use strapdown::estimate::covariance::Dense;
 use strapdown::estimate::gaussian::Ekf;
 use strapdown::nalgebra::SVector;
-use strapdown::uom::si::f64::{Length, MagneticFluxDensity, Pressure, Time};
+use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, MagneticFluxDensity, Pressure, Time};
 use strapdown::uom::si::{angular_velocity, length, magnetic_flux_density, pressure, time, velocity};
 use strapdown::{
-    Geodetic, Ins, InsConfig, MagneticField, Micros, NavState15, NavState19, Ned, RollPitchHeading, Rot, StartSigmas,
-    StartState, TangentPlane, Vec3, earth_rate,
+    Geodetic, Ins, InsConfig, LatitudeLongitude, MagneticField, Micros, NavError, NavState15, NavState19, Ned,
+    RollPitchHeading, Rot, StartSigmas, StartState, TangentPlane, Vec3, earth_rate,
 };
 use strapdown_physics::{
-    BaroErrors, BodyState, Earth, Environment, FlightDynamics, GnssErrors, MagErrors, Multirotor, Seed, SensorErrors,
-    SensorSuite, Simulator, SimulatorConfig, Wind,
+    BaroErrors, BodyState, Earth, Environment, FlightDynamics, GnssErrors, Ground, MagErrors, Multirotor, Seed,
+    SensorErrors, SensorSuite, Simulator, SimulatorConfig, Wind,
 };
 
 use crate::setup::{gnss_errors, imu_errors, ins_config, meters, place, start_near, start_sigmas};
@@ -46,6 +46,15 @@ pub fn point(north: f64, east: f64, height: f64) -> PathPoint {
 
 fn magnetic_field() -> Vec3<Ned, MagneticField> {
     Vec3::north_east_down::<magnetic_flux_density::microtesla>(21.0, 1.5, 43.0)
+}
+
+/// The Earth, with a wind of 5 m/s.
+fn environment() -> Environment {
+    Environment {
+        earth: Earth::wgs84(),
+        wind: Wind::Steady(Vec3::north_east_down::<velocity::meter_per_second>(3.0, -4.0, 0.0)),
+        magnetic_field: magnetic_field(),
+    }
 }
 
 /// Usual sensors for a small multirotor.
@@ -94,13 +103,8 @@ pub fn hovering(seed: u64) -> Result<World, Box<dyn std::error::Error>> {
         attitude,
         rate: attitude.inverse() * earth_rate(),
     };
-    let environment = Environment {
-        earth: Earth::wgs84(),
-        wind: Wind::Steady(Vec3::north_east_down::<velocity::meter_per_second>(3.0, -4.0, 0.0)),
-        magnetic_field: magnetic_field(),
-    };
     let rotor_speeds = SVector::repeat(x500::hover_speed().get::<angular_velocity::radian_per_second>());
-    let dynamics = FlightDynamics::new(Multirotor::x500()?, environment, at_rest, rotor_speeds, Micros(0));
+    let dynamics = FlightDynamics::new(Multirotor::x500()?, environment(), at_rest, rotor_speeds, Micros(0));
     let sensors = SensorSuite::new(sensor_errors(), Seed::single(seed))?;
     Ok(Simulator::new(
         dynamics,
@@ -110,6 +114,31 @@ pub fn hovering(seed: u64) -> Result<World, Box<dyn std::error::Error>> {
     )?)
 }
 // --8<-- [end:hovering]
+
+/// An x500 that stands on the grass at the [`place`], with its motors off and its nose to the north, in the same wind.
+///
+/// # Errors
+///
+/// None in practice: the numbers are good.
+pub fn standing(seed: u64) -> Result<World, Box<dyn std::error::Error>> {
+    let place = place()?;
+    let below = LatitudeLongitude {
+        latitude: place.latitude(),
+        longitude: place.longitude(),
+    };
+    let dynamics = FlightDynamics::on_ground(
+        Multirotor::x500()?,
+        environment(),
+        Ground::grass(place.height()),
+        below,
+        Angle::default(),
+        SVector::zeros(),
+        Micros(0),
+    )?;
+    let sensors = SensorSuite::new(sensor_errors(), Seed::single(seed))?;
+    let off = [AngularVelocity::default(); 4];
+    Ok(Simulator::new(dynamics, sensors, off, SimulatorConfig::default())?)
+}
 
 /// An INS that starts a little beside the true state of `world`.
 ///
@@ -127,14 +156,27 @@ pub fn navigation(world: &World) -> Result<Navigation, Box<dyn std::error::Error
         },
         ..start_near(&state, world.time())?
     };
+    Ok(navigation_from(&start)?)
+}
+
+/// The settings of an INS that also uses a barometer and a magnetometer.
+pub fn navigation_config() -> InsConfig {
+    InsConfig {
+        magnetic_field: Some(magnetic_field()),
+        ..ins_config()
+    }
+}
+
+/// An INS that starts from `start`.
+///
+/// # Errors
+///
+/// Returns a [`NavError`] if the numbers of `start` can't be.
+pub fn navigation_from(start: &StartState) -> Result<Navigation, NavError> {
     // --8<-- [start:filter]
     let filter: Ekf<NavState19<f64>> =
         Ekf::new(start.mean(), Dense::new(start.covariance()?)?)?.with_covariance_reset(true);
-    let config = InsConfig {
-        magnetic_field: Some(magnetic_field()),
-        ..ins_config()
-    };
-    let ins = Ins::new(filter, start.time, config)?;
+    let ins = Ins::new(filter, start.time, navigation_config())?;
     // --8<-- [end:filter]
     Ok(ins)
 }
