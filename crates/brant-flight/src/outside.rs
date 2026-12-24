@@ -238,7 +238,7 @@ impl OutsideAids {
 /// [`Doubted`](Self::Doubted) should wait until it has lasted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GnssUse {
-    /// The estimator got it.
+    /// The estimator got it. Its [reports](MeasurementReport) say whether it accepted it.
     InUse,
     /// It was only compared with the solution, and fits. A [better source](crate::ranking) leads.
     InReserve,

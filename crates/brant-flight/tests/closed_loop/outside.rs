@@ -271,9 +271,14 @@ fn a_source_that_drifts_is_given_up_when_gnss_is_back() {
         trip.gnss_fails = true;
         trip.go_on(100.0);
         let astray = from_waypoint(&trip.last());
+        assert_eq!(trip.last().position_source, Some(FROM_SOURCE), "{seed}");
         trip.gnss_fails = false;
         trip.go_on(30.0);
         let last = trip.last();
+        assert_eq!(
+            (last.position_source, last.gnss),
+            (Some(PositionSource::Gnss), Some(GnssUse::InUse))
+        );
         let aid = last.outside.get(SOURCE, Aid::Position).copied().unwrap();
         assert!(aid.is_in_reserve, "{seed}: {aid:?}");
         assert_eq!(aid.trouble, Some(OutsideTrouble::Rejected), "{seed}");

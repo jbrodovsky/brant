@@ -72,6 +72,7 @@ that it is good. The stated uncertainty only decides whether a source is good en
 - **A source that contradicts a better one is doubted.** It can't take over until it fits the navigation again.
 - **A new source has to fit once** before it can lead. So a wrong map doesn't pull the vehicle away.
 - **A better source that comes back corrects the navigation,** also if a worse one has led it astray in the meantime.
+  For GNSS, that is up to the estimator: an `Ins` finds back to it after a few fixes that don't fit.
 - **A leader that jumps is rejected,** and after 5 s the next one leads.
 
 An x500 flies along a line, and from 20 s on GNSS moves away to the side by 0.5 m/s. The other source is good to 2 m:

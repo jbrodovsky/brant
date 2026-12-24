@@ -243,7 +243,7 @@ where
     /// [`ranking`](crate::ranking) says what follows from it. Without this call, GNSS is first.
     ///
     /// This also works in flight, unlike most settings: whoever finds out that a source is wrong can't wait for the
-    /// landing. Do it only when the order changes, because every call gives sources that are doubted another chance.
+    /// landing. Another order gives sources that are doubted another chance. The same one again changes nothing.
     ///
     /// **While the vehicle is disarmed, the [`Alignment`] uses GNSS whatever the ranking says,** and without a fix the
     /// vehicle can't be armed.

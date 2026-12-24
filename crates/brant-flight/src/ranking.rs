@@ -16,6 +16,7 @@
 //! - What comes from the leader and from any source before it is used.
 //! - All that comes after it stays **in reserve**: it is only compared with the solution. That goes for velocities too.
 //!   A source that gives nothing but velocities never leads and is never doubted: they are used while none before it leads.
+//!   So name it after a source of positions that its velocities shouldn't be mixed with.
 //! - If the leader stops, or says that it has become worse, the next one leads.
 //!
 //! An estimator that fuses two sources can't tell which one is wrong. In simulated flights, a source that drifted by
@@ -40,7 +41,13 @@
 //! jumps while it leads doesn't have this right any more, so the estimator rejects the jump.
 //!
 //! If they still don't fit after [`LONGEST_RETURN`], the source is doubted. One that isn't good enough to lead can't correct
-//! the solution either.
+//! the solution either. It counts as away, and so does one that the estimator doesn't use: both times start with its first
+//! position that is good and used.
+//!
+//! **GNSS that comes back has no such right,** because a fix can't be a reference. If it is after no leader, it isn't even
+//! compared. The estimator has to find back to it, as an [`Ins`](strapdown::Ins) does with its
+//! [gate](strapdown::GateConfig#the-ways-back-for-a-reference). One that goes on rejecting it stays where it is, although
+//! GNSS leads.
 //!
 //! **This is a plausibility check, and no proof.** Without a leader, the solution grows uncertain, and a doubted source fits
 //! again once its error is no longer surprising. And if the first in the ranking is wrong in a believable way, the vehicle
@@ -82,6 +89,8 @@ pub const LONGEST_RETURN: Micros = Micros(20_000_000);
 pub const SETTLING_TIME: Micros = Micros(10_000_000);
 
 /// How many sources a [`SourceRanking`] can name: GNSS, and as many others as the autopilot keeps track of.
+///
+/// A source that gives both positions and velocities takes two of those places.
 pub const MOST_RANKED: usize = MOST_AIDS + 1;
 
 /// Where a position comes from.
@@ -301,8 +310,11 @@ impl Standings {
         }
     }
 
-    /// Takes another ranking. What was doubted by the old one gets another chance.
+    /// Takes another ranking. What was doubted by the old one gets another chance. The same one again changes nothing.
     pub(crate) fn rank(&mut self, ranking: SourceRanking) {
+        if ranking == self.ranking {
+            return;
+        }
         self.ranking = ranking;
         let all = core::iter::once(&mut self.gnss).chain(self.others.iter_mut().flatten());
         for standing in all.filter(|standing| standing.trust == Trust::Doubted) {
@@ -579,6 +591,27 @@ mod tests {
         assert_eq!(standings.leader(Micros(8_000_001)), None);
     }
 
+    /// So its time to correct the solution starts with its first good position.
+    #[test]
+    fn a_source_that_is_not_good_enough_to_lead_counts_as_away() {
+        let mut standings = ranked(SourceRanking::new(&[FIRST]).unwrap());
+        for second in 1..=60 {
+            standings.hear(seconds(f64::from(second)), FIRST, 11.0);
+            standings.note_comparison(seconds(f64::from(second)), FIRST, 3.0, false);
+            standings.note_judgement(seconds(f64::from(second)), FIRST, Outcome::Accepted);
+            assert!(
+                !standings.may_correct(FIRST) && !standings.is_doubted(FIRST),
+                "{second}"
+            );
+        }
+        for second in 61..=80 {
+            judged(&mut standings, f64::from(second), FIRST, true);
+            assert!(standings.may_correct(FIRST), "{second}");
+        }
+        judged(&mut standings, 81.0, FIRST, true);
+        assert!(standings.is_doubted(FIRST));
+    }
+
     #[test]
     fn a_leader_that_does_not_fit_any_more_makes_room() {
         let mut standings = ranked(SourceRanking::new(&[FIRST, GNSS]).unwrap());
@@ -590,7 +623,10 @@ mod tests {
         }
         judged(&mut standings, 17.0, FIRST, true);
         assert_eq!(standings.leader(seconds(17.0)), Some(GNSS));
-        // Another ranking gives it another chance, and time to correct the solution.
+        // The same ranking again changes nothing.
+        standings.rank(SourceRanking::new(&[FIRST, GNSS]).unwrap());
+        assert!(standings.is_doubted(FIRST));
+        // Another one gives it another chance, and time to correct the solution.
         standings.rank(SourceRanking::new(&[FIRST]).unwrap());
         for second in 18..=37 {
             judged(&mut standings, f64::from(second), FIRST, true);

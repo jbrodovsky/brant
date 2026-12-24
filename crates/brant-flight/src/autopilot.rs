@@ -463,7 +463,7 @@ where
     /// Trusts the sources of positions in this order from now on, also in flight. The module [`ranking`](crate::ranking)
     /// says what follows from it. Without this call, GNSS is first.
     ///
-    /// Do this only when the order changes: every call gives sources that are doubted another chance.
+    /// Another order gives sources that are doubted another chance. The same one again changes nothing.
     pub fn rank_sources(&mut self, ranking: SourceRanking) {
         self.listener.rank_sources(ranking);
     }
