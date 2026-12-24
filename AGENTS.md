@@ -16,17 +16,19 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
 
 ## Commands
 
-Plain cargo; `rust-toolchain.toml` pins Rust 1.100. These are what CI runs:
+[`just`](https://github.com/casey/just) is the task runner: `cargo install just`, or your system's package. The
+[`justfile`](justfile) wraps plain cargo, and `rust-toolchain.toml` pins Rust 1.100. Before pushing, run `just ci`,
+which does what CI does:
 
 ```bash
-cargo fmt-check   # cargo fmt --all --check
-cargo lint        # cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace --release
-cargo docs        # cargo doc --workspace --no-deps
-cargo build -p brant-flight -p brant-msgs --target thumbv7em-none-eabihf
-cargo deny --locked check   # licenses, sources, duplicates, advisories: `cargo install cargo-deny`
-uvx --with-requirements docs/requirements.txt mkdocs build --strict   # the guide
-cargo tree --workspace -e normal,build --prefix none   # must list no cc, cmake or bindgen
+just fmt          # formatting; `just fmt-fix` applies it
+just deny         # licenses, sources, duplicates: `cargo install cargo-deny`
+just clippy       # every warning is an error
+just test         # with overflow checks, and the doctests
+just rustdoc
+just user-guide   # the guide, strictly; `just serve` shows it
+just bare-metal   # brant-flight and brant-msgs for thumbv7em
+just no-c         # no dependency may need a C toolchain
 ```
 
 ## strapdown

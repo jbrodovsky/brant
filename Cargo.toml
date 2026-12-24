@@ -48,9 +48,9 @@ serde = { version = "1", default-features = false, features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 # Inertial navigation and the simulator. All three are from the same commit, so that there is one copy of each type.
 # They become ordinary versions once strapdown 2 is on crates.io.
-strapdown = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "728c14e7421036ed46554c98cdffe799cdcbf421" }
-strapdown-cli = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "728c14e7421036ed46554c98cdffe799cdcbf421" }
-strapdown-physics = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "728c14e7421036ed46554c98cdffe799cdcbf421" }
+strapdown = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "411f9cd50b595af55c8942f8bf163214848e7f83" }
+strapdown-cli = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "411f9cd50b595af55c8942f8bf163214848e7f83" }
+strapdown-physics = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "411f9cd50b595af55c8942f8bf163214848e7f83" }
 thiserror = "2"
 # Config files.
 toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
