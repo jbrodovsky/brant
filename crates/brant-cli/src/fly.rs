@@ -35,7 +35,7 @@ mod world;
 
 use std::mem;
 
-use brant_flight::{Autopilot, AutopilotConfig, Output, PathFollower};
+use brant_flight::{Autopilot, AutopilotConfig, Output, OutsideLimits, PathFollower};
 use strapdown::uom::si::f64::{Length, Time};
 use strapdown::uom::si::time;
 use strapdown::{
@@ -247,6 +247,7 @@ impl<V: SimulatedVehicle> Flight<V> {
             plane: start.plane,
             start_actuators: steady_flight.actuators,
             samples_per_command: SAMPLES_PER_COMMAND,
+            outside: OutsideLimits::default(),
         };
         let autopilot = Autopilot::new(estimator, follower, attitude_law, control, settings)
             .map_err(|fault| Section::new("[vehicle]").refuse(fault))?;

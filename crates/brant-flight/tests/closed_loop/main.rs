@@ -24,6 +24,7 @@ mod multirotor;
 mod multirotor_mission;
 mod on_the_ground;
 mod on_the_water;
+mod on_wheels;
 mod outside;
 mod own_estimators;
 mod own_vehicle;

@@ -21,14 +21,15 @@ An aircraft needs an attitude and a thrust to follow its command. A boat or a ro
 | Vehicle | `Motion` | What the law asks the actuators for | Law |
 |---|---|---|---|
 | Aircraft | `AttitudeThrust` | `TorqueThrust`: a torque about each axis and a thrust | any `AttitudeLaw` |
-| Boat or rover | `HeadingSpeed` | `YawThrust`: a torque about the down axis and a thrust | `PidSteering` |
+| Boat or rover that a force pushes | `HeadingSpeed` | `YawThrust`: a torque about the down axis and a thrust | `PidSteering` |
+| Robot whose wheels hold their own speed | `WheelMotion` | `SpeedTurn`: a speed and a turn rate | `TurnToHeading` |
 
 All else is the same `Autopilot`: the estimator, the path laws, and what happens when a part fails. A law for the wrong
-kind doesn't compile. For a vehicle that fits neither, implement `Motion` and `MotionLaw`.
+kind doesn't compile. For a vehicle that fits none, implement `Motion` and `MotionLaw`.
 
 !!! note
-    The tests have a simulated boat, and nothing else that doesn't fly. `brant fly` has none, and nobody has sent one
-    through a whole mission.
+    There is a [robot with two driven wheels](../flight/wheels.md), and the tests have a simulated boat. `brant fly` has
+    neither, and nobody has sent one through a whole mission.
 
 ## Example: a path law
 

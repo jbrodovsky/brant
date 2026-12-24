@@ -71,6 +71,7 @@ nav:
       - Path following: flight/paths.md
       - Multirotor: flight/multirotor.md
       - Fixed-wing: flight/fixed-wing.md
+      - Robots on wheels: flight/wheels.md
       - Missions and failsafes: flight/missions.md
   - The command-line tool:
       - Fly: tool/fly.md

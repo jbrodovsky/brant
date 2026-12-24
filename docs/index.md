@@ -39,11 +39,11 @@ Every part is a type parameter, so a swap is a change of one line, and costs not
 | Part | Trait | What is there |
 |---|---|---|
 | Filter in the `Ins` | `InsFilter` | any Gaussian filter of [estimate](https://jbrodovsky.github.io/estimate/), such as `Ekf` and `Ukf` |
-| Estimator | `Estimator` | `Ins` |
+| Estimator | `Estimator` | `Ins`, and `PlanarNavigator` for flat ground |
 | Path law | `CourseLaw` | `LineOfSight`, `IntegralLineOfSight`, `VectorField`, `PurePursuit` of [orientate](https://jbrodovsky.github.io/orientate/) |
 | Attitude law | `AttitudeLaw` | `AttitudeController` of [regulate](https://jbrodovsky.github.io/regulate/), `PidAttitude` |
-| Law for a boat or a rover | `MotionLaw` | `PidSteering` |
-| Vehicle | `Vehicle` | `Multirotor`, `FixedWing` |
+| Law for a boat or a rover | `MotionLaw` | `PidSteering`, `TurnToHeading` |
+| Vehicle | `Vehicle` | `Multirotor`, `FixedWing`, `DifferentialRobot` |
 
 All 32 combinations of two filters, four path laws, two attitude laws and two vehicles fly in the tests.
 [Parts of your own](extending/parts.md) shows how to add one.

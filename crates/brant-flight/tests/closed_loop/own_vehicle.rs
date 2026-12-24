@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use brant_flight::regulate::geometric::{AttitudeController, AttitudeGains};
 use brant_flight::{
-    Autopilot, AutopilotConfig, CourseLaw, Leg, PathFollower, PathLaws, Turn, aerosonde, torque_limits,
+    Autopilot, AutopilotConfig, CourseLaw, Leg, OutsideLimits, PathFollower, PathLaws, Turn, aerosonde, torque_limits,
 };
 use strapdown::nalgebra::{Matrix3, Vector2};
 use strapdown::uom::si::f64::{Angle, Force};
@@ -134,6 +134,7 @@ fn check(name: &str, law: impl CourseLaw, wind: [f64; 2]) {
             right: vehicle.cruise_thrust / 2.0,
         },
         samples_per_command: 5,
+        outside: OutsideLimits::default(),
     };
     let estimator = Truth(Rc::clone(&truth));
     let mut autopilot = Autopilot::new(estimator, PathFollower::new(law), attitude_law, vehicle, config).unwrap();

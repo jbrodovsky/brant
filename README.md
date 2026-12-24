@@ -17,6 +17,9 @@
 
 An autopilot for multirotors and fixed-wing aircraft, in Rust. It is in development, and has flown in simulation only.
 
+It also drives [small robots on wheels](docs/flight/wheels.md), with whatever shows how they move: wheel encoders, a camera
+or an IMU.
+
 It is built on four open crates: [`strapdown`](https://github.com/jbrodovsky/strapdown-rs/tree/v2) for navigation and
 simulation, [`estimate`](https://github.com/jbrodovsky/estimate) for filters,
 [`regulate`](https://github.com/jbrodovsky/regulate) for controllers and

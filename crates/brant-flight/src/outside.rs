@@ -11,14 +11,15 @@
 //!
 //! 1. **Its time.** One from the future is refused, and so is one that is older than [`OLDEST_FIX`], or no newer than the
 //!    last one of its kind from this source.
-//! 2. **Its uncertainty.** Nobody is believed to be better than [`SMALLEST_POSITION_DEVIATION`] and
-//!    [`SMALLEST_VELOCITY_DEVIATION`]. A source that claims more counts as this good.
+//! 2. **Its uncertainty.** Nobody is believed to be better than the [`OutsideLimits`] say. A source that claims more counts
+//!    as this good. Lower them for a vehicle that has motion capture and no GNSS.
 //! 3. **Its way to the present.** It takes a while to work out a position and to send it. Meanwhile the vehicle moves on,
 //!    so the message is moved on as well, by what the estimator says of the motion since then. This makes a position more
 //!    uncertain by the deviation of the estimator's velocity, for each second that it is late.
 //! 4. **GNSS.** While there is GNSS, a source stays in reserve: its message is only compared with the solution, and the
 //!    status says whether it fits. Sources take over once no fix has come for [`LONGEST_WITHOUT_GNSS`] that is good to
-//!    [`LARGEST_GNSS_DEVIATION`], and step back with the next one.
+//!    [`LARGEST_GNSS_DEVIATION`], and step back with the next one. An estimator that needs
+//!    [no IMU](crate::autopilot#without-an-imu) uses them from the start until there is GNSS.
 //! 5. **The estimator.** It refuses numbers that can't be, and an [`Ins`](strapdown::Ins) has a gate for them. A message
 //!    that doesn't fit what it knows is rejected, however often it comes.
 //!
@@ -47,12 +48,15 @@
 use core::fmt;
 
 use strapdown::nalgebra::{Matrix3, UnitQuaternion, Vector3};
-use strapdown::uom::si::length;
+use strapdown::uom::si::f64::{Length, Velocity};
+use strapdown::uom::si::{length, velocity};
 use strapdown::{
     Covariance, Ecef, Geodetic, GnssFix, LinearVelocity, MeasurementKind, MeasurementReport, Micros, NavError,
     NavSolution, Ned, Outcome, Position, PositionFix, Quantity, Rot, SensorEvent, SensorSample, SourceId, Vec3,
     VelocityFix,
 };
+
+use crate::ControlFault;
 
 /// How late a message may be. The autopilot remembers for this long how the vehicle has moved.
 pub const OLDEST_FIX: Micros = Micros(1_000_000);
@@ -80,6 +84,43 @@ pub const SMALLEST_POSITION_DEVIATION: f64 = 0.5;
 
 /// The smallest standard deviation of a velocity that is believed, along each axis, in m/s.
 pub const SMALLEST_VELOCITY_DEVIATION: f64 = 0.1;
+
+/// The smallest standard deviations that are believed, along each axis.
+///
+/// The defaults are [`SMALLEST_POSITION_DEVIATION`] and [`SMALLEST_VELOCITY_DEVIATION`], which are for a vehicle with GNSS.
+/// Motion capture is good to millimetres, and a robot in a room needs that. There, choose about how far the source can be
+/// off all the time, such as by the place of its markers.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OutsideLimits {
+    /// Of a position.
+    pub position: Length,
+    /// Of a velocity.
+    pub velocity: Velocity,
+}
+
+impl Default for OutsideLimits {
+    fn default() -> Self {
+        Self {
+            position: Length::new::<length::meter>(SMALLEST_POSITION_DEVIATION),
+            velocity: Velocity::new::<velocity::meter_per_second>(SMALLEST_VELOCITY_DEVIATION),
+        }
+    }
+}
+
+impl OutsideLimits {
+    /// Checks that both are positive numbers.
+    pub(crate) fn check(&self) -> Result<(), ControlFault> {
+        let position = self.position.get::<length::meter>();
+        let velocity = self.velocity.get::<velocity::meter_per_second>();
+        if [position, velocity]
+            .iter()
+            .all(|limit| limit.is_finite() && *limit > 0.0)
+        {
+            return Ok(());
+        }
+        Err(ControlFault::Setting("a limit of outside isn't a positive number"))
+    }
+}
 
 /// How many aids are kept track of. A source that sends positions and velocities counts as two.
 pub const MOST_AIDS: usize = 6;
@@ -337,20 +378,24 @@ impl Memory {
 #[derive(Debug, Clone)]
 pub(crate) struct Listener {
     aids: OutsideAids,
+    limits: OutsideLimits,
     memory: Memory,
-    /// When a good position of GNSS came last, or when the estimator started. It started with what GNSS had said.
-    gnss_at: Micros,
+    /// When a good position of GNSS came last, or when the estimator started, unless sources are used at once. `None` if
+    /// there was neither.
+    gnss_at: Option<Micros>,
     /// Whether the last fix says that its position is good.
     gnss_is_good: bool,
 }
 
 impl Listener {
-    /// One that hasn't heard anything yet, beside an estimator that starts with `solution`.
-    pub(crate) fn new(solution: &NavSolution) -> Self {
+    /// One that hasn't heard anything yet, beside an estimator that starts with `solution`. With
+    /// `uses_sources_at_once`, sources don't have to wait until GNSS has been silent for [`LONGEST_WITHOUT_GNSS`].
+    pub(crate) fn new(solution: &NavSolution, limits: OutsideLimits, uses_sources_at_once: bool) -> Self {
         Self {
             aids: OutsideAids::default(),
+            limits,
             memory: Memory::new(solution),
-            gnss_at: solution.time,
+            gnss_at: (!uses_sources_at_once).then_some(solution.time),
             gnss_is_good: false,
         }
     }
@@ -398,10 +443,12 @@ impl Listener {
             what: "outside source: there are too many",
         })?;
         self.memory.follow(solution);
-        entry.is_in_reserve = now.since(self.gnss_at).is_none_or(|age| age <= LONGEST_WITHOUT_GNSS);
+        entry.is_in_reserve = self
+            .gnss_at
+            .is_some_and(|gnss_at| now.since(gnss_at).is_none_or(|age| age <= LONGEST_WITHOUT_GNSS));
         let usable = entry
             .check_time(now, event.measured_at)
-            .and_then(|()| self.memory.bring_forward(event, solution));
+            .and_then(|()| self.memory.bring_forward(event, solution, &self.limits));
         let checked = usable.and_then(|event| {
             if entry.is_in_reserve {
                 compare(&event.sample, solution).map(|()| None)
@@ -431,7 +478,7 @@ impl Listener {
         let (source, aid) = match report.kind {
             MeasurementKind::GnssPosition => {
                 if self.gnss_is_good && report.outcome != Outcome::Unused {
-                    self.gnss_at = now;
+                    self.gnss_at = Some(now);
                 }
                 return;
             }
@@ -519,7 +566,12 @@ fn compare(sample: &SensorSample, solution: &NavSolution) -> Result<(), OutsideT
 impl Memory {
     /// The same message as if it had been measured at the time of `solution`, unless it is for that time or a later one
     /// already. Either way, its deviation is one that can be believed.
-    fn bring_forward(&self, event: &SensorEvent, solution: &NavSolution) -> Result<SensorEvent, OutsideTrouble> {
+    fn bring_forward(
+        &self,
+        event: &SensorEvent,
+        solution: &NavSolution,
+        limits: &OutsideLimits,
+    ) -> Result<SensorEvent, OutsideTrouble> {
         check_covariance(&event.sample)?;
         let late_by = solution.time.since(event.measured_at).filter(|age| *age > Micros(0));
         let then = late_by.map(|_| self.at(event.measured_at).ok_or(OutsideTrouble::TooOld));
@@ -529,7 +581,7 @@ impl Memory {
             SensorSample::Position(fix) => {
                 let fix = late.map_or(fix, |(age, then)| self.move_position(fix, age, &then, solution));
                 SensorSample::Position(PositionFix {
-                    covariance: at_least(fix.covariance, SMALLEST_POSITION_DEVIATION),
+                    covariance: at_least(fix.covariance, limits.position.get::<length::meter>()),
                     ..fix
                 })
             }
@@ -537,7 +589,7 @@ impl Memory {
                 let fix = late.map_or(Ok(fix), |(_, then)| self.move_velocity(fix, &then, solution));
                 let fix = fix.map_err(OutsideTrouble::Refused)?;
                 SensorSample::Velocity(VelocityFix {
-                    covariance: at_least(fix.covariance, SMALLEST_VELOCITY_DEVIATION),
+                    covariance: at_least(fix.covariance, limits.velocity.get::<velocity::meter_per_second>()),
                     ..fix
                 })
             }
@@ -647,7 +699,7 @@ mod tests {
 
     /// One that has listened from the start to 5 s, without GNSS.
     fn listener() -> Listener {
-        let mut listener = Listener::new(&solution(0.0));
+        let mut listener = Listener::new(&solution(0.0), OutsideLimits::default(), false);
         for step in 1..=1_250 {
             let solution = solution(f64::from(step) * 0.004);
             listener.go_on(solution.time, &solution);
@@ -719,7 +771,7 @@ mod tests {
 
     #[test]
     fn a_late_velocity_gets_what_the_vehicle_has_gained() {
-        let mut listener = Listener::new(&solution(0.0));
+        let mut listener = Listener::new(&solution(0.0), OutsideLimits::default(), false);
         let accelerating = |seconds: f64| {
             let mut solution = solution(seconds);
             solution.velocity = solution.velocity * seconds;

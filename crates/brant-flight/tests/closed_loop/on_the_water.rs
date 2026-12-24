@@ -13,8 +13,8 @@ use brant_flight::orientate::vehicle::path::LineOfSight;
 use brant_flight::regulate::OutputLimits;
 use brant_flight::regulate::pid::{Gains, Pid};
 use brant_flight::{
-    Autopilot, AutopilotConfig, CourseLaw, HeadingSpeed, Leg, Output, PathFollower, PathLaws, PidSteering, Turn,
-    aerosonde,
+    Autopilot, AutopilotConfig, CourseLaw, HeadingSpeed, Leg, Output, OutsideLimits, PathFollower, PathLaws,
+    PidSteering, Turn, aerosonde,
 };
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::f64::{Angle, AngularVelocity, Force, Time};
@@ -149,6 +149,7 @@ impl<L: CourseLaw> Trip<L> {
             plane: plane(),
             start_actuators: stopped,
             samples_per_command: 5,
+            outside: OutsideLimits::default(),
         };
         let boat = Boat {
             arm: meters(ARM),

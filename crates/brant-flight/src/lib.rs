@@ -20,7 +20,8 @@
 //!    these could not give goes back to the attitude controller, with [`AttitudeLaw::hold_integrals`].
 //!
 //! A boat or a rover goes the same way with a [`HeadingSpeed`] and a [`YawThrust`] instead, and [`PidSteering`] between
-//! them. The [`motion`] module says how the two kinds fit into one [`Autopilot`].
+//! them. A small robot whose wheels hold their own speed has the parts in [`wheels`], and needs no IMU. The [`motion`]
+//! module says how all kinds fit into one [`Autopilot`].
 //!
 //! The command can come from a [`PathFollower`]. It follows a line or an orbit with any [`CourseLaw`], and the
 //! [`path`] module says which there are.
@@ -30,7 +31,8 @@
 //! All of them work on a [`FlightState`], which comes from a `strapdown` navigation solution. A part that fails
 //! returns a [`ControlFault`], and the autopilot's [`Status`] says which one that is, and since when.
 //!
-//! Two classes of vehicle are in here, the [`Multirotor`] and the [`FixedWing`]. For one of each, the [`x500`] and the
+//! Three classes of vehicle are in here, the [`Multirotor`], the [`FixedWing`] and the [`DifferentialRobot`] on wheels. For
+//! one of each of the first two, the [`x500`] and the
 //! [`aerosonde`], there are settings of every part.
 //!
 //! [`strapdown`], [`regulate`] and [`orientate`] appear in the public API, so all three are re-exported: use
@@ -86,6 +88,7 @@ pub mod steering;
 #[cfg(test)]
 mod testing;
 pub mod vehicle;
+pub mod wheels;
 pub mod x500;
 
 pub use arming::{NotReady, Obstacle};
@@ -111,7 +114,7 @@ pub use multirotor::{
     MultirotorResponse, TrajectoryPoint,
 };
 pub use orientate;
-pub use outside::{Aid, OutsideAid, OutsideAids, OutsideTrouble};
+pub use outside::{Aid, OutsideAid, OutsideAids, OutsideLimits, OutsideTrouble};
 pub use path::{CourseLaw, FromPath, Leg, LegDistance, PathFollower, PathLaws, PathPoint, PathSetpoint, Turn};
 pub use regulate;
 pub use route::Stage;
@@ -119,6 +122,7 @@ pub use state::FlightState;
 pub use steering::{HeadingSpeed, PidSteering, YawThrust};
 pub use strapdown;
 pub use vehicle::{Allocated, AttitudeThrust, TorqueThrust, Vehicle};
+pub use wheels::{DifferentialRobot, DifferentialRobotProperties, SpeedTurn, TurnToHeading, WheelMotion};
 
 /// The README, so that its examples are compiled with the documentation tests.
 #[cfg(doctest)]

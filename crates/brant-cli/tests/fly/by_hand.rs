@@ -14,7 +14,7 @@ use brant_cli::fly::{self, ActuatorSettings, FlightRecord};
 use brant_flight::orientate::vehicle::path::{IntegralLineOfSight, LineOfSight, PurePursuit, VectorField};
 use brant_flight::{
     AttitudeLaw, AttitudeThrust, Autopilot, AutopilotConfig, CourseLaw, FixedWing, FixedWingActuators, FromPath, Leg,
-    Multirotor, PathFollower, PathPoint, Turn, Vehicle, aerosonde, x500,
+    Multirotor, OutsideLimits, PathFollower, PathPoint, Turn, Vehicle, aerosonde, x500,
 };
 use strapdown::nalgebra::{SVector, UnitQuaternion, Vector3};
 use strapdown::uom::si::angle::{degree, radian};
@@ -222,6 +222,7 @@ fn check<F, L, A, V>(
         plane,
         start_actuators: by_hand.actuators,
         samples_per_command: 5,
+        outside: OutsideLimits::default(),
     };
     let (follower, attitude_law) = (PathFollower::new(by_hand.path_law), by_hand.attitude_law);
     let mut autopilot = Autopilot::new(estimator, follower, attitude_law, by_hand.vehicle, settings).unwrap();
