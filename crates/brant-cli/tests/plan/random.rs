@@ -137,7 +137,7 @@ fn step(map: &Map) -> f64 {
 fn a_second_program_agrees_about_random_maps() {
     let mut random = Random::new(1);
     let (mut routes, mut forbidden_ends, mut dead_ends) = (0, 0, 0);
-    for number in 0..200 {
+    for number in 0..240 {
         let vehicle = if number % 2 == 0 {
             VehicleKind::Multirotor
         } else {
@@ -170,6 +170,36 @@ fn a_second_program_agrees_about_random_maps() {
     }
     println!("{routes} routes, {forbidden_ends} forbidden ends and {dead_ends} maps without a way");
     assert!(routes >= 100 && forbidden_ends >= 10 && dead_ends >= 10);
+}
+
+/// Some of these hills are too high for the aircraft, and no route may need more than the vehicle can do.
+#[test]
+fn a_second_program_agrees_about_routes_beside_high_hills() {
+    let mut random = Random::new(2);
+    let mut routes = 0;
+    for number in 0..60 {
+        let vehicle = if number % 2 == 0 {
+            VehicleKind::Multirotor
+        } else {
+            VehicleKind::FixedWing
+        };
+        let mut map = random.map(vehicle);
+        // The ends are beside the hills as they were, so most of them are still high enough.
+        for hill in &mut map.hills {
+            hill.height *= random.between(1.0, 40.0);
+            hill.width /= 2.0;
+        }
+        match map.plan() {
+            Ok(route) => {
+                check(&map, &route);
+                routes += 1;
+            }
+            Err(RouteError::BadPlace { .. } | RouteError::NoWay { .. }) => {}
+            Err(error) => panic!("map {number}: {error}"),
+        }
+    }
+    println!("{routes} routes");
+    assert!(routes >= 20);
 }
 
 /// The planner has to look at many places here. Behind the ridge, the goal is in a bay that is open to the north.

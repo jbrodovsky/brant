@@ -27,6 +27,9 @@ flown:
 A vehicle turns only when it has passed a corner, and swings out. So the distance from a fence is two radii of its turn, 1.5 s of
 flight and the `clearance_m` that you ask for.
 
+A hill that is too high for the vehicle is no obstacle beside the way. The route stays where the vehicle can fly, and goes round
+the hill.
+
 If there is no way, the error says what is in it.
 
 ## Fly it

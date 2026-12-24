@@ -165,6 +165,14 @@ impl FlightRule {
         wider.check_room(place, place)
     }
 
+    /// The same rule for a world in which all ground is as low as the lowest.
+    pub(super) fn without_hills(&self) -> Self {
+        Self {
+            ground: self.ground.without_hills(),
+            ..self.clone()
+        }
+    }
+
     /// The same rule for a world without one of the fences, which are counted from 1.
     pub(super) fn without_fence(&self, number: usize) -> Self {
         let others = (1..).zip(&self.fences).filter(|(other, _)| *other != number);

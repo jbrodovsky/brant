@@ -139,7 +139,7 @@ fn square(center: [f64; 2], half: f64) -> FenceConfig {
     }
 }
 
-/// The aircraft needs 185 m to turn. With the radius of its circle, that is 385 m, and the fence is 300 m from the goal.
+/// The aircraft needs 184 m to turn. With the radius of its circle, that is 384 m, and the fence is 300 m from the goal.
 #[test]
 fn an_aircraft_needs_room_to_circle_round_the_goal() {
     let beside_the_goal = |vehicle| {
@@ -149,7 +149,7 @@ fn an_aircraft_needs_room_to_circle_round_the_goal() {
     };
     refused(
         &beside_the_goal(VehicleKind::FixedWing),
-        &["the circle round the goal", "fence 1", "300.0 m", "385.0 m"],
+        &["the circle round the goal", "fence 1", "300.0 m", "384.3 m"],
     );
     assert!(plan_mission(&beside_the_goal(VehicleKind::Multirotor)).is_ok());
 }

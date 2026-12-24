@@ -14,11 +14,15 @@
 //! 2. Otherwise an A* search goes from the start to the goal in steps over the places of a grid, as `plan/search.rs` says.
 //!    It finds the steps with the least way and climb.
 //! 3. Then each place is left out that the vehicle can fly past.
-//! 4. If there is no way, more searches say what is in the way: first one high above the hills, and then one without each
-//!    fence.
+//! 4. The rule takes the vehicle as it flies at the greatest height that the route may use. That is above all hills, if the
+//!    vehicle can fly there. If it can't, or if there is no way like that, more searches stay lower, where the vehicle
+//!    turns and climbs better, and go round the hills that are too high.
+//! 5. If there is no way, more searches say what is in the way: first one that needs no climb, then one without the hills,
+//!    and then one without each fence.
 //!
 //! The same request gives the same route, bit for bit.
 
+mod ceiling;
 mod error;
 mod ground;
 mod mission;
@@ -36,8 +40,9 @@ pub use error::{Obstacle, PlaceProblem, RouteEnd, RouteError};
 pub use ground::{GroundError, GroundMap, Hill};
 pub use mission::{PlanError, plan_mission, write_mission};
 
+use ceiling::Ceiling;
 use rule::FlightRule;
-use search::Search;
+use search::cost_of_route;
 
 /// What a route is planned for. All places are on one tangent plane, and all heights are above the ellipsoid.
 #[derive(Debug, Clone)]
@@ -110,19 +115,45 @@ pub struct RouteRequest {
 /// ```
 pub fn plan_route(request: &RouteRequest) -> Result<Vec<PathPoint>, RouteError> {
     check_numbers(request)?;
-    let highest = highest_need(request);
-    let rule = FlightRule::new(request, &abilities_at(request, highest)?);
     let ends = [request.start, request.goal];
-    check_end(request, &rule, RouteEnd::Start, request.start)?;
-    check_end(request, &rule, RouteEnd::Goal, request.goal)?;
-    check_loiter(request, &rule)?;
-    check_landing_area(request, &rule)?;
+    let at_the_ends = Ceiling::new(request, request.start.height.max(request.goal.height))?;
+    let rule = &at_the_ends.rule;
+    check_end(request, rule, RouteEnd::Start, request.start)?;
+    check_end(request, rule, RouteEnd::Goal, request.goal)?;
+    check_loiter(request, rule)?;
+    check_landing_area(request, rule)?;
     if way_between(request.start, request.goal) == Length::default() {
         return Err(RouteError::NoLength);
     }
-    let route = Search::new(&rule, ends, highest).route();
-    route.ok_or_else(|| RouteError::NoWay {
-        obstacle: obstacle(&rule, ends, highest),
+    if rule.can_fly_alone(request.start, request.goal) {
+        return Ok(ends.to_vec());
+    }
+
+    route_below_ceilings(request, at_the_ends, ends)
+}
+
+/// Searches for a route below the highest ceiling, and then below lower ones.
+///
+/// The higher the ceiling, the more hills the route can cross, but the wider are the vehicle's turns and the slower is its
+/// climb. If the vehicle can fly over everything, the first route is taken. Otherwise the highest ceiling is where the
+/// vehicle only just flies, so all of them are tried, and the route that costs least is taken.
+fn route_below_ceilings(
+    request: &RouteRequest,
+    at_the_ends: Ceiling,
+    ends: [PathPoint; 2],
+) -> Result<Vec<PathPoint>, RouteError> {
+    let need = highest_need(request);
+    let highest = Ceiling::new(request, highest_possible(request, at_the_ends.height, need))?;
+    let highest_route = highest.route(ends);
+    if let Some(route) = highest_route.as_ref().filter(|_| highest.height == need) {
+        return Ok(route.clone());
+    }
+    let ceilings = highest.with_lower_ones(request, at_the_ends)?;
+    let lower_routes = ceilings.iter().skip(1).filter_map(|ceiling| ceiling.route(ends));
+    let routes = highest_route.into_iter().chain(lower_routes);
+    let cheapest = routes.min_by(|one, other| cost_of_route(one).total_cmp(&cost_of_route(other)));
+    cheapest.ok_or_else(|| RouteError::NoWay {
+        obstacle: obstacle(&ceilings, ends),
     })
 }
 
@@ -195,16 +226,21 @@ fn check_landing_area(request: &RouteRequest, rule: &FlightRule) -> Result<(), R
     Err(RouteError::BadPlace { end, problem })
 }
 
-/// What is in the way if there is no route between the `ends`. It looks for one at the `highest` height, where the vehicle
-/// needs no climb and no hill is in the way.
-fn obstacle(rule: &FlightRule, ends: [PathPoint; 2], highest: Length) -> Obstacle {
-    let ends = ends.map(|end| PathPoint { height: highest, ..end });
-    let has_a_way = |rule: &FlightRule| Search::new(rule, ends, highest).route().is_some();
-    if has_a_way(rule) {
+/// What is in the way if there is no route between the `ends`. It looks for one at the height of each of the `ceilings`,
+/// where the vehicle needs no climb.
+fn obstacle(ceilings: &[Ceiling], ends: [PathPoint; 2]) -> Obstacle {
+    let has_a_way = |change: &dyn Fn(&FlightRule) -> FlightRule| {
+        let is_free = |ceiling: &Ceiling| ceiling.has_a_way_without_climb(&change(&ceiling.rule), ends);
+        ceilings.iter().any(is_free)
+    };
+    if has_a_way(&FlightRule::clone) {
         return Obstacle::Climb;
     }
-    let mut numbers = 1..=rule.fences().len();
-    let in_the_way = numbers.find(|number| has_a_way(&rule.without_fence(*number)));
+    if has_a_way(&FlightRule::without_hills) {
+        return Obstacle::Hills;
+    }
+    let fences = ceilings.first().map_or(0, |ceiling| ceiling.rule.fences().len());
+    let in_the_way = (1..=fences).find(|number| has_a_way(&|rule| rule.without_fence(*number)));
     in_the_way.map_or(Obstacle::Several, |number| Obstacle::Fence { number })
 }
 
@@ -222,6 +258,27 @@ fn highest_need(request: &RouteRequest) -> Length {
         .into_iter()
         .flatten()
         .fold(start.height, Length::max)
+}
+
+/// The greatest height up to `need` at which the vehicle can fly at the speed of `request`, to a few metres. It can fly at
+/// `possible`, and no better higher up.
+fn highest_possible(request: &RouteRequest, mut possible: Length, need: Length) -> Length {
+    /// They bring 8 km down to 2 m.
+    const BISECTIONS: usize = 12;
+    let can_fly_at = |height| abilities_at(request, height).is_ok();
+    if can_fly_at(need) {
+        return need;
+    }
+    let mut impossible = need;
+    for _ in 0..BISECTIONS {
+        let middle = possible + 0.5 * (impossible - possible);
+        if can_fly_at(middle) {
+            possible = middle;
+        } else {
+            impossible = middle;
+        }
+    }
+    possible
 }
 
 /// What the vehicle can do at this `height`. It climbs, descends and turns no worse further down, where the air is thicker.

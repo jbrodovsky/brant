@@ -112,6 +112,59 @@ fn it_crosses_a_ridge() {
     }
 }
 
+/// So high that the aircraft can't fly over it at its speed.
+const TOO_HIGH: f64 = 8_000.0;
+
+#[test]
+fn a_distant_hill_that_is_too_high_changes_nothing() {
+    for vehicle in BOTH {
+        let mut map = Map::empty(vehicle);
+        map.hills = vec![Mound {
+            top: [2_000.0, 1_800.0],
+            height: TOO_HIGH,
+            width: 200.0,
+        }];
+        assert_eq!(planned(&map), [map.start, map.goal]);
+    }
+}
+
+#[test]
+fn it_goes_round_a_hill_that_is_too_high() {
+    for vehicle in BOTH {
+        let mut map = Map::empty(vehicle);
+        map.hills = vec![Mound {
+            top: [2_000.0, 100.0],
+            height: TOO_HIGH,
+            width: 800.0,
+        }];
+        let route = planned(&map);
+        assert!(crossing(&route, 2_000.0)[0] < -300.0, "{route:?}");
+        assert!(length(&route) < 4_400.0, "{route:?}");
+    }
+}
+
+/// The ridge reaches from one edge of the map to the other, and is low. The hill is beside the way.
+#[test]
+fn it_crosses_a_ridge_beside_a_hill_that_is_too_high() {
+    for vehicle in BOTH {
+        let mut map = Map::empty(vehicle);
+        let hill = |number| Mound {
+            top: [2_000.0, -2_600.0 + 200.0 * f64::from(number)],
+            height: 200.0,
+            width: 1_000.0,
+        };
+        map.hills = (0..27).map(hill).collect();
+        map.hills.push(Mound {
+            top: [3_800.0, 2_000.0],
+            height: TOO_HIGH,
+            width: 200.0,
+        });
+        let route = planned(&map);
+        assert!((210.0..300.0).contains(&top(&route)), "{route:?}");
+        assert!(length(&route) < 4_200.0, "{route:?}");
+    }
+}
+
 #[test]
 fn it_makes_a_detour_to_climb() {
     for vehicle in BOTH {
