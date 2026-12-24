@@ -29,8 +29,8 @@
 //! GNSS takes part in that ranking as well. If another source leads, a fix stays in reserve like any other message: the
 //! estimator doesn't get it, and there is no report of it. [`Status::gnss`](crate::Status::gnss) says so.
 //!
-//! This needs an estimator that [reports](MeasurementReport) what became of the positions. Beside one that doesn't, all
-//! sources are used all the time.
+//! This needs an estimator that [reports](MeasurementReport) what became of the positions. Beside one that doesn't, no
+//! source ever leads, so all that have fitted the solution once are used all the time.
 //!
 //! # What it can't see
 //!
@@ -233,6 +233,9 @@ impl OutsideAids {
 }
 
 /// What became of the last fix of GNSS.
+///
+/// This can change from one fix to the next: one that is only a little off may fit by chance. So whoever reacts to
+/// [`Doubted`](Self::Doubted) should wait until it has lasted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GnssUse {
     /// The estimator got it.
@@ -421,10 +424,11 @@ impl Listener {
         self.standings
             .hear(now, GNSS, deviation_along_ground(&fix.position_covariance));
         if self.standings.is_held_back(now, GNSS) {
-            let distance = self.distance_of_fix(now, measured_at, fix, solution);
-            let is_after_better = self.standings.is_after_leader(now, GNSS);
-            self.standings
-                .note_comparison(now, GNSS, distance.unwrap_or(f64::INFINITY), is_after_better);
+            // One that can't be compared, such as one that is too old, says nothing for or against the receiver.
+            if let Ok(distance) = self.distance_of_fix(now, measured_at, fix, solution) {
+                let is_after_better = self.standings.is_after_leader(now, GNSS);
+                self.standings.note_comparison(now, GNSS, distance, is_after_better);
+            }
         }
         if self.standings.is_doubted(GNSS) {
             GnssUse::Doubted
@@ -996,6 +1000,30 @@ mod tests {
             let mut listener = listener();
             gnss(&mut listener, deviation, outcome);
             assert!(hear(&mut listener, &position(&solution(5.0), 1.0)).is_some());
+        }
+    }
+
+    /// A fix that is too old can't be compared, so it is no reason to doubt GNSS. One that is far off is.
+    #[test]
+    fn a_fix_that_cannot_be_compared_does_not_make_gnss_doubted() {
+        let mut listener = listener();
+        let ranking = SourceRanking::new(&[PositionSource::Outside(SOURCE), PositionSource::Gnss]).unwrap();
+        listener.rank_sources(ranking);
+        assert!(hear(&mut listener, &position(&solution(5.0), 1.0)).is_some());
+        listener.note_report(
+            Micros(5_000_000),
+            &report(MeasurementKind::Position(SOURCE), Outcome::Accepted),
+        );
+        let now = solution(5.0);
+        let far_off = GnssFix {
+            position: solution(105.0).position,
+            position_covariance: Covariance::from_standard_deviations::<length::meter>([3.0; 3]),
+            velocity: FixVelocity::None,
+        };
+        for (measured_at, expected) in [(3.9, GnssUse::InReserve), (5.0, GnssUse::Doubted)] {
+            let measured_at = Micros::from_seconds(measured_at).unwrap();
+            assert!(!listener.hear_gnss(now.time, measured_at, &far_off, &now));
+            assert_eq!(listener.gnss(), Some(expected));
         }
     }
 

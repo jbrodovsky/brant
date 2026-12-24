@@ -15,6 +15,7 @@
 //!
 //! - What comes from the leader and from any source before it is used.
 //! - All that comes after it stays **in reserve**: it is only compared with the solution. That goes for velocities too.
+//!   A source that gives nothing but velocities never leads and is never doubted: they are used while none before it leads.
 //! - If the leader stops, or says that it has become worse, the next one leads.
 //!
 //! An estimator that fuses two sources can't tell which one is wrong. In simulated flights, a source that drifted by
@@ -38,7 +39,8 @@
 //! estimator as a [reference](strapdown::PositionFix::is_reference) until they have fitted for [`SETTLING_TIME`]. A source that
 //! jumps while it leads doesn't have this right any more, so the estimator rejects the jump.
 //!
-//! If they still don't fit after [`LONGEST_RETURN`], the source is doubted.
+//! If they still don't fit after [`LONGEST_RETURN`], the source is doubted. One that isn't good enough to lead can't correct
+//! the solution either.
 //!
 //! **This is a plausibility check, and no proof.** Without a leader, the solution grows uncertain, and a doubted source fits
 //! again once its error is no longer surprising. And if the first in the ranking is wrong in a believable way, the vehicle
@@ -146,7 +148,8 @@ impl SourceRanking {
     ///
     /// # Errors
     ///
-    /// Returns a [`ControlFault::Setting`] if a source is named twice, or if there are more than [`MOST_RANKED`].
+    /// Returns a [`ControlFault::Setting`] if no source is named, if one is named twice, or if there are more than
+    /// [`MOST_RANKED`].
     pub fn new(best_first: &[PositionSource]) -> Result<Self, ControlFault> {
         Self::with(best_first, true)
     }
@@ -162,6 +165,9 @@ impl SourceRanking {
     }
 
     fn with(best_first: &[PositionSource], allows_others: bool) -> Result<Self, ControlFault> {
+        if best_first.is_empty() {
+            return Err(ControlFault::Setting("the ranking names no source"));
+        }
         if best_first.len() > MOST_RANKED {
             return Err(ControlFault::Setting("the ranking names too many sources"));
         }
@@ -368,10 +374,10 @@ impl Standings {
         }
     }
 
-    /// Whether `source` may correct the solution.
+    /// Whether the last position of `source` may correct the solution.
     pub(crate) fn may_correct(&self, source: PositionSource) -> bool {
         self.get(source)
-            .is_some_and(|standing| standing.trust == Trust::ComingBack)
+            .is_some_and(|standing| standing.trust == Trust::ComingBack && standing.states_good)
     }
 
     /// Notes how far a position is from the solution `now`: the squared distance over the uncertainty of both.
@@ -444,7 +450,10 @@ mod tests {
     }
 
     #[test]
-    fn a_source_can_be_named_only_once_and_not_too_many() {
+    fn a_ranking_names_at_least_one_source_none_twice_and_not_too_many() {
+        for empty in [SourceRanking::new(&[]), SourceRanking::only(&[])] {
+            assert_eq!(empty.unwrap_err().to_string(), "setting: the ranking names no source");
+        }
         let twice = SourceRanking::new(&[FIRST, GNSS, FIRST]);
         assert_eq!(
             twice.unwrap_err().to_string(),
@@ -550,6 +559,24 @@ mod tests {
             assert!(may_correct(f64::from(second), false), "{second}");
         }
         assert!(!may_correct(28.0, false));
+    }
+
+    #[test]
+    fn a_source_that_is_not_good_enough_to_lead_never_corrects_the_solution() {
+        let mut standings = ranked(SourceRanking::new(&[FIRST]).unwrap());
+        for (now, deviation, may_correct) in [(4.0, 10.1, false), (5.0, 10.0, true)] {
+            standings.hear(seconds(now), FIRST, deviation);
+            standings.note_comparison(seconds(now), FIRST, 3.0, false);
+            standings.note_judgement(seconds(now), FIRST, Outcome::Accepted);
+            assert_eq!(standings.may_correct(FIRST), may_correct, "{deviation}");
+            assert_eq!(
+                standings.leader(seconds(now)),
+                may_correct.then_some(FIRST),
+                "{deviation}"
+            );
+        }
+        assert_eq!(standings.leader(seconds(8.0)), Some(FIRST));
+        assert_eq!(standings.leader(Micros(8_000_001)), None);
     }
 
     #[test]
