@@ -49,7 +49,7 @@ A `Mission` says what and not how, so a multirotor and a fixed-wing can fly the 
 If several go wrong at once, the first of them in the table counts. Everything else changes nothing. In particular:
 
 - **Without GNSS, it flies on** until its position is uncertain by 50 m. In the demo it flies for 30 s like that, drifts
-  by 32 m, and returns to its line.
+  by 32 m, and returns to its line. With [positions from outside](../extending/outside.md), it can finish its mission.
 - **If the computer that plans falls silent, it flies on.** The mission is stored in the vehicle.
 
 ## What nothing notices

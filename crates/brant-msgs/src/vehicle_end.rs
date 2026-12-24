@@ -1,7 +1,7 @@
 //! What the vehicle does with the bytes from Linux.
 
 use brant_flight::{self as autopilot, AttitudeLaw, Commander, CourseLaw, FromPath, Manoeuvres, Mission};
-use strapdown::{Estimator, Micros, NavError, StartState};
+use strapdown::{Estimator, Micros, NavError, SensorEvent, StartState};
 
 use crate::message::{MissionAnswer, NumberedItem, Request, RequestAnswer};
 use crate::{FrameError, FromVehicle, Message, Reader, ToVehicle, Upload};
@@ -44,6 +44,18 @@ where
     }
 }
 
+/// What has come over the line that the vehicle's program has to do something with.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Received {
+    /// The answer to a request or a mission. [Write](crate::write()) it to the line.
+    Answer(FromVehicle),
+    /// A position or a velocity from [outside](brant_flight::outside). Give it to the next
+    /// [`Commander::step`](brant_flight::Commander::step), among the events of the sensors.
+    ///
+    /// Nothing has checked its numbers yet, because the autopilot does that, and says what is wrong with them.
+    Outside(SensorEvent),
+}
+
 /// The vehicle's end of the line. It passes on what Linux asks for, and has the answer.
 ///
 /// For the other end, a [`Reader`], [`write`](crate::write()) and [`upload`](crate::upload()) are enough.
@@ -64,8 +76,8 @@ impl VehicleEnd {
         }
     }
 
-    /// Takes the next byte that came over the line, at the time `now`. If a request or a mission ends with it, this
-    /// returns the answer. [Write](crate::write()) that to the line.
+    /// Takes the next byte that came over the line, at the time `now`. If a message ends with it that
+    /// the program has to do something with, this returns that.
     ///
     /// # Errors
     ///
@@ -75,7 +87,7 @@ impl VehicleEnd {
         byte: u8,
         now: Micros,
         commander: &mut impl Decides,
-    ) -> Result<Option<FromVehicle>, FrameError> {
+    ) -> Result<Option<Received>, FrameError> {
         // What the vehicle itself has sent may come back, and isn't for it.
         let Some(Message::ToVehicle(message)) = self.reader.push(byte).transpose()? else {
             return Ok(None);
@@ -83,8 +95,9 @@ impl VehicleEnd {
         self.last_heard = Some(now);
         Ok(match message {
             ToVehicle::Heartbeat => None,
-            ToVehicle::Request(request) => Some(ask(commander, request)),
-            ToVehicle::MissionItem(item) => self.add(&item, commander),
+            ToVehicle::Request(request) => Some(Received::Answer(ask(commander, request))),
+            ToVehicle::MissionItem(item) => self.add(&item, commander).map(Received::Answer),
+            ToVehicle::Outside(fix) => Some(Received::Outside(fix.to_event(now))),
         })
     }
 

@@ -22,6 +22,7 @@ mod gaps;
 mod multirotor;
 mod multirotor_mission;
 mod on_the_ground;
+mod outside;
 mod own_estimators;
 mod own_vehicle;
 mod sensing;

@@ -7,7 +7,7 @@
 use brant_flight::{CommanderStatus, Mission};
 use brant_msgs::message::{self, Doubts, Manoeuvre, Refusal, Request, RequestAnswer, Status};
 use brant_msgs::vehicle_end::Decides;
-use brant_msgs::{FromVehicle, LONGEST_FRAME, Message, Reader, ToVehicle, VehicleEnd, upload, write};
+use brant_msgs::{FromVehicle, LONGEST_FRAME, Message, Reader, Received, ToVehicle, VehicleEnd, upload, write};
 use strapdown::Micros;
 
 use super::error::BadEnd;
@@ -58,7 +58,8 @@ impl Link {
         }
         self.to_companion.clear();
         for byte in to_vehicle {
-            if let Some(answer) = self.vehicle.receive(byte, now, commander)? {
+            // The companion has no sensors, so nothing else comes from it.
+            if let Some(Received::Answer(answer)) = self.vehicle.receive(byte, now, commander)? {
                 self.answer(&answer)?;
             }
         }

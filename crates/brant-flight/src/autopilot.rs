@@ -105,6 +105,12 @@
 //! It can't hold a tight orbit then. [`Status::airspeed`] says that a vehicle has to do without its airspeed, and since
 //! when. A reading that isn't a number, or that was measured in the future, is refused, and the last good one stays.
 //!
+//! # Positions and velocities from outside
+//!
+//! A program on a companion computer, or whoever else knows where the vehicle is, can send that as one more event. The
+//! module [`outside`](crate::outside) says how it is checked. [`Status::outside`] says of each source whether it is of
+//! use. If none ever sends anything, nothing changes, and if one stops or is wrong, the flight goes on without it.
+//!
 //! # Before the first leg or command
 //!
 //! The actuators stay at [`AutopilotConfig::start_actuators`]. For a vehicle on the ground, those are motors that
@@ -113,12 +119,14 @@
 
 use strapdown::uom::si::f64::{Pressure, Time, Velocity};
 use strapdown::{
-    Estimator, ImuIncrement, MeasurementReport, Micros, NavError, SensorEvent, SensorSample, TangentPlane, Vec3,
+    Estimator, ImuIncrement, MeasurementReport, Micros, NavError, NavSolution, SensorEvent, SensorSample, TangentPlane,
+    Vec3,
 };
 
+use crate::outside::Listener;
 use crate::{
-    AttitudeLaw, AttitudeThrust, ControlFault, CourseLaw, FlightState, FromPath, Leg, PathFollower, PathSetpoint,
-    TorqueThrust, Vehicle, torque_and_thrust,
+    AttitudeLaw, AttitudeThrust, ControlFault, CourseLaw, FlightState, FromPath, Leg, OutsideAids, PathFollower,
+    PathSetpoint, TorqueThrust, Vehicle, torque_and_thrust,
 };
 
 /// How old a reading of the airspeed may be. An older one counts as none.
@@ -184,6 +192,9 @@ pub struct Status {
     /// A reading that swings around the limit of what is believed makes this come and go with each sample. So whoever
     /// reacts to it should wait until it has stayed for a while.
     pub airspeed: Option<Failure>,
+    /// How each source of positions and velocities [from outside](crate::outside) is getting on. Empty if none has sent
+    /// anything. **A trouble in here is no failure of the autopilot**, which goes on without that source.
+    pub outside: OutsideAids,
     /// What the path asked for last, with the distance from the leg and the way that is left. `None` until the path
     /// has been worked out for the leg given to [`Autopilot::follow`] last, and while the vehicle holds a command.
     pub setpoint: Option<PathSetpoint>,
@@ -301,6 +312,8 @@ pub struct Autopilot<E, L, A, V: Vehicle> {
     airspeed_reading: Option<(Micros, Pressure)>,
     /// Whether the airspeed sensor isn't believed any more.
     ignores_airspeed: bool,
+    /// For what comes from outside.
+    listener: Listener,
     task: Task<V::Command>,
     /// For the present leg.
     setpoint: Option<PathSetpoint>,
@@ -348,8 +361,10 @@ where
         if config.samples_per_command == 0 {
             return Err(ControlFault::Setting("samples_per_command is zero"));
         }
+        let start = estimator.solution();
         Ok(Self {
-            imu_data_end: estimator.solution().time,
+            imu_data_end: start.time,
+            listener: Listener::new(&start),
             estimator,
             follower,
             attitude_law,
@@ -463,7 +478,9 @@ where
         let samples_before = self.samples_since_command;
         let handled = self.take_in(now, events, report);
         self.progress.event.note(now, handled);
-        let state = self.state(now);
+        let solution = self.estimator.solution();
+        self.listener.go_on(now, &solution);
+        let state = self.state(now, &solution);
         let state = self.progress.state.note(now, state);
         if state.is_none() {
             self.stop_turning(now);
@@ -499,11 +516,50 @@ where
                     let handled = self.estimator.handle(event, report);
                     noted.and(handled)
                 }
+                SensorSample::Gnss(fix) => {
+                    self.listener.look_at_gnss(&fix);
+                    self.give(now, event, report)
+                }
+                SensorSample::Position(_) | SensorSample::Velocity(_) => self.listen(now, event, report),
                 _ => self.estimator.handle(event, report),
             };
             outcome = outcome.and(handled);
         }
         Ok(outcome?)
+    }
+
+    /// The estimator takes in what comes from outside, if that is of use. If it isn't, that is no error: the status of
+    /// its source says so. The only error is that there are too many sources.
+    fn listen(
+        &mut self,
+        now: Micros,
+        event: &SensorEvent,
+        report: &mut dyn FnMut(MeasurementReport),
+    ) -> Result<(), NavError> {
+        let solution = self.estimator.solution();
+        if let Some(usable) = self.listener.hear(now, event, &solution)?
+            && let Err(error) = self.give(now, &usable, report)
+        {
+            self.listener.note_refusal(now, &usable.sample, error);
+        }
+        Ok(())
+    }
+
+    /// Gives an event to the estimator. The listener also hears what becomes of measurements, since those from outside
+    /// may have waited for this event.
+    fn give(
+        &mut self,
+        now: Micros,
+        event: &SensorEvent,
+        report: &mut dyn FnMut(MeasurementReport),
+    ) -> Result<(), NavError> {
+        let Self {
+            estimator, listener, ..
+        } = self;
+        estimator.handle(event, &mut |measurement| {
+            listener.note_report(now, &measurement);
+            report(measurement);
+        })
     }
 
     /// The estimator takes in an IMU sample. If it starts later than the IMU data end so far, a sample before it was
@@ -527,7 +583,7 @@ where
             self.bridge(now, &gap, until, report)
         });
 
-        let (added, handled) = self.take_in_motion(event, event.measured_at, report);
+        let (added, handled) = self.take_in_motion(now, event, event.measured_at, report);
         if added > Micros(0) {
             self.newest_sample = Some(*sample);
             self.samples_since_command = self.samples_since_command.saturating_add(1);
@@ -544,7 +600,7 @@ where
         report: &mut dyn FnMut(MeasurementReport),
     ) -> Result<(), NavError> {
         check_not_after(now, until)?;
-        let (added, handled) = self.take_in_motion(gap, until, report);
+        let (added, handled) = self.take_in_motion(now, gap, until, report);
         self.without_imu_data = Micros(self.without_imu_data.0.saturating_add(added.0));
         handled
     }
@@ -553,12 +609,13 @@ where
     /// are now, and what the estimator says.
     fn take_in_motion(
         &mut self,
+        now: Micros,
         event: &SensorEvent,
         end: Micros,
         report: &mut dyn FnMut(MeasurementReport),
     ) -> (Micros, Result<(), NavError>) {
         let end_before = self.imu_data_end;
-        let handled = self.estimator.handle(event, report);
+        let handled = self.give(now, event, report);
         // If only a step of its filter failed, the estimator has taken it in all the same, and its solution shows it.
         let reached = if handled.is_ok() {
             end
@@ -580,8 +637,7 @@ where
     }
 
     /// The state for the time `now`.
-    fn state(&self, now: Micros) -> Result<FlightState, ControlFault> {
-        let solution = self.estimator.solution();
+    fn state(&self, now: Micros, solution: &NavSolution) -> Result<FlightState, ControlFault> {
         // Before the first sample, the state that the estimator starts with counts for its own time only, and at rest.
         let (gyro_rate, interval) = self.newest_sample.map_or_else(
             || (Vec3::zeros(), Micros(1)),
@@ -592,7 +648,7 @@ where
             return Err(NavError::TimeMismatch { expected, found }.into());
         }
         Ok(FlightState::new(
-            &solution,
+            solution,
             gyro_rate,
             &self.config.plane,
             self.dynamic_pressure(now),
@@ -720,6 +776,7 @@ where
             attitude: attitude.failure,
             allocation: allocation.failure,
             airspeed: airspeed.failure,
+            outside: *self.listener.aids(),
             setpoint: self.setpoint,
             without_imu_data: self.without_imu_data,
         }
@@ -1938,7 +1995,8 @@ mod tests {
         }
         bench.step_with(time_of(5), &[wrong]);
         bench.switch.0.set(Trouble::None);
-        let state = bench.autopilot.state(time_of(5)).unwrap();
+        let solution = bench.autopilot.estimator.solution();
+        let state = bench.autopilot.state(time_of(5), &solution).unwrap();
         assert!(state.rate.get::<angular_velocity::radian_per_second>().norm() < 1.001);
     }
 

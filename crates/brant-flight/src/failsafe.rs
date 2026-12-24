@@ -12,6 +12,8 @@
 //! nothing:**
 //!
 //! - **GNSS is lost.** The vehicle flies on with its other sensors, until its position is uncertain by 50 m.
+//!   With positions or velocities [from outside](crate::outside), that can take much longer.
+//! - **A source from outside is wrong or silent.** The vehicle goes on without it.
 //! - **Linux is silent.** The mission is stored in the vehicle, which flies it to its end and lands.
 //!
 //! On the ground, and while a vehicle [can't break off](crate::Progress::Committed) what it does, only a part that fails

@@ -11,19 +11,25 @@ mod stand_in;
 
 use brant_flight::{Mission, Mode};
 use brant_msgs::message::{
-    CommanderStatus, Failsafe, Fault, Missing, MissionAnswer, MissionRefusal, NotReady, Obstacle, Refusal, Request,
-    RequestAnswer, Solution, Status,
+    Aid, CommanderStatus, Failsafe, Fault, Missing, MissionAnswer, MissionRefusal, NotReady, Obstacle, OutsideFix,
+    OutsideMeasurement, OutsideStatus, OutsideTrouble, Refusal, Request, RequestAnswer, Solution, Status,
 };
-use brant_msgs::{FromVehicle, LONGEST_FRAME, Message, Reader, ToVehicle, VehicleEnd, mission_checksum, upload, write};
-use strapdown::Estimator;
+use brant_msgs::{
+    FromVehicle, LONGEST_FRAME, Message, Reader, Received, ToVehicle, VehicleEnd, mission_checksum, upload, write,
+};
+use strapdown::{Estimator, SensorEvent};
 
-use crate::bench::{Bench, armed, demo_mission, demo_mission_with_radius, disarmed, in_words, is_disarmed};
+use crate::bench::{
+    Bench, SAMPLE, after, armed, demo_mission, demo_mission_with_radius, disarmed, in_words, is_disarmed,
+};
 
 /// Both ends, with a commander at one of them. Bytes are all that goes from one to the other.
 struct Line {
     bench: Bench,
     vehicle: VehicleEnd,
     linux: Reader,
+    /// What has come from outside, for the vehicle's next step.
+    outside: Vec<SensorEvent>,
 }
 
 impl Line {
@@ -32,6 +38,7 @@ impl Line {
             bench,
             vehicle: VehicleEnd::new(),
             linux: Reader::new(),
+            outside: Vec::new(),
         }
     }
 
@@ -48,7 +55,13 @@ impl Line {
             );
         }
         assert!(answers.len() < 2, "{answers:?}");
-        answers.pop().map(|answer| self.bring_back(&answer))
+        match answers.pop()? {
+            Received::Answer(answer) => Some(self.bring_back(&answer)),
+            Received::Outside(event) => {
+                self.outside.push(event);
+                None
+            }
+        }
     }
 
     /// The vehicle sends `message`, and Linux reads this.
@@ -73,6 +86,11 @@ impl Line {
 
     /// One step of the vehicle, and what Linux hears of it.
     fn step(&mut self) -> Status {
+        let next = after(self.bench.time, SAMPLE);
+        for event in self.outside.drain(..) {
+            let age = next.since(event.measured_at).unwrap();
+            self.bench.late.push((event.sample, age));
+        }
         let status = self.bench.step().status;
         let sent = Status::new(self.bench.time, &status);
         let FromVehicle::Status(received) = self.bring_back(&FromVehicle::Status(sent)) else {
@@ -285,4 +303,45 @@ fn half_an_upload_changes_nothing() {
     let last = upload(&other).last().unwrap();
     let [refused] = answer_to(&other, Err(MissionRefusal::NotNow(Refusal::Armed)));
     assert_eq!(line.send(last), Some(refused));
+}
+
+/// Two sources: one says where the vehicle is, and the other that it is far off.
+#[test]
+fn positions_from_outside_go_to_the_autopilot_and_their_status_comes_back() {
+    let mut line = Line::new(Bench::ready());
+    assert_eq!(line.ask(Request::Arm), Some(answer(Request::Arm, Ok(()))));
+    line.bench
+        .go_on_until(|status| armed(status).stage.mode == Mode::Mission);
+    let here = Solution::try_from(&line.bench.commander.estimator().unwrap().solution()).unwrap();
+    for (source, north_deg) in [(1, 0.0), (2, 0.01)] {
+        let fix = OutsideFix {
+            source,
+            measured_at_us: line.bench.time.0,
+            lever_arm_frd_m: [0.0; 3],
+            measured: OutsideMeasurement::Position {
+                latitude_deg: here.latitude_deg + north_deg,
+                longitude_deg: here.longitude_deg,
+                height_m: here.height_m,
+                sigma_ned_m: [1.0; 3],
+            },
+        };
+        assert_eq!(line.send(ToVehicle::Outside(fix)), None);
+    }
+    line.step();
+    let status = line.bench.step().status;
+    let sent = OutsideStatus::new(line.bench.time, &armed(&status).autopilot.outside);
+    let FromVehicle::Outside(received) = line.bring_back(&FromVehicle::Outside(sent)) else {
+        panic!("another message");
+    };
+    let known: Vec<_> = received
+        .aids
+        .iter()
+        .flatten()
+        .map(|aid| (aid.source, aid.aid, aid.is_in_reserve, aid.trouble))
+        .collect();
+    let expected = [
+        (1, Aid::Position, true, None),
+        (2, Aid::Position, true, Some(OutsideTrouble::Rejected)),
+    ];
+    assert_eq!(known, expected);
 }

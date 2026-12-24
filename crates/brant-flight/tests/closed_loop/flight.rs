@@ -214,11 +214,12 @@ pub(crate) fn assert_all_healthy<A>(moments: &[Moment<A>]) {
     }
 }
 
-/// No part fails. The data of the IMU may have holes.
+/// No part fails. The data of the IMU may have holes, and what comes from outside may be of no use.
 pub(crate) fn assert_healthy(status: &Status) {
     let healthy = Status {
         setpoint: status.setpoint,
         without_imu_data: status.without_imu_data,
+        outside: status.outside,
         ..Status::default()
     };
     assert_eq!(*status, healthy);
