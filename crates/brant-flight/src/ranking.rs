@@ -296,10 +296,10 @@ pub(crate) struct Standings {
 }
 
 impl Standings {
-    /// Those at the time `start`. The estimator started with what GNSS had said, so GNSS counts as good then.
-    pub(crate) fn new(start: Micros) -> Self {
+    /// Those at the time `start`. GNSS counts as good then if the estimator started with what it had said.
+    pub(crate) fn new(start: Micros, had_gnss: bool) -> Self {
         let gnss = Standing {
-            good_at: Some(start),
+            good_at: had_gnss.then_some(start),
             trust: Trust::Settled,
             ..Standing::new(PositionSource::Gnss, start)
         };
@@ -456,7 +456,7 @@ mod tests {
     }
 
     fn ranked(ranking: SourceRanking) -> Standings {
-        let mut standings = Standings::new(Micros(0));
+        let mut standings = Standings::new(Micros(0), true);
         standings.rank(ranking);
         standings
     }
@@ -495,12 +495,22 @@ mod tests {
 
     #[test]
     fn gnss_is_first_by_default() {
-        let mut standings = Standings::new(Micros(0));
+        let mut standings = Standings::new(Micros(0), true);
         judged(&mut standings, 1.0, SECOND, false);
         judged(&mut standings, 1.0, FIRST, false);
         assert_eq!(standings.leader(seconds(3.0)), Some(GNSS));
         assert_eq!(standings.leader(seconds(3.5)), Some(FIRST));
         assert_eq!(standings.leader(seconds(4.1)), None);
+    }
+
+    #[test]
+    fn gnss_does_not_lead_before_its_first_fix_if_the_estimator_started_without_it() {
+        let mut standings = Standings::new(Micros(0), false);
+        assert_eq!(standings.leader(Micros(0)), None);
+        judged(&mut standings, 0.1, FIRST, false);
+        assert_eq!(standings.leader(seconds(0.1)), Some(FIRST));
+        judged(&mut standings, 1.0, GNSS, false);
+        assert_eq!(standings.leader(seconds(1.0)), Some(GNSS));
     }
 
     #[test]
@@ -529,7 +539,7 @@ mod tests {
 
     #[test]
     fn a_source_that_contradicts_a_better_one_is_doubted_until_it_fits() {
-        let mut standings = Standings::new(Micros(0));
+        let mut standings = Standings::new(Micros(0), true);
         judged(&mut standings, 0.5, FIRST, false);
         standings.note_comparison(seconds(1.0), FIRST, 17.0, true);
         assert!(standings.is_doubted(FIRST));
@@ -647,7 +657,7 @@ mod tests {
 
     #[test]
     fn a_new_source_takes_the_place_of_the_one_that_was_heard_first() {
-        let mut standings = Standings::new(Micros(0));
+        let mut standings = Standings::new(Micros(0), true);
         for number in 1..=7 {
             judged(
                 &mut standings,

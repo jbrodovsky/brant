@@ -6,15 +6,18 @@
 //! | Kind of vehicle | [`Motion`] | Its [`Demand`](Motion::Demand) | [`MotionLaw`] |
 //! |---|---|---|---|
 //! | Aircraft | [`AttitudeThrust`] | [`TorqueThrust`](crate::TorqueThrust) | any [`AttitudeLaw`] |
-//! | On the water or on the ground | [`HeadingSpeed`] | [`YawThrust`](crate::YawThrust) | [`PidSteering`] |
+//! | On the water or on the ground, pushed by a force | [`HeadingSpeed`] | [`YawThrust`](crate::YawThrust) | [`PidSteering`] |
+//! | On wheels that hold their own speed | [`WheelMotion`] | [`SpeedTurn`](crate::SpeedTurn) | [`TurnToHeading`] |
 //!
-//! Neither has fields that the other kind needs. A law for the wrong kind of vehicle doesn't compile.
+//! None has fields that only another kind needs. A law for the wrong kind of vehicle doesn't compile.
 //!
-//! A vehicle that fits neither row can bring a [`Motion`] of its own, with a law for it.
+//! A vehicle that fits no row can bring a [`Motion`] of its own, with a law for it.
 //!
 //! [`HeadingSpeed`]: crate::HeadingSpeed
 //! [`PidSteering`]: crate::PidSteering
+//! [`TurnToHeading`]: crate::TurnToHeading
 //! [`Vehicle`]: crate::Vehicle
+//! [`WheelMotion`]: crate::WheelMotion
 
 use core::fmt::Debug;
 
@@ -36,7 +39,7 @@ pub trait Motion: Copy + Debug {
     fn held(self) -> Self;
 
     /// A `demand` that pushes the vehicle as this one does, but doesn't turn it any more. That is for the time in which
-    /// nobody knows how it moves.
+    /// nobody knows how it moves. A vehicle that can stand still without harm stops instead.
     #[must_use]
     fn without_turning(demand: &Self::Demand) -> Self::Demand;
 }
@@ -47,7 +50,8 @@ pub trait Motion: Copy + Debug {
 /// with another motion.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is no control law for a vehicle that needs `{M}`",
-    note = "an aircraft needs an `AttitudeLaw`, and a boat or a rover a `MotionLaw<HeadingSpeed>` such as `PidSteering`"
+    note = "an aircraft needs an `AttitudeLaw`, and a boat or a rover a `MotionLaw<HeadingSpeed>` such as `PidSteering`, \
+            or `TurnToHeading` if its wheels hold their own speed"
 )]
 pub trait MotionLaw<M: Motion> {
     /// What the actuators should give so that the vehicle, which moves as `now` says, gets the `wanted` motion.

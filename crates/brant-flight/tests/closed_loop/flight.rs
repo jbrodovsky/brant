@@ -4,8 +4,8 @@ use std::ops::Range;
 use std::thread;
 
 use brant_flight::{
-    AttitudeLaw, AttitudeThrust, Autopilot, AutopilotConfig, CourseLaw, FromPath, Leg, Output, PathFollower, PathPoint,
-    Status, Vehicle,
+    AttitudeLaw, AttitudeThrust, Autopilot, AutopilotConfig, CourseLaw, FromPath, Leg, Output, OutsideLimits,
+    PathFollower, PathPoint, Status, Vehicle,
 };
 use strapdown::nalgebra::{Vector2, Vector3};
 use strapdown::uom::si::f64::Velocity;
@@ -100,6 +100,7 @@ where
             plane: plane(),
             start_actuators,
             samples_per_command: 5,
+            outside: OutsideLimits::default(),
         };
         let autopilot = Autopilot::new(estimator, PathFollower::new(path_law), attitude_law, vehicle, config).unwrap();
         Self {
