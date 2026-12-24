@@ -157,3 +157,10 @@ impl<'rule> Search<'rule> {
 fn cost(way: Length, climb: Length) -> f64 {
     (way + climb.max(Length::default())).get::<millimeter>()
 }
+
+/// What it costs to fly a whole route, in millimetres.
+pub(super) fn cost_of_route(places: &[PathPoint]) -> f64 {
+    let legs = places.iter().zip(places.iter().skip(1));
+    legs.map(|(from, to)| cost(way_between(*from, *to), to.height - from.height))
+        .sum()
+}

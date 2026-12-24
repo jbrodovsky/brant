@@ -279,7 +279,8 @@ To fly it, name it under `[mission]` in the config of a [flight](#flying-a-missi
 One rule says whether a leg can be flown: it stays far enough from every fence and from the ground, it isn't too steep,
 and it is long enough for the vehicle to settle on it. All of that comes from what the vehicle's autopilot says that it
 can do. A vehicle turns only when it has passed a corner and then swings out, further with the wind from behind, so the
-distance from the fences is two radii of its turn, 1.5 s of flight and the clearance that is asked for.
+distance from the fences is two radii of its turn, 1.5 s of flight and the clearance that is asked for. The route goes
+over hills only as high as the vehicle can fly at its speed, and round those that are higher.
 
 A fixed-wing also needs room for its circle round the goal, and level ground around the start. Its landing begins on a
 circle and goes against the wind, whichever way that blows, so nothing may be within 770 m of the start, plus the room to

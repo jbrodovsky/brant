@@ -2,7 +2,6 @@
 
 use core::mem;
 
-use strapdown::nalgebra::Vector3;
 use strapdown::uom::si::f64::{Angle, Length, Velocity};
 use strapdown::uom::si::length;
 use strapdown::{
@@ -14,6 +13,7 @@ use crate::failsafe::{self, Problems, Reaction};
 use crate::ground_watch::GroundWatch;
 use crate::height_watch::HeightWatch;
 use crate::mode::Activity;
+use crate::pose_memory::PoseMemory;
 use crate::route::Route;
 use crate::{
     Autopilot, AutopilotConfig, CommanderConfig, ControlFault, CourseLaw, Doubts, Failsafe, Failure, Fences,
@@ -119,6 +119,8 @@ pub(crate) struct Flight<E, L, A, V: Manoeuvres> {
     place: PathPoint,
     /// Where the range finder sees the ground.
     ground: GroundWatch,
+    /// How high it was in the last moments, for readings of the range finder that come late.
+    poses: PoseMemory,
     /// When it measured last.
     range_at: Option<Micros>,
     /// What the autopilot said in the last step.
@@ -207,6 +209,7 @@ where
             start_heading: start_attitude.roll_pitch_heading().heading,
             place: start_place,
             ground: GroundWatch::default(),
+            poses: PoseMemory::default(),
             range_at: None,
             state: None,
             autopilot_status: Status::default(),
@@ -420,7 +423,7 @@ where
             state,
             setpoint: self.autopilot_status.setpoint.filter(|_| follows_leg),
             height_deviation: Length::new::<length::meter>(height_deviation),
-            height_above_ground: self.ground.above(now),
+            height_above_ground: self.ground.above(now, state.height),
             start: self.start,
             start_heading: self.start_heading,
             elapsed: self.elapsed(now).as_time(),
@@ -472,7 +475,8 @@ where
         self.watch.health.add_solution(&solution);
         self.watch.lost.update(&self.watch.health, now);
         if let Some(state) = &state {
-            self.look_for_ground(now, events, state);
+            self.poses.follow(state);
+            self.look_for_ground(now, events);
         }
         self.place = state.as_ref().map_or(self.place, PathPoint::of);
         self.state = state;
@@ -514,52 +518,22 @@ where
         }
     }
 
-    /// Takes in what the range finder measured, each reading once and in the order of their times.
-    fn look_for_ground(&mut self, now: Micros, events: &[SensorEvent], state: &FlightState) {
+    /// Takes in what the range finder measured, each reading once and in the order of their times. One that comes
+    /// late counts from where the vehicle was then, or not at all if nobody remembers that.
+    fn look_for_ground(&mut self, now: Micros, events: &[SensorEvent]) {
         for event in events {
             let SensorSample::Range(RangeSample { distance, .. }) = event.sample else {
                 continue;
             };
             let is_newer = self.range_at.is_none_or(|newest| event.measured_at > newest);
-            let above = height_of_range(distance, &state.attitude);
-            if let Some(above) = above.filter(|_| is_newer && event.measured_at <= now) {
+            if !is_newer || event.measured_at > now {
+                continue;
+            }
+            let pose = self.poses.at(event.measured_at);
+            if let Some((pose, above)) = pose.and_then(|pose| Some((pose, pose.height_of_range(distance)?))) {
                 self.range_at = Some(event.measured_at);
-                self.ground.add(event.measured_at, above, state.height);
+                self.ground.add(event.measured_at, above, pose.height);
             }
         }
-    }
-}
-
-/// How high a vehicle is above flat ground if its range finder, which looks along the body's down axis, sees that at
-/// this `distance`. `None` if it doesn't look down.
-fn height_of_range(distance: Length, attitude: &Rot<Body, Ltp>) -> Option<Length> {
-    let down_axis = attitude.raw() * Vector3::z();
-    let cosine_of_tilt = down_axis.z;
-    (cosine_of_tilt > 0.0).then(|| distance * cosine_of_tilt)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{Length, height_of_range};
-    use crate::testing::meters;
-    use strapdown::uom::si::angle;
-    use strapdown::uom::si::f64::Angle;
-    use strapdown::{RollPitchHeading, Rot};
-
-    #[test]
-    fn a_tilted_range_finder_looks_farther_than_the_vehicle_is_high() {
-        let height = |roll, pitch| {
-            let attitude = RollPitchHeading {
-                roll: Angle::new::<angle::degree>(roll),
-                pitch: Angle::new::<angle::degree>(pitch),
-                heading: Angle::new::<angle::degree>(70.0),
-            };
-            height_of_range(meters(10.0), &Rot::from_roll_pitch_heading(attitude))
-        };
-        let is_near = |height: Option<Length>, expected| (height.unwrap() - meters(expected)).abs() < meters(1e-9);
-        assert!(is_near(height(0.0, 0.0), 10.0));
-        assert!(is_near(height(60.0, 0.0), 5.0));
-        assert!(is_near(height(0.0, -60.0), 5.0));
-        assert_eq!(height(120.0, 0.0), None);
     }
 }

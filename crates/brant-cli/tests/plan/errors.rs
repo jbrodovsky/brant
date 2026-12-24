@@ -117,6 +117,19 @@ fn a_hill_alone_is_never_in_the_way() {
     }
 }
 
+/// But the aircraft can't fly over this ridge, which reaches from one edge of the map to the other.
+#[test]
+fn a_ridge_that_is_too_high() {
+    let mut map = Map::empty(AEROSONDE);
+    let hill = |number| Mound {
+        top: [2_000.0, -2_600.0 + 200.0 * f64::from(number)],
+        height: 8_000.0,
+        width: 1_000.0,
+    };
+    map.hills = (0..27).map(hill).collect();
+    refused(&map, &["no way", "hills", "too high"]);
+}
+
 /// The aircraft has 200 m by 200 m to fly in, which is less than the length of a leg. It could go straight to the goal, if
 /// it could climb so steeply.
 #[test]

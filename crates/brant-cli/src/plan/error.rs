@@ -21,14 +21,14 @@ pub enum RouteError {
     Speed {
         /// That of the request.
         speed: Velocity,
-        /// The greatest height that the route could need.
+        /// That of the start or the goal, whichever is higher.
         height: Length,
         /// That of the request.
         wind_speed: Velocity,
         /// The speeds at which the vehicle can fly there. There may be none.
         possible: RangeInclusive<Velocity>,
     },
-    /// Nobody can say what the vehicle can do at the greatest height that the route could need.
+    /// Nobody can say what the vehicle can do at the height of the start or the goal.
     #[error("at a height of {:.0} m above the ellipsoid, the autopilot fails: {fault}", height.get::<meter>())]
     Height {
         /// That height.
@@ -145,14 +145,17 @@ pub enum PlaceProblem {
 /// What is in the way if there is no route. Fences are counted from 1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Obstacle {
-    /// The vehicle can't climb and descend steeply enough. High above the hills, there would be a way.
+    /// The vehicle can't climb and descend steeply enough. Without a climb, there would be a way.
     Climb,
-    /// Without this fence, there would be a way high above the hills.
+    /// The hills are too high to fly over, and there is no way round them. Without them, there would be a way.
+    Hills,
+    /// Without this fence, there would be a way that needs no climb.
     Fence {
         /// Which one.
         number: usize,
     },
-    /// Without any single fence there is still no way. Several of them are in the way, or the edge of the map is.
+    /// Without any single fence there is still no way. Several of them are in the way, or the edge of the map
+    /// or hills that are too high.
     Several,
 }
 
@@ -160,8 +163,11 @@ impl fmt::Display for Obstacle {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Climb => f.write_str("the vehicle can't climb or descend as steeply as it would have to"),
+            Self::Hills => f.write_str("the hills are too high to fly over, and there is no way round them"),
             Self::Fence { number } => write!(f, "fence {number} is in the way"),
-            Self::Several => f.write_str("no single fence is in the way, but several are, or the edge of the map"),
+            Self::Several => {
+                f.write_str("no single fence is in the way, but several are, or the edge of the map, or high hills")
+            }
         }
     }
 }

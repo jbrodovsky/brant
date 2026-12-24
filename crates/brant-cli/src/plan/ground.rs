@@ -118,6 +118,16 @@ impl GroundMap {
         self.heights.values().copied().flatten().reduce(Length::max)
     }
 
+    /// The same map with all the ground that it knows as low as the lowest.
+    pub(super) fn without_hills(&self) -> Self {
+        let lowest = self.heights.values().copied().flatten().reduce(Length::min);
+        let level = |cell| self.heights.get(cell).copied().flatten().and(lowest);
+        Self {
+            heights: Matrix::from_fn(CELLS, CELLS, level),
+            ..*self
+        }
+    }
+
     /// The longer side of a cell.
     pub(super) fn spacing(&self) -> Length {
         self.cell_size[0].max(self.cell_size[1])
