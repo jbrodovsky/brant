@@ -1,3 +1,18 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/banner-dark.svg">
+    <img alt="brant: Open-source autopilot in Rust. The same code in simulation and in flight." src="docs/assets/brand/banner-light.svg" width="100%">
+  </picture>
+</p>
+
+<p align="center">
+  <a href="https://github.com/jbrodovsky/brant/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/jbrodovsky/brant/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="#the-demo"><img alt="status: flown in simulation only" src="https://img.shields.io/badge/status-flown%20in%20simulation%20only-orange?style=flat"></a>
+  <a href="#which-crate-does-what"><img alt="flight code: no_std, allocation-free" src="https://img.shields.io/badge/no__std-allocation--free-F04E23?style=flat"></a>
+  <a href="rust-toolchain.toml"><img alt="MSRV 1.100" src="https://img.shields.io/badge/MSRV-1.100-F04E23?style=flat&logo=rust"></a>
+  <a href="#license"><img alt="license: MIT OR Apache-2.0" src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue?style=flat"></a>
+</p>
+
 # Brant
 
 An autopilot for multirotors and fixed-wing aircraft, in Rust. It is in development, and has flown in simulation only.
