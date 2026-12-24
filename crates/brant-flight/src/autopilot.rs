@@ -11,7 +11,8 @@
 //!    can't give.
 //!
 //! That is an aircraft. A boat or a rover needs a heading and a speed instead of an attitude and a thrust, and a law for
-//! steering in place of the attitude law. All else is the same. The [`motion`](crate::motion) module has both.
+//! steering in place of the attitude law. All else is the same. The [`motion`](crate::motion) module has both, and the
+//! parts for a small robot are in [`wheels`](crate::wheels).
 //!
 //! Steps 2 and 3 are slower than the others: they run with every few samples only
 //! ([`AutopilotConfig::samples_per_command`]).
@@ -101,6 +102,19 @@
 //! state. Where the IMU drives the loop, there is no step in that time, and so no status. The first step after the hole
 //! bridges it, and [`Status::without_imu_data`] says how long it was.
 //!
+//! # Without an IMU
+//!
+//! Some estimators don't need one, such as a [`PlanarNavigator`](strapdown::PlanarNavigator) on a robot with wheel
+//! encoders or a camera. They say so with [`Estimator::rate`], and then **the clock alone drives control**:
+//!
+//! - Each step moves the estimate on to `now` with [`Estimator::advance`], and sets the actuators anew, whatever has come.
+//! - [`AutopilotConfig::samples_per_command`] counts these steps.
+//! - An IMU sample is one more measurement. Nothing is bridged if one is lost.
+//! - If no sensor has shown the motion for too long, there is no state. The vehicle then does what
+//!   [`Motion::without_turning`] says. A robot on wheels stops.
+//!
+//! So [`step`](Autopilot::step) has to be called at a steady rate, such as 100 times a second.
+//!
 //! # When the airspeed sensor fails
 //!
 //! A reading that is older than 0.3 s counts as none, and [`FlightState::dynamic_pressure`] is `None` then. A
@@ -122,14 +136,14 @@
 
 use strapdown::uom::si::f64::{Pressure, Time, Velocity};
 use strapdown::{
-    Estimator, ImuIncrement, MeasurementReport, Micros, NavError, NavSolution, SensorEvent, SensorSample, TangentPlane,
-    Vec3,
+    AngularRate, Body, Estimator, ImuIncrement, MeasurementReport, Micros, NavError, NavSolution, SensorEvent,
+    SensorSample, TangentPlane, Vec3,
 };
 
 use crate::outside::Listener;
 use crate::{
-    ControlFault, CourseLaw, FlightState, FromPath, Leg, Motion, MotionLaw, OutsideAids, PathFollower, PathSetpoint,
-    Vehicle,
+    ControlFault, CourseLaw, FlightState, FromPath, Leg, Motion, MotionLaw, OutsideAids, OutsideLimits, PathFollower,
+    PathSetpoint, Vehicle,
 };
 
 /// How old a reading of the airspeed may be. An older one counts as none.
@@ -151,8 +165,12 @@ pub struct AutopilotConfig<A> {
     /// With every how many IMU samples the path and the vehicle's command are worked out. The attitude law and the
     /// allocation run with every sample.
     ///
-    /// With an IMU at 250 Hz, 5 samples make 50 commands per second.
+    /// With an IMU at 250 Hz, 5 samples make 50 commands per second. [Without an IMU](self#without-an-imu), this counts
+    /// the steps.
     pub samples_per_command: u32,
+    /// How exact a source [from outside](crate::outside) can be at best. The default is right outdoors. With motion
+    /// capture, it can be much less.
+    pub outside: OutsideLimits,
 }
 
 /// What [`Autopilot::step`] gives.
@@ -311,6 +329,8 @@ pub struct Autopilot<E, L, A, V: Vehicle> {
     imu_data_end: Micros,
     /// How much of that was bridged in this step.
     without_imu_data: Micros,
+    /// The time of the newest step, or of the start. Only an estimator without an IMU needs it.
+    stepped_at: Micros,
     samples_since_command: u32,
     /// When the newest good airspeed sample was measured, and what it read.
     airspeed_reading: Option<(Micros, Pressure)>,
@@ -356,7 +376,8 @@ where
     ///
     /// # Errors
     ///
-    /// Returns a [`ControlFault::Setting`] if `samples_per_command` is zero.
+    /// Returns a [`ControlFault::Setting`] if `samples_per_command` is zero, or if a limit in `outside` isn't a positive
+    /// number.
     pub fn new(
         estimator: E,
         follower: PathFollower<L>,
@@ -367,10 +388,12 @@ where
         if config.samples_per_command == 0 {
             return Err(ControlFault::Setting("samples_per_command is zero"));
         }
+        config.outside.check()?;
         let start = estimator.solution();
         Ok(Self {
             imu_data_end: start.time,
-            listener: Listener::new(&start),
+            stepped_at: start.time,
+            listener: Listener::new(&start, config.outside, estimator.rate().is_none()),
             estimator,
             follower,
             motion_law,
@@ -463,7 +486,8 @@ where
 
     /// Goes through all parts once, as the [module](self) says, and gives what the actuators should do from `now` on.
     ///
-    /// Call it once per IMU sample, and just as often while no sample comes. A clock that does this should tick just
+    /// Call it once per IMU sample, and just as often while no sample comes. [Without an IMU](self#without-an-imu), a clock
+    /// calls it at a steady rate. A clock that does this should tick just
     /// after the samples are due, because a sample that comes too late for its step counts as missing in that one.
     ///
     /// Give it all `events` that have become available since the last call, the oldest first. `report` gets what
@@ -486,18 +510,24 @@ where
         let samples_before = self.samples_since_command;
         let handled = self.take_in(now, events, report);
         self.progress.event.note(now, handled);
+        let advanced = self.estimator.advance(now);
         let solution = self.estimator.solution();
         self.listener.go_on(now, &solution);
-        let state = self.state(now, &solution);
+        let state = advanced
+            .map_err(ControlFault::from)
+            .and_then(|()| self.state(now, &solution));
         let state = self.progress.state.note(now, state);
         if state.is_none() {
             self.stop_turning(now);
         }
         self.last_state = state.or(self.last_state);
-        if let Some(state) = &state
-            && let Some(ImuIncrement { interval, .. }) = self.newest_sample
-            && self.samples_since_command > samples_before
-        {
+        let interval = if self.goes_without_imu() {
+            self.tick(now)
+        } else {
+            let newest = self.newest_sample.map(|sample| sample.interval);
+            newest.filter(|_| self.samples_since_command > samples_before)
+        };
+        if let Some((state, interval)) = state.as_ref().zip(interval) {
             self.control(state, interval.as_time());
         }
         Output {
@@ -505,6 +535,19 @@ where
             state,
             status: self.status(),
         }
+    }
+
+    /// Whether the estimator knows how the vehicle turns without an IMU. Then the clock drives control.
+    fn goes_without_imu(&self) -> bool {
+        self.estimator.rate().is_some()
+    }
+
+    /// Counts a step that the clock drives, and gives the time since the last one. `None` if there is none in between.
+    fn tick(&mut self, now: Micros) -> Option<Micros> {
+        let interval = now.since(self.stepped_at).filter(|interval| *interval > Micros(0))?;
+        self.stepped_at = now;
+        self.samples_since_command = self.samples_since_command.saturating_add(1);
+        Some(interval)
     }
 
     /// The estimator takes in `events`, also those after one that it refuses. The first error is returned.
@@ -517,6 +560,9 @@ where
         let mut outcome = Ok(());
         for event in events {
             let handled = match event.sample {
+                SensorSample::Imu(_) | SensorSample::ImuGap { .. } if self.goes_without_imu() => {
+                    self.take_in_measurement(now, event, report)
+                }
                 SensorSample::Imu(sample) => self.take_in_sample(now, event, &sample, report),
                 SensorSample::ImuGap { until } => self.bridge(now, event, until, report),
                 SensorSample::Airspeed(sample) => {
@@ -529,11 +575,23 @@ where
                     self.give(now, event, report)
                 }
                 SensorSample::Position(_) | SensorSample::Velocity(_) => self.listen(now, event, report),
+                SensorSample::Odometry(_) | SensorSample::Heading(_) => self.take_in_measurement(now, event, report),
                 _ => self.estimator.handle(event, report),
             };
             outcome = outcome.and(handled);
         }
         Ok(outcome?)
+    }
+
+    /// The estimator takes in a measurement, unless its stamp is in the future.
+    fn take_in_measurement(
+        &mut self,
+        now: Micros,
+        event: &SensorEvent,
+        report: &mut dyn FnMut(MeasurementReport),
+    ) -> Result<(), NavError> {
+        check_not_after(now, event.measured_at)?;
+        self.give(now, event, report)
     }
 
     /// The estimator takes in what comes from outside, if that is of use. If it isn't, that is no error: the status of
@@ -646,6 +704,9 @@ where
 
     /// The state for the time `now`.
     fn state(&self, now: Micros, solution: &NavSolution) -> Result<FlightState, ControlFault> {
+        if let Some(rate) = self.estimator.rate() {
+            return self.state_without_imu(now, solution, rate);
+        }
         // Before the first sample, the state that the estimator starts with counts for its own time only, and at rest.
         let (gyro_rate, interval) = self.newest_sample.map_or_else(
             || (Vec3::zeros(), Micros(1)),
@@ -661,6 +722,24 @@ where
             &self.config.plane,
             self.dynamic_pressure(now),
         )?)
+    }
+
+    /// The state for the time `now`, from an estimator that says itself how fast the vehicle turns.
+    fn state_without_imu(
+        &self,
+        now: Micros,
+        solution: &NavSolution,
+        rate: Vec3<Body, AngularRate>,
+    ) -> Result<FlightState, ControlFault> {
+        if solution.time != now {
+            let (expected, found) = (now, solution.time);
+            return Err(NavError::TimeMismatch { expected, found }.into());
+        }
+        let airspeed = self.dynamic_pressure(now);
+        Ok(FlightState {
+            rate,
+            ..FlightState::new(solution, Vec3::zeros(), &self.config.plane, airspeed)?
+        })
     }
 
     /// Keeps a `reading` of the airspeed sensor, unless there is a newer one already.
@@ -839,8 +918,8 @@ impl PartProgress {
 mod tests {
     use super::{Autopilot, AutopilotConfig, Failure, Output, Status};
     use crate::{
-        Allocated, AttitudeLaw, AttitudeThrust, ControlFault, CourseLaw, FlightState, FromPath, Leg, PathFollower,
-        PathPoint, PathSetpoint, TorqueThrust, Turn, Vehicle,
+        Allocated, AttitudeLaw, AttitudeThrust, ControlFault, CourseLaw, FlightState, FromPath, Leg, OutsideLimits,
+        PathFollower, PathPoint, PathSetpoint, TorqueThrust, Turn, Vehicle,
     };
     use orientate::vehicle::path::{CourseSetpoint, IntegralLineOfSight, PathState};
     use orientate::{Guidance, GuidanceError};
@@ -1192,6 +1271,7 @@ mod tests {
             plane: plane(),
             start_actuators: setting(0, 0.0),
             samples_per_command,
+            outside: OutsideLimits::default(),
         }
     }
 

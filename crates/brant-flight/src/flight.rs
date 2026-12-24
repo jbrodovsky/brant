@@ -17,8 +17,8 @@ use crate::mode::Activity;
 use crate::route::Route;
 use crate::{
     Autopilot, AutopilotConfig, CommanderConfig, ControlFault, CourseLaw, Doubts, Failsafe, Failure, Fences,
-    FlightState, FromPath, Instruction, Leg, Manoeuvre, Manoeuvres, Mode, MotionLaw, Output, PathFollower, PathPoint,
-    Progress, Situation, Stage, Status,
+    FlightState, FromPath, Instruction, Leg, Manoeuvre, Manoeuvres, Mode, MotionLaw, Output, OutsideLimits,
+    PathFollower, PathPoint, Progress, Situation, Stage, Status,
 };
 
 /// What an armed vehicle is doing, and how it is getting on.
@@ -180,6 +180,7 @@ where
             plane,
             start_actuators: config.actuators_off,
             samples_per_command: config.samples_per_command,
+            outside: OutsideLimits::default(),
         };
         let Parts {
             follower,

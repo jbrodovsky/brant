@@ -9,7 +9,7 @@ use brant_examples::x500::{SAMPLE, hovering, navigation, plane, point, position}
 use brant_examples::{ExampleResult, wants_figure};
 use brant_flight::orientate::vehicle::path::{CourseSetpoint, PathState};
 use brant_flight::orientate::{Guidance, GuidanceError};
-use brant_flight::{Autopilot, AutopilotConfig, CourseLaw, Leg, Multirotor, PathFollower, x500};
+use brant_flight::{Autopilot, AutopilotConfig, CourseLaw, Leg, Multirotor, OutsideLimits, PathFollower, x500};
 use strapdown::uom::si::length;
 use strapdown::{Micros, Plant, SensorSource};
 
@@ -47,6 +47,7 @@ fn fly(law: impl CourseLaw) -> Result<Vec<(f64, f64)>, Box<dyn std::error::Error
         plane: plane()?,
         start_actuators: [x500::hover_speed(); 4],
         samples_per_command: 5,
+        outside: OutsideLimits::default(),
     };
     // --8<-- [start:swap]
     let mut autopilot = Autopilot::new(
