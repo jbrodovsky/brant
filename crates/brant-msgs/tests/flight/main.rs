@@ -11,8 +11,9 @@ mod stand_in;
 
 use brant_flight::{Mission, Mode};
 use brant_msgs::message::{
-    Aid, CommanderStatus, Failsafe, Fault, Missing, MissionAnswer, MissionRefusal, NotReady, Obstacle, OutsideFix,
-    OutsideMeasurement, OutsideStatus, OutsideTrouble, Refusal, Request, RequestAnswer, Solution, Status,
+    Aid, CommanderStatus, Failsafe, Fault, GnssUse, Missing, MissionAnswer, MissionRefusal, NotReady, Obstacle,
+    OutsideFix, OutsideMeasurement, OutsideStatus, OutsideTrouble, PositionSource, Refusal, Request, RequestAnswer,
+    Solution, Status,
 };
 use brant_msgs::{
     FromVehicle, LONGEST_FRAME, Message, Reader, Received, ToVehicle, VehicleEnd, mission_checksum, upload, write,
@@ -329,10 +330,12 @@ fn positions_from_outside_go_to_the_autopilot_and_their_status_comes_back() {
     }
     line.step();
     let status = line.bench.step().status;
-    let sent = OutsideStatus::new(line.bench.time, &armed(&status).autopilot.outside);
+    let sent = OutsideStatus::new(line.bench.time, &armed(&status).autopilot);
     let FromVehicle::Outside(received) = line.bring_back(&FromVehicle::Outside(sent)) else {
         panic!("another message");
     };
+    assert_eq!(received.position_source, Some(PositionSource::Gnss));
+    assert_eq!(received.gnss, Some(GnssUse::InUse));
     let known: Vec<_> = received
         .aids
         .iter()

@@ -222,6 +222,8 @@ pub(crate) fn assert_healthy(status: &Status) {
         setpoint: status.setpoint,
         without_imu_data: status.without_imu_data,
         outside: status.outside,
+        gnss: status.gnss,
+        position_source: status.position_source,
         ..Status::default()
     };
     assert_eq!(*status, healthy);

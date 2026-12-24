@@ -11,10 +11,10 @@ use strapdown::{
 };
 
 use crate::message::{
-    Aid, Armed, CommanderStatus, Disarmed, Doubt, Doubted, Doubts, Failsafe, Failure, Failures, Fault, HiddenMovement,
-    MOST_AIDS, MOST_OBSTACLES, Manoeuvre, Missing, MissionItem, MissionRefusal, Mode, NotReady, Obstacle, OutsideAid,
-    OutsideFix, OutsideMeasurement, OutsideStatus, OutsideTrouble, Refusal, Request, SensorProblem, Solution, Stage,
-    Status,
+    Aid, Armed, CommanderStatus, Disarmed, Doubt, Doubted, Doubts, Failsafe, Failure, Failures, Fault, GnssUse,
+    HiddenMovement, MOST_AIDS, MOST_OBSTACLES, Manoeuvre, Missing, MissionItem, MissionRefusal, Mode, NotReady,
+    Obstacle, OutsideAid, OutsideFix, OutsideMeasurement, OutsideStatus, OutsideTrouble, PositionSource, Refusal,
+    Request, SensorProblem, Solution, Stage, Status,
 };
 
 /// Seven digits are enough for all numbers but a latitude, a longitude and those of a mission.
@@ -586,6 +586,8 @@ impl OutsideFix {
                     position: place.map_or_else(|_| nowhere(), |place| place.to_ecef()),
                     covariance: Covariance::from_standard_deviations::<length::meter>(sigma_ned_m.map(f64::from)),
                     lever_arm,
+                    // Which source goes first is for the vehicle to say.
+                    is_reference: false,
                 })
             }
             OutsideMeasurement::Velocity {
@@ -611,12 +613,34 @@ impl OutsideFix {
 }
 
 impl OutsideStatus {
-    /// What to send of the `aids` at the time `now`.
-    pub fn new(now: Micros, aids: &autopilot::OutsideAids) -> Self {
-        let mut all = aids.iter().map(OutsideAid::from);
+    /// What to send of an autopilot's `status` at the time `now`.
+    pub fn new(now: Micros, status: &autopilot::Status) -> Self {
+        let mut all = status.outside.iter().map(OutsideAid::from);
         Self {
             time_us: now.0,
+            position_source: status.position_source.map(Into::into),
+            gnss: status.gnss.map(Into::into),
             aids: [(); MOST_AIDS].map(|()| all.next()),
+        }
+    }
+}
+
+impl From<autopilot::PositionSource> for PositionSource {
+    fn from(source: autopilot::PositionSource) -> Self {
+        match source {
+            autopilot::PositionSource::Gnss => Self::Gnss,
+            autopilot::PositionSource::Outside(source) => Self::Outside(source.0),
+        }
+    }
+}
+
+impl From<autopilot::GnssUse> for GnssUse {
+    fn from(gnss: autopilot::GnssUse) -> Self {
+        match gnss {
+            autopilot::GnssUse::InUse => Self::InUse,
+            autopilot::GnssUse::InReserve => Self::InReserve,
+            autopilot::GnssUse::Doubted => Self::Doubted,
+            autopilot::GnssUse::LeftOut => Self::LeftOut,
         }
     }
 }
@@ -641,6 +665,7 @@ impl From<autopilot::OutsideTrouble> for OutsideTrouble {
     fn from(trouble: autopilot::OutsideTrouble) -> Self {
         match trouble {
             autopilot::OutsideTrouble::Silent => Self::Silent,
+            autopilot::OutsideTrouble::LeftOut => Self::LeftOut,
             autopilot::OutsideTrouble::FromTheFuture => Self::FromTheFuture,
             autopilot::OutsideTrouble::TooOld => Self::TooOld,
             autopilot::OutsideTrouble::OutOfOrder => Self::OutOfOrder,

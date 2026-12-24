@@ -16,32 +16,26 @@
 //! 3. **Its way to the present.** It takes a while to work out a position and to send it. Meanwhile the vehicle moves on,
 //!    so the message is moved on as well, by what the estimator says of the motion since then. This makes a position more
 //!    uncertain by the deviation of the estimator's velocity, for each second that it is late.
-//! 4. **GNSS.** While there is GNSS, a source stays in reserve: its message is only compared with the solution, and the
-//!    status says whether it fits. Sources take over once no fix has come for [`LONGEST_WITHOUT_GNSS`] that is good to
-//!    [`LARGEST_GNSS_DEVIATION`], and step back with the next one. An estimator that needs
-//!    [no IMU](crate::autopilot#without-an-imu) uses them from the start until there is GNSS.
+//! 4. **The ranking.** While a [better source](crate::ranking) leads, this one stays in reserve: its message is only
+//!    compared with the solution, and the status says whether it fits. By default, GNSS is the best. An estimator that needs
+//!    [no IMU](crate::autopilot#without-an-imu) uses the others from the start until there is GNSS.
 //! 5. **The estimator.** It refuses numbers that can't be, and an [`Ins`](strapdown::Ins) has a gate for them. A message
-//!    that doesn't fit what it knows is rejected, however often it comes.
+//!    that doesn't fit what it knows is rejected, however often it comes. Only [a source that comes
+//!    back](crate::ranking#a-source-that-comes-back) can correct the estimator. That is for the autopilot to say: whatever
+//!    [`PositionFix::is_reference`] a message has makes no difference.
 //!
 //! What became of them is in the [`Status::outside`](crate::Status::outside). **A source that is wrong or silent never
 //! fails a part of the autopilot,** and no failsafe looks at it. Those look at the navigation as a whole.
 //!
-//! # Why GNSS goes first
+//! GNSS takes part in that ranking as well. If another source leads, a fix stays in reserve like any other message: the
+//! estimator doesn't get it, and there is no report of it. [`Status::gnss`](crate::Status::gnss) says so.
 //!
-//! An estimator that fuses both can't tell which one is wrong. In simulated flights, a source that drifted by 0.3 m/s
-//! pulled an x500 32 m away in two minutes, although its GNSS was good all the time: each message fitted the last ones,
-//! until the fixes were what no longer fitted. In reserve, a source can't do any harm.
-//!
-//! A fix that the estimator rejects counts as well. When GNSS comes back and the source was wrong, the first fixes don't
-//! fit, and the source would go on proving them wrong. So GNSS is believed when it says that it is good. **If it is
-//! wrong and says that, no source helps.**
-//!
-//! This needs an estimator that [reports](MeasurementReport) what became of the positions of GNSS. Beside one that
-//! doesn't, sources are used all the time.
+//! This needs an estimator that [reports](MeasurementReport) what became of the positions. Beside one that doesn't, no
+//! source ever leads, so all that have fitted the solution once are used all the time.
 //!
 //! # What it can't see
 //!
-//! **A source that is wrong in a believable way while there is no GNSS.** If it is slowly led astray, it takes the vehicle
+//! **A source that is wrong in a believable way while no better one leads.** If it is slowly led astray, it takes the vehicle
 //! with it. Nor does the estimator know that the errors of a source stay the same from one message to the next: it takes
 //! them for noise. So state a deviation that has these errors in it, and send no more messages than there is news.
 
@@ -57,6 +51,7 @@ use strapdown::{
 };
 
 use crate::ControlFault;
+use crate::ranking::{PositionSource, SourceRanking, Standings};
 
 /// How late a message may be. The autopilot remembers for this long how the vehicle has moved.
 pub const OLDEST_FIX: Micros = Micros(1_000_000);
@@ -64,18 +59,9 @@ pub const OLDEST_FIX: Micros = Micros(1_000_000);
 /// After which time without a message a source counts as [silent](OutsideTrouble::Silent).
 pub const LONGEST_SILENCE: Micros = Micros(2_000_000);
 
-/// How long after the last good position of GNSS the sources take over.
-pub const LONGEST_WITHOUT_GNSS: Micros = Micros(3_000_000);
-
-/// The largest standard deviation, in metres, with which a position of GNSS keeps the sources in reserve.
-///
-/// It is that to the north or to the east. A receiver that is jammed may go on for a while, with positions that it says are bad. The estimator then
-/// uses both.
-pub const LARGEST_GNSS_DEVIATION: f64 = 10.0;
-
 /// How far a message in reserve may be from the solution: the squared distance over the uncertainty of both. One good
 /// message in 1,000 is further off. The gates of an [`Ins`](strapdown::Ins) have the same limit.
-const LARGEST_DISTANCE: f64 = 16.27;
+pub(crate) const LARGEST_DISTANCE: f64 = 16.27;
 
 /// The smallest standard deviation of a position that is believed, along each axis, in metres.
 ///
@@ -153,6 +139,8 @@ impl fmt::Display for Aid {
 pub enum OutsideTrouble {
     /// Nothing has come for [`LONGEST_SILENCE`].
     Silent,
+    /// The [ranking](crate::SourceRanking::only) leaves this source out.
+    LeftOut,
     /// The last message was measured in the future. The clocks don't fit.
     FromTheFuture,
     /// The last message was older than [`OLDEST_FIX`], or from before the vehicle was armed.
@@ -171,6 +159,7 @@ impl fmt::Display for OutsideTrouble {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Silent => write!(f, "nothing comes any more"),
+            Self::LeftOut => write!(f, "the ranking leaves it out"),
             Self::FromTheFuture => write!(f, "it is stamped later than now"),
             Self::TooOld => write!(f, "it comes too late"),
             Self::OutOfOrder => write!(f, "it is no newer than the one before"),
@@ -194,7 +183,8 @@ pub struct OutsideAid {
     pub heard_at: Micros,
     /// When the newest message was measured that came in time. `None` if none has.
     pub measured_at: Option<Micros>,
-    /// Whether the last message was only compared with the solution, because GNSS is in use.
+    /// Whether the last message was only compared with the solution: a [better source](crate::ranking) leads, or this one
+    /// is doubted.
     pub is_in_reserve: bool,
     /// When the estimator has used one last. `None` if it never has.
     pub used_at: Option<Micros>,
@@ -232,7 +222,7 @@ impl fmt::Display for OutsideAid {
         write!(f, "the {} of source {}: ", self.aid, self.source.0)?;
         match self.trouble {
             Some(trouble) => write!(f, "{trouble}"),
-            None if self.is_in_reserve => write!(f, "in reserve while there is GNSS"),
+            None if self.is_in_reserve => write!(f, "in reserve"),
             None => write!(f, "in use"),
         }
     }
@@ -279,6 +269,34 @@ impl OutsideAids {
         let entry = self.get_mut(source, aid)?;
         entry.heard_at = now;
         Some(entry)
+    }
+}
+
+/// What became of the last fix of GNSS.
+///
+/// This can change from one fix to the next: one that is only a little off may fit by chance. So whoever reacts to
+/// [`Doubted`](Self::Doubted) should wait until it has lasted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GnssUse {
+    /// The estimator got it. Its [reports](MeasurementReport) say whether it accepted it.
+    InUse,
+    /// It was only compared with the solution, and fits. A [better source](crate::ranking) leads.
+    InReserve,
+    /// It was only compared with the solution, and doesn't fit. It contradicts a [better source](crate::ranking), or has
+    /// done so and hasn't fitted since.
+    Doubted,
+    /// The [ranking](crate::SourceRanking::only) leaves GNSS out.
+    LeftOut,
+}
+
+impl fmt::Display for GnssUse {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::InUse => "in use",
+            Self::InReserve => "in reserve",
+            Self::Doubted => "it doesn't fit the rest of the navigation",
+            Self::LeftOut => "the ranking leaves it out",
+        })
     }
 }
 
@@ -380,28 +398,40 @@ pub(crate) struct Listener {
     aids: OutsideAids,
     limits: OutsideLimits,
     memory: Memory,
-    /// When a good position of GNSS came last, or when the estimator started, unless sources are used at once. `None` if
-    /// there was neither.
-    gnss_at: Option<Micros>,
-    /// Whether the last fix says that its position is good.
-    gnss_is_good: bool,
+    standings: Standings,
+    gnss: Option<GnssUse>,
 }
 
 impl Listener {
     /// One that hasn't heard anything yet, beside an estimator that starts with `solution`. With
-    /// `uses_sources_at_once`, sources don't have to wait until GNSS has been silent for [`LONGEST_WITHOUT_GNSS`].
+    /// `uses_sources_at_once`, sources don't have to wait until GNSS has been silent for
+    /// [`LONGEST_WITHOUT_LEADER`](crate::ranking::LONGEST_WITHOUT_LEADER).
     pub(crate) fn new(solution: &NavSolution, limits: OutsideLimits, uses_sources_at_once: bool) -> Self {
         Self {
             aids: OutsideAids::default(),
             limits,
             memory: Memory::new(solution),
-            gnss_at: (!uses_sources_at_once).then_some(solution.time),
-            gnss_is_good: false,
+            standings: Standings::new(solution.time, !uses_sources_at_once),
+            gnss: None,
         }
     }
 
     pub(crate) const fn aids(&self) -> &OutsideAids {
         &self.aids
+    }
+
+    pub(crate) const fn gnss(&self) -> Option<GnssUse> {
+        self.gnss
+    }
+
+    /// Whose positions lead `now`. That GNSS counts as good at the start is no news before the first fix.
+    pub(crate) fn leader(&self, now: Micros) -> Option<PositionSource> {
+        let leader = self.standings.leader(now);
+        leader.filter(|leader| *leader != PositionSource::Gnss || self.gnss.is_some())
+    }
+
+    pub(crate) fn rank_sources(&mut self, ranking: SourceRanking) {
+        self.standings.rank(ranking);
     }
 
     /// Remembers the motion up to `solution`, and finds the sources that are silent `now`.
@@ -417,10 +447,66 @@ impl Listener {
         }
     }
 
-    /// Notes how good a fix says it is, before the estimator gets it.
-    pub(crate) fn look_at_gnss(&mut self, fix: &GnssFix) {
-        let [north, east, _] = fix.position_covariance.standard_deviations::<length::meter>();
-        self.gnss_is_good = north.max(east) <= LARGEST_GNSS_DEVIATION;
+    /// Looks at a fix of GNSS that comes `now`, and says whether the estimator should get it.
+    pub(crate) fn hear_gnss(
+        &mut self,
+        now: Micros,
+        measured_at: Micros,
+        fix: &GnssFix,
+        solution: &NavSolution,
+    ) -> bool {
+        let gnss_use = self.judge_gnss(now, measured_at, fix, solution);
+        self.gnss = Some(gnss_use);
+        gnss_use == GnssUse::InUse
+    }
+
+    fn judge_gnss(&mut self, now: Micros, measured_at: Micros, fix: &GnssFix, solution: &NavSolution) -> GnssUse {
+        const GNSS: PositionSource = PositionSource::Gnss;
+        if !self.standings.allows(GNSS) {
+            return GnssUse::LeftOut;
+        }
+        self.standings
+            .hear(now, GNSS, deviation_along_ground(&fix.position_covariance));
+        if self.standings.is_held_back(now, GNSS) {
+            // One that can't be compared, such as one that is too old, says nothing for or against the receiver.
+            if let Ok(distance) = self.distance_of_fix(now, measured_at, fix, solution) {
+                let is_after_better = self.standings.is_after_leader(now, GNSS);
+                self.standings.note_comparison(now, GNSS, distance, is_after_better);
+            }
+        }
+        if self.standings.is_doubted(GNSS) {
+            GnssUse::Doubted
+        } else if self.standings.is_held_back(now, GNSS) {
+            GnssUse::InReserve
+        } else {
+            GnssUse::InUse
+        }
+    }
+
+    /// How far a fix of GNSS is from `solution`, as [`Difference::distance`].
+    fn distance_of_fix(
+        &mut self,
+        now: Micros,
+        measured_at: Micros,
+        fix: &GnssFix,
+        solution: &NavSolution,
+    ) -> Result<f64, OutsideTrouble> {
+        self.memory.follow(solution);
+        // Only for the comparison. The estimator never gets it as this.
+        let position = PositionFix {
+            source: SourceId(0),
+            position: fix.position,
+            covariance: fix.position_covariance,
+            lever_arm: Vec3::zeros(),
+            is_reference: false,
+        };
+        let event = SensorEvent {
+            measured_at,
+            available_at: now,
+            sample: SensorSample::Position(position),
+        };
+        let moved = self.memory.bring_forward(&event, solution, &self.limits)?;
+        Ok(Difference::between(&moved.sample, solution)?.distance)
     }
 
     /// Looks at a message that comes `now`, and gives what the estimator should get, whose present solution is
@@ -443,18 +529,38 @@ impl Listener {
             what: "outside source: there are too many",
         })?;
         self.memory.follow(solution);
-        entry.is_in_reserve = self
-            .gnss_at
-            .is_some_and(|gnss_at| now.since(gnss_at).is_none_or(|age| age <= LONGEST_WITHOUT_GNSS));
+        let ranked = PositionSource::Outside(source);
+        if !self.standings.allows(ranked) {
+            entry.is_in_reserve = false;
+            entry.note(now, Some(OutsideTrouble::LeftOut));
+            return Ok(None);
+        }
         let usable = entry
             .check_time(now, event.measured_at)
             .and_then(|()| self.memory.bring_forward(event, solution, &self.limits));
         let checked = usable.and_then(|event| {
-            if entry.is_in_reserve {
-                compare(&event.sample, solution).map(|()| None)
-            } else {
-                Ok(Some(event))
+            if let SensorSample::Position(fix) = &event.sample {
+                self.standings
+                    .hear(now, ranked, deviation_along_ground(&fix.covariance));
             }
+            let is_after_better = self.standings.is_after_leader(now, ranked);
+            entry.is_in_reserve = is_after_better || self.standings.is_doubted(ranked);
+            if aid == Aid::Velocity && !entry.is_in_reserve {
+                return Ok(Some(event));
+            }
+            let difference = Difference::between(&event.sample, solution)?;
+            if aid == Aid::Position {
+                self.standings
+                    .note_comparison(now, ranked, difference.distance, is_after_better);
+                entry.is_in_reserve = self.standings.is_held_back(now, ranked);
+            }
+            if entry.is_in_reserve {
+                return difference.check().map(|()| None);
+            }
+            Ok(Some(SensorEvent {
+                sample: as_reference(event.sample, self.standings.may_correct(ranked)),
+                ..event
+            }))
         });
         match checked {
             // The estimator will say what becomes of it.
@@ -477,15 +583,17 @@ impl Listener {
     pub(crate) fn note_report(&mut self, now: Micros, report: &MeasurementReport) {
         let (source, aid) = match report.kind {
             MeasurementKind::GnssPosition => {
-                if self.gnss_is_good && report.outcome != Outcome::Unused {
-                    self.gnss_at = Some(now);
-                }
+                self.standings.note_judgement(now, PositionSource::Gnss, report.outcome);
                 return;
             }
             MeasurementKind::Position(source) => (source, Aid::Position),
             MeasurementKind::Velocity(source) => (source, Aid::Velocity),
             _ => return,
         };
+        if aid == Aid::Position {
+            self.standings
+                .note_judgement(now, PositionSource::Outside(source), report.outcome);
+        }
         let Some(entry) = self.aids.get_mut(source, aid) else {
             return;
         };
@@ -498,6 +606,20 @@ impl Listener {
             Outcome::Unused => Some(OutsideTrouble::Unused),
         };
         entry.note(now, trouble);
+    }
+}
+
+/// The larger standard deviation of those to the north and to the east, in metres.
+fn deviation_along_ground(covariance: &Covariance<Ned, Position>) -> f64 {
+    let [north, east, _] = covariance.standard_deviations::<length::meter>();
+    north.max(east)
+}
+
+/// A position with or without the right to correct an estimator that disagrees. Anything else stays as it is.
+const fn as_reference(sample: SensorSample, is_reference: bool) -> SensorSample {
+    match sample {
+        SensorSample::Position(fix) => SensorSample::Position(PositionFix { is_reference, ..fix }),
+        other => other,
     }
 }
 
@@ -525,42 +647,54 @@ fn check_covariance(sample: &SensorSample) -> Result<(), OutsideTrouble> {
     }))
 }
 
-/// Checks a message for the time of `solution` as an estimator would, without using it.
-fn compare(sample: &SensorSample, solution: &NavSolution) -> Result<(), OutsideTrouble> {
-    let to_ned = Geodetic::from_ecef(&solution.position).map(|place| place.ned_to_ecef().inverse());
-    let to_ned = to_ned.map_err(OutsideTrouble::Refused)?;
-    let (difference, uncertainty, known) = match sample {
-        SensorSample::Position(fix) => {
-            let vehicle = fix.position - solution.attitude * fix.lever_arm;
-            let difference = to_ned * (vehicle - solution.position);
-            (
-                *difference.si(),
-                *fix.covariance.si(),
-                *solution.position_covariance.si(),
-            )
+/// How far a message from outside is from a solution for the same time.
+#[derive(Debug, Clone, Copy)]
+struct Difference {
+    /// The square of the difference over the uncertainty of both. An estimator's gate judges by the same number.
+    distance: f64,
+}
+
+impl Difference {
+    fn between(sample: &SensorSample, solution: &NavSolution) -> Result<Self, OutsideTrouble> {
+        let to_ned = Geodetic::from_ecef(&solution.position).map(|place| place.ned_to_ecef().inverse());
+        let to_ned = to_ned.map_err(OutsideTrouble::Refused)?;
+        let (vector, uncertainty, known) = match sample {
+            SensorSample::Position(fix) => {
+                let vehicle = fix.position - solution.attitude * fix.lever_arm;
+                let difference = to_ned * (vehicle - solution.position);
+                (
+                    *difference.si(),
+                    *fix.covariance.si(),
+                    *solution.position_covariance.si(),
+                )
+            }
+            // How fast a sensor goes around the vehicle isn't worth the trouble here.
+            SensorSample::Velocity(fix) => {
+                let difference = fix.velocity - to_ned * solution.velocity;
+                (
+                    *difference.si(),
+                    *fix.covariance.si(),
+                    *solution.velocity_covariance.si(),
+                )
+            }
+            _ => return Err(OutsideTrouble::Unused),
+        };
+        let both = (uncertainty + known).cholesky().ok_or(OutsideTrouble::Rejected)?;
+        let distance = vector.dot(&both.solve(&vector));
+        if !distance.is_finite() {
+            return Err(OutsideTrouble::Refused(NavError::NonFinite {
+                what: "outside message",
+            }));
         }
-        // How fast a sensor goes around the vehicle isn't worth the trouble here.
-        SensorSample::Velocity(fix) => {
-            let difference = fix.velocity - to_ned * solution.velocity;
-            (
-                *difference.si(),
-                *fix.covariance.si(),
-                *solution.velocity_covariance.si(),
-            )
+        Ok(Self { distance })
+    }
+
+    fn check(self) -> Result<(), OutsideTrouble> {
+        if self.distance > LARGEST_DISTANCE {
+            return Err(OutsideTrouble::Rejected);
         }
-        _ => return Err(OutsideTrouble::Unused),
-    };
-    let both = (uncertainty + known).cholesky().ok_or(OutsideTrouble::Rejected)?;
-    let distance = difference.dot(&both.solve(&difference));
-    if !distance.is_finite() {
-        return Err(OutsideTrouble::Refused(NavError::NonFinite {
-            what: "outside message",
-        }));
+        Ok(())
     }
-    if distance > LARGEST_DISTANCE {
-        return Err(OutsideTrouble::Rejected);
-    }
-    Ok(())
 }
 
 impl Memory {
@@ -685,6 +819,7 @@ mod tests {
                 position: solution.position,
                 covariance: Covariance::from_standard_deviations::<length::meter>([deviation; 3]),
                 lever_arm: Vec3::zeros(),
+                is_reference: false,
             }),
         )
     }
@@ -880,11 +1015,13 @@ mod tests {
 
     /// A fix of GNSS that is good to `deviation`, and what became of it.
     fn gnss(listener: &mut Listener, deviation: f64, outcome: Outcome) {
-        listener.look_at_gnss(&GnssFix {
-            position: solution(5.0).position,
+        let now = solution(5.0);
+        let fix = GnssFix {
+            position: now.position,
             position_covariance: Covariance::from_standard_deviations::<length::meter>([deviation; 3]),
             velocity: FixVelocity::None,
-        });
+        };
+        assert!(listener.hear_gnss(now.time, now.time, &fix, &now));
         listener.note_report(Micros(5_000_000), &report(MeasurementKind::GnssPosition, outcome));
     }
 
@@ -897,10 +1034,7 @@ mod tests {
             assert_eq!(trouble(&listener), None);
             let aid = listener.aids().get(SOURCE, Aid::Position).unwrap();
             assert!(aid.is_in_reserve && aid.used_at.is_none());
-            assert_eq!(
-                aid.to_string(),
-                "the position of source 4: in reserve while there is GNSS"
-            );
+            assert_eq!(aid.to_string(), "the position of source 4: in reserve");
             // It is 10 m off, and both together are good to 1.4 m.
             let mut wrong = position(&solution(4.0), 1.0);
             wrong.measured_at = Micros(5_000_000);
@@ -915,6 +1049,30 @@ mod tests {
             let mut listener = listener();
             gnss(&mut listener, deviation, outcome);
             assert!(hear(&mut listener, &position(&solution(5.0), 1.0)).is_some());
+        }
+    }
+
+    /// A fix that is too old can't be compared, so it is no reason to doubt GNSS. One that is far off is.
+    #[test]
+    fn a_fix_that_cannot_be_compared_does_not_make_gnss_doubted() {
+        let mut listener = listener();
+        let ranking = SourceRanking::new(&[PositionSource::Outside(SOURCE), PositionSource::Gnss]).unwrap();
+        listener.rank_sources(ranking);
+        assert!(hear(&mut listener, &position(&solution(5.0), 1.0)).is_some());
+        listener.note_report(
+            Micros(5_000_000),
+            &report(MeasurementKind::Position(SOURCE), Outcome::Accepted),
+        );
+        let now = solution(5.0);
+        let far_off = GnssFix {
+            position: solution(105.0).position,
+            position_covariance: Covariance::from_standard_deviations::<length::meter>([3.0; 3]),
+            velocity: FixVelocity::None,
+        };
+        for (measured_at, expected) in [(3.9, GnssUse::InReserve), (5.0, GnssUse::Doubted)] {
+            let measured_at = Micros::from_seconds(measured_at).unwrap();
+            assert!(!listener.hear_gnss(now.time, measured_at, &far_off, &now));
+            assert_eq!(listener.gnss(), Some(expected));
         }
     }
 

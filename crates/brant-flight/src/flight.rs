@@ -18,7 +18,7 @@ use crate::route::Route;
 use crate::{
     Autopilot, AutopilotConfig, CommanderConfig, ControlFault, CourseLaw, Doubts, Failsafe, Failure, Fences,
     FlightState, FromPath, Instruction, Leg, Manoeuvre, Manoeuvres, Mode, MotionLaw, Output, OutsideLimits,
-    PathFollower, PathPoint, Progress, Situation, Stage, Status,
+    PathFollower, PathPoint, Progress, Situation, SourceRanking, Stage, Status,
 };
 
 /// What an armed vehicle is doing, and how it is getting on.
@@ -211,6 +211,10 @@ where
             state: None,
             autopilot_status: Status::default(),
         })
+    }
+
+    pub(crate) fn rank_sources(&mut self, ranking: SourceRanking) {
+        self.autopilot.rank_sources(ranking);
     }
 
     pub(crate) const fn estimator(&self) -> &E {

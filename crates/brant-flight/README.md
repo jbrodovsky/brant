@@ -16,8 +16,9 @@ This crate is the core of [Brant](../../README.md). It has:
   tells the estimator, which bridges the gap. If a clock calls the step while no sample comes, the vehicle
   isn't turned in that time, and it keeps its thrust;
 - a listener (`outside`) for positions and velocities from another source, such as a program on a companion computer. The
-  vehicle flies the same without any. While there is GNSS, they are only compared with the navigation. Without it, those
-  that fit are used, and the status says of each source whether it is of use;
+  vehicle flies the same without any, and the status says of each source whether it is of use;
+- a ranking of the sources of positions, GNSS among them (`SourceRanking`): the best one that works leads, and the others
+  are only compared with the navigation;
 - the state that control works on, relative to a local tangent plane (`FlightState`), made from a
   navigation solution of `strapdown` and a gyroscope's rate;
 - the interface of a class of vehicle (`Vehicle`): from its command to the motion that it needs, from

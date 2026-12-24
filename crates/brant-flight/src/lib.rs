@@ -82,6 +82,7 @@ pub mod motion;
 pub mod multirotor;
 pub mod outside;
 pub mod path;
+pub mod ranking;
 pub mod route;
 pub mod state;
 pub mod steering;
@@ -114,8 +115,9 @@ pub use multirotor::{
     MultirotorResponse, TrajectoryPoint,
 };
 pub use orientate;
-pub use outside::{Aid, OutsideAid, OutsideAids, OutsideLimits, OutsideTrouble};
+pub use outside::{Aid, GnssUse, OutsideAid, OutsideAids, OutsideLimits, OutsideTrouble};
 pub use path::{CourseLaw, FromPath, Leg, LegDistance, PathFollower, PathLaws, PathPoint, PathSetpoint, Turn};
+pub use ranking::{PositionSource, SourceRanking};
 pub use regulate;
 pub use route::Stage;
 pub use state::FlightState;

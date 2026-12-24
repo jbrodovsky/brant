@@ -6,7 +6,7 @@
 use std::collections::VecDeque;
 
 use brant_flight::strapdown::nalgebra::{UnitQuaternion, Vector3};
-use brant_flight::{Aid, Failsafe, MissionItem, Mode, OutsideTrouble};
+use brant_flight::{Aid, Failsafe, GnssUse, MissionItem, Mode, OutsideTrouble, PositionSource, SourceRanking};
 use rand_chacha::ChaCha12Rng;
 use rand_chacha::rand_core::SeedableRng;
 use rand_distr::{Distribution, StandardNormal};
@@ -106,6 +106,7 @@ impl Source {
                 position: truth.position + plane().axes() * Vec3::from_si(error),
                 covariance: Covariance::from_standard_deviations::<length::meter>([self.stated; 3]),
                 lever_arm: Vec3::zeros(),
+                is_reference: false,
             }),
             Aid::Velocity => {
                 // So near to the point where the plane touches the Earth, its axes are north, east and down.
@@ -270,9 +271,14 @@ fn a_source_that_drifts_is_given_up_when_gnss_is_back() {
         trip.gnss_fails = true;
         trip.go_on(100.0);
         let astray = from_waypoint(&trip.last());
+        assert_eq!(trip.last().position_source, Some(FROM_SOURCE), "{seed}");
         trip.gnss_fails = false;
         trip.go_on(30.0);
         let last = trip.last();
+        assert_eq!(
+            (last.position_source, last.gnss),
+            (Some(PositionSource::Gnss), Some(GnssUse::InUse))
+        );
         let aid = last.outside.get(SOURCE, Aid::Position).copied().unwrap();
         assert!(aid.is_in_reserve, "{seed}: {aid:?}");
         assert_eq!(aid.trouble, Some(OutsideTrouble::Rejected), "{seed}");
@@ -468,5 +474,159 @@ fn without_gnss_a_useless_source_changes_nothing() {
     });
     for ((name, ..), flight) in useless.iter().zip(flights) {
         assert!(flight == alone, "{name}");
+    }
+}
+
+// ---- The ranking ----
+
+const FROM_SOURCE: PositionSource = PositionSource::Outside(SOURCE);
+
+fn source_first() -> SourceRanking {
+    SourceRanking::new(&[FROM_SOURCE, PositionSource::Gnss]).unwrap()
+}
+
+/// A vehicle that has hovered for 100 s while its fixes were led away by 0.5 m/s, always saying that they are good. The
+/// source is good. This also says how far the vehicle got from its waypoint.
+fn deceived(seed: u64, ranking: SourceRanking) -> (f64, Trip) {
+    let mut trip = on_its_way(seed, Some(Source::positions(seed)));
+    trip.rank_sources(ranking);
+    trip.go_on_until(2, |moment| moment.place.x > 98.0);
+    trip.go_on(10.0);
+    trip.gnss_drift = 0.5;
+    let begin = trip.moments.len();
+    trip.go_on(100.0);
+    let farthest = trip.moments[begin..].iter().map(from_waypoint).fold(0.0, f64::max);
+    (farthest, trip)
+}
+
+#[test]
+fn gnss_that_is_led_astray_does_no_harm_after_a_better_source() {
+    let distances = for_seeds(SEEDS, |seed| {
+        let (farthest, trip) = deceived(seed, source_first());
+        let last = trip.last();
+        assert_eq!(last.position_source, Some(FROM_SOURCE));
+        assert_eq!(last.gnss, Some(GnssUse::Doubted));
+        assert!(last.failsafe.is_none());
+        farthest
+    });
+    println!("the source first: off by {}", mean_and_worst(&distances));
+    assert!(distances.iter().all(|distance| *distance < 5.0), "{distances:?}");
+    let distances = for_seeds(SEEDS, |seed| deceived(seed, SourceRanking::default()).0);
+    println!("GNSS first: off by {}", mean_and_worst(&distances));
+    assert!(distances.iter().all(|distance| *distance > 30.0), "{distances:?}");
+}
+
+/// What is doubted doesn't take over at once when the better source stops.
+#[test]
+fn gnss_that_is_doubted_does_not_take_over_at_once() {
+    let times = for_seeds(SEEDS, |seed| {
+        let (_, mut trip) = deceived(seed, source_first());
+        trip.source = None;
+        let begin = trip.moments.len();
+        trip.go_on_until(2, |moment| moment.gnss == Some(GnssUse::InUse));
+        seconds_of(trip.moments.len() - begin)
+    });
+    let shortest = times.iter().copied().fold(f64::MAX, f64::min);
+    let longest = times.iter().copied().fold(0.0, f64::max);
+    println!("fixes that are 50 m off and more are used {shortest:.0} to {longest:.0} s after the last good position");
+    assert!(shortest > 10.0, "{times:?}");
+}
+
+/// How far the vehicle is from its waypoint after it has followed fixes that were led away, and 30 s after its better
+/// source has come back.
+fn brought_back(come_back: impl Fn(&mut Trip) + Sync, ranking: SourceRanking, stops: bool) -> (Vec<f64>, Vec<f64>) {
+    let distances = for_seeds(SEEDS, |seed| {
+        let mut trip = on_its_way(seed, Some(Source::positions(seed)));
+        trip.rank_sources(ranking);
+        trip.go_on_until(2, |moment| moment.place.x > 98.0);
+        let source = trip.source.take_if(|_| stops);
+        trip.gnss_drift = 0.5;
+        trip.go_on(60.0);
+        let astray = from_waypoint(&trip.last());
+        trip.source = trip.source.take().or(source);
+        come_back(&mut trip);
+        trip.go_on(30.0);
+        let last = trip.last();
+        assert_eq!(last.position_source, Some(FROM_SOURCE), "{seed}: {last:?}");
+        assert!(trip.moments.iter().all(|moment| moment.failsafe.is_none()), "{seed}");
+        (astray, from_waypoint(&last))
+    });
+    distances.into_iter().unzip()
+}
+
+#[test]
+fn a_better_source_that_comes_back_corrects_the_solution() {
+    let (astray, back) = brought_back(|_| {}, source_first(), true);
+    println!("without its source, led astray by {}", mean_and_worst(&astray));
+    println!("30 s after it is back, off by {}", mean_and_worst(&back));
+    assert!(back.iter().all(|distance| *distance < 5.0), "{back:?}");
+}
+
+/// Something finds out in flight that the receiver is deceived, and says so with another ranking.
+#[test]
+fn a_new_ranking_in_flight_corrects_the_solution() {
+    let come_back = |trip: &mut Trip| trip.rank_sources(SourceRanking::only(&[FROM_SOURCE]).unwrap());
+    let (astray, back) = brought_back(come_back, SourceRanking::default(), false);
+    println!("with GNSS first, led astray by {}", mean_and_worst(&astray));
+    println!("30 s after the new ranking, off by {}", mean_and_worst(&back));
+    assert!(back.iter().all(|distance| *distance < 5.0), "{back:?}");
+}
+
+/// The first in the ranking is far off, from its first message on or after a jump. Then GNSS leads.
+#[test]
+fn a_better_source_that_is_far_off_makes_room() {
+    for (name, wrong_from_the_start) in [("from the start", true), ("after a jump", false)] {
+        let landings = for_seeds(SEEDS, |seed| {
+            let wrong_by = if wrong_from_the_start { 100.0 } else { 0.0 };
+            let source = Source {
+                wrong_by,
+                ..Source::positions(seed)
+            };
+            let mut trip = on_its_way(seed, Some(source));
+            trip.rank_sources(source_first());
+            trip.go_on_until(2, |moment| moment.place.x > 98.0);
+            trip.source.as_mut().unwrap().wrong_by = 100.0;
+            let begin = trip.moments.len();
+            trip.go_on(60.0);
+            let farthest = trip.moments[begin..].iter().map(from_waypoint).fold(0.0, f64::max);
+            let last = trip.last();
+            assert_eq!(last.position_source, Some(PositionSource::Gnss), "{seed}: {last:?}");
+            let landing = trip.go_on_to_the_end();
+            assert!(trip.moments.iter().all(|moment| moment.failsafe.is_none()), "{seed}");
+            (farthest, landing)
+        });
+        let distances: Vec<_> = landings.iter().map(|(farthest, _)| *farthest).collect();
+        println!("100 m off {name}: the vehicle is off by {}", mean_and_worst(&distances));
+        for (seed, (_, landing)) in (1..).zip(landings) {
+            landing.check(&format!("{name}, {seed}: {landing:.2?}"));
+        }
+    }
+}
+
+/// Without a fix from the take-off to the landing, as in a hall. Only the alignment has had some.
+#[test]
+fn a_whole_mission_without_gnss() {
+    let landings = for_seeds(SEEDS, |seed| {
+        let items = [
+            MissionItem::TakeOff { height: meters(10.0) },
+            waypoint(60.0, 0.0, 10.0),
+            MissionItem::Return,
+            MissionItem::Land,
+        ];
+        let mut trip = Trip::armed(Knowledge::Estimated, seed, &items);
+        trip.rank_sources(SourceRanking::only(&[FROM_SOURCE]).unwrap());
+        trip.gnss_wrong_by = 1_000.0;
+        trip.source = Some(Source::positions(seed));
+        let landing = trip.go_on_to_the_end();
+        let flying = || trip.moments.iter().filter(|moment| moment.armed.is_some());
+        assert!(flying().all(|moment| moment.gnss.is_none_or(|gnss| gnss == GnssUse::LeftOut)));
+        assert!(flying().all(|moment| moment.failsafe.is_none()));
+        landing
+    });
+    let distances: Vec<_> = landings.iter().map(|landing| landing.distance).collect();
+    println!("without GNSS: lands {} from the start", mean_and_worst(&distances));
+    for (seed, landing) in (1..).zip(landings) {
+        assert!(landing.distance < 4.0, "{seed}: {landing:.2?}");
+        landing.check_down(&format!("{seed}: {landing:.2?}"));
     }
 }
