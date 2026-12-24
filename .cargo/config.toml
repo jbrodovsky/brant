@@ -1,0 +1,19 @@
+[env]
+# Not forced, so `RUST_BACKTRACE=0 cargo test` still works.
+RUST_BACKTRACE = "1"
+
+# KaTeX in rustdoc, so `$...$` and `$$...$$` in doc comments render as math. The path is relative
+# to the workspace root, where cargo runs rustdoc. A RUSTDOCFLAGS environment variable replaces
+# this list.
+[build]
+rustdocflags = ["--html-in-header", "katex-header.html"]
+# Rust 1.99 and later compile some comparisons of enums wrongly, so that two equal values count as different. This turns
+# off the step of LLVM that does it: https://github.com/rust-lang/rust/issues/165528. A test of `failsafe` in
+# `brant-flight` fails without it. A RUSTFLAGS environment variable replaces this list.
+rustflags = ["-C", "llvm-args=-enable-dfa-jump-thread=false"]
+
+# Cargo ignores an alias that shadows a built-in subcommand, hence `docs` and not `doc`.
+[alias]
+lint = "clippy --workspace --all-targets -- -D warnings"
+fmt-check = "fmt --all --check"
+docs = "doc --workspace --no-deps"

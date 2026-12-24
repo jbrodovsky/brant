@@ -1,0 +1,29 @@
+[package]
+name = "brant-msgs"
+description = "Messages between a microcontroller that flies a vehicle and a Linux computer that plans for it."
+readme = "README.md"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+categories.workspace = true
+keywords.workspace = true
+rust-version.workspace = true
+# This test flies the vehicle of the tests of `brant-flight`, which the published crate can't reach.
+exclude = ["tests/flight"]
+
+[dependencies]
+cobs.workspace = true
+crc.workspace = true
+postcard.workspace = true
+serde.workspace = true
+strapdown.workspace = true
+brant-flight.workspace = true
+
+[dev-dependencies]
+rand_chacha.workspace = true
+
+[lints]
+workspace = true

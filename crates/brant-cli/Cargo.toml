@@ -1,0 +1,40 @@
+[package]
+name = "brant-cli"
+description = "Flies the Brant autopilot in a simulator, and plans its missions."
+readme = "README.md"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+categories = ["science::robotics", "command-line-utilities"]
+keywords.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "brant"
+path = "src/main.rs"
+# Its pages would overwrite those of the library.
+doc = false
+
+[dependencies]
+brant-flight.workspace = true
+brant-msgs.workspace = true
+clap.workspace = true
+libm.workspace = true
+pathfinding.workspace = true
+serde = { workspace = true, features = ["std"] }
+serde_json.workspace = true
+strapdown.workspace = true
+strapdown-cli.workspace = true
+strapdown-physics.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+rand_chacha.workspace = true
+rand_core.workspace = true
+
+[lints]
+workspace = true

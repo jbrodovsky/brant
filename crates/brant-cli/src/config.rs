@@ -1,0 +1,125 @@
+//! What a flight does: the world that it is in, the autopilot's parts, the mission and where its output goes. And what a
+//! mission is planned for.
+//!
+//! `brant fly` takes a [`FlightConfig`], and `brant plan` a [`RouteConfig`]. Each is made in code or read from a TOML
+//! file, with the same result.
+//!
+//! **A path in a config is relative to the folder in which the program runs**, not to that of the
+//! config file. An unknown key or part is an error.
+//!
+//! **The name of a key ends in the unit of its number**, if it has one: `_m_s` stands for m/s, and `_ut` for microteslas.
+//!
+//! The estimator and the output of a flight have the settings of those of a replay, so their types are from
+//! [`strapdown_cli::config`].
+
+mod flight;
+mod mission;
+mod route;
+mod sections;
+
+use std::fmt;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::de::value::MapAccessDeserializer;
+use serde::de::{DeserializeOwned, MapAccess, Visitor};
+use serde::{Deserialize, Deserializer};
+
+pub use flight::{
+    ControllerConfig, ControllerKind, FlightConfig, GuidanceConfig, LegConfig, MissionSource, OrbitDirection,
+    OutageConfig, SensorsConfig, SimulatorKind, SimulatorSource, StartConfig, VehicleConfig, VehicleKind, WindConfig,
+};
+pub(crate) use mission::geofences;
+pub use mission::{FenceConfig, FenceError, FenceKind, ItemConfig, MissionConfig};
+pub use route::{GoalConfig, GroundConfig, HillConfig, RouteConfig, RouteStartConfig};
+pub use strapdown_cli::config::{Date, EstimatorConfig, EstimatorKind, Output};
+
+/// Why a config file cannot be used. A command checks the values after it has read them, and has its own errors for
+/// those.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum ConfigError {
+    /// The file could not be read.
+    #[error("{}: {cause}", path.display())]
+    Io {
+        /// The config file.
+        path: PathBuf,
+        /// What the operating system said.
+        cause: std::io::Error,
+    },
+    /// The file is not TOML, lacks a key, or has a key or a part that is not known.
+    // The text of a TOML error ends in a line break.
+    #[error("{}: {}", path.display(), cause.to_string().trim_end())]
+    Toml {
+        /// The config file.
+        path: PathBuf,
+        /// Where it is wrong, and how.
+        cause: toml::de::Error,
+    },
+    /// The file is for a replay, which `strapdown replay` does.
+    #[error(
+        "{}: `kind = \"recording\"` in `[source]` is for a replay: use `strapdown replay`",
+        path.display()
+    )]
+    IsAReplay {
+        /// The config file.
+        path: PathBuf,
+    },
+}
+
+/// The kind of a replay's source, for which there is another program.
+const REPLAY: &str = "recording";
+
+/// Reads the TOML file at `path`.
+fn read_file<C: DeserializeOwned>(path: &Path) -> Result<C, ConfigError> {
+    from_toml(path, &text_of(path)?)
+}
+
+fn text_of(path: &Path) -> Result<String, ConfigError> {
+    fs::read_to_string(path).map_err(|cause| ConfigError::Io {
+        path: path.to_owned(),
+        cause,
+    })
+}
+
+/// Reads the `text` of the file at `path`.
+fn from_toml<C: DeserializeOwned>(path: &Path, text: &str) -> Result<C, ConfigError> {
+    toml::from_str(text).map_err(|cause| ConfigError::Toml {
+        path: path.to_owned(),
+        cause,
+    })
+}
+
+/// Reads the config file of a flight at `path`. If it is for a replay, the error says so.
+fn read_flight<C: DeserializeOwned>(path: &Path) -> Result<C, ConfigError> {
+    let text = text_of(path)?;
+    if source_kind(&text).as_deref() == Some(REPLAY) {
+        return Err(ConfigError::IsAReplay { path: path.to_owned() });
+    }
+    from_toml(path, &text)
+}
+
+/// The `kind` in the `[source]` of a config file, if the text has one.
+fn source_kind(text: &str) -> Option<String> {
+    let file: toml::Table = toml::from_str(text).ok()?;
+    Some(file.get("source")?.get("kind")?.as_str()?.to_owned())
+}
+
+/// Reads the one `[estimator]` section of a flight. The error for `[[estimator]]` says what to write.
+fn estimator_section<'de, D: Deserializer<'de>>(section: D) -> Result<EstimatorConfig, D::Error> {
+    struct Section;
+
+    impl<'de> Visitor<'de> for Section {
+        type Value = EstimatorConfig;
+
+        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("one section: write `[estimator]`, with single brackets, above the keys of the estimator")
+        }
+
+        fn visit_map<A: MapAccess<'de>>(self, section: A) -> Result<Self::Value, A::Error> {
+            EstimatorConfig::deserialize(MapAccessDeserializer::new(section))
+        }
+    }
+
+    section.deserialize_map(Section)
+}

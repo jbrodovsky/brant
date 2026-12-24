@@ -1,0 +1,163 @@
+[workspace]
+members = ["crates/*"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+authors = ["James Brodovsky"]
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/jbrodovsky/brant"
+categories = ["science", "science::robotics", "mathematics", "no-std", "embedded"]
+keywords = ["autopilot", "navigation", "guidance", "control", "drone"]
+# Not on crates.io yet.
+publish = false
+# Minimum supported Rust version. Keep in sync with rust-toolchain.toml and clippy.toml.
+rust-version = "1.100"
+
+[workspace.dependencies]
+brant-flight = { path = "crates/brant-flight" }
+brant-msgs = { path = "crates/brant-msgs" }
+# The command line's arguments.
+clap = { version = "4", features = ["derive"] }
+# Marks where a message on the serial line begins and ends. `postcard` uses the same version of it.
+cobs = { version = "0.3", default-features = false }
+# The checksums of these messages.
+crc = "3.4"
+# `no_std` sin, cos, sqrt and similar.
+libm = "0.2"
+# Guidance, which is part of the autopilot's public API. `std` would leave out microcontrollers.
+orientate = { version = "=0.4.1", default-features = false }
+# The search for a route. The version is exact because another one could choose another of two routes that cost the same.
+# It turns on the `std` feature of `num-traits` in `brant-cli`.
+pathfinding = "=4.17.0"
+# Writes the messages on the serial line. Its default features would bring in an unmaintained version of `heapless`.
+postcard = { version = "1.2", default-features = false, features = ["use-crc"] }
+# The random numbers of the simulated sensors. ChaCha gives the same stream on every platform and
+# in every version. The normal draws made from it come from `rand_distr`, and may differ if a crate
+# in the build turns on the `std` feature of `num-traits`.
+rand_chacha = { version = "0.10", default-features = false }
+rand_core = { version = "0.10", default-features = false }
+rand_distr = { version = "0.6", default-features = false }
+# Control, which is part of the autopilot's public API. `std` would leave out microcontrollers, and without it,
+# the attitude controller needs `libm`.
+regulate = { version = "=0.7.0", default-features = false, features = ["libm"] }
+# `std` would leave out microcontrollers.
+serde = { version = "1", default-features = false, features = ["derive"] }
+# `float_roundtrip` makes every number read back as the number that was written.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+# Inertial navigation and the simulator. All three are from the same commit, so that there is one copy of each type.
+# They become ordinary versions once strapdown 2 is on crates.io.
+strapdown = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "411f9cd50b595af55c8942f8bf163214848e7f83" }
+strapdown-cli = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "411f9cd50b595af55c8942f8bf163214848e7f83" }
+strapdown-physics = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "411f9cd50b595af55c8942f8bf163214848e7f83" }
+thiserror = "2"
+# Config files.
+toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
+
+[workspace.lints.rust]
+unknown_lints = "allow"
+rust_2018_idioms = { level = "deny", priority = -1 }
+unreachable_pub = "deny"
+missing_debug_implementations = "deny"
+missing_docs = "deny"
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+# Lint groups. priority = -1 so the individual lints below override their group's level.
+# Opt-in groups: strict, opinionated checks (pedantic) and newer, less settled ones (nursery).
+pedantic = { level = "deny", priority = -1 }
+nursery = { level = "deny", priority = -1 }
+# Default groups, raised from warn: code that is wrong, likely wrong, or unidiomatic.
+correctness = { level = "deny", priority = -1 }
+suspicious = { level = "deny", priority = -1 }
+style = { level = "deny", priority = -1 }
+# Default groups, kept at warn: simplifications and speedups are advice, not defects.
+# `-D warnings` in CI still fails on them.
+complexity = { level = "warn", priority = -1 }
+perf = { level = "warn", priority = -1 }
+
+# Zero-panic policy for library code. Tests are exempted in clippy.toml.
+# `.unwrap()` on Option/Result panics on None/Err; return a NavError instead.
+unwrap_used = "deny"
+# `.expect()` is `.unwrap()` with a message; same reason.
+expect_used = "deny"
+# No explicit `panic!`.
+panic = "deny"
+# `todo!` panics if reached. Warn so work in progress builds locally; `-D warnings` in CI
+# keeps it out of v2.
+todo = "warn"
+# `unimplemented!` panics if reached.
+unimplemented = "deny"
+# `v[i]` and `v[a..b]` panic when out of bounds; use `.get()` and return an error.
+indexing_slicing = "deny"
+# Integer arithmetic that can overflow, and operators on types that can panic. Float types and
+# nalgebra matrices are allowed in clippy.toml.
+arithmetic_side_effects = "deny"
+# Every pub fn returning Result documents its failures under `# Errors`.
+missing_errors_doc = "deny"
+# A pub fn that can panic must say so under `# Panics`. Under this policy none should, so a
+# hit here is a panic path to remove, not a doc to write.
+missing_panics_doc = "deny"
+# `unreachable!` panics if the "impossible" branch is ever reached.
+unreachable = "deny"
+# `&s[a..b]` on a str panics on out-of-range or non-char-boundary indices.
+string_slice = "deny"
+# A fn that returns Result must report failure through it, not with `assert!` or `panic!`.
+panic_in_result_fn = "deny"
+# `print!` and `eprint!` panic if their stream is closed or its disk is full, and a library has nothing
+# to print. Write to a locked stream and handle the error. Tests are exempted in clippy.toml.
+print_stdout = "deny"
+print_stderr = "deny"
+# `std::process::exit` tears down the caller's process; a library never decides that.
+exit = "deny"
+
+# Doc-comment style. Every doc paragraph ends in punctuation (restriction group, so opted into).
+doc_paragraphs_missing_punctuation = "deny"
+# `unsafe_code` is forbidden, but if that is ever relaxed, unsafe fns must say why they are.
+missing_safety_doc = "deny"
+
+# Relaxed on purpose, with reasons. Relax lints here, once, never with call-site #[allow].
+# `u64` microseconds to `f64` seconds has no `From`.
+as_conversions = "allow"
+# The same conversion: `f64` is exact up to 2^53 microseconds, which is 285 years.
+cast_precision_loss = "allow"
+# Serde's derive writes an enum with the keys of each variant, and a variant with braces and no key, which is how one
+# refuses every key, gives an empty one.
+empty_enums = "allow"
+# Equations are transcribed with parallel names (prior/posterior, gain/gain_matrix) on purpose.
+similar_names = "allow"
+many_single_char_names = "allow"
+# Rewrites a*b + c as mul_add, which makes equations unreadable and changes the rounding.
+# Where fused multiply-add matters numerically, use it deliberately.
+suboptimal_flops = "allow"
+# `world_magnetic_model` turns on `f32` in uom, whose macro then also makes an `f32` conversion of each of our units
+# from the same number. That number has the digits of an `f64`.
+excessive_precision = "allow"
+# False positives on filter acronyms (EKF, UKF) and math notation in docs.
+doc_markdown = "allow"
+# Contradicts `unreachable_pub`, denied above: in a private module, it wants the `pub` that the other
+# one refuses.
+redundant_pub_crate = "allow"
+# Signature noise with no defect signal.
+must_use_candidate = "allow"
+module_name_repetitions = "allow"
+# The fields of a log record end in their unit, which can be the same for all of them.
+struct_field_names = "allow"
+
+# Every stable rustdoc lint: broken or private intra-doc links, invalid code blocks and
+# attributes, bare URLs, unescaped backticks, missing crate docs, invalid tables, footnotes.
+[workspace.lints.rustdoc]
+all = { level = "deny", priority = -1 }
+
+# Cargo's manifest lints warn by default, and `-D warnings` does not reach them, so CI would
+# pass with a dead dependency. Deny them here so local builds and CI agree.
+[workspace.lints.cargo]
+unused_dependencies = "deny"
+unused_workspace_dependencies = "deny"
+
+# The consistency tests take minutes without optimisation. This is the profile of a plain `cargo test`,
+# which checks for overflow. `cargo test --release` uses the release profile, which doesn't, unless
+# CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true is set, as in CI.
+[profile.test]
+opt-level = 2

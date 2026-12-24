@@ -1,0 +1,6 @@
+.vscode
+.claude
+target
+/site/
+*.mcap
+__pycache__/
