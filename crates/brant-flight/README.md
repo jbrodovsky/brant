@@ -29,6 +29,9 @@ This crate is the core of [Brant](../../README.md). It has:
   integral doesn't run on;
 - steering for boats and rovers (`PidSteering`), with a PID for the turn and one for the speed. There is no such
   vehicle in here yet, only a simulated [boat](tests/closed_loop/boat.rs) in the tests;
+- a small robot with two driven wheels that hold their own speed (`DifferentialRobot`), and what turns it to its heading
+  (`TurnToHeading`). With a `PlanarNavigator` from `strapdown`, it needs neither GNSS nor an IMU, only something that shows
+  its motion;
 - a multirotor with four rotors (`Multirotor`). It follows a `TrajectoryPoint`: a position, a velocity, an
   acceleration and a heading;
 - a pilot for it (`MultirotorPilot`), which flies whole missions. **To land,** it sinks quickly while the ground is far
@@ -71,6 +74,10 @@ that it estimates from an IMU, a GNSS receiver, a barometer and a magnetometer w
 **A [boat](tests/closed_loop/on_the_water.rs) goes through the same step.** It is simulated with two propellers, on its
 true state. It holds a heading and a speed, also backwards, and with each path law it stays within 0.25 m RMS of a line
 and an orbit in a current of a quarter of its speed.
+
+**So does a [robot on wheels](tests/closed_loop/on_wheels.rs)**, on the state that it estimates. With seven sets of sensors, it
+drives an oval of 9.8 m at 0.3 m/s, in 10 laps with each. With wheel encoders or visual odometry alone, it stays within 0.1 m RMS
+of it, and with motion capture within 0.01 m. If its only sensor falls silent, it stops.
 
 **The x500 also flies [whole missions](tests/closed_loop/multirotor_mission/)**, from disarmed to disarmed, in a wind of
 6.25 m/s with moderate gusts, on its true state and on the estimated one. In 20 flights of each, it stays within 3 m of
