@@ -5,12 +5,16 @@
 use brant_flight as autopilot;
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Time, Velocity};
 use strapdown::uom::si::{acceleration, angle, angular_velocity, length, magnetic_flux_density, time, velocity};
-use strapdown::{Body, Geodetic, Micros, Movement, NavError, NavQuantity, NavSolution, Ned, RollPitchHeading, Rot};
+use strapdown::{
+    Body, Covariance, Geodetic, LatitudeLongitude, Micros, Movement, NavError, NavQuantity, NavSolution, Ned,
+    PositionFix, RollPitchHeading, Rot, SensorEvent, SensorSample, SourceId, Vec3, VelocityFix,
+};
 
 use crate::message::{
-    Armed, CommanderStatus, Disarmed, Doubt, Doubted, Doubts, Failsafe, Failure, Failures, Fault, HiddenMovement,
-    MOST_OBSTACLES, Manoeuvre, Missing, MissionItem, MissionRefusal, Mode, NotReady, Obstacle, Refusal, Request,
-    SensorProblem, Solution, Stage, Status,
+    Aid, Armed, CommanderStatus, Disarmed, Doubt, Doubted, Doubts, Failsafe, Failure, Failures, Fault, HiddenMovement,
+    MOST_AIDS, MOST_OBSTACLES, Manoeuvre, Missing, MissionItem, MissionRefusal, Mode, NotReady, Obstacle, OutsideAid,
+    OutsideFix, OutsideMeasurement, OutsideStatus, OutsideTrouble, Refusal, Request, SensorProblem, Solution, Stage,
+    Status,
 };
 
 /// Seven digits are enough for all numbers but a latitude, a longitude and those of a mission.
@@ -550,5 +554,99 @@ impl TryFrom<&NavSolution> for Solution {
             velocity_sigma_ned_m_s: velocity_sigma.map(single),
             attitude_sigma_ned_deg: attitude_sigma.map(single),
         })
+    }
+}
+
+// ---- From outside ----
+
+impl OutsideFix {
+    /// The event for the autopilot, if this has come `now`.
+    ///
+    /// It is made of any numbers, however wrong they are. A place that doesn't exist becomes one that isn't a number. The
+    /// autopilot refuses that, and says so in the status of the source.
+    pub fn to_event(&self, now: Micros) -> SensorEvent {
+        let source = SourceId(self.source);
+        let [forward, right, down] = self.lever_arm_frd_m.map(f64::from);
+        let lever_arm = Vec3::forward_right_down::<length::meter>(forward, right, down);
+        let sample = match self.measured {
+            OutsideMeasurement::Position {
+                latitude_deg,
+                longitude_deg,
+                height_m,
+                sigma_ned_m,
+            } => {
+                let place = LatitudeLongitude {
+                    latitude: Angle::new::<angle::degree>(latitude_deg),
+                    longitude: Angle::new::<angle::degree>(longitude_deg),
+                };
+                let place = Geodetic::new(place, Length::new::<length::meter>(height_m.into()));
+                let nowhere = || Vec3::earth_fixed::<length::meter>(f64::NAN, f64::NAN, f64::NAN);
+                SensorSample::Position(PositionFix {
+                    source,
+                    position: place.map_or_else(|_| nowhere(), |place| place.to_ecef()),
+                    covariance: Covariance::from_standard_deviations::<length::meter>(sigma_ned_m.map(f64::from)),
+                    lever_arm,
+                })
+            }
+            OutsideMeasurement::Velocity {
+                velocity_ned_m_s,
+                sigma_ned_m_s,
+            } => {
+                let [north, east, down] = velocity_ned_m_s.map(f64::from);
+                let sigmas = sigma_ned_m_s.map(f64::from);
+                SensorSample::Velocity(VelocityFix {
+                    source,
+                    velocity: Vec3::north_east_down::<velocity::meter_per_second>(north, east, down),
+                    covariance: Covariance::from_standard_deviations::<velocity::meter_per_second>(sigmas),
+                    lever_arm,
+                })
+            }
+        };
+        SensorEvent {
+            measured_at: Micros(self.measured_at_us),
+            available_at: now,
+            sample,
+        }
+    }
+}
+
+impl OutsideStatus {
+    /// What to send of the `aids` at the time `now`.
+    pub fn new(now: Micros, aids: &autopilot::OutsideAids) -> Self {
+        let mut all = aids.iter().map(OutsideAid::from);
+        Self {
+            time_us: now.0,
+            aids: [(); MOST_AIDS].map(|()| all.next()),
+        }
+    }
+}
+
+impl From<&autopilot::OutsideAid> for OutsideAid {
+    fn from(aid: &autopilot::OutsideAid) -> Self {
+        Self {
+            source: aid.source.0,
+            aid: match aid.aid {
+                autopilot::Aid::Position => Aid::Position,
+                autopilot::Aid::Velocity => Aid::Velocity,
+            },
+            is_in_reserve: aid.is_in_reserve,
+            used_at_us: aid.used_at.map(|time| time.0),
+            trouble: aid.trouble.map(Into::into),
+            since_us: aid.since.0,
+        }
+    }
+}
+
+impl From<autopilot::OutsideTrouble> for OutsideTrouble {
+    fn from(trouble: autopilot::OutsideTrouble) -> Self {
+        match trouble {
+            autopilot::OutsideTrouble::Silent => Self::Silent,
+            autopilot::OutsideTrouble::FromTheFuture => Self::FromTheFuture,
+            autopilot::OutsideTrouble::TooOld => Self::TooOld,
+            autopilot::OutsideTrouble::OutOfOrder => Self::OutOfOrder,
+            autopilot::OutsideTrouble::Refused(_) => Self::Refused,
+            autopilot::OutsideTrouble::Rejected => Self::Rejected,
+            autopilot::OutsideTrouble::Unused => Self::Unused,
+        }
     }
 }

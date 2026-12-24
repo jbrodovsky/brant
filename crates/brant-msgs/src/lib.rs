@@ -9,6 +9,9 @@
 //! - [`upload`](mod@upload) brings a mission over, item by item.
 //! - [`vehicle_end`] gives all that to a commander, and has the answers.
 //!
+//! Linux can also send positions and velocities that it has worked out, as an [`OutsideFix`](message::OutsideFix). Those
+//! go to the vehicle's estimator as one more sensor, which the vehicle can do without.
+//!
 //! In 2.0, both sides run in one desktop program, and every message still goes through its bytes.
 //!
 //! # Examples
@@ -19,7 +22,7 @@
 //! use strapdown::Micros;
 //! use brant_flight::{Mission, Refusal, Request};
 //! use brant_msgs::vehicle_end::Decides;
-//! use brant_msgs::{LONGEST_FRAME, Message, ToVehicle, VehicleEnd, message, write};
+//! use brant_msgs::{LONGEST_FRAME, Message, Received, ToVehicle, VehicleEnd, message, write};
 //!
 //! /// Stands on the ground. A real vehicle has a `Commander` in this place.
 //! struct Parked;
@@ -39,9 +42,12 @@
 //!
 //! let mut vehicle = VehicleEnd::new();
 //! for byte in line {
-//!     if let Some(answer) = vehicle.receive(*byte, Micros(0), &mut Parked)? {
+//!     match vehicle.receive(*byte, Micros(0), &mut Parked)? {
 //!         // `write` sends it back.
-//!         println!("{answer:?}");
+//!         Some(Received::Answer(answer)) => println!("{answer:?}"),
+//!         // This is for the next step of the commander, among the events of the sensors.
+//!         Some(Received::Outside(event)) => println!("{event:?}"),
+//!         None => {}
 //!     }
 //! }
 //! # Ok::<(), Box<dyn std::error::Error>>(())
@@ -62,4 +68,4 @@ pub use brant_flight;
 pub use frame::{FrameError, LONGEST_FRAME, Reader, TooLong, VERSION, write};
 pub use message::{FromVehicle, Message, ToVehicle};
 pub use upload::{Upload, mission_checksum, upload};
-pub use vehicle_end::VehicleEnd;
+pub use vehicle_end::{Received, VehicleEnd};

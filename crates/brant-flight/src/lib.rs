@@ -8,6 +8,9 @@
 //! and a vehicle. Its [`step`](Autopilot::step) is called with every IMU sample. The [`autopilot`] module says what
 //! it does, also when a part fails.
 //!
+//! It can also use positions and velocities from [`outside`], such as those of a program on a companion computer. It flies
+//! the same without any.
+//!
 //! The parts can be used without it, too. One round of control of an aircraft goes through three of them:
 //!
 //! 1. A [`Vehicle`] turns its command into a wanted attitude and thrust ([`AttitudeThrust`]).
@@ -75,6 +78,7 @@ pub mod mission;
 pub mod mode;
 pub mod motion;
 pub mod multirotor;
+pub mod outside;
 pub mod path;
 pub mod route;
 pub mod state;
@@ -107,6 +111,7 @@ pub use multirotor::{
     MultirotorResponse, TrajectoryPoint,
 };
 pub use orientate;
+pub use outside::{Aid, OutsideAid, OutsideAids, OutsideTrouble};
 pub use path::{CourseLaw, FromPath, Leg, LegDistance, PathFollower, PathLaws, PathPoint, PathSetpoint, Turn};
 pub use regulate;
 pub use route::Stage;

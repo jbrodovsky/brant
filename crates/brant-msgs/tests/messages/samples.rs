@@ -1,9 +1,10 @@
 //! Messages of every kind, with everything that can be in them.
 
 use brant_msgs::message::{
-    Armed, CommanderStatus, Disarmed, Doubt, Doubted, Doubts, Failsafe, Failure, Failures, Fault, HiddenMovement,
-    Manoeuvre, Missing, MissionAnswer, MissionItem, MissionRefusal, Mode, NotReady, NumberedItem, Obstacle, Refusal,
-    Request, RequestAnswer, SensorProblem, Solution, Stage, Status,
+    Aid, Armed, CommanderStatus, Disarmed, Doubt, Doubted, Doubts, Failsafe, Failure, Failures, Fault, HiddenMovement,
+    Manoeuvre, Missing, MissionAnswer, MissionItem, MissionRefusal, Mode, NotReady, NumberedItem, Obstacle, OutsideAid,
+    OutsideFix, OutsideMeasurement, OutsideStatus, OutsideTrouble, Refusal, Request, RequestAnswer, SensorProblem,
+    Solution, Stage, Status,
 };
 use brant_msgs::{FromVehicle, Message, ToVehicle};
 
@@ -11,21 +12,27 @@ use brant_msgs::{FromVehicle, Message, ToVehicle};
 const HOUR_US: u64 = 3_600_000_000;
 
 /// The message of each kind that comes most often.
-pub(crate) const USUAL: [(&str, Message); 7] = [
+pub(crate) const USUAL: [(&str, Message); 9] = [
     ("Heartbeat", Message::ToVehicle(ToVehicle::Heartbeat)),
     ("Request", Message::ToVehicle(ToVehicle::Request(Request::Hold))),
     ("Mission item", item(waypoint(800.0))),
+    ("Outside fix", outside(HOUR_US, POSITION)),
     ("Answer to a request", answer(Request::Hold, Ok(()))),
     ("Answer to a mission", mission_answer(Ok(()))),
     ("Status", armed(&FLYING)),
     ("Solution", solution(HOUR_US, 1.0)),
+    (
+        "Outside status",
+        outside_status([Some(IN_USE), None, None, None, None, None]),
+    ),
 ];
 
 /// The longest message of each kind, in the same order.
-pub(crate) const LONGEST: [(&str, Message); 7] = [
+pub(crate) const LONGEST: [(&str, Message); 9] = [
     ("Heartbeat", Message::ToVehicle(ToVehicle::Heartbeat)),
     ("Request", Message::ToVehicle(ToVehicle::Request(Request::Land))),
     ("Mission item", item(waypoint(f64::MAX))),
+    ("Outside fix", outside(u64::MAX, POSITION)),
     (
         "Answer to a request",
         answer(Request::Arm, Err(Refusal::NotReady(LONGEST_NOT_READY))),
@@ -36,6 +43,7 @@ pub(crate) const LONGEST: [(&str, Message); 7] = [
     ),
     ("Status", armed(&LONGEST_ARMED)),
     ("Solution", solution(u64::MAX, f32::MAX)),
+    ("Outside status", outside_status([Some(LONGEST_AID); 6])),
 ];
 
 const FLYING: Armed = Armed {
@@ -149,6 +157,59 @@ const fn solution(time_us: u64, number: f32) -> Message {
         attitude_sigma_ned_deg: [0.2, 0.2, number],
     }))
 }
+
+const POSITION: OutsideMeasurement = OutsideMeasurement::Position {
+    latitude_deg: 45.123_456_789,
+    longitude_deg: -120.987_654_321,
+    height_m: 250.5,
+    sigma_ned_m: [3.0, 3.0, 5.0],
+};
+
+const VELOCITY: OutsideMeasurement = OutsideMeasurement::Velocity {
+    velocity_ned_m_s: [3.0, -4.0, 0.5],
+    sigma_ned_m_s: [0.2, 0.3, 0.4],
+};
+
+const fn outside(measured_at_us: u64, measured: OutsideMeasurement) -> Message {
+    Message::ToVehicle(ToVehicle::Outside(OutsideFix {
+        source: 3,
+        measured_at_us,
+        lever_arm_frd_m: [0.1, 0.0, -0.05],
+        measured,
+    }))
+}
+
+const IN_USE: OutsideAid = OutsideAid {
+    source: 3,
+    aid: Aid::Position,
+    is_in_reserve: false,
+    used_at_us: Some(HOUR_US),
+    trouble: None,
+    since_us: 1_234_567,
+};
+
+const LONGEST_AID: OutsideAid = OutsideAid {
+    source: u8::MAX,
+    aid: Aid::Velocity,
+    is_in_reserve: true,
+    used_at_us: Some(u64::MAX),
+    trouble: Some(OutsideTrouble::Unused),
+    since_us: u64::MAX,
+};
+
+const fn outside_status(aids: [Option<OutsideAid>; 6]) -> Message {
+    Message::FromVehicle(FromVehicle::Outside(OutsideStatus { time_us: HOUR_US, aids }))
+}
+
+const TROUBLES: [OutsideTrouble; 7] = [
+    OutsideTrouble::Silent,
+    OutsideTrouble::FromTheFuture,
+    OutsideTrouble::TooOld,
+    OutsideTrouble::OutOfOrder,
+    OutsideTrouble::Refused,
+    OutsideTrouble::Rejected,
+    OutsideTrouble::Unused,
+];
 
 const fn same_doubts(doubted: Option<Doubted>) -> Doubts {
     Doubts {
@@ -299,6 +360,25 @@ fn failsafes() -> Vec<Message> {
     all
 }
 
+/// A velocity, and a source in each trouble.
+fn from_outside() -> Vec<Message> {
+    let in_reserve = OutsideAid {
+        is_in_reserve: true,
+        used_at_us: None,
+        ..IN_USE
+    };
+    let troubled = TROUBLES.map(|trouble| OutsideAid {
+        trouble: Some(trouble),
+        ..IN_USE
+    });
+    let aids = troubled.into_iter().chain([in_reserve]);
+    let mut all: Vec<_> = aids
+        .map(|aid| outside_status([None, Some(aid), None, None, None, None]))
+        .collect();
+    all.push(outside(HOUR_US, VELOCITY));
+    all
+}
+
 /// Every kind of message, with every variant of everything that can be in it.
 pub(crate) fn all() -> Vec<Message> {
     let mut refusals = vec![
@@ -359,6 +439,7 @@ pub(crate) fn all() -> Vec<Message> {
         all.push(armed(&Armed { doubts, ..FLYING }));
     }
     all.extend(failsafes());
+    all.extend(from_outside());
     // One at a time, here and below, so that no two of the fields can change places.
     all.push(armed(&Armed {
         is_on_the_ground: true,

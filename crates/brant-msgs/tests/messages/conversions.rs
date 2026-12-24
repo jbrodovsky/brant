@@ -1,12 +1,12 @@
 //! From the types of `strapdown` and `brant-flight` to those of the line, and back.
 
-use brant_flight::{ControlFault, Failsafe, Mode, Obstacle, Refusal};
+use brant_flight::{ControlFault, Failsafe, Mode, Obstacle, OutsideAids, Refusal};
 use brant_msgs::message;
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Velocity};
 use strapdown::uom::si::{acceleration, angle, angular_velocity, length, magnetic_flux_density, velocity};
 use strapdown::{
     Covariance, Geodetic, HiddenMovement, LatitudeLongitude, Micros, Missing, Movement, NavError, NavSolution,
-    RollPitchHeading, Rot, SensorProblem, Vec3,
+    PositionFix, RollPitchHeading, Rot, SensorEvent, SensorProblem, SensorSample, SourceId, Vec3, VelocityFix,
 };
 
 use crate::samples;
@@ -211,4 +211,83 @@ fn a_solution_is_along_north_east_and_down() {
     };
     let refused = message::Solution::try_from(&nowhere);
     assert_eq!(refused, Err(NavError::NonFinite { what: "position" }));
+}
+
+const FIX: message::OutsideFix = message::OutsideFix {
+    source: 3,
+    measured_at_us: 1_000,
+    lever_arm_frd_m: [0.5, -0.25, 0.125],
+    measured: message::OutsideMeasurement::Position {
+        latitude_deg: 40.0,
+        longitude_deg: -75.0,
+        height_m: 123.5,
+        sigma_ned_m: [1.0, 2.0, 3.0],
+    },
+};
+
+#[test]
+fn a_position_from_outside_becomes_an_event() {
+    let below = LatitudeLongitude {
+        latitude: degrees(40.0),
+        longitude: degrees(-75.0),
+    };
+    let expected = SensorEvent {
+        measured_at: Micros(1_000),
+        available_at: Micros(1_500),
+        sample: SensorSample::Position(PositionFix {
+            source: SourceId(3),
+            position: Geodetic::new(below, meters(123.5)).unwrap().to_ecef(),
+            covariance: Covariance::from_standard_deviations::<length::meter>([1.0, 2.0, 3.0]),
+            lever_arm: Vec3::forward_right_down::<length::meter>(0.5, -0.25, 0.125),
+        }),
+    };
+    assert_eq!(FIX.to_event(Micros(1_500)), expected);
+}
+
+#[test]
+fn a_velocity_from_outside_becomes_an_event() {
+    let fix = message::OutsideFix {
+        measured: message::OutsideMeasurement::Velocity {
+            velocity_ned_m_s: [3.0, -4.0, 0.5],
+            sigma_ned_m_s: [0.25, 0.5, 1.0],
+        },
+        ..FIX
+    };
+    let expected = VelocityFix {
+        source: SourceId(3),
+        velocity: Vec3::north_east_down::<velocity::meter_per_second>(3.0, -4.0, 0.5),
+        covariance: Covariance::from_standard_deviations::<velocity::meter_per_second>([0.25, 0.5, 1.0]),
+        lever_arm: Vec3::forward_right_down::<length::meter>(0.5, -0.25, 0.125),
+    };
+    assert_eq!(fix.to_event(Micros(1_500)).sample, SensorSample::Velocity(expected));
+}
+
+/// The autopilot then refuses it, and says so in the status of its source.
+#[test]
+fn a_place_that_does_not_exist_is_no_number() {
+    for latitude_deg in [91.0, f64::NAN, f64::INFINITY] {
+        let fix = message::OutsideFix {
+            measured: message::OutsideMeasurement::Position {
+                latitude_deg,
+                longitude_deg: 0.0,
+                height_m: 0.0,
+                sigma_ned_m: [1.0; 3],
+            },
+            ..FIX
+        };
+        let SensorSample::Position(position) = fix.to_event(Micros(1_500)).sample else {
+            panic!("another sample");
+        };
+        assert!(position.position.si().iter().all(|number| number.is_nan()));
+    }
+}
+
+#[test]
+fn without_a_source_its_status_is_empty() {
+    let status = message::OutsideStatus::new(Micros(5), &OutsideAids::default());
+    let empty = message::OutsideStatus {
+        time_us: 5,
+        aids: [None; message::MOST_AIDS],
+    };
+    assert_eq!(status, empty);
 }

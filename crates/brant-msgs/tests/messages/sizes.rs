@@ -6,7 +6,7 @@ use crate::line::frame;
 use crate::samples::{LONGEST, USUAL};
 
 /// How often each message of [`USUAL`] comes, in 1/s.
-const RATES: [Option<u32>; 7] = [Some(1), None, None, None, None, Some(2), Some(5)];
+const RATES: [Option<u32>; 9] = [Some(1), None, None, Some(5), None, None, Some(2), Some(5), Some(1)];
 /// How many bytes a serial line at 57,600 baud carries in a second: each has a start bit and a stop bit.
 const BYTES_PER_SECOND: f64 = 5_760.0;
 
