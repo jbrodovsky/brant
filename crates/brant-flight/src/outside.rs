@@ -380,22 +380,22 @@ pub(crate) struct Listener {
     aids: OutsideAids,
     limits: OutsideLimits,
     memory: Memory,
-    /// When a good position of GNSS came last. One that has an IMU starts with what GNSS had said, so then that is when it
-    /// started. `None` if there was never any.
+    /// When a good position of GNSS came last, or when the estimator started, unless sources are used at once. `None` if
+    /// there was neither.
     gnss_at: Option<Micros>,
     /// Whether the last fix says that its position is good.
     gnss_is_good: bool,
 }
 
 impl Listener {
-    /// One that hasn't heard anything yet, beside an estimator that starts with `solution`. `had_gnss` says whether it
-    /// got its start from GNSS.
-    pub(crate) fn new(solution: &NavSolution, limits: OutsideLimits, had_gnss: bool) -> Self {
+    /// One that hasn't heard anything yet, beside an estimator that starts with `solution`. With
+    /// `uses_sources_at_once`, sources don't have to wait until GNSS has been silent for [`LONGEST_WITHOUT_GNSS`].
+    pub(crate) fn new(solution: &NavSolution, limits: OutsideLimits, uses_sources_at_once: bool) -> Self {
         Self {
             aids: OutsideAids::default(),
             limits,
             memory: Memory::new(solution),
-            gnss_at: had_gnss.then_some(solution.time),
+            gnss_at: (!uses_sources_at_once).then_some(solution.time),
             gnss_is_good: false,
         }
     }
@@ -699,7 +699,7 @@ mod tests {
 
     /// One that has listened from the start to 5 s, without GNSS.
     fn listener() -> Listener {
-        let mut listener = Listener::new(&solution(0.0), OutsideLimits::default(), true);
+        let mut listener = Listener::new(&solution(0.0), OutsideLimits::default(), false);
         for step in 1..=1_250 {
             let solution = solution(f64::from(step) * 0.004);
             listener.go_on(solution.time, &solution);
@@ -771,7 +771,7 @@ mod tests {
 
     #[test]
     fn a_late_velocity_gets_what_the_vehicle_has_gained() {
-        let mut listener = Listener::new(&solution(0.0), OutsideLimits::default(), true);
+        let mut listener = Listener::new(&solution(0.0), OutsideLimits::default(), false);
         let accelerating = |seconds: f64| {
             let mut solution = solution(seconds);
             solution.velocity = solution.velocity * seconds;

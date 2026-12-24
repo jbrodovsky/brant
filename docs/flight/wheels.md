@@ -59,8 +59,12 @@ ones.
 
 - **Without fixes the robot drifts off**, because it doesn't know that its estimate does. Only a fix can tell it: motion
   capture, a tag of known place, or GNSS.
+- **It needs odometry or an IMU.** Positions and headings correct the estimate, but don't count as motion, however often they
+  come. With motion capture alone, the robot stops.
 - **If nothing shows its motion for a quarter of a second, it stops**, and `Status::state` says why. It goes on when the sensor
-  is back. If it has two such sensors, it goes on with one.
+  is back. If it has two such sensors, it goes on with one. `longest_silence` in `PlanarConfig` sets this time.
+- **It may roll for as long before its first sensor event**, on the start that you gave it. Give it no leg and no command until
+  its sensors work.
 - **Lower `AutopilotConfig::outside` for motion capture.** The default takes no position for better than 0.5 m, which is right
   beside GNSS.
 - **It sees no obstacles**, and flies no `Mission` yet. Give it one leg after another, or a `HeadingSpeed` to hold.

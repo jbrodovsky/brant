@@ -115,6 +115,11 @@
 //!
 //! So [`step`](Autopilot::step) has to be called at a steady rate, such as 100 times a second.
 //!
+//! **Control begins with the first step, before any sensor has shown the motion.** It goes by the start that the estimator
+//! was given, until that says that nothing has shown the motion for too long: 0.25 s in a `PlanarNavigator`, unless its
+//! `PlanarConfig::longest_silence` says otherwise. If a robot must not move before its sensors work, give it no leg and no
+//! command until they do.
+//!
 //! # When the airspeed sensor fails
 //!
 //! A reading that is older than 0.3 s counts as none, and [`FlightState::dynamic_pressure`] is `None` then. A
@@ -390,10 +395,13 @@ where
         }
         config.outside.check()?;
         let start = estimator.solution();
+        // Where an estimator got its start from isn't known here. One that goes by an IMU usually has it from GNSS, so
+        // that gets time to come back. One that needs no IMU may be indoors, and can't wait for its first fix.
+        let uses_sources_at_once = estimator.rate().is_some();
         Ok(Self {
             imu_data_end: start.time,
             stepped_at: start.time,
-            listener: Listener::new(&start, config.outside, estimator.rate().is_none()),
+            listener: Listener::new(&start, config.outside, uses_sources_at_once),
             estimator,
             follower,
             motion_law,
@@ -498,7 +506,7 @@ where
     /// than `now` by its own interval or more: then there is no state for the present time. If the clocks don't fit, no
     /// step has control, and [`Status::event`] or [`Status::state`] says so.
     ///
-    /// In a call without a new IMU sample the actuators stay as they are, but its events count. Once a sample is
+    /// With an estimator that goes by an IMU, in a call without a new sample the actuators stay as they are, but its events count. Once a sample is
     /// missing, the torque goes to zero, as the [module](self#when-an-imu-sample-is-lost) says.
     pub fn step(
         &mut self,
@@ -736,6 +744,7 @@ where
             return Err(NavError::TimeMismatch { expected, found }.into());
         }
         let airspeed = self.dynamic_pressure(now);
+        // The rate that this makes from a gyroscope is replaced, since there may be none.
         Ok(FlightState {
             rate,
             ..FlightState::new(solution, Vec3::zeros(), &self.config.plane, airspeed)?

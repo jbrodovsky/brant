@@ -402,6 +402,48 @@ fn a_robot_whose_only_sensor_falls_silent_stops() {
     assert!((speed_of(&drive) - SPEED).abs() < 0.02);
 }
 
+/// It goes by its start for a quarter of a second. Then it stops, also if the first step only comes later than that.
+#[test]
+fn a_robot_whose_sensors_are_silent_from_the_start_does_not_get_far() {
+    for ticks_before in [0, 100] {
+        let mut drive = Drive::new(line_of_sight(), &wheels_only(), limits(), 1);
+        drive.is_lost = |_| true;
+        drive.autopilot.command(ahead());
+        for _ in 0..ticks_before {
+            drive.time = Micros(drive.time.0.saturating_add(TICK.0));
+            drive.rover.advance(drive.time).unwrap();
+            while drive.rover.next().unwrap().is_some() {}
+        }
+        let output = drive.steps(2);
+        assert!(output.status.state.is_some());
+        assert_eq!(output.actuators, WheelRates::default());
+        assert!(speed_of(&drive).abs() < 0.01, "{} m/s", speed_of(&drive));
+        let way = drive.place().norm();
+        assert!(way < 0.10, "{way} m");
+    }
+}
+
+/// Motion capture says where the robot is, but doesn't count as motion.
+#[test]
+fn a_robot_that_loses_its_imu_stops_although_it_has_motion_capture() {
+    let sensors = Sensors {
+        fixes: Some(motion_capture()),
+        has_imu: true,
+        ..NOTHING
+    };
+    let mut drive = Drive::new(line_of_sight(), &sensors, limits(), 1);
+    drive.autopilot.command(ahead());
+    assert_healthy(&drive.steps(3).status);
+    drive.is_lost = |event| matches!(event.sample, SensorSample::Imu(_));
+    let output = drive.steps(1);
+    assert!(output.status.state.is_some());
+    assert_eq!(output.actuators, WheelRates::default());
+
+    drive.is_lost = |_| false;
+    assert_healthy(&drive.steps(2).status);
+    assert!((speed_of(&drive) - SPEED).abs() < 0.02);
+}
+
 #[test]
 fn a_robot_with_two_sensors_can_do_without_one() {
     let both = Sensors {

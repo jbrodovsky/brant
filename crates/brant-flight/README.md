@@ -75,9 +75,10 @@ that it estimates from an IMU, a GNSS receiver, a barometer and a magnetometer w
 true state. It holds a heading and a speed, also backwards, and with each path law it stays within 0.25 m RMS of a line
 and an orbit in a current of a quarter of its speed.
 
-**So does a [robot on wheels](tests/closed_loop/on_wheels.rs)**, on the state that it estimates. With seven sets of sensors, it
-drives an oval of 9.8 m at 0.3 m/s, in 10 laps with each. With wheel encoders or visual odometry alone, it stays within 0.1 m RMS
-of it, and with motion capture within 0.01 m. If its only sensor falls silent, it stops.
+**So does a [robot on wheels](tests/closed_loop/on_wheels.rs)**, on the state that it estimates. It drives one lap of an oval of
+9.8 m at 0.3 m/s, in 10 runs with each of seven sets of sensors. In the worst runs, it stays within 0.1 m RMS of the oval with
+wheel encoders or visual odometry alone, and within 0.01 m with motion capture. If its only sensor of motion falls silent, it
+stops.
 
 **The x500 also flies [whole missions](tests/closed_loop/multirotor_mission/)**, from disarmed to disarmed, in a wind of
 6.25 m/s with moderate gusts, on its true state and on the estimated one. In 20 flights of each, it stays within 3 m of
