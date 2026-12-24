@@ -192,6 +192,9 @@ dependencies = [
  "brant-flight",
  "num-traits",
  "plotters",
+ "rand_chacha",
+ "rand_core",
+ "rand_distr",
  "strapdown",
  "strapdown-physics",
 ]
@@ -1008,7 +1011,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 [[package]]
 name = "strapdown"
 version = "0.1.0"
-source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=411f9cd50b595af55c8942f8bf163214848e7f83#411f9cd50b595af55c8942f8bf163214848e7f83"
+source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=058a215c07301002bb5fd8a97d558e6bafad505f#058a215c07301002bb5fd8a97d558e6bafad505f"
 dependencies = [
  "estimate",
  "libm",
@@ -1019,7 +1022,7 @@ dependencies = [
 [[package]]
 name = "strapdown-cli"
 version = "0.1.0"
-source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=411f9cd50b595af55c8942f8bf163214848e7f83#411f9cd50b595af55c8942f8bf163214848e7f83"
+source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=058a215c07301002bb5fd8a97d558e6bafad505f#058a215c07301002bb5fd8a97d558e6bafad505f"
 dependencies = [
  "clap",
  "csv",
@@ -1038,7 +1041,7 @@ dependencies = [
 [[package]]
 name = "strapdown-physics"
 version = "0.1.0"
-source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=411f9cd50b595af55c8942f8bf163214848e7f83#411f9cd50b595af55c8942f8bf163214848e7f83"
+source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=058a215c07301002bb5fd8a97d558e6bafad505f#058a215c07301002bb5fd8a97d558e6bafad505f"
 dependencies = [
  "libm",
  "rand_chacha",

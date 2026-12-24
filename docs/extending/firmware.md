@@ -20,10 +20,11 @@ The whole of a `Commander` for the x500, with an EKF of 19 error states, takes t
 | | Built for speed | Built for size |
 |---|---|---|
 | Code | 300 kB | 180 kB |
-| `Commander` in memory | 22.8 kB | 22.8 kB |
+| `Commander` in memory | 29.2 kB | 29.2 kB |
 | Stack at most | 63 kB | 84 kB |
 
-These are from the machine code, and include the arithmetic for `f64`, which a Cortex-M4F doesn't have. **Take a chip
+These are from the machine code, and include the arithmetic for `f64`, which a Cortex-M4F doesn't have. The code and the
+stack were measured before the autopilot listened to [positions from outside](outside.md), so they are a little larger now. **Take a chip
 with an FPU for `f64`,** such as an STM32H7, and compile for it with `-C target-cpu=cortex-m7`. Otherwise it calculates
 `f64` in software, too.
 
@@ -38,7 +39,7 @@ between the two:
 
 | From Linux | From the vehicle |
 |---|---|
-| sign of life, request, mission item | answer, status, solution |
+| sign of life, request, mission item, [position or velocity](outside.md) | answer, status, solution, status of those positions |
 
 `VehicleEnd` does the vehicle's side. The crate makes and reads bytes. To move them over a serial line is up to your program.
 

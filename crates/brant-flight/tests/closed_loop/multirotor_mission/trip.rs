@@ -8,8 +8,8 @@ use brant_flight::regulate::geometric::AttitudeController;
 use brant_flight::{
     Allocated, Armed, AttitudeThrust, Commander, CommanderConfig, CommanderStatus, ControlFault, Disarmed, Failsafe,
     Fences, FlightState, Instruction, Manoeuvre, Manoeuvres, Mission, MissionItem, Mode, MultirotorCommand,
-    MultirotorMemory, MultirotorPilot, PathFollower, Progress, Request, Situation, TorqueThrust, Vehicle, lost_limits,
-    x500,
+    MultirotorMemory, MultirotorPilot, OutsideAids, PathFollower, Progress, Request, Situation, TorqueThrust, Vehicle,
+    lost_limits, x500,
 };
 use strapdown::estimate::gaussian::Ekf;
 use strapdown::nalgebra::{SVector, Vector3};
@@ -26,6 +26,7 @@ use strapdown_physics::{
 
 use crate::flight::{SAMPLE, SAMPLES_PER_SECOND, assert_healthy};
 use crate::multirotor::{geometric, line_of_sight, x500 as control};
+use crate::outside::Source;
 use crate::own_estimators::solution_of;
 use crate::sensing::{
     InsWith, State, ekf, ins_config, ins_from, magnetic_field, meters, moderate_gusts, off_by_sigmas, origin, plane,
@@ -198,7 +199,7 @@ pub(crate) struct Doing {
 /// What is true at one moment.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Moment {
-    time: Micros,
+    pub(crate) time: Micros,
     /// `None` while the vehicle is disarmed.
     pub(crate) armed: Option<Doing>,
     /// To the north, to the east and up from where it stood, in metres.
@@ -211,6 +212,8 @@ pub(crate) struct Moment {
     pub(crate) failsafe: Option<Failsafe>,
     /// See [`off_by_sigmas`]. Zero while it is disarmed.
     pub(crate) off_by_sigmas: f64,
+    /// How the sources from outside are getting on.
+    pub(crate) outside: OutsideAids,
 }
 
 impl Moment {
@@ -243,7 +246,7 @@ pub(crate) struct Landing {
     /// How far it leaned then.
     tilt: f64,
     /// How far from the start that was.
-    distance: f64,
+    pub(crate) distance: f64,
     /// How long it took until the motors stopped.
     noticed_after: f64,
     /// How high it was then, above where it stood before the flight.
@@ -298,6 +301,8 @@ pub(crate) struct Trip {
     pub(crate) range_finder: RangeFinder,
     range_finder_has_stopped: bool,
     pub(crate) gnss_fails: bool,
+    /// Where positions or velocities come from beside its sensors.
+    pub(crate) source: Option<Source>,
     pub(crate) imu_fails: bool,
     pub(crate) moments: Vec<Moment>,
     /// The first contact with the ground in a landing.
@@ -437,6 +442,7 @@ impl Trip {
             range_finder: RangeFinder::Good,
             range_finder_has_stopped: false,
             gnss_fails: false,
+            source: None,
             imu_fails: false,
             moments: Vec::new(),
             first_touch: None,
@@ -478,6 +484,9 @@ impl Trip {
         let mut events = Vec::new();
         while let Some(event) = self.world.next().unwrap() {
             events.extend(self.sensed(event));
+        }
+        if let Some(source) = &mut self.source {
+            events.extend(source.listen(self.world.time(), self.world.state()));
         }
         self.truth.set(solution_of(self.world.time(), self.world.state()));
         let output = self.commander.step(self.world.time(), &events, &mut |_| {});
@@ -522,7 +531,7 @@ impl Trip {
     /// Keeps what is true now. No part of the autopilot may ever fail.
     fn note(&mut self, status: &CommanderStatus) {
         let (place, _, tilt) = seen_from_the_start(self.world.state());
-        let (armed, known_height, failsafe) = match status {
+        let (armed, known_height, failsafe, outside) = match status {
             CommanderStatus::Armed(Armed {
                 stage,
                 state,
@@ -544,9 +553,10 @@ impl Trip {
                     Some(doing),
                     state.map_or(0.0, |state| -state.position.si().z - STANDING),
                     *failsafe,
+                    autopilot.outside,
                 )
             }
-            CommanderStatus::Disarmed(_) => (None, 0.0, None),
+            CommanderStatus::Disarmed(_) => (None, 0.0, None, OutsideAids::default()),
         };
         let estimator = self.commander.estimator();
         let off_by_sigmas = estimator.map(|estimator| off_by_sigmas(&estimator.solution(), self.world.state()));
@@ -559,6 +569,7 @@ impl Trip {
             touches: self.world.is_on_ground(),
             failsafe,
             off_by_sigmas: off_by_sigmas.unwrap_or(0.0),
+            outside,
         };
         // Also asked for while it doesn't land, because it touches the ground when it takes off.
         let touchdown = self.world.take_touchdown();
@@ -629,6 +640,7 @@ impl Trip {
                 touches: self.world.is_on_ground(),
                 failsafe: None,
                 off_by_sigmas: 0.0,
+                outside: OutsideAids::default(),
             });
             self.move_on(speeds);
         }

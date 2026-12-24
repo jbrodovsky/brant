@@ -39,6 +39,11 @@ pub enum ToVehicle {
     /// The vehicle gives it to its [`Upload`](crate::Upload). With the last missing one, it gives the mission to its
     /// `Commander`, and sends the answer: a [`FromVehicle::MissionAnswer`].
     MissionItem(NumberedItem),
+    /// Where the vehicle is or how fast it moves, from a source that Linux has.
+    ///
+    /// The vehicle checks it and uses it if it can. There is no answer: [`FromVehicle::Outside`] says how the source is
+    /// getting on. The vehicle never needs any.
+    Outside(OutsideFix),
 }
 
 /// What the vehicle sends. Linux shows it, writes it to its log and plans with it.
@@ -52,6 +57,8 @@ pub enum FromVehicle {
     Status(Status),
     /// Where the vehicle is and how it moves. There is none while it is disarmed, since it has no estimator then.
     Solution(Solution),
+    /// How the sources of [`ToVehicle::Outside`] are getting on. There is none while the vehicle is disarmed.
+    Outside(OutsideStatus),
 }
 
 // ---- Requests ----
@@ -551,4 +558,105 @@ pub struct Solution {
     pub velocity_sigma_ned_m_s: [f32; 3],
     /// How uncertain the attitude is about north, east and down. The third is that of the heading.
     pub attitude_sigma_ned_deg: [f32; 3],
+}
+
+// ---- From outside ----
+
+/// A position or a velocity from a source outside of the autopilot. `brant_flight::outside` says what the vehicle does
+/// with it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct OutsideFix {
+    /// The number of the source. Each is judged by itself, so two that can fail by themselves need two numbers.
+    pub source: u8,
+    /// When it was measured, **on the vehicle's clock**. Not when it was sent.
+    pub measured_at_us: u64,
+    /// How far the sensor is from the vehicle's reference point: forward, to the right and down. Zero if the source has
+    /// allowed for that already.
+    pub lever_arm_frd_m: [f32; 3],
+    /// What was measured.
+    pub measured: OutsideMeasurement,
+}
+
+/// What a source outside of the autopilot has measured.
+///
+/// The `sigma`s are standard deviations. They must have all errors in them, also those that stay the same from one
+/// message to the next.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub enum OutsideMeasurement {
+    /// Where the sensor is.
+    Position {
+        /// The latitude (WGS 84).
+        latitude_deg: f64,
+        /// The longitude.
+        longitude_deg: f64,
+        /// The height above the ellipsoid.
+        height_m: f32,
+        /// How uncertain that is to the north, to the east and down. For a source that knows no height, let the third be
+        /// large, such as 1000 m.
+        sigma_ned_m: [f32; 3],
+    },
+    /// How fast the sensor moves over the ground.
+    Velocity {
+        /// The velocity to the north, to the east and down.
+        velocity_ned_m_s: [f32; 3],
+        /// How uncertain that is.
+        sigma_ned_m_s: [f32; 3],
+    },
+}
+
+/// How all sources outside of the autopilot are getting on that the vehicle has heard since it was armed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OutsideStatus {
+    /// The time for which this holds.
+    pub time_us: u64,
+    /// Each kind of message of each source. The last places can be empty.
+    pub aids: [Option<OutsideAid>; MOST_AIDS],
+}
+
+/// How many entries an [`OutsideStatus`] has room for.
+pub const MOST_AIDS: usize = 6;
+
+/// How one kind of message from one source is getting on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OutsideAid {
+    /// The number of the source.
+    pub source: u8,
+    /// What it measures.
+    pub aid: Aid,
+    /// Whether the last message was only compared with what the vehicle knows, because it has GNSS.
+    pub is_in_reserve: bool,
+    /// When the vehicle has used a message of it last. `None` if it never has.
+    pub used_at_us: Option<u64>,
+    /// Why the source isn't of use at the moment. `None` if it is.
+    pub trouble: Option<OutsideTrouble>,
+    /// Since when it has been of use without a break, or of none.
+    pub since_us: u64,
+}
+
+/// What a source measures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Aid {
+    /// Where the vehicle is.
+    Position,
+    /// How fast it moves.
+    Velocity,
+}
+
+/// Why a source isn't of use at the moment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum OutsideTrouble {
+    /// Nothing comes any more.
+    Silent,
+    /// The last message was measured in the future. The clocks don't fit.
+    FromTheFuture,
+    /// The last message came too late.
+    TooOld,
+    /// The last message was no newer than the one before.
+    OutOfOrder,
+    /// The last message can't be true.
+    Refused,
+    /// The last message didn't fit what the vehicle knows.
+    Rejected,
+    /// The estimator hasn't used the last message, for another reason.
+    Unused,
 }
