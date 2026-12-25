@@ -235,6 +235,28 @@ A flight can also be made in code, with `brant_cli::config::FlightConfig` and `b
 part of one's own, put an autopilot together from the parts of
 [`brant-flight`](../brant-flight/) instead.
 
+### Flying from a ground station
+
+```bash
+cargo run --release -p brant-cli -- fly examples/qgroundcontrol.toml
+```
+
+With a `[mavlink]` in place of legs and of a `[mission]`, the vehicle stands on the ground until a ground station such
+as QGroundControl sends it a mission and arms it. [The guide](../../docs/tool/qgroundcontrol.md) shows it step by step.
+It goes through [`brant-mavlink`](../brant-mavlink/).
+
+| Key in `[mavlink]` | Default | Meaning |
+|---|---|---|
+| `address` | `"127.0.0.1:14550"` | Where the ground station listens for UDP |
+| `listen` | `"127.0.0.1:14580"` | Where the vehicle listens. Whoever sends something here gets the vehicle's messages too |
+| `system_id` | 1 | The vehicle's MAVLink system id |
+| `speed` | 1 | How many times as fast as the real time the simulation goes |
+| `geoid_height_m` | 0 | The height of the sea above the ellipsoid here, for the heights that are shown |
+| `loiter_radius_m` | 120 | The radius of a fixed-wing's circle if the mission doesn't say one |
+| `[mavlink.odometry]` | none | The origin of `ODOMETRY` messages: `latitude_deg`, `longitude_deg` and `height_m` above the ellipsoid |
+
+Such a flight can't be repeated bit for bit, because what comes over the network comes when it comes.
+
 ## Planning a mission
 
 ```bash

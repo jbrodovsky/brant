@@ -1,0 +1,54 @@
+# PX4's x500, a quadrotor of 2 kg, on the ground in the simulator. QGroundControl plans its mission and arms it. Run it
+# from the root of the repository, with QGroundControl on the same computer:
+#
+#     cargo run --release -p brant-cli -- fly examples/qgroundcontrol.toml
+#
+# It ends some seconds after the landing, or with Ctrl-C. docs/tool/qgroundcontrol.md goes through it step by step.
+
+[source]
+kind = "simulator"
+seed = 1
+date = 2026-06-21   # for the Earth's magnetic field
+
+[source.start]      # on its feet
+latitude_deg = 47.397742
+longitude_deg = 8.545594
+height_m = 488.0    # above the ellipsoid
+course_deg = 0.0
+
+[source.wind]       # 3 m/s from the west, with gusts
+kind = "gusts"
+to_north_m_s = 0.0
+to_east_m_s = 3.0
+speed_at_20_feet_m_s = 3.0
+height_above_ground_m = 30.0
+airspeed_m_s = 7.0
+
+[vehicle]
+kind = "multirotor"
+
+[estimator]
+kind = "ekf"
+accel_noise_m_s2_per_sqrt_hz = 8.6e-3
+gyro_noise_rad_s_per_sqrt_hz = 1.2e-3
+accel_bias_walk_m_s2_per_sqrt_s = 1e-4
+gyro_bias_walk_rad_s_per_sqrt_s = 1e-6
+gnss_lever_arm_m = [0.0, 0.0, -0.1]
+baro = true
+baro_bias_walk_m_per_sqrt_h = 12.0
+mag = true
+
+[guidance]
+kind = "line-of-sight"
+
+[controller]
+kind = "geometric"
+
+[mavlink]
+address = "127.0.0.1:14550"     # where QGroundControl listens
+listen = "127.0.0.1:14580"      # for what others send, such as a source of positions
+speed = 1.0                     # 2.0 is twice as fast as the real time
+geoid_height_m = 47.0           # sea level above the ellipsoid here, for the heights that QGroundControl shows
+
+[output]
+folder = "target/qgroundcontrol"

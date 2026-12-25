@@ -49,6 +49,9 @@ what the simulated sensors measure.
 Each command prints how the flight went, and leaves this plot, one of the height and the airspeed, and a log in
 `target/demo`. `strapdown replay` can run the log through other filters.
 
+You can also plan the mission in QGroundControl and command the vehicle from there:
+[here is how](docs/tool/qgroundcontrol.md).
+
 To swap a part, change a word in the config file:
 
 | Part | Key | Choices |
@@ -77,7 +80,8 @@ A small robot with a lidar maps an office that it doesn't know, and then drives 
 
 - **Fly a real vehicle.** It has no drivers, and no board has run it. CI only builds the flight code for a Cortex-M4F. If you
   want to fly today, use PX4 or ArduPilot.
-- **Talk to a ground station.** MAVLink is [planned](https://github.com/jbrodovsky/brant/issues/5).
+- **Do everything that a ground station offers.** QGroundControl can watch, plan and command, but
+  [some of its buttons](docs/tool/qgroundcontrol.md#buttons-for-brant) need an autopilot that it knows.
 - **Take boats and robots on wheels through a mission.** They follow paths or drive to a goal, and only aircraft fly whole missions.
 - **See obstacles in the air.** Only a robot on wheels maps rooms and drives around things. An aircraft plans around the areas
   and hills that you give it, and knows of nothing else.
@@ -91,6 +95,7 @@ The [milestones](https://github.com/jbrodovsky/brant/milestones) say what comes 
 |---|---|---|
 | [`brant-flight`](crates/brant-flight/) | The autopilot: guidance, control, mixing, the mission and failsafes | yes |
 | [`brant-msgs`](crates/brant-msgs/) | The messages between the microcontroller that flies and a computer that plans | yes |
+| [`brant-mavlink`](crates/brant-mavlink/) | Lets QGroundControl and others who speak MAVLink watch, plan and command | yes |
 | [`brant-blocks`](crates/brant-blocks/) | Block diagrams as Rust code. It works without the autopilot, too | yes |
 | [`brant-map`](crates/brant-map/) | Maps and SLAM from the scans of a 2D lidar, with or without the autopilot | no |
 | [`brant-route`](crates/brant-route/) | Drives a robot to a place on such a map, around what is in the way | no |

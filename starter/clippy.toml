@@ -1,0 +1,4 @@
+# In bytes. What keeps a vehicle from being armed is an error that lists everything at once, and there is no heap to put it
+# on.
+large-error-threshold = 256
+enum-variant-size-threshold = 256

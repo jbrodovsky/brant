@@ -25,7 +25,8 @@ struct Arguments {
 enum Command {
     /// Fly a multirotor or a fixed-wing in a simulator, as a config file says, and print how it went.
     ///
-    /// The config names legs to fly in the air, or a mission file from `plan` to fly from the ground to the ground.
+    /// The config names legs to fly in the air, or a mission file from `plan` to fly from the ground to the ground. Or it
+    /// opens the vehicle to a ground station that speaks MAVLink, such as QGroundControl, which plans the mission.
     ///
     /// The config also names a folder. Once the flight is over, it holds flight.mcap, a log with what the estimator was
     /// given, its solutions and reports, the truth and the actuators, and two plots, track.svg and height-airspeed.svg.
@@ -134,6 +135,11 @@ fn fly_as(config: &Path) -> Result<String, Box<dyn Error>> {
     let config = FlightConfig::read(config)?;
     if let Some(warning) = fly::warning(&config)? {
         print_to(io::stderr().lock(), &format!("warning: {warning}\n"))?;
+    }
+    if let Some(mavlink) = &config.mavlink {
+        let (address, listen) = (&mavlink.address, &mavlink.listen);
+        let words = format!("The vehicle speaks MAVLink to {address} and listens at {listen}. Ctrl-C ends it.\n");
+        print_to(io::stderr().lock(), &words)?;
     }
     let flown = fly::run(&config);
     if let Err(FlightError::EndedBadly { summary, .. }) = &flown {

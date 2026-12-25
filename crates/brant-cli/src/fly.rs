@@ -14,12 +14,16 @@
 //! of its way. A flight that ends badly removes them, and leaves the output of an older one as it was. Its log is
 //! kept as **`failed-flight.mcap`**, because it shows what went wrong, and the error has the summary up to there.
 //!
-//! The same config gives the same files, bit for bit, on the same machine. On another platform, the last bits may differ,
-//! because `num-traits` takes its functions from the system there.
+//! With `[mavlink]` in the config, a ground station plans the mission and commands the vehicle. The flight then takes as
+//! long as it takes, and [`run`] returns after its landing. The log has the positions from outside that it was given.
+//!
+//! The same config gives the same files, bit for bit, on the same machine, unless a ground station commands. On another
+//! platform, the last bits may differ, because `num-traits` takes its functions from the system there.
 
 mod abilities;
 mod error;
 mod flight_record;
+mod ground_station;
 mod legs;
 mod limits;
 mod link;
@@ -44,7 +48,7 @@ use strapdown::{
 };
 use strapdown_physics::Simulator;
 
-use crate::config::{FlightConfig, MissionSource, VehicleKind};
+use crate::config::{FlightConfig, VehicleKind};
 use strapdown_cli::log::FlightTruth;
 use strapdown_cli::replay::AnyIns;
 
@@ -56,6 +60,7 @@ pub use summary::{FlightSummary, LegSummary, MeasurementSummary, NavigationError
 
 use error::Section;
 use legs::PlannedLeg;
+use mission::Orders;
 use parts::{AnyAttitudeLaw, AnyCourseLaw};
 use recorder::{Moment, Recorder};
 use summary::FlightTotal;
@@ -125,18 +130,29 @@ pub fn warning(config: &FlightConfig) -> Result<Option<String>, FlightError> {
 
 /// How long the flight of `config` should take.
 fn expected<V: SimulatedVehicle>(config: &FlightConfig) -> Result<Time, FlightError> {
-    match mission_of(config)? {
-        Some(source) => mission::expected::<V>(config, source),
+    match orders_of(config)? {
+        Some(orders) => mission::expected::<V>(config, orders),
         None => Ok(Plan::<V>::new(config)?.expected),
     }
 }
 
-/// The mission that `config` asks for, if it has no legs.
-fn mission_of(config: &FlightConfig) -> Result<Option<&MissionSource>, FlightError> {
+/// Where the vehicle has its mission from, if it flies no legs.
+fn orders_of(config: &FlightConfig) -> Result<Option<Orders<'_>>, FlightError> {
+    let either = "and a flight has one or the other";
     if config.mission.is_some() && !config.leg.is_empty() {
-        return Err(Section::new("[mission]").refuse("there is a `[[leg]]` too, and a flight has one or the other"));
+        return Err(Section::new("[mission]").refuse(format!("there is a `[[leg]]` too, {either}")));
     }
-    Ok(config.mission.as_ref())
+    let Some(mavlink) = &config.mavlink else {
+        return Ok(config.mission.as_ref().map(Orders::File));
+    };
+    let section = Section::new("[mavlink]");
+    if config.mission.is_some() {
+        return Err(section.refuse(format!("there is a `[mission]` too, {either}")));
+    }
+    if !config.leg.is_empty() {
+        return Err(section.refuse(format!("there is a `[[leg]]` too, {either}")));
+    }
+    Ok(Some(Orders::GroundStation(mavlink)))
 }
 
 /// About how many bytes the log of a flight has that takes the `expected` time. That is 90 kB per second for what the
@@ -150,8 +166,8 @@ fn log_bytes(expected: Time, solution_interval_s: f64) -> f64 {
 type AnyAutopilot<V> = Autopilot<AnyIns, AnyCourseLaw, AnyAttitudeLaw, <V as SimulatedVehicle>::Control>;
 
 fn fly<V: SimulatedVehicle>(config: &FlightConfig) -> Result<FlightSummary, FlightError> {
-    if let Some(source) = mission_of(config)? {
-        return mission::fly::<V>(config, source);
+    if let Some(orders) = orders_of(config)? {
+        return mission::fly::<V>(config, orders);
     }
     let plan = Plan::<V>::new(config)?;
     Flight::take_off(config, plan)?.fly()

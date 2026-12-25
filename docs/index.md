@@ -21,6 +21,8 @@ and for 30 s there is no GNSS, which is the kink in its line:
 The plots and a log are in `target/demo/multirotor`. To see that parts can be swapped, open
 `examples/demo/multirotor.toml`, change `kind = "ekf"` to `"ukf"`, and fly again.
 
+For a vehicle of your own, begin with [From numbers to a board](vehicle/index.md).
+
 ## Drive a robot through rooms
 
 ```bash
