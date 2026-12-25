@@ -1,0 +1,556 @@
+//! `brant setup`: the templates have every option with its true default, and the questions lead to flights that work.
+
+// Says that the helpers are test code too, so that Clippy lets them unwrap.
+#![cfg(test)]
+
+use std::fmt::Debug;
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+
+use brant_cli::config::{
+    ControllerConfig, EstimatorConfig, FenceConfig, FlightConfig, GoalConfig, GroundConfig, GuidanceConfig, HillConfig,
+    ItemConfig, LegConfig, MavlinkConfig, MissionConfig, MissionSource, OdometryConfig, OutageConfig, RouteConfig,
+    RouteStartConfig, SensorsConfig, SimulatorSource, StartConfig, VehicleConfig, WindConfig,
+};
+use brant_cli::fly;
+use brant_cli::plan::plan_mission;
+use brant_cli::setup::{FileKind, SetupError, guide};
+use serde::de::DeserializeOwned;
+use strapdown::uom::si::length::meter;
+
+/// The lines of a template with the name of their section, such as `source.wind`. Before the first one, it is empty.
+fn with_sections(template: &str) -> Vec<(String, &str)> {
+    let mut section = String::new();
+    let mut lines = Vec::new();
+    for line in template.lines() {
+        if let Some(head) = line.trim_start_matches('#').strip_prefix('[') {
+            section = head.trim_matches(['[', ']']).to_owned();
+        }
+        lines.push((section.clone(), line));
+    }
+    lines
+}
+
+/// The key of a line that sets an option, also of one that is commented out.
+fn key_of(line: &str) -> Option<&str> {
+    let (key, _) = line.strip_prefix('#').unwrap_or(line).split_once(" = ")?;
+    (!key.contains(' ')).then_some(key)
+}
+
+/// The names that the error for `text` says are possible.
+fn possible<C: DeserializeOwned>(text: &str) -> Vec<String> {
+    let Err(error) = toml::from_str::<C>(text) else {
+        panic!("{text} should be wrong");
+    };
+    let message = error.to_string();
+    assert!(message.contains("no_such"), "{message}");
+    let Some((_, names)) = message.split_once("expected ") else {
+        assert!(message.contains("there are no"), "{message}");
+        return Vec::new();
+    };
+    let names = names.lines().next().unwrap();
+    names.split('`').skip(1).step_by(2).map(str::to_owned).collect()
+}
+
+/// The keys of a section that has no kinds.
+fn keys<C: DeserializeOwned>() -> Vec<String> {
+    possible::<C>("no_such_key = 1")
+}
+
+/// The kinds of a section, with the keys that each one has beside its `kind`.
+fn kinds<C: DeserializeOwned>() -> Vec<(String, Vec<String>)> {
+    let kinds = possible::<C>("kind = 'no_such_kind'");
+    kinds
+        .into_iter()
+        .map(|kind| {
+            let keys = possible::<C>(&format!("kind = '{kind}'\nno_such_key = 1"));
+            (kind, keys)
+        })
+        .collect()
+}
+
+/// Fails unless the section of the template has all these keys, or sections of their own for them.
+fn assert_has_keys(template: &str, section: &str, keys: &[String]) {
+    assert!(!keys.is_empty(), "no keys of [{section}] were found");
+    let lines = with_sections(template);
+    for key in keys {
+        let path = if section.is_empty() {
+            key.clone()
+        } else {
+            format!("{section}.{key}")
+        };
+        let is_there = lines
+            .iter()
+            .any(|(name, line)| *name == path || (name == section && key_of(line).is_some_and(|name| name == key)));
+        assert!(is_there, "the template lacks `{key}` in [{section}]");
+    }
+}
+
+/// Fails unless the template names all kinds of the section, in quotes, and has all their keys.
+fn assert_has_kinds(template: &str, section: &str, kinds: &[(String, Vec<String>)]) {
+    assert!(!kinds.is_empty(), "no kinds of [{section}] were found");
+    for (kind, keys) in kinds {
+        assert!(
+            template.contains(&format!("\"{kind}\"")),
+            "the template lacks the {section} \"{kind}\""
+        );
+        if !keys.is_empty() {
+            assert_has_keys(template, section, keys);
+        }
+    }
+}
+
+#[test]
+fn the_template_of_a_flight_has_every_key_and_every_choice() {
+    let template = FileKind::Flight.template();
+    for (section, keys) in [
+        ("", keys::<FlightConfig>()),
+        ("source", keys::<SimulatorSource>()),
+        ("source.start", keys::<StartConfig>()),
+        ("source.sensors", keys::<SensorsConfig>()),
+        ("vehicle", keys::<VehicleConfig>()),
+        ("estimator", keys::<EstimatorConfig>()),
+        ("controller", keys::<ControllerConfig>()),
+        ("mission", keys::<MissionSource>()),
+        ("mavlink", keys::<MavlinkConfig>()),
+        ("mavlink.odometry", keys::<OdometryConfig>()),
+        ("output", keys::<brant_cli::config::Output>()),
+    ] {
+        assert_has_keys(template, section, &keys);
+    }
+    assert_has_kinds(template, "source.wind", &kinds::<WindConfig>());
+    assert_has_kinds(template, "guidance", &kinds::<GuidanceConfig>());
+    assert_has_kinds(template, "leg", &kinds::<LegConfig>());
+    for kinds in [
+        possible::<VehicleConfig>("kind = 'no_such_kind'"),
+        possible::<EstimatorConfig>("kind = 'no_such_kind'"),
+        possible::<ControllerConfig>("kind = 'no_such_kind'"),
+        possible::<LegConfig>(
+            "kind = 'orbit'\nnorth_m = 0\neast_m = 0\nheight_m = 0\nspeed_m_s = 1\nradius_m = 1\nturns = 1\n\
+             direction = 'no_such_direction'",
+        ),
+    ] {
+        assert!(kinds.len() > 1);
+        for kind in kinds {
+            assert!(
+                template.contains(&format!("\"{kind}\"")),
+                "the template lacks \"{kind}\""
+            );
+        }
+    }
+    let outage = template
+        .lines()
+        .find(|line| key_of(line) == Some("gnss_outage"))
+        .unwrap();
+    for key in keys::<OutageConfig>() {
+        assert!(outage.contains(&format!("{key} = ")), "{outage}");
+    }
+}
+
+#[test]
+fn the_templates_of_a_route_and_a_mission_have_every_key_and_every_choice() {
+    let route = FileKind::Route.template();
+    for (section, keys) in [
+        ("", keys::<RouteConfig>()),
+        ("vehicle", keys::<VehicleConfig>()),
+        ("start", keys::<RouteStartConfig>()),
+        ("goal", keys::<GoalConfig>()),
+        ("ground", keys::<GroundConfig>()),
+        ("hill", keys::<HillConfig>()),
+        ("fence", keys::<FenceConfig>()),
+    ] {
+        assert_has_keys(route, section, &keys);
+    }
+    let mission = FileKind::Mission.template();
+    assert_has_keys(mission, "", &keys::<MissionConfig>());
+    assert_has_keys(mission, "fence", &keys::<FenceConfig>());
+    assert_has_kinds(mission, "item", &kinds::<ItemConfig>());
+    for template in [route, mission] {
+        for kind in possible::<FenceConfig>("kind = 'no_such_kind'") {
+            assert!(template.contains(&format!("\"{kind}\"")), "{kind}");
+        }
+    }
+}
+
+/// The template with the options of these lines taken in, counted from 0.
+fn with_options(template: &str, are_meant: impl Fn(usize) -> bool) -> String {
+    let lines = template.lines().enumerate();
+    let lines = lines.map(|(number, line)| {
+        if are_meant(number) {
+            line.strip_prefix('#').unwrap()
+        } else {
+            line
+        }
+    });
+    lines.collect::<Vec<_>>().join("\n")
+}
+
+/// The keys that only some kinds have, so that they can't be taken in by themselves.
+fn is_of_another_kind(section: &str, key: &str) -> bool {
+    section == "source.wind" || (section == "guidance" && key != "lookahead_m")
+}
+
+#[test]
+fn each_option_that_is_commented_out_has_its_default() {
+    let template = FileKind::Flight.template();
+    let config: FlightConfig = toml::from_str(template).unwrap();
+    let mut count = 0;
+    for (number, (section, line)) in with_sections(template).into_iter().enumerate() {
+        let Some(key) = key_of(line).filter(|_| line.starts_with('#')) else {
+            continue;
+        };
+        let is_another_task = section.starts_with("mission") || section.starts_with("mavlink");
+        if is_another_task || is_of_another_kind(&section, key) {
+            continue;
+        }
+        let changed: FlightConfig = toml::from_str(&with_options(template, |line| line == number)).unwrap();
+        // The default of some depends on others, and is `None` until then.
+        if changed != config {
+            let text = format!("{config:?}");
+            assert!(
+                text.contains(&format!("{key}: None")),
+                "[{section}] {line} is not the default"
+            );
+        }
+        count += 1;
+    }
+    assert!(count > 20, "only {count}");
+}
+
+#[test]
+fn the_defaults_of_the_estimator_that_it_works_out_are_true() {
+    let template = FileKind::Flight.template();
+    let sections = with_sections(template);
+    let with_all: FlightConfig = toml::from_str(&with_options(template, |number| {
+        let (section, line) = &sections[number];
+        section == "estimator" && line.starts_with('#') && key_of(line).is_some()
+    }))
+    .unwrap();
+    let config: FlightConfig = toml::from_str(template).unwrap();
+    assert_ne!(with_all.estimator, config.estimator);
+    assert_eq!(with_all.estimator.name(), config.estimator.name());
+    let settings = |config: &FlightConfig| format!("{:?}", config.estimator.ins_config().unwrap());
+    assert_eq!(settings(&with_all), settings(&config));
+}
+
+/// Takes in the commented options of one section, but only these keys if some are given.
+fn section_with(template: &str, section: &str, kind: Option<(&str, &[String])>) -> String {
+    let mut text = String::new();
+    for (name, line) in with_sections(template) {
+        let option = line.strip_prefix('#').unwrap_or(line);
+        let Some(key) = key_of(line).filter(|_| name == section) else {
+            continue;
+        };
+        match kind {
+            Some((kind, _)) if key == "kind" => {
+                text.extend(["kind = '", kind, "'\n"]);
+            }
+            Some((_, keys)) if !keys.iter().any(|wanted| wanted == key) => {}
+            _ => text.extend([option, "\n"]),
+        }
+    }
+    text
+}
+
+fn read<C: DeserializeOwned + Debug>(text: &str) -> C {
+    toml::from_str(text).unwrap_or_else(|error| panic!("{error}in:\n{text}"))
+}
+
+#[test]
+fn what_belongs_to_another_choice_can_be_used_as_it_is() {
+    let template = FileKind::Flight.template();
+    for (kind, keys) in kinds::<WindConfig>() {
+        read::<WindConfig>(&section_with(template, "source.wind", Some((&kind, &keys))));
+    }
+    for (kind, keys) in kinds::<GuidanceConfig>() {
+        read::<GuidanceConfig>(&section_with(template, "guidance", Some((&kind, &keys))));
+    }
+    let mavlink: MavlinkConfig = read(&section_with(template, "mavlink", None));
+    assert_eq!(mavlink, MavlinkConfig::default());
+    read::<OdometryConfig>(&section_with(template, "mavlink.odometry", None));
+    read::<MissionSource>(&section_with(template, "mission", None));
+    let route = FileKind::Route.template();
+    read::<HillConfig>(&section_with(route, "hill", None));
+    for template in [route, FileKind::Mission.template()] {
+        read::<FenceConfig>(&section_with(template, "fence", None));
+    }
+}
+
+/// All options of a template, also those that are commented out.
+fn with_everything(template: &str) -> String {
+    with_options(template, |number| {
+        let line = template.lines().nth(number).unwrap();
+        line.starts_with("#[") || (line.starts_with('#') && key_of(line).is_some())
+    })
+}
+
+#[test]
+fn a_route_can_be_planned_with_and_without_its_options() {
+    let template = FileKind::Route.template();
+    let straight = plan_mission(&read::<RouteConfig>(template)).unwrap();
+    let around = plan_mission(&read::<RouteConfig>(&with_everything(template))).unwrap();
+    assert!(around.item.len() > straight.item.len());
+    assert_eq!((straight.fence.len(), around.fence.len()), (0, 1));
+}
+
+/// A new empty folder for the files of one test.
+fn folder(name: &str) -> PathBuf {
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("setup").join(name);
+    if folder.exists() {
+        fs::remove_dir_all(&folder).unwrap();
+    }
+    fs::create_dir_all(&folder).unwrap();
+    folder
+}
+
+/// Answers the questions about a flight, and reads what comes of it.
+fn answered(path: &Path, answers: &[&str]) -> FlightConfig {
+    let made = guide(
+        (answers.join("\n") + "\n").as_bytes(),
+        Vec::new(),
+        Some(path.to_owned()),
+    )
+    .unwrap();
+    assert_eq!(made.path, path);
+    FlightConfig::read(path).unwrap()
+}
+
+/// Flies the legs of `config`. The vehicle must stay within `limit` metres RMS of each, as in the examples.
+fn assert_flies(mut config: FlightConfig, output: PathBuf, limit: f64) {
+    config.output.folder = output;
+    let summary = fly::run(&config).unwrap();
+    assert_eq!(summary.legs.len(), config.leg.len());
+    for leg in &summary.legs {
+        assert!(leg.distance.rms.get::<meter>() < limit, "{summary}");
+        assert!(leg.height.rms.get::<meter>() < 2.0, "{summary}");
+    }
+    assert!(summary.failures.is_empty(), "{summary}");
+}
+
+/// Enter, to each question about a flight with legs in still air.
+const DEFAULTS: [&str; 12] = [""; 12];
+
+#[test]
+fn the_defaults_of_the_questions_are_the_template() {
+    let config = answered(&folder("defaults").join("flight.toml"), &DEFAULTS);
+    assert_eq!(config, read(FileKind::Flight.template()));
+}
+
+#[test]
+fn the_template_flies() {
+    assert_flies(read(FileKind::Flight.template()), folder("template"), 2.0);
+}
+
+#[test]
+fn the_fixed_wing_flies_as_answered() {
+    let folder = folder("fixed-wing");
+    let mut answers = DEFAULTS;
+    answers[0] = "fixed-wing";
+    let config = answered(&folder.join("flight.toml"), &answers);
+    assert_flies(config, folder, 3.0);
+}
+
+#[test]
+fn both_vehicles_fly_in_gusts_with_every_part() {
+    for (vehicle, limit) in [("1", 3.0), ("2", 6.0)] {
+        for (number, (estimator, guidance, controller)) in
+            [("1", "1", "1"), ("2", "2", "2"), ("1", "3", "1"), ("2", "4", "2")]
+                .into_iter()
+                .enumerate()
+        {
+            let folder = folder(&format!("gusts-{vehicle}-{number}"));
+            let path = folder.join("flight.toml");
+            let start = ["47.4", "8.5", "488", "120"];
+            let wind = ["gusts", "4", "300"];
+            let outage = ["yes", "40", "10"];
+            let answers = [
+                &[vehicle, "legs"][..],
+                &start,
+                &wind,
+                &outage,
+                &[estimator, guidance, controller, "flown"],
+            ];
+            let config = answered(&path, &answers.concat());
+            assert_eq!(config.output.folder, Path::new("flown"));
+            assert_flies(config, folder, limit);
+        }
+    }
+}
+
+#[test]
+fn the_wind_blows_away_from_where_it_comes() {
+    let path = folder("wind").join("flight.toml");
+    let config = answered(
+        &path,
+        &["", "", "", "", "", "", "steady", "5", "270", "", "", "", "", ""],
+    );
+    let west_wind = WindConfig::Steady {
+        to_north_m_s: 0.0,
+        to_east_m_s: 5.0,
+    };
+    assert_eq!(config.source.wind, west_wind);
+    assert!(!fs::read_to_string(path).unwrap().contains("-0.0\n"));
+}
+
+#[test]
+fn both_vehicles_fly_the_mission_of_the_template() {
+    let folder = folder("mission");
+    let mission = folder.join("mission.toml");
+    fs::write(&mission, with_everything(FileKind::Mission.template())).unwrap();
+    for vehicle in ["multirotor", "fixed-wing"] {
+        let path = folder.join(format!("{vehicle}.toml"));
+        // In the wind of the demo. In still air, the airspeed of the aircraft fails before it takes off (issue #77).
+        let (start, wind) = (["", "", "", ""], ["steady", "6.25", "323"]);
+        let what = [vehicle, "mission", mission.to_str().unwrap()];
+        let answers = [&what[..], &start, &wind, &["", "", "", "", ""]].concat();
+        let mut config = answered(&path, &answers);
+        assert_eq!(config.leg, []);
+        config.output.folder = folder.join(vehicle);
+        let summary = fly::run(&config).unwrap();
+        assert!(summary.failures.is_empty(), "{summary}");
+    }
+}
+
+#[test]
+fn a_ground_station_can_plan_the_mission() {
+    let path = folder("ground-station").join("flight.toml");
+    let mut answers = DEFAULTS;
+    answers[1] = "ground-station";
+    let config = answered(&path, &answers);
+    assert_eq!((config.leg.len(), &config.mission), (0, &None));
+    assert_eq!(config.mavlink, Some(MavlinkConfig::default()));
+    fly::warning(&config).unwrap();
+}
+
+#[test]
+fn the_guided_file_keeps_every_option() {
+    let path = folder("options").join("flight.toml");
+    let mut answers = DEFAULTS;
+    answers[..2].copy_from_slice(&["fixed-wing", "ground-station"]);
+    answered(&path, &answers);
+    let options = |text: &str| {
+        let options = text.lines().filter_map(key_of).map(str::to_owned);
+        options.collect::<Vec<_>>()
+    };
+    let text = fs::read_to_string(path).unwrap();
+    assert_eq!(options(&text), options(FileKind::Flight.template()));
+}
+
+#[test]
+fn it_writes_nothing_if_the_answers_end_too_early() {
+    let path = folder("early").join("flight.toml");
+    for count in 0..DEFAULTS.len() {
+        let answers = "\n".repeat(count);
+        let error = guide(answers.as_bytes(), Vec::new(), Some(path.clone())).unwrap_err();
+        assert!(matches!(error, SetupError::Ended), "{count}: {error}");
+        assert!(!path.exists());
+    }
+}
+
+#[test]
+fn it_asks_for_another_name_instead_of_losing_the_answers() {
+    let folder = folder("names");
+    let (taken, new) = (folder.join("taken.toml"), folder.join("new.toml"));
+    fs::write(&taken, "mine").unwrap();
+    let nowhere = folder.join("nowhere/flight.toml");
+    let answers = format!(
+        "{}{}\n{}\n",
+        "\n".repeat(DEFAULTS.len()),
+        taken.display(),
+        new.display()
+    );
+    let mut said = Vec::new();
+    let made = guide(answers.as_bytes(), &mut said, Some(nowhere)).unwrap();
+    assert_eq!(made.path, new);
+    assert_eq!(fs::read_to_string(&taken).unwrap(), "mine");
+    let said = String::from_utf8(said).unwrap();
+    assert!(
+        said.contains("can't write") && said.contains("is there already"),
+        "{said}"
+    );
+}
+
+/// Runs `brant` with these arguments in `folder`, and types the `answers`.
+fn brant(folder: &Path, arguments: &[&str], answers: &str) -> Output {
+    let mut running = Command::new(env!("CARGO_BIN_EXE_brant"))
+        .args(arguments)
+        .current_dir(folder)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    // It may end without reading them.
+    running.stdin.take().unwrap().write_all(answers.as_bytes()).ok();
+    running.wait_with_output().unwrap()
+}
+
+fn text(bytes: Vec<u8>) -> String {
+    String::from_utf8(bytes).unwrap()
+}
+
+#[test]
+fn the_command_prints_a_template_or_writes_a_new_file() {
+    let folder = folder("command");
+    for (arguments, kind) in [
+        (&["setup"][..], FileKind::Flight),
+        (&["setup", "flight"], FileKind::Flight),
+        (&["setup", "route"], FileKind::Route),
+        (&["setup", "mission"], FileKind::Mission),
+    ] {
+        let done = brant(&folder, arguments, "");
+        assert!(done.status.success());
+        assert_eq!(text(done.stdout), kind.template());
+        assert_eq!(text(done.stderr), "");
+    }
+    let write = ["setup", "route", "-o", "route.toml"];
+    let done = brant(&folder, &write, "");
+    let printed = text(done.stdout);
+    assert_eq!(
+        printed,
+        "route.toml is ready. Plan it with: brant plan route.toml -o mission.toml\n"
+    );
+    assert_eq!(
+        fs::read_to_string(folder.join("route.toml")).unwrap(),
+        FileKind::Route.template()
+    );
+    let planned = brant(&folder, &["plan", "route.toml", "-o", "mission.toml"], "");
+    assert!(planned.status.success(), "{}", text(planned.stderr));
+    let again = brant(&folder, &write, "");
+    assert_eq!(again.status.code(), Some(1));
+    assert!(text(again.stderr).starts_with("error: route.toml is there already"));
+}
+
+#[test]
+fn the_guided_command_says_what_to_do_next() {
+    let folder = folder("guided-command");
+    let guided = |file: &str, answers: &str| {
+        let done = brant(&folder, &["setup", "--guided", "-o", file], answers);
+        (done.status.success(), text(done.stdout) + &text(done.stderr))
+    };
+    let enter = |count| "\n".repeat(count);
+    let (is_done, said) = guided("a.toml", &enter(12));
+    assert!(
+        is_done && said.ends_with("a.toml is ready. Fly it with: brant fly a.toml\n"),
+        "{said}"
+    );
+    let (is_done, said) = guided("b.toml", &format!("\nmission\n{}", enter(12)));
+    let next = "there is no mission.toml yet. Make one with: brant setup mission -o mission.toml\n";
+    assert!(is_done && said.contains(next), "{said}");
+    // More wind than the multirotor can stand.
+    let (is_done, said) = guided("c.toml", &format!("{}steady\n40\n{}", enter(6), enter(6)));
+    assert!(is_done && said.contains("it can't be flown yet"), "{said}");
+    let (is_done, said) = guided("a.toml", &enter(20));
+    assert!(
+        !is_done && !said.contains("Which vehicle?") && said.contains("is there already"),
+        "{said}"
+    );
+    let (is_done, said) = guided("d.toml", &enter(3));
+    assert!(!is_done && said.contains("no file was written"), "{said}");
+    assert!(!folder.join("d.toml").exists());
+    let route = brant(&folder, &["setup", "route", "--guided"], "");
+    assert_eq!(route.status.code(), Some(1));
+    assert!(text(route.stderr).contains("only for a flight"));
+}
