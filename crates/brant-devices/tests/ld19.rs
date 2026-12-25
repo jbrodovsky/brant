@@ -197,6 +197,9 @@ mod over_a_serial_port {
         let clock = Clock::start();
         let before = exchange(&mut port, &mut line, &mut lidar, &clock);
         assert_eq!(before.len(), 600);
+        // Bytes that wait and have no place to go are no pulled cable.
+        port.send(b"?").unwrap();
+        assert_eq!(line.read(&mut []), b"");
         assert_eq!(line.problem(), None);
 
         port.unplug().unwrap();

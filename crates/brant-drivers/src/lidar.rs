@@ -35,7 +35,7 @@ pub struct LidarPoint {
 pub struct Turn<'a> {
     /// When the first beam was measured.
     pub started_at: Micros,
-    /// The time from the first beam of this turn to the first of the next.
+    /// The time from the first beam of this turn to the first of the next, or to where the points were left out.
     pub duration: Micros,
     /// Where the first beam points, from the forward axis of the sensor towards the right.
     pub first_angle: Angle,
@@ -58,6 +58,8 @@ pub struct Turns {
     pace: Option<Pace>,
     /// The first slot of the present turn, or `None` before the first whole turn.
     first: Option<Slot>,
+    /// The last slot that has a place in `ranges`.
+    kept: Option<Slot>,
     count: usize,
     ranges: [Option<Length>; MOST_POINTS],
     /// Those of the turn that was handed over last.
@@ -109,6 +111,7 @@ impl Turns {
             last: None,
             pace: None,
             first: None,
+            kept: None,
             count: 0,
             ranges: [None; MOST_POINTS],
             finished: [None; MOST_POINTS],
@@ -140,10 +143,8 @@ impl Turns {
         // Also if one of them isn't a number.
         let is_usable = steps <= half_a_turn && step.time <= half_a_turn * pace.time.max(1.0) && half_a_turn >= 4.0;
         if !is_usable {
-            *self = Self {
-                last: self.last,
-                ..Self::new()
-            };
+            // Also without the last point, or the next one could seem to have come round.
+            *self = Self::new();
             return None;
         }
         if steps <= 1.0 {
@@ -171,7 +172,7 @@ impl Turns {
         let has_come_round = last.is_some_and(|last| slot.angle < last.angle);
         let mut finished = None;
         if has_come_round {
-            finished = last.and_then(|last| self.end(&last));
+            finished = self.end();
             self.first = Some(slot);
             self.count = 0;
         }
@@ -179,14 +180,15 @@ impl Turns {
             && let Some(place) = self.ranges.get_mut(self.count)
         {
             *place = range;
+            self.kept = Some(slot);
             self.count = self.count.saturating_add(1);
         }
         finished
     }
 
-    /// Ends the turn whose last beam was `last`.
-    fn end(&mut self, last: &Slot) -> Option<Finished> {
-        let first = self.first?;
+    /// Ends the present turn.
+    fn end(&mut self) -> Option<Finished> {
+        let (first, last) = (self.first?, self.kept?);
         let steps = self.count.checked_sub(1).filter(|steps| *steps > 0)? as f64;
         mem::swap(&mut self.ranges, &mut self.finished);
         Some(Finished {
@@ -274,6 +276,35 @@ mod tests {
         let turns = turns((0..500).filter(|number| !(200..300).contains(number)));
         let starts: Vec<_> = turns.iter().map(|turn| turn.0).collect();
         assert_eq!(starts, [75_000, 375_000]);
+    }
+
+    #[test]
+    fn a_turn_that_begins_after_a_gap_is_left_out() {
+        // From 270 degrees to 180 degrees, one turn later.
+        let turns = turns((0..500).filter(|number| !(150..225).contains(number)));
+        let starts: Vec<_> = turns.iter().map(|turn| turn.0).collect();
+        assert_eq!(starts, [275_000, 375_000]);
+    }
+
+    #[test]
+    fn the_beams_of_a_turn_with_too_many_points_stay_in_place() {
+        let mut turns = Turns::new();
+        let mut found = 0;
+        for number in 0_u32..5_000 {
+            let point = LidarPoint {
+                measured_at: Micros(u64::from(number) * 100),
+                angle: Angle::new::<degree>(f64::from(number % 2_000) * 0.18),
+                ..point(number)
+            };
+            let Some(turn) = turns.add(&point) else {
+                continue;
+            };
+            found += 1;
+            assert_eq!(turn.ranges.len(), MOST_POINTS);
+            assert!((turn.angle_step.get::<degree>() - 0.18).abs() < 1e-9);
+            assert_eq!(turn.duration, Micros(102_400));
+        }
+        assert_eq!(found, 1);
     }
 
     #[test]
