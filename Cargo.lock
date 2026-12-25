@@ -1062,7 +1062,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 [[package]]
 name = "strapdown"
 version = "0.1.0"
-source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=5b3a2ac84f6e8f441cb11a9ef60bc5ab0497c391#5b3a2ac84f6e8f441cb11a9ef60bc5ab0497c391"
+source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=64149b308752e8954728dc7d1e90f19c7c2fac35#64149b308752e8954728dc7d1e90f19c7c2fac35"
 dependencies = [
  "estimate",
  "libm",
@@ -1073,7 +1073,7 @@ dependencies = [
 [[package]]
 name = "strapdown-cli"
 version = "0.1.0"
-source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=5b3a2ac84f6e8f441cb11a9ef60bc5ab0497c391#5b3a2ac84f6e8f441cb11a9ef60bc5ab0497c391"
+source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=64149b308752e8954728dc7d1e90f19c7c2fac35#64149b308752e8954728dc7d1e90f19c7c2fac35"
 dependencies = [
  "clap",
  "csv",
@@ -1092,7 +1092,7 @@ dependencies = [
 [[package]]
 name = "strapdown-physics"
 version = "0.1.0"
-source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=5b3a2ac84f6e8f441cb11a9ef60bc5ab0497c391#5b3a2ac84f6e8f441cb11a9ef60bc5ab0497c391"
+source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=64149b308752e8954728dc7d1e90f19c7c2fac35#64149b308752e8954728dc7d1e90f19c7c2fac35"
 dependencies = [
  "libm",
  "rand_chacha",
