@@ -9,7 +9,7 @@ default:
     @just --list
 
 # Every CI job, in order.
-ci: fmt deny clippy test rustdoc user-guide bare-metal no-c
+ci: fmt deny clippy test rustdoc user-guide bare-metal no-c starter
 
 # rustfmt: check formatting.
 fmt:
@@ -23,11 +23,13 @@ fmt-fix:
 # dependencies: no GPL, LGPL or AGPL, crates.io and strapdown-rs as the only sources, one copy of the shared crates.
 deny:
     cargo deny --locked check bans licenses sources
+    cargo deny --locked --manifest-path starter/Cargo.toml --config deny.toml check bans licenses sources
 
 # Not in `just ci`: the Audit workflow runs it weekly and when dependencies change.
 # Security advisories, yanked versions and unmaintained direct dependencies.
 audit:
     cargo deny --locked check advisories
+    cargo deny --locked --manifest-path starter/Cargo.toml --config deny.toml check advisories
 
 # clippy
 clippy:
@@ -45,7 +47,7 @@ examples:
     cargo build --release -p brant-examples --examples
     for file in crates/brant-examples/examples/*.rs; do cargo run --quiet --release -p brant-examples --example "$(basename "$file" .rs)" || exit 1; done
 
-# The figures of `brant fly` (demo_*.svg and fly_*.svg) are copied by hand.
+# The figures of `brant fly` (demo_*.svg, fly_*.svg and *odometry.svg) and of QGroundControl are copied by hand.
 # Redraw the examples' figures in docs/figures (not a CI job). Commit what changes.
 figures:
     cargo build --release -p brant-examples --examples
@@ -63,11 +65,11 @@ user-guide:
 # into pages. `just serve 8123` picks another port. The pages quote the examples and configs, so those are watched too.
 # Serve the user guide at http://localhost:8000/, rebuilding on save.
 serve port="8000":
-    uvx --with-requirements docs/requirements.txt mkdocs serve --livereload --dev-addr localhost:{{port}} --watch crates/brant-examples --watch examples
+    uvx --with-requirements docs/requirements.txt mkdocs serve --livereload --dev-addr localhost:{{port}} --watch crates/brant-examples --watch examples --watch starter
 
 # bare metal (thumbv7em-none-eabihf): any use of std in the no_std crates fails to build.
 bare-metal:
-    cargo build -p brant-flight -p brant-msgs --target thumbv7em-none-eabihf
+    cargo build -p brant-flight -p brant-msgs -p brant-mavlink --target thumbv7em-none-eabihf
     cargo build -p brant-blocks --target thumbv7em-none-eabihf
     cargo build -p brant-blocks --all-features --target thumbv7em-none-eabihf
 
@@ -76,7 +78,47 @@ no-c:
     #!/usr/bin/env bash
     set -euo pipefail
     tree=$(cargo tree --workspace -e normal,build --prefix none)
+    tree+=$'\n'$(cargo tree --manifest-path starter/Cargo.toml --workspace --target all -e normal,build --prefix none)
     if grep -E '^(cc|cmake|bindgen) ' <<<"$tree"; then
         echo "error: a dependency needs a C toolchain" >&2
         exit 1
     fi
+
+# Start a vehicle of your own: copies `starter/` to a new folder, outside of this repository. `just new ../my-vehicle`
+new folder:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ -e "{{folder}}" ]; then
+        echo "error: {{folder}} exists already" >&2
+        exit 1
+    fi
+    mkdir -p "{{folder}}"
+    tar -C starter --exclude=./target -cf - . | tar -C "{{folder}}" -xf -
+    # The copy finds Brant's crates in this clone.
+    # Not with `sed`, for which some characters of a path have a meaning.
+    clone="$PWD" awk '
+        BEGIN { old = "path = \"../crates/" }
+        at = index($0, old) {
+            $0 = substr($0, 1, at - 1) "path = \"" ENVIRON["clone"] "/crates/" substr($0, at + length(old))
+        }
+        { print }
+    ' starter/Cargo.toml > "{{folder}}/Cargo.toml"
+    echo "{{folder}} is ready. Its README.md says how to go on."
+
+# In a copy, because in here cargo would also read this repository's .cargo/config.toml. Needs `qemu-system-arm`.
+# starter: what `just new` makes builds for the desktop, a companion computer and the STM32H7, and flies.
+starter:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    folder=$(mktemp -d)
+    trap 'rm -rf "$folder"' EXIT
+    just new "$folder/vehicle"
+    # Keeps what was built for the next time.
+    mkdir -p target/starter
+    ln -s "$PWD/target/starter" "$folder/vehicle/target"
+    cd "$folder/vehicle"
+    cargo metadata --locked --format-version 1 > /dev/null
+    cargo fmt --all --check
+    cargo clippy --workspace --all-targets -- -D warnings
+    cargo clippy -p board --target thumbv7em-none-eabihf -- -D warnings
+    just fly test emulate board companion

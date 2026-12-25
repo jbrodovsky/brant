@@ -174,6 +174,7 @@ pub(crate) fn in_code(vehicle: VehicleKind, output: &Path) -> FlightConfig {
             },
         ],
         mission: None,
+        mavlink: None,
         output: Output::new(output.to_owned()),
     }
 }

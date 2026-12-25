@@ -6,7 +6,8 @@ use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, Magn
 use strapdown::uom::si::{acceleration, angle, angular_velocity, length, magnetic_flux_density, velocity};
 use strapdown::{
     Covariance, Geodetic, HiddenMovement, LatitudeLongitude, Micros, Missing, Movement, NavError, NavSolution,
-    PositionFix, RollPitchHeading, Rot, SensorEvent, SensorProblem, SensorSample, SourceId, Vec3, VelocityFix,
+    PositionFix, RollPitchHeading, Rot, SensorEvent, SensorProblem, SensorSample, SourceId, StartBiases, StartSigmas,
+    StartState, Vec3, VelocityFix,
 };
 
 use crate::samples;
@@ -215,6 +216,58 @@ fn a_solution_is_along_north_east_and_down() {
     };
     let refused = message::Solution::try_from(&nowhere);
     assert_eq!(refused, Err(NavError::NonFinite { what: "position" }));
+}
+
+#[test]
+fn a_vehicle_on_the_ground_says_where_it_would_start_from() {
+    let place = LatitudeLongitude {
+        latitude: degrees(40.0),
+        longitude: degrees(-75.0),
+    };
+    let place = Geodetic::new(place, meters(123.5)).unwrap();
+    let facing = RollPitchHeading {
+        roll: degrees(1.0),
+        pitch: degrees(-2.0),
+        heading: degrees(130.0),
+    };
+    let start = StartState {
+        time: Micros(42),
+        position: place.to_ecef(),
+        velocity: Vec3::zeros(),
+        attitude: place.ned_to_ecef() * Rot::from_roll_pitch_heading(facing),
+        biases: StartBiases::default(),
+        sigmas: StartSigmas {
+            position: meters(1.5),
+            velocity: Velocity::new::<velocity::meter_per_second>(0.25),
+            tilt: degrees(0.5),
+            heading: degrees(6.0),
+            accel_bias: Acceleration::new::<acceleration::meter_per_second_squared>(0.1),
+            gyro_bias: AngularVelocity::new::<angular_velocity::degree_per_second>(0.1),
+            baro_bias: meters(1.0),
+            mag_bias: MagneticFluxDensity::new::<magnetic_flux_density::microtesla>(1.0),
+        },
+    };
+    let sent = message::Solution::try_from(&start).unwrap();
+    assert_eq!(sent.time_us, 42);
+    let numbers = [
+        [sent.height_m, sent.roll_deg, sent.pitch_deg],
+        [sent.heading_deg, 0.0, 0.0],
+        sent.velocity_ned_m_s,
+        sent.position_sigma_ned_m,
+        sent.velocity_sigma_ned_m_s,
+        sent.attitude_sigma_ned_deg,
+    ];
+    let expected = [
+        [123.5, 1.0, -2.0],
+        [130.0, 0.0, 0.0],
+        [0.0; 3],
+        [1.5; 3],
+        [0.25; 3],
+        [0.5, 0.5, 6.0],
+    ];
+    for (number, expected) in numbers.iter().flatten().zip(expected.iter().flatten()) {
+        assert!((number - expected).abs() < 2e-5_f32, "{numbers:?}");
+    }
 }
 
 const FIX: message::OutsideFix = message::OutsideFix {

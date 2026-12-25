@@ -71,6 +71,9 @@ extra_css:
 
 nav:
   - Home: index.md
+  - Your own vehicle:
+      - From numbers to a board: vehicle/index.md
+      - Builds: vehicle/builds.md
   - Flight:
       - flight/index.md
       - Path following: flight/paths.md
@@ -86,6 +89,7 @@ nav:
   - The command-line tool:
       - Fly: tool/fly.md
       - Plan: tool/plan.md
+      - QGroundControl: tool/qgroundcontrol.md
   - Making it yours:
       - Parts of your own: extending/parts.md
       - Block diagrams: extending/diagrams.md
