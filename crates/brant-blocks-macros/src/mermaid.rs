@@ -3,10 +3,10 @@
 use std::fmt::Write;
 
 use quote::ToTokens;
-use syn::{GenericArgument, Member, PathArguments, Type};
+use syn::{GenericArgument, Ident, Member, PathArguments, Type};
 
 use crate::graph::Edge;
-use crate::syntax::{Diagram, Endpoint, Kind, Node};
+use crate::syntax::{Diagram, Endpoint, Kind, Node, plain};
 
 /// The picture of `diagram`, with the nodes of each slower rate in a box of their own.
 pub(crate) fn draw(diagram: &Diagram, edges: &[Edge]) -> String {
@@ -18,7 +18,11 @@ pub(crate) fn draw(diagram: &Diagram, edges: &[Edge]) -> String {
         line(
             &mut text,
             "    ",
-            &format!("subgraph rate_{0}[\"{0}: every {1} steps\"]", rate.name, rate.every),
+            &format!(
+                "subgraph rate_{0}[\"{0}: every {1} steps\"]",
+                plain(&rate.name),
+                rate.every
+            ),
         );
         for node in diagram
             .nodes
@@ -41,12 +45,12 @@ fn line(text: &mut String, indent: &str, content: &str) {
 }
 
 /// The name of a node for Mermaid. A few words, such as `end`, mean something there, and none ends like this.
-fn identifier(end: &impl ToString) -> String {
-    format!("{}_", end.to_string())
+fn identifier(name: &Ident) -> String {
+    format!("{}_", plain(name))
 }
 
 fn shape(node: &Node) -> String {
-    let (name, id) = (&node.name, identifier(&node.name));
+    let (name, id) = (plain(&node.name), identifier(&node.name));
     match &node.kind {
         Kind::Input(_) | Kind::Output(_) => format!("{id}([\"{name}\"])"),
         Kind::Constant(_, value) => format!("{id}([\"{name} = {}\"])", escaped(&value.to_token_stream().to_string())),

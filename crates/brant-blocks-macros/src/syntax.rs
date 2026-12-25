@@ -1,6 +1,7 @@
 //! What a diagram is written like: declarations of nodes and rates, and wires between the nodes.
 
 use proc_macro2::Span;
+use syn::ext::IdentExt;
 use syn::parse::{Parse, ParseStream};
 use syn::punctuated::Punctuated;
 use syn::{Attribute, Error, Expr, ExprPath, Ident, LitInt, Member, Token, Type, Visibility, braced, parenthesized};
@@ -43,6 +44,29 @@ pub(crate) struct Node {
     pub(crate) kind: Kind,
     /// The name after the `@`.
     pub(crate) rate: Option<Ident>,
+}
+
+impl Node {
+    /// What the error of this node is called among the errors of the diagram: `speed_loop` becomes `SpeedLoop`.
+    ///
+    /// Not every name gives an identifier. `None` stands for a node that can't fail.
+    pub(crate) fn variant(&self) -> Option<String> {
+        if !matches!(self.kind, Kind::Block(_) | Kind::State(_)) {
+            return None;
+        }
+        let mut text = String::new();
+        for word in plain(&self.name).split('_') {
+            let mut letters = word.chars();
+            text.extend(letters.next().into_iter().flat_map(char::to_uppercase));
+            text.push_str(letters.as_str());
+        }
+        Some(text)
+    }
+}
+
+/// A name without `r#`, which is how it goes into the names that the macro makes.
+pub(crate) fn plain(name: &Ident) -> String {
+    name.unraw().to_string()
 }
 
 /// What a node is.
