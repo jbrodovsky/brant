@@ -61,7 +61,7 @@ All 32 combinations of these with the two vehicles fly in the tests. A part of y
 |---|---|---|
 | [`brant-flight`](crates/brant-flight/) | The autopilot: guidance, control, mixing, the mission and failsafes | yes |
 | [`brant-msgs`](crates/brant-msgs/) | The messages between the microcontroller that flies and a computer that plans | yes |
-| [`brant-map`](crates/brant-map/) | Maps from the scans of a 2D lidar, with or without the autopilot | no |
+| [`brant-map`](crates/brant-map/) | Maps and SLAM from the scans of a 2D lidar, with or without the autopilot | no |
 | [`brant-world`](crates/brant-world/) | Simulated rooms, with a lidar and a robot that carries it | no |
 | [`brant-cli`](crates/brant-cli/) | The `brant` command: fly in the simulator, and plan routes | no |
 | [`brant-examples`](crates/brant-examples/) | The programs that the guide quotes | no |

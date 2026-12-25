@@ -40,7 +40,8 @@ This writes `office.yaml` and `office.pgm`, which ROS tools and image editors ca
 
 ## What to look out for
 
-- **The map is as good as the poses.** With poses that drift, walls get double.
+- **The map is as good as the poses.** With poses that drift, walls get double. If nothing knows where the robot is, use a
+  [`Mapper`](slam.md).
 - **Something that has gone fades** once beams go through where it was: the default settings need 15 scans at most. A beam that
   doesn't come back says nothing, so in a hall that is longer than the lidar reaches, it stays until the robot is nearer.
 - **Glass and black things** don't send beams back, so they are missing from the map.

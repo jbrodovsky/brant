@@ -11,6 +11,9 @@ stops, the vehicle goes on without it.
 | `LaserScan` | One turn of a lidar, with the time of each beam |
 | `ScanPoints` | Makes points of a scan, and takes out how the robot moved during it |
 | `OccupancyGrid` | Puts scans together to a map: free, taken, or not yet seen |
+| `Mapper` | Maps a building that the robot doesn't know yet, and finds the robot on that map (SLAM) |
+| `ScanOdometry` | Measures how the robot moves from one scan to the next |
+| `PoseHistory` | Remembers where the robot was a moment ago |
 
 ```rust
 use brant_map::strapdown::nalgebra::Vector2;
@@ -34,6 +37,6 @@ assert_eq!(map.cell_at(Vector2::new(2.0, 1.0)), Cell::Unknown);
 
 ## What it doesn't do
 
-- It takes the pose of the robot as given. If that is off, so is the map.
+- An `OccupancyGrid` takes the pose of the robot as given. If that is off, so is the map. A `Mapper` finds the poses.
 - Everything is flat: it knows what is as high as the lidar, and nothing above or below.
 - A beam that doesn't come back says nothing.

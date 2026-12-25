@@ -76,6 +76,7 @@ nav:
   - Rooms:
       - rooms/index.md
       - Maps: rooms/maps.md
+      - Mapping an unknown building: rooms/slam.md
   - The command-line tool:
       - Fly: tool/fly.md
       - Plan: tool/plan.md
