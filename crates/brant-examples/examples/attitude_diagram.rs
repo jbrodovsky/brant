@@ -25,7 +25,6 @@ use strapdown::{Body, Micros, Plant, SensorSource, TorqueVector, Vec3};
 const DURATION: Micros = Micros(20_000_000);
 const SEED: u64 = 1;
 
-// --8<-- [start:diagram]
 diagram! {
     /// From a wanted attitude to a torque: one PID for the rate about each body axis.
     #[derive(Debug, Clone)]
@@ -80,7 +79,6 @@ fn rate_back(wanted: AttitudeReference<f64>, now: AttitudeState<f64>, time: f64)
 fn beyond(missing: f64) -> Saturation {
     Saturation::from_commands(missing, 0.0)
 }
-// --8<-- [end:diagram]
 
 // --8<-- [start:law]
 /// The diagram as an attitude law of the autopilot.

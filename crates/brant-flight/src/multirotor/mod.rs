@@ -581,12 +581,11 @@ const fn control_error(error: PositionLoopError, elapsed: f64) -> ControlError {
         )
         | PositionLoopError::Attitude(error)
         | PositionLoopError::Thrust(error) => error,
-        PositionLoopError::TimeStep | PositionLoopError::AgainstWind(AgainstWindError::TimeStep) => {
-            time_step_error(elapsed)
-        }
+        PositionLoopError::TimeStep
+        | PositionLoopError::AgainstWind(AgainstWindError::TimeStep)
+        | PositionLoopError::Elapsed(_) => time_step_error(elapsed),
         // The others can't fail.
-        PositionLoopError::Elapsed(never)
-        | PositionLoopError::Correction(never)
+        PositionLoopError::Correction(never)
         | PositionLoopError::ForceWasLimited(never)
         | PositionLoopError::WantedForce(never)
         | PositionLoopError::LastCommand(never) => match never {},
