@@ -1,5 +1,6 @@
 //! `just tune`: the same flights with several values of `VELOCITY_TIME_S`.
 
+use std::panic::resume_unwind;
 use std::thread;
 
 use vehicle::autopilot::navigation;
@@ -33,11 +34,15 @@ fn main() {
     }
 }
 
+/// All flights with this value. If one panics, so does this.
 fn flights(velocity_time: f64) -> Vec<Result<Summary, FlightError>> {
     thread::scope(|scope| {
         let flights: Vec<_> = SEEDS
             .map(|seed| scope.spawn(move || fly(seed, velocity_time, navigation, |_| {})))
             .collect();
-        flights.into_iter().filter_map(|flight| flight.join().ok()).collect()
+        flights
+            .into_iter()
+            .map(|flight| flight.join().unwrap_or_else(|panic| resume_unwind(panic)))
+            .collect()
     })
 }

@@ -29,6 +29,7 @@ deny:
 # Security advisories, yanked versions and unmaintained direct dependencies.
 audit:
     cargo deny --locked check advisories
+    cargo deny --locked --manifest-path starter/Cargo.toml --config deny.toml check advisories
 
 # clippy
 clippy:
@@ -64,7 +65,7 @@ user-guide:
 # into pages. `just serve 8123` picks another port. The pages quote the examples and configs, so those are watched too.
 # Serve the user guide at http://localhost:8000/, rebuilding on save.
 serve port="8000":
-    uvx --with-requirements docs/requirements.txt mkdocs serve --livereload --dev-addr localhost:{{port}} --watch crates/brant-examples --watch examples
+    uvx --with-requirements docs/requirements.txt mkdocs serve --livereload --dev-addr localhost:{{port}} --watch crates/brant-examples --watch examples --watch starter
 
 # bare metal (thumbv7em-none-eabihf): any use of std in the no_std crates fails to build.
 bare-metal:
@@ -75,6 +76,7 @@ no-c:
     #!/usr/bin/env bash
     set -euo pipefail
     tree=$(cargo tree --workspace -e normal,build --prefix none)
+    tree+=$'\n'$(cargo tree --manifest-path starter/Cargo.toml --workspace --target all -e normal,build --prefix none)
     if grep -E '^(cc|cmake|bindgen) ' <<<"$tree"; then
         echo "error: a dependency needs a C toolchain" >&2
         exit 1
@@ -91,7 +93,14 @@ new folder:
     mkdir -p "{{folder}}"
     tar -C starter --exclude=./target -cf - . | tar -C "{{folder}}" -xf -
     # The copy finds Brant's crates in this clone.
-    sed "s|path = \"../crates/|path = \"$PWD/crates/|" starter/Cargo.toml > "{{folder}}/Cargo.toml"
+    # Not with `sed`, for which some characters of a path have a meaning.
+    clone="$PWD" awk '
+        BEGIN { old = "path = \"../crates/" }
+        at = index($0, old) {
+            $0 = substr($0, 1, at - 1) "path = \"" ENVIRON["clone"] "/crates/" substr($0, at + length(old))
+        }
+        { print }
+    ' starter/Cargo.toml > "{{folder}}/Cargo.toml"
     echo "{{folder}} is ready. Its README.md says how to go on."
 
 # In a copy, because in here cargo would also read this repository's .cargo/config.toml. Needs `qemu-system-arm`.
@@ -109,4 +118,5 @@ starter:
     cargo metadata --locked --format-version 1 > /dev/null
     cargo fmt --all --check
     cargo clippy --workspace --all-targets -- -D warnings
+    cargo clippy -p board --target thumbv7em-none-eabihf -- -D warnings
     just fly test emulate board companion

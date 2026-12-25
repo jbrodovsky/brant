@@ -12,8 +12,8 @@ use strapdown::uom::si::{
     velocity,
 };
 use strapdown::{
-    AccelBiasWalk, BaroBiasWalk, BiasSigmas, Geodetic, GyroBiasWalk, InsConfig, InsNoise, LatitudeLongitude,
-    MagBiasWalk, MagneticField, Micros, NavError, Ned, Vec3,
+    AccelBiasWalk, BaroBiasWalk, BiasSigmas, GyroBiasWalk, InsConfig, InsNoise, LatitudeLongitude, MagBiasWalk,
+    MagneticField, Micros, NavError, Ned, Vec3,
 };
 use strapdown_physics::{
     BaroErrors, Earth, Environment, Feet, FlightDynamics, GnssErrors, Ground, ImuErrors, MagErrors, MassProperties,
@@ -35,6 +35,8 @@ pub type World = Simulator<Multirotor, 4>;
 /// # Errors
 ///
 /// Returns a [`NavError`] if one of the [`numbers`] can't be.
+// Inlined, everything that it takes to make the world would stay on the stack for the whole flight.
+#[inline(never)]
 pub fn standing(seed: u64) -> Result<World, NavError> {
     let below = LatitudeLongitude {
         latitude: Angle::new::<angle::degree>(45.0),
@@ -59,15 +61,6 @@ pub fn standing(seed: u64) -> Result<World, NavError> {
     let sensors = SensorSuite::new(sensor_errors(), Seed::single(seed))?;
     let off = [AngularVelocity::default(); 4];
     Simulator::new(dynamics, sensors, off, SimulatorConfig::default())
-}
-
-/// Where the vehicle stands at first.
-///
-/// # Errors
-///
-/// None in practice: the numbers of the start are good.
-pub fn start() -> Result<Geodetic, NavError> {
-    Geodetic::from_ecef(&standing(1)?.state().position)
 }
 
 fn airframe() -> Result<Multirotor, NavError> {

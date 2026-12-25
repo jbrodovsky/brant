@@ -38,9 +38,9 @@ just starter      # `starter/` on three targets: `apt install qemu-system-arm`
 ## strapdown
 
 The three strapdown crates are git dependencies, all from one commit, which `Cargo.toml` pins. To move to a newer one,
-change `rev` in all three places, and in the three of `starter/Cargo.toml`. To try a change to strapdown before it is merged, give cargo a file with a
-`[patch."https://github.com/jbrodovsky/strapdown-rs"]` section that names a local checkout: `cargo --config <file> ...`.
-Don't commit the `Cargo.lock` that this makes.
+change `rev` in all three places, and in the three of `starter/Cargo.toml`. To try a change to strapdown before it is
+merged, give cargo a file with a `[patch."https://github.com/jbrodovsky/strapdown-rs"]` section that names a local
+checkout: `cargo --config <file> ...`. Don't commit the `Cargo.lock` that this makes.
 
 ## Code
 

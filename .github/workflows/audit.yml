@@ -39,3 +39,4 @@ jobs:
         with:
           tool: cargo-deny
       - run: cargo deny --locked check advisories
+      - run: cargo deny --locked --manifest-path starter/Cargo.toml --config deny.toml check advisories

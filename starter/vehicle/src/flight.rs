@@ -9,7 +9,9 @@ use brant_flight::{
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::f64::{AngularVelocity, Length, Velocity};
 use strapdown::uom::si::{angular_velocity, length, velocity};
-use strapdown::{Estimator, Micros, NavError, NavSolution, Plant, SensorEvent, SensorSource, StartState, TangentPlane};
+use strapdown::{
+    Estimator, Geodetic, Micros, NavError, NavSolution, Plant, SensorEvent, SensorSource, StartState, TangentPlane,
+};
 use strapdown_physics::BodyState;
 
 use crate::autopilot::{Autopilot, Navigation, commander};
@@ -90,6 +92,7 @@ impl From<Refusal> for FlightError {
 /// One step of the flight, for whoever watches it.
 #[derive(Debug)]
 pub struct Moment<'a> {
+    /// The time of this step, from the start of the simulation.
     pub time: Micros,
     /// What the sensors measured.
     pub events: &'a [SensorEvent],
@@ -114,7 +117,7 @@ pub struct Summary {
     pub off_the_lines_m: f64,
     /// How far it landed from its start, in metres.
     pub landed_off_m: f64,
-    /// How fast it touched the ground, in m/s.
+    /// How fast it touched the ground, in m/s. If it bounced, that is the hardest contact.
     pub touchdown_m_s: f64,
     /// The part of the flight in which a motor was at its limit, in percent. If that is more than a few, the vehicle is
     /// tuned too fast or too weak.
@@ -138,7 +141,7 @@ where
     let mut world = world::standing(seed)?;
     let mut autopilot = commander(velocity_time, make_navigation)?;
     autopilot.load(mission()?)?;
-    let plane = TangentPlane::new(world::start()?);
+    let plane = TangentPlane::new(Geodetic::from_ecef(&world.state().position)?);
     let mut record = Record::default();
     while world.time() < LONGEST {
         // There is no heap, so the list has a fixed length. The first event fills it, and the others replace that.
@@ -153,10 +156,8 @@ where
             count += 1;
         }
         let events = &events[..count];
-        // --8<-- [start:step]
         let output = autopilot.step(world.time(), events, &mut |_report| {});
         world.command(&output.actuators)?;
-        // --8<-- [end:step]
         let position = plane.to_local(&world.state().position).get::<length::meter>();
         let moment = Moment {
             time: world.time(),
@@ -236,12 +237,13 @@ impl Record {
         }
     }
 
-    /// Takes the speed with which the vehicle has just come down, if it has.
+    /// Takes the speed with which the vehicle has just come down, if it has. If it bounces, the hardest contact counts.
     fn touch(&mut self, world: &mut World) {
         if let Some(touchdown) = world.take_touchdown()
             && self.mode == Some(Mode::Land)
         {
-            self.summary.touchdown_m_s = touchdown.state.velocity.norm().get::<velocity::meter_per_second>();
+            let speed = touchdown.state.velocity.norm().get::<velocity::meter_per_second>();
+            self.summary.touchdown_m_s = self.summary.touchdown_m_s.max(speed);
         }
     }
 

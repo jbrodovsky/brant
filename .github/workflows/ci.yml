@@ -97,6 +97,7 @@ jobs:
         shell: bash
         run: |
           tree=$(cargo tree --workspace -e normal,build --prefix none)
+          tree+=$'\n'$(cargo tree --manifest-path starter/Cargo.toml --workspace --target all -e normal,build --prefix none)
           if grep -E '^(cc|cmake|bindgen) ' <<<"$tree"; then
             echo "::error::a dependency needs a C toolchain"
             exit 1
