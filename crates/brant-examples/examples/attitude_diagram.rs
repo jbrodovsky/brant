@@ -10,6 +10,7 @@ use brant_examples::figure::{Color, Corner, Figure};
 use brant_examples::setup::meters_per_second;
 use brant_examples::x500::{SAMPLE, hovering, navigation, plane, point, position};
 use brant_examples::{ExampleResult, wants_figure};
+use brant_flight::orientate::vehicle::path::LineOfSight;
 use brant_flight::regulate::geometric::{AttitudeReference, AttitudeState, attitude_error};
 use brant_flight::regulate::limits::Saturation;
 use brant_flight::regulate::pid::{Gains, Pid};
@@ -229,6 +230,10 @@ fn main() -> ExampleResult {
         fs::write(path.with_file_name("pid_attitude.mmd"), PidAttitude::DIAGRAM)?;
         fs::write(path.with_file_name("multirotor.mmd"), Multirotor::DIAGRAM)?;
         fs::write(path.with_file_name("fixed_wing.mmd"), FixedWing::DIAGRAM)?;
+        fs::write(
+            path.with_file_name("path_follower.mmd"),
+            PathFollower::<LineOfSight<f64>>::DIAGRAM,
+        )?;
     }
     Ok(())
 }

@@ -13,7 +13,7 @@ keywords.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-brant-blocks = { workspace = true, features = ["regulate"] }
+brant-blocks = { workspace = true, features = ["orientate", "regulate"] }
 libm.workspace = true
 orientate.workspace = true
 regulate.workspace = true

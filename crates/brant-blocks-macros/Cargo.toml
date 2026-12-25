@@ -16,7 +16,7 @@ proc-macro = true
 # What every procedural macro is made with. They run in the compiler, and nothing of them gets into the program.
 proc-macro2 = "1"
 quote = "1"
-syn = { version = "3", features = ["full"] }
+syn = { version = "3", features = ["full", "visit"] }
 
 [lints]
 workspace = true

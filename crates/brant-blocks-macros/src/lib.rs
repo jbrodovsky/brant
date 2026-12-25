@@ -5,9 +5,10 @@
 //! 1. `syntax` reads the declarations and wires.
 //! 2. `graph` checks the wires and orders the blocks.
 //! 3. `mermaid` draws the diagram as text.
-//! 4. `codegen` writes the types and the `step` function.
+//! 4. `codegen` writes the types and the `step` function. `generics` says which of them have which type parameters.
 
 mod codegen;
+mod generics;
 mod graph;
 mod mermaid;
 mod syntax;
