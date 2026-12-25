@@ -70,7 +70,7 @@ impl GuideConfig {
         }
     }
 
-    fn limits(&self) -> Result<Limits, NavError> {
+    pub(crate) fn limits(&self) -> Result<Limits, NavError> {
         let limits = Limits {
             radius: self.radius.get::<meter>(),
             speed: self.speed.get::<meter_per_second>(),
@@ -100,6 +100,11 @@ impl GuideConfig {
             (self.patience.get::<second>(), "patience"),
         ] {
             check_positive(number, what)?;
+        }
+        if !limits.can_be_checked() {
+            return Err(NavError::Invalid {
+                what: "speed for the size of the robot",
+            });
         }
         Ok(limits)
     }
@@ -149,10 +154,40 @@ struct Trip {
     /// The least time that was left to the goal, and how many seconds ago that was.
     least: f64,
     since: f64,
+    /// The least time that was left to turn at the goal.
+    least_turn: f64,
+    /// How often a much longer way had to be taken.
+    detours: u32,
+}
+
+impl Trip {
+    /// Takes the new way as it is if it is so much longer that the robot couldn't come nearer to the goal in time. It has still to
+    /// come nearer on that one soon.
+    fn notice_detour(&mut self, left: Option<f64>, patience: f64) {
+        let is_much_longer = |left: &f64| self.least.is_finite() && *left > self.least + patience / 2.0;
+        if let Some(left) = left.filter(is_much_longer)
+            && self.detours < MOST_DETOURS
+        {
+            self.least = left;
+            self.detours = self.detours.saturating_add(1);
+        }
+    }
+
+    /// Notices if less time is left than ever before, to get to the goal or to turn there.
+    fn notice_progress(&mut self, left: Option<f64>, turn: Option<f64>) {
+        if let Some(left) = left.filter(|left| *left < self.least - NEARER) {
+            (self.least, self.since) = (left, 0.0);
+        }
+        if let Some(turn) = turn.filter(|turn| *turn < self.least_turn - NEARER) {
+            (self.least_turn, self.since) = (turn, 0.0);
+        }
+    }
 }
 
 /// By this many seconds it has to come nearer, or else it isn't getting anywhere.
 const NEARER: f64 = 0.5;
+/// After so many detours, longer ways count as no progress. Else a robot could go back and forth between two ways forever.
+const MOST_DETOURS: u32 = 10;
 
 /// Brings a robot to goals on a map. It finds the way, sees what is in it, and drives around that.
 ///
@@ -208,10 +243,15 @@ impl Guide {
     ///
     /// # Errors
     ///
-    /// Returns [`RouteError::GoalTaken`] if the robot doesn't fit there, by the map alone. It keeps its old goal then.
+    /// Returns [`RouteError::GoalTaken`] if the robot doesn't fit there, by the map alone, and [`RouteError::Number`] if the
+    /// heading isn't finite. It keeps its old goal then.
     pub fn go_to(&mut self, goal: Vector2<f64>, heading: Option<Angle>) -> Result<(), RouteError> {
+        if heading.is_some_and(|heading| !heading.is_finite()) {
+            return Err(NavError::NonFinite { what: "heading" }.into());
+        }
         let ways = Ways::to(goal, &Ground::new(&self.map), &self.limits).ok_or(RouteError::GoalTaken)?;
         self.gave_up = None;
+        self.driver.renew_goal();
         self.trip = Some(Trip {
             goal,
             heading,
@@ -219,6 +259,8 @@ impl Guide {
             planned: f64::INFINITY,
             least: f64::INFINITY,
             since: 0.0,
+            least_turn: f64::INFINITY,
+            detours: 0,
         });
         Ok(())
     }
@@ -227,6 +269,7 @@ impl Guide {
     pub fn stop(&mut self) {
         self.trip = None;
         self.gave_up = None;
+        self.driver.stop();
     }
 
     /// What to do until the next scan. `pose` is where the robot was on the map at the end of this one.
@@ -236,31 +279,40 @@ impl Guide {
     /// Returns [`RouteError::Map`] if the pose isn't finite, or so far off that the map would get too large. The robot should stop
     /// then.
     pub fn step(&mut self, scan: &ScanPoints, pose: &PlanarPose) -> Result<Progress, RouteError> {
-        self.seen.add(scan, pose)?;
+        if let Err(error) = self.seen.add(scan, pose) {
+            self.driver.stop();
+            return Err(error.into());
+        }
         let Some(mut trip) = self.trip.take() else {
             return Ok(self.gave_up.map_or(Progress::Arrived, Progress::GaveUp));
         };
+        let patience = self.config.patience.get::<second>();
         trip.planned += self.limits.interval;
         trip.since += self.limits.interval;
-        if trip.planned >= self.config.replan.get::<second>() {
+        let is_new = trip.planned >= self.config.replan.get::<second>();
+        if is_new {
             trip.planned = 0.0;
             let ground = Ground::new(&self.map).without(&self.seen);
             trip.ways = Ways::to(trip.goal, &ground, &self.limits);
         }
         let place = Vector2::new(pose.north.get::<meter>(), pose.east.get::<meter>());
         let left = trip.ways.as_ref().and_then(|ways| ways.seconds_from(place));
-        if let Some(left) = left.filter(|left| *left < trip.least - NEARER) {
-            (trip.least, trip.since) = (left, 0.0);
+        if is_new {
+            trip.notice_detour(left, patience);
         }
-        let drive = trip.ways.as_ref().map_or(Drive::Waiting, |ways| {
+        let drive = if let Some(ways) = &trip.ways {
             self.driver.step(ways, trip.heading, pose, scan.points())
-        });
+        } else {
+            self.driver.stop();
+            Drive::Waiting
+        };
+        trip.notice_progress(left, self.driver.seconds_to_turn(trip.heading, pose));
         let progress = match drive {
             Drive::Moving(speeds) => Progress::Driving(speeds),
             Drive::Waiting => Progress::Waiting,
             Drive::Arrived => return Ok(Progress::Arrived),
         };
-        if trip.since > self.config.patience.get::<second>() {
+        if trip.since > patience {
             let reason = if left.is_some() { Reason::Blocked } else { Reason::NoWay };
             self.gave_up = Some(reason);
             self.driver = Driver::new(self.limits);
@@ -280,4 +332,53 @@ fn nothing_seen(map: &OccupancyGrid) -> Result<OccupancyGrid, NavError> {
         surest: 0.85,
         ..*map.config()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MOST_DETOURS, Trip};
+    use strapdown::nalgebra::Vector2;
+
+    fn trip() -> Trip {
+        Trip {
+            goal: Vector2::zeros(),
+            heading: None,
+            ways: None,
+            planned: 0.0,
+            least: f64::INFINITY,
+            since: 0.0,
+            least_turn: f64::INFINITY,
+            detours: 0,
+        }
+    }
+
+    #[test]
+    fn a_robot_on_a_detour_comes_nearer_to_the_goal() {
+        let mut trip = trip();
+        trip.notice_progress(Some(10.0), None);
+        trip.since = 3.0;
+        trip.notice_detour(Some(25.0), 10.0);
+        // That alone is no progress, but the first half second on the new way is.
+        assert_eq!((trip.least, trip.since), (25.0, 3.0));
+        trip.notice_progress(Some(24.4), None);
+        assert_eq!((trip.least, trip.since), (24.4, 0.0));
+        // A little longer isn't a detour.
+        trip.notice_detour(Some(29.0), 10.0);
+        assert_eq!(trip.least, 24.4);
+    }
+
+    #[test]
+    fn going_back_and_forth_between_two_ways_ends() {
+        let mut trip = trip();
+        let mut resets = 0_u32;
+        for _ in 0..100 {
+            for left in [10.0, 25.0] {
+                trip.since = 1.0;
+                trip.notice_detour(Some(left), 10.0);
+                trip.notice_progress(Some(left), None);
+                resets += u32::from(trip.since == 0.0);
+            }
+        }
+        assert_eq!(resets, MOST_DETOURS + 1);
+    }
 }

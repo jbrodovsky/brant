@@ -9,8 +9,11 @@ use brant_map::{GridConfig, Mapper, MapperConfig, OccupancyGrid, PoseHistory, Sc
 use brant_route::{Guide, GuideConfig, Progress, Reason, RouteError, Speeds};
 use brant_world::{FloorPlan, LidarConfig, LidarRobot, Scan, Seen, Wall, navigator, position};
 use strapdown::nalgebra::Vector2;
-use strapdown::uom::si::angle::degree;
-use strapdown::uom::si::f64::{Angle, Length, Velocity};
+use strapdown::uom::si::angle::{degree, radian};
+use strapdown::uom::si::angular_velocity::degree_per_second;
+use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, Time, Velocity};
+use strapdown::uom::si::length::meter;
+use strapdown::uom::si::time::second;
 use strapdown::{Estimator, Micros, PlanarPose};
 use strapdown_physics::Seed;
 
@@ -98,6 +101,8 @@ impl Drive {
         assert!(faster <= most, "{next:?}");
         let most = Velocity::from(config.braking * config.interval) * rounding;
         assert!(-faster <= most, "{next:?}");
+        let most = AngularVelocity::from(config.turn_acceleration * config.interval) * rounding;
+        assert!((next.turn_rate - self.speeds.turn_rate).abs() <= most, "{next:?}");
     }
 }
 
@@ -164,6 +169,55 @@ fn it_gets_away_from_something_that_is_too_close() {
         let mut drive = Drive::new(with_box(south_west, north_east), 6);
         assert_eq!(drive.go_to([5.5, 4.0], None), Progress::Arrived);
     }
+}
+
+/// Half a turn at 10 degrees/s takes longer than its patience.
+#[test]
+fn a_robot_that_turns_slowly_at_the_goal_does_not_give_up() {
+    let mut drive = Drive::new(office(), 7);
+    let slow = GuideConfig {
+        turn_rate: AngularVelocity::new::<degree_per_second>(10.0),
+        patience: Time::new::<second>(6.0),
+        ..config()
+    };
+    drive.guide = Guide::new(&OFFICE, slow).unwrap();
+    // It is there already.
+    let (start, back) = (drive.robot.pose(), Angle::new::<degree>(179.0));
+    let goal = [start.north, start.east].map(|along| along.get::<meter>());
+    assert_eq!(drive.go_to(goal, Some(start.heading + back)), Progress::Arrived);
+    assert!(drive.robot.now() > Micros(15_000_000));
+}
+
+#[test]
+fn a_new_goal_or_a_stop_leaves_nothing_of_the_old_one() {
+    let mut drive = Drive::new(office(), 9);
+    assert_eq!(drive.go_to([5.5, 3.0], None), Progress::Arrived);
+    // 8 cm on, which is near enough only for a robot that has been there and turns.
+    let there = position(&drive.robot.pose());
+    let goal = [there.x, there.y + 0.08];
+    assert_eq!(drive.go_to(goal, None), Progress::Arrived);
+    assert!((position(&drive.robot.pose()) - Vector2::from(goal)).norm() < 0.06);
+    // Stopped at full speed, it starts from rest. `tick` checks how much faster it gets.
+    drive.guide.go_to([5.5, 8.0].into(), None).unwrap();
+    while drive.speeds.forward < config().speed * 0.99 {
+        drive.tick();
+    }
+    drive.guide.stop();
+    while drive.tick().is_none() {}
+    assert_eq!(drive.speeds, Speeds::default());
+    assert_eq!(drive.go_to([5.5, 8.0], None), Progress::Arrived);
+}
+
+#[test]
+fn a_heading_that_is_not_a_number_is_refused() {
+    let mut drive = Drive::new(office(), 5);
+    for radians in [f64::NAN, f64::INFINITY] {
+        let refused = drive
+            .guide
+            .go_to([5.5, 3.0].into(), Some(Angle::new::<radian>(radians)));
+        assert!(matches!(refused, Err(RouteError::Number(_))), "{refused:?}");
+    }
+    assert_eq!(drive.guide.go_to([5.5, 3.0].into(), None).ok(), Some(()));
 }
 
 #[test]

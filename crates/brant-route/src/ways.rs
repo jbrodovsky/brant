@@ -10,6 +10,7 @@ use crate::ground::{Frame, Ground};
 
 /// How many times longer the narrowest place counts, in addition.
 const NARROW: f64 = 4.0;
+
 /// How long it takes from every place on the ground to one goal, on the fastest way.
 ///
 /// The ways aren't tied to the directions of the grid. This is the fast marching method (Sethian, 1996): the time spreads from
@@ -26,10 +27,10 @@ pub(crate) struct Ways {
     slowness: Vec<f64>,
 }
 
-/// How long the robot takes for each metre with this much room to each side, or `None` if it doesn't fit. Little room counts as
-/// slow.
-fn seconds_per_metre(room: f64, limits: &Limits) -> Option<f64> {
-    if room < 0.0 {
+/// How long the robot takes for each metre with this much room to each side, or `None` if that is less than `least`. Little room
+/// counts as slow.
+fn seconds_per_metre(room: f64, least: f64, limits: &Limits) -> Option<f64> {
+    if room < least {
         return None;
     }
     let missing = (1.0 - room / limits.margin).max(0.0);
@@ -40,9 +41,13 @@ impl Ways {
     /// Looks for the ways to a goal, north and east in metres, or gives `None` if the robot doesn't fit there.
     pub(crate) fn to(goal: Vector2<f64>, ground: &Ground, limits: &Limits) -> Option<Self> {
         let clearance = ground.clearance();
+        // The room on the map may be too small by about a cell, as a wall hardly ever ends where a cell does. So here the robot may
+        // seem to have that much less than it wants, or it would find no way through a door that it fits through. The driver goes by
+        // what the lidar sees, and always keeps all of it.
+        let least = (limits.room - ground.frame().cell).max(0.0);
         let slowness: Vec<_> = clearance
             .iter()
-            .map(|clearance| seconds_per_metre(clearance - limits.radius, limits).unwrap_or(f64::INFINITY))
+            .map(|clearance| seconds_per_metre(clearance - limits.radius, least, limits).unwrap_or(f64::INFINITY))
             .collect();
         let mut ways = Self {
             times: vec![f64::INFINITY; slowness.len()],
@@ -216,6 +221,16 @@ mod tests {
         let narrow = Ways::to(goal, &room(0.15), &LIMITS).unwrap();
         assert_eq!(narrow.seconds_from(start), None);
         assert_eq!(narrow.direction_at(start), None);
+    }
+
+    #[test]
+    fn a_gap_is_too_narrow_if_the_driver_would_not_go_through() {
+        let (start, goal) = (Vector2::new(2.0, 2.0), Vector2::new(2.0, 6.0));
+        // The gap is 40 cm wide, and the robot 20 cm. So it has 10 cm to each side.
+        for (room, fits) in [(0.05, true), (0.2, false)] {
+            let ways = Ways::to(goal, &super::tests::room(0.4), &Limits { room, ..LIMITS }).unwrap();
+            assert_eq!(ways.seconds_from(start).is_some(), fits, "{room}");
+        }
     }
 
     #[test]

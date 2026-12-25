@@ -11,10 +11,10 @@ cargo run --release -p brant-examples --example driving
 mapped the office in 132 s
  133 s: arrived, 4 cm from the goal, touched nothing
  154 s: arrived, 4 cm from the goal, touched nothing
- 176 s: arrived, 4 cm from the goal, touched nothing
- 191 s: arrived, 5 cm from the goal, touched nothing
+ 177 s: arrived, 3 cm from the goal, touched nothing
+ 191 s: arrived, 6 cm from the goal, touched nothing
  209 s: arrived, 5 cm from the goal, touched nothing
- 233 s: arrived, 5 cm from the goal, touched nothing
+ 232 s: arrived, 5 cm from the goal, touched nothing
 ```
 
 ![A robot drives from room to room of the office, and around two boxes that were put there after it made its map.](../figures/driving.svg)
