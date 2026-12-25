@@ -72,7 +72,12 @@ impl FlightRecord {
             Self::Actuators { time, settings } => item(ACTUATORS, *time, &ActuatorsRecord::new(settings)),
             Self::Path { time, leg, setpoint } => item(PATH, *time, &PathRecord::new(*leg, setpoint)),
             Self::Sources(sources) => item(SOURCES, Micros(sources.time_us), sources),
-            Self::Status(status) => item(STATUS, Micros(status.time_us), status),
+            Self::Status(status) => {
+                let item = item(STATUS, Micros(status.time_us), status)?;
+                // `serde_json` writes `null` for a number that isn't finite, and that doesn't read back.
+                Self::from_item(&item)?;
+                Ok(item)
+            }
         }
     }
 
@@ -271,8 +276,8 @@ impl PathRecord {
 #[cfg(test)]
 mod tests {
     use brant_msgs::message::{
-        Aid, Armed, CommanderStatus, Doubts, Failsafe, Failures, GnssUse, MOST_AIDS, Manoeuvre, Mode, OutsideAid,
-        OutsideTrouble, PositionSource, Stage,
+        Aid, Armed, CommanderStatus, Disarmed, Doubts, Failsafe, Failures, GnssUse, MOST_AIDS, MOST_OBSTACLES,
+        Manoeuvre, Missing, Mode, NotReady, Obstacle, OutsideAid, OutsideTrouble, PositionSource, Stage,
     };
 
     use super::*;
@@ -353,6 +358,32 @@ mod tests {
             );
             assert_eq!(FlightRecord::from_item(&item).unwrap(), Some(record));
         }
+    }
+
+    #[test]
+    fn a_status_with_a_number_that_is_not_finite_is_an_error() {
+        let disarmed = |spread| {
+            let mut obstacles = [None; MOST_OBSTACLES];
+            obstacles[0] = Some(Obstacle::Alignment(Missing::Moving {
+                accel_spread_m_s2: spread,
+                accel_offset_m_s2: 0.0,
+                gyro_spread_deg_s: 0.0,
+                gyro_mean_deg_s: 0.0,
+            }));
+            FlightRecord::Status(Status {
+                time_us: 1,
+                commander: CommanderStatus::Disarmed(Disarmed {
+                    ready: Err(NotReady(obstacles)),
+                    starts_from: PositionSource::Gnss,
+                    gave_up: None,
+                    failed: None,
+                }),
+            })
+        };
+        let item = disarmed(0.5).to_item().unwrap();
+        assert_eq!(FlightRecord::from_item(&item).unwrap(), Some(disarmed(0.5)));
+        disarmed(f32::NAN).to_item().unwrap_err();
+        disarmed(f32::INFINITY).to_item().unwrap_err();
     }
 
     /// These are the messages of the serial line, whose own tests cover all that can be in them.

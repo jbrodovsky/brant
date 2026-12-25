@@ -5,7 +5,7 @@ use std::io::Write as _;
 use std::path::PathBuf;
 
 use brant_flight::PathSetpoint;
-use brant_msgs::message::{CommanderStatus, OutsideStatus, Status};
+use brant_msgs::message::{OutsideStatus, Status};
 use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::{length, velocity};
 use strapdown::{
@@ -84,7 +84,7 @@ pub(super) struct Recorder {
     solution_interval: SolutionInterval,
     last_moment: Option<Moment>,
     /// What the log said last that the vehicle was doing.
-    last_status: Option<CommanderStatus>,
+    last_status: Option<Status>,
     /// Where the path was last closest to the vehicle.
     last_on_the_path: Option<Vec3<Ecef, Position>>,
 }
@@ -163,7 +163,9 @@ impl Recorder {
             return self.write(moment);
         }
         match &moment.status {
-            Some(status) if self.last_status != Some(status.commander) => self.write_status(status),
+            Some(status) if self.last_status.map(|last| last.commander) != Some(status.commander) => {
+                self.write_status(status)
+            }
             _ => Ok(()),
         }
     }
@@ -218,14 +220,15 @@ impl Recorder {
             self.write_record(&FlightRecord::Path { time, leg, setpoint })?;
         }
         self.write_record(&FlightRecord::Sources(moment.sources))?;
-        moment
-            .status
-            .as_ref()
-            .map_or(Ok(()), |status| self.write_status(status))
+        match &moment.status {
+            // The log has it already if it was a change, and this is the last moment of the flight.
+            Some(status) if self.last_status != Some(*status) => self.write_status(status),
+            _ => Ok(()),
+        }
     }
 
     fn write_status(&mut self, status: &Status) -> Result<(), LogError> {
-        self.last_status = Some(status.commander);
+        self.last_status = Some(*status);
         self.write_record(&FlightRecord::Status(*status))
     }
 
@@ -268,7 +271,7 @@ impl Recorder {
 #[cfg(test)]
 mod tests {
     use brant_flight::{FixedWingActuators, PathPoint};
-    use brant_msgs::message::{Armed, Doubts, Failures, Manoeuvre, Mode, Stage};
+    use brant_msgs::message::{Armed, CommanderStatus, Doubts, Failures, Manoeuvre, Mode, Stage};
     use strapdown::uom::si::f64::{Angle, AngularVelocity, Velocity};
     use strapdown::uom::si::{angle, angular_velocity};
     use strapdown::{Covariance, FixVelocity, GnssFix, StartBiases};
@@ -392,37 +395,53 @@ mod tests {
         }
     }
 
-    /// The solutions are 4 s apart, and the vehicle holds for one second between them.
-    #[test]
-    fn a_short_change_of_mode_is_logged_between_two_solutions() {
-        let folder = scratch("short_change");
+    /// What the log says that a vehicle was doing that was in each of these `modes` for a second. The solutions are 4 s
+    /// apart.
+    fn logged_statuses(name: &str, modes: &[Mode]) -> Vec<Status> {
+        let folder = scratch(name);
         let output = Output {
             solution_interval_s: 4.0,
             ..Output::new(folder.clone())
         };
         let mut recorder = Recorder::create(&output, "ekf").unwrap();
         recorder.start(&start_state(), &place(0.0, 0.0, 0.0), &[]).unwrap();
-        for (seconds, mode) in (0..).zip([Mode::Mission, Mode::Mission, Mode::Hold, Mode::Mission, Mode::Mission]) {
+        for (seconds, mode) in (0..).zip(modes) {
             let mut moment = distinct_moment(seconds);
-            moment.status = Some(said(seconds, mode));
+            moment.status = Some(said(seconds, *mode));
             recorder.add_moment(&moment).unwrap();
         }
         recorder.finish().unwrap();
         let log = LogReader::open(&folder.join("flight.mcap")).unwrap();
-        let logged: Vec<_> = log
+        let logged = log
             .filter_map(|record| match FlightRecord::from_item(&record.unwrap().item).unwrap() {
                 Some(FlightRecord::Status(status)) => Some(status),
                 _ => None,
             })
             .collect();
+        fs::remove_dir_all(&folder).unwrap();
+        logged
+    }
+
+    /// The vehicle holds for one second between two solutions.
+    #[test]
+    fn a_short_change_of_mode_is_logged_between_two_solutions() {
+        let modes = [Mode::Mission, Mode::Mission, Mode::Hold, Mode::Mission, Mode::Mission];
         let expected = [
             (0, Mode::Mission),
             (2, Mode::Hold),
             (3, Mode::Mission),
             (4, Mode::Mission),
         ];
-        assert_eq!(logged, expected.map(|(seconds, mode)| said(seconds, mode)));
-        fs::remove_dir_all(&folder).unwrap();
+        let expected = expected.map(|(seconds, mode)| said(seconds, mode));
+        assert_eq!(logged_statuses("short_change", &modes), expected);
+    }
+
+    /// The solutions are 4 s apart. The flight ends after 2 s, just when the vehicle changes its mode.
+    #[test]
+    fn a_change_of_mode_at_the_end_is_logged_once() {
+        let modes = [Mode::Mission, Mode::Mission, Mode::Hold];
+        let expected = [said(0, Mode::Mission), said(2, Mode::Hold)];
+        assert_eq!(logged_statuses("change_at_the_end", &modes), expected);
     }
 
     /// Records a flight of 5 s in which everything that could be taken for something else is different from it.

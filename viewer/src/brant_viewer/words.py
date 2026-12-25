@@ -11,6 +11,7 @@ NO_FAILSAFE = "none"
 ALL_WORK = "all work"
 IN_USE = "in use"
 IN_RESERVE = "in reserve"
+LEFT_OUT = "left out"
 USED = "used"
 NO_SOURCE = "no good one"
 

@@ -40,16 +40,19 @@ class Shown:
         return np.interp(times, own_times, values[:, 0])
 
 
-@pytest.fixture(scope="module", params=["multirotor", "fixed-wing"])
-def flight(request, tmp_path_factory) -> Shown:
-    log = DEMO / request.param / "flight.mcap"
+def show_flight(vehicle: str, output: Path) -> Shown:
+    log = DEMO / vehicle / "flight.mcap"
     assert log.is_file(), "run `just viewer`, which flies the demos"
-    output = tmp_path_factory.mktemp("shown") / "flight.rrd"
     recording = rr.RecordingStream("test")
     recording.save(output)
     show(log, recording, DASHBOARD)
     recording.disconnect()
     return Shown(output)
+
+
+@pytest.fixture(scope="module", params=["multirotor", "fixed-wing"])
+def flight(request, tmp_path_factory) -> Shown:
+    return show_flight(request.param, tmp_path_factory.mktemp("shown") / "flight.rrd")
 
 
 def test_the_modes_of_the_mission_are_a_lane(flight):
@@ -81,6 +84,13 @@ def test_the_vehicle_flies_what_was_asked_for(flight):
     off = np.abs(asked[:, 0] - flight.between("truth/height", times))
     # The climb is asked for by its rate, so the height is that of the path only for most of the time.
     assert np.median(off) < 3.0
+
+
+@pytest.mark.parametrize(("vehicle", "speed"), [("multirotor", "ground_speed"), ("fixed-wing", "airspeed")])
+def test_the_speed_is_compared_with_the_one_that_was_asked_for(vehicle, speed, tmp_path):
+    shown = show_flight(vehicle, tmp_path / "flight.rrd")
+    times, asked = shown.plot("flight/asked/speed")
+    assert np.median(np.abs(asked[:, 0] - shown.between(f"truth/{speed}", times))) < 1.0
 
 
 def test_a_file_that_is_no_log_is_an_error(tmp_path, capsys):

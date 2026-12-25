@@ -23,7 +23,10 @@ GOOD_WORDS = dict.fromkeys(
     [words.TRUSTED, words.ALL_WORK, words.NO_FAILSAFE, words.IN_USE, words.USED, "GNSS"],
     style.GOOD,
 )
-"""What is as it should be. A lane has other colours for everything else."""
+"""What is as it should be."""
+
+KNOWN_WORDS = GOOD_WORDS | dict.fromkeys([words.IN_RESERVE, words.LEFT_OUT], style.NEUTRAL)
+"""These have the same colour in every lane. The others are bad in some lanes, and neither good nor bad in the rest."""
 
 
 def add_status(vehicle: Vehicle, rows: list[Row]) -> None:
@@ -47,7 +50,9 @@ def add_sources(vehicle: Vehicle, rows: list[Row]) -> None:
     vehicle.states("flight/position_from", times_of(rows), leads, GOOD_WORDS | {words.NO_SOURCE: style.BAD})
     heard = [row for row in rows if row["gnss"] is not None]
     if heard:
-        _lanes(vehicle, times_of(heard))("sources/gnss_last_fix", (words.last_fix(row["gnss"]) for row in heard))
+        _lanes(vehicle, times_of(heard))(
+            "sources/gnss_last_fix", (words.last_fix(row["gnss"]) for row in heard), bad=True
+        )
     aids = defaultdict(list)
     for row in rows:
         for aid in filter(None, row["aids"]):
@@ -99,12 +104,19 @@ def tabs(vehicle: Vehicle) -> list[Part]:
         name = f"flight/asked/{asked}"
         return plot(vehicle, title, name, *(f"{move}/{moved}" for move in moves)) if name in vehicle.shown else None
 
+    # The rotors share a plot. The four of a fixed-wing would leave too little room, and have a tab of their own.
+    actuators = _actuators(vehicle)
     tracking = grid(
         follows("Height (m)", "height", "height"),
+        # The speed that was asked for is one through the air for a fixed-wing.
+        follows("Airspeed (m/s)", "speed", "airspeed") if _has_wings(vehicle) else None,
+        follows("Speed over the ground (m/s)", "speed", "ground_speed") if not _has_wings(vehicle) else None,
         follows("Climb rate (m/s)", "climb_rate", "climb_rate"),
         follows("Course (deg)", "course", "course"),
         plot(vehicle, "Off the path, to the right (m)", "flight/cross_track"),
-        *(plot(vehicle, titled(name.removeprefix("extra/actuators/")), name) for name in _actuators(vehicle)),
+        plot(vehicle, titled(actuators[0].removeprefix("extra/actuators/")), *actuators)
+        if len(actuators) == 1
+        else None,
         columns=2,
     )
     # So much of the height for each. A flight without a mission has no mode and no doubts.
@@ -113,14 +125,22 @@ def tabs(vehicle: Vehicle) -> list[Part]:
     return [rrb.Horizontal(map_view([vehicle]), right, column_shares=[2, 3], name="Flight")]
 
 
+def colours_of(states: Iterable[str], bad: bool) -> dict[str, int]:
+    """The colours of a lane's states. With `bad`, what isn't known to be well is a fault."""
+    return KNOWN_WORDS | {state: style.BAD for state in states if bad and state not in KNOWN_WORDS}
+
+
 def _actuators(vehicle: Vehicle) -> list[str]:
     return sorted(name for name in vehicle.shown if name.startswith("extra/actuators/"))
+
+
+def _has_wings(vehicle: Vehicle) -> bool:
+    return any("elevator" in name for name in _actuators(vehicle))
 
 
 def _lanes(vehicle: Vehicle, times: geometry.Array):
     def lane(name: str, states: Iterable[str], bad: bool = False) -> None:
         said = list(states)
-        colours = GOOD_WORDS | ({state: style.BAD for state in said if state not in GOOD_WORDS} if bad else {})
-        vehicle.states(f"flight/{name}", times, said, colours)
+        vehicle.states(f"flight/{name}", times, said, colours_of(said, bad))
 
     return lane

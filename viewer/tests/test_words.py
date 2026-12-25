@@ -1,4 +1,6 @@
-from brant_viewer import words
+from strapdown_viewer import style
+
+from brant_viewer import flight, words
 
 
 def test_a_name_in_rust_becomes_words():
@@ -35,3 +37,11 @@ def test_a_source_in_trouble_says_which():
     assert words.aid(aid) == "in use"
     assert words.aid(aid | {"is_in_reserve": True}) == "in reserve"
     assert words.aid(aid | {"is_in_reserve": True, "trouble": "OutOfOrder"}) == "out of order"
+
+
+def test_a_source_in_reserve_is_no_fault():
+    colours = {"in use": style.GOOD, "in reserve": style.NEUTRAL, "left out": style.NEUTRAL, "used": style.GOOD}
+    lane_colours = flight.colours_of([*colours, "doubted", "silent"], bad=True)
+    assert lane_colours | colours == lane_colours
+    assert lane_colours["doubted"] == lane_colours["silent"] == style.BAD
+    assert "doubted" not in flight.colours_of(["doubted"], bad=False)

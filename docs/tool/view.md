@@ -17,14 +17,14 @@ The first tab is the autopilot's:
 | Tracks | where the vehicle was, where the estimator thought that it was, the fixes, and the path that was asked for |
 | What the autopilot does | the mode, the manoeuvre, the failsafe, and the parts that fail |
 | What it can trust | the doubts about the navigation, where the position comes from, and which sources are heard |
-| The plots | height, climb rate and course, asked for and flown, how far the vehicle is off its path, and the actuators |
+| The plots | height, speed, climb rate and course, asked for and flown, how far the vehicle is off its path, and the rotors |
 
 In the picture, GNSS falls silent on the way out. After 3 s the autopilot has no good position any more, and a little later
 it says so. The vehicle drifts 32 m off and comes back when there are fixes again.
 
 A flight along legs, without a mission, has no modes and no doubts, so those lanes aren't there.
 
-The next tab has the errors of the navigation, between the bounds of 3 standard deviations that the filter claims:
+The Navigation tab has the errors of the navigation, between the bounds of 3 standard deviations that the filter claims:
 
 ![The errors of position, velocity and attitude in the same flight. The bounds open while there is no GNSS, and the errors of position and velocity stay between them.](../figures/view_navigation.png)
 
