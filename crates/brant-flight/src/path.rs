@@ -598,12 +598,15 @@ impl Block for Turning {
     type Error = GuidanceError;
 
     fn step(&mut self, input: TurningInput, time_step: f64) -> Result<CourseSetpoint<f64>, GuidanceError> {
-        let limiter = self.limiter.as_mut().ok_or(GuidanceError::InvalidParameter)?;
+        let mut limiter = self.limiter.ok_or(GuidanceError::InvalidParameter)?;
         if input.may_jump {
-            Guidance::reset(limiter);
+            Guidance::reset(&mut limiter);
         }
         let course = limiter.update(&input.wanted, time_step)?.course;
-        self.last_course = Some(course);
+        *self = Self {
+            limiter: Some(limiter),
+            last_course: Some(course),
+        };
         // The rate is the law's own. The limiter's is the one at which its course catches up with the law's, and
         // for `PurePursuit` that is the vehicle's own course: a gust would then steer the vehicle on the way it
         // was pushed.

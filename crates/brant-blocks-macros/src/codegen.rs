@@ -36,6 +36,8 @@ pub(crate) fn emit(diagram: &Diagram, schedule: &Schedule) -> TokenStream {
 struct Generated {
     name: Ident,
     generics: Generics,
+    /// The parameters that only its bounds name. A field or a variant that nobody sees has them.
+    unused: Vec<Ident>,
 }
 
 impl Generated {
@@ -98,36 +100,65 @@ struct Names {
 impl Names {
     fn new(diagram: &Diagram) -> Self {
         let name = &diagram.name;
-        let with = |name, fields: Vec<TokenStream>| Generated {
-            name,
-            generics: generics::of_fields(&diagram.generics, &quote! { #(#fields),* }),
+        let named = |suffix| format_ident!("{name}{suffix}");
+        let written = |suffix, generics: &Generics, fields: Vec<(&Node, &Type)>| {
+            let types: Vec<_> = fields.into_iter().map(|(_, field)| field).collect();
+            Generated {
+                name: named(suffix),
+                generics: generics::of_fields(generics, &types),
+                unused: Vec::new(),
+            }
+        };
+        let made = |suffix, types: Vec<&Type>| {
+            let (generics, unused) = generics::of_generated(&diagram.generics, &types);
+            Generated {
+                name: named(suffix),
+                generics,
+                unused,
+            }
         };
         // Whoever puts the diagram into a type of their own would have to repeat its bounds there. So those after
         // `where` are only on what needs them.
-        let settings = settings(diagram).map(|(_, field)| field.to_token_stream());
-        let blocks = Generated {
-            name: format_ident!("{name}Blocks"),
-            generics: generics::of_fields(&generics::without_where(&diagram.generics), &quote! { #(#settings),* }),
-        };
-        let types = |ports: Vec<(&Node, &Type)>| ports.iter().map(|(_, port)| port.to_token_stream()).collect();
+        let without_where = generics::without_where(&diagram.generics);
         Self {
             diagram: Generated {
                 name: name.clone(),
                 generics: diagram.generics.clone(),
+                unused: Vec::new(),
             },
-            blocks,
-            input: with(format_ident!("{name}Input"), types(inputs(diagram))),
-            output: with(format_ident!("{name}Output"), types(outputs(diagram))),
-            signals: with(
-                format_ident!("{name}Signals"),
-                signal_nodes(diagram).map(signal_type).collect(),
-            ),
-            error: with(
-                format_ident!("{name}Error"),
-                failing(diagram).map(|(_, _, error)| error).collect(),
-            ),
+            blocks: written("Blocks", &without_where, settings(diagram).collect()),
+            input: written("Input", &diagram.generics, inputs(diagram)),
+            output: written("Output", &diagram.generics, outputs(diagram)),
+            signals: made("Signals", signal_nodes(diagram).map(written_type).collect()),
+            error: made("Error", failing(diagram).map(|(node, ..)| error_type(node)).collect()),
         }
     }
+}
+
+/// The type in the declaration of a node, from which the type of its signal comes.
+const fn written_type(node: &Node) -> &Type {
+    match &node.kind {
+        Kind::Input(written)
+        | Kind::Output(written)
+        | Kind::Constant(written, _)
+        | Kind::Parameter(written)
+        | Kind::Block(written)
+        | Kind::State(written) => written,
+        Kind::Function(function) => &function.output,
+    }
+}
+
+/// The type in the declaration of a node, from which the type of its error comes.
+fn error_type(node: &Node) -> &Type {
+    match &node.kind {
+        Kind::Function(function) => function.error.as_ref().unwrap_or(&function.output),
+        _ => written_type(node),
+    }
+}
+
+/// What a type has in it for its parameters that no field uses.
+fn stand_in(parameters: &[impl ToTokens]) -> TokenStream {
+    quote! { ::core::marker::PhantomData<fn() -> (#(#parameters,)*)> }
 }
 
 /// The fields of a diagram's blocks: the `block`s, the `state`s and the `parameter`s.
@@ -242,7 +273,7 @@ fn diagram_struct(diagram: &Diagram, names: &Names) -> TokenStream {
 /// Stands for the type parameters in the diagram, since some may only be in its ports or its functions.
 fn marker(diagram: &Diagram) -> Option<TokenStream> {
     let types = generics::types(&diagram.generics);
-    (!types.is_empty()).then(|| quote! { ::core::marker::PhantomData<fn() -> (#(#types,)*)> })
+    (!types.is_empty()).then(|| stand_in(&types))
 }
 
 fn blocks_struct(diagram: &Diagram, names: &Names) -> TokenStream {
@@ -303,6 +334,10 @@ fn struct_of_signals(
     let (visibility, name) = (&diagram.visibility, &generated.name);
     let (parameters, _, clause) = generated.generics.split_for_impl();
     let (names, fields): (Vec<_>, Vec<_>) = fields.into_iter().unzip();
+    let unused = (!generated.unused.is_empty()).then(|| {
+        let stand_in = stand_in(&generated.unused);
+        quote! { parameters: #stand_in, }
+    });
     let (derives, implementations) = if generated.is_generic() {
         let title = name.to_string();
         let texts = names.iter().map(|field| plain(field));
@@ -316,7 +351,7 @@ fn struct_of_signals(
     quote! {
         #[doc = #title]
         #derives
-        #visibility struct #name #parameters #clause { #(#fields,)* }
+        #visibility struct #name #parameters #clause { #(#fields,)* #unused }
 
         #implementations
     }
@@ -360,6 +395,12 @@ fn error_enum(diagram: &Diagram, names: &Names) -> TokenStream {
         sources.push(quote! { Self::#variant(error) => ::core::option::Option::Some(error) });
     }
     let (derives, implementations) = error_traits(diagram, names);
+    // Nobody can make this variant, so a `match` needs no arm for it.
+    let unused = (!names.error.unused.is_empty()).then(|| {
+        let stand_in = stand_in(&names.error.unused);
+        quote! { #[doc(hidden)] __Parameters(::core::convert::Infallible, #stand_in), }
+    });
+    let impossible = impossible(names);
     let display = names.error.implementation(&quote! { ::core::fmt::Display });
     let source = names.error.implementation(&quote! { ::core::error::Error });
     quote! {
@@ -369,6 +410,7 @@ fn error_enum(diagram: &Diagram, names: &Names) -> TokenStream {
             /// The time step is not finite and positive.
             TimeStep,
             #(#variants,)*
+            #unused
         }
 
         #implementations
@@ -378,6 +420,7 @@ fn error_enum(diagram: &Diagram, names: &Names) -> TokenStream {
                 match self {
                     Self::TimeStep => formatter.write_str("the time step is not finite and positive"),
                     #(#messages,)*
+                    #impossible
                 }
             }
         }
@@ -387,10 +430,17 @@ fn error_enum(diagram: &Diagram, names: &Names) -> TokenStream {
                 match self {
                     Self::TimeStep => ::core::option::Option::None,
                     #(#sources,)*
+                    #impossible
                 }
             }
         }
     }
+}
+
+/// The arm for the variant that nobody can make. A `match` on a reference needs it.
+fn impossible(names: &Names) -> Option<TokenStream> {
+    let is_there = !names.error.unused.is_empty();
+    is_there.then(|| quote! { Self::__Parameters(never, _) => match *never {}, })
 }
 
 /// How the enum of the errors can be copied, compared and printed: derived, or written out for one with type parameters.
@@ -404,22 +454,26 @@ fn error_traits(diagram: &Diagram, names: &Names) -> (TokenStream, TokenStream) 
     }
     let variants: Vec<_> = failing(diagram).filter_map(|(node, ..)| variant(node)).collect();
     let texts = variants.iter().map(ToString::to_string);
+    let impossible = impossible(names);
     let copy_and_debug = names.error.copy_and_debug(&quote! {
         match self {
             Self::TimeStep => formatter.write_str("TimeStep"),
             #(Self::#variants(error) => formatter.debug_tuple(#texts).field(error).finish(),)*
+            #impossible
         }
     });
+    let different = (!variants.is_empty()).then(|| quote! { _ => false, });
     let equality = names.error.implementation(&quote! { ::core::cmp::PartialEq });
     let implementations = quote! {
         #copy_and_debug
 
+        #[automatically_derived]
         #equality {
             fn eq(&self, other: &Self) -> bool {
                 match (self, other) {
                     (Self::TimeStep, Self::TimeStep) => true,
                     #((Self::#variants(left), Self::#variants(right)) => left == right,)*
-                    _ => false,
+                    #different
                 }
             }
         }
@@ -562,6 +616,7 @@ fn step_body(diagram: &Diagram, schedule: &Schedule, names: &Names) -> TokenStre
         let (name, signal) = (&node.name, signal(&node.name));
         quote! { #name: #signal }
     });
+    let unused = (!names.signals.unused.is_empty()).then(|| quote! { parameters: ::core::marker::PhantomData, });
     quote! {
         if !::brant_blocks::is_time_step(time_step) {
             return ::core::result::Result::Err(#error::TimeStep);
@@ -573,7 +628,7 @@ fn step_body(diagram: &Diagram, schedule: &Schedule, names: &Names) -> TokenStre
         let output = #result;
         #(#updates)*
         #(#advances)*
-        ::core::result::Result::Ok((output, #signals { #(#logged,)* }))
+        ::core::result::Result::Ok((output, #signals { #(#logged,)* #unused }))
     }
 }
 
@@ -752,7 +807,7 @@ fn block_input(diagram: &Diagram, node: &Node, block: &Type, schedule: &Schedule
             });
             // A missing port is reported at the name of the block.
             let ports = Ident::new("__Ports", node.name.span().resolved_at(Span::call_site()));
-            let parameters = generics::of_fields(&diagram.generics, &block.to_token_stream());
+            let parameters = generics::of_alias(&diagram.generics, &[block]);
             let declared = generics::without_bounds(&parameters);
             let (_, given, _) = parameters.split_for_impl();
             let given = given.as_turbofish();

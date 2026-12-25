@@ -10,7 +10,7 @@ mod tests {
     use brant_blocks::regulate::pid::{Gains, Pid};
     use brant_blocks::regulate::plants::DcMotor;
     use brant_blocks::regulate::{ControlError, Controller, OutputLimits};
-    use brant_blocks::{Atomic, Block, Rate, StateBlock, diagram};
+    use brant_blocks::{Atomic, Block, BlockError, Rate, StateBlock, diagram};
 
     const STEP: f64 = 0.001;
 
@@ -394,5 +394,151 @@ mod tests {
         }
         let mut holder = Holder(Channels::new(ChannelsBlocks { change: Backwards }));
         assert_eq!(holder.0.step([1.0, 2.0, 3.0], 0.1), Ok([3.0, 2.0, 1.0]));
+    }
+
+    /// Something that a block can be told to do with a `V`.
+    trait Law<V>: Block {}
+
+    /// What goes into a block with several ports, one of any type.
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    struct Ports<S> {
+        left: S,
+        right: f64,
+    }
+
+    /// The type of a block without a state.
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    struct Left<S>(core::marker::PhantomData<S>);
+
+    impl<S: Copy + core::fmt::Debug> Block for Left<S> {
+        type Input = Ports<S>;
+        type Output = S;
+        type Error = BlockError;
+
+        fn step(&mut self, input: Ports<S>, _time_step: f64) -> Result<S, BlockError> {
+            if input.right.is_finite() {
+                Ok(input.left)
+            } else {
+                Err(BlockError::NonFinite)
+            }
+        }
+
+        fn reset(&mut self) {}
+    }
+
+    impl<S: Copy + core::fmt::Debug> Law<u8> for Left<S> {}
+
+    diagram! {
+        /// `V` is only in a bound, and `S` only in a bound and in the ports.
+        #[derive(Debug, Clone, PartialEq)]
+        struct Follow<A, S, V>
+        where
+            A: Law<V> + Block<Input = Ports<S>, Output = S>,
+            S: Copy + core::fmt::Debug,
+        {
+            input left: S;
+            input right: f64;
+            output chosen: S;
+            block law: A;
+            wire left -> law.left;
+            wire right -> law.right;
+            wire law -> chosen;
+        }
+    }
+
+    diagram! {
+        /// The same with the bound of the block between the angle brackets.
+        struct Bracketed<A: Law<V, Input = f64, Output = f64>, V> {
+            input u: f64;
+            output y: f64;
+            block law: A;
+            wire u -> law -> y;
+        }
+    }
+
+    diagram! {
+        /// `U` is only in a bound of what the ports carry, and one bound is on a type that is none of the parameters.
+        struct Convert<S, U>
+        where
+            S: Copy + core::fmt::Debug + Into<U>,
+            U: Copy + core::fmt::Debug,
+            f64: From<U>,
+        {
+            input first: S;
+            input second: S;
+            output one: f64;
+            output other: S;
+            function inner: S::into(value: S) -> U;
+            function converted: f64::from(value: U) -> f64;
+            wire first -> inner -> converted -> one;
+            wire second -> other;
+        }
+    }
+
+    diagram! {
+        /// Parameters with the names of what is in a block.
+        struct Named<Output, Error, Input>
+        where
+            Output: Block<Input = Input, Output = Input>,
+            Input: Copy + core::fmt::Debug + PartialEq<Error>,
+        {
+            input u: Input;
+            output y: Input;
+            block inner: Output;
+            wire u -> inner -> y;
+        }
+    }
+
+    /// Gives back what it gets.
+    struct Same;
+
+    impl Block for Same {
+        type Input = f64;
+        type Output = f64;
+        type Error = core::convert::Infallible;
+
+        fn step(&mut self, input: f64, _time_step: f64) -> Result<f64, Self::Error> {
+            Ok(input)
+        }
+
+        fn reset(&mut self) {}
+    }
+
+    impl Law<u8> for Same {}
+
+    #[test]
+    fn a_type_parameter_can_be_in_a_bound_alone() {
+        let mut follow = Follow::<_, _, u8>::new(FollowBlocks {
+            law: Left(core::marker::PhantomData),
+        });
+        let input = |right| FollowInput { left: 'a', right };
+        let (chosen, signals) = follow.step_with_signals(input(1.0), 0.1).unwrap();
+        assert_eq!((chosen, signals.law), ('a', 'a'));
+        assert_eq!(
+            format!("{signals:?}"),
+            "FollowSignals { left: 'a', right: 1.0, law: 'a' }"
+        );
+        // A `match` needs no arm but those of the diagram.
+        let reason = match follow.step(input(f64::NAN), 0.1).unwrap_err() {
+            FollowError::TimeStep => None,
+            FollowError::Law(error) => Some(error),
+        };
+        assert_eq!(reason, Some(BlockError::NonFinite));
+
+        let mut bracketed = Bracketed::<_, u8>::new(BracketedBlocks { law: Same });
+        assert_eq!(bracketed.step(2.0, 0.1), Ok(2.0));
+    }
+
+    #[test]
+    fn a_type_parameter_can_be_in_the_ports_alone() {
+        let mut convert = Convert::<u8, u16>::new(ConvertBlocks {});
+        let output = convert.step(ConvertInput { first: 3, second: 4 }, 0.1).unwrap();
+        assert_eq!((output.one, output.other), (3.0, 4));
+    }
+
+    #[test]
+    fn a_type_parameter_can_have_the_name_of_an_associated_type() {
+        let mut named = Named::<_, f64, _>::new(NamedBlocks { inner: Same });
+        assert_eq!(named.step(2.0, 0.1), Ok(2.0));
     }
 }

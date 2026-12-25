@@ -154,6 +154,9 @@ assert_eq!(diagram.step(SpeedInput { wanted: 3.0, speed: 1.0 }, 0.01)?, 4.0);
   yours with a `Speed<C>` in it doesn't have to repeat them. If the compiler misses a bound on one of these two, as it does
   when a block at a slower rate has the parameter, write it between the angle brackets.
 - Each type that the macro makes has only the parameters that it uses. Here, `SpeedInput` has none.
+- `SpeedBlocks`, `SpeedInput` and `SpeedOutput` leave out a bound that names a parameter which they don't have, such as
+  the `V` of `C: Law<V>`. `SpeedSignals` and `SpeedError` keep it. The error then has a hidden variant that nobody can make:
+  a `match` on the error needs no arm for it, and one on a reference to the error needs a `_`.
 - Every type parameter is `'static`, because the error of a block is.
 - An associated type is written in full, `<V as Vehicle>::Command` and not `V::Command`.
 - A number works, too: `struct Channels<const N: usize>`. A lifetime doesn't.
