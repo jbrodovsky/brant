@@ -5,7 +5,9 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
 
 ## Layout
 
-- `crates/brant-flight/`: the autopilot, missions and failsafes. `no_std`.
+- `crates/brant-flight/`: the autopilot, missions and failsafes. `no_std`. Its control loops are moving onto diagrams of
+  `brant-blocks`, one at a time, and each flies the same bits as before.
+- `crates/brant-map/`: what a 2D lidar sees. For a Linux computer: it may allocate. It doesn't depend on `brant-flight`, nor the
 - `crates/brant-map/`: maps from the scans of a 2D lidar. For a Linux computer: it allocates. It doesn't depend on `brant-flight`, nor the
   other way round.
 - `crates/brant-route/`: brings a robot to a place on such a map. As `brant-map`, on which it builds.
@@ -13,6 +15,8 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
 - `crates/brant-msgs/`: the messages between the microcontroller and a computer that plans. `no_std`.
 - `crates/brant-cli/`: the `brant` binary with its `fly`, `plan` and `drive` commands. Logs, plots and replays are from
   `strapdown-cli`.
+- `crates/brant-blocks/` and `crates/brant-blocks-macros/`: block diagrams, with the `diagram!` macro. `no_std`. They must
+  not depend on another crate of Brant, so that they work without the autopilot.
 - `crates/brant-examples/`: the programs that the guide quotes. With `--figure`, each draws its figure into `docs/figures`.
 - `examples/`: config files for `brant fly` and `brant plan`.
 - `docs/` and `mkdocs.yml`: the guide. It quotes the examples between `// --8<-- [start:name]` and `[end:name]`, and their
@@ -31,7 +35,7 @@ just clippy       # every warning is an error
 just test         # with overflow checks, and the doctests
 just rustdoc
 just user-guide   # the guide, strictly; `just serve` shows it
-just bare-metal   # brant-flight and brant-msgs for thumbv7em
+just bare-metal   # brant-flight, brant-msgs and brant-blocks for thumbv7em
 just no-c         # no dependency may need a C toolchain
 ```
 

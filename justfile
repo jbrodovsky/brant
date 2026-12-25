@@ -31,14 +31,14 @@ audit:
 
 # clippy
 clippy:
-    cargo clippy --workspace --all-targets -- -D warnings
+    cargo clippy --workspace --all-targets --all-features -- -D warnings
 
 # The reason for each command is in ci.yml.
 # test (unit tests, consistency tests and doctests), with overflow checks
 test:
     cargo metadata --locked --format-version 1 > /dev/null
-    CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true cargo test --workspace --release
-    RUSTC_BOOTSTRAP=1 cargo test --doc --workspace
+    CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true cargo test --workspace --all-features --release
+    RUSTC_BOOTSTRAP=1 cargo test --doc --workspace --all-features
 
 # examples: run every program that the user guide quotes (not a CI job).
 examples:
@@ -53,7 +53,7 @@ figures:
 
 # rustdoc
 rustdoc:
-    cargo doc --workspace --no-deps
+    cargo doc --workspace --all-features --no-deps
 
 # user guide (mkdocs), strict build.
 user-guide:
@@ -68,6 +68,8 @@ serve port="8000":
 # bare metal (thumbv7em-none-eabihf): any use of std in the no_std crates fails to build.
 bare-metal:
     cargo build -p brant-flight -p brant-msgs --target thumbv7em-none-eabihf
+    cargo build -p brant-blocks --target thumbv7em-none-eabihf
+    cargo build -p brant-blocks --all-features --target thumbv7em-none-eabihf
 
 # no C toolchain: fails if a dependency builds or binds C code.
 no-c:
