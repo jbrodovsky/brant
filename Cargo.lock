@@ -169,7 +169,10 @@ dependencies = [
 name = "brant-cli"
 version = "0.1.0"
 dependencies = [
+ "brant-doctor",
+ "brant-examples",
  "brant-flight",
+ "brant-logs",
  "brant-msgs",
  "clap",
  "libm",
@@ -186,10 +189,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "brant-doctor"
+version = "0.1.0"
+dependencies = [
+ "brant-examples",
+ "brant-logs",
+ "libm",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "brant-examples"
 version = "0.1.0"
 dependencies = [
  "brant-flight",
+ "libm",
  "num-traits",
  "plotters",
  "rand_chacha",
@@ -211,6 +226,18 @@ dependencies = [
  "regulate",
  "strapdown",
  "strapdown-physics",
+]
+
+[[package]]
+name = "brant-logs"
+version = "0.1.0"
+dependencies = [
+ "brant-examples",
+ "libm",
+ "serde_json",
+ "strapdown",
+ "strapdown-cli",
+ "thiserror",
 ]
 
 [[package]]

@@ -7,9 +7,14 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
 
 - `crates/brant-flight/`: the autopilot, missions and failsafes. `no_std`.
 - `crates/brant-msgs/`: the messages between the microcontroller and a computer that plans. `no_std`.
-- `crates/brant-cli/`: the `brant` binary with its `fly` and `plan` commands. Logs, plots and replays are from
+- `crates/brant-logs/`: reads logs of PX4, ArduPilot and Brant into one form. ArduPilot's code is GPL: read its public
+  documents, never its source.
+- `crates/brant-doctor/`: the rules of `brant doctor` and its reports. Neither this nor `brant-logs` depends on
+  `brant-flight`.
+- `crates/brant-cli/`: the `brant` binary with its `fly`, `plan` and `doctor` commands. Logs, plots and replays are from
   `strapdown-cli`.
 - `crates/brant-examples/`: the programs that the guide quotes. With `--figure`, each draws its figure into `docs/figures`.
+  `src/logs/` makes logs up, with a fault in each, for tests and for the guide.
 - `examples/`: config files for `brant fly` and `brant plan`.
 - `docs/` and `mkdocs.yml`: the guide. It quotes the examples between `// --8<-- [start:name]` and `[end:name]`, and their
   output: if one changes, run it again and bring its page up to date.

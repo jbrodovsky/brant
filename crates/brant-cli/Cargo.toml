@@ -1,6 +1,6 @@
 [package]
 name = "brant-cli"
-description = "Flies the Brant autopilot in a simulator, and plans its missions."
+description = "Flies the Brant autopilot in a simulator, plans its missions, and says what is wrong in flight logs."
 readme = "README.md"
 version.workspace = true
 authors.workspace = true
@@ -19,7 +19,9 @@ path = "src/main.rs"
 doc = false
 
 [dependencies]
+brant-doctor.workspace = true
 brant-flight.workspace = true
+brant-logs.workspace = true
 brant-msgs.workspace = true
 clap.workspace = true
 libm.workspace = true
@@ -33,6 +35,7 @@ thiserror.workspace = true
 toml.workspace = true
 
 [dev-dependencies]
+brant-examples.workspace = true
 rand_chacha.workspace = true
 rand_core.workspace = true
 

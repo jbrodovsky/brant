@@ -1,0 +1,47 @@
+:root {
+  color-scheme: light dark;
+  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --faint: #666666; --grid: #e7e7e7; --axis: #c2c2c2;
+  --one: #257de0; --two: #f47230; --three: #00b894; --mark: #dc3c3d;
+  --note: #666666; --warning: #fbb315; --serious: #dc3c3d;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --faint: #9c9c9c; --grid: #303030; --axis: #474747;
+    --one: #338ced; --two: #e76624; --three: #00a888; --note: #9c9c9c;
+  }
+}
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+main { max-width: 52rem; margin: 0 auto; padding: 2rem 1rem; }
+h1 { font-size: 1.6rem; margin: 0; overflow-wrap: anywhere; }
+h2 { font-size: 1.15rem; margin: 2rem 0 .5rem; }
+h3 { font-size: .9rem; margin: 0; color: var(--faint); }
+p { margin: .5rem 0; }
+.summary { font-weight: 600; }
+article { background: var(--surface); border: 1px solid var(--grid); border-radius: 8px; padding: 1rem 1.25rem; margin: 1rem 0; }
+article h2 { margin: 0 0 .5rem; }
+.severity { display: inline-block; margin-right: .5rem; font-size: .8rem; }
+.severity b { display: inline-block; min-width: 1.2rem; text-align: center; border-radius: 4px; color: #ffffff; }
+.note .severity b { background: #666666; }
+.warning .severity b { background: var(--warning); color: #0b0b0b; }
+.serious .severity b { background: var(--serious); }
+.advice { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; }
+ol { margin: .25rem 0; padding-left: 1.25rem; }
+.rule, footer { color: var(--faint); font-size: .85rem; }
+footer { margin-top: 2rem; }
+.wide { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+th, td { text-align: left; vertical-align: top; padding: .35rem .5rem; border-bottom: 1px solid var(--grid); }
+.numbers td:not(:first-child), .numbers th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+svg { display: block; width: 100%; height: auto; margin: .75rem 0; }
+svg text { fill: var(--faint); font-size: 12px; }
+svg .title { fill: var(--ink); font-weight: 600; }
+svg .grid { stroke: var(--grid); }
+svg .axis { stroke: var(--axis); }
+svg .limit { stroke: var(--mark); stroke-dasharray: 5 4; }
+svg .span { fill: var(--mark); opacity: .15; }
+svg .fit { stroke: var(--ink); stroke-width: 2; }
+svg polyline { fill: none; stroke-width: 1.5; stroke-linejoin: round; }
+svg .one { stroke: var(--one); }
+svg .two { stroke: var(--two); }
+svg .three { stroke: var(--three); }
+svg circle { fill: var(--one); fill-opacity: .45; }

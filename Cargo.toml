@@ -16,7 +16,10 @@ publish = false
 rust-version = "1.100"
 
 [workspace.dependencies]
+brant-doctor = { path = "crates/brant-doctor" }
+brant-examples = { path = "crates/brant-examples" }
 brant-flight = { path = "crates/brant-flight" }
+brant-logs = { path = "crates/brant-logs" }
 brant-msgs = { path = "crates/brant-msgs" }
 # The command line's arguments.
 clap = { version = "4", features = ["derive"] }

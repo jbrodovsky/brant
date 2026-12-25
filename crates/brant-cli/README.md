@@ -1,7 +1,9 @@
 # brant-cli
 
-The command-line tool of [Brant](../../README.md). The binary is `brant`. It has two commands: `fly` flies a multirotor
-or a fixed-wing aircraft in a simulator, and `plan` finds a route for one of them around forbidden areas and hills.
+The command-line tool of [Brant](../../README.md). The binary is `brant`. It has three commands: `fly` flies a
+multirotor or a fixed-wing aircraft in a simulator, `plan` finds a route for one of them around forbidden areas and hills,
+and `doctor` says what is wrong with the navigation in a flight log, also in one of PX4 or ArduPilot. Its page is
+[in the guide](../../docs/tool/doctor.md).
 
 ## Flying in the simulator
 

@@ -55,13 +55,26 @@ To swap a part, change a word in the config file:
 All 32 combinations of these with the two vehicles fly in the tests. A part of your own is a trait to implement:
 [here is an example of each](crates/brant-flight/README.md#parts-of-your-own).
 
+## What is wrong in your log
+
+`brant doctor` reads flight logs of PX4 and ArduPilot, too. It says what is wrong with the navigation, how that shows, what
+could cause it and what to do:
+
+```bash
+cargo run --release -p brant-cli -- doctor flight.ulg --html report.html
+```
+
+[The guide](docs/tool/doctor.md) says what it looks at.
+
 ## Which crate does what
 
 | Crate | What it does | `no_std` |
 |---|---|---|
 | [`brant-flight`](crates/brant-flight/) | The autopilot: guidance, control, mixing, the mission and failsafes | yes |
 | [`brant-msgs`](crates/brant-msgs/) | The messages between the microcontroller that flies and a computer that plans | yes |
-| [`brant-cli`](crates/brant-cli/) | The `brant` command: fly in the simulator, and plan routes | no |
+| [`brant-logs`](crates/brant-logs/) | Reads flight logs of PX4, ArduPilot and Brant | no |
+| [`brant-doctor`](crates/brant-doctor/) | Finds what is wrong with the navigation in such a log | no |
+| [`brant-cli`](crates/brant-cli/) | The `brant` command: fly in the simulator, plan routes, and examine logs | no |
 | [`brant-examples`](crates/brant-examples/) | The programs that the guide quotes | no |
 
 The guide is in [`docs/`](docs/index.md). `uvx --with-requirements docs/requirements.txt mkdocs serve` shows it.

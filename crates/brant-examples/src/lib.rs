@@ -9,6 +9,7 @@
 //! This crate is never published.
 
 pub mod figure;
+pub mod logs;
 pub mod setup;
 pub mod x500;
 
