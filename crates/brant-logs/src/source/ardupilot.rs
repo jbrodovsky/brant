@@ -482,7 +482,10 @@ fn fixes(log: &Tables, table: &Table) -> Vec<GnssFix> {
     let horizontal = series(accuracy, &["HAcc"], 1.0);
     let vertical = series(accuracy, &["VAcc"], 1.0);
     let speed = series(accuracy, &["SAcc"], 1.0);
-    let field = |name: &str, row: usize| table.column(&[name])?.get(row).copied();
+    let field = |name: &str, row: usize| {
+        let number = table.column(&[name])?.get(row).copied();
+        number.filter(|number| number.is_finite())
+    };
     let known = |accuracy: &Series, time: f64| accuracy.at(time, SAME_MOMENT).filter(|accuracy| *accuracy > 0.0);
     table
         .seconds()

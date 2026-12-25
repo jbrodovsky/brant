@@ -50,10 +50,20 @@ fn every(rate: u32, end: u32) -> impl Iterator<Item = (u64, f64)> {
 
 /// A log of PX4: 60 s straight to the north, in the air from 10 s on. The IMU has data where `is_logged`.
 fn px4(is_logged: impl Fn(f64) -> bool, ellipsoidal: f64) -> Vec<u8> {
-    let mut log = UlogWriter::new([1, 16, 0, 255]);
-    log.parameter("EKF2_GPS_DELAY", 110);
+    let mut log = px4_without_flight(is_logged, ellipsoidal, every(20, 60));
     let landed = |(time_us, time): (u64, f64)| (time_us, vec![f64::from(u8::from(time < 10.0))]);
     log.topic("vehicle_land_detected", &["landed"], every(1, 60).map(landed));
+    log.finish()
+}
+
+/// The same, but it doesn't say when the vehicle was in the air. It has an attitude at each of these `times`.
+fn px4_without_flight(
+    is_logged: impl Fn(f64) -> bool,
+    ellipsoidal: f64,
+    times: impl Iterator<Item = (u64, f64)>,
+) -> UlogWriter {
+    let mut log = UlogWriter::new([1, 16, 0, 255]);
+    log.parameter("EKF2_GPS_DELAY", 110);
     let fields = [
         "gyro_rad[0]",
         "gyro_rad[1]",
@@ -66,7 +76,7 @@ fn px4(is_logged: impl Fn(f64) -> bool, ellipsoidal: f64) -> Vec<u8> {
         .filter(|(_, time)| is_logged(*time))
         .map(|(time_us, _)| (time_us, vec![0.0, 0.0, 0.0, 0.0, 0.0, -GRAVITY]));
     log.topic("sensor_combined", &fields, imu);
-    let level = every(20, 60).map(|(time_us, _)| (time_us, vec![1.0, 0.0, 0.0, 0.0]));
+    let level = times.map(|(time_us, _)| (time_us, vec![1.0, 0.0, 0.0, 0.0]));
     log.topic("vehicle_attitude", &["q[0]", "q[1]", "q[2]", "q[3]"], level);
     let fields = [
         "fix_type",
@@ -87,7 +97,7 @@ fn px4(is_logged: impl Fn(f64) -> bool, ellipsoidal: f64) -> Vec<u8> {
         (time_us, fix.to_vec())
     };
     log.topic("vehicle_gps_position", &fields, every(5, 60).map(fix));
-    log.finish()
+    log
 }
 
 /// The items of the log at `path`.
@@ -186,21 +196,62 @@ fn holes_are_gaps_or_new_starts() {
 }
 
 #[test]
-fn a_log_of_ardupilot() {
+fn a_fix_from_before_the_time_began_is_dropped() {
+    let log = px4_without_flight(|_| true, 65.0, every(20, 60)).finish();
+    let (conversion, output) = converted("early.ulg", &log);
+    // The first fix came at 0 s, so it was measured 0.11 s before that. The second one was measured at 0.09 s.
+    let start = starts(&items(&output))[0];
+    assert_eq!(start.time, Micros(90_000));
+    let place = Geodetic::from_ecef(&start.position).unwrap();
+    assert!((place.latitude().get::<angle::degree>() - latitude(0.09)).abs() < 1e-9);
+    assert_eq!(conversion.summary.dropped_fixes, 1);
+}
+
+#[test]
+fn attitudes_may_be_out_of_order() {
+    let late_first = every(20, 60)
+        .filter(|(_, time)| *time >= 20.0)
+        .chain(every(20, 60).filter(|(_, time)| *time < 20.0));
+    let log = px4_without_flight(|time| time < 15.0, 65.0, late_first);
+    let (conversion, _) = converted("unsorted.ulg", &log.finish_unsorted());
+    assert_eq!(conversion.summary.segments, 1);
+}
+
+/// A log of ArduPilot over 20 s, with a fix each second. The first one has this `longitude` in degrees and `course`.
+fn ardupilot_with_first_fix(longitude: i32, course: f32) -> Vec<u8> {
     let mut log = DataFlashWriter::new();
     for (time_us, time) in every(50, 20) {
         let imu = [0.0, 0.0, 0.0, 0.0, 0.0, -9.8];
         log.floats("IMU", "GyrX,GyrY,GyrZ,AccX,AccY,AccZ", time_us, &imu);
         log.floats("ATT", "Roll,Pitch,Yaw", time_us, &[0.0, 0.0, 270.0]);
         if time.fract() < 1e-9 {
-            // To the west, like the nose.
-            let place = [400_000_000_i32, -750_000_000].map(i32::to_le_bytes).concat();
-            let motion = [100_f32, 5.0, 270.0, 0.0].map(f32::to_le_bytes).concat();
-            let fix = [[0, 3].as_slice(), &place, &motion].concat();
+            let (longitude, course) = if time < 0.5 { (longitude, course) } else { (-75, 270.0) };
+            let place = [400_000_000, longitude.saturating_mul(10_000_000)].map(i32::to_le_bytes);
+            let motion = [100_f32, 5.0, course, 0.0].map(f32::to_le_bytes);
+            let fix = [[0, 3].as_slice(), &place.concat(), &motion.concat()].concat();
             log.message("GPS", "BBLLffff", "I,Status,Lat,Lng,Alt,Spd,GCrs,VZ", time_us, &fix);
         }
     }
-    let (conversion, output) = converted("ardupilot.bin", &log.finish());
+    log.finish()
+}
+
+#[test]
+fn a_filter_does_not_start_from_a_fix_that_makes_no_sense() {
+    for (name, longitude, course) in [
+        ("no_course.bin", -75, f32::NAN),
+        ("endless_course.bin", -75, f32::INFINITY),
+        ("off_the_earth.bin", 200, 270.0),
+    ] {
+        let (_, output) = converted(name, &ardupilot_with_first_fix(longitude, course));
+        let start = starts(&items(&output))[0];
+        assert_eq!(start.time, Micros(1_000_000), "{name}");
+    }
+}
+
+#[test]
+fn a_log_of_ardupilot() {
+    // To the west, like the nose.
+    let (conversion, output) = converted("ardupilot.bin", &ardupilot_with_first_fix(-75, 270.0));
     assert!(!conversion.has_ellipsoidal_heights);
     assert_eq!(
         (conversion.gnss_delay, conversion.delay_parameter.as_deref()),

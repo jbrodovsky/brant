@@ -72,7 +72,8 @@ fn read_recording(path: &Path) -> Result<Option<Recording>, ReadError> {
     let flight = foreign
         .flight()
         .ok_or_else(|| ReadError::Empty { path: path.to_owned() })?;
-    let (imu, attitudes) = foreign.motion();
+    let (imu, mut attitudes) = foreign.motion();
+    attitudes.sort_by_key(|attitude| attitude.time_us);
     Ok(Some(Recording { flight, imu, attitudes }))
 }
 

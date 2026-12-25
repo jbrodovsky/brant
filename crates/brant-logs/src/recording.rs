@@ -56,7 +56,9 @@ pub(crate) struct Attitude {
 #[derive(Clone, Debug)]
 pub(crate) struct Recording {
     pub flight: Flight,
+    /// In the order of the file.
     pub imu: Vec<ImuSample>,
+    /// In the order of time.
     pub attitudes: Vec<Attitude>,
 }
 
@@ -305,9 +307,10 @@ fn increment(sample: &ImuSample, length: u64) -> ImuIncrement {
     }
 }
 
-/// `fix` with this `height`, measured `delay` seconds before the autopilot got it. `None` if its place can't be right.
+/// `fix` with this `height`, measured `delay` seconds before the autopilot got it. `None` if its place can't be right, or if
+/// it was measured before the autopilot's time began.
 fn converted_fix(fix: &GnssFix, height: f64, delay: f64) -> Option<Fix> {
-    let [latitude, longitude] = fix.place_deg?;
+    let [latitude, longitude] = fix.place_deg.filter(|[_, longitude]| longitude.abs() <= 180.0)?;
     let place = LatitudeLongitude {
         latitude: Angle::new::<angle::degree>(latitude),
         longitude: Angle::new::<angle::degree>(longitude),
@@ -323,7 +326,7 @@ fn converted_fix(fix: &GnssFix, height: f64, delay: f64) -> Option<Fix> {
         }
     });
     Some(Fix {
-        time_us: Micros::from_seconds((fix.time - delay).max(0.0))?.0,
+        time_us: Micros::from_seconds(fix.time - delay)?.0,
         velocity: fix.velocity,
         fix: strapdown::GnssFix {
             position: geodetic.to_ecef(),
