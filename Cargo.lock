@@ -641,9 +641,9 @@ dependencies = [
 
 [[package]]
 name = "estimate"
-version = "0.4.1"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c12a7cd3b05d37d013d9d9e21bfeed2946a8c24a7de2d71b3bf49ffec64f670e"
+checksum = "b53ed713432da6c00a81663af05e42928c2b043e26d7832c16c96ba2622afa09"
 dependencies = [
  "nalgebra",
  "rand_core",
@@ -990,9 +990,9 @@ checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 
 [[package]]
 name = "orientate"
-version = "0.4.1"
+version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2cfd850a66d8907f6c047a40c641e0627d90666130c40a3d1c7efac3a461d0f3"
+checksum = "6e456136ead78f99e369b872602c2498f1a9e5330d43932be70680c75a5e91c1"
 dependencies = [
  "estimate",
  "nalgebra",
@@ -1197,9 +1197,9 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "regulate"
-version = "0.7.0"
+version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b3877ab955b8c3bba9cc33281c59e89f003314e99a8b32980a4de7431ec3a889"
+checksum = "80ce8b65105d2b389719a71ca61347542279e7de1dcf03bd38b13d2c6b971d1d"
 dependencies = [
  "libm",
  "nalgebra",
@@ -1332,7 +1332,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 [[package]]
 name = "strapdown"
 version = "0.1.0"
-source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=64149b308752e8954728dc7d1e90f19c7c2fac35#64149b308752e8954728dc7d1e90f19c7c2fac35"
+source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=0503099c4ff311f6dca2bc6c5dd452e6b143efe8#0503099c4ff311f6dca2bc6c5dd452e6b143efe8"
 dependencies = [
  "estimate",
  "libm",
@@ -1343,7 +1343,7 @@ dependencies = [
 [[package]]
 name = "strapdown-cli"
 version = "0.1.0"
-source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=64149b308752e8954728dc7d1e90f19c7c2fac35#64149b308752e8954728dc7d1e90f19c7c2fac35"
+source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=0503099c4ff311f6dca2bc6c5dd452e6b143efe8#0503099c4ff311f6dca2bc6c5dd452e6b143efe8"
 dependencies = [
  "clap",
  "csv",
@@ -1362,7 +1362,7 @@ dependencies = [
 [[package]]
 name = "strapdown-physics"
 version = "0.1.0"
-source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=64149b308752e8954728dc7d1e90f19c7c2fac35#64149b308752e8954728dc7d1e90f19c7c2fac35"
+source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=0503099c4ff311f6dca2bc6c5dd452e6b143efe8#0503099c4ff311f6dca2bc6c5dd452e6b143efe8"
 dependencies = [
  "libm",
  "rand_chacha",

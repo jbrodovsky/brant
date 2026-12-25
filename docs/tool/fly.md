@@ -53,6 +53,29 @@ turns = 1.5
 What the vehicle can't fly is refused before the start, with a message that says what is possible.
 [All keys and their defaults](https://github.com/jbrodovsky/brant/blob/main/crates/brant-cli/README.md#the-config-of-a-flight) are in the README of the tool.
 
+## Late GNSS fixes
+
+A real receiver calculates for 50 to 200 ms before a fix comes out. To fly with that, say how late the fixes are and what the estimator
+does about them:
+
+```toml
+[source.sensors]
+gnss_delay_s = 0.2
+
+[estimator]
+late_measurements = "rollback"   # or "delayed_horizon", for a microcontroller
+```
+
+These are the errors of the position and the velocity, RMS, on the flights of the examples:
+
+| Fixes | Quadrotor | Aircraft |
+|---|---|---|
+| on time | 0.83 m, 0.12 m/s | 0.80 m, 0.12 m/s |
+| 200 ms late, `"rollback"` | 0.84 m, 0.13 m/s | 0.82 m, 0.13 m/s |
+| 200 ms late, `"delayed_horizon"` | 0.86 m, 0.14 m/s | 0.83 m, 0.14 m/s |
+
+**Without `late_measurements`, no late fix is used.** The vehicle then has no GNSS, and doesn't take off for a mission.
+
 ## What comes out
 
 A summary on the terminal, and three files in the `folder` of the config: `track.svg`, `height-airspeed.svg` and the log

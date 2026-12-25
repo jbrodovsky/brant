@@ -5,8 +5,8 @@ use core::mem;
 use strapdown::uom::si::f64::{Angle, Length, Velocity};
 use strapdown::uom::si::length;
 use strapdown::{
-    Body, Estimator, Geodetic, Ltp, MeasurementReport, Micros, NavHealth, RangeSample, Rot, SensorEvent, SensorSample,
-    StartState, TangentPlane,
+    Body, Estimator, Geodetic, Ltp, MeasurementReport, Micros, NavError, NavHealth, RangeSample, Rot, SensorEvent,
+    SensorSample, StartState, TangentPlane,
 };
 
 use crate::failsafe::{self, Problems, Reaction};
@@ -483,6 +483,11 @@ where
         self.autopilot_status = status;
         self.watch_height(now);
         (actuators, self.armed())
+    }
+
+    /// Gives `report` what the estimator still holds back, before the flight is dropped.
+    pub(crate) fn finish(&mut self, report: &mut dyn FnMut(MeasurementReport)) -> Result<(), NavError> {
+        self.autopilot.finish(report)
     }
 
     /// If the vehicle loses height, its airspeed sensor may be to blame, so that isn't believed any more. If it still
