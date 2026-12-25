@@ -126,6 +126,8 @@ fn the_template_of_a_flight_has_every_key_and_every_choice() {
     for kinds in [
         possible::<VehicleConfig>("kind = 'no_such_kind'"),
         possible::<EstimatorConfig>("kind = 'no_such_kind'"),
+        possible::<EstimatorConfig>("kind = 'ekf'\nimu = 'no_such_imu'"),
+        possible::<EstimatorConfig>("kind = 'ekf'\nlate_measurements = 'no_such_way'"),
         possible::<ControllerConfig>("kind = 'no_such_kind'"),
         possible::<LegConfig>(
             "kind = 'orbit'\nnorth_m = 0\neast_m = 0\nheight_m = 0\nspeed_m_s = 1\nradius_m = 1\nturns = 1\n\

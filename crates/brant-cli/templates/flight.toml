@@ -64,6 +64,9 @@ kind = "none"
 #gnss_outage = { begin_s = 30.0, duration_s = 20.0 }
 # The time from one fix to the next.
 #gnss_interval_s = 1.0
+# How long the receiver calculates before a fix comes out, up to 1. A real one
+# takes 0.05 to 0.2. With more than 0, set `late_measurements` below, too.
+#gnss_delay_s = 0.0
 # Standard deviations of a fix, to the north, to the east and down.
 #gnss_position_m = [1.5, 1.5, 3.0]
 #gnss_velocity_m_s = [0.1, 0.1, 0.2]
@@ -87,6 +90,11 @@ kind = "multirotor"
 kind = "ekf"
 # What the plots and the log call it. By default, that is its kind.
 #name = "ekf"
+# Which IMU it is, for its noise: "bmi088", "lsm6dso", "icm42688p" or
+# "adis16495", and a factor on that noise, for the vibration. By default, it is
+# none of them. What stands below counts more, so comment that out to use these.
+#imu = "bmi088"
+#imu_noise_scale = 1.0
 # The noise that it expects from the IMU, and how fast the biases wander. These
 # are the numbers of the simulated IMU.
 accel_noise_m_s2_per_sqrt_hz = 8.6e-3
@@ -105,6 +113,12 @@ mag = true
 #mag_bias_walk_ut_per_sqrt_h = 0.0
 # How far the magnetic field may be from the one that it expects.
 #unmodeled_magnetic_field_ut = 5.0
+# What it does about a fix that comes late: "unused", "rollback", which goes back
+# and calculates anew, or "delayed_horizon", which stays some steps behind and
+# suits a microcontroller.
+#late_measurements = "unused"
+# Whether it tries several headings if the start doesn't say well enough which.
+#heading_search = true
 # Whether it rejects measurements that look wrong.
 #gate = true
 # How likely it accepts a good measurement.
