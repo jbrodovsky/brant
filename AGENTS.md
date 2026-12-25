@@ -37,7 +37,8 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
 
 [`just`](https://github.com/casey/just) is the task runner: `cargo install just`, or your system's package. The
 [`justfile`](justfile) wraps plain cargo, and `rust-toolchain.toml` pins Rust 1.100. Before pushing, run `just ci`,
-which does what CI does:
+which does what CI does on `main`. On a pull request, CI leaves out the long flights (`closed_loop` in `brant-flight`),
+so there `just ci` is what finds a flight that got worse before it is merged:
 
 ```bash
 just fmt          # formatting; `just fmt-fix` applies it
