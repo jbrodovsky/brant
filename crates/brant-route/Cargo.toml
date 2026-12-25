@@ -1,0 +1,26 @@
+[package]
+name = "brant-route"
+description = "Brings a robot to a place on a map and around what is in the way."
+readme = "README.md"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+categories = ["science::robotics", "algorithms", "simulation"]
+keywords = ["navigation", "planning", "obstacle", "lidar", "robotics"]
+rust-version.workspace = true
+
+[dependencies]
+brant-map.workspace = true
+libm.workspace = true
+strapdown.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+brant-world.workspace = true
+strapdown-physics.workspace = true
+
+[lints]
+workspace = true

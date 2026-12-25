@@ -7,8 +7,14 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
 
 - `crates/brant-flight/`: the autopilot, missions and failsafes. `no_std`. Its control loops are moving onto diagrams of
   `brant-blocks`, one at a time, and each flies the same bits as before.
+- `crates/brant-map/`: maps from the scans of a 2D lidar. For a Linux computer: it allocates. It doesn't depend on `brant-flight`, nor the
+  other way round.
+- `crates/brant-route/`: brings a robot to a place on such a map. As `brant-map`, on which it builds.
+- `crates/brant-world/`: simulated rooms with a lidar and a robot that carries it. For a desktop computer.
 - `crates/brant-msgs/`: the messages between the microcontroller and a computer that plans. `no_std`.
-- `crates/brant-cli/`: the `brant` binary with its `fly` and `plan` commands. Logs, plots and replays are from
+- `crates/brant-mavlink/`: the adapter between those messages and MAVLink, for ground stations. `no_std`, but it runs
+  beside the flight code and never in it.
+- `crates/brant-cli/`: the `brant` binary with its `fly`, `plan` and `drive` commands. Logs, plots and replays are from
   `strapdown-cli`.
 - `crates/brant-blocks/` and `crates/brant-blocks-macros/`: block diagrams, with the `diagram!` macro. `no_std`. They must
   not depend on another crate of Brant, so that they work without the autopilot.
@@ -33,7 +39,7 @@ just clippy       # every warning is an error
 just test         # with overflow checks, and the doctests
 just rustdoc
 just user-guide   # the guide, strictly; `just serve` shows it
-just bare-metal   # brant-flight, brant-msgs and brant-blocks for thumbv7em
+just bare-metal   # brant-flight, brant-msgs, brant-mavlink and brant-blocks for thumbv7em
 just no-c         # no dependency may need a C toolchain
 just starter      # `starter/` on three targets: `apt install qemu-system-arm`
 ```

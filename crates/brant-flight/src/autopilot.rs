@@ -105,7 +105,8 @@
 //! # Without an IMU
 //!
 //! Some estimators don't need one, such as a [`PlanarNavigator`](strapdown::PlanarNavigator) on a robot with wheel
-//! encoders or a camera. They say so with [`Estimator::rate`], and then **the clock alone drives control**:
+//! encoders, visual odometry or motion capture. They say so with [`Estimator::rate`], and then **the clock alone drives
+//! control**:
 //!
 //! - Each step moves the estimate on to `now` with [`Estimator::advance`], and sets the actuators anew, whatever has come.
 //! - [`AutopilotConfig::samples_per_command`] counts these steps.

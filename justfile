@@ -47,7 +47,8 @@ examples:
     cargo build --release -p brant-examples --examples
     for file in crates/brant-examples/examples/*.rs; do cargo run --quiet --release -p brant-examples --example "$(basename "$file" .rs)" || exit 1; done
 
-# The figures of `brant fly` (demo_*.svg and fly_*.svg) are copied by hand.
+# The figures of `brant fly` (demo_*.svg, fly_*.svg and *odometry.svg), of `brant drive` (drive.svg) and of QGroundControl
+# are copied by hand.
 # Redraw the examples' figures in docs/figures (not a CI job). Commit what changes.
 figures:
     cargo build --release -p brant-examples --examples
@@ -69,7 +70,7 @@ serve port="8000":
 
 # bare metal (thumbv7em-none-eabihf): any use of std in the no_std crates fails to build.
 bare-metal:
-    cargo build -p brant-flight -p brant-msgs --target thumbv7em-none-eabihf
+    cargo build -p brant-flight -p brant-msgs -p brant-mavlink --target thumbv7em-none-eabihf
     cargo build -p brant-blocks --target thumbv7em-none-eabihf
     cargo build -p brant-blocks --all-features --target thumbv7em-none-eabihf
 

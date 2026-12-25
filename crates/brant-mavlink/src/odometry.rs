@@ -1,0 +1,193 @@
+//! Positions and velocities from outside, as MAVLink's `ODOMETRY` has them.
+//!
+//! A vehicle needs to know how far off a measurement can be, along north, east and down. MAVLink sends a covariance, and
+//! the line to the vehicle has room for three standard deviations. These are chosen so that they claim **no more** than
+//! the covariance does, in any direction.
+
+use core::fmt;
+
+use brant_msgs::message::{OutsideFix, OutsideMeasurement};
+use mavlink::dialects::common::{MavFrame, ODOMETRY_DATA};
+use strapdown::nalgebra::{Matrix3, Quaternion, Vector3};
+use strapdown::uom::si::{angle, length};
+use strapdown::{Geodetic, TangentPlane, Vec3};
+
+/// How far the time of a message can be off the vehicle's clock, in microseconds. The vehicle itself is stricter. This
+/// is only for clocks that count from another day.
+const LONGEST_GAP: u64 = 10_000_000;
+
+/// Why the vehicle doesn't get an `ODOMETRY` message, or a part of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Useless {
+    NoOrigin,
+    Frame,
+    Failed,
+    Clock,
+    PositionUncertainty,
+    Position,
+    Velocity,
+    VelocityFrame,
+    VelocityUncertainty,
+    Attitude,
+}
+
+impl fmt::Display for Useless {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::NoOrigin => "no origin is set for it",
+            Self::Frame => "its frame has to be LOCAL_NED",
+            Self::Failed => "it says that it has failed",
+            Self::Clock => "its time isn't on the vehicle's clock, which TIMESYNC tells",
+            Self::PositionUncertainty => "it doesn't say how uncertain its position is",
+            Self::Position => "its position is no place",
+            Self::Velocity => "its velocity isn't finite",
+            Self::VelocityFrame => "the frame of its velocity has to be BODY_FRD or LOCAL_NED",
+            Self::VelocityUncertainty => "it doesn't say how uncertain its velocity is",
+            Self::Attitude => "its velocity needs an attitude, with its uncertainty",
+        })
+    }
+}
+
+/// What the vehicle gets for one message.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(crate) struct Fixes {
+    pub(crate) position: Option<OutsideFix>,
+    pub(crate) velocity: Option<OutsideFix>,
+    /// Why there is one less than there could be.
+    pub(crate) useless: Option<Useless>,
+}
+
+impl Fixes {
+    fn none(useless: Useless) -> Self {
+        Self {
+            useless: Some(useless),
+            ..Self::default()
+        }
+    }
+}
+
+/// Turns the message of `source` into fixes. The `clock` is that of the vehicle, in microseconds.
+pub(crate) fn fixes(odometry: &ODOMETRY_DATA, source: u8, clock: u64, plane: Option<&TangentPlane>) -> Fixes {
+    let Some(plane) = plane else {
+        return Fixes::none(Useless::NoOrigin);
+    };
+    if odometry.frame_id != MavFrame::MAV_FRAME_LOCAL_NED {
+        return Fixes::none(Useless::Frame);
+    }
+    if odometry.quality < 0 {
+        return Fixes::none(Useless::Failed);
+    }
+    if odometry.time_usec.abs_diff(clock) > LONGEST_GAP {
+        return Fixes::none(Useless::Clock);
+    }
+    let fix = |measured| OutsideFix {
+        source,
+        measured_at_us: odometry.time_usec,
+        lever_arm_frd_m: [0.0; 3],
+        measured,
+    };
+    let position = position(odometry, plane).transpose();
+    let velocity = velocity(odometry).transpose();
+    Fixes {
+        useless: position.err().or_else(|| velocity.err()),
+        position: position.ok().flatten().map(fix),
+        velocity: velocity.ok().flatten().map(fix),
+    }
+}
+
+/// The position, if there is one.
+fn position(odometry: &ODOMETRY_DATA, plane: &TangentPlane) -> Option<Result<OutsideMeasurement, Useless>> {
+    let place = [odometry.x, odometry.y, odometry.z];
+    // This is how a source says that it knows only its velocity.
+    if place.iter().all(|number| number.is_nan()) {
+        return None;
+    }
+    Some(measured_position(odometry, place, plane))
+}
+
+fn measured_position(
+    odometry: &ODOMETRY_DATA,
+    place: [f32; 3],
+    plane: &TangentPlane,
+) -> Result<OutsideMeasurement, Useless> {
+    let sigma_ned_m = standard_deviations(&block(&odometry.pose_covariance)).ok_or(Useless::PositionUncertainty)?;
+    let local = Vec3::from_si(Vector3::from(place.map(f64::from)));
+    let place = Geodetic::from_ecef(&plane.to_ecef(&local)).map_err(|_| Useless::Position)?;
+    Ok(OutsideMeasurement::Position {
+        latitude_deg: place.latitude().get::<angle::degree>(),
+        longitude_deg: place.longitude().get::<angle::degree>(),
+        height_m: strapdown::nalgebra::convert(place.height().get::<length::meter>()),
+        sigma_ned_m,
+    })
+}
+
+/// The velocity, if there is one.
+fn velocity(odometry: &ODOMETRY_DATA) -> Option<Result<OutsideMeasurement, Useless>> {
+    let velocity = [odometry.vx, odometry.vy, odometry.vz].map(f64::from);
+    if velocity.iter().all(|number| number.is_nan()) {
+        return None;
+    }
+    Some(measured_velocity(odometry, Vector3::from(velocity)))
+}
+
+fn measured_velocity(odometry: &ODOMETRY_DATA, velocity: Vector3<f64>) -> Result<OutsideMeasurement, Useless> {
+    if !velocity.iter().all(|number| number.is_finite()) {
+        return Err(Useless::Velocity);
+    }
+    let covariance = block(&odometry.velocity_covariance);
+    let (velocity, covariance) = match odometry.child_frame_id {
+        MavFrame::MAV_FRAME_LOCAL_NED => (velocity, covariance),
+        MavFrame::MAV_FRAME_BODY_FRD => from_body(odometry, &velocity, &covariance)?,
+        _ => return Err(Useless::VelocityFrame),
+    };
+    Ok(OutsideMeasurement::Velocity {
+        velocity_ned_m_s: velocity.map(strapdown::nalgebra::convert).into(),
+        sigma_ned_m_s: standard_deviations(&covariance).ok_or(Useless::VelocityUncertainty)?,
+    })
+}
+
+/// Turns a velocity along the body's axes to north, east and down. An error of the attitude turns it by as much, so that
+/// adds to its uncertainty.
+fn from_body(
+    odometry: &ODOMETRY_DATA,
+    velocity: &Vector3<f64>,
+    covariance: &Matrix3<f64>,
+) -> Result<(Vector3<f64>, Matrix3<f64>), Useless> {
+    let [w, x, y, z] = odometry.q.map(f64::from);
+    let attitude = Quaternion::new(w, x, y, z);
+    if !(0.99..1.01).contains(&attitude.norm()) {
+        return Err(Useless::Attitude);
+    }
+    let attitude = strapdown::nalgebra::UnitQuaternion::from_quaternion(attitude).to_rotation_matrix();
+    let covariance_of_pose = &odometry.pose_covariance;
+    let of_attitude = [15, 18, 20].map(|place| covariance_of_pose.get(place).copied().map_or(f64::NAN, f64::from));
+    if !of_attitude
+        .iter()
+        .all(|variance| variance.is_finite() && *variance >= 0.0)
+    {
+        return Err(Useless::Attitude);
+    }
+    let from_attitude = Matrix3::identity() * (velocity.norm_squared() * of_attitude.iter().sum::<f64>());
+    let turned = attitude.matrix() * covariance * attitude.matrix().transpose();
+    Ok((attitude * velocity, turned + from_attitude))
+}
+
+/// The first three rows and columns of a covariance, of which MAVLink sends the upper right half.
+fn block(covariance: &[f32; 21]) -> Matrix3<f64> {
+    let [xx, xy, xz, _, _, _, yy, yz, _, _, _, zz, ..] = covariance.map(f64::from);
+    Matrix3::new(xx, xy, xz, xy, yy, yz, xz, yz, zz)
+}
+
+/// Three standard deviations without any correlation that claim no more than `covariance`. `None` if it is none.
+///
+/// The variance along each axis is the sum over the sizes of its row. The difference between this and the covariance has
+/// a diagonal that outweighs the rest of its row, and no such matrix has a negative eigenvalue.
+fn standard_deviations(covariance: &Matrix3<f64>) -> Option<[f32; 3]> {
+    let is_right = covariance.iter().all(|number| number.is_finite())
+        && covariance.diagonal().iter().all(|variance| *variance > 0.0);
+    is_right.then(|| {
+        let sums = covariance.map(f64::abs).column_sum();
+        sums.map(|variance| strapdown::nalgebra::convert(libm::sqrt(variance)))
+            .into()
+    })
+}

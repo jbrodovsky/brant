@@ -81,9 +81,16 @@ nav:
       - Fixed-wing: flight/fixed-wing.md
       - Robots on wheels: flight/wheels.md
       - Missions and failsafes: flight/missions.md
+  - Rooms:
+      - rooms/index.md
+      - Maps: rooms/maps.md
+      - Mapping an unknown building: rooms/slam.md
+      - Driving to a goal: rooms/driving.md
   - The command-line tool:
       - Fly: tool/fly.md
       - Plan: tool/plan.md
+      - Drive: tool/drive.md
+      - QGroundControl: tool/qgroundcontrol.md
   - Making it yours:
       - Parts of your own: extending/parts.md
       - Block diagrams: extending/diagrams.md

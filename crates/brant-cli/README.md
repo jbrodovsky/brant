@@ -1,7 +1,8 @@
 # brant-cli
 
-The command-line tool of [Brant](../../README.md). The binary is `brant`. It has two commands: `fly` flies a multirotor
-or a fixed-wing aircraft in a simulator, and `plan` finds a route for one of them around forbidden areas and hills.
+The command-line tool of [Brant](../../README.md). The binary is `brant`. It has three commands: `fly` flies a multirotor
+or a fixed-wing aircraft in a simulator, `plan` finds a route for one of them around forbidden areas and hills, and `drive`
+lets a robot map simulated rooms and drive through them.
 
 ## Flying in the simulator
 
@@ -234,6 +235,28 @@ A flight can also be made in code, with `brant_cli::config::FlightConfig` and `b
 part of one's own, put an autopilot together from the parts of
 [`brant-flight`](../brant-flight/) instead.
 
+### Flying from a ground station
+
+```bash
+cargo run --release -p brant-cli -- fly examples/qgroundcontrol.toml
+```
+
+With a `[mavlink]` in place of legs and of a `[mission]`, the vehicle stands on the ground until a ground station such
+as QGroundControl sends it a mission and arms it. [The guide](../../docs/tool/qgroundcontrol.md) shows it step by step.
+It goes through [`brant-mavlink`](../brant-mavlink/).
+
+| Key in `[mavlink]` | Default | Meaning |
+|---|---|---|
+| `address` | `"127.0.0.1:14550"` | Where the ground station listens for UDP |
+| `listen` | `"127.0.0.1:14580"` | Where the vehicle listens. Whoever sends something here gets the vehicle's messages too |
+| `system_id` | 1 | The vehicle's MAVLink system id |
+| `speed` | 1 | How many times as fast as the real time the simulation goes |
+| `geoid_height_m` | 0 | The height of the sea above the ellipsoid here, for the heights that are shown |
+| `loiter_radius_m` | 120 | The radius of a fixed-wing's circle if the mission doesn't say one |
+| `[mavlink.odometry]` | none | The origin of `ODOMETRY` messages: `latitude_deg`, `longitude_deg` and `height_m` above the ellipsoid |
+
+Such a flight can't be repeated bit for bit, because what comes over the network comes when it comes.
+
 ## Planning a mission
 
 ```bash
@@ -286,6 +309,17 @@ A fixed-wing also needs room for its circle round the goal, and level ground aro
 circle and goes against the wind, whichever way that blows, so nothing may be within 770 m of the start, plus the room to
 turn. The way back follows the same route, but higher: if a vehicle is told to return, it first climbs where it is. The
 plan doesn't leave a fixed-wing room to circle there.
+
+## Driving through rooms
+
+```bash
+cargo run --release -p brant-cli -- drive --to 7.5,9.5 --to 3,13.5
+```
+
+A small robot with a lidar is steered through an office that it doesn't know, and maps it. Then it drives to each `--to`, north and east
+in metres, by its own map. `target/drive`, or the folder of `--output`, gets the map and a plot. `--rooms` names a floor plan of your
+own, and another `--seed` gives other errors of the sensors. The command fails if the robot gives a goal up or touches a wall.
+[The guide](../../docs/tool/drive.md) has more. In code, `brant_cli::drive::run` does the same.
 
 ## Logs
 

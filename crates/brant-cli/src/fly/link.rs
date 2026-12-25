@@ -1,73 +1,166 @@
 //! The serial line between the two computers of a vehicle, and a small program at its other end.
 //!
 //! The commander is on the microcontroller. The [`Companion`] stands for the Linux computer: it brings the mission over,
-//! and has the vehicle armed when that is ready. Here both run in one program, but **every message goes over the line as
+//! and has the vehicle armed when that is ready. In its place, a [`GroundStation`] can bring what a person wants. Here both run in one program, but **every message goes over the line as
 //! bytes**, as it would on a real vehicle.
 
 use brant_flight::{CommanderStatus, Mission};
-use brant_msgs::message::{self, Doubts, Manoeuvre, Refusal, Request, RequestAnswer, Status};
+use brant_msgs::message::{self, Doubts, Manoeuvre, OutsideStatus, Refusal, Request, RequestAnswer, Solution, Status};
 use brant_msgs::vehicle_end::Decides;
 use brant_msgs::{FromVehicle, LONGEST_FRAME, Message, Reader, Received, ToVehicle, VehicleEnd, upload, write};
-use strapdown::Micros;
+use strapdown::{Micros, SensorEvent};
 
 use super::error::BadEnd;
+use super::ground_station::GroundStation;
 
 /// The time from one status of the vehicle to the next.
 const STATUS_INTERVAL: Micros = Micros(100_000);
 /// The time from one heartbeat of Linux to the next.
 const HEARTBEAT_INTERVAL: Micros = Micros(1_000_000);
 
+/// The time from one solution to the next, and from one status of the outside sources to the next. Only a ground station
+/// gets these.
+const SOLUTION_INTERVAL: Micros = Micros(100_000);
+const OUTSIDE_INTERVAL: Micros = Micros(1_000_000);
+
+/// A commander that also says where its vehicle is.
+pub(super) trait Locates: Decides {
+    /// Where it is, or would start from. `None` if it doesn't know.
+    fn solution(&self) -> Option<Solution>;
+}
+
+/// Says when something is due that comes again and again.
+#[derive(Debug, Default)]
+struct Timer(Micros);
+
+impl Timer {
+    fn is_due(&mut self, now: Micros, interval: Micros) -> bool {
+        let is_due = now >= self.0;
+        if is_due {
+            self.0 = Micros(now.0.saturating_add(interval.0));
+        }
+        is_due
+    }
+}
+
+/// What runs on the Linux computer.
+#[derive(Debug)]
+enum LinuxEnd {
+    Companion(Companion),
+    GroundStation(Box<GroundStation>),
+}
+
 /// Both ends of the line, and the bytes on their way.
 #[derive(Debug)]
 pub(super) struct Link {
     vehicle: VehicleEnd,
-    companion: Companion,
-    to_companion: Vec<u8>,
-    next_status: Micros,
+    linux: LinuxEnd,
+    /// Finds the messages among the bytes to Linux.
+    reader: Reader,
+    watch: Watch,
+    to_linux: Vec<u8>,
+    status: Timer,
+    solution: Timer,
+    outside: Timer,
+    is_closed: bool,
 }
 
 impl Link {
     /// A line to a companion that wants `mission` flown.
-    pub(super) const fn new(mission: &Mission) -> Self {
+    pub(super) fn new(mission: &Mission) -> Self {
+        Self::to(LinuxEnd::Companion(Companion::new(mission)))
+    }
+
+    /// A line to a program that does what a ground station wants.
+    pub(super) fn to_ground_station(ground_station: GroundStation) -> Self {
+        Self::to(LinuxEnd::GroundStation(Box::new(ground_station)))
+    }
+
+    fn to(linux: LinuxEnd) -> Self {
         Self {
             vehicle: VehicleEnd::new(),
-            companion: Companion::new(mission),
-            to_companion: Vec::new(),
-            next_status: Micros(0),
+            linux,
+            reader: Reader::new(),
+            watch: Watch::default(),
+            to_linux: Vec::new(),
+            status: Timer::default(),
+            solution: Timer::default(),
+            outside: Timer::default(),
+            is_closed: false,
         }
     }
 
-    pub(super) const fn companion(&self) -> &Companion {
-        &self.companion
+    /// What is known of the vehicle at the other end.
+    pub(super) const fn watch(&self) -> &Watch {
+        &self.watch
     }
 
-    /// Brings to the other end what each side has to say at the time `now`, after the commander's step.
+    /// From now on, the vehicle only speaks.
+    pub(super) const fn close(&mut self) {
+        self.is_closed = true;
+    }
+
+    /// Brings to the other end what each side has to say at the time `now`, after the commander's step. Returns what is
+    /// for its next step.
     pub(super) fn exchange(
         &mut self,
         now: Micros,
         status: &CommanderStatus,
-        commander: &mut impl Decides,
-    ) -> Result<(), BadEnd> {
-        if now >= self.next_status {
-            self.next_status = Micros(now.0.saturating_add(STATUS_INTERVAL.0));
-            self.answer(&FromVehicle::Status(Status::new(now, status)))?;
+        commander: &mut impl Locates,
+    ) -> Result<Vec<SensorEvent>, BadEnd> {
+        self.report(now, status, commander)?;
+        let mut messages = Vec::new();
+        for byte in self.to_linux.drain(..) {
+            if let Some(Message::FromVehicle(message)) = self.reader.push(byte).transpose()? {
+                self.watch.hear(now, &message);
+                messages.push(message);
+            }
         }
+        let answers = match &mut self.linux {
+            LinuxEnd::Companion(companion) => companion.listen(now, &messages)?,
+            LinuxEnd::GroundStation(ground_station) => ground_station.exchange(now, &messages),
+        };
         let mut to_vehicle = Vec::new();
-        for message in self.companion.listen(now, &self.to_companion)? {
+        for message in answers {
             send(&Message::ToVehicle(message), &mut to_vehicle)?;
         }
-        self.to_companion.clear();
+        let mut events = Vec::new();
+        if self.is_closed {
+            return Ok(events);
+        }
         for byte in to_vehicle {
-            // The companion has no sensors, so nothing else comes from it.
-            if let Some(Received::Answer(answer)) = self.vehicle.receive(byte, now, commander)? {
-                self.answer(&answer)?;
+            match self.vehicle.receive(byte, now, commander)? {
+                Some(Received::Answer(answer)) => self.answer(&answer)?,
+                Some(Received::Outside(event)) => events.push(event),
+                None => {}
             }
+        }
+        Ok(events)
+    }
+
+    /// The vehicle says how it is getting on.
+    fn report(&mut self, now: Micros, status: &CommanderStatus, commander: &impl Locates) -> Result<(), BadEnd> {
+        if self.status.is_due(now, STATUS_INTERVAL) {
+            self.answer(&FromVehicle::Status(Status::new(now, status)))?;
+        }
+        if matches!(self.linux, LinuxEnd::Companion(_)) {
+            return Ok(());
+        }
+        if self.solution.is_due(now, SOLUTION_INTERVAL)
+            && let Some(solution) = commander.solution()
+        {
+            self.answer(&FromVehicle::Solution(solution))?;
+        }
+        if let CommanderStatus::Armed(armed) = status
+            && self.outside.is_due(now, OUTSIDE_INTERVAL)
+        {
+            self.answer(&FromVehicle::Outside(OutsideStatus::new(now, &armed.autopilot)))?;
         }
         Ok(())
     }
 
     fn answer(&mut self, message: &FromVehicle) -> Result<(), BadEnd> {
-        send(&Message::FromVehicle(*message), &mut self.to_companion)
+        send(&Message::FromVehicle(*message), &mut self.to_linux)
     }
 }
 
@@ -75,6 +168,41 @@ impl Link {
 fn send(message: &Message, line: &mut Vec<u8>) -> Result<(), BadEnd> {
     line.extend_from_slice(write(message, &mut [0; LONGEST_FRAME])?);
     Ok(())
+}
+
+/// What somebody beside the vehicle knows of it, by its last status.
+#[derive(Debug, Default)]
+pub(super) struct Watch {
+    not_ready: Option<message::NotReady>,
+    taking_off_since: Option<Micros>,
+}
+
+impl Watch {
+    /// What keeps the vehicle from being armed.
+    pub(super) const fn not_ready(&self) -> Option<message::NotReady> {
+        self.not_ready
+    }
+
+    /// For how long the vehicle has said that it can leave the ground and doubts nothing, at the time `now`.
+    pub(super) fn takes_off_for(&self, now: Micros) -> Option<Micros> {
+        now.since(self.taking_off_since?)
+    }
+
+    fn hear(&mut self, now: Micros, message: &FromVehicle) {
+        let FromVehicle::Status(status) = message else {
+            return;
+        };
+        match &status.commander {
+            message::CommanderStatus::Disarmed(disarmed) => {
+                self.taking_off_since = None;
+                self.not_ready = disarmed.ready.err();
+            }
+            message::CommanderStatus::Armed(armed) if waits_for_its_launch(armed) => {
+                self.taking_off_since.get_or_insert(now);
+            }
+            message::CommanderStatus::Armed(_) => self.taking_off_since = None,
+        }
+    }
 }
 
 /// What the companion waits for.
@@ -94,60 +222,39 @@ enum Waiting {
 
 /// The program on Linux. All that it knows of the vehicle is what came over the line.
 #[derive(Debug)]
-pub(super) struct Companion {
+struct Companion {
     mission: Mission,
-    reader: Reader,
     waiting: Waiting,
-    next_heartbeat: Micros,
-    /// What keeps the vehicle from being armed, by its last status.
-    not_ready: Option<message::NotReady>,
-    /// Since when the vehicle has been ready to leave the ground, and has trusted its navigation.
-    taking_off_since: Option<Micros>,
+    heartbeat: Timer,
 }
 
 impl Companion {
     const fn new(mission: &Mission) -> Self {
         Self {
             mission: *mission,
-            reader: Reader::new(),
             waiting: Waiting::Nothing,
-            next_heartbeat: Micros(0),
-            not_ready: None,
-            taking_off_since: None,
+            heartbeat: Timer(Micros(0)),
         }
     }
 
-    /// What keeps the vehicle from being armed, by its last status.
-    pub(super) const fn not_ready(&self) -> Option<message::NotReady> {
-        self.not_ready
-    }
-
-    /// For how long the vehicle has said that it can leave the ground and doubts nothing, at the time `now`.
-    pub(super) fn takes_off_for(&self, now: Micros) -> Option<Micros> {
-        now.since(self.taking_off_since?)
-    }
-
-    /// Reads the `bytes` that came, and says what to send.
-    fn listen(&mut self, now: Micros, bytes: &[u8]) -> Result<Vec<ToVehicle>, BadEnd> {
+    /// Takes in the `messages` that came, and says what to send.
+    fn listen(&mut self, now: Micros, messages: &[FromVehicle]) -> Result<Vec<ToVehicle>, BadEnd> {
         let mut answers = Vec::new();
-        if now >= self.next_heartbeat {
-            self.next_heartbeat = Micros(now.0.saturating_add(HEARTBEAT_INTERVAL.0));
+        if self.heartbeat.is_due(now, HEARTBEAT_INTERVAL) {
             answers.push(ToVehicle::Heartbeat);
         }
         if self.waiting == Waiting::Nothing {
             self.waiting = Waiting::MissionAnswer;
             answers.extend(upload(&self.mission));
         }
-        for byte in bytes {
-            if let Some(Message::FromVehicle(message)) = self.reader.push(*byte).transpose()? {
-                answers.extend(self.hear(now, &message)?);
-            }
+        for message in messages {
+            answers.extend(self.hear(message)?);
         }
         Ok(answers)
     }
 
     /// Takes in one `message` of the vehicle, and says what to ask for after that.
-    fn hear(&mut self, now: Micros, message: &FromVehicle) -> Result<Option<ToVehicle>, BadEnd> {
+    fn hear(&mut self, message: &FromVehicle) -> Result<Option<ToVehicle>, BadEnd> {
         match (self.waiting, message) {
             (Waiting::MissionAnswer, FromVehicle::MissionAnswer(answer)) => {
                 answer.result.map_err(BadEnd::MissionRefused)?;
@@ -159,28 +266,17 @@ impl Companion {
                 Err(Refusal::NotReady(_)) => self.waiting = Waiting::Ready,
                 Err(refusal) => return Err(BadEnd::NotArmed(*refusal)),
             },
-            (_, FromVehicle::Status(status)) => return Ok(self.look_at(now, &status.commander)),
+            (Waiting::Ready, FromVehicle::Status(status)) => {
+                if let message::CommanderStatus::Disarmed(disarmed) = &status.commander
+                    && disarmed.ready.is_ok()
+                {
+                    self.waiting = Waiting::ArmAnswer;
+                    return Ok(Some(ToVehicle::Request(Request::Arm)));
+                }
+            }
             _ => {}
         }
         Ok(None)
-    }
-
-    fn look_at(&mut self, now: Micros, status: &message::CommanderStatus) -> Option<ToVehicle> {
-        match status {
-            message::CommanderStatus::Disarmed(disarmed) => {
-                self.taking_off_since = None;
-                self.not_ready = disarmed.ready.err();
-                if self.waiting == Waiting::Ready && disarmed.ready.is_ok() {
-                    self.waiting = Waiting::ArmAnswer;
-                    return Some(ToVehicle::Request(Request::Arm));
-                }
-            }
-            message::CommanderStatus::Armed(armed) if waits_for_its_launch(armed) => {
-                self.taking_off_since.get_or_insert(now);
-            }
-            message::CommanderStatus::Armed(_) => self.taking_off_since = None,
-        }
-        None
     }
 }
 
@@ -222,13 +318,20 @@ mod tests {
         }
     }
 
+    impl Locates for Desk {
+        fn solution(&self) -> Option<Solution> {
+            None
+        }
+    }
+
     fn mission() -> Mission {
         let height = Length::new::<length::meter>(60.0);
         Mission::new(&[MissionItem::TakeOff { height }, MissionItem::Land]).unwrap()
     }
 
-    /// Lets both ends talk for 3 s beside a vehicle that is ready.
-    fn talk(link: &mut Link, desk: &mut Desk) -> Result<(), BadEnd> {
+    /// Lets both ends talk for 3 s beside a vehicle that is ready. Returns the measurements that came over the line.
+    fn talk(link: &mut Link, desk: &mut Desk) -> Result<Vec<SensorEvent>, BadEnd> {
+        let mut events = Vec::new();
         let ready = CommanderStatus::Disarmed(Disarmed {
             ready: Ok(()),
             starts_from: PositionSource::Gnss,
@@ -237,9 +340,9 @@ mod tests {
             failed: None,
         });
         for step in 0..750_u64 {
-            link.exchange(Micros(step.saturating_mul(4_000)), &ready, desk)?;
+            events.extend(link.exchange(Micros(step.saturating_mul(4_000)), &ready, desk)?);
         }
-        Ok(())
+        Ok(events)
     }
 
     #[test]
@@ -249,7 +352,7 @@ mod tests {
             takes_missions: true,
             ..Desk::default()
         };
-        talk(&mut link, &mut desk).unwrap();
+        assert_eq!(talk(&mut link, &mut desk).unwrap(), []);
         assert_eq!(desk.missions, [mission()]);
         assert_eq!(desk.requests, [Requested::Arm]);
         assert!(link.vehicle.last_heard().unwrap() >= Micros(2_000_000));
@@ -265,9 +368,7 @@ mod tests {
 
     /// What the companion says after it has heard `message`, without its heartbeats.
     fn say(companion: &mut Companion, now: Micros, message: &FromVehicle) -> Vec<ToVehicle> {
-        let mut line = Vec::new();
-        send(&Message::FromVehicle(*message), &mut line).unwrap();
-        let mut answers = companion.listen(now, &line).unwrap();
+        let mut answers = companion.listen(now, &[*message]).unwrap();
         answers.retain(|answer| *answer != ToVehicle::Heartbeat);
         answers
     }
@@ -315,13 +416,13 @@ mod tests {
             position: Some(doubted),
             ..Doubts::default()
         };
-        let mut companion = Companion::new(&mission());
-        say(&mut companion, Micros(1), &on_the_launcher(Doubts::default()));
-        assert_eq!(companion.takes_off_for(Micros(5)), Some(Micros(4)));
-        say(&mut companion, Micros(6), &on_the_launcher(doubts));
-        assert_eq!(companion.takes_off_for(Micros(7)), None);
-        say(&mut companion, Micros(8), &on_the_launcher(Doubts::default()));
-        assert_eq!(companion.takes_off_for(Micros(10)), Some(Micros(2)));
+        let mut watch = Watch::default();
+        watch.hear(Micros(1), &on_the_launcher(Doubts::default()));
+        assert_eq!(watch.takes_off_for(Micros(5)), Some(Micros(4)));
+        watch.hear(Micros(6), &on_the_launcher(doubts));
+        assert_eq!(watch.takes_off_for(Micros(7)), None);
+        watch.hear(Micros(8), &on_the_launcher(Doubts::default()));
+        assert_eq!(watch.takes_off_for(Micros(10)), Some(Micros(2)));
     }
 
     #[test]
@@ -330,7 +431,9 @@ mod tests {
         let not_ready = message::NotReady([Some(Obstacle::NoMission), None, None, None, None]);
         let now = Micros(1);
         assert_eq!(say(&mut companion, now, &disarmed(Err(not_ready))).len(), 2);
-        assert_eq!(companion.not_ready(), Some(not_ready));
+        let mut watch = Watch::default();
+        watch.hear(now, &disarmed(Err(not_ready)));
+        assert_eq!(watch.not_ready(), Some(not_ready));
         // It has no answer to its mission yet.
         assert_eq!(say(&mut companion, now, &disarmed(Ok(()))), []);
         let taken = MissionAnswer {

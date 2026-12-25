@@ -1,0 +1,355 @@
+//! Whole flights that a scripted ground station plans and commands, over UDP, as QGroundControl does.
+
+use std::fs;
+use std::net::{SocketAddr, UdpSocket};
+use std::path::Path;
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use brant_cli::config::{FlightConfig, MavlinkConfig, MissionSource};
+use brant_cli::fly::{self, FlightError, FlightSummary};
+use brant_flight::Mode;
+use brant_mavlink::mavlink::dialects::common::{
+    COMMAND_LONG_DATA, GLOBAL_POSITION_INT_DATA, MISSION_COUNT_DATA, MISSION_ITEM_INT_DATA, MavCmd, MavFrame,
+    MavMessage, MavMissionResult, MavMissionType, MavModeFlag, MavResult,
+};
+use brant_mavlink::mavlink::{MAVLinkV2MessageRaw, MavHeader, MavlinkVersion, Message as _};
+use num_traits::AsPrimitive;
+use strapdown::uom::si::length;
+
+use crate::common::folder;
+
+/// Where `examples/qgroundcontrol.toml` starts, in 1e-7 degrees.
+const START: (i32, i32) = (473_977_420, 85_455_940);
+/// About how many of these are a metre, to the north and to the east.
+const NORTH: f64 = 1e7 / 111_179.0;
+const EAST: f64 = 1e7 / 75_434.0;
+/// How long a test waits for anything, in real time.
+const PATIENCE: Duration = Duration::from_secs(60);
+
+/// A free UDP port of this computer.
+fn free_address() -> SocketAddr {
+    UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap()
+}
+
+type Flight = JoinHandle<Result<FlightSummary, FlightError>>;
+
+/// The program at the other end, which hears everything that the vehicle says.
+struct Ground {
+    socket: UdpSocket,
+    vehicle: SocketAddr,
+    texts: Vec<String>,
+}
+
+impl Ground {
+    fn new(socket: UdpSocket, vehicle: SocketAddr) -> Self {
+        socket.set_read_timeout(Some(Duration::from_millis(200))).unwrap();
+        Self {
+            socket,
+            vehicle,
+            texts: Vec::new(),
+        }
+    }
+
+    fn send(&self, message: &MavMessage) {
+        let mut frame = MAVLinkV2MessageRaw::new();
+        let header = MavHeader {
+            system_id: 255,
+            component_id: 190,
+            sequence: 0,
+        };
+        frame.serialize_message(header, message);
+        self.socket.send_to(frame.raw_bytes(), self.vehicle).unwrap();
+    }
+
+    /// The next message, or `None` after a while without any.
+    fn hear(&mut self) -> Option<MavMessage> {
+        let mut frame = MAVLinkV2MessageRaw::new();
+        self.socket.recv(frame.as_mut_slice()).ok()?;
+        assert!(frame.has_valid_crc::<MavMessage>());
+        let message = MavMessage::parse(MavlinkVersion::V2, frame.message_id(), frame.payload()).unwrap();
+        if let MavMessage::STATUSTEXT(text) = &message {
+            let words = text.text.to_str().unwrap();
+            match self.texts.last_mut() {
+                Some(last) if text.chunk_seq > 0 => last.push_str(words),
+                _ => self.texts.push(words.to_owned()),
+            }
+        }
+        Some(message)
+    }
+
+    /// Waits for a message in which `find` finds something.
+    fn wait_for<Found>(&mut self, what: &str, mut find: impl FnMut(&MavMessage) -> Option<Found>) -> Found {
+        let begin = Instant::now();
+        while begin.elapsed() < PATIENCE {
+            if let Some(found) = self.hear().as_ref().and_then(&mut find) {
+                return found;
+            }
+        }
+        panic!("no {what}. The texts were {:?}", self.texts);
+    }
+
+    fn command(&mut self, command: MavCmd, first: f32) -> MavResult {
+        self.send(&MavMessage::COMMAND_LONG(COMMAND_LONG_DATA {
+            command,
+            param1: first,
+            target_system: 1,
+            target_component: 1,
+            ..COMMAND_LONG_DATA::default()
+        }));
+        self.wait_for("answer", |message| match message {
+            MavMessage::COMMAND_ACK(ack) if ack.command == command => Some(ack.result),
+            _ => None,
+        })
+    }
+
+    /// Sends a mission as soon as the vehicle knows where it is.
+    fn plan(&mut self, items: &[MISSION_ITEM_INT_DATA]) -> MavMissionResult {
+        self.wait_for_position(|_| true);
+        self.send(&MavMessage::MISSION_COUNT(MISSION_COUNT_DATA {
+            count: u16::try_from(items.len()).unwrap(),
+            target_system: 1,
+            target_component: 1,
+            mission_type: MavMissionType::MAV_MISSION_TYPE_MISSION,
+            opaque_id: 0,
+        }));
+        loop {
+            let next = self.wait_for("request for an item", |message| match message {
+                MavMessage::MISSION_REQUEST_INT(request) => Some(Ok(request.seq)),
+                MavMessage::MISSION_ACK(ack) => Some(Err(ack.mavtype)),
+                _ => None,
+            });
+            match next {
+                Ok(sequence) => self.send(&MavMessage::MISSION_ITEM_INT(items[usize::from(sequence)].clone())),
+                Err(result) => return result,
+            }
+        }
+    }
+
+    fn arm(&mut self) {
+        let arm = MavCmd::MAV_CMD_COMPONENT_ARM_DISARM;
+        let begin = Instant::now();
+        while self.command(arm, 1.0) != MavResult::MAV_RESULT_ACCEPTED {
+            assert!(begin.elapsed() < PATIENCE, "{:?}", self.texts);
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    fn wait_for_position(&mut self, is_right: impl Fn(&GLOBAL_POSITION_INT_DATA) -> bool) {
+        self.wait_for("such position", |message| match message {
+            MavMessage::GLOBAL_POSITION_INT(position) if is_right(position) => Some(()),
+            _ => None,
+        });
+    }
+
+    fn wait_for_mode(&mut self, mode: u32) {
+        self.wait_for("such mode", |message| match message {
+            MavMessage::HEARTBEAT(beat) if beat.custom_mode == mode => Some(()),
+            _ => None,
+        });
+    }
+
+    fn wait_for_the_end(&mut self) {
+        self.wait_for("landing", |message| match message {
+            MavMessage::HEARTBEAT(beat) if !beat.base_mode.contains(MavModeFlag::MAV_MODE_FLAG_SAFETY_ARMED) => {
+                Some(())
+            }
+            _ => None,
+        });
+    }
+}
+
+fn item(seq: u16, command: MavCmd, [north, east, height]: [f64; 3]) -> MISSION_ITEM_INT_DATA {
+    MISSION_ITEM_INT_DATA {
+        param1: 0.0,
+        param2: 0.0,
+        param3: 0.0,
+        param4: f32::NAN,
+        x: START.0.saturating_add((north * NORTH).as_()),
+        y: START.1.saturating_add((east * EAST).as_()),
+        z: height.as_(),
+        seq,
+        command,
+        target_system: 1,
+        target_component: 1,
+        frame: MavFrame::MAV_FRAME_GLOBAL_RELATIVE_ALT,
+        current: 0,
+        autocontinue: 1,
+        mission_type: MavMissionType::MAV_MISSION_TYPE_MISSION,
+    }
+}
+
+fn round_trip() -> [MISSION_ITEM_INT_DATA; 4] {
+    [
+        item(0, MavCmd::MAV_CMD_NAV_TAKEOFF, [0.0, 0.0, 30.0]),
+        item(1, MavCmd::MAV_CMD_NAV_WAYPOINT, [120.0, 0.0, 30.0]),
+        item(2, MavCmd::MAV_CMD_NAV_WAYPOINT, [120.0, 100.0, 40.0]),
+        item(3, MavCmd::MAV_CMD_NAV_RETURN_TO_LAUNCH, [0.0; 3]),
+    ]
+}
+
+/// The config in the file `name` of the examples.
+fn example(name: &str) -> FlightConfig {
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    FlightConfig::read(&examples.join(name)).unwrap()
+}
+
+/// Starts the vehicle of the example. Returns the flight and its ground station.
+fn start(name: &str) -> (Flight, Ground) {
+    start_with(example("qgroundcontrol.toml"), name)
+}
+
+fn start_with(mut config: FlightConfig, name: &str) -> (Flight, Ground) {
+    config.output.folder = folder(name);
+    let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let listen = free_address();
+    config.mavlink = Some(MavlinkConfig {
+        address: socket.local_addr().unwrap().to_string(),
+        listen: listen.to_string(),
+        // The answers come in real time, and wait for nobody.
+        speed: 30.0,
+        ..config.mavlink.unwrap_or_default()
+    });
+    let flight = thread::spawn(move || fly::run(&config));
+    (flight, Ground::new(socket, listen))
+}
+
+fn modes_of(summary: &FlightSummary) -> Vec<Mode> {
+    let mut modes: Vec<_> = summary
+        .mission
+        .as_ref()
+        .unwrap()
+        .stages
+        .iter()
+        .map(|stage| stage.stage.mode)
+        .collect();
+    modes.dedup();
+    modes
+}
+
+#[test]
+fn a_ground_station_sends_a_mission_and_arms_the_vehicle_which_flies_it_and_lands() {
+    let (flight, mut ground) = start("ground_station");
+    assert_eq!(ground.plan(&round_trip()), MavMissionResult::MAV_MISSION_ACCEPTED);
+    ground.arm();
+    let mut reached = Vec::new();
+    ground.wait_for("way back", |message| {
+        if let MavMessage::MISSION_ITEM_REACHED(item) = message {
+            reached.push(item.seq);
+        }
+        matches!(message, MavMessage::HEARTBEAT(beat) if beat.custom_mode == 4).then_some(())
+    });
+    assert_eq!(reached, [0, 1]);
+    ground.wait_for_the_end();
+
+    let summary = flight.join().unwrap().unwrap();
+    assert_eq!(
+        modes_of(&summary),
+        [Mode::TakeOff, Mode::Mission, Mode::Return, Mode::Land]
+    );
+    let mission = summary.mission.unwrap();
+    assert_eq!(mission.failsafes, []);
+    let touchdown = mission.touchdown.unwrap();
+    let off = touchdown.along.unwrap().abs().max(touchdown.across.unwrap().abs());
+    // It is as far off as its first fixes.
+    assert!(off.get::<length::meter>() < 5.0, "{off:?}");
+    let output = Path::new(env!("CARGO_TARGET_TMPDIR")).join("fly/ground_station");
+    assert!(fs::metadata(output.join("flight.mcap")).unwrap().len() > 1_000_000);
+}
+
+#[test]
+fn a_fixed_wing_is_launched_once_a_ground_station_has_armed_it() {
+    let mut config = example("demo/fixed-wing.toml");
+    config.mission = None;
+    config.source.sensors.gnss_outage = None;
+    let place = &mut config.source.start;
+    (place.latitude_deg, place.longitude_deg) = (f64::from(START.0) / 1e7, f64::from(START.1) / 1e7);
+    let (flight, mut ground) = start_with(config, "ground_station_fixed_wing");
+    let way = [
+        item(0, MavCmd::MAV_CMD_NAV_TAKEOFF, [0.0, 0.0, 60.0]),
+        item(1, MavCmd::MAV_CMD_NAV_WAYPOINT, [800.0, 300.0, 100.0]),
+        item(2, MavCmd::MAV_CMD_NAV_RETURN_TO_LAUNCH, [0.0; 3]),
+    ];
+    assert_eq!(
+        ground.plan(&way),
+        MavMissionResult::MAV_MISSION_ACCEPTED,
+        "{:?}",
+        ground.texts
+    );
+    ground.arm();
+    ground.wait_for_mode(2);
+    ground.wait_for_the_end();
+    let summary = flight.join().unwrap().unwrap();
+    assert_eq!(
+        modes_of(&summary),
+        [Mode::TakeOff, Mode::Mission, Mode::Return, Mode::Land]
+    );
+}
+
+#[test]
+fn a_ground_station_holds_the_vehicle_lets_it_go_on_and_brings_it_back() {
+    let (flight, mut ground) = start("ground_station_commands");
+    assert_eq!(ground.plan(&round_trip()), MavMissionResult::MAV_MISSION_ACCEPTED);
+    ground.arm();
+    ground.wait_for_mode(2);
+    let forty_meters_north = START.0.saturating_add((40.0 * NORTH).as_());
+    ground.wait_for_position(|position| position.lat > forty_meters_north);
+    let pause = MavCmd::MAV_CMD_DO_PAUSE_CONTINUE;
+    assert_eq!(ground.command(pause, 0.0), MavResult::MAV_RESULT_ACCEPTED);
+    ground.wait_for_mode(3);
+    assert_eq!(ground.command(pause, 1.0), MavResult::MAV_RESULT_ACCEPTED);
+    ground.wait_for_mode(2);
+    // In the air, nobody can disarm it.
+    let disarm = MavCmd::MAV_CMD_COMPONENT_ARM_DISARM;
+    assert_eq!(ground.command(disarm, 0.0), MavResult::MAV_RESULT_TEMPORARILY_REJECTED);
+    let come_back = MavCmd::MAV_CMD_NAV_RETURN_TO_LAUNCH;
+    assert_eq!(ground.command(come_back, 0.0), MavResult::MAV_RESULT_ACCEPTED);
+    ground.wait_for_mode(4);
+    ground.wait_for_the_end();
+    let modes = modes_of(&flight.join().unwrap().unwrap());
+    let expected = [
+        Mode::TakeOff,
+        Mode::Mission,
+        Mode::Hold,
+        Mode::Mission,
+        Mode::Return,
+        Mode::Land,
+    ];
+    assert_eq!(modes, expected);
+}
+
+type Change = fn(&mut MavlinkConfig);
+
+#[test]
+fn settings_of_the_link_that_cannot_work_are_named() {
+    let good = example("qgroundcontrol.toml");
+    let mission = MissionSource {
+        file: "mission.toml".into(),
+    };
+    let cases: [(Change, &str); 6] = [
+        (|link| link.speed = 0.0, "[mavlink]: speed: "),
+        (|link| link.listen = "nowhere".to_owned(), "[mavlink]: listen: "),
+        (|link| link.address = "[::1]:14550".to_owned(), "[mavlink]: address: "),
+        (|link| link.system_id = 0, "[mavlink]: the system id"),
+        (
+            |link| link.geoid_height_m = f64::NAN,
+            "[mavlink]: the height of the sea",
+        ),
+        (|link| link.loiter_radius_m = -1.0, "[mavlink]: the radius"),
+    ];
+    for (change, problem) in cases {
+        let mut config = good.clone();
+        config.output.folder = folder("ground_station_settings");
+        let link = config.mavlink.as_mut().unwrap();
+        link.listen = "127.0.0.1:0".to_owned();
+        change(link);
+        let error = fly::run(&config).unwrap_err().to_string();
+        assert!(error.starts_with(problem), "{error}");
+    }
+    let both = FlightConfig {
+        mission: Some(mission),
+        ..good
+    };
+    let error = fly::run(&both).unwrap_err().to_string();
+    assert!(error.starts_with("[mavlink]: there is a `[mission]` too"), "{error}");
+}
