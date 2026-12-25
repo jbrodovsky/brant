@@ -26,4 +26,7 @@ fixes and the times of the sensors' data. Whatever a log lacks is empty or `None
 
 `convert` writes what the sensors measured into a log for `strapdown replay`, so that other filters can run on it.
 
+`export` writes all numbers over time into one Parquet table, with the same names for every autopilot. The writer is our own, and
+small, because the usual library brings in dozens of other crates.
+
 Both readers are written from the descriptions of the formats. They use no code of PX4 or ArduPilot.
