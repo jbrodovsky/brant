@@ -190,6 +190,7 @@ name = "brant-examples"
 version = "0.1.0"
 dependencies = [
  "brant-flight",
+ "brant-map",
  "brant-world",
  "num-traits",
  "plotters",
@@ -218,7 +219,11 @@ dependencies = [
 name = "brant-map"
 version = "0.1.0"
 dependencies = [
+ "brant-world",
+ "libm",
  "strapdown",
+ "strapdown-physics",
+ "thiserror",
 ]
 
 [[package]]

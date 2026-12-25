@@ -21,6 +21,7 @@ brant-flight.workspace = true
 strapdown-physics.workspace = true
 
 [dev-dependencies]
+brant-map.workspace = true
 brant-world.workspace = true
 
 [lints]
