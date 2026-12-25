@@ -86,6 +86,7 @@ jobs:
       - uses: actions/checkout@v5
       - run: rustup show
       - run: cargo build -p brant-flight -p brant-msgs -p brant-mavlink -p brant-drivers --target thumbv7em-none-eabihf
+      - run: cargo build -p brant-drivers --features u-blox --target thumbv7em-none-eabihf
       - run: cargo build -p brant-blocks --target thumbv7em-none-eabihf
       - run: cargo build -p brant-blocks --all-features --target thumbv7em-none-eabihf
 

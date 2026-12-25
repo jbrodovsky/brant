@@ -5,6 +5,7 @@
 //!
 //! - [`ld19`]: the 2D lidars LD19 and LD06.
 //! - [`lidar`]: points of any such lidar, and the turns that they make.
+//! - `u_blox`, with the feature `u-blox`: GNSS receivers of u-blox.
 //! - [`DeviceClock`]: finds out when something was measured, from the clock of the device.
 //! - [`Link`]: says whether a device is working, silent or sends nonsense.
 //! - `serial`, with the feature of that name: a serial port that goes on after its cable was pulled.
@@ -41,11 +42,13 @@ pub mod lidar;
 mod link;
 #[cfg(feature = "serial")]
 pub mod serial;
+#[cfg(feature = "u-blox")]
+pub mod u_blox;
 
 pub use clock::DeviceClock;
 pub use link::{Link, LinkState};
 
 /// The README, so that its examples are compiled with the documentation tests.
-#[cfg(all(doctest, feature = "serial"))]
+#[cfg(all(doctest, feature = "serial", feature = "u-blox"))]
 #[doc = include_str!("../README.md")]
 struct Readme;

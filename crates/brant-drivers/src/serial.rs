@@ -76,6 +76,16 @@ impl SerialLine {
         &[]
     }
 
+    /// Sends bytes to the device, such as settings. They are lost if the port isn't open, and [`problem`](Self::problem) says why.
+    pub fn write(&mut self, bytes: &[u8]) {
+        self.open();
+        if let Some(port) = &self.port
+            && let Err(error) = port.write_all(bytes)
+        {
+            self.close(error.to_string());
+        }
+    }
+
     /// Why the port can't be read at the moment, or `None` if it is open.
     pub fn problem(&self) -> Option<&str> {
         self.problem.as_deref()

@@ -8,6 +8,7 @@
 | Device | What it gives | Serial line |
 |---|---|---|
 | LD19 and LD06, 2D lidars | points with their own times, and whole turns | 230400 baud, one way |
+| u-blox M9, M10 and F9, GNSS receivers | position and velocity with their uncertainty, for `strapdown` | as the receiver is set, or USB. The driver sends settings |
 
 ## A map from the bytes of a lidar
 
@@ -46,6 +47,24 @@ Mapping takes such a turn as a `LaserScan`, together with the limits of the lida
 On a real robot, the bytes come from a `SerialLine`.
 [The README](https://github.com/jbrodovsky/brant/blob/main/crates/brant-drivers/README.md) shows that. Where the lidar sits on the
 robot, and which way its front points, is for you to say in the settings of the map.
+
+## A GNSS receiver
+
+The driver for u-blox is on top of the open crate [`ublox`](https://docs.rs/ublox), which knows the format of the messages. It is
+behind the feature `u-blox`.
+[The README](https://github.com/jbrodovsky/brant/blob/main/crates/brant-drivers/README.md) has a program that reads one.
+
+**It is set up again if it lost its power.** The settings go only into the memory that it loses then, so nothing in the receiver is
+changed for good.
+
+**No fix isn't no receiver.** A `Report` without a fix says that the receiver works and sees too few satellites.
+
+**`latency` is yours to find out:** how long the receiver calculates. Nothing in the bytes shows it.
+
+!!! warning "Brant doesn't use late fixes yet"
+    A real fix comes some 50 to 200 ms after its moment. The version of `strapdown` that Brant is on reports such a fix as unused, and
+    navigates without it. A newer one [fuses it at its own time](https://github.com/jbrodovsky/strapdown-rs/pull/542). Until Brant has
+    moved there, this driver is good for logging and for checking a receiver, and not for flying.
 
 ## When a device fails
 
