@@ -13,6 +13,8 @@ const DEVIATION: f64 = 1.2;
 /// Of points nearer to each other than this many cells, only one is looked at. So a near wall doesn't count more than a far
 /// one.
 const SPACING: f64 = 3.0;
+/// A field has at most so many cells, 32 MB with all its levels.
+const MOST_CELLS: usize = 1 << 22;
 /// How far a second place has to be from the first one to be another, in metres and radians.
 const APART: (f64, f64) = (0.8, 0.5);
 
@@ -58,8 +60,9 @@ struct Square {
 }
 
 impl Field {
-    /// From the points of walls, in metres, and the size of a cell.
-    pub(crate) fn new(walls: &[Vector2<f64>], side: f64) -> Self {
+    /// From the points of walls, in metres, and the size of a cell. Returns `None` if the walls are so far apart that it would
+    /// be too large.
+    pub(crate) fn new(walls: &[Vector2<f64>], side: f64) -> Option<Self> {
         let low = walls
             .iter()
             .copied()
@@ -83,6 +86,9 @@ impl Field {
         let (rows, columns) = (count(high.x - low.x), count(high.y - low.y));
         let size = [rows, columns].map(|count| usize::try_from(count).unwrap_or(0));
         let size = size.into_iter().fold(1, usize::saturating_mul);
+        if size > MOST_CELLS {
+            return None;
+        }
         let mut field = Self {
             side,
             corner,
@@ -96,7 +102,7 @@ impl Field {
         for level in 0..LEVELS {
             field.levels.push(field.coarser(level));
         }
-        field
+        Some(field)
     }
 
     fn stamp(&mut self, wall: Vector2<f64>) {
@@ -199,13 +205,22 @@ impl<'a> Search<'a> {
             let at = (at - field.corner) / field.side;
             (cell(at.x), cell(at.y))
         };
+        let (low, high) = (
+            corner(region.middle.position - region.reach),
+            corner(region.middle.position + region.reach),
+        );
+        // From farther away than this, no point is on the field.
+        let away = cell(farthest / field.side).saturating_add(1);
         let mut search = Self {
             field,
             turns,
             squares: Vec::new(),
             points: points.len(),
-            low: corner(region.middle.position - region.reach),
-            high: corner(region.middle.position + region.reach),
+            low: (low.0.max(away.saturating_neg()), low.1.max(away.saturating_neg())),
+            high: (
+                high.0.min(field.rows.saturating_add(away)),
+                high.1.min(field.columns.saturating_add(away)),
+            ),
         };
         search.squares = search.largest_squares();
         search
@@ -243,8 +258,8 @@ impl<'a> Search<'a> {
     fn place(&self, square: &Square) -> Place {
         let cells = Vector2::new(f64::from(square.row), f64::from(square.column));
         Place {
-            // A cell's ends were rounded down, by half a cell on average, so take its middle.
-            position: self.field.corner + (cells + Vector2::repeat(0.5)) * self.field.side,
+            // Both the walls and the ends of the beams were rounded down, so that takes nothing from the place between them.
+            position: self.field.corner + cells * self.field.side,
             heading: self.turns.get(square.turn).map_or(0.0, |(heading, _)| *heading),
         }
     }
@@ -378,11 +393,12 @@ mod tests {
     #[test]
     fn a_scan_is_found_wherever_it_is_from() {
         let walls = room();
-        let field = Field::new(&walls, 0.05);
-        for step in 0..12 {
+        let field = Field::new(&walls, 0.05).unwrap();
+        let mut sum = Vector2::zeros();
+        for step in 0..60 {
             let step = f64::from(step);
             let place = Place {
-                position: Vector2::new(1.0 + 0.17 * step, 4.6 - 0.3 * step),
+                position: Vector2::new(1.0 + 0.0371 * step, 4.6 - 0.0617 * step),
                 heading: 0.7 * step - 3.0,
             };
             let fits = field.search(&seen_from(&place, &walls), &everywhere(&field), 0.5, 0.95, 3);
@@ -390,14 +406,18 @@ mod tests {
             let off = place.to(&fits[0].place);
             assert!(off.position.norm() < 0.08 && off.heading.abs() < 0.02, "{off:?}");
             assert!(fits[0].score > 0.8, "{fits:?}");
+            sum += fits[0].place.position - place.position;
         }
+        // It is off to every side, not always to the same one.
+        let off = sum / 60.0;
+        assert!(off.amax() < 0.015, "{off}");
     }
 
     /// Looking everywhere without leaving anything out gives the same score.
     #[test]
     fn nothing_better_is_left_out() {
         let walls = room();
-        let field = Field::new(&walls, 0.2);
+        let field = Field::new(&walls, 0.2).unwrap();
         let place = Place {
             position: Vector2::new(2.0, 2.0),
             heading: 0.4,
@@ -427,7 +447,7 @@ mod tests {
             .zip(&corners[1..])
             .flat_map(|(from, to)| (0..100).map(move |step| from.lerp(to, f64::from(step) / 100.0)))
             .collect();
-        let field = Field::new(&walls, 0.05);
+        let field = Field::new(&walls, 0.05).unwrap();
         let place = Place {
             position: Vector2::new(1.0, 1.0),
             heading: 0.0,
@@ -439,11 +459,38 @@ mod tests {
     }
 
     #[test]
+    fn walls_that_are_too_far_apart_are_refused() {
+        let walls = [Vector2::new(0.0, 0.0), Vector2::new(5000.0, 5000.0)];
+        assert_eq!(Field::new(&walls, 0.05), None);
+    }
+
+    /// Only places from which something may be seen are looked at.
+    #[test]
+    fn a_huge_region_takes_no_longer() {
+        let walls = room();
+        let field = Field::new(&walls, 0.05).unwrap();
+        let place = Place {
+            position: Vector2::new(1.5, 2.0),
+            heading: 0.1,
+        };
+        let region = Region {
+            middle: Place::HERE,
+            reach: Vector2::repeat(1e7),
+            turn: 0.2,
+        };
+        let points = seen_from(&place, &walls);
+        assert!(super::Search::new(&field, &points, &region).squares.len() < 2000);
+        let fits = field.search(&points, &region, 0.5, 0.95, 2);
+        assert_eq!(fits.len(), 1, "{fits:?}");
+        assert!((fits[0].place.position - place.position).norm() < 0.08);
+    }
+
+    #[test]
     fn nothing_fits_where_nothing_is() {
         let points = [Vector2::new(1.0, 0.0), Vector2::new(2.0, 0.0)];
-        let field = Field::new(&[], 0.05);
+        let field = Field::new(&[], 0.05).unwrap();
         assert_eq!(field.search(&points, &everywhere(&field), 0.1, 0.5, 3), []);
-        let field = Field::new(&room(), 0.05);
+        let field = Field::new(&room(), 0.05).unwrap();
         assert_eq!(field.search(&[], &everywhere(&field), 0.1, 0.5, 3), []);
     }
 }
