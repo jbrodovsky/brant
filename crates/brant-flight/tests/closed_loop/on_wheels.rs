@@ -28,7 +28,7 @@ const TICK: Micros = Micros(10_000);
 /// In m/s.
 const SPEED: f64 = 0.3;
 const WHEELS: SourceId = SourceId(1);
-const CAMERA: SourceId = SourceId(2);
+const VISUAL: SourceId = SourceId(2);
 const FIXES: SourceId = SourceId(3);
 
 fn turning(radians_per_second: f64) -> AngularVelocity {
@@ -54,10 +54,10 @@ fn wheels() -> OdometryErrors {
     }
 }
 
-/// Visual odometry at 20 Hz, 40 ms late.
-fn camera() -> OdometryErrors {
+/// Visual odometry at 20 Hz, 40 ms late. Only its result is simulated, and no images.
+fn visual_odometry() -> OdometryErrors {
     OdometryErrors {
-        source: CAMERA,
+        source: VISUAL,
         forward: Some(meters_per_second(0.02)),
         right: Some(meters_per_second(0.02)),
         turn_rate: Some(turning(0.02)),
@@ -116,6 +116,13 @@ const NOTHING: Sensors = Sensors {
 fn wheels_only() -> Sensors {
     Sensors {
         odometry: [Some(wheels()), None],
+        ..NOTHING
+    }
+}
+
+fn motion_capture_only() -> Sensors {
+    Sensors {
+        fixes: Some(motion_capture()),
         ..NOTHING
     }
 }
@@ -264,13 +271,13 @@ fn line_of_sight() -> LineOfSight<f64> {
 /// Without fixes, the robot drifts off with its estimate, by about a hundredth of the way.
 #[test]
 fn a_robot_stays_on_its_track_whatever_shows_its_motion() {
-    let with_camera = Sensors {
-        odometry: [Some(camera()), None],
+    let with_visual_odometry = Sensors {
+        odometry: [Some(visual_odometry()), None],
         ..NOTHING
     };
     let sets = [
         ("wheels", wheels_only(), 0.10),
-        ("camera", with_camera, 0.10),
+        ("visual odometry", with_visual_odometry, 0.10),
         (
             "wheels and IMU",
             Sensors {
@@ -280,9 +287,9 @@ fn a_robot_stays_on_its_track_whatever_shows_its_motion() {
             0.10,
         ),
         (
-            "wheels and camera",
+            "wheels and visual odometry",
             Sensors {
-                odometry: [Some(wheels()), Some(camera())],
+                odometry: [Some(wheels()), Some(visual_odometry())],
                 ..NOTHING
             },
             0.10,
@@ -296,10 +303,10 @@ fn a_robot_stays_on_its_track_whatever_shows_its_motion() {
             0.05,
         ),
         (
-            "camera and motion capture",
+            "visual odometry and motion capture",
             Sensors {
                 fixes: Some(motion_capture()),
-                ..with_camera
+                ..with_visual_odometry
             },
             0.01,
         ),
@@ -307,11 +314,11 @@ fn a_robot_stays_on_its_track_whatever_shows_its_motion() {
             "IMU and motion capture",
             Sensors {
                 has_imu: true,
-                fixes: Some(motion_capture()),
-                ..NOTHING
+                ..motion_capture_only()
             },
             0.01,
         ),
+        ("motion capture", motion_capture_only(), 0.01),
     ];
     for (name, sensors, limit) in sets {
         let laps = (1..=10).map(|seed| {
@@ -423,36 +430,55 @@ fn a_robot_whose_sensors_are_silent_from_the_start_does_not_get_far() {
     }
 }
 
-/// Motion capture says where the robot is, but doesn't count as motion.
+/// Motion capture shows the motion too, and so the robot goes on without its IMU.
 #[test]
-fn a_robot_that_loses_its_imu_stops_although_it_has_motion_capture() {
+fn a_robot_that_loses_its_imu_goes_on_with_motion_capture() {
     let sensors = Sensors {
-        fixes: Some(motion_capture()),
         has_imu: true,
-        ..NOTHING
+        ..motion_capture_only()
     };
     let mut drive = Drive::new(line_of_sight(), &sensors, limits(), 1);
     drive.autopilot.command(ahead());
     assert_healthy(&drive.steps(3).status);
     drive.is_lost = |event| matches!(event.sample, SensorSample::Imu(_));
+    for _ in 0..200 {
+        assert_healthy(&drive.step().status);
+    }
+    assert!((speed_of(&drive) - SPEED).abs() < 0.05, "{} m/s", speed_of(&drive));
+}
+
+/// Somebody stands in the way of the cameras. The robot stops, and goes on when they see it again.
+#[test]
+fn a_robot_that_only_has_motion_capture_stops_without_it() {
+    let mut drive = Drive::new(line_of_sight(), &motion_capture_only(), limits(), 1);
+    drive.autopilot.command(ahead());
+    for _ in 0..300 {
+        assert_healthy(&drive.step().status);
+    }
+    drive.is_lost = |_| true;
     let output = drive.steps(1);
-    assert!(output.status.state.is_some());
+    let fault = output.status.state.map(|failure| failure.fault);
+    assert!(
+        matches!(fault, Some(ControlFault::Navigation(NavError::NoMotion { .. }))),
+        "{fault:?}"
+    );
     assert_eq!(output.actuators, WheelRates::default());
+    assert!(speed_of(&drive).abs() < 0.01, "{} m/s", speed_of(&drive));
 
     drive.is_lost = |_| false;
     assert_healthy(&drive.steps(2).status);
-    assert!((speed_of(&drive) - SPEED).abs() < 0.02);
+    assert!((speed_of(&drive) - SPEED).abs() < 0.05, "{} m/s", speed_of(&drive));
 }
 
 #[test]
 fn a_robot_with_two_sensors_can_do_without_one() {
     let both = Sensors {
-        odometry: [Some(wheels()), Some(camera())],
+        odometry: [Some(wheels()), Some(visual_odometry())],
         ..NOTHING
     };
     let losses: [fn(&SensorEvent) -> bool; 2] = [
         |event| matches!(event.sample, SensorSample::Odometry(sample) if sample.source == WHEELS),
-        |event| matches!(event.sample, SensorSample::Odometry(sample) if sample.source == CAMERA),
+        |event| matches!(event.sample, SensorSample::Odometry(sample) if sample.source == VISUAL),
     ];
     for is_lost in losses {
         let mut drive = Drive::new(line_of_sight(), &both, limits(), 1);

@@ -12,7 +12,7 @@
 //! # Which sensors it needs
 //!
 //! None in particular. With a [`PlanarNavigator`](strapdown::PlanarNavigator), one that shows its motion is enough: wheel
-//! encoders, visual odometry or an IMU. All here stays the same whichever it is. The clock then
+//! encoders, visual odometry, an IMU or motion capture. All here stays the same whichever it is. The clock then
 //! [drives control](crate::autopilot#without-an-imu).
 //!
 //! # When it doesn't know how it moves
