@@ -15,8 +15,8 @@ use brant_flight::regulate::limits::Saturation;
 use brant_flight::regulate::pid::{Gains, Pid};
 use brant_flight::regulate::{ControlError, Controller};
 use brant_flight::{
-    AttitudeLaw, Autopilot, AutopilotConfig, Leg, Multirotor, OutsideLimits, PathFollower, PidAttitude, torque_limits,
-    x500,
+    AttitudeLaw, Autopilot, AutopilotConfig, FixedWing, Leg, Multirotor, OutsideLimits, PathFollower, PidAttitude,
+    torque_limits, x500,
 };
 use strapdown::nalgebra::Vector3;
 use strapdown::uom::si::length;
@@ -228,6 +228,7 @@ fn main() -> ExampleResult {
         writeln!(out, "wrote {}", path.display())?;
         fs::write(path.with_file_name("pid_attitude.mmd"), PidAttitude::DIAGRAM)?;
         fs::write(path.with_file_name("multirotor.mmd"), Multirotor::DIAGRAM)?;
+        fs::write(path.with_file_name("fixed_wing.mmd"), FixedWing::DIAGRAM)?;
     }
     Ok(())
 }
