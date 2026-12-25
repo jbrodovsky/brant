@@ -5,7 +5,7 @@
 
 use std::path::PathBuf;
 
-use brant_doctor::{Diagnosis, Outcome, Severity, diagnose};
+use brant_doctor::{Diagnosis, Finding, Outcome, Severity, diagnose};
 use brant_examples::logs::{Fault, px4_log};
 use brant_logs::{Event, EventKind, Flight, Measurement, Series, Span, Threat, read_flight};
 
@@ -336,8 +336,14 @@ fn rule_8_an_uneven_compass_does_not_hide_the_one_that_follows_the_motors() {
         })
         .collect();
     flight.magnetic_strengths.push(wild);
-    let (severity, title, _) = first_in(&flight, 8).unwrap();
-    assert_eq!((severity, title), (expected.0, expected.1));
+    let diagnosis = diagnose(&flight);
+    let is_expected = |finding: &Finding| (finding.severity, &finding.title) == (expected.0, &expected.1);
+    assert!(
+        diagnosis
+            .findings()
+            .iter()
+            .any(|(rule, finding)| *rule == 8 && is_expected(finding))
+    );
 }
 
 #[test]
@@ -383,4 +389,41 @@ fn rule_5_losing_the_position_in_the_air_counts_even_if_it_was_so_before() {
     let (severity, _, evidence) = first_in(&flight, 5).unwrap();
     assert_eq!(severity, Severity::Serious);
     assert!(evidence.ends_with("began in the air was at 1:05."), "{evidence}");
+}
+
+#[test]
+fn rule_8_the_worse_of_a_step_and_a_line_is_shown() {
+    let with_field_on_the_ground = |ground: f64| {
+        let mut flight = flight(Fault::None, 1);
+        flight.current = Series::new();
+        let follows = |(time, throttle): (f64, f64)| (time, if time < 10.0 { ground } else { 0.5 + 0.2 * throttle });
+        flight.magnetic_strengths = vec![flight.throttle.points().map(follows).collect()];
+        first_in(&flight, 8).unwrap()
+    };
+    let (severity, title, _) = with_field_on_the_ground(0.6);
+    assert_eq!(
+        (severity, title.as_str()),
+        (Severity::Warning, "Magnetometer 0 follows the throttle")
+    );
+    let (severity, title, _) = with_field_on_the_ground(0.3);
+    assert_eq!(severity, Severity::Serious);
+    assert!(title.contains("in the air than on the ground"), "{title}");
+}
+
+#[test]
+fn rule_12_silence_on_the_ground_is_no_break_in_the_air() {
+    let silent = |from: f64, to: f64| {
+        let mut flight = two_flights();
+        flight.gnss[0].retain(|fix| !(from..to).contains(&fix.time));
+        first_in(&flight, 12)
+    };
+    assert_eq!(silent(60.1, 80.0), None, "between two flights");
+    assert_eq!(silent(1.0, 10.0), None, "before the first one");
+    let (severity, _, evidence) = silent(70.0, 83.0).unwrap();
+    assert_eq!(
+        severity,
+        Severity::Warning,
+        "only 3 s of it were in the air: {evidence}"
+    );
+    assert!(evidence.contains("The longest break took 3."), "{evidence}");
 }

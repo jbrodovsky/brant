@@ -109,13 +109,10 @@ impl Receiver<'_> {
         let long = BREAK.max(2.5 * usual);
         let mut breaks: Vec<Span> = Vec::new();
         for air in self.flown {
-            // The start and the end of the flight count, too: a receiver may never send again.
+            // The start and the end of the flight count, too: a receiver may never send again. Silence on the ground
+            // doesn't count.
             let inside = times.iter().copied().filter(|time| air.contains(*time));
-            let mut last = times
-                .iter()
-                .copied()
-                .rfind(|time| *time < air.start)
-                .unwrap_or(air.start);
+            let mut last = air.start;
             for time in inside.chain([air.end]) {
                 if time - last > long {
                     breaks.push(Span { start: last, end: time });

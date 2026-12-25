@@ -58,7 +58,7 @@ pub(super) fn check(flight: &Flight) -> Verdict {
     let load = match load(flight, &flown) {
         Ok(load) => load,
         Err(why) if step.is_none() => return Err(why),
-        Err(_) => return Ok(outcome(step.into_iter().collect(), String::new())),
+        Err(_) => return Ok(outcome(step.into_iter().map(|(_, step)| step).collect(), String::new())),
     };
     let dependences: Vec<(usize, Dependence)> = flight
         .magnetic_strengths
@@ -69,7 +69,7 @@ pub(super) fn check(flight: &Flight) -> Verdict {
     let Some((number, worst)) = worst_of(&dependences) else {
         let why = "the magnetometer has too few measurements in the air";
         return step
-            .map(|step| outcome(vec![step], String::new()))
+            .map(|(_, step)| outcome(vec![step], String::new()))
             .ok_or_else(|| why.to_owned());
     };
     let severity = match worst.share {
@@ -78,10 +78,9 @@ pub(super) fn check(flight: &Flight) -> Verdict {
         8.0.. => Some(Severity::Warning),
         _ => None,
     };
-    let finding = severity.map(|severity| finding(severity, *number, worst.clone(), &load));
-    // One of the two is enough: they have the same cause.
+    let finding = severity.map(|severity| (*number, finding(severity, *number, worst.clone(), &load)));
     Ok(outcome(
-        finding.or(step).into_iter().collect(),
+        without_repeats(finding, step),
         format!(
             "Over the range of the {} in the air, the strength of the field changed by {:.0} % along with it.",
             load.name, worst.share
@@ -89,8 +88,24 @@ pub(super) fn check(flight: &Flight) -> Verdict {
     ))
 }
 
-/// The finding that the field is another one in the air than on the ground before, where the motors were off or slow.
-fn step(flight: &Flight, flown: &[Span]) -> Option<Finding> {
+/// Both findings, each with the number of its magnetometer. If they are on the same one, they have the same cause, and only
+/// the worse one stays, or else the one with the load.
+fn without_repeats(with_load: Option<(usize, Finding)>, step: Option<(usize, Finding)>) -> Vec<Finding> {
+    match (with_load, step) {
+        (Some((one, with_load)), Some((other, step))) if one == other => {
+            vec![if step.severity > with_load.severity {
+                step
+            } else {
+                with_load
+            }]
+        }
+        (with_load, step) => with_load.into_iter().chain(step).map(|(_, finding)| finding).collect(),
+    }
+}
+
+/// The finding that the field is another one in the air than on the ground before, where the motors were off or slow, and
+/// the number of the magnetometer.
+fn step(flight: &Flight, flown: &[Span]) -> Option<(usize, Finding)> {
     let take_off = flown.first()?.start;
     let ground = [Span {
         start: flight.logged.start,
@@ -113,7 +128,7 @@ fn step(flight: &Flight, flown: &[Span]) -> Option<Finding> {
         _ => return None,
     };
     let strength = flight.magnetic_strengths.get(number)?;
-    Some(Finding {
+    let finding = Finding {
         severity,
         title: format!("Magnetometer {number} measures another field in the air than on the ground"),
         evidence: format!(
@@ -144,7 +159,8 @@ fn step(flight: &Flight, flown: &[Span]) -> Option<Finding> {
                 flight.logged.start,
             ),
         ),
-    })
+    };
+    Some((number, finding))
 }
 
 /// How the strength of the field depends on the load.
