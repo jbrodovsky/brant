@@ -6,9 +6,10 @@ mod tests {
     use brant_blocks::control::{Inhibited, InhibitedInput, Simulated};
     use brant_blocks::elements::{Delay, Integrator, Limit};
     use brant_blocks::regulate::limits::Saturation;
+    use brant_blocks::regulate::loops::Inhibit;
     use brant_blocks::regulate::pid::{Gains, Pid};
     use brant_blocks::regulate::plants::DcMotor;
-    use brant_blocks::regulate::{ControlError, OutputLimits};
+    use brant_blocks::regulate::{ControlError, Controller, OutputLimits};
     use brant_blocks::{Atomic, Block, Rate, StateBlock, diagram};
 
     const STEP: f64 = 0.001;
@@ -251,5 +252,147 @@ mod tests {
         // The rate, and the last output of the only slow block.
         let parts = size_of::<SpeedControlBlocks>() + size_of::<Rate>() + size_of::<Option<f64>>();
         assert!(size_of::<SpeedControl>() <= parts);
+    }
+
+    diagram! {
+        /// The speed of anything with any controller. `C` need not be `Copy`, and no block has the `S`.
+        #[derive(Debug, Clone, PartialEq)]
+        struct AnyControl<C: Controller<Scalar = f64, Setpoint = f64, Measurement = f64, Output = f64> + Inhibit, S>
+        where
+            S: Copy + core::fmt::Debug + Into<f64>,
+        {
+            rate slow = every 2;
+            input wanted: S;
+            input speed: S;
+            output force: f64;
+            output seen: S;
+            function setpoint: S::into(wanted: S) -> f64;
+            function measurement: S::into(speed: S) -> f64;
+            constant free: Saturation = Saturation::Unsaturated;
+            block controller: Inhibited<C> @ slow;
+            wire wanted -> setpoint -> sample -> controller.setpoint;
+            wire speed -> measurement -> sample -> controller.measurement;
+            wire free -> controller.saturation;
+            wire controller -> hold -> force;
+            wire speed -> seen;
+        }
+    }
+
+    diagram! {
+        /// Hands any parameters on to a diagram inside.
+        struct Outer<C: Controller<Scalar = f64, Setpoint = f64, Measurement = f64, Output = f64> + Inhibit> {
+            input wanted: f32;
+            output force: f64;
+            constant still: f32 = 0.0;
+            block inner: AnyControl<C, f32>;
+            wire wanted -> inner.wanted;
+            wire still -> inner.speed;
+            wire inner.force -> force;
+        }
+    }
+
+    diagram! {
+        /// Any number of signals through any block.
+        struct Channels<B, const N: usize>
+        where
+            B: Block<Input = [f64; N], Output = [f64; N]>,
+        {
+            input values: [f64; N];
+            output changed: [f64; N];
+            block change: B;
+            wire values -> change -> changed;
+        }
+    }
+
+    /// A type with a diagram in it. The bound of the diagram stands after `where`, so this needs none.
+    struct Holder<B, const N: usize>(Channels<B, N>);
+
+    /// A controller that can't be copied or compared.
+    struct Heap(Vec<f64>);
+
+    impl Controller for Heap {
+        type Scalar = f64;
+        type Setpoint = f64;
+        type Measurement = f64;
+        type Output = f64;
+
+        fn update(&mut self, setpoint: &f64, measurement: &f64, _time_step: f64) -> Result<f64, ControlError> {
+            if !setpoint.is_finite() {
+                return Err(ControlError::NonFinite);
+            }
+            self.0.push(setpoint - measurement);
+            Ok(self.0.iter().sum())
+        }
+
+        fn reset(&mut self) {
+            self.0.clear();
+        }
+    }
+
+    impl Inhibit for Heap {
+        fn inhibit(&mut self, _saturation: Saturation) {}
+    }
+
+    #[test]
+    fn a_diagram_takes_any_controller() {
+        let mut heap = Outer::new(OuterBlocks {
+            inner: AnyControl::new(AnyControlBlocks {
+                controller: Inhibited(Heap(Vec::new())),
+            }),
+        });
+        let forces = [1.0, 5.0, 2.0].map(|wanted| heap.step(wanted, 0.1).unwrap());
+        assert_eq!(forces, [1.0, 1.0, 3.0]);
+
+        let mut pid_control = AnyControl::<Pid<f64>, f32>::new(AnyControlBlocks {
+            controller: Inhibited(pid()),
+        });
+        let input = AnyControlInput {
+            wanted: 4.0,
+            speed: 1.0,
+        };
+        let (output, signals) = pid_control.step_with_signals(input, 0.1).unwrap();
+        assert_eq!(output.force.to_bits(), pid().update(&4.0, &1.0, 0.2).unwrap().to_bits());
+        assert_eq!(signals.setpoint, 4.0);
+        assert!(format!("{signals:?}").starts_with("AnyControlSignals { wanted: 4.0, speed: 1.0, setpoint: 4.0"));
+    }
+
+    #[test]
+    fn the_error_of_a_diagram_with_any_controller_is_like_any_other() {
+        let mut heap = Outer::new(OuterBlocks {
+            inner: AnyControl::new(AnyControlBlocks {
+                controller: Inhibited(Heap(Vec::new())),
+            }),
+        });
+        let error = heap.step(f32::NAN, 0.1).unwrap_err();
+        assert_eq!(
+            error,
+            OuterError::Inner(AnyControlError::Controller(ControlError::NonFinite))
+        );
+        assert_ne!(error, OuterError::TimeStep);
+        assert_eq!(format!("{error:?}"), "Inner(Controller(NonFinite))");
+        assert_eq!(
+            error.to_string(),
+            "block `inner`: block `controller`: non-finite value encountered"
+        );
+        assert!(std::error::Error::source(&error).is_some());
+        assert_eq!(heap.step(1.0, 0.0), Err(OuterError::TimeStep));
+    }
+
+    #[test]
+    fn a_parameter_can_be_a_block_or_a_number() {
+        struct Backwards;
+        impl Block for Backwards {
+            type Input = [f64; 3];
+            type Output = [f64; 3];
+            type Error = core::convert::Infallible;
+
+            fn step(&mut self, [a, b, c]: [f64; 3], _time_step: f64) -> Result<[f64; 3], Self::Error> {
+                Ok([c, b, a])
+            }
+
+            fn reset(&mut self) {}
+        }
+        let mut holder = Holder(Channels::new(ChannelsBlocks { change: Backwards }));
+        assert_eq!(holder.0.step([1.0, 2.0, 3.0], 0.1), Ok([3.0, 2.0, 1.0]));
     }
 }

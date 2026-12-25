@@ -5,9 +5,11 @@ use syn::ext::IdentExt;
 use syn::parse::{Parse, ParseStream};
 use syn::punctuated::Punctuated;
 use syn::{
-    Attribute, Error, Expr, ExprPath, GenericArgument, Ident, LitInt, Member, PathArguments, Token, Type, Visibility,
-    braced, parenthesized,
+    Attribute, Error, Expr, ExprPath, GenericArgument, Generics, Ident, LitInt, Member, PathArguments, Token, Type,
+    Visibility, braced, parenthesized,
 };
+
+use crate::generics;
 
 mod keyword {
     syn::custom_keyword!(input);
@@ -30,6 +32,8 @@ pub(crate) struct Diagram {
     pub(crate) attributes: Vec<Attribute>,
     pub(crate) visibility: Visibility,
     pub(crate) name: Ident,
+    /// Its type parameters with all their bounds, also those after `where`.
+    pub(crate) generics: Generics,
     pub(crate) rates: Vec<Rate>,
     pub(crate) nodes: Vec<Node>,
     pub(crate) wires: Vec<Wire>,
@@ -152,12 +156,16 @@ impl Parse for Diagram {
         let visibility = input.parse()?;
         input.parse::<Token![struct]>()?;
         let name = input.parse()?;
+        let mut parameters: Generics = input.parse()?;
+        parameters.where_clause = input.parse()?;
+        let generics = generics::check(parameters)?;
         let body;
         braced!(body in input);
         let mut diagram = Self {
             attributes,
             visibility,
             name,
+            generics,
             rates: Vec::new(),
             nodes: Vec::new(),
             wires: Vec::new(),

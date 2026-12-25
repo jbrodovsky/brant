@@ -119,6 +119,45 @@ diagram.blocks_mut().whole = 0.0;
 assert_eq!(diagram.step(1.0, 0.01), Err(ShareError::Divided(BlockError::NonFinite)));
 ```
 
+# Type parameters
+
+A diagram can have type parameters, so that one works with any controller or law:
+
+```
+use brant_blocks::control::Control;
+use brant_blocks::regulate::pid::{Gains, Pid};
+use brant_blocks::regulate::{Controller, OutputLimits};
+use brant_blocks::{Block, diagram};
+
+diagram! {
+    struct Speed<C>
+    where
+        C: Controller<Scalar = f64, Setpoint = f64, Measurement = f64, Output = f64>,
+    {
+        input wanted: f64;
+        input speed: f64;
+        output force: f64;
+        block controller: Control<C>;
+        wire wanted -> controller.setpoint;
+        wire speed -> controller.measurement;
+        wire controller -> force;
+    }
+}
+
+let pid = Pid::new(Gains::parallel(2.0, 0.0, 0.0)?, OutputLimits::symmetric(10.0)?);
+let mut diagram = Speed::new(SpeedBlocks { controller: Control(pid) });
+assert_eq!(diagram.step(SpeedInput { wanted: 3.0, speed: 1.0 }, 0.01)?, 4.0);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+- **Bounds go after `where`.** They are then on all that needs them, but not on `Speed` and `SpeedBlocks`, so a type of
+  yours with a `Speed<C>` in it doesn't have to repeat them. If the compiler misses a bound on one of these two, as it does
+  when a block at a slower rate has the parameter, write it between the angle brackets.
+- Each type that the macro makes has only the parameters that it uses. Here, `SpeedInput` has none.
+- Every type parameter is `'static`, because the error of a block is.
+- An associated type is written in full, `<V as Vehicle>::Command` and not `V::Command`.
+- A number works, too: `struct Channels<const N: usize>`. A lifetime doesn't.
+
 # Rates
 
 A block with `@ name` only runs when that rate is due, and the first step is one of these. It gets the time since it last
