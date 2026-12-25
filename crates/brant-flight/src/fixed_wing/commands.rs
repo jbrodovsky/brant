@@ -1,10 +1,15 @@
 //! What a fixed-wing can be told during a mission, and the attitude and thrust with which it does that.
 
-use strapdown::uom::si::f64::{Angle, AngularVelocity, Time, Velocity};
+use brant_blocks::Block;
+use regulate::ControlError;
+use strapdown::uom::si::f64::{Time, Velocity};
 use strapdown::uom::si::time;
 
-use super::{Airflow, CourseSpeedHeight, FixedWing};
-use crate::{AttitudeThrust, ControlFault, FlightState, FromPath, PathSetpoint, Vehicle};
+use super::energy::{EnergyLoopError, EnergyNumbers, Goal};
+use super::motion::{MotionLoopError, MotionLoopInput};
+use super::{Airflow, CourseSpeedHeight, FixedWing, check_that_all_are_finite};
+use crate::fault::time_step_error;
+use crate::{AttitudeThrust, ControlFault, FlightState, FromPath, PathSetpoint};
 
 /// What a [`FixedWingPilot`](super::FixedWingPilot) can be told. All but the first are flown straight ahead, with level
 /// wings.
@@ -40,8 +45,48 @@ impl FromPath for FixedWingCommand {
 /// Steeper than any motor can climb, as the climb rate over the airspeed. The energy control gives what the motor has.
 const AS_STEEP_AS_IT_CAN: f64 = 1.0;
 
-/// The wings are level.
-const NO_BANK: f64 = 0.0;
+/// What the energy control should do for `command`, in a turn with this `bank` in rad.
+pub(super) fn goal_of(
+    command: FixedWingCommand,
+    now: FlightState,
+    air: Airflow,
+    aircraft: EnergyNumbers,
+    bank: f64,
+) -> Goal {
+    let full_thrust = aircraft.full_thrust(air.density);
+    let straight = Goal {
+        airspeed: 0.0,
+        climb_rate: 0.0,
+        height_to_go: 0.0,
+        bank,
+        most_thrust: 0.0,
+        is_flaring: false,
+    };
+    match command {
+        FixedWingCommand::Steer(command) => Goal {
+            airspeed: command.airspeed.value,
+            climb_rate: command.climb_rate.value,
+            height_to_go: (command.height - now.height).value,
+            most_thrust: full_thrust,
+            ..straight
+        },
+        FixedWingCommand::ClimbOut { airspeed } => Goal {
+            airspeed: airspeed.value,
+            climb_rate: airspeed.value * AS_STEEP_AS_IT_CAN,
+            most_thrust: full_thrust,
+            ..straight
+        },
+        FixedWingCommand::Glide { airspeed } => Goal {
+            airspeed: airspeed.value,
+            ..straight
+        },
+        FixedWingCommand::Flare { sink_rate } => Goal {
+            climb_rate: -sink_rate.value,
+            is_flaring: true,
+            ..straight
+        },
+    }
+}
 
 impl FixedWing {
     /// The attitude and thrust for `command`, which is held for `elapsed`.
@@ -51,50 +96,17 @@ impl FixedWing {
         now: &FlightState,
         elapsed: Time,
     ) -> Result<AttitudeThrust, ControlFault> {
-        match *command {
-            FixedWingCommand::Steer(command) => self.motion(&command, now, elapsed),
-            FixedWingCommand::ClimbOut { airspeed } => {
-                self.fly_straight(airspeed, airspeed * AS_STEEP_AS_IT_CAN, 1.0, now, elapsed)
-            }
-            FixedWingCommand::Glide { airspeed } => self.fly_straight(airspeed, Velocity::default(), 0.0, now, elapsed),
-            FixedWingCommand::Flare { sink_rate } => self.flare(sink_rate, now, elapsed),
+        if let FixedWingCommand::Steer(command) = command {
+            check_that_all_are_finite(command, now)?;
         }
-    }
-
-    /// Keeps this `airspeed`, and comes as close to `climb_rate` as it can with this part of the full thrust.
-    fn fly_straight(
-        &mut self,
-        airspeed: Velocity,
-        climb_rate: Velocity,
-        part_of_thrust: f64,
-        now: &FlightState,
-        elapsed: Time,
-    ) -> Result<AttitudeThrust, ControlFault> {
-        // Without a bank, nothing looks at the course.
-        let command = CourseSpeedHeight {
-            course: Angle::default(),
-            course_rate: AngularVelocity::default(),
-            airspeed,
-            height: now.height,
-            climb_rate,
+        let elapsed = elapsed.get::<time::second>();
+        let input = MotionLoopInput {
+            command: *command,
+            now: *now,
+            air: self.airflow(now)?,
         };
-        let elapsed = elapsed.get::<time::second>();
-        let air = self.airflow(now)?;
-        // On a copy, since a vehicle that fails must stay as it was.
-        let mut energy = self.energy;
-        let most_thrust = part_of_thrust * energy.full_thrust(air.density);
-        let (pitch, thrust) = energy.pitch_and_thrust(&command, now, &air, NO_BANK, most_thrust, elapsed)?;
-        self.energy = energy;
-        Ok(self.with_this_attitude(NO_BANK, pitch, thrust, now, &air, elapsed))
-    }
-
-    fn flare(&mut self, sink_rate: Velocity, now: &FlightState, elapsed: Time) -> Result<AttitudeThrust, ControlFault> {
-        let elapsed = elapsed.get::<time::second>();
-        let air = self.airflow(now)?;
-        let mut energy = self.energy;
-        let pitch = energy.flare_pitch(-sink_rate.value, now, &air, elapsed)?;
-        self.energy = energy;
-        Ok(self.with_this_attitude(NO_BANK, pitch, 0.0, now, &air, elapsed))
+        let wanted = self.motion.step(input, elapsed);
+        wanted.map_err(|error| control_error(error, elapsed).into())
     }
 
     /// The true airspeed in m/s, if the sensor has one that the aircraft believes.
@@ -102,6 +114,19 @@ impl FixedWing {
         let air = self.airflow(now).ok();
         air.filter(|air| air.is_measured)
             .map(|Airflow { airspeed, .. }| airspeed)
+    }
+}
+
+/// Why the diagram refused a step of `elapsed` seconds.
+const fn control_error(error: MotionLoopError, elapsed: f64) -> ControlError {
+    match error {
+        MotionLoopError::Energy(
+            EnergyLoopError::LearnedDrag(error) | EnergyLoopError::LearnedPitch(error) | EnergyLoopError::Flare(error),
+        ) => error,
+        MotionLoopError::TimeStep
+        | MotionLoopError::Elapsed(_)
+        | MotionLoopError::Energy(EnergyLoopError::TimeStep | EnergyLoopError::Elapsed(_)) => time_step_error(elapsed),
+        MotionLoopError::Energy(EnergyLoopError::LastAsked(never)) => match never {},
     }
 }
 

@@ -96,6 +96,7 @@ These parts of the autopilot are diagrams themselves:
 | `PidAttitude` | from a wanted attitude to a torque | `PidAttitude::DIAGRAM` |
 | `PidSteering` | from a wanted heading and speed to a torque and a thrust, for boats and rovers | `PidSteering::DIAGRAM` |
 | `Multirotor` | from a point of a trajectory to an attitude and a thrust | `Multirotor::DIAGRAM` |
+| `FixedWing` | from a course, an airspeed and a height to an attitude and a thrust | `FixedWing::DIAGRAM`, and `FixedWing::ENERGY_DIAGRAM` for its energy control |
 
 This is the code of `PidAttitude` that flies:
 
@@ -113,7 +114,16 @@ And this is that of the `Multirotor`. The wind has a diagram of its own, which s
 --8<-- "docs/figures/multirotor.mmd"
 ```
 
-The rest is plain Rust: the INS, the path laws, the control of fixed-wings, missions, modes and failsafes.
+The `FixedWing` turns with one part, and shares the power of its motor between its height and its airspeed with another. That
+is the block `energy`, a diagram of its own:
+
+```mermaid
+--8<-- "docs/figures/fixed_wing.mmd"
+```
+
+The rest is plain Rust: the INS, the path laws, missions, modes and failsafes. So is the last step of both aircraft, from a
+torque and a thrust to the motors and the control surfaces. It remembers nothing and has no use for the time, so a function
+says it all.
 
 ## A diagram of your own in the autopilot
 

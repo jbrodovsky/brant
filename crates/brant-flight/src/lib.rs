@@ -28,8 +28,8 @@
 //!
 //! A [`Geofence`] says where a vehicle may be, and how far a straight leg stays from the border of that area.
 //!
-//! [`PidAttitude`], [`PidSteering`] and the motion of a [`Multirotor`] are block diagrams, made with `brant-blocks`. Each has a
-//! constant `DIAGRAM` with a drawing.
+//! [`PidAttitude`], [`PidSteering`] and the motion of a [`Multirotor`] and of a [`FixedWing`] are block diagrams, made with
+//! `brant-blocks`. Each has a constant `DIAGRAM` with a drawing.
 //!
 //! All of them work on a [`FlightState`], which comes from a `strapdown` navigation solution. A part that fails
 //! returns a [`ControlFault`], and the autopilot's [`Status`] says which one that is, and since when.

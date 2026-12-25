@@ -1,0 +1,40 @@
+flowchart LR
+    command_(["command"])
+    now_(["now"])
+    air_(["air"])
+    wanted_(["wanted"])
+    turn_(["turn<br/><small>TurnControl</small>"])
+    aircraft_(["aircraft<br/><small>EnergyNumbers</small>"])
+    elapsed_["elapsed<br/><small>TimeStep</small>"]
+    bank_{{"bank"}}
+    goal_{{"goal"}}
+    present_climb_{{"present_climb"}}
+    energy_["energy<br/><small>EnergyLoop</small>"]
+    present_bank_{{"present_bank"}}
+    turning_{{"turning"}}
+    attitude_{{"attitude"}}
+    turn_ -- "turn" --> bank_
+    command_ -- "command" --> bank_
+    now_ -- "now" --> bank_
+    air_ -- "air" --> bank_
+    command_ -- "command" --> goal_
+    now_ -- "now" --> goal_
+    air_ -- "air" --> goal_
+    aircraft_ -- "aircraft" --> goal_
+    bank_ -- "bank" --> goal_
+    now_ --> present_climb_
+    goal_ -- "goal" --> energy_
+    present_climb_ -- "present_climb" --> energy_
+    air_ -- "air" --> energy_
+    turn_ -- "turn" --> present_bank_
+    now_ -- "now" --> present_bank_
+    air_ -- "air" --> present_bank_
+    present_bank_ -- "bank" --> turning_
+    air_ -- "air" --> turning_
+    bank_ -- "bank" --> attitude_
+    energy_ -- "pitch → pitch" --> attitude_
+    energy_ -- "thrust → thrust" --> attitude_
+    now_ -- "now" --> attitude_
+    turning_ -- "turning" --> attitude_
+    elapsed_ -- "elapsed" --> attitude_
+    attitude_ --> wanted_

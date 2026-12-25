@@ -49,7 +49,7 @@ impl TurnControl {
     /// The bank with which the course turns as `command` says, in rad, positive to the right.
     ///
     /// The course turns at the rate of the command, and faster or slower by as much as it is off.
-    pub(super) fn bank(&self, command: &CourseSpeedHeight, now: &FlightState, air: &Airflow) -> f64 {
+    pub(super) fn bank(&self, command: &CourseSpeedHeight, now: &FlightState, air: Airflow) -> f64 {
         let [north, east, _] = (*now.velocity.si()).into();
         let (course, ground_speed) = (libm::atan2(east, north), libm::hypot(north, east));
         let course_rate = command.course_rate.value + wrap_angle(command.course.value - course) / self.course_time;
@@ -63,7 +63,7 @@ impl TurnControl {
     ///
     /// In a bank, the wing carries the weight `1 / cos(bank)` times. It can carry it as often as the dynamic pressure
     /// is higher than at the stall speed.
-    pub(super) fn most_bank(&self, air: &Airflow) -> f64 {
+    pub(super) fn most_bank(&self, air: Airflow) -> f64 {
         let most = libm::acos((self.stall_pressure / air.dynamic_pressure).min(1.0));
         if air.is_measured {
             most
@@ -71,9 +71,16 @@ impl TurnControl {
             most.min(MOST_BANK_WITHOUT_READING.to_radians())
         }
     }
+
+    /// The bank that the aircraft has now, in rad, but no more than the largest in which the wing can carry it. Beyond
+    /// that it sinks and hardly turns faster, so more bank needs no more elevator and rudder.
+    pub(super) fn present_bank(self, now: FlightState, air: Airflow) -> f64 {
+        let most = self.most_bank(air);
+        now.attitude.roll_pitch_heading().roll.value.clamp(-most, most)
+    }
 }
 
 /// How fast the heading turns in a coordinated turn with this `bank` in rad, in rad/s.
-pub(super) fn heading_rate(bank: f64, air: &Airflow) -> f64 {
+pub(super) fn heading_rate(bank: f64, air: Airflow) -> f64 {
     GRAVITY * libm::tan(bank) / air.airspeed
 }
