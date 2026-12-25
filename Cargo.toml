@@ -17,6 +17,7 @@ rust-version = "1.100"
 
 [workspace.dependencies]
 brant-flight = { path = "crates/brant-flight" }
+brant-mavlink = { path = "crates/brant-mavlink" }
 brant-msgs = { path = "crates/brant-msgs" }
 # The command line's arguments.
 clap = { version = "4", features = ["derive"] }
@@ -26,6 +27,14 @@ cobs = { version = "0.3", default-features = false }
 crc = "3.4"
 # `no_std` sin, cos, sqrt and similar.
 libm = "0.2"
+# The messages of ground stations. The version is exact because the generated types are part of `brant-mavlink`'s public
+# API. The default features bring in sockets and serial ports, and `embedded` is what it is called without `std`.
+mavlink = { version = "=0.21.0", default-features = false, features = ["dialect-common", "embedded"] }
+# Writes the code of these messages when `mavlink` is built. We name it only to switch on the fields that MAVLink 2 has
+# added to messages of MAVLink 1. The feature of `mavlink` for that also switches on `std` in what goes into the vehicle.
+mavlink-bindgen = { version = "=0.21.0", default-features = false, features = ["mav2-message-extensions"] }
+# From one kind of number to another. nalgebra uses it too.
+num-traits = { version = "0.2", default-features = false }
 # Guidance, which is part of the autopilot's public API. `std` would leave out microcontrollers.
 orientate = { version = "=0.4.1", default-features = false }
 # The search for a route. The version is exact because another one could choose another of two routes that cost the same.

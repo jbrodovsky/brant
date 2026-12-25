@@ -1,0 +1,65 @@
+//! How a flight can be watched and commanded from outside.
+
+use serde::Deserialize;
+
+/// Opens a flight to a ground station that speaks MAVLink, such as QGroundControl.
+///
+/// The vehicle then stands on the ground until somebody sends it a mission and arms it, and the simulated time passes as
+/// fast as the real one. So the same config doesn't give the same flight twice.
+///
+/// **MAVLink has no passwords.** Whoever can send to [`listen`](Self::listen) can command the vehicle. By default, that
+/// is only this computer.
+///
+/// # Examples
+///
+/// ```
+/// use brant_cli::config::MavlinkConfig;
+///
+/// let config: MavlinkConfig = toml::from_str(r#"address = "192.168.1.20:14550""#)?;
+/// assert_eq!(config, MavlinkConfig { address: "192.168.1.20:14550".to_owned(), ..MavlinkConfig::default() });
+/// # Ok::<(), toml::de::Error>(())
+/// ```
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct MavlinkConfig {
+    /// Where the ground station listens, as a host and a UDP port. QGroundControl's port is 14550.
+    pub address: String,
+    /// The address and the UDP port that the vehicle listens at. Whoever sends something there hears the vehicle too.
+    pub listen: String,
+    /// The vehicle's system id.
+    pub system_id: u8,
+    /// How many seconds of the flight pass in one real second.
+    pub speed: f64,
+    /// How far mean sea level is above the ellipsoid, in metres. It only changes the heights that a ground station shows.
+    pub geoid_height_m: f64,
+    /// The radius of the circles that a fixed-wing flies where the mission names none, in metres.
+    pub loiter_radius_m: f64,
+    /// Where the local frame of `ODOMETRY` messages has its origin. Without it, they are refused.
+    pub odometry: Option<OdometryConfig>,
+}
+
+impl Default for MavlinkConfig {
+    fn default() -> Self {
+        Self {
+            address: "127.0.0.1:14550".to_owned(),
+            listen: "127.0.0.1:14580".to_owned(),
+            system_id: 1,
+            speed: 1.0,
+            geoid_height_m: 0.0,
+            loiter_radius_m: 120.0,
+            odometry: None,
+        }
+    }
+}
+
+/// The place from which `ODOMETRY` messages count, to the north, to the east and down.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OdometryConfig {
+    /// The latitude, in degrees.
+    pub latitude_deg: f64,
+    /// The longitude, in degrees.
+    pub longitude_deg: f64,
+    /// The height above the ellipsoid, in metres.
+    pub height_m: f64,
+}

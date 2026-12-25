@@ -6,7 +6,7 @@ use strapdown::{HealthLimits, Micros, NavError};
 
 use crate::bench::{
     Bench, MakeEstimator, NoTorque, after, alignment, config, demo_mission, demo_mission_with_radius, disarmed, meters,
-    waypoint,
+    place, waypoint,
 };
 use crate::stand_in::StandIn;
 
@@ -67,6 +67,23 @@ fn before_the_first_event_it_is_not_ready() {
     let mut bench = Bench::new();
     let refusal = bench.commander.request(Request::Arm).unwrap_err();
     assert!(refusal.to_string().ends_with(NO_MISSION), "{refusal}");
+}
+
+#[test]
+fn on_the_ground_it_knows_where_it_would_start_from() {
+    let mut bench = Bench::new();
+    assert_eq!(bench.commander.start_state(), None);
+    bench.go_on(20.0);
+    let start = bench.commander.start_state().unwrap();
+    assert!((start.position - place().to_ecef()).norm() < meters(0.01));
+
+    // In the air, the estimator knows better.
+    let mut bench = Bench::ready();
+    assert!(bench.commander.start_state().is_some());
+    bench.commander.request(Request::Arm).unwrap();
+    bench.step();
+    assert!(bench.commander.estimator().is_some());
+    assert_eq!(bench.commander.start_state(), None);
 }
 
 #[test]

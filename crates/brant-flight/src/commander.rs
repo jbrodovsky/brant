@@ -304,6 +304,15 @@ where
         self.flight.as_ref().map(Flight::estimator)
     }
 
+    /// Where a disarmed vehicle would start from now, and how it stands. `None` while the alignment doesn't know that yet, and
+    /// while the vehicle is armed: then the [`estimator`](Self::estimator) knows better.
+    pub fn start_state(&self) -> Option<StartState> {
+        if self.flight.is_some() {
+            return None;
+        }
+        self.alignment.start(self.now).ok()
+    }
+
     /// Decides what to do, does it, and gives what the actuators should do from `now` on.
     ///
     /// The rules for `now`, `events` and `report` are those of [`Autopilot::step`](crate::Autopilot::step): call it

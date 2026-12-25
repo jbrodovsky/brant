@@ -44,6 +44,9 @@ what the simulated sensors measure.
 Each command prints how the flight went, and leaves this plot, one of the height and the airspeed, and a log in
 `target/demo`. `strapdown replay` can run the log through other filters.
 
+You can also plan the mission in QGroundControl and command the vehicle from there:
+[here is how](docs/tool/qgroundcontrol.md).
+
 To swap a part, change a word in the config file:
 
 | Part | Key | Choices |
@@ -61,6 +64,7 @@ All 32 combinations of these with the two vehicles fly in the tests. A part of y
 |---|---|---|
 | [`brant-flight`](crates/brant-flight/) | The autopilot: guidance, control, mixing, the mission and failsafes | yes |
 | [`brant-msgs`](crates/brant-msgs/) | The messages between the microcontroller that flies and a computer that plans | yes |
+| [`brant-mavlink`](crates/brant-mavlink/) | Lets QGroundControl and others who speak MAVLink watch, plan and command | yes |
 | [`brant-cli`](crates/brant-cli/) | The `brant` command: fly in the simulator, and plan routes | no |
 | [`brant-examples`](crates/brant-examples/) | The programs that the guide quotes | no |
 
