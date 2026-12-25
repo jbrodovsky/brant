@@ -438,7 +438,7 @@ fn check_that_all_are_positive(numbers: &MultirotorManoeuvres) -> Result<(), Con
 /// Refuses numbers with which the vehicle would fall behind, never touch down or not notice it.
 fn check_that_it_can_fly_them(control: &Multirotor, numbers: &MultirotorManoeuvres) -> Result<(), ControlFault> {
     let approach_speed = control.approach_speed.value;
-    let least_thrust = LEAST_THRUST * control.max_thrust / (control.mass * GRAVITY);
+    let least_thrust = LEAST_THRUST * control.limits.max_thrust / (control.mass * GRAVITY);
     let reason = if is_below(approach_speed, numbers.climb_speed.value) {
         "climb_speed is more than the approach_speed"
     } else if is_below(approach_speed, numbers.descent_speed.value) {

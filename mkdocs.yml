@@ -41,7 +41,12 @@ markdown_extensions:
   - toc:
       permalink: true
   - pymdownx.details
-  - pymdownx.superfences
+  - pymdownx.superfences:
+      # Flowcharts, which the theme draws.
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
   - pymdownx.highlight:
       anchor_linenums: true
   - pymdownx.inlinehilite
@@ -80,5 +85,6 @@ nav:
       - Plan: tool/plan.md
   - Making it yours:
       - Parts of your own: extending/parts.md
+      - Block diagrams: extending/diagrams.md
       - Sources of positions: extending/outside.md
       - Firmware and messages: extending/firmware.md
