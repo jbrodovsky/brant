@@ -190,6 +190,7 @@ name = "brant-examples"
 version = "0.1.0"
 dependencies = [
  "brant-flight",
+ "brant-world",
  "num-traits",
  "plotters",
  "rand_chacha",
@@ -214,6 +215,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "brant-map"
+version = "0.1.0"
+dependencies = [
+ "strapdown",
+]
+
+[[package]]
 name = "brant-msgs"
 version = "0.1.0"
 dependencies = [
@@ -224,6 +232,22 @@ dependencies = [
  "rand_chacha",
  "serde",
  "strapdown",
+]
+
+[[package]]
+name = "brant-world"
+version = "0.1.0"
+dependencies = [
+ "brant-map",
+ "libm",
+ "rand_chacha",
+ "rand_core",
+ "rand_distr",
+ "serde",
+ "strapdown",
+ "strapdown-physics",
+ "thiserror",
+ "toml",
 ]
 
 [[package]]
