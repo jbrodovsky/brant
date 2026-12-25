@@ -1,0 +1,242 @@
+//! The fastest way to a goal from everywhere at once.
+
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+
+use strapdown::nalgebra::Vector2;
+
+use crate::driver::Limits;
+use crate::ground::{Frame, Ground};
+
+/// How many times longer the narrowest place counts, in addition.
+const NARROW: f64 = 4.0;
+
+/// How long it takes from every place on the ground to one goal, on the fastest way.
+///
+/// The ways aren't tied to the directions of the grid. This is the fast marching method (Sethian, 1996): the time spreads from
+/// the goal like a wave that is slow where there is little room.
+///
+/// It takes a fixed time for a map: that of looking at each cell once. So it says just as fast that there is no way.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Ways {
+    frame: Frame,
+    goal: Vector2<f64>,
+    /// In seconds. Infinite where no way leads to the goal.
+    times: Vec<f64>,
+    /// In seconds for each metre. Infinite where the robot doesn't fit.
+    slowness: Vec<f64>,
+}
+
+/// How long the robot takes for each metre with this much room to each side, or `None` if that is less than `least`. Little room
+/// counts as slow.
+fn seconds_per_metre(room: f64, least: f64, limits: &Limits) -> Option<f64> {
+    if room < least {
+        return None;
+    }
+    let missing = (1.0 - room / limits.margin).max(0.0);
+    Some((1.0 + NARROW * missing * missing) / limits.speed)
+}
+
+impl Ways {
+    /// Looks for the ways to a goal, north and east in metres, or gives `None` if the robot doesn't fit there.
+    pub(crate) fn to(goal: Vector2<f64>, ground: &Ground, limits: &Limits) -> Option<Self> {
+        let clearance = ground.clearance();
+        // The room on the map may be too small by about a cell, as a wall hardly ever ends where a cell does. So here the robot may
+        // seem to have that much less than it wants, or it would find no way through a door that it fits through. The driver goes by
+        // what the lidar sees, and always keeps all of it.
+        let least = (limits.room - ground.frame().cell).max(0.0);
+        let slowness: Vec<_> = clearance
+            .iter()
+            .map(|clearance| seconds_per_metre(clearance - limits.radius, least, limits).unwrap_or(f64::INFINITY))
+            .collect();
+        let mut ways = Self {
+            times: vec![f64::INFINITY; slowness.len()],
+            frame: *ground.frame(),
+            goal,
+            slowness,
+        };
+        let at = ways.frame.index(goal).filter(|index| ways.fits(*index))?;
+        ways.spread(at);
+        Some(ways)
+    }
+
+    /// The goal, north and east in metres.
+    pub(crate) const fn goal(&self) -> Vector2<f64> {
+        self.goal
+    }
+
+    fn time_at(&self, index: usize) -> f64 {
+        self.times.get(index).copied().unwrap_or(f64::INFINITY)
+    }
+
+    fn slowness_at(&self, index: usize) -> f64 {
+        self.slowness.get(index).copied().unwrap_or(f64::INFINITY)
+    }
+
+    fn fits(&self, index: usize) -> bool {
+        self.slowness_at(index).is_finite()
+    }
+
+    /// Whether the robot has room at a place, by its cell.
+    pub(crate) fn fits_at(&self, place: Vector2<f64>) -> bool {
+        self.frame.index(place).is_some_and(|index| self.fits(index))
+    }
+
+    fn spread(&mut self, goal: usize) {
+        let frame = self.frame;
+        let mut is_settled = vec![false; self.times.len()];
+        // The bits of positive numbers have the order of the numbers.
+        let mut order = BinaryHeap::from([Reverse((0_u64, goal))]);
+        if let Some(time) = self.times.get_mut(goal) {
+            *time = 0.0;
+        }
+        while let Some(Reverse((_, index))) = order.pop() {
+            let Some(settled @ false) = is_settled.get_mut(index) else {
+                continue;
+            };
+            *settled = true;
+            for beside in frame.beside(index).into_iter().flatten() {
+                if is_settled.get(beside).copied().unwrap_or(true) || !self.fits(beside) {
+                    continue;
+                }
+                let time = self.arrival(beside);
+                if let Some(old) = self.times.get_mut(beside)
+                    && time < *old
+                {
+                    *old = time;
+                    order.push(Reverse((time.to_bits(), beside)));
+                }
+            }
+        }
+    }
+
+    /// The earlier of the times of the two cells on either side, to the north and south, and to the east and west.
+    fn earlier(&self, index: usize) -> [(f64, f64); 2] {
+        let [north, south, east, west] = self
+            .frame
+            .beside(index)
+            .map(|beside| beside.map_or(f64::INFINITY, |beside| self.time_at(beside)));
+        // With the direction in which it lies.
+        let pick = |up: f64, down: f64| if up < down { (up, 1.0) } else { (down, -1.0) };
+        [pick(north, south), pick(east, west)]
+    }
+
+    /// When a wave from the cells beside gets here.
+    fn arrival(&self, index: usize) -> f64 {
+        let [(one, _), (other, _)] = self.earlier(index);
+        let step = self.slowness_at(index) * self.frame.cell;
+        let (early, late) = (one.min(other), one.max(other));
+        let apart = late - early;
+        if apart >= step {
+            return early + step;
+        }
+        (early + late + libm::sqrt(2.0 * step * step - apart * apart)) / 2.0
+    }
+
+    /// Which way leads to the goal the fastest, as a unit vector, or `None` at the goal and where no way leads there.
+    pub(crate) fn direction_at(&self, place: Vector2<f64>) -> Option<Vector2<f64>> {
+        let index = self.frame.index(place)?;
+        let here = self.time_at(index);
+        if !here.is_finite() {
+            return None;
+        }
+        let [north, east] = self
+            .earlier(index)
+            .map(|(time, side)| if time < here { (here - time) * side } else { 0.0 });
+        Vector2::new(north, east).try_normalize(f64::MIN_POSITIVE)
+    }
+
+    /// How many seconds it takes from a place to the goal, or `None` if no way leads there. Little room counts as more time.
+    pub(crate) fn seconds_from(&self, place: Vector2<f64>) -> Option<f64> {
+        let frame = &self.frame;
+        let index = frame.index(place)?;
+        let time = self.time_at(index);
+        let off = place - frame.middle(index);
+        let nearer = self.direction_at(place).map_or(0.0, |way| way.dot(&off));
+        time.is_finite().then(|| time - nearer * self.slowness_at(index))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Ways;
+    use crate::driver::Limits;
+    use crate::ground::{Frame, Ground};
+    use strapdown::nalgebra::Vector2;
+
+    /// 0.5 m/s, and it wants hardly any room.
+    const LIMITS: Limits = Limits {
+        radius: 0.1,
+        speed: 0.5,
+        turn: 1.0,
+        faster: 0.5,
+        slower: 1.0,
+        turning: 3.0,
+        margin: 0.001,
+        room: 0.05,
+        nearness: 0.05,
+        alignment: 0.05,
+        interval: 0.1,
+    };
+
+    /// A room of 5 by 8 m. A wall runs through it 4 m from the west, from the south up to `gap` metres before the north.
+    fn room(gap: f64) -> Ground {
+        let frame = Frame {
+            south_west: Vector2::zeros(),
+            cell: 0.05,
+            height: 100,
+            width: 160,
+        };
+        let is_wall = |place: Vector2<f64>| (4.0..4.05).contains(&place.y) && place.x < 5.0 - gap;
+        let is_taken = (0..100 * 160).map(|index| is_wall(frame.middle(index)));
+        Ground::of(frame, is_taken.collect())
+    }
+
+    #[test]
+    fn open_ground_is_crossed_in_a_straight_line() {
+        let goal = Vector2::new(1.0, 7.0);
+        let ways = Ways::to(goal, &room(5.0), &LIMITS).unwrap();
+        // At an angle that no grid has.
+        for start in [[4.0, 5.0], [1.0, 1.0], [4.5, 1.3]].map(Vector2::from) {
+            let straight = (goal - start).norm() / LIMITS.speed;
+            let seconds = ways.seconds_from(start).unwrap();
+            assert!(
+                (seconds / straight - 1.0).abs() < 0.02,
+                "{seconds} s and not {straight} s"
+            );
+            let off = ways.direction_at(start).unwrap().angle(&(goal - start));
+            assert!(off < 0.05, "{off}");
+        }
+    }
+
+    #[test]
+    fn a_wall_is_gone_around_if_the_gap_is_wide_enough() {
+        let (start, goal) = (Vector2::new(2.0, 2.0), Vector2::new(2.0, 6.0));
+        let ways = Ways::to(goal, &room(1.0), &LIMITS).unwrap();
+        // By the end of the wall, 4 m north, with 10 cm between. The wall is a cell thick, and the way there a little wider.
+        let around = 2.0 * (Vector2::new(4.1, 4.0) - start).norm() / LIMITS.speed;
+        let seconds = ways.seconds_from(start).unwrap();
+        assert!((seconds / around - 1.0).abs() < 0.05, "{seconds} s and not {around} s");
+        // The robot has 20 cm.
+        let narrow = Ways::to(goal, &room(0.15), &LIMITS).unwrap();
+        assert_eq!(narrow.seconds_from(start), None);
+        assert_eq!(narrow.direction_at(start), None);
+    }
+
+    #[test]
+    fn a_gap_is_too_narrow_if_the_driver_would_not_go_through() {
+        let (start, goal) = (Vector2::new(2.0, 2.0), Vector2::new(2.0, 6.0));
+        // The gap is 40 cm wide, and the robot 20 cm. So it has 10 cm to each side.
+        for (room, fits) in [(0.05, true), (0.2, false)] {
+            let ways = Ways::to(goal, &super::tests::room(0.4), &Limits { room, ..LIMITS }).unwrap();
+            assert_eq!(ways.seconds_from(start).is_some(), fits, "{room}");
+        }
+    }
+
+    #[test]
+    fn a_goal_in_a_wall_or_off_the_map_has_no_ways() {
+        for goal in [[2.0, 4.02], [2.0, 4.1], [2.0, 9.0]] {
+            assert!(Ways::to(goal.into(), &room(1.0), &LIMITS).is_none(), "{goal:?}");
+        }
+    }
+}
