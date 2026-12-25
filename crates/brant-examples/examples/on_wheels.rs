@@ -1,4 +1,4 @@
-//! A small robot on wheels that drives the same track with four different sets of sensors. Nothing else changes.
+//! A small robot on wheels that drives the same track with five different sets of sensors. Nothing else changes.
 
 use std::error::Error;
 use std::io::{Write, stdout};
@@ -47,8 +47,9 @@ fn wheels() -> OdometryErrors {
     }
 }
 
-/// A camera that sees the floor go by 20 times a second, and needs 40 ms to work out how.
-fn camera() -> OdometryErrors {
+/// Visual odometry: 20 times a second, and 40 ms late. Only its result is simulated, speeds and a turn rate with noise. There
+/// are no images.
+fn visual_odometry() -> OdometryErrors {
     OdometryErrors {
         source: SourceId(2),
         forward: Some(meters_per_second(0.02)),
@@ -92,7 +93,7 @@ struct Sensors {
     has_imu: bool,
 }
 
-fn sets() -> [Sensors; 4] {
+fn sets() -> [Sensors; 5] {
     let nothing = Sensors {
         name: "",
         odometry: None,
@@ -106,8 +107,8 @@ fn sets() -> [Sensors; 4] {
             ..nothing
         },
         Sensors {
-            name: "camera",
-            odometry: Some(camera()),
+            name: "visual odo.",
+            odometry: Some(visual_odometry()),
             ..nothing
         },
         Sensors {
@@ -120,6 +121,11 @@ fn sets() -> [Sensors; 4] {
             name: "IMU+mocap",
             fixes: Some(motion_capture()),
             has_imu: true,
+            ..nothing
+        },
+        Sensors {
+            name: "mocap",
+            fixes: Some(motion_capture()),
             ..nothing
         },
     ]
@@ -285,7 +291,7 @@ fn main() -> ExampleResult {
     }
 
     if wants_figure() {
-        let colors = [Color::Blue, Color::Orange, Color::Green, Color::Purple];
+        let colors = [Color::Blue, Color::Orange, Color::Green, Color::Purple, Color::Red];
         let mut figure = Figure::new("east (m)", "north (m)").equal_axes().legend(Corner::Center);
         for ((set, laps), color) in sets.iter().zip(&drives).zip(colors) {
             figure = figure.line(set.name, color, laps.concat());
