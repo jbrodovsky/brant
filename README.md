@@ -27,7 +27,12 @@ simulation, [`estimate`](https://github.com/jbrodovsky/estimate) for filters,
 
 ## The demo
 
+You need Git and [Rust](https://rustup.rs), with the linker that Rust's installer asks for. The first flight takes a few
+minutes, because everything is downloaded and built. After that, one takes seconds.
+
 ```bash
+git clone https://github.com/jbrodovsky/brant
+cd brant
 cargo run --release -p brant-cli -- fly examples/demo/multirotor.toml
 cargo run --release -p brant-cli -- fly examples/demo/fixed-wing.toml
 ```
@@ -58,6 +63,17 @@ To swap a part, change a word in the config file:
 All 32 combinations of these with the two vehicles fly in the tests. A part of your own is a trait to implement:
 [here is an example of each](crates/brant-flight/README.md#parts-of-your-own).
 
+## What it can't do yet
+
+- **Fly a real vehicle.** It has no drivers, and no board has run it. CI only builds the flight code for a Cortex-M4F. If you
+  want to fly today, use PX4 or ArduPilot.
+- **Talk to a ground station.** MAVLink is [planned](https://github.com/jbrodovsky/brant/issues/5).
+- **Take boats and robots on wheels through a mission.** They follow paths, and only aircraft fly whole missions.
+- **See obstacles or make maps.** It plans around the areas and hills that you give it, and knows of nothing else.
+- **Stay the same.** Nothing is on crates.io, and any interface can still change.
+
+The [milestones](https://github.com/jbrodovsky/brant/milestones) say what comes next, without dates.
+
 ## Which crate does what
 
 | Crate | What it does | `no_std` |
@@ -75,6 +91,11 @@ The guide is in [`docs/`](docs/index.md). `uvx --with-requirements docs/requirem
 The crates were part of strapdown v2 until December 2026, and came here with their history. In commits from before the
 move, issue and pull request numbers are those of
 [strapdown-rs](https://github.com/jbrodovsky/strapdown-rs).
+
+## Contributing
+
+Bug reports and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). For a security problem, follow
+[SECURITY.md](SECURITY.md).
 
 ## License
 

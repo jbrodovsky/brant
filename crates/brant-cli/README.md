@@ -17,22 +17,22 @@ gusts. The second is the Aerosonde, a small aircraft, in a steady wind. Each tak
 summary like this one:
 
 ```text
-The flight took 127.3 s.
+The flight took 127.1 s.
 
 leg  until (s)  off the leg, RMS (m)  largest (m)  off its height, RMS (m)  largest (m)
-1         30.6                  0.46         1.24                     0.57         1.73
-2         51.4                  0.89         3.43                     0.38         0.78
-3         98.8                  0.44         1.16                     0.45         1.01
-4        127.3                  0.59         2.22                     0.28         0.78
+1         30.4                  0.48         1.26                     0.57         1.69
+2         51.2                  0.87         3.33                     0.37         0.77
+3         98.6                  0.44         1.17                     0.45         1.00
+4        127.1                  0.60         2.28                     0.27         0.70
 
 navigation error      RMS  largest  RMS in standard deviations
-position (m)        0.831    3.368                        0.98
-velocity (m/s)      0.120    0.422                        0.93
-attitude (degrees)  0.814    2.460                        1.24
+position (m)        0.828    3.368                        0.98
+velocity (m/s)      0.122    0.455                        0.93
+attitude (degrees)  0.877    2.460                        1.25
 
 measurements   accepted  forced  rejected  unused
-barometer          3178       0         5       0
-magnetometer       1274       0         0       0
+barometer          3173       0         5       0
+magnetometer       1271       0         0       0
 GNSS position       127       0         0       0
 GNSS velocity       127       0         0       0
 
