@@ -1,0 +1,140 @@
+Wires blocks into a new type that is a [`Block`] itself.
+
+# Declarations
+
+| Declaration | What it is |
+|---|---|
+| `input name: Type;` | what the diagram reads |
+| `output name: Type;` | what it writes |
+| `block name: Type;` | a [`Block`]: its output depends on its input of the same step |
+| `state name: Type;` | a [`StateBlock`]: its output doesn't, so it can close a loop |
+| `function name: path(port: Type, ...) -> Type;` | a call of a function that remembers nothing |
+| `constant name: Type = value;` | a value that never changes |
+| `rate name = every 5;` | a slower rate, for the nodes that end in `@ name` |
+| `wire a -> b.port -> ...;` | a wire. See below |
+
+Their order doesn't matter: the diagram finds the order in which the blocks have to run.
+
+# Wires
+
+A wire goes from an output to an input. If a signal is a struct, `a.field` is a part of it. If a block has several ports,
+its input is a struct, and `b.port` is one of them. In a longer wire, `a -> b -> c`, only the ends can name a part.
+
+Both ends must have the same type. So a speed doesn't fit on a port for a length, if both are quantities with units:
+
+```compile_fail,E0308
+# use interconnect::elements::Gain;
+# #[derive(Debug, Clone, Copy)] struct Meters(f64);
+# #[derive(Debug, Clone, Copy)] struct MetersPerSecond(f64);
+# impl core::ops::Mul<f64> for Meters { type Output = Self; fn mul(self, gain: f64) -> Self { Self(self.0 * gain) } }
+interconnect::diagram! {
+    struct Wrong {
+        input speed: MetersPerSecond;
+        output half: Meters;
+        block gain: Gain<Meters>;
+        wire speed -> gain -> half;
+    }
+}
+```
+
+Every port needs one wire:
+
+```compile_fail,E0063
+# use interconnect::elements::Difference;
+interconnect::diagram! {
+    struct Open {
+        input wanted: f64;
+        output y: f64;
+        block error: Difference<f64>;
+        wire wanted -> error.plus;
+        wire error -> y;
+    }
+}
+```
+
+# Loops
+
+Every loop needs a `state` block. Without one, each block would wait for the output of the one before, and the error names
+them: ``algebraic loop: error -> gain -> error``.
+
+```compile_fail
+# use interconnect::elements::{Difference, Gain};
+interconnect::diagram! {
+    struct Loop {
+        input wanted: f64;
+        output y: f64;
+        block error: Difference<f64>;
+        block gain: Gain<f64>;
+        wire wanted -> error.plus;
+        wire gain -> error.minus;
+        wire error -> gain -> y;
+    }
+}
+```
+
+A [`Delay`](crate::elements::Delay) is the simplest one. A block that needs its input at once can't be declared as a
+`state`, so the word can't be wrong:
+
+```compile_fail,E0277
+# use interconnect::elements::Gain;
+interconnect::diagram! {
+    struct Wrong {
+        input u: f64;
+        output y: f64;
+        state gain: Gain<f64>;
+        wire u -> gain -> y;
+    }
+}
+```
+
+# Rates
+
+A block with `@ name` only runs when that rate is due, and the first step is one of these. It gets the time since it last
+ran as its `time_step`. Wherever a wire goes from one rate to another, it says so:
+
+- `slow -> hold -> fast`: the fast block reads the last output of the slow one until there is a new one.
+- `fast -> sample -> slow`: the slow block reads what the fast one says when it is due, and misses the rest.
+
+```
+use interconnect::elements::{Delay, Gain};
+use interconnect::{Block, diagram};
+
+diagram! {
+    struct TwoRates {
+        rate slow = every 3;
+        input u: f64;
+        output y: f64;
+        block outer: Gain<f64> @ slow;
+        block inner: Gain<f64>;
+        wire u -> sample -> outer -> hold -> inner -> y;
+    }
+}
+
+let mut diagram = TwoRates::new(TwoRatesBlocks { outer: Gain::new(1.0), inner: Gain::new(10.0) });
+let outputs = [1.0, 2.0, 3.0, 4.0, 5.0].map(|u| diagram.step(u, 0.01));
+assert_eq!(outputs, [Ok(10.0), Ok(10.0), Ok(10.0), Ok(40.0), Ok(40.0)]);
+```
+
+Nothing runs in another thread. All rates that are due run one after the other within the same step, so the longest step
+is one in which all are due.
+
+# What it makes
+
+For `struct Name`, all with the visibility of `Name`:
+
+| Item | What it is |
+|---|---|
+| `Name` | the diagram, with `new`, `blocks`, `blocks_mut` and `step_with_signals`, and the functions of [`Block`] |
+| `NameBlocks` | its blocks, which `new` takes and `blocks_mut` lends for tuning |
+| `NameInput`, `NameOutput` | its ports. One alone has no struct, and is the signal itself |
+| `NameSignals` | what was on every wire, from `step_with_signals`, for a log or a test |
+| `NameError` | why a step failed, with the block that refused it |
+| `Name::MERMAID` | the diagram as a [Mermaid](https://mermaid.js.org) flowchart, which GitHub shows as a picture |
+
+A `#[derive(...)]` on `Name` also goes to `NameBlocks`, and documentation goes to where it is written.
+
+# Errors
+
+A step stops at the first block that fails. The blocks before it have made their step, and the `state` blocks haven't.
+The rates don't go on, so the next step does the same again. If a diagram has to stay as it was, put it into
+[`Atomic`](crate::Atomic).

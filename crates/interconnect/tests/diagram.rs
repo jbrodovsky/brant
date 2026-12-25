@@ -1,0 +1,255 @@
+//! What `diagram!` makes does the same as code written by hand.
+#![cfg(feature = "regulate")]
+
+#[cfg(test)]
+mod tests {
+    use interconnect::control::{Inhibited, InhibitedInput, Simulated};
+    use interconnect::elements::{Delay, Integrator, Limit};
+    use interconnect::regulate::limits::Saturation;
+    use interconnect::regulate::pid::{Gains, Pid};
+    use interconnect::regulate::plants::DcMotor;
+    use interconnect::regulate::{ControlError, OutputLimits};
+    use interconnect::{Atomic, Block, Rate, StateBlock, diagram};
+
+    const STEP: f64 = 0.001;
+
+    /// Which way `voltage` is beyond what the supply gives.
+    fn saturation(wanted: f64, given: f64) -> Saturation {
+        Saturation::from_commands(wanted, given)
+    }
+
+    diagram! {
+        /// The speed of a motor, with a slow loop for the speed and a fast one for the voltage.
+        #[derive(Debug, Clone, PartialEq)]
+        struct SpeedControl {
+            rate outer = every 5;
+
+            input wanted: f64;
+            input speed: f64;
+            output voltage: f64;
+            output at_limit: Saturation;
+
+            block speed_loop: Inhibited<Pid<f64>> @ outer;
+            block supply: Limit<f64>;
+            function limited: saturation(wanted: f64, given: f64) -> Saturation;
+            state last_limited: Delay<Saturation>;
+
+            wire wanted -> sample -> speed_loop.setpoint;
+            wire speed -> sample -> speed_loop.measurement;
+            wire last_limited -> sample -> speed_loop.saturation;
+            wire speed_loop -> hold -> supply -> voltage;
+            wire speed_loop -> hold -> limited.wanted;
+            wire supply -> limited.given;
+            wire limited -> last_limited;
+            wire limited -> at_limit;
+        }
+    }
+
+    diagram! {
+        /// The controller above with the motor. It nests one diagram in another.
+        #[derive(Debug, Clone)]
+        struct ClosedLoop {
+            input wanted: f64;
+            output speed: f64;
+            block controller: SpeedControl;
+            state motor: Simulated<DcMotor<f64>, [f64; 2]>;
+            wire wanted -> controller.wanted;
+            wire motor -> controller.speed;
+            wire controller.voltage -> motor;
+            wire motor -> speed;
+        }
+    }
+
+    fn pid() -> Pid<f64> {
+        Pid::new(
+            Gains::parallel(0.5, 2.0, 0.0).unwrap(),
+            OutputLimits::symmetric(50.0).unwrap(),
+        )
+    }
+
+    fn motor() -> Simulated<DcMotor<f64>, [f64; 2]> {
+        Simulated::new(DcMotor::new(0.01, 0.1, 0.05, 1.0, 0.5).unwrap(), [0.0; 2])
+    }
+
+    fn closed_loop() -> ClosedLoop {
+        ClosedLoop::new(ClosedLoopBlocks {
+            controller: SpeedControl::new(SpeedControlBlocks {
+                speed_loop: Inhibited(pid()),
+                supply: Limit::new(-12.0, 12.0).unwrap(),
+                last_limited: Delay::new(Saturation::Unsaturated),
+            }),
+            motor: motor(),
+        })
+    }
+
+    /// The same loop without the macro.
+    struct ByHand {
+        speed_loop: Inhibited<Pid<f64>>,
+        motor: Simulated<DcMotor<f64>, [f64; 2]>,
+        last_limited: Saturation,
+        command: f64,
+        since: u32,
+        elapsed: f64,
+    }
+
+    impl ByHand {
+        fn step(&mut self, wanted: f64) -> Result<f64, ControlError> {
+            let speed = self.motor.output();
+            self.elapsed += STEP;
+            if self.since == 0 {
+                let input = InhibitedInput {
+                    setpoint: wanted,
+                    measurement: speed,
+                    saturation: self.last_limited,
+                };
+                self.command = self.speed_loop.step(input, self.elapsed)?;
+                self.elapsed = 0.0;
+            }
+            self.since = if self.since == 4 {
+                0
+            } else {
+                self.since.saturating_add(1)
+            };
+            let voltage = self.command.clamp(-12.0, 12.0);
+            self.last_limited = saturation(self.command, voltage);
+            self.motor.update(voltage, STEP).unwrap();
+            Ok(speed)
+        }
+    }
+
+    #[test]
+    fn it_gives_the_same_bits_as_code_written_by_hand() {
+        let mut diagram = closed_loop();
+        let mut by_hand = ByHand {
+            speed_loop: Inhibited(pid()),
+            motor: motor(),
+            last_limited: Saturation::Unsaturated,
+            command: 0.0,
+            since: 0,
+            // The first call gets the length of a whole period.
+            elapsed: 5.0 * STEP - STEP,
+        };
+        let mut limited = 0;
+        for step in 0..20_000 {
+            let wanted = if step < 10_000 { 3.0 } else { -40.0 };
+            let (speed, signals) = diagram.step_with_signals(wanted, STEP).unwrap();
+            assert_eq!(
+                speed.to_bits(),
+                by_hand.step(wanted).unwrap().to_bits(),
+                "in step {step}"
+            );
+            limited += u32::from(signals.controller.at_limit != Saturation::Unsaturated);
+        }
+        // The run has been to both sides of the limit.
+        assert!((1_000..19_000).contains(&limited), "{limited} steps at the limit");
+    }
+
+    #[test]
+    fn a_reset_goes_back_to_the_start() {
+        let mut diagram = closed_loop();
+        let first: Vec<_> = (0..23).map(|_| diagram.step(3.0, STEP).unwrap().to_bits()).collect();
+        diagram.reset();
+        let second: Vec<_> = (0..23).map(|_| diagram.step(3.0, STEP).unwrap().to_bits()).collect();
+        assert_eq!(first, second);
+    }
+
+    #[test]
+    fn an_error_names_the_block() {
+        let mut diagram = closed_loop();
+        let error = diagram.step(f64::NAN, STEP).unwrap_err();
+        assert_eq!(
+            error,
+            ClosedLoopError::Controller(SpeedControlError::SpeedLoop(ControlError::NonFinite))
+        );
+        assert_eq!(
+            error.to_string(),
+            format!("block `controller`: block `speed_loop`: {}", ControlError::NonFinite)
+        );
+        assert!(std::error::Error::source(&error).is_some());
+        for time_step in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+            assert_eq!(diagram.step(1.0, time_step), Err(ClosedLoopError::TimeStep));
+        }
+    }
+
+    #[test]
+    fn the_step_after_an_error_is_the_one_that_failed() {
+        let controller = closed_loop().blocks().controller.clone();
+        let mut failing = Atomic(controller.clone());
+        let bad = SpeedControlInput {
+            wanted: f64::NAN,
+            speed: 0.0,
+        };
+        assert!(failing.step(bad, STEP).is_err());
+        assert_eq!(failing.0, controller);
+    }
+
+    #[test]
+    fn the_blocks_can_be_tuned_between_steps() {
+        let mut diagram = closed_loop();
+        diagram.step(3.0, STEP).unwrap();
+        let gains = Gains::parallel(0.0, 0.0, 0.0).unwrap();
+        diagram
+            .blocks_mut()
+            .controller
+            .blocks_mut()
+            .speed_loop
+            .0
+            .set_gains(gains);
+        assert_eq!(diagram.blocks().controller.blocks().speed_loop.0.gains(), gains);
+    }
+
+    diagram! {
+        /// A state block, a function and a block at a slower rate.
+        struct Slow {
+            rate third = every 3;
+            input u: f64;
+            output delayed: f64;
+            output tripled: f64;
+            output total: f64;
+            constant three: f64 = 3.0;
+            state delay: Delay<f64> @ third;
+            function triple: product(left: f64, right: f64) -> f64 @ third;
+            state integral: Integrator @ third;
+            wire u -> sample -> delay -> hold -> delayed;
+            wire u -> sample -> triple.left;
+            wire three -> triple.right;
+            wire triple -> hold -> tripled;
+            wire triple -> integral -> hold -> total;
+        }
+    }
+
+    fn product(left: f64, right: f64) -> f64 {
+        left * right
+    }
+
+    #[test]
+    fn all_kinds_of_nodes_hold_their_output_at_a_slower_rate() {
+        let mut diagram = Slow::new(SlowBlocks {
+            delay: Delay::new(-1.0),
+            integral: Integrator::new(0.0),
+        });
+        let outputs: Vec<_> = (1..=9_u32).map(|u| diagram.step(f64::from(u), 1.0).unwrap()).collect();
+        let column = |of: fn(&SlowOutput) -> f64| outputs.iter().map(of).collect::<Vec<_>>();
+        // A delay by one step of its own rate, which is three of the diagram.
+        assert_eq!(
+            column(|output| output.delayed),
+            [-1.0, -1.0, -1.0, 1.0, 1.0, 1.0, 4.0, 4.0, 4.0]
+        );
+        assert_eq!(
+            column(|output| output.tripled),
+            [3.0, 3.0, 3.0, 12.0, 12.0, 12.0, 21.0, 21.0, 21.0]
+        );
+        // Each step of the integral is 3 s long: 3 * 3 and then 12 * 3 more.
+        assert_eq!(
+            column(|output| output.total),
+            [0.0, 0.0, 0.0, 9.0, 9.0, 9.0, 45.0, 45.0, 45.0]
+        );
+    }
+
+    #[test]
+    fn a_diagram_is_no_larger_than_its_parts() {
+        // The rate, and the last output of the only slow block.
+        let parts = size_of::<SpeedControlBlocks>() + size_of::<Rate>() + size_of::<Option<f64>>();
+        assert!(size_of::<SpeedControl>() <= parts);
+    }
+}

@@ -62,6 +62,7 @@ All 32 combinations of these with the two vehicles fly in the tests. A part of y
 | [`brant-flight`](crates/brant-flight/) | The autopilot: guidance, control, mixing, the mission and failsafes | yes |
 | [`brant-msgs`](crates/brant-msgs/) | The messages between the microcontroller that flies and a computer that plans | yes |
 | [`brant-cli`](crates/brant-cli/) | The `brant` command: fly in the simulator, and plan routes | no |
+| [`interconnect`](crates/interconnect/) | Block diagrams as Rust code. It works without Brant, too | yes |
 | [`brant-examples`](crates/brant-examples/) | The programs that the guide quotes | no |
 
 The guide is in [`docs/`](docs/index.md). `uvx --with-requirements docs/requirements.txt mkdocs serve` shows it.

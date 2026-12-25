@@ -190,6 +190,7 @@ name = "brant-examples"
 version = "0.1.0"
 dependencies = [
  "brant-flight",
+ "interconnect",
  "num-traits",
  "plotters",
  "rand_chacha",
@@ -549,6 +550,26 @@ checksum = "79f7d9f3c5adb32b20c91a75e49ba642d67cf8a0c3df7432e685f2bfefa14b78"
 dependencies = [
  "equivalent",
  "hashbrown",
+]
+
+[[package]]
+name = "interconnect"
+version = "0.1.0"
+dependencies = [
+ "estimate",
+ "interconnect-macros",
+ "nalgebra",
+ "orientate",
+ "regulate",
+]
+
+[[package]]
+name = "interconnect-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
 ]
 
 [[package]]

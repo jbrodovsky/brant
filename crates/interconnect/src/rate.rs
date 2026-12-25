@@ -1,0 +1,109 @@
+//! Blocks that don't run in every step.
+
+/// Says when the blocks of a slower rate are due, and how much time has passed for them.
+///
+/// [`diagram!`](crate::diagram) makes one for each `rate`. All rates are due in the first step.
+///
+/// # Examples
+///
+/// ```
+/// use interconnect::Rate;
+///
+/// let mut rate = Rate::every(3);
+/// let mut due = [false; 6];
+/// for due in &mut due {
+///     *due = rate.is_due();
+///     rate.advance(0.01);
+/// }
+/// assert_eq!(due, [true, false, false, true, false, false]);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Rate {
+    every: u32,
+    /// How many steps ago the rate was last due.
+    since: u32,
+    /// The time of these steps, in seconds. `None` before the first one.
+    elapsed: Option<f64>,
+}
+
+impl Rate {
+    /// A rate that is due every `every` steps. Zero counts as one.
+    #[must_use]
+    pub const fn every(every: u32) -> Self {
+        Self {
+            every: if every == 0 { 1 } else { every },
+            since: 0,
+            elapsed: None,
+        }
+    }
+
+    /// Whether the rate is due in this step.
+    #[must_use]
+    pub const fn is_due(&self) -> bool {
+        self.since == 0
+    }
+
+    /// The time in seconds since the rate was last due, where `time_step` is the time since the last step.
+    ///
+    /// In the first step nothing came before, and the answer is what it will be if all steps are this long.
+    #[must_use]
+    pub fn time_step(&self, time_step: f64) -> f64 {
+        self.elapsed
+            .map_or_else(|| time_step * f64::from(self.every), |elapsed| elapsed + time_step)
+    }
+
+    /// Goes on to the next step.
+    pub fn advance(&mut self, time_step: f64) {
+        self.elapsed = Some(if self.is_due() { 0.0 } else { self.time_step(time_step) });
+        self.since = self.since.saturating_add(1);
+        if self.since >= self.every {
+            self.since = 0;
+        }
+    }
+
+    /// Goes back to the start.
+    pub const fn reset(&mut self) {
+        *self = Self::every(self.every);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Rate;
+    use std::vec::Vec;
+
+    /// The time steps that a block of this rate gets.
+    fn time_steps(every: u32, steps: &[f64]) -> Vec<f64> {
+        let mut rate = Rate::every(every);
+        let mut seen = Vec::new();
+        for step in steps {
+            if rate.is_due() {
+                seen.push(rate.time_step(*step));
+            }
+            rate.advance(*step);
+        }
+        seen
+    }
+
+    #[test]
+    fn a_slow_block_gets_all_the_time_that_has_passed() {
+        assert_eq!(time_steps(2, &[0.25; 5]), [0.5, 0.5, 0.5]);
+        // The steps between are not all as long.
+        assert_eq!(time_steps(2, &[0.25, 0.5, 0.25, 1.0, 0.125]), [0.5, 0.75, 1.125]);
+    }
+
+    #[test]
+    fn a_rate_of_one_is_every_step() {
+        assert_eq!(time_steps(1, &[0.25, 0.5]), [0.25, 0.5]);
+        assert_eq!(Rate::every(0), Rate::every(1));
+    }
+
+    #[test]
+    fn a_reset_makes_it_due() {
+        let mut rate = Rate::every(3);
+        rate.advance(0.1);
+        assert!(!rate.is_due());
+        rate.reset();
+        assert_eq!(rate, Rate::every(3));
+    }
+}

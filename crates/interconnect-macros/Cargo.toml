@@ -1,0 +1,22 @@
+[package]
+name = "interconnect-macros"
+description = "The `diagram!` macro of the `interconnect` crate."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lib]
+proc-macro = true
+
+[dependencies]
+# What every procedural macro is made with. They run in the compiler, and nothing of them gets into the program.
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "3", features = ["full"] }
+
+[lints]
+workspace = true
