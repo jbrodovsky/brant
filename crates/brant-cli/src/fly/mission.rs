@@ -42,6 +42,9 @@ const LONGEST_WAIT: Micros = Micros(120_000_000);
 const GOODBYE: Micros = Micros(5_000_000);
 /// How long an aircraft waits on its launcher after it has said that it is ready.
 const LAUNCH_AFTER: Micros = Micros(1_000_000);
+/// How long a vehicle may do without its airspeed after it has left the ground, until that counts as a failure. An
+/// aircraft feels its launch before it is fast enough for its sensor.
+const SPEEDS_UP_FOR: Micros = Micros(1_000_000);
 /// How high above the start a return is flown at least, in metres.
 const RETURN_HEIGHT: f64 = 80.0;
 /// How fast a vehicle may touch the ground again right after it has left it, in m/s.
@@ -125,6 +128,8 @@ struct MissionFlight<V: SimulatedVehicle> {
     /// Makes the simulated time pass as the real one, for a ground station.
     pace: Option<Pace>,
     is_launched: bool,
+    /// When the vehicle said for the last time that it stands on the ground.
+    last_on_the_ground: Micros,
     /// Where the estimator of the flight started.
     estimator_start: Rc<Cell<Option<StartState>>>,
     outage: Option<Outage>,
@@ -177,6 +182,7 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
             from_outside: Vec::new(),
             pace,
             is_launched: false,
+            last_on_the_ground: Micros(0),
             estimator_start,
             outage,
             recorder: Recorder::create(&config.output, config.estimator.name())?,
@@ -303,6 +309,23 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
         Ok(())
     }
 
+    /// Notes which parts of the autopilot have failed. On the ground, a reading of the airspeed that makes no sense is no
+    /// failure: it is the wind.
+    fn add_failures(&mut self, armed: &Armed, now: Micros) {
+        if armed.is_on_the_ground {
+            self.last_on_the_ground = now;
+            return;
+        }
+        let mut status = armed.autopilot;
+        let is_fast_by = Micros(self.last_on_the_ground.0.saturating_add(SPEEDS_UP_FOR.0));
+        if now < is_fast_by {
+            status.airspeed = status
+                .airspeed
+                .filter(|failure| failure.since > self.last_on_the_ground);
+        }
+        self.total.add_status(&status);
+    }
+
     /// Records one step of the commander: what it was given, what it did and `said`, and beside it the truth.
     fn record(
         &mut self,
@@ -314,10 +337,7 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
     ) -> Result<(), BadEnd> {
         self.add_reports(events, reports)?;
         let status = &armed.autopilot;
-        // On the ground, a reading of the airspeed that makes no sense is no failure: it is the wind.
-        if !armed.is_on_the_ground {
-            self.total.add_status(status);
-        }
+        self.add_failures(armed, self.world.time());
         if status.without_imu_data > Micros(0) {
             return Err(BadEnd::WithoutImuData {
                 missing: status.without_imu_data,

@@ -14,7 +14,7 @@ use brant_cli::config::{
 };
 use brant_cli::fly::{self, BadEnd, FlightError, FlightPart, FlightSummary, StageSummary};
 use brant_cli::plan::plan_mission;
-use brant_flight::{Manoeuvre, Mode, Place};
+use brant_flight::{ControlFault, Manoeuvre, Mode, Place};
 use strapdown::uom::si::f64::{Length, Velocity};
 use strapdown::uom::si::{angle, length, velocity};
 use strapdown::{Geodetic, Micros, SensorSample, TangentPlane};
@@ -494,6 +494,25 @@ fn a_vehicle_that_never_gets_ready_says_why() {
     };
     assert_eq!(summary.duration, Micros(0));
     assert_eq!(summary.mission.unwrap().stages, []);
+}
+
+/// On its launcher, an aircraft doesn't believe its airspeed, and in still air it feels the launch before it is fast enough
+/// for that. This is no failure. A sensor that gives nothing in the air, either, has failed since the vehicle was armed.
+#[test]
+fn only_an_airspeed_that_stays_bad_in_the_air_is_a_failure() {
+    let mut config = demo(VehicleKind::FixedWing, &folder("still-air"));
+    config.source.wind = WindConfig::None {};
+    let summary = fly::run(&config).unwrap();
+    assert!(summary.failures.is_empty(), "{summary}");
+
+    config.source.sensors.airspeed = Some(false);
+    let summary = fly::run(&config).unwrap();
+    let [failure] = &summary.failures[..] else {
+        panic!("{summary}");
+    };
+    assert_eq!((failure.part, failure.times), ("airspeed", 1));
+    assert_eq!(failure.fault, ControlFault::AirspeedMissing);
+    assert!(failure.first < Micros(15_000_000), "{summary}");
 }
 
 /// Nothing in the summary would show it otherwise, because the vehicle bounces and flies on.
