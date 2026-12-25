@@ -7,6 +7,12 @@ on:
     branches: [main]
   pull_request:
 
+# A newer push stops the run of an older one. This repository is private, so each minute counts, and the tests take most
+# of an hour.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
