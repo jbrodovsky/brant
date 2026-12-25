@@ -1,7 +1,8 @@
 # Firmware and messages
 
 !!! warning "No board has run this yet"
-    The crates are built for a Cortex-M4F with every change. They have never run on one.
+    The crates are built for a Cortex-M4F with every change. They have never run on one. On an [emulated
+    Cortex-M7](../vehicle/index.md#5-fly-on-an-emulated-chip), a whole flight gives the same digits as on a desktop.
 
 ## On a microcontroller
 
@@ -26,7 +27,7 @@ The whole of a `Commander` for the x500, with an EKF of 19 error states, takes t
 These are from the machine code, and include the arithmetic for `f64`, which a Cortex-M4F doesn't have. The code and the
 stack were measured before the autopilot listened to [other sources of positions](outside.md), so they are a little larger now. **Take a chip
 with an FPU for `f64`,** such as an STM32H7, and compile for it with `-C target-cpu=cortex-m7`. Otherwise it calculates
-`f64` in software, too.
+`f64` in software, too. [Builds](../vehicle/builds.md#the-stm32h7) has all settings for it.
 
 ## With a second computer
 

@@ -1,0 +1,29 @@
+[package]
+name = "board"
+description = "The program for the microcontroller. So far it flies the simulated flight on the chip."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "board"
+test = false
+bench = false
+
+[features]
+# For QEMU's board instead of an STM32H743.
+emulator = []
+
+[dependencies]
+vehicle.workspace = true
+
+[target.'cfg(target_os = "none")'.dependencies]
+cortex-m = { version = "0.7", features = ["critical-section-single-core"] }
+cortex-m-rt = "0.7"
+cortex-m-semihosting = "0.5"
+panic-semihosting = { version = "0.6", features = ["exit"] }
+
+[lints]
+workspace = true
