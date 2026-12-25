@@ -45,7 +45,7 @@ examples:
     cargo build --release -p brant-examples --examples
     for file in crates/brant-examples/examples/*.rs; do cargo run --quiet --release -p brant-examples --example "$(basename "$file" .rs)" || exit 1; done
 
-# The figures of `brant fly` (demo_*.svg and fly_*.svg) are copied by hand.
+# The figures of `brant fly` (demo_*.svg and fly_*.svg) and `brant drive` (drive.svg) are copied by hand.
 # Redraw the examples' figures in docs/figures (not a CI job). Commit what changes.
 figures:
     cargo build --release -p brant-examples --examples

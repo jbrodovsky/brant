@@ -21,6 +21,15 @@ and for 30 s there is no GNSS, which is the kink in its line:
 The plots and a log are in `target/demo/multirotor`. To see that parts can be swapped, open
 `examples/demo/multirotor.toml`, change `kind = "ekf"` to `"ukf"`, and fly again.
 
+## Drive a robot through rooms
+
+```bash
+cargo run --release -p brant-cli -- drive --to 7.5,9.5 --to 3,13.5
+```
+
+A small robot with a lidar maps an office that it doesn't know, and then drives where you say by that map. [Drive](tool/drive.md) goes
+on from there.
+
 ## One loop
 
 ```text

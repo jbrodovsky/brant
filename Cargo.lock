@@ -170,7 +170,10 @@ name = "brant-cli"
 version = "0.1.0"
 dependencies = [
  "brant-flight",
+ "brant-map",
  "brant-msgs",
+ "brant-route",
+ "brant-world",
  "clap",
  "libm",
  "pathfinding",

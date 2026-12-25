@@ -11,7 +11,7 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
 - `crates/brant-route/`: brings a robot to a place on such a map. As `brant-map`, on which it builds.
 - `crates/brant-world/`: simulated rooms with a lidar and a robot that carries it. For a desktop computer.
 - `crates/brant-msgs/`: the messages between the microcontroller and a computer that plans. `no_std`.
-- `crates/brant-cli/`: the `brant` binary with its `fly` and `plan` commands. Logs, plots and replays are from
+- `crates/brant-cli/`: the `brant` binary with its `fly`, `plan` and `drive` commands. Logs, plots and replays are from
   `strapdown-cli`.
 - `crates/brant-examples/`: the programs that the guide quotes. With `--figure`, each draws its figure into `docs/figures`.
 - `examples/`: config files for `brant fly` and `brant plan`.

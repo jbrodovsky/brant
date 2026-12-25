@@ -6,11 +6,14 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use brant_cli::config::{FlightConfig, ItemConfig, MissionConfig, RouteConfig};
+use brant_cli::drive::{self, DriveConfig};
 use brant_cli::fly::{self, FlightError};
 use brant_cli::plan::{plan_mission, write_mission};
+use brant_world::FloorPlan;
 use clap::{Parser, Subcommand};
+use strapdown::nalgebra::Vector2;
 
-/// Flights with the Brant autopilot in a simulator, and routes for them.
+/// Flights with the Brant autopilot in a simulator, routes for them, and a robot that maps rooms and drives through them.
 #[derive(Debug, Parser)]
 #[command(name = "brant", version, arg_required_else_help = true)]
 struct Arguments {
@@ -43,6 +46,33 @@ enum Command {
         #[arg(short, long, value_name = "FILE.toml")]
         output: PathBuf,
     },
+    /// Let a robot map simulated rooms, and then drive where you say by that map.
+    ///
+    /// Without --rooms, it is an office of six rooms. The folder gets the map, and drive.svg, a plot with the way of the
+    /// robot. It is an error if the robot gives a goal up or touches a wall.
+    Drive {
+        /// Where to go, north and east in metres, such as 7.5,9.5. Give it again for the next goal.
+        #[arg(long, value_name = "NORTH,EAST", required = true, value_parser = place, allow_hyphen_values = true)]
+        to: Vec<Vector2<f64>>,
+        /// A TOML floor plan of your own.
+        #[arg(long, value_name = "FILE.toml")]
+        rooms: Option<PathBuf>,
+        /// Another number gives other errors of the sensors.
+        #[arg(long, default_value_t = 1)]
+        seed: u64,
+        /// The folder for the results, replacing older ones there.
+        #[arg(short, long, value_name = "FOLDER", default_value = "target/drive")]
+        output: PathBuf,
+    },
+}
+
+/// Reads a place such as `7.5,9.5`.
+fn place(text: &str) -> Result<Vector2<f64>, String> {
+    let numbers = text.split_once(',').and_then(|(north, east)| {
+        let number = |text: &str| text.trim().parse::<f64>().ok().filter(|number| number.is_finite());
+        Some(Vector2::new(number(north)?, number(east)?))
+    });
+    numbers.ok_or_else(|| "it has to be two numbers with a comma between them, such as 7.5,9.5".into())
 }
 
 /// Does what `command` says.
@@ -54,7 +84,30 @@ fn execute(command: &Command) -> Result<String, Box<dyn Error>> {
             write_mission(&mission, output)?;
             format!("{}: {}\n", output.display(), describe(&mission))
         }
+        Command::Drive {
+            to,
+            rooms,
+            seed,
+            output,
+        } => drive_as(&DriveConfig {
+            plan: rooms.as_ref().map_or_else(FloorPlan::office, FloorPlan::load)?,
+            goals: to.clone(),
+            seed: *seed,
+            output: output.clone(),
+        })?,
     })
+}
+
+/// Drives as `config` says. Returns the summary, or prints it if the robot didn't get everywhere without touching a wall.
+fn drive_as(config: &DriveConfig) -> Result<String, Box<dyn Error>> {
+    let summary = drive::run(config)?;
+    let plot = config.output.join("drive.svg");
+    let text = format!("{summary}\nThe plot is {}.\n", plot.display());
+    if summary.is_success() {
+        return Ok(text);
+    }
+    print_to(io::stdout().lock(), &text)?;
+    Err("the robot gave a goal up or touched a wall".into())
 }
 
 /// The way to the goal of `mission` in a few words.
