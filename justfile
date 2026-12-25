@@ -72,6 +72,7 @@ serve port="8000":
 # bare metal (thumbv7em-none-eabihf): any use of std in the no_std crates fails to build.
 bare-metal:
     cargo build -p brant-flight -p brant-msgs -p brant-mavlink -p brant-drivers --target thumbv7em-none-eabihf
+    cargo build -p brant-drivers --features u-blox --target thumbv7em-none-eabihf
     cargo build -p brant-blocks --target thumbv7em-none-eabihf
     cargo build -p brant-blocks --all-features --target thumbv7em-none-eabihf
 

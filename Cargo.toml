@@ -80,6 +80,8 @@ strapdown-physics = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = 
 thiserror = "2"
 # Config files.
 toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
+# The messages of u-blox. The features that bring in MPL-2.0 code, `full` and `sfrbx-gps`, stay off.
+ublox = { version = "0.10", default-features = false, features = ["ubx_proto27"] }
 
 [workspace.lints.rust]
 unknown_lints = "allow"

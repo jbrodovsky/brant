@@ -5,6 +5,7 @@ Turns the bytes of a device into plain measurements, each with the time when it 
 | Device | Module | Tried on a real one |
 |---|---|---|
 | LD19 and LD06, 2D lidars | `ld19` | **no**, only on a [simulated one](../brant-devices/README.md) and on the example in its manual |
+| u-blox M9, M10 and F9, GNSS receivers | `u_blox`, with the feature `u-blox` | **no**, only on a simulated one |
 
 A driver doesn't open ports, wait or allocate. You give it bytes and the time when they came, and it gives back what they say. So the
 same code runs on a microcontroller, on a computer and on a recording.
@@ -27,6 +28,36 @@ loop {
     }
     // Waiting, working, silent or garbled, and since when.
     println!("{:?} {:?}", lidar.state(now), line.problem());
+}
+```
+
+A u-blox receiver has to be told what to send:
+
+```rust,no_run
+use brant_drivers::serial::{Clock, SerialLine};
+use brant_drivers::u_blox::{Config, Port, UBlox};
+use strapdown::Micros;
+
+let clock = Clock::start();
+let mut line = SerialLine::new("/dev/serial/by-id/usb-u-blox-if00", 38_400);
+let mut receiver = UBlox::new(Config {
+    port: Port::Usb,
+    interval: Micros(200_000),
+    latency: Micros(50_000),
+});
+let mut buffer = [0; 256];
+loop {
+    if receiver.needs_set_up(clock.now()) {
+        let mut settings = Vec::new();
+        receiver.set_up(clock.now(), &mut settings);
+        line.write(&settings);
+    }
+    let bytes = line.read(&mut buffer);
+    let now = clock.now();
+    for event in bytes.iter().filter_map(|byte| receiver.receive(*byte, now)?.event()) {
+        // For the next step of the autopilot.
+        println!("{event:?}");
+    }
 }
 ```
 

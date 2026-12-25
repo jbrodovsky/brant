@@ -25,7 +25,7 @@ strapdown-physics.workspace = true
 rustix.workspace = true
 
 [dev-dependencies]
-brant-drivers = { workspace = true, features = ["serial"] }
+brant-drivers = { workspace = true, features = ["serial", "u-blox"] }
 brant-world.workspace = true
 
 [lints]

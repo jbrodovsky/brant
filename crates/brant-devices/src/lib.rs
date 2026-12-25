@@ -4,6 +4,7 @@
 //! measures comes from a simulation, such as `brant-world`.
 //!
 //! - [`Ld19`]: the lidar LD19.
+//! - [`UBlox`]: a GNSS receiver of u-blox, which takes settings.
 //! - [`BadLine`]: a line that flips bits, loses bytes and holds them back.
 //! - `PseudoTerminal`, on Linux: a serial port with a cable that can be pulled. A program opens it like any other port.
 //!
@@ -41,11 +42,13 @@ mod bad_line;
 mod ld19;
 #[cfg(target_os = "linux")]
 mod pseudo_terminal;
+mod u_blox;
 
 pub use bad_line::{BadLine, Faults};
 pub use ld19::Ld19;
 #[cfg(target_os = "linux")]
 pub use pseudo_terminal::PseudoTerminal;
+pub use u_blox::UBlox;
 
 use strapdown::Micros;
 
