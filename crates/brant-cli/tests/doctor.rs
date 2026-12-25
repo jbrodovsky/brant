@@ -111,3 +111,31 @@ fn a_log_that_no_filter_can_start_on_is_not_converted() {
     assert!(words.contains("no data of the IMU"), "{words}");
     assert!(!folder.join("flight.mcap").exists());
 }
+
+/// Runs `brant convert flight.ulg` with more `arguments`, and gives the exit code with what it printed.
+fn convert(folder: &Path, arguments: &[&str]) -> (Option<i32>, String) {
+    let output = Command::new(env!("CARGO_BIN_EXE_brant"))
+        .args(["convert", "flight.ulg"])
+        .args(arguments)
+        .current_dir(folder)
+        .output()
+        .unwrap();
+    let words = [output.stdout, output.stderr].concat();
+    (output.status.code(), String::from_utf8(words).unwrap())
+}
+
+#[test]
+fn the_name_of_the_output_says_what_a_log_becomes() {
+    let (folder, _) = folder_with_log("exported", Fault::None);
+    let (code, words) = convert(&folder, &["-o", "flight.parquet"]);
+    assert_eq!(code, Some(0), "{words}");
+    assert!(words.starts_with("signals: "), "{words}");
+    assert!(folder.join("flight.parquet").exists());
+
+    let (code, words) = convert(&folder, &["-o", "flight.csv"]);
+    assert_eq!(code, Some(1));
+    assert!(words.contains(".mcap or .parquet"), "{words}");
+    let (code, words) = convert(&folder, &["-o", "other.parquet", "--gnss-delay-s", "0.1"]);
+    assert_eq!(code, Some(1));
+    assert!(words.contains("only for a .mcap file"), "{words}");
+}

@@ -1,6 +1,7 @@
 //! The `brant` command-line tool.
 
 use std::error::Error;
+use std::ffi::OsStr;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -88,17 +89,21 @@ enum Command {
         #[arg(long, value_name = "SEVERITY")]
         fail_on: Option<FailOn>,
     },
-    /// Turn a flight log of PX4 or ArduPilot into one that `strapdown replay` can run through other filters.
+    /// Turn a flight log into one that `strapdown replay` can run through other filters, or into a table for analysis.
     ///
-    /// The new log has the data of the IMU and the fixes of the first GNSS receiver, from 2 s before the first take-off
-    /// on. It appears once it is complete: if this fails, an older file stays as it was.
+    /// The name of the output says which. A .mcap file has the data of the IMU and the fixes of the first GNSS receiver,
+    /// from 2 s before the first take-off on, and is made from a log of PX4 or ArduPilot. A .parquet file has a row for
+    /// each number that the log has on the navigation, also from a log of Brant.
+    ///
+    /// The file appears once it is complete: if this fails, an older one stays as it was.
     Convert {
-        /// The log: ULog (.ulg) or DataFlash (.bin).
+        /// The log: ULog (.ulg), DataFlash (.bin) or, for a table, MCAP (.mcap).
         log: PathBuf,
-        /// The log to write, replacing any file there.
-        #[arg(short, long, value_name = "FILE.mcap")]
+        /// The file to write, .mcap or .parquet, replacing any file there.
+        #[arg(short, long, value_name = "FILE")]
         output: PathBuf,
         /// How long before the autopilot got a fix it was measured, in seconds, instead of what the log says.
+        /// Only for a .mcap file: a table has the times at which the autopilot got them.
         #[arg(long, value_name = "SECONDS")]
         gnss_delay_s: Option<f64>,
     },
@@ -173,8 +178,18 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
             log,
             output,
             gnss_delay_s,
-        } => brant_logs::convert(log, output, *gnss_delay_s)?.to_string().into(),
+        } => convert(log, output, *gnss_delay_s)?.into(),
     })
+}
+
+/// Turns the `log` into what the name of the `output` says, and tells what was written.
+fn convert(log: &Path, output: &Path, gnss_delay: Option<f64>) -> Result<String, Box<dyn Error>> {
+    match output.extension().and_then(OsStr::to_str) {
+        Some("mcap") => Ok(brant_logs::convert(log, output, gnss_delay)?.to_string()),
+        Some("parquet") if gnss_delay.is_some() => Err("--gnss-delay-s is only for a .mcap file".into()),
+        Some("parquet") => Ok(brant_logs::export(log, output)?.to_string()),
+        _ => Err(format!("{}: the output has to end in .mcap or .parquet", output.display()).into()),
+    }
 }
 
 /// Says what is wrong in the `log`, and writes the reports that are asked for.

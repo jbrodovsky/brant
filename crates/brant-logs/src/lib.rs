@@ -6,7 +6,8 @@
 //! The names that PX4 changed between its releases are mapped, from release 1.6 on. A damaged or shortened file gives
 //! what can be read of it, and [`Flight::damage`] says how much couldn't.
 //!
-//! [`convert`] writes what the sensors measured into a log for `strapdown replay`.
+//! [`convert`] writes what the sensors measured into a log for `strapdown replay`, and [`export`] writes all numbers over
+//! time into a Parquet file.
 //!
 //! The readers of the two foreign formats give any other message as a [`Table`], too: see [`ulog`] and [`dataflash`].
 //!
@@ -23,6 +24,7 @@
 mod bytes;
 mod convert;
 mod error;
+mod export;
 mod flight;
 mod format;
 mod recording;
@@ -36,6 +38,7 @@ use std::path::Path;
 
 pub use convert::{Conversion, ConvertError, convert};
 pub use error::ReadError;
+pub use export::{Export, ExportError, export};
 pub use flight::{
     Autopilot, Bias, BiasOf, Event, EventKind, Flight, GnssFix, Innovations, Measurement, Refusals, SetDelay, State,
     Stream, Threat, Vibration,

@@ -3,8 +3,9 @@
 The command-line tool of [Brant](../../README.md). The binary is `brant`. It has five commands: `fly` flies a multirotor
 or a fixed-wing aircraft in a simulator, `plan` finds a route for one of them around forbidden areas and hills, `drive`
 lets a robot map simulated rooms and drive through them, `doctor` says what is wrong with the navigation in a flight
-log, also in one of PX4 or ArduPilot, and `convert` turns such a log into one for `strapdown replay`. The guide has a page
-on [`doctor`](../../docs/tool/doctor.md) and one on [`convert`](../../docs/tool/convert.md).
+log, also in one of PX4 or ArduPilot, and `convert` turns such a log into one for `strapdown replay`, or into
+a Parquet table for analysis. The guide has a page on [`doctor`](../../docs/tool/doctor.md) and one on
+[`convert`](../../docs/tool/convert.md).
 
 ## Flying in the simulator
 

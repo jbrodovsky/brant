@@ -2,7 +2,7 @@
 
 `convert` turns a flight log of PX4 or ArduPilot into one that
 [`strapdown replay`](https://github.com/jbrodovsky/strapdown-rs/tree/v2) can run through other filters. So you can try a filter
-of your own, or other noise settings, on flights that you already have:
+of your own, or other noise settings, on flights that you already have. It can also write [a table](#as-a-table) for analysis.
 
 ```bash
 cargo run --release -p brant-cli -- convert flight.ulg -o target/flight.mcap
@@ -63,3 +63,47 @@ filter is better.
 - **No antenna offset is written.** If the antenna is far from the autopilot, set `gnss_lever_arm_m` for the estimator.
 - **Without GNSS, there is nothing to start from.** 50 of the 243 logs never had a fix.
 - Barometer, magnetometer and airspeed are left out.
+
+## As a table
+
+If the name of the output ends in `.parquet`, it is a table for tools that analyse data, such as pandas, polars or DuckDB:
+
+```bash
+cargo run --release -p brant-cli -- convert flight.ulg -o target/flight.parquet
+```
+
+It has a row for each number that the log has on the navigation, with the columns `signal`, `unit`, `time_s` and `value`. A
+signal that both PX4 and ArduPilot log has one name, so one query works on the logs of both. For example, this is how often each kind of
+innovation was beyond three standard deviations:
+
+```python
+import duckdb
+
+print(duckdb.sql("""
+    select signal, avg((abs(value) > 3)::int) as share
+    from 'target/*.parquet'
+    where signal like 'normalized_innovation.%'
+    group by signal
+    order by share desc
+"""))
+```
+
+| Signals | What they are |
+| --- | --- |
+| `imu.rate.x`, `imu.force.x`, … | what the IMU measured, along the axes forward (`x`), right and down |
+| `attitude.w`, … | the estimator's rotation from these axes to north, east and down |
+| `height`, `velocity.north`, … | the estimator's height above the start, and its velocity |
+| `innovation.gnss_position.north`, … | the prediction minus the measurement |
+| `normalized_innovation.…` | the same over its expected standard deviation |
+| `refused.gnss_position`, … | 1 when the estimator refused the measurement, and 0 when it didn't |
+| `bias.gyro.x`, `bias.accelerometer.x`, … | the biases that the estimator had found |
+| `gnss.0.latitude`, … | the fixes of each receiver, at the time at which the autopilot got them |
+| `vibration.0`, `clipped.0`, … | how much each IMU shook, and how many of its samples were at the end of its range. PX4 and ArduPilot measure the shaking differently |
+| `magnetic_strength.0`, `throttle`, `current` | what may have disturbed the magnetometer |
+
+`select distinct signal, unit` lists those of a log. Resets, faults and other events are no numbers over time, so they aren't in
+the table: `brant doctor --json` has what follows from them. A log of Brant gives no `imu` and `attitude`.
+
+**The table shows where you flew.** The fixes are in it as they are, so think before you share it.
+
+The file isn't compressed. For 269 real logs, half of the tables were smaller than 0.57 times the log.
