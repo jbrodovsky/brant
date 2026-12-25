@@ -21,11 +21,11 @@ cargo run --release -p brant-examples --example lidar_driver
 
 ```text
 569 s, 5693 turns of the lidar
-the driver read 5692 turns, and 1904 packets were broken
+the driver read 5691 turns, and 1905 packets were broken
 How far off the map's pose of the robot was, in centimetres:
                            worst     end
        without the bytes    11.4     6.0
-          from the bytes     9.1     3.0
+          from the bytes     9.1     3.8
 ```
 
 ![How far off the robot's pose was over the time, with the scans themselves and with the bytes. Both stay below 12 cm.](../figures/lidar_driver.svg)
