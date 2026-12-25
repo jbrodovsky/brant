@@ -256,7 +256,10 @@ impl<Spi: SpiDevice> Icm42688<Spi> {
         // Both on, with low noise. The chip can't be written to for 200 us, and the gyroscope needs some 45 ms.
         self.write(register::PWR_MGMT0, 0x0F)?;
         delay.delay_ms(50);
-        self.write(register::SIGNAL_PATH_RESET, 0x02)
+        self.write(register::SIGNAL_PATH_RESET, 0x02)?;
+        // Whatever was wrong before is over.
+        self.link = Link::new(PATIENCE);
+        Ok(())
     }
 
     /// Reads all samples that the chip has. Look at the clock for `now` right before.
@@ -267,7 +270,9 @@ impl<Spi: SpiDevice> Icm42688<Spi> {
     pub fn read(&mut self, now: Micros) -> Result<Reading<'_>, Error<Spi::Error>> {
         let count = usize::from(u16::from_be_bytes(self.read_registers(register::FIFO_COUNT)?));
         let Some(samples) = self.buffer.get_mut(..count).filter(|samples| !samples.is_empty()) else {
-            if count > 0 {
+            // The first read after a set-up counts even if it finds nothing, or a chip that never starts would seem to be waited
+            // for all the time.
+            if count > 0 || self.link.state(now) == LinkState::Waiting {
                 self.link.byte(now);
             }
             return Ok(Reading::empty(now));

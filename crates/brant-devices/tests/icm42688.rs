@@ -9,6 +9,7 @@ use std::rc::Rc;
 use brant_devices::{Icm42688, ImuBus, ImuMotion};
 use brant_drivers::LinkState;
 use brant_drivers::icm42688::{Direction, Error, SampleRate, mounting};
+use embedded_hal::delay::DelayNs;
 use strapdown::nalgebra::Vector3;
 use strapdown::{Micros, SensorEvent, SensorSample};
 
@@ -157,6 +158,40 @@ fn a_chip_that_lost_its_power_is_silent_until_it_is_set_up_again() {
     assert_eq!(after[0].measured_at, before.last().unwrap().measured_at);
     assert!(matches!(after[0].sample, SensorSample::ImuGap { .. }));
     sum(&after[1..]);
+    assert_eq!(bench.driver.state(bench.now()), LinkState::Working);
+}
+
+/// Looks at the state before each read, and sets the chip up again if it is silent. Returns how often it did.
+/// It reads right after that, when the chip has nothing yet, and then waits for 4 ms.
+fn watch(bench: &mut Bench, times: usize) -> usize {
+    let mut bus = ImuBus::new(Rc::clone(&bench.chip));
+    let was_silent = |_: &usize| {
+        let is_silent = matches!(bench.driver.state(bench.now()), LinkState::Silent { .. });
+        if is_silent {
+            bench.driver.set_up(&mut bus).unwrap();
+        }
+        bench.read_after(0);
+        bus.delay_ms(4);
+        is_silent
+    };
+    (0..times).filter(was_silent).count()
+}
+
+#[test]
+fn one_set_up_is_enough_if_the_state_is_asked_before_the_read() {
+    let mut bench = Bench::new(0.0, SampleRate::Hz1000);
+    bench.read_often(10);
+    bench.chip.borrow_mut().restart();
+    assert_eq!(watch(&mut bench, 100), 1);
+    assert_eq!(bench.driver.state(bench.now()), LinkState::Working);
+}
+
+#[test]
+fn a_chip_that_goes_silent_right_after_its_set_up_is_noticed() {
+    let mut bench = Bench::new(0.0, SampleRate::Hz1000);
+    bench.chip.borrow_mut().restart();
+    assert_eq!(bench.driver.state(bench.now()), LinkState::Waiting);
+    assert_eq!(watch(&mut bench, 100), 1);
     assert_eq!(bench.driver.state(bench.now()), LinkState::Working);
 }
 
