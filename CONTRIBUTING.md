@@ -20,6 +20,7 @@ Filters belong in [`estimate`](https://github.com/jbrodovsky/estimate), general 
 | [just](https://github.com/casey/just) | the recipes in the [`justfile`](justfile) | `cargo install just` |
 | [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) 0.19 | `just deny`, `just audit` | `cargo install cargo-deny` |
 | [uv](https://docs.astral.sh/uv/) | the guide: `just user-guide`, `just serve` | from its site |
+| [QEMU](https://www.qemu.org) | `just starter`, on an emulated Cortex-M7 | `apt install qemu-system-arm` |
 
 The first `cargo` command installs the Rust version that [`rust-toolchain.toml`](rust-toolchain.toml) pins. Use that one:
 the lints change between versions.
