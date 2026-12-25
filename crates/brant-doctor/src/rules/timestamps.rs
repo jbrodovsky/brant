@@ -4,11 +4,12 @@ use brant_logs::{Flight, Loss, Span, Stream, is_within};
 
 use super::{Verdict, clock, counted, in_the_air, outcome, owned};
 use crate::diagnosis::{Finding, Severity};
-use crate::statistics::percentile;
-use crate::timing::{backwards, gaps};
+use crate::timing::{backwards, gaps, interval};
 
 /// The longest time without IMU data that does no harm, in seconds.
 const HARMLESS: f64 = 0.02;
+/// The shortest time without IMU data that is serious, in seconds. Shorter ones are often only missing in the log.
+const SERIOUS: f64 = 0.5;
 /// The longest usual interval of a log that has all of the IMU's samples, in seconds.
 const EVERY_SAMPLE: f64 = 0.012;
 
@@ -44,27 +45,29 @@ pub(super) fn check(flight: &Flight) -> Verdict {
 
 /// Whether `stream` has every sample of an IMU.
 fn has_every_sample(stream: &Stream) -> bool {
-    let steps = stream.times.iter().zip(stream.times.iter().skip(1));
-    let steps: Vec<f64> = steps.map(|(one, next)| next - one).collect();
-    stream.is_imu && stream.is_complete && percentile(&steps, 50).is_some_and(|usual| usual < EVERY_SAMPLE)
+    stream.is_imu && stream.is_complete && interval(stream).is_some_and(|usual| usual < EVERY_SAMPLE)
 }
 
 fn going_backwards(flight: &Flight, stream: &Stream) -> Option<Finding> {
-    let times: Vec<f64> = backwards(stream).collect();
-    let first = times.first()?;
+    let steps: Vec<Span> = backwards(stream).collect();
+    let first = steps.first()?;
+    let largest = steps.iter().map(|step| step.start - step.end).reduce(f64::max)?;
+    // The samples of two IMUs aren't taken at the same time.
+    let is_change = largest < 0.9 * interval(stream)?;
     // In a damaged file, the time itself can be wrong.
     let is_damaged = flight.damage.skipped_bytes > 0;
     Some(Finding {
-        severity: match (is_damaged, stream.is_imu) {
+        severity: match (is_damaged || is_change, stream.is_imu) {
             (true, _) => Severity::Note,
             (false, false) => Severity::Warning,
             (false, true) => Severity::Serious,
         },
         title: format!("The timestamps of {} go backwards", stream.name),
         evidence: format!(
-            "They do so {}, first after {}.{}",
-            counted(times.len(), "time", "times"),
-            clock(flight, *first),
+            "They do so {}, by up to {:.1} ms and first after {}.{}",
+            counted(steps.len(), "time", "times"),
+            largest * 1e3,
+            clock(flight, first.start),
             if is_damaged {
                 " The file is damaged, which can be the reason."
             } else {
@@ -72,6 +75,7 @@ fn going_backwards(flight: &Flight, stream: &Stream) -> Option<Finding> {
             }
         ),
         causes: owned(&[
+            "The autopilot changed to another IMU. By less than one sample, this does no harm.",
             "A driver stamps its data when they arrive, and they arrive out of order.",
             "Two drivers publish the same data.",
             "The file is damaged.",
@@ -97,7 +101,7 @@ fn missing(flight: &Flight, stream: &Stream, flown: &[Span]) -> Option<Finding> 
     let is_damaged = flight.damage.skipped_bytes > 0;
     let severity = match longest.duration() {
         _ if is_damaged => Severity::Note,
-        0.1.. => Severity::Serious,
+        SERIOUS.. => Severity::Serious,
         _ => Severity::Warning,
     };
     Some(Finding {

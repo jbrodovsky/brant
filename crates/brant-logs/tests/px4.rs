@@ -126,6 +126,28 @@ fn the_vibration_of_old_releases_has_another_unit() {
 }
 
 #[test]
+fn the_vibration_that_an_old_release_does_not_log_is_computed() {
+    let mut log = UlogWriter::new([1, 9, 0, 255]);
+    let shaken = (0..1000_u64).map(|count| {
+        let side = if count % 2 == 0 { 1.5 } else { -1.5 };
+        (count * 4_000, vec![side, 0.0, -9.81 + side])
+    });
+    let axes = [
+        "accelerometer_m_s2[0]",
+        "accelerometer_m_s2[1]",
+        "accelerometer_m_s2[2]",
+    ];
+    log.topic("sensor_combined", &axes, shaken);
+    let flight = read("computed-vibration.ulg", &log.finish()).unwrap();
+    let levels = flight.computed_vibration.numbers();
+    assert_eq!(levels.len(), 4);
+    assert!(
+        levels.iter().all(|level| (level - 18_f64.sqrt()).abs() < 1e-3),
+        "{levels:?}"
+    );
+}
+
+#[test]
 fn a_shortened_log_gives_what_is_there() {
     let whole = px4_log(Fault::None, 1);
     let half = read("half.ulg", &whole[..whole.len() / 2 + 3]).unwrap();

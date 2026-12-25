@@ -53,17 +53,20 @@ fn steps(stream: &Stream) -> impl Iterator<Item = Span> + '_ {
     })
 }
 
-/// The times of the samples that are older than the one before them.
-pub(crate) fn backwards(stream: &Stream) -> impl Iterator<Item = f64> + '_ {
-    steps(stream)
-        .filter(|step| step.end < step.start)
-        .map(|step| step.start)
+/// The steps to a sample that is older than the one before it. They end before they start.
+pub(crate) fn backwards(stream: &Stream) -> impl Iterator<Item = Span> + '_ {
+    steps(stream).filter(|step| step.end < step.start)
+}
+
+/// The usual time from one sample to the next, in seconds: the median.
+pub(crate) fn interval(stream: &Stream) -> Option<f64> {
+    let durations: Vec<f64> = steps(stream).map(|step| step.duration()).collect();
+    percentile(&durations, 50)
 }
 
 /// The breaks that are much longer than usual.
 pub(crate) fn gaps(stream: &Stream) -> Vec<Span> {
-    let durations: Vec<f64> = steps(stream).map(|step| step.duration()).collect();
-    let Some(usual) = percentile(&durations, 50) else {
+    let Some(usual) = interval(stream) else {
         return Vec::new();
     };
     steps(stream).filter(|step| step.duration() > GAP * usual).collect()

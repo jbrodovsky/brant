@@ -34,7 +34,7 @@ const fn limits(autopilot: Autopilot) -> Option<Limits> {
 /// Rule 6.
 pub(super) fn check(flight: &Flight) -> Verdict {
     let flown = well_in_the_air(flight)?;
-    if flight.vibrations.is_empty() {
+    if flight.vibrations.is_empty() && flight.computed_vibration.is_empty() {
         return Err("the log doesn't say how much the IMU vibrated".to_owned());
     }
     let levels = |vibration: &Vibration| vibration.level.during(&flown);
@@ -44,13 +44,25 @@ pub(super) fn check(flight: &Flight) -> Verdict {
         .filter_map(|vibration| Some((vibration, percentile(levels(vibration).numbers(), 95)?)))
         .max_by(|one, other| one.1.total_cmp(&other.1));
     let mut findings = Vec::new();
-    let checked = worst.zip(limits(flight.autopilot)).map_or_else(
-        || "This release logs vibration in a unit that nobody has limits for.".to_owned(),
-        |((vibration, level), limits)| {
-            findings.extend(shaking(flight, vibration, level, &limits));
+    let computed = percentile(flight.computed_vibration.during(&flown).numbers(), 95).map(|level| Shaking {
+        name: "the IMU".to_owned(),
+        numbers: &flight.computed_vibration,
+        level,
+        is_computed: true,
+    });
+    let worst = worst.map(|(vibration, level)| Shaking {
+        name: format!("IMU {}", vibration.imu),
+        numbers: &vibration.level,
+        level,
+        is_computed: false,
+    });
+    let checked = worst.or(computed).zip(limits(flight.autopilot)).map_or_else(
+        || "The log doesn't say how much the IMU vibrated.".to_owned(),
+        |(worst, limits)| {
+            findings.extend(shaking(flight, &worst, &limits));
             format!(
-                "For 95 % of the flight, the vibration was below {level:.1} m/s². {} warns from {:.1} m/s² on.",
-                limits.source, limits.warning
+                "For 95 % of the flight, the vibration was below {:.1} m/s². {} warns from {:.1} m/s² on.",
+                worst.level, limits.source, limits.warning
             )
         },
     );
@@ -64,8 +76,23 @@ pub(super) fn check(flight: &Flight) -> Verdict {
     ))
 }
 
-fn shaking(flight: &Flight, vibration: &Vibration, level: f64, limits: &Limits) -> Option<Finding> {
+/// The vibration of the IMU that shook the most.
+struct Shaking<'a> {
+    /// What to call the IMU.
+    name: String,
+    numbers: &'a Series,
+    /// It was below this for 95 % of the time in the air, in m/s².
+    level: f64,
+    /// Whether it isn't the autopilot's own number.
+    is_computed: bool,
+}
+
+fn shaking(flight: &Flight, worst: &Shaking<'_>, limits: &Limits) -> Option<Finding> {
+    let level = worst.level;
     let severity = match level {
+        // The limits are for newer releases, so what is computed for older ones weighs less.
+        _ if worst.is_computed && level > limits.serious => Severity::Warning,
+        _ if worst.is_computed && level > limits.warning => Severity::Note,
         _ if level > limits.serious => Severity::Serious,
         _ if level > limits.warning => Severity::Warning,
         _ => return None,
@@ -74,7 +101,7 @@ fn shaking(flight: &Flight, vibration: &Vibration, level: f64, limits: &Limits) 
         "Vibration",
         "vibration (m/s²)",
         flight.logged.start,
-        &[(&format!("IMU {}", vibration.imu), &vibration.level)],
+        &[(&worst.name, worst.numbers)],
     )
     .with_limit(limits.warning, "warning")
     .with_limit(limits.serious, "serious");
@@ -82,9 +109,17 @@ fn shaking(flight: &Flight, vibration: &Vibration, level: f64, limits: &Limits) 
         severity,
         title: "The IMU vibrates too much".to_owned(),
         evidence: format!(
-            "For 5 % of the time in the air, the vibration of IMU {} was above {level:.1} m/s². {} warns from {:.1} on, \
-             and calls {:.1} bad.",
-            vibration.imu, limits.source, limits.warning, limits.serious
+            "For 5 % of the time in the air, the vibration of {} was above {level:.1} m/s². {} warns from {:.1} on, \
+             and calls {:.1} bad.{}",
+            worst.name,
+            limits.source,
+            limits.warning,
+            limits.serious,
+            if worst.is_computed {
+                " This release doesn't log it, so it is computed from the accelerometer."
+            } else {
+                ""
+            }
         ),
         causes: owned(&[
             "Propellers or motors are out of balance or damaged.",

@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use brant_doctor::{Diagnosis, Outcome, Severity, diagnose};
 use brant_examples::logs::{Fault, px4_log};
-use brant_logs::{Flight, read_flight};
+use brant_logs::{Flight, Measurement, Threat, read_flight};
 
 /// Puts the bytes of a log into a file, and reads it.
 fn flight(fault: Fault, seed: u64) -> Flight {
@@ -195,4 +195,75 @@ fn time_that_goes_backwards_is_found() {
     assert_eq!(found(&diagnosis), [11]);
     assert_eq!(diagnosis.worst, Some(Severity::Serious));
     assert_eq!(diagnosis.timing[0].backwards, 1);
+}
+
+/// What rule 6 says about a log whose release doesn't have a vibration of its own, if the accelerometer jumps by `size`
+/// between two samples.
+fn computed_vibration(size: f64) -> Option<Severity> {
+    let mut flight = flight(Fault::None, 1);
+    flight.vibrations.clear();
+    flight.computed_vibration = (0..140).map(|second| (f64::from(second), size)).collect();
+    diagnose(&flight).worst
+}
+
+#[test]
+fn rule_6_vibration_that_the_autopilot_does_not_log() {
+    assert_eq!(computed_vibration(4.0), None);
+    assert_eq!(computed_vibration(6.0), Some(Severity::Note));
+    assert_eq!(computed_vibration(12.0), Some(Severity::Warning));
+}
+
+#[test]
+fn rule_12_what_the_receiver_says_about_jamming() {
+    let severity = |jamming, spoofing| {
+        let mut flight = flight(Fault::None, 1);
+        for fix in flight.gnss.iter_mut().flatten() {
+            (fix.jamming, fix.spoofing) = (Some(jamming), Some(spoofing));
+        }
+        diagnose(&flight).worst
+    };
+    assert_eq!(severity(Threat::Absent, Threat::Absent), None);
+    assert_eq!(severity(Threat::Suspected, Threat::Absent), Some(Severity::Note));
+    assert_eq!(severity(Threat::Suspected, Threat::Suspected), Some(Severity::Warning));
+    assert_eq!(severity(Threat::Certain, Threat::Absent), Some(Severity::Serious));
+}
+
+#[test]
+fn a_small_step_back_in_time_is_a_change_of_the_imu() {
+    let mut flight = flight(Fault::None, 1);
+    let times = &mut flight.streams.iter_mut().find(|stream| stream.is_imu).unwrap().times;
+    for time in times.iter_mut().skip(5000) {
+        *time -= 0.007;
+    }
+    assert_eq!(diagnose(&flight).worst, Some(Severity::Note));
+}
+
+#[test]
+fn the_axes_of_a_measurement_have_one_finding() {
+    let mut flight = flight(Fault::None, 1);
+    for innovations in &mut flight.innovations {
+        if innovations.measurement == Measurement::GnssVelocity {
+            let off = if innovations.axis == "east" { 2.0 } else { 1.5 };
+            innovations.normalized = innovations
+                .normalized
+                .points()
+                .map(|(time, one)| (time, one + off))
+                .collect();
+        }
+    }
+    let diagnosis = diagnose(&flight);
+    let [(2, finding)] = diagnosis.findings()[..] else {
+        panic!("{:?}", diagnosis.findings());
+    };
+    assert_eq!(
+        finding.title,
+        "The estimator's GNSS velocity east is always off to the same side"
+    );
+    assert!(
+        finding
+            .evidence
+            .ends_with("It is similar, but less, for north and down."),
+        "{}",
+        finding.evidence
+    );
 }

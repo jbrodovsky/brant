@@ -4,7 +4,7 @@ mod html;
 mod svg;
 mod text;
 
-use crate::Diagnosis;
+use crate::{Check, Diagnosis, Outcome};
 
 pub use html::html;
 pub use text::text;
@@ -74,7 +74,14 @@ fn summary(diagnosis: &Diagnosis) -> String {
     })
     .collect();
     if counts.is_empty() {
-        "Nothing wrong was found".to_owned()
+        let count = diagnosis.checks.len();
+        let is_checked = |check: &&Check| !matches!(check.outcome, Outcome::NotChecked { .. });
+        match diagnosis.checks.iter().filter(is_checked).count() {
+            checked if checked < count / 2 => {
+                format!("Nothing wrong was found, but only {checked} of {count} rules could be checked")
+            }
+            _ => "Nothing wrong was found".to_owned(),
+        }
     } else {
         counts.join(", ")
     }

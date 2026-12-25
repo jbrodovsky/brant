@@ -31,9 +31,13 @@ pub(super) fn check_size(flight: &Flight) -> Verdict {
             1.5.. => Severity::Warning,
             _ => continue,
         };
-        findings.push(too_large(flight, innovations, severity, spread));
+        findings.push((innovations, spread, too_large(flight, innovations, severity, spread)));
     }
-    judged(findings, &checked, "are as large as the estimator expects, or smaller")
+    judged(
+        worst_axes(findings),
+        &checked,
+        "are as large as the estimator expects, or smaller",
+    )
 }
 
 /// How large innovations usually are, in the standard deviations that the estimator expects. Refused ones hardly count,
@@ -108,9 +112,10 @@ pub(super) fn check_mean(flight: &Flight) -> Verdict {
             0.5.. if offset.is_sure => Severity::Warning,
             _ => continue,
         };
-        findings.push(off_to_one_side(flight, innovations, severity, offset.size, &flown));
+        let finding = off_to_one_side(flight, innovations, severity, offset.size, &flown);
+        findings.push((innovations, offset.size.abs(), finding));
     }
-    judged(findings, &checked, "have a mean near 0")
+    judged(worst_axes(findings), &checked, "have a mean near 0")
 }
 
 /// The innovations with a sign, or why there are none.
@@ -189,9 +194,9 @@ pub(super) fn check_memory(flight: &Flight) -> Verdict {
         if memory < 0.7 || spread < 0.7 {
             continue;
         }
-        findings.push(with_memory(flight, innovations, memory));
+        findings.push((innovations, memory, with_memory(flight, innovations, memory)));
     }
-    judged(findings, &checked, "look like noise, or are small")
+    judged(worst_axes(findings), &checked, "look like noise, or are small")
 }
 
 fn with_memory(flight: &Flight, innovations: &Innovations, memory: f64) -> Finding {
@@ -212,6 +217,36 @@ fn with_memory(flight: &Flight, innovations: &Innovations, memory: f64) -> Findi
         ]),
         chart: Some(normalized_chart(flight, innovations, &name)),
     }
+}
+
+/// One finding for each measurement: the one on its worst axis, which names the others. `findings` has each with how bad
+/// it is.
+fn worst_axes(findings: Vec<(&Innovations, f64, Finding)>) -> Vec<Finding> {
+    let mut worst: Vec<(&Innovations, f64, Finding, Vec<&str>)> = Vec::new();
+    for (innovations, size, finding) in findings {
+        let same = worst
+            .iter_mut()
+            .find(|(other, ..)| other.measurement == innovations.measurement);
+        match same {
+            Some((axis, largest, kept, others)) if size > *largest => {
+                others.push(axis.axis);
+                (*axis, *largest, *kept) = (innovations, size, finding);
+            }
+            Some((_, _, _, others)) => others.push(innovations.axis),
+            None => worst.push((innovations, size, finding, Vec::new())),
+        }
+    }
+    worst
+        .into_iter()
+        .map(|(_, _, mut finding, others)| {
+            if !others.is_empty() {
+                let others: Vec<String> = others.into_iter().map(str::to_owned).collect();
+                let evidence = finding.evidence;
+                finding.evidence = format!("{evidence} It is similar, but less, for {}.", listed(&others));
+            }
+            finding
+        })
+        .collect()
 }
 
 /// Adds what was measured to the names of what was `checked`. Its axes have one name together.

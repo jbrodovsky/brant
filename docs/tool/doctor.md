@@ -35,14 +35,14 @@ Nothing leaves your computer.
 | 1 | Innovations that spread more than the estimator expects | a warning from 1.5 times on, serious from 2.5 |
 | 2 | Innovations that are off to one side on average | a warning from 0.5 standard deviations on, serious from 1 |
 | 3 | Innovations that depend on the last ones | a note from a correlation of 0.7 on |
-| 4 | Refused measurements, and what followed | a warning from 1 s on, serious from 5 s on or if a reset followed |
+| 4 | Refused measurements, and what followed | a warning from 1 s on, serious from 10 s on or if a reset followed |
 | 5 | Resets, faults and failsafes of the estimator, in words | a warning, or serious if it is large or the failsafe acted |
 | 6 | Vibration, and accelerometers at the end of their range | by the limits of PX4's Flight Review (4.9 and 9.8 m/s²) and of ArduPilot's guide (30 and 60 m/s²) |
 | 7 | Biases of the IMU that still move late in the flight, or are at their limit | a warning from 0.3 degrees/s or 0.15 m/s² on |
 | 8 | A magnetic field whose strength follows the current or the throttle, or differs between ground and air | a warning from 8 % on, or 15 % between ground and air. Serious from 30 % |
 | 9 | A barometer that follows the current or the throttle, or is wrong near the ground | a warning from 1 m on, serious from 3 m |
 | 10 | GNSS fixes that come later or earlier than the delay that is set | a warning from 60 ms on, serious from 120 ms |
-| 11 | Timestamps that go backwards, and IMU data that are missing | a warning from 20 ms on, serious from 100 ms |
+| 11 | Timestamps that go backwards, and IMU data that are missing | a warning from 20 ms on, serious from 0.5 s |
 | 12 | Fixes that are missing, jump, or are bad by the receiver's own word | depends on how long and how far |
 
 An innovation is how far a measurement was from what the estimator expected. If the estimator knows how good it is, innovations look
@@ -76,4 +76,4 @@ counts up when a field changes its meaning.
 - **Rule 10 sees less than there is.** The estimator's velocity follows GNSS in part, so the real difference can be larger.
 - **The limits of rules 1 to 3 and 7 to 12 are our own.** They were set on a few dozen logs, most of them from simulators.
 - **Names change between releases of PX4.** Those from 1.6 to 1.18 are known, and the new names of GNSS after that. Until 1.12, PX4
-  logged vibration in another unit, so only the accelerometers at the end of their range count there.
+  logged vibration in another unit or not at all, so `doctor` computes it from the accelerometer there, and says so.

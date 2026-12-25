@@ -6,7 +6,7 @@
 
 use crate::flight::{
     Autopilot, Bias, BiasOf, Event, EventKind, Flight, GnssFix, Innovations, Measurement, Refusals, SetDelay, State,
-    Vibration, spans_of,
+    Threat, Vibration, spans_of,
 };
 use crate::series::Series;
 use crate::table::{Table, Tables};
@@ -255,10 +255,13 @@ const DEAD_RECKONING_TEXT: &str = "Nothing held the drift of the velocity back: 
 const IN_AIR: u32 = 7;
 /// The lowest `fix_type` that is a fix in three dimensions.
 const FIX_3D: f64 = 3.0;
-/// `jamming_state` and `spoofing_state` from which on the receiver sees an attack.
-const ATTACKED: f64 = 2.0;
-/// `jamming_state` and `spoofing_state` up to which there is one. Later releases have more states.
-const HIGHEST_ATTACK: f64 = 3.0;
+/// `jamming_state` and `spoofing_state` from no attack over a suspected to a certain one. 0 is that nobody knows, and later
+/// releases can have more.
+const THREATS: [(f64, Threat); 3] = [(1.0, Threat::Absent), (2.0, Threat::Suspected), (3.0, Threat::Certain)];
+/// The longest usual time between samples of the accelerometer that show how much it vibrates, in seconds.
+const OFTEN: f64 = 0.012;
+/// The longest time between two samples that are compared for the vibration, in seconds.
+const CLOSE: f64 = 0.02;
 
 /// What the ULog `log` of PX4 says about the navigation, or `None` if it has none of the topics.
 pub(crate) fn flight(log: &Tables) -> Option<Flight> {
@@ -275,6 +278,11 @@ pub(crate) fn flight(log: &Tables) -> Option<Flight> {
         .all("vehicle_imu_status")
         .filter_map(|table| vibration(table, release_number(log)))
         .collect();
+    if flight.vibrations.iter().all(|vibration| vibration.level.is_empty()) {
+        flight.computed_vibration = log
+            .table("sensor_combined", 0)
+            .map_or_else(Series::new, computed_vibration);
+    }
     flight.biases = biases(log, primary);
     flight.magnetic_strengths = magnetic_strength(log).into_iter().collect();
     flight.throttle = throttle(log);
@@ -638,6 +646,50 @@ fn vibration(table: &Table, release: Option<[u8; 4]>) -> Option<Vibration> {
     })
 }
 
+/// The vibration by the samples of an accelerometer: the mean of how far each is from the last, for each second.
+///
+/// PX4 does the same since 1.13, on the samples of each IMU before they are thinned out. On logs that have both, the two
+/// numbers are nearly the same.
+fn computed_vibration(table: &Table) -> Series {
+    let axes = [0, 1, 2].map(|axis| table.column(&[&format!("accelerometer_m_s2[{axis}]")]));
+    let [Some(x), Some(y), Some(z)] = axes else {
+        return Series::new();
+    };
+    let samples: Vec<(f64, [f64; 3])> = table
+        .seconds()
+        .zip(x.iter().zip(y).zip(z))
+        .map(|(time, ((x, y), z))| (time, [*x, *y, *z]))
+        .collect();
+    let steps: Vec<(f64, f64, f64)> = samples
+        .iter()
+        .zip(samples.iter().skip(1))
+        .map(|((time, one), (next_time, next))| {
+            let squares = one.iter().zip(next).map(|(one, next)| (next - one).powi(2));
+            (*next_time, next_time - time, squares.sum::<f64>().sqrt())
+        })
+        .collect();
+    let mut durations: Vec<f64> = steps.iter().map(|(_, duration, _)| *duration).collect();
+    durations.sort_by(f64::total_cmp);
+    if durations.get(durations.len() / 2).is_none_or(|usual| *usual > OFTEN) {
+        return Series::new();
+    }
+    let close: Vec<(f64, f64)> = steps
+        .into_iter()
+        .filter(|(_, duration, size)| (0.0..CLOSE).contains(duration) && size.is_finite())
+        .map(|(time, _, size)| (time, size))
+        .collect();
+    close
+        .chunk_by(|(time, _), (next, _)| time.floor().total_cmp(&next.floor()).is_eq())
+        .filter_map(|second| {
+            let (time, _) = second.first()?;
+            Some((
+                *time,
+                second.iter().map(|(_, size)| size).sum::<f64>() / second.len() as f64,
+            ))
+        })
+        .collect()
+}
+
 /// The biases of the IMU, which the log has since 1.11.
 fn biases(log: &Tables, primary: u8) -> Vec<Bias> {
     let Some(table) = log.table("estimator_sensor_bias", primary) else {
@@ -703,7 +755,13 @@ fn fixes(table: &Table) -> Vec<GnssFix> {
     // Until 1.13, places were whole numbers.
     let scaled =
         |new: &[&str], old: &str, scale: f64, row: usize| field(new, row).or_else(|| Some(field(&[old], row)? * scale));
-    let attacked = |name: &str, row: usize| Some((ATTACKED..=HIGHEST_ATTACK).contains(&field(&[name], row)?));
+    let threat = |name: &str, row: usize| {
+        let state = field(&[name], row)?;
+        THREATS
+            .iter()
+            .find(|(number, _)| is_code(state, *number))
+            .map(|(_, threat)| *threat)
+    };
     table
         .seconds()
         .enumerate()
@@ -727,8 +785,8 @@ fn fixes(table: &Table) -> Vec<GnssFix> {
                 satellites: field(&["satellites_used"], row),
                 horizontal_accuracy: field(&["eph"], row),
                 speed_accuracy: field(&["s_variance_m_s", "speed_accuracy"], row),
-                is_jammed: attacked("jamming_state", row),
-                is_spoofed: attacked("spoofing_state", row),
+                jamming: threat("jamming_state", row),
+                spoofing: threat("spoofing_state", row),
             }
         })
         .collect()

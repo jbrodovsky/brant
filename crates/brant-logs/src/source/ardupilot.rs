@@ -487,8 +487,8 @@ fn fixes(log: &Tables, table: &Table) -> Vec<GnssFix> {
                 satellites: field("NSats", row),
                 horizontal_accuracy: known(&horizontal, time),
                 speed_accuracy: known(&speed, time),
-                is_jammed: None,
-                is_spoofed: None,
+                jamming: None,
+                spoofing: None,
             }
         })
         .collect()

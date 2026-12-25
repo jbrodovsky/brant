@@ -33,7 +33,7 @@ use std::path::Path;
 pub use error::ReadError;
 pub use flight::{
     Autopilot, Bias, BiasOf, Event, EventKind, Flight, GnssFix, Innovations, Measurement, Refusals, SetDelay, State,
-    Stream, Vibration,
+    Stream, Threat, Vibration,
 };
 pub use format::{dataflash, ulog};
 pub use series::{Series, Span, is_within};

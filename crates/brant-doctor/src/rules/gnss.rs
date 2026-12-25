@@ -1,6 +1,6 @@
 //! Rule 12: how good the GNSS fixes were, and whether they jumped.
 
-use brant_logs::{Flight, GnssFix, Series, Span, is_within};
+use brant_logs::{Flight, GnssFix, Series, Span, Threat, is_within};
 
 use super::timestamps::is_loggers;
 use super::{Verdict, clock, counted, in_the_air, outcome, owned};
@@ -291,38 +291,58 @@ impl Receiver<'_> {
         )
     }
 
+    /// What the receiver says about false signals, and if there are none, about jamming.
     fn attacked(&self) -> Option<Finding> {
-        let when = |is: fn(&GnssFix) -> Option<bool>| -> Vec<f64> {
-            let attacked = self.in_air.iter().filter(|fix| is(fix) == Some(true));
-            attacked.map(|fix| fix.time).collect()
+        let times = |threat_of: fn(&GnssFix) -> Option<Threat>, threat| -> Vec<f64> {
+            let fixes = self.in_air.iter().filter(|fix| threat_of(fix) == Some(threat));
+            fixes.map(|fix| fix.time).collect()
         };
-        let (spoofed, jammed) = (when(|fix| fix.is_spoofed), when(|fix| fix.is_jammed));
-        let (what, times) = if spoofed.is_empty() {
-            ("says that it is jammed", jammed)
-        } else {
-            ("says that it gets false signals", spoofed)
-        };
+        let (spoofing, jamming) = (|fix: &GnssFix| fix.spoofing, |fix: &GnssFix| fix.jamming);
+        let (what, severity, times) = [
+            (
+                "says that it gets false signals",
+                Severity::Serious,
+                times(spoofing, Threat::Certain),
+            ),
+            (
+                "says that it is jammed",
+                Severity::Serious,
+                times(jamming, Threat::Certain),
+            ),
+            (
+                "suspects false signals",
+                Severity::Warning,
+                times(spoofing, Threat::Suspected),
+            ),
+            // Many receivers say so in every flight.
+            (
+                "sees interference, but copes with it",
+                Severity::Note,
+                times(jamming, Threat::Suspected),
+            ),
+        ]
+        .into_iter()
+        .find(|(_, _, times)| !times.is_empty())?;
         let first = times.first()?;
         let share = 100.0 * times.len() as f64 / self.in_air.len() as f64;
-        let severity = if share > 5.0 {
-            Severity::Serious
-        } else {
-            Severity::Warning
-        };
         Some(self.finding(
-            severity,
+            if share > 5.0 {
+                severity
+            } else {
+                severity.min(Severity::Warning)
+            },
             what,
             format!(
                 "It says so in {share:.1} % of its messages in the air, first at {}.",
                 clock(self.flight, *first)
             ),
             &[
-                "A transmitter on board is too close to the antenna.",
+                "A transmitter, a computer or a USB 3 cable on board is too close to the antenna.",
                 "Somebody in the area jams or fakes GNSS.",
             ],
             &[
                 "See if the same happens at another place.",
-                "Switch the transmitters on board off one after the other on the ground, and see when it ends.",
+                "Switch what transmits on board off, one after the other on the ground, and see when it ends.",
             ],
             None,
         ))

@@ -65,7 +65,7 @@ fn finding(flight: &Flight, refusals: &Refusals, refused: &Series, runs: &[Span]
     let followed = followed(flight, runs);
     let severity = match duration {
         _ if followed.is_some() && duration >= TOGETHER => Severity::Serious,
-        5.0.. => Severity::Serious,
+        10.0.. => Severity::Serious,
         1.0.. => Severity::Warning,
         _ => Severity::Note,
     };

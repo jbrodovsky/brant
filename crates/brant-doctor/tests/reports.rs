@@ -55,3 +55,17 @@ fn json_has_every_rule_and_the_worst_severity() {
     assert_eq!(checks[0]["outcome"], "clear");
     assert_eq!(json["timing"][0]["name"], "sensor_combined");
 }
+
+#[test]
+fn a_log_that_says_little_is_not_called_good() {
+    let path = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("little.ulg");
+    std::fs::write(&path, px4_log(Fault::None, 1)).unwrap();
+    let mut flight = read_flight(&path).unwrap();
+    assert!(report::text(&diagnose(&flight)).contains("\nNothing wrong was found.\n"));
+    flight.airborne = Some(Vec::new());
+    let text = report::text(&diagnose(&flight));
+    assert!(
+        text.contains("\nNothing wrong was found, but only 1 of 12 rules could be checked.\n"),
+        "{text}"
+    );
+}

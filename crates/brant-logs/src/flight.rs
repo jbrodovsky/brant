@@ -238,10 +238,21 @@ pub struct GnssFix {
     pub horizontal_accuracy: Option<f64>,
     /// The standard deviation of the velocity, as the receiver sees it, in m/s.
     pub speed_accuracy: Option<f64>,
-    /// Whether the receiver says that it is being jammed.
-    pub is_jammed: Option<bool>,
-    /// Whether the receiver says that it is being spoofed.
-    pub is_spoofed: Option<bool>,
+    /// Whether something jams the receiver, by its own word.
+    pub jamming: Option<Threat>,
+    /// Whether the receiver gets false signals, by its own word.
+    pub spoofing: Option<Threat>,
+}
+
+/// What a GNSS receiver says about signals that harm it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Threat {
+    /// There are none.
+    Absent,
+    /// It sees some, but can cope with them.
+    Suspected,
+    /// It can't trust its fixes any more.
+    Certain,
 }
 
 /// What the autopilot takes for the delay of its GNSS receiver.
@@ -292,6 +303,9 @@ pub struct Flight {
     pub events: Vec<Event>,
     /// How much each IMU shook.
     pub vibrations: Vec<Vibration>,
+    /// The vibration in m/s², **as this crate computes it** from the accelerometer that the estimator used. It is only there
+    /// if the autopilot didn't log its own, and is made in the way of PX4 since 1.13: how far each sample is from the last.
+    pub computed_vibration: Series,
     /// The estimator's biases.
     pub biases: Vec<Bias>,
     /// The strength of the field that each magnetometer measured, in gauss.
@@ -350,6 +364,7 @@ impl Flight {
             has_events: false,
             events: Vec::new(),
             vibrations: Vec::new(),
+            computed_vibration: Series::new(),
             biases: Vec::new(),
             magnetic_strengths: Vec::new(),
             throttle: NOTHING,
