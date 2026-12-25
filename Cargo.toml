@@ -19,6 +19,7 @@ rust-version = "1.100"
 brant-flight = { path = "crates/brant-flight" }
 brant-map = { path = "crates/brant-map" }
 brant-msgs = { path = "crates/brant-msgs" }
+brant-route = { path = "crates/brant-route" }
 brant-world = { path = "crates/brant-world" }
 # The command line's arguments.
 clap = { version = "4", features = ["derive"] }

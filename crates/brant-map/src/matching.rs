@@ -117,7 +117,7 @@ impl Round {
                 wall.normal.y,
                 wall.normal.dot(&Vector2::new(-arm.y, arm.x)),
             );
-            // As Cauchy's distribution weighs, so that a person who wasn't there before hardly counts.
+            // As Cauchy's distribution weighs, so that a box that wasn't there before hardly counts.
             let weight = 1.0 / (1.0 + (distance / HALF_WEIGHT) * (distance / HALF_WEIGHT));
             round.matrix += change * change.transpose() * weight;
             round.vector += change * (distance * weight);

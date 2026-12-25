@@ -144,6 +144,11 @@ impl LidarRobot {
         })
     }
 
+    /// Puts it into another building at the same place, such as one in which somebody has moved a box.
+    pub fn change_plan(&mut self, plan: FloorPlan) {
+        self.scene = Scene::new(plan);
+    }
+
     /// Goes on for 10 ms with these speeds of its wheels, and hands over what its sensors saw.
     ///
     /// # Errors

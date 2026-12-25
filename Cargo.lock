@@ -191,6 +191,7 @@ version = "0.1.0"
 dependencies = [
  "brant-flight",
  "brant-map",
+ "brant-route",
  "brant-world",
  "num-traits",
  "plotters",
@@ -237,6 +238,18 @@ dependencies = [
  "rand_chacha",
  "serde",
  "strapdown",
+]
+
+[[package]]
+name = "brant-route"
+version = "0.1.0"
+dependencies = [
+ "brant-map",
+ "brant-world",
+ "libm",
+ "strapdown",
+ "strapdown-physics",
+ "thiserror",
 ]
 
 [[package]]
