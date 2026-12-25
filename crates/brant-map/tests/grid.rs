@@ -4,13 +4,13 @@
 
 use std::fs;
 
-use brant_map::{Cell, GridConfig, MapError, OccupancyGrid, ScanPoints};
+use brant_map::{Cell, GridConfig, LaserScan, MapError, OccupancyGrid, ScanPoints};
 use brant_world::{FloorPlan, LidarConfig, LidarRobot, Seen, Wall};
-use strapdown::PlanarPose;
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::angle::radian;
 use strapdown::uom::si::f64::{Angle, Length};
 use strapdown::uom::si::length::meter;
+use strapdown::{Micros, PlanarPose};
 use strapdown_physics::Seed;
 
 fn metres(number: f64) -> Length {
@@ -116,6 +116,10 @@ fn a_saved_map_has_north_at_the_top() {
     fs::create_dir_all(&folder).unwrap();
     map.save(folder.join("office.yaml")).unwrap();
     let text = fs::read_to_string(folder.join("office.yaml")).unwrap();
+    // The YAML file would replace the image.
+    for image in ["office.pgm", "office.PGM"] {
+        assert!(matches!(map.save(folder.join(image)), Err(MapError::Unsaved(_))));
+    }
     let image = fs::read(folder.join("office.pgm")).unwrap();
     fs::remove_dir_all(&folder).unwrap();
 
@@ -125,7 +129,7 @@ fn a_saved_map_has_north_at_the_top() {
         "{text}"
     );
     assert!(
-        text.contains("image: office.pgm\n") && text.contains("resolution: 0.05\n"),
+        text.contains("image: \"office.pgm\"\n") && text.contains("resolution: 0.05\n"),
         "{text}"
     );
     let header = format!("P5\n{} {}\n255\n", map.width(), map.height());
@@ -165,4 +169,28 @@ fn what_has_gone_fades_from_the_map() {
     let seen = driving.drive_to(Vector2::new(5.5, 8.0)).unwrap();
     add(&mut map, &driving, seen);
     assert!(!is_there(&map));
+}
+
+#[test]
+fn a_scan_that_saw_nothing_adds_nothing() {
+    let scan = LaserScan {
+        started_at: Micros(0),
+        duration: Micros(100_000),
+        first_angle: Angle::default(),
+        angle_step: Angle::default(),
+        smallest_range: metres(0.1),
+        largest_range: metres(12.0),
+        ranges: &[None, None],
+    };
+    let still = |_| PlanarPose::default();
+    let points = ScanPoints::straighten(&scan, &PlanarPose::default(), still).unwrap();
+    let mut map = map();
+    map.add(&points, &PlanarPose::default()).unwrap();
+    assert_eq!(map.cells().count(), 0);
+
+    let turned = PlanarPose {
+        heading: Angle::new::<radian>(f64::NAN),
+        ..PlanarPose::default()
+    };
+    assert!(ScanPoints::straighten(&scan, &turned, still).is_err());
 }

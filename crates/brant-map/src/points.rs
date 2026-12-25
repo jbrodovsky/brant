@@ -70,10 +70,13 @@ impl ScanPoints {
         let sensor = robot.seen(sensor_at(Micros(halfway)).position);
         let points: Vec<_> = scan
             .beams()
-            .filter_map(|beam| Some(robot.seen(sensor_at(beam.time).out_of(beam.point()?))))
+            .filter_map(|beam| {
+                let point = beam.point()?;
+                Some(robot.seen(sensor_at(beam.time).out_of(point)))
+            })
             .collect();
         let is_finite = |point: &Vector2<f64>| point.x.is_finite() && point.y.is_finite();
-        if !robot.is_finite() || !is_finite(&sensor) || !points.iter().all(is_finite) {
+        if !mounting.is_finite() || !robot.is_finite() || !is_finite(&sensor) || !points.iter().all(is_finite) {
             return Err(NavError::NonFinite {
                 what: "scan or the poses during it",
             });
