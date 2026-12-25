@@ -7,11 +7,22 @@ log, also in one of PX4 or ArduPilot, and `convert` turns such a log into one fo
 a Parquet table for analysis. The guide has a page on [`doctor`](../../docs/tool/doctor.md) and one on
 [`convert`](../../docs/tool/convert.md).
 
+## Installing
+
+It isn't on crates.io yet. In a clone of the repository, this installs the command `brant`:
+
+```bash
+cargo install --locked --path crates/brant-cli
+```
+
+`cargo install --git` doesn't work: it misses [a compiler flag](../../docs/vehicle/builds.md#the-flag-that-every-build-needs) of the
+repository that the failsafes need, so the build stops. The commands below are for the root of the clone, where the examples are.
+
 ## Flying in the simulator
 
 ```bash
-cargo run --release -p brant-cli -- fly examples/multirotor.toml
-cargo run --release -p brant-cli -- fly examples/fixed-wing.toml
+brant fly examples/multirotor.toml
+brant fly examples/fixed-wing.toml
 ```
 
 This flies a vehicle along the legs that a config file names, or through [a whole mission](#flying-a-mission). The
@@ -59,8 +70,8 @@ says first how long it will be and how large its log gets.
 ### Flying a mission
 
 ```bash
-cargo run --release -p brant-cli -- fly examples/demo/multirotor.toml
-cargo run --release -p brant-cli -- fly examples/demo/fixed-wing.toml
+brant fly examples/demo/multirotor.toml
+brant fly examples/demo/fixed-wing.toml
 ```
 
 With a `[mission]` in place of legs, the vehicle starts at rest on the ground and ends there. The section names a
@@ -241,7 +252,7 @@ part of one's own, put an autopilot together from the parts of
 ### Flying from a ground station
 
 ```bash
-cargo run --release -p brant-cli -- fly examples/qgroundcontrol.toml
+brant fly examples/qgroundcontrol.toml
 ```
 
 With a `[mavlink]` in place of legs and of a `[mission]`, the vehicle stands on the ground until a ground station such
@@ -263,7 +274,7 @@ Such a flight can't be repeated bit for bit, because what comes over the network
 ## Planning a mission
 
 ```bash
-cargo run --release -p brant-cli -- plan examples/route.toml -o target/mission.toml
+brant plan examples/route.toml -o target/mission.toml
 ```
 
 This plans a flight to a goal and back: take off, fly around forbidden areas and hills, loiter at the goal, return the
@@ -316,7 +327,7 @@ plan doesn't leave a fixed-wing room to circle there.
 ## Driving through rooms
 
 ```bash
-cargo run --release -p brant-cli -- drive --to 7.5,9.5 --to 3,13.5
+brant drive --to 7.5,9.5 --to 3,13.5
 ```
 
 A small robot with a lidar is steered through an office that it doesn't know, and maps it. Then it drives to each `--to`, north and east

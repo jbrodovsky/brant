@@ -1,0 +1,227 @@
+/* Brand stylesheet for the brant user guide.
+ *
+ * The structure is that of estimate, regulate, orientate and strapdown. The colours, the type and the cut corners are
+ * Brant's own, from its brand guide: Midnight Airframe, Deep Slate, Titanium Steel, Alabaster White and Flight-Test
+ * Orange, with Inter and JetBrains Mono, which mkdocs.yml loads.
+ */
+
+:root {
+  --brand-midnight: #0b1320;
+  --brand-slate: #162235;
+  --brand-titanium: #8fa1b8;
+  --brand-alabaster: #f4f7fa;
+  --brand-orange: #f04e23;
+  /* The orange for text, which needs more contrast than a stripe: darker on white, lighter on Midnight. */
+  --brand-orange-on-light: #c93d17;
+  --brand-orange-on-dark: #ff6a42;
+  --brand-orange-soft: rgba(240, 78, 35, 0.12);
+  --brand-footer: #080e18;
+  /* How much is cut off a corner, as on Brant's badge. */
+  --brand-cut: 0.9rem;
+}
+
+/* ---- Colour scheme --------------------------------------------------------------------------- */
+
+[data-md-color-primary="custom"] {
+  --md-primary-fg-color: var(--brand-midnight);
+  --md-primary-fg-color--light: var(--brand-slate);
+  --md-primary-fg-color--dark: var(--brand-midnight);
+  --md-primary-bg-color: var(--brand-alabaster);
+  --md-primary-bg-color--light: rgba(244, 247, 250, 0.7);
+}
+
+[data-md-color-accent="custom"] {
+  --md-accent-fg-color: var(--brand-orange-on-light);
+  --md-accent-fg-color--transparent: var(--brand-orange-soft);
+}
+
+[data-md-color-scheme="default"] {
+  --md-default-bg-color: #ffffff;
+  --md-default-fg-color: var(--brand-midnight);
+  --md-typeset-color: var(--brand-midnight);
+  --md-typeset-a-color: var(--brand-orange-on-light);
+  --md-code-bg-color: var(--brand-alabaster);
+  --md-footer-bg-color: var(--brand-midnight);
+  --md-footer-bg-color--dark: var(--brand-footer);
+}
+
+[data-md-color-scheme="slate"] {
+  --md-default-bg-color: var(--brand-midnight);
+  --md-typeset-color: #dbe3ec;
+  --md-typeset-a-color: var(--brand-orange-on-dark);
+  --md-accent-fg-color: var(--brand-orange-on-dark);
+  --md-code-bg-color: var(--brand-slate);
+  --md-footer-bg-color: var(--brand-footer);
+  --md-footer-bg-color--dark: var(--brand-footer);
+}
+
+/* ---- Header: Midnight, with the orange stripe of the goose's wing ----------------------------- */
+
+.md-header {
+  background-color: var(--brand-midnight);
+  box-shadow: inset 0 -3px 0 var(--brand-orange);
+}
+
+.md-header__button.md-logo img {
+  height: 1.7rem;
+}
+
+/* The wordmark: always lowercase, heavy and tight. */
+.md-header__topic:first-child {
+  font-weight: 700;
+  font-size: 1.05rem;
+  letter-spacing: -0.02em;
+}
+
+/* ---- Type ------------------------------------------------------------------------------------ */
+
+.md-typeset h1,
+.md-typeset h2,
+.md-typeset h3 {
+  color: var(--md-typeset-color);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.md-typeset h1 {
+  font-size: 2.1em;
+}
+
+.md-typeset h2 {
+  padding-bottom: 0.25em;
+  border-bottom: 1px solid var(--md-default-fg-color--lightest);
+}
+
+/* The accent marks what you can act on: links, the active nav entry, the reading position. */
+.md-nav__link--active,
+.md-nav__item .md-nav__link--active code {
+  color: var(--md-typeset-a-color);
+  font-weight: 700;
+}
+
+.md-typeset table:not([class]) th {
+  background-color: var(--brand-alabaster);
+  font-weight: 700;
+}
+
+[data-md-color-scheme="slate"] .md-typeset table:not([class]) th {
+  background-color: var(--brand-slate);
+}
+
+/* A table without headings, as on the home page, has no use for an empty row. */
+.md-typeset table:not([class]) thead:not(:has(th:not(:empty))) {
+  display: none;
+}
+
+/* ---- Diagrams -------------------------------------------------------------------------------- */
+
+[data-md-color-scheme] {
+  --md-mermaid-node-bg-color: var(--md-code-bg-color);
+  --md-mermaid-node-fg-color: var(--brand-titanium);
+  --md-mermaid-edge-color: var(--brand-titanium);
+  --md-mermaid-label-bg-color: var(--md-default-bg-color);
+  --md-mermaid-label-fg-color: var(--md-typeset-color);
+}
+
+/* Titanium is too pale for words on white. */
+[data-md-color-scheme="default"] {
+  --md-mermaid-node-fg-color: #64748b;
+  --md-mermaid-edge-color: #64748b;
+}
+
+/* ---- Home page hero -------------------------------------------------------------------------- */
+
+/* The banner already carries the name; the h1 stays for search and screen readers. */
+.md-typeset h1.crate-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.crate-hero {
+  margin: 0 0 2.2em;
+}
+
+/* Two opposite corners are cut, so that the banner climbs to the right as the goose does. */
+.crate-hero img {
+  display: block;
+  width: 100%;
+  height: auto;
+  clip-path: polygon(
+    var(--brand-cut) 0,
+    100% 0,
+    100% calc(100% - var(--brand-cut)),
+    calc(100% - var(--brand-cut)) 100%,
+    0 100%,
+    0 var(--brand-cut)
+  );
+}
+
+.crate-hero p:last-child {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6em;
+  margin-top: 1.2em;
+}
+
+.md-typeset .crate-hero .md-button {
+  position: relative;
+  isolation: isolate;
+  margin: 0;
+  border: 1px solid var(--brand-titanium);
+  border-radius: 0;
+  color: var(--md-typeset-color);
+  font-weight: 700;
+}
+
+.md-typeset .crate-hero .md-button:hover {
+  background-color: transparent;
+  border-color: var(--md-typeset-a-color);
+  color: var(--md-typeset-a-color);
+}
+
+/* The shape is drawn behind the text, so that the cut corners don't cut the focus ring. */
+.md-typeset .crate-hero .md-button--primary,
+.md-typeset .crate-hero .md-button--primary:hover {
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--brand-alabaster);
+}
+
+.md-typeset .crate-hero .md-button--primary::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  background-color: var(--brand-midnight);
+  clip-path: polygon(0.5rem 0, 100% 0, 100% calc(100% - 0.5rem), calc(100% - 0.5rem) 100%, 0 100%, 0 0.5rem);
+}
+
+.md-typeset .crate-hero .md-button--primary:hover::before {
+  background-color: var(--brand-orange-on-light);
+}
+
+[data-md-color-scheme="slate"] .md-typeset .crate-hero .md-button--primary {
+  color: var(--brand-midnight);
+}
+
+[data-md-color-scheme="slate"] .md-typeset .crate-hero .md-button--primary::before {
+  background-color: var(--brand-orange-on-dark);
+}
+
+.md-typeset .crate-hero .md-button:focus-visible {
+  outline: 2px solid var(--brand-orange);
+  outline-offset: 3px;
+}
+
+/* ---- Footer: the family line ----------------------------------------------------------------- */
+
+.md-copyright a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--brand-orange);
+  text-underline-offset: 0.2em;
+}

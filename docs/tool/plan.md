@@ -1,7 +1,7 @@
 # Plan
 
 ```bash
-cargo run --release -p brant-cli -- plan examples/route.toml -o target/mission.toml
+brant plan examples/route.toml -o target/mission.toml
 ```
 
 ```text

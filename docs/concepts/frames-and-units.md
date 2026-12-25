@@ -1,0 +1,42 @@
+# Frames and units
+
+A number means nothing until you know its axes and its unit. Brant takes both from strapdown, whose types say them, so a mistake
+doesn't compile. [strapdown's page](https://github.com/jbrodovsky/strapdown-rs/blob/v2/docs/concepts/frames-and-units.md) explains the
+types. This page says what the autopilot does with them.
+
+## Frames
+
+| Frame | Axes | Used for |
+|---|---|---|
+| `Ltp` | north, east and down on a flat plane that touches the Earth at one place | paths, missions and control |
+| `Body` | forward, right and down on the vehicle | turn rates, torques, thrust |
+| `Ecef` | fixed to the Earth, from its centre | the state of the navigation |
+
+Control works on a `FlightState`: the position, the velocity and the attitude relative to the plane, and the turn rate about the
+axes of the vehicle. The autopilot makes it from each navigation solution.
+
+**The heading is clockwise from north.** Pitch is positive with the nose up, and roll with the right wing down.
+
+## Heights
+
+**A height is above the ellipsoid (WGS84), and never measured from the plane.** The plane is flat and the Earth is round:
+10 km from its origin, a vehicle that has kept its height is 8 m below the plane.
+
+So a `PathPoint` is north and east on the plane, and a height above the ellipsoid. That isn't the height above the sea, either.
+The two differ by up to about 100 m, depending on the place.
+
+!!! note "Where a height counts from the start"
+    In a mission file, as in one from [`brant plan`](../tool/plan.md), places and heights are in metres from the start. QGroundControl's
+    heights [have to be](../tool/qgroundcontrol.md#what-it-cant-do) relative to the start, too.
+
+## Units
+
+All units are SI. In the code, a quantity is a type of [`uom`](https://docs.rs/uom), such as a `Length` or a `Time`. In a config
+file or a log, the unit is in the name, as in `height_m`, `speed_m_s` and `course_deg`.
+
+The controllers of regulate and the laws of orientate take plain numbers. Brant hands them metres, seconds and radians.
+
+## Rooms
+
+A robot in a room has no place on the Earth. Its maps and goals are metres north and east of a point that you choose, so
+`--to 7.5,9.5` is 7.5 m north and 9.5 m east. North is up on the map.
