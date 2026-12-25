@@ -66,6 +66,7 @@ size on a 64-bit computer: 200 bytes
 | MATLAB Function | a Rust function, declared with `function` |
 | S-Function | a type that implements `Block` |
 | Subsystem | another diagram |
+| Variant or masked subsystem | a diagram with [type parameters](#any-law-in-the-same-diagram) |
 | Enabled Subsystem | `Enabled` around a block or a diagram |
 | Rate Transition | `hold` or `sample` on the wire |
 | Bus | a struct. `a.field` picks a part of it |
@@ -93,6 +94,7 @@ These parts of the autopilot are diagrams themselves:
 
 | Part | What the diagram does | Its drawing |
 |---|---|---|
+| `PathFollower` | from a place beside a leg to a course, a height and the way that is left | `PathFollower::<L>::DIAGRAM`, the same for every law `L` |
 | `PidAttitude` | from a wanted attitude to a torque | `PidAttitude::DIAGRAM` |
 | `PidSteering` | from a wanted heading and speed to a torque and a thrust, for boats and rovers | `PidSteering::DIAGRAM` |
 | `Multirotor` | from a point of a trajectory to an attitude and a thrust | `Multirotor::DIAGRAM` |
@@ -121,9 +123,25 @@ is the block `energy`, a diagram of its own:
 --8<-- "docs/figures/fixed_wing.mmd"
 ```
 
-The rest is plain Rust: the INS, the path laws, missions, modes and failsafes. So is the last step of both aircraft, from a
-torque and a thrust to the motors and the control surfaces. It remembers nothing and has no use for the time, so a function
-says it all.
+The rest is plain Rust: the INS, missions, modes and failsafes. So is the last step of both aircraft, from a
+torque and a thrust to the motors and the control surfaces. It has no use for the time, so a function says it all.
+
+`Autopilot` calls these parts one after the other, and that is plain Rust, too. When a part fails, the others go on with what it said
+last, and each part has a clock of its own that tells how long ago it last worked. The vehicle is also there twice, once
+before and once after the attitude law. A diagram would hide that rather than show it.
+
+## Any law in the same diagram
+
+A diagram can have type parameters. This one follows a leg with any path law, also with
+[one of your own](../flight/paths.md):
+
+```rust
+--8<-- "crates/brant-flight/src/path.rs:diagram"
+```
+
+```mermaid
+--8<-- "docs/figures/path_follower.mmd"
+```
 
 ## A diagram of your own in the autopilot
 

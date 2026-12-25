@@ -1,0 +1,25 @@
+flowchart LR
+    now_(["now"])
+    setpoint_(["setpoint"])
+    current_(["current<br/><small>Option#lt;CurrentLeg#gt;</small>"])
+    leg_{{"leg"}}
+    motion_{{"motion"}}
+    place_{{"place"}}
+    law_["law<br/><small>Guide#lt;L#gt;</small>"]
+    turning_["turning<br/><small>Turning</small>"]
+    turns_flown_["turns_flown<br/><small>TurnCounter</small>"]
+    along_{{"along"}}
+    current_ --> leg_
+    now_ -- "now" --> motion_
+    leg_ -- "leg" --> motion_
+    leg_ -- "leg" --> place_
+    motion_ -- "motion" --> place_
+    place_ --> law_
+    law_ -- "wanted" --> turning_
+    motion_ -- "stands_still → may_jump" --> turning_
+    motion_ -- "position" --> turns_flown_
+    leg_ -- "leg" --> along_
+    place_ -- "place" --> along_
+    turning_ -- "steering" --> along_
+    turns_flown_ -- "turns_flown" --> along_
+    along_ --> setpoint_

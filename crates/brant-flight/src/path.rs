@@ -19,6 +19,8 @@
 
 use core::f64::consts::TAU;
 
+use brant_blocks::guidance::Guide;
+use brant_blocks::{Block, diagram};
 use orientate::vehicle::VehicleState;
 use orientate::vehicle::path::{
     CourseRateLimiter, CourseSetpoint, IntegralLineOfSight, Line, LineOfSight, Loiter, LoiterLimit, Orbit,
@@ -49,7 +51,7 @@ const SHORTEST_LINE: f64 = 1.0;
 ///
 /// This is a short name for the bound below. A [`Guidance`] law with these three types has it already, so there
 /// is nothing to implement. The law works in metres, seconds and radians: [`PathFollower`] calls it with values
-/// that have their units in the type.
+/// that have their units in the type. It owns what it needs, so it is `'static`.
 ///
 /// **Beside the course, a law must say how fast it turns.** That is at least the [rate of the
 /// path](PathState::path_course_rate), as in the example, because a vehicle that steers by its course turns with it.
@@ -86,9 +88,10 @@ const SHORTEST_LINE: f64 = 1.0;
 ///
 /// let follower = PathFollower::new(Proportional { gain: 0.1 });
 /// ```
-pub trait CourseLaw: Guidance<Scalar = f64, State = PathState<f64>, Setpoint = CourseSetpoint<f64>> {}
+pub trait CourseLaw: Guidance<Scalar = f64, State = PathState<f64>, Setpoint = CourseSetpoint<f64>> + 'static {}
 
-impl<L> CourseLaw for L where L: Guidance<Scalar = f64, State = PathState<f64>, Setpoint = CourseSetpoint<f64>> {}
+impl<L> CourseLaw for L where L: Guidance<Scalar = f64, State = PathState<f64>, Setpoint = CourseSetpoint<f64>> + 'static
+{}
 
 /// A point of a path.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -444,30 +447,218 @@ pub trait FromPath {
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PathFollower<L> {
-    law: L,
-    /// The course that it asked for last, in rad. `None` if there is none that the next one has to go on from.
-    last_course: Option<f64>,
-    /// `None` before the first leg.
-    current: Option<CurrentLeg>,
+    steering: PathLoop<L>,
 }
 
-/// The leg that a [`PathFollower`] is on.
+/// The leg that a [`PathFollower`] is on, and the speed that was given for it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct CurrentLeg {
     leg: Leg,
     speed: Velocity,
-    limiter: CourseRateLimiter<f64>,
-    /// `None` if the leg isn't an orbit that ends.
-    turn_counter: Option<Loiter<f64>>,
+}
+
+// --8<-- [start:diagram]
+diagram! {
+    /// From where a vehicle is to what it should do to follow its leg, with any law for the course.
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    struct PathLoop<L>
+    where
+        L: CourseLaw,
+    {
+        input now: FlightState;
+        output setpoint: PathSetpoint;
+
+        /// `None` before the first leg.
+        parameter current: Option<CurrentLeg>;
+
+        // Where the vehicle is beside its leg, seen from above.
+        function leg: leg_to_follow(current: Option<CurrentLeg>) -> Result<CurrentLeg, ControlFault>;
+        function motion: motion_over_ground(now: FlightState, leg: CurrentLeg) -> Result<GroundMotion, GuidanceError>;
+        function place: place_beside(leg: CurrentLeg, motion: GroundMotion) -> Result<PathState<f64>, GuidanceError>;
+        wire current -> leg;
+        wire now -> motion.now;
+        wire leg -> motion.leg;
+        wire leg -> place.leg;
+        wire motion -> place.motion;
+
+        // The law steers, and the course that it asks for turns no faster than the vehicle can.
+        block law: Guide<L>;
+        block turning: Turning;
+        wire place -> law -> turning.wanted;
+        wire motion.stands_still -> turning.may_jump;
+
+        // The height of the leg, and the way that is left of it.
+        block turns_flown: TurnCounter;
+        function along: setpoint_at(
+            leg: CurrentLeg, place: PathState<f64>, steering: CourseSetpoint<f64>, turns_flown: f64
+        ) -> PathSetpoint;
+        wire motion.position -> turns_flown;
+        wire leg -> along.leg;
+        wire place -> along.place;
+        wire turning -> along.steering;
+        wire turns_flown -> along.turns_flown;
+        wire along -> setpoint;
+    }
+}
+// --8<-- [end:diagram]
+
+fn leg_to_follow(current: Option<CurrentLeg>) -> Result<CurrentLeg, ControlFault> {
+    current.ok_or(ControlFault::Path("there is no leg to follow"))
+}
+
+/// How a vehicle moves, seen from above.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct GroundMotion {
+    /// North and east, in metres.
+    position: Vector2<f64>,
+    /// In m/s. Zero for a vehicle that stands still.
+    velocity: Vector2<f64>,
+    stands_still: bool,
+}
+
+/// How the vehicle moves over the ground, or an error if a number of its motion isn't finite.
+fn motion_over_ground(now: FlightState, leg: CurrentLeg) -> Result<GroundMotion, GuidanceError> {
+    if !motion_is_finite(&now) {
+        return Err(GuidanceError::NonFinite);
+    }
+    let velocity = now.velocity.si().xy();
+    let stands_still = velocity.norm() < STANDSTILL * leg.speed.get::<velocity::meter_per_second>();
+    Ok(GroundMotion {
+        position: now.position.si().xy(),
+        velocity: if stands_still { Vector2::zeros() } else { velocity },
+        stands_still,
+    })
+}
+
+fn place_beside(leg: CurrentLeg, motion: GroundMotion) -> Result<PathState<f64>, GuidanceError> {
+    leg.leg.locate(&VehicleState::new(motion.position, motion.velocity))
+}
+
+/// Everything that a vehicle needs to know to follow `leg` from `place`, with the course of `steering`.
+fn setpoint_at(
+    leg: CurrentLeg,
+    place: PathState<f64>,
+    steering: CourseSetpoint<f64>,
+    turns_flown: f64,
+) -> PathSetpoint {
+    let closest = place.path_point();
+    let profile = leg.leg.profile(closest, turns_flown);
+    PathSetpoint {
+        closest: PathPoint {
+            north: Length::new::<length::meter>(closest.point().x),
+            east: Length::new::<length::meter>(closest.point().y),
+            height: profile.height,
+        },
+        cross_track: Length::new::<length::meter>(place.cross_track_error()),
+        remaining: profile.remaining,
+        leg_course: Angle::new::<angle::radian>(libm::atan2(closest.tangent().y, closest.tangent().x)),
+        course: Angle::new::<angle::radian>(steering.course),
+        course_rate: AngularVelocity::new::<angular_velocity::radian_per_second>(steering.course_rate),
+        speed: leg.speed,
+        climb_rate: leg.speed * profile.slope,
+    }
+}
+
+/// Keeps the course and the course rate that a law wants within what the vehicle can turn.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+struct Turning {
+    /// `None` before the first leg.
+    limiter: Option<CourseRateLimiter<f64>>,
+    /// The course that it gave last, in rad. `None` if there is none that the next one has to go on from.
+    last_course: Option<f64>,
+}
+
+/// The input of [`Turning`].
+#[derive(Debug, Clone, Copy)]
+struct TurningInput {
+    wanted: CourseSetpoint<f64>,
+    /// Whether the course doesn't have to go on from the last one, as for a vehicle that can set off in any direction.
+    may_jump: bool,
+}
+
+impl Turning {
+    /// Goes on from the last course with another limit, in rad/s.
+    fn with_limit(&self, max_course_rate: f64) -> Result<Self, GuidanceError> {
+        // The limiter wants a finite number.
+        let mut limiter = CourseRateLimiter::new(max_course_rate.min(f64::MAX))?;
+        if let Some(course) = self.last_course {
+            // A new limiter lets the first course through, and goes on from there.
+            limiter.update(&CourseSetpoint::new(course, 0.0), 1.0)?;
+        }
+        Ok(Self {
+            limiter: Some(limiter),
+            last_course: self.last_course,
+        })
+    }
+}
+
+impl Block for Turning {
+    type Input = TurningInput;
+    type Output = CourseSetpoint<f64>;
+    type Error = GuidanceError;
+
+    fn step(&mut self, input: TurningInput, time_step: f64) -> Result<CourseSetpoint<f64>, GuidanceError> {
+        let limiter = self.limiter.as_mut().ok_or(GuidanceError::InvalidParameter)?;
+        if input.may_jump {
+            Guidance::reset(limiter);
+        }
+        let course = limiter.update(&input.wanted, time_step)?.course;
+        self.last_course = Some(course);
+        // The rate is the law's own. The limiter's is the one at which its course catches up with the law's, and
+        // for `PurePursuit` that is the vehicle's own course: a gust would then steer the vehicle on the way it
+        // was pushed.
+        let limit = limiter.max_course_rate();
+        Ok(CourseSetpoint::new(
+            course,
+            input.wanted.course_rate.clamp(-limit, limit),
+        ))
+    }
+
+    /// Forgets the limit too, which belongs to a leg.
+    fn reset(&mut self) {
+        *self = Self::default();
+    }
+}
+
+/// Counts how often a vehicle has been round an orbit that ends. On any other leg, it stays at zero.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+struct TurnCounter(Option<Loiter<f64>>);
+
+impl Block for TurnCounter {
+    /// The position over the ground, in metres.
+    type Input = Vector2<f64>;
+    type Output = f64;
+    type Error = GuidanceError;
+
+    fn step(&mut self, position: Vector2<f64>, time_step: f64) -> Result<f64, GuidanceError> {
+        let Some(counter) = &mut self.0 else {
+            return Ok(0.0);
+        };
+        Ok(counter.update(&position, time_step)?.turns)
+    }
+
+    /// Forgets the orbit too, which belongs to a leg.
+    fn reset(&mut self) {
+        *self = Self::default();
+    }
 }
 
 impl<L: CourseLaw> PathFollower<L> {
+    /// How it is wired, as a flowchart in the language of [Mermaid](https://mermaid.js.org).
+    pub const DIAGRAM: &'static str = PathLoop::<L>::MERMAID;
+
     /// A follower that steers with `law`. It has no leg yet: [`start`](Self::start) gives it one.
     pub const fn new(law: L) -> Self {
         Self {
-            law,
-            last_course: None,
-            current: None,
+            steering: PathLoop::new(PathLoopBlocks {
+                current: None,
+                law: Guide(law),
+                turning: Turning {
+                    limiter: None,
+                    last_course: None,
+                },
+                turns_flown: TurnCounter(None),
+            }),
         }
     }
 
@@ -506,20 +697,12 @@ impl<L: CourseLaw> PathFollower<L> {
     pub fn start(&mut self, leg: Leg, speed: Velocity, max_course_rate: AngularVelocity) -> Result<(), ControlFault> {
         let max_course_rate = max_course_rate.get::<angular_velocity::radian_per_second>();
         leg.check(speed, max_course_rate)?;
-        let turn_counter = leg.turn_counter()?;
-        // The limiter wants a finite number.
-        let mut limiter = CourseRateLimiter::new(max_course_rate.min(f64::MAX))?;
-        if let Some(course) = self.last_course {
-            // A new limiter lets the first course through, and goes on from there.
-            limiter.update(&CourseSetpoint::new(course, 0.0), 1.0)?;
-        }
-        self.law.reset();
-        self.current = Some(CurrentLeg {
-            leg,
-            speed,
-            limiter,
-            turn_counter,
-        });
+        let blocks = self.steering.blocks_mut();
+        let turns_flown = TurnCounter(leg.turn_counter()?);
+        blocks.turning = blocks.turning.with_limit(max_course_rate)?;
+        blocks.turns_flown = turns_flown;
+        blocks.law.reset();
+        blocks.current = Some(CurrentLeg { leg, speed });
         Ok(())
     }
 
@@ -528,9 +711,8 @@ impl<L: CourseLaw> PathFollower<L> {
     /// The next leg then begins like the first one: the vehicle has done something else in between, so the last
     /// course and the integral of the law are old.
     pub fn stop(&mut self) {
-        self.law.reset();
-        self.last_course = None;
-        self.current = None;
+        self.steering.reset();
+        self.steering.blocks_mut().current = None;
     }
 
     /// What the vehicle should do `now`.
@@ -547,67 +729,26 @@ impl<L: CourseLaw> PathFollower<L> {
     /// Returns a [`ControlFault::Path`] before the first leg, and a [`ControlFault::Guidance`] if the position, the
     /// velocity or the height is not finite or `elapsed` is not positive.
     pub fn update(&mut self, now: &FlightState, elapsed: Time) -> Result<PathSetpoint, ControlFault> {
-        let CurrentLeg {
-            leg,
-            speed,
-            limiter,
-            turn_counter,
-        } = self
-            .current
-            .as_mut()
-            .ok_or(ControlFault::Path("there is no leg to follow"))?;
-        if !motion_is_finite(now) {
-            return Err(GuidanceError::NonFinite.into());
-        }
         let elapsed = elapsed.get::<time::second>();
-        let position = now.position.si().xy();
-        let mut over_ground = now.velocity.si().xy();
-        if over_ground.norm() < STANDSTILL * speed.get::<velocity::meter_per_second>() {
-            over_ground = Vector2::zeros();
-            // It can set off in any direction at once.
-            limiter.reset();
-        }
-        let state = leg.locate(&VehicleState::new(position, over_ground))?;
-        let steering = steer(&mut self.law, limiter, &state, elapsed)?;
-        self.last_course = Some(steering.course);
-
-        let closest = state.path_point();
-        let turns_flown = match turn_counter {
-            Some(counter) => counter.update(&position, elapsed)?.turns,
-            None => 0.0,
-        };
-        let profile = leg.profile(closest, turns_flown);
-        Ok(PathSetpoint {
-            closest: PathPoint {
-                north: Length::new::<length::meter>(closest.point().x),
-                east: Length::new::<length::meter>(closest.point().y),
-                height: profile.height,
-            },
-            cross_track: Length::new::<length::meter>(state.cross_track_error()),
-            remaining: profile.remaining,
-            leg_course: Angle::new::<angle::radian>(libm::atan2(closest.tangent().y, closest.tangent().x)),
-            course: Angle::new::<angle::radian>(steering.course),
-            course_rate: AngularVelocity::new::<angular_velocity::radian_per_second>(steering.course_rate),
-            speed: *speed,
-            climb_rate: *speed * profile.slope,
+        self.steering.step(*now, elapsed).map_err(|error| match error {
+            PathLoopError::TimeStep => guidance_time_step_error(elapsed).into(),
+            PathLoopError::Leg(fault) => fault,
+            PathLoopError::Motion(error)
+            | PathLoopError::Place(error)
+            | PathLoopError::Law(error)
+            | PathLoopError::Turning(error)
+            | PathLoopError::TurnsFlown(error) => error.into(),
         })
     }
 }
 
-/// What `law` asks for, with both the course and the rate within the limit.
-fn steer(
-    law: &mut impl CourseLaw,
-    limiter: &mut CourseRateLimiter<f64>,
-    state: &PathState<f64>,
-    elapsed: f64,
-) -> Result<CourseSetpoint<f64>, GuidanceError> {
-    let wanted = law.update(state, elapsed)?;
-    let course = limiter.update(&wanted, elapsed)?.course;
-    // The rate is the law's own. The limiter's is the one at which its course catches up with the law's, and
-    // for `PurePursuit` that is the vehicle's own course: a gust would then steer the vehicle on the way it
-    // was pushed.
-    let limit = limiter.max_course_rate();
-    Ok(CourseSetpoint::new(course, wanted.course_rate.clamp(-limit, limit)))
+/// Why the laws of `orientate` refuse a time step that isn't finite and positive.
+const fn guidance_time_step_error(time_step: f64) -> GuidanceError {
+    if time_step.is_finite() {
+        GuidanceError::InvalidParameter
+    } else {
+        GuidanceError::NonFinite
+    }
 }
 
 /// Whether the position, the velocity and the height have no NaN and no infinity.
@@ -872,10 +1013,10 @@ mod tests {
         for _ in 0..10 {
             follower.update(&at(0.0, 5.0), seconds(0.1)).unwrap();
         }
-        assert!(follower.law.cross_track_integral() > 0.0);
+        assert!(follower.steering.blocks().law.0.cross_track_integral() > 0.0);
         let north_course = follower.update(&at(0.0, 0.0), seconds(0.1)).unwrap().course;
         follower.start(east(), speed(10.0), half_a_radian()).unwrap();
-        assert_eq!(follower.law.cross_track_integral(), 0.0);
+        assert_eq!(follower.steering.blocks().law.0.cross_track_integral(), 0.0);
         // The new leg goes 90 degrees to the right, and the course turns by 0.5 rad/s for 0.1 s.
         let turned = follower.update(&at(0.0, 0.0), seconds(0.1)).unwrap().course - north_course;
         assert!((turned.get::<angle::radian>() - 0.05).abs() < 1e-12, "{turned:?}");
