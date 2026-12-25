@@ -1,8 +1,9 @@
 //! Poses in plain metres and radians.
 
 use strapdown::PlanarPose;
-use strapdown::nalgebra::{Rotation2, Vector2};
+use strapdown::nalgebra::{Matrix3, Rotation2, Vector2};
 use strapdown::uom::si::angle::radian;
+use strapdown::uom::si::f64::{Angle, Length};
 use strapdown::uom::si::length::meter;
 
 /// Where something is and where it points, in metres and radians.
@@ -13,10 +14,23 @@ pub(crate) struct Place {
 }
 
 impl Place {
+    pub(crate) const HERE: Self = Self {
+        position: Vector2::new(0.0, 0.0),
+        heading: 0.0,
+    };
+
     pub(crate) fn new(pose: &PlanarPose) -> Self {
         Self {
             position: Vector2::new(pose.north.get::<meter>(), pose.east.get::<meter>()),
             heading: pose.heading.get::<radian>(),
+        }
+    }
+
+    pub(crate) fn pose(&self) -> PlanarPose {
+        PlanarPose {
+            north: Length::new::<meter>(self.position.x),
+            east: Length::new::<meter>(self.position.y),
+            heading: Angle::new::<radian>(self.heading),
         }
     }
 
@@ -32,6 +46,22 @@ impl Place {
         }
     }
 
+    /// How something at `later` lies as seen from here. Its heading is at most half a turn.
+    pub(crate) fn to(&self, later: &Self) -> Self {
+        Self {
+            position: self.seen(later.position),
+            heading: wrapped(later.heading - self.heading),
+        }
+    }
+
+    /// Between this place and a `later` one, after this `part` of the way.
+    pub(crate) fn towards(&self, later: &Self, part: f64) -> Self {
+        Self {
+            position: self.position.lerp(&later.position, part),
+            heading: self.heading + (later.heading - self.heading) * part,
+        }
+    }
+
     /// Where a point is that is forward and to the right of here.
     pub(crate) fn out_of(&self, point: Vector2<f64>) -> Vector2<f64> {
         self.position + Rotation2::new(self.heading) * point
@@ -41,4 +71,49 @@ impl Place {
     pub(crate) fn seen(&self, point: Vector2<f64>) -> Vector2<f64> {
         Rotation2::new(-self.heading) * (point - self.position)
     }
+}
+
+/// Where something is as seen from somewhere else, and how uncertain that is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Uncertain {
+    pub(crate) place: Place,
+    /// The covariance of position and heading, in metres and radians.
+    pub(crate) covariance: Matrix3<f64>,
+}
+
+impl Uncertain {
+    pub(crate) const HERE: Self = Self {
+        place: Place::HERE,
+        covariance: Matrix3::new(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+    };
+
+    /// The place of something that is at `other` as seen from here. The two are off independently of each other.
+    pub(crate) fn then(&self, other: &Self) -> Self {
+        let axes = Rotation2::new(self.place.heading);
+        let way = axes * other.place.position;
+        // If the heading is off, the way goes elsewhere.
+        let change = Matrix3::new(1.0, 0.0, -way.y, 0.0, 1.0, way.x, 0.0, 0.0, 1.0);
+        let axes = axes.to_homogeneous();
+        Self {
+            place: self.place.then(&other.place),
+            covariance: change * self.covariance * change.transpose() + axes * other.covariance * axes.transpose(),
+        }
+    }
+
+    /// How the place it is seen from lies as seen from there.
+    pub(crate) fn back(&self) -> Self {
+        let place = self.place.to(&Place::HERE);
+        let mut change = -Rotation2::new(-self.place.heading).to_homogeneous();
+        change.m13 = place.position.y;
+        change.m23 = -place.position.x;
+        Self {
+            place,
+            covariance: change * self.covariance * change.transpose(),
+        }
+    }
+}
+
+/// The same angle, from minus half a turn to half a turn.
+pub(crate) fn wrapped(radians: f64) -> f64 {
+    libm::remainder(radians, std::f64::consts::TAU)
 }

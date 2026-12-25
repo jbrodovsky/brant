@@ -49,6 +49,16 @@ pub fn navigator(start: PlanarPose) -> Result<PlanarNavigator, NavError> {
     PlanarNavigator::new(PlanarConfig::new(plane()?), start)
 }
 
+/// How a robot at `to` looks from one at `from`: `north` is forward of it, and `east` is to its right.
+pub fn seen_from(from: &PlanarPose, to: &PlanarPose) -> PlanarPose {
+    let way = Rotation2::new(-from.heading.get::<radian>()) * (position(to) - position(from));
+    PlanarPose {
+        north: Length::new::<meter>(way.x),
+        east: Length::new::<meter>(way.y),
+        heading: to.heading - from.heading,
+    }
+}
+
 /// Something that a sensor of the robot saw.
 #[derive(Clone, Debug)]
 pub enum Seen {
