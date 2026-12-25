@@ -71,7 +71,7 @@ serve port="8000":
 
 # bare metal (thumbv7em-none-eabihf): any use of std in the no_std crates fails to build.
 bare-metal:
-    cargo build -p brant-flight -p brant-msgs -p brant-mavlink --target thumbv7em-none-eabihf
+    cargo build -p brant-flight -p brant-msgs -p brant-mavlink -p brant-drivers --target thumbv7em-none-eabihf
     cargo build -p brant-blocks --target thumbv7em-none-eabihf
     cargo build -p brant-blocks --all-features --target thumbv7em-none-eabihf
 
@@ -79,7 +79,7 @@ bare-metal:
 no-c:
     #!/usr/bin/env bash
     set -euo pipefail
-    tree=$(cargo tree --workspace -e normal,build --prefix none)
+    tree=$(cargo tree --workspace --all-features -e normal,build --prefix none)
     tree+=$'\n'$(cargo tree --manifest-path starter/Cargo.toml --workspace --target all -e normal,build --prefix none)
     if grep -E '^(cc|cmake|bindgen) ' <<<"$tree"; then
         echo "error: a dependency needs a C toolchain" >&2

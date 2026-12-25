@@ -85,7 +85,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: rustup show
-      - run: cargo build -p brant-flight -p brant-msgs -p brant-mavlink --target thumbv7em-none-eabihf
+      - run: cargo build -p brant-flight -p brant-msgs -p brant-mavlink -p brant-drivers --target thumbv7em-none-eabihf
       - run: cargo build -p brant-blocks --target thumbv7em-none-eabihf
       - run: cargo build -p brant-blocks --all-features --target thumbv7em-none-eabihf
 
@@ -98,7 +98,7 @@ jobs:
       - name: Fail if a dependency builds or binds C code
         shell: bash
         run: |
-          tree=$(cargo tree --workspace -e normal,build --prefix none)
+          tree=$(cargo tree --workspace --all-features -e normal,build --prefix none)
           tree+=$'\n'$(cargo tree --manifest-path starter/Cargo.toml --workspace --target all -e normal,build --prefix none)
           if grep -E '^(cc|cmake|bindgen) ' <<<"$tree"; then
             echo "::error::a dependency needs a C toolchain"

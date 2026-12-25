@@ -72,6 +72,17 @@ impl LidarConfig {
         }
     }
 
+    /// About what an LD19 does: 450 beams ten times a second, from 0.02 to 12 m, and the first one points ahead. The noise and the
+    /// missing beams are those of [`small`](Self::small), and nobody has compared them with a real one yet.
+    pub fn ld19() -> Self {
+        Self {
+            beams: 450,
+            first_angle: Angle::new::<radian>(0.0),
+            smallest_range: Length::new::<centimeter>(2.0),
+            ..Self::small()
+        }
+    }
+
     fn check(&self) -> Result<(), NavError> {
         if self.beams == 0 || self.turn == Micros(0) {
             return Err(NavError::Invalid {

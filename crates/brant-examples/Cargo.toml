@@ -24,6 +24,8 @@ strapdown-physics.workspace = true
 [dev-dependencies]
 # Only the programs in `examples/` use it.
 brant-blocks = { workspace = true, features = ["regulate"] }
+brant-devices.workspace = true
+brant-drivers.workspace = true
 brant-map.workspace = true
 brant-route.workspace = true
 brant-world.workspace = true

@@ -1,0 +1,27 @@
+[package]
+name = "brant-drivers"
+description = "Drivers for sensors: turns the bytes of a device into plain measurements with their times."
+readme = "README.md"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+categories = ["science::robotics", "hardware-support", "no-std", "embedded"]
+keywords = ["robotics", "driver", "sensor", "lidar"]
+rust-version.workspace = true
+
+[features]
+# Serial ports of a computer. Without it the crate is `no_std` and takes bytes from wherever they come.
+serial = ["dep:serial2"]
+
+[dependencies]
+crc.workspace = true
+libm.workspace = true
+num-traits.workspace = true
+serial2 = { workspace = true, optional = true }
+strapdown.workspace = true
+
+[lints]
+workspace = true

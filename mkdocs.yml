@@ -98,4 +98,5 @@ nav:
       - Parts of your own: extending/parts.md
       - Block diagrams: extending/diagrams.md
       - Sources of positions: extending/outside.md
+      - Drivers: extending/drivers.md
       - Firmware and messages: extending/firmware.md
