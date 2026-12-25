@@ -232,6 +232,7 @@ fn sensors(config: &SensorsConfig, needs: Needs, seed: u64) -> Result<SensorSuit
     };
     let errors = SensorErrors {
         gnss: config.gnss.then(|| receiver(config, &section)).transpose()?,
+        gnss_delay: gnss_delay(config, &section)?,
         baro: config.baro.then_some(baro),
         mag: config.mag.then_some(mag),
         airspeed: config.airspeed.unwrap_or(needs.airspeed).then_some(airspeed),
@@ -260,6 +261,12 @@ fn receiver(config: &SensorsConfig, section: &Section) -> Result<GnssErrors, Fli
         first_at: Micros(interval.0.saturating_add(2_000)),
         lever_arm: Vec3::forward_right_down::<length::meter>(forward, right, down),
     })
+}
+
+/// How late the fixes of that receiver come.
+fn gnss_delay(config: &SensorsConfig, section: &Section) -> Result<Micros, FlightError> {
+    let delay = section.within("gnss_delay_s", config.gnss_delay_s, &(0.0..=1.0))?;
+    Micros::from_seconds(delay).ok_or_else(|| section.refuse("gnss_delay_s: it can't be counted in microseconds"))
 }
 
 /// What is around the vehicle that starts at `start`.

@@ -565,6 +565,16 @@ where
         }
     }
 
+    /// Gives `report` what the estimator still holds back, at the end of a flight. One that goes back for late measurements
+    /// reports on each only when no other can change that any more. Don't call [`step`](Self::step) after this.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first error of fusing one of these measurements. All the reports are given even so.
+    pub fn finish(&mut self, report: &mut dyn FnMut(MeasurementReport)) -> Result<(), NavError> {
+        self.estimator.finish(report)
+    }
+
     /// Whether the estimator knows how the vehicle turns without an IMU. Then the clock drives control.
     fn goes_without_imu(&self) -> bool {
         self.estimator.rate().is_some()

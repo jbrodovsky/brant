@@ -191,6 +191,7 @@ through the air for the aircraft.
 | | `range` | whether there is a range finder that looks down, for a landing | `true` with a mission |
 | | `gnss_outage` | a time without fixes, such as `{ begin_s = 100, duration_s = 30 }`, from when the simulation begins | none |
 | | `gnss_interval_s` | time from one fix to the next, from 0.001 to 1000000 | 1.0 |
+| | `gnss_delay_s` | how long the receiver calculates before a fix comes out, up to 1. A real one takes 0.05 to 0.2. It needs `late_measurements` in `[estimator]`, see [below](#fixes-that-come-late) | 0.0 |
 | | `gnss_position_m` | standard deviations of a fix's position to the north, to the east and down | `[1.5, 1.5, 3.0]` |
 | | `gnss_velocity_m_s` | the same for its velocity | `[0.1, 0.1, 0.2]` |
 | | `gnss_lever_arm_m` | from the centre of mass to the antenna, forward, to the right and down | `[0, 0, -0.1]` |
@@ -211,8 +212,13 @@ through the air for the aircraft.
 | | `turns` | only with `"orbit"`: how often to go round, such as 1.5 | required |
 | `[output]` | | the keys of a [replay](https://github.com/jbrodovsky/strapdown-rs/blob/v2/crates/strapdown-cli/README.md#replaying-a-log) | |
 
-Every measurement is available at once: a sensor with a delay has to wait until an estimator can use late measurements
-([issue #450](https://github.com/jbrodovsky/strapdown-rs/issues/450)).
+#### Fixes that come late
+
+A real receiver gives a fix 50 to 200 ms after its moment. `gnss_delay_s` simulates that. All other measurements are available at once.
+**By default, an estimator doesn't use a late fix,** and a mission then doesn't take off. `late_measurements` in `[estimator]` says what
+to do about them: `"rollback"` goes back and calculates anew, and `"delayed_horizon"` keeps the filter some steps behind, which takes
+less memory and suits a microcontroller. With fixes 200 ms late, the flights of the examples had a position at most 4 % more wrong than
+with fixes on time.
 
 The defaults of `[guidance]` are for the speed of the fastest leg. An aircraft can't turn on the spot, so let each
 of its legs lead straight into the next one, as the example does. After a right angle at 25 m/s, it was up to 80 m

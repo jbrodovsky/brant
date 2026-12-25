@@ -318,7 +318,18 @@ impl<V: SimulatedVehicle> Flight<V> {
                 }
             }
         }
-        Ok(())
+        self.finish_navigation()
+    }
+
+    /// Records what the estimator still held back.
+    fn finish_navigation(&mut self) -> Result<(), BadEnd> {
+        let mut reports = Vec::new();
+        let finished = self.autopilot.finish(&mut |report| reports.push(report));
+        self.recorder.add_events(&[], &reports)?;
+        for report in &reports {
+            self.total.add_report(report);
+        }
+        Ok(finished?)
     }
 
     /// Flies until the next sample of the IMU, and lets the autopilot take one step. Says whether `leg` is over.

@@ -322,16 +322,17 @@ fn the_summary_says_in_words_what_was_not_used() {
 #[test]
 fn an_estimator_that_refuses_the_imu_data_ends_the_flight() {
     for change in [
-        |config: &mut FlightConfig| config.estimator.accel_noise_m_s2_per_sqrt_hz = 1e160,
-        |config: &mut FlightConfig| config.estimator.gyro_noise_rad_s_per_sqrt_hz = 1e160,
+        |config: &mut FlightConfig| config.estimator.accel_bias_walk_m_s2_per_sqrt_s = Some(1e160),
+        |config: &mut FlightConfig| config.estimator.gyro_bias_walk_rad_s_per_sqrt_s = Some(1e160),
     ] {
         let mut config = one_line(VehicleKind::Multirotor, 1.0, &folder("refused_imu_data"));
         change(&mut config);
         let error = fly::run(&config).unwrap_err();
-        let FlightError::EndedBadly { summary, .. } = &error else {
+        let FlightError::EndedBadly { summary, cause, .. } = &error else {
             panic!("{error}");
         };
-        let message = error.to_string();
+        // Without the path of the log, which can have any word in it.
+        let message = cause.to_string();
         assert!(
             message.contains("it refused them") && !message.contains("bug"),
             "{message}"
