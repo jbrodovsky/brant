@@ -192,9 +192,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "brant-blocks"
+version = "0.1.0"
+dependencies = [
+ "brant-blocks-macros",
+ "regulate",
+]
+
+[[package]]
+name = "brant-blocks-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
 name = "brant-flight"
 version = "0.1.0"
 dependencies = [
+ "brant-blocks",
  "libm",
  "orientate",
  "regulate",
