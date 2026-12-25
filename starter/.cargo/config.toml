@@ -1,0 +1,17 @@
+# The flags of every build. A RUSTFLAGS environment variable replaces all of them, so don't set one.
+
+# Rust 1.99 and later compile some comparisons of enums wrongly in optimised builds, so that two equal values count as
+# different. Brant's failsafes are among what it hits. This turns off the step of LLVM that does it:
+# https://github.com/rust-lang/rust/issues/165528. Flags aren't taken over from a dependency, so your project needs it too.
+[target.'cfg(all())']
+rustflags = ["-C", "llvm-args=-enable-dfa-jump-thread=false"]
+
+# The STM32H7. Without this, its FPU stands idle and every `f64` is calculated in software.
+# A program built with it doesn't run on a Cortex-M4.
+[target.thumbv7em-none-eabihf]
+rustflags = ["-C", "target-cpu=cortex-m7"]
+
+# A companion computer with 64-bit Linux, such as a Raspberry Pi or a Jetson. The program needs no library there, and
+# Rust's own linker is enough to build it on another kind of computer.
+[target.aarch64-unknown-linux-musl]
+linker = "rust-lld"

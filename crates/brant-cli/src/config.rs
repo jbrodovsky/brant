@@ -13,6 +13,7 @@
 //! [`strapdown_cli::config`].
 
 mod flight;
+mod mavlink;
 mod mission;
 mod route;
 mod sections;
@@ -29,6 +30,7 @@ pub use flight::{
     ControllerConfig, ControllerKind, FlightConfig, GuidanceConfig, LegConfig, MissionSource, OrbitDirection,
     OutageConfig, SensorsConfig, SimulatorKind, SimulatorSource, StartConfig, VehicleConfig, VehicleKind, WindConfig,
 };
+pub use mavlink::{MavlinkConfig, OdometryConfig};
 pub(crate) use mission::geofences;
 pub use mission::{FenceConfig, FenceError, FenceKind, ItemConfig, MissionConfig};
 pub use route::{GoalConfig, GroundConfig, HillConfig, RouteConfig, RouteStartConfig};
