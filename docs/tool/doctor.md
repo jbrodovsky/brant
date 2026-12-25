@@ -37,7 +37,7 @@ Nothing leaves your computer.
 | 3 | Innovations that depend on the last ones | a note from a correlation of 0.7 on |
 | 4 | Refused measurements, and what followed | a warning from 1 s on, serious from 10 s on or if a reset followed |
 | 5 | Resets, faults and failsafes of the estimator, in words | a warning, or serious if it is large or the failsafe acted |
-| 6 | Vibration, and accelerometers at the end of their range | by the limits of PX4's Flight Review (4.9 and 9.8 m/s²) and of ArduPilot's guide (30 and 60 m/s²) |
+| 6 | Vibration, and accelerometers at the end of their range | by the limits of PX4's Flight Review (a note from 4.9 m/s² on, a warning from 9.8) and of ArduPilot's guide (a warning from 30, serious from 60). Serious from 100 clipped samples on |
 | 7 | Biases of the IMU that still move late in the flight, or are at their limit | a warning from 0.3 degrees/s or 0.15 m/s² on |
 | 8 | A magnetic field whose strength follows the current or the throttle, or differs between ground and air | a warning from 8 % on, or 15 % between ground and air. Serious from 30 % |
 | 9 | A barometer that follows the current or the throttle, or is wrong near the ground | a warning from 1 m on, serious from 3 m |
@@ -74,6 +74,25 @@ counts up when a field changes its meaning.
 - **The evidence is measured, and the causes are guesses.** They are in the order that we find most likely in general, not for this log.
 - **No finding doesn't mean that all is well.** The log may lack what would show it: read the list of what wasn't checked.
 - **Rule 10 sees less than there is.** The estimator's velocity follows GNSS in part, so the real difference can be larger.
-- **The limits of rules 1 to 3 and 7 to 12 are our own.** They were set on a few dozen logs, most of them from simulators.
+- **The limits of rules 1 to 3 and 7 to 12 are our own.** They were set on the logs below.
 - **Names change between releases of PX4.** Those from 1.6 to 1.18 are known, and the new names of GNSS after that. Until 1.12, PX4
   logged vibration in another unit or not at all, so `doctor` computes it from the accelerometer there, and says so.
+
+## How far to trust it
+
+We ran `doctor` on 243 public logs of real PX4 vehicles, from releases 1.5 to 1.18. PX4's community shares them under CC BY 4.0 in
+[Flight Review](https://logs.px4.io/browse). It read all but one, which has nothing on navigation in it. Some pilots rate their
+flights or say what went wrong, so we compared that with what `doctor` found. A flight counts here if it has a serious finding:
+
+| Release | The pilot blamed a sensor or vibration | The pilot called the flight good |
+|---|---|---|
+| 1.13 and later | 27 of 43 flights | 9 of 27 |
+| before 1.13 | 7 of 17 | 3 of 33 |
+
+So a serious finding is much more common in flights with trouble, but it doesn't mean that the pilot noticed any. A compass that the
+estimator refused for half a minute is a fact, even if the flight went well. The limits were set with these logs in view, so expect a
+bit less on yours. Vibration alone tells the two groups apart poorly, so it is never serious by itself for PX4.
+
+Where PX4 doesn't log its vibration in m/s², `doctor` computes it. On 86 flights that have both, the two agree:
+
+![The vibration that doctor computes against PX4's own: all flights lie near the line where both are equal](../figures/doctor_vibration.svg)

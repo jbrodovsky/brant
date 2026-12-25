@@ -73,14 +73,14 @@ fn jumps(
         .collect();
     let (time, largest) = jumps.iter().copied().max_by(|one, other| one.1.total_cmp(&other.1))?;
     let is_aligning = *state == State::Heading
-        && jumps.len() == 1
-        && flown
-            .iter()
-            .any(|span| (span.start..span.start + ALIGNING).contains(&time));
+        && jumps.iter().all(|(time, _)| {
+            let is_soon_after = |span: &Span| (span.start..span.start + ALIGNING).contains(time);
+            flown.iter().any(is_soon_after)
+        });
     let times = notable(*state);
     let severity = match largest / times {
         _ if is_aligning && largest < 4.5 * times => Severity::Note,
-        5.0.. => Severity::Serious,
+        5.0.. if !is_aligning => Severity::Serious,
         _ => Severity::Warning,
     };
     let shown = if *state == State::Heading {
@@ -88,7 +88,7 @@ fn jumps(
     } else {
         largest
     };
-    let first = "An estimator may align its heading once after the take-off, when it is away from steel in the ground.";
+    let first = "An estimator may align its heading after the take-off, when it is away from steel in the ground.";
     let causes = [
         "The estimator had drifted, and then took over a measurement that it had refused or lacked.",
         "It changed to another sensor, such as from the barometer to GNSS.",

@@ -7,10 +7,10 @@ use crate::chart::Chart;
 use crate::diagnosis::{Finding, Severity};
 use crate::statistics::percentile;
 
-/// From where on each autopilot's measure of vibration is a warning, and from where on it is serious, in m/s².
+/// From where on each autopilot's measure of vibration is raised, and from where on it is bad, in m/s².
 struct Limits {
-    warning: f64,
-    serious: f64,
+    raised: (f64, Severity),
+    bad: (f64, Severity),
     /// Whose numbers these are.
     source: &'static str,
 }
@@ -18,13 +18,14 @@ struct Limits {
 const fn limits(autopilot: Autopilot) -> Option<Limits> {
     match autopilot {
         Autopilot::Px4 => Some(Limits {
-            warning: 4.905,
-            serious: 9.81,
+            // Flights that their pilots call good are often above both.
+            raised: (4.905, Severity::Note),
+            bad: (9.81, Severity::Warning),
             source: "PX4's Flight Review",
         }),
         Autopilot::ArduPilot => Some(Limits {
-            warning: 30.0,
-            serious: 60.0,
+            raised: (30.0, Severity::Warning),
+            bad: (60.0, Severity::Serious),
             source: "ArduPilot's guide",
         }),
         _ => None,
@@ -62,7 +63,7 @@ pub(super) fn check(flight: &Flight) -> Verdict {
             findings.extend(shaking(flight, &worst, &limits));
             format!(
                 "For 95 % of the flight, the vibration was below {:.1} m/s². {} warns from {:.1} m/s² on.",
-                worst.level, limits.source, limits.warning
+                worst.level, limits.source, limits.raised.0
             )
         },
     );
@@ -90,11 +91,8 @@ struct Shaking<'a> {
 fn shaking(flight: &Flight, worst: &Shaking<'_>, limits: &Limits) -> Option<Finding> {
     let level = worst.level;
     let severity = match level {
-        // The limits are for newer releases, so what is computed for older ones weighs less.
-        _ if worst.is_computed && level > limits.serious => Severity::Warning,
-        _ if worst.is_computed && level > limits.warning => Severity::Note,
-        _ if level > limits.serious => Severity::Serious,
-        _ if level > limits.warning => Severity::Warning,
+        _ if level > limits.bad.0 => limits.bad.1,
+        _ if level > limits.raised.0 => limits.raised.1,
         _ => return None,
     };
     let chart = Chart::over_time(
@@ -103,8 +101,8 @@ fn shaking(flight: &Flight, worst: &Shaking<'_>, limits: &Limits) -> Option<Find
         flight.logged.start,
         &[(&worst.name, worst.numbers)],
     )
-    .with_limit(limits.warning, "warning")
-    .with_limit(limits.serious, "serious");
+    .with_limit(limits.raised.0, "raised")
+    .with_limit(limits.bad.0, "bad");
     Some(Finding {
         severity,
         title: "The IMU vibrates too much".to_owned(),
@@ -113,8 +111,8 @@ fn shaking(flight: &Flight, worst: &Shaking<'_>, limits: &Limits) -> Option<Find
              and calls {:.1} bad.{}",
             worst.name,
             limits.source,
-            limits.warning,
-            limits.serious,
+            limits.raised.0,
+            limits.bad.0,
             if worst.is_computed {
                 " This release doesn't log it, so it is computed from the accelerometer."
             } else {

@@ -116,8 +116,8 @@ fn rule_6_vibration_and_clipping() {
     assert_eq!(
         titles,
         [
-            "The IMU vibrates too much",
-            "Accelerometer 0 reached the end of its range"
+            "Accelerometer 0 reached the end of its range",
+            "The IMU vibrates too much"
         ]
     );
 }
