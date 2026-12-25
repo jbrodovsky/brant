@@ -1,0 +1,9 @@
+flowchart LR
+    wanted_(["wanted"])
+    speed_(["speed"])
+    controller_["controller<br/><small>SpeedControl</small>"]
+    motor_[["motor<br/><small>Simulated#lt;DcMotor, [f64; 2]#gt;</small>"]]
+    wanted_ -- "wanted" --> controller_
+    motor_ -- "measured" --> controller_
+    controller_ --> motor_
+    motor_ --> speed_
