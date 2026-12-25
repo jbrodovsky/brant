@@ -6,14 +6,17 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use brant_cli::config::{FlightConfig, ItemConfig, MissionConfig, RouteConfig};
+use brant_cli::doctor;
 use brant_cli::drive::{self, DriveConfig};
 use brant_cli::fly::{self, FlightError};
 use brant_cli::plan::{plan_mission, write_mission};
+use brant_doctor::{Severity, report};
 use brant_world::FloorPlan;
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
 use strapdown::nalgebra::Vector2;
 
-/// Flights with the Brant autopilot in a simulator, routes for them, and a robot that maps rooms and drives through them.
+/// Flights with the Brant autopilot in a simulator, routes for them, a robot that maps rooms and drives through them, and
+/// what is wrong in a flight log.
 #[derive(Debug, Parser)]
 #[command(name = "brant", version, arg_required_else_help = true)]
 struct Arguments {
@@ -65,6 +68,55 @@ enum Command {
         #[arg(short, long, value_name = "FOLDER", default_value = "target/drive")]
         output: PathBuf,
     },
+    /// Say what is wrong with the navigation in a flight log of PX4, ArduPilot or Brant, and how it shows.
+    ///
+    /// Twelve rules look at the log, and each finding comes with its evidence, likely causes and what to do. A rule that
+    /// lacks a signal says so. Nothing leaves this computer.
+    ///
+    /// The exit code is 0 if the log could be read, whatever is in it, and 1 if not. With `--fail-on`, it is 3 if there
+    /// is a finding that bad.
+    Doctor {
+        /// The log: ULog (.ulg), DataFlash (.bin) or MCAP (.mcap).
+        log: PathBuf,
+        /// Write the report as one HTML page with plots to this file, too.
+        #[arg(long, value_name = "FILE.html")]
+        html: Option<PathBuf>,
+        /// Write the report as JSON to this file, too.
+        #[arg(long, value_name = "FILE.json")]
+        json: Option<PathBuf>,
+        /// End with the exit code 3 if a finding is this bad, or worse.
+        #[arg(long, value_name = "SEVERITY")]
+        fail_on: Option<FailOn>,
+    },
+}
+
+/// The severity of a finding from which on the command fails.
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum FailOn {
+    /// Any finding.
+    Note,
+    /// A warning, or something serious.
+    Warning,
+    /// Something serious.
+    Serious,
+}
+
+/// The exit code for a finding that is as bad as `--fail-on` says. Those of errors are 1, and 2 for wrong arguments.
+const FOUND: u8 = 3;
+
+/// What a command prints, and its exit code.
+struct Results {
+    text: String,
+    code: ExitCode,
+}
+
+impl From<String> for Results {
+    fn from(text: String) -> Self {
+        Self {
+            text,
+            code: ExitCode::SUCCESS,
+        }
+    }
 }
 
 /// Reads a place such as `7.5,9.5`.
@@ -77,13 +129,13 @@ fn place(text: &str) -> Result<Vector2<f64>, String> {
 }
 
 /// Does what `command` says.
-fn execute(command: &Command) -> Result<String, Box<dyn Error>> {
+fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
     Ok(match command {
-        Command::Fly { config } => fly_as(config)?,
+        Command::Fly { config } => fly_as(config)?.into(),
         Command::Plan { route, output } => {
             let mission = plan_mission(&RouteConfig::read(route)?)?;
             write_mission(&mission, output)?;
-            format!("{}: {}\n", output.display(), describe(&mission))
+            format!("{}: {}\n", output.display(), describe(&mission)).into()
         }
         Command::Drive {
             to,
@@ -95,7 +147,44 @@ fn execute(command: &Command) -> Result<String, Box<dyn Error>> {
             goals: to.clone(),
             seed: *seed,
             output: output.clone(),
-        })?,
+        })?
+        .into(),
+        Command::Doctor {
+            log,
+            html,
+            json,
+            fail_on,
+        } => examine(log, html.as_deref(), json.as_deref(), *fail_on)?,
+    })
+}
+
+/// Says what is wrong in the `log`, and writes the reports that are asked for.
+fn examine(
+    log: &Path,
+    html: Option<&Path>,
+    json: Option<&Path>,
+    fail_on: Option<FailOn>,
+) -> Result<Results, Box<dyn Error>> {
+    let diagnosis = doctor::examine(log)?;
+    if let Some(path) = html {
+        doctor::write_html(&diagnosis, log, path)?;
+    }
+    if let Some(path) = json {
+        doctor::write_json(&diagnosis, log, path)?;
+    }
+    let limit = fail_on.map(|severity| match severity {
+        FailOn::Note => Severity::Note,
+        FailOn::Warning => Severity::Warning,
+        FailOn::Serious => Severity::Serious,
+    });
+    let is_that_bad = limit.zip(diagnosis.worst).is_some_and(|(limit, worst)| worst >= limit);
+    Ok(Results {
+        text: report::text(&diagnosis),
+        code: if is_that_bad {
+            ExitCode::from(FOUND)
+        } else {
+            ExitCode::SUCCESS
+        },
     })
 }
 
@@ -159,11 +248,13 @@ fn print_to(mut stream: impl Write, text: &str) -> io::Result<()> {
 
 fn main() -> ExitCode {
     let done = execute(&Arguments::parse().command).and_then(|results| {
-        print_to(io::stdout().lock(), &results)
-            .map_err(|cause| format!("the results are in place, but could not be printed: {cause}").into())
+        print_to(io::stdout().lock(), &results.text)
+            .map_err(|cause| format!("the results are in place, but could not be printed: {cause}"))?;
+        Ok(results.code)
     });
-    let Err(error) = done else {
-        return ExitCode::SUCCESS;
+    let error = match done {
+        Ok(code) => return code,
+        Err(error) => error,
     };
     // If this can't be printed either, the exit code still says it.
     print_to(io::stderr().lock(), &format!("error: {error}\n")).ok();

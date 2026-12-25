@@ -19,7 +19,10 @@ rust-version = "1.100"
 [workspace.dependencies]
 brant-blocks = { path = "crates/brant-blocks" }
 brant-blocks-macros = { path = "crates/brant-blocks-macros" }
+brant-doctor = { path = "crates/brant-doctor" }
+brant-examples = { path = "crates/brant-examples" }
 brant-flight = { path = "crates/brant-flight" }
+brant-logs = { path = "crates/brant-logs" }
 brant-map = { path = "crates/brant-map" }
 brant-mavlink = { path = "crates/brant-mavlink" }
 brant-msgs = { path = "crates/brant-msgs" }

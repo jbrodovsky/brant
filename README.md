@@ -76,6 +76,17 @@ A small robot with a lidar maps an office that it doesn't know, and then drives 
   <img src="docs/figures/drive.svg" width="70%" alt="The map of an office from above, with the way of the robot through all rooms and then to two goals.">
 </p>
 
+## What is wrong in your log
+
+`brant doctor` reads flight logs of PX4 and ArduPilot, too. It says what is wrong with the navigation, how that shows, what
+could cause it and what to do:
+
+```bash
+cargo run --release -p brant-cli -- doctor flight.ulg --html report.html
+```
+
+[The guide](docs/tool/doctor.md) says what it looks at.
+
 ## What it can't do yet
 
 - **Fly a real vehicle.** It has no drivers, and no board has run it. CI only builds the flight code for a Cortex-M4F. If you
@@ -100,7 +111,9 @@ The [milestones](https://github.com/jbrodovsky/brant/milestones) say what comes 
 | [`brant-map`](crates/brant-map/) | Maps and SLAM from the scans of a 2D lidar, with or without the autopilot | no |
 | [`brant-route`](crates/brant-route/) | Drives a robot to a place on such a map, around what is in the way | no |
 | [`brant-world`](crates/brant-world/) | Simulated rooms, with a lidar and a robot that carries it | no |
-| [`brant-cli`](crates/brant-cli/) | The `brant` command: fly in the simulator, plan routes, and drive a robot through rooms | no |
+| [`brant-logs`](crates/brant-logs/) | Reads flight logs of PX4, ArduPilot and Brant | no |
+| [`brant-doctor`](crates/brant-doctor/) | Finds what is wrong with the navigation in such a log | no |
+| [`brant-cli`](crates/brant-cli/) | The `brant` command: fly in the simulator, plan routes, drive a robot through rooms, and examine logs | no |
 | [`brant-examples`](crates/brant-examples/) | The programs that the guide quotes | no |
 
 The guide is in [`docs/`](docs/index.md). `uvx --with-requirements docs/requirements.txt mkdocs serve` shows it.

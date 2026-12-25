@@ -12,13 +12,18 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
 - `crates/brant-route/`: brings a robot to a place on such a map. As `brant-map`, on which it builds.
 - `crates/brant-world/`: simulated rooms with a lidar and a robot that carries it. For a desktop computer.
 - `crates/brant-msgs/`: the messages between the microcontroller and a computer that plans. `no_std`.
+- `crates/brant-logs/`: reads logs of PX4, ArduPilot and Brant into one form. ArduPilot's code is GPL: read its public
+  documents, never its source.
+- `crates/brant-doctor/`: the rules of `brant doctor` and its reports. Neither this nor `brant-logs` depends on
+  `brant-flight`.
 - `crates/brant-mavlink/`: the adapter between those messages and MAVLink, for ground stations. `no_std`, but it runs
   beside the flight code and never in it.
-- `crates/brant-cli/`: the `brant` binary with its `fly`, `plan` and `drive` commands. Logs, plots and replays are from
-  `strapdown-cli`.
+- `crates/brant-cli/`: the `brant` binary with its `fly`, `plan`, `drive` and `doctor` commands. Logs, plots and
+  replays are from `strapdown-cli`.
 - `crates/brant-blocks/` and `crates/brant-blocks-macros/`: block diagrams, with the `diagram!` macro. `no_std`. They must
   not depend on another crate of Brant, so that they work without the autopilot.
 - `crates/brant-examples/`: the programs that the guide quotes. With `--figure`, each draws its figure into `docs/figures`.
+  `src/logs/` makes logs up, with a fault in each, for tests and for the guide.
 - `examples/`: config files for `brant fly` and `brant plan`.
 - `starter/`: what `just new` copies for a vehicle of one's own, with the build settings that we recommend. It is a
   workspace of its own. Work on it in a copy, or with `just starter`: in here, cargo also reads this repository's

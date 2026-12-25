@@ -1,0 +1,27 @@
+# brant-logs
+
+Reads what flight logs say about the navigation, in one form for every autopilot: PX4's ULog, ArduPilot's DataFlash, and the
+MCAP logs of Brant.
+
+This crate is part of [Brant](../../README.md), and doesn't depend on its autopilot.
+
+```rust,no_run
+let flight = brant_logs::read_flight("flight.ulg".as_ref())?;
+for innovations in &flight.innovations {
+    println!("{} {}: {} innovations", innovations.measurement, innovations.axis, innovations.normalized.len());
+}
+# Ok::<(), brant_logs::ReadError>(())
+```
+
+A `Flight` has the innovations, the refused measurements, resets and faults, vibration, biases, magnetic field, throttle,
+fixes and the times of the sensors' data. Whatever a log lacks is empty or `None`.
+
+- **PX4 changes names between releases.** Those from 1.6 to 1.18 are mapped to one, and so are the new names of GNSS after
+  that.
+- **Units and frames are the same for all:** SI units, seconds, and north, east and down. Only the vibration stays what the
+  autopilot makes of it, because PX4 and ArduPilot measure different things.
+- **A damaged file gives what can be read.** `Flight::damage` says how much couldn't. A log often ends in the middle of a
+  message, because the power went off.
+- **Any other message** can be read as a table of numbers, with `ulog::read` and `dataflash::read`.
+
+Both readers are written from the descriptions of the formats. They use no code of PX4 or ArduPilot.

@@ -90,6 +90,7 @@ nav:
       - Fly: tool/fly.md
       - Plan: tool/plan.md
       - Drive: tool/drive.md
+      - Doctor: tool/doctor.md
       - QGroundControl: tool/qgroundcontrol.md
   - Making it yours:
       - Parts of your own: extending/parts.md

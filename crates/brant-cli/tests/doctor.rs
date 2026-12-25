@@ -1,0 +1,99 @@
+//! `brant doctor` as a command: its output, its files and its exit codes.
+
+// Says that the helpers are test code too, so that Clippy lets them unwrap.
+#![cfg(test)]
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+use brant_cli::config::FlightConfig;
+use brant_cli::{doctor, fly};
+use brant_doctor::Severity;
+use brant_examples::logs::{Fault, px4_log};
+
+/// A new empty folder with the log of a flight in it.
+fn folder_with_log(name: &str, fault: Fault) -> (PathBuf, PathBuf) {
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("doctor").join(name);
+    if folder.exists() {
+        fs::remove_dir_all(&folder).unwrap();
+    }
+    fs::create_dir_all(&folder).unwrap();
+    let log = folder.join("flight.ulg");
+    fs::write(&log, px4_log(fault, 1)).unwrap();
+    (folder, log)
+}
+
+fn brant(arguments: &[&str], folder: &Path) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_brant"))
+        .arg("doctor")
+        .args(arguments)
+        .current_dir(folder)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn findings_are_printed_and_written() {
+    let (folder, _) = folder_with_log("written", Fault::GnssJump);
+    let output = brant(
+        &["flight.ulg", "--html", "report.html", "--json", "report.json"],
+        &folder,
+    );
+    assert_eq!(output.status.code(), Some(0));
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(text.contains("SERIOUS [rule 4] The estimator refused the GNSS position"));
+    let html = fs::read_to_string(folder.join("report.html")).unwrap();
+    assert!(html.contains("<title>flight.ulg: brant doctor</title>"));
+    let json: serde_json::Value = serde_json::from_slice(&fs::read(folder.join("report.json")).unwrap()).unwrap();
+    assert_eq!(json["worst"], "serious");
+}
+
+#[test]
+fn the_exit_code_says_how_bad_it_is() {
+    // The heading that jumps is a warning.
+    let (folder, _) = folder_with_log("code", Fault::HeadingReset);
+    for (limit, code) in [("note", 3), ("warning", 3), ("serious", 0)] {
+        let output = brant(&["flight.ulg", "--fail-on", limit], &folder);
+        assert_eq!(output.status.code(), Some(code), "{limit}");
+        assert!(output.stdout.starts_with(b"PX4 1.16.0"));
+    }
+    let (folder, _) = folder_with_log("good", Fault::None);
+    let output = brant(&["flight.ulg", "--fail-on", "note"], &folder);
+    assert_eq!(output.status.code(), Some(0));
+}
+
+#[test]
+fn what_cannot_be_read_is_an_error() {
+    let (folder, _) = folder_with_log("errors", Fault::None);
+    fs::write(folder.join("notes.txt"), "no log").unwrap();
+    let output = brant(&["notes.txt", "--fail-on", "serious"], &folder);
+    assert_eq!(output.status.code(), Some(1));
+    let error = String::from_utf8(output.stderr).unwrap();
+    assert_eq!(
+        error,
+        "error: notes.txt: not a PX4 ULog, an ArduPilot DataFlash log or a Brant log\n"
+    );
+}
+
+#[test]
+fn the_log_is_never_replaced() {
+    let (folder, log) = folder_with_log("replaced", Fault::None);
+    let before = fs::read(&log).unwrap();
+    let output = brant(&["flight.ulg", "--html", "../replaced/flight.ulg"], &folder);
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(fs::read(&log).unwrap(), before);
+}
+
+#[test]
+fn a_flight_of_brant_is_read_too() {
+    let (folder, _) = folder_with_log("brant", Fault::None);
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/multirotor.toml");
+    let mut config = FlightConfig::read(&example).unwrap();
+    config.output.folder.clone_from(&folder);
+    fly::run(&config).unwrap();
+    let diagnosis = doctor::examine(&folder.join("flight.mcap")).unwrap();
+    assert_eq!(diagnosis.autopilot, "Brant");
+    assert!(diagnosis.in_the_air.unwrap() > 100.0);
+    assert!(diagnosis.worst <= Some(Severity::Note), "{:?}", diagnosis.findings());
+}
