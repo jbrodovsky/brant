@@ -11,6 +11,9 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
   `strapdown-cli`.
 - `crates/brant-examples/`: the programs that the guide quotes. With `--figure`, each draws its figure into `docs/figures`.
 - `examples/`: config files for `brant fly` and `brant plan`.
+- `starter/`: what `just new` copies for a vehicle of one's own, with the build settings that we recommend. It is a
+  workspace of its own. Work on it in a copy, or with `just starter`: in here, cargo also reads this repository's
+  `.cargo/config.toml`.
 - `docs/` and `mkdocs.yml`: the guide. It quotes the examples between `// --8<-- [start:name]` and `[end:name]`, and their
   output: if one changes, run it again and bring its page up to date.
 
@@ -29,12 +32,13 @@ just rustdoc
 just user-guide   # the guide, strictly; `just serve` shows it
 just bare-metal   # brant-flight and brant-msgs for thumbv7em
 just no-c         # no dependency may need a C toolchain
+just starter      # `starter/` on three targets: `apt install qemu-system-arm`
 ```
 
 ## strapdown
 
 The three strapdown crates are git dependencies, all from one commit, which `Cargo.toml` pins. To move to a newer one,
-change `rev` in all three places. To try a change to strapdown before it is merged, give cargo a file with a
+change `rev` in all three places, and in the three of `starter/Cargo.toml`. To try a change to strapdown before it is merged, give cargo a file with a
 `[patch."https://github.com/jbrodovsky/strapdown-rs"]` section that names a local checkout: `cargo --config <file> ...`.
 Don't commit the `Cargo.lock` that this makes.
 

@@ -9,7 +9,7 @@ default:
     @just --list
 
 # Every CI job, in order.
-ci: fmt deny clippy test rustdoc user-guide bare-metal no-c
+ci: fmt deny clippy test rustdoc user-guide bare-metal no-c starter
 
 # rustfmt: check formatting.
 fmt:
@@ -23,6 +23,7 @@ fmt-fix:
 # dependencies: no GPL, LGPL or AGPL, crates.io and strapdown-rs as the only sources, one copy of the shared crates.
 deny:
     cargo deny --locked check bans licenses sources
+    cargo deny --locked --manifest-path starter/Cargo.toml --config deny.toml check bans licenses sources
 
 # Not in `just ci`: the Audit workflow runs it weekly and when dependencies change.
 # Security advisories, yanked versions and unmaintained direct dependencies.
@@ -78,3 +79,34 @@ no-c:
         echo "error: a dependency needs a C toolchain" >&2
         exit 1
     fi
+
+# Start a vehicle of your own: copies `starter/` to a new folder, outside of this repository. `just new ../my-vehicle`
+new folder:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ -e "{{folder}}" ]; then
+        echo "error: {{folder}} exists already" >&2
+        exit 1
+    fi
+    mkdir -p "{{folder}}"
+    tar -C starter --exclude=./target -cf - . | tar -C "{{folder}}" -xf -
+    # The copy finds Brant's crates in this clone.
+    sed "s|path = \"../crates/|path = \"$PWD/crates/|" starter/Cargo.toml > "{{folder}}/Cargo.toml"
+    echo "{{folder}} is ready. Its README.md says how to go on."
+
+# In a copy, because in here cargo would also read this repository's .cargo/config.toml. Needs `qemu-system-arm`.
+# starter: what `just new` makes builds for the desktop, a companion computer and the STM32H7, and flies.
+starter:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    folder=$(mktemp -d)
+    trap 'rm -rf "$folder"' EXIT
+    just new "$folder/vehicle"
+    # Keeps what was built for the next time.
+    mkdir -p target/starter
+    ln -s "$PWD/target/starter" "$folder/vehicle/target"
+    cd "$folder/vehicle"
+    cargo metadata --locked --format-version 1 > /dev/null
+    cargo fmt --all --check
+    cargo clippy --workspace --all-targets -- -D warnings
+    just fly test emulate board companion

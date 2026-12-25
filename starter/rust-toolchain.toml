@@ -1,0 +1,5 @@
+# The version that Brant is tested with.
+[toolchain]
+channel = "1.100"
+components = ["clippy", "rustfmt"]
+targets = ["thumbv7em-none-eabihf", "aarch64-unknown-linux-musl"]

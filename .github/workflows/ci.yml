@@ -36,6 +36,7 @@ jobs:
       # No GPL, LGPL or AGPL, crates.io and strapdown-rs as the only sources, one copy of the crates that must be shared.
       # Rules and reasons: deny.toml. Security advisories are in audit.yml.
       - run: cargo deny --locked check bans licenses sources
+      - run: cargo deny --locked --manifest-path starter/Cargo.toml --config deny.toml check bans licenses sources
 
   clippy:
     name: Clippy
@@ -100,3 +101,16 @@ jobs:
             echo "::error::a dependency needs a C toolchain"
             exit 1
           fi
+
+  starter:
+    name: Starter on the desktop, a companion computer and an emulated Cortex-M7
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup show
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+      - name: Install QEMU
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-arm
+      - run: just starter
