@@ -11,6 +11,10 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
   other way round.
 - `crates/brant-route/`: brings a robot to a place on such a map. As `brant-map`, on which it builds.
 - `crates/brant-world/`: simulated rooms with a lidar and a robot that carries it. For a desktop computer.
+- `crates/brant-drivers/`: drivers that turn the bytes of a device into measurements. `no_std`, and it depends on no other crate
+  of Brant. Opening a serial port is behind its `serial` feature. Its README says which devices have been tried for real.
+- `crates/brant-devices/`: simulated devices that send the same bytes, for testing the drivers. For a desktop computer. It must
+  not use `brant-drivers` outside of its tests, or a mistake could cancel itself.
 - `crates/brant-msgs/`: the messages between the microcontroller and a computer that plans. `no_std`.
 - `crates/brant-logs/`: reads logs of PX4, ArduPilot and Brant into one form. ArduPilot's code is GPL: read its public
   documents, never its source.
@@ -46,7 +50,7 @@ just clippy       # every warning is an error
 just test         # with overflow checks, and the doctests
 just rustdoc
 just user-guide   # the guide, strictly; `just serve` shows it
-just bare-metal   # brant-flight, brant-msgs, brant-mavlink and brant-blocks for thumbv7em
+just bare-metal   # brant-flight, brant-msgs, brant-mavlink, brant-drivers and brant-blocks for thumbv7em
 just no-c         # no dependency may need a C toolchain
 just starter      # `starter/` on three targets: `apt install qemu-system-arm`
 just viewer       # format, lint, licenses and tests of viewer/; needs uv

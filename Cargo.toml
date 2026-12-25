@@ -19,7 +19,9 @@ rust-version = "1.100"
 [workspace.dependencies]
 brant-blocks = { path = "crates/brant-blocks" }
 brant-blocks-macros = { path = "crates/brant-blocks-macros" }
+brant-devices = { path = "crates/brant-devices" }
 brant-doctor = { path = "crates/brant-doctor" }
+brant-drivers = { path = "crates/brant-drivers" }
 brant-examples = { path = "crates/brant-examples" }
 brant-flight = { path = "crates/brant-flight" }
 brant-logs = { path = "crates/brant-logs" }
@@ -62,6 +64,10 @@ rand_distr = { version = "0.6", default-features = false }
 # Control, which is part of the autopilot's public API. `std` would leave out microcontrollers, and without it,
 # the attitude controller needs `libm`.
 regulate = { version = "=0.7.0", default-features = false, features = ["libm"] }
+# Pseudo-terminals for simulated devices, without `unsafe` here.
+rustix = { version = "1.1", default-features = false, features = ["pty", "std", "termios"] }
+# Serial ports. It is plain Rust over the operating system, and gives any baud rate.
+serial2 = "0.2"
 # `std` would leave out microcontrollers.
 serde = { version = "1", default-features = false, features = ["derive"] }
 # `float_roundtrip` makes every number read back as the number that was written.

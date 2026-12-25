@@ -91,7 +91,7 @@ cargo run --release -p brant-cli -- doctor flight.ulg --html report.html
 
 ## What it can't do yet
 
-- **Fly a real vehicle.** It has no drivers, and no board has run it. CI only builds the flight code for a Cortex-M4F. If you
+- **Fly a real vehicle.** It has a [driver for one lidar](docs/extending/drivers.md) and none for flight sensors, and no board has run it. CI only builds the flight code for a Cortex-M4F. If you
   want to fly today, use PX4 or ArduPilot.
 - **Do everything that a ground station offers.** QGroundControl can watch, plan and command, but
   [some of its buttons](docs/tool/qgroundcontrol.md#buttons-for-brant) need an autopilot that it knows.
@@ -113,6 +113,8 @@ The [milestones](https://github.com/jbrodovsky/brant/milestones) say what comes 
 | [`brant-map`](crates/brant-map/) | Maps and SLAM from the scans of a 2D lidar, with or without the autopilot | no |
 | [`brant-route`](crates/brant-route/) | Drives a robot to a place on such a map, around what is in the way | no |
 | [`brant-world`](crates/brant-world/) | Simulated rooms, with a lidar and a robot that carries it | no |
+| [`brant-drivers`](crates/brant-drivers/) | Reads what sensors send. So far a 2D lidar, tried only in simulation | yes |
+| [`brant-devices`](crates/brant-devices/) | Simulated devices that send the same bytes as real ones, for testing drivers | no |
 | [`brant-logs`](crates/brant-logs/) | Reads flight logs of PX4, ArduPilot and Brant | no |
 | [`brant-doctor`](crates/brant-doctor/) | Finds what is wrong with the navigation in such a log | no |
 | [`brant-cli`](crates/brant-cli/) | The `brant` command: fly in the simulator, plan routes, drive a robot through rooms, and examine logs | no |
