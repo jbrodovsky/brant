@@ -104,6 +104,8 @@ impl AttitudeLaw for PidAttitude {
 /// The torque with which `law` brings the vehicle from where it is `now` to the `wanted` attitude, together
 /// with the wanted thrust. `elapsed` is the time since the last call.
 ///
+/// The laws are tested with [250 calls per second](crate::Vehicle#how-often-to-call-them).
+///
 /// Once the vehicle has allocated them to its actuators, tell the law what is missing with
 /// [`AttitudeLaw::hold_integrals`].
 ///

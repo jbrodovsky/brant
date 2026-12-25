@@ -130,9 +130,8 @@ steeply, and an orbit that is too tight. The message says what is possible. The 
 the highest point of the leg and in the mean wind, without its gusts. For the speed, the wind counts as against the
 vehicle, whatever the course of the leg. In still air at 250 m, the multirotor flies at up to 20 m/s, and goes up and
 down at up to 3 m/s and by no more than 3 m for each metre along the leg. The aircraft flies at 21.3 to 31.6 m/s,
-and at 25 m/s it climbs at up to 5.1 m/s and descends at up to 7.3 m/s. **The least radius of an orbit doesn't count
-the wind**, so give an orbit more room there: in a wind of a quarter of its airspeed, the aircraft needs 1.6 times the
-radius.
+and at 25 m/s it climbs at up to 5.1 m/s and descends at up to 7.3 m/s. The least radius of an orbit
+counts the wind too: in a wind of a quarter of its airspeed, the aircraft needs 1.6 times the radius of still air.
 
 **The aircraft flies an orbit of the least radius metres off, and the summary shows that only as its distance from
 the leg**, not as a failure. So give an orbit more room. For one turn at 25 m/s, at sea level in still air and after a
