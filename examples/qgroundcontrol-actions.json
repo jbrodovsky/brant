@@ -1,0 +1,28 @@
+{
+    "version": 1,
+    "fileType": "MavlinkActions",
+    "actions": [
+        {
+            "label": "Hold",
+            "description": "Stop here, or circle here with a fixed wing",
+            "mavCmd": 193,
+            "param1": 0
+        },
+        {
+            "label": "Continue",
+            "description": "Go on with the mission",
+            "mavCmd": 193,
+            "param1": 1
+        },
+        {
+            "label": "Return",
+            "description": "Fly back to the start and land there",
+            "mavCmd": 20
+        },
+        {
+            "label": "Land",
+            "description": "Land here",
+            "mavCmd": 21
+        }
+    ]
+}

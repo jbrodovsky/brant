@@ -11,7 +11,8 @@
 //!    [`weighted_least_squares`](regulate::allocation::weighted_least_squares) shares it out among the ailerons, the
 //!    elevator and the rudder. The throttle follows from the thrust.
 //!
-//! The first two are [`Vehicle::motion`], and the last is [`Vehicle::allocate`].
+//! The first two are [`Vehicle::motion`], and the last is [`Vehicle::allocate`]. The first two are wired up as a diagram
+//! of [`brant_blocks`], which [`FixedWing::DIAGRAM`] draws.
 //!
 //! # Airspeeds and height
 //!
@@ -191,22 +192,26 @@ mod commands;
 mod energy;
 pub mod landing;
 pub mod manoeuvres;
+mod motion;
 pub mod procedures;
 mod surfaces;
 mod turn;
 pub mod wind;
 
+use brant_blocks::Atomic;
+use brant_blocks::elements::TimeStep;
 use regulate::ControlError;
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::f64::{Angle, AngularVelocity, Force, Length, Mass, Time, Velocity};
-use strapdown::uom::si::{angle, angular_velocity, force, time, velocity};
-use strapdown::{AngularRate, Body, Ltp, RollPitchHeading, Rot, TorqueVector, Vec3, standard_atmosphere};
+use strapdown::uom::si::{angle, angular_velocity, force, velocity};
+use strapdown::{Body, TorqueVector, Vec3, standard_atmosphere};
 
 use crate::vehicle::PART_OF_COURSE_RATE;
 use crate::{Allocated, AttitudeThrust, ControlFault, FlightState, FromPath, PathSetpoint, TorqueThrust, Vehicle};
 pub use commands::FixedWingCommand;
-use energy::EnergyControl;
+use energy::{EnergyLoop, EnergyNumbers};
 pub use manoeuvres::{FixedWingMemory, FixedWingPilot};
+use motion::{MotionLoop, MotionLoopBlocks};
 pub use procedures::{FixedWingProcedures, LandingProcedure};
 use surfaces::Surfaces;
 use turn::TurnControl;
@@ -409,11 +414,20 @@ pub struct FixedWing {
     /// The dynamic pressure at the least airspeed that is believed, in Pa.
     least_reading: f64,
     turn: TurnControl,
-    energy: EnergyControl,
+    energy: EnergyNumbers,
+    motion: Atomic<MotionLoop>,
     surfaces: Surfaces,
 }
 
 impl FixedWing {
+    /// How the way from a command to an attitude and a thrust is wired, as a flowchart in the language of
+    /// [Mermaid](https://mermaid.js.org).
+    pub const DIAGRAM: &'static str = MotionLoop::MERMAID;
+
+    /// How the way from a climb rate and an airspeed to a pitch and a thrust is wired, which is one block of
+    /// [`DIAGRAM`](Self::DIAGRAM).
+    pub const ENERGY_DIAGRAM: &'static str = EnergyLoop::MERMAID;
+
     /// The control of an aircraft with these `properties`, which gets to where it should be as `response` says.
     ///
     /// # Errors
@@ -431,11 +445,20 @@ impl FixedWing {
         check_that_it_can_fly(properties)?;
         check_that_the_surfaces_turn_it_the_right_way(properties)?;
         let stall_pressure = sea_level_pressure(properties.stall_speed);
+        let turn = TurnControl::new(stall_pressure, response);
+        let energy = EnergyNumbers::new(properties, response);
+        let motion = MotionLoop::new(MotionLoopBlocks {
+            turn,
+            aircraft: energy,
+            elapsed: TimeStep,
+            energy: EnergyLoop::of(energy, properties, response)?,
+        });
         Ok(Self {
             cruise_pressure: sea_level_pressure(properties.cruise.airspeed),
             least_reading: LEAST_READING * LEAST_READING * stall_pressure,
-            turn: TurnControl::new(stall_pressure, response),
-            energy: EnergyControl::new(properties, response)?,
+            turn,
+            energy,
+            motion: Atomic(motion),
             surfaces: Surfaces::new(properties)?,
         })
     }
@@ -532,44 +555,6 @@ impl FixedWing {
             Err(ControlFault::AirspeedNotBelieved)
         }
     }
-
-    /// What the attitude controller should do for a bank and a pitch in rad and a thrust in N. `elapsed` is the time until
-    /// the next call, in s.
-    fn with_this_attitude(
-        &self,
-        bank: f64,
-        pitch: f64,
-        thrust: f64,
-        now: &FlightState,
-        air: &Airflow,
-        elapsed: f64,
-    ) -> AttitudeThrust {
-        // The aircraft turns with the bank that it has, and not yet with the one that it should have.
-        let heading_rate = turn::heading_rate(self.present_bank(now, air), air);
-        // An aircraft has no heading of its own to want, so it gets the present one. The attitude is held until the
-        // next call, though, and the aircraft turns on. So it is the heading in the middle of that time: with the one
-        // at its start, the rudder would hold the turn back.
-        let heading = now.attitude.roll_pitch_heading().heading.value + heading_rate * elapsed / 2.0;
-        let attitude = Rot::from_roll_pitch_heading(RollPitchHeading {
-            roll: Angle::new::<angle::radian>(bank),
-            pitch: Angle::new::<angle::radian>(pitch),
-            heading: Angle::new::<angle::radian>(heading),
-        });
-        let turning =
-            Vec3::<Ltp, AngularRate>::north_east_down::<angular_velocity::radian_per_second>(0.0, 0.0, heading_rate);
-        AttitudeThrust {
-            attitude,
-            rate: attitude.inverse() * turning,
-            thrust: Force::new::<force::newton>(thrust),
-        }
-    }
-
-    /// The bank that the aircraft has now, in rad, but no more than the largest in which the wing can carry it. Beyond
-    /// that it sinks and hardly turns faster, so more bank needs no more elevator and rudder.
-    fn present_bank(&self, now: &FlightState, air: &Airflow) -> f64 {
-        let most = self.turn.most_bank(air);
-        now.attitude.roll_pitch_heading().roll.value.clamp(-most, most)
-    }
 }
 
 impl Vehicle for FixedWing {
@@ -583,17 +568,7 @@ impl Vehicle for FixedWing {
         now: &FlightState,
         elapsed: Time,
     ) -> Result<AttitudeThrust, ControlFault> {
-        check_that_all_are_finite(command, now)?;
-        let elapsed = elapsed.get::<time::second>();
-        let air = self.airflow(now)?;
-        let bank = self.turn.bank(command, now, &air);
-        // On a copy, since a vehicle that fails must stay as it was.
-        let mut energy = self.energy;
-        let most_thrust = energy.full_thrust(air.density);
-        let (pitch, thrust) = energy.pitch_and_thrust(command, now, &air, bank, most_thrust, elapsed)?;
-        self.energy = energy;
-
-        Ok(self.with_this_attitude(bank, pitch, thrust, now, &air, elapsed))
+        self.obey(&FixedWingCommand::Steer(*command), now, elapsed)
     }
 
     fn allocate(
@@ -602,9 +577,9 @@ impl Vehicle for FixedWing {
         now: &FlightState,
     ) -> Result<Allocated<FixedWingActuators>, ControlFault> {
         let air = self.airflow(now)?;
-        let load = 1.0 / libm::cos(self.present_bank(now, &air));
-        let (angles, missing_torque) = self.surfaces.allocate(demand.torque.si(), load, &air)?;
-        let throttle = self.energy.throttle(demand.thrust.get::<force::newton>(), &air)?;
+        let load = 1.0 / libm::cos(self.turn.present_bank(*now, air));
+        let (angles, missing_torque) = self.surfaces.allocate(demand.torque.si(), load, air)?;
+        let throttle = self.energy.throttle(demand.thrust.get::<force::newton>(), air)?;
         let [aileron, elevator, rudder] = angles.map(Angle::new::<angle::radian>).into();
         Ok(Allocated {
             actuators: FixedWingActuators {
@@ -639,7 +614,7 @@ impl Vehicle for FixedWing {
             airspeed: airspeed_at(dynamic_pressure, density),
             is_measured: true,
         };
-        let most = turn::heading_rate(self.turn.most_bank(&air), &air);
+        let most = turn::heading_rate(self.turn.most_bank(air), air);
         Ok(AngularVelocity::new::<angular_velocity::radian_per_second>(
             PART_OF_COURSE_RATE * most,
         ))

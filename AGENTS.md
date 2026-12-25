@@ -5,17 +5,29 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
 
 ## Layout
 
-- `crates/brant-flight/`: the autopilot, missions and failsafes. `no_std`.
+- `crates/brant-flight/`: the autopilot, missions and failsafes. `no_std`. Its control loops are moving onto diagrams of
+  `brant-blocks`, one at a time, and each flies the same bits as before.
+- `crates/brant-map/`: maps from the scans of a 2D lidar. For a Linux computer: it allocates. It doesn't depend on `brant-flight`, nor the
+  other way round.
+- `crates/brant-route/`: brings a robot to a place on such a map. As `brant-map`, on which it builds.
+- `crates/brant-world/`: simulated rooms with a lidar and a robot that carries it. For a desktop computer.
 - `crates/brant-msgs/`: the messages between the microcontroller and a computer that plans. `no_std`.
 - `crates/brant-logs/`: reads logs of PX4, ArduPilot and Brant into one form. ArduPilot's code is GPL: read its public
   documents, never its source.
 - `crates/brant-doctor/`: the rules of `brant doctor` and its reports. Neither this nor `brant-logs` depends on
   `brant-flight`.
-- `crates/brant-cli/`: the `brant` binary with its `fly`, `plan` and `doctor` commands. Logs, plots and replays are from
-  `strapdown-cli`.
+- `crates/brant-mavlink/`: the adapter between those messages and MAVLink, for ground stations. `no_std`, but it runs
+  beside the flight code and never in it.
+- `crates/brant-cli/`: the `brant` binary with its `fly`, `plan`, `drive` and `doctor` commands. Logs, plots and
+  replays are from `strapdown-cli`.
+- `crates/brant-blocks/` and `crates/brant-blocks-macros/`: block diagrams, with the `diagram!` macro. `no_std`. They must
+  not depend on another crate of Brant, so that they work without the autopilot.
 - `crates/brant-examples/`: the programs that the guide quotes. With `--figure`, each draws its figure into `docs/figures`.
   `src/logs/` makes logs up, with a fault in each, for tests and for the guide.
 - `examples/`: config files for `brant fly` and `brant plan`.
+- `starter/`: what `just new` copies for a vehicle of one's own, with the build settings that we recommend. It is a
+  workspace of its own. Work on it in a copy, or with `just starter`: in here, cargo also reads this repository's
+  `.cargo/config.toml`.
 - `docs/` and `mkdocs.yml`: the guide. It quotes the examples between `// --8<-- [start:name]` and `[end:name]`, and their
   output: if one changes, run it again and bring its page up to date.
 
@@ -32,16 +44,17 @@ just clippy       # every warning is an error
 just test         # with overflow checks, and the doctests
 just rustdoc
 just user-guide   # the guide, strictly; `just serve` shows it
-just bare-metal   # brant-flight and brant-msgs for thumbv7em
+just bare-metal   # brant-flight, brant-msgs, brant-mavlink and brant-blocks for thumbv7em
 just no-c         # no dependency may need a C toolchain
+just starter      # `starter/` on three targets: `apt install qemu-system-arm`
 ```
 
 ## strapdown
 
 The three strapdown crates are git dependencies, all from one commit, which `Cargo.toml` pins. To move to a newer one,
-change `rev` in all three places. To try a change to strapdown before it is merged, give cargo a file with a
-`[patch."https://github.com/jbrodovsky/strapdown-rs"]` section that names a local checkout: `cargo --config <file> ...`.
-Don't commit the `Cargo.lock` that this makes.
+change `rev` in all three places, and in the three of `starter/Cargo.toml`. To try a change to strapdown before it is
+merged, give cargo a file with a `[patch."https://github.com/jbrodovsky/strapdown-rs"]` section that names a local
+checkout: `cargo --config <file> ...`. Don't commit the `Cargo.lock` that this makes.
 
 ## Code
 

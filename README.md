@@ -17,8 +17,8 @@
 
 An autopilot for multirotors and fixed-wing aircraft, in Rust. It is in development, and has flown in simulation only.
 
-It also drives [small robots on wheels](docs/flight/wheels.md), with whatever shows how they move: wheel encoders, a camera
-or an IMU.
+It also drives [small robots on wheels](docs/flight/wheels.md), with whatever shows how they move: wheel encoders, visual
+odometry, an IMU or motion capture.
 
 It is built on four open crates: [`strapdown`](https://github.com/jbrodovsky/strapdown-rs/tree/v2) for navigation and
 simulation, [`estimate`](https://github.com/jbrodovsky/estimate) for filters,
@@ -49,6 +49,9 @@ what the simulated sensors measure.
 Each command prints how the flight went, and leaves this plot, one of the height and the airspeed, and a log in
 `target/demo`. `strapdown replay` can run the log through other filters.
 
+You can also plan the mission in QGroundControl and command the vehicle from there:
+[here is how](docs/tool/qgroundcontrol.md).
+
 To swap a part, change a word in the config file:
 
 | Part | Key | Choices |
@@ -59,6 +62,19 @@ To swap a part, change a word in the config file:
 
 All 32 combinations of these with the two vehicles fly in the tests. A part of your own is a trait to implement:
 [here is an example of each](crates/brant-flight/README.md#parts-of-your-own).
+
+## A robot in rooms
+
+```bash
+cargo run --release -p brant-cli -- drive --to 7.5,9.5 --to 3,13.5
+```
+
+A small robot with a lidar maps an office that it doesn't know, and then drives where it is told by that map, without ROS.
+[The guide](docs/tool/drive.md) goes on from there.
+
+<p>
+  <img src="docs/figures/drive.svg" width="70%" alt="The map of an office from above, with the way of the robot through all rooms and then to two goals.">
+</p>
 
 ## What is wrong in your log
 
@@ -75,9 +91,11 @@ cargo run --release -p brant-cli -- doctor flight.ulg --html report.html
 
 - **Fly a real vehicle.** It has no drivers, and no board has run it. CI only builds the flight code for a Cortex-M4F. If you
   want to fly today, use PX4 or ArduPilot.
-- **Talk to a ground station.** MAVLink is [planned](https://github.com/jbrodovsky/brant/issues/5).
-- **Take boats and robots on wheels through a mission.** They follow paths, and only aircraft fly whole missions.
-- **See obstacles or make maps.** It plans around the areas and hills that you give it, and knows of nothing else.
+- **Do everything that a ground station offers.** QGroundControl can watch, plan and command, but
+  [some of its buttons](docs/tool/qgroundcontrol.md#buttons-for-brant) need an autopilot that it knows.
+- **Take boats and robots on wheels through a mission.** They follow paths or drive to a goal, and only aircraft fly whole missions.
+- **See obstacles in the air.** Only a robot on wheels maps rooms and drives around things. An aircraft plans around the areas
+  and hills that you give it, and knows of nothing else.
 - **Stay the same.** Nothing is on crates.io, and any interface can still change.
 
 The [milestones](https://github.com/jbrodovsky/brant/milestones) say what comes next, without dates.
@@ -88,9 +106,14 @@ The [milestones](https://github.com/jbrodovsky/brant/milestones) say what comes 
 |---|---|---|
 | [`brant-flight`](crates/brant-flight/) | The autopilot: guidance, control, mixing, the mission and failsafes | yes |
 | [`brant-msgs`](crates/brant-msgs/) | The messages between the microcontroller that flies and a computer that plans | yes |
+| [`brant-mavlink`](crates/brant-mavlink/) | Lets QGroundControl and others who speak MAVLink watch, plan and command | yes |
+| [`brant-blocks`](crates/brant-blocks/) | Block diagrams as Rust code. It works without the autopilot, too | yes |
+| [`brant-map`](crates/brant-map/) | Maps and SLAM from the scans of a 2D lidar, with or without the autopilot | no |
+| [`brant-route`](crates/brant-route/) | Drives a robot to a place on such a map, around what is in the way | no |
+| [`brant-world`](crates/brant-world/) | Simulated rooms, with a lidar and a robot that carries it | no |
 | [`brant-logs`](crates/brant-logs/) | Reads flight logs of PX4, ArduPilot and Brant | no |
 | [`brant-doctor`](crates/brant-doctor/) | Finds what is wrong with the navigation in such a log | no |
-| [`brant-cli`](crates/brant-cli/) | The `brant` command: fly in the simulator, plan routes, and examine logs | no |
+| [`brant-cli`](crates/brant-cli/) | The `brant` command: fly in the simulator, plan routes, drive a robot through rooms, and examine logs | no |
 | [`brant-examples`](crates/brant-examples/) | The programs that the guide quotes | no |
 
 The guide is in [`docs/`](docs/index.md). `uvx --with-requirements docs/requirements.txt mkdocs serve` shows it.
