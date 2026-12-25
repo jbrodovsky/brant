@@ -1,6 +1,7 @@
 //! What a diagram is written like: declarations of nodes and rates, and wires between the nodes.
 
 use proc_macro2::Span;
+use syn::ext::IdentExt;
 use syn::parse::{Parse, ParseStream};
 use syn::punctuated::Punctuated;
 use syn::{
@@ -47,6 +48,34 @@ pub(crate) struct Node {
     pub(crate) kind: Kind,
     /// The name after the `@`.
     pub(crate) rate: Option<Ident>,
+}
+
+impl Node {
+    /// What the error of this node is called among the errors of the diagram: `speed_loop` becomes `SpeedLoop`.
+    ///
+    /// Not every name gives an identifier. `None` stands for a node that can't fail.
+    pub(crate) fn variant(&self) -> Option<String> {
+        let can_fail = match &self.kind {
+            Kind::Block(_) | Kind::State(_) => true,
+            Kind::Function(function) => function.error.is_some(),
+            _ => false,
+        };
+        if !can_fail {
+            return None;
+        }
+        let mut text = String::new();
+        for word in plain(&self.name).split('_') {
+            let mut letters = word.chars();
+            text.extend(letters.next().into_iter().flat_map(char::to_uppercase));
+            text.push_str(letters.as_str());
+        }
+        Some(text)
+    }
+}
+
+/// A name without `r#`, which is how it goes into the names that the macro makes.
+pub(crate) fn plain(name: &Ident) -> String {
+    name.unraw().to_string()
 }
 
 /// What a node is.
@@ -243,18 +272,20 @@ impl Parse for Function {
     }
 }
 
-/// Takes `Result<T, E>` apart. Any other type is the value itself, and the function has no error.
+/// Takes `Result<T, E>` apart. Any other type is the value itself, and the function has no error. That includes an alias
+/// with one or three arguments, and the type of a trait, such as `<T as Trait>::Result<A, B>`.
 fn value_and_error(returned: Type) -> (Type, Option<Type>) {
     let Type::Path(path) = &returned else {
         return (returned, None);
     };
-    let last = path.path.segments.last().filter(|last| last.ident == "Result");
+    let last = path.path.segments.last();
+    let last = last.filter(|last| last.ident == "Result" && path.qself.is_none());
     let Some(PathArguments::AngleBracketed(arguments)) = last.map(|last| &last.arguments) else {
         return (returned, None);
     };
     let mut arguments = arguments.args.iter();
-    match (arguments.next(), arguments.next()) {
-        (Some(GenericArgument::Type(value)), Some(GenericArgument::Type(error))) => {
+    match (arguments.next(), arguments.next(), arguments.next()) {
+        (Some(GenericArgument::Type(value)), Some(GenericArgument::Type(error)), None) => {
             (value.clone(), Some(error.clone()))
         }
         _ => (returned, None),
@@ -294,5 +325,30 @@ impl Parse for Endpoint {
             members.push(input.parse()?);
         }
         Ok(Self { name, members })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::value_and_error;
+
+    fn has_an_error(returned: &str) -> bool {
+        value_and_error(syn::parse_str(returned).unwrap()).1.is_some()
+    }
+
+    #[test]
+    fn only_a_result_with_a_value_and_an_error_is_taken_apart() {
+        for returned in ["Result<f64, Refused>", "::core::result::Result<f64, Refused>"] {
+            assert!(has_an_error(returned), "{returned}");
+        }
+        for returned in [
+            "f64",
+            "Result<f64>",
+            "Result<f64, Refused, Extra>",
+            "<Law as Guidance>::Result<f64, Refused>",
+            "Pair<f64, Refused>",
+        ] {
+            assert!(!has_an_error(returned), "{returned}");
+        }
     }
 }

@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use proc_macro2::Span;
 use syn::{Error, Ident, Member};
 
-use crate::syntax::{Diagram, Endpoint, Function, Kind, Node, TRANSITIONS, Wire};
+use crate::syntax::{Diagram, Endpoint, Function, Kind, Node, TRANSITIONS, Wire, plain};
 
 /// One arrow of a wire, from a source to a port.
 #[derive(Clone)]
@@ -69,6 +69,8 @@ impl Errors {
 pub(crate) fn schedule(diagram: &Diagram) -> syn::Result<Schedule> {
     let mut errors = Errors::default();
     check_names(diagram, &mut errors);
+    check_variants(diagram, &mut errors);
+    check_ports(diagram, &mut errors);
     check_rates(diagram, &mut errors);
     let edges = edges_of(diagram, &mut errors);
     // The checks below would only repeat what is wrong with a name.
@@ -87,7 +89,7 @@ pub(crate) fn schedule(diagram: &Diagram) -> syn::Result<Schedule> {
 
 fn check_names(diagram: &Diagram, errors: &mut Errors) {
     for (index, node) in diagram.nodes.iter().enumerate() {
-        let name = node.name.to_string();
+        let name = plain(&node.name);
         if TRANSITIONS.contains(&name.as_str()) {
             let message = format!("`{name}` stands for a change of rate, so nothing else can have this name");
             errors.report(node.name.span(), message);
@@ -99,9 +101,50 @@ fn check_names(diagram: &Diagram, errors: &mut Errors) {
             .nodes
             .iter()
             .take(index)
-            .any(|earlier| earlier.name == node.name)
+            .any(|earlier| plain(&earlier.name) == name)
         {
             errors.report(node.name.span(), format!("there are two nodes with the name `{name}`"));
+        }
+    }
+}
+
+/// The error of a diagram has a variant for each node that can fail, so these need names of their own, too.
+fn check_variants(diagram: &Diagram, errors: &mut Errors) {
+    let mut taken: BTreeMap<String, &Ident> = BTreeMap::new();
+    for node in &diagram.nodes {
+        let Some(variant) = node.variant() else {
+            continue;
+        };
+        let name = &node.name;
+        if syn::parse_str::<Ident>(&variant).is_err() {
+            let message = format!("`{name}` gives no name for its error, so it needs a word that starts with a letter");
+            errors.report(name.span(), message);
+        } else if variant == "TimeStep" && plain(name) != "time_step" {
+            let message = format!("the error of `{name}` would be `TimeStep`, which every diagram has already");
+            errors.report(name.span(), message);
+        } else if let Some(earlier) = taken.get(&variant) {
+            // Two nodes with the same name have an error already.
+            if plain(earlier) != plain(name) {
+                let message = format!("the errors of `{earlier}` and `{name}` would both be `{variant}`");
+                errors.report(name.span(), message);
+            }
+        } else {
+            taken.insert(variant, name);
+        }
+    }
+}
+
+fn check_ports(diagram: &Diagram, errors: &mut Errors) {
+    for node in &diagram.nodes {
+        let Kind::Function(function) = &node.kind else {
+            continue;
+        };
+        for (index, port) in function.ports.iter().enumerate() {
+            let mut earlier = function.ports.iter().take(index);
+            if earlier.any(|earlier| plain(&earlier.name) == plain(&port.name)) {
+                let message = format!("`{}` has two ports with the name `{}`", node.name, port.name);
+                errors.report(port.name.span(), message);
+            }
         }
     }
 }
@@ -112,7 +155,7 @@ fn check_rates(diagram: &Diagram, errors: &mut Errors) {
             .rates
             .iter()
             .take(index)
-            .any(|earlier| earlier.name == rate.name)
+            .any(|earlier| plain(&earlier.name) == plain(&rate.name))
         {
             errors.report(
                 rate.name.span(),
@@ -348,6 +391,7 @@ fn feed_of_function(node: &Node, function: &Function, incoming: &[&Edge]) -> syn
     let name = &node.name;
     let ports = &function.ports;
     match &feed {
+        Feed::Whole(edge) if ports.is_empty() => Err(Error::new(edge.span, format!("`{name}` has no ports"))),
         Feed::Whole(edge) if ports.len() != 1 => {
             let message = format!("`{name}` has {} ports, so a wire has to name one", ports.len());
             Err(Error::new(edge.span, message))
@@ -622,5 +666,72 @@ mod tests {
             errors("input time_step: f64; output y: f64; wire time_step -> y;"),
             ["every step has a `time_step` already"]
         );
+        assert_eq!(
+            errors("input r#time_step: f64; output y: f64; wire r#time_step -> y;"),
+            ["every step has a `time_step` already"]
+        );
+    }
+
+    #[test]
+    fn a_name_without_a_name_for_its_error_is_refused() {
+        for name in ["_1", "__", "self_"] {
+            let messages = errors(&format!("{ENDS} block {name}: Gain; wire u -> {name} -> y;"));
+            let expected =
+                format!("`{name}` gives no name for its error, so it needs a word that starts with a letter");
+            assert_eq!(messages, [expected]);
+        }
+        // An input can't fail, and nor can a function without a `Result`.
+        assert!(check("input _1: f64; output y: f64; wire _1 -> y;").is_ok());
+        let function = |returned| format!("{ENDS} function _1: path(a: f64) -> {returned}; wire u -> _1 -> y;");
+        assert!(check(&function("f64")).is_ok());
+        assert_eq!(errors(&function("Result<f64, Refused>")).len(), 1);
+    }
+
+    #[test]
+    fn a_name_whose_error_is_the_one_of_the_time_step_is_refused() {
+        for name in ["TimeStep", "_time_step", "time__step"] {
+            let messages = errors(&format!("{ENDS} state {name}: Delay; wire u -> {name} -> y;"));
+            let expected = format!("the error of `{name}` would be `TimeStep`, which every diagram has already");
+            assert_eq!(messages, [expected]);
+        }
+    }
+
+    #[test]
+    fn names_with_the_same_name_for_their_errors_are_refused() {
+        for (first, second, variant) in [("a_b", "a__b", "AB"), ("_a", "a", "A")] {
+            let body = format!("block {first}: Gain; block {second}: Gain; wire u -> {first} -> {second} -> y;");
+            let expected = format!("the errors of `{first}` and `{second}` would both be `{variant}`");
+            assert_eq!(errors(&format!("{ENDS} {body}")), [expected]);
+        }
+    }
+
+    #[test]
+    fn a_raw_name_is_the_same_as_the_plain_one() {
+        let body = "block a: Gain; block r#a: Gain; wire u -> a -> r#a -> y;";
+        assert_eq!(
+            errors(&format!("{ENDS} {body}")),
+            ["there are two nodes with the name `a`"]
+        );
+        let body = "rate slow = every 2; rate r#slow = every 2; block a: Gain @ slow; block b: Gain @ r#slow;
+            wire u -> sample -> a -> b -> hold -> y;";
+        assert_eq!(
+            errors(&format!("{ENDS} {body}")),
+            ["there are two rates with the name `r#slow`"]
+        );
+    }
+
+    #[test]
+    fn the_ports_of_a_function_have_names_of_their_own() {
+        let body = "function f: path(a: f64, a: f64) -> f64; wire u -> f.a; wire f -> y;";
+        assert_eq!(
+            errors(&format!("{ENDS} {body}")),
+            ["`f` has two ports with the name `a`"]
+        );
+    }
+
+    #[test]
+    fn a_function_without_ports_takes_no_wire() {
+        let body = "function f: path() -> f64; wire u -> f; wire f -> y;";
+        assert_eq!(errors(&format!("{ENDS} {body}")), ["`f` has no ports"]);
     }
 }

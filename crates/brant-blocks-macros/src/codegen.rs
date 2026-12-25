@@ -4,7 +4,8 @@
 //! The span of a wire goes onto the code that comes from it, so that the compiler points at the wire if its two ends
 //! have different types.
 //!
-//! The written functions switch Clippy off for themselves: whoever uses the macro can't do anything about their style.
+//! One lint is off, on the enum of the errors: it would ask for `Eq`, which the error of a block may not have. All others
+//! are on, so that they still see the `constant` expressions, which are the user's own code.
 
 use proc_macro2::{Span, TokenStream};
 use quote::{ToTokens, format_ident, quote, quote_spanned};
@@ -122,15 +123,9 @@ fn rate_field(name: &Ident) -> Ident {
     format_ident!("rate_{name}", span = Span::call_site())
 }
 
-/// `speed_loop` becomes `SpeedLoop`.
-fn variant(name: &Ident) -> Ident {
-    let mut text = String::new();
-    for word in name.to_string().trim_start_matches("r#").split('_') {
-        let mut letters = word.chars();
-        text.extend(letters.next().into_iter().flat_map(char::to_uppercase));
-        text.push_str(letters.as_str());
-    }
-    format_ident!("{text}", span = name.span())
+/// The variant for the error of a node, in the enum of the diagram's errors. `graph` has checked these names.
+fn variant(node: &Node) -> Option<Ident> {
+    node.variant().map(|text| Ident::new(&text, node.name.span()))
 }
 
 /// What the declaration says about a node, or else `default`.
@@ -169,7 +164,7 @@ fn diagram_struct(diagram: &Diagram, names: &Names) -> TokenStream {
 fn blocks_struct(diagram: &Diagram, names: &Names) -> TokenStream {
     let (visibility, blocks) = (&diagram.visibility, &names.blocks);
     let derives = derives(diagram);
-    let title = format!("The blocks of [`{}`].", names.diagram);
+    let title = format!("The blocks and parameters of [`{}`].", names.diagram);
     let fields = settings(diagram).map(|(node, field)| {
         let name = &node.name;
         let word = if node.kind.is_steady() { "parameter" } else { "block" };
@@ -247,12 +242,12 @@ fn failing(diagram: &Diagram) -> impl Iterator<Item = (&Node, &'static str, Toke
 fn error_enum(diagram: &Diagram, names: &Names) -> TokenStream {
     let (visibility, error) = (&diagram.visibility, &names.error);
     let title = format!(
-        "Why a step of [`{}`] failed, with the block that refused it.",
+        "Why a step of [`{}`] failed, with the block or function that refused it.",
         names.diagram
     );
     let (mut variants, mut messages, mut sources) = (Vec::new(), Vec::new(), Vec::new());
     for (node, word, node_error) in failing(diagram) {
-        let (name, variant) = (&node.name, variant(&node.name));
+        let (name, variant) = (&node.name, variant(node));
         let documentation = format!("The {word} `{name}` failed.");
         let message = format!("{word} `{name}`: {{}}");
         variants.push(quote! { #[doc = #documentation] #variant(#node_error) });
@@ -327,12 +322,11 @@ fn inherent_impl(diagram: &Diagram, schedule: &Schedule, names: &Names) -> Token
     let held = slow(diagram).map(|(node, _)| held(&node.name));
     let body = step_body(diagram, schedule, names);
     quote! {
-        #[allow(clippy::all, clippy::pedantic, clippy::nursery, dead_code)]
         impl #name {
             /// The diagram as a flowchart in the language of Mermaid.
             #visibility const MERMAID: &'static str = #picture;
 
-            /// Makes the diagram out of its blocks.
+            /// Makes the diagram out of its blocks and parameters.
             #[must_use]
             #visibility const fn new(blocks: #blocks) -> Self {
                 Self {
@@ -342,13 +336,13 @@ fn inherent_impl(diagram: &Diagram, schedule: &Schedule, names: &Names) -> Token
                 }
             }
 
-            /// The blocks.
+            /// The blocks and parameters.
             #[must_use]
             #visibility const fn blocks(&self) -> &#blocks {
                 &self.blocks
             }
 
-            /// The blocks, to change their settings between two steps.
+            /// The blocks and parameters, to change them between two steps.
             #[must_use]
             #visibility const fn blocks_mut(&mut self) -> &mut #blocks {
                 &mut self.blocks
@@ -359,7 +353,7 @@ fn inherent_impl(diagram: &Diagram, schedule: &Schedule, names: &Names) -> Token
             ///
             /// # Errors
             ///
-            /// Returns the error of the first block that fails. The blocks before it have made their step.
+            /// Returns the error of the first block or function that fails. The blocks before it have made their step.
             #[inline]
             #visibility fn step_with_signals(
                 &mut self,
@@ -383,7 +377,6 @@ fn block_impl(diagram: &Diagram, names: &Names) -> TokenStream {
     let rates = diagram.rates.iter().map(|rate| rate_field(&rate.name));
     let held = slow(diagram).map(|(node, _)| held(&node.name));
     quote! {
-        #[allow(clippy::all, clippy::pedantic, clippy::nursery)]
         impl ::brant_blocks::Block for #name {
             type Input = #input;
             type Output = #output;
@@ -521,7 +514,7 @@ fn state_update(node: &Node, schedule: &Schedule, error: &Ident) -> Option<Token
     let Kind::State(block) = &node.kind else {
         return None;
     };
-    let (name, variant, time_step) = (&node.name, variant(&node.name), time_step_of(node));
+    let (name, variant, time_step) = (&node.name, variant(node), time_step_of(node));
     let input = block_input(node, block, schedule);
     let update = quote! {
         <#block as ::brant_blocks::StateBlock>::update(&mut self.blocks.#name, #input, #time_step)
@@ -546,7 +539,7 @@ fn run(node: &Node, schedule: &Schedule, error: &Ident) -> TokenStream {
             function.error.as_ref().map_or_else(
                 || quote! { { let value: #output = #path(#(#arguments),*); value } },
                 |function_error| {
-                    let variant = variant(name);
+                    let variant = variant(node);
                     quote! { {
                         let value: ::core::result::Result<#output, #function_error> = #path(#(#arguments),*);
                         value.map_err(#error::#variant)?
@@ -555,7 +548,7 @@ fn run(node: &Node, schedule: &Schedule, error: &Ident) -> TokenStream {
             )
         }
         Kind::Block(block) => {
-            let (variant, input) = (variant(name), block_input(node, block, schedule));
+            let (variant, input) = (variant(node), block_input(node, block, schedule));
             quote! {
                 <#block as ::brant_blocks::Block>::step(&mut self.blocks.#name, #input, #time_step)
                     .map_err(#error::#variant)?

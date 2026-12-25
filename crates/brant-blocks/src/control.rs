@@ -151,7 +151,12 @@ impl<C: Controller<Scalar = f64, Output: Copy + Debug> + Inhibit> Block for Inhi
 
     fn step(&mut self, input: Self::Input, time_step: f64) -> Result<C::Output, ControlError> {
         self.0.inhibit(input.saturation);
-        self.0.update(&input.setpoint, &input.measurement, time_step)
+        let result = self.0.update(&input.setpoint, &input.measurement, time_step);
+        if result.is_err() {
+            // A controller keeps this through an error, for its next update. The next step brings its own.
+            self.0.inhibit(Saturation::Unsaturated);
+        }
+        result
     }
 
     fn reset(&mut self) {
@@ -250,5 +255,31 @@ impl<P: Plant<f64, Output: Copy + Debug>> StateBlock for Simulated<P, P::State> 
 
     fn reset(&mut self) {
         self.state = self.initial;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Inhibited, InhibitedInput};
+    use crate::Block;
+    use regulate::OutputLimits;
+    use regulate::limits::Saturation;
+    use regulate::pid::{Gains, Pid};
+
+    #[test]
+    fn a_step_that_fails_changes_nothing() {
+        let limits = OutputLimits::symmetric(10.0).unwrap();
+        let mut block = Inhibited(Pid::new(Gains::parallel(0.0, 1.0, 0.0).unwrap(), limits));
+        let input = |measurement, saturation| InhibitedInput {
+            setpoint: 1.0,
+            measurement,
+            saturation,
+        };
+        block.step(input(0.0, Saturation::Unsaturated), 0.5).unwrap();
+        let before = block;
+        for saturation in [Saturation::Unsaturated, Saturation::Lower, Saturation::Upper] {
+            assert!(block.step(input(f64::NAN, saturation), 0.5).is_err());
+            assert_eq!(block, before);
+        }
     }
 }

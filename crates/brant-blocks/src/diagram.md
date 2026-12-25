@@ -128,7 +128,7 @@ ran as its `time_step`. Wherever a wire goes from one rate to another, it says s
 - `fast -> sample -> slow`: the slow block reads what the fast one says when it is due, and misses the rest.
 
 ```
-use brant_blocks::elements::{Delay, Gain};
+use brant_blocks::elements::Gain;
 use brant_blocks::{Block, diagram};
 
 diagram! {
@@ -167,6 +167,7 @@ A `#[derive(...)]` on `Name` also goes to `NameBlocks`, and documentation goes t
 
 # Errors
 
-A step stops at the first block that fails. The blocks before it have made their step, and the `state` blocks haven't.
-The rates don't go on, so the next step does the same again. If a diagram has to stay as it was, put it into
-[`Atomic`](crate::Atomic).
+A step stops at the first block that fails. The blocks before it have made their step. The `state` blocks are updated
+last, in the order of their declarations: if a `block` fails, none of them is, and if a `state` block refuses its input,
+those before it are. The rates don't go on, so the next step does the same again. If a diagram has to stay as it was, put
+it into [`Atomic`](crate::Atomic).

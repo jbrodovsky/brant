@@ -235,8 +235,8 @@ pub struct EnabledInput<I> {
 
 /// A block, or a whole diagram, that only runs while it is enabled.
 ///
-/// Each time it is enabled again it starts afresh, so that an integral doesn't bring back what it held long ago. While
-/// it is off, its output is a value that you choose.
+/// While it is off, its output is a value that you choose, and the block is reset. So it starts afresh each time it is
+/// enabled again, and an integral doesn't bring back what it held long ago.
 ///
 /// # Examples
 ///
@@ -252,17 +252,12 @@ pub struct EnabledInput<I> {
 pub struct Enabled<B, O> {
     block: B,
     while_off: O,
-    was_enabled: bool,
 }
 
 impl<B: Block> Enabled<B, B::Output> {
     /// Makes it with the output that it has `while_off`.
     pub const fn new(block: B, while_off: B::Output) -> Self {
-        Self {
-            block,
-            while_off,
-            was_enabled: false,
-        }
+        Self { block, while_off }
     }
 
     /// The block inside.
@@ -282,21 +277,16 @@ impl<B: Block> Block for Enabled<B, B::Output> {
     type Error = B::Error;
 
     fn step(&mut self, input: Self::Input, time_step: f64) -> Result<B::Output, B::Error> {
+        // The reset comes here, and not when it is enabled again, because that step can fail and must then change nothing.
         if !input.enabled {
-            self.was_enabled = false;
+            self.block.reset();
             return Ok(self.while_off);
         }
-        if !self.was_enabled {
-            self.block.reset();
-        }
-        let output = self.block.step(input.input, time_step)?;
-        self.was_enabled = true;
-        Ok(output)
+        self.block.step(input.input, time_step)
     }
 
     fn reset(&mut self) {
         self.block.reset();
-        self.was_enabled = false;
     }
 }
 
@@ -332,19 +322,21 @@ const _: () = {
 
 #[cfg(test)]
 mod tests {
-    use super::{Block, Enabled, EnabledInput};
-    use core::convert::Infallible;
+    use super::{Block, BlockError, Enabled, EnabledInput};
 
-    /// Adds up its input, without a time.
-    #[derive(Debug, Default)]
+    /// Adds up its input, without a time, and refuses what isn't finite.
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
     struct Total(f64);
 
     impl Block for Total {
         type Input = f64;
         type Output = f64;
-        type Error = Infallible;
+        type Error = BlockError;
 
-        fn step(&mut self, input: f64, _time_step: f64) -> Result<f64, Infallible> {
+        fn step(&mut self, input: f64, _time_step: f64) -> Result<f64, BlockError> {
+            if !input.is_finite() {
+                return Err(BlockError::NonFinite);
+            }
             self.0 += input;
             Ok(self.0)
         }
@@ -360,5 +352,19 @@ mod tests {
         let mut run = |enabled| total.step(EnabledInput { enabled, input: 1.0 }, 0.1).unwrap();
         let outputs = [true, true, false, false, true, true].map(&mut run);
         assert_eq!(outputs, [1.0, 2.0, -1.0, -1.0, 1.0, 2.0]);
+    }
+
+    #[test]
+    fn a_step_that_fails_changes_nothing() {
+        let input = |enabled, input| EnabledInput { enabled, input };
+        let mut total = Enabled::new(Total::default(), -1.0);
+        total.step(input(true, 1.0), 0.1).unwrap();
+        for enabled in [true, false] {
+            total.step(input(enabled, 1.0), 0.1).unwrap();
+            let before = total;
+            assert_eq!(total.step(input(true, f64::NAN), 0.1), Err(BlockError::NonFinite));
+            assert_eq!(total, before);
+        }
+        assert_eq!(total.step(input(true, 1.0), 0.1), Ok(1.0));
     }
 }
