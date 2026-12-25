@@ -14,7 +14,7 @@ north (m)  east (m)  time (s)  off the goal (cm)
      7.50      9.50        25                  4
      3.00     13.50        19                  4
 
-It touched nothing, and was never nearer than 7 cm to a wall.
+It touched nothing, and was never nearer than 6 cm to a wall.
 The plot is target/drive/drive.svg.
 ```
 

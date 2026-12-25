@@ -5,6 +5,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
 
 use brant_cli::drive::{DriveConfig, DriveError, run};
 use brant_route::Reason;
@@ -97,4 +98,56 @@ fn it_says_what_is_wrong_with_the_settings() {
         error.to_string(),
         "can't go to 1,4.05: the robot doesn't fit where the goal is"
     );
+}
+
+/// Runs `brant drive` with these arguments.
+fn brant_drive(arguments: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_brant"))
+        .arg("drive")
+        .args(arguments)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn the_command_takes_goals_and_rooms_and_says_where_the_plot_is() {
+    let folder = folder("command");
+    fs::create_dir_all(&folder).unwrap();
+    let rooms = folder.join("rooms.toml");
+    fs::write(&rooms, TWO_ROOMS).unwrap();
+    let paths = [&rooms, &folder].map(|path| path.to_str().unwrap());
+    let done = brant_drive(&["--to", "1,1", "--to", "3, 7", "--rooms", paths[0], "-o", paths[1]]);
+    let printed = String::from_utf8(done.stdout).unwrap();
+    assert!(done.status.success(), "{printed}");
+    assert!(printed.starts_with("Mapped \"two rooms\""), "{printed}");
+    let plot = folder.join("drive.svg");
+    assert!(
+        printed.ends_with(&format!("The plot is {}.\n", plot.display())),
+        "{printed}"
+    );
+    assert!(plot.exists());
+}
+
+#[test]
+fn the_command_fails_if_the_robot_touches_a_wall() {
+    let folder = folder("touches");
+    fs::create_dir_all(&folder).unwrap();
+    let rooms = folder.join("rooms.toml");
+    // Whoever steers it drives along the wall, 5 cm from its middle.
+    fs::write(&rooms, TWO_ROOMS.replace("way = [", "way = [[0.05, 1.0], ")).unwrap();
+    let paths = [&rooms, &folder].map(|path| path.to_str().unwrap());
+    let done = brant_drive(&["--to", "1,1", "--rooms", paths[0], "-o", paths[1]]);
+    assert_eq!(done.status.code(), Some(1));
+    assert!(String::from_utf8(done.stdout).unwrap().contains("It touched a wall."));
+    let error = String::from_utf8(done.stderr).unwrap();
+    assert_eq!(error, "error: the robot gave a goal up or touched a wall\n");
+}
+
+#[test]
+fn the_command_refuses_a_place_that_is_none() {
+    for arguments in [&["--to", "1"][..], &["--to", "1,x"], &["--to", "1,NaN"], &[]] {
+        let done = brant_drive(arguments);
+        assert_eq!(done.status.code(), Some(2), "{arguments:?}");
+        assert_eq!(String::from_utf8(done.stdout).unwrap(), "");
+    }
 }

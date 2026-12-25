@@ -12,6 +12,8 @@ const SCALE: f64 = 50.0;
 const MARGIN: f64 = 40.0;
 /// Below the map for the legend, in pixels.
 const LEGEND: f64 = 30.0;
+/// The least width of the picture, in pixels, so that the legend fits below a narrow map.
+const LEAST_WIDTH: f64 = 560.0;
 
 /// Where things are in the picture.
 struct Frame {
@@ -51,7 +53,7 @@ pub(super) fn svg(
     goals: &[Vector2<f64>],
 ) -> String {
     let frame = Frame::around(map);
-    let width = frame.size.y.mul_add(SCALE, 2.0 * MARGIN);
+    let width = frame.size.y.mul_add(SCALE, 2.0 * MARGIN).max(LEAST_WIDTH);
     let height = frame.size.x.mul_add(SCALE, 2.0 * MARGIN) + LEGEND;
     let mut text = format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {width:.0} {height:.0}\" font-family=\"sans-serif\" \

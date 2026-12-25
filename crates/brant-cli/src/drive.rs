@@ -102,17 +102,21 @@ impl Display for DriveSummary {
             match summary.gave_up {
                 None => writeln!(f)?,
                 Some(Reason::NoWay) => writeln!(f, "  gave up: there is no way")?,
-                Some(_) => writeln!(f, "  gave up: something is in the way")?,
+                Some(Reason::Blocked) => writeln!(f, "  gave up: something is in the way")?,
             }
         }
         let nearest = self.nearest.get::<centimeter>();
-        if nearest > 0.0 {
+        if nearest <= 0.0 {
+            write!(f, "\nIt touched a wall.")
+        } else if nearest < 1.0 {
+            write!(f, "\nIt touched nothing, but came nearer than 1 cm to a wall.")
+        } else {
+            // Rounded down, because it says what the robot kept at least.
             write!(
                 f,
-                "\nIt touched nothing, and was never nearer than {nearest:.0} cm to a wall."
+                "\nIt touched nothing, and was never nearer than {:.0} cm to a wall.",
+                nearest.floor()
             )
-        } else {
-            write!(f, "\nIt touched a wall.")
         }
     }
 }
