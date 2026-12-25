@@ -153,6 +153,23 @@ fn a_receiver_that_lost_its_power_is_set_up_again() {
 }
 
 #[test]
+fn a_receiver_that_sends_other_messages_is_set_up_again() {
+    let mut bench = Bench::new(Faults::default());
+    assert!(bench.run(0, 100, |seconds| Some(fix(40.0, -75.0, seconds))).len() > 40);
+    // UBX-NAV-EOE, which ends the messages of one moment. A receiver can be set to send that and nothing else.
+    let other = [0xB5, 0x62, 0x01, 0x61, 0x04, 0x00, 0, 0, 0, 0, 0x66, 0xC7];
+    for time in (10_200_000..13_000_000).step_by(200_000) {
+        for byte in other {
+            assert_eq!(bench.driver.receive(byte, Micros(time)), None);
+        }
+    }
+    assert_eq!(bench.driver.broken_messages(), 0);
+    let now = Micros(12_800_000);
+    assert!(matches!(bench.driver.state(now), LinkState::Garbled { .. }));
+    assert!(bench.driver.needs_set_up(now));
+}
+
+#[test]
 fn a_bad_line_costs_fixes_and_changes_none() {
     let faults = Faults {
         flipped: 1e-3,
