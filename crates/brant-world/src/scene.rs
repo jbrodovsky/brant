@@ -65,20 +65,21 @@ impl Scene {
     /// The same in metres, along a unit vector.
     pub(crate) fn cast(&self, origin: Vector2<f64>, direction: Vector2<f64>, reach: f64) -> Option<f64> {
         let walls = self.plan.walls().iter();
-        let nearest = walls
+        walls
             .filter_map(|wall| wall.distance_along(origin, direction))
-            .fold(f64::INFINITY, f64::min);
-        (nearest <= reach).then_some(nearest)
+            .reduce(f64::min)
+            .filter(|nearest| *nearest <= reach)
     }
 
-    /// How far it is from this pose to the nearest thing, in any direction. A plan always has walls, so there is one.
+    /// How far it is from this pose to the nearest thing, in any direction. A plan always has walls, so there is one. It isn't a
+    /// number if the position isn't one.
     pub fn clearance(&self, pose: &PlanarPose) -> Length {
         let position = Place::new(pose).position;
         let walls = self.plan.walls().iter();
         let nearest = walls
             .map(|wall| (wall.nearest(position) - position).norm())
-            .fold(f64::INFINITY, f64::min);
-        Length::new::<meter>(nearest)
+            .reduce(f64::min);
+        Length::new::<meter>(nearest.unwrap_or(f64::NAN))
     }
 
     /// Whether a round robot touches something at `pose`. Its sensors and its motion don't change by that:

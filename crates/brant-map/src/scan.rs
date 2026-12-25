@@ -78,8 +78,12 @@ impl<'a> LaserScan<'a> {
     pub fn beams(self) -> impl Iterator<Item = Beam> + use<'a> {
         let count = self.ranges.len() as u64;
         let time = move |index: u64| {
-            let since_start = self.duration.0.saturating_mul(index).checked_div(count);
-            Micros(self.started_at.0.saturating_add(since_start.unwrap_or(0)))
+            // With 128 bits, no turn is too long to be multiplied.
+            let since_start = u128::from(self.duration.0).saturating_mul(u128::from(index));
+            let since_start = since_start.checked_div(u128::from(count)).unwrap_or(0);
+            // A part of the duration, so it always fits.
+            let since_start = u64::try_from(since_start).unwrap_or(u64::MAX);
+            Micros(self.started_at.0.saturating_add(since_start))
         };
         (0_u64..).zip(self.ranges).map(move |(index, range)| Beam {
             time: time(index),

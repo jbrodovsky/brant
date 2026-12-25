@@ -109,9 +109,16 @@ impl FloorPlan {
     ///
     /// # Errors
     ///
-    /// Returns [`WorldError::Toml`] if the text isn't such a plan, and otherwise the errors of [`new`](Self::new).
+    /// Returns [`WorldError::Toml`] if the text isn't such a plan, [`WorldError::Number`] if a wall has fewer than two corners, and
+    /// otherwise the errors of [`new`](Self::new).
     pub fn from_toml(text: &str) -> Result<Self, WorldError> {
         let file: PlanFile = toml::from_str(text)?;
+        if file.walls.iter().any(|corners| corners.len() < 2) {
+            return Err(NavError::Invalid {
+                what: "floor plan: a wall with fewer than two corners",
+            }
+            .into());
+        }
         let start = PlanarPose {
             north: Length::new::<length::meter>(file.start.north),
             east: Length::new::<length::meter>(file.start.east),

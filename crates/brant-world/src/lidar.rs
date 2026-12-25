@@ -48,7 +48,7 @@ pub struct LidarConfig {
     pub missing: f64,
     /// Where it is on the robot: ahead of the point that the robot's pose describes, to the right of it, and turned.
     pub mounting: PlanarPose,
-    /// How long after its last beam a scan is available.
+    /// How long after the end of its turn a scan is available.
     pub delay: Micros,
 }
 
@@ -86,7 +86,13 @@ impl LidarConfig {
         check_not_negative(self.smallest_range.value, "lidar smallest range")?;
         check_positive((self.largest_range - self.smallest_range).value, "lidar largest range")?;
         check_not_negative(self.noise.value, "lidar noise")?;
-        check_not_negative(self.missing, "lidar missing returns")
+        check_not_negative(self.missing, "lidar missing returns")?;
+        if self.missing > 1.0 {
+            return Err(NavError::Invalid {
+                what: "lidar missing returns: more than 1, which is all of them",
+            });
+        }
+        Ok(())
     }
 
     fn angle_step(&self) -> Angle {
@@ -156,8 +162,8 @@ pub struct Lidar {
     rng: ChaCha12Rng,
     /// When the robot was last seen, and where.
     seen: Option<(Micros, Place)>,
-    /// When the present turn began.
-    started_at: Micros,
+    /// When the present turn began. `None` before the first one, and if the clock can't count as far as the next one.
+    started_at: Option<Micros>,
     /// The ranges of the present turn so far.
     ranges: Vec<Option<Length>>,
     /// Scans that haven't been taken, the oldest first.
@@ -176,7 +182,7 @@ impl Lidar {
             config,
             rng: random_numbers(seed),
             seen: None,
-            started_at: Micros(0),
+            started_at: None,
             ranges: Vec::new(),
             ready: VecDeque::new(),
         })
@@ -198,18 +204,14 @@ impl Lidar {
             return Err(NavError::NonFinite { what: "robot pose" });
         }
         let (before, from) = *self.seen.get_or_insert_with(|| {
-            self.started_at = now;
+            self.started_at = Some(now);
             (now, place)
         });
         let passed = now.since(before).ok_or(NavError::TimeMismatch {
             expected: before,
             found: now,
         })?;
-        loop {
-            let due = self.next_beam_at();
-            if due > now {
-                break;
-            }
+        while let Some(due) = self.next_beam_at().filter(|due| *due <= now) {
             let part = due.since(before).unwrap_or_default().as_seconds() / passed.as_seconds();
             // Not a number if no time has passed.
             let robot = from.towards(&place, if part.is_finite() { part } else { 1.0 });
@@ -226,15 +228,15 @@ impl Lidar {
         is_available.then(|| self.ready.pop_front()).flatten()
     }
 
-    fn next_beam_at(&self) -> Micros {
-        let sent = self.ranges.len() as u64;
-        let since_start = self
-            .config
-            .turn
-            .0
-            .saturating_mul(sent)
-            .checked_div(u64::from(self.config.beams));
-        Micros(self.started_at.0.saturating_add(since_start.unwrap_or(0)))
+    /// When the next beam goes out, or `None` if that is later than the clock can count.
+    fn next_beam_at(&self) -> Option<Micros> {
+        // With 128 bits, no turn is too long to be multiplied.
+        let turn = u128::from(self.config.turn.0);
+        let since_start = turn
+            .saturating_mul(self.ranges.len() as u128)
+            .checked_div(u128::from(self.config.beams))?;
+        let since_start = u64::try_from(since_start).ok()?;
+        self.started_at?.0.checked_add(since_start).map(Micros)
     }
 
     /// Measures one range from where the robot is, and ends the turn if it was the last.
@@ -258,15 +260,19 @@ impl Lidar {
         }
     }
 
+    /// Hands over the turn that is over, and begins the next one.
     fn end_turn(&mut self) {
-        let last_beam = self.next_beam_at();
-        self.ready.push_back(Scan {
-            available_at: Micros(last_beam.0.saturating_add(self.config.delay.0)),
-            started_at: self.started_at,
-            duration: self.config.turn,
-            config: self.config,
-            ranges: std::mem::take(&mut self.ranges),
-        });
-        self.started_at = last_beam;
+        let ends_at = self.next_beam_at();
+        let ranges = std::mem::take(&mut self.ranges);
+        if let Some(started_at) = std::mem::replace(&mut self.started_at, ends_at) {
+            let ends_at = ends_at.unwrap_or(Micros(u64::MAX));
+            self.ready.push_back(Scan {
+                available_at: Micros(ends_at.0.saturating_add(self.config.delay.0)),
+                started_at,
+                duration: self.config.turn,
+                config: self.config,
+                ranges,
+            });
+        }
     }
 }
