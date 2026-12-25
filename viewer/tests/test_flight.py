@@ -45,7 +45,8 @@ def show_flight(vehicle: str, output: Path) -> Shown:
     assert log.is_file(), "run `just viewer`, which flies the demos"
     recording = rr.RecordingStream("test")
     recording.save(output)
-    show(log, recording, DASHBOARD)
+    with log.open("rb") as file:
+        show(file, recording, DASHBOARD)
     recording.disconnect()
     return Shown(output)
 
