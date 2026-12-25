@@ -1,0 +1,29 @@
+//! Simulated rooms for ground robots.
+//!
+//! A [`FloorPlan`] has the walls of a building, from a file. A [`Scene`] says how far something is in a direction, and whether
+//! a robot touches anything. A [`Lidar`] looks at it from a robot that moves, and a [`LidarRobot`] is such a robot, on two wheels
+//! with encoders.
+//!
+//! The world is flat: everything is as seen from above, and as high as the lidar. That is enough to test mapping and
+//! driving, and thousands of times faster than a 3D engine.
+//!
+//! This is for a simulation on a desktop computer. Unlike the crates that fly, it allocates and reads files.
+
+mod error;
+mod geometry;
+mod lidar;
+mod plan;
+mod robot;
+mod scene;
+
+pub use error::WorldError;
+pub use geometry::Wall;
+pub use lidar::{Lidar, LidarConfig, Scan};
+pub use plan::FloorPlan;
+pub use robot::{LidarRobot, Seen, WHEELS, navigator, plane, position};
+pub use scene::Scene;
+
+/// The README, so that its examples are compiled with the documentation tests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct Readme;

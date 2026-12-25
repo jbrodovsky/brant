@@ -229,6 +229,7 @@ version = "0.1.0"
 dependencies = [
  "brant-blocks",
  "brant-flight",
+ "brant-world",
  "num-traits",
  "plotters",
  "rand_chacha",
@@ -251,6 +252,13 @@ dependencies = [
  "regulate",
  "strapdown",
  "strapdown-physics",
+]
+
+[[package]]
+name = "brant-map"
+version = "0.1.0"
+dependencies = [
+ "strapdown",
 ]
 
 [[package]]
@@ -277,6 +285,22 @@ dependencies = [
  "rand_chacha",
  "serde",
  "strapdown",
+]
+
+[[package]]
+name = "brant-world"
+version = "0.1.0"
+dependencies = [
+ "brant-map",
+ "libm",
+ "rand_chacha",
+ "rand_core",
+ "rand_distr",
+ "serde",
+ "strapdown",
+ "strapdown-physics",
+ "thiserror",
+ "toml",
 ]
 
 [[package]]

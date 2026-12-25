@@ -1,0 +1,19 @@
+[package]
+name = "brant-map"
+description = "Maps from the scans of a 2D lidar, for robots that drive indoors."
+readme = "README.md"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+categories = ["science::robotics", "algorithms", "simulation"]
+keywords = ["mapping", "slam", "lidar", "occupancy", "robotics"]
+rust-version.workspace = true
+
+[dependencies]
+strapdown.workspace = true
+
+[lints]
+workspace = true

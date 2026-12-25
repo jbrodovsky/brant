@@ -23,6 +23,7 @@ strapdown-physics.workspace = true
 [dev-dependencies]
 # Only the programs in `examples/` use it.
 brant-blocks = { workspace = true, features = ["regulate"] }
+brant-world.workspace = true
 
 [lints]
 workspace = true

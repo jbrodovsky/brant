@@ -1,0 +1,8 @@
+# A corridor that runs to the north, with nothing on its walls. All numbers are in metres: [north, east].
+name = "corridor"
+start = { north = 1.0, east = 1.0, heading_deg = 0.0 }
+walls = [[[0.0, 0.0], [40.0, 0.0], [40.0, 2.0], [0.0, 2.0], [0.0, 0.0]]]
+# A way that shows a robot all of it.
+way = [
+    [38.0, 1.0],
+]
