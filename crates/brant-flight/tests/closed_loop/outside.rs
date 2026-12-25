@@ -6,7 +6,9 @@
 use std::collections::VecDeque;
 
 use brant_flight::strapdown::nalgebra::{UnitQuaternion, Vector3};
-use brant_flight::{Aid, Failsafe, GnssUse, MissionItem, Mode, OutsideTrouble, PositionSource, SourceRanking};
+use brant_flight::{
+    Aid, Failsafe, GnssUse, MissionItem, Mode, OutsideLimits, OutsideTrouble, PositionSource, SourceRanking,
+};
 use rand_chacha::ChaCha12Rng;
 use rand_chacha::rand_core::SeedableRng;
 use rand_distr::{Distribution, StandardNormal};
@@ -17,7 +19,7 @@ use strapdown::{
 use strapdown_physics::BodyState;
 
 use crate::flight::SAMPLES_PER_SECOND;
-use crate::multirotor_mission::{Knowledge, Moment, Trip, for_seeds, waypoint};
+use crate::multirotor_mission::{Knowledge, Moment, STANDING, Trip, for_seeds, waypoint};
 use crate::sensing::{meters, plane, seconds};
 
 /// Every test flies these many seeds of the gusts, of the noise of the sensors and of that of the source.
@@ -660,4 +662,49 @@ fn it_arms_and_flies_a_whole_mission_with_gnss_left_out() {
     let deceive = |trip: &mut Trip| trip.gnss_wrong_by = 1_000.0;
     let ranking = SourceRanking::only(&[FROM_SOURCE]).unwrap();
     assert_flies_without_gnss("GNSS left out", ranking, Some(GnssUse::LeftOut), deceive);
+}
+
+/// How far off the height is that the vehicle knows, RMS from the take-off to the landing, in metres. It flies through a hall
+/// with motion capture, which is good to 2 mm, and which it believes to be as good as `limits` say.
+fn height_error_with_motion_capture(limits: OutsideLimits) -> f64 {
+    let items = [
+        MissionItem::TakeOff { height: meters(3.0) },
+        waypoint(8.0, 0.0, 3.0),
+        waypoint(0.0, 0.0, 3.0),
+        MissionItem::Land,
+    ];
+    let errors = for_seeds(SEEDS, |seed| {
+        let mut trip = Trip::disarmed(Knowledge::Estimated, seed, &items);
+        trip.believe_sources(limits, &items);
+        trip.gnss_fails = true;
+        trip.source = Some(Source {
+            late_by: Micros(12_000),
+            stated: 0.005,
+            ..Source::new(Aid::Position, Micros(40_000), 0.002, seed)
+        });
+        let mut trip = trip.arm();
+        trip.go_on_to_the_end().check_down(&format!("{seed}"));
+        let flying = trip.moments.iter().filter(|moment| moment.armed.is_some());
+        assert!(flying.clone().all(|moment| moment.failsafe.is_none()), "{seed}");
+        // What it knows counts from where its centre of mass stood, and so is lower by that.
+        let off: Vec<f64> = flying
+            .map(|moment| moment.known_height + STANDING - moment.place.z)
+            .collect();
+        (off.iter().map(|off| off * off).sum::<f64>() / off.len() as f64).sqrt()
+    });
+    println!("{limits:?}: the height is off by {}", mean_and_worst(&errors));
+    errors.into_iter().fold(0.0, f64::max)
+}
+
+#[test]
+fn a_hall_with_motion_capture_is_worth_tighter_limits() {
+    let usual = height_error_with_motion_capture(OutsideLimits::default());
+    let tight = height_error_with_motion_capture(OutsideLimits {
+        position: meters(0.01),
+        ..OutsideLimits::default()
+    });
+    assert!(
+        tight < 0.02 && tight < 0.5 * usual,
+        "{tight:.4} m, and with the usual limits {usual:.4} m"
+    );
 }

@@ -9,7 +9,7 @@ use brant_flight::regulate::geometric::{AttitudeReference, AttitudeState};
 use brant_flight::regulate::{ControlError, Controller};
 use brant_flight::{
     Armed, AttitudeLaw, AttitudeThrust, Commander, CommanderConfig, CommanderOutput, CommanderStatus, Disarmed,
-    Manoeuvre, Manoeuvres, Mission, MissionItem, PathFollower, Vehicle, lost_limits,
+    Manoeuvre, Manoeuvres, Mission, MissionItem, OutsideLimits, PathFollower, Vehicle, lost_limits,
 };
 use strapdown::nalgebra::Vector3;
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Time};
@@ -317,6 +317,7 @@ pub(crate) fn config() -> CommanderConfig<Word> {
         health_limits: HealthLimits::default(),
         lost_limits: lost_limits(),
         return_height: meters(80.0),
+        outside: OutsideLimits::default(),
     }
 }
 

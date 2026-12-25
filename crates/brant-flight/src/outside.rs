@@ -638,10 +638,10 @@ const fn sender(sample: &SensorSample) -> Option<(SourceId, Aid)> {
 
 /// A position from outside with a deviation that can be believed. Anything else stays as it is, and so does a covariance
 /// that can't be one, so that whoever gets it can refuse it.
-pub(crate) fn as_believed(sample: SensorSample) -> SensorSample {
+pub(crate) fn as_believed(sample: SensorSample, limits: &OutsideLimits) -> SensorSample {
     match sample {
         SensorSample::Position(fix) if check_covariance(&sample).is_ok() => SensorSample::Position(PositionFix {
-            covariance: at_least(fix.covariance, SMALLEST_POSITION_DEVIATION),
+            covariance: at_least(fix.covariance, limits.position.get::<length::meter>()),
             ..fix
         }),
         other => other,

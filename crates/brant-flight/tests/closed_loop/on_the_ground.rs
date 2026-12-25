@@ -5,8 +5,8 @@ use brant_flight::orientate::vehicle::path::LineOfSight;
 use brant_flight::regulate::geometric::AttitudeController;
 use brant_flight::{
     Allocated, Armed, AttitudeThrust, Commander, CommanderConfig, CommanderOutput, CommanderStatus, ControlFault,
-    Disarmed, FlightState, Instruction, Manoeuvre, Manoeuvres, Mission, MissionItem, Mode, Multirotor, PathFollower,
-    Progress, Request, Situation, TorqueThrust, TrajectoryPoint, Vehicle, lost_limits,
+    Disarmed, FlightState, Instruction, Manoeuvre, Manoeuvres, Mission, MissionItem, Mode, Multirotor, OutsideLimits,
+    PathFollower, Progress, Request, Situation, TorqueThrust, TrajectoryPoint, Vehicle, lost_limits,
 };
 use strapdown::estimate::gaussian::Ekf;
 use strapdown::nalgebra::{SVector, Vector3};
@@ -125,6 +125,7 @@ impl Stand {
             health_limits: HealthLimits::default(),
             lost_limits: lost_limits(),
             return_height: meters(30.0),
+            outside: OutsideLimits::default(),
         };
         let make_estimator: MakeEstimator = |start| Ok(ins_from(ekf, start));
         let mut commander = Commander::new(

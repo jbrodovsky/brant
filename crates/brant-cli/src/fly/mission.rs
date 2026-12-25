@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use brant_flight::{
     Armed, Commander, CommanderConfig, CommanderStatus, CourseLaw, Disarmed, Fences, FromPath, Manoeuvre, Manoeuvres,
-    Mission, MissionItem, Mode, MotionLaw, PathFollower, Stage, lost_limits,
+    Mission, MissionItem, Mode, MotionLaw, OutsideLimits, PathFollower, Stage, lost_limits,
 };
 use brant_msgs::message::{OutsideStatus, Solution, Status};
 use strapdown::nalgebra::Vector2;
@@ -456,6 +456,7 @@ fn commander<V: SimulatedVehicle>(
         health_limits: HealthLimits::default(),
         lost_limits: lost_limits(),
         return_height: Length::new::<length::meter>(RETURN_HEIGHT),
+        outside: OutsideLimits::default(),
     };
     Commander::new(alignment, make_estimator, follower, attitude_law, pilot, settings)
         .map_err(|fault| vehicle.refuse(fault))

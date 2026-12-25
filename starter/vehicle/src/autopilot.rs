@@ -6,7 +6,7 @@ use brant_flight::orientate::vehicle::path::LineOfSight;
 use brant_flight::regulate::geometric::{AttitudeController, AttitudeGains};
 use brant_flight::{
     Commander, CommanderConfig, ControlFault, Multirotor, MultirotorManoeuvres, MultirotorPilot, MultirotorProperties,
-    MultirotorResponse, PathFollower, lost_limits, torque_limits, x500,
+    MultirotorResponse, OutsideLimits, PathFollower, lost_limits, torque_limits, x500,
 };
 use strapdown::estimate::covariance::Dense;
 use strapdown::estimate::gaussian::Ekf;
@@ -41,6 +41,7 @@ where
         health_limits: HealthLimits::default(),
         lost_limits: lost_limits(),
         return_height: Length::new::<length::meter>(10.0),
+        outside: OutsideLimits::default(),
     };
     Commander::new(
         Alignment::new(ins, alignment)?,
