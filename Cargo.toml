@@ -36,6 +36,8 @@ clap = { version = "4", features = ["derive"] }
 cobs = { version = "0.3", default-features = false }
 # The checksums of these messages.
 crc = "3.4"
+# How a driver reaches an SPI bus, on a microcontroller and on Linux.
+embedded-hal = "1.0"
 # Filters, for the blocks of `brant-blocks`. The version is the one that strapdown uses, so that there is one copy.
 estimate = "=0.4.1"
 # `no_std` sin, cos, sqrt and similar.

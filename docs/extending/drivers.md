@@ -9,6 +9,7 @@
 |---|---|---|
 | LD19 and LD06, 2D lidars | points with their own times, and whole turns | 230400 baud, one way |
 | u-blox M9, M10 and F9, GNSS receivers | position and velocity with their uncertainty, for `strapdown` | as the receiver is set, or USB. The driver sends settings |
+| ICM-42688-P, IMU chip | angles and velocities with their times, for `strapdown` | none: an SPI bus of up to 24 MHz |
 
 ## A map from the bytes of a lidar
 
@@ -66,9 +67,39 @@ changed for good.
     navigates without it. A newer one [fuses it at its own time](https://github.com/jbrodovsky/strapdown-rs/pull/542). Until Brant has
     moved there, this driver is good for logging and for checking a receiver, and not for flying.
 
+## An IMU chip
+
+The driver for the ICM-42688-P works on any SPI bus with the traits of [`embedded-hal`](https://docs.rs/embedded-hal), on a
+microcontroller or on Linux. You say how the chip sits in the vehicle:
+
+```rust
+--8<-- "crates/brant-examples/examples/imu_driver.rs:set_up"
+```
+
+**No sample is lost if the autopilot is late.** The chip keeps the last 128, and the driver reads all of them at once. If it was
+later than that, the driver reports a gap.
+
+**The driver measures the clock of the chip.** The datasheet allows it to be wrong by 1 %, and by more over the temperature. An angle
+is the turn rate times the time, so it would be wrong by as much. Here a chip turns for a minute, and its clock is 1 % too fast. It has
+no noise and no bias, so that only the clock shows:
+
+```bash
+cargo run --release -p brant-examples --example imu_driver
+```
+
+```text
+How far off the angle was after a minute, in degrees:
+  with 1 ms for each sample   56.2
+            from the driver    0.0
+```
+
+![How far off the angle was over the time. With 1 ms for each sample it grows by nearly a degree each second. From the driver it stays at zero.](../figures/imu_driver.svg)
+
+**Nothing on this bus has a checksum.** A flipped bit in a number isn't noticed, so keep its wires short.
+
 ## When a device fails
 
-- **Broken bytes** cost only the packets that they are in. Points that are missing leave a hole in the turn.
+- **Broken bytes** cost only the packets that they are in. Points that are missing leave a hole in the turn. The IMU chip's bus is the exception: see above.
 - **A device that is silent or sends nonsense** is reported by `state`, with the time since when. No driver ever stops the program.
 - **A pulled cable** is reported by `SerialLine::problem`. The port is opened again when the cable is back. On Linux, use a path from
   `/dev/serial/by-id`, which stays the same.
@@ -92,5 +123,6 @@ points.
 ## What a simulated device can't show
 
 It is only as right as our reading of the manual. Where the LD19's manual says nothing, we guessed: that the time in a packet is that of
-its last point, and that a distance of zero means that nothing came back. It also doesn't show how black, shiny or sunlit walls look,
-clocks that drift with the temperature, or a supply that is too weak for the motor.
+its last point, and that a distance of zero means that nothing came back. The simulated IMU chip has no noise, no bias and no delay of
+its filters. None of them shows how black, shiny or sunlit walls look, clocks that drift with the temperature, or a supply that is too
+weak for the motor.
