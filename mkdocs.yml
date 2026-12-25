@@ -89,6 +89,7 @@ nav:
   - The command-line tool:
       - Fly: tool/fly.md
       - Plan: tool/plan.md
+      - Drive: tool/drive.md
       - QGroundControl: tool/qgroundcontrol.md
   - Making it yours:
       - Parts of your own: extending/parts.md

@@ -14,7 +14,7 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
 - `crates/brant-msgs/`: the messages between the microcontroller and a computer that plans. `no_std`.
 - `crates/brant-mavlink/`: the adapter between those messages and MAVLink, for ground stations. `no_std`, but it runs
   beside the flight code and never in it.
-- `crates/brant-cli/`: the `brant` binary with its `fly` and `plan` commands. Logs, plots and replays are from
+- `crates/brant-cli/`: the `brant` binary with its `fly`, `plan` and `drive` commands. Logs, plots and replays are from
   `strapdown-cli`.
 - `crates/brant-blocks/` and `crates/brant-blocks-macros/`: block diagrams, with the `diagram!` macro. `no_std`. They must
   not depend on another crate of Brant, so that they work without the autopilot.

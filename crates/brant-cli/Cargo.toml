@@ -1,6 +1,6 @@
 [package]
 name = "brant-cli"
-description = "Flies the Brant autopilot in a simulator, and plans its missions."
+description = "Flies the Brant autopilot in a simulator, plans its missions, and drives a robot through simulated rooms."
 readme = "README.md"
 version.workspace = true
 authors.workspace = true
@@ -20,8 +20,11 @@ doc = false
 
 [dependencies]
 brant-flight.workspace = true
+brant-map.workspace = true
 brant-mavlink.workspace = true
 brant-msgs.workspace = true
+brant-route.workspace = true
+brant-world.workspace = true
 clap.workspace = true
 libm.workspace = true
 pathfinding.workspace = true

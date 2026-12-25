@@ -1,7 +1,8 @@
 # brant-cli
 
-The command-line tool of [Brant](../../README.md). The binary is `brant`. It has two commands: `fly` flies a multirotor
-or a fixed-wing aircraft in a simulator, and `plan` finds a route for one of them around forbidden areas and hills.
+The command-line tool of [Brant](../../README.md). The binary is `brant`. It has three commands: `fly` flies a multirotor
+or a fixed-wing aircraft in a simulator, `plan` finds a route for one of them around forbidden areas and hills, and `drive`
+lets a robot map simulated rooms and drive through them.
 
 ## Flying in the simulator
 
@@ -308,6 +309,17 @@ A fixed-wing also needs room for its circle round the goal, and level ground aro
 circle and goes against the wind, whichever way that blows, so nothing may be within 770 m of the start, plus the room to
 turn. The way back follows the same route, but higher: if a vehicle is told to return, it first climbs where it is. The
 plan doesn't leave a fixed-wing room to circle there.
+
+## Driving through rooms
+
+```bash
+cargo run --release -p brant-cli -- drive --to 7.5,9.5 --to 3,13.5
+```
+
+A small robot with a lidar is steered through an office that it doesn't know, and maps it. Then it drives to each `--to`, north and east
+in metres, by its own map. `target/drive`, or the folder of `--output`, gets the map and a plot. `--rooms` names a floor plan of your
+own, and another `--seed` gives other errors of the sensors. The command fails if the robot gives a goal up or touches a wall.
+[The guide](../../docs/tool/drive.md) has more. In code, `brant_cli::drive::run` does the same.
 
 ## Logs
 
