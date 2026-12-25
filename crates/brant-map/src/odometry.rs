@@ -1,13 +1,13 @@
 //! How a robot moves, from one lidar scan to the next.
 
-use strapdown::nalgebra::{Matrix3, Rotation2, Vector3};
+use strapdown::nalgebra::{Matrix3, Vector3};
 use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length::{centimeter, meter};
 use strapdown::{Micros, NavError, PlanarPose};
 
 use crate::error::check_positive;
 use crate::matching::{Match, covariance_of, match_points};
-use crate::place::Place;
+use crate::place::{Place, Uncertain};
 use crate::surfaces::{Surfaces, surfaces_of};
 use crate::{LaserScan, ScanPoints};
 
@@ -69,10 +69,10 @@ struct Key {
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Last {
     time: Micros,
+    /// Where the other source of motion had the robot.
+    told: Place,
     /// Where the robot was, seen from the key.
-    place: Place,
-    /// How uncertain that was.
-    covariance: Matrix3<f64>,
+    seen: Uncertain,
 }
 
 /// Measures how a robot moves by laying each lidar scan on an earlier one. It needs a rough source of motion beside
@@ -126,9 +126,18 @@ impl ScanOdometry {
         pose_at: impl Fn(Micros) -> PlanarPose,
     ) -> Result<Option<ScanMotion>, NavError> {
         let points = ScanPoints::straighten(scan, &self.config.mounting, &pose_at)?;
+        let told = Place::new(&pose_at(points.taken_at()));
+        self.follow(&points, told)
+    }
+
+    /// Takes the next scan if it is straight already. `told` is where the other source of motion had the robot at its end.
+    pub(crate) fn follow(&mut self, points: &ScanPoints, told: Place) -> Result<Option<ScanMotion>, NavError> {
+        if !told.is_finite() {
+            return Err(NavError::NonFinite { what: "robot pose" });
+        }
         let now = points.taken_at();
         let Some((last, key)) = self.last.zip(self.key.as_ref()) else {
-            self.begin(&points);
+            self.begin(points, told);
             return Ok(None);
         };
         if now <= last.time {
@@ -137,35 +146,35 @@ impl ScanOdometry {
                 found: now,
             });
         }
-        let expected = Place::new(&pose_at(last.time)).to(&Place::new(&pose_at(now)));
-        if !expected.is_finite() {
-            return Err(NavError::NonFinite { what: "robot pose" });
-        }
-        let found = match_points(points.points(), &key.walls, last.place.then(&expected));
-        Ok(self.take(&points, found))
+        let expected = last.seen.place.then(&last.told.to(&told));
+        let found = match_points(points.points(), &key.walls, expected);
+        Ok(self.take(points, told, found))
     }
 
     /// Goes on from this scan.
-    fn take(&mut self, points: &ScanPoints, found: Option<Match>) -> Option<ScanMotion> {
+    fn take(&mut self, points: &ScanPoints, told: Place, found: Option<Match>) -> Option<ScanMotion> {
         let Some((last, found)) = self.last.zip(found) else {
-            self.begin(points);
+            self.begin(points, told);
             return None;
         };
-        let covariance = covariance_of(&found.information, UNKNOWN) + bent();
-        let axes = Rotation2::new(-last.place.heading).to_homogeneous();
+        let seen = Uncertain {
+            place: found.place,
+            covariance: covariance_of(&found.information, UNKNOWN) + bent(),
+        };
+        // Both places are off, each for itself.
+        let moved = last.seen.back().then(&seen);
         let motion = ScanMotion {
             from: last.time,
             to: points.taken_at(),
-            moved: last.place.to(&found.place).pose(),
-            // Both places are off, each for itself.
-            covariance: axes * (covariance + last.covariance) * axes.transpose(),
+            moved: last.seen.place.to(&found.place).pose(),
+            covariance: moved.covariance,
         };
         self.last = Some(Last {
             time: motion.to,
-            place: found.place,
-            covariance,
+            told,
+            seen,
         });
-        self.renew_key(points, &found);
+        self.renew_key(points, told, &found);
         Some(motion)
     }
 
@@ -180,29 +189,29 @@ impl ScanOdometry {
             .key
             .as_ref()
             .zip(self.last)
-            .map(|(key, last)| key.place.then(&last.place));
+            .map(|(key, last)| key.place.then(&last.seen.place));
         place.unwrap_or(Place::HERE)
     }
 
     /// Makes this scan the first one.
-    fn begin(&mut self, points: &ScanPoints) {
+    fn begin(&mut self, points: &ScanPoints, told: Place) {
         self.key = Some(Key {
             walls: Surfaces::new(&surfaces_of(points.points())),
             place: self.place(),
         });
         self.last = Some(Last {
             time: points.taken_at(),
-            place: Place::HERE,
+            told,
             // The key is this very scan.
-            covariance: Matrix3::zeros(),
+            seen: Uncertain::HERE,
         });
     }
 
     /// Compares the next scans with this one, if the robot is far from the old one or sees other walls.
-    fn renew_key(&mut self, points: &ScanPoints, found: &Match) {
+    fn renew_key(&mut self, points: &ScanPoints, told: Place, found: &Match) {
         let is_far = found.place.position.norm() > self.config.key_distance.get::<meter>();
         if is_far || found.overlap < self.config.smallest_overlap {
-            self.begin(points);
+            self.begin(points, told);
         }
     }
 }

@@ -245,6 +245,7 @@ fn settings_that_make_no_sense_are_refused() {
             missing: f64::NAN,
             ..small
         },
+        LidarConfig { missing: 5.0, ..small },
         LidarConfig {
             sweep: Angle::default(),
             ..small
@@ -357,4 +358,88 @@ fn a_plan_with_a_misspelt_key_is_refused() {
     assert!(matches!(FloorPlan::from_toml(text), Err(WorldError::Toml(_))));
     let missing = FloorPlan::load("no such file.toml");
     assert!(matches!(missing, Err(WorldError::Read { .. })));
+}
+
+#[test]
+fn a_wall_needs_two_corners() {
+    for wall in ["[]", "[[1.0, 1.0]]", "[[nan, 1.0]]"] {
+        let text =
+            format!("walls = [[[0.0, 0.0], [1.0, 0.0]], {wall}]\nname = \"\"\nstart = {{ north = 0.0, east = 0.0 }}");
+        let plan = FloorPlan::from_toml(&text);
+        assert!(
+            matches!(plan, Err(WorldError::Number(NavError::Invalid { .. }))),
+            "{plan:?}"
+        );
+    }
+}
+
+#[test]
+fn a_robot_drives_to_no_place_that_is_none() {
+    // It looks to the east at the start. An infinite place then lies in a finite direction.
+    let mut robot = LidarRobot::new(FloorPlan::office().unwrap(), LidarConfig::small(), Seed::single(1)).unwrap();
+    let start = robot.pose();
+    for number in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        for place in [[number, 1.0], [1.0, number], [number; 2]].map(Vector2::from) {
+            assert!(matches!(robot.drive_to(place), Err(NavError::NonFinite { .. })));
+            assert!(matches!(robot.steer(&start, place), Err(NavError::NonFinite { .. })));
+        }
+        let lost = robot.steer(&pose(1.0, 1.0, number), Vector2::new(1.0, 1.0));
+        assert!(matches!(lost, Err(NavError::NonFinite { .. })));
+    }
+    assert_eq!(robot.now(), Micros(0));
+}
+
+#[test]
+fn a_lidar_stops_where_the_clock_ends() {
+    let config = LidarConfig { beams: 4, ..exact() };
+    // Two turns fit in, and the third doesn't.
+    let start = u64::MAX - 250_000;
+    let mut lidar = Lidar::new(config, Seed::single(1)).unwrap();
+    for now in [start, u64::MAX, u64::MAX] {
+        lidar.observe(Micros(now), &still(0.0), &square()).unwrap();
+    }
+    let found = std::iter::from_fn(|| lidar.next_scan()).count();
+    assert_eq!(found, 2);
+    // As short as a turn can be, and as late.
+    let config = LidarConfig {
+        turn: Micros(1),
+        ..config
+    };
+    let mut lidar = Lidar::new(config, Seed::single(1)).unwrap();
+    lidar.observe(Micros(u64::MAX), &still(0.0), &square()).unwrap();
+    assert!(std::iter::from_fn(|| lidar.next_scan()).count() <= 1);
+}
+
+#[test]
+fn a_very_long_turn_has_all_its_beams_on_time() {
+    let turn = u64::MAX / 2;
+    let config = LidarConfig {
+        beams: 4,
+        turn: Micros(turn),
+        delay: Micros(0),
+        ..exact()
+    };
+    let mut lidar = Lidar::new(config, Seed::single(1)).unwrap();
+    for now in [0, turn] {
+        lidar.observe(Micros(now), &still(0.0), &square()).unwrap();
+    }
+    let scan = lidar.next_scan().unwrap();
+    assert_eq!(scan.available_at, Micros(turn));
+    let times: Vec<_> = scan.view().beams().map(|beam| beam.time.0).collect();
+    let expected = (0..4_u128).map(|beam| u64::try_from(u128::from(turn) * beam / 4).unwrap());
+    assert_eq!(times, expected.collect::<Vec<_>>());
+}
+
+#[test]
+fn a_beam_into_the_open_meets_nothing_however_far_it_may_go() {
+    let wall = Wall {
+        from: Vector2::new(1.0, -1.0),
+        to: Vector2::new(1.0, 1.0),
+    };
+    let scene = Scene::new(FloorPlan::new("", PlanarPose::default(), vec![wall]).unwrap());
+    let everywhere = meters(f64::INFINITY);
+    let to = |angle: f64| scene.distance(&PlanarPose::default(), Angle::new::<radian>(angle), everywhere);
+    assert_eq!(to(PI), None);
+    assert!((to(0.0).unwrap().get::<meter>() - 1.0).abs() < 1e-12);
+    assert!(scene.clearance(&pose(f64::NAN, 0.0, 0.0)).is_nan());
 }

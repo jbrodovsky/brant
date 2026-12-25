@@ -80,6 +80,10 @@ const LEAST_SCORE: f64 = 0.55;
 const CLEARLY: f64 = 0.85;
 /// This part of its points has to be on them.
 const LEAST_OVERLAP: f64 = 0.65;
+/// Nothing that is farther from a place than this counts there, in metres. So the field in which it is looked for stays small.
+const FARTHEST: f64 = 40.0;
+/// And however unsure the robot is, it isn't looked for farther away than this.
+const MOST_REACH: f64 = 10.0;
 /// The side of the cells in which it is looked for, in metres.
 const CELL: f64 = 0.05;
 /// How far off a found place may be, as the square of standard deviations. One in a thousand is off by more.
@@ -186,8 +190,8 @@ impl Mapper {
     /// As for [`ScanOdometry::step`]. Nothing has changed then.
     pub fn step(&mut self, scan: &LaserScan<'_>, pose_at: impl Fn(Micros) -> PlanarPose) -> Result<(), NavError> {
         let points = ScanPoints::straighten(scan, &self.config.odometry.mounting, &pose_at)?;
-        let motion = self.odometry.step(scan, &pose_at)?;
         let there = Place::new(&pose_at(points.taken_at()));
+        let motion = self.odometry.follow(&points, there)?;
         if self.views.is_empty() {
             self.there = there;
             self.see(points);
@@ -268,9 +272,7 @@ impl Mapper {
         if now.points.len() < FEWEST {
             return Vec::new();
         }
-        let smallest_loop = self.config.smallest_loop.get::<meter>();
-        let earlier = self.views.iter().take_while(|view| now.way - view.way > smallest_loop);
-        let count = earlier.count();
+        let count = self.left_before(newest);
         if count == 0 {
             return Vec::new();
         }
@@ -293,21 +295,32 @@ impl Mapper {
         tried
     }
 
+    /// How many places the robot had left long enough ago when it came to this one that they count as earlier ones.
+    fn left_before(&self, newest: usize) -> usize {
+        let smallest_loop = self.config.smallest_loop.get::<meter>();
+        let now = self.views.get(newest).map_or(0.0, |view| view.way);
+        let earlier = self.views.iter().take_while(|view| now - view.way > smallest_loop);
+        earlier.count()
+    }
+
     /// Looks for the newest place near an earlier one.
     fn compare(&self, at: usize, newest: usize, seen: &Uncertain) -> Option<Link> {
-        let points = &self.views.get(newest)?.points;
-        let walls = self.walls_around(at);
+        let is_near = |point: &Vector2<f64>| point.norm() < FARTHEST;
+        let mut points = self.views.get(newest)?.points.clone();
+        points.retain(is_near);
+        let mut walls = self.walls_around(at, self.left_before(newest));
+        walls.retain(|wall| is_near(&wall.point));
         let ends: Vec<_> = walls.iter().map(|wall| wall.point).collect();
-        let reach = 3.0 * deviation(seen) + 0.2;
+        let reach = (3.0 * deviation(seen) + 0.2).min(MOST_REACH);
         let region = Region {
             middle: seen.place,
             reach: Vector2::repeat(reach),
             turn: (3.0 * libm::sqrt(seen.covariance.m33) + 0.05).min(std::f64::consts::PI),
         };
-        let fits = Field::new(&ends, CELL).search(points, &region, LEAST_SCORE, CLEARLY, 2);
+        let fits = Field::new(&ends, CELL)?.search(&points, &region, LEAST_SCORE, CLEARLY, 2);
         // If there are two, nobody knows which one it is.
         let [fit] = fits.as_slice() else { return None };
-        let found = match_points(points, &Surfaces::new(&walls), fit.place)?;
+        let found = match_points(&points, &Surfaces::new(&walls), fit.place)?;
         let (position, heading) = HIDDEN;
         let hidden = Vector3::new(position * position, position * position, heading * heading);
         let link = Link {
@@ -319,13 +332,16 @@ impl Mapper {
         (found.overlap >= LEAST_OVERLAP && is_possible(&link, seen)).then_some(link)
     }
 
-    /// The walls that were seen around an earlier place, as seen from there.
-    fn walls_around(&self, at: usize) -> Vec<Surface> {
+    /// The walls that were seen around an earlier place, as seen from there. Only the places before `end` count. With a later
+    /// one, the robot would recognize the walls that it has just seen, where it believes them to be.
+    fn walls_around(&self, at: usize, end: usize) -> Vec<Surface> {
         let here = self.graph.place(at);
         let first = at.saturating_sub(AROUND);
-        let views = self.views.iter().zip(self.graph.places()).skip(first);
+        let after = at.saturating_add(AROUND).saturating_add(1).min(end);
+        let views = self.views.iter().zip(self.graph.places());
         views
-            .take(at.saturating_sub(first).saturating_add(AROUND).saturating_add(1))
+            .take(after)
+            .skip(first)
             .flat_map(|(view, place)| {
                 let seen = here.to(place);
                 view.walls.iter().map(move |wall| wall.seen_from(&seen))
@@ -450,7 +466,9 @@ impl Mapper {
         }
         // The last view still gets new scans.
         let done = self.views.len().saturating_sub(1);
-        let new = self.views.iter().zip(&self.told).take(done).skip(self.mapped);
+        // If a scan doesn't fit on it, the next call makes the whole map again, so that no scan counts twice.
+        let mapped = std::mem::replace(&mut self.mapped, 0);
+        let new = self.views.iter().zip(&self.told).take(done).skip(mapped);
         for (view, place) in new {
             for scan in &view.scans {
                 self.map.add(&scan.points, &place.then(&scan.seen).pose())?;
@@ -482,4 +500,79 @@ fn is_possible(link: &Link, seen: &Uncertain) -> bool {
     let off = link.moved.position - seen.place.position;
     let off = Vector3::new(off.x, off.y, wrapped(link.moved.heading - seen.place.heading));
     off.dot(&(less_sure(&link.information, &seen.covariance) * off)) < TOO_FAR
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Mapper, MapperConfig};
+    use crate::place::Place;
+    use crate::{GridConfig, LaserScan, MapError};
+    use strapdown::nalgebra::Vector2;
+    use strapdown::uom::si::angle::degree;
+    use strapdown::uom::si::f64::{Angle, Length};
+    use strapdown::uom::si::length::meter;
+    use strapdown::{Micros, PlanarPose};
+
+    /// A mapper that has gone north through a square room of 40 m, with a scan every 80 cm.
+    fn gone(count: u32, config: MapperConfig) -> Mapper {
+        let mut mapper = Mapper::new(&PlanarPose::default(), config).unwrap();
+        for step in 0..count {
+            let north = 0.8 * f64::from(step);
+            let ranges: Vec<_> = (0..360_u32)
+                .map(|beam| {
+                    let (east_part, north_part) = f64::from(beam).to_radians().sin_cos();
+                    let ahead = (20.0_f64.copysign(north_part) - north) / north_part;
+                    Some(Length::new::<meter>(ahead.min(20.0 / east_part.abs())))
+                })
+                .collect();
+            let time = Micros(u64::from(step) * 1_000_000);
+            let scan = LaserScan {
+                started_at: time,
+                duration: Micros(100_000),
+                first_angle: Angle::new::<degree>(0.0),
+                angle_step: Angle::new::<degree>(1.0),
+                smallest_range: Length::new::<meter>(0.1),
+                largest_range: Length::new::<meter>(50.0),
+                ranges: &ranges,
+            };
+            let place = Place {
+                position: Vector2::new(north, 0.0),
+                heading: 0.0,
+            };
+            mapper.step(&scan, |_| place.pose()).unwrap();
+        }
+        mapper
+    }
+
+    /// If it could, it would find itself exactly where it believes to be, and never see that it drifts.
+    #[test]
+    fn a_place_is_not_compared_with_itself() {
+        let config = MapperConfig {
+            smallest_loop: Length::new::<meter>(1.0),
+            ..MapperConfig::default()
+        };
+        let mapper = gone(6, config);
+        let newest = mapper.graph.last();
+        assert_eq!((newest, mapper.left_before(newest)), (5, 4));
+        let walls = |places: std::ops::Range<usize>| -> usize {
+            mapper.views[places].iter().map(|view| view.walls.len()).sum()
+        };
+        assert_eq!(mapper.walls_around(3, 4).len(), walls(0..4));
+        assert_eq!(mapper.walls_around(3, 6).len(), walls(0..6));
+    }
+
+    #[test]
+    fn a_map_that_grows_too_large_counts_no_scan_twice() {
+        let config = MapperConfig {
+            grid: GridConfig {
+                most_cells: 100,
+                ..GridConfig::default()
+            },
+            ..MapperConfig::default()
+        };
+        let mut mapper = gone(4, config);
+        mapper.mapped = 1;
+        assert!(matches!(mapper.map(), Err(MapError::TooLarge { .. })));
+        assert_eq!(mapper.mapped, 0);
+    }
 }

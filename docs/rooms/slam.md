@@ -14,7 +14,7 @@ How far off it was, in centimetres:
                   wheels   359.7   230.8
         wheels and scans    19.1     2.8
        with closed loops     5.3     1.3
-the map was corrected 3 times, with 360 loops
+the map was corrected 4 times, with 360 loops
 ```
 
 This is one run on a simulated floor of 24 m by 40 m, whose corridors are mostly bare.
@@ -25,6 +25,7 @@ This is one run on a simulated floor of 24 m by 40 m, whose corridors are mostly
 
 ```rust
 --8<-- "crates/brant-examples/examples/slam.rs:slam"
+--8<-- "crates/brant-examples/examples/slam.rs:slam-end"
 ```
 
 `mapper.map()` is the map as far as it goes, and `mapper.pose()` is where the robot is on it.

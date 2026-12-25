@@ -183,6 +183,9 @@ impl OccupancyGrid {
         if !robot.is_finite() {
             return Err(NavError::NonFinite { what: "robot pose" }.into());
         }
+        if scan.points().is_empty() {
+            return Ok(());
+        }
         let sensor = robot.out_of(scan.sensor());
         let mut points: Vec<_> = scan.points().iter().map(|point| robot.out_of(*point)).collect();
         points.push(sensor);
@@ -193,7 +196,9 @@ impl OccupancyGrid {
         // First all ends: a beam that grazes a wall goes through cells in which others end.
         let hit = log_odds(self.config.hit);
         for end in &ends {
-            self.vote(self.index(*end), hit);
+            if let Some(index) = self.index(*end) {
+                self.vote(index, hit);
+            }
         }
         let miss = log_odds(self.config.miss);
         for end in &ends {
@@ -211,7 +216,8 @@ impl OccupancyGrid {
 
     /// How probable it is that the cell with this point is taken: 0.5 if nothing is known.
     pub fn probability_at(&self, point: Vector2<f64>) -> f64 {
-        let stored = self.position_of(self.index(point)).and_then(|at| self.cells.get(at));
+        let stored = self.index(point).and_then(|index| self.position_of(index));
+        let stored = stored.and_then(|at| self.cells.get(at));
         stored.map_or(0.5, |stored| probability(stored.evidence))
     }
 
@@ -253,13 +259,16 @@ impl OccupancyGrid {
         self.config.cell.get::<meter>()
     }
 
-    /// The number of the cell with a point. Those too far away for a number get the last one, which is never in the map.
-    fn index(&self, point: Vector2<f64>) -> Index {
+    /// The number of the cell with a point, or `None` if the point isn't finite or too far away for a number. The largest
+    /// number isn't used, so that there is always one after it.
+    fn index(&self, point: Vector2<f64>) -> Option<Index> {
         let number = |along: f64| {
             let cells = libm::floor(along / self.side());
-            try_convert(cells.clamp(f64::from(i32::MIN), f64::from(i32::MAX))).unwrap_or(i32::MAX)
+            let has_number = (f64::from(i32::MIN)..f64::from(i32::MAX)).contains(&cells);
+            has_number.then(|| try_convert(cells)).flatten()
         };
-        (point - self.anchor).map(number)
+        let from_anchor = point - self.anchor;
+        Some(Index::new(number(from_anchor.x)?, number(from_anchor.y)?))
     }
 
     fn corner_of(&self, index: Index) -> Vector2<f64> {
@@ -292,8 +301,9 @@ impl OccupancyGrid {
 
     /// The cells that a beam goes through before the one in which it ends (Amanatides and Woo, 1987).
     fn cells_between(&self, from: Vector2<f64>, to: Vector2<f64>) -> impl Iterator<Item = Index> + use<> {
-        let mut index = self.index(from);
-        let end = self.index(to);
+        let ends = self.index(from).zip(self.index(to));
+        // Both are in the map, so they have numbers. Without them, there would be no cells between.
+        let (mut index, end) = ends.unwrap_or_default();
         let count = end.x.abs_diff(index.x).saturating_add(end.y.abs_diff(index.y));
         let way = to - from;
         let start = from - self.corner_of(index);
@@ -324,36 +334,47 @@ impl OccupancyGrid {
         let too_large = MapError::TooLarge {
             most: self.config.most_cells,
         };
-        let mut indices = points.iter().map(|point| self.index(*point));
-        let Some(one) = indices.next() else { return Ok(()) };
-        let (low, high) = indices.fold((one, one), |(low, high), index| (low.inf(&index), high.sup(&index)));
-        let last = self.first.zip_map(&self.size, i32::saturating_add);
+        let indices: Option<Vec<_>> = points.iter().map(|point| self.index(*point)).collect();
+        let Some(indices) = indices else { return Err(too_large) };
+        let Some(one) = indices.first() else { return Ok(()) };
+        let (low, high) = indices
+            .iter()
+            .fold((*one, *one), |(low, high), index| (low.inf(index), high.sup(index)));
+        // With some room for what comes next, or without if that is too much.
+        let larger = [GROWTH, 0]
+            .into_iter()
+            .find_map(|room| self.bounds_around(low, high, room));
+        let (start, size, total) = larger.ok_or(too_large)?;
+        if start != self.first || size != self.size {
+            self.move_into(start, size, total);
+        }
+        Ok(())
+    }
+
+    /// The first cell, the size and the number of cells of a map that has all of this one, and the cells from `low` to
+    /// `high`. On each side where it has to grow, it gets `room` more. `None` if that is too large.
+    fn bounds_around(&self, low: Index, high: Index, room: i32) -> Option<(Index, Index, usize)> {
         let is_new = self.cells.is_empty();
-        // The first cell of the larger map, and the one after its last.
+        let last = self.first.zip_map(&self.size, i32::saturating_add);
         let start = low.zip_map(&self.first, |low, first| {
             if is_new || low < first {
-                low.saturating_sub(GROWTH)
+                low.saturating_sub(room)
             } else {
                 first
             }
         });
+        // The one after the last.
         let end = high.zip_map(&last, |high, last| {
             if is_new || high >= last {
-                high.saturating_add(GROWTH)
+                high.saturating_add(room.max(1))
             } else {
                 last
             }
         });
-        if !is_new && start == self.first && end == last {
-            return Ok(());
-        }
-        let size = end.zip_map(&start, i32::saturating_sub);
-        let count = |cells: i32| usize::try_from(cells).unwrap_or(0);
-        let most = self.config.most_cells;
-        let total = count(size.x).checked_mul(count(size.y)).filter(|total| *total <= most);
-        let Some(total) = total else { return Err(too_large) };
-        self.move_into(start, size, total);
-        Ok(())
+        let size = Index::new(end.x.checked_sub(start.x)?, end.y.checked_sub(start.y)?);
+        let count = |cells: i32| usize::try_from(cells).ok();
+        let total = count(size.x)?.checked_mul(count(size.y)?)?;
+        (total <= self.config.most_cells).then_some((start, size, total))
     }
 
     /// Copies the cells into a larger map.
@@ -423,7 +444,7 @@ mod tests {
             let from = Vector2::new(0.05, 0.1);
             let to = from + Vector2::new(libm::cos(angle), libm::sin(angle)) * (0.05 * f64::from(turn));
             let map = map();
-            let end = map.index(to);
+            let end = map.index(to).unwrap();
             if let Some(last) = map.cells_between(from, to).last() {
                 let far = (end - last).abs();
                 assert_eq!(far.x + far.y, 1, "{angle}");
@@ -437,10 +458,10 @@ mod tests {
         let point = Vector2::new(1.0, -2.0);
         map.reach(&[point]).unwrap();
         map.scans = 1;
-        map.vote(map.index(point), 3.0);
+        map.vote(map.index(point).unwrap(), 3.0);
         for far in [[9.0, 0.0], [-9.0, 0.0], [0.0, 9.0], [0.0, -9.0]] {
             map.reach(&[far.into()]).unwrap();
-            assert!(map.position_of(map.index(far.into())).is_some());
+            assert!(map.position_of(map.index(far.into()).unwrap()).is_some());
             assert_eq!(map.cell_at(point), Cell::Taken);
             let taken = map.cells().filter(|(_, cell)| *cell == Cell::Taken);
             assert_eq!(taken.count(), 1);
@@ -461,11 +482,51 @@ mod tests {
     }
 
     #[test]
+    fn a_new_map_takes_no_point_without_a_number() {
+        for far in [1e9, -1e9, f64::from(i32::MAX) * 0.05, f64::INFINITY, f64::NAN] {
+            for place in [[far, 0.0], [0.0, far], [far, far]].map(Vector2::from) {
+                let mut map = map();
+                let result = map.reach(&[place]);
+                assert!(matches!(result, Err(MapError::TooLarge { .. })), "{place:?}");
+                assert_eq!(map.cells.len(), 0);
+            }
+        }
+    }
+
+    #[test]
+    fn what_has_no_number_is_unknown() {
+        let mut map = map();
+        map.reach(&[Vector2::zeros()]).unwrap();
+        map.scans = 1;
+        for corner in [Index::zeros(), map.first] {
+            map.vote(corner, 3.0);
+        }
+        for far in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -1e300] {
+            assert_eq!(map.cell_at(Vector2::repeat(far)), Cell::Unknown, "{far}");
+        }
+    }
+
+    /// It takes room for what comes next only if there is some.
+    #[test]
+    fn a_small_map_uses_all_the_cells_it_may_have() {
+        let config = GridConfig {
+            most_cells: 100,
+            ..GridConfig::default()
+        };
+        let mut map = OccupancyGrid::new(config).unwrap();
+        map.reach(&[Vector2::repeat(0.01)]).unwrap();
+        assert_eq!(map.cells.len(), 1);
+        map.reach(&[Vector2::repeat(0.49)]).unwrap();
+        assert_eq!((map.width(), map.height()), (10, 10));
+        assert!(map.reach(&[Vector2::new(0.51, 0.0)]).is_err());
+    }
+
+    #[test]
     fn the_middle_of_a_cell_is_in_it() {
         let mut map = map();
         map.reach(&[Vector2::new(3.0, -7.0)]).unwrap();
         let first = map.cells().next().unwrap().0;
-        assert_eq!(map.index(first), map.first);
+        assert_eq!(map.index(first), Some(map.first));
         assert_eq!(map.position_of(Index::new(i32::MAX, i32::MIN)), None);
     }
 
