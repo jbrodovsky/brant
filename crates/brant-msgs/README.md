@@ -25,7 +25,7 @@ before there is a board.
 | Answer to a request | `Ok`, or the reason with its numbers |
 | Answer to a mission | `Ok`, or the item that is wrong |
 | Status | Mode, item, what is doubted and since when, what keeps it from arming, what fails, and what it does about that |
-| Solution | Position, velocity, attitude, and how uncertain each is |
+| Solution | Position, velocity, attitude, and how uncertain each is. While disarmed, where it would start from |
 | Outside status | Which source of positions leads, whether GNSS is used, and for each source of outside fixes it is used or in reserve, or what is wrong with it, and since when |
 
 - **There is no request to take off.** Arming starts the mission.

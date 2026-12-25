@@ -7,7 +7,7 @@ use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, Magn
 use strapdown::uom::si::{acceleration, angle, angular_velocity, length, magnetic_flux_density, time, velocity};
 use strapdown::{
     Body, Covariance, Geodetic, LatitudeLongitude, Micros, Movement, NavError, NavQuantity, NavSolution, Ned,
-    PositionFix, RollPitchHeading, Rot, SensorEvent, SensorSample, SourceId, Vec3, VelocityFix,
+    PositionFix, RollPitchHeading, Rot, SensorEvent, SensorSample, SourceId, StartState, Vec3, VelocityFix,
 };
 
 use crate::message::{
@@ -562,6 +562,32 @@ impl TryFrom<&NavSolution> for Solution {
             position_sigma_ned_m: position_sigma.map(single),
             velocity_sigma_ned_m_s: velocity_sigma.map(single),
             attitude_sigma_ned_deg: attitude_sigma.map(single),
+        })
+    }
+}
+
+impl TryFrom<&StartState> for Solution {
+    type Error = NavError;
+
+    /// Fails as the conversion of a [`NavSolution`] does.
+    fn try_from(start: &StartState) -> Result<Self, NavError> {
+        let sigmas = &start.sigmas;
+        Self::try_from(&NavSolution {
+            time: start.time,
+            position: start.position,
+            velocity: start.velocity,
+            attitude: start.attitude,
+            accel_bias: start.biases.accel,
+            gyro_bias: start.biases.gyro,
+            position_covariance: Covariance::from_standard_deviations::<length::meter>(
+                [sigmas.position.get::<length::meter>(); 3],
+            ),
+            velocity_covariance: Covariance::from_standard_deviations::<velocity::meter_per_second>(
+                [sigmas.velocity.get::<velocity::meter_per_second>(); 3],
+            ),
+            attitude_covariance: Covariance::from_standard_deviations::<angle::radian>(
+                [sigmas.tilt, sigmas.tilt, sigmas.heading].map(|sigma| sigma.get::<angle::radian>()),
+            ),
         })
     }
 }
