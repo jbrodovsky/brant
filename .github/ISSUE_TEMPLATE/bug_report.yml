@@ -1,0 +1,38 @@
+name: Bug report
+description: Something is wrong, such as a bad flight, a panic, a wrong message or a build failure.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. For a security vulnerability, follow
+        [SECURITY.md](https://github.com/jbrodovsky/brant/blob/main/SECURITY.md) instead.
+  - type: input
+    id: version
+    attributes:
+      label: Commit
+      description: The output of `git rev-parse --short HEAD`.
+    validations:
+      required: true
+  - type: input
+    id: target
+    attributes:
+      label: Computer or board
+      description: The output of `rustc -vV | grep host`, or the target that you build for.
+      placeholder: x86_64-unknown-linux-gnu / thumbv7em-none-eabihf
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: How to reproduce it
+      description: The command and the config file, or the smallest program that shows it. For a flight, a plot helps.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened, and what should have
+      description: Include the whole error message.
+    validations:
+      required: true
