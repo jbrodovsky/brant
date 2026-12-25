@@ -38,9 +38,9 @@ pub struct ControlInput<S, M> {
 /// # Examples
 ///
 /// ```
-/// use interconnect::Block;
-/// use interconnect::control::{Control, ControlInput};
-/// use interconnect::regulate::{ControlError, Controller};
+/// use brant_blocks::Block;
+/// use brant_blocks::control::{Control, ControlInput};
+/// use brant_blocks::regulate::{ControlError, Controller};
 ///
 /// /// Pushes with all its force to the side of the setpoint.
 /// struct BangBang(f64);
@@ -127,11 +127,11 @@ pub struct InhibitedInput<S, M> {
 /// # Examples
 ///
 /// ```
-/// use interconnect::Block;
-/// use interconnect::control::{Inhibited, InhibitedInput};
-/// use interconnect::regulate::limits::Saturation;
-/// use interconnect::regulate::OutputLimits;
-/// use interconnect::regulate::pid::{Gains, Pid};
+/// use brant_blocks::Block;
+/// use brant_blocks::control::{Inhibited, InhibitedInput};
+/// use brant_blocks::regulate::limits::Saturation;
+/// use brant_blocks::regulate::OutputLimits;
+/// use brant_blocks::regulate::pid::{Gains, Pid};
 ///
 /// // An integral only.
 /// let pid = Pid::new(Gains::parallel(0.0, 1.0, 0.0)?, OutputLimits::symmetric(10.0)?);
@@ -139,7 +139,7 @@ pub struct InhibitedInput<S, M> {
 /// let input = |saturation| InhibitedInput { setpoint: 1.0, measurement: 0.0, saturation };
 /// assert_eq!(block.step(input(Saturation::Unsaturated), 0.5)?, 0.5);
 /// assert_eq!(block.step(input(Saturation::Upper), 0.5)?, 0.5);
-/// # Ok::<(), interconnect::regulate::ControlError>(())
+/// # Ok::<(), brant_blocks::regulate::ControlError>(())
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Inhibited<C>(pub C);
@@ -197,9 +197,9 @@ impl<V: Interpolate<f64> + Copy + Debug, const N: usize> Block for Schedule<f64,
 /// # Examples
 ///
 /// ```
-/// use interconnect::StateBlock;
-/// use interconnect::control::Simulated;
-/// use interconnect::regulate::plants::FirstOrderLag;
+/// use brant_blocks::StateBlock;
+/// use brant_blocks::control::Simulated;
+/// use brant_blocks::regulate::plants::FirstOrderLag;
 ///
 /// let mut plant = Simulated::new(FirstOrderLag::new(2.0, 0.5)?, [0.0]);
 /// for _ in 0..500 {

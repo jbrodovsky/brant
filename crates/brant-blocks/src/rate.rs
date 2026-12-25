@@ -7,7 +7,7 @@
 /// # Examples
 ///
 /// ```
-/// use interconnect::Rate;
+/// use brant_blocks::Rate;
 ///
 /// let mut rate = Rate::every(3);
 /// let mut due = [false; 6];

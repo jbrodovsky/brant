@@ -22,7 +22,7 @@ strapdown-physics.workspace = true
 
 [dev-dependencies]
 # Only the programs in `examples/` use it.
-interconnect = { workspace = true, features = ["regulate"] }
+brant-blocks = { workspace = true, features = ["regulate"] }
 
 [lints]
 workspace = true

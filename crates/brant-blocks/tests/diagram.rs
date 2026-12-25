@@ -3,13 +3,13 @@
 
 #[cfg(test)]
 mod tests {
-    use interconnect::control::{Inhibited, InhibitedInput, Simulated};
-    use interconnect::elements::{Delay, Integrator, Limit};
-    use interconnect::regulate::limits::Saturation;
-    use interconnect::regulate::pid::{Gains, Pid};
-    use interconnect::regulate::plants::DcMotor;
-    use interconnect::regulate::{ControlError, OutputLimits};
-    use interconnect::{Atomic, Block, Rate, StateBlock, diagram};
+    use brant_blocks::control::{Inhibited, InhibitedInput, Simulated};
+    use brant_blocks::elements::{Delay, Integrator, Limit};
+    use brant_blocks::regulate::limits::Saturation;
+    use brant_blocks::regulate::pid::{Gains, Pid};
+    use brant_blocks::regulate::plants::DcMotor;
+    use brant_blocks::regulate::{ControlError, OutputLimits};
+    use brant_blocks::{Atomic, Block, Rate, StateBlock, diagram};
 
     const STEP: f64 = 0.001;
 

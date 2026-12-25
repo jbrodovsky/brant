@@ -3,6 +3,8 @@
 use std::cell::RefCell;
 use std::io::{Write, stdout};
 
+use brant_blocks::control::Inhibited;
+use brant_blocks::{Atomic, Block, diagram};
 use brant_examples::figure::{Color, Corner, Figure};
 use brant_examples::setup::meters_per_second;
 use brant_examples::x500::{SAMPLE, hovering, navigation, plane, point, position};
@@ -14,8 +16,6 @@ use brant_flight::regulate::{ControlError, Controller};
 use brant_flight::{
     AttitudeLaw, Autopilot, AutopilotConfig, Leg, Multirotor, OutsideLimits, PathFollower, torque_limits, x500,
 };
-use interconnect::control::Inhibited;
-use interconnect::{Atomic, Block, diagram};
 use strapdown::nalgebra::Vector3;
 use strapdown::uom::si::length;
 use strapdown::{Body, Micros, Plant, SensorSource, TorqueVector, Vec3};

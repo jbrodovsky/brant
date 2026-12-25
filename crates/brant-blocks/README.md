@@ -1,12 +1,12 @@
-# interconnect
+# brant-blocks
 
 Block diagrams as plain Rust. You wire estimators, controllers and guidance laws together as in Simulink, and what comes
 out is ordinary code that runs on a microcontroller as it is: `no_std`, without a heap, and without a code generator
 between the model and the vehicle.
 
 ```rust
-use interconnect::elements::{Difference, Gain, Integrator};
-use interconnect::{Block, diagram};
+use brant_blocks::elements::{Difference, Gain, Integrator};
+use brant_blocks::{Block, diagram};
 
 diagram! {
     /// Fills a tank up to a level.

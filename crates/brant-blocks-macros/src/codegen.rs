@@ -150,7 +150,7 @@ fn diagram_struct(diagram: &Diagram, names: &Names) -> TokenStream {
         #(#attributes)*
         #visibility struct #name {
             blocks: #blocks,
-            #(#rates: ::interconnect::Rate,)*
+            #(#rates: ::brant_blocks::Rate,)*
             #(#held,)*
         }
     }
@@ -268,9 +268,9 @@ fn error_enum(diagram: &Diagram, names: &Names) -> TokenStream {
 fn block_trait(node: &Node) -> TokenStream {
     let span = node.name.span();
     if matches!(node.kind, Kind::State(_)) {
-        quote_spanned! { span => ::interconnect::StateBlock }
+        quote_spanned! { span => ::brant_blocks::StateBlock }
     } else {
-        quote_spanned! { span => ::interconnect::Block }
+        quote_spanned! { span => ::brant_blocks::Block }
     }
 }
 
@@ -297,7 +297,7 @@ fn inherent_impl(diagram: &Diagram, schedule: &Schedule, names: &Names) -> Token
     let picture = mermaid::draw(diagram, &schedule.edges);
     let rates = diagram.rates.iter().map(|rate| {
         let (field, every) = (rate_field(&rate.name), rate.every);
-        quote! { #field: ::interconnect::Rate::every(#every) }
+        quote! { #field: ::brant_blocks::Rate::every(#every) }
     });
     let held = slow(diagram).map(|(node, _)| held(&node.name));
     let body = step_body(diagram, schedule, names);
@@ -329,7 +329,7 @@ fn inherent_impl(diagram: &Diagram, schedule: &Schedule, names: &Names) -> Token
                 &mut self.blocks
             }
 
-            /// Runs one step like [`step`](::interconnect::Block::step), and also returns what was on each wire, for
+            /// Runs one step like [`step`](::brant_blocks::Block::step), and also returns what was on each wire, for
             /// a log or a test.
             ///
             /// # Errors
@@ -359,7 +359,7 @@ fn block_impl(diagram: &Diagram, names: &Names) -> TokenStream {
     let held = slow(diagram).map(|(node, _)| held(&node.name));
     quote! {
         #[allow(clippy::all, clippy::pedantic, clippy::nursery)]
-        impl ::interconnect::Block for #name {
+        impl ::brant_blocks::Block for #name {
             type Input = #input;
             type Output = #output;
             type Error = #error;
@@ -403,7 +403,7 @@ fn step_body(diagram: &Diagram, schedule: &Schedule, names: &Names) -> TokenStre
         quote! { #name: #signal }
     });
     quote! {
-        if !::interconnect::is_time_step(time_step) {
+        if !::brant_blocks::is_time_step(time_step) {
             return ::core::result::Result::Err(#error::TimeStep);
         }
         #(#bindings)*
@@ -484,7 +484,7 @@ fn state_output(node: &Node) -> Option<TokenStream> {
         return None;
     };
     let name = &node.name;
-    let value = quote! { <#block as ::interconnect::StateBlock>::output(&self.blocks.#name) };
+    let value = quote! { <#block as ::brant_blocks::StateBlock>::output(&self.blocks.#name) };
     Some(at_its_rate(node, &value))
 }
 
@@ -495,7 +495,7 @@ fn state_update(node: &Node, schedule: &Schedule, error: &Ident) -> Option<Token
     let (name, variant, time_step) = (&node.name, variant(&node.name), time_step_of(node));
     let input = block_input(node, block, schedule);
     let update = quote! {
-        <#block as ::interconnect::StateBlock>::update(&mut self.blocks.#name, #input, #time_step)
+        <#block as ::brant_blocks::StateBlock>::update(&mut self.blocks.#name, #input, #time_step)
             .map_err(#error::#variant)?;
     };
     Some(node.rate.as_ref().map_or_else(
@@ -519,7 +519,7 @@ fn run(node: &Node, schedule: &Schedule, error: &Ident) -> TokenStream {
         Kind::Block(block) => {
             let (variant, input) = (variant(name), block_input(node, block, schedule));
             quote! {
-                <#block as ::interconnect::Block>::step(&mut self.blocks.#name, #input, #time_step)
+                <#block as ::brant_blocks::Block>::step(&mut self.blocks.#name, #input, #time_step)
                     .map_err(#error::#variant)?
             }
         }
@@ -586,7 +586,7 @@ fn block_input(node: &Node, block: &Type, schedule: &Schedule) -> TokenStream {
             quote_spanned! { node.name.span() => (#(#elements,)*) }
         }
         Some(Feed::Nothing) | None => {
-            quote_spanned! { node.name.span() => ::interconnect::unwired::<<#block as #block_trait>::Input>() }
+            quote_spanned! { node.name.span() => ::brant_blocks::unwired::<<#block as #block_trait>::Input>() }
         }
     }
 }

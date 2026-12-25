@@ -23,11 +23,11 @@ its input is a struct, and `b.port` is one of them. In a longer wire, `a -> b ->
 Both ends must have the same type. So a speed doesn't fit on a port for a length, if both are quantities with units:
 
 ```compile_fail,E0308
-# use interconnect::elements::Gain;
+# use brant_blocks::elements::Gain;
 # #[derive(Debug, Clone, Copy)] struct Meters(f64);
 # #[derive(Debug, Clone, Copy)] struct MetersPerSecond(f64);
 # impl core::ops::Mul<f64> for Meters { type Output = Self; fn mul(self, gain: f64) -> Self { Self(self.0 * gain) } }
-interconnect::diagram! {
+brant_blocks::diagram! {
     struct Wrong {
         input speed: MetersPerSecond;
         output half: Meters;
@@ -40,8 +40,8 @@ interconnect::diagram! {
 Every port needs one wire:
 
 ```compile_fail,E0063
-# use interconnect::elements::Difference;
-interconnect::diagram! {
+# use brant_blocks::elements::Difference;
+brant_blocks::diagram! {
     struct Open {
         input wanted: f64;
         output y: f64;
@@ -58,8 +58,8 @@ Every loop needs a `state` block. Without one, each block would wait for the out
 them: ``algebraic loop: error -> gain -> error``.
 
 ```compile_fail
-# use interconnect::elements::{Difference, Gain};
-interconnect::diagram! {
+# use brant_blocks::elements::{Difference, Gain};
+brant_blocks::diagram! {
     struct Loop {
         input wanted: f64;
         output y: f64;
@@ -76,8 +76,8 @@ A [`Delay`](crate::elements::Delay) is the simplest one. A block that needs its 
 `state`, so the word can't be wrong:
 
 ```compile_fail,E0277
-# use interconnect::elements::Gain;
-interconnect::diagram! {
+# use brant_blocks::elements::Gain;
+brant_blocks::diagram! {
     struct Wrong {
         input u: f64;
         output y: f64;
@@ -96,8 +96,8 @@ ran as its `time_step`. Wherever a wire goes from one rate to another, it says s
 - `fast -> sample -> slow`: the slow block reads what the fast one says when it is due, and misses the rest.
 
 ```
-use interconnect::elements::{Delay, Gain};
-use interconnect::{Block, diagram};
+use brant_blocks::elements::{Delay, Gain};
+use brant_blocks::{Block, diagram};
 
 diagram! {
     struct TwoRates {

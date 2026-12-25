@@ -6,13 +6,13 @@ use std::io::{Write, stdout};
 use brant_examples::figure::{Color, Corner, Figure, save_panels};
 use brant_examples::{ExampleResult, wants_figure};
 // --8<-- [start:diagram]
-use interconnect::control::{Inhibited, Simulated};
-use interconnect::diagram;
-use interconnect::elements::{Delay, Limit};
-use interconnect::regulate::OutputLimits;
-use interconnect::regulate::limits::Saturation;
-use interconnect::regulate::pid::{Gains, Pid};
-use interconnect::regulate::plants::DcMotor;
+use brant_blocks::control::{Inhibited, Simulated};
+use brant_blocks::diagram;
+use brant_blocks::elements::{Delay, Limit};
+use brant_blocks::regulate::OutputLimits;
+use brant_blocks::regulate::limits::Saturation;
+use brant_blocks::regulate::pid::{Gains, Pid};
+use brant_blocks::regulate::plants::DcMotor;
 
 diagram! {
     /// Turns a motor at the wanted speed. This part goes onto the microcontroller.

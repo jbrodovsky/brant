@@ -85,8 +85,8 @@ jobs:
       - uses: actions/checkout@v5
       - run: rustup show
       - run: cargo build -p brant-flight -p brant-msgs --target thumbv7em-none-eabihf
-      - run: cargo build -p interconnect --target thumbv7em-none-eabihf
-      - run: cargo build -p interconnect --all-features --target thumbv7em-none-eabihf
+      - run: cargo build -p brant-blocks --target thumbv7em-none-eabihf
+      - run: cargo build -p brant-blocks --all-features --target thumbv7em-none-eabihf
 
   no-c:
     name: No C toolchain

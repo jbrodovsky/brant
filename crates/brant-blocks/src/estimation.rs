@@ -30,11 +30,11 @@ pub struct EstimatorInput<U, Z> {
 /// The speed of a cart, from the push that it gets and from its position:
 ///
 /// ```
-/// use interconnect::{Block, diagram};
-/// use interconnect::estimate::covariance::Dense;
-/// use interconnect::estimate::gaussian::Ekf;
-/// use interconnect::estimate::model::{LinearMeasurement, LinearProcess};
-/// use interconnect::estimation::Estimator;
+/// use brant_blocks::{Block, diagram};
+/// use brant_blocks::estimate::covariance::Dense;
+/// use brant_blocks::estimate::gaussian::Ekf;
+/// use brant_blocks::estimate::model::{LinearMeasurement, LinearProcess};
+/// use brant_blocks::estimation::Estimator;
 /// use nalgebra::{Const, Matrix1, Matrix1x2, Matrix2, Vector1, Vector2};
 ///
 /// type Filter = Ekf<Vector2<f64>>;

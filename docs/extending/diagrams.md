@@ -3,7 +3,7 @@
 You can wire a controller together from blocks, as in Simulink. **The diagram is the flight code**: the macro `diagram!`
 turns it into the lines that you would write by hand, and nothing has to be generated, exported or integrated.
 
-It comes from the crate `interconnect`, which works without Brant, too.
+It comes from the crate `brant-blocks`, which works without the autopilot, too.
 
 ## A diagram
 

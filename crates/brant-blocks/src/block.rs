@@ -19,7 +19,7 @@ use core::fmt::Debug;
 ///
 /// ```
 /// use core::convert::Infallible;
-/// use interconnect::Block;
+/// use brant_blocks::Block;
 ///
 /// /// Counts the steps in which its input was true.
 /// #[derive(Debug, Clone, Default)]
@@ -79,8 +79,8 @@ pub trait Block {
 /// # Examples
 ///
 /// ```
-/// use interconnect::StateBlock;
-/// use interconnect::elements::Delay;
+/// use brant_blocks::StateBlock;
+/// use brant_blocks::elements::Delay;
 ///
 /// let mut delay = Delay::new(0.0);
 /// assert_eq!(delay.output(), 0.0);
@@ -119,9 +119,9 @@ pub trait StateBlock {
 /// # Examples
 ///
 /// ```
-/// assert!(interconnect::is_time_step(0.01));
-/// assert!(!interconnect::is_time_step(0.0));
-/// assert!(!interconnect::is_time_step(f64::NAN));
+/// assert!(brant_blocks::is_time_step(0.01));
+/// assert!(!brant_blocks::is_time_step(0.0));
+/// assert!(!brant_blocks::is_time_step(f64::NAN));
 /// ```
 #[must_use]
 pub const fn is_time_step(time_step: f64) -> bool {
@@ -158,8 +158,8 @@ pub const fn unwired<T: NoInput>() -> T {
 /// # Examples
 ///
 /// ```
-/// use interconnect::{Atomic, Block, diagram};
-/// use interconnect::elements::{Limit, Relay};
+/// use brant_blocks::{Atomic, Block, diagram};
+/// use brant_blocks::elements::{Limit, Relay};
 ///
 /// diagram! {
 ///     #[derive(Debug, Clone)]
@@ -241,8 +241,8 @@ pub struct EnabledInput<I> {
 /// # Examples
 ///
 /// ```
-/// use interconnect::{Block, Enabled, EnabledInput};
-/// use interconnect::elements::Gain;
+/// use brant_blocks::{Block, Enabled, EnabledInput};
+/// use brant_blocks::elements::Gain;
 ///
 /// let mut brake = Enabled::new(Gain::new(2.0), 0.0);
 /// assert_eq!(brake.step(EnabledInput { enabled: true, input: 3.0 }, 0.01), Ok(6.0));

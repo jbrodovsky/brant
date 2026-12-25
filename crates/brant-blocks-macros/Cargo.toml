@@ -1,6 +1,6 @@
 [package]
-name = "interconnect-macros"
-description = "The `diagram!` macro of the `interconnect` crate."
+name = "brant-blocks-macros"
+description = "The `diagram!` macro of the `brant-blocks` crate."
 version.workspace = true
 authors.workspace = true
 edition.workspace = true

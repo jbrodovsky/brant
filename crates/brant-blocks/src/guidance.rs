@@ -29,13 +29,13 @@ use crate::Block;
 /// A sampler of a trajectory reads nothing, so no wire ends at it:
 ///
 /// ```
-/// use interconnect::{Block, diagram};
-/// use interconnect::guidance::Guide;
-/// use interconnect::orientate::Setpoint;
-/// use interconnect::orientate::nalgebra::Vector1;
-/// use interconnect::orientate::reference::Sampler;
-/// use interconnect::orientate::segment::LinearSegment;
-/// use interconnect::orientate::time_scaling::MinimumJerk;
+/// use brant_blocks::{Block, diagram};
+/// use brant_blocks::guidance::Guide;
+/// use brant_blocks::orientate::Setpoint;
+/// use brant_blocks::orientate::nalgebra::Vector1;
+/// use brant_blocks::orientate::reference::Sampler;
+/// use brant_blocks::orientate::segment::LinearSegment;
+/// use brant_blocks::orientate::time_scaling::MinimumJerk;
 ///
 /// type Segment = LinearSegment<Vector1<f64>, MinimumJerk<f64>>;
 ///

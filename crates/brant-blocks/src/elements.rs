@@ -37,8 +37,8 @@ pub struct SumInput<T> {
 /// # Examples
 ///
 /// ```
-/// use interconnect::Block;
-/// use interconnect::elements::{Sum, SumInput};
+/// use brant_blocks::Block;
+/// use brant_blocks::elements::{Sum, SumInput};
 ///
 /// assert_eq!(Sum::new().step(SumInput { left: 1.0, right: 2.0 }, 0.01), Ok(3.0));
 /// ```
@@ -79,8 +79,8 @@ pub struct DifferenceInput<T> {
 /// # Examples
 ///
 /// ```
-/// use interconnect::Block;
-/// use interconnect::elements::{Difference, DifferenceInput};
+/// use brant_blocks::Block;
+/// use brant_blocks::elements::{Difference, DifferenceInput};
 ///
 /// assert_eq!(Difference::new().step(DifferenceInput { plus: 1.0, minus: 3.0 }, 0.01), Ok(-2.0));
 /// ```
@@ -112,8 +112,8 @@ impl<T: Copy + Debug + Sub<Output = T>> Block for Difference<T> {
 /// # Examples
 ///
 /// ```
-/// use interconnect::Block;
-/// use interconnect::elements::Gain;
+/// use brant_blocks::Block;
+/// use brant_blocks::elements::Gain;
 ///
 /// assert_eq!(Gain::new(2.0).step(1.5, 0.01), Ok(3.0));
 /// ```
@@ -151,13 +151,13 @@ impl<T: Copy + Debug + Mul<f64, Output = T>> Block for Gain<T> {
 /// # Examples
 ///
 /// ```
-/// use interconnect::Block;
-/// use interconnect::elements::Limit;
+/// use brant_blocks::Block;
+/// use brant_blocks::elements::Limit;
 ///
 /// let mut limit = Limit::new(-1.0, 1.0)?;
 /// assert_eq!(limit.step(5.0, 0.01)?, 1.0);
 /// assert!(limit.step(f64::NAN, 0.01).is_err());
-/// # Ok::<(), interconnect::BlockError>(())
+/// # Ok::<(), brant_blocks::BlockError>(())
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limit<T> {
@@ -213,12 +213,12 @@ impl<T: Copy + Debug + PartialOrd> Block for Limit<T> {
 /// # Examples
 ///
 /// ```
-/// use interconnect::Block;
-/// use interconnect::elements::DeadZone;
+/// use brant_blocks::Block;
+/// use brant_blocks::elements::DeadZone;
 ///
 /// let mut stick = DeadZone::new(0.5)?;
 /// assert_eq!([-2.0, 0.25, 0.75].map(|input| stick.step(input, 0.01)), [Ok(-1.5), Ok(0.0), Ok(0.25)]);
-/// # Ok::<(), interconnect::BlockError>(())
+/// # Ok::<(), brant_blocks::BlockError>(())
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DeadZone {
@@ -266,12 +266,12 @@ impl Block for DeadZone {
 /// # Examples
 ///
 /// ```
-/// use interconnect::Block;
-/// use interconnect::elements::Relay;
+/// use brant_blocks::Block;
+/// use brant_blocks::elements::Relay;
 ///
 /// let mut fan = Relay::new(40.0, 50.0)?;
 /// assert_eq!([45.0, 55.0, 45.0, 35.0].map(|input| fan.step(input, 1.0)), [Ok(false), Ok(true), Ok(true), Ok(false)]);
-/// # Ok::<(), interconnect::BlockError>(())
+/// # Ok::<(), brant_blocks::BlockError>(())
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Relay {
@@ -336,8 +336,8 @@ pub struct SwitchInput<T> {
 /// # Examples
 ///
 /// ```
-/// use interconnect::Block;
-/// use interconnect::elements::{Switch, SwitchInput};
+/// use brant_blocks::Block;
+/// use brant_blocks::elements::{Switch, SwitchInput};
 ///
 /// let input = SwitchInput { condition: false, when_true: 1.0, when_false: 2.0 };
 /// assert_eq!(Switch::new().step(input, 0.01), Ok(2.0));
@@ -411,15 +411,15 @@ impl<T: Copy + Debug> StateBlock for Delay<T> {
 /// # Examples
 ///
 /// ```
-/// use interconnect::StateBlock;
-/// use interconnect::elements::{Integrator, Limit};
+/// use brant_blocks::StateBlock;
+/// use brant_blocks::elements::{Integrator, Limit};
 ///
 /// let mut height = Integrator::new(1.0).with_limit(Limit::new(0.0, 2.0)?);
 /// height.update(4.0, 0.125)?;
 /// assert_eq!(height.output(), 1.5);
 /// height.update(4.0, 0.5)?;
 /// assert_eq!(height.output(), 2.0);
-/// # Ok::<(), interconnect::BlockError>(())
+/// # Ok::<(), brant_blocks::BlockError>(())
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Integrator {

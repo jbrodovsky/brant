@@ -1,5 +1,5 @@
 [package]
-name = "interconnect"
+name = "brant-blocks"
 description = "Block diagrams as plain Rust: wire estimators, controllers and guidance laws into code for a microcontroller."
 readme = "README.md"
 version.workspace = true
@@ -23,7 +23,7 @@ orientate = ["dep:orientate"]
 regulate = ["dep:regulate"]
 
 [dependencies]
-interconnect-macros.workspace = true
+brant-blocks-macros.workspace = true
 estimate = { workspace = true, optional = true }
 orientate = { workspace = true, optional = true }
 regulate = { workspace = true, optional = true }

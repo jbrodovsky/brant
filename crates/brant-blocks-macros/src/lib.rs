@@ -1,4 +1,4 @@
-//! The `diagram!` macro of the `interconnect` crate, whose documentation says how to use it.
+//! The `diagram!` macro of the `brant-blocks` crate, whose documentation says how to use it.
 //!
 //! It works in four steps, one for each module:
 //!
@@ -14,7 +14,7 @@ mod syntax;
 
 use proc_macro::TokenStream;
 
-/// Wires blocks into a new type that is a block itself. See the documentation of `interconnect`.
+/// Wires blocks into a new type that is a block itself. See the documentation of `brant-blocks`.
 #[proc_macro]
 pub fn diagram(input: TokenStream) -> TokenStream {
     let diagram = syn::parse_macro_input!(input as syntax::Diagram);

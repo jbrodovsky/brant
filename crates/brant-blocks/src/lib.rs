@@ -30,4 +30,4 @@ pub use ::orientate;
 pub use ::regulate;
 
 #[doc = include_str!("diagram.md")]
-pub use interconnect_macros::diagram;
+pub use brant_blocks_macros::diagram;

@@ -16,6 +16,8 @@ publish = false
 rust-version = "1.100"
 
 [workspace.dependencies]
+brant-blocks = { path = "crates/brant-blocks" }
+brant-blocks-macros = { path = "crates/brant-blocks-macros" }
 brant-flight = { path = "crates/brant-flight" }
 brant-msgs = { path = "crates/brant-msgs" }
 # The command line's arguments.
@@ -24,10 +26,8 @@ clap = { version = "4", features = ["derive"] }
 cobs = { version = "0.3", default-features = false }
 # The checksums of these messages.
 crc = "3.4"
-# Filters, for the blocks of `interconnect`. The version is the one that strapdown uses, so that there is one copy.
+# Filters, for the blocks of `brant-blocks`. The version is the one that strapdown uses, so that there is one copy.
 estimate = "=0.4.1"
-interconnect = { path = "crates/interconnect" }
-interconnect-macros = { path = "crates/interconnect-macros" }
 # `no_std` sin, cos, sqrt and similar.
 libm = "0.2"
 # Guidance, which is part of the autopilot's public API. `std` would leave out microcontrollers.
