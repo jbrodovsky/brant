@@ -1,0 +1,21 @@
+name: Feature request
+description: Something that Brant should be able to do.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please look at the [milestones](https://github.com/jbrodovsky/brant/milestones) first. It may be planned already, and
+        then a comment there helps more.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do that you can't do today?
+      description: Say which vehicle, sensors and computer you have, if it matters.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: How could it look?
+      description: A sketch of the config, the code or the math. Leave it empty if you don't know.
