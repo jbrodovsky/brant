@@ -88,6 +88,7 @@ nav:
       - Driving to a goal: rooms/driving.md
   - The command-line tool:
       - Fly: tool/fly.md
+      - Look at a flight: tool/view.md
       - Plan: tool/plan.md
       - Drive: tool/drive.md
       - Doctor: tool/doctor.md

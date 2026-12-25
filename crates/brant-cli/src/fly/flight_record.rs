@@ -1,6 +1,8 @@
-//! What only the log of a flight has: the actuators, and what the path asked for.
+//! What only the log of a flight has: the actuators, what the path asked for, what the vehicle was doing, and where it
+//! had its position from.
 
 use brant_flight::{FixedWingActuators, PathPoint, PathSetpoint};
+use brant_msgs::message::{OutsideStatus, Status};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize, Serializer, ser};
 use serde_json::{Map, Value};
@@ -14,6 +16,12 @@ use strapdown_cli::log::LogItem;
 const ACTUATORS: &str = "actuators";
 /// The name of the records with what the path asked for.
 const PATH: &str = "path";
+/// The name of the records with where the position comes from.
+const SOURCES: &str = "sources";
+/// The name of the records with what the vehicle is doing.
+const STATUS: &str = "status";
+/// The field that every record has already, beside its own.
+const TIME: &str = "time_us";
 
 /// What the actuators of a vehicle are set to.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -45,6 +53,12 @@ pub enum FlightRecord {
         /// The setpoint.
         setpoint: PathSetpoint,
     },
+    /// Where the position came from, and how the sources outside of the autopilot were getting on, on the channel
+    /// `/extra/sources`. It is the message that a vehicle sends over its serial line.
+    Sources(OutsideStatus),
+    /// What the vehicle was doing, on the channel `/extra/status`. It is the message that a vehicle sends over its serial
+    /// line. Only a flight of a whole mission has it.
+    Status(Status),
 }
 
 impl FlightRecord {
@@ -57,6 +71,13 @@ impl FlightRecord {
         match self {
             Self::Actuators { time, settings } => item(ACTUATORS, *time, &ActuatorsRecord::new(settings)),
             Self::Path { time, leg, setpoint } => item(PATH, *time, &PathRecord::new(*leg, setpoint)),
+            Self::Sources(sources) => item(SOURCES, Micros(sources.time_us), sources),
+            Self::Status(status) => {
+                let item = item(STATUS, Micros(status.time_us), status)?;
+                // `serde_json` writes `null` for a number that isn't finite, and that doesn't read back.
+                Self::from_item(&item)?;
+                Ok(item)
+            }
         }
     }
 
@@ -76,6 +97,8 @@ impl FlightRecord {
                 settings: read::<ActuatorsRecord>(fields)?.into(),
             }),
             PATH => Some(read::<PathRecord>(fields)?.at(time)),
+            SOURCES => Some(Self::Sources(read_message(time, fields)?)),
+            STATUS => Some(Self::Status(read_message(time, fields)?)),
             _ => None,
         })
     }
@@ -85,21 +108,31 @@ impl FlightRecord {
         match self {
             Self::Actuators { .. } => "/extra/actuators",
             Self::Path { .. } => "/extra/path",
+            Self::Sources(_) => "/extra/sources",
+            Self::Status(_) => "/extra/status",
         }
     }
 }
 
-/// The item that has the fields of `record`.
+/// The item that has the fields of `record`, apart from its time.
 fn item(name: &str, time: Micros, record: &impl Serialize) -> Result<LogItem, serde_json::Error> {
-    let Value::Object(fields) = serde_json::to_value(record)? else {
+    let Value::Object(mut fields) = serde_json::to_value(record)? else {
         return Err(ser::Error::custom("the record is not an object"));
     };
+    fields.remove(TIME);
     let name = name.to_owned();
     Ok(LogItem::Extra { name, time, fields })
 }
 
 fn read<R: DeserializeOwned>(fields: &Map<String, Value>) -> Result<R, serde_json::Error> {
     serde_json::from_value(Value::Object(fields.clone()))
+}
+
+/// The message with these `fields`, which has its time among them.
+fn read_message<R: DeserializeOwned>(time: Micros, fields: &Map<String, Value>) -> Result<R, serde_json::Error> {
+    let mut fields = fields.clone();
+    fields.insert(TIME.to_owned(), time.0.into());
+    serde_json::from_value(Value::Object(fields))
 }
 
 /// A number of a record. `serde_json` would write `null` for NaN and for infinity, so writing one is an error.
@@ -242,6 +275,11 @@ impl PathRecord {
 
 #[cfg(test)]
 mod tests {
+    use brant_msgs::message::{
+        Aid, Armed, CommanderStatus, Disarmed, Doubts, Failsafe, Failures, GnssUse, MOST_AIDS, MOST_OBSTACLES,
+        Manoeuvre, Missing, Mode, NotReady, Obstacle, OutsideAid, OutsideTrouble, PositionSource, Stage,
+    };
+
     use super::*;
 
     fn actuators(time: u64, settings: ActuatorSettings) -> FlightRecord {
@@ -318,6 +356,98 @@ mod tests {
                 Value::Object(fields.clone()),
                 serde_json::from_str::<Value>(json).unwrap()
             );
+            assert_eq!(FlightRecord::from_item(&item).unwrap(), Some(record));
+        }
+    }
+
+    #[test]
+    fn a_status_with_a_number_that_is_not_finite_is_an_error() {
+        let disarmed = |spread| {
+            let mut obstacles = [None; MOST_OBSTACLES];
+            obstacles[0] = Some(Obstacle::Alignment(Missing::Moving {
+                accel_spread_m_s2: spread,
+                accel_offset_m_s2: 0.0,
+                gyro_spread_deg_s: 0.0,
+                gyro_mean_deg_s: 0.0,
+            }));
+            FlightRecord::Status(Status {
+                time_us: 1,
+                commander: CommanderStatus::Disarmed(Disarmed {
+                    ready: Err(NotReady(obstacles)),
+                    starts_from: PositionSource::Gnss,
+                    gave_up: None,
+                    failed: None,
+                }),
+            })
+        };
+        let item = disarmed(0.5).to_item().unwrap();
+        assert_eq!(FlightRecord::from_item(&item).unwrap(), Some(disarmed(0.5)));
+        disarmed(f32::NAN).to_item().unwrap_err();
+        disarmed(f32::INFINITY).to_item().unwrap_err();
+    }
+
+    /// These are the messages of the serial line, whose own tests cover all that can be in them.
+    #[test]
+    fn what_the_vehicle_says_reads_back() {
+        let stage = Stage {
+            mode: Mode::Return,
+            item: 2,
+            manoeuvre: Manoeuvre::Line,
+        };
+        let status = Status {
+            time_us: 144,
+            commander: CommanderStatus::Armed(Armed {
+                stage,
+                held: None,
+                failsafe: Some(Failsafe::OutsideFence { fence: 1 }),
+                is_on_the_ground: false,
+                is_committed: true,
+                doubts: Doubts::default(),
+                refused_leg: None,
+                failures: Failures::default(),
+            }),
+        };
+        let mut aids = [None; MOST_AIDS];
+        aids[0] = Some(OutsideAid {
+            source: 7,
+            aid: Aid::Position,
+            is_in_reserve: true,
+            used_at_us: Some(145),
+            trouble: Some(OutsideTrouble::TooOld),
+            since_us: 146,
+        });
+        let sources = OutsideStatus {
+            time_us: 147,
+            position_source: Some(PositionSource::Outside(7)),
+            gnss: Some(GnssUse::Doubted),
+            aids,
+        };
+        for (record, expected_name, expected_time, pointer, value) in [
+            (
+                FlightRecord::Status(status),
+                "status",
+                144,
+                "/commander/Armed/failsafe/OutsideFence/fence",
+                1,
+            ),
+            (
+                FlightRecord::Sources(sources),
+                "sources",
+                147,
+                "/position_source/Outside",
+                7,
+            ),
+        ] {
+            let item = record.to_item().unwrap();
+            let LogItem::Extra { name, time, fields } = &item else {
+                panic!("{item:?}");
+            };
+            assert_eq!((name.as_str(), time.0), (expected_name, expected_time));
+            assert_eq!(record.channel(), format!("/extra/{name}"));
+            // The log gives every record its time.
+            assert!(!fields.contains_key("time_us"));
+            let fields = Value::Object(fields.clone());
+            assert_eq!(fields.pointer(pointer), Some(&value.into()), "{fields}");
             assert_eq!(FlightRecord::from_item(&item).unwrap(), Some(record));
         }
     }

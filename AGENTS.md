@@ -24,6 +24,8 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
   not depend on another crate of Brant, so that they work without the autopilot.
 - `crates/brant-examples/`: the programs that the guide quotes. With `--figure`, each draws its figure into `docs/figures`.
   `src/logs/` makes logs up, with a fault in each, for tests and for the guide.
+- `viewer/`: `brant-view`, a Python package that shows flights in Rerun, on top of strapdown's `viewer/`. No crate
+  depends on it.
 - `examples/`: config files for `brant fly` and `brant plan`.
 - `starter/`: what `just new` copies for a vehicle of one's own, with the build settings that we recommend. It is a
   workspace of its own. Work on it in a copy, or with `just starter`: in here, cargo also reads this repository's
@@ -47,6 +49,7 @@ just user-guide   # the guide, strictly; `just serve` shows it
 just bare-metal   # brant-flight, brant-msgs, brant-mavlink and brant-blocks for thumbv7em
 just no-c         # no dependency may need a C toolchain
 just starter      # `starter/` on three targets: `apt install qemu-system-arm`
+just viewer       # format, lint, licenses and tests of viewer/; needs uv
 ```
 
 ## strapdown
@@ -54,7 +57,8 @@ just starter      # `starter/` on three targets: `apt install qemu-system-arm`
 The three strapdown crates are git dependencies, all from one commit, which `Cargo.toml` pins. To move to a newer one,
 change `rev` in all three places, and in the three of `starter/Cargo.toml`. To try a change to strapdown before it is
 merged, give cargo a file with a `[patch."https://github.com/jbrodovsky/strapdown-rs"]` section that names a local
-checkout: `cargo --config <file> ...`. Don't commit the `Cargo.lock` that this makes.
+checkout: `cargo --config <file> ...`. Don't commit the `Cargo.lock` that this makes. `viewer/pyproject.toml` pins
+strapdown's viewer in the same way.
 
 ## Code
 

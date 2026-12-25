@@ -47,7 +47,8 @@ what the simulated sensors measure.
 </p>
 
 Each command prints how the flight went, and leaves this plot, one of the height and the airspeed, and a log in
-`target/demo`. `strapdown replay` can run the log through other filters.
+`target/demo`. `strapdown replay` can run the log through other filters, and `brant-view`
+[shows it in 3D](docs/tool/view.md), with what the autopilot did and what it could trust.
 
 You can also plan the mission in QGroundControl and command the vehicle from there:
 [here is how](docs/tool/qgroundcontrol.md).

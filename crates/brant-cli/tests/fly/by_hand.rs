@@ -16,6 +16,7 @@ use brant_flight::{
     AttitudeLaw, AttitudeThrust, Autopilot, AutopilotConfig, CourseLaw, FixedWing, FixedWingActuators, FromPath, Leg,
     Multirotor, OutsideLimits, PathFollower, PathPoint, Turn, Vehicle, aerosonde, x500,
 };
+use brant_msgs::message::OutsideStatus;
 use strapdown::nalgebra::{SVector, UnitQuaternion, Vector3};
 use strapdown::uom::si::angle::{degree, radian};
 use strapdown::uom::si::f64::{
@@ -258,7 +259,8 @@ fn check<F, L, A, V>(
                 let leg = number;
                 FlightRecord::Path { time, leg, setpoint }.to_item().unwrap()
             });
-            for expected in expected.into_iter().chain(path) {
+            let sources = FlightRecord::Sources(OutsideStatus::new(time, &output.status));
+            for expected in expected.into_iter().chain(path).chain([sources.to_item().unwrap()]) {
                 assert_eq!(*logged.next().unwrap(), expected);
             }
             world.command(&for_airframe(&output.actuators)).unwrap();

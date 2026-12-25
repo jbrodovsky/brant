@@ -9,15 +9,16 @@ default:
     @just --list
 
 # Every CI job, in order.
-ci: fmt deny clippy test rustdoc user-guide bare-metal no-c starter
+ci: fmt deny clippy test rustdoc user-guide bare-metal no-c starter viewer
 
 # rustfmt: check formatting.
 fmt:
     cargo fmt --all --check
 
-# Apply formatting (not a CI job; the fix for a failing `fmt`).
+# Apply formatting, in viewer/ too (not a CI job; the fix for a failing `fmt`).
 fmt-fix:
     cargo fmt --all
+    cd viewer && uv run ruff format
 
 # Rules and reasons are in deny.toml. Needs `cargo install cargo-deny`.
 # dependencies: no GPL, LGPL or AGPL, crates.io and strapdown-rs as the only sources, one copy of the shared crates.
@@ -123,3 +124,18 @@ starter:
     cargo clippy --workspace --all-targets -- -D warnings
     cargo clippy -p board --target thumbv7em-none-eabihf -- -D warnings
     just fly test emulate board companion
+
+# The tests read logs that the commands here write, so they notice a change of the format.
+# viewer: format, lint, licenses and tests of the Python package in viewer/. Needs uv.
+viewer:
+    cargo run --release -p brant-cli -- fly examples/demo/multirotor.toml
+    cargo run --release -p brant-cli -- fly examples/demo/fixed-wing.toml
+    cd viewer && uv run --locked ruff format --check
+    cd viewer && uv run --locked ruff check
+    cd viewer && uv run --locked --with pip-licenses==5.5.0 pip-licenses --allow-only="0BSD;Apache-2.0;Apache-2.0 OR BSD-2-Clause;BSD License;BSD-2-Clause;BSD-3-Clause;BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0;MIT;MIT License;MIT OR Apache-2.0;MIT-CMU;PSF-2.0"
+    cd viewer && uv run --locked pytest
+
+# Not a CI job. `just view flight.mcap --follow` shows a log while it is written.
+# Show a log in the Rerun viewer.
+view *arguments:
+    uv run --project viewer brant-view {{arguments}}

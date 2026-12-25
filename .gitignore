@@ -4,3 +4,6 @@ target
 /site/
 *.mcap
 __pycache__/
+.venv/
+.ruff_cache/
+.pytest_cache/

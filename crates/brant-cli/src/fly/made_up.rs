@@ -4,6 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use brant_flight::FixedWingActuators;
+use brant_msgs::message::{GnssUse, MOST_AIDS, OutsideStatus, PositionSource};
 use strapdown::nalgebra::UnitQuaternion;
 use strapdown::uom::si::f64::{Angle, Length, Velocity};
 use strapdown::uom::si::{angle, length, velocity};
@@ -68,6 +69,13 @@ pub(super) fn moment(seconds: u64) -> Moment {
         }),
         leg: 1,
         setpoint: None,
+        sources: OutsideStatus {
+            time_us: time.0,
+            position_source: Some(PositionSource::Gnss),
+            gnss: Some(GnssUse::InUse),
+            aids: [None; MOST_AIDS],
+        },
+        status: None,
         on_the_path: None,
     }
 }
