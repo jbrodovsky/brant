@@ -3,14 +3,17 @@
 //! They need a [`HeadingSpeed`]. [`PidSteering`] turns that into a [`YawThrust`], and the vehicle shares it out among
 //! its rudder, propellers or wheels. Nothing here controls how they lean, because the water or the ground does.
 
+use brant_blocks::control::Inhibited;
+use brant_blocks::{Atomic, Block, diagram};
 use orientate::vehicle::wrap_angle;
+use regulate::ControlError;
 use regulate::limits::Saturation;
-use regulate::loops::Inhibit;
 use regulate::pid::Pid;
-use regulate::{ControlError, Controller};
 use strapdown::uom::si::f64::{Angle, AngularVelocity, Force, Time, Torque, Velocity};
 use strapdown::uom::si::{angle, angular_velocity, force, time, torque, velocity};
 
+use crate::attitude::beyond;
+use crate::fault::time_step_error;
 use crate::{ControlFault, FlightState, FromPath, Motion, MotionLaw, PathSetpoint};
 
 /// Below this speed ahead, in m/s, a vehicle corrects less for its drift. At rest, the direction in which it moves says
@@ -85,19 +88,106 @@ impl FromPath for HeadingSpeed {
     }
 }
 
+diagram! {
+    /// From a wanted heading and speed to a torque and a thrust.
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    struct SteeringLoops {
+        input wanted: HeadingSpeed;
+        input now: FlightState;
+        /// What the actuators couldn't give in the step before.
+        input missing: YawThrust;
+        output demand: YawThrust;
+
+        parameter time_constant: Time;
+        /// The fastest turn that is asked for.
+        parameter max_rate: AngularVelocity;
+
+        function turn_back: rate_back(
+            wanted: HeadingSpeed, now: FlightState, time: Time, max_rate: AngularVelocity
+        ) -> f64;
+        function turning: yaw_rate(now: FlightState) -> f64;
+        function moving: speed_ahead(now: FlightState) -> f64;
+        function speed_wanted: in_meters_per_second(speed: Velocity) -> f64;
+        function turn_limit: beyond_torque(missing: Torque) -> Saturation;
+        function speed_limit: beyond_force(missing: Force) -> Saturation;
+        block turn: Inhibited<Pid<f64>>;
+        block speed: Inhibited<Pid<f64>>;
+        function together: yaw_and_thrust(torque: f64, thrust: f64) -> YawThrust;
+
+        wire wanted -> turn_back.wanted;
+        wire now -> turn_back.now;
+        wire time_constant -> turn_back.time;
+        wire max_rate -> turn_back.max_rate;
+
+        wire turn_back -> turn.setpoint;
+        wire now -> turning -> turn.measurement;
+        wire missing.torque -> turn_limit -> turn.saturation;
+
+        wire wanted.speed -> speed_wanted -> speed.setpoint;
+        wire now -> moving -> speed.measurement;
+        wire missing.thrust -> speed_limit -> speed.saturation;
+
+        wire turn -> together.torque;
+        wire speed -> together.thrust;
+        wire together -> demand;
+    }
+}
+
+/// How fast the vehicle should turn, in rad/s, positive to the right.
+fn rate_back(wanted: HeadingSpeed, now: FlightState, time: Time, max_rate: AngularVelocity) -> f64 {
+    let heading = now.attitude.roll_pitch_heading().heading;
+    let error = wrap_angle((wanted.heading - heading).get::<angle::radian>());
+    let max_rate = max_rate.get::<angular_velocity::radian_per_second>();
+    let rate = wanted.rate.get::<angular_velocity::radian_per_second>();
+    (rate + error / time.get::<time::second>()).clamp(-max_rate, max_rate)
+}
+
+/// How fast it does turn, in the same way.
+fn yaw_rate(now: FlightState) -> f64 {
+    now.rate.get::<angular_velocity::radian_per_second>().z
+}
+
+/// How fast it moves along its nose, in m/s.
+fn speed_ahead(now: FlightState) -> f64 {
+    let through_body = now.attitude.inverse() * now.velocity;
+    through_body.get::<velocity::meter_per_second>().x
+}
+
+fn in_meters_per_second(speed: Velocity) -> f64 {
+    speed.get::<velocity::meter_per_second>()
+}
+
+fn beyond_torque(missing: Torque) -> Saturation {
+    beyond(missing.get::<torque::newton_meter>())
+}
+
+fn beyond_force(missing: Force) -> Saturation {
+    beyond(missing.get::<force::newton>())
+}
+
+/// From N m and N.
+fn yaw_and_thrust(torque: f64, thrust: f64) -> YawThrust {
+    YawThrust {
+        torque: Torque::new::<torque::newton_meter>(torque),
+        thrust: Force::new::<force::newton>(thrust),
+    }
+}
+
 /// Steering with two of `regulate`'s [`Pid`] controllers: one for how fast the vehicle turns, and one for its speed.
 ///
 /// The error of the heading says how fast the vehicle should turn back, the shortest way. From exactly half a turn off,
 /// it turns to one side all the same.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PidSteering {
-    time_constant: Time,
-    max_rate: AngularVelocity,
-    turn: Pid<f64>,
-    speed: Pid<f64>,
+    loops: Atomic<SteeringLoops>,
+    /// What the actuators couldn't give since the last update.
+    missing: YawThrust,
 }
 
 impl PidSteering {
+    /// How it is wired, as a flowchart in the language of [Mermaid](https://mermaid.js.org).
+    pub const DIAGRAM: &'static str = SteeringLoops::MERMAID;
+
     /// Steering that asks for a turn of the heading's error divided by `time_constant`, but for `max_rate` at most.
     ///
     /// `turn` is the controller from a rate in rad/s to a torque in N m, and `speed` the one from a speed in m/s to a
@@ -129,53 +219,41 @@ impl PidSteering {
             }
         }
         Ok(Self {
-            time_constant,
-            max_rate,
-            turn,
-            speed,
+            loops: Atomic(SteeringLoops::new(SteeringLoopsBlocks {
+                time_constant,
+                max_rate,
+                turn: Inhibited(turn),
+                speed: Inhibited(speed),
+            })),
+            missing: YawThrust::default(),
         })
-    }
-
-    /// How fast the vehicle should turn, in rad/s, positive to the right.
-    fn wanted_rate(&self, wanted: &HeadingSpeed, now: &FlightState) -> f64 {
-        let heading = now.attitude.roll_pitch_heading().heading;
-        let error = wrap_angle((wanted.heading - heading).get::<angle::radian>());
-        let max_rate = self.max_rate.get::<angular_velocity::radian_per_second>();
-        let rate = wanted.rate.get::<angular_velocity::radian_per_second>();
-        (rate + error / self.time_constant.get::<time::second>()).clamp(-max_rate, max_rate)
     }
 }
 
 impl MotionLaw<HeadingSpeed> for PidSteering {
     fn demand(&mut self, wanted: &HeadingSpeed, now: &FlightState, elapsed: Time) -> Result<YawThrust, ControlFault> {
         let elapsed = elapsed.get::<time::second>();
-        let wanted_rate = self.wanted_rate(wanted, now);
-        let rate = now.rate.get::<angular_velocity::radian_per_second>().z;
-        let wanted_speed = wanted.speed.get::<velocity::meter_per_second>();
-        let speed = (now.attitude.inverse() * now.velocity)
-            .get::<velocity::meter_per_second>()
-            .x;
-        // On a copy, because a controller that fails must stay as it was.
-        let mut next = *self;
-        let demand = YawThrust {
-            torque: Torque::new::<torque::newton_meter>(next.turn.update(&wanted_rate, &rate, elapsed)?),
-            thrust: Force::new::<force::newton>(next.speed.update(&wanted_speed, &speed, elapsed)?),
+        let input = SteeringLoopsInput {
+            wanted: *wanted,
+            now: *now,
+            missing: self.missing,
         };
-        *self = next;
+        let demand = self.loops.step(input, elapsed).map_err(|error| match error {
+            SteeringLoopsError::TimeStep => time_step_error(elapsed),
+            SteeringLoopsError::Turn(error) | SteeringLoopsError::Speed(error) => error,
+        })?;
+        // A hold counts for one update only.
+        self.missing = YawThrust::default();
         Ok(demand)
     }
 
     fn note_missing(&mut self, missing: &YawThrust) {
-        // `Upper` if the controller asked for more than it gets, and `Lower` if it asked for less.
-        let saturation = |missing| Saturation::from_commands(missing, 0.0);
-        self.turn
-            .inhibit(saturation(missing.torque.get::<torque::newton_meter>()));
-        self.speed.inhibit(saturation(missing.thrust.get::<force::newton>()));
+        self.missing = *missing;
     }
 
     fn start_afresh(&mut self) {
-        self.turn.reset();
-        self.speed.reset();
+        self.loops.reset();
+        self.missing = YawThrust::default();
     }
 }
 

@@ -181,6 +181,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
 
 [[package]]
+name = "brant-blocks"
+version = "0.1.0"
+dependencies = [
+ "brant-blocks-macros",
+ "estimate",
+ "nalgebra",
+ "orientate",
+ "regulate",
+]
+
+[[package]]
+name = "brant-blocks-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
 name = "brant-cli"
 version = "0.1.0"
 dependencies = [
@@ -207,6 +227,7 @@ dependencies = [
 name = "brant-examples"
 version = "0.1.0"
 dependencies = [
+ "brant-blocks",
  "brant-flight",
  "num-traits",
  "plotters",
@@ -221,6 +242,7 @@ dependencies = [
 name = "brant-flight"
 version = "0.1.0"
 dependencies = [
+ "brant-blocks",
  "libm",
  "orientate",
  "rand_chacha",

@@ -16,6 +16,8 @@ publish = false
 rust-version = "1.100"
 
 [workspace.dependencies]
+brant-blocks = { path = "crates/brant-blocks" }
+brant-blocks-macros = { path = "crates/brant-blocks-macros" }
 brant-flight = { path = "crates/brant-flight" }
 brant-mavlink = { path = "crates/brant-mavlink" }
 brant-msgs = { path = "crates/brant-msgs" }
@@ -25,6 +27,8 @@ clap = { version = "4", features = ["derive"] }
 cobs = { version = "0.3", default-features = false }
 # The checksums of these messages.
 crc = "3.4"
+# Filters, for the blocks of `brant-blocks`. The version is the one that strapdown uses, so that there is one copy.
+estimate = "=0.4.1"
 # `no_std` sin, cos, sqrt and similar.
 libm = "0.2"
 # The messages of ground stations. The version is exact because the generated types are part of `brant-mavlink`'s public
