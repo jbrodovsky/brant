@@ -228,14 +228,18 @@ pub struct GnssFix {
     pub is_3d: bool,
     /// The latitude and longitude, in degrees.
     pub place_deg: Option<[f64; 2]>,
-    /// The height, in m.
+    /// The height, in m. That of PX4 and ArduPilot is above the sea.
     pub height: Option<f64>,
+    /// The height above the ellipsoid, in m.
+    pub ellipsoidal_height: Option<f64>,
     /// The velocity to the north, to the east and down, in m/s.
     pub velocity: Option<[f64; 3]>,
     /// How many satellites it is from.
     pub satellites: Option<f64>,
     /// The standard deviation of the horizontal position, as the receiver sees it, in m.
     pub horizontal_accuracy: Option<f64>,
+    /// The standard deviation of the height, as the receiver sees it, in m.
+    pub vertical_accuracy: Option<f64>,
     /// The standard deviation of the velocity, as the receiver sees it, in m/s.
     pub speed_accuracy: Option<f64>,
     /// Whether something jams the receiver, by its own word.

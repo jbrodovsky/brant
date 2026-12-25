@@ -5,6 +5,7 @@ pub(crate) mod brant;
 pub(crate) mod px4;
 
 use crate::flight::Stream;
+use crate::recording::ImuSample;
 use crate::series::Span;
 use crate::table::{Table, Tables};
 
@@ -49,4 +50,33 @@ fn length(table: &Table, names: [&str; 3], scale: f64) -> Option<crate::Series> 
 /// Whether `number`, which the log has as a float like any other, is this whole number `code`.
 fn is_code(number: f64, code: f64) -> bool {
     (number - code).abs() < 0.5
+}
+
+/// The time in microseconds and the numbers of the fields `names` in each row of `table`. Rows that lack one, or in which
+/// one isn't finite, are left out.
+fn numbers<'a, const COUNT: usize>(
+    table: &'a Table,
+    names: [&str; COUNT],
+) -> impl Iterator<Item = (u64, [f64; COUNT])> + 'a {
+    let columns = names.map(|name| table.column(&[name]).unwrap_or_default());
+    table.time_us.iter().enumerate().filter_map(move |(row, time)| {
+        let numbers = columns.map(|column| column.get(row).copied().unwrap_or(f64::NAN));
+        numbers
+            .iter()
+            .all(|number| number.is_finite())
+            .then_some((*time, numbers))
+    })
+}
+
+/// The samples of the IMU whose angular rates in rad/s and specific forces in m/s² are in these fields of `table`.
+fn imu_samples(table: &Table, rates: [&str; 3], forces: [&str; 3]) -> Vec<ImuSample> {
+    let [roll, pitch, yaw] = rates;
+    let [forward, right, down] = forces;
+    numbers(table, [roll, pitch, yaw, forward, right, down])
+        .map(|(time_us, [roll, pitch, yaw, forward, right, down])| ImuSample {
+            time_us,
+            rate: [roll, pitch, yaw],
+            force: [forward, right, down],
+        })
+        .collect()
 }

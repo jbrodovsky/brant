@@ -8,10 +8,11 @@ use crate::flight::{
     Autopilot, Bias, BiasOf, Event, EventKind, Flight, GnssFix, Innovations, Measurement, Refusals, SetDelay, State,
     Threat, Vibration, spans_of,
 };
+use crate::recording::{Attitude, ImuSample};
 use crate::series::Series;
 use crate::table::{Table, Tables};
 
-use super::{is_code, length, logged, stream};
+use super::{imu_samples, is_code, length, logged, numbers, stream};
 
 /// The topics that are read.
 pub(crate) const TOPICS: &[&str] = &[
@@ -43,6 +44,7 @@ pub(crate) const TOPICS: &[&str] = &[
     "sensor_gnss",
     "sensor_gps",
     "vehicle_air_data",
+    "vehicle_attitude",
     "vehicle_gnss",
     "vehicle_gps_position",
     "vehicle_imu_status",
@@ -787,12 +789,19 @@ fn fixes(table: &Table) -> Vec<GnssFix> {
                 is_3d: field(&["fix_type"], row).is_some_and(|kind| kind >= FIX_3D),
                 place_deg: latitude.zip(longitude).map(<[f64; 2]>::from),
                 height: scaled(&["altitude_msl_m", "altitude_msl"], "alt", 1e-3, row),
+                ellipsoidal_height: scaled(
+                    &["altitude_ellipsoid_m", "altitude_ellipsoid"],
+                    "alt_ellipsoid",
+                    1e-3,
+                    row,
+                ),
                 velocity: match velocity {
                     [Some(north), Some(east), Some(down)] => Some([north, east, down]),
                     _ => None,
                 },
                 satellites: field(&["satellites_used"], row),
                 horizontal_accuracy: field(&["eph"], row),
+                vertical_accuracy: field(&["epv"], row),
                 speed_accuracy: field(&["s_variance_m_s", "speed_accuracy"], row),
                 jamming: threat("jamming_state", row),
                 spoofing: threat("spoofing_state", row),
@@ -827,4 +836,28 @@ fn streams(log: &Tables) -> Vec<crate::flight::Stream> {
             .map(move |table| stream(table, name == "sensor_combined", name == "sensor_combined"))
     })
     .collect()
+}
+
+/// What the IMU in use measured.
+pub(crate) fn imu(log: &Tables) -> Vec<ImuSample> {
+    let Some(table) = log.table("sensor_combined", 0) else {
+        return Vec::new();
+    };
+    let rates = ["gyro_rad[0]", "gyro_rad[1]", "gyro_rad[2]"];
+    let forces = [
+        "accelerometer_m_s2[0]",
+        "accelerometer_m_s2[1]",
+        "accelerometer_m_s2[2]",
+    ];
+    imu_samples(table, rates, forces)
+}
+
+/// The attitude that the estimator had.
+pub(crate) fn attitudes(log: &Tables) -> Vec<Attitude> {
+    let Some(table) = log.table("vehicle_attitude", 0) else {
+        return Vec::new();
+    };
+    let rows = numbers(table, ["q[0]", "q[1]", "q[2]", "q[3]"]);
+    rows.map(|(time_us, quaternion)| Attitude { time_us, quaternion })
+        .collect()
 }

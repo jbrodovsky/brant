@@ -97,3 +97,17 @@ fn a_flight_of_brant_is_read_too() {
     assert!(diagnosis.in_the_air.unwrap() > 100.0);
     assert!(diagnosis.worst <= Some(Severity::Note), "{:?}", diagnosis.findings());
 }
+
+#[test]
+fn a_log_that_no_filter_can_start_on_is_not_converted() {
+    let (folder, _) = folder_with_log("converted", Fault::None);
+    let output = Command::new(env!("CARGO_BIN_EXE_brant"))
+        .args(["convert", "flight.ulg", "-o", "flight.mcap"])
+        .current_dir(&folder)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let words = String::from_utf8(output.stderr).unwrap();
+    assert!(words.contains("no data of the IMU"), "{words}");
+    assert!(!folder.join("flight.mcap").exists());
+}

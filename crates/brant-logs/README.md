@@ -24,4 +24,6 @@ fixes and the times of the sensors' data. Whatever a log lacks is empty or `None
   message, because the power went off.
 - **Any other message** can be read as a table of numbers, with `ulog::read` and `dataflash::read`.
 
+`convert` writes what the sensors measured into a log for `strapdown replay`, so that other filters can run on it.
+
 Both readers are written from the descriptions of the formats. They use no code of PX4 or ArduPilot.

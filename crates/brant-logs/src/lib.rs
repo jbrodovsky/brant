@@ -6,6 +6,8 @@
 //! The names that PX4 changed between its releases are mapped, from release 1.6 on. A damaged or shortened file gives
 //! what can be read of it, and [`Flight::damage`] says how much couldn't.
 //!
+//! [`convert`] writes what the sensors measured into a log for `strapdown replay`.
+//!
 //! The readers of the two foreign formats give any other message as a [`Table`], too: see [`ulog`] and [`dataflash`].
 //!
 //! # Examples
@@ -19,9 +21,11 @@
 //! ```
 
 mod bytes;
+mod convert;
 mod error;
 mod flight;
 mod format;
+mod recording;
 mod series;
 mod source;
 mod table;
@@ -30,6 +34,7 @@ use std::fs::{self, File};
 use std::io::{self, Read as _};
 use std::path::Path;
 
+pub use convert::{Conversion, ConvertError, convert};
 pub use error::ReadError;
 pub use flight::{
     Autopilot, Bias, BiasOf, Event, EventKind, Flight, GnssFix, Innovations, Measurement, Refusals, SetDelay, State,
@@ -38,6 +43,8 @@ pub use flight::{
 pub use format::{dataflash, ulog};
 pub use series::{Series, Span, is_within};
 pub use table::{Damage, Loss, Table, Tables, Text};
+
+use recording::{Attitude, ImuSample, Recording};
 
 /// How a log of Brant starts, as every MCAP file does.
 const MCAP: [u8; 5] = [0x89, b'M', b'C', b'A', b'P'];
@@ -49,24 +56,70 @@ const MCAP: [u8; 5] = [0x89, b'M', b'C', b'A', b'P'];
 /// Returns a [`ReadError`] if the file can't be read, is of no format that this crate knows, or says nothing on
 /// navigation.
 pub fn read_flight(path: &Path) -> Result<Flight, ReadError> {
+    let flight = match read_foreign(path)? {
+        Some(foreign) => foreign.flight(),
+        None => source::brant::flight(path)?,
+    };
+    flight.ok_or_else(|| ReadError::Empty { path: path.to_owned() })
+}
+
+/// Reads what the log at `path` says about the navigation, with all that its sensors measured. `None` if it is a log of
+/// Brant.
+fn read_recording(path: &Path) -> Result<Option<Recording>, ReadError> {
+    let Some(foreign) = read_foreign(path)? else {
+        return Ok(None);
+    };
+    let flight = foreign
+        .flight()
+        .ok_or_else(|| ReadError::Empty { path: path.to_owned() })?;
+    let (imu, attitudes) = foreign.motion();
+    Ok(Some(Recording { flight, imu, attitudes }))
+}
+
+/// The tables of a log of another autopilot.
+enum Foreign {
+    Px4(Tables),
+    ArduPilot(Tables),
+}
+
+impl Foreign {
+    fn flight(&self) -> Option<Flight> {
+        match self {
+            Self::Px4(log) => source::px4::flight(log),
+            Self::ArduPilot(log) => source::ardupilot::flight(log),
+        }
+    }
+
+    /// What the IMU measured, and the attitude that the estimator had.
+    fn motion(&self) -> (Vec<ImuSample>, Vec<Attitude>) {
+        match self {
+            Self::Px4(log) => (source::px4::imu(log), source::px4::attitudes(log)),
+            Self::ArduPilot(log) => (source::ardupilot::imu(log), source::ardupilot::attitudes(log)),
+        }
+    }
+}
+
+/// Reads the log at `path`, or gives `None` if it is one of Brant.
+fn read_foreign(path: &Path) -> Result<Option<Foreign>, ReadError> {
     let failed = |cause| ReadError::Io {
         path: path.to_owned(),
         cause,
     };
     let start = first_bytes(path).map_err(failed)?;
-    let flight = if start.starts_with(&MCAP) {
-        source::brant::flight(path)?
-    } else if start.starts_with(&ulog::MAGIC) {
+    if start.starts_with(&MCAP) {
+        return Ok(None);
+    }
+    if start.starts_with(&ulog::MAGIC) {
         let log = ulog::read(&fs::read(path).map_err(failed)?, source::px4::TOPICS)
             .map_err(|_| ReadError::Incompatible { path: path.to_owned() })?;
-        source::px4::flight(&log)
-    } else if start.starts_with(&dataflash::MAGIC) {
+        return Ok(Some(Foreign::Px4(log)));
+    }
+    if start.starts_with(&dataflash::MAGIC) {
         let bytes = fs::read(path).map_err(failed)?;
-        source::ardupilot::flight(&dataflash::read(&bytes, source::ardupilot::MESSAGES))
-    } else {
-        return Err(ReadError::UnknownFormat { path: path.to_owned() });
-    };
-    flight.ok_or_else(|| ReadError::Empty { path: path.to_owned() })
+        let log = dataflash::read(&bytes, source::ardupilot::MESSAGES);
+        return Ok(Some(Foreign::ArduPilot(log)));
+    }
+    Err(ReadError::UnknownFormat { path: path.to_owned() })
 }
 
 /// The first bytes of the file at `path`, which say what it is.
