@@ -199,6 +199,10 @@ impl Route {
             MavMissionResult::MAV_MISSION_INVALID_PARAM4,
             "Brant chooses its heading itself",
         )?;
+        if hold < 0.0 {
+            let reason = "it can't hold for less than no time";
+            return Err((MavMissionResult::MAV_MISSION_INVALID_PARAM1, reason));
+        }
         self.height = height_of(item)?;
         let place = self.place_of(item)?.ok_or(NO_PLACE)?;
         self.fly_to(sequence, place)?;
@@ -215,9 +219,17 @@ impl Route {
             let reason = "Brant circles only to the right, so the radius can't be below zero";
             return Err((MavMissionResult::MAV_MISSION_INVALID_PARAM3, reason));
         }
-        self.height = height_of(item)?;
-        if let Some(place) = self.place_of(item)? {
-            self.fly_to_another(sequence, place)?;
+        let height = height_of(item)?;
+        match self.place_of(item)?.filter(|place| !self.is_at(place)) {
+            Some(place) => {
+                self.height = height;
+                self.fly_to(sequence, place)?;
+            }
+            None if (height - self.height).abs() >= SAME_PLACE => {
+                let reason = "Brant can't climb or descend on the spot. Change the height on the way there";
+                return Err((MavMissionResult::MAV_MISSION_INVALID_PARAM7, reason));
+            }
+            None => {}
         }
         let radius = if radius > 0.0 { radius } else { self.loiter_radius_m };
         self.stay(sequence, seconds, radius)
@@ -238,9 +250,14 @@ impl Route {
             MavMissionResult::MAV_MISSION_INVALID_PARAM4,
             "Brant chooses its heading itself",
         )?;
-        if let Some(place) = self.place_of(item)? {
+        let place = self.place_of(item)?;
+        // Without a place it needs no frame either.
+        if place.is_some() || item.frame != MavFrame::MAV_FRAME_MISSION {
+            check_frame(item)?;
+        }
+        if let Some(place) = place.filter(|place| !self.is_at(place)) {
             // The vehicle comes down there, from the height that it has.
-            self.fly_to_another(sequence, place)?;
+            self.fly_to(sequence, place)?;
         }
         self.push(sequence, MissionItem::Land)
     }
@@ -255,12 +272,9 @@ impl Route {
         self.push(sequence, waypoint)
     }
 
-    /// Flies there, if the vehicle isn't there already.
-    fn fly_to_another(&mut self, sequence: u16, place: Vector2<f64>) -> Result<(), Wrong> {
-        if (place - self.place).norm() < SAME_PLACE {
-            return Ok(());
-        }
-        self.fly_to(sequence, place)
+    /// Whether the vehicle is at `place` already.
+    fn is_at(&self, place: &Vector2<f64>) -> bool {
+        (place - self.place).norm() < SAME_PLACE
     }
 
     fn push(&mut self, sequence: u16, item: MissionItem) -> Result<(), Wrong> {
@@ -329,8 +343,14 @@ fn meters(number: f64) -> Length {
 
 /// How high above the start an item is.
 fn height_of(item: &Item) -> Result<f64, Wrong> {
+    check_frame(item)?;
+    Ok(f64::from(item.z))
+}
+
+/// Refuses places that aren't in degrees, and heights that aren't above the start.
+fn check_frame(item: &Item) -> Result<(), Wrong> {
     if item.frame == MavFrame::MAV_FRAME_GLOBAL_RELATIVE_ALT || item.frame as u32 == RELATIVE_ALT_INT {
-        return Ok(f64::from(item.z));
+        return Ok(());
     }
     let reason = "its height has to be above the start, not above the sea or the ground";
     Err((MavMissionResult::MAV_MISSION_UNSUPPORTED_FRAME, reason))

@@ -92,7 +92,7 @@ impl Adapter {
             self.next_heartbeat = Micros(now.0.saturating_add(HEARTBEAT_INTERVAL.0));
             out(Output::Vehicle(ToVehicle::Heartbeat));
             if self.vehicle.is_heard(now) {
-                self.report(out);
+                self.report(now, out);
             }
         }
         if let Some(asked) = self.asked.filter(|asked| is_over(asked.at, now)) {
@@ -116,10 +116,10 @@ impl Adapter {
     }
 
     /// Everything that a ground station needs to hear once a second.
-    fn report(&mut self, out: &mut impl FnMut(Output)) {
+    fn report(&mut self, now: Micros, out: &mut impl FnMut(Output)) {
         let messages = [
             Some(self.vehicle.heartbeat(&self.settings)),
-            Some(self.vehicle.health()),
+            Some(self.health(now)),
             Some(self.vehicle.whereabouts()),
             Some(self.vehicle.current_mode()),
             Some(self.mission_state()),
@@ -129,6 +129,10 @@ impl Adapter {
         for message in messages.iter().flatten() {
             self.voice.say(message, out);
         }
+    }
+
+    fn health(&self, now: Micros) -> MavMessage {
+        self.vehicle.health(self.why_not_armed(now).is_none())
     }
 
     // ---- The vehicle ----
@@ -303,7 +307,7 @@ impl Adapter {
                 self.voice.answer(*number, MavResult::MAV_RESULT_UNSUPPORTED, from, out);
             }
             Content::UnknownItem { sequence, target, .. } if self.is_for_us(*target) => {
-                self.transfer = None;
+                self.transfer = self.transfer.filter(|transfer| transfer.from != from);
                 let reason = "Brant doesn't know this command";
                 let refused = Refused::item(*sequence, MavMissionResult::MAV_MISSION_UNSUPPORTED, reason);
                 self.refuse_mission(from, &refused, out);
@@ -341,7 +345,14 @@ impl Adapter {
             MavMessage::MISSION_CLEAR_ALL(request) => self.clear(from, request.mission_type, out),
             MavMessage::PARAM_REQUEST_READ(wish) => self.read_parameter(from, wish.param_index, wish.param_id, out),
             MavMessage::PARAM_REQUEST_LIST(_) => self.tell_parameter(out),
-            MavMessage::PARAM_SET(wish) => self.refuse_parameter(from, -1, wish.param_id, out),
+            MavMessage::PARAM_SET(wish) => {
+                let error = if is_the_parameter(&wish.param_id) {
+                    MavParamError::MAV_PARAM_ERROR_READ_ONLY
+                } else {
+                    MavParamError::MAV_PARAM_ERROR_DOES_NOT_EXIST
+                };
+                self.refuse_parameter(from, -1, wish.param_id, error, out);
+            }
             MavMessage::TIMESYNC(question) => self.tell_time(now, from, question, out),
             MavMessage::ODOMETRY(odometry) => self.hear_odometry(now, from, odometry, out),
             other if WISHES.contains(&other.message_name()) => {
@@ -372,7 +383,7 @@ impl Adapter {
             Decision::Refuse(result, reason) => self.refuse(command, result, from, &reason, out),
             Decision::Accept => self.answer(command, MavResult::MAV_RESULT_ACCEPTED, from, out),
             Decision::Show(message, index) => {
-                let result = self.show(message, index, out);
+                let result = self.show(now, message, index, out);
                 self.answer(command, result, from, out);
             }
             Decision::Ask(request) => {
@@ -389,7 +400,8 @@ impl Adapter {
 
     /// Asks the vehicle. Its answer comes later.
     fn ask(&mut self, now: Micros, asked: Asked, out: &mut impl FnMut(Output)) {
-        let is_repeated = |before: &Asked| before.command == asked.command && before.by == asked.by;
+        let is_repeated =
+            |before: &Asked| (before.command, before.by, before.request) == (asked.command, asked.by, asked.request);
         if self.asked.as_ref().is_some_and(is_repeated) {
             return;
         }
@@ -414,9 +426,17 @@ impl Adapter {
         if self.asked.is_some() {
             return Some("the vehicle hasn't answered the command before");
         }
-        // The vehicle would fly what it has, so that has to be what the ground station shows.
         if request != Request::Arm || self.vehicle.armed().is_some() {
             return None;
+        }
+        self.why_not_armed(now)
+    }
+
+    /// What keeps the adapter from arming a vehicle that is ready itself. It would fly what it has, so that has to be
+    /// what the ground station shows.
+    fn why_not_armed(&self, now: Micros) -> Option<&'static str> {
+        if self.transfer.is_some() {
+            return Some("another mission is just coming");
         }
         if let Some(reason) = self.hangar.why_not_ready() {
             return Some(reason);
@@ -444,7 +464,7 @@ impl Adapter {
     }
 
     /// Sends the message with this number.
-    fn show(&mut self, number: u32, index: u8, out: &mut impl FnMut(Output)) -> MavResult {
+    fn show(&mut self, now: Micros, number: u32, index: u8, out: &mut impl FnMut(Output)) -> MavResult {
         use mavlink::MessageData;
         use mavlink::dialects::common as is;
         let settings = &self.settings;
@@ -459,7 +479,7 @@ impl Adapter {
             }
             is::AUTOPILOT_VERSION_DATA::ID => Some(version()),
             is::HEARTBEAT_DATA::ID => Some(self.vehicle.heartbeat(settings)),
-            is::SYS_STATUS_DATA::ID => Some(self.vehicle.health()),
+            is::SYS_STATUS_DATA::ID => Some(self.health(now)),
             is::EXTENDED_SYS_STATE_DATA::ID => Some(self.vehicle.whereabouts()),
             is::CURRENT_MODE_DATA::ID => Some(self.vehicle.current_mode()),
             is::MISSION_CURRENT_DATA::ID => Some(self.mission_state()),
@@ -497,7 +517,8 @@ impl Adapter {
         if index == 0 || (index < 0 && is_the_parameter(&name)) {
             self.tell_parameter(out);
         } else {
-            self.refuse_parameter(from, index, name, out);
+            let error = MavParamError::MAV_PARAM_ERROR_DOES_NOT_EXIST;
+            self.refuse_parameter(from, index, name, error, out);
         }
     }
 
@@ -506,13 +527,9 @@ impl Adapter {
         from: Peer,
         param_index: i16,
         param_id: CharArray<16>,
+        error: MavParamError,
         out: &mut impl FnMut(Output),
     ) {
-        let error = if is_the_parameter(&param_id) {
-            MavParamError::MAV_PARAM_ERROR_READ_ONLY
-        } else {
-            MavParamError::MAV_PARAM_ERROR_DOES_NOT_EXIST
-        };
         let answer = PARAM_ERROR_DATA {
             param_index,
             target_system: from.system,
@@ -562,6 +579,9 @@ impl Adapter {
     }
 
     fn hear_item(&mut self, now: Micros, from: Peer, item: &MISSION_ITEM_INT_DATA, out: &mut impl FnMut(Output)) {
+        if item.mission_type != MavMissionType::MAV_MISSION_TYPE_MISSION {
+            return self.answer_no_such_type(from, item.mission_type, out);
+        }
         if let Some(transfer) = self.transfer.as_mut().filter(|transfer| transfer.from == from) {
             let next = transfer.hear(now, item);
             self.go_on(now, from, next, out);

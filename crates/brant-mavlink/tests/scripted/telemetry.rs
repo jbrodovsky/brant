@@ -8,7 +8,7 @@ use brant_mavlink::{Origin, Settings, SettingsError, VehicleKind};
 use brant_msgs::FromVehicle;
 use brant_msgs::message::{Aid, Failsafe, Mode, OutsideAid, OutsideStatus, OutsideTrouble, PositionSource};
 
-use crate::peer::{AHEAD, PLACE, Peer, armed, but, disarmed};
+use crate::peer::{AHEAD, PLACE, Peer, armed, but, disarmed, solution};
 
 fn heartbeats(messages: &[MavMessage]) -> Vec<&is::HEARTBEAT_DATA> {
     messages
@@ -129,9 +129,10 @@ fn the_start_is_the_home_and_a_flight_keeps_it() {
 
 #[test]
 fn it_says_whether_the_vehicle_can_be_armed_and_is_on_the_ground() {
-    let mut peer = Peer::beside_a_vehicle();
+    let mut peer = Peer::beside_a_ready_vehicle();
     let prearm = MavSysStatusSensor::MAV_SYS_STATUS_PREARM_CHECK;
     let mut look = |status: &FromVehicle| {
+        peer.say_place(PLACE);
         peer.forget();
         peer.wait(1.0, status);
         let heard = peer.at_the_ground();
@@ -147,8 +148,8 @@ fn it_says_whether_the_vehicle_can_be_armed_and_is_on_the_ground() {
     };
     let ground = MavLandedState::MAV_LANDED_STATE_ON_GROUND;
     let no_mission = Some(brant_msgs::message::Obstacle::NoMission);
-    assert_eq!(look(&disarmed(no_mission)), (false, ground));
     assert_eq!(look(&disarmed(None)), (true, ground));
+    assert_eq!(look(&disarmed(no_mission)), (false, ground));
     let waiting = but(armed(Mode::TakeOff, 1), |armed| armed.is_on_the_ground = true);
     assert_eq!(look(&waiting), (true, ground));
     assert_eq!(
@@ -371,4 +372,64 @@ fn settings_that_cannot_work_are_refused() {
         ..good
     });
     assert!(matches!(error, SettingsError::OdometryOrigin(_)), "{error}");
+}
+
+#[test]
+fn a_heading_just_below_north_is_no_full_turn() {
+    for heading_deg in [359.999, -1e-6] {
+        let mut peer = Peer::beside_a_flying_vehicle();
+        peer.say(&FromVehicle::Solution(brant_msgs::message::Solution {
+            heading_deg,
+            ..solution(PLACE)
+        }));
+        let headings: Vec<_> = peer
+            .at_the_ground()
+            .iter()
+            .filter_map(|message| match message {
+                MavMessage::GLOBAL_POSITION_INT(position) => Some(position.hdg),
+                MavMessage::VFR_HUD(instruments) => Some(instruments.heading.unsigned_abs()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(headings, [0, 0]);
+    }
+}
+
+/// What a ground station shows as ready, it has to be able to arm.
+#[test]
+fn it_is_ready_only_if_it_would_be_armed() {
+    let is_ready = |peer: &mut Peer| {
+        peer.forget();
+        peer.say_place(PLACE);
+        peer.wait(1.0, &disarmed(None));
+        let heard = peer.at_the_ground();
+        let health = heard.iter().find_map(|message| match message {
+            MavMessage::SYS_STATUS(status) => Some(status.onboard_control_sensors_health),
+            _ => None,
+        });
+        let shown = health
+            .unwrap()
+            .contains(MavSysStatusSensor::MAV_SYS_STATUS_PREARM_CHECK);
+        peer.say_place(PLACE);
+        peer.forget();
+        peer.command(
+            MavCmd::MAV_CMD_COMPONENT_ARM_DISARM,
+            [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        );
+        assert_eq!(!peer.at_the_vehicle().is_empty(), shown);
+        shown
+    };
+    assert!(is_ready(&mut Peer::beside_a_ready_vehicle()));
+
+    let mut peer = Peer::beside_a_ready_vehicle();
+    peer.send(&MavMessage::MISSION_CLEAR_ALL(is::MISSION_CLEAR_ALL_DATA {
+        target_system: 1,
+        target_component: 1,
+        ..is::MISSION_CLEAR_ALL_DATA::default()
+    }));
+    assert!(!is_ready(&mut peer));
+
+    let mut peer = Peer::beside_a_ready_vehicle();
+    peer.announce(4);
+    assert!(!is_ready(&mut peer));
 }

@@ -161,9 +161,11 @@ fn an_item_can_become_two() {
     assert_same(&converted(&items), &expected);
 }
 
+/// What makes a round trip one that can't be flown.
+type Change = fn(&mut Vec<MISSION_ITEM_INT_DATA>);
+
 #[test]
 fn what_cannot_be_flown_as_written_is_refused_with_the_item_and_the_reason() {
-    type Change = fn(&mut Vec<MISSION_ITEM_INT_DATA>);
     let cases: [(Change, MavMissionResult, &str); 15] = [
         (
             |items| items[1].frame = MavFrame::MAV_FRAME_GLOBAL,
@@ -244,11 +246,50 @@ fn what_cannot_be_flown_as_written_is_refused_with_the_item_and_the_reason() {
             "item 1: a mission begins with a take-off",
         ),
     ];
+    assert_refused(&cases);
+}
+
+/// Nothing is left out in silence.
+#[test]
+fn what_would_be_flown_otherwise_than_written_is_refused_too() {
+    let cases: [(Change, MavMissionResult, &str); 4] = [
+        (
+            |items| {
+                items[3] = item(3, MavCmd::MAV_CMD_NAV_LAND, [9.0, 9.0, 0.0]);
+                items[3].frame = MavFrame::MAV_FRAME_LOCAL_NED;
+            },
+            MavMissionResult::MAV_MISSION_UNSUPPORTED_FRAME,
+            "item 4: its height has to be above the start",
+        ),
+        (
+            |items| items[2] = item(2, MavCmd::MAV_CMD_NAV_LOITER_TIME, [100.0, 0.0, 60.0]),
+            MavMissionResult::MAV_MISSION_INVALID_PARAM7,
+            "item 3: Brant can't climb or descend on the spot",
+        ),
+        (
+            |items| {
+                items[2] = item(2, MavCmd::MAV_CMD_NAV_LOITER_TIME, [0.0, 0.0, 60.0]);
+                (items[2].x, items[2].y) = (i32::MAX, i32::MAX);
+            },
+            MavMissionResult::MAV_MISSION_INVALID_PARAM7,
+            "item 3: Brant can't climb or descend on the spot",
+        ),
+        (
+            |items| items[1].param1 = -5.0,
+            MavMissionResult::MAV_MISSION_INVALID_PARAM1,
+            "item 2: it can't hold for less than no time",
+        ),
+    ];
+    assert_refused(&cases);
+}
+
+/// Changes a round trip, and expects a refusal with this result and reason.
+fn assert_refused(cases: &[(Change, MavMissionResult, &str)]) {
     for (change, result, reason) in cases {
         let mut peer = Peer::beside_a_ready_vehicle();
         let mut items = round_trip();
         change(&mut items);
-        assert_eq!(peer.plan(&items), result, "{reason}");
+        assert_eq!(peer.plan(&items), *result, "{reason}");
         let texts = peer.texts();
         let expected = format!("Mission refused: {reason}");
         assert!(
@@ -283,11 +324,8 @@ fn a_mission_that_is_too_long_is_refused() {
     assert_eq!(peer.plan(&items), MavMissionResult::MAV_MISSION_NO_SPACE);
 }
 
-#[test]
-fn an_item_with_an_unknown_number_ends_the_transfer() {
-    let mut peer = Peer::beside_a_vehicle();
-    peer.announce(4);
-    peer.forget();
+/// An item with a command that the dialect doesn't have.
+fn unknown_item() -> Vec<u8> {
     let mut frame = brant_mavlink::mavlink::MAVLinkV2MessageRaw::new();
     let header = brant_mavlink::mavlink::MavHeader {
         system_id: 255,
@@ -297,14 +335,66 @@ fn an_item_with_an_unknown_number_ends_the_transfer() {
     frame.serialize_message(header, &MavMessage::MISSION_ITEM_INT(round_trip()[0].clone()));
     let mut bytes = frame.raw_bytes().to_vec();
     bytes[40..42].copy_from_slice(&64_000_u16.to_le_bytes());
-    let end = bytes.len() - 2;
+    let end = bytes.len().saturating_sub(2);
     let extra = <MavMessage as brant_mavlink::mavlink::Message>::extra_crc(73);
     let checksum = brant_mavlink::mavlink::calculate_crc(&bytes[1..end], extra);
     bytes[end..].copy_from_slice(&checksum.to_le_bytes());
-    peer.send_bytes(&bytes);
+    bytes
+}
+
+#[test]
+fn an_item_with_an_unknown_number_ends_the_transfer() {
+    let mut peer = Peer::beside_a_vehicle();
+    peer.announce(4);
+    peer.forget();
+    peer.send_bytes(&unknown_item());
     assert_eq!(
         answer_in(&peer.at_the_ground()),
         Some(MavMissionResult::MAV_MISSION_UNSUPPORTED)
+    );
+    peer.send(&MavMessage::MISSION_ITEM_INT(round_trip()[0].clone()));
+    assert_eq!(peer.at_the_ground(), [], "nobody waits for it any more");
+}
+
+#[test]
+fn nobody_else_can_end_a_transfer() {
+    let mut peer = Peer::beside_a_vehicle();
+    peer.id = (254, 1);
+    peer.announce(4);
+    // This one is from 255.
+    peer.send_bytes(&unknown_item());
+    peer.forget();
+    for item in round_trip() {
+        peer.send(&MavMessage::MISSION_ITEM_INT(item));
+    }
+    assert_eq!(peer.vehicle_takes_the_mission().len(), 6);
+    assert_eq!(answer_in(&peer.at_the_ground()), Some(ACCEPTED));
+}
+
+#[test]
+fn an_item_of_a_fence_is_none_of_the_mission() {
+    let mut peer = Peer::beside_a_vehicle();
+    peer.announce(4);
+    peer.forget();
+    let fence = MavMissionType::MAV_MISSION_TYPE_FENCE;
+    peer.send(&MavMessage::MISSION_ITEM_INT(MISSION_ITEM_INT_DATA {
+        mission_type: fence,
+        ..round_trip()[0].clone()
+    }));
+    let heard = peer.at_the_ground();
+    let [MavMessage::MISSION_ACK(ack)] = &heard[..] else {
+        panic!("{heard:?}");
+    };
+    assert_eq!(
+        (ack.mavtype, ack.mission_type),
+        (MavMissionResult::MAV_MISSION_UNSUPPORTED, fence)
+    );
+    // The transfer still waits for the first item.
+    peer.send(&MavMessage::MISSION_ITEM_INT(round_trip()[0].clone()));
+    let heard = peer.at_the_ground();
+    assert!(
+        matches!(&heard[..], [MavMessage::MISSION_REQUEST_INT(request)] if request.seq == 1),
+        "{heard:?}"
     );
 }
 

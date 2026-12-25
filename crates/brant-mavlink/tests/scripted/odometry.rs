@@ -180,7 +180,7 @@ fn a_velocity_can_be_along_north_too_and_either_part_can_be_missing() {
 #[test]
 fn what_cannot_be_used_is_refused_with_a_reason_and_not_every_time() {
     type Change = fn(&mut ODOMETRY_DATA);
-    let cases: [(Change, usize, &str); 12] = [
+    let cases: [(Change, usize, &str); 15] = [
         (
             |message| message.frame_id = MavFrame::MAV_FRAME_LOCAL_FRD,
             0,
@@ -221,6 +221,21 @@ fn what_cannot_be_used_is_refused_with_a_reason_and_not_every_time() {
         (|message| message.q = [0.0; 4], 1, "its velocity needs an attitude"),
         (
             |message| message.pose_covariance[15] = NAN,
+            1,
+            "its velocity needs an attitude",
+        ),
+        (
+            |message| {
+                message.child_frame_id = MavFrame::MAV_FRAME_LOCAL_NED;
+                message.vz = NAN;
+            },
+            1,
+            "its velocity isn't finite",
+        ),
+        (|message| message.vx = f32::INFINITY, 1, "its velocity isn't finite"),
+        (
+            // Together they aren't below zero.
+            |message| (message.pose_covariance[15], message.pose_covariance[18]) = (-1.0, 2.0),
             1,
             "its velocity needs an attitude",
         ),

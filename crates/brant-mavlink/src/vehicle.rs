@@ -220,13 +220,14 @@ impl Vehicle {
         })
     }
 
-    /// Whether the vehicle can be armed, and whether it trusts its navigation. It says nothing of its battery.
-    pub(crate) fn health(&self) -> MavMessage {
+    /// Whether the vehicle can be armed, and whether it trusts its navigation. It says nothing of its battery. The
+    /// adapter has reasons of its own not to arm it, so it says here whether it `would_arm` one that is ready.
+    pub(crate) fn health(&self, would_arm: bool) -> MavMessage {
         let navigation = MavSysStatusSensor::MAV_SYS_STATUS_AHRS;
         let readiness = MavSysStatusSensor::MAV_SYS_STATUS_PREARM_CHECK;
         let (trusts_navigation, is_ready) = match (self.armed(), self.disarmed()) {
             (Some(armed), _) => (armed.doubts == brant_msgs::message::Doubts::default(), true),
-            (_, Some(disarmed)) => (self.start.is_some(), disarmed.ready.is_ok()),
+            (_, Some(disarmed)) => (self.start.is_some(), would_arm && disarmed.ready.is_ok()),
             _ => (false, false),
         };
         let mut health = MavSysStatusSensor::empty();
@@ -290,7 +291,7 @@ impl Vehicle {
             vx: north,
             vy: east,
             vz: down,
-            hdg: whole_or_zero(f64::from(heading_of(solution)) * 100.0),
+            hdg: whole_or_zero::<u16>(f64::from(heading_of(solution)) * 100.0) % 36_000,
         }))
     }
 
@@ -319,7 +320,7 @@ impl Vehicle {
             groundspeed: libm::hypotf(north, east),
             alt: single(f64::from(solution.height_m) - settings.geoid_height_m),
             climb: -down,
-            heading: whole_or_zero(f64::from(heading_of(solution))),
+            heading: whole_or_zero::<i16>(f64::from(heading_of(solution))) % 360,
         }))
     }
 

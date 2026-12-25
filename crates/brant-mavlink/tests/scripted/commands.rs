@@ -359,3 +359,35 @@ fn the_list_of_parameters_has_one_which_nobody_can_set() {
     };
     assert_eq!(error.error, is::MavParamError::MAV_PARAM_ERROR_READ_ONLY);
 }
+
+#[test]
+fn a_parameter_with_another_index_does_not_exist() {
+    let mut peer = Peer::beside_a_flying_vehicle();
+    peer.send(&MavMessage::PARAM_REQUEST_READ(is::PARAM_REQUEST_READ_DATA {
+        param_index: 1,
+        target_system: 1,
+        target_component: 1,
+        param_id: "MAV_SYS_ID".into(),
+    }));
+    let heard = peer.at_the_ground();
+    let [MavMessage::PARAM_ERROR(error)] = &heard[..] else {
+        panic!("{heard:?}");
+    };
+    assert_eq!(error.error, is::MavParamError::MAV_PARAM_ERROR_DOES_NOT_EXIST);
+}
+
+/// Hold and continue are the same command with another number.
+#[test]
+fn another_wish_with_the_same_command_is_no_repetition() {
+    let mut peer = Peer::beside_a_flying_vehicle();
+    let pause = MavCmd::MAV_CMD_DO_PAUSE_CONTINUE;
+    peer.command(pause, numbers(0.0, 0.0));
+    peer.forget();
+    peer.command(pause, numbers(1.0, 0.0));
+    assert_eq!(peer.at_the_vehicle(), []);
+    let heard = peer.at_the_ground();
+    let Some(MavMessage::COMMAND_ACK(ack)) = heard.first() else {
+        panic!("{heard:?}");
+    };
+    assert_eq!((ack.command, ack.result), (pause, LATER));
+}

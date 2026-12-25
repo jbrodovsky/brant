@@ -25,6 +25,7 @@ pub(crate) enum Useless {
     Clock,
     PositionUncertainty,
     Position,
+    Velocity,
     VelocityFrame,
     VelocityUncertainty,
     Attitude,
@@ -39,6 +40,7 @@ impl fmt::Display for Useless {
             Self::Clock => "its time isn't on the vehicle's clock, which TIMESYNC tells",
             Self::PositionUncertainty => "it doesn't say how uncertain its position is",
             Self::Position => "its position is no place",
+            Self::Velocity => "its velocity isn't finite",
             Self::VelocityFrame => "the frame of its velocity has to be BODY_FRD or LOCAL_NED",
             Self::VelocityUncertainty => "it doesn't say how uncertain its velocity is",
             Self::Attitude => "its velocity needs an attitude, with its uncertainty",
@@ -129,6 +131,9 @@ fn velocity(odometry: &ODOMETRY_DATA) -> Option<Result<OutsideMeasurement, Usele
 }
 
 fn measured_velocity(odometry: &ODOMETRY_DATA, velocity: Vector3<f64>) -> Result<OutsideMeasurement, Useless> {
+    if !velocity.iter().all(|number| number.is_finite()) {
+        return Err(Useless::Velocity);
+    }
     let covariance = block(&odometry.velocity_covariance);
     let (velocity, covariance) = match odometry.child_frame_id {
         MavFrame::MAV_FRAME_LOCAL_NED => (velocity, covariance),
@@ -155,12 +160,14 @@ fn from_body(
     }
     let attitude = strapdown::nalgebra::UnitQuaternion::from_quaternion(attitude).to_rotation_matrix();
     let covariance_of_pose = &odometry.pose_covariance;
-    let [roll, pitch, heading] = [15, 18, 20].map(|place| covariance_of_pose.get(place).copied().unwrap_or(f32::NAN));
-    let turned = f64::from(roll + pitch + heading);
-    if !(turned.is_finite() && turned >= 0.0) {
+    let of_attitude = [15, 18, 20].map(|place| covariance_of_pose.get(place).copied().map_or(f64::NAN, f64::from));
+    if !of_attitude
+        .iter()
+        .all(|variance| variance.is_finite() && *variance >= 0.0)
+    {
         return Err(Useless::Attitude);
     }
-    let from_attitude = Matrix3::identity() * (velocity.norm_squared() * turned);
+    let from_attitude = Matrix3::identity() * (velocity.norm_squared() * of_attitude.iter().sum::<f64>());
     let turned = attitude.matrix() * covariance * attitude.matrix().transpose();
     Ok((attitude * velocity, turned + from_attitude))
 }

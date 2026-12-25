@@ -41,6 +41,7 @@ mission](../flight/missions.md), at 80 m or higher, and not straight home. QGrou
 **What Brant doesn't support, it refuses with a reason**, which QGroundControl shows. Nothing is ignored in silence.
 
 - **Heights** in a mission have to be relative to the start. That is QGroundControl's default.
+  A loiter where the vehicle is already can't be at another height, because Brant doesn't climb or descend on the spot.
 - **Items** can be take-offs, waypoints, loiters with a time, returns and landings, 32 at most. Speeds, cameras, surveys that
   need them and QGroundControl's landing pattern for a fixed-wing are refused.
 - **Fences and rally points** can't be sent.
