@@ -1,7 +1,7 @@
 //! Checks the wires of a diagram, and finds the order in which its blocks run.
 //!
-//! What a step begins with adds nothing to the order: the diagram's inputs, its constants, and the outputs of the
-//! `state` blocks. That is how a `state` block breaks a feedback loop. All else runs once what feeds it has run. What
+//! What a step begins with adds nothing to the order: the diagram's inputs, its constants and parameters, and the
+//! outputs of the `state` blocks. That is how a `state` block breaks a feedback loop. All else runs once what feeds it has run. What
 //! then can't run is in a loop without a `state` block, an algebraic loop, and the error names its blocks.
 //!
 //! The errors are collected, so that the compiler shows all of them at once.
@@ -258,6 +258,7 @@ fn check_ends(diagram: &Diagram, edge: &Edge) -> syn::Result<()> {
             "a wire can't end at an input of the diagram",
         )),
         Kind::Constant(..) => Err(Error::new(edge.destination.span(), "a wire can't end at a constant")),
+        Kind::Parameter(_) => Err(Error::new(edge.destination.span(), "a wire can't end at a parameter")),
         Kind::Output(_) if !edge.destination.members.is_empty() => {
             let message = "an output of the diagram has no ports";
             Err(Error::new(edge.destination.span(), message))
@@ -276,8 +277,7 @@ fn check_transition(diagram: &Diagram, edge: &Edge, errors: &mut Errors) {
     else {
         return;
     };
-    // A constant is the same at every rate.
-    if matches!(source.kind, Kind::Constant(..)) && edge.transition.is_none() {
+    if source.kind.is_steady() && edge.transition.is_none() {
         return;
     }
     let (from, to) = (diagram.period(source), diagram.period(destination));
@@ -301,7 +301,7 @@ fn check_transition(diagram: &Diagram, edge: &Edge, errors: &mut Errors) {
 
 fn check_all_used(diagram: &Diagram, edges: &[Edge], errors: &mut Errors) {
     for node in &diagram.nodes {
-        let is_source = matches!(node.kind, Kind::Input(_) | Kind::Constant(..));
+        let is_source = matches!(node.kind, Kind::Input(_)) || node.kind.is_steady();
         if is_source && !edges.iter().any(|edge| edge.source.name == node.name) {
             errors.report(node.name.span(), format!("no wire starts at `{}`", node.name));
         }
@@ -313,7 +313,7 @@ fn feeds_of(diagram: &Diagram, edges: &[Edge], errors: &mut Errors) -> BTreeMap<
     for node in &diagram.nodes {
         let incoming: Vec<_> = edges.iter().filter(|edge| edge.destination.name == node.name).collect();
         let feed = match &node.kind {
-            Kind::Input(_) | Kind::Constant(..) => continue,
+            Kind::Input(_) | Kind::Constant(..) | Kind::Parameter(_) => continue,
             Kind::Function(function) => feed_of_function(node, function, &incoming),
             _ => feed_of(node, &incoming),
         };
@@ -630,6 +630,21 @@ mod tests {
     }
 
     #[test]
+    fn a_parameter_is_a_source_at_every_rate() {
+        let body = "rate slow = every 5; parameter gain: f64; function scaled: scale(u: f64, gain: f64) -> f64 @ slow;
+            wire u -> sample -> scaled.u; wire gain -> scaled.gain; wire scaled -> hold -> y;";
+        assert!(check(&format!("{ENDS} {body}")).is_ok());
+        assert_eq!(
+            errors(&format!("{ENDS} parameter gain: f64; wire u -> gain; wire u -> y;")),
+            ["a wire can't end at a parameter"]
+        );
+        assert_eq!(
+            errors(&format!("{ENDS} parameter gain: f64; wire u -> y;")),
+            ["no wire starts at `gain`"]
+        );
+    }
+
+    #[test]
     fn a_rate_is_declared_once_and_used() {
         let body = "rate slow = every 2; rate slow = every 3; block a: Gain @ fast; wire u -> a -> y;";
         assert_eq!(
@@ -665,8 +680,11 @@ mod tests {
                 format!("`{name}` gives no name for its error, so it needs a word that starts with a letter");
             assert_eq!(messages, [expected]);
         }
-        // An input can't fail.
+        // An input can't fail, and nor can a function without a `Result`.
         assert!(check("input _1: f64; output y: f64; wire _1 -> y;").is_ok());
+        let function = |returned| format!("{ENDS} function _1: path(a: f64) -> {returned}; wire u -> _1 -> y;");
+        assert!(check(&function("f64")).is_ok());
+        assert_eq!(errors(&function("Result<f64, Refused>")).len(), 1);
     }
 
     #[test]

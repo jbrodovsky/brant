@@ -8,6 +8,7 @@
 //! | [`DeadZone`] | zero near zero | Dead Zone |
 //! | [`Relay`] | on above one value, off below another | Relay |
 //! | [`Switch`] | one of two inputs | Switch |
+//! | [`TimeStep`] | the time since the step before | Weighted Sample Time |
 //! | [`Delay`], a `state` | the input of the step before | Unit Delay, Memory |
 //! | [`Integrator`], a `state` | the integral, which can have limits | Discrete-Time Integrator |
 //!
@@ -369,6 +370,41 @@ impl<T: Copy + Debug> Block for Switch<T> {
     fn reset(&mut self) {}
 }
 
+/// The time since the step before, in seconds. At a slower rate, it is the time since that rate was last due.
+///
+/// It has no input. It is for a function that divides by the time or multiplies with it, since a function doesn't get the
+/// time by itself.
+///
+/// # Examples
+///
+/// ```
+/// use brant_blocks::Block;
+/// use brant_blocks::elements::TimeStep;
+///
+/// assert_eq!(TimeStep.step((), 0.01), Ok(0.01));
+/// ```
+///
+/// Like every block that uses the time, it refuses a time step that isn't finite and positive, so a function behind it
+/// can divide by its output.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TimeStep;
+
+impl Block for TimeStep {
+    type Input = ();
+    type Output = f64;
+    type Error = BlockError;
+
+    fn step(&mut self, _input: (), time_step: f64) -> Result<f64, BlockError> {
+        if is_time_step(time_step) {
+            Ok(time_step)
+        } else {
+            Err(BlockError::TimeStep)
+        }
+    }
+
+    fn reset(&mut self) {}
+}
+
 /// The input of the step before: the simplest way to break an algebraic loop.
 ///
 /// # Examples
@@ -475,7 +511,7 @@ impl StateBlock for Integrator {
 
 #[cfg(test)]
 mod tests {
-    use super::{DeadZone, Integrator, Limit, Relay};
+    use super::{DeadZone, Integrator, Limit, Relay, TimeStep};
     use crate::{Block, BlockError, StateBlock};
 
     #[test]
@@ -485,6 +521,13 @@ mod tests {
         assert_eq!(DeadZone::new(-1.0), Err(BlockError::InvalidParameter));
         assert_eq!(DeadZone::new(f64::INFINITY), Err(BlockError::NonFinite));
         assert_eq!(Relay::new(2.0, 1.0), Err(BlockError::InvalidParameter));
+    }
+
+    #[test]
+    fn a_time_step_that_is_not_finite_and_positive_is_refused() {
+        for time_step in [0.0, -0.1, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert_eq!(TimeStep.step((), time_step), Err(BlockError::TimeStep));
+        }
     }
 
     #[test]

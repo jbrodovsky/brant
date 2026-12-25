@@ -4,12 +4,16 @@ use proc_macro2::Span;
 use syn::ext::IdentExt;
 use syn::parse::{Parse, ParseStream};
 use syn::punctuated::Punctuated;
-use syn::{Attribute, Error, Expr, ExprPath, Ident, LitInt, Member, Token, Type, Visibility, braced, parenthesized};
+use syn::{
+    Attribute, Error, Expr, ExprPath, GenericArgument, Ident, LitInt, Member, PathArguments, Token, Type, Visibility,
+    braced, parenthesized,
+};
 
 mod keyword {
     syn::custom_keyword!(input);
     syn::custom_keyword!(output);
     syn::custom_keyword!(constant);
+    syn::custom_keyword!(parameter);
     syn::custom_keyword!(block);
     syn::custom_keyword!(state);
     syn::custom_keyword!(function);
@@ -51,7 +55,12 @@ impl Node {
     ///
     /// Not every name gives an identifier. `None` stands for a node that can't fail.
     pub(crate) fn variant(&self) -> Option<String> {
-        if !matches!(self.kind, Kind::Block(_) | Kind::State(_)) {
+        let can_fail = match &self.kind {
+            Kind::Block(_) | Kind::State(_) => true,
+            Kind::Function(function) => function.error.is_some(),
+            _ => false,
+        };
+        if !can_fail {
             return None;
         }
         let mut text = String::new();
@@ -74,6 +83,7 @@ pub(crate) enum Kind {
     Input(Type),
     Output(Type),
     Constant(Type, Box<Expr>),
+    Parameter(Type),
     Block(Type),
     State(Type),
     Function(Function),
@@ -83,7 +93,10 @@ pub(crate) enum Kind {
 pub(crate) struct Function {
     pub(crate) path: ExprPath,
     pub(crate) ports: Vec<Port>,
+    /// What its wire carries: for a function that returns a `Result`, the value in it.
     pub(crate) output: Type,
+    /// The error of a function that returns a `Result`.
+    pub(crate) error: Option<Type>,
 }
 
 /// `setpoint: f64`.
@@ -102,6 +115,13 @@ pub(crate) struct Wire {
 pub(crate) struct Endpoint {
     pub(crate) name: Ident,
     pub(crate) members: Vec<Member>,
+}
+
+impl Kind {
+    /// Whether it is the same in every step, and so at every rate.
+    pub(crate) const fn is_steady(&self) -> bool {
+        matches!(self, Self::Constant(..) | Self::Parameter(_))
+    }
 }
 
 impl Diagram {
@@ -166,6 +186,7 @@ impl Diagram {
         } else if next.peek(keyword::input)
             || next.peek(keyword::output)
             || next.peek(keyword::constant)
+            || next.peek(keyword::parameter)
             || next.peek(keyword::block)
             || next.peek(keyword::state)
             || next.peek(keyword::function)
@@ -186,6 +207,7 @@ fn parse_node(documentation: Vec<Attribute>, body: ParseStream<'_>) -> syn::Resu
         "input" => Kind::Input(body.parse()?),
         "output" => Kind::Output(body.parse()?),
         "constant" => parse_constant(body)?,
+        "parameter" => Kind::Parameter(body.parse()?),
         "block" => Kind::Block(body.parse()?),
         "state" => Kind::State(body.parse()?),
         _ => Kind::Function(body.parse()?),
@@ -240,11 +262,33 @@ impl Parse for Function {
         parenthesized!(ports in input);
         let ports = Punctuated::<Port, Token![,]>::parse_terminated(&ports)?;
         input.parse::<Token![->]>()?;
+        let (output, error) = value_and_error(input.parse()?);
         Ok(Self {
             path,
             ports: ports.into_iter().collect(),
-            output: input.parse()?,
+            output,
+            error,
         })
+    }
+}
+
+/// Takes `Result<T, E>` apart. Any other type is the value itself, and the function has no error. That includes an alias
+/// with one or three arguments, and the type of a trait, such as `<T as Trait>::Result<A, B>`.
+fn value_and_error(returned: Type) -> (Type, Option<Type>) {
+    let Type::Path(path) = &returned else {
+        return (returned, None);
+    };
+    let last = path.path.segments.last();
+    let last = last.filter(|last| last.ident == "Result" && path.qself.is_none());
+    let Some(PathArguments::AngleBracketed(arguments)) = last.map(|last| &last.arguments) else {
+        return (returned, None);
+    };
+    let mut arguments = arguments.args.iter();
+    match (arguments.next(), arguments.next(), arguments.next()) {
+        (Some(GenericArgument::Type(value)), Some(GenericArgument::Type(error)), None) => {
+            (value.clone(), Some(error.clone()))
+        }
+        _ => (returned, None),
     }
 }
 
@@ -281,5 +325,30 @@ impl Parse for Endpoint {
             members.push(input.parse()?);
         }
         Ok(Self { name, members })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::value_and_error;
+
+    fn has_an_error(returned: &str) -> bool {
+        value_and_error(syn::parse_str(returned).unwrap()).1.is_some()
+    }
+
+    #[test]
+    fn only_a_result_with_a_value_and_an_error_is_taken_apart() {
+        for returned in ["Result<f64, Refused>", "::core::result::Result<f64, Refused>"] {
+            assert!(has_an_error(returned), "{returned}");
+        }
+        for returned in [
+            "f64",
+            "Result<f64>",
+            "Result<f64, Refused, Extra>",
+            "<Law as Guidance>::Result<f64, Refused>",
+            "Pair<f64, Refused>",
+        ] {
+            assert!(!has_an_error(returned), "{returned}");
+        }
     }
 }

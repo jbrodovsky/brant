@@ -1,0 +1,77 @@
+flowchart LR
+    command_(["command"])
+    now_(["now"])
+    motors_are_limited_(["motors_are_limited"])
+    wanted_(["wanted"])
+    mass_(["mass<br/><small>f64</small>"])
+    limits_(["limits<br/><small>ForceLimits</small>"])
+    farthest_way_(["farthest_way<br/><small>f64</small>"])
+    pointing_(["pointing<br/><small>PointingFrame</small>"])
+    elapsed_["elapsed<br/><small>TimeStep</small>"]
+    place_{{"place"}}
+    reachable_{{"reachable"}}
+    translation_["translation<br/><small>TranslationController</small>"]
+    force_of_command_{{"force_of_command"}}
+    correction_["correction<br/><small>Difference#lt;Vector3#gt;</small>"]
+    force_was_limited_[["force_was_limited<br/><small>Delay#lt;bool#gt;</small>"]]
+    is_held_{{"is_held"}}
+    against_wind_["against_wind<br/><small>AgainstWind</small>"]
+    wanted_force_["wanted_force<br/><small>Sum#lt;Vector3#gt;</small>"]
+    force_{{"force"}}
+    force_is_limited_{{"force_is_limited"}}
+    last_command_[["last_command<br/><small>Delay#lt;Option#lt;TrajectoryPoint#gt;#gt;</small>"]]
+    remembered_{{"remembered"}}
+    before_{{"before"}}
+    force_rate_{{"force_rate"}}
+    heading_{{"heading"}}
+    nose_rate_{{"nose_rate"}}
+    attitude_{{"attitude"}}
+    thrust_{{"thrust"}}
+    together_{{"together"}}
+    now_ --> place_
+    command_ -- "command" --> reachable_
+    place_ -- "place" --> reachable_
+    farthest_way_ -- "farthest_way" --> reachable_
+    reachable_ -- "setpoint" --> translation_
+    place_ -- "measurement" --> translation_
+    command_ -- "command" --> force_of_command_
+    mass_ -- "mass" --> force_of_command_
+    translation_ -- "plus" --> correction_
+    force_of_command_ -- "minus" --> correction_
+    force_was_limited_ -- "force" --> is_held_
+    motors_are_limited_ -- "motors" --> is_held_
+    correction_ -- "correction" --> against_wind_
+    is_held_ -- "is_held" --> against_wind_
+    translation_ -- "left" --> wanted_force_
+    against_wind_ -- "right" --> wanted_force_
+    limits_ -- "limits" --> force_
+    wanted_force_ -- "wanted" --> force_
+    wanted_force_ -- "wanted" --> force_is_limited_
+    force_ -- "given" --> force_is_limited_
+    force_is_limited_ --> force_was_limited_
+    command_ --> remembered_
+    remembered_ --> last_command_
+    last_command_ -- "last" --> before_
+    command_ -- "command" --> before_
+    before_ -- "before" --> force_rate_
+    command_ -- "command" --> force_rate_
+    mass_ -- "mass" --> force_rate_
+    limits_ -- "limits" --> force_rate_
+    elapsed_ -- "elapsed" --> force_rate_
+    command_ -- "command" --> heading_
+    now_ -- "now" --> heading_
+    before_ -- "before" --> nose_rate_
+    command_ -- "command" --> nose_rate_
+    heading_ -- "heading" --> nose_rate_
+    elapsed_ -- "elapsed" --> nose_rate_
+    pointing_ -- "pointing" --> attitude_
+    force_ -- "force" --> attitude_
+    force_rate_ -- "force_rate" --> attitude_
+    heading_ -- "radians → heading" --> attitude_
+    nose_rate_ -- "nose_rate" --> attitude_
+    limits_ -- "limits" --> thrust_
+    force_ -- "force" --> thrust_
+    now_ -- "now" --> thrust_
+    attitude_ -- "attitude" --> together_
+    thrust_ -- "thrust" --> together_
+    together_ --> wanted_

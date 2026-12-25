@@ -8,8 +8,9 @@ Wires blocks into a new type that is a [`Block`] itself.
 | `output name: Type;` | what it writes |
 | `block name: Type;` | a [`Block`]: its output depends on its input of the same step |
 | `state name: Type;` | a [`StateBlock`]: its output doesn't, so it can close a loop |
-| `function name: path(port: Type, ...) -> Type;` | a call of a function that remembers nothing |
+| `function name: path(port: Type, ...) -> Type;` | a call of a function that remembers nothing. See below if it can fail |
 | `constant name: Type = value;` | a value that never changes |
+| `parameter name: Type;` | a setting. It stands among the blocks, so `new` takes it and `blocks_mut` changes it |
 | `rate name = every 5;` | a slower rate, for the nodes that end in `@ name` |
 | `wire a -> b.port -> ...;` | a wire. See below |
 
@@ -87,6 +88,37 @@ brant_blocks::diagram! {
 }
 ```
 
+# Functions that can fail
+
+If a function is declared with `-> Result<T, E>`, its wire carries the `T`, and an `E` stops the step like the error of a
+block:
+
+```
+use brant_blocks::{Block, BlockError, diagram};
+
+diagram! {
+    struct Share {
+        input part: f64;
+        output share: f64;
+        parameter whole: f64;
+        function divided: divide(part: f64, whole: f64) -> Result<f64, BlockError>;
+        wire part -> divided.part;
+        wire whole -> divided.whole;
+        wire divided -> share;
+    }
+}
+
+fn divide(part: f64, whole: f64) -> Result<f64, BlockError> {
+    let share = part / whole;
+    if share.is_finite() { Ok(share) } else { Err(BlockError::NonFinite) }
+}
+
+let mut diagram = Share::new(ShareBlocks { whole: 4.0 });
+assert_eq!(diagram.step(1.0, 0.01), Ok(0.25));
+diagram.blocks_mut().whole = 0.0;
+assert_eq!(diagram.step(1.0, 0.01), Err(ShareError::Divided(BlockError::NonFinite)));
+```
+
 # Rates
 
 A block with `@ name` only runs when that rate is due, and the first step is one of these. It gets the time since it last
@@ -125,17 +157,17 @@ For `struct Name`, all with the visibility of `Name`:
 | Item | What it is |
 |---|---|
 | `Name` | the diagram, with `new`, `blocks`, `blocks_mut` and `step_with_signals`, and the functions of [`Block`] |
-| `NameBlocks` | its blocks, which `new` takes and `blocks_mut` lends for tuning |
+| `NameBlocks` | its blocks and parameters, which `new` takes and `blocks_mut` lends for tuning |
 | `NameInput`, `NameOutput` | its ports. One alone has no struct, and is the signal itself |
 | `NameSignals` | what was on every wire, from `step_with_signals`, for a log or a test |
-| `NameError` | why a step failed, with the block that refused it |
+| `NameError` | why a step failed, with the block or the function that refused it |
 | `Name::MERMAID` | the diagram as a [Mermaid](https://mermaid.js.org) flowchart, which GitHub shows as a picture |
 
 A `#[derive(...)]` on `Name` also goes to `NameBlocks`, and documentation goes to where it is written.
 
 # Errors
 
-A step stops at the first block that fails. The blocks before it have made their step. The `state` blocks are updated
-last, in the order of their declarations: if a `block` fails, none of them is, and if a `state` block refuses its input,
-those before it are. The rates don't go on, so the next step does the same again. If a diagram has to stay as it was, put
-it into [`Atomic`](crate::Atomic).
+A step stops at the first block or function that fails. The blocks before it have made their step. The `state` blocks
+are updated last, in the order of their declarations: if a `block` or a `function` fails, none of them is, and if a
+`state` block refuses its input, those before it are. The rates don't go on, so the next step does the same again. If a
+diagram has to stay as it was, put it into [`Atomic`](crate::Atomic).

@@ -1,6 +1,7 @@
-//! An x500 that holds its attitude with a block diagram, in the place of the autopilot's own controller.
+//! An x500 that holds its attitude with a block diagram of one's own, in the place of the one in the autopilot.
 
 use std::cell::RefCell;
+use std::fs;
 use std::io::{Write, stdout};
 
 use brant_blocks::control::Inhibited;
@@ -14,7 +15,8 @@ use brant_flight::regulate::limits::Saturation;
 use brant_flight::regulate::pid::{Gains, Pid};
 use brant_flight::regulate::{ControlError, Controller};
 use brant_flight::{
-    AttitudeLaw, Autopilot, AutopilotConfig, Leg, Multirotor, OutsideLimits, PathFollower, torque_limits, x500,
+    AttitudeLaw, Autopilot, AutopilotConfig, Leg, Multirotor, OutsideLimits, PathFollower, PidAttitude, torque_limits,
+    x500,
 };
 use strapdown::nalgebra::Vector3;
 use strapdown::uom::si::length;
@@ -23,7 +25,6 @@ use strapdown::{Body, Micros, Plant, SensorSource, TorqueVector, Vec3};
 const DURATION: Micros = Micros(20_000_000);
 const SEED: u64 = 1;
 
-// --8<-- [start:diagram]
 diagram! {
     /// From a wanted attitude to a torque: one PID for the rate about each body axis.
     #[derive(Debug, Clone)]
@@ -78,7 +79,6 @@ fn rate_back(wanted: AttitudeReference<f64>, now: AttitudeState<f64>, time: f64)
 fn beyond(missing: f64) -> Saturation {
     Saturation::from_commands(missing, 0.0)
 }
-// --8<-- [end:diagram]
 
 // --8<-- [start:law]
 /// The diagram as an attitude law of the autopilot.
@@ -224,7 +224,10 @@ fn main() -> ExampleResult {
                 Color::Blue,
                 roll(|signals| signals.now.angular_velocity.x),
             );
-        writeln!(out, "wrote {}", figure.save("attitude_diagram")?.display())?;
+        let path = figure.save("attitude_diagram")?;
+        writeln!(out, "wrote {}", path.display())?;
+        fs::write(path.with_file_name("pid_attitude.mmd"), PidAttitude::DIAGRAM)?;
+        fs::write(path.with_file_name("multirotor.mmd"), Multirotor::DIAGRAM)?;
     }
     Ok(())
 }

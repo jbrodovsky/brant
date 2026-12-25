@@ -77,6 +77,15 @@ impl From<NavError> for ControlFault {
     }
 }
 
+/// Why the controllers of `regulate` refuse a time step that isn't finite and positive.
+pub(crate) const fn time_step_error(time_step: f64) -> ControlError {
+    if time_step.is_finite() {
+        ControlError::InvalidParameter
+    } else {
+        ControlError::NonFinite
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::ControlFault;
