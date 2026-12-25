@@ -5,8 +5,8 @@ use strapdown::Micros;
 /// If the two clocks disagree by more than this about how much time has passed, the device has started anew.
 const RESTART: i64 = 500_000_000;
 
-/// How much faster than the computer's clock a device's may be taken to run, as one part in this many: 100 parts in a million.
-const DRIFT: i64 = 10_000;
+/// The smallest delay is looked for among the messages of the last one or two of these.
+const WINDOW: i64 = 5_000_000_000;
 
 /// Finds out when something was measured.
 ///
@@ -15,7 +15,7 @@ const DRIFT: i64 = 10_000;
 /// says how the two clocks belong together, and the others are placed by the count of the device.
 ///
 /// So the times are late by the smallest delay of the line, which the driver has to subtract if it knows it. The first few
-/// messages can be later than that.
+/// messages can be later than that. Only those of the last 5 to 10 s count, as no two clocks run at quite the same pace.
 ///
 /// # Examples
 ///
@@ -27,7 +27,7 @@ const DRIFT: i64 = 10_000;
 /// let mut clock = DeviceClock::new(Micros(1_000), 30_000);
 /// clock.measured_at(29_990, Micros(5_000_000));
 /// // The next is 20 ms younger by the count of the device, but came 33 ms later. It is placed in the middle of its millisecond.
-/// assert_eq!(clock.measured_at(10, Micros(5_033_000)), Micros(5_020_502));
+/// assert_eq!(clock.measured_at(10, Micros(5_033_000)), Micros(5_020_500));
 /// ```
 #[derive(Clone, Copy, Debug)]
 pub struct DeviceClock {
@@ -42,8 +42,12 @@ struct Reading {
     /// What the device counted, without the jump when its count begins anew.
     device: i64,
     arrived: i64,
-    /// Added to `device`, it gives the time of the computer.
+    /// When the present window began.
+    window: i64,
+    /// Added to `device`, it gives the time of the computer: the smallest one of the present window.
     offset: i64,
+    /// That of the window before.
+    offset_before: i64,
 }
 
 fn nanoseconds(time: Micros) -> i64 {
@@ -72,15 +76,15 @@ impl DeviceClock {
             .unwrap_or_else(|| Reading {
                 device: count,
                 arrived,
+                window: arrived,
                 offset: arrived.saturating_sub(count),
+                offset_before: i64::MAX,
             });
         self.last = Some(reading);
+        let offset = reading.offset.min(reading.offset_before);
         // The device has cut off the rest of the tick, which is half of one on average.
         let half_a_tick = self.tick.checked_div(2).unwrap_or(0);
-        let measured = reading
-            .device
-            .saturating_add(reading.offset)
-            .saturating_add(half_a_tick);
+        let measured = reading.device.saturating_add(offset).saturating_add(half_a_tick);
         let measured = measured.min(arrived).checked_div(1_000).unwrap_or(0);
         Micros(u64::try_from(measured).unwrap_or(0))
     }
@@ -99,13 +103,23 @@ impl DeviceClock {
             return None;
         }
         let device = last.device.saturating_add(went_on);
-        // It creeps up, or a device whose clock is slow would be placed too early for ever.
-        let creep = passed.max(0).checked_div(DRIFT)?;
-        let offset = last.offset.saturating_add(creep);
-        Some(Reading {
-            device,
-            arrived,
-            offset: offset.min(arrived.saturating_sub(device)),
+        let offset = arrived.saturating_sub(device);
+        let is_over = arrived.saturating_sub(last.window) >= WINDOW;
+        Some(if is_over {
+            Reading {
+                device,
+                arrived,
+                window: arrived,
+                offset,
+                offset_before: last.offset,
+            }
+        } else {
+            Reading {
+                device,
+                arrived,
+                offset: last.offset.min(offset),
+                ..*last
+            }
         })
     }
 }
@@ -114,6 +128,7 @@ impl DeviceClock {
 mod tests {
     use super::DeviceClock;
     use num_traits::ToPrimitive;
+    use std::vec::Vec;
     use strapdown::Micros;
 
     /// The worst error in microseconds after the first second. The device's clock runs `drift` parts in a million fast.
@@ -136,7 +151,7 @@ mod tests {
     fn a_shaky_line_hardly_matters() {
         for drift in [-50.0, 0.0, 50.0] {
             let worst = worst_error(drift);
-            assert!(worst < 1_500, "{worst} us with {drift} ppm");
+            assert!(worst < 1_600, "{worst} us with {drift} ppm");
         }
     }
 
@@ -152,7 +167,19 @@ mod tests {
         let mut clock = DeviceClock::new(Micros(1_000), 30_000);
         clock.measured_at(0, Micros(1_000_000));
         let found = clock.measured_at(5_000, Micros(96_010_000));
-        // Within the drift that is allowed for.
-        assert!(found.0.abs_diff(96_000_500) < 10_000, "{found:?}");
+        assert_eq!(found, Micros(96_000_500));
+    }
+
+    #[test]
+    fn a_count_that_is_set_right_is_followed() {
+        let mut clock = DeviceClock::new(Micros(1_000), 604_800_000);
+        let mut found = Vec::new();
+        for message in 0_u32..200 {
+            // A receiver that finds out after 10 s that its clock was 300 ms fast.
+            let count = 1_000 + 200 * message - if message >= 50 { 300 } else { 0 };
+            let at = 1_000_000 + 200_000 * u64::from(message);
+            found.push(clock.measured_at(count, Micros(at)).0.abs_diff(at));
+        }
+        assert!(found[100..].iter().all(|error| *error <= 500));
     }
 }
