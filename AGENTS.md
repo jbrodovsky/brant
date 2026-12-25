@@ -7,7 +7,6 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
 
 - `crates/brant-flight/`: the autopilot, missions and failsafes. `no_std`. Its control loops are moving onto diagrams of
   `brant-blocks`, one at a time, and each flies the same bits as before.
-- `crates/brant-map/`: what a 2D lidar sees. For a Linux computer: it may allocate. It doesn't depend on `brant-flight`, nor the
 - `crates/brant-map/`: maps from the scans of a 2D lidar. For a Linux computer: it allocates. It doesn't depend on `brant-flight`, nor the
   other way round.
 - `crates/brant-world/`: simulated rooms with a lidar and a robot that carries it. For a desktop computer.
