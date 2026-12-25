@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Deserializer};
 
 use super::sections::{numbered_sections, part_section};
-use super::{ConfigError, Date, EstimatorConfig, Output, estimator_section, read_flight};
+use super::{ConfigError, Date, EstimatorConfig, MavlinkConfig, Output, estimator_section, read_flight};
 
 /// The settings of a flight in the simulator.
 ///
@@ -43,6 +43,7 @@ use super::{ConfigError, Date, EstimatorConfig, Output, estimator_section, read_
 ///     controller: ControllerConfig { kind: ControllerKind::Geometric },
 ///     leg: vec![LegConfig::Line { north_m: 200.0, east_m: 0.0, height_m: 260.0, speed_m_s: 5.0 }],
 ///     mission: None,
+///     mavlink: None,
 ///     output: Output::new(PathBuf::from("target/flight")),
 /// };
 /// let file = r#"
@@ -107,6 +108,9 @@ pub struct FlightConfig {
     /// The mission to fly in place of legs, from the ground to the ground.
     #[serde(default)]
     pub mission: Option<MissionSource>,
+    /// Lets a ground station plan the mission and command the vehicle, in place of legs or a mission file.
+    #[serde(default)]
+    pub mavlink: Option<MavlinkConfig>,
     /// Where the results go.
     pub output: Output,
 }
