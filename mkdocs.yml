@@ -71,6 +71,9 @@ extra_css:
 
 nav:
   - Home: index.md
+  - Your own vehicle:
+      - From numbers to a board: vehicle/index.md
+      - Builds: vehicle/builds.md
   - Flight:
       - flight/index.md
       - Path following: flight/paths.md

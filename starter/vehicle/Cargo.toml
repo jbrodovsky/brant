@@ -1,0 +1,16 @@
+[package]
+name = "vehicle"
+description = "The vehicle: its numbers, its autopilot and its simulated world. The same code runs on the desktop and on the board."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+brant-flight.workspace = true
+strapdown.workspace = true
+strapdown-physics.workspace = true
+
+[lints]
+workspace = true

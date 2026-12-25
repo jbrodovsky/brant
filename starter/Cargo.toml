@@ -1,0 +1,52 @@
+# A vehicle of your own on Brant. README.md says where to begin.
+
+[workspace]
+members = ["vehicle", "desktop", "board"]
+# A plain `cargo build` leaves the board out: it needs a target of its own. `just board` builds it.
+default-members = ["vehicle", "desktop"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+# Of what you start from. Your own code can have another.
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+vehicle = { path = "vehicle" }
+# `just new` in Brant's repository writes the path of that clone here. To pin a commit instead, write
+# `{ git = "https://github.com/jbrodovsky/brant", rev = "<commit>" }`.
+brant-flight = { path = "../crates/brant-flight" }
+# The same commit as in Brant's own Cargo.toml. With another one, there are two copies of each type, and nothing fits.
+strapdown = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "b27b646a68e39965b8039b04563c1946231ea3c2" }
+strapdown-cli = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "b27b646a68e39965b8039b04563c1946231ea3c2" }
+strapdown-physics = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "b27b646a68e39965b8039b04563c1946231ea3c2" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+# --- The builds -----------------------------------------------------------------------------------------------------
+# What each one is for is in Brant's guide, under "Builds". The flags of the compiler are in .cargo/config.toml.
+
+# Desktop and companion computer: `cargo run --release`. Cargo's defaults.
+[profile.release]
+
+# Tests: fast enough for whole flights, and a number that overflows is an error.
+[profile.test]
+opt-level = 2
+
+# The microcontroller: `just board`.
+# --8<-- [start:firmware]
+[profile.firmware]
+inherits = "release"
+# Fast rather than small. "s" makes the code smaller.
+opt-level = 3
+# Leaves out what isn't reached, across all crates.
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+# Stays in the ELF file for the debugger, and isn't written to the chip.
+debug = true
+# --8<-- [end:firmware]
