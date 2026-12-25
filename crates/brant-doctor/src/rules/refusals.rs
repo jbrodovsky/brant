@@ -8,6 +8,8 @@ use crate::diagnosis::{Finding, Severity};
 
 /// Refusals that are at most this many seconds apart belong together.
 const TOGETHER: f64 = 1.0;
+/// Without a word for more than this many seconds, nobody knows if the refusals went on. Some logs have one row a second.
+const SILENCE: f64 = 3.0;
 /// What happens within this many seconds after refusals followed from them.
 const AFTER: f64 = 5.0;
 
@@ -21,7 +23,8 @@ pub(super) fn check(flight: &Flight) -> Verdict {
     let mut seen: Vec<Vec<Span>> = Vec::new();
     for refusals in &flight.refusals {
         let refused = refusals.refused.during(&flown);
-        let runs = runs(&refused);
+        // What was refused before a landing doesn't go on after the next take-off.
+        let runs: Vec<Span> = flown.iter().flat_map(|span| runs(&refused.during(&[*span]))).collect();
         // The field and the heading of a magnetometer are refused together.
         if !runs.is_empty() && !seen.contains(&runs) {
             findings.push(finding(flight, refusals, &refused, &runs));
@@ -37,20 +40,20 @@ pub(super) fn check(flight: &Flight) -> Verdict {
     ))
 }
 
-/// The times in which measurements were refused. Each lasts until the first one that wasn't.
+/// The times in which measurements were refused. Each lasts until the first one that wasn't, or until the log falls
+/// silent.
 fn runs(refused: &Series) -> Vec<Span> {
     let mut runs: Vec<Span> = Vec::new();
-    let mut is_open = false;
+    let mut was_refused = false;
     for (time, number) in refused.points() {
-        if is_open && let Some(run) = runs.last_mut() {
-            run.end = time;
+        let is_refused = number > 0.0;
+        match runs.last_mut() {
+            Some(run) if was_refused && time - run.end <= SILENCE => run.end = time,
+            Some(run) if is_refused && time - run.end <= TOGETHER => run.end = time,
+            _ if is_refused => runs.push(Span { start: time, end: time }),
+            _ => {}
         }
-        let was_open = is_open;
-        is_open = number > 0.0;
-        let is_near = runs.last().is_some_and(|run| time - run.end <= TOGETHER);
-        if is_open && !was_open && !is_near {
-            runs.push(Span { start: time, end: time });
-        }
+        was_refused = is_refused;
     }
     runs
 }
@@ -145,5 +148,16 @@ mod tests {
         let refused = (0..).zip(numbers).map(|(row, number)| (f64::from(row) / 2.0, number));
         let runs = runs(&refused.collect());
         assert_eq!(runs, [Span { start: 0.5, end: 2.5 }, Span { start: 5.0, end: 5.5 }]);
+    }
+
+    #[test]
+    fn the_last_refusal_counts_and_silence_does_not() {
+        let at_the_end = [(0.0, 1.0), (0.5, 0.0), (1.0, 1.0)].into_iter().collect();
+        assert_eq!(runs(&at_the_end), [Span { start: 0.0, end: 1.0 }]);
+        let silent = [(0.0, 1.0), (0.5, 1.0), (60.0, 0.0), (61.0, 1.0)].into_iter().collect();
+        assert_eq!(
+            runs(&silent),
+            [Span { start: 0.0, end: 0.5 }, Span { start: 61.0, end: 61.0 }]
+        );
     }
 }

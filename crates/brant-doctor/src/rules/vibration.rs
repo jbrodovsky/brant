@@ -68,7 +68,11 @@ pub(super) fn check(flight: &Flight) -> Verdict {
         },
     );
     findings.extend(flight.vibrations.iter().filter_map(|vibration| {
-        let clipped = clipped_in(&vibration.clipped.during(&flown));
+        // Between two flights, a hard landing can clip too.
+        let clipped = flown
+            .iter()
+            .map(|span| clipped_in(&vibration.clipped.during(&[*span])))
+            .sum();
         clipping(flight, vibration, clipped)
     }));
     Ok(outcome(

@@ -52,6 +52,9 @@ pub(crate) const TOPICS: &[&str] = &[
     "vehicle_thrust_setpoint",
 ];
 
+/// The longest time between two rows of the variances that still says what the variance was in between, in seconds. Some
+/// logs have one row a second.
+const SLOWEST: f64 = 3.0;
 const HORIZONTAL: &[&str] = &["north", "east"];
 const NED: &[&str] = &["north", "east", "down"];
 const BODY: &[&str] = &["x", "y", "z"];
@@ -425,15 +428,16 @@ fn innovation(
     axis: &'static str,
 ) -> Option<Innovations> {
     let raw = table.series(&[raw], 1.0)?;
+    // Up to 1.13 the variances are a topic of their own, with other times and maybe fewer rows.
     let variance = variances.series(&[variance], 1.0)?;
     let mut last = None;
     let rows: Vec<[f64; 3]> = raw
         .points()
-        .zip(variance.points())
-        .filter(|(_, (_, variance))| *variance > 0.0)
+        .filter_map(|(time, raw)| Some((time, raw, variance.at(time, SLOWEST)?)))
+        .filter(|(_, _, variance)| *variance > 0.0)
         // An innovation that stays the same to the last bit is an old one.
-        .filter(|((_, raw), _)| last.replace(raw.to_bits()) != Some(raw.to_bits()))
-        .map(|((time, raw), (_, variance))| [time, raw, raw / libm::sqrt(variance)])
+        .filter(|(_, raw, _)| last.replace(raw.to_bits()) != Some(raw.to_bits()))
+        .map(|(time, raw, variance)| [time, raw, raw / libm::sqrt(variance)])
         .collect();
     (rows.len() > 1).then(|| Innovations {
         measurement,
@@ -525,12 +529,17 @@ fn above_one(measurement: Measurement, ratio: &Series) -> Refusals {
     }
 }
 
-/// 1 where one of two yes-or-no quantities is, which were logged at the same times.
+/// 1 where at least one of two yes-or-no quantities is. At a time that only one of them has, that one counts.
 fn either(one: &Series, other: &Series) -> Series {
-    one.points()
-        .zip(other.numbers())
-        .map(|((time, one), other)| (time, one.max(*other)))
-        .collect()
+    let both: Series = one.points().chain(other.points()).collect();
+    let mut rows: Vec<(f64, f64)> = Vec::new();
+    for (time, number) in both.points() {
+        match rows.last_mut() {
+            Some(last) if last.0 >= time => last.1 = last.1.max(number),
+            _ => rows.push((time, number)),
+        }
+    }
+    rows.into_iter().collect()
 }
 
 /// The resets and faults, in the order of time.

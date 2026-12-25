@@ -290,39 +290,50 @@ fn along_axes(
     measurement: Measurement,
     axes: &[(&str, &'static str)],
 ) -> Vec<Innovations> {
-    let columns: Vec<Series> = axes
+    // Not every release writes every field.
+    let present: Vec<(&'static str, &[f64])> = axes
         .iter()
-        .filter_map(|(field, _)| Some(raw.series(&[field], 1.0)?.without_repeats()))
+        .filter_map(|(field, axis)| Some((*axis, raw.column(&[field])?)))
         .collect();
-    let length_at = |time: f64| {
-        let squares: Option<f64> = columns
-            .iter()
-            .map(|column| column.at(time, SAME_MOMENT).map(|number| number * number))
-            .sum();
-        squares.map(libm::sqrt)
+    let rows = new_rows(raw, &present);
+    let count = libm::sqrt(present.len() as f64);
+    let normalized = |(time, numbers): &(f64, Vec<f64>), number: f64| {
+        let length = libm::sqrt(numbers.iter().map(|number| number * number).sum());
+        let size = size?.at(*time, SAME_MOMENT)?;
+        (length > 0.0).then(|| (*time, number / length * size * count))
     };
-    let count = libm::sqrt(axes.len() as f64);
-    axes.iter()
-        .zip(&columns)
-        .filter(|(_, column)| column.len() > 1)
-        .map(|((_, axis), column)| {
-            let normalized = |time: f64, number: f64| {
-                let length = length_at(time)?;
-                let size = size?.at(time, SAME_MOMENT)?;
-                (length > 0.0).then(|| (time, number / length * size * count))
-            };
+    (0..)
+        .zip(&present)
+        .map(|(place, (axis, _))| {
+            let along = || rows.iter().filter_map(move |row| Some((row, *row.1.get(place)?)));
             Innovations {
                 measurement,
                 axis,
-                raw: column.clone(),
-                normalized: column
-                    .points()
-                    .filter_map(|(time, number)| normalized(time, number))
-                    .collect(),
+                raw: along().map(|((time, _), number)| (*time, number)).collect(),
+                normalized: along().filter_map(|(row, number)| normalized(row, number)).collect(),
                 has_sign: true,
             }
         })
+        // An axis that never changes isn't used.
+        .filter(|innovations| innovations.raw.without_repeats().len() > 1)
         .collect()
+}
+
+/// The time and the numbers of each row of `table` in which at least one of `columns` is new. The estimator is logged
+/// more often than it gets measurements. Rows with a number that isn't finite are left out.
+fn new_rows(table: &Table, columns: &[(&'static str, &[f64])]) -> Vec<(f64, Vec<f64>)> {
+    let mut rows: Vec<(f64, Vec<f64>)> = Vec::new();
+    for (row, time) in table.seconds().enumerate() {
+        let numbers: Option<Vec<f64>> = columns
+            .iter()
+            .map(|(_, column)| column.get(row).copied().filter(|number| number.is_finite()))
+            .collect();
+        let is_new = |numbers: &Vec<f64>| rows.last().is_none_or(|(_, last)| last != numbers);
+        if let Some(numbers) = numbers.filter(is_new) {
+            rows.push((time, numbers));
+        }
+    }
+    rows
 }
 
 /// What happened to the estimator, in the order of time.

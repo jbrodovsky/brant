@@ -99,21 +99,21 @@ impl Series {
             .collect()
     }
 
-    /// The number at `time`, on a straight line between its neighbours. `None` before the first and after the last, and
-    /// if the neighbours are further apart than `reach` seconds.
+    /// The number at `time`, or else on a straight line between its neighbours. `None` before the first and after the
+    /// last, and if the neighbours are further apart than `reach` seconds.
     pub fn at(&self, time: f64, reach: f64) -> Option<f64> {
         let after = self.times.partition_point(|other| *other < time);
         let next = (*self.times.get(after)?, *self.numbers.get(after)?);
-        let Some(before) = after.checked_sub(1) else {
-            return (next.0 <= time).then_some(next.1);
-        };
+        if next.0 <= time {
+            return Some(next.1);
+        }
+        let before = after.checked_sub(1)?;
         let last = (*self.times.get(before)?, *self.numbers.get(before)?);
         let apart = next.0 - last.0;
         if apart > reach {
             return None;
         }
-        let share = if apart > 0.0 { (time - last.0) / apart } else { 1.0 };
-        Some(last.1 + share * (next.1 - last.1))
+        Some(last.1 + (time - last.0) / apart * (next.1 - last.1))
     }
 }
 
@@ -146,6 +146,7 @@ mod tests {
         assert_eq!(ramp().at(0.0, 2.0), Some(0.0));
         assert_eq!(ramp().at(5.0, 10.0), Some(50.0));
         assert_eq!(ramp().at(3.0, 2.0), None, "the neighbours are 4 s apart");
+        assert_eq!(ramp().at(5.0, 2.0), Some(50.0), "it is there itself");
         assert_eq!(ramp().at(6.0, 2.0), None);
         assert_eq!(ramp().at(-1.0, 2.0), None);
     }

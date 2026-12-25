@@ -6,7 +6,7 @@
 use std::path::PathBuf;
 
 use brant_examples::logs::DataFlashWriter;
-use brant_logs::{Autopilot, EventKind, Flight, Measurement, State, read_flight};
+use brant_logs::{Autopilot, EventKind, Flight, Innovations, Measurement, State, read_flight};
 
 fn read(name: &str, bytes: &[u8]) -> Flight {
     let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
@@ -130,4 +130,49 @@ fn damage_is_passed_over() {
     let flight = read("holes.bin", &damaged);
     assert!((50..500).contains(&flight.damage.skipped_bytes), "{:?}", flight.damage);
     assert!(flight.logged.end > 19.0);
+}
+
+/// The innovations of the velocity in 20 s of a log whose `XKF3` has these `fields`, with a number for each from the
+/// count of the row, and whose velocity is at one gate of 5 standard deviations.
+fn velocity(name: &str, fields: &str, numbers: impl Fn(u32) -> Vec<f32>) -> Vec<Innovations> {
+    let mut log = DataFlashWriter::new();
+    log.parameter("EK3_VEL_I_GATE", 500.0);
+    for count in 0..200_u32 {
+        let time_us = u64::from(count) * 100_000;
+        log.floats("XKF3", fields, time_us, &numbers(count));
+        log.floats("XKF4", "SV", time_us, &[1.0]);
+    }
+    let mut innovations = read(name, &log.finish()).innovations;
+    innovations.retain(|innovations| innovations.measurement == Measurement::GnssVelocity);
+    innovations
+}
+
+#[test]
+fn an_axis_that_stays_the_same_does_not_stop_the_others() {
+    let numbers = |count: u32| vec![(count % 7) as f32, 3.0, if count < 150 { 4.0 } else { 5.0 }];
+    let found = velocity("held.bin", "IVN,IVE,IVD", numbers);
+    let axes: Vec<&str> = found.iter().map(|innovations| innovations.axis).collect();
+    assert_eq!(axes, ["north", "down"], "east never changed");
+    assert_eq!(found[0].raw.len(), 200);
+    assert_eq!(found[0].normalized.len(), 200);
+    // At 7 s, the innovations are 0, 3 and 4, so their size is 5. It is at the gate.
+    let down = found[1].normalized.at(7.0, 1.0).unwrap();
+    assert!((down - 4.0 / 5.0 * 5.0 * 3_f64.sqrt()).abs() < 1e-6, "{down}");
+}
+
+#[test]
+fn a_missing_field_does_not_rename_the_others() {
+    let found = velocity("missing.bin", "IVE,IVD", |count| {
+        vec![(count % 7) as f32, -1.0 - (count % 5) as f32]
+    });
+    let axes: Vec<&str> = found.iter().map(|innovations| innovations.axis).collect();
+    assert_eq!(axes, ["east", "down"]);
+    assert!(found[0].raw.numbers().iter().all(|number| *number >= 0.0));
+    assert!(found[1].raw.numbers().iter().all(|number| *number < 0.0));
+}
+
+#[test]
+fn rows_that_only_repeat_the_last_one_are_left_out() {
+    let numbers = |count: u32| vec![(count / 2 % 7) as f32, 1.0, 2.0];
+    assert_eq!(velocity("repeated.bin", "IVN,IVE,IVD", numbers)[0].raw.len(), 100);
 }

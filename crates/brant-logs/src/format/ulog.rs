@@ -24,8 +24,11 @@ const KINDS: &[u8] = b"BFIMPQARDLCSO";
 const CONVINCING: usize = 4;
 /// How deep one message may be nested in another. PX4 nests one level.
 const DEEPEST: usize = 8;
-/// The most numbers in one message, so that a damaged length of an array can't use up the memory.
-const MOST_NUMBERS: usize = 4096;
+/// The most fields in one message, with each element of an array and each nested message counted, so that a damaged or
+/// hostile format can use up neither the memory nor the time.
+const MOST_FIELDS: usize = 4096;
+/// The longest message, since its length is written with two bytes.
+const LONGEST: usize = 65_535;
 /// The incompatible features that this reader knows: data that were appended after a crash.
 const KNOWN_FEATURES: [u8; 8] = [1, 0, 0, 0, 0, 0, 0, 0];
 
@@ -117,6 +120,16 @@ impl Field {
             count,
         })
     }
+
+    /// The size of one element if the field holds no numbers that count, as characters and padding don't.
+    fn skipped_size(&self) -> Option<usize> {
+        if self.kind == "char" {
+            return Some(1);
+        }
+        Type::named(&self.kind)
+            .filter(|_| self.name.starts_with("_padding"))
+            .map(Type::size)
+    }
 }
 
 /// Where each number of a message is.
@@ -128,6 +141,8 @@ struct Layout {
     timestamp: Option<usize>,
     /// How many bytes a message has, with its padding.
     size: usize,
+    /// How many fields there were so far, as [`MOST_FIELDS`] counts them.
+    fields: usize,
 }
 
 impl Layout {
@@ -144,6 +159,12 @@ impl Layout {
             return None;
         }
         for field in formats.get(name)? {
+            if let Some(size) = field.skipped_size() {
+                self.count_fields(1)?;
+                self.grow(size.checked_mul(field.count.unwrap_or(1))?)?;
+                continue;
+            }
+            self.count_fields(field.count.unwrap_or(1).max(1))?;
             for index in 0..field.count.unwrap_or(1) {
                 let element = field.count.map_or_else(String::new, |_| format!("[{index}]"));
                 let full_name = format!("{prefix}{}{element}", field.name);
@@ -161,21 +182,28 @@ impl Layout {
         formats: &HashMap<String, Vec<Field>>,
         depth: usize,
     ) -> Option<()> {
-        if field.kind == "char" {
-            self.size = self.size.checked_add(1)?;
-            return Some(());
-        }
         let Some(kind) = Type::named(&field.kind) else {
             return self.add(&field.kind, &format!("{full_name}."), formats, depth.checked_add(1)?);
         };
         if full_name == "timestamp" {
             self.timestamp = Some(self.size);
-        } else if !field.name.starts_with("_padding") {
+        } else {
             self.names.push(full_name.to_owned());
             self.numbers.push((kind, self.size));
         }
-        self.size = self.size.checked_add(kind.size())?;
-        (self.numbers.len() <= MOST_NUMBERS).then_some(())
+        self.grow(kind.size())
+    }
+
+    /// Counts `more` fields. `None` if that makes too many.
+    fn count_fields(&mut self, more: usize) -> Option<()> {
+        self.fields = self.fields.checked_add(more)?;
+        (self.fields <= MOST_FIELDS).then_some(())
+    }
+
+    /// Makes the message longer by `size` bytes. `None` if no message can be that long.
+    fn grow(&mut self, size: usize) -> Option<()> {
+        self.size = self.size.checked_add(size)?;
+        (self.size <= LONGEST).then_some(())
     }
 }
 
@@ -452,4 +480,41 @@ fn key_and_value(content: &[u8]) -> Option<(String, &[u8])> {
     let length = usize::from(byte(content, 0)?);
     let (key, value) = content.get(1..)?.split_at_checked(length)?;
     Some((text(key), value))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The layout of the message `a` in a file with these `formats`.
+    fn layout(formats: &[(&str, &str)]) -> Option<Layout> {
+        let formats = formats
+            .iter()
+            .map(|(name, fields)| {
+                let fields = fields.split(';').filter_map(Field::parse).collect();
+                ((*name).to_owned(), fields)
+            })
+            .collect();
+        Layout::of("a", &formats)
+    }
+
+    #[test]
+    fn characters_and_padding_only_take_room() {
+        let layout = layout(&[("a", "uint64_t timestamp;char[10] name;uint8_t[6] _padding0;float[2] x")]).unwrap();
+        assert_eq!(layout.names, ["x[0]", "x[1]"]);
+        assert_eq!(layout.numbers, [(Type::F32, 24), (Type::F32, 28)]);
+        assert_eq!((layout.timestamp, layout.size), (Some(0), 32));
+    }
+
+    #[test]
+    fn a_format_that_is_too_large_is_refused_at_once() {
+        // Going through any of these one by one would take hours.
+        assert!(layout(&[("a", "char[18446744073709551615] x")]).is_none());
+        assert!(layout(&[("a", "uint64_t[18446744073709551615] _padding0")]).is_none());
+        assert!(layout(&[("a", "float[18446744073709551615] x")]).is_none());
+        assert!(layout(&[("a", "b[18446744073709551615] x"), ("b", "")]).is_none());
+        let nested = [("a", "b[4000] x"), ("b", "c[4000] x"), ("c", "d[4000] x"), ("d", "")];
+        assert!(layout(&nested).is_none());
+        assert!(layout(&[("a", "a x")]).is_none(), "it holds itself");
+    }
 }

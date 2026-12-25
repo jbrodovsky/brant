@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use brant_doctor::{Diagnosis, Outcome, Severity, diagnose};
 use brant_examples::logs::{Fault, px4_log};
-use brant_logs::{Flight, Measurement, Threat, read_flight};
+use brant_logs::{Event, EventKind, Flight, Measurement, Series, Span, Threat, read_flight};
 
 /// Puts the bytes of a log into a file, and reads it.
 fn flight(fault: Fault, seed: u64) -> Flight {
@@ -266,4 +266,121 @@ fn the_axes_of_a_measurement_have_one_finding() {
         "{}",
         finding.evidence
     );
+}
+
+/// A good flight that was two flights: from 10 s to 60 s, and from 80 s to 130 s.
+fn two_flights() -> Flight {
+    let mut flight = flight(Fault::None, 1);
+    flight.airborne = Some(vec![
+        Span { start: 10.0, end: 60.0 },
+        Span {
+            start: 80.0,
+            end: 130.0,
+        },
+    ]);
+    flight
+}
+
+/// `number` of the time in seconds, ten times a second for the whole log.
+fn over_time(number: impl Fn(f64) -> f64) -> Series {
+    (0..1400)
+        .map(|count| f64::from(count) / 10.0)
+        .map(|time| (time, number(time)))
+        .collect()
+}
+
+/// What `rule` found first in `flight`.
+fn first_in(flight: &Flight, rule: usize) -> Option<(Severity, String, String)> {
+    let diagnosis = diagnose(flight);
+    let findings = diagnosis.findings();
+    let (_, finding) = findings.iter().find(|(number, _)| *number == rule)?;
+    Some((finding.severity, finding.title.clone(), finding.evidence.clone()))
+}
+
+#[test]
+fn what_happens_between_two_flights_is_not_in_the_air() {
+    assert_eq!(diagnose(&two_flights()).worst, None);
+
+    let mut landed_hard = two_flights();
+    landed_hard.vibrations[0].clipped = over_time(|time| if time < 70.0 { 0.0 } else { 500.0 });
+    assert_eq!(diagnose(&landed_hard).worst, None);
+
+    let mut logger_paused = two_flights();
+    for stream in &mut logger_paused.streams {
+        stream.times.retain(|time| !(59.0..81.0).contains(time));
+    }
+    assert_eq!(first_in(&logger_paused, 11), None);
+
+    let mut refused_at_the_landing = two_flights();
+    refused_at_the_landing.refusals[0].refused = over_time(|time| f64::from(u8::from((59.5..79.0).contains(&time))));
+    let (severity, _, evidence) = first_in(&refused_at_the_landing, 4).unwrap();
+    assert_eq!(severity, Severity::Note, "{evidence}");
+}
+
+#[test]
+fn rule_8_an_uneven_compass_does_not_hide_the_one_that_follows_the_motors() {
+    let mut flight = flight(Fault::CompassInterference, 1);
+    let expected = first_in(&flight, 8).unwrap();
+    // Its field changes a lot, and hardly with the load.
+    let mut state = 1_u32;
+    let wild = flight.magnetic_strengths[0]
+        .times()
+        .iter()
+        .map(|time| {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let noise = f64::from(state >> 16) / 65_536.0 - 0.5;
+            (
+                *time,
+                0.5 + 8.0 * noise + 0.6 * flight.throttle.at(*time, 1.0).unwrap_or_default(),
+            )
+        })
+        .collect();
+    flight.magnetic_strengths.push(wild);
+    let (severity, title, _) = first_in(&flight, 8).unwrap();
+    assert_eq!((severity, title), (expected.0, expected.1));
+}
+
+#[test]
+fn rule_8_a_step_counts_without_enough_points_for_a_line() {
+    let mut flight = flight(Fault::None, 1);
+    let few = |time: f64| (time, if time < 10.0 { 0.5 } else { 0.8 });
+    flight.magnetic_strengths = vec![(0..28).map(|count| few(f64::from(count) * 5.0)).collect()];
+    let (severity, title, _) = first_in(&flight, 8).unwrap();
+    assert_eq!(severity, Severity::Serious);
+    assert!(title.contains("in the air than on the ground"), "{title}");
+}
+
+#[test]
+fn rule_9_the_ground_counts_without_a_load() {
+    let mut flight = flight(Fault::None, 1);
+    (flight.throttle, flight.current) = (Series::new(), Series::new());
+    assert_eq!(first_in(&flight, 9), None);
+    let height = |time: f64| (time - 10.0).clamp(0.0, 20.0);
+    flight.height = over_time(height);
+    for innovations in &mut flight.innovations {
+        if innovations.measurement == Measurement::BaroHeight {
+            innovations.raw = over_time(|time| if height(time) < 2.0 { 2.0 } else { 0.0 });
+        }
+    }
+    let (_, title, _) = first_in(&flight, 9).unwrap();
+    assert_eq!(title, "The barometer is wrong near the ground");
+}
+
+#[test]
+fn rule_5_losing_the_position_in_the_air_counts_even_if_it_was_so_before() {
+    let lost = |time| Event {
+        time,
+        duration: 8.0,
+        kind: EventKind::DeadReckoning,
+        text: "Lost".to_owned(),
+    };
+    let mut flight = flight(Fault::None, 1);
+    flight.events = vec![lost(5.0)];
+    let (severity, _, evidence) = first_in(&flight, 5).unwrap();
+    assert_eq!(severity, Severity::Note);
+    assert!(evidence.ends_with("It was so before the take-off."), "{evidence}");
+    flight.events.push(lost(65.0));
+    let (severity, _, evidence) = first_in(&flight, 5).unwrap();
+    assert_eq!(severity, Severity::Serious);
+    assert!(evidence.ends_with("began in the air was at 1:05."), "{evidence}");
 }

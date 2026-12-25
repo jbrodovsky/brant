@@ -54,7 +54,8 @@ pub fn write_html(diagnosis: &Diagnosis, log: &Path, path: &Path) -> Result<(), 
 ///
 /// # Errors
 ///
-/// Returns [`DoctorError::Write`] if the file can't be written, and [`DoctorError::IsTheLog`] if it is the log.
+/// Returns [`DoctorError::Json`] if the diagnosis can't be put into JSON, [`DoctorError::Write`] if the file can't be
+/// written, and [`DoctorError::IsTheLog`] if it is the log.
 pub fn write_json(diagnosis: &Diagnosis, log: &Path, path: &Path) -> Result<(), DoctorError> {
     let mut text = report::json(diagnosis)?;
     text.push('\n');

@@ -60,21 +60,25 @@ pub(super) fn check(flight: &Flight) -> Verdict {
         Err(why) if step.is_none() => return Err(why),
         Err(_) => return Ok(outcome(step.into_iter().collect(), String::new())),
     };
-    let dependences = flight
+    let dependences: Vec<(usize, Dependence)> = flight
         .magnetic_strengths
         .iter()
         .enumerate()
-        .filter_map(|(number, strength)| Some((number, dependence(&strength.during(&flown), &load)?)));
-    let Some((number, worst)) = dependences.max_by(|one, other| one.1.share.total_cmp(&other.1.share)) else {
-        return Err("the magnetometer has too few measurements in the air".to_owned());
+        .filter_map(|(number, strength)| Some((number, dependence(&strength.during(&flown), &load)?)))
+        .collect();
+    let Some((number, worst)) = worst_of(&dependences) else {
+        let why = "the magnetometer has too few measurements in the air";
+        return step
+            .map(|step| outcome(vec![step], String::new()))
+            .ok_or_else(|| why.to_owned());
     };
     let severity = match worst.share {
-        _ if worst.line.correlation.abs() < CORRELATED => None,
+        _ if !worst.is_correlated() => None,
         30.0.. => Some(Severity::Serious),
         8.0.. => Some(Severity::Warning),
         _ => None,
     };
-    let finding = severity.map(|severity| finding(severity, number, worst.clone(), &load));
+    let finding = severity.map(|severity| finding(severity, *number, worst.clone(), &load));
     // One of the two is enough: they have the same cause.
     Ok(outcome(
         finding.or(step).into_iter().collect(),
@@ -150,6 +154,21 @@ struct Dependence {
     line: Fit,
     /// How much the strength changes over the range of the load, in percent.
     share: f64,
+}
+
+impl Dependence {
+    /// Whether the strength follows the load at all.
+    fn is_correlated(&self) -> bool {
+        self.line.correlation.abs() >= CORRELATED
+    }
+}
+
+/// The magnetometer that follows the load the most, or if none does, the one whose field changed the most.
+fn worst_of(dependences: &[(usize, Dependence)]) -> Option<&(usize, Dependence)> {
+    dependences.iter().max_by(|(_, one), (_, other)| {
+        let by_share = one.share.total_cmp(&other.share);
+        one.is_correlated().cmp(&other.is_correlated()).then(by_share)
+    })
 }
 
 fn dependence(strength: &Series, load: &Load<'_>) -> Option<Dependence> {

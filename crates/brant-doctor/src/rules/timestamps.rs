@@ -90,9 +90,15 @@ fn going_backwards(flight: &Flight, stream: &Stream) -> Option<Finding> {
 
 /// The finding on gaps in the IMU's data in the air that aren't the logger's.
 fn missing(flight: &Flight, stream: &Stream, flown: &[Span]) -> Option<Finding> {
+    // A logger that stops between two flights leaves a gap from one into the other.
+    let is_in_one_flight = |gap: &Span| {
+        flown
+            .iter()
+            .any(|span| span.contains(gap.start) && span.contains(gap.end))
+    };
     let gaps: Vec<Span> = gaps(stream)
         .into_iter()
-        .filter(|gap| gap.duration() > HARMLESS && is_within(flown, gap.start) && is_within(flown, gap.end))
+        .filter(|gap| gap.duration() > HARMLESS && is_in_one_flight(gap))
         .filter(|gap| !is_loggers(flight, gap))
         .collect();
     let longest = gaps

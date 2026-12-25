@@ -195,3 +195,52 @@ fn other_files_are_refused() {
         Err(ReadError::Io { .. })
     ));
 }
+
+#[test]
+fn a_gap_in_one_column_does_not_shift_the_others() {
+    let mut log = UlogWriter::new([1, 17, 0, 255]);
+    // The variance is 1 at first and 100 later. Two of its rows are no number.
+    let row = |count: u32| {
+        let variance = match count {
+            3 | 4 => f64::NAN,
+            0..50 => 1.0,
+            _ => 100.0,
+        };
+        let innovation = 10.0 + f64::from(count) * 1e-3;
+        (u64::from(count) * 100_000, vec![innovation, variance, 1.0])
+    };
+    let fields = ["innovation[0]", "innovation_variance[0]", "fused"];
+    log.topic("estimator_aid_src_gnss_pos", &fields, (0..100).map(row));
+    let flight = read("gap.ulg", &log.finish()).unwrap();
+    let normalized = &flight.innovations[0].normalized;
+    assert!((normalized.at(4.9, 1.0).unwrap() - 10.049).abs() < 1e-9);
+    assert!((normalized.at(5.0, 1.0).unwrap() - 1.005).abs() < 1e-9);
+}
+
+#[test]
+fn topics_with_other_times_belong_together_by_time() {
+    let mut log = UlogWriter::new([1, 12, 0, 255]);
+    let innovation = |count: u32| (u64::from(count) * 100_000, vec![10.0 + f64::from(count) * 1e-3; 2]);
+    let fields = ["gps_hvel[0]", "gps_vvel"];
+    log.topic("estimator_innovations", &fields, (0..100).map(innovation));
+    // Half as many rows, a little later, and the variance rises after 5 s.
+    let variance = |count: u32| {
+        let variance = if count < 25 { 1.0 } else { 100.0 };
+        (u64::from(count) * 200_000 + 7, vec![variance, variance])
+    };
+    log.topic("estimator_innovation_variances", &fields, (0..50).map(variance));
+    // One of the two ratios has no number at first. The other is too large from 7 s on.
+    let ratio = |count: u32| {
+        let first = if count < 40 { f64::NAN } else { 0.1 };
+        let second = if count < 70 { 0.1 } else { 2.0 };
+        (u64::from(count) * 100_000, vec![first, second])
+    };
+    log.topic("estimator_innovation_test_ratios", &fields, (0..100).map(ratio));
+    let flight = read("other_times.ulg", &log.finish()).unwrap();
+    let normalized = &flight.innovations[0].normalized;
+    assert!(normalized.at(4.5, 1.0).unwrap() > 9.9);
+    assert!(normalized.at(9.0, 1.0).unwrap() < 1.1);
+    let refused = &flight.refusals[0].refused;
+    assert_eq!(refused.len(), 100);
+    assert_eq!((refused.at(6.9, 1.0), refused.at(7.0, 1.0)), (Some(0.0), Some(1.0)));
+}

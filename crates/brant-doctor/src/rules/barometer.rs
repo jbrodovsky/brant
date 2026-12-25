@@ -24,21 +24,26 @@ pub(super) fn check(flight: &Flight) -> Verdict {
         .map(|innovations| &innovations.raw)
         .ok_or("the log doesn't have how far the barometer was from the estimated height")?;
     let near_ground = near_ground(flight, errors)?;
+    match (with_load(flight, errors), near_ground) {
+        (Err(why), None) => Err(why),
+        // What was found counts, whatever else could not be checked.
+        (Err(_), Some(near_ground)) => Ok(outcome(vec![near_ground], String::new())),
+        (Ok((load, follows_load)), near_ground) => Ok(outcome(
+            follows_load.into_iter().chain(near_ground).collect(),
+            format!("The barometer's innovations don't follow the {load}, and are no different near the ground."),
+        )),
+    }
+}
+
+/// What stands for the load of the motors, and the finding that the barometer follows it, if it does.
+fn with_load(flight: &Flight, errors: &Series) -> Result<(&'static str, Option<Finding>), String> {
     let flown = well_in_the_air(flight)?;
     let load = load(flight, &flown)?;
     let pairs = pairs(load.series, &errors.during(&flown));
     if pairs.len() < 40 {
         return Err("the barometer has too few innovations in the air".to_owned());
     }
-    let mut findings: Vec<Finding> = follows_load(&load, pairs).into_iter().collect();
-    findings.extend(near_ground);
-    Ok(outcome(
-        findings,
-        format!(
-            "The barometer's innovations don't follow the {}, and are no different near the ground.",
-            load.name
-        ),
-    ))
+    Ok((load.name, follows_load(&load, pairs)))
 }
 
 fn follows_load(load: &Load<'_>, points: Vec<(f64, f64)>) -> Option<Finding> {

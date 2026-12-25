@@ -138,8 +138,13 @@ fn others(flight: &Flight, events: &[&Event], flown: &[Span]) -> Vec<Finding> {
 fn repeated(flight: &Flight, events: &[&Event], flown: &[Span]) -> Option<Finding> {
     let first = events.first()?;
     let total: f64 = events.iter().map(|event| time_in(event, flown)).sum();
-    let longest = events.iter().map(|event| time_in(event, flown)).fold(0.0, f64::max);
-    let began_on_the_ground = !is_within(flown, first.time);
+    let in_the_air: Vec<&Event> = events
+        .iter()
+        .filter(|event| is_within(flown, event.time))
+        .copied()
+        .collect();
+    let longest = in_the_air.iter().map(|event| time_in(event, flown)).fold(0.0, f64::max);
+    let began_on_the_ground = in_the_air.is_empty();
     let severity = match first.kind {
         EventKind::Reaction => Severity::Serious,
         EventKind::DeadReckoning | EventKind::WithoutGnss if began_on_the_ground => Severity::Note,
@@ -151,24 +156,22 @@ fn repeated(flight: &Flight, events: &[&Event], flown: &[Span]) -> Option<Findin
     } else {
         String::new()
     };
-    let since = if began_on_the_ground {
-        "It was so before the take-off"
-    } else {
-        "The first time was"
-    };
-    let at = if began_on_the_ground {
-        String::new()
-    } else {
-        format!(" at {}", clock(flight, first.time))
-    };
+    let since = in_the_air.first().map_or_else(
+        || "It was so before the take-off.".to_owned(),
+        |event| {
+            let at = clock(flight, event.time);
+            if in_the_air.len() == events.len() {
+                format!("The first time was at {at}.")
+            } else {
+                format!("It was so before a take-off, and the first time that it began in the air was at {at}.")
+            }
+        },
+    );
     let (causes, actions) = explanation(first.kind, began_on_the_ground);
     Some(Finding {
         severity,
         title: first.text.clone(),
-        evidence: format!(
-            "{} in the air{lasted}. {since}{at}.",
-            counted(events.len(), "time", "times")
-        ),
+        evidence: format!("{} in the air{lasted}. {since}", counted(events.len(), "time", "times")),
         causes: owned(causes),
         actions: owned(actions),
         chart: None,
