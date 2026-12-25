@@ -5,7 +5,7 @@
 //! folder it writes:
 //!
 //! - `flight.mcap`, a [log](strapdown_cli::log) with everything that the estimator was given, its solutions and reports, and
-//!   beside them the truth, the actuators and what the path asked for. A [replay](mod@strapdown_cli::replay) of it with the same
+//!   beside them the truth, the actuators, what the path asked for and what the vehicle was doing. A [replay](mod@strapdown_cli::replay) of it with the same
 //!   estimator gives the same solutions and reports, bit for bit.
 //! - `track.svg`, a plot of the path, the true track, the estimated one and the fixes from above.
 //! - `height-airspeed.svg`, a plot of the height and the airspeed over time.
@@ -36,6 +36,7 @@ mod world;
 use std::mem;
 
 use brant_flight::{Autopilot, AutopilotConfig, Output, OutsideLimits, PathFollower};
+use brant_msgs::message::OutsideStatus;
 use strapdown::uom::si::f64::{Length, Time};
 use strapdown::uom::si::time;
 use strapdown::{
@@ -140,10 +141,10 @@ fn mission_of(config: &FlightConfig) -> Result<Option<&MissionSource>, FlightErr
 }
 
 /// About how many bytes the log of a flight has that takes the `expected` time. That is 90 kB per second for what the
-/// sensors measure, and 2.2 kB for each solution with the truth, the actuators and the path beside it.
+/// sensors measure, and 2.8 kB for each solution with the truth and what the autopilot says beside it.
 fn log_bytes(expected: Time, solution_interval_s: f64) -> f64 {
     let solutions_per_second = 1.0 / solution_interval_s.max(SAMPLE.as_seconds());
-    (90e3 + 2.2e3 * solutions_per_second) * expected.get::<time::second>()
+    (90e3 + 2.8e3 * solutions_per_second) * expected.get::<time::second>()
 }
 
 /// The autopilot of the vehicle `V`, with the parts that a config chooses.
@@ -349,6 +350,8 @@ impl<V: SimulatedVehicle> Flight<V> {
             actuators: V::for_log(&output.actuators),
             leg: self.leg,
             setpoint: output.status.setpoint,
+            sources: OutsideStatus::new(self.world.time(), &output.status),
+            status: None,
             on_the_path: None,
         };
         self.recorder.add_moment(&moment)?;

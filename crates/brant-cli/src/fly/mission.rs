@@ -10,6 +10,7 @@ use brant_flight::{
     Armed, Commander, CommanderConfig, CommanderStatus, Disarmed, Fences, Manoeuvre, Mission, MissionItem, Mode,
     PathFollower, Stage, lost_limits,
 };
+use brant_msgs::message::{OutsideStatus, Status};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::f64::{Length, Time, Velocity};
 use strapdown::uom::si::{length, time, velocity};
@@ -217,7 +218,8 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
         let output = self.commander.step(time, &events, &mut |report| reports.push(report));
         if let CommanderStatus::Armed(armed) = &output.status {
             self.part = FlightPart::Item(armed.stage.item);
-            self.record(&events, &reports, armed, &output.actuators)?;
+            let said = Status::new(time, &output.status);
+            self.record(&events, &reports, armed, &said, &output.actuators)?;
         }
         self.link.exchange(time, &output.status, &mut self.commander)?;
         self.launch_if_ready(time)?;
@@ -235,12 +237,13 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
         Ok(())
     }
 
-    /// Records one step of the commander: what it was given and what it did, and beside it the truth.
+    /// Records one step of the commander: what it was given, what it did and `said`, and beside it the truth.
     fn record(
         &mut self,
         events: &[SensorEvent],
         reports: &[MeasurementReport],
         armed: &Armed,
+        said: &Status,
         actuators: &Actuators<V>,
     ) -> Result<(), BadEnd> {
         self.recorder.add_events(events, reports)?;
@@ -283,6 +286,8 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
             actuators: V::for_log(actuators),
             leg: self.mission.count(),
             setpoint: status.setpoint,
+            sources: OutsideStatus::new(truth.time, status),
+            status: Some(*said),
             on_the_path: closest,
         };
         self.recorder.add_moment(&moment)?;

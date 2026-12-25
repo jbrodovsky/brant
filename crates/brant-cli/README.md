@@ -290,8 +290,16 @@ plan doesn't leave a fixed-wing room to circle there.
 ## Logs
 
 The log of a flight has the format of [`strapdown-cli`](https://github.com/jbrodovsky/strapdown-rs/blob/v2/crates/strapdown-cli/README.md#logs), an
-[MCAP](https://mcap.dev) file with JSON messages. `brant` adds two channels of its own: `/extra/actuators`, with what the
-autopilot set the actuators to, and `/extra/path`, with what the path asked for. `strapdown replay` passes over them, and
+[MCAP](https://mcap.dev) file with JSON messages. `brant` adds channels of its own:
+
+| Channel | What it has |
+|---|---|
+| `/extra/actuators` | what the autopilot set the actuators to |
+| `/extra/path` | what the path asked for |
+| `/extra/sources` | where the position came from, and how each source outside of the autopilot was getting on |
+| `/extra/status` | the mode, the failsafe, the doubts and the failures. Only a mission has it, and each change is there |
+
+The last two are the messages `OutsideStatus` and `Status` of `brant-msgs`. `strapdown replay` passes over all four, and
 `brant_cli::fly::FlightRecord` reads them.
 
 ## License

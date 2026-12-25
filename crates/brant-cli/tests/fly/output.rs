@@ -165,7 +165,7 @@ fn flown(items: &[LogItem]) -> (Vec<ActuatorSettings>, Vec<usize>) {
         match FlightRecord::from_item(item).unwrap() {
             Some(FlightRecord::Actuators { settings, .. }) => actuators.push(settings),
             Some(FlightRecord::Path { leg, .. }) => legs.push(leg),
-            None => {}
+            Some(FlightRecord::Sources(_) | FlightRecord::Status(_)) | None => {}
         }
     }
     legs.dedup();
@@ -358,7 +358,7 @@ fn a_flight_of_more_than_an_hour_is_announced() {
     for interval in [0.004, 0.0] {
         let detailed = warning(1.5, interval).unwrap();
         assert!(
-            detailed.contains("1.5 hours") && detailed.contains("3.5 GB"),
+            detailed.contains("1.5 hours") && detailed.contains("4.3 GB"),
             "{detailed}"
         );
     }

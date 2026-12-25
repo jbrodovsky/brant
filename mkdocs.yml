@@ -75,6 +75,7 @@ nav:
       - Missions and failsafes: flight/missions.md
   - The command-line tool:
       - Fly: tool/fly.md
+      - Look at a flight: tool/view.md
       - Plan: tool/plan.md
   - Making it yours:
       - Parts of your own: extending/parts.md

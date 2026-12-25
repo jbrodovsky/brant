@@ -10,6 +10,8 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
 - `crates/brant-cli/`: the `brant` binary with its `fly` and `plan` commands. Logs, plots and replays are from
   `strapdown-cli`.
 - `crates/brant-examples/`: the programs that the guide quotes. With `--figure`, each draws its figure into `docs/figures`.
+- `viewer/`: `brant-view`, a Python package that shows flights in Rerun, on top of strapdown's `viewer/`. No crate
+  depends on it.
 - `examples/`: config files for `brant fly` and `brant plan`.
 - `docs/` and `mkdocs.yml`: the guide. It quotes the examples between `// --8<-- [start:name]` and `[end:name]`, and their
   output: if one changes, run it again and bring its page up to date.
@@ -29,6 +31,7 @@ just rustdoc
 just user-guide   # the guide, strictly; `just serve` shows it
 just bare-metal   # brant-flight and brant-msgs for thumbv7em
 just no-c         # no dependency may need a C toolchain
+just viewer       # format, lint, licenses and tests of viewer/; needs uv
 ```
 
 ## strapdown
@@ -36,7 +39,7 @@ just no-c         # no dependency may need a C toolchain
 The three strapdown crates are git dependencies, all from one commit, which `Cargo.toml` pins. To move to a newer one,
 change `rev` in all three places. To try a change to strapdown before it is merged, give cargo a file with a
 `[patch."https://github.com/jbrodovsky/strapdown-rs"]` section that names a local checkout: `cargo --config <file> ...`.
-Don't commit the `Cargo.lock` that this makes.
+Don't commit the `Cargo.lock` that this makes. `viewer/pyproject.toml` pins strapdown's viewer in the same way.
 
 ## Code
 

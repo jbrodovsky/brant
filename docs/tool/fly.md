@@ -70,5 +70,6 @@ noise is set too low.
 
 ## Next
 
+- [Look at the flight](view.md) in 3D, also while it is flown.
 - [Plan](plan.md) a mission around obstacles.
 - [Replay](https://github.com/jbrodovsky/strapdown-rs/blob/v2/docs/tool/replay.md#replay-a-flight) the log of a flight with another filter. `strapdown replay` does that.
