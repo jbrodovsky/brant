@@ -77,7 +77,7 @@ true state. It holds a heading and a speed, also backwards, and with each path l
 and an orbit in a current of a quarter of its speed.
 
 **So does a [robot on wheels](tests/closed_loop/on_wheels.rs)**, on the state that it estimates. It drives one lap of an oval of
-9.8 m at 0.3 m/s, in 10 runs with each of seven sets of sensors. In the worst runs, it stays within 0.1 m RMS of the oval with
+9.8 m at 0.3 m/s, in 10 runs with each of eight sets of sensors. In the worst runs, it stays within 0.1 m RMS of the oval with
 wheel encoders or visual odometry alone, and within 0.01 m with motion capture. If its only sensor of motion falls silent, it
 stops.
 

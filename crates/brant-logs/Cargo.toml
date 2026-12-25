@@ -1,0 +1,27 @@
+[package]
+name = "brant-logs"
+description = "Reads flight logs of PX4, ArduPilot and Brant into one set of sensor data and estimator output."
+readme = "README.md"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+categories = ["science::robotics", "parser-implementations"]
+keywords.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+libm.workspace = true
+serde_json.workspace = true
+strapdown.workspace = true
+strapdown-cli.workspace = true
+strapdown-physics.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+brant-examples.workspace = true
+
+[lints]
+workspace = true

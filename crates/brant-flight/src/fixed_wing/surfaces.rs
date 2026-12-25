@@ -64,7 +64,7 @@ impl Surfaces {
         &self,
         torque: &Vector3<f64>,
         load: f64,
-        air: &Airflow,
+        air: Airflow,
     ) -> Result<(Vector3<f64>, Vector3<f64>), ControlError> {
         let effect = self.effect * air.dynamic_pressure;
         let steady = Vector3::new(0.0, self.steady_elevator.at(load / air.dynamic_pressure), 0.0);

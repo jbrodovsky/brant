@@ -4,24 +4,26 @@
 //! [line](super::link) has it armed. The log begins there, because that is where the flight's estimator begins.
 
 use std::cell::Cell;
+use std::mem;
 use std::rc::Rc;
 
 use brant_flight::{
-    Armed, Commander, CommanderConfig, CommanderStatus, Disarmed, Fences, Manoeuvre, Mission, MissionItem, Mode,
-    PathFollower, Stage, lost_limits,
+    Armed, Commander, CommanderConfig, CommanderStatus, CourseLaw, Disarmed, Fences, FromPath, Manoeuvre, Manoeuvres,
+    Mission, MissionItem, Mode, MotionLaw, PathFollower, Stage, lost_limits,
 };
-use brant_msgs::message::{OutsideStatus, Status};
+use brant_msgs::message::{OutsideStatus, Solution, Status};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::f64::{Length, Time, Velocity};
 use strapdown::uom::si::{length, time, velocity};
 use strapdown::{
-    Alignment, AlignmentConfig, BiasSigmas, Geodetic, HealthLimits, MeasurementReport, Micros, NavError, Plant,
-    SensorEvent, StartState, TangentPlane, Vec3,
+    Alignment, AlignmentConfig, BiasSigmas, Estimator, Geodetic, HealthLimits, MeasurementReport, Micros, NavError,
+    Plant, SensorEvent, StartState, TangentPlane, Vec3,
 };
 use strapdown_physics::{Simulator, Touchdown};
 
 use super::error::{BadEnd, FlightError, FlightPart, Section};
-use super::link::Link;
+use super::ground_station::{GroundStation, Pace};
+use super::link::{Link, Locates};
 use super::mission_total::MissionTotal;
 use super::parts::{AnyAttitudeLaw, AnyCourseLaw};
 use super::recorder::{Moment, Recorder};
@@ -29,13 +31,15 @@ use super::summary::{FlightSummary, FlightTotal};
 use super::vehicle::{Actuators, SimulatedVehicle};
 use super::world::{Outage, Start};
 use super::{EXTRA_TIME, SAMPLE, SAMPLES_PER_COMMAND, TIME_FACTOR, estimator, events_up_to_sample, world};
-use crate::config::{FlightConfig, MissionConfig, MissionSource};
+use crate::config::{FlightConfig, MavlinkConfig, MissionConfig, MissionSource};
 use strapdown_cli::log::FlightTruth;
 use strapdown_cli::magnetic_field::earth_magnetic_field;
 use strapdown_cli::replay::AnyIns;
 
 /// How long the vehicle may take until it can be armed. It needs some seconds of fixes for that.
 const LONGEST_WAIT: Micros = Micros(120_000_000);
+/// How long the vehicle is still there after a flight that a ground station commands.
+const GOODBYE: Micros = Micros(5_000_000);
 /// How long an aircraft waits on its launcher after it has said that it is ready.
 const LAUNCH_AFTER: Micros = Micros(1_000_000);
 /// How high above the start a return is flown at least, in metres.
@@ -49,20 +53,29 @@ const NEAR_THE_GROUND: f64 = 60.0;
 type MakeEstimator = Box<dyn Fn(&StartState) -> Result<AnyIns, NavError>>;
 type AnyCommander<V> = Commander<AnyIns, AnyCourseLaw, AnyAttitudeLaw, <V as SimulatedVehicle>::Pilot, MakeEstimator>;
 
-/// Flies the mission of `source` with the parts that `config` names.
-pub(super) fn fly<V: SimulatedVehicle>(
-    config: &FlightConfig,
-    source: &MissionSource,
-) -> Result<FlightSummary, FlightError> {
-    MissionFlight::<V>::prepare(config, source)?.fly()
+/// Where a vehicle has its mission from, and who arms it.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Orders<'a> {
+    /// A mission file, which is flown as soon as the vehicle is ready.
+    File(&'a MissionSource),
+    /// Somebody at a ground station.
+    GroundStation(&'a MavlinkConfig),
 }
 
-/// How long the mission of `source` should take.
-pub(super) fn expected<V: SimulatedVehicle>(
+/// Flies as `orders` say, with the parts that `config` names.
+pub(super) fn fly<V: SimulatedVehicle>(
     config: &FlightConfig,
-    source: &MissionSource,
-) -> Result<Time, FlightError> {
+    orders: Orders<'_>,
+) -> Result<FlightSummary, FlightError> {
+    MissionFlight::<V>::prepare(config, orders)?.fly()
+}
+
+/// How long the mission should take. That of a ground station isn't known, and counts as none.
+pub(super) fn expected<V: SimulatedVehicle>(config: &FlightConfig, orders: Orders<'_>) -> Result<Time, FlightError> {
     let wind = world::mean_wind(&config.source.wind)?;
+    let Orders::File(source) = orders else {
+        return Ok(Time::default());
+    };
     Ok(duration::<V>(&read(source)?.0, wind.norm()))
 }
 
@@ -107,6 +120,10 @@ struct MissionFlight<V: SimulatedVehicle> {
     world: Simulator<V::Airframe, 4>,
     commander: AnyCommander<V>,
     link: Link,
+    /// What has come over the line for the next step.
+    from_outside: Vec<SensorEvent>,
+    /// Makes the simulated time pass as the real one, for a ground station.
+    pace: Option<Pace>,
     is_launched: bool,
     /// Where the estimator of the flight started.
     estimator_start: Rc<Cell<Option<StartState>>>,
@@ -116,15 +133,32 @@ struct MissionFlight<V: SimulatedVehicle> {
     mission: MissionTotal,
     /// Touches the Earth where the vehicle believes that it started. All places of its mission are on it.
     plane: TangentPlane,
-    /// How long the mission should take.
-    expected: Time,
+    /// How long the mission should take. `None` if a ground station decides that.
+    expected: Option<Time>,
     part: FlightPart,
 }
 
 impl<V: SimulatedVehicle> MissionFlight<V> {
     /// Makes the parts that `config` asks for. The vehicle stands still.
-    fn prepare(config: &FlightConfig, source: &MissionSource) -> Result<Self, FlightError> {
-        let (mission, fences) = read(source)?;
+    fn prepare(config: &FlightConfig, orders: Orders<'_>) -> Result<Self, FlightError> {
+        let wind_speed = world::mean_wind(&config.source.wind)?.norm();
+        let (link, fences, pace, expected) = match orders {
+            Orders::File(source) => {
+                let (mission, fences) = read(source)?;
+                let expected = duration::<V>(&mission, wind_speed);
+                (Link::new(&mission), fences, None, Some(expected))
+            }
+            Orders::GroundStation(mavlink) => {
+                let pace = Pace::new(mavlink.speed)?;
+                let ground_station = GroundStation::open(mavlink, config.vehicle.kind)?;
+                (
+                    Link::to_ground_station(ground_station),
+                    Fences::default(),
+                    Some(pace),
+                    None,
+                )
+            }
+        };
         let start = Start::on_the_ground::<V>(&config.source.start)?;
         let world = world::simulator_at_rest::<V>(&config.source, &start)?;
         let outage = Outage::new(&config.source.sensors)?;
@@ -136,11 +170,12 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
         commander
             .set_fences(fences)
             .map_err(|_| Section::new("[mission]").refuse(disarmed))?;
-        let expected = duration::<V>(&mission, world::mean_wind(&config.source.wind)?.norm());
         Ok(Self {
             world,
             commander,
-            link: Link::new(&mission),
+            link,
+            from_outside: Vec::new(),
+            pace,
             is_launched: false,
             estimator_start,
             outage,
@@ -175,27 +210,41 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
     fn wait_and_fly(&mut self) -> Result<(), BadEnd> {
         while self.estimator_start.get().is_none() {
             self.step()?;
-            if self.world.time() >= LONGEST_WAIT {
+            if self.expected.is_some() && self.world.time() >= LONGEST_WAIT {
                 return Err(BadEnd::NotReady {
-                    reasons: self.link.companion().not_ready(),
+                    reasons: self.link.watch().not_ready(),
                 });
             }
         }
         self.begin_log()?;
         let armed_at = self.world.time();
-        let limit = TIME_FACTOR * self.expected + Time::new::<time::second>(EXTRA_TIME);
         loop {
             if let CommanderStatus::Disarmed(disarmed) = self.step()? {
+                self.say_goodbye()?;
                 return how_it_ended(&disarmed);
             }
             let flown = self.world.time().as_time() - armed_at.as_time();
-            if flown >= limit {
-                return Err(BadEnd::TooLate {
-                    expected: self.expected,
-                    limit,
-                });
+            if let Some(expected) = self.expected {
+                let limit = TIME_FACTOR * expected + Time::new::<time::second>(EXTRA_TIME);
+                if flown >= limit {
+                    return Err(BadEnd::TooLate { expected, limit });
+                }
             }
         }
+    }
+
+    /// Stays for a moment, so that a ground station sees how the flight has ended.
+    fn say_goodbye(&mut self) -> Result<(), BadEnd> {
+        if self.pace.is_none() {
+            return Ok(());
+        }
+        // Otherwise it could be armed again, and this program flies once.
+        self.link.close();
+        let end = Micros(self.world.time().0.saturating_add(GOODBYE.0));
+        while self.world.time() < end {
+            self.step()?;
+        }
+        Ok(())
     }
 
     /// The estimator has just been made, so the log begins.
@@ -212,8 +261,13 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
     /// Flies until the next sample of the IMU, and lets the commander take one step.
     fn step(&mut self) -> Result<CommanderStatus, BadEnd> {
         let time = Micros(self.world.time().0.saturating_add(SAMPLE.0));
+        if let Some(pace) = &mut self.pace {
+            pace.wait_until(time);
+        }
         self.world.advance(time)?;
-        let events = events_up_to_sample(&mut self.world, self.outage.as_ref())?;
+        // The sample of the IMU has to be the last one.
+        let mut events = mem::take(&mut self.from_outside);
+        events.extend(events_up_to_sample(&mut self.world, self.outage.as_ref())?);
         let mut reports = Vec::new();
         let output = self.commander.step(time, &events, &mut |report| reports.push(report));
         if let CommanderStatus::Armed(armed) = &output.status {
@@ -221,7 +275,7 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
             let said = Status::new(time, &output.status);
             self.record(&events, &reports, armed, &said, &output.actuators)?;
         }
-        self.link.exchange(time, &output.status, &mut self.commander)?;
+        self.from_outside = self.link.exchange(time, &output.status, &mut self.commander)?;
         self.launch_if_ready(time)?;
         self.world.command(&V::for_airframe(&output.actuators))?;
         Ok(output.status)
@@ -229,7 +283,7 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
 
     /// Somebody stands beside the launcher, and goes by what the vehicle said over the line.
     fn launch_if_ready(&mut self, now: Micros) -> Result<(), BadEnd> {
-        let has_waited = self.link.companion().takes_off_for(now) >= Some(LAUNCH_AFTER);
+        let has_waited = self.link.watch().takes_off_for(now) >= Some(LAUNCH_AFTER);
         if V::LAUNCH_SPEED.is_some() && has_waited && !self.is_launched {
             self.world.launch()?;
             self.is_launched = true;
@@ -282,7 +336,7 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
         let moment = Moment {
             truth,
             height,
-            solution: strapdown::Estimator::solution(estimator),
+            solution: estimator.solution(),
             actuators: V::for_log(actuators),
             leg: self.mission.count(),
             setpoint: status.setpoint,
@@ -317,6 +371,24 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
         };
         self.mission.touch(touchdown, place);
         Ok(())
+    }
+}
+
+impl<E, L, A, V, F> Locates for Commander<E, L, A, V, F>
+where
+    E: Estimator,
+    L: CourseLaw + Clone,
+    A: MotionLaw<V::Motion> + Clone,
+    V: Manoeuvres + Clone,
+    V::Command: FromPath,
+    F: Fn(&StartState) -> Result<E, NavError>,
+{
+    fn solution(&self) -> Option<Solution> {
+        // One that makes no sense can't be sent, and the status says what is wrong.
+        match self.estimator() {
+            Some(estimator) => Solution::try_from(&estimator.solution()).ok(),
+            None => Solution::try_from(&self.start_state()?).ok(),
+        }
     }
 }
 
@@ -379,3 +451,6 @@ fn commander<V: SimulatedVehicle>(
     Commander::new(alignment, make_estimator, follower, attitude_law, pilot, settings)
         .map_err(|fault| vehicle.refuse(fault))
 }
+
+#[cfg(test)]
+mod outside_source;

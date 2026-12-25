@@ -364,6 +364,7 @@ fn in_code(output: &Path) -> FlightConfig {
         mission: Some(MissionSource {
             file: demo_folder().join("mission.toml"),
         }),
+        mavlink: None,
         output: Output::new(output.to_owned()),
     }
 }

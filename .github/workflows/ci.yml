@@ -36,6 +36,7 @@ jobs:
       # No GPL, LGPL or AGPL, crates.io and strapdown-rs as the only sources, one copy of the crates that must be shared.
       # Rules and reasons: deny.toml. Security advisories are in audit.yml.
       - run: cargo deny --locked check bans licenses sources
+      - run: cargo deny --locked --manifest-path starter/Cargo.toml --config deny.toml check bans licenses sources
 
   clippy:
     name: Clippy
@@ -43,7 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: rustup show
-      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
   test:
     name: Test
@@ -55,11 +56,11 @@ jobs:
       - name: Fail if Cargo.lock is out of date
         run: cargo metadata --locked --format-version 1 > /dev/null
       # The release profile, which users get, wraps around on overflow. Here it must panic.
-      - run: cargo test --workspace --release
+      - run: cargo test --workspace --all-features --release
         env:
           CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS: true
       # Stable Rust doesn't check the error codes of `compile_fail` tests.
-      - run: RUSTC_BOOTSTRAP=1 cargo test --doc --workspace
+      - run: RUSTC_BOOTSTRAP=1 cargo test --doc --workspace --all-features
 
   doc:
     name: Docs
@@ -67,7 +68,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: rustup show
-      - run: cargo doc --workspace --no-deps
+      - run: cargo doc --workspace --all-features --no-deps
 
   user-guide:
     name: User guide
@@ -84,7 +85,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: rustup show
-      - run: cargo build -p brant-flight -p brant-msgs --target thumbv7em-none-eabihf
+      - run: cargo build -p brant-flight -p brant-msgs -p brant-mavlink --target thumbv7em-none-eabihf
+      - run: cargo build -p brant-blocks --target thumbv7em-none-eabihf
+      - run: cargo build -p brant-blocks --all-features --target thumbv7em-none-eabihf
 
   no-c:
     name: No C toolchain
@@ -96,10 +99,24 @@ jobs:
         shell: bash
         run: |
           tree=$(cargo tree --workspace -e normal,build --prefix none)
+          tree+=$'\n'$(cargo tree --manifest-path starter/Cargo.toml --workspace --target all -e normal,build --prefix none)
           if grep -E '^(cc|cmake|bindgen) ' <<<"$tree"; then
             echo "::error::a dependency needs a C toolchain"
             exit 1
           fi
+
+  starter:
+    name: Starter on the desktop, a companion computer and an emulated Cortex-M7
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup show
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+      - name: Install QEMU
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-arm
+      - run: just starter
 
   # The tests read logs that the commands here write, so they notice a change of the format.
   viewer:

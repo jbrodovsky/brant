@@ -1,16 +1,23 @@
 //! The `brant` command-line tool.
 
 use std::error::Error;
+use std::ffi::OsStr;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use brant_cli::config::{FlightConfig, ItemConfig, MissionConfig, RouteConfig};
+use brant_cli::doctor;
+use brant_cli::drive::{self, DriveConfig};
 use brant_cli::fly::{self, FlightError};
 use brant_cli::plan::{plan_mission, write_mission};
-use clap::{Parser, Subcommand};
+use brant_doctor::{Severity, report};
+use brant_world::FloorPlan;
+use clap::{Parser, Subcommand, ValueEnum};
+use strapdown::nalgebra::Vector2;
 
-/// Flights with the Brant autopilot in a simulator, and routes for them.
+/// Flights with the Brant autopilot in a simulator, routes for them, a robot that maps rooms and drives through them, and
+/// what is wrong in a flight log.
 #[derive(Debug, Parser)]
 #[command(name = "brant", version, arg_required_else_help = true)]
 struct Arguments {
@@ -22,7 +29,8 @@ struct Arguments {
 enum Command {
     /// Fly a multirotor or a fixed-wing in a simulator, as a config file says, and print how it went.
     ///
-    /// The config names legs to fly in the air, or a mission file from `plan` to fly from the ground to the ground.
+    /// The config names legs to fly in the air, or a mission file from `plan` to fly from the ground to the ground. Or it
+    /// opens the vehicle to a ground station that speaks MAVLink, such as QGroundControl, which plans the mission.
     ///
     /// The config also names a folder. Once the flight is over, it holds flight.mcap, a log with what the estimator was
     /// given, its solutions and reports, the truth and the actuators, and two plots, track.svg and height-airspeed.svg.
@@ -43,18 +51,187 @@ enum Command {
         #[arg(short, long, value_name = "FILE.toml")]
         output: PathBuf,
     },
+    /// Let a robot map simulated rooms, and then drive where you say by that map.
+    ///
+    /// Without --rooms, it is an office of six rooms. The folder gets the map, and drive.svg, a plot with the way of the
+    /// robot. It is an error if the robot gives a goal up or touches a wall.
+    Drive {
+        /// Where to go, north and east in metres, such as 7.5,9.5. Give it again for the next goal.
+        #[arg(long, value_name = "NORTH,EAST", required = true, value_parser = place, allow_hyphen_values = true)]
+        to: Vec<Vector2<f64>>,
+        /// A TOML floor plan of your own.
+        #[arg(long, value_name = "FILE.toml")]
+        rooms: Option<PathBuf>,
+        /// Another number gives other errors of the sensors.
+        #[arg(long, default_value_t = 1)]
+        seed: u64,
+        /// The folder for the results, replacing older ones there.
+        #[arg(short, long, value_name = "FOLDER", default_value = "target/drive")]
+        output: PathBuf,
+    },
+    /// Say what is wrong with the navigation in a flight log of PX4, ArduPilot or Brant, and how it shows.
+    ///
+    /// Twelve rules look at the log, and each finding comes with its evidence, likely causes and what to do. A rule that
+    /// lacks a signal says so. Nothing leaves this computer.
+    ///
+    /// The exit code is 0 if the log could be read, whatever is in it, and 1 if not. With `--fail-on`, it is 3 if there
+    /// is a finding that bad.
+    Doctor {
+        /// The log: ULog (.ulg), DataFlash (.bin) or MCAP (.mcap).
+        log: PathBuf,
+        /// Write the report as one HTML page with plots to this file, too.
+        #[arg(long, value_name = "FILE.html")]
+        html: Option<PathBuf>,
+        /// Write the report as JSON to this file, too.
+        #[arg(long, value_name = "FILE.json")]
+        json: Option<PathBuf>,
+        /// End with the exit code 3 if a finding is this bad, or worse.
+        #[arg(long, value_name = "SEVERITY")]
+        fail_on: Option<FailOn>,
+    },
+    /// Turn a flight log into one that `strapdown replay` can run through other filters, or into a table for analysis.
+    ///
+    /// The name of the output says which. A .mcap file has the data of the IMU and the fixes of the first GNSS receiver,
+    /// from 2 s before the first take-off on, and is made from a log of PX4 or ArduPilot. A .parquet file has a row for
+    /// each number that the log has on the navigation, also from a log of Brant.
+    ///
+    /// The file appears once it is complete: if this fails, an older one stays as it was.
+    Convert {
+        /// The log: ULog (.ulg), DataFlash (.bin) or, for a table, MCAP (.mcap).
+        log: PathBuf,
+        /// The file to write, .mcap or .parquet, replacing any file there.
+        #[arg(short, long, value_name = "FILE")]
+        output: PathBuf,
+        /// How long before the autopilot got a fix it was measured, in seconds, instead of what the log says.
+        /// Only for a .mcap file: a table has the times at which the autopilot got them.
+        #[arg(long, value_name = "SECONDS")]
+        gnss_delay_s: Option<f64>,
+    },
+}
+
+/// The severity of a finding from which on the command fails.
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum FailOn {
+    /// Any finding.
+    Note,
+    /// A warning, or something serious.
+    Warning,
+    /// Something serious.
+    Serious,
+}
+
+/// The exit code for a finding that is as bad as `--fail-on` says. Those of errors are 1, and 2 for wrong arguments.
+const FOUND: u8 = 3;
+
+/// What a command prints, and its exit code.
+struct Results {
+    text: String,
+    code: ExitCode,
+}
+
+impl From<String> for Results {
+    fn from(text: String) -> Self {
+        Self {
+            text,
+            code: ExitCode::SUCCESS,
+        }
+    }
+}
+
+/// Reads a place such as `7.5,9.5`.
+fn place(text: &str) -> Result<Vector2<f64>, String> {
+    let numbers = text.split_once(',').and_then(|(north, east)| {
+        let number = |text: &str| text.trim().parse::<f64>().ok().filter(|number| number.is_finite());
+        Some(Vector2::new(number(north)?, number(east)?))
+    });
+    numbers.ok_or_else(|| "it has to be two numbers with a comma between them, such as 7.5,9.5".into())
 }
 
 /// Does what `command` says.
-fn execute(command: &Command) -> Result<String, Box<dyn Error>> {
+fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
     Ok(match command {
-        Command::Fly { config } => fly_as(config)?,
+        Command::Fly { config } => fly_as(config)?.into(),
         Command::Plan { route, output } => {
             let mission = plan_mission(&RouteConfig::read(route)?)?;
             write_mission(&mission, output)?;
-            format!("{}: {}\n", output.display(), describe(&mission))
+            format!("{}: {}\n", output.display(), describe(&mission)).into()
         }
+        Command::Drive {
+            to,
+            rooms,
+            seed,
+            output,
+        } => drive_as(&DriveConfig {
+            plan: rooms.as_ref().map_or_else(FloorPlan::office, FloorPlan::load)?,
+            goals: to.clone(),
+            seed: *seed,
+            output: output.clone(),
+        })?
+        .into(),
+        Command::Doctor {
+            log,
+            html,
+            json,
+            fail_on,
+        } => examine(log, html.as_deref(), json.as_deref(), *fail_on)?,
+        Command::Convert {
+            log,
+            output,
+            gnss_delay_s,
+        } => convert(log, output, *gnss_delay_s)?.into(),
     })
+}
+
+/// Turns the `log` into what the name of the `output` says, and tells what was written.
+fn convert(log: &Path, output: &Path, gnss_delay: Option<f64>) -> Result<String, Box<dyn Error>> {
+    match output.extension().and_then(OsStr::to_str) {
+        Some("mcap") => Ok(brant_logs::convert(log, output, gnss_delay)?.to_string()),
+        Some("parquet") if gnss_delay.is_some() => Err("--gnss-delay-s is only for a .mcap file".into()),
+        Some("parquet") => Ok(brant_logs::export(log, output)?.to_string()),
+        _ => Err(format!("{}: the output has to end in .mcap or .parquet", output.display()).into()),
+    }
+}
+
+/// Says what is wrong in the `log`, and writes the reports that are asked for.
+fn examine(
+    log: &Path,
+    html: Option<&Path>,
+    json: Option<&Path>,
+    fail_on: Option<FailOn>,
+) -> Result<Results, Box<dyn Error>> {
+    let diagnosis = doctor::examine(log)?;
+    if let Some(path) = html {
+        doctor::write_html(&diagnosis, log, path)?;
+    }
+    if let Some(path) = json {
+        doctor::write_json(&diagnosis, log, path)?;
+    }
+    let limit = fail_on.map(|severity| match severity {
+        FailOn::Note => Severity::Note,
+        FailOn::Warning => Severity::Warning,
+        FailOn::Serious => Severity::Serious,
+    });
+    let is_that_bad = limit.zip(diagnosis.worst).is_some_and(|(limit, worst)| worst >= limit);
+    Ok(Results {
+        text: report::text(&diagnosis),
+        code: if is_that_bad {
+            ExitCode::from(FOUND)
+        } else {
+            ExitCode::SUCCESS
+        },
+    })
+}
+
+/// Drives as `config` says. Returns the summary, or prints it if the robot didn't get everywhere without touching a wall.
+fn drive_as(config: &DriveConfig) -> Result<String, Box<dyn Error>> {
+    let summary = drive::run(config)?;
+    let plot = config.output.join("drive.svg");
+    let text = format!("{summary}\nThe plot is {}.\n", plot.display());
+    if summary.is_success() {
+        return Ok(text);
+    }
+    print_to(io::stdout().lock(), &text)?;
+    Err("the robot gave a goal up or touched a wall".into())
 }
 
 /// The way to the goal of `mission` in a few words.
@@ -82,6 +259,11 @@ fn fly_as(config: &Path) -> Result<String, Box<dyn Error>> {
     if let Some(warning) = fly::warning(&config)? {
         print_to(io::stderr().lock(), &format!("warning: {warning}\n"))?;
     }
+    if let Some(mavlink) = &config.mavlink {
+        let (address, listen) = (&mavlink.address, &mavlink.listen);
+        let words = format!("The vehicle speaks MAVLink to {address} and listens at {listen}. Ctrl-C ends it.\n");
+        print_to(io::stderr().lock(), &words)?;
+    }
     let flown = fly::run(&config);
     if let Err(FlightError::EndedBadly { summary, .. }) = &flown {
         // If this can't be printed, the error still says why the flight ended.
@@ -100,11 +282,13 @@ fn print_to(mut stream: impl Write, text: &str) -> io::Result<()> {
 
 fn main() -> ExitCode {
     let done = execute(&Arguments::parse().command).and_then(|results| {
-        print_to(io::stdout().lock(), &results)
-            .map_err(|cause| format!("the results are in place, but could not be printed: {cause}").into())
+        print_to(io::stdout().lock(), &results.text)
+            .map_err(|cause| format!("the results are in place, but could not be printed: {cause}"))?;
+        Ok(results.code)
     });
-    let Err(error) = done else {
-        return ExitCode::SUCCESS;
+    let error = match done {
+        Ok(code) => return code,
+        Err(error) => error,
     };
     // If this can't be printed either, the exit code still says it.
     print_to(io::stderr().lock(), &format!("error: {error}\n")).ok();

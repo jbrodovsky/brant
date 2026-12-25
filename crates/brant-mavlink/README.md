@@ -1,0 +1,88 @@
+# brant-mavlink
+
+Lets a ground station that speaks [MAVLink](https://mavlink.io), such as QGroundControl, watch a vehicle that Brant
+flies, plan for it and command it. A companion computer or a motion capture system can send positions with `ODOMETRY`.
+
+It stands between two lines. On one side are the messages of `brant-msgs`, which go to the microcontroller, and on the
+other MAVLink 2. So **MAVLink can do nothing that the line to the vehicle can't**: the vehicle decides, and this crate
+only translates. Nothing of it runs on the microcontroller, and a simulated vehicle looks the same to it as a real one.
+It has no sockets, no clock and no heap, so whoever uses it brings the bytes and the time.
+
+```rust
+use brant_mavlink::{Adapter, Output, Reader, Settings, VehicleKind};
+use brant_msgs::message::{CommanderStatus, Disarmed, NotReady, Obstacle, PositionSource, Status};
+use brant_msgs::{FromVehicle, ToVehicle};
+use strapdown::Micros;
+
+let mut adapter = Adapter::new(Settings::new(VehicleKind::Multirotor))?;
+let (mut to_vehicle, mut to_ground) = (Vec::new(), Vec::new());
+let mut send = |output| match output {
+    // `brant_msgs::write` turns it into bytes for the serial line.
+    Output::Vehicle(message) => to_vehicle.push(message),
+    // This goes into a UDP packet, for example.
+    Output::Ground(frame) => to_ground.extend_from_slice(frame.as_bytes()),
+};
+
+// The vehicle says that it has no mission yet.
+let status = Status {
+    time_us: 5_000_000,
+    commander: CommanderStatus::Disarmed(Disarmed {
+        ready: Err(NotReady([Some(Obstacle::NoMission), None, None, None, None])),
+        starts_from: PositionSource::Gnss,
+        gave_up: None,
+        failed: None,
+    }),
+};
+let now = Micros(1_000);
+adapter.hear_vehicle(now, &FromVehicle::Status(status), &mut send);
+adapter.step(now, &mut send);
+assert_eq!(to_vehicle, [ToVehicle::Heartbeat]);
+
+// A ground station now finds a heartbeat of the vehicle, and more. Its own messages go the same way.
+let mut reader = Reader::new();
+let heard: Vec<_> = to_ground.iter().filter_map(|byte| reader.push(*byte)).collect();
+assert!(heard.len() > 3 && heard.iter().all(|heard| heard.from.system == 1));
+for heard in &heard {
+    adapter.hear_ground(now, heard, &mut |_| {});
+}
+# Ok::<(), brant_mavlink::SettingsError>(())
+```
+
+## What it takes
+
+| From the ground station | What becomes of it |
+|---|---|
+| A mission of take-offs, waypoints, loiters with a time, returns and landings, with heights above the start | The vehicle gets it, and the ground station hears whether it has it |
+| Arm, disarm, return, land here, pause and continue, start of the mission, a change to Mission, Hold, Return or Land | The vehicle is asked, and its answer goes back |
+| `REQUEST_MESSAGE` for what the adapter sends | It is sent |
+| `TIMESYNC` | It gets the time of the vehicle's clock |
+| `ODOMETRY`, if an origin is set | The position and the velocity go to the vehicle, with their uncertainty |
+
+**What isn't supported is refused, and never ignored.** A command gets `UNSUPPORTED`, a mission an answer with the item
+that is wrong, a parameter `PARAM_ERROR`, and any other wish a text that a ground station shows. Each refusal that needs
+an explanation comes with such a text.
+
+Some things are left out on purpose:
+
+- **Which source of positions leads can't be changed**, and no text or command says otherwise. Whoever has the link could
+  switch GNSS off with that.
+- Arming and disarming can't be forced, and there is no way to stop the motors in the air.
+- There is no manual control, and there are no single targets to fly to.
+- There are no parameters to set. The settings of a vehicle are in its program. The list has one that can only be read,
+  `MAV_SYS_ID`, because ground stations wait for a list.
+- Heights above the sea or above the ground are refused in a mission, because Brant knows its height above the ellipsoid.
+
+## What to know
+
+- **MAVLink has no passwords.** Whoever can send to the adapter can command the vehicle. It doesn't check signatures.
+- The vehicle appears as a generic autopilot (`MAV_AUTOPILOT_GENERIC`). A ground station then leaves out the buttons that
+  it has for certain autopilots only.
+- Heights above the sea are those above the ellipsoid, unless `Settings::geoid_height_m` says how far the two are apart.
+- MAVLink says where a waypoint is on the Earth, and Brant wants to know how far that is from its start. The adapter works
+  that out with the place where the vehicle stands, and again if it is moved. So a vehicle takes no mission before it
+  knows where it is.
+- `ODOMETRY` counts from an origin that only the settings give. Its times have to be on the vehicle's clock, and the
+  number of the source is the sender's component id.
+
+The message definitions are those of the [`mavlink`](https://crates.io/crates/mavlink) crate, which is under MIT or
+Apache-2.0. MAVLink itself lets everybody use what is generated from its definitions under the MIT license.

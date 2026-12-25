@@ -55,7 +55,8 @@ pub enum FromVehicle {
     MissionAnswer(MissionAnswer),
     /// What the vehicle is doing.
     Status(Status),
-    /// Where the vehicle is and how it moves. There is none while it is disarmed, since it has no estimator then.
+    /// Where the vehicle is and how it moves. While it is disarmed, this is where it would start from, and there is none
+    /// until it knows that.
     Solution(Solution),
     /// Where the position comes from, and how the sources of [`ToVehicle::Outside`] are getting on. There is none while the vehicle is disarmed.
     Outside(OutsideStatus),

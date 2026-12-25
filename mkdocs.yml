@@ -41,7 +41,12 @@ markdown_extensions:
   - toc:
       permalink: true
   - pymdownx.details
-  - pymdownx.superfences
+  - pymdownx.superfences:
+      # Flowcharts, which the theme draws.
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
   - pymdownx.highlight:
       anchor_linenums: true
   - pymdownx.inlinehilite
@@ -66,6 +71,9 @@ extra_css:
 
 nav:
   - Home: index.md
+  - Your own vehicle:
+      - From numbers to a board: vehicle/index.md
+      - Builds: vehicle/builds.md
   - Flight:
       - flight/index.md
       - Path following: flight/paths.md
@@ -73,11 +81,21 @@ nav:
       - Fixed-wing: flight/fixed-wing.md
       - Robots on wheels: flight/wheels.md
       - Missions and failsafes: flight/missions.md
+  - Rooms:
+      - rooms/index.md
+      - Maps: rooms/maps.md
+      - Mapping an unknown building: rooms/slam.md
+      - Driving to a goal: rooms/driving.md
   - The command-line tool:
       - Fly: tool/fly.md
       - Look at a flight: tool/view.md
       - Plan: tool/plan.md
+      - Drive: tool/drive.md
+      - Doctor: tool/doctor.md
+      - Convert: tool/convert.md
+      - QGroundControl: tool/qgroundcontrol.md
   - Making it yours:
       - Parts of your own: extending/parts.md
+      - Block diagrams: extending/diagrams.md
       - Sources of positions: extending/outside.md
       - Firmware and messages: extending/firmware.md

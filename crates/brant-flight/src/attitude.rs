@@ -10,9 +10,10 @@
 //! Both turn the shortest way to the wanted attitude. From exactly half a turn off, no way is the shortest, and
 //! they can hang there.
 
+use brant_blocks::control::Inhibited;
+use brant_blocks::{Atomic, Block, diagram};
 use regulate::geometric::{AttitudeController, AttitudeReference, AttitudeState, attitude_error};
 use regulate::limits::Saturation;
-use regulate::loops::Inhibit;
 use regulate::pid::Pid;
 use regulate::{ControlError, Controller, OutputLimits};
 use strapdown::nalgebra::Vector3;
@@ -20,6 +21,7 @@ use strapdown::uom::si::f64::Time;
 use strapdown::uom::si::time;
 use strapdown::{Body, TorqueVector, Vec3};
 
+use crate::fault::time_step_error;
 use crate::{AttitudeThrust, ControlFault, FlightState, TorqueThrust};
 
 /// A `regulate` controller from an attitude to a torque.
@@ -95,10 +97,7 @@ impl AttitudeLaw for AttitudeController<f64> {}
 
 impl AttitudeLaw for PidAttitude {
     fn hold_integrals(&mut self, missing: &Vec3<Body, TorqueVector>) {
-        for (axis, missing) in self.rate.iter_mut().zip(missing.si()) {
-            // `Upper` if the axis asked for more than it gets, and `Lower` if it asked for less.
-            axis.inhibit(Saturation::from_commands(*missing, 0.0));
-        }
+        self.missing = *missing.si();
     }
 }
 
@@ -150,6 +149,65 @@ pub fn torque_limits(max_torque: Vec3<Body, TorqueVector>) -> Result<[OutputLimi
     ])
 }
 
+// --8<-- [start:diagram]
+diagram! {
+    /// From a wanted attitude to a torque: one PID for the rate about each body axis.
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    struct AttitudeLoops {
+        input wanted: AttitudeReference<f64>;
+        input now: AttitudeState<f64>;
+        /// The torque that the actuators couldn't give in the step before, in N m.
+        input missing: Vector3<f64>;
+        /// In N m.
+        output torque: Vector3<f64>;
+
+        parameter time_constant: Time;
+
+        function rate: rate_back(wanted: AttitudeReference<f64>, now: AttitudeState<f64>, time: Time) -> Vector3<f64>;
+        function roll_limit: beyond(missing: f64) -> Saturation;
+        function pitch_limit: beyond(missing: f64) -> Saturation;
+        function yaw_limit: beyond(missing: f64) -> Saturation;
+        block roll: Inhibited<Pid<f64>>;
+        block pitch: Inhibited<Pid<f64>>;
+        block yaw: Inhibited<Pid<f64>>;
+        function axes: Vector3::new(roll: f64, pitch: f64, yaw: f64) -> Vector3<f64>;
+
+        wire wanted -> rate.wanted;
+        wire now -> rate.now;
+        wire time_constant -> rate.time;
+
+        wire rate.x -> roll.setpoint;
+        wire rate.y -> pitch.setpoint;
+        wire rate.z -> yaw.setpoint;
+        wire now.angular_velocity.x -> roll.measurement;
+        wire now.angular_velocity.y -> pitch.measurement;
+        wire now.angular_velocity.z -> yaw.measurement;
+        wire missing.x -> roll_limit -> roll.saturation;
+        wire missing.y -> pitch_limit -> pitch.saturation;
+        wire missing.z -> yaw_limit -> yaw.saturation;
+
+        wire roll -> axes.roll;
+        wire pitch -> axes.pitch;
+        wire yaw -> axes.yaw;
+        wire axes -> torque;
+    }
+}
+
+/// How fast the vehicle should turn, in rad/s along its own axes, to be in the wanted attitude after about this time.
+fn rate_back(wanted: AttitudeReference<f64>, now: AttitudeState<f64>, time: Time) -> Vector3<f64> {
+    let error = attitude_error(&wanted.attitude, &now.attitude);
+    // The setpoint's rate is along the setpoint's own axes, and the vehicle turns about others.
+    let setpoint_rate = now.attitude.inverse() * (wanted.attitude * wanted.angular_velocity);
+    setpoint_rate - error / time.get::<time::second>()
+}
+// --8<-- [end:diagram]
+
+/// The way in which an integral must not grow: `Upper` if its controller asked for more than it got, and `Lower` if it
+/// asked for less.
+pub(crate) fn beyond(missing: f64) -> Saturation {
+    Saturation::from_commands(missing, 0.0)
+}
+
 /// Attitude control with three of `regulate`'s [`Pid`] controllers, one for the rate about each body axis.
 ///
 /// The attitude error says how fast the vehicle should turn back, and the controllers make the torques that give
@@ -157,11 +215,15 @@ pub fn torque_limits(max_torque: Vec3<Body, TorqueVector>) -> Result<[OutputLimi
 /// 90 degrees and gets smaller again beyond.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PidAttitude {
-    time_constant: Time,
-    rate: [Pid<f64>; 3],
+    loops: Atomic<AttitudeLoops>,
+    /// The torque that the actuators couldn't give since the last update, in N m.
+    missing: Vector3<f64>,
 }
 
 impl PidAttitude {
+    /// How it is wired, as a flowchart in the language of [Mermaid](https://mermaid.js.org).
+    pub const DIAGRAM: &'static str = AttitudeLoops::MERMAID;
+
     /// The controller that asks for a rate of the attitude error divided by `time_constant`, so that a small error
     /// shrinks to about a third in that time.
     ///
@@ -181,7 +243,16 @@ impl PidAttitude {
         if seconds <= 0.0 {
             return Err(ControlError::InvalidParameter);
         }
-        Ok(Self { time_constant, rate })
+        let [roll, pitch, yaw] = rate.map(Inhibited);
+        Ok(Self {
+            loops: Atomic(AttitudeLoops::new(AttitudeLoopsBlocks {
+                time_constant,
+                roll,
+                pitch,
+                yaw,
+            })),
+            missing: Vector3::zeros(),
+        })
     }
 }
 
@@ -198,25 +269,25 @@ impl Controller for PidAttitude {
         measurement: &AttitudeState<f64>,
         time_step: f64,
     ) -> Result<Vector3<f64>, ControlError> {
-        let error = attitude_error(&setpoint.attitude, &measurement.attitude);
-        // The setpoint's rate is along the setpoint's own axes, and the vehicle turns about others.
-        let setpoint_rate = measurement.attitude.inverse() * (setpoint.attitude * setpoint.angular_velocity);
-        let wanted = setpoint_rate - error / self.time_constant.get::<time::second>();
-        let actual = measurement.angular_velocity;
-        // On a copy, because a controller that fails must stay as it was.
-        let mut next = *self;
-        let [roll, pitch, yaw] = &mut next.rate;
-        let torque = Vector3::new(
-            roll.update(&wanted.x, &actual.x, time_step)?,
-            pitch.update(&wanted.y, &actual.y, time_step)?,
-            yaw.update(&wanted.z, &actual.z, time_step)?,
-        );
-        *self = next;
+        let input = AttitudeLoopsInput {
+            wanted: *setpoint,
+            now: *measurement,
+            missing: self.missing,
+        };
+        let torque = self.loops.step(input, time_step).map_err(|error| match error {
+            AttitudeLoopsError::TimeStep => time_step_error(time_step),
+            AttitudeLoopsError::Roll(error) | AttitudeLoopsError::Pitch(error) | AttitudeLoopsError::Yaw(error) => {
+                error
+            }
+        })?;
+        // A hold counts for one update only.
+        self.missing = Vector3::zeros();
         Ok(torque)
     }
 
     fn reset(&mut self) {
-        self.rate.iter_mut().for_each(Controller::reset);
+        self.loops.reset();
+        self.missing = Vector3::zeros();
     }
 }
 

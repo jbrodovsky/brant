@@ -58,6 +58,8 @@ const TEXT: u32 = 13 * SCALE;
 const STROKE: u32 = 2 * SCALE;
 /// Dot radius.
 const DOT: u32 = 4 * SCALE;
+/// Radius of a small dot.
+const SMALL_DOT: u32 = 3;
 /// Length of a legend mark.
 const LEGEND_MARK: i32 = 40;
 /// Fraction of the data range added on each side so lines don't touch the frame.
@@ -92,6 +94,8 @@ pub enum Color {
     Green,
     /// The fourth series.
     Purple,
+    /// The fifth series. Lighter than the others, so it stays apart from them whatever colors one sees.
+    Sky,
     /// Paths, waypoints and other context.
     Grey,
     /// Limits and thresholds.
@@ -147,6 +151,7 @@ impl Color {
             Self::Orange => RGBColor(0xe8, 0x71, 0x0a),
             Self::Green => RGBColor(0x0b, 0x7d, 0x5a),
             Self::Purple => RGBColor(0x8e, 0x24, 0xaa),
+            Self::Sky => RGBColor(0x56, 0xb4, 0xe9),
             Self::Grey => RGBColor(0x9a, 0xa0, 0xa6),
             Self::Red => RGBColor(0xd9, 0x30, 0x25),
         }
@@ -162,6 +167,8 @@ enum Mark {
     Dashed,
     /// Unconnected dots.
     Dots,
+    /// Unconnected dots, much smaller.
+    SmallDots,
     /// A translucent fill of the closed outline the points trace.
     Band,
 }
@@ -362,6 +369,31 @@ impl Figure {
         self.with(label, color, Mark::Dots, points)
     }
 
+    /// Adds dots that are small enough to draw thousands, such as the cells of a map.
+    ///
+    /// # Arguments
+    ///
+    /// * `label` - Legend text; empty for no legend entry.
+    /// * `color` - The color.
+    /// * `points` - `(x, y)` points.
+    ///
+    /// # Returns
+    ///
+    /// The figure, for chaining.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use brant_examples::figure::{Color, Figure};
+    ///
+    /// let figure = Figure::new("east (m)", "north (m)").small_dots("taken", Color::Blue, [(0.0, 0.1), (0.05, 0.1)]);
+    /// assert!(format!("{figure:?}").contains("SmallDots"));
+    /// ```
+    #[must_use]
+    pub fn small_dots(self, label: &str, color: Color, points: impl IntoIterator<Item = (f64, f64)>) -> Self {
+        self.with(label, color, Mark::SmallDots, points)
+    }
+
     /// Adds a translucent band between a lower and an upper curve.
     ///
     /// # Arguments
@@ -506,6 +538,9 @@ impl Figure {
                 Mark::Line => chart.draw_series(LineSeries::new(points, stroke)),
                 Mark::Dashed => chart.draw_series(DashedLineSeries::new(points, 6 * SCALE, 4 * SCALE, stroke)),
                 Mark::Dots => chart.draw_series(points.into_iter().map(|point| Circle::new(point, DOT, fill))),
+                Mark::SmallDots => {
+                    chart.draw_series(points.into_iter().map(|point| Circle::new(point, SMALL_DOT, fill)))
+                }
                 Mark::Band => chart.draw_series(core::iter::once(Polygon::new(points, translucent))),
             }
             .map_err(drawing)?;
@@ -524,7 +559,7 @@ impl Figure {
                         stroke,
                     )
                 }),
-                Mark::Dots => {
+                Mark::Dots | Mark::SmallDots => {
                     annotation.legend(move |(x, y)| Circle::new((x.saturating_add(LEGEND_MARK / 2), y), DOT, fill))
                 }
                 Mark::Band => annotation.legend(move |(x, y)| {
