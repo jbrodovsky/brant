@@ -29,6 +29,9 @@ const LENGTH: usize = 47;
 /// Every packet begins with these: a fixed byte, and one with its type and the number of points.
 const HEADER: [u8; 2] = [0x54, 0x2C];
 
+/// In hundredths of a degree.
+const WHOLE_TURN: u16 = 36_000;
+
 /// How long a packet is on the line: 10 bits for each byte.
 const ON_THE_LINE: Micros = Micros(2_040);
 
@@ -99,7 +102,7 @@ impl Ld19 {
         if self.length < LENGTH {
             return None;
         }
-        if CHECKSUM.checksum(&self.buffer) != 0 {
+        if CHECKSUM.checksum(&self.buffer) != 0 || !self.has_angles() {
             self.broken_packets = self.broken_packets.saturating_add(1);
             // The next packet may begin inside of this one, if bytes were lost.
             self.drop_first();
@@ -116,7 +119,7 @@ impl Ld19 {
         self.link.state(now)
     }
 
-    /// How many packets had a wrong checksum. A few come when the program starts in the middle of one.
+    /// How many packets had a wrong checksum or impossible angles. A few come when the program starts in the middle of one.
     pub const fn broken_packets(&self) -> u32 {
         self.broken_packets
     }
@@ -134,6 +137,13 @@ impl Ld19 {
             .take(self.length)
             .zip(HEADER)
             .all(|(byte, expected)| *byte == expected)
+    }
+
+    /// Whether both angles are within a turn. The checksum has only 8 bits, so one broken packet in 256 passes it.
+    fn has_angles(&self) -> bool {
+        let [_, _, _, _, start_low, start_high, .., end_low, end_high, _, _, _] = self.buffer;
+        let is_within = |low, high| u16::from_le_bytes([low, high]) <= WHOLE_TURN;
+        is_within(start_low, start_high) && is_within(end_low, end_high)
     }
 
     const fn drop_first(&mut self) {
@@ -260,6 +270,24 @@ mod tests {
         }
         assert!(matches!(lidar.state(Micros(4_300_000)), LinkState::Garbled { .. }));
         assert!(matches!(lidar.state(Micros(9_000_000)), LinkState::Silent { .. }));
+    }
+
+    #[test]
+    fn an_angle_of_more_than_a_turn_breaks_the_packet() {
+        for (place, angle, packets) in [(4, 36_000_u16, 1), (4, 36_001, 0), (4, 65_535, 0), (42, 36_001, 0)] {
+            let mut packet = EXAMPLE;
+            packet[place..place + 2].copy_from_slice(&angle.to_le_bytes());
+            packet[46] = super::CHECKSUM.checksum(&packet[..46]);
+            let mut lidar = Ld19::new();
+            let found = receive(&mut lidar, packet);
+            assert_eq!(found.len(), packets, "{angle}");
+            assert_eq!(lidar.broken_packets(), u32::from(packets == 0));
+            let mut angles = found
+                .iter()
+                .flat_map(|packet| packet.points)
+                .map(|point| point.angle.get::<degree>());
+            assert!(angles.all(|angle| (0.0..360.0).contains(&angle)));
+        }
     }
 
     #[test]

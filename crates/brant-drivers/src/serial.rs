@@ -63,6 +63,10 @@ impl SerialLine {
     /// Take the time right after it: the bytes came just before.
     pub fn read<'a>(&mut self, buffer: &'a mut [u8]) -> &'a [u8] {
         self.open();
+        // Reading into no place gives no bytes, and that looks as if the device had gone.
+        if buffer.is_empty() {
+            return &[];
+        }
         let Some(port) = &self.port else {
             thread::sleep(WAIT);
             return &[];
