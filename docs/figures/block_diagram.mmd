@@ -1,0 +1,18 @@
+flowchart LR
+    wanted_(["wanted"])
+    measured_(["measured"])
+    voltage_(["voltage"])
+    supply_["supply<br/><small>Limit</small>"]
+    limited_{{"limited"}}
+    last_limited_[["last_limited<br/><small>Delay#lt;Saturation#gt;</small>"]]
+    subgraph rate_slow["slow: every 20 steps"]
+        speed_loop_["speed_loop<br/><small>Inhibited#lt;Pid#gt;</small>"]
+    end
+    wanted_ -- "(sample) → setpoint" --> speed_loop_
+    measured_ -- "(sample) → measurement" --> speed_loop_
+    speed_loop_ -- "(hold)" --> supply_
+    supply_ --> voltage_
+    speed_loop_ -- "(hold) → wanted" --> limited_
+    supply_ -- "given" --> limited_
+    limited_ --> last_limited_
+    last_limited_ -- "(sample) → saturation" --> speed_loop_
