@@ -6,6 +6,7 @@ Turns the bytes of a device into plain measurements, each with the time when it 
 |---|---|---|
 | LD19 and LD06, 2D lidars | `ld19` | **no**, only on a [simulated one](../brant-devices/README.md) and on the example in its manual |
 | u-blox M9, M10 and F9, GNSS receivers | `u_blox`, with the feature `u-blox` | **no**, only on a simulated one |
+| ICM-42688-P, IMU chip on SPI | `icm42688` | **no**, only on a simulated one |
 
 A driver doesn't open ports, wait or allocate. You give it bytes and the time when they came, and it gives back what they say. So the
 same code runs on a microcontroller, on a computer and on a recording.
@@ -57,6 +58,28 @@ loop {
     for event in bytes.iter().filter_map(|byte| receiver.receive(*byte, now)?.event()) {
         // For the next step of the autopilot.
         println!("{event:?}");
+    }
+}
+```
+
+An IMU chip is on an SPI bus of [`embedded-hal`](https://docs.rs/embedded-hal), which nearly every microcontroller has, and Linux with
+`linux-embedded-hal`:
+
+```rust
+use brant_drivers::icm42688::{Direction, Error, Icm42688, SampleRate, mounting};
+use embedded_hal::{delay::DelayNs, spi::SpiDevice};
+use strapdown::Micros;
+
+fn run<Spi: SpiDevice>(spi: Spi, mut delay: impl DelayNs, now: impl Fn() -> Micros) -> Result<(), Error<Spi::Error>> {
+    // With the print on top, and the x-axis to the front.
+    let axes = mounting(Direction::Forward, Direction::Left).unwrap();
+    let mut imu = Icm42688::new(spi, axes, SampleRate::Hz1000);
+    imu.set_up(&mut delay)?;
+    loop {
+        for event in imu.read(now())?.events() {
+            // For the next step of the autopilot.
+        }
+        delay.delay_ms(4);
     }
 }
 ```

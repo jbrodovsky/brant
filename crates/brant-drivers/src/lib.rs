@@ -3,6 +3,7 @@
 //! A driver turns the bytes of a device into plain measurements, each with the time when it was measured. It doesn't open
 //! ports, wait or allocate, so the same code runs on a microcontroller, on a computer and on a recording.
 //!
+//! - [`icm42688`]: the IMU chip ICM-42688-P, on an SPI bus.
 //! - [`ld19`]: the 2D lidars LD19 and LD06.
 //! - [`lidar`]: points of any such lidar, and the turns that they make.
 //! - `u_blox`, with the feature `u-blox`: GNSS receivers of u-blox.
@@ -37,9 +38,11 @@
 extern crate std;
 
 mod clock;
+pub mod icm42688;
 pub mod ld19;
 pub mod lidar;
 mod link;
+mod sample_clock;
 #[cfg(feature = "serial")]
 pub mod serial;
 #[cfg(feature = "u-blox")]
