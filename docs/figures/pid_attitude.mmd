@@ -1,0 +1,33 @@
+flowchart LR
+    wanted_(["wanted"])
+    now_(["now"])
+    missing_(["missing"])
+    torque_(["torque"])
+    time_constant_(["time_constant<br/><small>Time</small>"])
+    rate_{{"rate"}}
+    roll_limit_{{"roll_limit"}}
+    pitch_limit_{{"pitch_limit"}}
+    yaw_limit_{{"yaw_limit"}}
+    roll_["roll<br/><small>Inhibited#lt;Pid#gt;</small>"]
+    pitch_["pitch<br/><small>Inhibited#lt;Pid#gt;</small>"]
+    yaw_["yaw<br/><small>Inhibited#lt;Pid#gt;</small>"]
+    axes_{{"axes"}}
+    wanted_ -- "wanted" --> rate_
+    now_ -- "now" --> rate_
+    time_constant_ -- "time" --> rate_
+    rate_ -- "x → setpoint" --> roll_
+    rate_ -- "y → setpoint" --> pitch_
+    rate_ -- "z → setpoint" --> yaw_
+    now_ -- "angular_velocity.x → measurement" --> roll_
+    now_ -- "angular_velocity.y → measurement" --> pitch_
+    now_ -- "angular_velocity.z → measurement" --> yaw_
+    missing_ -- "x" --> roll_limit_
+    roll_limit_ -- "saturation" --> roll_
+    missing_ -- "y" --> pitch_limit_
+    pitch_limit_ -- "saturation" --> pitch_
+    missing_ -- "z" --> yaw_limit_
+    yaw_limit_ -- "saturation" --> yaw_
+    roll_ -- "roll" --> axes_
+    pitch_ -- "pitch" --> axes_
+    yaw_ -- "yaw" --> axes_
+    axes_ --> torque_

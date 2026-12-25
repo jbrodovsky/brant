@@ -5,10 +5,13 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
 
 ## Layout
 
-- `crates/brant-flight/`: the autopilot, missions and failsafes. `no_std`.
+- `crates/brant-flight/`: the autopilot, missions and failsafes. `no_std`. Its control loops are moving onto diagrams of
+  `brant-blocks`, one at a time, and each flies the same bits as before.
 - `crates/brant-msgs/`: the messages between the microcontroller and a computer that plans. `no_std`.
 - `crates/brant-cli/`: the `brant` binary with its `fly` and `plan` commands. Logs, plots and replays are from
   `strapdown-cli`.
+- `crates/brant-blocks/` and `crates/brant-blocks-macros/`: block diagrams, with the `diagram!` macro. `no_std`. They must
+  not depend on another crate of Brant, so that they work without the autopilot.
 - `crates/brant-examples/`: the programs that the guide quotes. With `--figure`, each draws its figure into `docs/figures`.
 - `examples/`: config files for `brant fly` and `brant plan`.
 - `starter/`: what `just new` copies for a vehicle of one's own, with the build settings that we recommend. It is a
@@ -30,7 +33,7 @@ just clippy       # every warning is an error
 just test         # with overflow checks, and the doctests
 just rustdoc
 just user-guide   # the guide, strictly; `just serve` shows it
-just bare-metal   # brant-flight and brant-msgs for thumbv7em
+just bare-metal   # brant-flight, brant-msgs and brant-blocks for thumbv7em
 just no-c         # no dependency may need a C toolchain
 just starter      # `starter/` on three targets: `apt install qemu-system-arm`
 ```
