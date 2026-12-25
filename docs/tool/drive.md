@@ -11,7 +11,7 @@ named, 7.5 m north and 9.5 m east, and 3 m north and 13.5 m east, by the map tha
 Mapped "office" in 132 s.
 
 north (m)  east (m)  time (s)  off the goal (cm)
-     7.50      9.50        25                  4
+     7.50      9.50        25                  5
      3.00     13.50        19                  4
 
 It touched nothing, and was never nearer than 6 cm to a wall.
