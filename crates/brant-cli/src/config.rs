@@ -34,7 +34,7 @@ pub use mavlink::{MavlinkConfig, OdometryConfig};
 pub(crate) use mission::geofences;
 pub use mission::{FenceConfig, FenceError, FenceKind, ItemConfig, MissionConfig};
 pub use route::{GoalConfig, GroundConfig, HillConfig, RouteConfig, RouteStartConfig};
-pub use strapdown_cli::config::{Date, EstimatorConfig, EstimatorKind, Output};
+pub use strapdown_cli::config::{Date, EstimatorConfig, EstimatorKind, LateMeasurements, Output};
 
 /// Why a config file cannot be used. A command checks the values after it has read them, and has its own errors for
 /// those.

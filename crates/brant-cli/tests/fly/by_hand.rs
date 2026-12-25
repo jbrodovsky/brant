@@ -8,7 +8,8 @@ use std::f64::consts::{FRAC_PI_2, TAU};
 use std::fs;
 
 use brant_cli::config::{
-    ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig, SensorsConfig, VehicleKind,
+    ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig, LateMeasurements,
+    SensorsConfig, VehicleKind,
 };
 use brant_cli::fly::{self, ActuatorSettings, FlightRecord};
 use brant_flight::orientate::vehicle::path::{IntegralLineOfSight, LineOfSight, PurePursuit, VectorField};
@@ -392,6 +393,7 @@ fn assert_no_defaults(config: &FlightConfig) {
     let SensorsConfig {
         imu_vibration,
         gnss_interval_s,
+        gnss_delay_s,
         gnss_position_m,
         gnss_velocity_m_s,
         gnss_lever_arm_m,
@@ -408,6 +410,7 @@ fn assert_no_defaults(config: &FlightConfig) {
     let default = SensorsConfig::default();
     assert_ne!(imu_vibration.to_bits(), default.imu_vibration.to_bits());
     assert_ne!(gnss_interval_s.to_bits(), default.gnss_interval_s.to_bits());
+    assert_ne!(gnss_delay_s.to_bits(), default.gnss_delay_s.to_bits());
     assert_ne!(gnss_position_m, default.gnss_position_m);
     assert_ne!(gnss_velocity_m_s, default.gnss_velocity_m_s);
     assert_ne!(gnss_lever_arm_m, default.gnss_lever_arm_m);
@@ -451,6 +454,7 @@ airspeed_m_s = 4.5
 [source.sensors]
 imu_vibration = 3
 gnss_interval_s = 0.4
+gnss_delay_s = 0.12
 gnss_position_m = [1.1, 1.2, 2.5]
 gnss_velocity_m_s = [0.11, 0.12, 0.25]
 gnss_lever_arm_m = [0.05, 0.02, -0.15]
@@ -474,6 +478,7 @@ gate_inflation = 1.5
 gate_forced_after = 7
 baro = true
 baro_bias_walk_m_per_sqrt_h = 11
+late_measurements = "rollback"
 
 [guidance]
 kind = "integral-line-of-sight"
@@ -537,6 +542,7 @@ fn multirotor<L: CourseLaw>(law: L) -> ByHand<physics::Multirotor, L, impl Attit
             first_at: Micros(402_000),
             lever_arm: Vec3::forward_right_down::<meter>(0.05, 0.02, -0.15),
         }),
+        gnss_delay: Micros(120_000),
         mag: None,
         airspeed: Some(airspeed_errors()),
         imu: imu_errors(3.0),
@@ -574,10 +580,12 @@ fn multirotor<L: CourseLaw>(law: L) -> ByHand<physics::Multirotor, L, impl Attit
         estimator: EstimatorConfig {
             name: Some("mine".to_owned()),
             kind: EstimatorKind::Ukf,
-            accel_noise_m_s2_per_sqrt_hz: 0.02,
-            gyro_noise_rad_s_per_sqrt_hz: 0.002,
-            accel_bias_walk_m_s2_per_sqrt_s: 2e-4,
-            gyro_bias_walk_rad_s_per_sqrt_s: 3e-6,
+            imu: None,
+            imu_noise_scale: None,
+            accel_noise_m_s2_per_sqrt_hz: Some(0.02),
+            gyro_noise_rad_s_per_sqrt_hz: Some(0.002),
+            accel_bias_walk_m_s2_per_sqrt_s: Some(2e-4),
+            gyro_bias_walk_rad_s_per_sqrt_s: Some(3e-6),
             gnss_scale: 1.2,
             gnss_lever_arm_m: [0.04, 0.03, -0.16],
             gate: true,
@@ -589,6 +597,8 @@ fn multirotor<L: CourseLaw>(law: L) -> ByHand<physics::Multirotor, L, impl Attit
             mag: false,
             mag_bias_walk_ut_per_sqrt_h: None,
             unmodeled_magnetic_field_ut: None,
+            late_measurements: LateMeasurements::Rollback,
+            heading_search: true,
         },
         path_law: law,
         attitude_law: x500::pid().unwrap(),
@@ -662,6 +672,7 @@ airspeed_m_s = 26.5
 [source.sensors]
 imu_vibration = 4
 gnss_interval_s = 0.6
+gnss_delay_s = 0.18
 gnss_position_m = [1.3, 1.4, 2.7]
 gnss_velocity_m_s = [0.13, 0.14, 0.27]
 gnss_lever_arm_m = [0.3, 0.01, -0.12]
@@ -684,6 +695,7 @@ gate = false
 mag = true
 mag_bias_walk_ut_per_sqrt_h = 0.7
 unmodeled_magnetic_field_ut = 2.5
+late_measurements = "delayed_horizon"
 
 [guidance]
 kind = "vector-field"
@@ -740,6 +752,7 @@ fn every_key_of_a_fixed_wing_arrives() {
             first_at: Micros(602_000),
             lever_arm: Vec3::forward_right_down::<meter>(0.3, 0.01, -0.12),
         }),
+        gnss_delay: Micros(180_000),
         baro: None,
         imu: imu_errors(4.0),
         ..sensor_errors()
@@ -771,10 +784,12 @@ fn every_key_of_a_fixed_wing_arrives() {
         estimator: EstimatorConfig {
             name: Some("mine".to_owned()),
             kind: EstimatorKind::Ukf,
-            accel_noise_m_s2_per_sqrt_hz: 0.03,
-            gyro_noise_rad_s_per_sqrt_hz: 0.003,
-            accel_bias_walk_m_s2_per_sqrt_s: 3e-4,
-            gyro_bias_walk_rad_s_per_sqrt_s: 4e-6,
+            imu: None,
+            imu_noise_scale: None,
+            accel_noise_m_s2_per_sqrt_hz: Some(0.03),
+            gyro_noise_rad_s_per_sqrt_hz: Some(0.003),
+            accel_bias_walk_m_s2_per_sqrt_s: Some(3e-4),
+            gyro_bias_walk_rad_s_per_sqrt_s: Some(4e-6),
             gnss_scale: 1.3,
             gnss_lever_arm_m: [0.31, 0.02, -0.13],
             gate: false,
@@ -786,6 +801,8 @@ fn every_key_of_a_fixed_wing_arrives() {
             mag: true,
             mag_bias_walk_ut_per_sqrt_h: Some(0.7),
             unmodeled_magnetic_field_ut: Some(2.5),
+            late_measurements: LateMeasurements::DelayedHorizon,
+            heading_search: true,
         },
         path_law: law,
         attitude_law: aerosonde::geometric().unwrap(),

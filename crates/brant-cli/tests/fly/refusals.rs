@@ -420,6 +420,9 @@ fn a_number_that_can_not_be_used() {
             ("gnss_interval_s = 0.5", "gnss_interval_s = 0"),
             ("gnss_interval_s = 0.5", "gnss_interval_s = nan"),
             ("gnss_interval_s = 0.5", "gnss_interval_s = 1e30"),
+            ("gnss_interval_s = 0.5", "gnss_delay_s = -0.1"),
+            ("gnss_interval_s = 0.5", "gnss_delay_s = 1.1"),
+            ("gnss_interval_s = 0.5", "gnss_delay_s = nan"),
             ("gnss_interval_s = 0.5", "gnss_position_m = [1, 0, 1]"),
             ("gnss_interval_s = 0.5", "gnss_velocity_m_s = [1, 1, -1]"),
             ("gnss_interval_s = 0.5", "gnss_lever_arm_m = [nan, 0, 0]"),
@@ -484,13 +487,6 @@ fn an_estimator_that_waits_for_a_sensor_that_is_switched_off() {
         let parts = ["[estimator]", &format!("{sensor}:"), "[source.sensors]"];
         refused("gnss_interval_s = 0.5", &off, &parts);
     }
-}
-
-/// A late fix can't be fused yet, so there is no key for it: issue #450 brings it back.
-#[test]
-fn a_delay_of_the_fixes() {
-    let delay = "gnss_interval_s = 0.5\ngnss_delay_s = 0.1";
-    refused("gnss_interval_s = 0.5", delay, &["unknown field `gnss_delay_s`"]);
 }
 
 #[test]

@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 
 use brant_cli::config::{
-    ControllerKind, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig, Output, VehicleKind,
+    ControllerKind, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig, LateMeasurements, Output, VehicleKind,
 };
 use brant_cli::fly;
 use strapdown::{MeasurementReport, Micros, NavSolution, SensorSample};
@@ -140,6 +140,20 @@ fn a_replay_is_the_same_if_a_fix_comes_with_a_sample() {
             if matches!(event.sample, SensorSample::Gnss(_)) && event.available_at.0.is_multiple_of(4_000))
     };
     assert!(items.iter().filter(with_a_sample).count() > 2);
+}
+
+/// The estimator holds reports back until the end of the flight, and the log has them too.
+#[test]
+fn a_replay_is_the_same_if_the_fixes_come_late() {
+    for vehicle in VEHICLES {
+        for late_measurements in [LateMeasurements::Rollback, LateMeasurements::DelayedHorizon] {
+            let folder = folder(&format!("replay_late_{vehicle:?}_{late_measurements:?}"));
+            let mut config = one_line(vehicle, 5.0, &folder.join("flight"));
+            config.source.sensors.gnss_delay_s = 0.2;
+            config.estimator.late_measurements = late_measurements;
+            check_replay(&config, &folder);
+        }
+    }
 }
 
 /// How the parts fly further than this is checked elsewhere.

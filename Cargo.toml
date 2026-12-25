@@ -39,7 +39,7 @@ crc = "3.4"
 # How a driver reaches an SPI bus, on a microcontroller and on Linux.
 embedded-hal = "1.0"
 # Filters, for the blocks of `brant-blocks`. The version is the one that strapdown uses, so that there is one copy.
-estimate = "=0.4.1"
+estimate = "=0.6.0"
 # `no_std` sin, cos, sqrt and similar.
 libm = "0.2"
 # The messages of ground stations. The version is exact because the generated types are part of `brant-mavlink`'s public
@@ -51,7 +51,7 @@ mavlink-bindgen = { version = "=0.21.0", default-features = false, features = ["
 # From one kind of number to another. nalgebra uses it too.
 num-traits = { version = "0.2", default-features = false }
 # Guidance, which is part of the autopilot's public API. `std` would leave out microcontrollers.
-orientate = { version = "=0.4.1", default-features = false }
+orientate = { version = "=0.5.0", default-features = false }
 # The search for a route. The version is exact because another one could choose another of two routes that cost the same.
 # It turns on the `std` feature of `num-traits` in `brant-cli`.
 pathfinding = "=4.17.0"
@@ -65,7 +65,7 @@ rand_core = { version = "0.10", default-features = false }
 rand_distr = { version = "0.6", default-features = false }
 # Control, which is part of the autopilot's public API. `std` would leave out microcontrollers, and without it,
 # the attitude controller needs `libm`.
-regulate = { version = "=0.7.0", default-features = false, features = ["libm"] }
+regulate = { version = "=0.8.0", default-features = false, features = ["libm"] }
 # Pseudo-terminals for simulated devices, without `unsafe` here.
 rustix = { version = "1.1", default-features = false, features = ["pty", "std", "termios"] }
 # Serial ports. It is plain Rust over the operating system, and gives any baud rate.
@@ -76,9 +76,9 @@ serde = { version = "1", default-features = false, features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 # Inertial navigation and the simulator. All three are from the same commit, so that there is one copy of each type.
 # They become ordinary versions once strapdown 2 is on crates.io.
-strapdown = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "64149b308752e8954728dc7d1e90f19c7c2fac35" }
-strapdown-cli = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "64149b308752e8954728dc7d1e90f19c7c2fac35" }
-strapdown-physics = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "64149b308752e8954728dc7d1e90f19c7c2fac35" }
+strapdown = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "0503099c4ff311f6dca2bc6c5dd452e6b143efe8" }
+strapdown-cli = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "0503099c4ff311f6dca2bc6c5dd452e6b143efe8" }
+strapdown-physics = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "0503099c4ff311f6dca2bc6c5dd452e6b143efe8" }
 thiserror = "2"
 # Config files.
 toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }

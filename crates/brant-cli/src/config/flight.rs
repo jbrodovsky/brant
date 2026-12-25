@@ -245,8 +245,7 @@ impl<'de> Deserialize<'de> for WindConfig {
 
 /// Which sensors the vehicle has besides its IMU, and the errors that are worth changing. The others are fixed.
 ///
-/// Every measurement is available at once. An estimator can't use a late one yet, so there is no key for a delay before
-/// [issue #450](https://github.com/jbrodovsky/strapdown-rs/issues/450) is done.
+/// Every measurement but a fix is available at once.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct SensorsConfig {
@@ -256,6 +255,9 @@ pub struct SensorsConfig {
     pub gnss: bool,
     /// The time from one fix to the next, in seconds.
     pub gnss_interval_s: f64,
+    /// How long the receiver calculates before a fix comes out, in seconds: 0.05 to 0.2 for a real one. The estimator uses
+    /// no fix that comes late if its `late_measurements` doesn't say how.
+    pub gnss_delay_s: f64,
     /// The standard deviations of a fix's position to the north, to the east and down, in metres.
     pub gnss_position_m: [f64; 3],
     /// The standard deviations of its velocity, in m/s.
@@ -293,6 +295,7 @@ impl Default for SensorsConfig {
             imu_vibration: 5.0,
             gnss: true,
             gnss_interval_s: 1.0,
+            gnss_delay_s: 0.0,
             gnss_position_m: [1.5, 1.5, 3.0],
             gnss_velocity_m_s: [0.1, 0.1, 0.2],
             gnss_lever_arm_m: [0.0, 0.0, -0.1],

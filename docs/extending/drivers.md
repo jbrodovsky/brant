@@ -62,10 +62,11 @@ changed for good.
 
 **`latency` is yours to find out:** how long the receiver calculates. Nothing in the bytes shows it.
 
-!!! warning "Brant doesn't use late fixes yet"
-    A real fix comes some 50 to 200 ms after its moment. The version of `strapdown` that Brant is on reports such a fix as unused, and
-    navigates without it. A newer one [fuses it at its own time](https://github.com/jbrodovsky/strapdown-rs/pull/542). Until Brant has
-    moved there, this driver is good for logging and for checking a receiver, and not for flying.
+!!! warning "Say what the estimator does with late fixes"
+    A real fix comes some 50 to 200 ms after its moment, and a plain `Ins` doesn't use it. On a computer, make it with
+    [`with_rollback`](https://github.com/jbrodovsky/strapdown-rs/blob/v2/crates/strapdown/src/ins.rs), and on a microcontroller
+    with `with_delayed_horizon`. [Fly](../tool/fly.md#late-gnss-fixes) shows what that does in a simulated flight. The starter project
+    doesn't do this yet.
 
 ## An IMU chip
 

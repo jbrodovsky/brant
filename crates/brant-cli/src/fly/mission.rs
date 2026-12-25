@@ -274,6 +274,8 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
             self.part = FlightPart::Item(armed.stage.item);
             let said = Status::new(time, &output.status);
             self.record(&events, &reports, armed, &said, &output.actuators)?;
+        } else {
+            self.add_reports(&[], &reports)?;
         }
         self.from_outside = self.link.exchange(time, &output.status, &mut self.commander)?;
         self.launch_if_ready(time)?;
@@ -291,6 +293,16 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
         Ok(())
     }
 
+    /// Records what the estimator was given, and what became of the measurements. A disarmed vehicle has only the reports
+    /// that its estimator held back until the end.
+    fn add_reports(&mut self, events: &[SensorEvent], reports: &[MeasurementReport]) -> Result<(), BadEnd> {
+        self.recorder.add_events(events, reports)?;
+        for report in reports {
+            self.total.add_report(report);
+        }
+        Ok(())
+    }
+
     /// Records one step of the commander: what it was given, what it did and `said`, and beside it the truth.
     fn record(
         &mut self,
@@ -300,10 +312,7 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
         said: &Status,
         actuators: &Actuators<V>,
     ) -> Result<(), BadEnd> {
-        self.recorder.add_events(events, reports)?;
-        for report in reports {
-            self.total.add_report(report);
-        }
+        self.add_reports(events, reports)?;
         let status = &armed.autopilot;
         // On the ground, a reading of the airspeed that makes no sense is no failure: it is the wind.
         if !armed.is_on_the_ground {

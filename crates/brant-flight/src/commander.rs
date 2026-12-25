@@ -318,6 +318,9 @@ where
     /// The rules for `now`, `events` and `report` are those of [`Autopilot::step`](crate::Autopilot::step): call it
     /// once per IMU sample, and just as often while none comes, with all events that have become available since the
     /// last call.
+    ///
+    /// In the step in which the vehicle is disarmed, `report` also gets what the estimator still held back: see
+    /// [`Autopilot::finish`](crate::Autopilot::finish).
     pub fn step(
         &mut self,
         now: Micros,
@@ -331,6 +334,8 @@ where
                 let status = CommanderStatus::Armed(armed);
                 return CommanderOutput { actuators, status };
             };
+            // The flight is over, so an error of the navigation has nothing to stop any more.
+            flight.finish(report).ok();
             match end {
                 End::Landed => {}
                 End::GaveUp(doubts) => self.gave_up = Some(doubts),
