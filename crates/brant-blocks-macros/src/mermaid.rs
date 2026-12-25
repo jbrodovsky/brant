@@ -50,6 +50,7 @@ fn shape(node: &Node) -> String {
     match &node.kind {
         Kind::Input(_) | Kind::Output(_) => format!("{id}([\"{name}\"])"),
         Kind::Constant(_, value) => format!("{id}([\"{name} = {}\"])", escaped(&value.to_token_stream().to_string())),
+        Kind::Parameter(parameter) => format!("{id}([\"{name}<br/><small>{}</small>\"])", escaped(&short(parameter))),
         Kind::Block(block) => format!("{id}[\"{name}<br/><small>{}</small>\"]", escaped(&short(block))),
         Kind::State(block) => format!("{id}[[\"{name}<br/><small>{}</small>\"]]", escaped(&short(block))),
         Kind::Function(_) => format!("{id}{{{{\"{name}\"}}}}"),
@@ -120,13 +121,14 @@ mod tests {
                 input pose: Pose;
                 output command: f64;
                 constant level: f64 = 1.5;
+                parameter limits: Limits;
                 block controller: regulate::pid::Pid<f64> @ slow;
                 state previous: Delay<Wrapped<Pose>>;
                 function add: sum(left: f64, right: f64) -> f64;
                 wire pose.heading -> sample -> controller.measurement;
                 wire level -> controller.setpoint;
                 wire controller -> hold -> add.left;
-                wire level -> add.right;
+                wire limits.upper -> add.right;
                 wire add -> command;
                 wire pose -> previous;
             }",
@@ -137,6 +139,7 @@ mod tests {
     pose_(["pose"])
     command_(["command"])
     level_(["level = 1.5"])
+    limits_(["limits<br/><small>Limits</small>"])
     previous_[["previous<br/><small>Delay#lt;Wrapped#lt;Pose#gt;#gt;</small>"]]
     add_{{"add"}}
     subgraph rate_slow["slow: every 4 steps"]
@@ -145,7 +148,7 @@ mod tests {
     pose_ -- "heading → (sample) → measurement" --> controller_
     level_ -- "setpoint" --> controller_
     controller_ -- "(hold) → left" --> add_
-    level_ -- "right" --> add_
+    limits_ -- "upper → right" --> add_
     add_ --> command_
     pose_ --> previous_
 "#;

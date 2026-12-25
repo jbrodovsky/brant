@@ -56,8 +56,9 @@ size on a 64-bit computer: 200 bytes
 | Simulink | Here |
 |---|---|
 | Inport, Outport | `input`, `output` |
-| Constant | `constant` |
+| Constant | `constant`, or `parameter` for a setting |
 | Sum, Gain, Saturation, Dead Zone, Relay, Switch | `Sum` and `Difference`, `Gain`, `Limit`, `DeadZone`, `Relay`, `Switch` |
+| Weighted Sample Time | `TimeStep` |
 | Unit Delay, Discrete-Time Integrator | `Delay`, `Integrator`, both a `state` |
 | PID Controller | `Pid` of [regulate](https://jbrodovsky.github.io/regulate/), and its other controllers and filters |
 | 1-D Lookup Table | `Schedule` of regulate |
@@ -88,13 +89,36 @@ controllers of regulate take plain numbers.
 
 ## In the autopilot
 
-This diagram does what `PidAttitude` does, the attitude controller of three PIDs:
+These parts of the autopilot are diagrams themselves:
+
+| Part | What the diagram does | Its drawing |
+|---|---|---|
+| `PidAttitude` | from a wanted attitude to a torque | `PidAttitude::DIAGRAM` |
+| `PidSteering` | from a wanted heading and speed to a torque and a thrust, for boats and rovers | `PidSteering::DIAGRAM` |
+| `Multirotor` | from a point of a trajectory to an attitude and a thrust | `Multirotor::DIAGRAM` |
+
+This is the code of `PidAttitude` that flies:
 
 ```rust
---8<-- "crates/brant-examples/examples/attitude_diagram.rs:diagram"
+--8<-- "crates/brant-flight/src/attitude.rs:diagram"
 ```
 
-An `AttitudeLaw` around it takes it into the autopilot. `Atomic` keeps the diagram as it was if a block fails, as the
+```mermaid
+--8<-- "docs/figures/pid_attitude.mmd"
+```
+
+And this is that of the `Multirotor`. The wind has a diagram of its own, which stands here as one block:
+
+```mermaid
+--8<-- "docs/figures/multirotor.mmd"
+```
+
+The rest is plain Rust: the INS, the path laws, the control of fixed-wings, missions, modes and failsafes.
+
+## A diagram of your own in the autopilot
+
+An `AttitudeLaw` around a diagram takes it into the autopilot. This one has the wires of `PidAttitude`, and also logs them.
+`Atomic` keeps the diagram as it was if a block fails, as the
 autopilot asks of every law:
 
 ```rust
@@ -105,7 +129,7 @@ autopilot asks of every law:
 cargo run --release -p brant-examples --example attitude_diagram
 ```
 
-A simulated x500 flies with it and once more with `PidAttitude`, from the same start and with the same noise:
+A simulated x500 flies with it and once more with the `PidAttitude` of the autopilot, from the same start and with the same noise:
 
 ```text
 steps with the same bits for all four rotors: 5000 of 5000

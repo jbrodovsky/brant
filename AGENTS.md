@@ -5,7 +5,8 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
 
 ## Layout
 
-- `crates/brant-flight/`: the autopilot, missions and failsafes. `no_std`.
+- `crates/brant-flight/`: the autopilot, missions and failsafes. `no_std`. Its control loops are moving onto diagrams of
+  `brant-blocks`, one at a time, and each flies the same bits as before.
 - `crates/brant-msgs/`: the messages between the microcontroller and a computer that plans. `no_std`.
 - `crates/brant-cli/`: the `brant` binary with its `fly` and `plan` commands. Logs, plots and replays are from
   `strapdown-cli`.

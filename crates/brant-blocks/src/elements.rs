@@ -8,6 +8,7 @@
 //! | [`DeadZone`] | zero near zero | Dead Zone |
 //! | [`Relay`] | on above one value, off below another | Relay |
 //! | [`Switch`] | one of two inputs | Switch |
+//! | [`TimeStep`] | the time since the step before | Weighted Sample Time |
 //! | [`Delay`], a `state` | the input of the step before | Unit Delay, Memory |
 //! | [`Integrator`], a `state` | the integral, which can have limits | Discrete-Time Integrator |
 //!
@@ -364,6 +365,34 @@ impl<T: Copy + Debug> Block for Switch<T> {
         } else {
             input.when_false
         })
+    }
+
+    fn reset(&mut self) {}
+}
+
+/// The time since the step before, in seconds. At a slower rate, it is the time since that rate was last due.
+///
+/// It has no input. It is for a function that divides by the time or multiplies with it, since a function doesn't get the
+/// time by itself.
+///
+/// # Examples
+///
+/// ```
+/// use brant_blocks::Block;
+/// use brant_blocks::elements::TimeStep;
+///
+/// assert_eq!(TimeStep.step((), 0.01), Ok(0.01));
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TimeStep;
+
+impl Block for TimeStep {
+    type Input = ();
+    type Output = f64;
+    type Error = Infallible;
+
+    fn step(&mut self, _input: (), time_step: f64) -> Result<f64, Infallible> {
+        Ok(time_step)
     }
 
     fn reset(&mut self) {}

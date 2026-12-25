@@ -54,7 +54,15 @@ impl Names {
     }
 }
 
-/// The `block`s and `state`s, which are the nodes that a diagram owns.
+/// The fields of a diagram's blocks: the `block`s, the `state`s and the `parameter`s.
+fn settings(diagram: &Diagram) -> impl Iterator<Item = (&Node, &Type)> {
+    diagram.nodes.iter().filter_map(|node| match &node.kind {
+        Kind::Block(field) | Kind::State(field) | Kind::Parameter(field) => Some((node, field)),
+        _ => None,
+    })
+}
+
+/// The `block`s and `state`s, which run and can be reset.
 fn owned(diagram: &Diagram) -> impl Iterator<Item = (&Node, &Type)> {
     diagram.nodes.iter().filter_map(|node| match &node.kind {
         Kind::Block(block) | Kind::State(block) => Some((node, block)),
@@ -91,7 +99,9 @@ fn slow(diagram: &Diagram) -> impl Iterator<Item = (&Node, &Ident)> {
 /// The type of what comes out of a node.
 fn signal_type(node: &Node) -> TokenStream {
     match &node.kind {
-        Kind::Input(signal) | Kind::Output(signal) | Kind::Constant(signal, _) => signal.to_token_stream(),
+        Kind::Input(signal) | Kind::Output(signal) | Kind::Constant(signal, _) | Kind::Parameter(signal) => {
+            signal.to_token_stream()
+        }
         Kind::Block(block) | Kind::State(block) => {
             let block_trait = block_trait(node);
             quote_spanned! { node.name.span() => <#block as #block_trait>::Output }
@@ -160,10 +170,11 @@ fn blocks_struct(diagram: &Diagram, names: &Names) -> TokenStream {
     let (visibility, blocks) = (&diagram.visibility, &names.blocks);
     let derives = derives(diagram);
     let title = format!("The blocks of [`{}`].", names.diagram);
-    let fields = owned(diagram).map(|(node, block)| {
+    let fields = settings(diagram).map(|(node, field)| {
         let name = &node.name;
-        let documentation = documentation(node, &format!("The block `{name}`."));
-        quote! { #documentation pub #name: #block }
+        let word = if node.kind.is_steady() { "parameter" } else { "block" };
+        let documentation = documentation(node, &format!("The {word} `{name}`."));
+        quote! { #documentation pub #name: #field }
     });
     quote! {
         #[doc = #title]
@@ -215,7 +226,22 @@ fn signals_struct(diagram: &Diagram, names: &Names) -> TokenStream {
 /// Everything that a wire can start at, except for what never changes.
 fn signal_nodes(diagram: &Diagram) -> impl Iterator<Item = &Node> {
     let nodes = diagram.nodes.iter();
-    nodes.filter(|node| !matches!(node.kind, Kind::Output(_) | Kind::Constant(..)))
+    nodes.filter(|node| !matches!(node.kind, Kind::Output(_)) && !node.kind.is_steady())
+}
+
+/// The nodes that can fail, what they are called, and their errors.
+fn failing(diagram: &Diagram) -> impl Iterator<Item = (&Node, &'static str, TokenStream)> {
+    diagram.nodes.iter().filter_map(|node| match &node.kind {
+        Kind::Block(block) | Kind::State(block) => {
+            let block_trait = block_trait(node);
+            Some((node, "block", quote! { <#block as #block_trait>::Error }))
+        }
+        Kind::Function(function) => {
+            let error = function.error.as_ref()?;
+            Some((node, "function", error.to_token_stream()))
+        }
+        _ => None,
+    })
 }
 
 fn error_enum(diagram: &Diagram, names: &Names) -> TokenStream {
@@ -225,12 +251,11 @@ fn error_enum(diagram: &Diagram, names: &Names) -> TokenStream {
         names.diagram
     );
     let (mut variants, mut messages, mut sources) = (Vec::new(), Vec::new(), Vec::new());
-    for (node, block) in owned(diagram) {
+    for (node, word, node_error) in failing(diagram) {
         let (name, variant) = (&node.name, variant(&node.name));
-        let documentation = format!("The block `{name}` failed.");
-        let block_trait = block_trait(node);
-        let message = format!("block `{name}`: {{}}");
-        variants.push(quote! { #[doc = #documentation] #variant(<#block as #block_trait>::Error) });
+        let documentation = format!("The {word} `{name}` failed.");
+        let message = format!("{word} `{name}`: {{}}");
+        variants.push(quote! { #[doc = #documentation] #variant(#node_error) });
         messages.push(quote! { Self::#variant(error) => ::core::write!(formatter, #message, error) });
         sources.push(quote! { Self::#variant(error) => ::core::option::Option::Some(error) });
     }
@@ -436,6 +461,10 @@ fn constant_bindings(diagram: &Diagram) -> TokenStream {
             let signal = signal(&node.name);
             Some(quote! { let #signal: #constant_type = #value; })
         }
+        Kind::Parameter(parameter) => {
+            let (name, signal) = (&node.name, signal(&node.name));
+            Some(quote_spanned! { name.span() => let #signal: #parameter = self.blocks.#name; })
+        }
         _ => None,
     });
     quote! { #(#bindings)* }
@@ -514,7 +543,16 @@ fn run(node: &Node, schedule: &Schedule, error: &Ident) -> TokenStream {
         Kind::Function(function) => {
             let (path, output) = (&function.path, &function.output);
             let arguments = function_arguments(node, schedule);
-            quote! { { let value: #output = #path(#(#arguments),*); value } }
+            function.error.as_ref().map_or_else(
+                || quote! { { let value: #output = #path(#(#arguments),*); value } },
+                |function_error| {
+                    let variant = variant(name);
+                    quote! { {
+                        let value: ::core::result::Result<#output, #function_error> = #path(#(#arguments),*);
+                        value.map_err(#error::#variant)?
+                    } }
+                },
+            )
         }
         Kind::Block(block) => {
             let (variant, input) = (variant(name), block_input(node, block, schedule));

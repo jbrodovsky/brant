@@ -12,7 +12,8 @@
 //!    [`weighted_least_squares`] shares it and the thrust out among the motors, and if they can't give both, yaw is
 //!    given up first.
 //!
-//! The first three are [`Vehicle::motion`], and the last is [`Vehicle::allocate`].
+//! The first three are [`Vehicle::motion`], which is the block diagram [`Multirotor::DIAGRAM`], and the last is
+//! [`Vehicle::allocate`].
 //!
 //! # Motors
 //!
@@ -91,24 +92,27 @@
 //! ```
 
 pub mod manoeuvres;
+mod position;
 
 pub use manoeuvres::{MultirotorCommand, MultirotorManoeuvres, MultirotorMemory, MultirotorPilot};
 
-use orientate::vehicle::wrap_angle;
-use regulate::allocation::{WlsConfig, weighted_least_squares};
-use regulate::geometric::{
-    AttitudeReference, PointingFrame, PositionGains, TranslationController, TranslationReference, TranslationState,
-    VectorDerivatives,
+use brant_blocks::control::Inhibited;
+use brant_blocks::elements::{Delay, Difference, Sum, TimeStep};
+use brant_blocks::{Atomic, Block};
+use position::{
+    AgainstWind, AgainstWindBlocks, AgainstWindError, ForceLimits, PositionLoop, PositionLoopBlocks, PositionLoopError,
+    PositionLoopInput,
 };
-use regulate::limits::Saturation;
-use regulate::loops::Inhibit;
+use regulate::allocation::{WlsConfig, weighted_least_squares};
+use regulate::geometric::{PointingFrame, PositionGains, TranslationController};
 use regulate::pid::{Gains, Pid};
-use regulate::{ControlError, Controller, OutputLimits};
+use regulate::{ControlError, OutputLimits};
 use strapdown::nalgebra::{Matrix4, Vector3, Vector4};
 use strapdown::uom::si::f64::{Angle, AngularVelocity, Force, Length, Mass, MassRate, Time, Velocity};
 use strapdown::uom::si::{angular_velocity, force, length, time, velocity};
-use strapdown::{LinearAcceleration, LinearVelocity, Ltp, Position, Rot, Vec3};
+use strapdown::{LinearAcceleration, LinearVelocity, Ltp, Position, Vec3};
 
+use crate::fault::time_step_error;
 use crate::vehicle::PART_OF_COURSE_RATE;
 use crate::{
     Allocated, AttitudeThrust, ControlFault, FlightState, FromPath, PathPoint, PathSetpoint, TorqueThrust, Vehicle,
@@ -304,33 +308,28 @@ pub struct MultirotorResponse {
 pub struct Multirotor {
     /// In kg.
     mass: f64,
-    /// What all four motors give together, in N.
-    max_thrust: f64,
+    limits: ForceLimits,
     max_rotor_speed: AngularVelocity,
     /// The drag of all four rotors together at their highest speed, over the speed of the air, in kg/s.
     max_drag_per_airspeed: f64,
     approach_speed: Velocity,
-    /// How far away a point may count as being, in m.
-    farthest_way: f64,
     position_time: Time,
-    translation: TranslationController<f64>,
-    pointing: PointingFrame<f64>,
+    position: Atomic<PositionLoop>,
     /// What 1 N of each motor gives. The columns are the motors, and the rows roll, pitch and yaw in N m, and thrust.
     effect: Matrix4<f64>,
     /// The most that the motors can give of each row of `effect`.
     most_effect: Vector4<f64>,
     motor_limits: [OutputLimits<f64>; 4],
     priorities: WlsConfig<f64, 4, 4>,
-    /// One for the force along each axis of the plane. They only integrate.
-    against_wind: [Pid<f64>; 3],
-    last_command: Option<TrajectoryPoint>,
-    /// Whether the last force was more than the limits allow.
-    force_is_limited: bool,
     /// Whether the motors gave less than was asked of them at any time since the last command.
     motors_are_limited: bool,
 }
 
 impl Multirotor {
+    /// How the way from a point to an attitude and a thrust is wired, as a flowchart in the language of
+    /// [Mermaid](https://mermaid.js.org).
+    pub const DIAGRAM: &'static str = PositionLoop::MERMAID;
+
     /// The control of a vehicle with these `properties`, which gets to where it should be as `response` says.
     ///
     /// # Errors
@@ -356,20 +355,38 @@ impl Multirotor {
         };
         // The controller can limit each axis for itself only. Step 2 limits the whole force instead.
         let unlimited = [OutputLimits::symmetric(f64::MAX)?; 3];
-        let against_wind = Pid::new(
+        let against_wind = Inhibited(Pid::new(
             Gains::parallel(0.0, 1.0 / response.wind_time.value, 0.0)?,
             OutputLimits::symmetric(MOST_WIND_FORCE * mass * GRAVITY)?,
-        );
+        ));
+        let limits = ForceLimits {
+            max_thrust: 4.0 * max_rotor_thrust,
+        };
+        let position = PositionLoop::new(PositionLoopBlocks {
+            mass,
+            limits,
+            farthest_way: response.approach_speed.value * position_time,
+            pointing: PointingFrame::new(-Vector3::z(), Vector3::x())?,
+            elapsed: TimeStep,
+            translation: TranslationController::new(gains, mass, Vector3::new(0.0, 0.0, GRAVITY), unlimited)?,
+            correction: Difference::new(),
+            force_was_limited: Delay::new(false),
+            against_wind: AgainstWind::new(AgainstWindBlocks {
+                north: against_wind,
+                east: against_wind,
+                down: against_wind,
+            }),
+            wanted_force: Sum::new(),
+            last_command: Delay::new(None),
+        });
         Ok(Self {
             mass,
-            max_thrust: 4.0 * max_rotor_thrust,
+            limits,
             max_rotor_speed: properties.max_rotor_speed,
             max_drag_per_airspeed: 4.0 * properties.max_drag_per_airspeed.value,
             approach_speed: response.approach_speed,
-            farthest_way: response.approach_speed.value * position_time,
             position_time: response.position_time,
-            translation: TranslationController::new(gains, mass, Vector3::new(0.0, 0.0, GRAVITY), unlimited)?,
-            pointing: PointingFrame::new(-Vector3::z(), Vector3::x())?,
+            position: Atomic(position),
             effect: effect_of_motors(offset, torque_per_thrust),
             // Two motors push one side up or turn the vehicle one way, and all four lift it.
             most_effect: Vector4::new(2.0 * offset, 2.0 * offset, 2.0 * torque_per_thrust, 4.0) * max_rotor_thrust,
@@ -385,9 +402,6 @@ impl Multirotor {
                 preferred: Vector4::zeros(),
                 priority: DEMAND_OVER_EFFORT,
             },
-            against_wind: [against_wind; 3],
-            last_command: None,
-            force_is_limited: false,
             motors_are_limited: false,
         })
     }
@@ -399,7 +413,7 @@ impl Multirotor {
     pub fn max_airspeed(&self) -> Velocity {
         let weight = self.mass * GRAVITY;
         // The drag of a rotor goes with its speed, and its thrust with the square of that.
-        let part_of_speed = libm::sqrt(weight / self.max_thrust);
+        let part_of_speed = libm::sqrt(weight / self.limits.max_thrust);
         let drag_per_airspeed = self.max_drag_per_airspeed * part_of_speed;
         Velocity::new::<velocity::meter_per_second>(MOST_WIND_FORCE * weight / drag_per_airspeed)
     }
@@ -413,14 +427,6 @@ impl Multirotor {
     /// along it is a large one of the height.
     pub fn max_climb_rate(&self, speed: Velocity) -> Velocity {
         self.approach_speed.min(STEEPEST * speed)
-    }
-
-    /// The largest push to the side in N next to a push of `up`, within the limits of the tilt and of the thrust.
-    fn most_sideways(&self, up: f64) -> f64 {
-        let most = MOST_THRUST * self.max_thrust;
-        let by_tilt = up * libm::tan(MOST_TILT.to_radians());
-        let by_thrust = libm::sqrt(most * most - up * up);
-        by_tilt.min(by_thrust)
     }
 }
 
@@ -527,21 +533,15 @@ impl Vehicle for Multirotor {
         elapsed: Time,
     ) -> Result<AttitudeThrust, ControlFault> {
         let elapsed = elapsed.get::<time::second>();
-        // On a copy, because a vehicle that fails must stay as it was.
-        let mut next = *self;
-        let wanted_force = next.force_towards(command, now, elapsed)?;
-        let force = self.within_limits(&wanted_force);
-        let wanted = self.attitude_along(&force, command, now, elapsed)?;
-        let thrust = self.thrust_along(&force, now)?;
-        next.force_is_limited = force != wanted_force;
-        next.motors_are_limited = false;
-        next.last_command = Some(*command);
-        *self = next;
-        Ok(AttitudeThrust {
-            attitude: Rot::from_raw(wanted.attitude),
-            rate: Vec3::from_si(wanted.angular_velocity),
-            thrust: Force::new::<force::newton>(thrust),
-        })
+        let input = PositionLoopInput {
+            command: *command,
+            now: *now,
+            motors_are_limited: self.motors_are_limited,
+        };
+        let wanted = self.position.step(input, elapsed);
+        let wanted = wanted.map_err(|error| control_error(error, elapsed))?;
+        self.motors_are_limited = false;
+        Ok(wanted)
     }
 
     fn allocate(
@@ -565,115 +565,35 @@ impl Vehicle for Multirotor {
     ///
     /// For a speed of zero it is infinite, since a vehicle that stands still can set off in any direction.
     fn max_course_rate(&self, speed: Velocity, _height: Length) -> Result<AngularVelocity, ControlFault> {
-        let push = PART_OF_COURSE_RATE * self.most_sideways(self.mass * GRAVITY);
+        let push = PART_OF_COURSE_RATE * self.limits.most_sideways(self.mass * GRAVITY);
         Ok(AngularVelocity::new::<angular_velocity::radian_per_second>(
             push / self.mass / speed.value,
         ))
     }
 }
 
-/// The steps between the command and the motors, in their order. Forces are in N along the axes of the plane, whose
-/// third one points down.
-impl Multirotor {
-    /// Step 1: the force that takes the vehicle to its point and carries its weight against the wind.
-    ///
-    /// The controller adds a correction to the force that the command itself needs. A correction that lasts means that
-    /// something pushes the vehicle, and the vehicle learns to push back.
-    fn force_towards(
-        &mut self,
-        command: &TrajectoryPoint,
-        now: &FlightState,
-        elapsed: f64,
-    ) -> Result<Vector3<f64>, ControlError> {
-        let state = TranslationState {
-            position: *now.position.si(),
-            velocity: *now.velocity.si(),
-        };
-        // The controller asks for the speed that makes up the way in the position time. A point that is far away counts
-        // as a closer one, so that this is never more than the approach speed.
-        let way = (command.position.si() - state.position).cap_magnitude(self.farthest_way);
-        let reference = TranslationReference {
-            position: state.position + way,
-            velocity: *command.velocity.si(),
-            acceleration: *command.acceleration.si(),
-        };
-        let force = self.translation.update(&reference, &state, elapsed)?;
-        let correction = force - self.force_for(command);
-        Ok(force + self.force_against_wind(&correction, elapsed)?)
-    }
-
-    /// The force that a vehicle at its point needs to move as `command` says, without wind.
-    fn force_for(&self, command: &TrajectoryPoint) -> Vector3<f64> {
-        (command.acceleration.si() - Vector3::new(0.0, 0.0, GRAVITY)) * self.mass
-    }
-
-    /// The force that the vehicle has learned to need against the wind: an integral of the `correction`. It learns
-    /// nothing while a limit is what keeps the vehicle from its point.
-    fn force_against_wind(&mut self, correction: &Vector3<f64>, elapsed: f64) -> Result<Vector3<f64>, ControlError> {
-        let hold = self.force_is_limited || self.motors_are_limited;
-        let mut force = Vector3::zeros();
-        for ((force, pid), correction) in force.iter_mut().zip(&mut self.against_wind).zip(correction) {
-            if hold {
-                // A `Pid` can be held in one direction only, so hold it in the one in which it would go.
-                pid.inhibit(Saturation::from_commands(*correction, 0.0));
-            }
-            *force = pid.update(correction, &0.0, elapsed)?;
-        }
-        Ok(force)
-    }
-
-    /// Step 2: the closest force that the vehicle can give, with the upward part first but for
-    /// [what is kept](KEPT_FOR_THE_SIDE) for the side.
-    fn within_limits(&self, wanted: &Vector3<f64>) -> Vector3<f64> {
-        let [least, most] = [LEAST_THRUST, MOST_THRUST].map(|part| part * self.max_thrust);
-        let kept = wanted.xy().norm().min(KEPT_FOR_THE_SIDE * most);
-        let up = (-wanted.z).clamp(least, libm::sqrt(most * most - kept * kept));
-        let sideways = wanted.xy().cap_magnitude(self.most_sideways(up));
-        sideways.push(-up)
-    }
-
-    /// Step 3: the attitude with the up axis along `force` and the nose along the heading, and how fast it turns.
-    ///
-    /// How fast it turns comes from the command alone: from the change of the force that it needs, and of its heading,
-    /// since the last call. The change of `force` would be a little closer, but it has the noise of the velocity in
-    /// it, divided by the short time between two calls: with 5 cm/s of noise at 50 Hz, the attitude controller would
-    /// ask for nine times the torque.
-    fn attitude_along(
-        &self,
-        force: &Vector3<f64>,
-        command: &TrajectoryPoint,
-        now: &FlightState,
-        elapsed: f64,
-    ) -> Result<AttitudeReference<f64>, ControlError> {
-        let last = self.last_command.unwrap_or(*command);
-        let (heading, is_within_reach) = heading_within_reach(command.heading, now);
-        // A heading out of reach isn't the one that is turned to, so its change says nothing about how fast to turn.
-        let turned_from = if is_within_reach { last.heading } else { command.heading };
-        let [last_force, next_force] = [&last, command].map(|command| self.within_limits(&self.force_for(command)));
-        self.pointing.reference(
-            &VectorDerivatives {
-                rate: (next_force - last_force) / elapsed,
-                ..VectorDerivatives::constant(*force)
-            },
-            &VectorDerivatives {
-                rate: (direction(command.heading.value) - direction(turned_from.value)) / elapsed,
-                ..VectorDerivatives::constant(direction(heading))
-            },
+/// Why the diagram refused a step of `elapsed` seconds.
+const fn control_error(error: PositionLoopError, elapsed: f64) -> ControlError {
+    match error {
+        PositionLoopError::Translation(error)
+        | PositionLoopError::AgainstWind(
+            AgainstWindError::North(error) | AgainstWindError::East(error) | AgainstWindError::Down(error),
         )
-    }
-
-    /// Also step 3: the part of `force` along the up axis that the vehicle has now, and at least the least thrust. So
-    /// a vehicle that still has to turn doesn't push itself the wrong way.
-    fn thrust_along(&self, force: &Vector3<f64>, now: &FlightState) -> Result<f64, ControlError> {
-        let up = now.attitude.raw() * -Vector3::z();
-        let thrust = force.dot(&up);
-        if thrust.is_finite() {
-            Ok(thrust.max(LEAST_THRUST * self.max_thrust))
-        } else {
-            Err(ControlError::NonFinite)
+        | PositionLoopError::Attitude(error)
+        | PositionLoopError::Thrust(error) => error,
+        PositionLoopError::TimeStep | PositionLoopError::AgainstWind(AgainstWindError::TimeStep) => {
+            time_step_error(elapsed)
         }
+        // The others can't fail.
+        PositionLoopError::Elapsed(never)
+        | PositionLoopError::Correction(never)
+        | PositionLoopError::ForceWasLimited(never)
+        | PositionLoopError::WantedForce(never)
+        | PositionLoopError::LastCommand(never) => match never {},
     }
+}
 
+impl Multirotor {
     /// Step 4: what of the `wanted` torque and thrust the motors leave undone with these `thrusts`.
     fn missing(&self, wanted: &Vector4<f64>, thrusts: &Vector4<f64>) -> Vector4<f64> {
         let missing = wanted - self.effect * thrusts;
@@ -684,19 +604,8 @@ impl Multirotor {
 
     /// Also step 4: the speed at which one rotor has this `thrust`, which goes with the square of the speed.
     fn speed_for(&self, thrust: f64) -> AngularVelocity {
-        self.max_rotor_speed * libm::sqrt(4.0 * thrust / self.max_thrust)
+        self.max_rotor_speed * libm::sqrt(4.0 * thrust / self.limits.max_thrust)
     }
-}
-
-/// The heading to turn to now on the way to the `wanted` one, in rad, and whether that is the wanted one itself.
-fn heading_within_reach(wanted: Angle, now: &FlightState) -> (f64, bool) {
-    // The heading that the vehicle has once it has rolled and pitched upright the shortest way. On its back, either
-    // the nose or the right side points the other way, so neither shows it.
-    let attitude = now.attitude.raw();
-    let present = 2.0 * libm::atan2(attitude.k, attitude.w);
-    let most = MOST_TURN.to_radians();
-    let turn = wrap_angle(wanted.value - present);
-    (present + turn.clamp(-most, most), turn.abs() <= most)
 }
 
 /// The level unit vector towards `heading`, in rad.
@@ -707,6 +616,7 @@ fn direction(heading: f64) -> Vector3<f64> {
 
 #[cfg(test)]
 mod tests {
+    use super::position::closest_force;
     use super::{GRAVITY, Multirotor, MultirotorProperties, MultirotorResponse, TrajectoryPoint};
     use crate::x500::{properties, response};
     use crate::{AttitudeThrust, ControlFault, FlightState, TorqueThrust, Vehicle};
@@ -859,7 +769,7 @@ mod tests {
             ),
         ];
         for (what, force, expected) in cases {
-            let limited = vehicle().within_limits(&force.into());
+            let limited = closest_force(vehicle().limits, force.into());
             assert!(
                 (limited - Vector3::from(expected)).amax() < 1e-9,
                 "{what}: {limited:?} and not {expected:?}"
