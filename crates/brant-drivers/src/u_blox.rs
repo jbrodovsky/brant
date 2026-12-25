@@ -241,14 +241,18 @@ impl UBlox {
                 self.broken_messages = self.broken_messages.saturating_add(1);
                 continue;
             };
-            self.link.message(arrived_at);
+            // Only what was asked for is a good message: a receiver that forgot its settings may still send others.
             match packet {
                 PacketRef::NavPvt(message) => {
+                    self.link.message(arrived_at);
                     let left_at = Micros(arrived_at.0.saturating_sub(self.config.delay().0));
                     let measured_at = self.clock.measured_at(message.itow(), left_at);
                     report = Some(read(&message, measured_at, arrived_at));
                 }
-                PacketRef::AckAck(answer) if answer.is_ack_for::<CfgValSet>() => self.set_up = SetUp::Accepted,
+                PacketRef::AckAck(answer) if answer.is_ack_for::<CfgValSet>() => {
+                    self.link.message(arrived_at);
+                    self.set_up = SetUp::Accepted;
+                }
                 PacketRef::AckNak(answer) if answer.is_nak_for::<CfgValSet>() => self.set_up = SetUp::Refused,
                 _ => {}
             }
