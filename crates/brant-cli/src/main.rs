@@ -88,6 +88,20 @@ enum Command {
         #[arg(long, value_name = "SEVERITY")]
         fail_on: Option<FailOn>,
     },
+    /// Turn a flight log of PX4 or ArduPilot into one that `strapdown replay` can run through other filters.
+    ///
+    /// The new log has the data of the IMU and the fixes of the first GNSS receiver, from 2 s before the first take-off
+    /// on. It appears once it is complete: if this fails, an older file stays as it was.
+    Convert {
+        /// The log: ULog (.ulg) or DataFlash (.bin).
+        log: PathBuf,
+        /// The log to write, replacing any file there.
+        #[arg(short, long, value_name = "FILE.mcap")]
+        output: PathBuf,
+        /// How long before the autopilot got a fix it was measured, in seconds, instead of what the log says.
+        #[arg(long, value_name = "SECONDS")]
+        gnss_delay_s: Option<f64>,
+    },
 }
 
 /// The severity of a finding from which on the command fails.
@@ -155,6 +169,11 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
             json,
             fail_on,
         } => examine(log, html.as_deref(), json.as_deref(), *fail_on)?,
+        Command::Convert {
+            log,
+            output,
+            gnss_delay_s,
+        } => brant_logs::convert(log, output, *gnss_delay_s)?.to_string().into(),
     })
 }
 

@@ -2,19 +2,24 @@
 //!
 //! The estimator EKF3 writes `XKF1` to `XKF4`, and the older EKF2 `NKF1` to `NKF4` with the same fields.
 
+use strapdown::uom::si::angle;
+use strapdown::uom::si::f64::Angle;
+use strapdown::{Body, Ned, RollPitchHeading, Rot};
+
 use crate::flight::{
     Autopilot, Bias, BiasOf, Event, EventKind, Flight, GnssFix, Innovations, Measurement, Refusals, SetDelay, State,
     Vibration, spans_of,
 };
+use crate::recording::{Attitude, ImuSample};
 use crate::series::{Series, Span};
 use crate::table::{Table, Tables};
 
-use super::{is_code, length, logged, stream};
+use super::{imu_samples, is_code, length, logged, numbers, stream};
 
 /// The messages that are read.
 pub(crate) const MESSAGES: &[&str] = &[
-    "ARM", "BARO", "BAT", "CTUN", "ERR", "EV", "GPA", "GPS", "IMU", "MAG", "NKF1", "NKF2", "NKF3", "NKF4", "STAT",
-    "VIBE", "XKF1", "XKF2", "XKF3", "XKF4",
+    "ARM", "ATT", "BARO", "BAT", "CTUN", "ERR", "EV", "GPA", "GPS", "IMU", "MAG", "NKF1", "NKF2", "NKF3", "NKF4",
+    "STAT", "VIBE", "XKF1", "XKF2", "XKF3", "XKF4",
 ];
 
 /// The number of an `EV` message for the take-off.
@@ -475,8 +480,12 @@ fn throttle(log: &Tables) -> Series {
 fn fixes(log: &Tables, table: &Table) -> Vec<GnssFix> {
     let accuracy = log.table("GPA", table.instance);
     let horizontal = series(accuracy, &["HAcc"], 1.0);
+    let vertical = series(accuracy, &["VAcc"], 1.0);
     let speed = series(accuracy, &["SAcc"], 1.0);
-    let field = |name: &str, row: usize| table.column(&[name])?.get(row).copied();
+    let field = |name: &str, row: usize| {
+        let number = table.column(&[name])?.get(row).copied();
+        number.filter(|number| number.is_finite())
+    };
     let known = |accuracy: &Series, time: f64| accuracy.at(time, SAME_MOMENT).filter(|accuracy| *accuracy > 0.0);
     table
         .seconds()
@@ -494,9 +503,11 @@ fn fixes(log: &Tables, table: &Table) -> Vec<GnssFix> {
                 is_3d: field("Status", row).is_some_and(|status| status >= FIX_3D),
                 place_deg: field("Lat", row).zip(field("Lng", row)).map(<[f64; 2]>::from),
                 height: field("Alt", row),
+                ellipsoidal_height: None,
                 velocity,
                 satellites: field("NSats", row),
                 horizontal_accuracy: known(&horizontal, time),
+                vertical_accuracy: known(&vertical, time),
                 speed_accuracy: known(&speed, time),
                 jamming: None,
                 spoofing: None,
@@ -514,4 +525,32 @@ fn gnss_delay(log: &Tables) -> Option<SetDelay> {
             delay: milliseconds / 1e3,
         })
     })
+}
+
+/// What the first IMU measured.
+pub(crate) fn imu(log: &Tables) -> Vec<ImuSample> {
+    log.table("IMU", 0).map_or_else(Vec::new, |table| {
+        imu_samples(table, ["GyrX", "GyrY", "GyrZ"], ["AccX", "AccY", "AccZ"])
+    })
+}
+
+/// The attitude that the estimator had.
+pub(crate) fn attitudes(log: &Tables) -> Vec<Attitude> {
+    let Some(table) = log.table("ATT", 0) else {
+        return Vec::new();
+    };
+    numbers(table, ["Roll", "Pitch", "Yaw"])
+        .map(|(time_us, [roll, pitch, heading])| {
+            let attitude = Rot::<Body, Ned>::from_roll_pitch_heading(RollPitchHeading {
+                roll: Angle::new::<angle::degree>(roll),
+                pitch: Angle::new::<angle::degree>(pitch),
+                heading: Angle::new::<angle::degree>(heading),
+            });
+            let quaternion = attitude.raw();
+            Attitude {
+                time_us,
+                quaternion: [quaternion.w, quaternion.i, quaternion.j, quaternion.k],
+            }
+        })
+        .collect()
 }

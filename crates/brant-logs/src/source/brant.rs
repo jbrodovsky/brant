@@ -264,14 +264,16 @@ fn gnss_fix(time: f64, fix: &strapdown::GnssFix) -> Option<GnssFix> {
         FixVelocity::None => (None, f64::NAN),
     };
     let covariance = fix.position_covariance.si();
-    let [north, east, _]: [f64; 3] = covariance.diagonal().into();
+    let [north, east, up]: [f64; 3] = covariance.diagonal().into();
     Some(GnssFix {
         time,
         is_3d: true,
         place_deg: Some([geodetic.latitude(), geodetic.longitude()].map(|angle| angle.value.to_degrees())),
         height: Some(geodetic.height().get::<length::meter>()),
+        ellipsoidal_height: Some(geodetic.height().get::<length::meter>()),
         velocity,
         horizontal_accuracy: Some(libm::sqrt(f64::midpoint(north, east))),
+        vertical_accuracy: Some(libm::sqrt(up)),
         speed_accuracy: Some(libm::sqrt(speed_variance)).filter(|sigma| sigma.is_finite()),
         ..GnssFix::default()
     })

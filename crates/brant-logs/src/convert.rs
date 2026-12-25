@@ -1,0 +1,146 @@
+//! Turns a log of another autopilot into one that `strapdown replay` runs on.
+
+use std::fmt;
+use std::path::{Path, PathBuf};
+
+use strapdown_cli::import::{self, ImportError, ImportSummary};
+use strapdown_physics::VehicleId;
+
+use crate::ReadError;
+use crate::recording::Unusable;
+
+/// The longest delay of a receiver that is believed, in seconds.
+const LONGEST_DELAY: f64 = 2.0;
+/// Below this rate, an IMU's samples say too little of how the vehicle moved between them, in Hz.
+const SLOW: f64 = 80.0;
+
+/// Why a log can't be converted.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum ConvertError {
+    /// The log could not be read.
+    #[error(transparent)]
+    Read(#[from] ReadError),
+    /// The new log could not be written, or it would replace the old one.
+    #[error(transparent)]
+    Write(#[from] ImportError),
+    /// The log is one of Brant or strapdown.
+    #[error("{}: `strapdown replay` can read this log as it is", .0.display())]
+    IsConverted(PathBuf),
+    /// The log lacks the data of the IMU.
+    #[error("{}: the log has no data of the IMU, or not both its rates and its forces", .0.display())]
+    NoImu(PathBuf),
+    /// More than one in a hundred samples of the IMU isn't later than the one before it.
+    #[error("{}: too many samples of the IMU are out of order", .0.display())]
+    OutOfOrder(PathBuf),
+    /// No filter could start anywhere.
+    #[error(
+        "{}: a filter can start nowhere: that takes a fix of GNSS with a velocity, and an attitude and data of the IMU at \
+         the same time",
+        .0.display()
+    )]
+    NoStart(PathBuf),
+    /// The delay isn't from 0 to 2 s.
+    #[error("the delay of GNSS is {0} s, but it has to be from 0 to {LONGEST_DELAY} s")]
+    Delay(f64),
+}
+
+/// What a conversion wrote, and what a user should know of it. It prints as one line each.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Conversion {
+    /// How many of what were written and left out. A segment is a stretch on which a filter runs without a new start.
+    pub summary: ImportSummary,
+    /// How many samples of the IMU there usually are in a second.
+    pub imu_rate: f64,
+    /// By how much the fixes were put back in time, in seconds.
+    pub gnss_delay: f64,
+    /// Where that delay is from: a parameter in the log, or `None` if the caller gave it or nobody knows it.
+    pub delay_parameter: Option<String>,
+    /// Whether the heights are above the ellipsoid. If not, they are above the sea, because the log has no others.
+    pub has_ellipsoidal_heights: bool,
+}
+
+impl fmt::Display for Conversion {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let summary = &self.summary;
+        writeln!(f, "segments: {}", summary.segments)?;
+        writeln!(f, "IMU samples: {} at {:.0} Hz", summary.imu_samples, self.imu_rate)?;
+        writeln!(f, "gaps: {}", summary.gaps)?;
+        writeln!(f, "GNSS fixes: {}", summary.fixes)?;
+        writeln!(f, "dropped fixes: {}", summary.dropped_fixes)?;
+        writeln!(f, "skipped samples: {}", summary.skipped_samples)?;
+        let source = self.delay_parameter.as_deref().unwrap_or("not from the log");
+        writeln!(f, "GNSS delay: {:.0} ms ({source})", self.gnss_delay * 1e3)?;
+        let heights = if self.has_ellipsoidal_heights {
+            "the ellipsoid"
+        } else {
+            "the sea"
+        };
+        writeln!(f, "heights: above {heights}")?;
+        if self.imu_rate < SLOW {
+            writeln!(
+                f,
+                "\nThe IMU was logged at only {:.0} Hz, so a replay says little on how good a filter is.",
+                self.imu_rate
+            )?;
+        }
+        Ok(())
+    }
+}
+
+/// Writes what the sensors measured in the `log` of PX4 or ArduPilot to `output`, in the format of `strapdown replay`,
+/// and replaces any file there. The new log appears only once it is complete.
+///
+/// - It has the data of the IMU, and the fixes of the first GNSS receiver.
+/// - A filter starts 2 s before the first take-off, or at the first fix if nothing says when the vehicle flew. The
+///   attitude is that of the autopilot's own estimator at that time, and the position and velocity are from the fix.
+/// - A hole in the data of the IMU of up to 1 s is a gap. After a longer one, a filter starts anew.
+/// - A fix is put at the time at which it was measured: `gnss_delay` seconds before the autopilot got it. If that is
+///   `None`, the delay is the one that the autopilot was told, or 0 if the log doesn't say.
+///
+/// # Errors
+///
+/// Returns a [`ConvertError`] if the log can't be read or lacks what a filter needs, or if the new one can't be written.
+///
+/// # Examples
+///
+/// ```no_run
+/// use std::path::Path;
+///
+/// let conversion = brant_logs::convert(Path::new("flight.ulg"), Path::new("flight.mcap"), None)?;
+/// print!("{conversion}");
+/// # Ok::<(), brant_logs::ConvertError>(())
+/// ```
+pub fn convert(log: &Path, output: &Path, gnss_delay: Option<f64>) -> Result<Conversion, ConvertError> {
+    if let Some(delay) = gnss_delay.filter(|delay| !(0.0..=LONGEST_DELAY).contains(delay)) {
+        return Err(ConvertError::Delay(delay));
+    }
+    let recording = crate::read_recording(log)?.ok_or_else(|| ConvertError::IsConverted(log.to_owned()))?;
+    let set = recording
+        .flight
+        .gnss_delay
+        .as_ref()
+        .filter(|set| gnss_delay.is_none() && (0.0..=LONGEST_DELAY).contains(&set.delay));
+    let delay = gnss_delay.or_else(|| set.map(|set| set.delay)).unwrap_or(0.0);
+    let converted = recording.convert(delay).map_err(|why| {
+        let log = log.to_owned();
+        match why {
+            Unusable::NoImu => ConvertError::NoImu(log),
+            Unusable::OutOfOrder => ConvertError::OutOfOrder(log),
+            Unusable::NoStart => ConvertError::NoStart(log),
+        }
+    })?;
+    let summary = import::to_file(log, output, |writer| {
+        for item in &converted.items {
+            writer.write(VehicleId(0), item)?;
+        }
+        Ok(converted.summary)
+    })?;
+    Ok(Conversion {
+        summary,
+        imu_rate: converted.imu_rate,
+        gnss_delay: delay,
+        delay_parameter: set.map(|set| set.parameter.clone()),
+        has_ellipsoidal_heights: converted.has_ellipsoidal_heights,
+    })
+}
