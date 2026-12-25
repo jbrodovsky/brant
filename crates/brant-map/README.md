@@ -1,8 +1,39 @@
 # brant-map
 
-What a 2D lidar sees around a robot that drives indoors.
+Maps from the scans of a 2D lidar, for robots that drive indoors.
 
-`LaserScan` is one turn of the lidar. It has the time of each beam, because the robot moves meanwhile. The maps that are made of such
-scans will be here too.
+This crate is part of [Brant](../../README.md), and works without the rest of it. It allocates, because maps grow with the building,
+so it is for a Linux computer and not for a microcontroller. An autopilot needs nothing from it but plain numbers: if this computer
+stops, the vehicle goes on without it.
 
-This crate is part of [Brant](../../README.md), and works without the rest of it.
+| Type | What it does |
+|---|---|
+| `LaserScan` | One turn of a lidar, with the time of each beam |
+| `ScanPoints` | Makes points of a scan, and takes out how the robot moved during it |
+| `OccupancyGrid` | Puts scans together to a map: free, taken, or not yet seen |
+
+```rust
+use brant_map::strapdown::nalgebra::Vector2;
+use brant_map::strapdown::{Micros, PlanarPose};
+use brant_map::{Cell, GridConfig, LaserScan, MapError, OccupancyGrid, ScanPoints};
+
+/// Adds a scan to a map. `pose_at` asks whatever knows where the robot was, such as a navigator.
+fn add(map: &mut OccupancyGrid, scan: &LaserScan, pose_at: impl Fn(Micros) -> PlanarPose) -> Result<(), MapError> {
+    let lidar_on_robot = PlanarPose::default();
+    let points = ScanPoints::straighten(scan, &lidar_on_robot, &pose_at)?;
+    map.add(&points, &pose_at(points.taken_at()))
+}
+
+let map = OccupancyGrid::new(GridConfig::default())?;
+// Two metres to the north and one to the east.
+assert_eq!(map.cell_at(Vector2::new(2.0, 1.0)), Cell::Unknown);
+# Ok::<(), MapError>(())
+```
+
+`map.save("office.yaml")` writes the map as a YAML file and a PGM image, which ROS tools and image editors can read.
+
+## What it doesn't do
+
+- It takes the pose of the robot as given. If that is off, so is the map.
+- Everything is flat: it knows what is as high as the lidar, and nothing above or below.
+- A beam that doesn't come back says nothing.

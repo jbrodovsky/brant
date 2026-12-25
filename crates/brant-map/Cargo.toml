@@ -13,7 +13,13 @@ keywords = ["mapping", "slam", "lidar", "occupancy", "robotics"]
 rust-version.workspace = true
 
 [dependencies]
+libm.workspace = true
 strapdown.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+brant-world.workspace = true
+strapdown-physics.workspace = true
 
 [lints]
 workspace = true

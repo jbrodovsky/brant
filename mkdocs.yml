@@ -83,6 +83,7 @@ nav:
       - Missions and failsafes: flight/missions.md
   - Rooms:
       - rooms/index.md
+      - Maps: rooms/maps.md
   - The command-line tool:
       - Fly: tool/fly.md
       - Plan: tool/plan.md
