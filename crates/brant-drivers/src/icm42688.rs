@@ -7,7 +7,8 @@
 //! The bus is anything with the traits of [`embedded_hal`], up to 24 MHz in mode 0 or 3. Nothing on it has a checksum: a bit
 //! that is flipped in a number is not noticed.
 //!
-//! [The datasheet](https://invensense.tdk.com/products/icm-42688-p/) has the registers. One setting isn't in it: the chip
+//! [The datasheet](https://invensense.tdk.com/products/icm-42688-p/) has the registers. We could only read a part
+//! of it, so the addresses and bits here are those of the open `icm426xx` crate. One setting isn't in it: the chip
 //! changes its scale by itself when it turns slowly, which other open drivers switch off, and so does this one.
 
 use core::fmt;
