@@ -24,13 +24,22 @@ impl OccupancyGrid {
     ///
     /// # Errors
     ///
-    /// Returns [`MapError::File`] if a file can't be written, and [`MapError::Unsaved`] if `path` doesn't name one or the map is
-    /// empty.
+    /// Returns [`MapError::File`] if a file can't be written, and [`MapError::Unsaved`] if `path` doesn't name one, if it ends in
+    /// `.pgm`, which is for the image, or if the map is empty.
     pub fn save(&self, path: impl AsRef<Path>) -> Result<(), MapError> {
         let path = path.as_ref();
         let image = path.with_extension("pgm");
         let name = image.file_name().and_then(|name| name.to_str());
         let name = name.ok_or(MapError::Unsaved("its path names no file"))?;
+        // Some file systems take small and capital letters for the same.
+        if path
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("pgm"))
+        {
+            return Err(MapError::Unsaved(
+                "its path has to be that of the YAML file, not of the image",
+            ));
+        }
         if self.width() == 0 {
             return Err(MapError::Unsaved("it is empty"));
         }
@@ -69,10 +78,39 @@ impl OccupancyGrid {
         // Writing to a string can't fail.
         let _ = write!(
             text,
-            "image: {image}\nmode: trinary\nresolution: {cell}\norigin: [{}, {}, 0]\nnegate: 0\n\
+            "image: {}\nmode: trinary\nresolution: {cell}\norigin: [{}, {}, 0]\nnegate: 0\n\
              occupied_thresh: {TAKEN_FROM}\nfree_thresh: {FREE_THRESHOLD}\n",
-            corner.y, corner.x
+            quoted(image),
+            corner.y,
+            corner.x
         );
         text
+    }
+}
+
+/// A text as YAML takes it whatever is in it.
+fn quoted(text: &str) -> String {
+    let mut quoted = String::from('"');
+    for letter in text.chars() {
+        match letter {
+            '"' | '\\' => quoted.extend(['\\', letter]),
+            // Writing to a string can't fail.
+            _ if letter.is_control() => drop(write!(quoted, "\\u{:04X}", u32::from(letter))),
+            _ => quoted.push(letter),
+        }
+    }
+    quoted.push('"');
+    quoted
+}
+
+#[cfg(test)]
+mod tests {
+    use super::quoted;
+
+    #[test]
+    fn a_name_stays_one_text_in_yaml() {
+        assert_eq!(quoted("office.pgm"), r#""office.pgm""#);
+        assert_eq!(quoted(r#"a "b" \\: #c"#), r#""a \"b\" \\\\: #c""#);
+        assert_eq!(quoted("a\nb"), r#""a\u000Ab""#);
     }
 }

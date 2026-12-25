@@ -291,7 +291,7 @@ fn main() -> ExampleResult {
     }
 
     if wants_figure() {
-        let colors = [Color::Blue, Color::Orange, Color::Green, Color::Purple, Color::Red];
+        let colors = [Color::Blue, Color::Orange, Color::Green, Color::Purple, Color::Sky];
         let mut figure = Figure::new("east (m)", "north (m)").equal_axes().legend(Corner::Center);
         for ((set, laps), color) in sets.iter().zip(&drives).zip(colors) {
             figure = figure.line(set.name, color, laps.concat());

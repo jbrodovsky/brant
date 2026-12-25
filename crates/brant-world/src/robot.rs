@@ -12,6 +12,7 @@ use strapdown::{
 };
 use strapdown_physics::{DifferentialRover, ImuErrors, OdometryErrors, RoverConfig, Seed, SensorErrors, SensorSuite};
 
+use crate::geometry::Place;
 use crate::{FloorPlan, Lidar, LidarConfig, Scan, Scene};
 
 /// How often the simulation looks at the robot.
@@ -20,6 +21,14 @@ const TICK: Micros = Micros(10_000);
 /// North and east in metres.
 pub fn position(pose: &PlanarPose) -> Vector2<f64> {
     Vector2::new(pose.north.get::<meter>(), pose.east.get::<meter>())
+}
+
+/// Checks that a place to go to is finite.
+fn check_place(place: Vector2<f64>) -> Result<(), NavError> {
+    let is_finite = place.iter().all(|number| number.is_finite());
+    is_finite
+        .then_some(())
+        .ok_or(NavError::NonFinite { what: "place to go to" })
 }
 
 /// Which encoder readings are whose, for estimators.
@@ -118,7 +127,7 @@ pub fn plane() -> Result<TangentPlane, NavError> {
 }
 
 impl LidarRobot {
-    /// A robot that stands at the start of the floor plan.
+    /// A robot that stands at the start of the floor plan. Its lidar begins its first turn with the first tick.
     ///
     /// # Errors
     ///
@@ -196,8 +205,9 @@ impl LidarRobot {
     ///
     /// # Errors
     ///
-    /// Returns an error if the simulator can't go on.
+    /// Returns [`NavError::NonFinite`] if the place isn't finite, and an error if the simulator can't go on.
     pub fn drive_to(&mut self, place: Vector2<f64>) -> Result<Vec<Seen>, NavError> {
+        check_place(place)?;
         let mut seen = Vec::new();
         let is_far = |robot: &Self| (place - position(&robot.pose())).norm() > 0.1;
         while is_far(self) {
@@ -211,8 +221,12 @@ impl LidarRobot {
     ///
     /// # Errors
     ///
-    /// Returns an error if the simulator can't go on.
+    /// Returns [`NavError::NonFinite`] if the pose or the place isn't finite, and an error if the simulator can't go on.
     pub fn steer(&mut self, pose: &PlanarPose, place: Vector2<f64>) -> Result<Vec<Seen>, NavError> {
+        check_place(place)?;
+        if !Place::new(pose).is_finite() {
+            return Err(NavError::NonFinite { what: "robot pose" });
+        }
         let way = Rotation2::new(-pose.heading.get::<radian>()) * (place - position(pose));
         let angle = way.y.atan2(way.x);
         let speed = Velocity::new::<meter_per_second>(0.5 * (1.0 - angle.abs()).max(0.0));

@@ -40,6 +40,8 @@ fn main() -> ExampleResult {
     let mut odometry = ScanOdometry::new(ScanOdometryConfig::default())?;
     let mut errors = Vec::new();
     let mut seconds = (0.0_f64, 0.0_f64);
+    // The few messages of the wheels between two scans hardly take any time.
+    let mut began = Instant::now();
     // --8<-- [start:slam]
     let mut wheels = navigator(PlanarPose::default())?;
     let mut history = PoseHistory::new(Micros(500_000));
@@ -52,7 +54,6 @@ fn main() -> ExampleResult {
             }
             Seen::Scan(scan) => {
                 let pose_at = |time| history.at(time).unwrap_or_default();
-                let began = Instant::now();
                 mapper.step(&scan.view(), pose_at)?;
                 // --8<-- [end:slam]
                 let took = began.elapsed().as_secs_f64();
@@ -66,9 +67,12 @@ fn main() -> ExampleResult {
                     scans: off(placed(&start, &odometry.pose())),
                     mapper: off(mapper.pose()),
                 });
+                began = Instant::now();
+                // --8<-- [start:slam-end]
             }
         }
     }
+    // --8<-- [end:slam-end]
     let ways = robot.way().zip(robot.way().skip(1));
     let way: f64 = ways.map(|(from, to)| (to - from).norm()).sum();
     writeln!(out, "{way:.0} m in {:.0} s", robot.now().as_seconds())?;

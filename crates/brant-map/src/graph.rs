@@ -18,6 +18,8 @@ const SOLVED: f64 = 1e-9;
 const MOST_STEPS: u32 = 500;
 /// A closed loop that is off by more than this, as the square of its standard deviations, loses its weight.
 const DOUBTED: f64 = 10.0;
+/// The least part of itself that is added to the diagonal of the equations, once a step has made the fit worse.
+const LEAST_DAMPING: f64 = 1e-4;
 /// The deviation of a direction of which a link says nothing, in metres and radians.
 const UNKNOWN: f64 = 30.0;
 
@@ -169,31 +171,60 @@ impl Graph {
     /// How much a loop counts, from 0 to 1. One that contradicts the others counts less and less, so that a wrong one is taken
     /// back. This is the scaling of Agarwal, Tipaldi, Spinello, Stachniss and Burgard (2013).
     fn weight(&self, link: &Link) -> f64 {
-        let error = link.error(&self.place(link.from), &self.place(link.to));
-        let off = error.dot(&(link.information * error));
-        let scale = (2.0 * DOUBTED / (DOUBTED + off)).min(1.0);
+        let scale = (2.0 * DOUBTED / (DOUBTED + self.off(link))).min(1.0);
         scale * scale
     }
 
-    /// Finds the poses that fit all links best. The first place stays where it is.
+    /// How far off a link is, as the square of its standard deviations.
+    fn off(&self, link: &Link) -> f64 {
+        let error = link.error(&self.place(link.from), &self.place(link.to));
+        error.dot(&(link.information * error))
+    }
+
+    /// How badly the poses fit all links. This is what [`settle`](Self::settle) makes as small as it can.
+    fn misfit(&self) -> f64 {
+        let way: f64 = self.way.iter().map(|link| self.off(link)).sum();
+        // Its slope is the weight, so a loop that is far off adds at most three times the limit.
+        let loops = self.loops.iter().map(|link| match self.off(link) {
+            off if off > DOUBTED => DOUBTED * (3.0 * off - DOUBTED) / (DOUBTED + off),
+            off => off,
+        });
+        way + loops.sum::<f64>()
+    }
+
+    /// Finds the poses that fit all links best. The first place stays where it is, and the poses never fit worse than before.
     pub(crate) fn settle(&mut self) {
+        let mut damping = 0.0;
         for _ in 0..MOST_ROUNDS {
-            let steps = self.equations().solve();
-            let is_sound = steps.iter().all(|step| step.iter().all(|value| value.is_finite()));
-            if !is_sound {
-                return;
-            }
-            for (place, step) in self.places.iter_mut().zip(&steps) {
-                place.position += step.xy();
-                place.heading += step.z;
-            }
-            if steps.iter().all(|step| step.amax() < SETTLED) {
+            if self.improve(&mut damping) {
                 return;
             }
         }
     }
 
-    fn equations(&self) -> Equations {
+    /// One round of it. Returns whether the poses are settled.
+    ///
+    /// A step that makes the fit worse isn't taken. Then the next ones are shorter, as Levenberg (1944) and Marquardt (1963) do.
+    fn improve(&mut self, damping: &mut f64) -> bool {
+        let steps = self.equations(*damping).solve();
+        let misfit = self.misfit();
+        let before = self.places.clone();
+        for (place, step) in self.places.iter_mut().zip(&steps) {
+            place.position += step.xy();
+            place.heading += step.z;
+        }
+        // Not so either if a step isn't a number.
+        if self.misfit() <= misfit {
+            *damping = if *damping > LEAST_DAMPING { *damping / 10.0 } else { 0.0 };
+        } else {
+            self.places = before;
+            *damping = (*damping * 10.0).max(LEAST_DAMPING);
+        }
+        steps.iter().all(|step| step.amax() < SETTLED)
+    }
+
+    /// The more `damping`, the shorter the steps that solve them.
+    fn equations(&self, damping: f64) -> Equations {
         let nothing = Matrix3::zeros();
         let mut equations = Equations {
             diagonal: vec![nothing; self.places.len()],
@@ -204,6 +235,9 @@ impl Graph {
         let loops = self.loops.iter().map(|link| (link, self.weight(link)));
         for (link, weight) in way.chain(loops) {
             equations.add(link, weight, &self.place(link.from), &self.place(link.to));
+        }
+        for diagonal in &mut equations.diagonal {
+            *diagonal += Matrix3::from_diagonal(&(diagonal.diagonal() * damping));
         }
         equations.hold_the_first();
         equations
@@ -283,11 +317,15 @@ impl Equations {
         let mut size = dot(&rest, &towards);
         let enough = size * SOLVED * SOLVED;
         for _ in 0..MOST_STEPS {
-            if size <= enough || size <= f64::MIN_POSITIVE {
+            // Written so that it also ends if the size isn't a number.
+            let is_left = size > enough && size > f64::MIN_POSITIVE;
+            let change = self.times(&direction);
+            let slope = dot(&direction, &change);
+            // Without a slope, the equations say nothing about this direction.
+            if !(is_left && slope > f64::MIN_POSITIVE) {
                 break;
             }
-            let change = self.times(&direction);
-            let part = size / dot(&direction, &change);
+            let part = size / slope;
             add(&mut steps, part, &direction);
             add(&mut rest, -part, &change);
             towards = way.solve(&rest);
@@ -418,7 +456,7 @@ mod tests {
         assert!(before > 0.4 && after < before / 3.0, "{before} {after}");
         assert_eq!(graph.believed(), 3);
         // It is the best: every place is pushed as much to one side as to the other.
-        let left = graph.equations().right;
+        let left = graph.equations(0.0).right;
         assert!(left.iter().all(|push| push.amax() < 1e-3));
     }
 
@@ -451,5 +489,36 @@ mod tests {
         let here = graph.seen_from(2)[80].unwrap().back();
         assert!((there.place.position - here.place.position).norm() < 1e-9);
         assert!((there.covariance - here.covariance).amax() < 1e-9 * there.covariance.amax());
+    }
+
+    /// The way is so uncertain that the loop bends it a lot. Then whole steps go too far.
+    #[test]
+    fn no_step_makes_the_fit_worse() {
+        for turn in 1..=12 {
+            let (mut graph, _) = twice_around();
+            for link in &mut graph.way {
+                link.information /= 1000.0;
+            }
+            let turn = 0.5 * f64::from(turn);
+            let mut link = seen(0, 80, place(turn, -2.0 * turn, turn));
+            link.information /= 100.0;
+            graph.close(link);
+            let mut damping = 0.0;
+            for _ in 0..30 {
+                let before = graph.misfit();
+                graph.improve(&mut damping);
+                let after = graph.misfit();
+                assert!(after <= before * (1.0 + 1e-9), "{turn}: {before} {after}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_link_that_is_not_a_number_moves_nothing() {
+        let (mut graph, _) = twice_around();
+        graph.close(seen(0, 40, place(f64::NAN, 0.0, 0.0)));
+        let before = graph.places().to_vec();
+        graph.settle();
+        assert_eq!(graph.places(), before);
     }
 }

@@ -94,6 +94,8 @@ pub enum Color {
     Green,
     /// The fourth series.
     Purple,
+    /// The fifth series. Lighter than the others, so it stays apart from them whatever colors one sees.
+    Sky,
     /// Paths, waypoints and other context.
     Grey,
     /// Limits and thresholds.
@@ -149,6 +151,7 @@ impl Color {
             Self::Orange => RGBColor(0xe8, 0x71, 0x0a),
             Self::Green => RGBColor(0x0b, 0x7d, 0x5a),
             Self::Purple => RGBColor(0x8e, 0x24, 0xaa),
+            Self::Sky => RGBColor(0x56, 0xb4, 0xe9),
             Self::Grey => RGBColor(0x9a, 0xa0, 0xa6),
             Self::Red => RGBColor(0xd9, 0x30, 0x25),
         }
