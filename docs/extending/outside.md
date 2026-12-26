@@ -31,7 +31,7 @@ cargo run --release -p brant-examples --example outside
    0.2 s: the position of source 1: in reserve
   22.2 s: the position of source 1: in use
 with it: at most 2.3 m from the line
-without it: at most 66.3 m from the line
+without it: at most 66.4 m from the line
 ```
 
 A velocity is a `SensorSample::Velocity`, and a heading a `SensorSample::Heading`. From a second computer, all of them come as an `OutsideFix` of `brant-msgs`, and
