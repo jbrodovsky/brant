@@ -1,18 +1,12 @@
 //! The `diagram!` macro of the `brant-blocks` crate, whose documentation says how to use it.
 //!
-//! It works in four steps, one for each module:
-//!
-//! 1. `syntax` reads the declarations and wires.
-//! 2. `graph` checks the wires and orders the blocks.
-//! 3. `mermaid` draws the diagram as text.
-//! 4. `codegen` writes the types and the `step` function. `generics` says which of them have which type parameters.
+//! `brant-blocks-syntax` reads the declarations and wires, checks them, orders the blocks and draws the diagram as text.
+//! Here, `codegen` writes the types and the `step` function. `generics` says which of them have which type parameters.
 
 mod codegen;
 mod generics;
-mod graph;
-mod mermaid;
-mod syntax;
 
+use brant_blocks_syntax::{graph, syntax};
 use proc_macro::TokenStream;
 
 /// Wires blocks into a new type that is a block itself. See the documentation of `brant-blocks`.
