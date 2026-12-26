@@ -170,6 +170,55 @@ impl OccupancyGrid {
         })
     }
 
+    /// A map with these cells, row by row from the south, each from the west. What is known counts as seen for long.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NavError::NonFinite`] or [`NavError::Invalid`] if a number can't be used, and [`MapError::TooLarge`] if there are too
+    /// many cells.
+    pub(crate) fn of_cells(
+        config: GridConfig,
+        south_west: Vector2<f64>,
+        width: usize,
+        cells: impl Iterator<Item = Cell>,
+    ) -> Result<Self, MapError> {
+        config.check()?;
+        if !(south_west.x.is_finite() && south_west.y.is_finite()) {
+            return Err(NavError::NonFinite {
+                what: "corner of the map",
+            }
+            .into());
+        }
+        let known = log_odds(config.surest);
+        let cells: Vec<_> = cells
+            .take(config.most_cells.saturating_add(1))
+            .map(|cell| Stored {
+                evidence: match cell {
+                    Cell::Unknown => 0.0,
+                    Cell::Free => -known,
+                    Cell::Taken => known,
+                },
+                seen_by: 0,
+            })
+            .collect();
+        let too_large = || MapError::TooLarge {
+            most: config.most_cells,
+        };
+        if cells.len() > config.most_cells {
+            return Err(too_large());
+        }
+        let height = cells.len().checked_div(width).unwrap_or(0);
+        let number = |count: usize| i32::try_from(count).map_err(|_| too_large());
+        Ok(Self {
+            config,
+            anchor: south_west,
+            first: Index::zeros(),
+            size: Index::new(number(height)?, number(width)?),
+            cells,
+            scans: 0,
+        })
+    }
+
     /// Adds what a scan saw, with the robot at `pose` at the end of it.
     ///
     /// A beam that didn't come back says nothing: there may be nothing within reach, or something black.
