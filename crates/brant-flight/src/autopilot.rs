@@ -403,7 +403,7 @@ where
         let start = estimator.solution();
         // Where an estimator got its start from isn't known here. One that goes by an IMU usually has it from GNSS, so
         // that gets time to come back. One that needs no IMU may be indoors, and can't wait for its first fix.
-        let uses_sources_at_once = estimator.rate().is_some();
+        let uses_sources_at_once = !estimator.goes_by_imu();
         Ok(Self {
             imu_data_end: start.time,
             stepped_at: start.time,
@@ -549,7 +549,7 @@ where
             self.stop_turning(now);
         }
         self.last_state = state.or(self.last_state);
-        let interval = if self.goes_without_imu() {
+        let interval = if self.goes_by_the_clock() {
             self.tick(now)
         } else {
             let newest = self.newest_sample.map(|sample| sample.interval);
@@ -575,8 +575,9 @@ where
         self.estimator.finish(report)
     }
 
-    /// Whether the estimator knows how the vehicle turns without an IMU. Then the clock drives control.
-    fn goes_without_imu(&self) -> bool {
+    /// Whether the estimator says itself how the vehicle turns, as one without an IMU does and one with several. Then the clock
+    /// drives control.
+    fn goes_by_the_clock(&self) -> bool {
         self.estimator.rate().is_some()
     }
 
@@ -598,7 +599,7 @@ where
         let mut outcome = Ok(());
         for event in events {
             let handled = match event.sample {
-                SensorSample::Imu(_) | SensorSample::ImuGap { .. } if self.goes_without_imu() => {
+                SensorSample::Imu(_) | SensorSample::ImuGap { .. } if self.goes_by_the_clock() => {
                     self.take_in_measurement(now, event, report)
                 }
                 SensorSample::Imu(sample) => self.take_in_sample(now, event, &sample, report),
@@ -617,7 +618,9 @@ where
                     }
                 }
                 SensorSample::Position(_) | SensorSample::Velocity(_) => self.listen(now, event, report),
-                SensorSample::Odometry(_) | SensorSample::Heading(_) => self.take_in_measurement(now, event, report),
+                SensorSample::SpareImu(_) | SensorSample::Odometry(_) | SensorSample::Heading(_) => {
+                    self.take_in_measurement(now, event, report)
+                }
                 _ => self.estimator.handle(event, report),
             };
             outcome = outcome.and(handled);

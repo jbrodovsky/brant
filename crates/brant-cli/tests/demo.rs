@@ -331,6 +331,7 @@ fn in_code(output: &Path) -> FlightConfig {
                 to_north_m_s: -5.0,
                 to_east_m_s: 3.75,
             },
+            imu_failure: Vec::new(),
             gnss_outage: Some(OutageConfig {
                 begin_s: 100.0,
                 duration_s: 30.0,

@@ -23,18 +23,19 @@ use strapdown_physics::{Simulator, Touchdown};
 
 use super::error::{BadEnd, FlightError, FlightPart, Section};
 use super::ground_station::{GroundStation, Pace};
+use super::imu_failure::ImuFailures;
 use super::link::{Link, Locates};
 use super::mission_total::MissionTotal;
+use super::navigation::{Navigation, estimator};
 use super::parts::{AnyAttitudeLaw, AnyCourseLaw};
 use super::recorder::{Moment, Recorder};
 use super::summary::{FlightSummary, FlightTotal};
 use super::vehicle::{Actuators, SimulatedVehicle};
 use super::world::{Outage, Start};
-use super::{EXTRA_TIME, SAMPLE, SAMPLES_PER_COMMAND, TIME_FACTOR, estimator, events_up_to_sample, world};
+use super::{EXTRA_TIME, SAMPLE, SAMPLES_PER_COMMAND, TIME_FACTOR, events_up_to_sample, world};
 use crate::config::{FlightConfig, MavlinkConfig, MissionConfig, MissionSource};
 use strapdown_cli::log::FlightTruth;
 use strapdown_cli::magnetic_field::earth_magnetic_field;
-use strapdown_cli::replay::AnyIns;
 
 /// How long the vehicle may take until it can be armed. It needs some seconds of fixes for that.
 const LONGEST_WAIT: Micros = Micros(120_000_000);
@@ -53,8 +54,9 @@ const HOP: f64 = 1.0;
 const NEAR_THE_GROUND: f64 = 60.0;
 
 /// Makes the estimator of a flight, and leaves the state that it starts with where it can be read.
-type MakeEstimator = Box<dyn Fn(&StartState) -> Result<AnyIns, NavError>>;
-type AnyCommander<V> = Commander<AnyIns, AnyCourseLaw, AnyAttitudeLaw, <V as SimulatedVehicle>::Pilot, MakeEstimator>;
+type MakeEstimator = Box<dyn Fn(&StartState) -> Result<Navigation, NavError>>;
+type AnyCommander<V> =
+    Commander<Navigation, AnyCourseLaw, AnyAttitudeLaw, <V as SimulatedVehicle>::Pilot, MakeEstimator>;
 
 /// Where a vehicle has its mission from, and who arms it.
 #[derive(Clone, Copy, Debug)]
@@ -97,6 +99,7 @@ pub(super) fn check<V: SimulatedVehicle>(config: &FlightConfig, orders: Orders<'
     check_wind::<V>(config, &start)?;
     let world = world::simulator_at_rest::<V>(config, &start)?;
     Outage::new(&config.source)?;
+    ImuFailures::new(config)?;
     estimator(config, &world::estimator_start(world.state(), &start.plane))?;
     commander::<V>(config, &start, Rc::new(Cell::new(None)))?;
     Ok(())
@@ -171,6 +174,7 @@ struct MissionFlight<V: SimulatedVehicle> {
     /// Where the estimator of the flight started.
     estimator_start: Rc<Cell<Option<StartState>>>,
     outage: Option<Outage>,
+    imu_failures: ImuFailures,
     recorder: Recorder,
     total: FlightTotal,
     mission: MissionTotal,
@@ -205,6 +209,7 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
         };
         let world = world::simulator_at_rest::<V>(config, &start)?;
         let outage = Outage::new(&config.source)?;
+        let imu_failures = ImuFailures::new(config)?;
         // This refuses the settings of an estimator that can't be made.
         estimator(config, &world::estimator_start(world.state(), &start.plane))?;
         let estimator_start = Rc::new(Cell::new(None));
@@ -223,6 +228,7 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
             last_on_the_ground: Micros(0),
             estimator_start,
             outage,
+            imu_failures,
             recorder: Recorder::create(&config.output, config.estimator.name())?,
             total: FlightTotal::new(outage),
             mission: MissionTotal::new(start.plane, V::mission_style().circles, outage),
@@ -311,7 +317,11 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
         self.world.advance(time)?;
         // The sample of the IMU has to be the last one.
         let mut events = mem::take(&mut self.from_outside);
-        events.extend(events_up_to_sample(&mut self.world, self.outage.as_ref())?);
+        events.extend(events_up_to_sample(
+            &mut self.world,
+            self.outage.as_ref(),
+            &mut self.imu_failures,
+        )?);
         let mut reports = Vec::new();
         let output = self.commander.step(time, &events, &mut |report| reports.push(report));
         if let CommanderStatus::Armed(armed) = &output.status {
@@ -362,6 +372,9 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
                 .filter(|failure| failure.since > self.last_on_the_ground);
         }
         self.total.add_status(&status);
+        if let Some(estimator) = self.commander.estimator() {
+            self.total.add_imus(self.world.time(), estimator);
+        }
     }
 
     /// Records one step of the commander: what it was given, what it did and `said`, and beside it the truth.
@@ -502,9 +515,10 @@ fn commander<V: SimulatedVehicle>(
         ..AlignmentConfig::new(&ins.noise, biases)
     };
     let alignment = Alignment::new(ins, alignment).map_err(|error| section.refuse(error))?;
-    let (settings, date) = (config.estimator.clone(), config.source.date);
+    let settings = config.sensors_on_board().estimators(&config.estimator);
+    let date = config.source.date;
     let make_estimator: MakeEstimator = Box::new(move |start| {
-        let estimator = AnyIns::new(&settings, start, Some(date))?;
+        let estimator = Navigation::new(&settings, start, date)?;
         estimator_start.set(Some(*start));
         Ok(estimator)
     });
