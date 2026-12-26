@@ -106,10 +106,10 @@
     },
     "3ea6a972": {
      "brant": {
-      "median": 0.212,
+      "median": 0.214,
       "rms": 0.298,
       "position_log_score": 0.703,
-      "velocity_log_score": -0.692
+      "velocity_log_score": -0.69
      },
      "ekf2": {
       "median": 0.213,
@@ -134,8 +134,8 @@
     },
     "4de93a35": {
      "brant": {
-      "median": 4.67,
-      "rms": 27.11,
+      "median": 4.671,
+      "rms": 27.112,
       "position_log_score": 3.172,
       "velocity_log_score": 1.321
      },
@@ -333,7 +333,7 @@
       "median": 0.183,
       "rms": 0.399,
       "position_log_score": 0.318,
-      "velocity_log_score": 0.726
+      "velocity_log_score": 0.727
      },
      "ekf2": {
       "median": 0.231,
@@ -350,8 +350,8 @@
       "velocity_log_score": -0.545
      },
      "ekf2": {
-      "median": 0.058,
-      "rms": 0.178,
+      "median": 0.059,
+      "rms": 0.179,
       "position_log_score": 0.717,
       "velocity_log_score": -0.357
      }
@@ -410,13 +410,13 @@
     },
     "1ca6b209": {
      "brant": {
-      "median": 3.26,
-      "rms": 42.28,
+      "median": 3.21,
+      "rms": 42.39,
       "position_log_score": null,
       "velocity_log_score": null
      },
      "ekf2": {
-      "median": 25.19,
+      "median": 25.2,
       "rms": 102.46,
       "position_log_score": null,
       "velocity_log_score": null
@@ -430,7 +430,7 @@
       "velocity_log_score": null
      },
      "ekf2": {
-      "median": 17.38,
+      "median": 17.44,
       "rms": 33.99,
       "position_log_score": null,
       "velocity_log_score": null
@@ -438,8 +438,8 @@
     },
     "2ba88f0a": {
      "brant": {
-      "median": 15.0,
-      "rms": 24.95,
+      "median": 14.85,
+      "rms": 25.05,
       "position_log_score": null,
       "velocity_log_score": null
      },
@@ -452,21 +452,21 @@
     },
     "30d3f845": {
      "brant": {
-      "median": 2.52,
-      "rms": 5.62,
+      "median": 2.49,
+      "rms": 5.86,
       "position_log_score": null,
       "velocity_log_score": null
      },
      "ekf2": {
       "median": 6.77,
-      "rms": 70.04,
+      "rms": 70.05,
       "position_log_score": null,
       "velocity_log_score": null
      }
     },
     "31579e47": {
      "brant": {
-      "median": 10.49,
+      "median": 10.42,
       "rms": 22.37,
       "position_log_score": null,
       "velocity_log_score": null
@@ -480,8 +480,8 @@
     },
     "3ea6a972": {
      "brant": {
-      "median": 18.67,
-      "rms": 39.41,
+      "median": 18.66,
+      "rms": 39.39,
       "position_log_score": null,
       "velocity_log_score": null
      },
@@ -501,14 +501,14 @@
      },
      "ekf2": {
       "median": 277.58,
-      "rms": 369.75,
+      "rms": 369.76,
       "position_log_score": null,
       "velocity_log_score": null
      }
     },
     "4de93a35": {
      "brant": {
-      "median": 27.35,
+      "median": 27.37,
       "rms": 63.42,
       "position_log_score": null,
       "velocity_log_score": null
@@ -522,14 +522,14 @@
     },
     "55d080d6": {
      "brant": {
-      "median": 11.44,
-      "rms": 48.97,
+      "median": 11.57,
+      "rms": 48.16,
       "position_log_score": null,
       "velocity_log_score": null
      },
      "ekf2": {
-      "median": 14.31,
-      "rms": 52.89,
+      "median": 14.33,
+      "rms": 52.86,
       "position_log_score": null,
       "velocity_log_score": null
      }
@@ -550,8 +550,8 @@
     },
     "5d529411": {
      "brant": {
-      "median": 7.72,
-      "rms": 30.88,
+      "median": 7.75,
+      "rms": 41.39,
       "position_log_score": null,
       "velocity_log_score": null
      },
@@ -578,14 +578,14 @@
     },
     "95f74c9e": {
      "brant": {
-      "median": 20.91,
-      "rms": 36.04,
+      "median": 20.95,
+      "rms": 36.05,
       "position_log_score": null,
       "velocity_log_score": null
      },
      "ekf2": {
-      "median": 31.8,
-      "rms": 53.34,
+      "median": 32.38,
+      "rms": 54.26,
       "position_log_score": null,
       "velocity_log_score": null
      }
@@ -612,8 +612,8 @@
       "velocity_log_score": null
      },
      "ekf2": {
-      "median": 14.83,
-      "rms": 19.3,
+      "median": 14.84,
+      "rms": 19.32,
       "position_log_score": null,
       "velocity_log_score": null
      }
@@ -627,7 +627,7 @@
      },
      "ekf2": {
       "median": 2.13,
-      "rms": 13.11,
+      "rms": 13.12,
       "position_log_score": null,
       "velocity_log_score": null
      }
@@ -635,12 +635,12 @@
     "bd2d8eb8": {
      "brant": {
       "median": 2.58,
-      "rms": 12.16,
+      "rms": 12.18,
       "position_log_score": null,
       "velocity_log_score": null
      },
      "ekf2": {
-      "median": 2.07,
+      "median": 2.05,
       "rms": 12.27,
       "position_log_score": null,
       "velocity_log_score": null
@@ -648,8 +648,8 @@
     },
     "bd503a73": {
      "brant": {
-      "median": 36.53,
-      "rms": 56.62,
+      "median": 36.48,
+      "rms": 59.18,
       "position_log_score": null,
       "velocity_log_score": null
      },
@@ -663,7 +663,7 @@
     "c5f5c0ea": {
      "brant": {
       "median": 4.62,
-      "rms": 13.67,
+      "rms": 13.72,
       "position_log_score": null,
       "velocity_log_score": null
      },
@@ -676,8 +676,8 @@
     },
     "d76b1023": {
      "brant": {
-      "median": 17.95,
-      "rms": 42.55,
+      "median": 17.51,
+      "rms": 42.53,
       "position_log_score": null,
       "velocity_log_score": null
      },
@@ -690,8 +690,8 @@
     },
     "e4717cd2": {
      "brant": {
-      "median": 18.79,
-      "rms": 43.19,
+      "median": 18.6,
+      "rms": 43.18,
       "position_log_score": null,
       "velocity_log_score": null
      },
@@ -704,8 +704,8 @@
     },
     "ef76c7fb": {
      "brant": {
-      "median": 29.92,
-      "rms": 48.95,
+      "median": 30.02,
+      "rms": 49.25,
       "position_log_score": null,
       "velocity_log_score": null
      },
@@ -719,13 +719,13 @@
     "f19045fe": {
      "brant": {
       "median": 15.32,
-      "rms": 19.15,
+      "rms": 19.05,
       "position_log_score": null,
       "velocity_log_score": null
      },
      "ekf2": {
-      "median": 14.2,
-      "rms": 28.9,
+      "median": 14.12,
+      "rms": 28.88,
       "position_log_score": null,
       "velocity_log_score": null
      }
@@ -738,7 +738,7 @@
       "velocity_log_score": null
      },
      "ekf2": {
-      "median": 180.4,
+      "median": 180.41,
       "rms": 263.78,
       "position_log_score": null,
       "velocity_log_score": null
@@ -852,10 +852,10 @@
     },
     "3ea6a972": {
      "brant": {
-      "median": 0.212,
+      "median": 0.214,
       "rms": 0.298,
       "position_log_score": 0.703,
-      "velocity_log_score": -0.691
+      "velocity_log_score": -0.69
      },
      "ekf2": {
       "median": 0.213,
@@ -880,8 +880,8 @@
     },
     "4de93a35": {
      "brant": {
-      "median": 4.718,
-      "rms": 28.248,
+      "median": 4.717,
+      "rms": 28.247,
       "position_log_score": 3.176,
       "velocity_log_score": 1.336
      },
@@ -1096,8 +1096,8 @@
       "velocity_log_score": -0.548
      },
      "ekf2": {
-      "median": 0.058,
-      "rms": 0.178,
+      "median": 0.059,
+      "rms": 0.179,
       "position_log_score": 0.717,
       "velocity_log_score": -0.357
      }
@@ -1156,14 +1156,14 @@
     },
     "1ca6b209": {
      "brant": {
-      "median": 3.35,
-      "rms": 41.48,
+      "median": 3.34,
+      "rms": 41.59,
       "position_log_score": null,
       "velocity_log_score": null
      },
      "ekf2": {
       "median": 25.19,
-      "rms": 102.46,
+      "rms": 102.45,
       "position_log_score": null,
       "velocity_log_score": null
      }
@@ -1176,7 +1176,7 @@
       "velocity_log_score": null
      },
      "ekf2": {
-      "median": 17.38,
+      "median": 17.44,
       "rms": 33.99,
       "position_log_score": null,
       "velocity_log_score": null
@@ -1185,7 +1185,7 @@
     "2ba88f0a": {
      "brant": {
       "median": 16.02,
-      "rms": 25.69,
+      "rms": 25.77,
       "position_log_score": null,
       "velocity_log_score": null
      },
@@ -1198,8 +1198,8 @@
     },
     "30d3f845": {
      "brant": {
-      "median": 2.64,
-      "rms": 6.17,
+      "median": 2.49,
+      "rms": 5.54,
       "position_log_score": null,
       "velocity_log_score": null
      },
@@ -1212,7 +1212,7 @@
     },
     "31579e47": {
      "brant": {
-      "median": 10.44,
+      "median": 10.39,
       "rms": 25.59,
       "position_log_score": null,
       "velocity_log_score": null
@@ -1227,7 +1227,7 @@
     "3ea6a972": {
      "brant": {
       "median": 18.94,
-      "rms": 38.56,
+      "rms": 38.52,
       "position_log_score": null,
       "velocity_log_score": null
      },
@@ -1247,15 +1247,15 @@
      },
      "ekf2": {
       "median": 277.58,
-      "rms": 369.75,
+      "rms": 369.76,
       "position_log_score": null,
       "velocity_log_score": null
      }
     },
     "4de93a35": {
      "brant": {
-      "median": 34.6,
-      "rms": 96.01,
+      "median": 34.72,
+      "rms": 96.15,
       "position_log_score": null,
       "velocity_log_score": null
      },
@@ -1268,14 +1268,14 @@
     },
     "55d080d6": {
      "brant": {
-      "median": 13.49,
-      "rms": 48.59,
+      "median": 13.4,
+      "rms": 48.42,
       "position_log_score": null,
       "velocity_log_score": null
      },
      "ekf2": {
-      "median": 14.31,
-      "rms": 52.89,
+      "median": 14.33,
+      "rms": 52.86,
       "position_log_score": null,
       "velocity_log_score": null
      }
@@ -1296,8 +1296,8 @@
     },
     "5d529411": {
      "brant": {
-      "median": 6.74,
-      "rms": 24.97,
+      "median": 6.71,
+      "rms": 37.17,
       "position_log_score": null,
       "velocity_log_score": null
      },
@@ -1324,14 +1324,14 @@
     },
     "95f74c9e": {
      "brant": {
-      "median": 9.9,
+      "median": 9.93,
       "rms": 31.85,
       "position_log_score": null,
       "velocity_log_score": null
      },
      "ekf2": {
-      "median": 31.8,
-      "rms": 53.34,
+      "median": 32.38,
+      "rms": 54.26,
       "position_log_score": null,
       "velocity_log_score": null
      }
@@ -1358,8 +1358,8 @@
       "velocity_log_score": null
      },
      "ekf2": {
-      "median": 14.83,
-      "rms": 19.3,
+      "median": 14.84,
+      "rms": 19.32,
       "position_log_score": null,
       "velocity_log_score": null
      }
@@ -1373,7 +1373,7 @@
      },
      "ekf2": {
       "median": 2.13,
-      "rms": 13.11,
+      "rms": 13.12,
       "position_log_score": null,
       "velocity_log_score": null
      }
@@ -1381,12 +1381,12 @@
     "bd2d8eb8": {
      "brant": {
       "median": 2.12,
-      "rms": 11.82,
+      "rms": 11.84,
       "position_log_score": null,
       "velocity_log_score": null
      },
      "ekf2": {
-      "median": 2.07,
+      "median": 2.05,
       "rms": 12.27,
       "position_log_score": null,
       "velocity_log_score": null
@@ -1394,13 +1394,13 @@
     },
     "bd503a73": {
      "brant": {
-      "median": 23.96,
-      "rms": 44.49,
+      "median": 23.59,
+      "rms": 43.0,
       "position_log_score": null,
       "velocity_log_score": null
      },
      "ekf2": {
-      "median": 52.81,
+      "median": 52.82,
       "rms": 224.83,
       "position_log_score": null,
       "velocity_log_score": null
@@ -1408,8 +1408,8 @@
     },
     "c5f5c0ea": {
      "brant": {
-      "median": 3.09,
-      "rms": 5.7,
+      "median": 3.26,
+      "rms": 5.89,
       "position_log_score": null,
       "velocity_log_score": null
      },
@@ -1422,8 +1422,8 @@
     },
     "d76b1023": {
      "brant": {
-      "median": 18.44,
-      "rms": 43.39,
+      "median": 17.08,
+      "rms": 43.34,
       "position_log_score": null,
       "velocity_log_score": null
      },
@@ -1436,8 +1436,8 @@
     },
     "e4717cd2": {
      "brant": {
-      "median": 19.51,
-      "rms": 44.11,
+      "median": 19.3,
+      "rms": 44.1,
       "position_log_score": null,
       "velocity_log_score": null
      },
@@ -1450,8 +1450,8 @@
     },
     "ef76c7fb": {
      "brant": {
-      "median": 29.97,
-      "rms": 47.79,
+      "median": 29.86,
+      "rms": 47.74,
       "position_log_score": null,
       "velocity_log_score": null
      },
@@ -1465,13 +1465,13 @@
     "f19045fe": {
      "brant": {
       "median": 14.19,
-      "rms": 21.56,
+      "rms": 21.47,
       "position_log_score": null,
       "velocity_log_score": null
      },
      "ekf2": {
-      "median": 14.2,
-      "rms": 28.9,
+      "median": 14.12,
+      "rms": 28.88,
       "position_log_score": null,
       "velocity_log_score": null
      }
@@ -1484,7 +1484,7 @@
       "velocity_log_score": null
      },
      "ekf2": {
-      "median": 180.4,
+      "median": 180.41,
       "rms": 263.78,
       "position_log_score": null,
       "velocity_log_score": null
@@ -1598,10 +1598,10 @@
     },
     "3ea6a972": {
      "brant": {
-      "median": 0.212,
+      "median": 0.213,
       "rms": 0.299,
-      "position_log_score": 0.703,
-      "velocity_log_score": -0.685
+      "position_log_score": 0.704,
+      "velocity_log_score": -0.683
      },
      "ekf2": {
       "median": 0.217,
@@ -1627,7 +1627,7 @@
     "4de93a35": {
      "brant": {
       "median": 4.751,
-      "rms": 27.179,
+      "rms": 27.182,
       "position_log_score": 3.172,
       "velocity_log_score": 1.321
      },
@@ -1702,7 +1702,7 @@
       "velocity_log_score": 0.31
      },
      "ekf2": {
-      "median": 0.167,
+      "median": 0.168,
       "rms": 0.262,
       "position_log_score": 2.083,
       "velocity_log_score": 0.314
@@ -1730,7 +1730,7 @@
       "velocity_log_score": -0.047
      },
      "ekf2": {
-      "median": 0.275,
+      "median": 0.274,
       "rms": 0.882,
       "position_log_score": 1.091,
       "velocity_log_score": -0.006
@@ -1822,10 +1822,10 @@
     },
     "ef76c7fb": {
      "brant": {
-      "median": 0.181,
+      "median": 0.18,
       "rms": 0.398,
       "position_log_score": 0.32,
-      "velocity_log_score": 0.725
+      "velocity_log_score": 0.726
      },
      "ekf2": {
       "median": 0.229,
@@ -1843,7 +1843,7 @@
      },
      "ekf2": {
       "median": 0.058,
-      "rms": 0.186,
+      "rms": 0.187,
       "position_log_score": 0.719,
       "velocity_log_score": -0.345
      }
@@ -1902,8 +1902,8 @@
     },
     "1ca6b209": {
      "brant": {
-      "median": 11.26,
-      "rms": 44.89,
+      "median": 11.3,
+      "rms": 45.03,
       "position_log_score": null,
       "velocity_log_score": null
      },
@@ -1922,8 +1922,8 @@
       "velocity_log_score": null
      },
      "ekf2": {
-      "median": 19.68,
-      "rms": 43.32,
+      "median": 19.43,
+      "rms": 43.3,
       "position_log_score": null,
       "velocity_log_score": null
      }
@@ -1931,7 +1931,7 @@
     "2ba88f0a": {
      "brant": {
       "median": 8.98,
-      "rms": 20.35,
+      "rms": 20.49,
       "position_log_score": null,
       "velocity_log_score": null
      },
@@ -1944,28 +1944,28 @@
     },
     "30d3f845": {
      "brant": {
-      "median": 4.54,
-      "rms": 7.49,
+      "median": 4.45,
+      "rms": 9.82,
       "position_log_score": null,
       "velocity_log_score": null
      },
      "ekf2": {
       "median": 9.41,
-      "rms": 100.9,
+      "rms": 100.91,
       "position_log_score": null,
       "velocity_log_score": null
      }
     },
     "31579e47": {
      "brant": {
-      "median": 9.45,
-      "rms": 25.76,
+      "median": 9.49,
+      "rms": 25.75,
       "position_log_score": null,
       "velocity_log_score": null
      },
      "ekf2": {
-      "median": 12.1,
-      "rms": 25.05,
+      "median": 12.11,
+      "rms": 25.04,
       "position_log_score": null,
       "velocity_log_score": null
      }
@@ -1973,7 +1973,7 @@
     "3ea6a972": {
      "brant": {
       "median": 26.91,
-      "rms": 46.78,
+      "rms": 46.82,
       "position_log_score": null,
       "velocity_log_score": null
      },
@@ -1992,36 +1992,36 @@
       "velocity_log_score": null
      },
      "ekf2": {
-      "median": 280.79,
-      "rms": 364.71,
+      "median": 280.78,
+      "rms": 364.72,
       "position_log_score": null,
       "velocity_log_score": null
      }
     },
     "4de93a35": {
      "brant": {
-      "median": 27.73,
-      "rms": 60.84,
+      "median": 27.74,
+      "rms": 60.83,
       "position_log_score": null,
       "velocity_log_score": null
      },
      "ekf2": {
       "median": 52.33,
-      "rms": 251.0,
+      "rms": 250.99,
       "position_log_score": null,
       "velocity_log_score": null
      }
     },
     "55d080d6": {
      "brant": {
-      "median": 18.61,
-      "rms": 47.47,
+      "median": 18.46,
+      "rms": 47.3,
       "position_log_score": null,
       "velocity_log_score": null
      },
      "ekf2": {
-      "median": 34.83,
-      "rms": 60.84,
+      "median": 34.77,
+      "rms": 60.81,
       "position_log_score": null,
       "velocity_log_score": null
      }
@@ -2042,8 +2042,8 @@
     },
     "5d529411": {
      "brant": {
-      "median": 7.22,
-      "rms": 34.59,
+      "median": 7.15,
+      "rms": 43.11,
       "position_log_score": null,
       "velocity_log_score": null
      },
@@ -2056,8 +2056,8 @@
     },
     "5e9d4b5a": {
      "brant": {
-      "median": 10.94,
-      "rms": 14.36,
+      "median": 10.82,
+      "rms": 14.29,
       "position_log_score": null,
       "velocity_log_score": null
      },
@@ -2071,13 +2071,13 @@
     "95f74c9e": {
      "brant": {
       "median": 23.21,
-      "rms": 42.39,
+      "rms": 42.4,
       "position_log_score": null,
       "velocity_log_score": null
      },
      "ekf2": {
-      "median": 36.36,
-      "rms": 61.07,
+      "median": 35.9,
+      "rms": 61.49,
       "position_log_score": null,
       "velocity_log_score": null
      }
@@ -2104,8 +2104,8 @@
       "velocity_log_score": null
      },
      "ekf2": {
-      "median": 16.69,
-      "rms": 19.27,
+      "median": 16.72,
+      "rms": 19.29,
       "position_log_score": null,
       "velocity_log_score": null
      }
@@ -2118,16 +2118,16 @@
       "velocity_log_score": null
      },
      "ekf2": {
-      "median": 12.63,
-      "rms": 31.2,
+      "median": 12.62,
+      "rms": 31.17,
       "position_log_score": null,
       "velocity_log_score": null
      }
     },
     "bd2d8eb8": {
      "brant": {
-      "median": 5.08,
-      "rms": 10.44,
+      "median": 5.09,
+      "rms": 10.47,
       "position_log_score": null,
       "velocity_log_score": null
      },
@@ -2140,8 +2140,8 @@
     },
     "bd503a73": {
      "brant": {
-      "median": 35.71,
-      "rms": 56.19,
+      "median": 35.45,
+      "rms": 57.77,
       "position_log_score": null,
       "velocity_log_score": null
      },
@@ -2154,8 +2154,8 @@
     },
     "c5f5c0ea": {
      "brant": {
-      "median": 3.44,
-      "rms": 11.27,
+      "median": 2.93,
+      "rms": 7.67,
       "position_log_score": null,
       "velocity_log_score": null
      },
@@ -2168,8 +2168,8 @@
     },
     "d76b1023": {
      "brant": {
-      "median": 20.14,
-      "rms": 47.37,
+      "median": 20.85,
+      "rms": 48.35,
       "position_log_score": null,
       "velocity_log_score": null
      },
@@ -2183,7 +2183,7 @@
     "e4717cd2": {
      "brant": {
       "median": 25.7,
-      "rms": 44.23,
+      "rms": 44.21,
       "position_log_score": null,
       "velocity_log_score": null
      },
@@ -2196,8 +2196,8 @@
     },
     "ef76c7fb": {
      "brant": {
-      "median": 28.84,
-      "rms": 41.49,
+      "median": 28.92,
+      "rms": 41.6,
       "position_log_score": null,
       "velocity_log_score": null
      },
@@ -2210,14 +2210,14 @@
     },
     "f19045fe": {
      "brant": {
-      "median": 13.96,
-      "rms": 18.41,
+      "median": 13.19,
+      "rms": 18.29,
       "position_log_score": null,
       "velocity_log_score": null
      },
      "ekf2": {
-      "median": 15.56,
-      "rms": 29.42,
+      "median": 15.51,
+      "rms": 29.41,
       "position_log_score": null,
       "velocity_log_score": null
      }
@@ -2231,7 +2231,7 @@
      },
      "ekf2": {
       "median": 191.45,
-      "rms": 283.36,
+      "rms": 283.37,
       "position_log_score": null,
       "velocity_log_score": null
      }
@@ -2347,7 +2347,7 @@
       "median": 0.251,
       "rms": 0.331,
       "position_log_score": 0.714,
-      "velocity_log_score": -0.608
+      "velocity_log_score": -0.606
      },
      "ekf2": {
       "median": 0.265,
@@ -2364,24 +2364,24 @@
       "velocity_log_score": 1.001
      },
      "ekf2": {
-      "median": 0.311,
-      "rms": 0.403,
+      "median": 0.313,
+      "rms": 0.405,
       "position_log_score": 1.092,
-      "velocity_log_score": 3.023
+      "velocity_log_score": 3.028
      }
     },
     "4de93a35": {
      "brant": {
-      "median": 5.421,
-      "rms": 34.568,
-      "position_log_score": 3.236,
-      "velocity_log_score": 1.583
+      "median": 5.249,
+      "rms": 33.941,
+      "position_log_score": 3.232,
+      "velocity_log_score": 1.581
      },
      "ekf2": {
-      "median": 5.215,
-      "rms": 46.735,
-      "position_log_score": 5.764,
-      "velocity_log_score": 4.753
+      "median": 5.219,
+      "rms": 46.737,
+      "position_log_score": 5.761,
+      "velocity_log_score": 4.751
      }
     },
     "55d080d6": {
@@ -2449,9 +2449,9 @@
      },
      "ekf2": {
       "median": 0.183,
-      "rms": 0.33,
+      "rms": 0.329,
       "position_log_score": 2.084,
-      "velocity_log_score": 0.334
+      "velocity_log_score": 0.333
      }
     },
     "a3171008": {
@@ -2476,7 +2476,7 @@
       "velocity_log_score": -0.059
      },
      "ekf2": {
-      "median": 0.291,
+      "median": 0.29,
       "rms": 0.925,
       "position_log_score": 1.096,
       "velocity_log_score": -0.024
@@ -2519,9 +2519,9 @@
      },
      "ekf2": {
       "median": 0.092,
-      "rms": 0.232,
-      "position_log_score": -0.491,
-      "velocity_log_score": -0.147
+      "rms": 0.233,
+      "position_log_score": -0.487,
+      "velocity_log_score": -0.146
      }
     },
     "c5f5c0ea": {
@@ -2560,18 +2560,18 @@
       "velocity_log_score": 0.394
      },
      "ekf2": {
-      "median": 0.431,
+      "median": 0.432,
       "rms": 28.63,
-      "position_log_score": 16.932,
-      "velocity_log_score": 14.936
+      "position_log_score": 16.933,
+      "velocity_log_score": 14.937
      }
     },
     "ef76c7fb": {
      "brant": {
-      "median": 0.202,
+      "median": 0.203,
       "rms": 0.441,
       "position_log_score": 0.352,
-      "velocity_log_score": 1.117
+      "velocity_log_score": 1.118
      },
      "ekf2": {
       "median": 0.298,
@@ -2620,22 +2620,22 @@
    "scores": {
     "011e216e": {
      "brant": {
-      "median": 21.06,
-      "rms": 69.57,
+      "median": 21.22,
+      "rms": 72.39,
       "position_log_score": null,
       "velocity_log_score": null
      },
      "ekf2": {
-      "median": 27.21,
-      "rms": 153.79,
+      "median": 27.2,
+      "rms": 153.8,
       "position_log_score": null,
       "velocity_log_score": null
      }
     },
     "099f8c1a": {
      "brant": {
-      "median": 2.41,
-      "rms": 7.3,
+      "median": 2.96,
+      "rms": 6.76,
       "position_log_score": null,
       "velocity_log_score": null
      },
@@ -2648,13 +2648,13 @@
     },
     "1ca6b209": {
      "brant": {
-      "median": 3.17,
-      "rms": 35.65,
+      "median": 3.57,
+      "rms": 40.46,
       "position_log_score": null,
       "velocity_log_score": null
      },
      "ekf2": {
-      "median": 24.78,
+      "median": 24.79,
       "rms": 102.3,
       "position_log_score": null,
       "velocity_log_score": null
@@ -2662,22 +2662,22 @@
     },
     "234e1278": {
      "brant": {
-      "median": 16.16,
-      "rms": 29.86,
+      "median": 16.44,
+      "rms": 31.29,
       "position_log_score": null,
       "velocity_log_score": null
      },
      "ekf2": {
-      "median": 17.51,
-      "rms": 33.89,
+      "median": 17.58,
+      "rms": 33.9,
       "position_log_score": null,
       "velocity_log_score": null
      }
     },
     "2ba88f0a": {
      "brant": {
-      "median": 13.66,
-      "rms": 26.55,
+      "median": 12.93,
+      "rms": 24.97,
       "position_log_score": null,
       "velocity_log_score": null
      },
@@ -2690,36 +2690,36 @@
     },
     "30d3f845": {
      "brant": {
-      "median": 6.09,
-      "rms": 13.05,
+      "median": 2.75,
+      "rms": 7.08,
       "position_log_score": null,
       "velocity_log_score": null
      },
      "ekf2": {
       "median": 6.71,
-      "rms": 66.01,
+      "rms": 66.02,
       "position_log_score": null,
       "velocity_log_score": null
      }
     },
     "31579e47": {
      "brant": {
-      "median": 9.3,
-      "rms": 25.25,
+      "median": 10.11,
+      "rms": 30.64,
       "position_log_score": null,
       "velocity_log_score": null
      },
      "ekf2": {
-      "median": 12.91,
-      "rms": 24.91,
+      "median": 12.9,
+      "rms": 24.92,
       "position_log_score": null,
       "velocity_log_score": null
      }
     },
     "3ea6a972": {
      "brant": {
-      "median": 18.45,
-      "rms": 39.3,
+      "median": 18.5,
+      "rms": 39.08,
       "position_log_score": null,
       "velocity_log_score": null
      },
@@ -2732,42 +2732,42 @@
     },
     "4d909281": {
      "brant": {
-      "median": 50.35,
-      "rms": 95.36,
+      "median": 54.76,
+      "rms": 120.73,
       "position_log_score": null,
       "velocity_log_score": null
      },
      "ekf2": {
-      "median": 277.35,
-      "rms": 367.91,
+      "median": 279.2,
+      "rms": 372.45,
       "position_log_score": null,
       "velocity_log_score": null
      }
     },
     "4de93a35": {
      "brant": {
-      "median": 28.3,
-      "rms": 63.6,
+      "median": 28.09,
+      "rms": 62.85,
       "position_log_score": null,
       "velocity_log_score": null
      },
      "ekf2": {
       "median": 49.67,
-      "rms": 249.87,
+      "rms": 249.82,
       "position_log_score": null,
       "velocity_log_score": null
      }
     },
     "55d080d6": {
      "brant": {
-      "median": 12.96,
-      "rms": 49.17,
+      "median": 7.9,
+      "rms": 46.24,
       "position_log_score": null,
       "velocity_log_score": null
      },
      "ekf2": {
-      "median": 16.07,
-      "rms": 52.66,
+      "median": 16.09,
+      "rms": 52.62,
       "position_log_score": null,
       "velocity_log_score": null
      }
@@ -2788,8 +2788,8 @@
     },
     "5d529411": {
      "brant": {
-      "median": 7.72,
-      "rms": 30.87,
+      "median": 7.74,
+      "rms": 42.04,
       "position_log_score": null,
       "velocity_log_score": null
      },
@@ -2816,14 +2816,14 @@
     },
     "95f74c9e": {
      "brant": {
-      "median": 20.13,
-      "rms": 36.17,
+      "median": 20.87,
+      "rms": 35.91,
       "position_log_score": null,
       "velocity_log_score": null
      },
      "ekf2": {
-      "median": 33.2,
-      "rms": 54.04,
+      "median": 33.61,
+      "rms": 54.49,
       "position_log_score": null,
       "velocity_log_score": null
      }
@@ -2851,15 +2851,15 @@
      },
      "ekf2": {
       "median": 15.43,
-      "rms": 20.62,
+      "rms": 20.61,
       "position_log_score": null,
       "velocity_log_score": null
      }
     },
     "ae8fde9e": {
      "brant": {
-      "median": 1.74,
-      "rms": 4.93,
+      "median": 1.91,
+      "rms": 5.07,
       "position_log_score": null,
       "velocity_log_score": null
      },
@@ -2872,36 +2872,36 @@
     },
     "bd2d8eb8": {
      "brant": {
-      "median": 2.49,
-      "rms": 10.4,
+      "median": 2.46,
+      "rms": 18.58,
       "position_log_score": null,
       "velocity_log_score": null
      },
      "ekf2": {
-      "median": 2.0,
-      "rms": 12.35,
+      "median": 1.99,
+      "rms": 12.34,
       "position_log_score": null,
       "velocity_log_score": null
      }
     },
     "bd503a73": {
      "brant": {
-      "median": 36.47,
-      "rms": 56.56,
+      "median": 40.6,
+      "rms": 63.91,
       "position_log_score": null,
       "velocity_log_score": null
      },
      "ekf2": {
       "median": 48.64,
-      "rms": 180.5,
+      "rms": 180.49,
       "position_log_score": null,
       "velocity_log_score": null
      }
     },
     "c5f5c0ea": {
      "brant": {
-      "median": 3.65,
-      "rms": 8.28,
+      "median": 4.04,
+      "rms": 12.01,
       "position_log_score": null,
       "velocity_log_score": null
      },
@@ -2914,13 +2914,13 @@
     },
     "d76b1023": {
      "brant": {
-      "median": 17.45,
-      "rms": 34.99,
+      "median": 11.84,
+      "rms": 35.98,
       "position_log_score": null,
       "velocity_log_score": null
      },
      "ekf2": {
-      "median": 19.18,
+      "median": 19.21,
       "rms": 38.35,
       "position_log_score": null,
       "velocity_log_score": null
@@ -2928,13 +2928,13 @@
     },
     "e4717cd2": {
      "brant": {
-      "median": 18.79,
+      "median": 18.8,
       "rms": 43.19,
       "position_log_score": null,
       "velocity_log_score": null
      },
      "ekf2": {
-      "median": 380.78,
+      "median": 380.79,
       "rms": 337.34,
       "position_log_score": null,
       "velocity_log_score": null
@@ -2942,8 +2942,8 @@
     },
     "ef76c7fb": {
      "brant": {
-      "median": 29.99,
-      "rms": 49.03,
+      "median": 30.08,
+      "rms": 49.32,
       "position_log_score": null,
       "velocity_log_score": null
      },
@@ -2957,27 +2957,27 @@
     "f19045fe": {
      "brant": {
       "median": 15.32,
-      "rms": 19.16,
+      "rms": 19.11,
       "position_log_score": null,
       "velocity_log_score": null
      },
      "ekf2": {
-      "median": 13.61,
-      "rms": 29.25,
+      "median": 13.56,
+      "rms": 29.26,
       "position_log_score": null,
       "velocity_log_score": null
      }
     },
     "f30ea392": {
      "brant": {
-      "median": 273.11,
-      "rms": 356.64,
+      "median": 267.07,
+      "rms": 348.18,
       "position_log_score": null,
       "velocity_log_score": null
      },
      "ekf2": {
-      "median": 180.97,
-      "rms": 261.37,
+      "median": 180.98,
+      "rms": 261.38,
       "position_log_score": null,
       "velocity_log_score": null
      }

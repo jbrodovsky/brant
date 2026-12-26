@@ -1,0 +1,553 @@
+[
+ {
+  "name": "1",
+  "kind": "rover",
+  "is_simulated": true,
+  "scores": {
+   "brant": {
+    "median": 19.76,
+    "rms": 46.09
+   },
+   "ekf2": {
+    "median": 10.86,
+    "rms": 30.5
+   },
+   "ardupilot": {
+    "median": 43.13,
+    "rms": 79.866
+   }
+  }
+ },
+ {
+  "name": "2",
+  "kind": "rover",
+  "is_simulated": true,
+  "scores": {
+   "brant": {
+    "median": 25.36,
+    "rms": 54.49
+   },
+   "ekf2": {
+    "median": 15.95,
+    "rms": 42.33
+   },
+   "ardupilot": {
+    "median": 36.934,
+    "rms": 44.312
+   }
+  }
+ },
+ {
+  "name": "3",
+  "kind": "rover",
+  "is_simulated": true,
+  "scores": {
+   "brant": {
+    "median": 33.42,
+    "rms": 88.32
+   },
+   "ekf2": {
+    "median": 13.52,
+    "rms": 33.18
+   },
+   "ardupilot": {
+    "median": 29.092,
+    "rms": 51.758
+   }
+  }
+ },
+ {
+  "name": "4",
+  "kind": "rover",
+  "is_simulated": true,
+  "scores": {
+   "brant": {
+    "median": 24.76,
+    "rms": 52.27
+   },
+   "ekf2": {
+    "median": 19.41,
+    "rms": 40.53
+   },
+   "ardupilot": {
+    "median": 10.938,
+    "rms": 43.609
+   }
+  }
+ },
+ {
+  "name": "5",
+  "kind": "rover",
+  "is_simulated": true,
+  "scores": {
+   "brant": {
+    "median": 27.53,
+    "rms": 84.11
+   },
+   "ekf2": {
+    "median": 17.73,
+    "rms": 45.2
+   },
+   "ardupilot": {
+    "median": 69.86,
+    "rms": 100.85
+   }
+  }
+ },
+ {
+  "name": "6",
+  "kind": "rover",
+  "is_simulated": true,
+  "scores": {
+   "brant": {
+    "median": 17.41,
+    "rms": 35.86
+   },
+   "ekf2": {
+    "median": 14.95,
+    "rms": 29.07
+   },
+   "ardupilot": {
+    "median": 23.222,
+    "rms": 60.611
+   }
+  }
+ },
+ {
+  "name": "7",
+  "kind": "rover",
+  "is_simulated": true,
+  "scores": {
+   "brant": {
+    "median": 30.13,
+    "rms": 60.38
+   },
+   "ekf2": {
+    "median": 14.21,
+    "rms": 29.83
+   },
+   "ardupilot": {
+    "median": 19.489,
+    "rms": 61.706
+   }
+  }
+ },
+ {
+  "name": "8",
+  "kind": "rover",
+  "is_simulated": true,
+  "scores": {
+   "brant": {
+    "median": 10.23,
+    "rms": 56.23
+   },
+   "ekf2": {
+    "median": 13.87,
+    "rms": 29.55
+   },
+   "ardupilot": {
+    "median": 28.388,
+    "rms": 55.71
+   }
+  }
+ },
+ {
+  "name": "9",
+  "kind": "rover",
+  "is_simulated": true,
+  "scores": {
+   "brant": {
+    "median": 24.1,
+    "rms": 38.74
+   },
+   "ekf2": {
+    "median": 13.26,
+    "rms": 24.73
+   },
+   "ardupilot": {
+    "median": 33.723,
+    "rms": 49.811
+   }
+  }
+ },
+ {
+  "name": "10",
+  "kind": "rover",
+  "is_simulated": true,
+  "scores": {
+   "brant": {
+    "median": 7.96,
+    "rms": 33.84
+   },
+   "ekf2": {
+    "median": 12.75,
+    "rms": 22.96
+   },
+   "ardupilot": {
+    "median": 12.482,
+    "rms": 37.594
+   }
+  }
+ },
+ {
+  "name": "11",
+  "kind": "rover",
+  "is_simulated": true,
+  "scores": {
+   "brant": {
+    "median": 19.82,
+    "rms": 51.63
+   },
+   "ekf2": {
+    "median": 16.9,
+    "rms": 34.99
+   },
+   "ardupilot": {
+    "median": 18.326,
+    "rms": 40.116
+   }
+  }
+ },
+ {
+  "name": "12",
+  "kind": "rover",
+  "is_simulated": true,
+  "scores": {
+   "brant": {
+    "median": 14.37,
+    "rms": 53.01
+   },
+   "ekf2": {
+    "median": 11.92,
+    "rms": 32.28
+   },
+   "ardupilot": {
+    "median": 43.301,
+    "rms": 76.524
+   }
+  }
+ },
+ {
+  "name": "1",
+  "kind": "boat",
+  "is_simulated": true,
+  "scores": {
+   "brant": {
+    "median": 8.91,
+    "rms": 22.49
+   },
+   "ekf2": {
+    "median": 11.06,
+    "rms": 34.99
+   },
+   "ardupilot": {
+    "median": 33.459,
+    "rms": 40.483
+   }
+  }
+ },
+ {
+  "name": "2",
+  "kind": "boat",
+  "is_simulated": true,
+  "scores": {
+   "brant": {
+    "median": 5.66,
+    "rms": 36.67
+   },
+   "ekf2": {
+    "median": 19.74,
+    "rms": 35.23
+   },
+   "ardupilot": {
+    "median": 15.273,
+    "rms": 39.514
+   }
+  }
+ },
+ {
+  "name": "3",
+  "kind": "boat",
+  "is_simulated": true,
+  "scores": {
+   "brant": {
+    "median": 9.8,
+    "rms": 52.03
+   },
+   "ekf2": {
+    "median": 14.86,
+    "rms": 56.57
+   },
+   "ardupilot": {
+    "median": 15.543,
+    "rms": 26.871
+   }
+  }
+ },
+ {
+  "name": "4",
+  "kind": "boat",
+  "is_simulated": true,
+  "scores": {
+   "brant": {
+    "median": 17.81,
+    "rms": 46.02
+   },
+   "ekf2": {
+    "median": 17.99,
+    "rms": 53.76
+   },
+   "ardupilot": {
+    "median": 15.876,
+    "rms": 21.286
+   }
+  }
+ },
+ {
+  "name": "5",
+  "kind": "boat",
+  "is_simulated": true,
+  "scores": {
+   "brant": {
+    "median": 5.36,
+    "rms": 23.9
+   },
+   "ekf2": {
+    "median": 16.36,
+    "rms": 28.0
+   },
+   "ardupilot": {
+    "median": 8.307,
+    "rms": 42.157
+   }
+  }
+ },
+ {
+  "name": "6",
+  "kind": "boat",
+  "is_simulated": true,
+  "scores": {
+   "brant": {
+    "median": 19.15,
+    "rms": 42.71
+   },
+   "ekf2": {
+    "median": 11.82,
+    "rms": 43.5
+   },
+   "ardupilot": {
+    "median": 13.077,
+    "rms": 63.099
+   }
+  }
+ },
+ {
+  "name": "7",
+  "kind": "boat",
+  "is_simulated": true,
+  "scores": {
+   "brant": {
+    "median": 16.71,
+    "rms": 44.67
+   },
+   "ekf2": {
+    "median": 20.5,
+    "rms": 49.91
+   },
+   "ardupilot": {
+    "median": 18.662,
+    "rms": 53.345
+   }
+  }
+ },
+ {
+  "name": "8",
+  "kind": "boat",
+  "is_simulated": true,
+  "scores": {
+   "brant": {
+    "median": 11.93,
+    "rms": 36.92
+   },
+   "ekf2": {
+    "median": 13.88,
+    "rms": 44.25
+   },
+   "ardupilot": {
+    "median": 13.251,
+    "rms": 53.387
+   }
+  }
+ },
+ {
+  "name": "9",
+  "kind": "boat",
+  "is_simulated": true,
+  "scores": {
+   "brant": {
+    "median": 8.68,
+    "rms": 33.43
+   },
+   "ekf2": {
+    "median": 14.07,
+    "rms": 41.49
+   },
+   "ardupilot": {
+    "median": 8.822,
+    "rms": 33.427
+   }
+  }
+ },
+ {
+  "name": "10",
+  "kind": "boat",
+  "is_simulated": true,
+  "scores": {
+   "brant": {
+    "median": 12.38,
+    "rms": 34.91
+   },
+   "ekf2": {
+    "median": 20.27,
+    "rms": 47.02
+   },
+   "ardupilot": {
+    "median": 14.092,
+    "rms": 21.993
+   }
+  }
+ },
+ {
+  "name": "11",
+  "kind": "boat",
+  "is_simulated": true,
+  "scores": {
+   "brant": {
+    "median": 8.73,
+    "rms": 29.65
+   },
+   "ekf2": {
+    "median": 10.84,
+    "rms": 39.95
+   },
+   "ardupilot": {
+    "median": 23.431,
+    "rms": 29.727
+   }
+  }
+ },
+ {
+  "name": "12",
+  "kind": "boat",
+  "is_simulated": true,
+  "scores": {
+   "brant": {
+    "median": 13.23,
+    "rms": 34.98
+   },
+   "ekf2": {
+    "median": 16.68,
+    "rms": 34.1
+   },
+   "ardupilot": {
+    "median": 16.346,
+    "rms": 34.065
+   }
+  }
+ },
+ {
+  "name": "047d3529-bfd0-44f1-90e6-0b792b896372",
+  "kind": "rover",
+  "is_simulated": false,
+  "scores": {
+   "brant": {
+    "median": 13.54,
+    "rms": 13.31
+   },
+   "ekf2": {
+    "median": 7.03,
+    "rms": 30.39
+   },
+   "ardupilot": {
+    "median": 13.256,
+    "rms": 14.598
+   }
+  }
+ },
+ {
+  "name": "ae8fde9e-e248-4512-8ce7-b7fc7879f9e2",
+  "kind": "rover",
+  "is_simulated": false,
+  "scores": {
+   "brant": {
+    "median": 1.8,
+    "rms": 4.95
+   },
+   "ekf2": {
+    "median": 2.13,
+    "rms": 13.12
+   },
+   "ardupilot": {
+    "median": 2.316,
+    "rms": 2.16
+   }
+  }
+ },
+ {
+  "name": "bd2d8eb8-ebff-46e5-83ca-a2d79532314a",
+  "kind": "rover",
+  "is_simulated": false,
+  "scores": {
+   "brant": {
+    "median": 2.58,
+    "rms": 12.18
+   },
+   "ekf2": {
+    "median": 2.05,
+    "rms": 12.27
+   },
+   "ardupilot": {
+    "median": 0.593,
+    "rms": 29.357
+   }
+  }
+ },
+ {
+  "name": "f33a76e0-7774-4c4d-9dbb-bffac8fcda98",
+  "kind": "rover",
+  "is_simulated": false,
+  "scores": {
+   "brant": {
+    "median": 2.11,
+    "rms": 3.2
+   },
+   "ekf2": {
+    "median": 2.25,
+    "rms": 3.03
+   },
+   "ardupilot": {
+    "median": 0.64,
+    "rms": 0.628
+   }
+  }
+ },
+ {
+  "name": "95f74c9e-1c2b-42e5-93b0-f41eecd0f1d3",
+  "kind": "boat",
+  "is_simulated": false,
+  "scores": {
+   "brant": {
+    "median": 20.95,
+    "rms": 36.05
+   },
+   "ekf2": {
+    "median": 32.38,
+    "rms": 54.26
+   },
+   "ardupilot": {
+    "median": 23.312,
+    "rms": 37.129
+   }
+  }
+ }
+]
