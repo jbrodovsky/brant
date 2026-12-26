@@ -40,6 +40,7 @@ is null. `log.signals` is all of it as one long table.
 | `replay(log, folder, estimators)` | a row for each filter, with what it made of the fixes | [`replay`](replay.md) |
 | `fly(config, folder, seed=1)` | the errors, legs and measurements of a simulated flight, and its log | [`fly`](fly.md) |
 | `fly_many(config, seeds)` | a row for each seed, several flights at the same time | [`fly`](fly.md) |
+| `sail(config, folder, seed=1)` | the same for a boat on its mission | [`sail`](sail.md) |
 | `run("plan", "route.toml", …)` | what any other command prints | [all of them](index.md) |
 
 A config is the path of a TOML file, or a dictionary with what would be in it. So this compares a filter in 20 flights with

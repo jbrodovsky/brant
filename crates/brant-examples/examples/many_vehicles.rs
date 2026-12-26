@@ -61,10 +61,10 @@ fn no_entry() -> Result<Fences, FleetError> {
 fn two(threads: NonZeroUsize) -> Result<(), FleetError> {
     let mut out = stdout().lock();
     // --8<-- [start:two]
-    let mut vehicles = [(1, 0.0), (2, 20.0)]
-        .into_iter()
-        .map(|(number, east)| Vehicle::new(number, 0.0, east))
-        .collect::<Result<Vec<_>, _>>()?;
+    let mut vehicles = Vec::new();
+    for (seed, east) in [(1, 0.0), (2, 20.0)] {
+        vehicles.push(Vehicle::new(seed, 0.0, east)?);
+    }
     for (vehicle, mission) in vehicles.iter_mut().zip([trip(50.0, 0.0)?, trip(0.0, 50.0)?]) {
         vehicle.give(mission, no_entry()?)?;
     }

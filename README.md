@@ -18,7 +18,7 @@
 An autopilot for multirotors and fixed-wing aircraft, in Rust. It is in development, and has flown in simulation only.
 
 It also drives [small robots on wheels](docs/flight/wheels.md), with whatever shows how they move: wheel encoders, visual
-odometry, an IMU or motion capture.
+odometry, an IMU or motion capture. And it takes [boats](docs/flight/boats.md) through whole missions.
 
 It is built on four open crates: [`strapdown`](https://github.com/jbrodovsky/strapdown-rs/tree/v2) for navigation and
 simulation, [`estimate`](https://github.com/jbrodovsky/estimate) for filters,
@@ -100,7 +100,6 @@ log would have been without GNSS. [`brant convert`](docs/tool/convert.md) turns 
   want to fly today, use PX4 or ArduPilot.
 - **Do everything that a ground station offers.** QGroundControl can watch, plan and command, but
   [some of its buttons](docs/tool/qgroundcontrol.md#buttons-for-brant) need an autopilot that it knows.
-- **Take boats through a mission.** They only follow paths.
 - **See obstacles in the air.** Only a robot on wheels maps rooms and drives around things. An aircraft plans around the areas
   and hills that you give it, and knows of nothing else.
 - **Stay the same.** Nothing is on crates.io, and any interface can still change.
@@ -123,7 +122,7 @@ The [milestones](https://github.com/jbrodovsky/brant/milestones) say what comes 
 | [`brant-devices`](crates/brant-devices/) | Simulated devices that send the same bytes as real ones, for testing drivers | no |
 | [`brant-logs`](crates/brant-logs/) | Reads flight logs of PX4, ArduPilot and Brant | no |
 | [`brant-doctor`](crates/brant-doctor/) | Finds what is wrong with the navigation in such a log | no |
-| [`brant-cli`](crates/brant-cli/) | The `brant` command: fly in the simulator, plan routes, drive a robot through rooms, and examine logs | no |
+| [`brant-cli`](crates/brant-cli/) | The `brant` command: fly in the simulator, plan routes, drive a robot through rooms, sail a boat, and examine logs | no |
 | [`brant-examples`](crates/brant-examples/) | The programs that the guide quotes | no |
 
 The guide is in [`docs/`](docs/index.md). `uvx --with-requirements docs/requirements.txt mkdocs serve` shows it.

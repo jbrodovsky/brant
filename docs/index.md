@@ -12,7 +12,7 @@
 
 </div>
 
-An autopilot for multirotors, fixed-wing aircraft and small robots on wheels, in Rust, made of parts that you can swap.
+An autopilot for multirotors, fixed-wing aircraft, small robots on wheels and boats, in Rust, made of parts that you can swap.
 
 It flies on the inertial navigation of [strapdown](https://github.com/jbrodovsky/strapdown-rs/tree/v2). The code that flies in the
 simulator is the code for the microcontroller: it is `no_std`, never allocates and never panics.
@@ -51,7 +51,7 @@ and for 30 s there is no GNSS, which is the kink in its line:
 | [**Concepts**](concepts/parts.md) | how the parts fit together, frames and units, what happens when a part fails |
 | [**Flight**](flight/index.md) | from a line on the map to motor settings, for each kind of vehicle, and whole missions |
 | [**Rooms**](rooms/index.md) | a robot with a lidar that maps a building and drives through it |
-| [**The command-line tool**](tool/index.md) | fly, plan and drive without writing code, and find what is wrong in a flight log |
+| [**The command-line tool**](tool/index.md) | fly, plan, drive and sail without writing code, and find what is wrong in a flight log |
 | [**Your own vehicle**](vehicle/index.md) | from the numbers of your quadrotor to a program for its microcontroller |
 | [**Block diagrams**](diagrams/index.md) | sensors, estimation, guidance and control wired up as in Simulink, and the diagram is the flight code |
 | [**Making it yours**](extending/parts.md) | laws, estimators, drivers and firmware of your own |
@@ -71,9 +71,8 @@ and for 30 s there is no GNSS, which is the kink in its line:
 
 - **Fly a real vehicle.** It has [drivers](extending/drivers.md) for lidars, a GNSS receiver, an IMU chip, motion capture and a robot base that no real
   one has tried, and no board has run it. [`brant record`](tool/record.md) is the way to try the last two without flying.
-- **Take boats through a mission.** They only follow paths.
 - **See obstacles in the air.** Only a robot on wheels maps rooms and drives around things. An aircraft plans around the
-  areas and hills that you give it, and knows of nothing else.
+  areas and hills that you give it, and knows of nothing else. A boat sees nothing either.
 - **Do everything that a ground station offers.** QGroundControl can watch, plan and command, but
   [some of its buttons](tool/qgroundcontrol.md#buttons-for-brant) need an autopilot that it knows.
 

@@ -1,0 +1,54 @@
+# A small boat goes round three corners in a current, and stays at the last one for a while before it comes back:
+#
+#     brant sail examples/sail.toml
+#
+# Paths are relative to the folder in which the command runs. `--seed` and `--output` win over this file. `brant setup sail`
+# prints a file with every option.
+
+[source]
+kind = "simulator"
+seed = 1
+date = 2026-06-21
+
+# A pier on a lake, with the boat's nose to the east.
+[source.start]
+latitude_deg = 45.6
+longitude_deg = 10.65
+height_m = 112.0
+course_deg = 90.0
+
+# The current comes from the west-south-west.
+[source.current]
+to_north_m_s = 0.2
+to_east_m_s = 0.5
+
+[source.waves]
+height_m = 0.2
+period_s = 2.5
+towards_deg = 60.0
+
+[vehicle]
+# The Otter, a boat of 2 m with a propeller on each side.
+kind = "two-propellers"
+
+# What it carries. A section is a sensor that is on board, and the estimator is told of it.
+[sensors.imu]
+
+[sensors.gnss]
+
+[sensors.baro]
+
+[sensors.mag]
+
+[estimator]
+kind = "ekf"
+
+[guidance]
+kind = "integral-line-of-sight"
+
+[mission]
+file = "examples/sail-mission.toml"
+
+[output]
+# It is made if there is none.
+folder = "target/sail"

@@ -22,12 +22,13 @@ None needs hardware or data. With `-- --figure` at the end, a program also draws
 | `without_gnss` | a whole mission without a GNSS receiver | [Sources of positions](../extending/outside.md#arming-without-gnss) |
 | `many_vehicles` | two vehicles in one process, or as many as you like, and missions from outside of the autopilot | [Many vehicles](../flight/many.md) |
 
-## Robots on wheels
+## Robots on wheels and boats
 
 | Program | What it shows | Page |
 |---|---|---|
 | `on_wheels` | one robot on one track, with five sets of sensors | [Robots on wheels](../flight/wheels.md#example) |
 | `rover_mission` | a whole mission round a house, and what the robot does when it loses GNSS | [Robots on wheels](../flight/wheels.md#whole-missions) |
+| `boat_mission` | the mission of a boat in a current, and what it does when it loses GNSS | [Boats](../flight/boats.md#example) |
 | `rooms` | simulated rooms and what a lidar sees in them | [Rooms and a lidar](../rooms/index.md#example) |
 | `mapping` | a map from scans whose places are known | [Maps](../rooms/maps.md) |
 | `slam` | a map of a building that the robot doesn't know | [Mapping an unknown building](../rooms/slam.md) |

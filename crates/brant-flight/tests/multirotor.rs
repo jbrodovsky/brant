@@ -66,6 +66,7 @@ impl Airframe<4> for Lopsided {
 /// The conditions of a body that moves through the air like this, and doesn't turn.
 fn moving_through(air: AirRelative) -> Conditions {
     Conditions {
+        water: None,
         body: BodyState {
             position: Vec3::zeros(),
             velocity: Vec3::zeros(),

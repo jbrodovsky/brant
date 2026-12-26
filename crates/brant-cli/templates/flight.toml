@@ -155,8 +155,8 @@ kind = "multirotor"
 #noise_ut = 0.5
 #interval_s = 0.1
 
-# Sensors for the autopilot, which the estimator doesn't use. A fixed-wing needs
-# its airspeed, and a multirotor doesn't use it.
+# Sensors for the autopilot, which the estimator doesn't use by default. A
+# fixed-wing needs its airspeed, and a multirotor doesn't use it.
 [sensors.airspeed]
 #noise_pa = 3.0
 #interval_s = 0.02
@@ -199,6 +199,17 @@ kind = "ekf"
 #mag_bias_walk_ut_per_sqrt_h = 0.0
 # How far the magnetic field may be from the one that it expects.
 #unmodeled_magnetic_field_ut = 5.0
+# Whether it uses the airspeed sensor. It then estimates the wind too. The next
+# three need this.
+#airspeed = false
+# The airspeed from which on it uses the sensor.
+#least_airspeed_m_s = 8.0
+# How fast the wind changes along north and east.
+#wind_walk_m_s_per_sqrt_s = 0.4
+# Only for an aircraft that flies on its wings, never for a multirotor: how far
+# its nose is off from where it flies to through the air. Without it, the estimator
+# makes no use of that.
+#sideslip_deg = 17.0
 # What it does about a fix that comes late: "rollback" goes back and calculates
 # anew, "delayed_horizon" stays some steps behind, which suits a microcontroller,
 # and "unused" leaves it out.
@@ -219,7 +230,8 @@ kind = "ekf"
 # and its speed. Those below are for the multirotor at 5 m/s.
 [guidance]
 kind = "line-of-sight"
-# How far ahead it aims. Not with "vector-field".
+# How far ahead it aims. Not with "vector-field". With "pure-pursuit", the default is
+# 15.
 #lookahead_m = 6.25
 # Only with "integral-line-of-sight": how quickly its integral grows.
 #integral_gain_m_s = 0.75

@@ -67,6 +67,15 @@ def test_many_flights_are_the_same_as_one_by_one(flight):
     assert flights["position_error_rms_m"][0] != flights["position_error_rms_m"][1]
 
 
+def test_a_boat_sails_its_mission(tmp_path, monkeypatch):
+    # The config names its mission from the root of the repository.
+    monkeypatch.chdir(EXAMPLES.parent)
+    trip = brant.sail(EXAMPLES / "sail.toml", tmp_path / "sail", seed=2)
+    assert trip.summary["bad_end"] is None
+    assert trip.legs["part"][-1] == "is moored"
+    assert "velocity.north" in trip.log().names
+
+
 def test_a_diagnosis_is_a_table_and_a_text(log_file):
     diagnosis = brant.diagnose(log_file)
     assert diagnosis.findings.columns == ["rule", "severity", "title", "evidence", "causes", "actions"]

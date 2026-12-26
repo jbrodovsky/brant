@@ -98,6 +98,7 @@ nav:
       - Multirotor: flight/multirotor.md
       - Fixed-wing: flight/fixed-wing.md
       - Robots on wheels: flight/wheels.md
+      - Boats: flight/boats.md
       - Missions and failsafes: flight/missions.md
       - Many vehicles: flight/many.md
   - Rooms:
@@ -117,6 +118,7 @@ nav:
       - Budget: tool/budget.md
       - Plan: tool/plan.md
       - Drive: tool/drive.md
+      - Sail: tool/sail.md
       - Doctor: tool/doctor.md
       - Outage: tool/outage.md
       - Record: tool/record.md
