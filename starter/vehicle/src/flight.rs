@@ -3,15 +3,13 @@
 use core::fmt;
 
 use brant_flight::{
-    CommanderOutput, CommanderStatus, ControlFault, Disarmed, Mission, MissionError, MissionItem, Mode, Refusal,
-    Request,
+    CommanderOutput, CommanderStatus, ControlFault, Disarmed, MeasuredStart, Mission, MissionError, MissionItem, Mode,
+    NoisyImu, Refusal, Request,
 };
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::f64::{AngularVelocity, Length, Velocity};
 use strapdown::uom::si::{angular_velocity, length, velocity};
-use strapdown::{
-    Estimator, Geodetic, Micros, NavError, NavSolution, Plant, SensorEvent, SensorSource, StartState, TangentPlane,
-};
+use strapdown::{Estimator, Geodetic, Micros, NavError, NavSolution, Plant, SensorEvent, SensorSource, TangentPlane};
 use strapdown_physics::BodyState;
 
 use crate::autopilot::{Autopilot, Navigation, commander};
@@ -122,9 +120,11 @@ pub struct Summary {
     /// The part of the flight in which a motor was at its limit, in percent. If that is more than a few, the vehicle is
     /// tuned too fast or too weak.
     pub at_the_limit_percent: f64,
+    /// The IMU, if it was noisier than the navigation is told in [`world::ins_config`]. **Find out why before you fly.**
+    pub noisy_imu: Option<NoisyImu>,
 }
 
-/// Flies the mission once. `watch` is shown every step.
+/// Flies the mission once, in the world that `seed` gives. `watch` is shown every step.
 ///
 /// # Errors
 ///
@@ -133,16 +133,33 @@ pub fn fly<F>(
     seed: u64,
     velocity_time: f64,
     make_navigation: F,
+    watch: impl FnMut(&Moment<'_>),
+) -> Result<Summary, FlightError>
+where
+    F: Fn(&MeasuredStart) -> Result<Navigation, NavError>,
+{
+    fly_in(world::standing(seed)?, velocity_time, make_navigation, watch)
+}
+
+/// As [`fly`], in a `world` of your own.
+///
+/// # Errors
+///
+/// Returns a [`FlightError`] if the vehicle can't fly it. If it was never ready to arm, that says why.
+pub fn fly_in<F>(
+    mut world: World,
+    velocity_time: f64,
+    make_navigation: F,
     mut watch: impl FnMut(&Moment<'_>),
 ) -> Result<Summary, FlightError>
 where
-    F: Fn(&StartState) -> Result<Navigation, NavError>,
+    F: Fn(&MeasuredStart) -> Result<Navigation, NavError>,
 {
-    let mut world = world::standing(seed)?;
     let mut autopilot = commander(velocity_time, make_navigation)?;
     autopilot.load(mission()?)?;
     let plane = TangentPlane::new(Geodetic::from_ecef(&world.state().position)?);
     let mut record = Record::default();
+    let mut ready = Ok(());
     while world.time() < LONGEST {
         // There is no heap, so the list has a fixed length. The first event fills it, and the others replace that.
         let Some(first) = world.next()? else {
@@ -174,17 +191,20 @@ where
             if record.has_flown() {
                 return record.summary(disarmed);
             }
+            ready = disarmed.ready;
+            record.summary.noisy_imu = disarmed.noisy_imu;
             arm_if_ready(&mut autopilot, disarmed)?;
         }
         world.advance(Micros(world.time().0.saturating_add(SAMPLE.0)))?;
         record.touch(&mut world);
     }
+    ready.map_err(Refusal::NotReady)?;
     Err(FlightError::TooLate)
 }
 
 fn arm_if_ready<F>(autopilot: &mut Autopilot<F>, disarmed: &Disarmed) -> Result<(), Refusal>
 where
-    F: Fn(&StartState) -> Result<Navigation, NavError>,
+    F: Fn(&MeasuredStart) -> Result<Navigation, NavError>,
 {
     if disarmed.ready.is_ok() {
         autopilot.request(Request::Arm)?;

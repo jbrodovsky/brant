@@ -133,7 +133,8 @@ pub struct Disarmed {
     pub event: Option<NavError>,
     /// If an IMU is noisier than stated, which one and by how much. Of several, it is the noisiest. **Warn whoever flies the
     /// vehicle.** It is only allowed if the [`Aligner`] allows
-    /// [more noise](strapdown::AlignmentConfig::most_noise). `make_estimator` has to tell the estimator then.
+    /// [more noise](strapdown::AlignmentConfig::most_noise). `make_estimator` has to tell the estimator then, and a
+    /// [`MeasuredAlignment`](crate::MeasuredAlignment) gives it the noise for that.
     pub noisy_imu: Option<NoisyImu>,
     /// If the vehicle gave up its last take-off, what it couldn't trust. This stays until it is armed again.
     pub gave_up: Option<Doubts>,
@@ -222,7 +223,7 @@ where
     /// A commander of a vehicle that is disarmed and has no mission.
     ///
     /// `make_estimator` is called with every arming. It gets the start that `alignment` has found: a
-    /// [`StartState`], or one for each IMU if there are several.
+    /// [`StartState`], or one for each IMU if there are several, or a [`MeasuredStart`](crate::MeasuredStart).
     ///
     /// # Errors
     ///

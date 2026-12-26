@@ -10,6 +10,7 @@ use strapdown::{Micros, SensorSample, StartState};
 use strapdown_cli::log::{FlightTruth, LogItem, LogWriter};
 use strapdown_cli::plot::GroundTrack;
 use strapdown_physics::VehicleId;
+use vehicle::autopilot::MeasuredStart;
 use vehicle::flight::{Moment, Summary, fly};
 use vehicle::{autopilot, numbers};
 
@@ -30,9 +31,9 @@ pub fn fly_and_record(seed: u64, folder: &Path) -> Result<Summary, Box<dyn Error
     fs::create_dir_all(folder)?;
     let mut recorder = Recorder::create(&folder.join("flight.mcap"))?;
     let start = Rc::clone(&recorder.start);
-    let make_navigation = |state: &StartState| {
-        start.set(Some(*state));
-        autopilot::navigation(state)
+    let make_navigation = |measured: &MeasuredStart| {
+        start.set(Some(measured.state));
+        autopilot::navigation(measured)
     };
     let mut recorded = Ok(());
     let flown = fly(seed, numbers::VELOCITY_TIME_S, make_navigation, |moment| {

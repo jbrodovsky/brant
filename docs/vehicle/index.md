@@ -56,6 +56,10 @@ they can't disagree. If a number can't be, `just fly` says which one.
 The simulated sensors are in `vehicle/src/world.rs`. Put the noise of your IMU there. The fixes of its GNSS receiver come 200 ms
 late, as those of a real one can.
 
+If the real IMU turns out noisier than that, the vehicle measures it on the ground, and its navigation is told. `just fly`
+then ends with a warning. With more than five times the noise, it isn't armed: `MOST_IMU_NOISE` in `vehicle/src/autopilot.rs`
+is that limit. [A noisier IMU](../tool/fly.md#a-noisier-imu-than-you-said) says what to do about it.
+
 ## 3. Tune
 
 ```bash

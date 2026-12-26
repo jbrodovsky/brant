@@ -25,6 +25,9 @@ fn run() -> Result<(), Box<dyn Error>> {
         "with a motor at its limit {:.1} % of the time",
         summary.at_the_limit_percent
     );
+    if let Some(noisy) = summary.noisy_imu {
+        println!("warning: {noisy}");
+    }
     println!("the log and the plot are in {}", folder.display());
     Ok(())
 }

@@ -2,11 +2,12 @@
 
 use core::f64::consts::SQRT_2;
 
+pub use brant_flight::MeasuredStart;
 use brant_flight::orientate::vehicle::path::LineOfSight;
 use brant_flight::regulate::geometric::{AttitudeController, AttitudeGains};
 use brant_flight::{
-    Commander, CommanderConfig, ControlFault, Multirotor, MultirotorManoeuvres, MultirotorPilot, MultirotorProperties,
-    MultirotorResponse, OutsideLimits, PathFollower, lost_limits, torque_limits, x500,
+    Commander, CommanderConfig, ControlFault, MeasuredAlignment, Multirotor, MultirotorManoeuvres, MultirotorPilot,
+    MultirotorProperties, MultirotorResponse, OutsideLimits, PathFollower, lost_limits, torque_limits, x500,
 };
 use strapdown::estimate::covariance::Dense;
 use strapdown::estimate::gaussian::Ekf;
@@ -14,7 +15,7 @@ use strapdown::nalgebra::{Matrix3, Vector3};
 use strapdown::uom::si::f64::{AngularVelocity, Force, Length, Mass, MassRate, Time, Velocity};
 use strapdown::uom::si::{angular_velocity, force, length, mass, mass_rate, time, torque, velocity};
 use strapdown::{
-    Alignment, AlignmentConfig, DelayedHorizonIns, HealthLimits, Ins, NavError, NavState19, StartState, Vec3,
+    Alignment, AlignmentConfig, DelayedHorizonIns, HealthLimits, Ins, InsConfig, NavError, NavState19, Vec3,
 };
 
 use crate::{numbers, world};
@@ -26,12 +27,16 @@ const GRAVITY: f64 = 9.81;
 const STEPS_BEHIND: usize = 32;
 /// How many measurements can wait for the filter: more than all sensors give in the time that it is behind.
 const MOST_WAITING: usize = 24;
+/// How many times the noise in [`world::ins_config`] the IMU may have at rest. The navigation is told what was measured
+/// then. With more, or if the vehicle moves, it isn't armed. With 1, no noisier IMU flies.
+const MOST_IMU_NOISE: f64 = 5.0;
 
 /// Inertial navigation with a barometer and a magnetometer. Its filter stays behind, so that the fixes of a real receiver,
 /// which come late, are still on time for it.
 pub type Navigation = DelayedHorizonIns<Ekf<NavState19<f64>>, f64, 4, 19, STEPS_BEHIND, MOST_WAITING>;
 /// The autopilot, which flies whole missions. `F` makes its [`Navigation`] when it is armed.
-pub type Autopilot<F> = Commander<Navigation, LineOfSight<f64>, AttitudeController<f64>, MultirotorPilot, F>;
+pub type Autopilot<F> =
+    Commander<Navigation, LineOfSight<f64>, AttitudeController<f64>, MultirotorPilot, F, MeasuredAlignment>;
 
 /// Puts the autopilot together. `velocity_time` is in seconds, and `make_navigation` is usually [`navigation`].
 ///
@@ -40,10 +45,13 @@ pub type Autopilot<F> = Commander<Navigation, LineOfSight<f64>, AttitudeControll
 /// Returns a [`ControlFault`] if the numbers don't fit together, which says which one is wrong.
 pub fn commander<F>(velocity_time: f64, make_navigation: F) -> Result<Autopilot<F>, ControlFault>
 where
-    F: Fn(&StartState) -> Result<Navigation, NavError>,
+    F: Fn(&MeasuredStart) -> Result<Navigation, NavError>,
 {
     let ins = world::ins_config();
-    let alignment = AlignmentConfig::new(&ins.noise, world::bias_sigmas());
+    let alignment = AlignmentConfig {
+        most_noise: MOST_IMU_NOISE,
+        ..AlignmentConfig::new(&ins.noise, world::bias_sigmas())
+    };
     let config = CommanderConfig {
         actuators_off: [AngularVelocity::default(); 4],
         samples_per_command: 5,
@@ -53,7 +61,7 @@ where
         outside: OutsideLimits::default(),
     };
     Commander::new(
-        Alignment::new(ins, alignment)?,
+        MeasuredAlignment::from(Alignment::new(ins, alignment)?),
         make_navigation,
         // It aims 6 m ahead: what it flies in 1.25 s.
         PathFollower::new(LineOfSight::new(6.25)?),
@@ -63,14 +71,19 @@ where
     )
 }
 
-/// The navigation of a flight that begins at `start`.
+/// The navigation of a flight that begins at `start`, with the noise that the IMU had there.
 ///
 /// # Errors
 ///
 /// Returns a [`NavError`] if the numbers of `start` can't be.
-pub fn navigation(start: &StartState) -> Result<Navigation, NavError> {
-    let filter = Ekf::new(start.mean(), Dense::new(start.covariance()?)?)?.with_covariance_reset(true);
-    Ins::new(filter, start.time, world::ins_config())?.with_delayed_horizon()
+pub fn navigation(start: &MeasuredStart) -> Result<Navigation, NavError> {
+    let state = &start.state;
+    let filter = Ekf::new(state.mean(), Dense::new(state.covariance()?)?)?.with_covariance_reset(true);
+    let config = InsConfig {
+        noise: start.noise,
+        ..world::ins_config()
+    };
+    Ins::new(filter, state.time, config)?.with_delayed_horizon()
 }
 
 /// What the control knows about the vehicle.

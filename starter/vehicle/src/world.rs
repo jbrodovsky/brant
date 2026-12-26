@@ -35,9 +35,18 @@ pub type World = Simulator<Multirotor, 4>;
 /// # Errors
 ///
 /// Returns a [`NavError`] if one of the [`numbers`] can't be.
+pub fn standing(seed: u64) -> Result<World, NavError> {
+    standing_with(sensor_errors(), seed)
+}
+
+/// As [`standing`], with sensors that make these errors. The autopilot isn't told of them.
+///
+/// # Errors
+///
+/// Returns a [`NavError`] if a number can't be.
 // Inlined, everything that it takes to make the world would stay on the stack for the whole flight.
 #[inline(never)]
-pub fn standing(seed: u64) -> Result<World, NavError> {
+pub fn standing_with(errors: SensorErrors, seed: u64) -> Result<World, NavError> {
     let below = LatitudeLongitude {
         latitude: Angle::new::<angle::degree>(45.0),
         longitude: Angle::new::<angle::degree>(10.0),
@@ -58,7 +67,7 @@ pub fn standing(seed: u64) -> Result<World, NavError> {
         SVector::zeros(),
         Micros(0),
     )?;
-    let sensors = SensorSuite::new(sensor_errors(), Seed::single(seed))?;
+    let sensors = SensorSuite::new(errors, Seed::single(seed))?;
     let off = [AngularVelocity::default(); 4];
     Simulator::new(dynamics, sensors, off, SimulatorConfig::default())
 }
@@ -130,7 +139,8 @@ pub fn ins_config() -> InsConfig {
     }
 }
 
-fn sensor_errors() -> SensorErrors {
+/// The errors of the simulated sensors.
+pub fn sensor_errors() -> SensorErrors {
     let meters = Length::new::<length::meter>;
     let meters_per_second = Velocity::new::<velocity::meter_per_second>;
     let pascals = Pressure::new::<pressure::pascal>;
