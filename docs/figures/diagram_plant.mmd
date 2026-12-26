@@ -1,0 +1,17 @@
+flowchart LR
+    heading_(["heading"])
+    rudder_(["rudder"])
+    to_right_(["to_right<br/><small>f64</small>"])
+    to_left_(["to_left<br/><small>f64</small>"])
+    has_turned_["has_turned<br/><small>Relay</small>"]
+    side_["side<br/><small>Switch</small>"]
+    servo_["servo<br/><small>RudderServo</small>"]
+    boat_[["boat<br/><small>Simulated#lt;Boat, [f64; 4]#gt;</small>"]]
+    boat_ -- "heading" --> has_turned_
+    has_turned_ -- "condition" --> side_
+    to_left_ -- "when_true" --> side_
+    to_right_ -- "when_false" --> side_
+    side_ --> servo_
+    servo_ --> boat_
+    boat_ -- "heading" --> heading_
+    servo_ --> rudder_
