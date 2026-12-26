@@ -45,7 +45,7 @@ An x500 flies three lines and an orbit in gusts:
 ```text
 leg  until (s)  off the leg, RMS (m)  largest (m)  off its height, RMS (m)  largest (m)
 1         30.4                  0.48         1.26                     0.57         1.69
-2         51.2                  0.87         3.33                     0.37         0.77
+2         51.2                  0.86         3.32                     0.37         0.77
 3         98.6                  0.44         1.17                     0.45         1.00
 4        127.1                  0.60         2.28                     0.27         0.70
 ```
