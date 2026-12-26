@@ -65,6 +65,7 @@ These need no code, only the [installed](../getting-started.md) `brant`:
 | File | What it is |
 |---|---|
 | `examples/demo/multirotor.toml`, `examples/demo/fixed-wing.toml` | [a whole mission](../tool/fly.md) from the ground to the ground, with a GNSS outage |
+| `examples/three-imus.toml` | the same mission with [three IMUs](../tool/fly.md#several-imus), of which one fails |
 | `examples/multirotor.toml`, `examples/fixed-wing.toml` | [legs](../tool/fly.md) in the air |
 | `examples/sensors.toml` | the [sensors](../tool/fly.md#sensors) of a vehicle, for a flight to name |
 | `examples/route.toml` | hills and fences to [plan](../tool/plan.md) around |
