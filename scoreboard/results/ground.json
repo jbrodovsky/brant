@@ -5,7 +5,7 @@
   "is_simulated": true,
   "scores": {
    "brant": {
-    "median": 19.76,
+    "median": 19.77,
     "rms": 46.09
    },
    "ekf2": {
@@ -44,7 +44,7 @@
   "scores": {
    "brant": {
     "median": 33.42,
-    "rms": 88.32
+    "rms": 88.31
    },
    "ekf2": {
     "median": 13.52,
@@ -101,7 +101,7 @@
   "scores": {
    "brant": {
     "median": 17.41,
-    "rms": 35.86
+    "rms": 35.85
    },
    "ekf2": {
     "median": 14.95,
@@ -215,7 +215,7 @@
   "scores": {
    "brant": {
     "median": 14.37,
-    "rms": 53.01
+    "rms": 53.02
    },
    "ekf2": {
     "median": 11.92,
@@ -253,7 +253,7 @@
   "scores": {
    "brant": {
     "median": 5.66,
-    "rms": 36.67
+    "rms": 36.66
    },
    "ekf2": {
     "median": 19.74,
@@ -347,7 +347,7 @@
   "is_simulated": true,
   "scores": {
    "brant": {
-    "median": 16.71,
+    "median": 16.72,
     "rms": 44.67
    },
    "ekf2": {
@@ -386,7 +386,7 @@
   "scores": {
    "brant": {
     "median": 8.68,
-    "rms": 33.43
+    "rms": 33.42
    },
    "ekf2": {
     "median": 14.07,
@@ -405,7 +405,7 @@
   "scores": {
    "brant": {
     "median": 12.38,
-    "rms": 34.91
+    "rms": 34.9
    },
    "ekf2": {
     "median": 20.27,
@@ -424,7 +424,7 @@
   "scores": {
    "brant": {
     "median": 8.73,
-    "rms": 29.65
+    "rms": 29.64
    },
    "ekf2": {
     "median": 10.84,

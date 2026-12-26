@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 from pyulog import ULog
 
+from brant_scoreboard import ground
 from brant_scoreboard.flights import LOG_ADDRESS, PAUSE_S, Flight, checksum, fetch, read_list
 
 INDEX_ADDRESS = "https://review.px4.io/dbinfo"
@@ -156,7 +157,7 @@ def reason_against_sensors(imu_times_s: np.ndarray, gnss: dict) -> str | None:
 
 def pick(folder: Path) -> list[Flight]:
     """Downloads candidates to `folder` until there are enough of each kind. Those that don't fit are deleted again."""
-    known = {flight.id for flight in read_list()}
+    known = {flight.id for flight in read_list()} | {drive.name for drive in ground.read()}
     index = read_index()
     picked = []
     for kind, (wanted, names) in WANTED.items():

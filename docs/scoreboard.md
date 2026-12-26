@@ -118,8 +118,8 @@ The errors, in metres:
 
 |  | Median: Brant | EKF2 | ArduPilot | RMS: Brant | EKF2 | ArduPilot |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| simulated rovers, the middle one of 12 | 21.96 | 14.04 | 28.74 | 52.64 | 31.39 | 53.73 |
-| simulated boats, the middle one of 12 | 10.87 | 15.61 | 15.41 | 35.83 | 42.50 | 36.79 |
+| simulated rovers, the middle one of 12 | 21.96 | 14.04 | 28.74 | 52.65 | 31.39 | 53.73 |
+| simulated boats, the middle one of 12 | 10.87 | 15.61 | 15.41 | 35.82 | 42.50 | 36.79 |
 | rover `047d3529-bfd0-44f1-90e6-0b792b896372` | 13.54 | 7.03 | 13.26 | 13.31 | 30.39 | 14.60 |
 | rover `ae8fde9e-e248-4512-8ce7-b7fc7879f9e2` | 1.80 | 2.13 | 2.32 | 4.95 | 13.12 | 2.16 |
 | rover `bd2d8eb8-ebff-46e5-83ca-a2d79532314a` | 2.58 | 2.05 | 0.59 | 12.18 | 12.27 | 29.36 |
@@ -128,8 +128,8 @@ The errors, in metres:
 
 <!-- Drives ends -->
 
-- **EKF2 beats Brant on the simulated rovers.** Without fixes, Brant levels itself on gravity, and its setting for that was chosen on aircraft. These
-  drives gather speed for longer than it allows for. The real rovers don't.
+- **EKF2 beats Brant on the simulated rovers.** Without fixes, Brant levels itself on gravity, and its setting for that was chosen on aircraft. Over
+  ten seconds, these drives gather more speed than it allows for, and the real rovers less.
   [An issue](https://github.com/jbrodovsky/strapdown-rs/issues/588) has the plan.
 - **ArduPilot does best where a rover stands still.** While GNSS was off, `ae8fde9e` and `f33a76e0` moved by 3 m and 1 m at most. ArduPilot's
   estimate then stays where it is, while the other two drift. Brant can recognise a standstill, but that is off here, as in the air.
