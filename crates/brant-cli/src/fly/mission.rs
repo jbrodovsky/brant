@@ -521,7 +521,9 @@ fn commander<V: SimulatedVehicle>(
         baro: sigmas.baro_bias,
         mag: sigmas.mag_bias,
     };
-    let settings = config.sensors_on_board().estimators(&config.estimator);
+    let settings = config
+        .sensors_on_board()
+        .estimators(&config.estimator, &config.for_every_imu);
     let align = |settings: &EstimatorConfig| {
         let ins = InsConfig {
             magnetic_field: Some(field),

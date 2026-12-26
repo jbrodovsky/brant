@@ -273,7 +273,9 @@ fn each_option_that_is_commented_out_has_its_default() {
         if is_another_part.contains(&section.as_str()) || is_of_another_kind(&section, key) {
             continue;
         }
-        let changed: FlightConfig = toml::from_str(&with_options(template, |line| line == number)).unwrap();
+        let mut changed: FlightConfig = toml::from_str(&with_options(template, |line| line == number)).unwrap();
+        // A default that is stated holds for spare IMUs too, and the template has none.
+        changed.for_every_imu.clone_from(&config.for_every_imu);
         // The default of some depends on others, and is `None` until then.
         if changed != config {
             let text = format!("{config:?}");

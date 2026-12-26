@@ -9,7 +9,9 @@ use strapdown::uom::si::length;
 
 use super::sections::{numbered_sections, part_section};
 use super::sensors::SensorsSection;
-use super::{ConfigError, Date, EstimatorConfig, EstimatorSection, MavlinkConfig, Output, SensorsConfig, read_flight};
+use super::{
+    ConfigError, Date, EstimatorConfig, EstimatorSection, ImuKey, MavlinkConfig, Output, SensorsConfig, read_flight,
+};
 
 /// The settings of a flight in the simulator.
 ///
@@ -48,6 +50,7 @@ use super::{ConfigError, Date, EstimatorConfig, EstimatorSection, MavlinkConfig,
 ///         late_measurements: LateMeasurements::Rollback,
 ///         ..EstimatorConfig::new(EstimatorKind::Ekf)
 ///     },
+///     for_every_imu: Vec::new(),
 ///     guidance: GuidanceConfig::LineOfSight { lookahead_m: None },
 ///     controller: ControllerConfig { kind: ControllerKind::Geometric },
 ///     leg: vec![LegConfig::Line { north_m: 200.0, east_m: 0.0, height_m: 260.0, speed_m_s: 5.0 }],
@@ -118,6 +121,11 @@ pub struct FlightConfig {
     /// In a file, `late_measurements` is [`Rollback`](crate::config::LateMeasurements::Rollback) by default, because the
     /// fixes of every real receiver come late. In code, [`EstimatorConfig::new`] doesn't use them.
     pub estimator: EstimatorConfig,
+    /// What [`estimator`](Self::estimator) says about every IMU, if the vehicle has several. For the rest, the estimator of
+    /// each spare one is told of its own IMU in [`sensors`](Self::sensors).
+    ///
+    /// In a file, these are the keys that `[estimator]` has.
+    pub for_every_imu: Vec<ImuKey>,
     /// The law that steers along a leg.
     pub guidance: GuidanceConfig,
     /// What holds the attitude.
@@ -186,6 +194,7 @@ impl FlightFile {
         FlightConfig {
             source: self.source,
             vehicle: self.vehicle,
+            for_every_imu: self.estimator.about_every_imu(),
             estimator: self.estimator.for_flight(sensors.as_ref()),
             sensors,
             guidance: self.guidance,
