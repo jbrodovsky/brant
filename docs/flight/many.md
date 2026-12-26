@@ -63,7 +63,7 @@ cargo run --release -p brant-examples --example many_vehicles 50
 ```
 
 ```text
-@SPEED@
+50 vehicles, 60 s: 10.2 s on 4 threads, 6 times as fast as real time
 ```
 
 That is with an INS of 19 states in each vehicle and an IMU at 250 Hz, on a small virtual machine in the cloud.
