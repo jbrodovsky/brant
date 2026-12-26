@@ -8,7 +8,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{self, ExitCode, Stdio};
 
-use brant_cli::config::{FlightConfig, ItemConfig, MissionConfig, Output, RouteConfig};
+use brant_cli::config::{DriveFile, FlightConfig, ItemConfig, MissionConfig, Output, PlaceConfig, RouteConfig};
 use brant_cli::diagram::{Sheet, Viewer};
 use brant_cli::doctor;
 use brant_cli::drive::{self, DriveConfig};
@@ -16,9 +16,7 @@ use brant_cli::fly::{self, FlightError};
 use brant_cli::plan::{plan_mission, write_mission};
 use brant_cli::setup::{self, FileKind};
 use brant_doctor::{Severity, report};
-use brant_world::FloorPlan;
 use clap::{Parser, Subcommand, ValueEnum};
-use strapdown::nalgebra::Vector2;
 
 /// Flights with the Brant autopilot in a simulator, routes for them, a robot that maps rooms and drives through them, and
 /// what is wrong in a flight log or a block diagram. `brant setup` makes a config file to start from.
@@ -60,6 +58,12 @@ enum Command {
     Fly {
         /// The TOML config file. Paths in it are relative to the folder in which this command runs.
         config: PathBuf,
+        /// Which random numbers the sensors and the gusts get, instead of what the config says.
+        #[arg(long)]
+        seed: Option<u64>,
+        /// The folder for the results, instead of the one in the config.
+        #[arg(short, long, value_name = "FOLDER")]
+        output: Option<PathBuf>,
     },
     /// Plan a mission to a goal and back, around fences and hills, and write it to a file.
     ///
@@ -74,21 +78,26 @@ enum Command {
     },
     /// Let a robot map simulated rooms, and then drive where you say by that map.
     ///
-    /// Without --rooms, it is an office of six rooms. The folder gets drive.mcap, a log with what the sensors measured, the
+    /// It takes a config file with the same sections as that of `fly`, or just --to. The rooms are an office of six, unless
+    /// there is a floor plan. The folder gets drive.mcap, a log with what the sensors measured, the
     /// poses that the robot made of it and the truth, a plot, track.svg, and the map. It is an error if the robot gives a goal up or touches a wall.
     Drive {
-        /// Where to go, north and east in metres, such as 7.5,9.5. Give it again for the next goal.
-        #[arg(long, value_name = "NORTH,EAST", required = true, value_parser = place, allow_hyphen_values = true)]
-        to: Vec<Vector2<f64>>,
-        /// A TOML floor plan of your own.
+        /// The TOML config file. Paths in it are relative to the folder in which this command runs.
+        config: Option<PathBuf>,
+        /// Where to go, north and east in metres, such as 7.5,9.5. Give it again for the next goal. These take the place of
+        /// all goals in the config.
+        #[arg(long, value_name = "NORTH,EAST", required_unless_present = "config", value_parser = place,
+            allow_hyphen_values = true)]
+        to: Vec<PlaceConfig>,
+        /// A TOML floor plan of your own, instead of the one in the config.
         #[arg(long, value_name = "FILE.toml")]
         rooms: Option<PathBuf>,
-        /// Another number gives other errors of the sensors.
-        #[arg(long, default_value_t = 1)]
-        seed: u64,
-        /// The folder for the results, replacing older ones there.
-        #[arg(short, long, value_name = "FOLDER", default_value = "target/drive")]
-        output: PathBuf,
+        /// Which random numbers the sensors get, instead of what the config says. Without a config, it is 1.
+        #[arg(long)]
+        seed: Option<u64>,
+        /// The folder for the results, instead of the one in the config. Without a config, it is target/drive.
+        #[arg(short, long, value_name = "FOLDER")]
+        output: Option<PathBuf>,
     },
     /// Say what is wrong with the navigation in a flight log of PX4, ArduPilot or Brant, and how it shows.
     ///
@@ -162,6 +171,8 @@ enum SetupKind {
     Route,
     /// A mission file, which a flight can name.
     Mission,
+    /// A drive through simulated rooms, for `brant drive`.
+    Drive,
 }
 
 /// The severity of a finding from which on the command fails.
@@ -194,10 +205,13 @@ impl From<String> for Results {
 }
 
 /// Reads a place such as `7.5,9.5`.
-fn place(text: &str) -> Result<Vector2<f64>, String> {
+fn place(text: &str) -> Result<PlaceConfig, String> {
     let numbers = text.split_once(',').and_then(|(north, east)| {
         let number = |text: &str| text.trim().parse::<f64>().ok().filter(|number| number.is_finite());
-        Some(Vector2::new(number(north)?, number(east)?))
+        Some(PlaceConfig {
+            north_m: number(north)?,
+            east_m: number(east)?,
+        })
     });
     numbers.ok_or_else(|| "it has to be two numbers with a comma between them, such as 7.5,9.5".into())
 }
@@ -206,24 +220,34 @@ fn place(text: &str) -> Result<Vector2<f64>, String> {
 fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
     Ok(match command {
         Command::Setup { kind, guided, output } => set_up(*kind, *guided, output.as_deref())?.into(),
-        Command::Fly { config } => fly_as(config)?.into(),
+        Command::Fly { config, seed, output } => {
+            let mut config = FlightConfig::read(config)?;
+            replace(&mut config.source.seed, *seed);
+            replace(&mut config.output.folder, output.clone());
+            fly_as(&config)?.into()
+        }
         Command::Plan { route, output } => {
             let mission = plan_mission(&RouteConfig::read(route)?)?;
             write_mission(&mission, output)?;
             format!("{}: {}\n", output.display(), describe(&mission)).into()
         }
         Command::Drive {
+            config,
             to,
             rooms,
             seed,
             output,
-        } => drive_as(&DriveConfig {
-            plan: rooms.as_ref().map_or_else(FloorPlan::office, FloorPlan::load)?,
-            goals: to.clone(),
-            seed: *seed,
-            output: Output::new(output.clone()),
-        })?
-        .into(),
+        } => {
+            let mut config = match config {
+                Some(path) => DriveFile::read(path)?,
+                None => DriveFile::new("target/drive".into()),
+            };
+            replace(&mut config.goal, (!to.is_empty()).then(|| to.clone()));
+            replace(&mut config.source.seed, *seed);
+            replace(&mut config.output.folder, output.clone());
+            config.source.rooms = rooms.clone().or(config.source.rooms);
+            drive_as(&DriveConfig::try_from(&config)?)?.into()
+        }
         Command::Doctor {
             log,
             html,
@@ -240,6 +264,13 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
             file, port, no_open, ..
         } => watch_diagrams(file, *port, !no_open)?,
     })
+}
+
+/// Puts what somebody gave on the command line in the place of what a config says.
+fn replace<T>(setting: &mut T, given: Option<T>) {
+    if let Some(given) = given {
+        *setting = given;
+    }
 }
 
 /// Says what is wrong with the diagrams in `file`.
@@ -319,6 +350,7 @@ fn set_up(kind: SetupKind, guided: bool, output: Option<&Path>) -> Result<String
         SetupKind::Flight => FileKind::Flight,
         SetupKind::Route => FileKind::Route,
         SetupKind::Mission => FileKind::Mission,
+        SetupKind::Drive => FileKind::Drive,
     };
     let Some(path) = output else {
         return Ok(file.template().to_owned());
@@ -329,6 +361,7 @@ fn set_up(kind: SetupKind, guided: bool, output: Option<&Path>) -> Result<String
         SetupKind::Flight => format!("{path} is ready. Fly it with: brant fly {path}\n"),
         SetupKind::Route => format!("{path} is ready. Plan it with: brant plan {path} -o mission.toml\n"),
         SetupKind::Mission => format!("{path} is ready. Name it under [mission] in the config of a flight.\n"),
+        SetupKind::Drive => format!("{path} is ready. Drive it with: brant drive {path}\n"),
     })
 }
 
@@ -418,11 +451,10 @@ fn describe(mission: &MissionConfig) -> String {
     format!("{count} {waypoints}, {:.2} km to the goal", length / 1e3)
 }
 
-/// Flies as the config file at `config` says. If that takes long, it says so first. Returns the summary, or prints how
+/// Flies as `config` says. If that takes long, it says so first. Returns the summary, or prints how
 /// it went so far if the flight ends badly.
-fn fly_as(config: &Path) -> Result<String, Box<dyn Error>> {
-    let config = FlightConfig::read(config)?;
-    if let Some(warning) = fly::warning(&config)? {
+fn fly_as(config: &FlightConfig) -> Result<String, Box<dyn Error>> {
+    if let Some(warning) = fly::warning(config)? {
         print_to(io::stderr().lock(), &format!("warning: {warning}\n"))?;
     }
     if let Some(mavlink) = &config.mavlink {
@@ -430,7 +462,7 @@ fn fly_as(config: &Path) -> Result<String, Box<dyn Error>> {
         let words = format!("The vehicle speaks MAVLink to {address} and listens at {listen}. Ctrl-C ends it.\n");
         print_to(io::stderr().lock(), &words)?;
     }
-    let flown = fly::run(&config);
+    let flown = fly::run(config);
     if let Err(FlightError::EndedBadly { summary, .. }) = &flown {
         // If this can't be printed, the error still says why the flight ended.
         print_to(io::stdout().lock(), &format!("{summary}\n")).ok();

@@ -30,7 +30,7 @@ use strapdown::uom::si::length::meter;
 use strapdown::{Estimator, Micros, PlanarNavigator, PlanarPose};
 use strapdown_physics::Seed;
 
-use crate::config::Output;
+use crate::config::{DriveFile, LidarKind, Output};
 
 pub use drive_record::ScanRecord;
 pub use error::DriveError;
@@ -51,10 +51,32 @@ pub struct DriveConfig {
     pub plan: FloorPlan,
     /// Where to go, one after the other: north and east in metres, on the floor plan.
     pub goals: Vec<Vector2<f64>>,
+    /// What lidar the robot has.
+    pub lidar: LidarConfig,
     /// What sets the errors of the sensors.
     pub seed: u64,
     /// Where the results go.
     pub output: Output,
+}
+
+impl TryFrom<&DriveFile> for DriveConfig {
+    type Error = DriveError;
+
+    /// Reads the floor plan that `file` names.
+    fn try_from(file: &DriveFile) -> Result<Self, DriveError> {
+        let source = &file.source;
+        let goals = file.goal.iter().map(|goal| Vector2::new(goal.north_m, goal.east_m));
+        Ok(Self {
+            plan: source.rooms.as_ref().map_or_else(FloorPlan::office, FloorPlan::load)?,
+            goals: goals.collect(),
+            lidar: match source.sensors.lidar {
+                LidarKind::Small => LidarConfig::small(),
+                LidarKind::Ld19 => LidarConfig::ld19(),
+            },
+            seed: source.seed,
+            output: file.output.clone(),
+        })
+    }
 }
 
 /// The robot, and what finds it: its wheels, and the map that it makes.
@@ -73,7 +95,7 @@ impl Drive {
         let (plan, seed) = (&config.plan, Seed::single(config.seed));
         let wheels = navigator(plan.start())?;
         Ok(Self {
-            robot: LidarRobot::new(plan.clone(), LidarConfig::small(), seed)?,
+            robot: LidarRobot::new(plan.clone(), config.lidar, seed)?,
             history: PoseHistory::new(HISTORY),
             mapper: Mapper::new(&plan.start(), MapperConfig::default())?,
             recorder: Recorder::create(&config.output, &wheels.solution())?,
@@ -170,21 +192,22 @@ impl Drive {
 ///
 /// # Errors
 ///
-/// Returns a [`DriveError`] if the floor plan has no way or no goal is given, if the robot doesn't fit where a goal is, if a
-/// number can't be used, or if a result can't be written. Not if the robot gives up or touches something: see
-/// [`DriveSummary::is_success`].
+/// Returns a [`DriveError`] if the floor plan has no way, if no goal is given or one is no place, if the robot doesn't fit
+/// where a goal is, if a number can't be used, or if a result can't be written. Not if the robot gives up or touches
+/// something: see [`DriveSummary::is_success`].
 ///
 /// # Examples
 ///
 /// ```no_run
 /// use brant_cli::config::Output;
 /// use brant_cli::drive::{DriveConfig, DriveError, run};
-/// use brant_world::FloorPlan;
+/// use brant_world::{FloorPlan, LidarConfig};
 /// use strapdown::nalgebra::Vector2;
 ///
 /// let summary = run(&DriveConfig {
 ///     plan: FloorPlan::office()?,
 ///     goals: vec![Vector2::new(7.5, 9.5)],
+///     lidar: LidarConfig::small(),
 ///     seed: 1,
 ///     output: Output::new("target/drive".into()),
 /// })?;
@@ -197,6 +220,10 @@ pub fn run(config: &DriveConfig) -> Result<DriveSummary, DriveError> {
     }
     if config.goals.is_empty() {
         return Err(DriveError::NoGoal);
+    }
+    let no_place = |goal: &&Vector2<f64>| goal.iter().any(|number| !number.is_finite());
+    if let Some((number, goal)) = (1..).zip(&config.goals).find(|(_, goal)| no_place(goal)) {
+        return Err(DriveError::GoalNotFinite { number, goal: *goal });
     }
     let mut drive = Drive::new(config)?;
     drive.map(config.plan.way())?;

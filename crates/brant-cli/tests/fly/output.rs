@@ -399,8 +399,13 @@ fn a_flight_without_an_airspeed_sensor_says_so_if_the_vehicle_needs_one() {
 
 /// Runs `brant fly flight.toml` in `folder`.
 fn fly_command(folder: &Path) -> Printed {
+    fly_command_with(folder, &[])
+}
+
+/// Runs `brant fly flight.toml` in `folder` with these other arguments.
+fn fly_command_with(folder: &Path, arguments: &[&str]) -> Printed {
     let mut command = Command::new(env!("CARGO_BIN_EXE_brant"));
-    command.args(["fly", "flight.toml"]).current_dir(folder);
+    command.args(["fly", "flight.toml"]).args(arguments).current_dir(folder);
     command.output().unwrap()
 }
 
@@ -446,6 +451,28 @@ fn the_command_prints_the_summary_or_the_error() {
         message.starts_with("error: leg 1") && message.contains("out/failed-flight.mcap"),
         "{message}"
     );
+}
+
+#[test]
+fn the_command_line_wins_over_the_config_file() {
+    let folder = folder("arguments");
+    let toml = file(VehicleKind::Multirotor, Path::new("out"));
+    fs::write(folder.join("flight.toml"), &toml).unwrap();
+    let logs = [
+        &[][..],
+        &["--seed", "123", "--output", "a"],
+        &["--seed", "123", "-o", "b"],
+    ]
+    .map(|arguments| {
+        let done = fly_command_with(&folder, arguments);
+        let printed = String::from_utf8(done.stdout).unwrap();
+        let output = arguments.last().unwrap_or(&"out");
+        let last = format!("\nThe log and the plots are in {output}.\n");
+        assert!(printed.ends_with(&last), "{printed}");
+        fs::read(folder.join(output).join("flight.mcap")).unwrap()
+    });
+    assert!(logs[0] != logs[1], "another seed gives another flight");
+    assert!(logs[1] == logs[2]);
 }
 
 /// The first leg takes more than an hour. The flight doesn't begin, because a folder is in the way.

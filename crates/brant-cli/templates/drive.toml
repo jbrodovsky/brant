@@ -1,0 +1,41 @@
+# A drive for `brant drive`: a robot maps simulated rooms that it doesn't know, and
+# then drives to the goals by that map.
+#
+# It can be driven as it is. What is optional is commented out, with its default:
+# remove the # in front of it to use it.
+#
+# Paths are relative to the folder in which the command runs. The end of a key is
+# its unit. An unknown key is an error. --to, --rooms, --seed and --output on the
+# command line win over this file.
+
+[source]
+kind = "simulator"
+# The same seed gives the same drive. Another one gives other errors of the
+# sensors.
+seed = 1
+# A floor plan of your own. Without one, it is an office of six rooms.
+#rooms = "my-rooms.toml"
+
+[source.sensors]
+# "small", the kind that small robots have, or "ld19".
+#lidar = "small"
+
+[vehicle]
+# A round robot on two driven wheels. There is no other one yet.
+kind = "differential-drive"
+
+# Where to go, one section for each goal, in this order: how far north and east it
+# is on the floor plan.
+[[goal]]
+north_m = 7.5
+east_m = 9.5
+
+[[goal]]
+north_m = 5.5
+east_m = 1.0
+
+[output]
+# It is made if there is none.
+folder = "target/drive"
+# The least time between two poses in the log. 0 writes each of them.
+#solution_interval_s = 0.1

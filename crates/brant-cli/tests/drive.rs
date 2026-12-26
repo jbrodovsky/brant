@@ -7,11 +7,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{self, Command};
 
-use brant_cli::config::Output;
+use brant_cli::config::{DriveFile, Output};
 use brant_cli::drive::{DriveConfig, DriveError, ScanRecord, run};
 use brant_map::{Mapper, MapperConfig, PoseHistory};
 use brant_route::Reason;
-use brant_world::{FloorPlan, navigator, plane};
+use brant_world::{FloorPlan, LidarConfig, navigator, plane};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::length::{centimeter, meter};
 use strapdown::{Estimator, Micros};
@@ -43,6 +43,7 @@ fn drive(plan: &str, goals: &[[f64; 2]], output: &Path) -> DriveConfig {
     DriveConfig {
         plan: FloorPlan::from_toml(plan).unwrap(),
         goals: goals.iter().copied().map(Vector2::from).collect(),
+        lidar: LidarConfig::small(),
         seed: 1,
         output: Output::new(output.to_owned()),
     }
@@ -175,6 +176,10 @@ fn it_says_what_is_wrong_with_the_settings() {
     assert!(matches!(error, DriveError::NoWay), "{error}");
     let error = run(&drive(TWO_ROOMS, &[], &folder("no-goal"))).unwrap_err();
     assert!(matches!(error, DriveError::NoGoal), "{error}");
+    let output = folder("goal-that-is-no-place");
+    let error = run(&drive(TWO_ROOMS, &[[1.0, 1.0], [1.0, f64::INFINITY]], &output)).unwrap_err();
+    assert!(matches!(error, DriveError::GoalNotFinite { number: 2, .. }), "{error}");
+    assert!(!output.exists(), "it says so before it drives");
     let mut config = drive(TWO_ROOMS, &[[1.0, 1.0]], &folder("interval"));
     config.output.solution_interval_s = -1.0;
     let error = run(&config).unwrap_err().to_string();
@@ -209,6 +214,95 @@ fn the_command_takes_goals_and_rooms_and_says_where_the_results_are() {
     let last = format!("\nThe log and the plots are in {}.\n", folder.display());
     assert!(printed.ends_with(&last), "{printed}");
     assert!(folder.join("track.svg").exists());
+}
+
+/// The example has all keys, so it shows that each is read.
+#[test]
+fn the_example_drives_to_its_goals() {
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/drive.toml");
+    let mut config = DriveConfig::try_from(&DriveFile::read(&example).unwrap()).unwrap();
+    assert_eq!(config.output, Output::new("target/drive".into()));
+    config.output.folder = folder("example");
+    let summary = run(&config).unwrap();
+    assert!(summary.is_success() && summary.goals.len() == 3, "{summary}");
+}
+
+/// A config file in `folder` that is about two rooms, with the lidar of a real one.
+fn config_file(folder: &Path) -> PathBuf {
+    let rooms = folder.join("rooms.toml");
+    fs::write(&rooms, TWO_ROOMS).unwrap();
+    let file = folder.join("drive.toml");
+    let text = format!(
+        "[source]\nkind = \"simulator\"\nseed = 3\nrooms = {rooms:?}\n[source.sensors]\nlidar = \"ld19\"\n\
+         [vehicle]\nkind = \"differential-drive\"\n[[goal]]\nnorth_m = 1.0\neast_m = 1.0\n\
+         [output]\nfolder = {:?}\nsolution_interval_s = 1.0\n",
+        folder.join("by-file")
+    );
+    fs::write(&file, text).unwrap();
+    file
+}
+
+#[test]
+fn the_command_line_wins_over_the_config_file() {
+    let folder = folder("config");
+    fs::create_dir_all(&folder).unwrap();
+    let file = config_file(&folder);
+    let read = DriveConfig::try_from(&DriveFile::read(&file).unwrap()).unwrap();
+    assert_eq!(
+        (read.plan.name(), read.seed, read.lidar),
+        ("two rooms", 3, LidarConfig::ld19())
+    );
+
+    let file = file.to_str().unwrap();
+    let log = |name: &str| fs::read(folder.join(name).join("drive.mcap")).unwrap();
+    let done = brant_drive(&[file]);
+    assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
+    let output = folder.join("by-arguments");
+    let output = output.to_str().unwrap();
+    // The same settings give the same drive.
+    assert!(
+        brant_drive(&[file, "-o", output, "--seed", "3", "--to", "1,1"])
+            .status
+            .success()
+    );
+    assert!(log("by-file") == log("by-arguments"));
+    // Another seed gives another one, and `--to` takes the place of all goals.
+    let done = brant_drive(&[file, "-o", output, "--seed", "4", "--to", "3,7"]);
+    let printed = String::from_utf8(done.stdout).unwrap();
+    assert!(
+        printed.contains("3.00      7.00") && !printed.contains("1.00      1.00"),
+        "{printed}"
+    );
+    assert!(log("by-file") != log("by-arguments"));
+}
+
+#[test]
+fn it_says_what_is_wrong_with_a_config_file() {
+    let folder = folder("wrong-config");
+    fs::create_dir_all(&folder).unwrap();
+    let file = config_file(&folder);
+    let text = fs::read_to_string(&file).unwrap();
+    for (from, to, expected) in [
+        ("seed = 3", "sed = 3", "unknown field `sed`"),
+        ("differential-drive", "boat", "unknown variant `boat`"),
+        ("[[goal]]", "[goal]", "write `[[goal]]`"),
+        ("north_m = 1.0\n", "", "`[[goal]]` number 1: missing field `north_m`"),
+        ("[[goal]]\nnorth_m = 1.0\neast_m = 1.0\n", "", "no goal is given"),
+        (
+            "north_m = 1.0",
+            "north_m = nan",
+            "goal number 1 is NaN,1: `north_m` and `east_m` have to be finite",
+        ),
+        ("rooms.toml", "none.toml", "none.toml"),
+    ] {
+        let wrong = text.replace(from, to);
+        assert_ne!(wrong, text);
+        fs::write(&file, wrong).unwrap();
+        let done = brant_drive(&[file.to_str().unwrap()]);
+        let error = String::from_utf8(done.stderr).unwrap();
+        assert_eq!(done.status.code(), Some(1), "{error}");
+        assert!(error.contains(expected), "no {expected} in: {error}");
+    }
 }
 
 #[test]

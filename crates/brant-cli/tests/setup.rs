@@ -10,10 +10,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use brant_cli::config::{
-    ControllerConfig, EstimatorConfig, FenceConfig, FlightConfig, GoalConfig, GroundConfig, GuidanceConfig, HillConfig,
-    ItemConfig, LegConfig, MavlinkConfig, MissionConfig, MissionSource, OdometryConfig, OutageConfig, RouteConfig,
-    RouteStartConfig, SensorsConfig, SimulatorSource, StartConfig, VehicleConfig, WindConfig,
+    ControllerConfig, DriveFile, EstimatorConfig, FenceConfig, FlightConfig, GoalConfig, GroundConfig, GuidanceConfig,
+    HillConfig, ItemConfig, LegConfig, MavlinkConfig, MissionConfig, MissionSource, OdometryConfig, OutageConfig,
+    PlaceConfig, RobotConfig, RobotSensorsConfig, RoomsSource, RouteConfig, RouteStartConfig, SensorsConfig,
+    SimulatorSource, StartConfig, VehicleConfig, WindConfig,
 };
+use brant_cli::drive::{self, DriveConfig};
 use brant_cli::fly;
 use brant_cli::plan::plan_mission;
 use brant_cli::setup::{FileKind, SetupError, guide};
@@ -176,6 +178,29 @@ fn the_templates_of_a_route_and_a_mission_have_every_key_and_every_choice() {
     }
 }
 
+#[test]
+fn the_template_of_a_drive_has_every_key_and_every_choice() {
+    let template = FileKind::Drive.template();
+    for (section, keys) in [
+        ("", keys::<DriveFile>()),
+        ("source", keys::<RoomsSource>()),
+        ("source.sensors", keys::<RobotSensorsConfig>()),
+        ("vehicle", keys::<RobotConfig>()),
+        ("goal", keys::<PlaceConfig>()),
+        ("output", keys::<brant_cli::config::Output>()),
+    ] {
+        assert_has_keys(template, section, &keys);
+    }
+    let lidars = possible::<RobotSensorsConfig>("lidar = 'no_such_lidar'");
+    let robots = possible::<RobotConfig>("kind = 'no_such_robot'");
+    for kind in lidars.iter().chain(&robots) {
+        assert!(template.contains(&format!("\"{kind}\"")), "{kind}");
+    }
+    let config: DriveFile = read(template);
+    let lidar = with_everything(template).replace("rooms = ", "#rooms = ");
+    assert_eq!(read::<DriveFile>(&lidar), config);
+}
+
 /// The template with the options of these lines taken in, counted from 0.
 fn with_options(template: &str, are_meant: impl Fn(usize) -> bool) -> String {
     let lines = template.lines().enumerate();
@@ -295,6 +320,14 @@ fn a_route_can_be_planned_with_and_without_its_options() {
     let around = plan_mission(&read::<RouteConfig>(&with_everything(template))).unwrap();
     assert!(around.item.len() > straight.item.len());
     assert_eq!((straight.fence.len(), around.fence.len()), (0, 1));
+}
+
+#[test]
+fn the_template_of_a_drive_drives() {
+    let mut config: DriveFile = read(FileKind::Drive.template());
+    config.output.folder = folder("drive");
+    let summary = drive::run(&DriveConfig::try_from(&config).unwrap()).unwrap();
+    assert!(summary.is_success(), "{summary}");
 }
 
 /// A new empty folder for the files of one test.
@@ -545,6 +578,7 @@ fn the_command_prints_a_template_or_writes_a_new_file() {
         (&["setup", "flight"], FileKind::Flight),
         (&["setup", "route"], FileKind::Route),
         (&["setup", "mission"], FileKind::Mission),
+        (&["setup", "drive"], FileKind::Drive),
     ] {
         let done = brant(&folder, arguments, "");
         assert!(done.status.success());

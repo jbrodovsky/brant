@@ -20,6 +20,7 @@ To use an option, remove the `#` in front of it.
 | `brant setup` | a [flight](fly.md) |
 | `brant setup route` | a goal and what is in the way, for [`brant plan`](plan.md) |
 | `brant setup mission` | a [mission](../flight/missions.md), which a flight can name |
+| `brant setup drive` | a robot in simulated rooms, for [`brant drive`](drive.md) |
 
 With `--output flight.toml`, or `-o`, it goes to a file. A file that is there already is never replaced.
 

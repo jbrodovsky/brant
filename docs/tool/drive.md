@@ -39,6 +39,20 @@ Give `--to` a place on the plot, as often as you like. The robot is 24 cm wide, 
 error: can't go to 2.4,7.8: the robot doesn't fit where the goal is
 ```
 
+## With a config file
+
+What you want to do again fits into a file, with the sections that [`fly`](fly.md#the-config) has:
+
+```bash
+brant drive examples/drive.toml
+```
+
+```toml
+--8<-- "examples/drive.toml"
+```
+
+What you say on the command line wins over the file: `--to` takes the place of all its goals.
+
 ## Change the rooms
 
 Copy the office, move a wall or a desk, and drive through that:
@@ -57,7 +71,7 @@ into every room and not through a wall, because nobody stops it there.
 its map, and what the lidar saw.
 
 ```bash
-uv run --project viewer brant-view target/drive/drive.mcap
+brant-view target/drive/drive.mcap
 ```
 
 The log has all that the robot was given: each reading of its wheels, and each scan. So you can try other settings of the
@@ -70,7 +84,7 @@ The command is short, and made of parts that you can use without it:
 
 | To change | Look at |
 |---|---|
-| The lidar: its noise, its range, how often it turns | [Rooms and a lidar](../rooms/index.md) |
+| The lidar, beyond the two of the config file: its noise, its range, how often it turns | [Rooms and a lidar](../rooms/index.md) |
 | How it maps | [Mapping an unknown building](../rooms/slam.md) |
 | How fast it drives and how much room it wants | [Driving to a goal](../rooms/driving.md) |
 
