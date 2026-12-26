@@ -305,6 +305,8 @@ pub(crate) struct Trip {
     pub(crate) range_finder: RangeFinder,
     range_finder_has_stopped: bool,
     pub(crate) gnss_fails: bool,
+    /// The receiver only knows its place. It says that it is 200 m higher than it is.
+    pub(crate) gnss_has_no_height: bool,
     /// How fast somebody leads the fixes away to the north, in m/s, and how far they are off by now, in metres.
     pub(crate) gnss_drift: f64,
     pub(crate) gnss_wrong_by: f64,
@@ -512,6 +514,7 @@ impl Trip {
             range_finder: RangeFinder::Good,
             range_finder_has_stopped: false,
             gnss_fails: false,
+            gnss_has_no_height: false,
             gnss_drift: 0.0,
             gnss_wrong_by: 0.0,
             source: None,
@@ -607,6 +610,10 @@ impl Trip {
         match &mut event.sample {
             SensorSample::Gnss(_) if self.gnss_fails => return None,
             SensorSample::Gnss(fix) => {
+                if self.gnss_has_no_height {
+                    fix.has_height = false;
+                    fix.position = fix.position + plane().axes() * Vec3::from_si(Vector3::z() * -200.0);
+                }
                 fix.position = fix.position + plane().axes() * Vec3::from_si(Vector3::x() * self.gnss_wrong_by);
             }
             SensorSample::Imu(_) if self.imu_fails => return None,

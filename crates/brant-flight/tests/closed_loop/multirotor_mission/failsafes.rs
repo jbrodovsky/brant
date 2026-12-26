@@ -86,6 +86,23 @@ fn it_flies_through_30_s_without_gnss() {
     }
 }
 
+/// The barometer holds the height for as long as the receiver doesn't know it.
+#[test]
+fn it_finishes_its_mission_on_fixes_without_a_height() {
+    let flights = for_seeds(SEEDS, |seed| {
+        let mut trip = estimated(seed, &around_a_corner());
+        trip.go_on_until(2, |moment| is_at(moment, 2));
+        trip.gnss_has_no_height = true;
+        let landing = trip.go_on_to_the_end();
+        (landing, trip.moments)
+    });
+    for (seed, (landing, moments)) in (1..).zip(flights) {
+        let context = format!("{seed}: {landing:.2?}");
+        assert!(moments.iter().all(|moment| moment.failsafe.is_none()), "{context}");
+        landing.check(&context);
+    }
+}
+
 /// A vehicle that has hovered at [`HEIGHT`] without GNSS until it began to come down.
 fn lost(seed: u64) -> Trip {
     let mut trip = estimated(seed, &up(HEIGHT));
