@@ -170,6 +170,30 @@ impl Driver {
         drive
     }
 
+    /// Backs up in a straight line at half the speed of driving. It waits if something behind it is too close for that.
+    pub(crate) fn back_up(&mut self, seen: &[Vector2<f64>]) -> Drive {
+        let limits = &self.limits;
+        let faster = limits.faster.mul_add(limits.interval, (-self.last.0).max(0.0));
+        let speed = faster.min(limits.speed / 2.0);
+        // Seen from its rear, it drives ahead.
+        let behind: Vec<_> = seen.iter().map(|point| -point).collect();
+        if self.can_stop((speed, 0.0), &self.near(&behind)) {
+            self.last = (-speed, 0.0);
+            moving(-speed, 0.0)
+        } else {
+            self.stop();
+            Drive::Waiting
+        }
+    }
+
+    /// Turns to the right on the spot. As it takes the robot for a round one, nothing can be in the way.
+    pub(crate) fn turn(&mut self) -> Drive {
+        let limits = &self.limits;
+        let turn = limits.turning.mul_add(limits.interval, self.last.1).min(limits.turn);
+        self.last = (0.0, turn);
+        moving(0.0, turn)
+    }
+
     /// Turns on the spot at the goal.
     fn turn_to(&self, heading: Option<Angle>, robot: &Robot) -> Drive {
         let limits = &self.limits;

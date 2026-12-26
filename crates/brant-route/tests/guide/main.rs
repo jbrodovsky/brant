@@ -3,6 +3,8 @@
 // Says that the helpers are test code too, so that Clippy lets them unwrap.
 #![cfg(test)]
 
+mod job;
+
 use std::sync::LazyLock;
 
 use brant_map::{GridConfig, Mapper, MapperConfig, OccupancyGrid, PoseHistory, ScanPoints};

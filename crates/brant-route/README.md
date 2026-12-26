@@ -27,7 +27,7 @@ fn next(guide: &mut Guide, scan: &ScanPoints, pose: &PlanarPose) -> Result<Speed
 }
 ```
 
-[The guide](../../docs/rooms/driving.md) has more, with a figure.
+A `Job` sends the robot to many places, and tries to get it unstuck. [The guide](../../docs/rooms/driving.md) has more, with a figure.
 
 ## What it doesn't do
 

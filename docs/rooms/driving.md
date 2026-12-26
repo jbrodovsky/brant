@@ -41,10 +41,70 @@ Tell it where to go with `go_to`, and ask it after each scan what the wheels sho
 | `Driving` | The robot is on its way, with these speeds |
 | `Waiting` | Something is in the way. It goes on by itself |
 | `Arrived` | It is there, and points where it should |
-| `GaveUp` | It hasn't come nearer for ten seconds. The reason says whether there is no way, or something blocks it |
+| `GaveUp` | It hasn't come nearer for ten seconds. The reason says whether there is no way, or something blocks it. A [`Job`](#many-places-and-when-it-is-stuck) tries more before that |
 
 `GuideConfig` says what the robot is like: its speeds, how fast it can stop, and how much room it wants. **Measure `braking` on your
 floor.** The robot counts on it to stop in time.
+
+## Many places, and when it is stuck
+
+A `Job` sends the robot to many places, one after the other. It also tries to get the robot unstuck, where a `Guide` alone would give up:
+
+```rust
+--8<-- "crates/brant-examples/examples/job.rs:job"
+```
+
+Ask it after each scan, as a guide. At each stop it waits until you say `carry_on`, so the robot can do there what it came for:
+
+```rust
+--8<-- "crates/brant-examples/examples/job.rs:step"
+```
+
+Here a cart closes the corridor for a while, and the door of the second room stays shut:
+
+```bash
+cargo run --release -p brant-examples --example job
+```
+
+```text
+   0 s: drives
+  10 s: stuck: forgets what it saw
+  10 s: drives
+  20 s: stuck: backs up
+  22 s: drives
+  32 s: stuck: looks around
+  38 s: drives
+  58 s: is at stop 1
+  58 s: drives
+  68 s: stuck: forgets what it saw
+  68 s: drives
+  81 s: stuck: backs up
+  83 s: drives
+  93 s: stuck: looks around
+  99 s: drives
+ 109 s: stuck: waits 10 s
+ 119 s: drives
+ 129 s: stuck: waits 30 s
+ 159 s: drives
+ 169 s: leaves out stop 2: NoWay
+ 170 s: drives
+ 187 s: is at stop 3
+ 187 s: is done
+```
+
+![A robot in the office. It waits until a cart in the corridor is gone, goes to two of its three stops, and leaves out the one behind a shut door](../figures/job.svg)
+
+After each attempt, it sets out for the same stop again. `with_attempts` says what it tries, and in which order:
+
+| `Attempt` | When it helps |
+|---|---|
+| `Forget` | Something is gone, but the robot can't see that from where it is |
+| `BackUp` | Somebody wants to get past the robot, or the robot needs more room |
+| `LookAround` | The lidar doesn't see all around |
+| `Wait` | Somebody is in the way, and will be gone soon |
+
+Each stop has all of them once. After the last, the job says `GaveUp` with the stop and the reason, and the robot stands still. You
+decide if it carries on with the next one.
 
 ## What to look out for
 
