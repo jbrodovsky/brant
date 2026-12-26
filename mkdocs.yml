@@ -104,6 +104,7 @@ nav:
       - rooms/index.md
       - Maps: rooms/maps.md
       - Mapping an unknown building: rooms/slam.md
+      - Finding itself on a saved map: rooms/localize.md
       - Driving to a goal: rooms/driving.md
       - A path for a car: rooms/cars.md
       - Stopping before a collision: rooms/guard.md
