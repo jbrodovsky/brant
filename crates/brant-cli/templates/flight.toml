@@ -63,6 +63,8 @@ kind = "none"
 # A time without GNSS, from the start of the simulation on. By default, there is
 # none.
 #gnss_outage = { begin_s = 30.0, duration_s = 20.0 }
+# The same for the magnetometer.
+#mag_outage = { begin_s = 30.0, duration_s = 20.0 }
 # The time from one fix to the next.
 #gnss_interval_s = 1.0
 # How long the receiver calculates before a fix comes out, up to 1. A real one

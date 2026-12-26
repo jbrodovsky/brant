@@ -452,6 +452,13 @@ fn what_cannot_be_flown_is_refused_before_anything_is_written() {
     refused(outage(-1.0, 30.0), &["[source.sensors]", "gnss_outage.begin_s"]);
     refused(outage(1.0, 0.0), &["[source.sensors]", "gnss_outage.duration_s"]);
     refused(outage(1.0, f64::NAN), &["[source.sensors]", "gnss_outage.duration_s"]);
+    let without_mag = |config: &mut FlightConfig| {
+        config.source.sensors.mag_outage = Some(OutageConfig {
+            begin_s: 1.0,
+            duration_s: 0.0,
+        });
+    };
+    refused(without_mag, &["[source.sensors]", "mag_outage.duration_s"]);
 }
 
 #[test]

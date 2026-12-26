@@ -409,6 +409,8 @@ fn assert_no_defaults(config: &FlightConfig) {
         gnss_lasting,
         // The demo is the test of these.
         gnss_outage: _,
+        // `settings.rs` has the test of this.
+        mag_outage: _,
         range: _,
     } = config.source.sensors;
     let default = SensorsConfig::default();

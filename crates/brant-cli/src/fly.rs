@@ -67,7 +67,7 @@ use parts::{AnyAttitudeLaw, AnyCourseLaw};
 use recorder::{Moment, Recorder};
 use summary::FlightTotal;
 use vehicle::{Actuators, Aerosonde, SimulatedVehicle, X500};
-use world::{Outage, Start};
+use world::{Outages, Start};
 
 /// The time from one sample of the IMU to the next, which is also that from one step of the autopilot to the next.
 const SAMPLE: Micros = Micros(4_000);
@@ -113,8 +113,8 @@ pub fn run(config: &FlightConfig) -> Result<FlightSummary, FlightError> {
 /// The simulated world of `config` before a mission: its x500 stands on the ground with its rotors off, in the same wind
 /// and with the same sensor errors that [`run`] gives it.
 ///
-/// It is for a program that lets another autopilot fly the same mission, and brings its own way of steering. It has all
-/// fixes of the receiver: leaving out those of an outage is up to that program.
+/// It is for a program that lets another autopilot fly the same mission, and brings its own way of steering. Its
+/// sensors measure all the time: leaving out what comes in an outage is up to that program.
 ///
 /// # Errors
 ///
@@ -172,7 +172,7 @@ fn check_for<V: SimulatedVehicle>(config: &FlightConfig) -> Result<(), FlightErr
     let steady_flight = V::steady_flight(&plan.control, plan.start.course, plan.start.speed, plan.wind);
     let world = world::simulator(&config.source, &plan.start, &steady_flight)?;
     estimator(config, &world::estimator_start(world.state(), &plan.start.plane))?;
-    Outage::new(&config.source.sensors)?;
+    Outages::new(&config.source.sensors)?;
     Ok(())
 }
 
@@ -280,7 +280,7 @@ struct Flight<V: SimulatedVehicle> {
     world: Simulator<V::Airframe, 4>,
     autopilot: AnyAutopilot<V>,
     plane: TangentPlane,
-    outage: Option<Outage>,
+    outages: Outages,
     recorder: Recorder,
     total: FlightTotal,
     legs: Vec<PlannedLeg>,
@@ -315,7 +315,7 @@ impl<V: SimulatedVehicle> Flight<V> {
         };
         let autopilot = Autopilot::new(estimator, follower, attitude_law, control, settings)
             .map_err(|fault| Section::new("[vehicle]").refuse(fault))?;
-        let outage = Outage::new(&config.source.sensors)?;
+        let outages = Outages::new(&config.source.sensors)?;
 
         let mut recorder = Recorder::create(&config.output, config.estimator.name())?;
         recorder.start(&estimator_start, &world.state().position, &legs)?;
@@ -323,9 +323,9 @@ impl<V: SimulatedVehicle> Flight<V> {
             world,
             autopilot,
             plane: start.plane,
-            outage,
+            outages,
             recorder,
-            total: FlightTotal::new(outage),
+            total: FlightTotal::new(outages.gnss),
             legs,
             expected,
             leg: 0,
@@ -383,7 +383,7 @@ impl<V: SimulatedVehicle> Flight<V> {
     fn step(&mut self, leg: &PlannedLeg) -> Result<bool, BadEnd> {
         let time = Micros(self.world.time().0.saturating_add(SAMPLE.0));
         self.world.advance(time)?;
-        let events = events_up_to_sample(&mut self.world, self.outage.as_ref())?;
+        let events = events_up_to_sample(&mut self.world, &self.outages)?;
         let mut reports = Vec::new();
         let output = self.autopilot.step(time, &events, &mut |report| reports.push(report));
         self.record(&events, &reports, &output, leg)?;
@@ -442,16 +442,15 @@ impl<V: SimulatedVehicle> Flight<V> {
 /// The events that are available, up to the next sample of the IMU.
 ///
 /// One that becomes available together with the sample, but comes after it, waits for the next step. So the solution after
-/// a step is the one after its sample, which is the one that a replay writes. The fixes of an `outage` are left out.
+/// a step is the one after its sample, which is the one that a replay writes. What a sensor would measure in one of its `outages` is
+/// left out.
 fn events_up_to_sample(
     world: &mut impl SensorSource<Error = NavError>,
-    outage: Option<&Outage>,
+    outages: &Outages,
 ) -> Result<Vec<SensorEvent>, NavError> {
     let mut events = Vec::new();
     while let Some(event) = world.next()? {
-        let is_withheld = matches!(event.sample, SensorSample::Gnss(_))
-            && outage.is_some_and(|outage| outage.contains(event.measured_at));
-        if !is_withheld {
+        if !outages.withhold(&event) {
             events.push(event);
         }
         if matches!(event.sample, SensorSample::Imu(_)) {

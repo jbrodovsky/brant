@@ -275,6 +275,8 @@ pub struct SensorsConfig {
     pub gnss_lever_arm_m: [f64; 3],
     /// A time in which the receiver gives nothing.
     pub gnss_outage: Option<OutageConfig>,
+    /// A time in which the magnetometer gives nothing.
+    pub mag_outage: Option<OutageConfig>,
     /// Whether there is a barometer.
     pub baro: bool,
     /// Whether there is a magnetometer.
@@ -298,7 +300,7 @@ pub struct LastingErrorConfig {
     pub time_constant_s: f64,
 }
 
-/// A time without GNSS.
+/// A time in which a sensor gives nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OutageConfig {
@@ -321,6 +323,7 @@ impl Default for SensorsConfig {
             gnss_lasting: None,
             gnss_lever_arm_m: [0.0, 0.0, -0.1],
             gnss_outage: None,
+            mag_outage: None,
             baro: true,
             mag: true,
             airspeed: None,

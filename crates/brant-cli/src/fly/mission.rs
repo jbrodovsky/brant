@@ -29,7 +29,7 @@ use super::parts::{AnyAttitudeLaw, AnyCourseLaw};
 use super::recorder::{Moment, Recorder};
 use super::summary::{FlightSummary, FlightTotal};
 use super::vehicle::{Actuators, SimulatedVehicle};
-use super::world::{Outage, Start};
+use super::world::{Outages, Start};
 use super::{EXTRA_TIME, SAMPLE, SAMPLES_PER_COMMAND, TIME_FACTOR, estimator, events_up_to_sample, world};
 use crate::config::{FlightConfig, MavlinkConfig, MissionConfig, MissionSource};
 use strapdown_cli::log::FlightTruth;
@@ -96,7 +96,7 @@ pub(super) fn check<V: SimulatedVehicle>(config: &FlightConfig, orders: Orders<'
     }
     check_wind::<V>(config, &start)?;
     let world = world::simulator_at_rest::<V>(&config.source, &start)?;
-    Outage::new(&config.source.sensors)?;
+    Outages::new(&config.source.sensors)?;
     estimator(config, &world::estimator_start(world.state(), &start.plane))?;
     commander::<V>(config, &start, Rc::new(Cell::new(None)))?;
     Ok(())
@@ -170,7 +170,7 @@ struct MissionFlight<V: SimulatedVehicle> {
     last_on_the_ground: Micros,
     /// Where the estimator of the flight started.
     estimator_start: Rc<Cell<Option<StartState>>>,
-    outage: Option<Outage>,
+    outages: Outages,
     recorder: Recorder,
     total: FlightTotal,
     mission: MissionTotal,
@@ -204,7 +204,7 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
             }
         };
         let world = world::simulator_at_rest::<V>(&config.source, &start)?;
-        let outage = Outage::new(&config.source.sensors)?;
+        let outages = Outages::new(&config.source.sensors)?;
         // This refuses the settings of an estimator that can't be made.
         estimator(config, &world::estimator_start(world.state(), &start.plane))?;
         let estimator_start = Rc::new(Cell::new(None));
@@ -222,10 +222,10 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
             is_launched: false,
             last_on_the_ground: Micros(0),
             estimator_start,
-            outage,
+            outages,
             recorder: Recorder::create(&config.output, config.estimator.name())?,
-            total: FlightTotal::new(outage),
-            mission: MissionTotal::new(start.plane, V::mission_style().circles, outage),
+            total: FlightTotal::new(outages.gnss),
+            mission: MissionTotal::new(start.plane, V::mission_style().circles, outages.gnss),
             plane: start.plane,
             expected,
             part: FlightPart::OnTheGround,
@@ -311,7 +311,7 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
         self.world.advance(time)?;
         // The sample of the IMU has to be the last one.
         let mut events = mem::take(&mut self.from_outside);
-        events.extend(events_up_to_sample(&mut self.world, self.outage.as_ref())?);
+        events.extend(events_up_to_sample(&mut self.world, &self.outages)?);
         let mut reports = Vec::new();
         let output = self.commander.step(time, &events, &mut |report| reports.push(report));
         if let CommanderStatus::Armed(armed) = &output.status {
