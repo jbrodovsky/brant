@@ -3,6 +3,7 @@
 // Says that the helpers are test code too, so that Clippy lets them unwrap.
 #![cfg(test)]
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{self, Command};
@@ -11,10 +12,10 @@ use brant_cli::config::{DriveFile, Output};
 use brant_cli::drive::{DriveConfig, DriveError, ScanRecord, run};
 use brant_map::{Mapper, MapperConfig, PoseHistory};
 use brant_route::Reason;
-use brant_world::{FloorPlan, LidarConfig, navigator, plane};
+use brant_world::{FloorPlan, LidarConfig, MotionSensors, navigator, plane};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::length::{centimeter, meter};
-use strapdown::{Estimator, Micros};
+use strapdown::{Estimator, Micros, SensorSample};
 use strapdown_cli::log::{LogItem, LogReader};
 
 /// Two rooms of 4 by 4 m with a door between them, and in the second a closet that nobody can get into.
@@ -43,6 +44,7 @@ fn drive(plan: &str, goals: &[[f64; 2]], output: &Path) -> DriveConfig {
     DriveConfig {
         plan: FloorPlan::from_toml(plan).unwrap(),
         goals: goals.iter().copied().map(Vector2::from).collect(),
+        motion: MotionSensors::wheels(),
         lidar: LidarConfig::small(),
         seed: 1,
         output: Output::new(output.to_owned()),
@@ -216,7 +218,7 @@ fn the_command_takes_goals_and_rooms_and_says_where_the_results_are() {
     assert!(folder.join("track.svg").exists());
 }
 
-/// The example has all keys, so it shows that each is read.
+/// The example names its sensors, so it shows that they are read.
 #[test]
 fn the_example_drives_to_its_goals() {
     let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/drive.toml");
@@ -233,8 +235,8 @@ fn config_file(folder: &Path) -> PathBuf {
     fs::write(&rooms, TWO_ROOMS).unwrap();
     let file = folder.join("drive.toml");
     let text = format!(
-        "[source]\nkind = \"simulator\"\nseed = 3\nrooms = {rooms:?}\n[source.sensors]\nlidar = \"ld19\"\n\
-         [vehicle]\nkind = \"differential-drive\"\n[[goal]]\nnorth_m = 1.0\neast_m = 1.0\n\
+        "[source]\nkind = \"simulator\"\nseed = 3\nrooms = {rooms:?}\n[[sensors.odometry]]\nkind = \"wheels\"\n\
+         [sensors.lidar]\nmodel = \"ld19\"\n[vehicle]\nkind = \"differential-drive\"\n[[goal]]\nnorth_m = 1.0\neast_m = 1.0\n\
          [output]\nfolder = {:?}\nsolution_interval_s = 1.0\n",
         folder.join("by-file")
     );
@@ -327,4 +329,123 @@ fn the_command_refuses_a_place_that_is_none() {
         assert_eq!(done.status.code(), Some(2), "{arguments:?}");
         assert_eq!(String::from_utf8(done.stdout).unwrap(), "");
     }
+}
+
+/// The two rooms, with the sensors of this text.
+fn drive_with(sensors: &str, output: &Path) -> Result<DriveConfig, DriveError> {
+    let text = format!(
+        "[source]\nkind = 'simulator'\nseed = 1\n[vehicle]\nkind = 'differential-drive'\n{sensors}\n\
+         [output]\nfolder = 'out'\n"
+    );
+    let by_file = DriveConfig::try_from(&toml::from_str::<DriveFile>(&text).unwrap())?;
+    Ok(DriveConfig {
+        motion: by_file.motion,
+        lidar: by_file.lidar,
+        ..drive(TWO_ROOMS, &[[3.0, 7.0]], output)
+    })
+}
+
+/// A camera can take the place of the wheels, and an IMU can help either. The log has the readings of each.
+#[test]
+fn any_mix_of_wheels_a_camera_and_an_imu_finds_the_way() {
+    let wheels = "[[sensors.odometry]]\nkind = 'wheels'\n[sensors.lidar]\n";
+    let camera = "[[sensors.odometry]]\nkind = 'visual'\n[sensors.lidar]\n";
+    let imu = "[sensors.imu]\nmodel = 'icm42688p'\n";
+    let everything = format!("[[sensors.odometry]]\nkind = 'visual'\n{wheels}{imu}");
+    for (name, sensors, odometry, has_imu) in [
+        ("camera", camera.to_owned(), 1, false),
+        ("wheels-and-imu", format!("{wheels}{imu}"), 1, true),
+        ("everything", everything, 2, true),
+    ] {
+        let folder = folder(name);
+        let summary = run(&drive_with(&sensors, &folder).unwrap()).unwrap();
+        assert!(summary.is_success(), "{name}: {summary}");
+        assert!(summary.goals[0].off.get::<centimeter>() < 10.0, "{name}: {summary}");
+        assert_eq!(sensors_in(&folder.join("drive.mcap")), (odometry, has_imu), "{name}");
+    }
+}
+
+/// How many sources of odometry the log of a robot with more than wheels has, and whether it has an IMU.
+fn sensors_in(log: &Path) -> (usize, bool) {
+    let mut sources = BTreeSet::new();
+    let mut has_imu = false;
+    let mut last_solution = Micros(0);
+    for record in LogReader::open(log).unwrap() {
+        match record.unwrap().item {
+            LogItem::Event(event) => match event.sample {
+                SensorSample::Odometry(sample) => {
+                    sources.insert(sample.source.0);
+                }
+                SensorSample::Imu(_) => has_imu = true,
+                other => panic!("{other:?}"),
+            },
+            LogItem::Solution { name, solution } => {
+                assert_eq!(name, "motion");
+                last_solution = solution.time;
+            }
+            // Late odometry gives a solution from before now, and the truth has to be that of the same time.
+            LogItem::Truth(truth) => assert_eq!(truth.time, last_solution),
+            _ => {}
+        }
+    }
+    (sources.len(), has_imu)
+}
+
+/// So the numbers in the guide are those of a drive whose file says nothing about sensors.
+#[test]
+fn a_robot_has_wheels_and_a_small_lidar_if_nothing_is_said() {
+    let config = drive_with("", Path::new("out")).unwrap();
+    assert_eq!(
+        (config.motion, config.lidar),
+        (MotionSensors::wheels(), LidarConfig::small())
+    );
+}
+
+#[test]
+fn it_says_what_is_wrong_with_the_sensors() {
+    let wheels = "[[sensors.odometry]]\nkind = 'wheels'\n";
+    let lidar = "[sensors.lidar]\n";
+    for (sensors, expected) in [
+        (
+            format!("[sensors.imu]\n{lidar}"),
+            "[sensors]: odometry: a drive needs it",
+        ),
+        (wheels.to_owned(), "[sensors]: lidar: a drive needs one"),
+        (
+            format!("{wheels}{lidar}[sensors.gnss]\n"),
+            "[sensors]: gnss: a robot in rooms can't use one yet",
+        ),
+        (
+            format!("{wheels}speed_scale = -1\n{lidar}"),
+            "`[[sensors.odometry]]` number 1: speed_scale",
+        ),
+        (
+            format!("{wheels}{lidar}[sensors.imu]\nnoise_scale = 0\n"),
+            "[sensors.imu]: noise_scale",
+        ),
+        (
+            format!("{wheels}{lidar}[[sensors.imu]]\n[[sensors.imu]]\n"),
+            "[sensors]: imu: a robot in rooms can't use more than one yet",
+        ),
+    ] {
+        let error = drive_with(&sensors, Path::new("out")).unwrap_err().to_string();
+        assert!(error.starts_with(expected), "no {expected} in: {error}");
+    }
+}
+
+/// As for a flight, the sensors can be in a file of their own.
+#[test]
+fn the_sensors_can_be_in_a_file_of_their_own() {
+    let folder = folder("package");
+    fs::create_dir_all(&folder).unwrap();
+    let file = config_file(&folder);
+    let text = fs::read_to_string(&file).unwrap();
+    let inline = DriveFile::read(&file).unwrap();
+    let package = folder.join("sensors.toml");
+    fs::write(&package, "[[odometry]]\nkind = 'wheels'\n[lidar]\nmodel = 'ld19'\n").unwrap();
+    let sections = "[[sensors.odometry]]\nkind = \"wheels\"\n[sensors.lidar]\nmodel = \"ld19\"\n";
+    let named = text.replace(sections, &format!("[sensors]\nfile = {package:?}\n"));
+    assert_ne!(named, text);
+    fs::write(&file, named).unwrap();
+    assert_eq!(DriveFile::read(&file).unwrap(), inline);
 }
