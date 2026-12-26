@@ -13,13 +13,14 @@ use brant_cli::diagram::{Sheet, Viewer};
 use brant_cli::doctor;
 use brant_cli::drive::{self, DriveConfig};
 use brant_cli::fly::{self, FlightError};
+use brant_cli::outage::{self, OutageConfig};
 use brant_cli::plan::{plan_mission, write_mission};
 use brant_cli::setup::{self, FileKind};
 use brant_doctor::{Severity, report};
 use clap::{Parser, Subcommand, ValueEnum};
 
 /// Flights with the Brant autopilot in a simulator, routes for them, a robot that maps rooms and drives through them, and
-/// what is wrong in a flight log or a block diagram. `brant setup` makes a config file to start from.
+/// what is wrong in a flight log or a block diagram, and what a flight would have been like without GNSS. `brant setup` makes a config file to start from.
 #[derive(Debug, Parser)]
 #[command(name = "brant", version, arg_required_else_help = true)]
 struct Arguments {
@@ -160,6 +161,26 @@ enum Command {
         #[arg(long, requires = "watch")]
         no_open: bool,
     },
+    /// Say how far off the navigation in a flight log would have been without GNSS.
+    ///
+    /// A filter runs through the log with all fixes. Every few seconds in the air, a copy of it goes on without any, and its
+    /// distance from the filter that still has them is how far off it is. It takes the same logs as `doctor`.
+    Outage {
+        /// The log: .ulg of PX4, .bin of ArduPilot, or .mcap of Brant.
+        log: PathBuf,
+        /// How long GNSS is lost each time, in whole seconds.
+        #[arg(long, value_name = "SECONDS", default_value_t = 60)]
+        length_s: u32,
+        /// The time from the beginning of one loss to that of the next, in whole seconds. They may overlap.
+        #[arg(long, value_name = "SECONDS", default_value_t = 10)]
+        every_s: u32,
+        /// Also draw the error over the time since the loss.
+        #[arg(long, value_name = "FILE.svg")]
+        plot: Option<PathBuf>,
+        /// How many seconds a fix was on its way, instead of what the log says. Only for PX4 and ArduPilot.
+        #[arg(long, value_name = "SECONDS")]
+        gnss_delay_s: Option<f64>,
+    },
 }
 
 /// The config files that `setup` can make.
@@ -259,6 +280,23 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
             output,
             gnss_delay_s,
         } => convert(log, output, *gnss_delay_s)?.into(),
+        Command::Outage {
+            log,
+            length_s,
+            every_s,
+            plot,
+            gnss_delay_s,
+        } => {
+            let config = OutageConfig {
+                length_s: *length_s,
+                every_s: *every_s,
+            };
+            let outages = outage::examine(log, config, *gnss_delay_s)?;
+            if let Some(path) = plot {
+                outage::write_plot(&outages, log, path)?;
+            }
+            outages.to_string().into()
+        }
         Command::Diagram { file, watch: false, .. } => check_diagrams(file)?,
         Command::Diagram {
             file, port, no_open, ..

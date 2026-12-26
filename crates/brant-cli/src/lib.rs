@@ -6,6 +6,7 @@
 //! [`plan`]. A robot maps simulated rooms and drives through them, see [`mod@drive`].
 //! The log of a flight has the format of [`strapdown_cli::log`], so `strapdown replay` can replay it.
 //! What is wrong with the navigation in such a log, or in one of PX4 or ArduPilot, says [`doctor`].
+//! How far its navigation would have drifted without GNSS says [`outage`].
 //! The block diagrams in a Rust file are checked and drawn by [`mod@diagram`], without compiling them.
 //! A config file to start from is made by [`setup`].
 
@@ -14,6 +15,7 @@ pub mod diagram;
 pub mod doctor;
 pub mod drive;
 pub mod fly;
+pub mod outage;
 pub mod plan;
 pub mod setup;
 mod size;

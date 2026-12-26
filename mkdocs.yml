@@ -113,6 +113,7 @@ nav:
       - Plan: tool/plan.md
       - Drive: tool/drive.md
       - Doctor: tool/doctor.md
+      - Outage: tool/outage.md
       - Convert: tool/convert.md
       - Diagram: tool/diagram.md
       - QGroundControl: tool/qgroundcontrol.md
