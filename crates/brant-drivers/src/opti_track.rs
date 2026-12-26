@@ -48,6 +48,9 @@ const PATIENCE: Micros = Micros(500_000);
 /// How long to wait for an answer before the next request.
 const ANSWER_WITHIN: Micros = Micros(1_000_000);
 
+/// A frame whose number is lower than that of the last one by less than this was overtaken on the way. By more, Motive counts anew.
+const MOST_OVERTAKEN: i32 = 100;
+
 /// How often Motive has to hear that somebody still listens, if it sends to one computer only.
 const KEEP_ALIVE: Micros = Micros(250_000);
 
@@ -154,6 +157,8 @@ pub struct OptiTrack {
     config: Config,
     clock: DeviceClock,
     link: Link,
+    /// The number of the last frame, and when it came.
+    last_frame: Option<(i32, Micros)>,
     server: Option<Server>,
     asked_at: Option<Micros>,
     /// When Motive heard last that somebody still listens.
@@ -170,6 +175,7 @@ impl OptiTrack {
             config,
             clock: DeviceClock::new(Micros(1), u32::MAX),
             link: Link::new(PATIENCE),
+            last_frame: None,
             server: None,
             asked_at: None,
             shown_at: None,
@@ -204,7 +210,8 @@ impl OptiTrack {
         Some(request.ok()?.as_bytes().to_vec())
     }
 
-    /// Takes a datagram from either port, and gives the report if it is a frame.
+    /// Takes a datagram from either port, and gives the report if it is a frame. One that comes twice, or after a newer one, gives
+    /// none.
     pub fn receive(&mut self, datagram: &[u8], arrived_at: Micros) -> Option<Report> {
         self.link.byte(arrived_at);
         // Motive's answer to a request reads the same in each version.
@@ -223,6 +230,10 @@ impl OptiTrack {
                 None
             }
             Message::FrameOfData(frame) => {
+                if self.is_overtaken(frame.frame_number, arrived_at) {
+                    return None;
+                }
+                self.last_frame = Some((frame.frame_number, arrived_at));
                 let measured_at = self.exposed_at(&frame.timing, arrived_at)?;
                 self.link.message(arrived_at);
                 let mut bodies = frame.rigid_bodies.iter();
@@ -261,6 +272,14 @@ impl OptiTrack {
     /// How many datagrams made no sense.
     pub const fn broken_datagrams(&self) -> u32 {
         self.broken_datagrams
+    }
+
+    /// Whether a newer frame than this one has come already, or the same.
+    fn is_overtaken(&self, number: i32, arrived_at: Micros) -> bool {
+        self.last_frame.is_some_and(|(last, came_at)| {
+            let is_recent = arrived_at.since(came_at).is_none_or(|passed| passed < PATIENCE);
+            is_recent && (0..MOST_OVERTAKEN).contains(&last.saturating_sub(number))
+        })
     }
 
     /// Notes what Motive says of itself.
