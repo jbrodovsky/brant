@@ -269,7 +269,7 @@ fn diagram_struct(diagram: &Diagram, schedule: &Schedule, names: &Names) -> Toke
     });
     let kept = kept(&schedule.edges).filter_map(|(number, edge)| {
         let (field, signal) = (kept_field(number), signal_type(diagram.find(&edge.source.name)?));
-        Some(quote! { #field: ::brant_blocks::Keeper<#signal> })
+        Some(quote_spanned! { edge.span => #field: ::brant_blocks::Keeper<#signal> })
     });
     let marker = marker(diagram).map(|marker| quote! { parameters: #marker, });
     quote! {
