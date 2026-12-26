@@ -228,7 +228,7 @@ pub(super) fn estimator(config: &FlightConfig, start: &StartState) -> Result<Nav
             return Err(section.refuse(format!("{sensor}: `[sensors]` has no such sensor")));
         }
     }
-    let settings = sensors.estimators(&config.estimator);
+    let settings = sensors.estimators(&config.estimator, &config.for_every_imu);
     let starts = Starts::alike(start, settings.len());
     Navigation::new(&settings, &starts, config.source.date).map_err(|error| section.refuse(error))
 }

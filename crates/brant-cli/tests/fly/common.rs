@@ -179,6 +179,7 @@ pub(crate) fn in_code(vehicle: VehicleKind, output: &Path) -> FlightConfig {
             late_measurements: LateMeasurements::Rollback,
             ..EstimatorConfig::new(EstimatorKind::Ukf)
         },
+        for_every_imu: Vec::new(),
         guidance: GuidanceConfig::VectorField {
             approach_angle_deg: Some(50.0),
             gain_per_m: None,

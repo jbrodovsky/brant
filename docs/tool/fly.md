@@ -105,7 +105,8 @@ stays as it is.
 ## Several IMUs
 
 With two or three `[[sensors.imu]]`, the vehicle has an estimator for each, and flies by one of them. Each IMU has errors of its
-own. With `[[source.imu_failure]]`, one fails:
+own, and its estimator is told of them. A key about the IMU in `[estimator]`, such as `imu_noise_scale`, holds for all
+estimators. With `[[source.imu_failure]]`, one fails:
 
 ```toml
 [[sensors.imu]]
