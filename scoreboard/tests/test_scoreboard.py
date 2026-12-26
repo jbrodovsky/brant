@@ -5,7 +5,7 @@ from urllib.error import HTTPError
 import numpy as np
 import pytest
 
-from brant_scoreboard import epfl, filters, flights, page, pick, positioning, results, scores, survey
+from brant_scoreboard import epfl, filters, flights, ground, page, pick, positioning, results, scores, survey
 from brant_scoreboard.scores import EVERY_FIX, OUTAGES, Score
 
 FORECASTS = """a.mcap
@@ -88,8 +88,22 @@ def test_the_page_is_what_the_results_say(tmp_path):
     assert set(scored["all sensors", OUTAGES]) == {flight.short_id for flight in listed}
     copy = tmp_path / "page.md"
     copy.write_text(page.PAGE.read_text())
-    page.write(scored, tracks, survey.read(results.SURVEY), listed, copy)
+    page.write(scored, tracks, survey.read(results.SURVEY), listed, ground.read(), copy)
     assert copy.read_text() == page.PAGE.read_text()
+
+
+def test_drives_are_counted_against_each_other_filter():
+    scored = {"brant": Score(2.0, 3.0), "ekf2": Score(1.0, 4.0), "ardupilot": Score(2.01, 1.0)}
+    drives = [ground.Drive("1", "rover", is_simulated=True, scores=scored)]
+    assert ground.against(drives, "ekf2", "median") == scores.Tally(0, 1, 0, 2.0)
+    assert ground.against(drives, "ekf2", "rms") == scores.Tally(1, 0, 0, 0.75)
+    assert ground.against(drives, "ardupilot", "median").ties == 1
+
+
+def test_every_drive_has_every_filter_and_a_kind_with_a_row():
+    drives = ground.read()
+    assert {drive.kind for drive in drives} == {"rover", "boat"}
+    assert all(set(drive.scores) == {"brant", *ground.OTHERS} for drive in drives)
 
 
 def test_the_index_is_picked_from_by_kind_vehicle_and_hash():

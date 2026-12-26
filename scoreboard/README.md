@@ -19,8 +19,15 @@ Compares Brant's navigation with PX4's EKF2 on public flight logs, and writes th
 - **Nothing here says where a flight was:** no page, table or message has a position or a map. Many flights begin at somebody's home.
 - **Downloads wait 6 s in between,** as PX4's own script does.
 
+## ArduPilot
+
+`results/ground.json` compares ArduPilot's navigation, too, on simulated and recorded drives. ArduPilot is under the GPL, so it runs as a program
+of its own, apart from this repository, and only its logs are read. What reads them uses `pymavlink`, which is under the LGPL. So none of
+that is here, and `just scoreboard` takes the scores as they are.
+
 ## Files
 
 - `flights.csv`: the flights, with their checksums. `imu_holes` counts the holes of over 50 ms in the IMU data in flight.
+- `results/ground.json`: how far off each filter was on each drive, in m.
 - `src/brant_scoreboard/positioning.py`: calculates fixes from the raw GPS data of the EPFL flights.
 - `src/brant_scoreboard/filters.py`: which strapdown and which EKF2 are run.
