@@ -72,7 +72,7 @@ use crate::route::Route;
 use crate::start_source::StartSources;
 use crate::{
     Armed, ControlFault, CourseLaw, Doubts, Failure, Fences, FromPath, Manoeuvres, Mission, MotionLaw, NotReady,
-    Obstacle, PathFollower, PositionSource, Refusal, Request, SourceRanking, arming,
+    Obstacle, OutsideLimits, PathFollower, PositionSource, Refusal, Request, SourceRanking, arming,
 };
 
 /// The settings of a [`Commander`]. `A` is what the vehicle's actuators are set to.
@@ -89,6 +89,10 @@ pub struct CommanderConfig<A> {
     pub lost_limits: HealthLimits,
     /// How high above the start a [return](crate::Mode::Return) is flown at least.
     pub return_height: Length,
+    /// How exact a source [from outside](crate::outside) can be at best, for the start and in flight. The default is right
+    /// outdoors. With motion capture, it can be much less: see
+    /// [`AutopilotConfig::outside`](crate::AutopilotConfig::outside).
+    pub outside: OutsideLimits,
 }
 
 /// What [`Commander::step`] gives.
@@ -197,6 +201,7 @@ where
         }
         config.health_limits.check()?;
         config.lost_limits.check()?;
+        config.outside.check()?;
         Ok(Self {
             alignment,
             make_estimator,
@@ -394,7 +399,7 @@ where
             return Ok(());
         }
         let event = SensorEvent {
-            sample: as_believed(event.sample),
+            sample: as_believed(event.sample, &self.config.outside),
             ..*event
         };
         self.alignment.handle(&event)?;
