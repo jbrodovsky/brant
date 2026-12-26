@@ -50,7 +50,7 @@ def add_scans(vehicle: Vehicle, rows: list[Row]) -> None:
 
 
 class _Way:
-    """Where the robot was on its map, from the end of the `last` scan that was shown before, or else of the first one."""
+    """Where the robot was on its map, since the end of the `last` scan that was shown before these."""
 
     def __init__(
         self, times: geometry.Array, place: geometry.Array, heading: geometry.Array, last: _Last | None
