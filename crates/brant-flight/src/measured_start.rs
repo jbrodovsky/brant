@@ -20,11 +20,11 @@ impl AsRef<StartState> for MeasuredStart {
     }
 }
 
-/// An [`Alignment`] that finds a [`MeasuredStart`]. **Use it if the alignment allows
+/// An [`Alignment`] that finds a [`MeasuredStart`]. Apart from that, it does the same.
+///
+/// **Use it if the alignment allows
 /// [more noise](strapdown::AlignmentConfig::most_noise) than stated.** With the [`Alignment`] itself, a
 /// [`Commander`](crate::Commander) can't tell the estimator of the noise, which would then trust the IMU too much.
-///
-/// Apart from that, it does the same.
 #[derive(Clone, Debug)]
 pub struct MeasuredAlignment(Alignment);
 

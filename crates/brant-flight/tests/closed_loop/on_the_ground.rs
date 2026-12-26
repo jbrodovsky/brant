@@ -79,7 +79,7 @@ impl Manoeuvres for Standing {
 }
 
 /// An x500 on its feet in a wind of 5 m/s, with its motors off.
-pub(crate) fn world(seed: u64, errors: SensorErrors) -> World {
+pub(crate) fn world(seed: u64, errors: &SensorErrors) -> World {
     let environment = Environment {
         earth: Earth::wgs84(),
         wind: steady_wind(WIND),
@@ -98,7 +98,7 @@ pub(crate) fn world(seed: u64, errors: SensorErrors) -> World {
         SVector::zeros(),
         Micros(0),
     );
-    let sensors = SensorSuite::new(errors, Seed::single(seed)).unwrap();
+    let sensors = SensorSuite::new(*errors, Seed::single(seed)).unwrap();
     Simulator::new(dynamics.unwrap(), sensors, off(), SimulatorConfig::default()).unwrap()
 }
 
@@ -146,7 +146,7 @@ impl Stand {
         let up_and_down = [MissionItem::TakeOff { height: meters(20.0) }, MissionItem::Land];
         commander.load(Mission::new(&up_and_down).unwrap()).unwrap();
         Self {
-            world: world(seed, sensor_errors()),
+            world: world(seed, &sensor_errors()),
             commander,
         }
     }

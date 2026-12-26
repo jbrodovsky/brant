@@ -20,7 +20,7 @@ fn start_with(noise: f64, change: impl Fn(Micros, &mut ImuIncrement)) -> Result<
     let mut errors = sensor_errors();
     errors.imu.accel_noise = errors.imu.accel_noise * noise;
     errors.imu.gyro_noise = errors.imu.gyro_noise * noise;
-    let mut world = world(1, errors);
+    let mut world = world(1, &errors);
     let ins = ins_config();
     let config = AlignmentConfig {
         most_noise: 5.0,
@@ -34,7 +34,7 @@ fn start_with(noise: f64, change: impl Fn(Micros, &mut ImuIncrement)) -> Result<
             }
             alignment.handle(&event).unwrap();
         }
-        world.advance(Micros(world.time().0 + SAMPLE.0)).unwrap();
+        world.advance(Micros(world.time().0.saturating_add(SAMPLE.0))).unwrap();
     }
     alignment.start(world.time())
 }
@@ -43,8 +43,8 @@ fn turn_by(increment: &mut ImuIncrement, rate: f64) {
     increment.angle = increment.angle + Vec3::from_si(Vector3::x() * (rate * SAMPLE.as_seconds()));
 }
 
-fn reasons(start: Result<MeasuredStart, NotAligned>) -> Vec<Missing> {
-    start.unwrap_err().reasons().collect()
+fn reasons(start: &Result<MeasuredStart, NotAligned>) -> Vec<Missing> {
+    start.as_ref().unwrap_err().reasons().collect()
 }
 
 #[test]
@@ -61,7 +61,7 @@ fn the_estimator_is_told_the_noise_that_was_measured() {
 
 #[test]
 fn it_does_not_start_with_much_more_noise_or_a_broken_axis() {
-    let reasons_with_noise = reasons(start_with(8.0, |_, _| {}));
+    let reasons_with_noise = reasons(&start_with(8.0, |_, _| {}));
     assert!(
         matches!(reasons_with_noise[..], [Missing::TooNoisy(_)]),
         "{reasons_with_noise:?}"
@@ -72,14 +72,18 @@ fn it_does_not_start_with_much_more_noise_or_a_broken_axis() {
         let is_even = (time.0 / 700_000).is_multiple_of(2);
         turn_by(increment, if is_even { 0.5 } else { -0.5 });
     };
-    assert!(!reasons(start_with(1.0, jump)).is_empty());
+    let reasons_with_jumps = reasons(&start_with(1.0, jump));
+    assert!(
+        matches!(reasons_with_jumps[..], [Missing::Moving(_)]),
+        "{reasons_with_jumps:?}"
+    );
 }
 
 #[test]
 fn it_does_not_start_while_the_vehicle_turns() {
     for noise in [1.0, 4.0] {
         let turning = |_, increment: &mut ImuIncrement| turn_by(increment, 3.0_f64.to_radians());
-        let reasons = reasons(start_with(noise, turning));
+        let reasons = reasons(&start_with(noise, turning));
         assert!(matches!(reasons[..], [Missing::Moving(_)]), "{noise}: {reasons:?}");
     }
 }
