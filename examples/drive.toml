@@ -11,13 +11,18 @@ seed = 1
 # A floor plan of your own. Without one, it is the office.
 # rooms = "my-rooms.toml"
 
-[source.sensors]
-# "small", or "ld19".
-lidar = "small"
-
 [vehicle]
 # A robot on two driven wheels, 24 cm wide. There is no other one yet.
 kind = "differential-drive"
+
+# What it carries: `brant drive` takes the same sections as `brant fly`, or `file = "sensors.toml"`. What shows how it moves
+# can also be a camera, `kind = "visual"`, or a second one of these.
+[[sensors.odometry]]
+kind = "wheels"
+
+# "small", or "ld19".
+[sensors.lidar]
+model = "small"
 
 # Where to go, north and east in metres on the floor plan, one after the other.
 [[goal]]
