@@ -8,11 +8,12 @@ const dark = matchMedia("(prefers-color-scheme: dark)");
 /// What the program said last, as text and as an object.
 let answer = "";
 let state = null;
-/// The name of the diagram that is shown. A name stays the same while others are written above it.
+/// The key of the diagram that is shown.
 let chosen = null;
 /// The last picture of each diagram, for while it can't be drawn.
 const pictures = new Map();
-let count = 0;
+/// Counts what was shown, so that a drawing that took longer than a newer one is thrown away.
+let turn = 0;
 
 function useTheme() {
   mermaid.initialize({
@@ -39,6 +40,17 @@ function withCode(text) {
   return made;
 }
 
+/// Gives each diagram a key: its name, which stays the same while others are written above it, and a number, because two
+/// can have the same name or none yet.
+function withKeys(diagrams) {
+  const seen = new Map();
+  return diagrams.map((diagram) => {
+    const number = seen.get(diagram.name) ?? 0;
+    seen.set(diagram.name, number + 1);
+    return { ...diagram, key: `${number} ${diagram.name}` };
+  });
+}
+
 const countOf = (problems, severity) => problems.filter((problem) => problem.severity === severity).length;
 const words = (number, word) => (number ? [`${number} ${word}${number === 1 ? "" : "s"}`] : []);
 
@@ -46,13 +58,13 @@ function showTabs(diagrams) {
   const tabs = diagrams.map((diagram) => {
     const tab = element("button", diagram.name || "(no name)");
     tab.type = "button";
-    tab.setAttribute("aria-pressed", String(diagram.name === chosen));
+    tab.setAttribute("aria-pressed", String(diagram.key === chosen));
     if (diagram.problems.length) {
       const severity = countOf(diagram.problems, "mistake") ? "mistake" : "question";
       tab.append(element("b", String(diagram.problems.length), severity));
     }
     tab.addEventListener("click", () => {
-      chosen = diagram.name;
+      chosen = diagram.key;
       show();
     });
     return tab;
@@ -83,13 +95,14 @@ function notice(text) {
 /// Draws `diagram`, or leaves its last picture there, pale.
 async function draw(diagram) {
   const drawing = at("drawing");
+  const mine = turn;
   let isOld = !diagram.mermaid;
   if (diagram.mermaid) {
-    count += 1;
-    const id = `picture${count}`;
+    const id = `picture${mine}`;
     try {
       const { svg } = await mermaid.render(id, diagram.mermaid);
-      pictures.set(diagram.name, svg);
+      if (mine !== turn) return;
+      pictures.set(diagram.key, svg);
     } catch (error) {
       // Mermaid leaves its own picture of an error behind.
       document.getElementById(`d${id}`)?.remove();
@@ -97,27 +110,30 @@ async function draw(diagram) {
       isOld = true;
     }
   }
-  if (diagram.name !== chosen) return;
-  drawing.innerHTML = pictures.get(diagram.name) ?? "";
+  if (mine !== turn) return;
+  drawing.innerHTML = pictures.get(diagram.key) ?? "";
   drawing.classList.toggle("old", isOld);
   if (isOld) notice(drawing.innerHTML ? "It can't be drawn as it is now. This is how it was before." : "It can't be drawn yet.");
 }
 
 async function show() {
+  turn += 1;
   const { file, sheet } = state;
   document.title = `${file}: brant diagram`;
   at("file").textContent = file;
   notice("");
   if (sheet.problem) {
     // The diagrams are still those from before.
-    notice("The file can't be read as it is now. This is how it was before.");
+    const before = at("drawing").innerHTML ? " This is how it was before." : "";
+    notice(`The file can't be read as it is now.${before}`);
     at("drawing").classList.add("old");
     showProblems([sheet.problem]);
     return;
   }
-  const diagram = sheet.diagrams.find((one) => one.name === chosen) ?? sheet.diagrams[0];
-  chosen = diagram?.name ?? null;
-  showTabs(sheet.diagrams);
+  const diagrams = withKeys(sheet.diagrams);
+  const diagram = diagrams.find((one) => one.key === chosen) ?? diagrams[0];
+  chosen = diagram?.key ?? null;
+  showTabs(diagrams);
   at("documentation").textContent = diagram?.documentation ?? "";
   if (!diagram) {
     notice("There is no diagram! in this file yet.");

@@ -24,6 +24,8 @@ const LICENSES: &str = include_str!("page/mermaid-licenses.txt");
 const PAUSE: Duration = Duration::from_millis(200);
 /// How long a browser may take for its request. Some open connections that they never use.
 const PATIENCE: Duration = Duration::from_secs(5);
+/// How many requests are answered at the same time. A page has one or two.
+const MOST_REQUESTS: usize = 32;
 /// More than any browser sends, in bytes.
 const LONGEST_REQUEST: u64 = 16 * 1024;
 
@@ -79,15 +81,23 @@ impl Viewer {
     }
 
     fn serve(&self, state: &Arc<Mutex<String>>) {
+        // Each thread that answers has a copy of this.
+        let open = Arc::new(());
         for stream in self.listener.incoming() {
             let Ok(stream) = stream else {
                 // Too many open files, for example.
                 thread::sleep(PAUSE);
                 continue;
             };
-            let (state, port) = (Arc::clone(state), self.address.port());
+            if Arc::strong_count(&open) > MOST_REQUESTS {
+                continue;
+            }
+            let (state, port, open) = (Arc::clone(state), self.address.port(), Arc::clone(&open));
             // A browser that gets no answer, or goes away before it has all of it, asks again.
-            let _ = thread::Builder::new().spawn(move || answer(stream, &state, port));
+            let _ = thread::Builder::new().spawn(move || {
+                let _open = open;
+                answer(stream, &state, port)
+            });
         }
     }
 }
@@ -124,6 +134,15 @@ fn answer(mut stream: TcpStream, state: &Mutex<String>, port: u16) -> io::Result
     let html = "text/html; charset=utf-8";
     let javascript = "text/javascript; charset=utf-8";
     let plain = "text/plain; charset=utf-8";
+    let Some(request) = request else {
+        return respond(
+            &mut stream,
+            "400 Bad Request",
+            plain,
+            "",
+            b"This is no complete request.\n",
+        );
+    };
     if !is_for_us(&request, port) {
         return respond(
             &mut stream,
@@ -134,7 +153,8 @@ fn answer(mut stream: TcpStream, state: &Mutex<String>, port: u16) -> io::Result
         );
     }
     let mut good = |kind, encoding, body: &[u8]| respond(&mut stream, "200 OK", kind, encoding, body);
-    match request.split(' ').nth(1).unwrap_or_default() {
+    let target = request.lines().next().and_then(|first| first.split(' ').nth(1));
+    match target.unwrap_or_default() {
         "/" => good(html, "", PAGE.as_bytes()),
         "/style.css" => good("text/css; charset=utf-8", "", STYLE.as_bytes()),
         "/viewer.js" => good(javascript, "", SCRIPT.as_bytes()),
@@ -148,16 +168,16 @@ fn answer(mut stream: TcpStream, state: &Mutex<String>, port: u16) -> io::Result
     }
 }
 
-/// The request up to the empty line after its headers.
-fn read_request(stream: &TcpStream) -> io::Result<String> {
+/// The request up to the empty line after its headers. `None` if it is too long, or ends before that.
+fn read_request(stream: impl Read) -> io::Result<Option<String>> {
     let mut request = Vec::new();
     for byte in io::BufReader::new(stream).take(LONGEST_REQUEST).bytes() {
         request.push(byte?);
         if request.ends_with(b"\r\n\r\n") {
-            break;
+            return Ok(Some(String::from_utf8_lossy(&request).into_owned()));
         }
     }
-    Ok(String::from_utf8_lossy(&request).into_owned())
+    Ok(None)
 }
 
 /// Whether the browser asked for this address. A page from elsewhere could have a name that leads here, and would then read
@@ -165,22 +185,22 @@ fn read_request(stream: &TcpStream) -> io::Result<String> {
 fn is_for_us(request: &str, port: u16) -> bool {
     let headers = request.lines().skip(1).filter_map(|line| line.split_once(':'));
     let mut hosts = headers.filter(|(name, _)| name.eq_ignore_ascii_case("host"));
-    let host = hosts.next().map(|(_, host)| host.trim());
-    request.starts_with("GET ")
-        && [format!("127.0.0.1:{port}"), format!("localhost:{port}")]
-            .iter()
-            .any(|ours| host == Some(ours))
+    let host = hosts.next().map(|(_, host)| host.trim()).unwrap_or_default();
+    let is_only_one = hosts.next().is_none();
+    // Browsers leave out the port 80.
+    let is_ours = |name| host == format!("{name}:{port}") || (port == 80 && host == name);
+    request.starts_with("GET ") && is_only_one && ["127.0.0.1", "localhost"].into_iter().any(is_ours)
 }
 
 fn respond(stream: &mut TcpStream, status: &str, kind: &str, more: &str, body: &[u8]) -> io::Result<()> {
     // The drawings bring styles of their own. Nothing comes from another place.
-    let policy =
-        "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src data:";
+    let policy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; \
+                  img-src data:; frame-ancestors 'none'";
     let length = body.len();
     let head = format!(
         "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {length}\r\n{more}\
-         Content-Security-Policy: {policy}\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\n\
-         Connection: close\r\n\r\n"
+         Content-Security-Policy: {policy}\r\nX-Content-Type-Options: nosniff\r\n\
+         Cross-Origin-Resource-Policy: same-origin\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
     );
     stream.write_all(head.as_bytes())?;
     stream.write_all(body)?;
@@ -189,7 +209,23 @@ fn respond(stream: &mut TcpStream, status: &str, kind: &str, more: &str, body: &
 
 #[cfg(test)]
 mod tests {
-    use super::is_for_us;
+    use super::{LONGEST_REQUEST, is_for_us, read_request};
+
+    #[test]
+    fn a_request_has_an_end() {
+        let good = "GET / HTTP/1.1\r\nHost: a\r\n\r\n";
+        let read = |text: &str| read_request(text.as_bytes()).unwrap();
+        assert_eq!(read(&format!("{good}more")).as_deref(), Some(good));
+        assert_eq!(read("GET / HTTP/1.1\r\nHost: a\r\n"), None);
+        let long = "a".repeat(usize::try_from(LONGEST_REQUEST).unwrap());
+        assert_eq!(read(&format!("{long}\r\n\r\n")), None);
+    }
+
+    #[test]
+    fn a_browser_leaves_out_the_usual_port() {
+        assert!(is_for_us("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n", 80));
+        assert!(!is_for_us("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n", 7117));
+    }
 
     #[test]
     fn only_requests_for_this_computer_are_answered() {
@@ -199,6 +235,7 @@ mod tests {
         for request in [
             "GET / HTTP/1.1\r\nHost: evil.example:80\r\n\r\n",
             "GET / HTTP/1.1\r\n\r\n",
+            "GET / HTTP/1.1\r\nHost: localhost:80\r\nHost: evil.example\r\n\r\n",
             "POST / HTTP/1.1\r\nHost: localhost:80\r\n\r\n",
             "",
         ] {

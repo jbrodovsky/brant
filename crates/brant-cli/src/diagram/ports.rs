@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use brant_blocks_syntax::graph::Edge;
 use brant_blocks_syntax::syntax::{Diagram, Kind, Node, plain};
-use syn::{Member, Type};
+use syn::{Ident, Member, Type};
 
 use super::Severity;
 use super::marks::Finding;
@@ -44,7 +44,33 @@ const WITH_PORTS: [(&str, &[&str]); 15] = [
 ];
 
 /// Those with one.
-const WITH_ONE: [&str; 6] = ["Gain", "Limit", "DeadZone", "Relay", "Delay", "Integrator"];
+const WITH_ONE: [&str; 25] = [
+    "Gain",
+    "Limit",
+    "DeadZone",
+    "Relay",
+    "Delay",
+    "Integrator",
+    "LowPass",
+    "SecondOrderLowPass",
+    "Notch",
+    "LeadLag",
+    "FilteredDerivative",
+    "RateLimiter",
+    "Schedule",
+    "LineOfSight",
+    "IntegralLineOfSight",
+    "PurePursuit",
+    "VectorField",
+    "Loiter",
+    "CourseRateLimiter",
+    "PureProportionalNavigation",
+    "TrueProportionalNavigation",
+    "AugmentedProportionalNavigation",
+    "TerminalAngleGuidance",
+    "LeaderFollower",
+    "CourseLeaderFollower",
+];
 
 /// The blocks whose ports are known, by the names of their types.
 pub(super) fn known<'a>(source: &Source, diagrams: impl Iterator<Item = &'a Diagram>) -> BTreeMap<String, Inputs> {
@@ -100,6 +126,7 @@ fn check_inputs(node: &Node, block: &str, inputs: Option<&Inputs>, edges: &[Edge
     let incoming: Vec<_> = edges.iter().filter(|edge| edge.destination.name == *name).collect();
     let ports = match inputs {
         Some(Inputs::Named(ports)) => ports,
+        Some(Inputs::Nothing) => return unwanted(name, block, &incoming),
         Some(Inputs::One) if incoming.is_empty() => {
             let message = format!("no wire ends at `{name}`, but a `{block}` needs an input");
             return vec![Finding::at(node, Severity::Mistake, message)];
@@ -114,8 +141,7 @@ fn check_inputs(node: &Node, block: &str, inputs: Option<&Inputs>, edges: &[Edge
     if incoming.iter().any(|edge| edge.destination.members.is_empty()) {
         return Vec::new();
     }
-    let names =
-        |edge: &Edge, port: &str| matches!(edge.destination.members.first(), Some(Member::Named(name)) if name == port);
+    let names = |edge: &Edge, port: &str| matches!(edge.destination.members.first(), Some(Member::Named(name)) if plain(name) == port);
     let open = ports
         .iter()
         .filter(|port| !incoming.iter().any(|edge| names(edge, port)));
@@ -138,17 +164,29 @@ fn check_inputs(node: &Node, block: &str, inputs: Option<&Inputs>, edges: &[Edge
     open.chain(unknown).collect()
 }
 
+/// The wires to a block without inputs.
+fn unwanted(name: &Ident, block: &str, incoming: &[&Edge]) -> Vec<Finding> {
+    let findings = incoming.iter().map(|edge| {
+        let message = format!("a wire ends at `{name}`, but a `{block}` has no input");
+        Finding::new(edge.destination.span(), Severity::Mistake, message)
+    });
+    findings.collect()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{SETPOINT_AND_MEASUREMENT, WITH_ONE, WITH_PORTS};
+    use proc_macro2::TokenTree;
+
+    use super::{SETPOINT_AND_MEASUREMENT, WITH_ONE, WITH_PORTS, type_name};
     use crate::diagram::{Severity, Sheet};
     use syn::{Fields, Item};
 
-    const LIBRARY: [&str; 4] = [
+    const LIBRARY: [&str; 5] = [
         include_str!("../../../brant-blocks/src/block.rs"),
         include_str!("../../../brant-blocks/src/control.rs"),
         include_str!("../../../brant-blocks/src/elements.rs"),
         include_str!("../../../brant-blocks/src/estimation.rs"),
+        include_str!("../../../brant-blocks/src/guidance.rs"),
     ];
 
     /// The fields of a struct in `brant-blocks`.
@@ -169,6 +207,76 @@ mod tests {
         })
     }
 
+    /// The blocks that a `controller_blocks!`, `filter_blocks!` or `guidance_blocks!` makes, which are those outside of `<>`
+    /// and `[]`.
+    fn blocks_of_macro(call: &syn::ItemMacro) -> Vec<String> {
+        let mut depth = 0;
+        let mut names = Vec::new();
+        for token in call.mac.tokens.clone() {
+            match token {
+                TokenTree::Punct(mark) if mark.as_char() == '<' => depth += 1,
+                TokenTree::Punct(mark) if mark.as_char() == '>' => depth -= 1,
+                TokenTree::Ident(name) if depth == 0 => names.push(name.to_string()),
+                _ => {}
+            }
+        }
+        names
+    }
+
+    /// Everything in `brant-blocks` that is a block.
+    fn blocks() -> Vec<String> {
+        let items = LIBRARY.iter().flat_map(|text| syn::parse_file(text).unwrap().items);
+        let blocks = items.flat_map(|item| match item {
+            Item::Macro(call) if call.ident.is_none() => blocks_of_macro(&call),
+            Item::Impl(item) => {
+                let of = item.trait_.as_ref().and_then(|of| of.0.segments.last());
+                let is_block = of.is_some_and(|of| of.ident == "Block" || of.ident == "StateBlock");
+                type_name(&item.self_ty).filter(|_| is_block).into_iter().collect()
+            }
+            _ => Vec::new(),
+        });
+        blocks.collect()
+    }
+
+    #[test]
+    fn every_block_of_the_library_is_in_a_list() {
+        // What these take in depends on what is in them.
+        let open = ["Atomic", "Guide", "Simulated"];
+        let blocks = blocks();
+        for block in &blocks {
+            let block = block.as_str();
+            let has_ports = WITH_PORTS.iter().any(|(name, _)| *name == block);
+            assert!(
+                has_ports || WITH_ONE.contains(&block) || open.contains(&block) || block == "TimeStep",
+                "{block}"
+            );
+        }
+        assert_eq!(
+            blocks.len(),
+            WITH_PORTS.len() + WITH_ONE.len() + open.len() + 1,
+            "{blocks:?}"
+        );
+    }
+
+    #[test]
+    fn a_wire_to_a_block_without_inputs_is_a_mistake() {
+        let diagram = "diagram! { struct A { input u: f64; output y: f64; block clock: TimeStep;
+            wire u -> clock -> y; } }";
+        assert_eq!(
+            mistakes(diagram),
+            ["a wire ends at `clock`, but a `TimeStep` has no input"]
+        );
+    }
+
+    #[test]
+    fn a_raw_name_of_a_port_is_the_same_as_the_plain_one() {
+        let diagram = "diagram! { struct Inner { input r#type: f64; input b: f64; output y: f64;
+                function add: sum(a: f64, b: f64) -> f64; wire r#type -> add.a; wire b -> add.b; wire add -> y; } }
+            diagram! { struct Outer { input u: f64; output y: f64; block inner: Inner;
+                wire u -> inner.r#type; wire u -> inner.b; wire inner -> y; } }";
+        assert_eq!(mistakes(diagram).len(), 0);
+    }
+
     #[test]
     fn the_list_of_ports_is_that_of_the_library() {
         for (block, ports) in WITH_PORTS {
@@ -181,7 +289,6 @@ mod tests {
             }
         }
         for block in WITH_ONE {
-            assert!(LIBRARY[2].contains(&format!("pub struct {block}")), "{block}");
             assert_eq!(fields(&format!("{block}Input")), None, "{block}");
         }
     }

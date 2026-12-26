@@ -18,7 +18,16 @@ pub fn draw(diagram: &Diagram, edges: &[Edge]) -> String {
     for node in diagram.nodes.iter().filter(|node| !has_box(node)) {
         line(&mut text, "    ", &shape(node));
     }
-    for rate in &diagram.rates {
+    for (index, rate) in diagram.rates.iter().enumerate() {
+        // An unfinished diagram can have two rates with the same name. Two boxes can't.
+        if diagram
+            .rates
+            .iter()
+            .take(index)
+            .any(|earlier| earlier.name == rate.name)
+        {
+            continue;
+        }
         line(
             &mut text,
             "    ",
@@ -112,7 +121,9 @@ fn short(block: &Type) -> String {
 }
 
 fn escaped(text: &str) -> String {
-    text.replace('"', "#quot;").replace('<', "#lt;").replace('>', "#gt;")
+    let text = text.replace('"', "#quot;").replace('<', "#lt;").replace('>', "#gt;");
+    // Mermaid reads one line at a time, and a constant can have more.
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 #[cfg(test)]
@@ -161,6 +172,22 @@ mod tests {
     pose_ --> previous_
 "#;
         assert_eq!(draw(&diagram, &schedule.edges), expected);
+    }
+
+    #[test]
+    fn a_constant_of_several_lines_and_a_rate_that_is_there_twice_can_be_drawn() {
+        let diagram: Diagram = syn::parse_str(
+            "struct Test { rate slow = every 2; rate slow = every 3; block a: Gain @ slow;
+                constant text: &str = \"one\n  two\"; }",
+        )
+        .unwrap();
+        let expected = r#"flowchart LR
+    text_(["text = #quot;one two#quot;"])
+    subgraph rate_slow["slow: every 2 steps"]
+        a_["a<br/><small>Gain</small>"]
+    end
+"#;
+        assert_eq!(draw(&diagram, &[]), expected);
     }
 
     #[test]

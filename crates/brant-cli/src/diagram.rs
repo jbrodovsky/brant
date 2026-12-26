@@ -298,6 +298,8 @@ mod tests {
             (sheet.diagrams[0].name.as_str(), sheet.diagrams[0].problems[0].line),
             ("", 4)
         );
+        // At the very start of a file, too.
+        assert_eq!(Sheet::of("diagram! {\n}").diagrams[0].problems[0].line, 2);
     }
 
     #[test]

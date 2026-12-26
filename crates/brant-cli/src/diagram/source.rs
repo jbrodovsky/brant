@@ -41,10 +41,15 @@ impl Source {
     }
 
     /// Looks at each token with the two before it.
+    ///
+    /// An import ends at its `;`, or at the first token that can't be in one, if it isn't finished yet.
     fn walk(&mut self, tokens: TokenStream) {
         let mut before = [None, None];
         let mut import: Option<Vec<String>> = None;
         for token in tokens {
+            if import.is_some() && !can_be_in_import(before[1].as_ref(), &token) {
+                self.take_import(import.take().unwrap_or_default());
+            }
             match (&before, &token) {
                 ([Some(name), Some(mark)], TokenTree::Group(group)) if is(name, "diagram") && is(mark, "!") => {
                     self.found.push(Found {
@@ -59,10 +64,9 @@ impl Source {
                 (_, TokenTree::Group(group)) if import.is_none() => self.walk(group.stream()),
                 _ => {}
             }
-            if is(&token, "use") {
+            // In `impl Sized + use<T>`, it is no import.
+            if is(&token, "use") && !before[1].as_ref().is_some_and(|last| is(last, "+")) {
                 import = Some(Vec::new());
-            } else if is(&token, ";") {
-                self.take_import(import.take().unwrap_or_default());
             } else if let Some(names) = &mut import {
                 names_in(token.clone().into(), names);
             }
@@ -76,6 +80,21 @@ impl Source {
         if !from_open_crate {
             self.own.extend(names);
         }
+    }
+}
+
+/// Words that start something else than an import, or go on after one that isn't finished.
+const OTHER_ITEMS: [&str; 16] = [
+    "async", "const", "enum", "extern", "fn", "impl", "let", "mod", "pub", "static", "struct", "trait", "type",
+    "union", "unsafe", "use",
+];
+
+fn can_be_in_import(before: Option<&TokenTree>, token: &TokenTree) -> bool {
+    match token {
+        TokenTree::Ident(name) => !OTHER_ITEMS.iter().any(|word| name == word),
+        TokenTree::Punct(mark) => matches!(mark.as_char(), ':' | '*'),
+        TokenTree::Group(_) => before.is_some_and(|last| is(last, ":") || is(last, "use")),
+        TokenTree::Literal(_) => false,
     }
 }
 
@@ -119,7 +138,7 @@ impl Found {
 
     /// Where `span` is. An error at the end of all tokens has no place, and gets that of the last brace.
     pub(super) fn place(&self, span: Span) -> Span {
-        if span.start() < self.start.start() {
+        if span.start() <= self.start.start() {
             self.end
         } else {
             span
@@ -130,6 +149,26 @@ impl Found {
 #[cfg(test)]
 mod tests {
     use super::Source;
+
+    #[test]
+    fn what_only_looks_like_an_import_hides_no_diagram() {
+        let diagram = "mod inner { diagram! { struct A { block add: Sum<f64>; } } }";
+        for before in [
+            "fn one<T>() -> impl Sized + use<T> { 1 }",
+            "use foo::bar",
+            "use foo::",
+            "use foo::{bar, baz}",
+            "use",
+        ] {
+            let source = Source::read(&format!("{before}\n{diagram}")).ok().unwrap();
+            assert_eq!(source.found.len(), 1, "{before}");
+            assert!(!source.own.contains("Sum"), "{before}");
+        }
+        let source = Source::read("use foo::bar\nbrant_blocks::diagram! { struct A {} }")
+            .ok()
+            .unwrap();
+        assert_eq!(source.found.len(), 1);
+    }
 
     #[test]
     fn types_of_the_open_crates_are_not_the_files_own() {

@@ -1,5 +1,9 @@
 The drawings are made by Mermaid. The file mermaid.tiny.js.gz is the unchanged dist/mermaid.tiny.js of the npm package
-@mermaid-js/tiny 11.17.2, packed with `gzip -9n`. It has code of the packages below in it, or may have: its authors
+@mermaid-js/tiny 11.17.2, packed with `gzip -9n`. The npm registry
+gives this integrity for the package:
+sha512-PmFr1c5cSfNf5AngLLR98DrbvR4U5KeD7I+hQkGqG5w5Veu3QT4dG0qu9f99cpn/sKj2XxRBK0q7EL6hr9NY/A==
+
+It has code of the packages below in it, or may have: its authors
 don't list them, so these are the dependencies of mermaid 11.17.2 without those that the tiny build leaves out.
 
 DOMPurify can be used under the Apache License 2.0 or the MPL 2.0. Here it is under the Apache License 2.0.

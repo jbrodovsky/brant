@@ -75,7 +75,7 @@ pub(super) fn of(diagram: &Diagram, edges: &[Edge], findings: &[Finding]) -> Str
             let _ = writeln!(text, "    classDef {class} {style}\n    class {nodes} {class}");
         }
         if !arrows.is_empty() {
-            let arrows = arrows.into_iter().collect::<Vec<_>>().join(",");
+            let arrows = arrows.iter().map(ToString::to_string).collect::<Vec<_>>().join(",");
             let _ = writeln!(text, "    linkStyle {arrows} {style}");
         }
     }
@@ -87,7 +87,7 @@ fn mark(
     edges: &[Edge],
     finding: &Finding,
     nodes: &mut BTreeSet<String>,
-    arrows: &mut BTreeSet<String>,
+    arrows: &mut BTreeSet<usize>,
 ) {
     let place = finding.span.start();
     let chosen: Vec<bool> = if finding.around.is_empty() {
@@ -104,7 +104,7 @@ fn mark(
         edges.iter().map(is_in_loop).collect()
     };
     let numbers = chosen.iter().enumerate().filter(|(_, chosen)| **chosen);
-    arrows.extend(numbers.map(|(number, _)| number.to_string()));
+    arrows.extend(numbers.map(|(number, _)| number));
 }
 
 /// The node in whose declaration the `place` is, from its name to where the next declaration or wire starts.
