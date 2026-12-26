@@ -106,10 +106,10 @@ fn assert_has_kinds(template: &str, section: &str, kinds: &[(String, Vec<String>
 
 /// The keys of an estimator, but for those that only a vehicle on wheels has a use for.
 fn keys_of_an_estimator() -> Vec<String> {
-    let mut keys = keys::<EstimatorConfig>();
-    let all = keys.len();
-    keys.retain(|key| !key.starts_with("standstill"));
-    assert_eq!(all - keys.len(), 3);
+    let (on_wheels, keys): (Vec<_>, Vec<_>) = keys::<EstimatorConfig>()
+        .into_iter()
+        .partition(|key| key.starts_with("standstill"));
+    assert_eq!(on_wheels.len(), 3);
     keys
 }
 
