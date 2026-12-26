@@ -5,16 +5,16 @@
   "is_simulated": true,
   "scores": {
    "brant": {
-    "median": 19.77,
-    "rms": 46.09
+    "median": 7.66,
+    "rms": 26.87
    },
    "ekf2": {
-    "median": 10.86,
-    "rms": 30.5
+    "median": 11.34,
+    "rms": 49.95
    },
    "ardupilot": {
-    "median": 43.13,
-    "rms": 79.866
+    "median": 22.19,
+    "rms": 58.508
    }
   }
  },
@@ -24,16 +24,16 @@
   "is_simulated": true,
   "scores": {
    "brant": {
-    "median": 25.36,
-    "rms": 54.49
+    "median": 13.6,
+    "rms": 23.28
    },
    "ekf2": {
-    "median": 15.95,
-    "rms": 42.33
+    "median": 26.17,
+    "rms": 45.52
    },
    "ardupilot": {
-    "median": 36.934,
-    "rms": 44.312
+    "median": 64.764,
+    "rms": 88.156
    }
   }
  },
@@ -43,16 +43,16 @@
   "is_simulated": true,
   "scores": {
    "brant": {
-    "median": 33.42,
-    "rms": 88.31
+    "median": 10.24,
+    "rms": 23.22
    },
    "ekf2": {
-    "median": 13.52,
-    "rms": 33.18
+    "median": 6.53,
+    "rms": 24.43
    },
    "ardupilot": {
-    "median": 29.092,
-    "rms": 51.758
+    "median": 13.517,
+    "rms": 75.313
    }
   }
  },
@@ -62,16 +62,16 @@
   "is_simulated": true,
   "scores": {
    "brant": {
-    "median": 24.76,
-    "rms": 52.27
+    "median": 7.27,
+    "rms": 26.1
    },
    "ekf2": {
-    "median": 19.41,
-    "rms": 40.53
+    "median": 12.25,
+    "rms": 28.81
    },
    "ardupilot": {
-    "median": 10.938,
-    "rms": 43.609
+    "median": 32.022,
+    "rms": 51.535
    }
   }
  },
@@ -81,16 +81,16 @@
   "is_simulated": true,
   "scores": {
    "brant": {
-    "median": 27.53,
-    "rms": 84.11
+    "median": 13.31,
+    "rms": 28.53
    },
    "ekf2": {
-    "median": 17.73,
-    "rms": 45.2
+    "median": 9.25,
+    "rms": 38.92
    },
    "ardupilot": {
-    "median": 69.86,
-    "rms": 100.85
+    "median": 32.195,
+    "rms": 61.415
    }
   }
  },
@@ -100,16 +100,16 @@
   "is_simulated": true,
   "scores": {
    "brant": {
-    "median": 17.41,
-    "rms": 35.85
+    "median": 4.51,
+    "rms": 8.04
    },
    "ekf2": {
-    "median": 14.95,
-    "rms": 29.07
+    "median": 11.53,
+    "rms": 44.79
    },
    "ardupilot": {
-    "median": 23.222,
-    "rms": 60.611
+    "median": 17.589,
+    "rms": 31.941
    }
   }
  },
@@ -119,16 +119,16 @@
   "is_simulated": true,
   "scores": {
    "brant": {
-    "median": 30.13,
-    "rms": 60.38
+    "median": 13.3,
+    "rms": 28.12
    },
    "ekf2": {
-    "median": 14.21,
-    "rms": 29.83
+    "median": 13.49,
+    "rms": 36.07
    },
    "ardupilot": {
-    "median": 19.489,
-    "rms": 61.706
+    "median": 42.769,
+    "rms": 61.395
    }
   }
  },
@@ -138,16 +138,16 @@
   "is_simulated": true,
   "scores": {
    "brant": {
-    "median": 10.23,
-    "rms": 56.23
+    "median": 11.4,
+    "rms": 14.58
    },
    "ekf2": {
-    "median": 13.87,
-    "rms": 29.55
+    "median": 24.17,
+    "rms": 52.71
    },
    "ardupilot": {
-    "median": 28.388,
-    "rms": 55.71
+    "median": 35.383,
+    "rms": 42.33
    }
   }
  },
@@ -157,16 +157,16 @@
   "is_simulated": true,
   "scores": {
    "brant": {
-    "median": 24.1,
-    "rms": 38.74
+    "median": 16.94,
+    "rms": 38.83
    },
    "ekf2": {
-    "median": 13.26,
-    "rms": 24.73
+    "median": 11.32,
+    "rms": 28.28
    },
    "ardupilot": {
-    "median": 33.723,
-    "rms": 49.811
+    "median": 43.67,
+    "rms": 125.812
    }
   }
  },
@@ -176,16 +176,16 @@
   "is_simulated": true,
   "scores": {
    "brant": {
-    "median": 7.96,
-    "rms": 33.84
+    "median": 11.36,
+    "rms": 29.98
    },
    "ekf2": {
-    "median": 12.75,
-    "rms": 22.96
+    "median": 10.15,
+    "rms": 45.61
    },
    "ardupilot": {
-    "median": 12.482,
-    "rms": 37.594
+    "median": 34.859,
+    "rms": 60.864
    }
   }
  },
@@ -195,16 +195,16 @@
   "is_simulated": true,
   "scores": {
    "brant": {
-    "median": 19.82,
-    "rms": 51.63
+    "median": 5.44,
+    "rms": 18.91
    },
    "ekf2": {
-    "median": 16.9,
-    "rms": 34.99
+    "median": 10.02,
+    "rms": 28.98
    },
    "ardupilot": {
-    "median": 18.326,
-    "rms": 40.116
+    "median": 15.947,
+    "rms": 36.612
    }
   }
  },
@@ -214,16 +214,16 @@
   "is_simulated": true,
   "scores": {
    "brant": {
-    "median": 14.37,
-    "rms": 53.02
+    "median": 6.81,
+    "rms": 13.23
    },
    "ekf2": {
-    "median": 11.92,
-    "rms": 32.28
+    "median": 19.72,
+    "rms": 36.47
    },
    "ardupilot": {
-    "median": 43.301,
-    "rms": 76.524
+    "median": 20.468,
+    "rms": 38.182
    }
   }
  },
@@ -233,16 +233,16 @@
   "is_simulated": true,
   "scores": {
    "brant": {
-    "median": 8.91,
-    "rms": 22.49
+    "median": 9.96,
+    "rms": 14.9
    },
    "ekf2": {
-    "median": 11.06,
-    "rms": 34.99
+    "median": 14.96,
+    "rms": 51.57
    },
    "ardupilot": {
-    "median": 33.459,
-    "rms": 40.483
+    "median": 25.358,
+    "rms": 30.621
    }
   }
  },
@@ -252,16 +252,16 @@
   "is_simulated": true,
   "scores": {
    "brant": {
-    "median": 5.66,
-    "rms": 36.66
+    "median": 15.7,
+    "rms": 25.14
    },
    "ekf2": {
-    "median": 19.74,
-    "rms": 35.23
+    "median": 25.49,
+    "rms": 49.31
    },
    "ardupilot": {
-    "median": 15.273,
-    "rms": 39.514
+    "median": 16.463,
+    "rms": 38.944
    }
   }
  },
@@ -271,16 +271,16 @@
   "is_simulated": true,
   "scores": {
    "brant": {
-    "median": 9.8,
-    "rms": 52.03
+    "median": 4.81,
+    "rms": 14.09
    },
    "ekf2": {
-    "median": 14.86,
-    "rms": 56.57
+    "median": 11.63,
+    "rms": 32.07
    },
    "ardupilot": {
-    "median": 15.543,
-    "rms": 26.871
+    "median": 14.131,
+    "rms": 33.626
    }
   }
  },
@@ -290,16 +290,16 @@
   "is_simulated": true,
   "scores": {
    "brant": {
-    "median": 17.81,
-    "rms": 46.02
+    "median": 7.51,
+    "rms": 15.09
    },
    "ekf2": {
-    "median": 17.99,
-    "rms": 53.76
+    "median": 25.24,
+    "rms": 42.57
    },
    "ardupilot": {
-    "median": 15.876,
-    "rms": 21.286
+    "median": 10.532,
+    "rms": 43.136
    }
   }
  },
@@ -309,16 +309,16 @@
   "is_simulated": true,
   "scores": {
    "brant": {
-    "median": 5.36,
-    "rms": 23.9
+    "median": 9.04,
+    "rms": 18.91
    },
    "ekf2": {
-    "median": 16.36,
-    "rms": 28.0
+    "median": 15.32,
+    "rms": 38.87
    },
    "ardupilot": {
-    "median": 8.307,
-    "rms": 42.157
+    "median": 14.016,
+    "rms": 46.47
    }
   }
  },
@@ -328,16 +328,16 @@
   "is_simulated": true,
   "scores": {
    "brant": {
-    "median": 19.15,
-    "rms": 42.71
+    "median": 5.21,
+    "rms": 15.55
    },
    "ekf2": {
-    "median": 11.82,
-    "rms": 43.5
+    "median": 18.18,
+    "rms": 36.41
    },
    "ardupilot": {
-    "median": 13.077,
-    "rms": 63.099
+    "median": 17.643,
+    "rms": 49.015
    }
   }
  },
@@ -347,16 +347,16 @@
   "is_simulated": true,
   "scores": {
    "brant": {
-    "median": 16.72,
-    "rms": 44.67
+    "median": 7.06,
+    "rms": 14.38
    },
    "ekf2": {
-    "median": 20.5,
-    "rms": 49.91
+    "median": 21.16,
+    "rms": 41.78
    },
    "ardupilot": {
-    "median": 18.662,
-    "rms": 53.345
+    "median": 13.997,
+    "rms": 40.455
    }
   }
  },
@@ -366,16 +366,16 @@
   "is_simulated": true,
   "scores": {
    "brant": {
-    "median": 11.93,
-    "rms": 36.92
+    "median": 5.87,
+    "rms": 17.05
    },
    "ekf2": {
-    "median": 13.88,
-    "rms": 44.25
+    "median": 16.67,
+    "rms": 44.29
    },
    "ardupilot": {
-    "median": 13.251,
-    "rms": 53.387
+    "median": 14.902,
+    "rms": 38.619
    }
   }
  },
@@ -385,16 +385,16 @@
   "is_simulated": true,
   "scores": {
    "brant": {
-    "median": 8.68,
-    "rms": 33.42
+    "median": 5.68,
+    "rms": 12.16
    },
    "ekf2": {
-    "median": 14.07,
-    "rms": 41.49
+    "median": 11.17,
+    "rms": 21.46
    },
    "ardupilot": {
-    "median": 8.822,
-    "rms": 33.427
+    "median": 5.786,
+    "rms": 18.512
    }
   }
  },
@@ -404,16 +404,16 @@
   "is_simulated": true,
   "scores": {
    "brant": {
-    "median": 12.38,
-    "rms": 34.9
+    "median": 4.85,
+    "rms": 14.27
    },
    "ekf2": {
-    "median": 20.27,
-    "rms": 47.02
+    "median": 15.6,
+    "rms": 39.33
    },
    "ardupilot": {
-    "median": 14.092,
-    "rms": 21.993
+    "median": 17.796,
+    "rms": 43.204
    }
   }
  },
@@ -423,16 +423,16 @@
   "is_simulated": true,
   "scores": {
    "brant": {
-    "median": 8.73,
-    "rms": 29.64
+    "median": 14.39,
+    "rms": 29.01
    },
    "ekf2": {
-    "median": 10.84,
-    "rms": 39.95
+    "median": 18.14,
+    "rms": 40.35
    },
    "ardupilot": {
-    "median": 23.431,
-    "rms": 29.727
+    "median": 21.5,
+    "rms": 43.743
    }
   }
  },
@@ -442,16 +442,16 @@
   "is_simulated": true,
   "scores": {
    "brant": {
-    "median": 13.23,
-    "rms": 34.98
+    "median": 6.41,
+    "rms": 17.85
    },
    "ekf2": {
-    "median": 16.68,
-    "rms": 34.1
+    "median": 21.56,
+    "rms": 51.49
    },
    "ardupilot": {
-    "median": 16.346,
-    "rms": 34.065
+    "median": 9.936,
+    "rms": 34.644
    }
   }
  },
@@ -461,8 +461,8 @@
   "is_simulated": false,
   "scores": {
    "brant": {
-    "median": 13.54,
-    "rms": 13.31
+    "median": 10.06,
+    "rms": 12.43
    },
    "ekf2": {
     "median": 7.03,
@@ -480,8 +480,8 @@
   "is_simulated": false,
   "scores": {
    "brant": {
-    "median": 1.8,
-    "rms": 4.95
+    "median": 2.51,
+    "rms": 4.54
    },
    "ekf2": {
     "median": 2.13,
@@ -499,8 +499,8 @@
   "is_simulated": false,
   "scores": {
    "brant": {
-    "median": 2.58,
-    "rms": 12.18
+    "median": 2.14,
+    "rms": 13.68
    },
    "ekf2": {
     "median": 2.05,
@@ -518,8 +518,8 @@
   "is_simulated": false,
   "scores": {
    "brant": {
-    "median": 2.11,
-    "rms": 3.2
+    "median": 2.04,
+    "rms": 3.14
    },
    "ekf2": {
     "median": 2.25,
@@ -537,8 +537,8 @@
   "is_simulated": false,
   "scores": {
    "brant": {
-    "median": 20.95,
-    "rms": 36.05
+    "median": 25.97,
+    "rms": 47.18
    },
    "ekf2": {
     "median": 32.38,

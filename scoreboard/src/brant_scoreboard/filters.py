@@ -10,7 +10,7 @@ from brant_scoreboard.flights import Flight, checksum, fetch
 
 BRANT = Path(__file__).parents[3]
 STRAPDOWN = "https://github.com/jbrodovsky/strapdown-rs"
-STRAPDOWN_REVISION = "e1911e9f5725da2c579cacfa3441e37bda9838f4"
+STRAPDOWN_REVISION = "ef851c646a6656e965ca59d0cd5efda02e85f069"
 
 EKF2 = "ekf2-sys-0.2.0"
 """The crate that has the EKF2 of PX4 1.18.0."""
