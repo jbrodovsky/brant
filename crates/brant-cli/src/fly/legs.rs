@@ -28,10 +28,10 @@ pub(super) struct PlannedLeg {
     end: PathPoint,
     /// Points along the leg, north and east in metres, that a plot can join with straight lines.
     pub(super) outline: Vec<Vector2<f64>>,
-    /// How long the leg is over the ground, with the way from the end of the last one.
-    length: Length,
-    /// How much of that is whole turns of an orbit.
-    whole_turns: Length,
+    /// The way from the end of the last leg onto the circle of an orbit, north and east in metres. Zero for a line.
+    way_to_it: Vector2<f64>,
+    /// How often the vehicle flies along the `outline`: 1.5 times for one and a half turns, and once for less than a turn.
+    rounds: f64,
 }
 
 /// The legs that `configs` ask for, one after the other from `start`. Their numbers can be used, but whether a vehicle can
@@ -95,8 +95,8 @@ impl PlannedLeg {
             begin_height: begin.height,
             end,
             outline: vec![ground(&begin), ground(&end)],
-            length: meters((ground(&end) - ground(&begin)).norm()),
-            whole_turns: meters(0.0),
+            way_to_it: Vector2::zeros(),
+            rounds: 1.0,
         }
     }
 
@@ -120,8 +120,7 @@ impl PlannedLeg {
             OrbitDirection::Right => (Turn::Right, 1.0),
             OrbitDirection::Left => (Turn::Left, -1.0),
         };
-        let length = meters((distance - radius).abs() + turns * TAU * radius);
-        if !length.is_finite() {
+        if !((distance - radius).abs() + turns * TAU * radius).is_finite() {
             return Err("radius_m, turns: the orbit is too long".to_owned());
         }
         // The place after so many turns.
@@ -147,37 +146,33 @@ impl PlannedLeg {
             begin_height: last_end.height,
             end: after(turns),
             outline: outline.collect(),
-            length,
-            whole_turns: meters(turns.floor() * TAU * radius),
+            way_to_it: from_center * (radius / distance - 1.0),
+            rounds: turns.max(1.0),
         })
     }
 
-    /// How long the leg takes in this `wind`. An orbit counts as if the wind were always against the vehicle.
+    /// How long the leg takes in this `wind`, if it is flown exactly.
     pub(super) fn duration<V: SimulatedVehicle>(&self, control: &V::Control, wind: Vec3<Ned, LinearVelocity>) -> Time {
-        let ground_speed = match &self.leg {
-            Leg::Line { from, to } => {
-                let way = ground(to) - ground(from);
-                let course = Angle::new::<angle::radian>(libm::atan2(way.y, way.x));
-                V::steady_flight(control, course, self.speed, wind).velocity.norm()
-            }
-            Leg::Orbit { .. } => V::ground_speed(self.speed, wind.norm()),
+        let time_along = |way: Vector2<f64>| {
+            let course = Angle::new::<angle::radian>(libm::atan2(way.y, way.x));
+            meters(way.norm()) / V::steady_flight(control, course, self.speed, wind).velocity.norm()
         };
-        self.length / ground_speed
+        let lines = self.outline.iter().zip(self.outline.iter().skip(1));
+        // The last round goes only along the first lines.
+        let last_round = self.rounds.fract() * f64::from(LINES_PER_ORBIT);
+        let along: Time = lines
+            .zip(0_u8..)
+            .map(|((from, to), number)| {
+                let times_flown = self.rounds.floor() + (last_round - f64::from(number)).clamp(0.0, 1.0);
+                time_along(to - from) * times_flown
+            })
+            .sum();
+        time_along(self.way_to_it) + along
     }
 
-    /// The climb rate that takes the vehicle to the leg's height in time, also if the `wind` leaves it little of that.
-    ///
-    /// A whole turn of an orbit takes no less time in wind than in still air, because the vehicle is longer against the
-    /// wind than with it. But the way to the orbit and a part of a turn may be with the wind.
+    /// The mean climb rate that takes the vehicle to the leg's height in time, in this `wind`.
     fn climb_rate<V: SimulatedVehicle>(&self, control: &V::Control, wind: Vec3<Ned, LinearVelocity>) -> Velocity {
-        let time = match self.leg {
-            Leg::Line { .. } => self.duration::<V>(control, wind),
-            Leg::Orbit { .. } => {
-                let with_the_wind = V::ground_speed(self.speed, -wind.norm());
-                self.whole_turns / self.speed + (self.length - self.whole_turns) / with_the_wind
-            }
-        };
-        (self.end.height - self.begin_height) / time
+        (self.end.height - self.begin_height) / self.duration::<V>(control, wind)
     }
 
     /// The height of its highest point, where the air is thinnest.
@@ -208,6 +203,10 @@ pub(super) fn follower<V: SimulatedVehicle>(
         let course_rate = control
             .max_course_rate(leg.speed, leg.highest())
             .map_err(|fault| Section::leg(number).refuse(fault))?;
+        // With the wind from behind, the course has to turn faster by the ratio of the two speeds, and the heading once more
+        // by as much: see `PathFollower::start`.
+        let wind_from_behind = (V::ground_speed(leg.speed, -wind.norm()) / leg.speed).value;
+        let course_rate = course_rate / wind_from_behind.powi(2);
         let refuse = |fault| {
             // The numbers and the speed are checked already, so only the size of the leg is left.
             let problem = match leg.leg {
@@ -215,9 +214,14 @@ pub(super) fn follower<V: SimulatedVehicle>(
                 Leg::Orbit { .. } => {
                     // Rounded up, so that the radius in the message isn't refused.
                     let least = libm::ceil((leg.speed / course_rate).value * 10.0) / 10.0;
+                    let circumstances = if wind.norm() > Velocity::default() {
+                        "at this speed and height and in this wind"
+                    } else {
+                        "at this speed and height"
+                    };
                     format!(
-                        "radius_m: {fault}: at this speed and height, {least:.1} m is the least that can be flown, and \
-                         exact flight needs more room"
+                        "radius_m: {fault}: {circumstances}, {least:.1} m is the least that can be flown, and exact \
+                         flight needs more room"
                     )
                 }
             };
