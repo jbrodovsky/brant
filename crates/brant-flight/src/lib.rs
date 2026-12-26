@@ -132,6 +132,7 @@ pub use state::FlightState;
 pub use steering::{HeadingSpeed, PidSteering, YawThrust};
 pub use strapdown;
 pub use vehicle::{Allocated, AttitudeThrust, TorqueThrust, Vehicle};
+pub use wheels::pilot::{DifferentialRobotManoeuvres, DifferentialRobotMemory, DifferentialRobotPilot};
 pub use wheels::{DifferentialRobot, DifferentialRobotProperties, SpeedTurn, TurnToHeading, WheelMotion};
 
 /// The README, so that its examples are compiled with the documentation tests.

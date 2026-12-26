@@ -1,6 +1,6 @@
 # Robots on wheels
 
-A small robot in a room has no GNSS, and may have no IMU. **It needs only something that shows how it moves**: wheel
+A small robot in a room has no GNSS, and may have no IMU. To follow a path, **it needs only something that shows how it moves**: wheel
 encoders, visual odometry, an IMU, motion capture, or some of them. The autopilot is the same whichever it is, and the same that flies aircraft.
 
 ## The parts
@@ -57,6 +57,58 @@ This is one run, and simulated. Of the visual odometry, only the result is simul
 images are involved. The wheels are off by about 0.5% and don't slip otherwise, so expect more drift from real
 ones.
 
+## Whole missions
+
+Outdoors, a `Commander` takes the robot through a whole [mission](missions.md), from disarmed to disarmed. For this it needs what an
+aircraft needs: an IMU, and GNSS or another source of positions. A `DifferentialRobotPilot` says how a robot drives each part of a mission:
+
+```rust
+--8<-- "crates/brant-examples/examples/rover_mission.rs:pilot"
+```
+
+**It takes the same mission as an aircraft, and leaves out the heights.**
+
+| In the mission | What the robot does |
+|---|---|
+| Take-off | goes on at once |
+| Waypoint, return | drives there in a straight line, slows down before it, and goes on when it has been there for a moment |
+| Loiter | stands for that time |
+| Land | stands, and is disarmed |
+
+**`arrival_distance` has to fit the navigation.** The robot has arrived when it is closer than this for `still_time`. Take at least four
+times what the position usually jumps at a fix, or it turns round and round to get there. In the example below, that is 0.2 m, because the filter
+weighs each fix against the IMU, so 1 m will do. The robot stops about half of it from the place, on top of the error of the navigation.
+
+**When its navigation is lost, it stops.** It waits for up to `waiting_time`, and goes on if the navigation comes back. If not, it is
+disarmed. An aircraft can't just stop, so its limit is a position that is uncertain by 50 m. Give a robot a lower one:
+
+```rust
+--8<-- "crates/brant-examples/examples/rover_mission.rs:limits"
+```
+
+```bash
+cargo run --release -p brant-examples --example rover_mission
+```
+
+The robot drives round a house, which is a [fence](missions.md#failsafes). GNSS is gone from 100 s to 170 s:
+
+```text
+  0.0 s: finds out where it stands
+ 12.0 s: ready, so it is armed
+ 12.0 s: takeoff
+ 14.0 s: mission
+114.4 s: descend, because the navigation is lost: the position is too uncertain
+172.0 s: mission
+308.7 s: land
+309.7 s: disarmed
+1.1 m from where it started
+```
+
+![A robot drives round a house along the lines of its mission. On the far side it stops for lack of GNSS, and then goes on.](../figures/rover_mission.svg)
+
+The names of the modes are those of an aircraft: in `descend`, the robot stands. GNSS is only good to 1.5 m along each axis here, so the robot is
+beside its line by up to about that much.
+
 ## What to look out for
 
 - **Without fixes the robot drifts off**, because it doesn't know that its estimate does. Only a fix can tell it: motion
@@ -71,7 +123,9 @@ ones.
   its sensors work.
 - **Lower `AutopilotConfig::outside` for motion capture.** The default takes no position for better than 0.5 m, which is right
   beside GNSS.
-- **It sees no obstacles.** With a lidar, a [`CollisionGuard`](../rooms/guard.md) stops it before them. It also flies no
-  `Mission` yet. Give it one leg after another, or a `HeadingSpeed` to hold.
+- **It sees no obstacles.** With a lidar, a [`CollisionGuard`](../rooms/guard.md) stops it before them. An aircraft
+  flies over a house, and the robot drives into it, so plan its mission for the ground, with fences.
+- **A mission doesn't use the wheel encoders.** It navigates with the IMU and GNSS as an aircraft does. The `PlanarNavigator` that uses
+  encoders can't start a mission yet.
 - **The floor has to be level.**
 - Nothing of this has driven a real robot yet.

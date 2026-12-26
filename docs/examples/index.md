@@ -27,6 +27,7 @@ None needs hardware or data. With `-- --figure` at the end, a program also draws
 | Program | What it shows | Page |
 |---|---|---|
 | `on_wheels` | one robot on one track, with five sets of sensors | [Robots on wheels](../flight/wheels.md#example) |
+| `rover_mission` | a whole mission round a house, and what the robot does when it loses GNSS | [Robots on wheels](../flight/wheels.md#whole-missions) |
 | `rooms` | simulated rooms and what a lidar sees in them | [Rooms and a lidar](../rooms/index.md#example) |
 | `mapping` | a map from scans whose places are known | [Maps](../rooms/maps.md) |
 | `slam` | a map of a building that the robot doesn't know | [Mapping an unknown building](../rooms/slam.md) |
