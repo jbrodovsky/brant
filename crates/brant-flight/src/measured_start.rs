@@ -10,7 +10,8 @@ use strapdown::{
 pub struct MeasuredStart {
     /// What the estimator begins with.
     pub state: StartState,
-    /// The stated noise, or more if the IMU was measured to be noisier: [`Alignment::noise`].
+    /// The stated noise, or more if the IMU was measured to be noisier: [`Alignment::noise`]. It belongs to `state`, so give
+    /// the estimator the same settings besides it that the alignment had.
     pub noise: InsNoise,
 }
 
@@ -25,6 +26,11 @@ impl AsRef<StartState> for MeasuredStart {
 /// **Use it if the alignment allows
 /// [more noise](strapdown::AlignmentConfig::most_noise) than stated.** With the [`Alignment`] itself, a
 /// [`Commander`](crate::Commander) can't tell the estimator of the noise, which would then trust the IMU too much.
+///
+/// **It is for a vehicle with one IMU.** For several there isn't anything like it yet: the start of a
+/// [`RedundantAlignment`](strapdown::RedundantAlignment) has no noise in it. Either write an [`Aligner`] of your own around that,
+/// which asks its [`noise_of`](strapdown::RedundantAlignment::noise_of) each IMU, or leave
+/// [`most_noise`](strapdown::AlignmentConfig::most_noise) at 1.
 #[derive(Clone, Debug)]
 pub struct MeasuredAlignment(Alignment);
 
