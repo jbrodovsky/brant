@@ -210,12 +210,12 @@ mod tests {
     /// The blocks that a `controller_blocks!`, `filter_blocks!` or `guidance_blocks!` makes, which are those outside of `<>`
     /// and `[]`.
     fn blocks_of_macro(call: &syn::ItemMacro) -> Vec<String> {
-        let mut depth = 0;
+        let mut depth = 0_i32;
         let mut names = Vec::new();
         for token in call.mac.tokens.clone() {
             match token {
-                TokenTree::Punct(mark) if mark.as_char() == '<' => depth += 1,
-                TokenTree::Punct(mark) if mark.as_char() == '>' => depth -= 1,
+                TokenTree::Punct(mark) if mark.as_char() == '<' => depth = depth.saturating_add(1),
+                TokenTree::Punct(mark) if mark.as_char() == '>' => depth = depth.saturating_sub(1),
                 TokenTree::Ident(name) if depth == 0 => names.push(name.to_string()),
                 _ => {}
             }
@@ -253,7 +253,7 @@ mod tests {
         }
         assert_eq!(
             blocks.len(),
-            WITH_PORTS.len() + WITH_ONE.len() + open.len() + 1,
+            [WITH_PORTS.len(), WITH_ONE.len(), open.len(), 1].iter().sum::<usize>(),
             "{blocks:?}"
         );
     }

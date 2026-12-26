@@ -1,0 +1,39 @@
+# A mission, which a flight names under `[mission]`.
+#
+# It can be flown as it is, by both vehicles. What is optional is commented out:
+# remove the # in front of it to use it.
+#
+# Places and heights are in metres from the start, where the vehicle takes off.
+# The items are done one after the other. An unknown key is an error.
+
+[[item]]
+kind = "take-off"
+height_m = 60.0
+
+# As many waypoints as you like.
+[[item]]
+kind = "waypoint"
+north_m = 800.0
+east_m = 300.0
+height_m = 100.0
+
+# Stays at the last waypoint. A fixed-wing flies a circle with this radius, and a
+# multirotor hovers.
+[[item]]
+kind = "loiter"
+seconds = 60.0
+radius_m = 200.0
+
+# Flies back to the start along the waypoints.
+[[item]]
+kind = "return"
+
+[[item]]
+kind = "land"
+
+# Fences, by their corners: how far north and how far east each one is. The
+# vehicle stays inside of a "keep-in" and outside of a "keep-out". If it doesn't,
+# it returns.
+#[[fence]]
+#kind = "keep-in"
+#corners_m = [[-1500.0, -1500.0], [2500.0, -1500.0], [2500.0, 1500.0], [-1500.0, 1500.0]]

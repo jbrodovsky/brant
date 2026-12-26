@@ -87,6 +87,7 @@ nav:
       - Mapping an unknown building: rooms/slam.md
       - Driving to a goal: rooms/driving.md
   - The command-line tool:
+      - Set up: tool/setup.md
       - Fly: tool/fly.md
       - Look at a flight: tool/view.md
       - Plan: tool/plan.md

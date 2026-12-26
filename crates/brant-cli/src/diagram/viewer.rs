@@ -95,8 +95,9 @@ impl Viewer {
             let (state, port, open) = (Arc::clone(state), self.address.port(), Arc::clone(&open));
             // A browser that gets no answer, or goes away before it has all of it, asks again.
             let _ = thread::Builder::new().spawn(move || {
-                let _open = open;
-                answer(stream, &state, port)
+                let answered = answer(stream, &state, port);
+                drop(open);
+                answered
             });
         }
     }
@@ -185,7 +186,7 @@ fn read_request(stream: impl Read) -> io::Result<Option<String>> {
 fn is_for_us(request: &str, port: u16) -> bool {
     let headers = request.lines().skip(1).filter_map(|line| line.split_once(':'));
     let mut hosts = headers.filter(|(name, _)| name.eq_ignore_ascii_case("host"));
-    let host = hosts.next().map(|(_, host)| host.trim()).unwrap_or_default();
+    let host = hosts.next().map_or_default(|(_, host)| host.trim());
     let is_only_one = hosts.next().is_none();
     // Browsers leave out the port 80.
     let is_ours = |name| host == format!("{name}:{port}") || (port == 80 && host == name);
