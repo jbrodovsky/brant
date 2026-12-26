@@ -50,6 +50,7 @@ pub fn flight(summary: &FlightSummary, bad_end: Option<&BadEnd>) -> Value {
         attitude_error,
         outage,
         measurements,
+        imu_switches,
         failures,
     } = summary;
     json!({
@@ -75,6 +76,15 @@ pub fn flight(summary: &FlightSummary, bad_end: Option<&BadEnd>) -> Value {
         "measurements": measurements
             .iter()
             .map(|summary| counts(kind_name(summary.kind), summary.counts))
+            .collect::<Vec<_>>(),
+        "imu_switches": imu_switches
+            .iter()
+            .map(|switch| json!({
+                "time_s": switch.time.as_seconds(),
+                "from": switch.from.0,
+                "to": switch.to.0,
+                "cause": switch.why(),
+            }))
             .collect::<Vec<_>>(),
         "failures": failures
             .iter()
