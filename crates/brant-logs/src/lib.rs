@@ -37,7 +37,7 @@ use std::fs::{self, File};
 use std::io::{self, Read as _};
 use std::path::Path;
 
-pub use convert::{Conversion, ConvertError, SampleCount, convert};
+pub use convert::{Conversion, ConvertError, Run, SampleCount, convert, read_runs};
 pub use error::ReadError;
 pub use export::{Export, ExportError, export};
 pub use flight::{
