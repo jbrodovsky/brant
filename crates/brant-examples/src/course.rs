@@ -167,8 +167,11 @@ enum End {
 ///
 /// # Errors
 ///
-/// Returns the first error of a solution, or an error if the simulator can't go on.
+/// Returns the first error of a solution, or an error if the time of the task isn't finite or the simulator can't go on.
 pub fn score<S: Steering>(task: &Task, make: impl Fn() -> Result<S> + Sync) -> Result<Score> {
+    if !task.time.is_finite() {
+        return Err("the time of a task has to be a finite number".into());
+    }
     let make = &make;
     let mut ends: Vec<Result<End>> = (0..RUNS).map(|_| Ok(End::Late)).collect();
     thread::scope(|scope| {
@@ -290,6 +293,18 @@ mod tests {
     fn a_robot_that_stands_still_is_late() {
         let score = score(&hall(&[[1.0, 6.0]]), || Ok(|_: &View<'_>| ahead(0.0))).unwrap();
         assert_eq!((score.points, score.late), (0, RUNS));
+    }
+
+    /// Nothing would end a run then.
+    #[test]
+    fn a_task_without_an_end_is_refused() {
+        for time in [f64::NAN, f64::INFINITY] {
+            let task = Task {
+                time,
+                ..hall(&[[1.0, 6.0]])
+            };
+            assert!(score(&task, || Ok(|_: &View<'_>| ahead(0.0))).is_err(), "{time}");
+        }
     }
 
     struct Broken;
