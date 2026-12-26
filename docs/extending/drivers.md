@@ -11,6 +11,7 @@
 | RPLIDAR C1 and S1, 2D lidars | the same | 460800 baud for a C1, 256000 for an S1. The driver starts the lidar |
 | u-blox M9, M10 and F9, GNSS receivers | position and velocity with their uncertainty, for `strapdown` | as the receiver is set, or USB. The driver sends settings |
 | ICM-42688-P, IMU chip | angles and velocities with their times, for `strapdown` | none: an SPI bus of up to 24 MHz |
+| iRobot Create 2, and Roomba 500 and 600, robot bases | the counts of the wheels, bumpers and wheel drops. It takes speeds | 115200 baud |
 
 ## A map from the bytes of a lidar
 
@@ -112,6 +113,57 @@ How far off the angle was after a minute, in degrees:
 
 **Nothing on this bus has a checksum.** A flipped bit in a number isn't noticed, so keep its wires short.
 
+## A robot base
+
+The iRobot Create 2 is a robot vacuum without the vacuum, made for teaching. You ask the driver for a speed ahead and a turn rate. The
+base sends the counts of its wheels, which `strapdown`'s `WheelEncoders` turns into motion:
+
+```rust
+--8<-- "crates/brant-examples/examples/robot_base.rs:tick"
+```
+
+**The size of the wheels has to be right.** The heading comes from the difference of the two wheels, and an error in it turns
+everything that follows. So `TestDrive` finds the size from a drive with a tape measure: straight ahead, and some turns on the spot.
+Here a simulated base has worn wheels that are 1 % smaller than new ones and 3 mm further apart than stated. After its test drive it maps an office
+and goes to each of the six rooms. All that the program knows comes from the bytes of the base and of an LD19:
+
+```bash
+cargo run --release -p brant-examples --example robot_base
+```
+
+```text
+test drive: 1.49 m and 4.9 turns
+mapped the office in 188 s
+How far off the robot was then, in centimetres:
+     by new wheels, as in the manual     122
+       by wheels from the test drive      71
+                  with the lidar too       4
+ 188 s: arrived, 2 cm from the goal, touched nothing
+ 216 s: arrived, 5 cm from the goal, touched nothing
+ 245 s: arrived, 3 cm from the goal, touched nothing
+ 264 s: arrived, 5 cm from the goal, touched nothing
+ 285 s: arrived, 4 cm from the goal, touched nothing
+ 315 s: arrived, 4 cm from the goal, touched nothing
+at 0.3 m/s the program fell silent: the base stopped after 18 cm
+```
+
+![The way of the robot through the office, and the same way by the counts of its wheels alone. After the test drive, these stay nearer to the true way.](../figures/robot_base.svg)
+
+The wheels alone aren't enough for a long drive either way. With the lidar, they needn't be.
+
+**It stops when the program falls silent.** If nobody asks for a speed in half a second, the driver stops the base. It also does after the cable was
+pulled, as soon as it is back.
+
+!!! danger "If the computer dies, the base drives on"
+    The Create 2 doesn't notice that nobody talks to it any more. Then only its own sensors stop it, at a cliff or when somebody lifts it. A
+    bumper doesn't. So keep it slow, and stay near it.
+
+**After it stopped itself, it waits for you.** `has_stopped_itself` says so, and `resume` lets it drive again.
+
+**Its encoders don't see which way a wheel turns.** They count the way that was asked for. When a wheel changes its way, it rolls on for a
+moment, and the driver counts that by how fast the wheel gets slower. It is up to some 3 mm off each time. Without that, the end of this drive
+would be 2.4 m off by the wheels alone.
+
 ## Both at once, on Linux
 
 [`brant record`](../tool/record.md) reads the receiver and the chip on a computer such as a Raspberry Pi, navigates with them and writes a
@@ -145,5 +197,6 @@ points.
 It is only as right as our reading of the manual. Where the LD19's manual says nothing, we guessed: that the time in a packet is that of
 its last point, and that a distance of zero means that nothing came back. The RPLIDAR's doesn't say when it sends a packet, nor whether the angle in it is that
 of its first point. The simulated IMU chip has no noise, no bias and no delay of
-its filters. None of them shows how black, shiny or sunlit walls look, clocks that drift with the temperature, or a supply that is too
+its filters. The simulated base has the wheels
+of a perfect floor: they don't slip. None of them shows how black, shiny or sunlit walls look, clocks that drift with the temperature, or a supply that is too
 weak for the motor.
