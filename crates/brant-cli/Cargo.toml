@@ -19,6 +19,7 @@ path = "src/main.rs"
 doc = false
 
 [dependencies]
+brant-blocks-syntax.workspace = true
 brant-doctor.workspace = true
 brant-flight.workspace = true
 brant-logs.workspace = true
@@ -30,11 +31,13 @@ brant-world.workspace = true
 clap.workspace = true
 libm.workspace = true
 pathfinding.workspace = true
+proc-macro2.workspace = true
 serde = { workspace = true, features = ["std"] }
 serde_json.workspace = true
 strapdown.workspace = true
 strapdown-cli.workspace = true
 strapdown-physics.workspace = true
+syn.workspace = true
 thiserror.workspace = true
 # `display` writes the answers of `brant setup` as TOML.
 toml = { workspace = true, features = ["display"] }

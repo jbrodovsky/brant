@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>brant diagram</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script src="mermaid.js" defer></script>
+<script src="viewer.js" defer></script>
+</head>
+<body>
+<header>
+  <h1 id="file">brant diagram</h1>
+  <nav id="tabs" aria-label="Diagrams in this file"></nav>
+  <button id="size" type="button" aria-pressed="false">Full size</button>
+</header>
+<main>
+  <p id="notice" role="status" hidden></p>
+  <p id="documentation"></p>
+  <div id="drawing"></div>
+  <section aria-live="polite">
+    <h2 id="summary"></h2>
+    <ol id="problems"></ol>
+  </section>
+</main>
+<footer>
+  <ul>
+    <li><i class="round"></i>input, output or setting</li>
+    <li><i></i>block</li>
+    <li><i class="double"></i>block with a state, which can break a loop</li>
+    <li><i class="pointed"></i>function</li>
+  </ul>
+  <p>This checks the wires. The types and units of the signals are only checked when you compile.
+  <a href="licenses.txt">Licenses</a></p>
+</footer>
+</body>
+</html>
