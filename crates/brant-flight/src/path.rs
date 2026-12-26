@@ -130,6 +130,14 @@ impl PathPoint {
         Vector2::new(self.north.get::<length::meter>(), self.east.get::<length::meter>())
     }
 
+    /// How much of the line to `end` is left for somebody at `place`, over the ground. Beyond the end it is less than zero, and without
+    /// a line it is zero.
+    pub(crate) fn left_to(&self, end: &Self, place: &Self) -> Length {
+        let along = (end.ground() - self.ground()).try_normalize(0.0);
+        let left = along.map_or(0.0, |along| along.dot(&(end.ground() - place.ground())));
+        Length::new::<length::meter>(left)
+    }
+
     fn is_finite(&self) -> bool {
         self.north.is_finite() && self.east.is_finite() && self.height.is_finite()
     }

@@ -5,16 +5,24 @@ use std::path::PathBuf;
 
 use strapdown::NavError;
 
-/// Why a map can't be made or written.
+/// Why a map can't be made, written or read.
 #[derive(Debug, thiserror::Error)]
 pub enum MapError {
-    /// A file can't be written.
+    /// A file can't be written or read.
     #[error("can't use {path}: {source}")]
     File {
         /// The file.
         path: PathBuf,
         /// Why not.
         source: io::Error,
+    },
+    /// A file isn't a map that can be read.
+    #[error("{path} isn't a map: {what}")]
+    Unreadable {
+        /// The file.
+        path: PathBuf,
+        /// What is wrong with it.
+        what: &'static str,
     },
     /// There is nothing to save, or no name to save it under.
     #[error("the map can't be saved: {0}")]

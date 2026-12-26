@@ -31,6 +31,7 @@ brant-map = { path = "crates/brant-map" }
 brant-mavlink = { path = "crates/brant-mavlink" }
 brant-msgs = { path = "crates/brant-msgs" }
 brant-route = { path = "crates/brant-route" }
+brant-tags = { path = "crates/brant-tags" }
 brant-world = { path = "crates/brant-world" }
 # The command line's arguments.
 clap = { version = "4", features = ["derive"] }
@@ -43,6 +44,7 @@ embedded-hal = "1.0"
 # Filters, for the blocks of `brant-blocks`. The version is the one that strapdown uses, so that there is one copy.
 estimate = "=0.6.0"
 # `no_std` sin, cos, sqrt and similar.
+linux-embedded-hal = { version = "0.5", default-features = false, features = ["spi"] }
 libm = "0.2"
 # The messages of ground stations. The version is exact because the generated types are part of `brant-mavlink`'s public
 # API. The default features bring in sockets and serial ports, and `embedded` is what it is called without `std`.
@@ -72,12 +74,15 @@ rand_distr = { version = "0.6", default-features = false }
 regulate = { version = "=0.8.0", default-features = false, features = ["libm"] }
 # Pseudo-terminals for simulated devices, without `unsafe` here.
 rustix = { version = "1.1", default-features = false, features = ["pty", "std", "termios"] }
+# The messages of OptiTrack's motion capture. Its `net` stays off: `brant-drivers` opens the sockets itself, so that nothing waits.
+natnet = { version = "0.1", default-features = false }
 # Serial ports. It is plain Rust over the operating system, and gives any baud rate.
 serial2 = "0.2"
 # `std` would leave out microcontrollers.
 serde = { version = "1", default-features = false, features = ["derive"] }
 # `float_roundtrip` makes every number read back as the number that was written.
 serde_json = { version = "1", features = ["float_roundtrip"] }
+signal-hook = { version = "0.4", default-features = false }
 # Inertial navigation and the simulator. All three are from the same commit, so that there is one copy of each type.
 # They become ordinary versions once strapdown 2 is on crates.io.
 strapdown = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "3fe8c2d0fd69dd3bb9abefee2053e6ca8d462172" }

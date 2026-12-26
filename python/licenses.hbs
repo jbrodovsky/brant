@@ -1,0 +1,22 @@
+Notices for the program `brant`
+===============================
+
+The wheel contains the program `brant`. It is made of Brant itself, which is under the MIT license or the Apache License 2.0, and
+of the crates below, each under the license whose text follows its name. It also contains the standard library of Rust
+(https://github.com/rust-lang/rust), which is under the MIT license or the Apache License 2.0.
+
+Where a text names no copyright holder, the crate came without a text of its own. Its authors are beside its name then, if it states them.
+`just licenses` writes this file.
+
+{{#each licenses}}
+--------------------------------------------------------------------------------
+{{{name}}}
+
+{{#each used_by}}
+  {{{crate.name}}} {{{crate.version}}}{{#each crate.authors}}, {{{this}}}{{/each}}{{#if crate.repository}}: {{{crate.repository}}}{{/if}}
+{{/each}}
+--------------------------------------------------------------------------------
+
+{{{text}}}
+
+{{/each}}

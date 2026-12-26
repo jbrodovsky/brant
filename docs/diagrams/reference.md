@@ -18,6 +18,7 @@ This page is the short form.
 | `wire a -> b.port;` | a wire from an output to an input. It can go on: `a -> b -> c` |
 
 A wire to a slower rate goes through `sample`, and one to a faster rate through `hold`: `a -> sample -> slow -> hold -> b`.
+A measurement that comes now and then goes through `keep` instead of `sample`, so that none is missed without a word.
 
 ## What the macro makes
 
@@ -66,13 +67,13 @@ input of the same step. [Here is one](sensors.md#a-block-of-your-own).
 | Unit Delay, Discrete-Time Integrator | `Delay`, `Integrator`, both a `state` |
 | PID Controller | `Pid` of [regulate](https://jbrodovsky.github.io/regulate/), and its other controllers and filters |
 | 1-D Lookup Table | `Schedule` of regulate |
-| Kalman Filter | `Estimator`, with a filter of [estimate](https://jbrodovsky.github.io/estimate/) |
+| Kalman Filter | `Estimator`, or `SensorFusion` for several sensors, with a filter of [estimate](https://jbrodovsky.github.io/estimate/) |
 | MATLAB Function | a Rust function, declared with `function` |
 | S-Function | a type that implements `Block` |
 | Subsystem | another diagram |
 | Variant or masked subsystem | a diagram with [type parameters](guidance.md) |
 | Enabled Subsystem | `Enabled` around a block or a diagram |
-| Rate Transition | `hold` or `sample` on the wire |
+| Rate Transition | `hold`, `sample` or `keep` on the wire |
 | Bus | a struct. `a.field` picks a part of it |
 | Scope, signal logging | `step_with_signals` |
 | Algebraic loop | an error that names the blocks |
@@ -96,7 +97,7 @@ controllers of regulate take plain numbers.
 
 ## What to look out for
 
-- **A `hold` repeats, and a `sample` can miss.** That matters for [measurements](estimation.md#what-to-look-out-for): [issue #83](https://github.com/jbrodovsky/brant/issues/83).
+- **A `hold` repeats, and a `sample` can miss.** That matters for [measurements](estimation.md#what-to-look-out-for). A `keep` hands each over once.
 - **The longest step is one in which all rates are due.** They run one after the other, and not in threads.
 - **A step that fails stops halfway.** The blocks before the one that failed have made their step. `Atomic` is for where
   that matters.

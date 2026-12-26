@@ -21,19 +21,26 @@ doc = false
 [dependencies]
 brant-blocks-syntax.workspace = true
 brant-doctor.workspace = true
+brant-drivers = { workspace = true, features = ["serial", "u-blox"] }
 brant-flight.workspace = true
 brant-logs.workspace = true
 brant-map.workspace = true
 brant-mavlink.workspace = true
 brant-msgs.workspace = true
 brant-route.workspace = true
+brant-tags.workspace = true
 brant-world.workspace = true
 clap.workspace = true
+embedded-hal.workspace = true
+# Only PNG and JPEG, which need no C code.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 libm.workspace = true
+num-traits.workspace = true
 pathfinding.workspace = true
 proc-macro2.workspace = true
 serde = { workspace = true, features = ["std"] }
 serde_json.workspace = true
+signal-hook.workspace = true
 strapdown.workspace = true
 strapdown-cli.workspace = true
 strapdown-physics.workspace = true
@@ -42,9 +49,13 @@ thiserror.workspace = true
 # `display` writes the answers of `brant setup` as TOML.
 toml = { workspace = true, features = ["display"] }
 
+# Its SPI buses.
+[target.'cfg(target_os = "linux")'.dependencies]
+linux-embedded-hal.workspace = true
+
 [dev-dependencies]
+brant-devices.workspace = true
 brant-examples.workspace = true
-num-traits.workspace = true
 rand_chacha.workspace = true
 rand_core.workspace = true
 rand_distr.workspace = true

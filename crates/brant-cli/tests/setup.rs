@@ -11,15 +11,16 @@ use std::process::{Command, Output, Stdio};
 
 use brant_cli::config::{
     AirspeedConfig, BaroConfig, ControllerConfig, DriveFile, EstimatorConfig, FenceConfig, FlightConfig, GnssConfig,
-    GoalConfig, GroundConfig, GuidanceConfig, HillConfig, ImuConfig, ImuFailureConfig, ImuFailureKind, ItemConfig,
-    LegConfig, LidarSensorConfig, MagConfig, MavlinkConfig, MissionConfig, MissionSource, OdometryConfig, OdometryKind,
-    OdometrySensorConfig, OutageConfig, PlaceConfig, RangeConfig, RobotConfig, RoomsSource, RouteConfig,
-    RouteStartConfig, SensorsConfig, SimulatorSource, StartConfig, VehicleConfig, WindConfig,
+    GoalConfig, GroundConfig, GuidanceConfig, HillConfig, ImuChipConfig, ImuConfig, ImuFailureConfig, ImuFailureKind,
+    ItemConfig, LegConfig, LidarSensorConfig, MagConfig, MavlinkConfig, MissionConfig, MissionSource, MountingConfig,
+    OdometryConfig, OdometryKind, OdometrySensorConfig, OutageConfig, PlaceConfig, RangeConfig, ReceiverConfig,
+    RecordConfig, RobotConfig, RoomsSource, RouteConfig, RouteStartConfig, SensorsConfig, SimulatorSource, StartConfig,
+    StartHeadingConfig, TagConfig, TagUncertaintyConfig, TagsConfig, VehicleConfig, WindConfig, ZoneConfig,
 };
 use brant_cli::drive::{self, DriveConfig};
 use brant_cli::fly;
 use brant_cli::plan::plan_mission;
-use brant_cli::setup::{FileKind, SetupError, guide};
+use brant_cli::setup::{FileKind, SetupError, guide, guide_mission, guide_route};
 use serde::de::DeserializeOwned;
 use strapdown::uom::si::length::meter;
 
@@ -225,6 +226,7 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
         ("sensors.lidar", keys::<LidarSensorConfig>()),
         ("vehicle", keys::<RobotConfig>()),
         ("goal", keys::<PlaceConfig>()),
+        ("zone", keys::<ZoneConfig>()),
         ("output", keys::<brant_cli::config::Output>()),
     ] {
         assert_has_keys(template, section, &keys);
@@ -238,7 +240,7 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
     let with = |is_meant: &dyn Fn(&str, &str) -> bool| {
         read::<DriveFile>(&with_options(template, |number| {
             let (section, line) = &sections[number];
-            let is_section = line.starts_with(&format!("#[{section}]"));
+            let is_section = line.starts_with("#[");
             let key = key_of(line)
                 .or_else(|| is_section.then_some(""))
                 .filter(|_| line.starts_with('#'));
@@ -250,9 +252,77 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
     let options = DriveConfig::try_from(&options).unwrap();
     assert_eq!((options.motion, options.lidar), (config.motion, config.lidar));
     assert_eq!(options.output, config.output);
+    assert_eq!((options.zones.len(), config.zones.len()), (1, 0));
     // The noise is that of the IMU's model to two digits.
     let imu = with(&|section, key| section == "sensors.imu" && !key.contains("_noise_"));
     assert_eq!(imu.sensors.unwrap().imu, vec![ImuConfig::default()]);
+}
+
+#[test]
+fn the_template_of_a_recording_has_every_key_and_the_true_defaults() {
+    let template = FileKind::Record.template();
+    for (section, keys) in [
+        ("", keys::<RecordConfig>()),
+        ("gnss", keys::<ReceiverConfig>()),
+        ("imu", keys::<ImuChipConfig>()),
+        ("start", keys::<StartHeadingConfig>()),
+        ("estimator", keys::<EstimatorConfig>()),
+    ] {
+        // No recording has these sensors.
+        let of_another = |key: &String| key.contains("baro") || key.contains("mag");
+        let keys: Vec<_> = keys.into_iter().filter(|key| !of_another(key)).collect();
+        assert_has_keys(template, section, &keys);
+    }
+    for kind in [
+        possible::<ImuChipConfig>("bus = ''\nx_axis = 'no_such_axis'"),
+        possible::<EstimatorConfig>("kind = 'no_such_kind'"),
+        possible::<EstimatorConfig>("kind = 'ekf'\nimu = 'no_such_imu'"),
+        possible::<EstimatorConfig>("kind = 'ekf'\nlate_measurements = 'no_such_way'"),
+    ]
+    .concat()
+    {
+        assert!(
+            template.contains(&format!("\"{kind}\"")),
+            "the template lacks \"{kind}\""
+        );
+    }
+    let config: RecordConfig = read(template);
+    let everything: RecordConfig = read(&with_options(template, |number| {
+        let line = template.lines().nth(number).unwrap();
+        // The noise is that of the chip to two digits, and the rate is only for a serial port.
+        let is_default =
+            |key: &str| !key.ends_with("noise_m_s2_per_sqrt_hz") && !key.ends_with("noise_rad_s_per_sqrt_hz");
+        let is_default = |key: &str| is_default(key) && !key.starts_with("standstill_") && key != "baud_rate";
+        line == "#[start]" || line.starts_with('#') && key_of(line).is_some_and(is_default)
+    }));
+    assert_eq!((&everything.gnss, &everything.imu), (&config.gnss, &config.imu));
+    assert!(everything.start.is_some() && config.start.is_none());
+    let settings = |config: &RecordConfig| format!("{:?}", config.estimator.ins_config().unwrap());
+    assert_eq!(settings(&everything), settings(&config));
+    assert_eq!(
+        everything.estimator.late_measurements,
+        config.estimator.late_measurements
+    );
+}
+
+#[test]
+fn the_template_of_tags_has_every_key_and_the_true_defaults() {
+    let template = FileKind::Tags.template();
+    for (section, keys) in [
+        ("", keys::<TagsConfig>()),
+        ("mounting", keys::<MountingConfig>()),
+        ("uncertainty", keys::<TagUncertaintyConfig>()),
+        ("tags", keys::<TagConfig>()),
+    ] {
+        assert_has_keys(template, section, &keys);
+    }
+    let config: TagsConfig = read(template);
+    let everything: TagsConfig = read(&with_options(template, |number| {
+        let line = template.lines().nth(number).unwrap();
+        line.starts_with('#') && key_of(line).is_some()
+    }));
+    assert_eq!(everything, config);
+    assert_eq!((config.mounting, config.uncertainty), Default::default());
 }
 
 /// The template with the options of these lines taken in, counted from 0.
@@ -650,6 +720,8 @@ fn the_command_prints_a_template_or_writes_a_new_file() {
         (&["setup", "route"], FileKind::Route),
         (&["setup", "mission"], FileKind::Mission),
         (&["setup", "drive"], FileKind::Drive),
+        (&["setup", "record"], FileKind::Record),
+        (&["setup", "tags"], FileKind::Tags),
     ] {
         let done = brant(&folder, arguments, "");
         assert!(done.status.success());
@@ -687,8 +759,15 @@ fn the_guided_command_says_what_to_do_next() {
         is_done && said.ends_with("a.toml is ready. Fly it with: brant fly a.toml\n"),
         "{said}"
     );
-    let (is_done, said) = guided("b.toml", &format!("\nmission\n{}", enter(12)));
-    let next = "there is no mission.toml yet. Make one with: brant setup mission -o mission.toml\n";
+    let (is_done, said) = guided("b.toml", &format!("\nmission\n{}", enter(22)));
+    assert!(
+        is_done && said.contains("There is no mission.toml yet. Make it now?") && said.contains("Fly it with"),
+        "{said}"
+    );
+    let mission = MissionConfig::read(&folder.join("mission.toml")).unwrap();
+    assert_eq!(mission.item.len(), 4);
+    let (is_done, said) = guided("b2.toml", &format!("\nmission\nother.toml\nno\n{}", enter(10)));
+    let next = "there is no other.toml yet. Make one with: brant setup mission -o other.toml\n";
     assert!(is_done && said.contains(next), "{said}");
     // A mission in more wind than the vehicle can stand.
     for vehicle in ["multirotor", "fixed-wing"] {
@@ -711,7 +790,223 @@ fn the_guided_command_says_what_to_do_next() {
     let (is_done, said) = guided("d.toml", &enter(3));
     assert!(!is_done && said.contains("no file was written"), "{said}");
     assert!(!folder.join("d.toml").exists());
-    let route = brant(&folder, &["setup", "route", "--guided"], "");
-    assert_eq!(route.status.code(), Some(1));
-    assert!(text(route.stderr).contains("only for a flight"));
+    let drive = brant(&folder, &["setup", "drive", "--guided"], "");
+    assert_eq!(drive.status.code(), Some(1));
+    assert!(text(drive.stderr).contains("no --guided for a drive"));
+}
+
+/// Enter, to each question about a route without hills and fences, and about a mission with one waypoint and no fence.
+const ROUTE_DEFAULTS: [&str; 13] = [""; 13];
+const MISSION_DEFAULTS: [&str; 8] = [""; 8];
+
+type Questions = fn(&[u8], &mut Vec<u8>, Option<PathBuf>) -> Result<PathBuf, SetupError>;
+
+/// Answers the questions of a route or a mission. Returns what was said.
+fn answer(questions: Questions, path: &Path, answers: &[&str]) -> String {
+    let mut said = Vec::new();
+    let made = questions((answers.join("\n") + "\n").as_bytes(), &mut said, Some(path.to_owned())).unwrap();
+    assert_eq!(made, path);
+    text(said)
+}
+
+const ROUTE: Questions = |input, output, file| guide_route(input, output, file);
+const MISSION: Questions = |input, output, file| guide_mission(input, output, file);
+
+#[test]
+fn both_vehicles_can_plan_the_route_of_the_defaults() {
+    let folder = folder("route-defaults");
+    for vehicle in ["multirotor", "fixed-wing"] {
+        let path = folder.join(format!("{vehicle}.toml"));
+        let mut answers = ROUTE_DEFAULTS;
+        answers[0] = vehicle;
+        answer(ROUTE, &path, &answers);
+        let config = RouteConfig::read(&path).unwrap();
+        assert_eq!((config.hill.len(), config.fence.len()), (0, 0));
+        plan_mission(&config).unwrap();
+    }
+}
+
+#[test]
+fn a_route_goes_around_what_was_answered() {
+    let path = folder("route-around").join("route.toml");
+    let hills = ["yes", "2200", "-900", "150", "1200", "y", "", "", "80", "300", "no"];
+    let fences = [
+        "yes", "keep-out", "1400", "2000", "-300", "900", "yes", "keep-in", "", "5500", "", "2500", "",
+    ];
+    let answers = [&ROUTE_DEFAULTS[..11], &hills, &fences].concat();
+    answer(ROUTE, &path, &answers);
+    let config = RouteConfig::read(&path).unwrap();
+    let hills: Vec<_> = config
+        .hill
+        .iter()
+        .map(|hill| [hill.north_m, hill.east_m, hill.height_m, hill.width_m].map(f64::to_bits))
+        .collect();
+    let expected = [[2200.0, -900.0, 150.0, 1200.0], [1750.0, 250.0, 80.0, 300.0]];
+    assert_eq!(hills, expected.map(|hill| hill.map(f64::to_bits)));
+    let [out, within] = config.fence.as_slice() else {
+        panic!("{:?}", config.fence);
+    };
+    assert_eq!(
+        out.corners_m,
+        [[1400.0, -300.0], [2000.0, -300.0], [2000.0, 900.0], [1400.0, 900.0]]
+    );
+    assert_eq!(within.corners_m[0], [-1500.0, -1500.0]);
+    let planned = plan_mission(&config).unwrap();
+    assert!(planned.item.len() > 5 && planned.fence.len() == 2, "{planned}");
+    // The explanations are still there.
+    let file = fs::read_to_string(path).unwrap();
+    assert_eq!(file.matches("# Round hills, one section for each").count(), 1, "{file}");
+}
+
+#[test]
+fn a_mission_has_what_was_answered() {
+    let folder = folder("mission-answers");
+    let mission = folder.join("mission.toml");
+    let answers = [
+        "50", // the take-off
+        "0", "0", "80", // right above the start
+        "700", "200", "90", "20", "150", "yes", // stays there
+        "", "", "", "", "no", // the suggested place
+        "return", "yes", "keep-in", "-2000", "2500", "-2000", "2500", "",
+    ];
+    let said = answer(MISSION, &mission, &answers);
+    assert!(said.contains("It can't fly there: "), "{said}");
+    let config = MissionConfig::read(&mission).unwrap();
+    let expected = vec![
+        ItemConfig::TakeOff { height_m: 50.0 },
+        waypoint(700.0, 200.0, 90.0),
+        ItemConfig::Loiter {
+            seconds: 20.0,
+            radius_m: 150.0,
+        },
+        waypoint(700.0, 700.0, 90.0),
+        ItemConfig::Return {},
+        ItemConfig::Land {},
+    ];
+    assert_eq!(config.item, expected);
+    assert_eq!(config.geofences().unwrap().len(), 1);
+}
+
+/// The fence is 200 m wide, and the suggested waypoint is far outside.
+#[test]
+fn a_mission_that_leads_across_a_fence_is_not_written() {
+    let folder = folder("mission-fence");
+    let keep_in = ["yes", "keep-in", "-100", "100", "-100", "100", "no"];
+    let defaults = [""; 7];
+    let conflict = "It can't fly like that: item 2 of the mission leads across fence 1.";
+    for (name, change, place, fences) in [
+        (
+            "place",
+            &["waypoint", "300", "50", "", "waypoint", "50", "60", ""][..],
+            [50.0, 60.0],
+            1,
+        ),
+        (
+            "fence",
+            &["fences", "yes", "keep-in", "-100", "900", "-100", "900", "no"],
+            [800.0, 300.0],
+            1,
+        ),
+        // Enter alone gets out of it too.
+        ("enter", &["", ""], [800.0, 300.0], 0),
+    ] {
+        let path = folder.join(format!("{name}.toml"));
+        let said = answer(MISSION, &path, &[&defaults, &keep_in, change].concat());
+        assert!(said.contains(conflict), "{said}");
+        let config = MissionConfig::read(&path).unwrap();
+        assert_eq!(config.item[1], waypoint(place[0], place[1], 100.0));
+        assert_eq!(config.fence.len(), fences);
+    }
+}
+
+const fn waypoint(north_m: f64, east_m: f64, height_m: f64) -> ItemConfig {
+    ItemConfig::Waypoint {
+        north_m,
+        east_m,
+        height_m,
+    }
+}
+
+#[test]
+fn a_flight_can_make_its_mission_and_both_vehicles_fly_it() {
+    let folder = folder("flight-and-mission");
+    for vehicle in ["multirotor", "fixed-wing"] {
+        let path = folder.join(format!("{vehicle}.toml"));
+        let mission = folder.join(format!("{vehicle}-mission.toml"));
+        let answers = [
+            &[vehicle, "mission", mission.to_str().unwrap(), "yes"][..],
+            // The mission: 20 s at its only waypoint. Then the rest of the flight.
+            &["", "", "", "", "20", "", "", "", ""],
+            &[""; 10],
+        ];
+        let mut config = answered(&path, &answers.concat());
+        assert!(mission.exists());
+        config.output.folder = folder.join(vehicle);
+        let summary = fly::run(&config).unwrap();
+        assert!(summary.failures.is_empty(), "{summary}");
+    }
+}
+
+#[test]
+fn a_mission_stops_asking_when_it_is_full() {
+    let path = folder("full").join("mission.toml");
+    let mut answers = vec![""];
+    for _ in 0..40 {
+        answers.extend(["", "", "", "5", "", "yes"]);
+    }
+    // The answers that are left over don't fit the other questions, which are asked again.
+    guide_mission((answers.join("\n") + "\n").as_bytes(), Vec::new(), Some(path.clone())).unwrap();
+    let mission = MissionConfig::read(&path).unwrap();
+    assert_eq!(mission.item.len(), 31);
+    mission.mission().unwrap();
+}
+
+#[test]
+fn a_route_and_a_mission_write_nothing_if_the_answers_end_too_early() {
+    let folder = folder("too-early");
+    let whole: [(Questions, usize); 2] = [(ROUTE, ROUTE_DEFAULTS.len()), (MISSION, MISSION_DEFAULTS.len())];
+    for (questions, count) in whole {
+        for given in 0..count {
+            let path = folder.join("early.toml");
+            let error = questions("\n".repeat(given).as_bytes(), &mut Vec::new(), Some(path.clone())).unwrap_err();
+            assert!(matches!(error, SetupError::Ended), "{given}: {error}");
+            assert!(!path.exists());
+        }
+        let path = folder.join(format!("{count}.toml"));
+        answer(questions, &path, &vec![""; count]);
+        let error = questions(b"", &mut Vec::new(), Some(path)).unwrap_err();
+        assert!(matches!(error, SetupError::Exists { .. }), "{error}");
+    }
+}
+
+#[test]
+fn the_guided_route_says_what_is_in_the_way() {
+    let folder = folder("in-the-way");
+    let route = |file: &str, answers: &str| {
+        let done = brant(&folder, &["setup", "route", "--guided", "-o", file], answers);
+        assert!(done.status.success());
+        text(done.stdout)
+    };
+    let said = route("free.toml", &"\n".repeat(13));
+    assert!(
+        said.ends_with("free.toml is ready. Plan it with: brant plan free.toml -o mission.toml\n"),
+        "{said}"
+    );
+    // A fence across the whole ground.
+    let fence = "yes\nkeep-out\n1500\n2000\n-5000\n5000\n\n";
+    let said = route("closed.toml", &format!("{}{fence}", "\n".repeat(12)));
+    assert!(
+        said.contains("there is no way like that") && said.contains("fence"),
+        "{said}"
+    );
+    let done = brant(
+        &folder,
+        &["setup", "mission", "--guided", "-o", "m.toml"],
+        &"\n".repeat(8),
+    );
+    let said = text(done.stdout);
+    assert!(
+        said.ends_with("m.toml is ready. Name it under [mission] in the config of a flight.\n"),
+        "{said}"
+    );
 }

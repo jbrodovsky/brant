@@ -15,6 +15,7 @@ rust-version.workspace = true
 [dependencies]
 brant-map.workspace = true
 libm.workspace = true
+orientate.workspace = true
 strapdown.workspace = true
 thiserror.workspace = true
 

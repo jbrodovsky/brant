@@ -1,7 +1,8 @@
 //! New config files, for somebody who has none to start from.
 //!
 //! [`FileKind::template`] is a file that works as it is. It has all options, and those that aren't needed are commented
-//! out, with their defaults. [`guide`] asks a few questions about a flight, and fills the answers in.
+//! out, with their defaults. [`guide`] asks a few questions about a flight, and fills the answers in. [`guide_route`] and
+//! [`guide_mission`] do so for the other two files of a flight.
 //!
 //! **An option that is commented out has its `#` right in front of the key**, and an explanation has a space after it.
 //! The tests go by that: they take each option in, and compare it with the default. They also ask the types of
@@ -10,6 +11,8 @@
 mod console;
 mod error;
 mod guided;
+mod mission;
+mod route;
 mod template;
 
 use std::fs::{self, File};
@@ -18,6 +21,8 @@ use std::path::Path;
 
 pub use error::SetupError;
 pub use guided::{Guided, guide};
+pub use mission::guide_mission;
+pub use route::guide_route;
 
 /// A kind of config file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,6 +35,10 @@ pub enum FileKind {
     Mission,
     /// A [`DriveFile`](crate::config::DriveFile), for `brant drive`.
     Drive,
+    /// A [`RecordConfig`](crate::config::RecordConfig), for `brant record`.
+    Record,
+    /// A [`TagsConfig`](crate::config::TagsConfig), for `brant tags`.
+    Tags,
 }
 
 impl FileKind {
@@ -51,6 +60,8 @@ impl FileKind {
             Self::Route => include_str!("../templates/route.toml"),
             Self::Mission => include_str!("../templates/mission.toml"),
             Self::Drive => include_str!("../templates/drive.toml"),
+            Self::Record => include_str!("../templates/record.toml"),
+            Self::Tags => include_str!("../templates/tags.toml"),
         }
     }
 }

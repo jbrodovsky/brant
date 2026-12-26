@@ -65,6 +65,8 @@ pub struct DriveFile {
     pub sensors: Option<SensorsConfig>,
     /// Where to go, one after the other.
     pub goal: Vec<PlaceConfig>,
+    /// Parts of the floor that are closed, or where the robot has to be slow. They hold once it has mapped the rooms.
+    pub zone: Vec<ZoneConfig>,
     /// Where the results go.
     pub output: Output,
 }
@@ -83,6 +85,7 @@ impl DriveFile {
             },
             sensors: None,
             goal: Vec::new(),
+            zone: Vec::new(),
             output: Output::new(folder),
         }
     }
@@ -115,6 +118,8 @@ struct DriveSections {
     sensors: Option<SensorsSection>,
     #[serde(default, deserialize_with = "goal_sections")]
     goal: Vec<PlaceConfig>,
+    #[serde(default, deserialize_with = "zone_sections")]
+    zone: Vec<ZoneConfig>,
     output: Output,
 }
 
@@ -125,6 +130,7 @@ impl DriveSections {
             vehicle: self.vehicle,
             sensors,
             goal: self.goal,
+            zone: self.zone,
             output: self.output,
         }
     }
@@ -142,6 +148,10 @@ impl TryFrom<DriveSections> for DriveFile {
 
 fn goal_sections<'de, D: Deserializer<'de>>(sections: D) -> Result<Vec<PlaceConfig>, D::Error> {
     numbered_sections(sections, "goal")
+}
+
+fn zone_sections<'de, D: Deserializer<'de>>(sections: D) -> Result<Vec<ZoneConfig>, D::Error> {
+    numbered_sections(sections, "zone")
 }
 
 /// The simulated rooms, with their random numbers.
@@ -182,4 +192,15 @@ pub struct PlaceConfig {
     pub north_m: f64,
     /// How far to the east it is, in metres.
     pub east_m: f64,
+}
+
+/// A part of the floor with a rule of its own: a [`Zone`](brant_route::Zone).
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ZoneConfig {
+    /// Its corners in their order around it, each as `[north, east]` on the floor plan, in metres.
+    pub corners_m: Vec<[f64; 2]>,
+    /// The fastest that the robot may drive there, in m/s. `None` closes the zone.
+    #[serde(default)]
+    pub speed_m_s: Option<f64>,
 }

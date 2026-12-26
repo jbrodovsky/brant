@@ -99,11 +99,16 @@ nav:
       - Fixed-wing: flight/fixed-wing.md
       - Robots on wheels: flight/wheels.md
       - Missions and failsafes: flight/missions.md
+      - Many vehicles: flight/many.md
   - Rooms:
       - rooms/index.md
       - Maps: rooms/maps.md
       - Mapping an unknown building: rooms/slam.md
+      - Finding itself on a saved map: rooms/localize.md
       - Driving to a goal: rooms/driving.md
+      - A path for a car: rooms/cars.md
+      - Stopping before a collision: rooms/guard.md
+      - Exercises for a course: rooms/course.md
   - The command-line tool:
       - tool/index.md
       - Set up: tool/setup.md
@@ -113,8 +118,13 @@ nav:
       - Plan: tool/plan.md
       - Drive: tool/drive.md
       - Doctor: tool/doctor.md
+      - Outage: tool/outage.md
+      - Record: tool/record.md
+      - Tags: tool/tags.md
       - Convert: tool/convert.md
+      - Replay: tool/replay.md
       - Diagram: tool/diagram.md
+      - From Python: tool/python.md
       - QGroundControl: tool/qgroundcontrol.md
   - Your own vehicle:
       - From numbers to a board: vehicle/index.md
@@ -134,6 +144,8 @@ nav:
       - Parts of your own: extending/parts.md
       - Sources of positions: extending/outside.md
       - Drivers: extending/drivers.md
+      - A camera and AprilTags: extending/tags.md
       - Firmware and messages: extending/firmware.md
   - Examples: examples/index.md
+  - Scoreboard: scoreboard.md
   - Design decisions: design.md

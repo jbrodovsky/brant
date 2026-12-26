@@ -161,4 +161,10 @@ pub trait Manoeuvres: Vehicle {
     /// Returns a [`ControlFault`] that says what it can't do, such as a line that is too steep or a circle that is too
     /// tight.
     fn check(&self, manoeuvre: &Manoeuvre) -> Result<(), ControlFault>;
+
+    /// Whether the vehicle needs its motors to stay at its height. If one that does stays far below its leg, the commander takes
+    /// that for a [failure](crate::Failsafe::LosesHeight). The ground or the water carries the others.
+    fn can_lose_height(&self) -> bool {
+        true
+    }
 }

@@ -149,6 +149,63 @@ fn a_saved_map_has_north_at_the_top() {
     assert!(matches!(empty, Err(MapError::Unsaved(_))));
 }
 
+#[test]
+fn a_saved_map_is_the_same_when_it_is_loaded() {
+    let (_, map) = map_of_the_office();
+    let folder = std::env::temp_dir().join(format!("brant-map-load-{}", std::process::id()));
+    fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("the \"office\" #1.yaml");
+    map.save(&path).unwrap();
+    let mut loaded = OccupancyGrid::load(&path).unwrap();
+    let same = |map: &OccupancyGrid| (map.south_west(), map.width(), map.height());
+    assert_eq!(same(&loaded), same(&map));
+    for ((one, cell), (other, expected)) in loaded.cells().zip(map.cells()) {
+        assert!((one - other).norm() < 1e-9 && cell == expected, "{one} {cell:?}");
+    }
+    // It can go on growing.
+    let mut robot = robot(FloorPlan::office().unwrap());
+    let seen = robot.drive_to(Vector2::new(5.5, 3.0)).unwrap();
+    add(&mut loaded, &robot, seen);
+    assert_eq!(loaded.cell_at(Vector2::new(5.5, 3.0)), Cell::Free);
+
+    let text = fs::read_to_string(&path).unwrap();
+    let image = path.with_extension("pgm");
+    let bytes = fs::read(&image).unwrap();
+    for (from, to) in [
+        ("origin: [", "origin: [x"),
+        (", 0]", ", 0.5]"),
+        ("trinary", "raw"),
+        ("trinary", "\"raw\""),
+        ("trinary", "'raw' # as it is"),
+        ("trinary", "raw # as it is"),
+        ("trinary", "\"raw"),
+        ("resolution: ", "resolution: -"),
+        ("negate: 0", ""),
+    ] {
+        fs::write(&path, text.replace(from, to)).unwrap();
+        assert!(
+            matches!(
+                OccupancyGrid::load(&path),
+                Err(MapError::Unreadable { .. } | MapError::Number(_))
+            ),
+            "{to}"
+        );
+    }
+    fs::write(&path, &text).unwrap();
+    for bytes in [
+        &bytes[..bytes.len() - 1],
+        b"P2 1 1 255 0",
+        b"P5 0 0 255 ",
+        b"P5 99999999999 99999999999 255 x",
+        b"",
+    ] {
+        fs::write(&image, bytes).unwrap();
+        assert!(matches!(OccupancyGrid::load(&path), Err(MapError::Unreadable { .. })));
+    }
+    fs::remove_dir_all(&folder).unwrap();
+    assert!(matches!(OccupancyGrid::load(&path), Err(MapError::File { .. })));
+}
+
 /// A box stands in the corridor while the robot sees it. Then it is gone, and the robot drives along.
 #[test]
 fn what_has_gone_fades_from_the_map() {
