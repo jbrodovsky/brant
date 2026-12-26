@@ -195,7 +195,8 @@ kind = "ekf"
 # and its speed. Those below are for the multirotor at 5 m/s.
 [guidance]
 kind = "line-of-sight"
-# How far ahead it aims. Not with "vector-field".
+# How far ahead it aims. Not with "vector-field". With "pure-pursuit", the default is
+# 15.
 #lookahead_m = 6.25
 # Only with "integral-line-of-sight": how quickly its integral grows.
 #integral_gain_m_s = 0.75

@@ -18,8 +18,9 @@ use strapdown::nalgebra::Vector3;
 use strapdown_physics::BodyState;
 
 use super::*;
-use crate::config::{OdometryConfig, OutageConfig};
+use crate::config::{FlightConfig, OdometryConfig, OutageConfig};
 use crate::fly::made_up::scratch;
+use crate::fly::mission_setup;
 use crate::fly::vehicle::X500;
 
 /// The errors of the source, in metres and in m/s. It says the truth about them.
@@ -221,7 +222,11 @@ fn fly_through_an_outage(name: &str, has_source: bool) -> Flown {
         }),
         ..config.mavlink.clone().unwrap()
     };
-    let mut flight = MissionFlight::<X500>::prepare(&config, Orders::GroundStation(&mavlink)).unwrap();
+    let mut flight = MissionFlight::<X500>::prepare(
+        mission_setup(&config).unwrap(),
+        Orders::GroundStation(&mavlink, config.vehicle.kind),
+    )
+    .unwrap();
     let mut others = Others {
         socket,
         vehicle: listen,

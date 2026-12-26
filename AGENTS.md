@@ -24,7 +24,7 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
   `brant-flight`.
 - `crates/brant-mavlink/`: the adapter between those messages and MAVLink, for ground stations. `no_std`, but it runs
   beside the flight code and never in it.
-- `crates/brant-cli/`: the `brant` binary with its `setup`, `fly`, `plan`, `drive`, `tags`, `doctor`, `outage`, `record`, `convert` and `diagram`
+- `crates/brant-cli/`: the `brant` binary with its `setup`, `fly`, `plan`, `drive`, `sail`, `tags`, `doctor`, `outage`, `record`, `convert` and `diagram`
   commands. Logs, plots and replays are from `strapdown-cli`.
 - `crates/brant-blocks/` and `crates/brant-blocks-macros/`: block diagrams, with the `diagram!` macro. `no_std`. With
   `brant-blocks-syntax`, they must not depend on another crate of Brant, so that they work without the autopilot.
@@ -36,7 +36,7 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
   depends on it.
 - `python/`: `brant`, a Python package that runs the `brant` binary, which its wheel contains, and gives its results as
   data frames. It has no Rust of its own.
-- `examples/`: config files for `brant fly`, `brant drive` and `brant plan`.
+- `examples/`: config files for `brant fly`, `brant drive`, `brant sail` and `brant plan`.
 - `examples/own-navigation/`: a package outside of this workspace that flies on an estimator of its own. It has a lock file of its
   own: when a dependency moves, run `cargo check` there, too.
 - `starter/`: what `just new` copies for a vehicle of one's own, with the build settings that we recommend. It is a

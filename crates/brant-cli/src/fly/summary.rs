@@ -8,7 +8,7 @@ use strapdown::uom::si::f64::{Angle, Length, Velocity};
 use strapdown::uom::si::{angle, length, velocity};
 use strapdown::{Geodetic, MeasurementKind, MeasurementReport, Micros, NavError};
 
-use super::mission_total::MissionSummary;
+use super::mission_total::{Medium, MissionSummary};
 use super::recorder::Moment;
 use super::world::Outage;
 use crate::size::{Size, SizeTotal};
@@ -17,7 +17,7 @@ use strapdown_cli::table::table;
 
 /// How a flight went, up to the end of its last leg or its mission or to the moment when it ended badly.
 ///
-/// Its `Display` is what `brant fly` prints.
+/// Its `Display` is what `brant fly` prints, and `brant sail` for a trip on the water.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FlightSummary {
     /// How long the flight took.
@@ -295,10 +295,15 @@ fn note_failure(failures: &mut Vec<PartFailure>, part: &'static str, since: Micr
 
 impl fmt::Display for FlightSummary {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let is_a_trip = self
+            .mission
+            .as_ref()
+            .is_some_and(|mission| mission.medium == Medium::Water);
+        let what = if is_a_trip { "trip" } else { "flight" };
         if self.duration == Micros(0) {
-            writeln!(f, "The flight ended before its first step was over.")?;
+            writeln!(f, "The {what} ended before its first step was over.")?;
         } else {
-            writeln!(f, "The flight took {:.1} s.\n", self.duration.as_seconds())?;
+            writeln!(f, "The {what} took {:.1} s.\n", self.duration.as_seconds())?;
             match &self.mission {
                 Some(mission) => writeln!(f, "{mission}\n")?,
                 None => writeln!(f, "{}", self.legs_table())?,

@@ -11,16 +11,18 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use brant_cli::config::{
-    DriveFile, FlightConfig, ItemConfig, MissionConfig, Output, PlaceConfig, RecordConfig, RouteConfig, TagsConfig,
+    DriveFile, FlightConfig, ItemConfig, MissionConfig, Output, PlaceConfig, RecordConfig, RouteConfig, SailConfig,
+    TagsConfig,
 };
 use brant_cli::diagram::{Sheet, Viewer};
 use brant_cli::doctor;
 use brant_cli::drive::{self, DriveConfig};
-use brant_cli::fly::{self, FlightError};
+use brant_cli::fly::{self, FlightError, FlightSummary};
 use brant_cli::outage::{self, OutageConfig};
 use brant_cli::plan::{plan_mission, write_mission};
 use brant_cli::record;
 use brant_cli::results;
+use brant_cli::sail;
 use brant_cli::setup::{self, FileKind};
 use brant_cli::tags::{self, LOCATION_HEADS};
 use brant_doctor::{Severity, report};
@@ -28,7 +30,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 use strapdown_cli::config::ReplayConfig;
 use strapdown_cli::replay::{self, Summary};
 
-/// Flights with the Brant autopilot in a simulator, routes for them, a robot that maps rooms and drives through them, and
+/// Flights with the Brant autopilot in a simulator, routes for them, a robot that maps rooms and drives through them, a boat, and
 /// what is wrong in a flight log or a block diagram, and what a flight would have been like without GNSS. On Linux, it also
 /// records real sensors. `brant setup` makes a config file to start from.
 #[derive(Debug, Parser)]
@@ -113,6 +115,27 @@ enum Command {
         /// The folder for the results, instead of the one in the config. Without a config, it is target/drive.
         #[arg(short, long, value_name = "FOLDER")]
         output: Option<PathBuf>,
+    },
+    /// Sail a boat through a mission in a simulator, as a config file says, and print how it went.
+    ///
+    /// The config has the same sections as that of `fly`, and names a mission file of the same kind. Its water can have a current and
+    /// waves. The boat goes to the places of the mission, whatever their heights are, holds its place against the current, and comes
+    /// back. If it loses its navigation, it stops its propellers.
+    ///
+    /// The folder that the config names gets sail.mcap, a log that can be replayed, and two plots, track.svg and speed-heading.svg.
+    /// A trip that ends badly leaves older ones as they were, and its log is failed-sail.mcap.
+    Sail {
+        /// The TOML config file. Paths in it are relative to the folder in which this command runs.
+        config: PathBuf,
+        /// Which random numbers the sensors and the waves get, instead of what the config says.
+        #[arg(long)]
+        seed: Option<u64>,
+        /// The folder for the results, instead of the one in the config.
+        #[arg(short, long, value_name = "FOLDER")]
+        output: Option<PathBuf>,
+        /// Write how it went as JSON to this file, too. Also if the trip ends badly.
+        #[arg(long, value_name = "FILE.json")]
+        json: Option<PathBuf>,
     },
     /// Read a GNSS receiver and an IMU on a Linux computer, navigate with them, and write a log that can be replayed.
     ///
@@ -249,6 +272,8 @@ enum SetupKind {
     Mission,
     /// A drive through simulated rooms, for `brant drive`.
     Drive,
+    /// A trip of a boat, for `brant sail`.
+    Sail,
     /// The sensors of a Linux computer, for `brant record`.
     Record,
     /// A camera and where AprilTags hang, for `brant tags`.
@@ -332,6 +357,17 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
             replace(&mut config.output.folder, output.clone());
             config.source.rooms = rooms.clone().or(config.source.rooms);
             drive_as(&DriveConfig::try_from(&config)?)?.into()
+        }
+        Command::Sail {
+            config,
+            seed,
+            output,
+            json,
+        } => {
+            let mut config = SailConfig::read(config)?;
+            replace(&mut config.source.seed, *seed);
+            replace(&mut config.output.folder, output.clone());
+            sail_as(&config, json.as_deref())?.into()
         }
         Command::Tags { config, pictures } => locate(&TagsConfig::read(config)?, pictures)?.into(),
         Command::Record { config, output } => record_to(&RecordConfig::read(config)?, output)?.into(),
@@ -458,6 +494,7 @@ fn set_up(kind: SetupKind, guided: bool, output: Option<&Path>) -> Result<String
                 Ok(format!("\n{}", mission_is_ready(&path)))
             }
             SetupKind::Drive => Err(no_questions("a drive")),
+            SetupKind::Sail => Err(no_questions("a trip of a boat")),
             SetupKind::Record => Err(no_questions("a recording")),
             SetupKind::Tags => Err(no_questions("tags")),
         };
@@ -467,6 +504,7 @@ fn set_up(kind: SetupKind, guided: bool, output: Option<&Path>) -> Result<String
         SetupKind::Route => FileKind::Route,
         SetupKind::Mission => FileKind::Mission,
         SetupKind::Drive => FileKind::Drive,
+        SetupKind::Sail => FileKind::Sail,
         SetupKind::Record => FileKind::Record,
         SetupKind::Tags => FileKind::Tags,
     };
@@ -480,6 +518,9 @@ fn set_up(kind: SetupKind, guided: bool, output: Option<&Path>) -> Result<String
         SetupKind::Route => format!("{path} is ready. Plan it with: brant plan {path} -o mission.toml\n"),
         SetupKind::Mission => mission_is_ready(output),
         SetupKind::Drive => format!("{path} is ready. Drive it with: brant drive {path}\n"),
+        SetupKind::Sail => format!(
+            "{path} is ready. Make its mission with: brant setup mission -o mission.toml\nThen sail it with: brant sail {path}\n"
+        ),
         SetupKind::Record => {
             format!("Say in {path} how your sensors are connected. Then: brant record {path} -o drive.mcap\n")
         }
@@ -635,19 +676,35 @@ fn fly_as(config: &FlightConfig, json: Option<&Path>) -> Result<String, Box<dyn 
         let words = format!("The vehicle speaks MAVLink to {address} and listens at {listen}. Ctrl-C ends it.\n");
         print_to(io::stderr().lock(), &words)?;
     }
-    let flown = fly::run(config);
-    if let Err(FlightError::EndedBadly { summary, cause, .. }) = &flown {
+    report(fly::run(config), json, &config.output)
+}
+
+/// Sails as `config` says, and reports as [`fly_as`] does.
+fn sail_as(config: &SailConfig, json: Option<&Path>) -> Result<String, Box<dyn Error>> {
+    if let Some(warning) = sail::warning(config)? {
+        print_to(io::stderr().lock(), &format!("warning: {warning}\n"))?;
+    }
+    report(sail::run(config), json, &config.output)
+}
+
+/// Says how a flight or a trip went, and writes it to `json` too. If it ended badly, this prints how it went so far.
+fn report(
+    ended: Result<FlightSummary, FlightError>,
+    json: Option<&Path>,
+    output: &Output,
+) -> Result<String, Box<dyn Error>> {
+    if let Err(FlightError::EndedBadly { summary, cause, .. }) = &ended {
         // If this can't be printed, the error still says why the flight ended.
         print_to(io::stdout().lock(), &format!("{summary}\n")).ok();
         if let Some(path) = json {
             results::write(&results::flight(summary, Some(cause)), path)?;
         }
     }
-    let flown = flown?;
+    let summary = ended?;
     if let Some(path) = json {
-        results::write(&results::flight(&flown, None), path)?;
+        results::write(&results::flight(&summary, None), path)?;
     }
-    Ok(with_folder(flown, &config.output))
+    Ok(with_folder(summary, output))
 }
 
 /// Runs a log through the filters that `config` names, and says how they did.

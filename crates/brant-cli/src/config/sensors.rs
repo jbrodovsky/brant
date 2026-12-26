@@ -93,6 +93,11 @@ impl SensorsConfig {
         }
     }
 
+    /// What a boat carries if its trip doesn't say: an IMU, GNSS, a barometer and a magnetometer.
+    pub fn afloat() -> Self {
+        Self::standard(VehicleKind::Multirotor, false)
+    }
+
     /// Tells an estimator of these sensors, but for the keys that its section has: `is_stated` says whether it has one.
     pub(super) fn describe_to(&self, estimator: &mut EstimatorConfig, is_stated: impl Fn(&str) -> bool) {
         if let Some(imu) = &self.imu {
@@ -375,6 +380,28 @@ impl Default for RangeConfig {
 pub(super) enum SensorsSection {
     Package(SensorsConfig),
     File(PathBuf),
+}
+
+impl SensorsSection {
+    /// The package, read from its file if the `section` names one.
+    pub(super) fn read(section: Option<&Self>) -> Result<Option<SensorsConfig>, ConfigError> {
+        match section {
+            None => Ok(None),
+            Some(Self::Package(sensors)) => Ok(Some(sensors.clone())),
+            Some(Self::File(path)) => SensorsConfig::read(path).map(Some),
+        }
+    }
+
+    /// The package, if it is in the section itself. A file is only read together with the config that names it.
+    pub(super) fn in_place(self) -> Result<SensorsConfig, String> {
+        match self {
+            Self::Package(sensors) => Ok(sensors),
+            Self::File(path) => Err(format!(
+                "`[sensors]` names the file {}, which only `FlightConfig::read` reads",
+                path.display()
+            )),
+        }
+    }
 }
 
 impl<'de> Deserialize<'de> for SensorsSection {

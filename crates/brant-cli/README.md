@@ -2,7 +2,7 @@
 
 The command-line tool of [Brant](../../README.md). The binary is `brant`. It has these commands: `setup` makes a config
 file to start from, `fly` flies a multirotor or a fixed-wing aircraft in a simulator, `plan` finds a route for one of them around forbidden areas and hills, `drive`
-lets a robot map simulated rooms and drive through them, `tags` says where pictures were taken by the AprilTags in them, `doctor` says what is wrong with the navigation in a flight
+lets a robot map simulated rooms and drive through them, `sail` takes a boat through a mission on simulated water, `tags` says where pictures were taken by the AprilTags in them, `doctor` says what is wrong with the navigation in a flight
 log, also in one of PX4 or ArduPilot, `outage` says how far off that navigation would have been without GNSS, `convert` turns such a log into one for `replay`, or into
 a Parquet table for analysis, `replay` runs a log through other navigation filters, and `diagram` checks and shows the block diagrams in a Rust file. The guide has a page on [`doctor`](../../docs/tool/doctor.md) and one on
 [`convert`](../../docs/tool/convert.md).
@@ -26,8 +26,8 @@ brant fly flight.toml
 ```
 
 The first command prints a config for `brant fly` that works as it is. It has every option: what isn't needed is
-commented out, with its default and what it does. `brant setup route`, `brant setup mission` and
-`brant setup drive` print a file for `brant plan`, a mission file and one for `brant drive`.
+commented out, with its default and what it does. `brant setup route`, `brant setup mission`,
+`brant setup drive` and `brant setup sail` print a file for `brant plan`, a mission file and one for `brant drive` and `brant sail`.
 
 ```bash
 brant setup --guided
@@ -417,6 +417,26 @@ A config file can say all of that too, as in `drive examples/drive.toml`, and th
 [`examples/drive.toml`](../../examples/drive.toml), there is every key but `solution_interval_s` of `[output]`, which is that
 of a flight. [The guide](../../docs/tool/drive.md) has more. In code, `brant_cli::drive::run`
 does the same.
+
+## Sailing a boat
+
+```bash
+brant sail examples/sail.toml
+```
+
+A boat with two propellers goes through a whole mission on simulated water, with a current and waves. Its config has the sections of a
+flight, but for `[controller]` and `[[leg]]`, and these of its own:
+
+| Section | Key | What it is | Default |
+|---|---|---|---|
+| `[source.current]` | `to_north_m_s`, `to_east_m_s` | how fast the water flows, and where to | still water |
+| `[source.waves]` | `height_m` | the mean height of the highest third of the waves, from trough to crest | no waves |
+| | `period_s` | the time from one crest to the next | required |
+| | `towards_deg` | where they go, clockwise from north | required |
+| `[vehicle]` | `kind` | `"two-propellers"`, the Otter | required |
+
+A current that the boat can't make way against is refused. The log is `sail.mcap`, with the propeller speeds in `/extra/actuators`.
+[The guide](../../docs/tool/sail.md) has more. In code, `brant_cli::sail::run` does the same.
 
 ## Looking at block diagrams
 

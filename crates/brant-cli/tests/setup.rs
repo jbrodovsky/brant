@@ -10,17 +10,20 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use brant_cli::config::{
-    AirspeedConfig, BaroConfig, ControllerConfig, DriveFile, EstimatorConfig, FenceConfig, FlightConfig, GnssConfig,
-    GoalConfig, GroundConfig, GuidanceConfig, HillConfig, ImuChipConfig, ImuConfig, ItemConfig, LegConfig, MagConfig,
-    MavlinkConfig, MissionConfig, MissionSource, MountingConfig, OdometryConfig, OdometryKind, OdometrySensorConfig,
-    OutageConfig, PlaceConfig, RangeConfig, ReceiverConfig, RecordConfig, RobotConfig, RobotSensorsConfig, RoomsSource,
-    RouteConfig, RouteStartConfig, SensorsConfig, SimulatorSource, StartConfig, StartHeadingConfig, TagConfig,
-    TagUncertaintyConfig, TagsConfig, VehicleConfig, WindConfig, ZoneConfig,
+    AirspeedConfig, BaroConfig, BoatConfig, ControllerConfig, CurrentConfig, DriveFile, EstimatorConfig, FenceConfig,
+    FlightConfig, GnssConfig, GoalConfig, GroundConfig, GuidanceConfig, HillConfig, ImuChipConfig, ImuConfig,
+    ItemConfig, LegConfig, MagConfig, MavlinkConfig, MissionConfig, MissionSource, MountingConfig, OdometryConfig,
+    OdometryKind, OdometrySensorConfig, OutageConfig, PlaceConfig, RangeConfig, ReceiverConfig, RecordConfig,
+    RobotConfig, RobotSensorsConfig, RoomsSource, RouteConfig, RouteStartConfig, SailConfig, SensorsConfig,
+    SimulatorSource, StartConfig, StartHeadingConfig, TagConfig, TagUncertaintyConfig, TagsConfig, VehicleConfig,
+    WaterSource, WavesConfig, WindConfig, ZoneConfig,
 };
 use brant_cli::drive::{self, DriveConfig};
 use brant_cli::fly;
 use brant_cli::plan::plan_mission;
+use brant_cli::sail;
 use brant_cli::setup::{FileKind, SetupError, guide, guide_mission, guide_route};
+use brant_flight::otter;
 use serde::de::DeserializeOwned;
 use strapdown::uom::si::length::meter;
 
@@ -234,6 +237,93 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
     assert_eq!(all.zone.len(), 1);
     all.zone.clear();
     assert_eq!(all, config);
+}
+
+#[test]
+fn the_template_of_a_trip_has_every_key_and_the_true_defaults() {
+    let template = FileKind::Sail.template();
+    for (section, keys) in [
+        ("", keys::<SailConfig>()),
+        ("source", keys::<WaterSource>()),
+        ("source.start", keys::<StartConfig>()),
+        ("source.current", keys::<CurrentConfig>()),
+        ("source.waves", keys::<WavesConfig>()),
+        ("sensors", keys::<SensorsConfig>()),
+        ("sensors.imu", keys::<ImuConfig>()),
+        ("sensors.odometry", keys::<OdometrySensorConfig>()),
+        ("sensors.gnss", keys::<GnssConfig>()),
+        ("sensors.baro", keys::<BaroConfig>()),
+        ("sensors.mag", keys::<MagConfig>()),
+        ("sensors.airspeed", keys::<AirspeedConfig>()),
+        ("sensors.range", keys::<RangeConfig>()),
+        ("vehicle", keys::<BoatConfig>()),
+        ("estimator", keys_of_an_estimator()),
+        ("mission", keys::<MissionSource>()),
+        ("output", keys::<brant_cli::config::Output>()),
+    ] {
+        assert_has_keys(template, section, &keys);
+    }
+    assert_has_kinds(template, "guidance", &kinds::<GuidanceConfig>());
+    // The estimator and the sensors are those of a flight, where they are checked, down to their numbers.
+    let of = |template, part: &str| {
+        let lines = with_sections(template).into_iter();
+        let lines = lines.filter(|(name, line)| name.starts_with(part) && key_of(line).is_some());
+        lines.map(|(name, line)| (name, line.to_owned())).collect::<Vec<_>>()
+    };
+    for part in ["estimator", "sensors"] {
+        assert_eq!(of(template, part), of(FileKind::Flight.template(), part));
+    }
+    // The numbers of the path laws are those that a trip has without them.
+    let law = |kind: &str| {
+        let mut kinds = kinds::<GuidanceConfig>().into_iter();
+        let (kind, keys) = kinds.find(|(name, _)| name == kind).unwrap();
+        read::<GuidanceConfig>(&section_with(template, "guidance", Some((&kind, &keys))))
+    };
+    let laws = otter::path_laws(otter::manoeuvres().line_speed).unwrap();
+    let is_in = |law: &str, name: &str, number: Option<f64>| {
+        let (_, text) = law.split_once(&format!("{name}: ")).unwrap();
+        let of_the_law: f64 = text.split([',', ' ']).next().unwrap().parse().unwrap();
+        assert!((of_the_law - number.unwrap()).abs() < 1e-3, "{name} in {law}");
+    };
+    let GuidanceConfig::IntegralLineOfSight {
+        lookahead_m,
+        integral_gain_m_s,
+    } = law("integral-line-of-sight")
+    else {
+        panic!("another law");
+    };
+    let integral = format!("{:?}", laws.integral_line_of_sight);
+    is_in(&integral, "lookahead", lookahead_m);
+    is_in(&integral, "integral_gain", integral_gain_m_s);
+    let GuidanceConfig::VectorField { gain_per_m, .. } = law("vector-field") else {
+        panic!("another law");
+    };
+    is_in(&format!("{:?}", laws.vector_field), "gain", gain_per_m);
+    is_in(&format!("{:?}", laws.pure_pursuit), "lookahead", Some(14.4));
+    let config: SailConfig = read(template);
+    assert_eq!(
+        (config.source.current, config.source.waves),
+        (CurrentConfig::default(), None)
+    );
+    read::<CurrentConfig>(&section_with(template, "source.current", None));
+    read::<WavesConfig>(&section_with(template, "source.waves", None));
+}
+
+#[test]
+fn the_template_of_a_trip_sails() {
+    let folder = folder("sail");
+    let mission = folder.join("mission.toml");
+    fs::write(
+        &mission,
+        "[[item]]\nkind = 'take-off'\nheight_m = 10\n[[item]]\nkind = 'waypoint'\nnorth_m = 20\neast_m = 0\nheight_m = 10\n\
+         [[item]]\nkind = 'land'\n",
+    )
+    .unwrap();
+    let mut config: SailConfig = read(FileKind::Sail.template());
+    config.mission.file = mission;
+    config.output.folder = folder.join("out");
+    let summary = sail::run(&config).unwrap();
+    assert!(summary.failures.is_empty(), "{summary}");
 }
 
 #[test]
@@ -687,6 +777,7 @@ fn the_command_prints_a_template_or_writes_a_new_file() {
         (&["setup", "route"], FileKind::Route),
         (&["setup", "mission"], FileKind::Mission),
         (&["setup", "drive"], FileKind::Drive),
+        (&["setup", "sail"], FileKind::Sail),
         (&["setup", "record"], FileKind::Record),
         (&["setup", "tags"], FileKind::Tags),
     ] {

@@ -28,8 +28,8 @@ This crate is the core of [Brant](../../README.md). It has:
   [`regulate`](https://github.com/jbrodovsky/regulate): its own `AttitudeController`, and `PidAttitude`,
   which is made of three of its PIDs. They are told which torque the actuators could not give, so that an
   integral doesn't run on;
-- steering for boats and rovers (`PidSteering`), with a PID for the turn and one for the speed. There is no such
-  vehicle in here yet, only a simulated [boat](tests/closed_loop/boat.rs) in the tests;
+- steering for boats and rovers (`PidSteering`), with a PID for the turn and one for the speed;
+- a boat with two propellers (`PropellerBoat`), with numbers for the Otter in `otter`
 - a small robot with two driven wheels that hold their own speed (`DifferentialRobot`), and what turns it to its heading
   (`TurnToHeading`). With a `PlanarNavigator` from `strapdown`, it needs neither GNSS nor an IMU, only something that shows
   its motion;
@@ -92,6 +92,9 @@ in some hundred is harder than that. With a range finder that is missing or wron
 
 **And a [robot on wheels](tests/closed_loop/rover_mission.rs)** drives the mission of an aircraft on the ground, on the state that it
 estimates from an IMU and GNSS. In five runs it comes within 3 m of each place and of its start. Without GNSS, it stops and waits.
+
+**So does a [boat](tests/closed_loop/boat_mission.rs)** with two propellers, in a current of 0.5 m/s and in waves of 30 cm. It passes
+each place and holds the last one within 8 m. Without GNSS, it stops its propellers and drifts until it knows its place again.
 
 What the commander itself does is [tested](tests/commander/) with a vehicle that only pretends to fly.
 

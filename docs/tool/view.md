@@ -35,6 +35,8 @@ The Navigation tab has the errors of the navigation, between the bounds of 3 sta
 
 ![The errors of position, velocity and attitude in the same flight. The bounds open while there is no GNSS, and the errors of position and velocity stay between them.](../figures/view_navigation.png)
 
+The log of [a boat](sail.md) has the same tabs.
+
 The other tabs are described in
 [strapdown's guide](https://github.com/jbrodovsky/strapdown-rs/blob/v2/docs/tool/view.md).
 

@@ -136,11 +136,7 @@ impl FlightConfig {
     /// known, or is for a replay. [`run`](crate::fly::run) checks the values.
     pub fn read(path: &Path) -> Result<Self, ConfigError> {
         let file: FlightFile = read_flight(path)?;
-        let sensors = match &file.sensors {
-            None => None,
-            Some(SensorsSection::Package(sensors)) => Some(sensors.clone()),
-            Some(SensorsSection::File(path)) => Some(SensorsConfig::read(path)?),
-        };
+        let sensors = SensorsSection::read(file.sensors.as_ref())?;
         Ok(file.with_sensors(sensors))
     }
 
@@ -193,14 +189,8 @@ impl TryFrom<FlightFile> for FlightConfig {
     type Error = String;
 
     fn try_from(mut file: FlightFile) -> Result<Self, String> {
-        match file.sensors.take() {
-            None => Ok(file.with_sensors(None)),
-            Some(SensorsSection::Package(sensors)) => Ok(file.with_sensors(Some(sensors))),
-            Some(SensorsSection::File(path)) => Err(format!(
-                "`[sensors]` names the file {}, which only `FlightConfig::read` reads",
-                path.display()
-            )),
-        }
+        let sensors = file.sensors.take().map(SensorsSection::in_place).transpose()?;
+        Ok(file.with_sensors(sensors))
     }
 }
 

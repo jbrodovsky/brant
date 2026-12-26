@@ -189,6 +189,7 @@ fn the_log_has_the_truth_the_actuators_the_path_and_every_event() {
         let is_right = |settings: &ActuatorSettings| match settings {
             ActuatorSettings::Multirotor(_) => vehicle == VehicleKind::Multirotor,
             ActuatorSettings::FixedWing(_) => vehicle == VehicleKind::FixedWing,
+            ActuatorSettings::PropellerBoat(_) => false,
         };
         assert!(actuators.iter().all(is_right));
         assert_eq!(legs, [1, 2]);

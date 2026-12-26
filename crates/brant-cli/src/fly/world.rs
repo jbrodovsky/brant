@@ -16,7 +16,7 @@ use strapdown_physics::{
 use super::error::{FlightError, Section};
 use super::sensors;
 use super::vehicle::{SimulatedVehicle, SteadyFlight};
-use crate::config::{FlightConfig, SimulatorSource, StartConfig, WindConfig};
+use crate::config::{FlightConfig, OutageConfig, SimulatorSource, StartConfig, WindConfig};
 use strapdown_cli::magnetic_field::earth_magnetic_field;
 
 /// The start of a flight as the config has it, checked.
@@ -41,6 +41,15 @@ impl Start {
             return Err(section.refuse("speed_m_s: a multirotor begins its mission at rest"));
         }
         Self::new(config, V::LAUNCH_SPEED.unwrap_or_default())
+    }
+
+    /// The start of a boat that is moored where `config` says.
+    pub(super) fn on_the_water(config: &StartConfig) -> Result<Self, FlightError> {
+        if config.speed_m_s.is_some_and(|speed| speed != 0.0) {
+            let section = Section::new("[source.start]");
+            return Err(section.refuse("speed_m_s: a boat begins its mission at rest"));
+        }
+        Self::new(config, 0.0)
     }
 
     fn new(config: &StartConfig, default_speed: f64) -> Result<Self, FlightError> {
@@ -149,8 +158,8 @@ pub(super) struct Outage {
 
 impl Outage {
     /// The outage that `config` asks for, if there is one.
-    pub(super) fn new(config: &SimulatorSource) -> Result<Option<Self>, FlightError> {
-        let Some(outage) = config.gnss_outage else {
+    pub(super) fn new(config: Option<OutageConfig>) -> Result<Option<Self>, FlightError> {
+        let Some(outage) = config else {
             return Ok(None);
         };
         let section = Section::new("[source]");
