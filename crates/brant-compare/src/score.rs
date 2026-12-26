@@ -8,6 +8,8 @@ use crate::route::{Passage, Route};
 /// A flight has come to the end of its route if it was within this many metres of it. It is more than the receiver can be
 /// wrong by.
 const ROUTE_END: f64 = 10.0;
+/// A landing may be so many metres from its place, seen from above. More is another place, however soft it was.
+const FARTHEST_LANDING: f64 = 10.0;
 /// The hover begins when the vehicle is this close to its place, seen from above and in metres, and this slow, in m/s.
 const HOVER_DISTANCE: f64 = 3.0;
 const HOVER_SPEED: f64 = 1.0;
@@ -44,7 +46,7 @@ impl Spread {
 /// The scores of one flight. What it didn't come to is `None`.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Score {
-    /// Whether it flew the whole route and landed.
+    /// Whether it flew the whole route, and landed softly and at its place.
     pub is_finished: bool,
     /// How far it was beside the route, over all of its metres.
     pub beside_route: Option<Spread>,
@@ -73,10 +75,13 @@ impl Score {
             let point = flight.truth.iter().find(|point| point.time >= contact.time)?;
             Some((contact, point))
         });
+        let landing_distance = landing.map(|(_, point)| level_distance(&point.place, &route.landing()));
+        let is_soft = landing.is_some_and(|(contact, _)| contact.sink_rate < HARDEST_LANDING);
+        let is_at_its_place = landing_distance.is_some_and(|distance| distance < FARTHEST_LANDING);
         let lift_off = flight.truth.iter().find(|point| point.has_lifted_off());
         let speeds = flight.truth.iter().map(|point| point.velocity.xy().norm());
         Self {
-            is_finished: came_to_the_end && landing.is_some_and(|(contact, _)| contact.sink_rate < HARDEST_LANDING),
+            is_finished: came_to_the_end && is_soft && is_at_its_place,
             beside_route: Spread::of(passages.iter().map(|passage| passage.beside)),
             height_off_route: Spread::of(
                 passages
@@ -85,7 +90,7 @@ impl Score {
                     .map(|passage| passage.above),
             ),
             hover: hover(route, &flight.truth),
-            landing_distance: landing.map(|(_, point)| level_distance(&point.place, &route.landing())),
+            landing_distance,
             landing_speed: landing.map(|(contact, _)| contact.sink_rate),
             duration: landing
                 .zip(lift_off)
