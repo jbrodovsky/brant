@@ -135,6 +135,8 @@ The errors, in metres:
   setting was made because of those earlier drives. These here were recorded after it was settled.
 - **The simulator flatters the setting,** because its vehicles hardly slip sideways: 4 cm/s, as an RMS. Of the five real
   drives, it makes two better by RMS and two worse. The boat gets the worst of it, with 47 m instead of 36 m.
+  On 25 private drives with a phone in a car, it took off only 4 %. There, strapdown's plain defaults were
+  [the better choice](https://github.com/jbrodovsky/strapdown-rs/pull/594), with half the error of EKF2.
 - **ArduPilot does best where a rover stands still.** While GNSS was off, `ae8fde9e` and `f33a76e0` moved by 3 m and 1 m at most. ArduPilot's
   estimate then stays where it is, while the other two drift. Brant can recognise a standstill, but that is off here, as in the air.
 - **With fixes, all three are alike:** the middle ones of the simulated drives are within 0.1 m of each other.
