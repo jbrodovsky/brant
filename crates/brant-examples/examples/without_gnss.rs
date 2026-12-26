@@ -10,8 +10,8 @@ use brant_examples::setup::{meters, meters_per_second, place, start_sigmas};
 use brant_examples::x500::{SAMPLE, World, navigation_config, navigation_from, position, standing};
 use brant_examples::{ExampleResult, wants_figure};
 use brant_flight::{
-    Commander, CommanderConfig, CommanderStatus, Disarmed, Mission, MissionItem, MultirotorPilot, PathFollower,
-    PositionSource, Request, SourceRanking, lost_limits, x500,
+    Commander, CommanderConfig, CommanderStatus, Disarmed, Mission, MissionItem, MultirotorPilot, OutsideLimits,
+    PathFollower, PositionSource, Request, SourceRanking, lost_limits, x500,
 };
 use rand_chacha::ChaCha12Rng;
 use rand_core::SeedableRng;
@@ -114,6 +114,7 @@ fn fly(out: &mut impl Write) -> Result<Places, Box<dyn Error>> {
         health_limits: HealthLimits::default(),
         lost_limits: lost_limits(),
         return_height: meters(10.0),
+        outside: OutsideLimits::default(),
     };
     let mut commander = Commander::new(
         alignment()?,

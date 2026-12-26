@@ -1,0 +1,216 @@
+# A flight in the simulator, for `brant fly`.
+#
+# It flies as it is. What a flight needs is filled in, and every other option is
+# in here too, commented out: remove the # in front of `key = value` to use it.
+# The number behind such a key is its default, unless the text above says
+# otherwise.
+#
+# Places are in metres north and east of the start. Heights are above the
+# ellipsoid. The end of a key is its unit: m_s stands for m/s. Paths count from
+# the folder in which `brant` runs. An unknown key is an error.
+
+# ------------------------------------------------------------------ The world
+
+[source]
+kind = "simulator"
+# A whole number. Another one gives other errors of the sensors and other gusts.
+seed = 1
+# The day of the flight, from 2020 to 2029, for the Earth's magnetic field.
+date = 2026-06-21
+
+# Where the flight starts. With legs, the vehicle is in the air already. With a
+# mission or a ground station, it stands on the ground.
+[source.start]
+latitude_deg = 45.0
+longitude_deg = 10.0
+# From -900 to 19900. For a vehicle on the ground, this is the ground.
+height_m = 250.0
+# The course over the ground, clockwise from north. On the ground, that is where
+# the nose of a multirotor or the launcher of a fixed-wing points.
+course_deg = 0.0
+# Over the ground for the multirotor, and through the air for the fixed-wing. By
+# default, it is 0 for the multirotor and 25 for the fixed-wing. From the ground,
+# a multirotor has none, and the launcher throws the fixed-wing at 24.
+#speed_m_s = 0.0
+
+# The wind: "none", "steady" or "gusts".
+[source.wind]
+kind = "none"
+# "steady" and "gusts" need both of these: how fast the air moves to the north
+# and to the east. A wind from the west has to_east_m_s above zero.
+#to_north_m_s = 3.0
+#to_east_m_s = -4.0
+# "gusts" needs these three, too. The wind speed at 20 feet above the ground says
+# how strong they are: 7.7 is light, 15.4 moderate and 23.2 severe.
+#speed_at_20_feet_m_s = 4.0
+# How high above the ground the vehicle flies, up to 304.8.
+#height_above_ground_m = 50.0
+# How fast it flies through the air.
+#airspeed_m_s = 7.0
+
+[source.sensors]
+# A factor on the noise of the IMU, for the vibration. 1 is an IMU on a table.
+#imu_vibration = 5.0
+# Which sensors there are.
+#gnss = true
+#baro = true
+#mag = true
+# By default, only the fixed-wing has an airspeed sensor.
+#airspeed = true
+# A range finder that looks down, for landing. By default, there is one in a
+# flight from the ground, and none with legs.
+#range = true
+# A time without GNSS, from the start of the simulation on. By default, there is
+# none.
+#gnss_outage = { begin_s = 30.0, duration_s = 20.0 }
+# The time from one fix to the next.
+#gnss_interval_s = 1.0
+# How long the receiver calculates before a fix comes out, up to 1. A real one
+# takes 0.05 to 0.2. `late_measurements` below says what becomes of such a fix.
+#gnss_delay_s = 0.0
+# Standard deviations of a fix, to the north, to the east and down.
+#gnss_position_m = [1.5, 1.5, 3.0]
+#gnss_velocity_m_s = [0.1, 0.1, 0.2]
+# From the centre of mass to the antenna, forward, to the right and down.
+#gnss_lever_arm_m = [0.0, 0.0, -0.1]
+
+# ---------------------------------------------------------------- The vehicle
+
+# "multirotor" is PX4's x500, a quadrotor of 2 kg. "fixed-wing" is the Aerosonde,
+# an aircraft with a wingspan of 2.9 m. Each needs legs that suit it: near the
+# ground and without wind, the first flies at up to 20 m/s, and the second at 21
+# to 31 m/s.
+[vehicle]
+kind = "multirotor"
+
+# ---------------------------------------------------- The parts of the autopilot
+
+# What works out where the vehicle is. "ekf" is an extended Kalman filter, and
+# "ukf" an unscented one.
+[estimator]
+kind = "ekf"
+# What the plots and the log call it. By default, that is its kind.
+#name = "ekf"
+# Which IMU it is, for its noise: "bmi088", "lsm6dso", "icm42688p" or
+# "adis16495", and a factor on that noise, for the vibration. By default, it is
+# none of them. What stands below counts more, so comment that out to use these.
+#imu = "bmi088"
+#imu_noise_scale = 1.0
+# The noise that it expects from the IMU, and how fast the biases wander. These
+# are the numbers of the simulated IMU.
+accel_noise_m_s2_per_sqrt_hz = 8.6e-3
+gyro_noise_rad_s_per_sqrt_hz = 1.2e-3
+accel_bias_walk_m_s2_per_sqrt_s = 1e-4
+gyro_bias_walk_rad_s_per_sqrt_s = 1e-6
+# Where it believes the GNSS antenna to be.
+gnss_lever_arm_m = [0.0, 0.0, -0.1]
+# A factor on the standard deviations that the GNSS receiver states.
+#gnss_scale = 1.0
+# Whether it uses the barometer, and how fast the bias of that wanders.
+baro = true
+baro_bias_walk_m_per_sqrt_h = 12.0
+# Whether it uses the magnetometer, and how fast the bias of that wanders.
+mag = true
+#mag_bias_walk_ut_per_sqrt_h = 0.0
+# How far the magnetic field may be from the one that it expects.
+#unmodeled_magnetic_field_ut = 5.0
+# What it does about a fix that comes late: "rollback" goes back and calculates
+# anew, "delayed_horizon" stays some steps behind, which suits a microcontroller,
+# and "unused" leaves it out.
+#late_measurements = "rollback"
+# Whether it tries several headings if the start doesn't say well enough which.
+#heading_search = true
+# Whether it rejects measurements that look wrong.
+#gate = true
+# How likely it accepts a good measurement.
+#gate_probability = 0.999
+# A factor on the variance of a measurement, after each rejection.
+#gate_inflation = 4.0
+# Which failure in a row it uses all the same. 0 is never.
+#gate_forced_after = 5
+
+# The law that steers along a leg: "line-of-sight", "integral-line-of-sight",
+# "pure-pursuit" or "vector-field". The defaults of its numbers suit the vehicle
+# and its speed. Those below are for the multirotor at 5 m/s.
+[guidance]
+kind = "line-of-sight"
+# How far ahead it aims. Not with "vector-field".
+#lookahead_m = 6.25
+# Only with "integral-line-of-sight": how quickly its integral grows.
+#integral_gain_m_s = 0.75
+# Only with "vector-field": the angle to the leg from far away, and how soon it
+# gets smaller.
+#approach_angle_deg = 60.0
+#gain_per_m = 0.16
+
+# What holds the attitude: "geometric" or "pid".
+[controller]
+kind = "geometric"
+
+# ------------------------------------------------------------- Where it flies to
+
+# A flight has legs, a mission or a ground station, and only one of the three. To
+# change to another one, remove the # in front of each line of it, and put one in
+# front of each line of the one before.
+
+# The legs are flown in this order. A "line" begins where the last leg ended. Its
+# speed is that over the ground for the multirotor, and that through the air for
+# the fixed-wing.
+[[leg]]
+kind = "line"
+north_m = 150.0
+east_m = 0.0
+height_m = 260.0
+speed_m_s = 5.0
+
+# An "orbit" goes round a centre, to the "right" or to the "left".
+[[leg]]
+kind = "orbit"
+north_m = 150.0
+east_m = 25.0
+height_m = 260.0
+speed_m_s = 5.0
+radius_m = 25.0
+direction = "right"
+turns = 1.5
+
+[[leg]]
+kind = "line"
+north_m = 0.0
+east_m = 50.0
+height_m = 250.0
+speed_m_s = 5.0
+
+# A mission from the ground to the ground, in a file of its own. `brant setup
+# mission` prints one, and `brant plan` makes one that goes around obstacles.
+#[mission]
+#file = "mission.toml"
+
+# A ground station that speaks MAVLink, such as QGroundControl, plans the mission
+# and commands the vehicle. MAVLink has no passwords: whoever can send something
+# to `listen` can command the vehicle.
+#[mavlink]
+# Where the ground station listens, and where the vehicle does.
+#address = "127.0.0.1:14550"
+#listen = "127.0.0.1:14580"
+#system_id = 1
+# How many seconds of the flight pass in one real second.
+#speed = 1.0
+# How far the sea is above the ellipsoid here, for the heights that are shown.
+#geoid_height_m = 0.0
+# The circles of a fixed-wing, where the mission names none.
+#loiter_radius_m = 120.0
+
+# Where ODOMETRY messages count from. By default, they are refused.
+#[mavlink.odometry]
+#latitude_deg = 45.0
+#longitude_deg = 10.0
+#height_m = 250.0
+
+# --------------------------------------------------------------- What it leaves
+
+# The folder gets the log, flight.mcap, and two plots.
+[output]
+folder = "flight"
+# The least time between two solutions in the log. 0 writes each of them.
+#solution_interval_s = 0.1

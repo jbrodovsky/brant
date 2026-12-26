@@ -547,6 +547,21 @@ fn a_hole_in_a_corner_moves_the_vehicle_no_farther_than_measured() {
     check_spread("60 ms lost in a corner", &distances, 0.6, 2.0);
 }
 
+/// The same for holes of up to 100 ms, with 300 flights each. The vehicle got at most 1.02 m, 1.19 m, 1.84 m and 2.06 m from
+/// the flight without the loss, and none was lost. It takes about five minutes on four cores.
+#[test]
+#[ignore = "these 1200 flights take minutes"]
+fn no_vehicle_is_lost_after_a_hole_in_a_corner() {
+    for (milliseconds, limit) in [(40, 1.5), (60, 2.0), (80, 3.0), (100, 4.0)] {
+        let hole = Micros(15_020_000)..Micros(15_020_000 + 1_000 * milliseconds);
+        let mut distances = every_flight(300, |seed| {
+            distance_after(&at_a_corner(seed, x500()), hole.clone(), lose_imu_sample)
+        });
+        distances.sort_by(f64::total_cmp);
+        check_spread(&format!("{milliseconds} ms lost in a corner"), &distances, 1.0, limit);
+    }
+}
+
 /// One IMU sample in four is lost, for a minute. The vehicle stays within the limits of a flight without a loss, and
 /// the status says how much is missing.
 #[test]
@@ -618,8 +633,7 @@ fn lose_airspeed(events: &mut Vec<SensorEvent>) {
 
 /// The pitot tube fails after 20 s of a climb, for 40 s, and then it works again. All the time, the aircraft keeps to
 /// the usual limits, and only the status of the airspeed shows the failure.
-#[test]
-fn without_an_airspeed_the_aircraft_stays_on_its_leg_and_fast_enough() {
+fn check_without_an_airspeed<A: AttitudeLaw + Clone>(attitude_law: &A) {
     // With the step after it, the next good reading comes.
     let failure = Micros(20_000_000)..Micros(60_004_000);
     // A dead sensor is noticed once its last reading is 0.3 s old. There is one every 20 ms.
@@ -643,7 +657,7 @@ fn without_an_airspeed_the_aircraft_stays_on_its_leg_and_fast_enough() {
     );
     for (name, change, fault, noticed) in [stuck, far_too_high, dead] {
         for wind in fixed_wing::WINDS {
-            let mut flight = fixed_wing::flight(ekf, fixed_wing::line_of_sight(), fixed_wing::geometric(), wind);
+            let mut flight = fixed_wing::flight(ekf, fixed_wing::line_of_sight(), attitude_law.clone(), wind);
             flight.follow(fixed_wing::climb());
             let mut moments = flight.fly_with_changed_events(failure.clone(), Micros(80_000_000), change);
             fixed_wing::check_flight(&format!("{name}, wind {wind:?}"), &moments, fixed_wing::climb());
@@ -663,6 +677,16 @@ fn without_an_airspeed_the_aircraft_stays_on_its_leg_and_fast_enough() {
             assert_eq!(failures.len(), usize::try_from(lasted.0 / SAMPLE.0).unwrap(), "{name}");
         }
     }
+}
+
+#[test]
+fn without_an_airspeed_the_aircraft_stays_on_its_leg_and_fast_enough() {
+    check_without_an_airspeed(&fixed_wing::geometric());
+}
+
+#[test]
+fn without_an_airspeed_the_pids_keep_the_aircraft_on_its_leg_and_fast_enough() {
+    check_without_an_airspeed(&fixed_wing::pid());
 }
 
 /// Water or ice blocks the front of the pitot tube after 20 s of a climb, and its static port stays open. So the tube

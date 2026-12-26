@@ -9,7 +9,7 @@ use brant_flight::regulate::geometric::{AttitudeReference, AttitudeState};
 use brant_flight::regulate::{ControlError, Controller};
 use brant_flight::{
     Armed, AttitudeLaw, AttitudeThrust, Commander, CommanderConfig, CommanderOutput, CommanderStatus, Disarmed,
-    Manoeuvre, Manoeuvres, Mission, MissionItem, PathFollower, Vehicle, lost_limits,
+    Manoeuvre, Manoeuvres, Mission, MissionItem, OutsideLimits, PathFollower, Vehicle, lost_limits,
 };
 use strapdown::nalgebra::Vector3;
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Time};
@@ -168,6 +168,8 @@ pub(crate) type MakeEstimator = Box<dyn Fn(&StartState) -> Result<Certain, NavEr
 pub(crate) struct Bench<V: Manoeuvres = StandIn> {
     pub(crate) commander: Commander<Certain, LineOfSight<f64>, NoTorque, V, MakeEstimator>,
     pub(crate) time: Micros,
+    /// Where GNSS says that the vehicle is.
+    pub(crate) place: Geodetic,
     /// While GNSS is silent.
     pub(crate) without_gnss: Range<Micros>,
     /// Whether the IMU is silent.
@@ -209,6 +211,7 @@ where
         Self {
             commander: Commander::new(alignment(), make_estimator, follower, NoTorque, vehicle, config()).unwrap(),
             time: Micros(0),
+            place: place(),
             without_gnss: Micros(0)..Micros(0),
             without_imu: false,
             belief,
@@ -224,7 +227,7 @@ where
             samples.push((imu_sample(), Micros(0)));
         }
         if self.time.0.is_multiple_of(1_000_000) && !self.without_gnss.contains(&self.time) {
-            samples.push((fix(), Micros(0)));
+            samples.push((fix(self.place), Micros(0)));
         }
         samples.append(&mut self.late);
         let events: Vec<_> = samples
@@ -317,6 +320,7 @@ pub(crate) fn config() -> CommanderConfig<Word> {
         health_limits: HealthLimits::default(),
         lost_limits: lost_limits(),
         return_height: meters(80.0),
+        outside: OutsideLimits::default(),
     }
 }
 
@@ -355,7 +359,7 @@ pub(crate) fn alignment() -> Alignment {
     Alignment::new(ins, config).unwrap()
 }
 
-/// Where the vehicle stands, 200 m above the ellipsoid.
+/// Where the vehicle stands at first, 200 m above the ellipsoid.
 pub(crate) fn place() -> Geodetic {
     let below = LatitudeLongitude {
         latitude: Angle::new::<angle::degree>(45.0),
@@ -373,9 +377,9 @@ fn imu_sample() -> SensorSample {
     })
 }
 
-fn fix() -> SensorSample {
+fn fix(place: Geodetic) -> SensorSample {
     SensorSample::Gnss(GnssFix {
-        position: place().to_ecef(),
+        position: place.to_ecef(),
         position_covariance: Covariance::from_standard_deviations::<length::meter>([3.0; 3]),
         velocity: FixVelocity::None,
     })

@@ -4,9 +4,10 @@ use brant_flight::{
     Failsafe, Fences, Geofence, LASTING_DOUBT, LASTING_FAILURE, Manoeuvre, Mode, Obstacle, Place, Progress, Refusal,
     Request,
 };
-use strapdown::{Micros, NavQuantity};
+use strapdown::uom::si::length;
+use strapdown::{Geodetic, Micros, NavQuantity, TangentPlane, Vec3};
 
-use crate::bench::{Belief, Bench, SAMPLE, after, armed, disarmed, in_words, is_disarmed, meters};
+use crate::bench::{Belief, Bench, SAMPLE, after, armed, disarmed, in_words, is_disarmed, meters, place};
 use crate::listener::listen;
 use crate::stand_in::Word;
 
@@ -15,11 +16,11 @@ const LOST: f64 = 60.0;
 
 /// Forbids all places that are from 100 to 200 m to the north and close to the start.
 fn fences() -> Fences {
-    let corners = [[100.0, -500.0], [200.0, -500.0], [200.0, 0.0], [100.0, 0.0]].map(|[north, east]| Place {
+    let corners = [[100.0, -500.0], [200.0, -500.0], [200.0, 10.0], [100.0, 10.0]].map(|[north, east]| Place {
         north: meters(north),
         east: meters(east),
     });
-    Fences::new(&[Geofence::keep_out(&corners).unwrap()]).unwrap()
+    Fences::new(place(), &[Geofence::keep_out(&corners).unwrap()]).unwrap()
 }
 
 fn believe(bench: &Bench<impl brant_flight::Manoeuvres>, change: impl FnOnce(&mut Belief)) {
@@ -221,15 +222,16 @@ fn a_descent_without_an_end_of_the_trouble_ends_on_the_ground() {
 #[test]
 fn a_mission_across_a_fence_is_not_flown() {
     let mut bench = Bench::ready();
-    let across = Fences::new(&[
-        Geofence::keep_out(
+    let across = Fences::new(
+        place(),
+        &[Geofence::keep_out(
             &[[300.0, 0.0], [500.0, 0.0], [500.0, 300.0], [300.0, 300.0]].map(|[north, east]| Place {
                 north: meters(north),
                 east: meters(east),
             }),
         )
-        .unwrap(),
-    ])
+        .unwrap()],
+    )
     .unwrap();
     bench.commander.set_fences(across).unwrap();
     let not_ready = disarmed(&bench.step().status).ready.unwrap_err();
@@ -241,6 +243,31 @@ fn a_mission_across_a_fence_is_not_flown() {
     assert_eq!(disarmed(&bench.step().status).ready, Ok(()));
     bench.commander.request(Request::Arm).unwrap();
     assert_eq!(bench.commander.set_fences(Fences::default()), Err(Refusal::Armed));
+}
+
+/// The fence is beside the line of the mission. If the vehicle is carried 100 m to the west, its line leads across it.
+#[test]
+fn a_fence_stays_in_its_place_when_the_vehicle_is_armed_elsewhere() {
+    let mut bench = Bench::ready();
+    bench.commander.set_fences(fences()).unwrap();
+    bench.commander.request(Request::Arm).unwrap();
+    bench.go_on_until(is_disarmed);
+
+    let carried = Vec3::north_east_down::<length::meter>(0.0, -100.0, 0.0);
+    bench.place = Geodetic::from_ecef(&TangentPlane::new(place()).to_ecef(&carried)).unwrap();
+    let crossed = [Obstacle::CrossesFence { item: 2, fence: 1 }];
+    let is_crossed = |status: &_| {
+        let ready = disarmed(status).ready;
+        ready.is_err_and(|not_ready| not_ready.reasons().eq(crossed))
+    };
+    bench.go_on_until(is_crossed);
+    let Err(Refusal::NotReady(not_ready)) = bench.commander.request(Request::Arm) else {
+        panic!("it is armed");
+    };
+    assert!(not_ready.reasons().eq(crossed));
+
+    bench.place = place();
+    bench.get_ready();
 }
 
 /// A bench whose vehicle has just got across a fence on its line. It flies on until the script says something else.

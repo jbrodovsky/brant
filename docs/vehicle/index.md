@@ -34,11 +34,11 @@ just fly
 ```
 
 ```text
-landed after              46.8 s
-off the lines, at most    1.17 m
-off its start, landed     0.32 m
-touched the ground with   0.56 m/s
-with a motor at its limit 3.0 % of the time
+landed after              47.1 s
+off the lines, at most    1.24 m
+off its start, landed     0.26 m
+touched the ground with   0.57 m/s
+with a motor at its limit 3.1 % of the time
 the log and the plot are in target/flight
 ```
 
@@ -53,7 +53,8 @@ through other filters.
 They are all in `vehicle/src/numbers.rs`, each with where to get it. The simulator and the autopilot both read them there, so
 they can't disagree. If a number can't be, `just fly` says which one.
 
-The simulated sensors are in `vehicle/src/world.rs`. Put the noise of your IMU there.
+The simulated sensors are in `vehicle/src/world.rs`. Put the noise of your IMU there. The fixes of its GNSS receiver come 200 ms
+late, as those of a real one can.
 
 ## 3. Tune
 
@@ -67,11 +68,11 @@ follow from it.
 ```text
 The worst of 8 flights with each value:
 velocity time   landed   off the lines   touchdown   motor at its limit
-      0.150 s    8 of 8          1.62 m    0.60 m/s               20.3 %
-      0.225 s    8 of 8          1.69 m    0.64 m/s                6.9 %
-      0.300 s    8 of 8          1.71 m    0.62 m/s                3.0 %
-      0.450 s    8 of 8          1.94 m    0.62 m/s                1.2 %
-      0.600 s    8 of 8          2.28 m    0.59 m/s                0.4 %
+      0.150 s    8 of 8          1.68 m    0.61 m/s               21.3 %
+      0.225 s    8 of 8          1.71 m    0.65 m/s                6.9 %
+      0.300 s    8 of 8          1.76 m    0.62 m/s                3.1 %
+      0.450 s    8 of 8          1.94 m    0.63 m/s                1.1 %
+      0.600 s    8 of 8          2.25 m    0.60 m/s                0.3 %
       0.900 s    0 of 8   it hasn't landed after 180 s
 ```
 

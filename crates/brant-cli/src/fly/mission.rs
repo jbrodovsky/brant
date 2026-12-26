@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use brant_flight::{
     Armed, Commander, CommanderConfig, CommanderStatus, CourseLaw, Disarmed, Fences, FromPath, Manoeuvre, Manoeuvres,
-    Mission, MissionItem, Mode, MotionLaw, PathFollower, Stage, lost_limits,
+    Mission, MissionItem, Mode, MotionLaw, OutsideLimits, PathFollower, Stage, lost_limits,
 };
 use brant_msgs::message::{OutsideStatus, Solution, Status};
 use strapdown::nalgebra::Vector2;
@@ -42,6 +42,9 @@ const LONGEST_WAIT: Micros = Micros(120_000_000);
 const GOODBYE: Micros = Micros(5_000_000);
 /// How long an aircraft waits on its launcher after it has said that it is ready.
 const LAUNCH_AFTER: Micros = Micros(1_000_000);
+/// How long a vehicle may do without its airspeed after it has left the ground, until that counts as a failure. An
+/// aircraft feels its launch before it is fast enough for its sensor.
+const SPEEDS_UP_FOR: Micros = Micros(1_000_000);
 /// How high above the start a return is flown at least, in metres.
 const RETURN_HEIGHT: f64 = 80.0;
 /// How fast a vehicle may touch the ground again right after it has left it, in m/s.
@@ -76,16 +79,54 @@ pub(super) fn expected<V: SimulatedVehicle>(config: &FlightConfig, orders: Order
     let Orders::File(source) = orders else {
         return Ok(Time::default());
     };
-    Ok(duration::<V>(&read(source)?.0, wind.norm()))
+    let start = Start::on_the_ground::<V>(&config.source.start)?;
+    Ok(duration::<V>(&read(source, start.place)?.0, wind.norm()))
 }
 
-/// The mission in the file of `source`, with its fences.
-fn read(source: &MissionSource) -> Result<(Mission, Fences), FlightError> {
+/// Refuses what [`fly`] would refuse, and more wind than the vehicle can fly its missions in. Nothing is opened or written.
+pub(super) fn check<V: SimulatedVehicle>(config: &FlightConfig, orders: Orders<'_>) -> Result<(), FlightError> {
+    let start = Start::on_the_ground::<V>(&config.source.start)?;
+    match orders {
+        Orders::File(source) => {
+            read(source, start.place)?;
+        }
+        Orders::GroundStation(mavlink) => {
+            Pace::new(mavlink.speed)?;
+        }
+    }
+    check_wind::<V>(config, &start)?;
+    let world = world::simulator_at_rest::<V>(&config.source, &start)?;
+    Outage::new(&config.source.sensors)?;
+    estimator(config, &world::estimator_start(world.state(), &start.plane))?;
+    commander::<V>(config, &start, Rc::new(Cell::new(None)))?;
+    Ok(())
+}
+
+/// Refuses a wind against which the vehicle can't keep the speed of its missions at the height of the start.
+fn check_wind<V: SimulatedVehicle>(config: &FlightConfig, start: &Start) -> Result<(), FlightError> {
+    let section = Section::new("[source.wind]");
+    let wind_speed = world::mean_wind(&config.source.wind)?.norm();
+    let control = V::control().map_err(|fault| Section::new("[vehicle]").refuse(fault))?;
+    let possible = V::speeds(&control, start.place.height(), wind_speed).map_err(|fault| section.refuse(fault))?;
+    let speed = V::mission_style().speed;
+    if possible.contains(&speed) {
+        return Ok(());
+    }
+    let number = |speed: Velocity| speed.get::<velocity::meter_per_second>();
+    Err(section.refuse(format!(
+        "missions at {:.1} m/s are beyond the limits of the vehicle against {:.1} m/s",
+        number(speed),
+        number(wind_speed)
+    )))
+}
+
+/// The mission in the file of `source`, with its fences. Their corners are measured from `origin`.
+fn read(source: &MissionSource, origin: Geodetic) -> Result<(Mission, Fences), FlightError> {
     let file = MissionConfig::read(&source.file)?;
     let refuse = |problem: String| Section::new(&source.file.display().to_string()).refuse(problem);
     let mission = file.mission().map_err(|error| refuse(error.to_string()))?;
     let fences = file.geofences().map_err(|error| refuse(error.to_string()))?;
-    let fences = Fences::new(&fences).map_err(|error| refuse(format!("`[[fence]]`: {error}")))?;
+    let fences = Fences::new(origin, &fences).map_err(|error| refuse(format!("`[[fence]]`: {error}")))?;
     Ok((mission, fences))
 }
 
@@ -125,6 +166,8 @@ struct MissionFlight<V: SimulatedVehicle> {
     /// Makes the simulated time pass as the real one, for a ground station.
     pace: Option<Pace>,
     is_launched: bool,
+    /// When the vehicle said for the last time that it stands on the ground.
+    last_on_the_ground: Micros,
     /// Where the estimator of the flight started.
     estimator_start: Rc<Cell<Option<StartState>>>,
     outage: Option<Outage>,
@@ -142,9 +185,10 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
     /// Makes the parts that `config` asks for. The vehicle stands still.
     fn prepare(config: &FlightConfig, orders: Orders<'_>) -> Result<Self, FlightError> {
         let wind_speed = world::mean_wind(&config.source.wind)?.norm();
+        let start = Start::on_the_ground::<V>(&config.source.start)?;
         let (link, fences, pace, expected) = match orders {
             Orders::File(source) => {
-                let (mission, fences) = read(source)?;
+                let (mission, fences) = read(source, start.place)?;
                 let expected = duration::<V>(&mission, wind_speed);
                 (Link::new(&mission), fences, None, Some(expected))
             }
@@ -159,7 +203,6 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
                 )
             }
         };
-        let start = Start::on_the_ground::<V>(&config.source.start)?;
         let world = world::simulator_at_rest::<V>(&config.source, &start)?;
         let outage = Outage::new(&config.source.sensors)?;
         // This refuses the settings of an estimator that can't be made.
@@ -177,6 +220,7 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
             from_outside: Vec::new(),
             pace,
             is_launched: false,
+            last_on_the_ground: Micros(0),
             estimator_start,
             outage,
             recorder: Recorder::create(&config.output, config.estimator.name())?,
@@ -303,6 +347,23 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
         Ok(())
     }
 
+    /// Notes which parts of the autopilot have failed. On the ground, a reading of the airspeed that makes no sense is no
+    /// failure: it is the wind.
+    fn add_failures(&mut self, armed: &Armed, now: Micros) {
+        if armed.is_on_the_ground {
+            self.last_on_the_ground = now;
+            return;
+        }
+        let mut status = armed.autopilot;
+        let is_fast_by = Micros(self.last_on_the_ground.0.saturating_add(SPEEDS_UP_FOR.0));
+        if now < is_fast_by {
+            status.airspeed = status
+                .airspeed
+                .filter(|failure| failure.since > self.last_on_the_ground);
+        }
+        self.total.add_status(&status);
+    }
+
     /// Records one step of the commander: what it was given, what it did and `said`, and beside it the truth.
     fn record(
         &mut self,
@@ -314,10 +375,7 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
     ) -> Result<(), BadEnd> {
         self.add_reports(events, reports)?;
         let status = &armed.autopilot;
-        // On the ground, a reading of the airspeed that makes no sense is no failure: it is the wind.
-        if !armed.is_on_the_ground {
-            self.total.add_status(status);
-        }
+        self.add_failures(armed, self.world.time());
         if status.without_imu_data > Micros(0) {
             return Err(BadEnd::WithoutImuData {
                 missing: status.without_imu_data,
@@ -456,6 +514,7 @@ fn commander<V: SimulatedVehicle>(
         health_limits: HealthLimits::default(),
         lost_limits: lost_limits(),
         return_height: Length::new::<length::meter>(RETURN_HEIGHT),
+        outside: OutsideLimits::default(),
     };
     Commander::new(alignment, make_estimator, follower, attitude_law, pilot, settings)
         .map_err(|fault| vehicle.refuse(fault))
