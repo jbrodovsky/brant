@@ -64,7 +64,7 @@ just no-c         # no dependency may need a C toolchain
 just starter      # `starter/` on three targets: `apt install qemu-system-arm`
 just own-navigation   # the example that uses Brant from outside
 just viewer       # format, lint, licenses and tests of viewer/; needs uv
-just python       # the same for python/
+just python       # the same for python/; needs `cargo install cargo-about --features cli`, too. `just licenses` after a change of dependencies
 ```
 
 ## strapdown

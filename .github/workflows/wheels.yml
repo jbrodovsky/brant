@@ -21,7 +21,7 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.0
       - run: uv build --wheel --out-dir dist
         working-directory: python
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: wheel-${{ matrix.system }}
           path: python/dist/*.whl
