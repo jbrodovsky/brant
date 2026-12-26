@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use brant_examples::logs::{DataFlashWriter, UlogWriter};
 use brant_logs::{Conversion, ConvertError, convert};
-use strapdown::uom::si::{angle, length, velocity};
+use strapdown::uom::si::{angle, length, magnetic_flux_density, pressure, velocity};
 use strapdown::{Geodetic, Micros, SensorSample, StartState};
 use strapdown_cli::config::{EstimatorConfig, EstimatorKind, Output, ReplayConfig, Source};
 use strapdown_cli::log::{LogItem, LogReader};
@@ -221,6 +221,11 @@ fn attitudes_may_be_out_of_order() {
 
 /// A log of ArduPilot over 20 s, with a fix each second. The first one has this `longitude` in degrees and `course`.
 fn ardupilot_with_first_fix(longitude: i32, course: f32) -> Vec<u8> {
+    ardupilot_writer(longitude, course).finish()
+}
+
+/// The same, to which more can be added.
+fn ardupilot_writer(longitude: i32, course: f32) -> DataFlashWriter {
     let mut log = DataFlashWriter::new();
     for (time_us, time) in every(50, 20) {
         let imu = [0.0, 0.0, 0.0, 0.0, 0.0, -9.8];
@@ -234,7 +239,7 @@ fn ardupilot_with_first_fix(longitude: i32, course: f32) -> Vec<u8> {
             log.message("GPS", "BBLLffff", "I,Status,Lat,Lng,Alt,Spd,GCrs,VZ", time_us, &fix);
         }
     }
-    log.finish()
+    log
 }
 
 #[test]
@@ -312,4 +317,145 @@ fn no_damage_makes_the_converter_panic() {
         // Whether it can be converted doesn't matter here.
         let _ = convert(&log, &output, None);
     }
+}
+
+/// The samples in `items` of any sensor but the IMU and GNSS, with their times.
+fn aiding(items: &[LogItem]) -> Vec<(Micros, SensorSample)> {
+    let sample = |item: &LogItem| match item {
+        LogItem::Event(event) => match event.sample {
+            SensorSample::Baro(_) | SensorSample::Mag(_) | SensorSample::Airspeed(_) => {
+                Some((event.measured_at, event.sample))
+            }
+            _ => None,
+        },
+        _ => None,
+    };
+    items.iter().filter_map(sample).collect()
+}
+
+#[test]
+fn the_other_sensors_of_px4() {
+    let mut log = px4_without_flight(|_| true, 65.0, every(20, 60));
+    // Both were measured 5 ms before they were sent. The time of a row is that of sending.
+    let sampled = |time_us: u64| time_us.saturating_sub(5_000) as f64;
+    let pressures = every(5, 60).map(|(time_us, _)| (time_us, vec![sampled(time_us), 101_325.0]));
+    log.topic("vehicle_air_data", &["timestamp_sample", "baro_pressure_pa"], pressures);
+    let axes = ["magnetometer_ga[0]", "magnetometer_ga[1]", "magnetometer_ga[2]"];
+    let fields = every(2, 60).map(|(time_us, _)| (time_us, vec![sampled(time_us), 0.2, -0.05, 0.45]));
+    log.topic(
+        "vehicle_magnetometer",
+        &[&["timestamp_sample"], &axes[..]].concat(),
+        fields,
+    );
+    // From 30 s on, the airspeed is the ground speed less the wind.
+    let airspeeds = every(5, 60).map(|(time_us, time)| (time_us, vec![if time < 30.0 { 1.0 } else { 0.0 }, 20.0]));
+    let fields = ["airspeed_source", "calibrated_airspeed_m_s"];
+    log.topic("airspeed_validated", &fields, airspeeds);
+
+    let (conversion, output) = converted("sensors.ulg", &log.finish());
+    let words = conversion.to_string();
+    for line in [
+        "barometer samples: 299 at 5 Hz",
+        "magnetometer samples: 119 at 2 Hz",
+        "airspeed samples: 149 at 5 Hz",
+    ] {
+        assert!(words.contains(line), "{line} isn't in\n{words}");
+    }
+    let samples = aiding(&items(&output));
+    assert!(samples.is_sorted_by_key(|(time, _)| *time));
+    let first = |is_sensor: fn(&SensorSample) -> bool| *samples.iter().find(|(_, sample)| is_sensor(sample)).unwrap();
+    let (time, SensorSample::Baro(sample)) = first(|sample| matches!(sample, SensorSample::Baro(_))) else {
+        panic!("a pressure");
+    };
+    assert_eq!(time.0 % 200_000, 195_000);
+    assert!((sample.pressure.get::<pressure::pascal>() - 101_325.0).abs() < 1e-6);
+    let (time, SensorSample::Mag(sample)) = first(|sample| matches!(sample, SensorSample::Mag(_))) else {
+        panic!("a field");
+    };
+    assert_eq!(time.0 % 500_000, 495_000);
+    let field = sample.field.get::<magnetic_flux_density::microtesla>();
+    assert!((field.x - 20.0).abs() < 1e-3 && (field.y + 5.0).abs() < 1e-3 && (field.z - 45.0).abs() < 1e-3);
+    let (_, SensorSample::Airspeed(sample)) = first(|sample| matches!(sample, SensorSample::Airspeed(_))) else {
+        panic!("an airspeed");
+    };
+    // Half of 1.225 kg/m³ times the square of 20 m/s.
+    assert!((sample.dynamic_pressure.get::<pressure::pascal>() - 245.0).abs() < 1e-6);
+}
+
+#[test]
+fn raw_airspeeds_are_used_if_px4_checks_none() {
+    let mut log = px4_without_flight(|_| true, 65.0, every(20, 60));
+    let airspeeds = every(1, 60).map(|(time_us, _)| (time_us, vec![20.0]));
+    log.topic("airspeed", &["indicated_airspeed_m_s"], airspeeds);
+    let (conversion, _) = converted("raw_airspeed.ulg", &log.finish());
+    assert!(conversion.airspeed.samples > 55);
+    assert_eq!(conversion.barometer.samples, 0);
+}
+
+#[test]
+fn the_other_sensors_of_ardupilot() {
+    let mut log = ardupilot_writer(-75, 270.0);
+    for (time_us, _) in every(10, 20) {
+        log.floats("BARO", "Press", time_us, &[95_000.0]);
+        log.floats("MAG", "MagX,MagY,MagZ", time_us, &[200.0, -50.0, 450.0]);
+        log.floats("ARSP", "Airspeed", time_us, &[20.0]);
+    }
+    let (conversion, output) = converted("ardupilot_sensors.bin", &log.finish());
+    for count in [conversion.barometer, conversion.magnetometer, conversion.airspeed] {
+        assert!(count.samples > 190 && (count.rate - 10.0).abs() < 1e-6, "{count}");
+    }
+    let field = aiding(&items(&output)).iter().find_map(|(_, sample)| match sample {
+        SensorSample::Mag(sample) => Some(sample.field.get::<magnetic_flux_density::microtesla>()),
+        _ => None,
+    });
+    assert!((field.unwrap().x - 20.0).abs() < 1e-3);
+}
+
+/// A log of ArduPilot whose barometer and magnetometer say when they took each sample: `age_us` before its row was
+/// written. In 32 bits, as in a real log.
+fn ardupilot_with_sample_times(age_us: impl Fn(u64) -> [u64; 2]) -> Vec<u8> {
+    let mut log = ardupilot_writer(-75, 270.0);
+    for (time_us, _) in every(10, 20) {
+        let [baro_age, mag_age] = age_us(time_us);
+        let baro_ms = u32::try_from(time_us.saturating_sub(baro_age) / 1000).unwrap();
+        let mag_us = u32::try_from(time_us.saturating_sub(mag_age)).unwrap();
+        let baro = [95_000.0_f32.to_le_bytes(), baro_ms.to_le_bytes()].concat();
+        log.message("BARO", "fI", "Press,SMS", time_us, &baro);
+        let field = 200.0_f32.to_le_bytes();
+        let mag = [field, field, field, mag_us.to_le_bytes()].concat();
+        log.message("MAG", "fffI", "MagX,MagY,MagZ,S", time_us, &mag);
+    }
+    log.finish()
+}
+
+/// When the last sample of the barometer and of the magnetometer was taken, in the log `bytes` once it is converted.
+fn last_samples(name: &str, bytes: &[u8]) -> [u64; 2] {
+    let (_, output) = converted(name, bytes);
+    let samples = aiding(&items(&output));
+    let last = |is_it: fn(&SensorSample) -> bool| {
+        let sample = samples.iter().rfind(|(_, sample)| is_it(sample));
+        sample.unwrap().0.0
+    };
+    [
+        last(|sample| matches!(sample, SensorSample::Baro(_))),
+        last(|sample| matches!(sample, SensorSample::Mag(_))),
+    ]
+}
+
+#[test]
+fn ardupilot_samples_are_at_the_times_at_which_they_were_taken() {
+    let fresh = last_samples("ardupilot_fresh.bin", &ardupilot_with_sample_times(|_| [0, 0]));
+    let old = last_samples("ardupilot_old.bin", &ardupilot_with_sample_times(|_| [50_000, 7000]));
+    assert_eq!(old, [fresh[0] - 50_000, fresh[1] - 7000]);
+}
+
+#[test]
+fn an_ardupilot_sample_that_says_no_time_is_at_that_of_its_row() {
+    let fresh = last_samples("ardupilot_fresh_too.bin", &ardupilot_with_sample_times(|_| [0, 0]));
+    // The time is then 0.
+    let never = last_samples(
+        "ardupilot_never.bin",
+        &ardupilot_with_sample_times(|time_us| [time_us; 2]),
+    );
+    assert_eq!(never, fresh);
 }
