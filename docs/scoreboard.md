@@ -64,16 +64,16 @@ The errors are in metres, with every sensor. The better one is in bold.
 | `a3171008-e747-4e7e-b97e-30564849729b` (2 holes) | Fixed Wing | v1.16.0 | **0.34** | 4.43 | **10.59** | 23.49 |
 | `a97a6b28-c724-444d-812b-db3cd9755bd6` | Fixed Wing | v1.14.3 | **0.79** | 0.88 | **5.73** | 14.84 |
 | `e4717cd2-2c99-4675-8710-118050a56a87` (4 holes) | Fixed Wing | v1.14.3 | **0.35** | 25.62 | **18.60** | 390.25 |
-| `f19045fe-a459-44c7-b81b-586b33053289` | Fixed Wing | v1.17.0 | **0.11** | 0.18 | 15.32 | **14.12** |
+| `f19045fe-a459-44c7-b81b-586b33053289` | Fixed Wing | v1.17.0 | **0.11** | 0.18 | 15.31 | **14.12** |
 | `ae8fde9e-e248-4512-8ce7-b7fc7879f9e2` | Ground Rover | v1.17.0 | **0.31** | 0.35 | **1.80** | 2.13 |
 | `bd2d8eb8-ebff-46e5-83ca-a2d79532314a` | Ground Rover | v1.17.0 | **0.09** | 0.10 | 2.58 | **2.05** |
-| `011e216e-9e22-4ee4-acaa-3c87ac2acc34` (76 holes) | Hexarotor | v1.16.0 | **0.10** | 0.28 | **21.37** | 26.76 |
+| `011e216e-9e22-4ee4-acaa-3c87ac2acc34` (76 holes) | Hexarotor | v1.16.0 | **0.10** | 0.28 | **21.38** | 26.76 |
 | `2ba88f0a-8f73-4dbd-89ef-e1bab4960d50` | Hexarotor | v1.16.1 | **0.66** | 0.70 | **14.85** | 20.47 |
-| `4d909281-946d-4eda-9176-b315b6da8617` | Hexarotor | v1.14.0 | 0.39 | **0.30** | **52.21** | 277.58 |
+| `4d909281-946d-4eda-9176-b315b6da8617` | Hexarotor | v1.14.0 | 0.39 | **0.30** | **52.22** | 277.58 |
 | `1ca6b209-ff8f-423e-91b3-9906be859e0f` | Normal helicopter with tail rotor | v1.14.0 | 0.30 | 0.30 | **3.21** | 25.20 |
 | `31579e47-bd19-482b-9d5f-29be64f004b6` (5 holes) | Octorotor | v1.16.2 | **0.06** | 0.06 | **10.42** | 12.57 |
 | `d76b1023-4d0c-42b5-bab7-44c878c38c27` | Octorotor | v1.15.4 | 0.09 | 0.09 | **17.51** | 19.19 |
-| `3ea6a972-3a8e-45be-b6db-805beb3a284a` | Quad-rotor VTOL (Tailsitter) | v1.17.0 | **0.30** | 0.31 | 18.66 | **12.15** |
+| `3ea6a972-3a8e-45be-b6db-805beb3a284a` | Quad-rotor VTOL (Tailsitter) | v1.17.0 | **0.30** | 0.31 | 18.65 | **12.15** |
 | `099f8c1a-64c0-41a2-8b88-2dfbacf81fbd` | Quadrotor | v1.14.0 | 0.13 | **0.12** | **2.98** | 9.21 |
 | `30d3f845-554f-4aef-9ec9-33de0c47d386` (3 holes) | Quadrotor | v1.15.0 | **0.97** | 1.00 | **2.49** | 6.77 |
 | `4de93a35-0dc7-43bd-8915-258d6ab76f8f` (136 holes) | Quadrotor | v1.15.4 | **27.11** | 42.98 | **27.37** | 49.59 |
@@ -242,6 +242,6 @@ To add a flight, or if a setting of EKF2 isn't fair, [open an issue](https://git
 
 <!-- Revision begins: `just scoreboard` writes it -->
 
-strapdown at [`8f43d03e3126`](https://github.com/jbrodovsky/strapdown-rs/tree/8f43d03e312673503918d4714de083c3b53c6b8f).
+strapdown at [`e1911e9f5725`](https://github.com/jbrodovsky/strapdown-rs/tree/e1911e9f5725da2c579cacfa3441e37bda9838f4).
 
 <!-- Revision ends -->
