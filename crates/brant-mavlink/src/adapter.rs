@@ -731,7 +731,7 @@ impl Adapter {
         self.voice.say(&MavMessage::TIMESYNC(answer), out);
     }
 
-    /// Passes a position and a velocity on. The number of the source is the component id of the sender.
+    /// Passes a position, a velocity and a heading on. The number of the source is the component id of the sender.
     fn hear_odometry(&mut self, now: Micros, from: Peer, odometry: &ODOMETRY_DATA, out: &mut impl FnMut(Output)) {
         /// The numbers of these texts begin here. Those of MAVLink's messages end before.
         const ODOMETRY: u32 = 1 << 25;
@@ -740,12 +740,12 @@ impl Adapter {
         };
         let source = from.component;
         let fixes = fixes(odometry, source, clock, self.odometry_plane.as_ref());
-        for fix in [fixes.position, fixes.velocity].into_iter().flatten() {
+        for fix in [fixes.position, fixes.velocity, fixes.heading].into_iter().flatten() {
             out(Output::Vehicle(ToVehicle::Outside(fix)));
         }
         if let Some(useless) = fixes.useless {
             let number = u32::from_be_bytes([0, 0, source, useless as u8]).saturating_add(ODOMETRY);
-            let is_partly_used = fixes.position.is_some() || fixes.velocity.is_some();
+            let is_partly_used = fixes.position.or(fixes.velocity).is_some();
             let what = if is_partly_used {
                 "A part of ODOMETRY"
             } else {

@@ -382,6 +382,20 @@ pub enum Missing {
     },
     /// There are no samples of the barometer that a start could rest on.
     BaroSamples(SensorProblem),
+    /// There are no headings that a start could rest on, if they are to come from another source than the magnetometer.
+    Headings {
+        /// The number of the source.
+        source: u8,
+        /// What is wrong with its headings.
+        problem: SensorProblem,
+    },
+    /// That source says that its headings are too uncertain.
+    HeadingTooUncertain {
+        /// The number of the source.
+        source: u8,
+        /// The standard deviation that it states.
+        sigma_deg: f32,
+    },
     /// The Earth's magnetic field here isn't known.
     MagneticModel,
     /// There are no samples of the magnetometer that a heading could rest on.
@@ -430,6 +444,11 @@ pub enum HiddenMovement {
         /// By how much.
         change_ut: f32,
     },
+    /// The source of the heading says that the vehicle has turned.
+    Turn {
+        /// By how much.
+        turn_deg: f32,
+    },
 }
 
 /// Why what a sensor measured isn't enough for a start.
@@ -446,6 +465,11 @@ pub enum SensorProblem {
     Disagrees {
         /// How far.
         distance_m: f32,
+    },
+    /// The same for headings.
+    DisagreesOnHeading {
+        /// How far.
+        angle_deg: f32,
     },
 }
 
@@ -572,7 +596,7 @@ pub struct Solution {
 
 // ---- From outside ----
 
-/// A position or a velocity from a source outside of the autopilot. `brant_flight::outside` says what the vehicle does
+/// A position, a velocity or a heading from a source outside of the autopilot. `brant_flight::outside` says what the vehicle does
 /// with it.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct OutsideFix {
@@ -611,6 +635,14 @@ pub enum OutsideMeasurement {
         velocity_ned_m_s: [f32; 3],
         /// How uncertain that is.
         sigma_ned_m_s: [f32; 3],
+    },
+    /// Where the nose of the vehicle points. A vehicle whose alignment [asks this source](strapdown::HeadingOrigin::Other)
+    /// starts from it. It doesn't use it in flight yet.
+    Heading {
+        /// From north towards east.
+        heading_deg: f32,
+        /// How uncertain that is.
+        sigma_deg: f32,
     },
 }
 

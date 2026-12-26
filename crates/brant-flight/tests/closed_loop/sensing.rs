@@ -113,6 +113,8 @@ pub(crate) fn sensor_errors() -> SensorErrors {
         interval: Micros(1_000_000),
         first_at: Micros(1_002_000),
         lever_arm: Vec3::forward_right_down::<length::meter>(0.0, 0.0, -0.1),
+        lasting: None,
+        gaps: None,
     };
     let baro = BaroErrors {
         noise: pascals(2.0),

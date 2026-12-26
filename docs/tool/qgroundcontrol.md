@@ -67,6 +67,8 @@ height_m = 488.0            # above the ellipsoid
 - **The frame is `LOCAL_NED`,** and that of the velocity `BODY_FRD` or `LOCAL_NED`.
 - **The message has to say how uncertain it is,** in its covariances. The vehicle uses exactly that, and never takes a
   position to be better than its source says. Without it, the measurement is refused.
+- **The heading goes along,** if the covariance says how uncertain it is. A vehicle that
+  [has no magnetometer](../extending/outside.md#without-a-magnetometer) can start from it.
 - **Its time is that of the vehicle's clock.** `TIMESYNC` tells how far the two clocks are apart.
 - **The sender's component id is the number of the source** in the [ranking](../extending/outside.md#which-source-goes-first).
 

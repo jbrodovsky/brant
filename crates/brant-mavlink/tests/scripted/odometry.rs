@@ -53,14 +53,20 @@ fn odometry(peer: &Peer) -> ODOMETRY_DATA {
     }
 }
 
-/// What the vehicle gets, and the texts.
+/// The positions and velocities that the vehicle gets, and the texts.
 fn sent(peer: &mut Peer, odometry: &ODOMETRY_DATA) -> (Vec<OutsideFix>, Vec<String>) {
+    let mut fixes = all_sent(peer, odometry);
+    fixes.retain(|fix| !matches!(fix.measured, OutsideMeasurement::Heading { .. }));
+    (fixes, peer.texts())
+}
+
+fn all_sent(peer: &mut Peer, odometry: &ODOMETRY_DATA) -> Vec<OutsideFix> {
     peer.send(&MavMessage::ODOMETRY(odometry.clone()));
     let fixes = peer.at_the_vehicle().into_iter().map(|message| match message {
         ToVehicle::Outside(fix) => fix,
         other => panic!("{other:?}"),
     });
-    (fixes.collect(), peer.texts())
+    fixes.collect()
 }
 
 fn assert_close(numbers: [f32; 3], expected: [f32; 3]) {
@@ -113,6 +119,33 @@ fn position_and_velocity_go_to_the_vehicle_with_their_uncertainty() {
     // Forward is east now. The attitude is 0.02 rad off, and at 2 m/s that is 0.04 m/s.
     let with_attitude = |sigma: f32| sigma.hypot(0.04);
     assert_close(sigma_ned_m_s, [0.2, 0.1, 0.3].map(with_attitude));
+}
+
+#[test]
+fn the_heading_goes_to_the_vehicle_if_it_says_how_uncertain_it_is() {
+    let mut peer = peer();
+    let message = odometry(&peer);
+    let fixes = all_sent(&mut peer, &message);
+    let Some(OutsideMeasurement::Heading { heading_deg, sigma_deg }) = fixes.get(2).map(|fix| fix.measured) else {
+        panic!("{fixes:?}");
+    };
+    assert!((heading_deg - 90.0).abs() < 1e-3, "{heading_deg}");
+    assert!((sigma_deg - 2e-4_f32.sqrt().to_degrees()).abs() < 1e-4, "{sigma_deg}");
+
+    let changes: [fn(&mut ODOMETRY_DATA); 3] = [
+        |message| message.pose_covariance[20] = NAN,
+        |message| message.pose_covariance[20] = 0.0,
+        |message| message.q = [NAN; 4],
+    ];
+    for change in changes {
+        let mut message = ODOMETRY_DATA {
+            child_frame_id: MavFrame::MAV_FRAME_LOCAL_NED,
+            ..odometry(&peer)
+        };
+        change(&mut message);
+        assert_eq!(all_sent(&mut peer, &message).len(), 2);
+        assert_eq!(peer.texts(), Vec::<String>::new());
+    }
 }
 
 /// The vehicle gets three numbers for nine. They may say less than the covariance, but never more.

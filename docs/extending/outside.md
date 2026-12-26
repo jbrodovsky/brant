@@ -34,7 +34,7 @@ with it: at most 2.3 m from the line
 without it: at most 66.3 m from the line
 ```
 
-A velocity is a `SensorSample::Velocity`. From a second computer, both come as an `OutsideFix` of `brant-msgs`, and
+A velocity is a `SensorSample::Velocity`, and a heading a `SensorSample::Heading`. From a second computer, all of them come as an `OutsideFix` of `brant-msgs`, and
 `VehicleEnd::receive` makes the event of it. A program that speaks MAVLink can
 [send `ODOMETRY`](../tool/qgroundcontrol.md#positions-from-another-program).
 
@@ -105,8 +105,8 @@ are different then:
 
 - **The source has to know the height too.** The vehicle starts from its position in all three directions.
 - **It has to say where it is on the Earth.** A place in a hall has to be turned into latitude, longitude and height once.
-- **The vehicle still needs a heading.** That comes from its magnetometer, or you state it as `AlignmentConfig::heading`. No
-  source from outside can give one yet.
+- **The vehicle still needs a heading.** That comes from its magnetometer, unless you
+  [name another source](#without-a-magnetometer).
 
 While something is missing, `Disarmed::ready` says so, for instance "nothing from position source 1 in the last 5 s". `Disarmed::starts_from` is the source that it would start
 from now. **Look at it before you arm:** if the best source is silent, that is the next one.
@@ -131,11 +131,41 @@ cargo run --release -p brant-examples --example without_gnss
 
 ![The way of the vehicle from above. It flies round a square of 40 m and stays within 2 m of it](../figures/without_gnss.svg)
 
+### Without a magnetometer
+
+Indoors, steel and currents make a magnetometer useless. Motion capture knows which way the vehicle points, so let it say
+that:
+
+```rust
+use strapdown::{AlignmentConfig, HeadingOrigin, SourceId};
+
+let alignment = AlignmentConfig {
+    heading_from: HeadingOrigin::Other(SourceId(1)),
+    ..AlignmentConfig::new(&ins.noise, biases)
+};
+```
+
+The vehicle then starts from the headings of source 1, and nothing asks the magnetometer. It isn't ready to be armed, and says
+why, if they stop, if one is far from the others, if they show that the vehicle turns, or if they are good to only 30° or worse:
+
+```text
+no heading: nothing from heading source 1 in the last 5 s
+```
+
+If you know the heading yourself, state it with `HeadingOrigin::Stated`. Nothing checks that one.
+
+**In flight, the headings aren't used.** The gyroscopes hold the heading that the vehicle started with, and the positions
+correct it when it speeds up or slows down.
+
+An x500 flew 20 times through a simulated hall, 8 m there and back at a height of 3 m, with neither GNSS nor a magnetometer.
+Motion capture was good to 2 mm and 0.2°, and the vehicle believed it to 1 cm. It strayed at most 11 cm to the side, and landed
+at most 2 cm from the start.
+
 ## What to send
 
 - **When it was measured,** on the clock of the vehicle. Not when it was sent.
 - **How uncertain it is,** with the errors that stay the same from one message to the next. The estimator takes all errors
-  for noise. Nobody is believed to be better than 0.5 m or 0.1 m/s, unless you lower
+  for noise. No position is believed to be better than 0.5 m and no velocity than 0.1 m/s, unless you lower
   `outside` in the `CommanderConfig` or the `AutopilotConfig`, as for [motion capture](../flight/wheels.md). If a source claims much less than its errors are, most of
   its messages are rejected, and the position can be lost as if there were none.
 - **Only news.** Ten messages from one picture count as ten measurements.

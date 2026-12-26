@@ -260,6 +260,8 @@ fn receiver(config: &SensorsConfig, section: &Section) -> Result<GnssErrors, Fli
         // Between two samples of the IMU, as those of a real receiver are.
         first_at: Micros(interval.0.saturating_add(2_000)),
         lever_arm: Vec3::forward_right_down::<length::meter>(forward, right, down),
+        lasting: None,
+        gaps: None,
     })
 }
 

@@ -16,9 +16,9 @@ use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, Magn
 use strapdown::uom::si::{acceleration, angle, angular_velocity, length, magnetic_flux_density, time, velocity};
 use strapdown::{
     AccelBiasWalk, AccelNoise, Alignment, AlignmentConfig, BaroBiasWalk, BiasSigmas, Covariance, Estimator,
-    FixVelocity, Geodetic, GnssFix, GyroBiasWalk, GyroNoise, HealthLimits, ImuIncrement, InsConfig, InsNoise,
-    LatitudeLongitude, MagBiasWalk, MeasurementKind, MeasurementReport, Micros, NavError, NavSolution, Outcome,
-    SensorEvent, SensorSample, StartState, StatedHeading, Vec3,
+    FixVelocity, Geodetic, GnssFix, GyroBiasWalk, GyroNoise, HeadingOrigin, HealthLimits, ImuIncrement, InsConfig,
+    InsNoise, LatitudeLongitude, MagBiasWalk, MeasurementKind, MeasurementReport, Micros, NavError, NavSolution,
+    Outcome, SensorEvent, SensorSample, StartState, StatedHeading, Vec3,
 };
 
 use crate::stand_in::{StandIn, Word};
@@ -349,7 +349,7 @@ pub(crate) fn alignment() -> Alignment {
         mag: MagneticFluxDensity::new::<magnetic_flux_density::microtesla>(1.0),
     };
     let config = AlignmentConfig {
-        heading: Some(StatedHeading {
+        heading_from: HeadingOrigin::Stated(StatedHeading {
             heading: Angle::new::<angle::degree>(HEADING),
             sigma: Angle::new::<angle::degree>(5.0),
         }),

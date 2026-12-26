@@ -12,14 +12,15 @@ use brant_flight::{
 use rand_chacha::ChaCha12Rng;
 use rand_chacha::rand_core::SeedableRng;
 use rand_distr::{Distribution, StandardNormal};
-use strapdown::uom::si::{length, velocity};
+use strapdown::uom::si::f64::Angle;
+use strapdown::uom::si::{angle, length, velocity};
 use strapdown::{
     Covariance, Ltp, Micros, NavError, Ned, PositionFix, Rot, SensorEvent, SensorSample, SourceId, Vec3, VelocityFix,
 };
 use strapdown_physics::BodyState;
 
 use crate::flight::SAMPLES_PER_SECOND;
-use crate::multirotor_mission::{Knowledge, Moment, STANDING, Trip, for_seeds, waypoint};
+use crate::multirotor_mission::{Knowledge, MOTION_CAPTURE, Moment, STANDING, Trip, for_seeds, waypoint};
 use crate::sensing::{meters, plane, seconds};
 
 /// Every test flies these many seeds of the gusts, of the noise of the sensors and of that of the source.
@@ -707,4 +708,86 @@ fn a_hall_with_motion_capture_is_worth_tighter_limits() {
         tight < 0.02 && tight < 0.5 * usual,
         "{tight:.4} m, and with the usual limits {usual:.4} m"
     );
+}
+
+/// Up to 3 m, 8 m through a hall and back, and down.
+fn through_a_hall() -> [MissionItem; 4] {
+    [
+        MissionItem::TakeOff { height: meters(3.0) },
+        waypoint(8.0, 0.0, 3.0),
+        waypoint(0.0, 0.0, 3.0),
+        MissionItem::Land,
+    ]
+}
+
+/// The heading is only measured before the flight. Then the gyroscopes hold it.
+#[test]
+fn it_arms_and_flies_in_a_hall_with_neither_gnss_nor_a_magnetometer() {
+    let landings = for_seeds(SEEDS, |seed| {
+        let mut trip = Trip::in_a_hall(seed, &through_a_hall()).arm();
+        let from_motion_capture = Some(PositionSource::Outside(MOTION_CAPTURE));
+        assert_eq!(trip.started_from, from_motion_capture, "{seed}");
+        let landing = trip.go_on_to_the_end();
+        let mut flying = trip.moments.iter().filter(|moment| moment.armed.is_some());
+        assert!(
+            flying.all(|moment| moment.failsafe.is_none() && moment.position_source == from_motion_capture),
+            "{seed}"
+        );
+        let beside = trip
+            .moments
+            .iter()
+            .map(|moment| moment.place.y.abs())
+            .fold(0.0, f64::max);
+        (landing, beside)
+    });
+    let (landings, beside): (Vec<_>, Vec<_>) = landings.into_iter().unzip();
+    let distances: Vec<_> = landings.iter().map(|landing| landing.distance).collect();
+    println!("in a hall: lands {} from the start", mean_and_worst(&distances));
+    println!("in a hall: beside its line by {}", mean_and_worst(&beside));
+    for (seed, landing) in (1..).zip(landings) {
+        landing.check_down(&format!("{seed}: {landing:.2?}"));
+    }
+    assert!(
+        distances.iter().chain(&beside).all(|distance| *distance < 0.3),
+        "{distances:?} {beside:?}"
+    );
+}
+
+/// Changes what motion capture says. `false` loses the message.
+type Fault = fn(&mut SensorSample) -> bool;
+
+#[test]
+fn a_heading_from_outside_that_is_missing_or_wrong_keeps_it_on_the_ground() {
+    let cases: [(Fault, &str); 3] = [
+        (
+            |sample| !matches!(sample, SensorSample::Heading(_)),
+            "no heading: nothing from heading source 3 in the last 5 s",
+        ),
+        (
+            |sample| {
+                if let SensorSample::Heading(fix) = sample {
+                    fix.sigma = Angle::new::<angle::degree>(40.0);
+                }
+                true
+            },
+            "no heading: heading source 3 says that it is uncertain by 40 deg",
+        ),
+        (
+            |sample| !matches!(sample, SensorSample::Position(_) | SensorSample::Heading(_)),
+            "nothing from GNSS in the last 5 s; no heading: nothing from heading source 3 in the last 5 s",
+        ),
+    ];
+    for (fault, expected) in cases {
+        let mut trip = Trip::in_a_hall(1, &through_a_hall());
+        trip.motion_capture = fault;
+        let reasons = trip.not_ready_after(20.0);
+        assert!(reasons.contains(expected), "{reasons}");
+    }
+    // One that stops makes the vehicle wait again, although it was ready.
+    let mut trip = Trip::in_a_hall(1, &through_a_hall());
+    trip.go_on(20.0);
+    assert!(trip.is_ready());
+    trip.motion_capture = |sample| !matches!(sample, SensorSample::Heading(_));
+    let reasons = trip.not_ready_after(7.0);
+    assert!(reasons.contains("nothing from heading source 3"), "{reasons}");
 }

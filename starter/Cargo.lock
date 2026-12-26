@@ -988,7 +988,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 [[package]]
 name = "strapdown"
 version = "0.1.0"
-source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=0503099c4ff311f6dca2bc6c5dd452e6b143efe8#0503099c4ff311f6dca2bc6c5dd452e6b143efe8"
+source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=cbf7f3c83d04d7a9b050b43eb9b4eb2ee46e86fb#cbf7f3c83d04d7a9b050b43eb9b4eb2ee46e86fb"
 dependencies = [
  "estimate",
  "libm",
@@ -999,13 +999,16 @@ dependencies = [
 [[package]]
 name = "strapdown-cli"
 version = "0.1.0"
-source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=0503099c4ff311f6dca2bc6c5dd452e6b143efe8#0503099c4ff311f6dca2bc6c5dd452e6b143efe8"
+source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=cbf7f3c83d04d7a9b050b43eb9b4eb2ee46e86fb#cbf7f3c83d04d7a9b050b43eb9b4eb2ee46e86fb"
 dependencies = [
  "clap",
  "csv",
  "jiff",
  "libm",
  "mcap",
+ "rand_chacha",
+ "rand_core",
+ "rand_distr",
  "serde",
  "serde_json",
  "strapdown",
@@ -1018,7 +1021,7 @@ dependencies = [
 [[package]]
 name = "strapdown-physics"
 version = "0.1.0"
-source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=0503099c4ff311f6dca2bc6c5dd452e6b143efe8#0503099c4ff311f6dca2bc6c5dd452e6b143efe8"
+source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=cbf7f3c83d04d7a9b050b43eb9b4eb2ee46e86fb#cbf7f3c83d04d7a9b050b43eb9b4eb2ee46e86fb"
 dependencies = [
  "libm",
  "rand_chacha",
