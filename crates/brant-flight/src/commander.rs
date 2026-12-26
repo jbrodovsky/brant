@@ -63,8 +63,8 @@ use core::fmt;
 use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length;
 use strapdown::{
-    Alignment, Ecef, Estimator, Geodetic, HealthLimits, MeasurementReport, Micros, NavError, Position, SensorEvent,
-    SensorSample, StartState, Vec3,
+    Alignment, Ecef, Estimator, HealthLimits, MeasurementReport, Micros, NavError, Position, SensorEvent, SensorSample,
+    StartState, Vec3,
 };
 
 use crate::fences::FencesFromStart;
@@ -454,11 +454,7 @@ where
         if self.fence_check.as_ref().is_some_and(is_beside) {
             return;
         }
-        // The alignment gives no place that isn't on the Earth.
-        let Ok(place) = Geodetic::from_ecef(start) else {
-            return;
-        };
-        let fences = self.fences.seen_from(place);
+        let fences = self.fences.seen_from(start);
         self.fence_check = Some(FenceCheck {
             start: *start,
             fences,

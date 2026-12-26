@@ -83,6 +83,43 @@ pub(super) fn expected<V: SimulatedVehicle>(config: &FlightConfig, orders: Order
     Ok(duration::<V>(&read(source, start.place)?.0, wind.norm()))
 }
 
+/// Refuses what [`fly`] would refuse, and more wind than the vehicle can fly its missions in. Nothing is opened or written.
+pub(super) fn check<V: SimulatedVehicle>(config: &FlightConfig, orders: Orders<'_>) -> Result<(), FlightError> {
+    let start = Start::on_the_ground::<V>(&config.source.start)?;
+    match orders {
+        Orders::File(source) => {
+            read(source, start.place)?;
+        }
+        Orders::GroundStation(mavlink) => {
+            Pace::new(mavlink.speed)?;
+        }
+    }
+    check_wind::<V>(config, &start)?;
+    let world = world::simulator_at_rest::<V>(&config.source, &start)?;
+    Outage::new(&config.source.sensors)?;
+    estimator(config, &world::estimator_start(world.state(), &start.plane))?;
+    commander::<V>(config, &start, Rc::new(Cell::new(None)))?;
+    Ok(())
+}
+
+/// Refuses a wind against which the vehicle can't keep the speed of its missions at the height of the start.
+fn check_wind<V: SimulatedVehicle>(config: &FlightConfig, start: &Start) -> Result<(), FlightError> {
+    let section = Section::new("[source.wind]");
+    let wind_speed = world::mean_wind(&config.source.wind)?.norm();
+    let control = V::control().map_err(|fault| Section::new("[vehicle]").refuse(fault))?;
+    let possible = V::speeds(&control, start.place.height(), wind_speed).map_err(|fault| section.refuse(fault))?;
+    let speed = V::mission_style().speed;
+    if possible.contains(&speed) {
+        return Ok(());
+    }
+    let number = |speed: Velocity| speed.get::<velocity::meter_per_second>();
+    Err(section.refuse(format!(
+        "missions at {:.1} m/s are beyond the limits of the vehicle against {:.1} m/s",
+        number(speed),
+        number(wind_speed)
+    )))
+}
+
 /// The mission in the file of `source`, with its fences. Their corners are measured from `origin`.
 fn read(source: &MissionSource, origin: Geodetic) -> Result<(Mission, Fences), FlightError> {
     let file = MissionConfig::read(&source.file)?;
