@@ -9,7 +9,7 @@ cargo run --release -p brant-examples --example collision_guard
 
 ```text
 without a guard: ran into a wall in 0.8 m
-with a guard   : touched nothing in 38.3 m
+with a guard   : touched nothing in 37.7 m
 ```
 
 ![An office with two ways of a robot from the same start. Without a guard, the first one ends at a wall at once. With it, the robot stops before each wall, turns and drives on](../figures/collision_guard.svg)
