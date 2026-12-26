@@ -1,4 +1,4 @@
-//! The two vehicles: for each, the simulated airframe and the autopilot's parts and settings that fit it.
+//! The two vehicles that fly: for each, the simulated airframe and the autopilot's parts and settings that fit it.
 
 use std::ops::RangeInclusive;
 
@@ -14,6 +14,7 @@ use strapdown_physics as physics;
 use strapdown_physics::{Airframe, Environment, FlightDynamics, Ground, Launcher};
 
 use super::flight_record::ActuatorSettings;
+use super::mission_total::Medium;
 use super::parts::AnyAttitudeLaw;
 use super::world::Start;
 use crate::config::ControllerKind;
@@ -99,6 +100,7 @@ pub(crate) struct MissionStyle {
     pub(crate) landing_area: Length,
     /// Whether it circles round a place to stay there.
     pub(crate) circles: bool,
+    pub(crate) medium: Medium,
 }
 
 /// What the autopilot sets the actuators of `V` to.
@@ -149,6 +151,7 @@ impl SimulatedVehicle for X500 {
             speed: x500::manoeuvres().line_speed,
             landing_area: Length::default(),
             circles: false,
+            medium: Medium::Air,
         }
     }
 
@@ -254,6 +257,7 @@ impl SimulatedVehicle for Aerosonde {
             speed: procedures.airspeed,
             landing_area: procedures.landing_area(),
             circles: true,
+            medium: Medium::Air,
         }
     }
 

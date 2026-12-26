@@ -565,6 +565,31 @@ fn gusts([to_north, to_east]: [f64; 2], at_20_feet: f64, height: f64, airspeed: 
     Wind::Gusts(Gusts::new(conditions, Seed::single(seed)).unwrap())
 }
 
+/// The legs of [`MULTIROTOR`], and how fast it flies them.
+fn multirotor_legs() -> Vec<(Leg, Velocity)> {
+    let line = Leg::Line {
+        from: point(0.0, 0.0, 300.0),
+        to: point(12.0, 8.0, 302.0),
+    };
+    let to_the_left = Leg::Orbit {
+        center: point(17.5, 0.0, 303.0),
+        radius: meters(10.0),
+        direction: Turn::Left,
+        turns: Some(0.25),
+    };
+    let to_the_right = Leg::Orbit {
+        center: point(36.0, 12.0, 301.0),
+        radius: meters(12.0),
+        direction: Turn::Right,
+        turns: Some(0.15),
+    };
+    vec![
+        (line, meters_per_second(4.0)),
+        (to_the_left, meters_per_second(3.0)),
+        (to_the_right, meters_per_second(2.5)),
+    ]
+}
+
 /// What drifts in the fixes of the multirotor's receiver.
 fn lasting_errors() -> GnssLastingErrors {
     GnssLastingErrors {
@@ -611,22 +636,6 @@ fn multirotor<L: CourseLaw>(law: L) -> ByHand<physics::Multirotor, L, impl Attit
         },
         ..default
     };
-    let line = Leg::Line {
-        from: point(0.0, 0.0, 300.0),
-        to: point(12.0, 8.0, 302.0),
-    };
-    let to_the_left = Leg::Orbit {
-        center: point(17.5, 0.0, 303.0),
-        radius: meters(10.0),
-        direction: Turn::Left,
-        turns: Some(0.25),
-    };
-    let to_the_right = Leg::Orbit {
-        center: point(36.0, 12.0, 301.0),
-        radius: meters(12.0),
-        direction: Turn::Right,
-        turns: Some(0.15),
-    };
     ByHand {
         seed: 3,
         date: Date {
@@ -661,6 +670,10 @@ fn multirotor<L: CourseLaw>(law: L) -> ByHand<physics::Multirotor, L, impl Attit
             mag: false,
             mag_bias_walk_ut_per_sqrt_h: None,
             unmodeled_magnetic_field_ut: None,
+            airspeed: false,
+            least_airspeed_m_s: None,
+            wind_walk_m_s_per_sqrt_s: None,
+            sideslip_deg: None,
             standstill: false,
             standstill_accel_noise_m_s2_per_sqrt_hz: None,
             standstill_gyro_noise_rad_s_per_sqrt_hz: None,
@@ -671,11 +684,7 @@ fn multirotor<L: CourseLaw>(law: L) -> ByHand<physics::Multirotor, L, impl Attit
         attitude_law: x500::pid().unwrap(),
         vehicle,
         actuators: [x500::hover_speed(); 4],
-        legs: vec![
-            (line, meters_per_second(4.0)),
-            (to_the_left, meters_per_second(3.0)),
-            (to_the_right, meters_per_second(2.5)),
-        ],
+        legs: multirotor_legs(),
     }
 }
 
@@ -896,6 +905,10 @@ fn every_key_of_a_fixed_wing_arrives() {
             mag: true,
             mag_bias_walk_ut_per_sqrt_h: Some(0.7),
             unmodeled_magnetic_field_ut: Some(2.5),
+            airspeed: false,
+            least_airspeed_m_s: None,
+            wind_walk_m_s_per_sqrt_s: None,
+            sideslip_deg: None,
             standstill: false,
             standstill_accel_noise_m_s2_per_sqrt_hz: None,
             standstill_gyro_noise_rad_s_per_sqrt_hz: None,

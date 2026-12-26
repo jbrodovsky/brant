@@ -12,6 +12,7 @@
 
 mod airship;
 mod boat;
+mod boat_mission;
 mod combinations;
 mod consistency;
 mod failures;

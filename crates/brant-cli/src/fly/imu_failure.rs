@@ -8,7 +8,7 @@ use crate::config::{FlightConfig, ImuFailureConfig, ImuFailureKind};
 
 /// The IMUs that fail in a flight, for a program that lets another autopilot fly in the same
 /// [world](super::multirotor_on_the_ground). [`run`](super::run) has them by itself.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct ImuFailures(Vec<ImuFailure>);
 
 /// One of them.

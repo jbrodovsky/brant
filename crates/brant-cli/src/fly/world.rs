@@ -44,6 +44,15 @@ impl Start {
         Self::new(config, V::LAUNCH_SPEED.unwrap_or_default())
     }
 
+    /// The start of a boat that is moored where `config` says.
+    pub(super) fn on_the_water(config: &StartConfig) -> Result<Self, FlightError> {
+        if config.speed_m_s.is_some_and(|speed| speed != 0.0) {
+            let section = Section::new("[source.start]");
+            return Err(section.refuse("speed_m_s: a boat begins its mission at rest"));
+        }
+        Self::new(config, 0.0)
+    }
+
     fn new(config: &StartConfig, default_speed: f64) -> Result<Self, FlightError> {
         let section = Section::new("[source.start]");
         let place = LatitudeLongitude {
@@ -177,12 +186,12 @@ pub(super) struct Outages {
 }
 
 impl Outages {
-    /// Those that `config` asks for.
-    pub(super) fn new(config: &SimulatorSource) -> Result<Self, FlightError> {
+    /// Those of a config, which has them as `gnss_outage` and `mag_outage`.
+    pub(super) fn new(gnss: Option<OutageConfig>, mag: Option<OutageConfig>) -> Result<Self, FlightError> {
         let outage = |key, config: Option<OutageConfig>| config.map(|config| Outage::new(key, config)).transpose();
         Ok(Self {
-            gnss: outage("gnss_outage", config.gnss_outage)?,
-            mag: outage("mag_outage", config.mag_outage)?,
+            gnss: outage("gnss_outage", gnss)?,
+            mag: outage("mag_outage", mag)?,
         })
     }
 

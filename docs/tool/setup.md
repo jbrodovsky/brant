@@ -21,6 +21,7 @@ To use an option, remove the `#` in front of it.
 | `brant setup route` | a goal and what is in the way, for [`brant plan`](plan.md) |
 | `brant setup mission` | a [mission](../flight/missions.md), which a flight can name |
 | `brant setup drive` | a robot in simulated rooms, for [`brant drive`](drive.md) |
+| `brant setup sail` | a boat on simulated water, for [`brant sail`](sail.md) |
 | `brant setup record` | the sensors of a Linux computer, for [`brant record`](record.md) |
 | `brant setup tags` | a camera and where AprilTags hang, for [`brant tags`](tags.md) |
 
@@ -69,4 +70,4 @@ The same works for the other two files of a flight:
   mission ends, and for fences. What the vehicle couldn't fly, such as a waypoint right at the take-off, it refuses at
   once. If the mission leads across a fence, you can move the waypoint or the fences.
 
-`brant setup drive`, `brant setup record` and `brant setup tags` have no questions yet.
+`brant setup drive`, `brant setup sail`, `brant setup record` and `brant setup tags` have no questions yet.

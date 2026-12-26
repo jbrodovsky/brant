@@ -13,7 +13,7 @@ use strapdown::uom::si::{
 };
 use strapdown::{
     AccelBiasWalk, BaroBiasWalk, BiasSigmas, GyroBiasWalk, InsConfig, InsNoise, LatitudeLongitude, MagBiasWalk,
-    MagneticField, Micros, NavError, Ned, Vec3,
+    MagneticField, Micros, NavError, Ned, Vec3, WindWalk,
 };
 use strapdown_physics::{
     BaroErrors, Earth, Environment, Feet, FlightDynamics, GnssErrors, Ground, ImuErrors, MagErrors, MassProperties,
@@ -135,6 +135,8 @@ pub fn ins_config() -> InsConfig {
             gyro_bias: imu.gyro_bias_walk,
             baro_bias: BaroBiasWalk::per_root_hour::<length::meter>(6.0),
             mag_bias: MagBiasWalk::per_root_hour::<magnetic_flux_density::microtesla>(0.0),
+            // Only for an airspeed sensor, which this vehicle has not.
+            wind: WindWalk::LIGHT_TURBULENCE,
         })
     }
 }

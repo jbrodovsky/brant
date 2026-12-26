@@ -12,7 +12,7 @@ use strapdown::uom::si::{
 use strapdown::{
     AccelBiasWalk, BaroBiasWalk, Geodetic, GyroBiasWalk, Ins, InsConfig, InsFilter, InsNoise, LatitudeLongitude,
     MagBiasWalk, MagneticField, Micros, NavSolution, NavState, Ned, Rot, SensorEvent, SensorSample, StartBiases,
-    StartSigmas, StartState, TangentPlane, Vec3,
+    StartSigmas, StartState, TangentPlane, Vec3, WindWalk,
 };
 use strapdown_physics::{
     Airframe, BaroErrors, BodyState, GnssErrors, GustConditions, Gusts, ImuErrors, MagErrors, Seed, SensorErrors,
@@ -166,6 +166,7 @@ pub(crate) fn ins_config() -> InsConfig {
         gyro_bias: imu.gyro_bias_walk,
         baro_bias: BaroBiasWalk::per_root_hour::<length::meter>(baro_walk.value),
         mag_bias: MagBiasWalk::per_root_hour::<magnetic_flux_density::microtesla>(0.0),
+        wind: WindWalk::LIGHT_TURBULENCE,
     };
     InsConfig {
         gnss_lever_arm: gnss.unwrap().lever_arm,
