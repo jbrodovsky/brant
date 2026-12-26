@@ -16,15 +16,21 @@ use crate::config::{EstimatorConfig, FlightConfig};
 /// What the estimators begin with, one for each IMU.
 #[derive(Clone, Debug)]
 pub(super) struct Starts {
-    first: StartState,
-    spares: Vec<StartState>,
-    /// The noise of each IMU, if it was measured to be more than stated, in the same order.
-    noises: Vec<Option<InsNoise>>,
+    first: ImuStart,
+    spares: Vec<ImuStart>,
+}
+
+/// What the estimator of one IMU begins with.
+#[derive(Clone, Copy, Debug)]
+struct ImuStart {
+    state: StartState,
+    /// The noise of the IMU, if it was measured.
+    noise: Option<InsNoise>,
 }
 
 impl AsRef<StartState> for Starts {
     fn as_ref(&self) -> &StartState {
-        &self.first
+        &self.first.state
     }
 }
 
@@ -34,23 +40,27 @@ impl Starts {
         now: Micros,
     ) -> Result<Self, NotAligned> {
         let start = alignment.start(now)?;
-        // Those that aren't noisier have the stated noise here, which changes nothing.
-        let noises = (0_u8..)
-            .map(|imu| alignment.noise_of(ImuId(imu)))
-            .take_while(Option::is_some);
+        // An IMU that isn't noisier has the stated noise here, which changes nothing.
+        let of = |imu: ImuId, state: &StartState| ImuStart {
+            state: *state,
+            noise: alignment.noise_of(imu),
+        };
+        let spares = (1..).map(ImuId).zip(&start.spares);
         Ok(Self {
-            first: start.first,
-            spares: start.spares.to_vec(),
-            noises: noises.collect(),
+            first: of(ImuId::FIRST, &start.first),
+            spares: spares.map(|(imu, state)| of(imu, state)).collect(),
         })
     }
 
     /// The same for all, for estimators that aren't told anything of the biases.
     fn alike(start: &StartState, imus: usize) -> Self {
+        let start = ImuStart {
+            state: *start,
+            noise: None,
+        };
         Self {
-            first: *start,
-            spares: vec![*start; imus.saturating_sub(1)],
-            noises: vec![None; imus],
+            first: start,
+            spares: vec![start; imus.saturating_sub(1)],
         }
     }
 }
@@ -106,9 +116,11 @@ impl Aligner for AnyAligner {
     fn start(&self, now: Micros) -> Result<Starts, NotAligned> {
         Ok(match self {
             Self::One(alignment) => Starts {
-                first: alignment.start(now)?,
+                first: ImuStart {
+                    state: alignment.start(now)?,
+                    noise: alignment.excess_noise().map(|_| alignment.noise()),
+                },
                 spares: Vec::new(),
-                noises: vec![alignment.excess_noise().map(|_| alignment.noise())],
             },
             Self::Two(alignment) => Starts::of_several(alignment, now)?,
             Self::Three(alignment) => Starts::of_several(alignment, now)?,
@@ -160,16 +172,12 @@ pub(super) enum Navigation {
 impl Navigation {
     /// The estimators with these `settings`, one for each IMU, that begin at `starts`.
     pub(super) fn new(settings: &[EstimatorConfig], starts: &Starts, date: Date) -> Result<Self, NavError> {
-        let make = |settings: &EstimatorConfig, start: &StartState| AnyIns::new(settings, start, Some(date));
+        let make = |settings: &EstimatorConfig, start: &ImuStart| {
+            AnyIns::new(&with_noise(settings, start.noise.as_ref()), &start.state, Some(date))
+        };
         let config = RedundancyConfig::default();
-        let noises = starts.noises.iter().map(Option::as_ref);
-        let settings: Vec<_> = settings
-            .iter()
-            .zip(noises)
-            .map(|(settings, noise)| with_noise(settings, noise))
-            .collect();
         let first = &starts.first;
-        match (settings.as_slice(), starts.spares.as_slice()) {
+        match (settings, starts.spares.as_slice()) {
             ([one], []) => Ok(Self::One(Box::new(make(one, first)?))),
             ([one, two], [second]) => Ok(Self::Two(Box::new(RedundantIns::new(
                 make(one, first)?,
@@ -272,7 +280,7 @@ pub(super) fn estimator(config: &FlightConfig, start: &StartState) -> Result<Nav
             return Err(section.refuse(format!("{sensor}: `[sensors]` has no such sensor")));
         }
     }
-    let settings = sensors.estimators(&config.estimator);
+    let settings = sensors.estimators(&config.estimator, &config.for_every_imu);
     let starts = Starts::alike(start, settings.len());
     Navigation::new(&settings, &starts, config.source.date).map_err(|error| section.refuse(error))
 }

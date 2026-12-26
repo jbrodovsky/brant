@@ -9,6 +9,7 @@
 //!
 //! **Nothing of PX4 is in this crate.** Whoever wants to compare builds PX4 from its own source; the README says how.
 
+mod cadence;
 mod frames;
 mod ground_link;
 mod process;

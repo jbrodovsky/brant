@@ -221,7 +221,7 @@ fn fly_through_an_outage(name: &str, has_source: bool) -> Flown {
         }),
         ..config.mavlink.clone().unwrap()
     };
-    let mut flight = MissionFlight::<X500>::prepare(&config, Orders::GroundStation(&mavlink)).unwrap();
+    let mut flight = MissionFlight::<X500>::prepare(&config, Orders::GroundStation(&mavlink), Sources::All).unwrap();
     let mut others = Others {
         socket,
         vehicle: listen,

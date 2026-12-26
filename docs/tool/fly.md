@@ -99,6 +99,8 @@ There can be two of `[[sensors.odometry]]`, such as wheels and a camera.
 
     It is simulated and logged, but the estimator of a flight moves on with an IMU. So a flight without one is refused.
 
+[`brant drive`](drive.md#change-the-sensors) takes the same sections for its robot, and a `[sensors.lidar]`.
+
 To see what happens if the estimator is wrong about a sensor, state that key in `[estimator]` too. It wins there, and the sensor
 stays as it is.
 
@@ -112,8 +114,8 @@ Warning: IMU 0 is noisier than stated: the noise of its gyroscope is 4.1 times a
 ```
 
 Take it seriously: correct the numbers, or look for what is wrong with the IMU. The vehicle doesn't take off with more than five times the
-stated noise, or as many times as `most_imu_noise` in `[arming]` says. With 1, it stays on the ground with any noisier IMU. The vehicle
-also stays there if it really moves, whatever the noise.
+stated noise, or as many times as `most_imu_noise` in `[arming]` says. With 1, the noise isn't measured, and the vehicle
+stays on the ground if its IMU shakes clearly more than it should. It also stays there if it really moves, whatever the noise.
 
 It measures only the noise at rest. If the motors shake the IMU, state that in `[estimator]`. A replay of the log knows only the
 stated noise.
@@ -121,7 +123,8 @@ stated noise.
 ## Several IMUs
 
 With two or three `[[sensors.imu]]`, the vehicle has an estimator for each, and flies by one of them. Each IMU has errors of its
-own. With `[[source.imu_failure]]`, one fails:
+own, and its estimator is told of them. A key about the IMU in `[estimator]`, such as `imu_noise_scale`, holds for all
+estimators. With `[[source.imu_failure]]`, one fails:
 
 ```toml
 [[sensors.imu]]

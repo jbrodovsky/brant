@@ -33,6 +33,11 @@ A `Mission` says what and not how, so a multirotor and a fixed-wing can fly the 
 3. **In the air.** It can be asked to hold, go on, return or land. An answer comes at once, and a refusal has a reason.
 4. **Down.** It disarms by itself and aligns again.
 
+**The time of a loiter only counts while the vehicle is at its place.** For a multirotor, that is within 5 m of it, over the
+ground and in height. A larger vehicle in gusts, or one with a worse navigation, may often be farther away. Then the loiter takes
+longer, and it never ends if the vehicle never gets so close. If you build your own vehicle, set `hover_reach` in its
+`MultirotorManoeuvres`.
+
 !!! danger "Arming is the take-off"
     There is no other request. The mission begins as soon as the navigation can be trusted.
 

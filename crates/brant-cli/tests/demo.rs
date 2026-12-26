@@ -9,8 +9,8 @@ use std::{panic, thread};
 
 use brant_cli::config::{
     ArmingConfig, ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig,
-    LateMeasurements, MissionSource, OutageConfig, Output, RouteConfig, SensorsConfig, SimulatorKind, SimulatorSource,
-    StartConfig, VehicleConfig, VehicleKind, WindConfig,
+    ImuKey, LateMeasurements, MissionSource, OutageConfig, Output, RouteConfig, SensorsConfig, SimulatorKind,
+    SimulatorSource, StartConfig, VehicleConfig, VehicleKind, WindConfig,
 };
 use brant_cli::fly::{self, BadEnd, FlightError, FlightPart, FlightSummary, StageSummary};
 use brant_cli::plan::plan_mission;
@@ -354,6 +354,12 @@ fn in_code(output: &Path) -> FlightConfig {
             late_measurements: LateMeasurements::Rollback,
             ..EstimatorConfig::new(EstimatorKind::Ekf)
         },
+        for_every_imu: vec![
+            ImuKey::AccelNoise,
+            ImuKey::GyroNoise,
+            ImuKey::AccelBiasWalk,
+            ImuKey::GyroBiasWalk,
+        ],
         guidance: GuidanceConfig::VectorField {
             approach_angle_deg: None,
             gain_per_m: None,
@@ -585,6 +591,19 @@ fn an_imu_that_is_noisier_than_allowed_stays_on_the_ground_and_is_named_as_the_r
         ] {
             assert!(message.contains(part), "no {part} in: {message}");
         }
+    }
+}
+
+/// By chance, about half of all good IMUs seem to be a little noisier than they are.
+#[test]
+fn an_imu_that_is_as_good_as_stated_takes_off_however_strict_the_limit_is() {
+    for seed in 0..3 {
+        let mut config = with_noisy_imu(1.0, "as_good_as_stated");
+        config.arming.most_imu_noise = 1.0;
+        config.source.seed = seed;
+        let summary = fly::run(&config).unwrap();
+        assert_eq!(summary.noisy_imu, None);
+        assert!(summary.mission.unwrap().touchdown.is_some());
     }
 }
 
