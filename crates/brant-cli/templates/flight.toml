@@ -106,6 +106,9 @@ gyro_bias_walk_rad_s_per_sqrt_s = 1e-6
 gnss_lever_arm_m = [0.0, 0.0, -0.1]
 # A factor on the standard deviations that the GNSS receiver states.
 #gnss_scale = 1.0
+# How far off the receiver is for longer than one fix: standard deviations to the
+# north, to the east and down. They are added to the uncertainty of the position.
+#gnss_lasting_error_ned_m = [0.0, 0.0, 0.0]
 # Whether it uses the barometer, and how fast the bias of that wanders.
 baro = true
 baro_bias_walk_m_per_sqrt_h = 12.0

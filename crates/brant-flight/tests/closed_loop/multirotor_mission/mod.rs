@@ -14,7 +14,7 @@ mod requests;
 mod standing;
 mod trip;
 
-pub(crate) use trip::{BOTH, Knowledge, Landing, Moment, RangeFinder, STANDING, Trip, up, waypoint};
+pub(crate) use trip::{BOTH, Knowledge, Landing, MOTION_CAPTURE, Moment, RangeFinder, STANDING, Trip, up, waypoint};
 
 pub(crate) use crate::flight::for_seeds;
 

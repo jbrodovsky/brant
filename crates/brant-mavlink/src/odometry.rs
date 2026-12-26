@@ -1,4 +1,4 @@
-//! Positions and velocities from outside, as MAVLink's `ODOMETRY` has them.
+//! Positions, velocities and headings from outside, as MAVLink's `ODOMETRY` has them.
 //!
 //! A vehicle needs to know how far off a measurement can be, along north, east and down. MAVLink sends a covariance, and
 //! the line to the vehicle has room for three standard deviations. These are chosen so that they claim **no more** than
@@ -8,9 +8,9 @@ use core::fmt;
 
 use brant_msgs::message::{OutsideFix, OutsideMeasurement};
 use mavlink::dialects::common::{MavFrame, ODOMETRY_DATA};
-use strapdown::nalgebra::{Matrix3, Quaternion, Vector3};
+use strapdown::nalgebra::{Matrix3, Quaternion, UnitQuaternion, Vector3};
 use strapdown::uom::si::{angle, length};
-use strapdown::{Geodetic, TangentPlane, Vec3};
+use strapdown::{Body, Geodetic, Ned, Rot, TangentPlane, Vec3};
 
 /// How far the time of a message can be off the vehicle's clock, in microseconds. The vehicle itself is stricter. This
 /// is only for clocks that count from another day.
@@ -53,6 +53,7 @@ impl fmt::Display for Useless {
 pub(crate) struct Fixes {
     pub(crate) position: Option<OutsideFix>,
     pub(crate) velocity: Option<OutsideFix>,
+    pub(crate) heading: Option<OutsideFix>,
     /// Why there is one less than there could be.
     pub(crate) useless: Option<Useless>,
 }
@@ -92,6 +93,7 @@ pub(crate) fn fixes(odometry: &ODOMETRY_DATA, source: u8, clock: u64, plane: Opt
         useless: position.err().or_else(|| velocity.err()),
         position: position.ok().flatten().map(fix),
         velocity: velocity.ok().flatten().map(fix),
+        heading: heading(odometry).map(fix),
     }
 }
 
@@ -153,14 +155,8 @@ fn from_body(
     velocity: &Vector3<f64>,
     covariance: &Matrix3<f64>,
 ) -> Result<(Vector3<f64>, Matrix3<f64>), Useless> {
-    let [w, x, y, z] = odometry.q.map(f64::from);
-    let attitude = Quaternion::new(w, x, y, z);
-    if !(0.99..1.01).contains(&attitude.norm()) {
-        return Err(Useless::Attitude);
-    }
-    let attitude = strapdown::nalgebra::UnitQuaternion::from_quaternion(attitude).to_rotation_matrix();
-    let covariance_of_pose = &odometry.pose_covariance;
-    let of_attitude = [15, 18, 20].map(|place| covariance_of_pose.get(place).copied().map_or(f64::NAN, f64::from));
+    let attitude = attitude(odometry).ok_or(Useless::Attitude)?.to_rotation_matrix();
+    let of_attitude = attitude_variances(odometry);
     if !of_attitude
         .iter()
         .all(|variance| variance.is_finite() && *variance >= 0.0)
@@ -170,6 +166,35 @@ fn from_body(
     let from_attitude = Matrix3::identity() * (velocity.norm_squared() * of_attitude.iter().sum::<f64>());
     let turned = attitude.matrix() * covariance * attitude.matrix().transpose();
     Ok((attitude * velocity, turned + from_attitude))
+}
+
+/// Where the nose points. `None` if the message doesn't say it with its uncertainty: few need it, so that is no complaint.
+fn heading(odometry: &ODOMETRY_DATA) -> Option<OutsideMeasurement> {
+    let attitude: Rot<Body, Ned> = Rot::from_raw(attitude(odometry)?);
+    let [_, _, variance] = attitude_variances(odometry);
+    (variance.is_finite() && variance > 0.0).then(|| OutsideMeasurement::Heading {
+        heading_deg: strapdown::nalgebra::convert(attitude.roll_pitch_heading().heading.get::<angle::degree>()),
+        sigma_deg: strapdown::nalgebra::convert(libm::sqrt(variance).to_degrees()),
+    })
+}
+
+/// The variances of roll, pitch and yaw, in rad^2. All are NaN if the first number of the covariance is: this is how a
+/// source says that it knows none of it, whatever the other numbers are.
+fn attitude_variances(odometry: &ODOMETRY_DATA) -> [f64; 3] {
+    let [first, .., roll, _, _, pitch, _, yaw] = odometry.pose_covariance.map(f64::from);
+    if first.is_nan() {
+        return [f64::NAN; 3];
+    }
+    [roll, pitch, yaw]
+}
+
+/// The turn from the body's axes to north, east and down. `None` if there is none.
+fn attitude(odometry: &ODOMETRY_DATA) -> Option<UnitQuaternion<f64>> {
+    let [w, x, y, z] = odometry.q.map(f64::from);
+    let attitude = Quaternion::new(w, x, y, z);
+    (0.99..1.01)
+        .contains(&attitude.norm())
+        .then(|| UnitQuaternion::from_quaternion(attitude))
 }
 
 /// The first three rows and columns of a covariance, of which MAVLink sends the upper right half.
