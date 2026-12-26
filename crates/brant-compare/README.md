@@ -125,7 +125,7 @@ With `--imus 3`, both run a filter for each IMU, and the first IMU fails in flig
 | Case | Brant flew the whole mission | PX4 | Beside the route, Brant | PX4 |
 |---|---:|---:|---:|---:|
 | all three work | 30 | 30 | 0.76 m | 0.83 m |
-| the first one stops | 30 | 30 | 0.76 m | 0.89 m |
+| the first one stops | 30 | 30 | 0.75 m | 0.82 m |
 | it sends the same sample again and again | 30 | 30 | 0.75 m | 0.90 m |
 | its gyroscope is off by 0.2 rad/s | 30 | 30 | 0.75 m | 0.99 m |
 | its gyroscope gets worse by 0.01 rad/s every second | 30 | 30 | 0.76 m | 0.93 m |
