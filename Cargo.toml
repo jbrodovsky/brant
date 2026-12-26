@@ -80,9 +80,9 @@ serde = { version = "1", default-features = false, features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 # Inertial navigation and the simulator. All three are from the same commit, so that there is one copy of each type.
 # They become ordinary versions once strapdown 2 is on crates.io.
-strapdown = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "238705e128f79468409122235f431d51d9ff9420" }
-strapdown-cli = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "238705e128f79468409122235f431d51d9ff9420" }
-strapdown-physics = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "238705e128f79468409122235f431d51d9ff9420" }
+strapdown = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "3fe8c2d0fd69dd3bb9abefee2053e6ca8d462172" }
+strapdown-cli = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "3fe8c2d0fd69dd3bb9abefee2053e6ca8d462172" }
+strapdown-physics = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "3fe8c2d0fd69dd3bb9abefee2053e6ca8d462172" }
 # Parses these tokens. `brant-blocks-syntax` uses the same version of it.
 syn = "3"
 thiserror = "2"
