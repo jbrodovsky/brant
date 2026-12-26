@@ -9,6 +9,9 @@ pub(super) const AIRFRAME: &str = "4001";
 /// x500, which its own simulation uses in the same way.
 pub(super) const ROTOR_SPEEDS: [f64; 2] = [150.0, 1000.0];
 
+/// PX4's own `EKF2_DELAY_MAX`, in milliseconds.
+const LONGEST_DELAY: f64 = 200.0;
+
 /// A parameter of PX4 that a comparison sets.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Setting {
@@ -28,18 +31,27 @@ pub fn settings(config: &FlightConfig) -> Vec<Setting> {
     let setting = |name, value: String, reason| Setting { name, value, reason };
     let motor = "the motors go to this simulator, in PX4's own order";
     let antenna = "where the antenna is, which Brant is told too";
-    vec![
+    let delay = sensors.gnss_delay_s * 1000.0;
+    let mut settings = vec![
         setting("PWM_MAIN_FUNC1", "101".to_owned(), motor),
         setting("PWM_MAIN_FUNC2", "102".to_owned(), motor),
         setting("PWM_MAIN_FUNC3", "103".to_owned(), motor),
         setting("PWM_MAIN_FUNC4", "104".to_owned(), motor),
         setting(
             "SENS_GPS0_DELAY",
-            format!("{:.0}", sensors.gnss_delay_s * 1000.0),
+            format!("{delay:.0}"),
             "how late the fixes come, which Brant reads from their time stamps",
         ),
         setting("SENS_GPS0_OFFX", forward.to_string(), antenna),
         setting("SENS_GPS0_OFFY", right.to_string(), antenna),
         setting("SENS_GPS0_OFFZ", down.to_string(), antenna),
-    ]
+    ];
+    if delay > LONGEST_DELAY {
+        settings.push(setting(
+            "EKF2_DELAY_MAX",
+            format!("{delay:.0}"),
+            "PX4 says that it has to be at least as long as the delay of the latest sensor",
+        ));
+    }
+    settings
 }

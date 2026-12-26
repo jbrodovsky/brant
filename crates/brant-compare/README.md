@@ -39,6 +39,22 @@ A flight that crashes or doesn't end stays in all of them.
 The config is that of `brant fly`, with a multirotor and a mission. The mission is a take-off, waypoints with at most one
 loiter among them, and a landing. A `return` is refused, because the two go different ways back.
 
+## Making it harder
+
+These take something away from both autopilots alike. They can be combined, and the results name them.
+
+| Option | What it does |
+|---|---|
+| `--gnss-outage <seconds>` | no fixes for so long, from 40 s after the lift-off of each autopilot |
+| `--no-mag` | no magnetometer from then until the end |
+| `--lost-after <seconds>` | another time for these two |
+| `--noisy-imu <factor>` | more noise in the IMU, all the time: 5 is what the config has, and 1 is a BMI088 on a table |
+| `--tell-noise` | with it, Brant's estimator is told of that noise |
+| `--late-gnss <seconds>` | how late the fixes come, up to the 0.3 s that PX4 can be told of. Both are told |
+
+A sensor is lost in flight, and never missing from the start. Brant is told its heading there, within 2 degrees, while PX4
+finds it with the magnetometer.
+
 ## What is the same for both
 
 - The vehicle, its rotors, the wind with its gusts, and every measurement, with its error and its delay.
@@ -55,10 +71,18 @@ what the config says.
   reads the true number, 0.1 m/s on the level.
 - PX4 stands on the ground for a minute before it is armed. If it is armed as soon as it lets itself be, its height is
   still metres off, and it keeps that error. Brant takes off once it has found out how it stands.
+- Brant's estimator begins 3.5 m, 0.3 m/s and 2 degrees away from the truth. PX4 finds its place by itself, for which it has
+  the minute on the ground.
+- PX4 has its own settings for the noise of the IMU, and they allow for much more than the simulated one has. Brant has
+  that of the simulated IMU, and stays on the ground if the IMU shakes more than it was told.
 - Since PX4 starts later, it doesn't meet the same gust at the same waypoint. That is what the many seeds are for.
 - The simulator was made for Brant. PX4's own simulator has the same x500, but this one isn't it.
 
 ## The scores
+
+**First come the flights that flew the whole mission.** An autopilot that gives up early has only its good part in the other
+numbers, so those of two autopilots compare only if both came to the end. A warning isn't counted, but `flights.csv` has
+it.
 
 Along the route, every metre counts once: how far the vehicle was beside the route, and on its level legs, how far above or
 below it. Where the route climbs, the height doesn't count, because a mission doesn't say how to climb: Brant flies

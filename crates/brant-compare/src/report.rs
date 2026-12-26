@@ -140,20 +140,21 @@ const COLUMNS: [Column; 18] = [
     },
 ];
 
-/// One line per flight, with the name of the sensor `case`. Problems are in the last column.
+/// One line per flight, with the name of the sensor `case`. Problems and warnings are in the last two columns.
 pub fn csv(case: &str, flights: &[ScoredFlight]) -> String {
     let names: Vec<_> = COLUMNS.iter().map(|column| column.name).collect();
-    let mut text = format!("contender,case,seed,finished,{},problems\n", names.join(","));
+    let mut text = format!("contender,case,seed,finished,{},problems,warnings\n", names.join(","));
     for scored in flights {
         let numbers: Vec<_> = COLUMNS
             .iter()
             .map(|column| (column.number)(scored).map_or_else(String::new, |number| format!("{number:.4}")))
             .collect();
-        let problems = scored.flight.problems.join("; ").replace('"', "'");
+        let [problems, warnings] =
+            [&scored.flight.problems, &scored.flight.warnings].map(|words| words.join("; ").replace('"', "'"));
         // Writing to a `String` never fails.
         let _ = writeln!(
             text,
-            "{},{case},{},{},{},\"{problems}\"",
+            "{},{case},{},{},{},\"{problems}\",\"{warnings}\"",
             scored.flight.contender,
             scored.flight.seed,
             scored.score.is_finished,
@@ -177,12 +178,17 @@ pub fn summary(case: &str, flights: &[ScoredFlight]) -> String {
     for (contender, _) in &contenders {
         let _ = write!(text, " {contender}, median | {contender}, worst |");
     }
-    text.push_str("\n|---|---:|---:|---:|---:|\n| flights without a problem |");
-    for (_, flights) in &contenders {
-        let good = flights.iter().filter(|scored| scored.is_good()).count();
-        let _ = write!(text, " {good} of {} | |", flights.len());
-    }
-    text.push('\n');
+    text.push_str("\n|---|---:|---:|---:|---:|\n");
+    let mut add_count = |title, counts: fn(&ScoredFlight) -> bool| {
+        let _ = write!(text, "| {title} |");
+        for (_, flights) in &contenders {
+            let good = flights.iter().filter(|scored| counts(scored)).count();
+            let _ = write!(text, " {good} of {} | |", flights.len());
+        }
+        text.push('\n');
+    };
+    add_count("flew the whole mission", |scored| scored.score.is_finished);
+    add_count("and never left it for a failsafe", ScoredFlight::is_good);
     for column in &COLUMNS {
         let Some(title) = column.title else {
             continue;
