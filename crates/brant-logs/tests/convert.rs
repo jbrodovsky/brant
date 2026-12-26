@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use brant_examples::logs::{DataFlashWriter, UlogWriter};
 use brant_logs::{Conversion, ConvertError, convert};
 use strapdown::uom::si::{angle, length, magnetic_flux_density, pressure, velocity};
-use strapdown::{Geodetic, Micros, SensorSample, StartState};
+use strapdown::{FixVelocity, Geodetic, GnssFix, Micros, SensorSample, StartState};
 use strapdown_cli::config::{EstimatorConfig, EstimatorKind, Output, ReplayConfig, Source};
 use strapdown_cli::log::{LogItem, LogReader};
 use strapdown_cli::replay;
@@ -62,6 +62,17 @@ fn px4_without_flight(
     ellipsoidal: f64,
     times: impl Iterator<Item = (u64, f64)>,
 ) -> UlogWriter {
+    px4_with_receiver(is_logged, ellipsoidal, times, |_| [1.0, 1.5, 0.2, 1.0])
+}
+
+/// The same, with a receiver that states this at each time in seconds: its horizontal and vertical accuracy, that of its
+/// velocity, and whether the velocity is valid.
+fn px4_with_receiver(
+    is_logged: impl Fn(f64) -> bool,
+    ellipsoidal: f64,
+    times: impl Iterator<Item = (u64, f64)>,
+    stated: impl Fn(f64) -> [f64; 4],
+) -> UlogWriter {
     let mut log = UlogWriter::new([1, 16, 0, 255]);
     log.parameter("EKF2_GPS_DELAY", 110);
     let fields = [
@@ -90,11 +101,12 @@ fn px4_without_flight(
         "eph",
         "epv",
         "s_variance_m_s",
+        "vel_ned_valid",
     ];
     let fix = |(time_us, time): (u64, f64)| {
         let place = latitude(time - DELAY);
-        let fix = [3.0, place, -75.0, 100.0, ellipsoidal, SPEED, 0.0, 0.0, 1.0, 1.5, 0.2];
-        (time_us, fix.to_vec())
+        let fix = [3.0, place, -75.0, 100.0, ellipsoidal, SPEED, 0.0, 0.0];
+        (time_us, [&fix[..], &stated(time)].concat())
     };
     log.topic("vehicle_gps_position", &fields, every(5, 60).map(fix));
     log
@@ -407,6 +419,54 @@ fn the_other_sensors_of_ardupilot() {
         _ => None,
     });
     assert!((field.unwrap().x - 20.0).abs() < 1e-3);
+}
+
+/// The fixes among `items`.
+fn fixes(items: &[LogItem]) -> Vec<GnssFix> {
+    let fix = |item: &LogItem| match item {
+        LogItem::Event(event) => match event.sample {
+            SensorSample::Gnss(fix) => Some(fix),
+            _ => None,
+        },
+        _ => None,
+    };
+    items.iter().filter_map(fix).collect()
+}
+
+#[test]
+fn a_receiver_that_states_no_accuracy_is_an_ordinary_one() {
+    let log = px4_with_receiver(|_| true, 65.0, every(20, 60), |_| [0.0, 0.0, 0.0, 1.0]);
+    let (_, output) = converted("unstated.ulg", &log.finish());
+    let fixes = fixes(&items(&output));
+    assert!(fixes.len() > 200);
+    for fix in fixes {
+        let [north, east, down] = fix.position_covariance.standard_deviations::<length::meter>();
+        for (deviation, expected) in [(north, 2.5), (east, 2.5), (down, 5.0)] {
+            assert!((deviation - expected).abs() < 1e-9, "{deviation}");
+        }
+        let FixVelocity::Full { covariance, .. } = fix.velocity else {
+            panic!("a velocity");
+        };
+        let deviations = covariance.standard_deviations::<velocity::meter_per_second>();
+        assert!(deviations.iter().all(|deviation| (deviation - 0.5).abs() < 1e-9));
+    }
+}
+
+#[test]
+fn a_velocity_that_px4_calls_invalid_is_left_out() {
+    let is_valid = |time: f64| time < 30.0;
+    let log = px4_with_receiver(
+        |_| true,
+        65.0,
+        every(20, 60),
+        |time| [1.0, 1.5, 0.2, f64::from(u8::from(is_valid(time)))],
+    );
+    let (_, output) = converted("invalid_velocity.ulg", &log.finish());
+    let fixes = fixes(&items(&output));
+    let with_velocity = fixes.iter().filter(|fix| fix.velocity != FixVelocity::None);
+    // One of the two halves of the flight, less its beginning.
+    assert!((120..=150).contains(&with_velocity.count()));
+    assert!(fixes.len() > 280);
 }
 
 /// A log of ArduPilot whose barometer and magnetometer say when they took each sample: `age_us` before its row was

@@ -35,8 +35,11 @@ const MAG_BIAS: f64 = 10.0;
 const OUT_OF_ORDER: f64 = 0.01;
 
 /// The standard deviations of a fix whose receiver doesn't state them: horizontal and vertical in m, and of the velocity
-/// in m/s. They are those that the importers of strapdown use.
-const UNSTATED: [f64; 3] = [15.0, 1000.0, 100.0];
+/// in m/s.
+///
+/// They are those of an ordinary receiver with a free view of the sky, since only fixes in three dimensions get here. Far
+/// larger ones would throw the height and the velocity away, and some filters, such as PX4's EKF2, refuse such fixes.
+const UNSTATED: [f64; 3] = [2.5, 5.0, 0.5];
 /// The smallest standard deviations that are believed, in the same order.
 const SMALLEST: [f64; 3] = [1e-3, 1e-3, 0.1];
 
