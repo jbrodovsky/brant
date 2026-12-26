@@ -130,6 +130,18 @@ impl Geofence {
         Ok(fence)
     }
 
+    /// The same fence with each corner where `moved` puts it. That has to keep its shape.
+    pub(crate) fn with_corners(mut self, moved: impl Fn(Place) -> Place) -> Self {
+        for corner in self.corners.iter_mut().take(self.count) {
+            let place = Place {
+                north: Length::new::<length::meter>(corner.x),
+                east: Length::new::<length::meter>(corner.y),
+            };
+            *corner = moved(place).meters();
+        }
+        self
+    }
+
     /// Whether a vehicle may be at `place`. It may not be at one that isn't finite.
     pub fn allows(&self, place: Place) -> bool {
         let is_on_the_border = self.distance_from_border(place, place) <= Length::default();
