@@ -1,0 +1,25 @@
+flowchart LR
+    leg_(["leg"])
+    errors_(["errors"])
+    believed_(["believed"])
+    truth_(["truth"])
+    boat_[["boat<br/><small>Simulated#lt;Boat, [f64; 4]#gt;</small>"]]
+    compass_{{"compass"}}
+    gyro_{{"gyro"}}
+    receiver_{{"receiver"}}
+    autopilot_["autopilot<br/><small>BoatAutopilot</small>"]
+    servo_["servo<br/><small>RudderServo</small>"]
+    boat_ -- "heading → value" --> compass_
+    errors_ -- "compass → error" --> compass_
+    boat_ -- "yaw_rate → value" --> gyro_
+    errors_ -- "gyro → error" --> gyro_
+    boat_ -- "position → position" --> receiver_
+    errors_ -- "fix → error" --> receiver_
+    leg_ -- "leg" --> autopilot_
+    compass_ -- "heading" --> autopilot_
+    gyro_ -- "yaw_rate" --> autopilot_
+    receiver_ -- "fix" --> autopilot_
+    autopilot_ -- "rudder" --> servo_
+    servo_ --> boat_
+    autopilot_ -- "position" --> believed_
+    boat_ -- "position" --> truth_

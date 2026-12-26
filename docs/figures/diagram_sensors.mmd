@@ -1,0 +1,21 @@
+flowchart LR
+    gyro_(["gyro"])
+    turn_rate_(["turn_rate"])
+    shakes_(["shakes"])
+    engine_["engine<br/><small>Notch</small>"]
+    noise_["noise<br/><small>SecondOrderLowPass</small>"]
+    shaking_{{"shaking"}}
+    average_["average<br/><small>LowPass</small>"]
+    alarm_["alarm<br/><small>Relay</small>"]
+    subgraph rate_control["control: every 10 steps"]
+        last_["last<br/><small>LowPass</small>"]
+    end
+    gyro_ --> engine_
+    engine_ --> noise_
+    noise_ -- "(sample)" --> last_
+    last_ -- "(hold)" --> turn_rate_
+    gyro_ -- "raw" --> shaking_
+    noise_ -- "clean" --> shaking_
+    shaking_ --> average_
+    average_ --> alarm_
+    alarm_ --> shakes_
