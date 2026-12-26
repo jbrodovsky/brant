@@ -10,6 +10,7 @@
 | [`brant plan`](plan.md) | plans a mission to a goal and back, around fences and hills |
 | [`brant drive`](drive.md) | lets a robot map simulated rooms, and drives it where you say |
 | [`brant record`](record.md) | reads real sensors on a Linux computer, navigates with them and logs them |
+| [`brant tags`](tags.md) | says where pictures were taken, by the AprilTags in them |
 | [`brant doctor`](doctor.md) | says what is wrong with the navigation in a log of PX4, ArduPilot or Brant |
 | [`brant outage`](outage.md) | says how far off the navigation in such a log would have been without GNSS |
 | [`brant convert`](convert.md) | turns a log into one that other filters can replay, or into a table for analysis |

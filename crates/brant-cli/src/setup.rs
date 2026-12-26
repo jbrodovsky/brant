@@ -37,6 +37,8 @@ pub enum FileKind {
     Drive,
     /// A [`RecordConfig`](crate::config::RecordConfig), for `brant record`.
     Record,
+    /// A [`TagsConfig`](crate::config::TagsConfig), for `brant tags`.
+    Tags,
 }
 
 impl FileKind {
@@ -59,6 +61,7 @@ impl FileKind {
             Self::Mission => include_str!("../templates/mission.toml"),
             Self::Drive => include_str!("../templates/drive.toml"),
             Self::Record => include_str!("../templates/record.toml"),
+            Self::Tags => include_str!("../templates/tags.toml"),
         }
     }
 }

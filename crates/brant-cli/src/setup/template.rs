@@ -181,6 +181,7 @@ mod tests {
             FileKind::Mission,
             FileKind::Drive,
             FileKind::Record,
+            FileKind::Tags,
         ] {
             assert_eq!(Template::read(kind.template()).to_string(), kind.template());
         }

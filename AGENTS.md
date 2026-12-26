@@ -11,10 +11,12 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
   other way round.
 - `crates/brant-route/`: brings a robot to a place on such a map. As `brant-map`, on which it builds.
 - `crates/brant-world/`: simulated rooms with a lidar and a robot that carries it. For a desktop computer.
+- `crates/brant-tags/`: finds AprilTags in pictures, and the vehicle by them. As `brant-map`, and it depends on no other crate of
+  Brant.
 - `crates/brant-drivers/`: drivers that turn the bytes of a device into measurements. `no_std`, and it depends on no other crate
   of Brant. Opening a serial port is behind its `serial` feature, and motion capture, which allocates, behind `opti-track`. Its README says which devices have been tried for real.
 - `crates/brant-devices/`: simulated devices that send the same bytes, for testing the drivers. For a desktop computer. It must
-  not use `brant-drivers` outside of its tests, or a mistake could cancel itself.
+  not use `brant-drivers` or `brant-tags` outside of its tests, or a mistake could cancel itself.
 - `crates/brant-msgs/`: the messages between the microcontroller and a computer that plans. `no_std`.
 - `crates/brant-logs/`: reads logs of PX4, ArduPilot and Brant into one form. ArduPilot's code is GPL: read its public
   documents, never its source.
@@ -22,7 +24,7 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
   `brant-flight`.
 - `crates/brant-mavlink/`: the adapter between those messages and MAVLink, for ground stations. `no_std`, but it runs
   beside the flight code and never in it.
-- `crates/brant-cli/`: the `brant` binary with its `setup`, `fly`, `budget`, `plan`, `drive`, `doctor`, `outage`, `record`, `convert` and `diagram`
+- `crates/brant-cli/`: the `brant` binary with its `setup`, `fly`, `budget`, `plan`, `drive`, `tags`, `doctor`, `outage`, `record`, `convert` and `diagram`
   commands. Logs, plots and replays are from `strapdown-cli`.
 - `crates/brant-blocks/` and `crates/brant-blocks-macros/`: block diagrams, with the `diagram!` macro. `no_std`. With
   `brant-blocks-syntax`, they must not depend on another crate of Brant, so that they work without the autopilot.

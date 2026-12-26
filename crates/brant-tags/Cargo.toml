@@ -1,0 +1,25 @@
+[package]
+name = "brant-tags"
+description = "Finds AprilTags in the pictures of a camera, and from their known places the position and the heading of a vehicle."
+readme = "README.md"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+categories = ["science::robotics", "computer-vision"]
+keywords = ["robotics", "apriltag", "camera", "navigation"]
+rust-version.workspace = true
+
+[dependencies]
+num-traits = { version = "0.2", default-features = false, features = ["std"] }
+strapdown.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+brant-devices.workspace = true
+strapdown-physics.workspace = true
+
+[lints]
+workspace = true

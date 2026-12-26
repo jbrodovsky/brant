@@ -28,6 +28,7 @@ brant-devices.workspace = true
 brant-drivers = { workspace = true, features = ["opti-track"] }
 brant-map.workspace = true
 brant-route.workspace = true
+brant-tags.workspace = true
 brant-world.workspace = true
 
 [lints]

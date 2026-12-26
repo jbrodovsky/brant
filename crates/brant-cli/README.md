@@ -2,7 +2,7 @@
 
 The command-line tool of [Brant](../../README.md). The binary is `brant`. Its commands: `setup` makes a config
 file to start from, `fly` flies a multirotor or a fixed-wing aircraft in a simulator, `budget` says which error of a sensor costs such a flight the most, `plan` finds a route for one of them around forbidden areas and hills, `drive`
-lets a robot map simulated rooms and drive through them, `doctor` says what is wrong with the navigation in a flight
+lets a robot map simulated rooms and drive through them, `tags` says where pictures were taken by the AprilTags in them, `doctor` says what is wrong with the navigation in a flight
 log, also in one of PX4 or ArduPilot, `outage` says how far off that navigation would have been without GNSS, `record` navigates with real sensors and logs what they measure, `convert` turns such a log into one for `replay`, or into
 a Parquet table for analysis, `replay` runs a log through other navigation filters, and `diagram` checks and shows the block diagrams in a Rust file. The guide has a page on [`budget`](../../docs/tool/budget.md), one on [`doctor`](../../docs/tool/doctor.md) and one on
 [`convert`](../../docs/tool/convert.md).
