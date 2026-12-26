@@ -12,7 +12,7 @@ use strapdown_cli::config::{ReplayConfig, Source};
 use strapdown_cli::log::LogItem;
 use strapdown_cli::replay;
 
-use crate::common::{assert_all_kinds_accepted, file, folder, in_code, one_line, read_log};
+use crate::common::{assert_all_kinds_accepted, change_receiver, file, folder, in_code, one_line, read_log};
 
 const VEHICLES: [VehicleKind; 2] = [VehicleKind::Multirotor, VehicleKind::FixedWing];
 const OUTPUTS: [&str; 3] = ["flight.mcap", "track.svg", "height-airspeed.svg"];
@@ -130,7 +130,7 @@ fn a_replay_of_a_flight_gives_the_same_navigation() {
 fn a_replay_is_the_same_if_a_fix_comes_with_a_sample() {
     let folder = folder("replay_together");
     let mut config = one_line(VehicleKind::Multirotor, 5.0, &folder.join("flight"));
-    config.source.sensors.gnss_interval_s = 0.502;
+    change_receiver(&mut config, |receiver| receiver.interval_s = Some(0.502));
     config.output.solution_interval_s = 0.0;
     check_replay(&config, &folder);
 
@@ -149,7 +149,7 @@ fn a_replay_is_the_same_if_the_fixes_come_late() {
         for late_measurements in [LateMeasurements::Rollback, LateMeasurements::DelayedHorizon] {
             let folder = folder(&format!("replay_late_{vehicle:?}_{late_measurements:?}"));
             let mut config = one_line(vehicle, 5.0, &folder.join("flight"));
-            config.source.sensors.gnss_delay_s = 0.2;
+            change_receiver(&mut config, |receiver| receiver.delay_s = 0.2);
             config.estimator.late_measurements = late_measurements;
             check_replay(&config, &folder);
         }

@@ -55,14 +55,59 @@ turns = 1.5
 What the vehicle can't fly is refused before the start, with a message that says what is possible.
 [All keys and their defaults](https://github.com/jbrodovsky/brant/blob/main/crates/brant-cli/README.md#the-config-of-a-flight) are in the README of the tool.
 
+## Sensors
+
+`[sensors]` says what the vehicle carries. The simulator gives the sensors these errors, and the estimator is told of them, so each
+number stands in one place:
+
+```toml
+[sensors.imu]
+model = "icm42688p"        # or "bmi088", "lsm6dso", "adis16495"
+
+[sensors.gnss]
+position_ned_m = [1.5, 1.5, 3.0]
+delay_s = 0.1
+
+[sensors.baro]
+```
+
+A section is a sensor that is on board, also if it has no keys. This vehicle has no magnetometer. Without any of these
+sections, a vehicle has the sensors that it needs, as in the config above.
+
+To use a set of sensors in many flights, give it a file of its own:
+
+```toml
+[sensors]
+file = "examples/sensors.toml"
+```
+
+```toml
+--8<-- "examples/sensors.toml"
+```
+
+| Section | What it is for | Models |
+|---|---|---|
+| `imu`, `odometry` | show how the vehicle moves | `"bmi088"`, `"lsm6dso"`, `"icm42688p"`, `"adis16495"` for the IMU, and `"wheels"` or `"visual"` as the `kind` of odometry |
+| `gnss`, `baro`, `mag` | correct the estimate | `"zedf9p-rtk"`, `"bmp388"`, `"rm3100"` |
+| `airspeed`, `range` | tell the autopilot its airspeed, and the height above the ground for a landing | |
+
+There can be two of `[[sensors.odometry]]`, such as wheels and a camera.
+
+!!! note "Odometry isn't used in a flight yet"
+
+    It is simulated and logged, but the estimator of a flight moves on with an IMU. So a flight without one is refused.
+
+To see what happens if the estimator is wrong about a sensor, state that key in `[estimator]` too. It wins there, and the sensor
+stays as it is.
+
 ## Late GNSS fixes
 
 A real receiver calculates for 50 to 200 ms before a fix comes out, and `brant fly` uses such fixes without being told. In the
 simulator, they come at once unless you say how late they are:
 
 ```toml
-[source.sensors]
-gnss_delay_s = 0.2
+[sensors.gnss]                   # beside the other sensors
+delay_s = 0.2
 
 [estimator]
 late_measurements = "rollback"   # this is the default
@@ -102,7 +147,7 @@ A summary on the terminal, and three files in the `folder` of the config: `track
 navigation error      RMS  largest  RMS in standard deviations
 position (m)        0.828    3.368                        0.98
 velocity (m/s)      0.122    0.455                        0.93
-attitude (degrees)  0.877    2.460                        1.25
+attitude (degrees)  0.873    2.460                        1.24
 ```
 
 **The last column says whether the estimator knows how wrong it is.** About 1 is right. If it is much larger, the filter is too sure of itself, and its
