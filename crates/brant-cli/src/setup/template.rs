@@ -28,10 +28,8 @@ impl Line {
                 is_used,
             };
         }
-        let is_name = |name: &str| {
-            name.chars()
-                .all(|letter| letter.is_ascii_alphanumeric() || letter == '_')
-        };
+        let is_letter = |letter: char| letter.is_ascii_alphanumeric() || letter == '_';
+        let is_name = |name: &str| !name.is_empty() && name.chars().all(is_letter);
         match option.split_once(" = ") {
             Some((name, value)) if is_name(name) => Self::Key {
                 name: name.to_owned(),
@@ -131,7 +129,7 @@ impl fmt::Display for Template {
 
 #[cfg(test)]
 mod tests {
-    use super::Template;
+    use super::{Line, Template};
     use crate::setup::FileKind;
 
     const TEXT: &str = "# Words, a = b\n[a]\nx = 1\n#y = 2\n\n#[[b]]\n#z = 3\n\n#[[b]]\n#z = 4\n";
@@ -141,6 +139,13 @@ mod tests {
         assert_eq!(Template::read(TEXT).to_string(), TEXT);
         for kind in [FileKind::Flight, FileKind::Route, FileKind::Mission] {
             assert_eq!(Template::read(kind.template()).to_string(), kind.template());
+        }
+    }
+
+    #[test]
+    fn a_line_without_a_name_is_no_key() {
+        for line in [" = 1", "# = 1", "#two words = 1"] {
+            assert_eq!(Line::read(line), Line::Text(line.to_owned()));
         }
     }
 

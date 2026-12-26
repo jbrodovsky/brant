@@ -248,8 +248,8 @@ fn guide(output: Option<&Path>) -> Result<String, Box<dyn Error>> {
              Then fly it with: brant fly {path}\n"
         ));
     }
-    Ok(match fly::warning(&FlightConfig::read(&made.path)?) {
-        Ok(_) => format!("\n{path} is ready. Fly it with: brant fly {path}\n"),
+    Ok(match fly::check(&FlightConfig::read(&made.path)?) {
+        Ok(()) => format!("\n{path} is ready. Fly it with: brant fly {path}\n"),
         Err(error) => format!("\n{path} is written, but it can't be flown yet. Change this in it: {error}\n"),
     })
 }

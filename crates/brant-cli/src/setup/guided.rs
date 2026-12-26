@@ -136,7 +136,7 @@ impl RoundTrip {
     /// aircraft needs hundreds of metres to turn onto another one.
     fn write(&self, template: &mut Template, start: &Start) -> Result<(), SetupError> {
         let (sine, cosine) = libm::sincos(start.course.to_radians());
-        let high = start.height + self.climb;
+        let high = hundredths(start.height + self.climb);
         let legs = [
             [self.length, 0.0, high],
             [self.length, self.radius, high],
@@ -316,7 +316,7 @@ impl<R: BufRead, W: Write> Guide<R, W> {
         let begin = self
             .console
             .number("When, in seconds from the start", 30.0, 0.0..=1e6)?;
-        let duration = self.console.number("For how long, in seconds", 20.0, 0.0..=1e6)?;
+        let duration = self.console.number("For how long, in seconds", 20.0, 0.001..=1e6)?;
         let outage = toml::Table::from_iter([
             ("begin_s".to_owned(), begin.into()),
             ("duration_s".to_owned(), duration.into()),

@@ -397,6 +397,52 @@ fn the_wind_blows_away_from_where_it_comes() {
 }
 
 #[test]
+fn an_outage_of_no_time_is_asked_for_again() {
+    let path = folder("no-outage").join("flight.toml");
+    let config = answered(
+        &path,
+        &["", "", "", "", "", "", "", "Yes", "30", "0", "5", "", "", "", ""],
+    );
+    assert_eq!(
+        config.source.sensors.gnss_outage.unwrap().duration_s.to_bits(),
+        5.0_f64.to_bits()
+    );
+    fly::check(&config).unwrap();
+}
+
+#[test]
+fn the_check_finds_what_a_flight_would_refuse() {
+    let good: FlightConfig = read(FileKind::Flight.template());
+    fly::check(&good).unwrap();
+    let mut on_the_ground = good.clone();
+    on_the_ground.leg.clear();
+    on_the_ground.mavlink = Some(MavlinkConfig::default());
+    fly::check(&on_the_ground).unwrap();
+    for config in [good, on_the_ground] {
+        let mut without_time = config.clone();
+        without_time.source.sensors.gnss_outage = Some(OutageConfig {
+            begin_s: 30.0,
+            duration_s: 0.0,
+        });
+        let mut without_baro = config;
+        without_baro.source.sensors.baro = false;
+        for (config, what) in [(without_time, "duration_s"), (without_baro, "baro")] {
+            let message = fly::check(&config).unwrap_err().to_string();
+            assert!(message.contains(what), "{message}");
+        }
+    }
+}
+
+#[test]
+fn a_height_with_decimals_stays_short() {
+    let path = folder("decimals").join("flight.toml");
+    let config = answered(&path, &["", "", "", "", "150.1", "", "", "", "", "", "", ""]);
+    fly::check(&config).unwrap();
+    let text = fs::read_to_string(path).unwrap();
+    assert_eq!(text.matches("height_m = 160.1\n").count(), 2, "{text}");
+}
+
+#[test]
 fn both_vehicles_fly_the_mission_of_the_template() {
     let folder = folder("mission");
     let mission = folder.join("mission.toml");
@@ -423,7 +469,7 @@ fn a_ground_station_can_plan_the_mission() {
     let config = answered(&path, &answers);
     assert_eq!((config.leg.len(), &config.mission), (0, &None));
     assert_eq!(config.mavlink, Some(MavlinkConfig::default()));
-    fly::warning(&config).unwrap();
+    fly::check(&config).unwrap();
 }
 
 #[test]
@@ -541,7 +587,17 @@ fn the_guided_command_says_what_to_do_next() {
     let (is_done, said) = guided("b.toml", &format!("\nmission\n{}", enter(12)));
     let next = "there is no mission.toml yet. Make one with: brant setup mission -o mission.toml\n";
     assert!(is_done && said.contains(next), "{said}");
-    // More wind than the multirotor can stand.
+    // A mission in more wind than the vehicle can stand.
+    for vehicle in ["multirotor", "fixed-wing"] {
+        let file = format!("windy-{vehicle}.toml");
+        let answers = format!("{vehicle}\nground-station\n{}steady\n40\n{}", enter(4), enter(6));
+        let (is_done, said) = guided(&file, &answers);
+        assert!(
+            is_done && said.contains("can't be flown yet") && said.contains("[source.wind]"),
+            "{said}"
+        );
+    }
+    // Legs in more wind than the multirotor can stand.
     let (is_done, said) = guided("c.toml", &format!("{}steady\n40\n{}", enter(6), enter(6)));
     assert!(is_done && said.contains("it can't be flown yet"), "{said}");
     let (is_done, said) = guided("a.toml", &enter(20));

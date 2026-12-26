@@ -12,7 +12,7 @@ mod error;
 mod guided;
 mod template;
 
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::Path;
 
@@ -58,7 +58,14 @@ impl FileKind {
 ///
 /// Returns a [`SetupError`] if there is such a file already, which stays as it is, or if it can't be written.
 pub fn write_new(path: &Path, text: &str) -> Result<(), SetupError> {
-    let written = File::create_new(path).and_then(|mut file| file.write_all(text.as_bytes()));
+    let written = File::create_new(path).and_then(|mut file| {
+        let written = file.write_all(text.as_bytes());
+        if written.is_err() {
+            // Half a file would be in the way of the next try. If it can't be removed, the first error still says more.
+            fs::remove_file(path).ok();
+        }
+        written
+    });
     written.map_err(|cause| match cause.kind() {
         io::ErrorKind::AlreadyExists => SetupError::Exists { path: path.to_owned() },
         _ => SetupError::Write {

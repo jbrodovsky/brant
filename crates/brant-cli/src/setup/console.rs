@@ -61,7 +61,8 @@ impl<R: BufRead, W: Write> Console<R, W> {
         loop {
             let answer = self.answer(question, &default.to_string())?;
             if let Some(number) = answer.parse().ok().filter(|number| range.contains(number)) {
-                return Ok(number);
+                // Makes a zero of a minus zero.
+                return Ok(number + 0.0);
             }
             self.say(&format!(
                 "  That has to be a number from {} to {}.",
@@ -71,7 +72,7 @@ impl<R: BufRead, W: Write> Console<R, W> {
         }
     }
 
-    /// Asks for one of the `choices`, by its number or its name. The one with the name `default` is the default.
+    /// Asks for one of the `choices`, by its number or its name, in capitals or not. The one with the name `default` is the default.
     pub(super) fn choose<T: Copy>(
         &mut self,
         question: &str,
@@ -85,7 +86,8 @@ impl<R: BufRead, W: Write> Console<R, W> {
         }
         loop {
             let answer = self.answer("A number or a name", default)?;
-            let is_meant = |number: usize, name: &str| answer == name || answer == number.to_string();
+            let is_meant =
+                |number: usize, name: &str| answer.eq_ignore_ascii_case(name) || answer == number.to_string();
             let chosen = (1..)
                 .zip(choices)
                 .find(|(number, choice)| is_meant(*number, choice.name));
@@ -138,6 +140,13 @@ mod tests {
         let said = String::from_utf8(said).unwrap();
         assert_eq!(said.matches("There is no `").count(), 3, "{said}");
         assert_eq!(said.matches("a number from 0 to 2.").count(), 4, "{said}");
+    }
+
+    #[test]
+    fn it_takes_capitals_and_makes_a_zero_of_a_minus_zero() {
+        let mut console = Console::new(&b"Other\n-0.0\n"[..], Vec::new());
+        assert_eq!(console.choose("Which?", &CHOICES, "one").unwrap(), 20);
+        assert_eq!(console.number("How many", 1.5, 0.0..=2.0).unwrap().to_bits(), 0);
     }
 
     #[test]

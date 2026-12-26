@@ -2,7 +2,8 @@
 #
 # It flies as it is. What a flight needs is filled in, and every other option is
 # in here too, commented out: remove the # in front of `key = value` to use it.
-# The number behind such a key is its default, unless the text above says so.
+# The number behind such a key is its default, unless the text above says
+# otherwise.
 #
 # Places are in metres north and east of the start. Heights are above the
 # ellipsoid. The end of a key is its unit: m_s stands for m/s. Paths count from
