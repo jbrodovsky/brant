@@ -227,7 +227,13 @@ mod tests {
     fn blocks() -> Vec<String> {
         let items = LIBRARY.iter().flat_map(|text| syn::parse_file(text).unwrap().items);
         let blocks = items.flat_map(|item| match item {
-            Item::Macro(call) if call.ident.is_none() => blocks_of_macro(&call),
+            Item::Macro(call) if call.ident.is_none() && !call.mac.path.is_ident("several_sensors") => {
+                blocks_of_macro(&call)
+            }
+            // Another name for a block, such as an `Estimator`.
+            Item::Type(item) if type_name(&item.ty).is_some_and(|of| of == "SensorFusion") => {
+                vec![item.ident.to_string()]
+            }
             Item::Impl(item) => {
                 let of = item.trait_.as_ref().and_then(|of| of.0.segments.last());
                 let is_block = of.is_some_and(|of| of.ident == "Block" || of.ident == "StateBlock");
@@ -241,7 +247,7 @@ mod tests {
     #[test]
     fn every_block_of_the_library_is_in_a_list() {
         // What these take in depends on what is in them.
-        let open = ["Atomic", "Guide", "Simulated"];
+        let open = ["Atomic", "Guide", "Simulated", "SensorFusion", "DetailedEstimator"];
         let blocks = blocks();
         for block in &blocks {
             let block = block.as_str();
