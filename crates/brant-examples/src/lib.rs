@@ -8,6 +8,7 @@
 //!
 //! This crate is never published.
 
+pub mod boat;
 pub mod figure;
 pub mod logs;
 pub mod setup;

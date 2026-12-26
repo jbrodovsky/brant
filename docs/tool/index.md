@@ -1,0 +1,30 @@
+# The command-line tool
+
+`brant` flies the autopilot in a simulator, and looks into flight logs. [Getting started](../getting-started.md#install) installs it.
+
+| Command | What it does |
+|---|---|
+| [`brant setup`](setup.md) | prints a config file to start from, or asks what it should say |
+| [`brant fly`](fly.md) | flies a multirotor or a fixed-wing in the simulator, as a config file says |
+| [`brant plan`](plan.md) | plans a mission to a goal and back, around fences and hills |
+| [`brant drive`](drive.md) | lets a robot map simulated rooms, and drives it where you say |
+| [`brant doctor`](doctor.md) | says what is wrong with the navigation in a log of PX4, ArduPilot or Brant |
+| [`brant convert`](convert.md) | turns a log into one that other filters can replay, or into a table for analysis |
+
+`brant help fly`, and the same for each other command, lists its options.
+
+`fly` can also open the vehicle to [QGroundControl](qgroundcontrol.md), which then plans and commands. To see a flight in 3D, there is
+[a viewer](view.md), which is a program of its own.
+
+## Files and folders
+
+- **Paths are relative to the folder in which you run the command,** also those in a config file.
+- **Results go where the config or `--output` says.** The examples write to the folder `target`, and so does `brant drive` if you name
+  none.
+- **If `fly`, `plan` or `convert` fails, older results stay as they were.**
+
+## In a script
+
+The exit code is 0 if the command did what it should, 1 if it couldn't, and 2 if the arguments are wrong.
+[`brant doctor`](doctor.md#in-a-script) can also end with 3, if it finds something bad. Results go to the standard output, and errors
+to the standard error.

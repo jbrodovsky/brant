@@ -35,7 +35,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "numpy", specifier = ">=2" },
-    { name = "rerun-sdk" },
+    { name = "rerun-sdk", specifier = ">=0.47,<0.48" },
     { name = "strapdown-viewer", git = "https://github.com/jbrodovsky/strapdown-rs?subdirectory=viewer&rev=25d774852c7802fdd93cb7f2be91e54bb7fa97c7" },
 ]
 

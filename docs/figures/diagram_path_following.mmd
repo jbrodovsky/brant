@@ -1,0 +1,14 @@
+flowchart LR
+    line_(["line"])
+    position_(["position"])
+    follower_["follower<br/><small>LineFollower#lt;L#gt;</small>"]
+    steering_["steering<br/><small>HeadingHold</small>"]
+    boat_[["boat<br/><small>Simulated#lt;Boat, [f64; 4]#gt;</small>"]]
+    line_ -- "line" --> follower_
+    boat_ -- "position → position" --> follower_
+    boat_ -- "velocity → velocity" --> follower_
+    follower_ -- "wanted" --> steering_
+    boat_ -- "heading → heading" --> steering_
+    boat_ -- "yaw_rate → yaw_rate" --> steering_
+    steering_ --> boat_
+    boat_ -- "position" --> position_

@@ -34,7 +34,9 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
 - `starter/`: what `just new` copies for a vehicle of one's own, with the build settings that we recommend. It is a
   workspace of its own. Work on it in a copy, or with `just starter`: in here, cargo also reads this repository's
   `.cargo/config.toml`.
-- `docs/` and `mkdocs.yml`: the guide. It quotes the examples between `// --8<-- [start:name]` and `[end:name]`, and their
+- `docs/` and `mkdocs.yml`: the guide. Its commands are those of somebody who has installed `brant`, such as
+  `brant fly`, and never `cargo run -p brant-cli`. The colours and marks are from Brant's brand kit.
+  It quotes the examples between `// --8<-- [start:name]` and `[end:name]`, and their
   output: if one changes, run it again and bring its page up to date.
 
 ## Commands
