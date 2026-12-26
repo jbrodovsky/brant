@@ -21,6 +21,7 @@
 //! # Ok::<(), brant_logs::ReadError>(())
 //! ```
 
+mod aiding;
 mod bytes;
 mod convert;
 mod error;
@@ -36,7 +37,7 @@ use std::fs::{self, File};
 use std::io::{self, Read as _};
 use std::path::Path;
 
-pub use convert::{Conversion, ConvertError, convert};
+pub use convert::{Conversion, ConvertError, SampleCount, convert};
 pub use error::ReadError;
 pub use export::{Export, ExportError, export};
 pub use flight::{
@@ -47,6 +48,7 @@ pub use format::{dataflash, ulog};
 pub use series::{Series, Span, is_within};
 pub use table::{Damage, Loss, Table, Tables, Text};
 
+use aiding::AidingSample;
 use recording::{Attitude, ImuSample, Recording};
 
 /// How a log of Brant starts, as every MCAP file does.
@@ -77,7 +79,14 @@ fn read_recording(path: &Path) -> Result<Option<Recording>, ReadError> {
         .ok_or_else(|| ReadError::Empty { path: path.to_owned() })?;
     let (imu, mut attitudes) = foreign.motion();
     attitudes.sort_by_key(|attitude| attitude.time_us);
-    Ok(Some(Recording { flight, imu, attitudes }))
+    let mut aiding = foreign.aiding();
+    aiding.sort_by_key(|sample| sample.time_us);
+    Ok(Some(Recording {
+        flight,
+        imu,
+        attitudes,
+        aiding,
+    }))
 }
 
 /// The tables of a log of another autopilot.
@@ -99,6 +108,14 @@ impl Foreign {
         match self {
             Self::Px4(log) => (source::px4::imu(log), source::px4::attitudes(log)),
             Self::ArduPilot(log) => (source::ardupilot::imu(log), source::ardupilot::attitudes(log)),
+        }
+    }
+
+    /// What the barometer, the magnetometer and the airspeed sensor measured, one sensor after the other.
+    fn aiding(&self) -> Vec<AidingSample> {
+        match self {
+            Self::Px4(log) => source::px4::aiding(log),
+            Self::ArduPilot(log) => source::ardupilot::aiding(log),
         }
     }
 }
