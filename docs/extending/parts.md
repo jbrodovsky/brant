@@ -30,8 +30,8 @@ All else is the same `Autopilot`: the estimator, the path laws, and what happens
 kind doesn't compile. For a vehicle that fits none, implement `Motion` and `MotionLaw`.
 
 !!! note
-    There is a [robot with two driven wheels](../flight/wheels.md), which also drives whole missions, and the tests
-    have a simulated boat. `brant fly` has neither.
+    There is a [robot with two driven wheels](../flight/wheels.md), and a [boat with two
+    propellers](../flight/boats.md). Both go through whole missions, and `brant sail` has the boat.
 
 ## Example: a path law
 

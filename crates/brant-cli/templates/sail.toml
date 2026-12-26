@@ -1,0 +1,227 @@
+# A trip of a boat in the simulator, for `brant sail`.
+#
+# It needs a mission in a file of its own, which `brant setup mission` prints.
+# What a trip needs is filled in, and every other option is in here too, commented
+# out: remove the # in front of `key = value` to use it. The number behind such a
+# key is its default, unless the text above says otherwise.
+#
+# Heights are above the ellipsoid. The end of a key is its unit: m_s stands for
+# m/s. Paths count from the folder in which `brant` runs. An unknown key is an
+# error.
+
+# ------------------------------------------------------------------ The water
+
+[source]
+kind = "simulator"
+# A whole number. Another one gives other errors of the sensors and other waves.
+seed = 1
+# The day of the trip, from 2020 to 2029, for the Earth's magnetic field.
+date = 2026-06-21
+# A time without GNSS, from the start of the simulation on. By default, there is
+# none.
+#gnss_outage = { begin_s = 60.0, duration_s = 20.0 }
+
+# Where the boat is moored. It is let go when it knows where it is.
+[source.start]
+latitude_deg = 45.0
+longitude_deg = 10.0
+# The water is this high.
+height_m = 0.0
+# Where its nose points, clockwise from north.
+course_deg = 0.0
+# A boat begins at rest.
+#speed_m_s = 0.0
+
+# How fast the water flows to the north and to the east. Without this, it stands
+# still. The boat can go against 1.3 m/s at most.
+#[source.current]
+#to_north_m_s = 0.0
+#to_east_m_s = 0.5
+
+# Waves, which all go the same way. Without this, there are none.
+#[source.waves]
+# The mean height of the highest third, from trough to crest.
+#height_m = 0.2
+# From one crest to the next.
+#period_s = 2.5
+# Where they go, clockwise from north.
+#towards_deg = 90.0
+
+# ------------------------------------------------------------------- The boat
+
+# "two-propellers" is the Otter, a boat of 2 m with two hulls. It turns because
+# one propeller pushes harder than the other.
+[vehicle]
+kind = "two-propellers"
+
+# ------------------------------------------------- The sensors that it carries
+
+# Each section is a sensor that is on board. To take one away, put a # in front of
+# each of its lines. The simulator gives it these errors, and the estimator below
+# is told of them. A `model` has the numbers of a datasheet, and a number that you
+# write wins over it. Without any of these sections, the boat has the sensors that
+# it needs.
+
+# The sensors can be in a file of their own instead, which many trips can share.
+# It has the same sections, without "sensors." in their names. Then put a # in
+# front of each line of those below.
+#[sensors]
+#file = "sensors.toml"
+
+# Sensors that show how the vehicle moves. A trip needs the IMU.
+[sensors.imu]
+# "bmi088", "lsm6dso", "icm42688p" or "adis16495".
+#model = "bmi088"
+# A factor on the noise of the model, for the vibration. 1 is an IMU on a table.
+#noise_scale = 5.0
+# The noise, if you know it better than by the model.
+#accel_noise_m_s2_per_sqrt_hz = 8.6e-3
+#gyro_noise_rad_s_per_sqrt_hz = 1.2e-3
+# How fast the biases wander.
+#accel_bias_walk_m_s2_per_sqrt_s = 1e-4
+#gyro_bias_walk_rad_s_per_sqrt_s = 1e-6
+
+# Odometry: the speed ahead and to the right, and the turn rate, from "wheels" or
+# from a "visual" system such as VIO. There can be two. The estimator of a trip
+# can't use it yet, so it is only in the log.
+#[[sensors.odometry]]
+#kind = "visual"
+# Standard deviations of a sample.
+#forward_m_s = 0.02
+#right_m_s = 0.02
+#turn_rate_rad_s = 0.02
+# How wrong the scales are, for a whole run. 0.01 is one percent.
+#speed_scale = 0.005
+#turn_scale = 0.01
+#interval_s = 0.05
+#delay_s = 0.04
+
+# Sensors that correct the estimate. A boat needs GNSS for its place
+# and the magnetometer for its heading before it is let go.
+[sensors.gnss]
+# "zedf9p-rtk" is a u-blox ZED-F9P with an RTK fix. By default, it is a simple
+# receiver.
+#model = "zedf9p-rtk"
+# Standard deviations of a fix, to the north, to the east and down.
+#position_ned_m = [1.5, 1.5, 3.0]
+#velocity_ned_m_s = [0.1, 0.1, 0.2]
+# Errors that drift over minutes, on top of that noise, as those of a real
+# receiver do. By default, there are none.
+#lasting = { position_ned_m = [1.5, 1.5, 3.0], time_constant_s = 300.0 }
+# The time from one fix to the next.
+#interval_s = 1.0
+# How long the receiver calculates before a fix comes out, up to 1. A real one
+# takes 0.05 to 0.2.
+#delay_s = 0.0
+# From the centre of mass to the antenna, forward, to the right and down.
+#lever_arm_m = [0.0, 0.0, -0.1]
+
+[sensors.baro]
+# By default, it is no particular one.
+#model = "bmp388"
+#noise_pa = 2.0
+#interval_s = 0.04
+
+[sensors.mag]
+# By default, it is no particular one.
+#model = "rm3100"
+#noise_ut = 0.5
+#interval_s = 0.1
+
+# Sensors that a boat has no use for. They would only be in the log.
+#[sensors.airspeed]
+#noise_pa = 3.0
+#interval_s = 0.02
+#[sensors.range]
+#noise_m = 0.03
+#limit_m = 40.0
+#interval_s = 0.02
+
+# ---------------------------------------------------- The parts of the autopilot
+
+# What works out where the vehicle is. "ekf" is an extended Kalman filter, and
+# "ukf" an unscented one.
+[estimator]
+kind = "ekf"
+# What the plots and the log call it. By default, that is its kind.
+#name = "ekf"
+# What it believes of the sensors. By default, that is what `[sensors]` says. State
+# it here for an estimator that is wrong about them.
+#imu = "bmi088"
+#imu_noise_scale = 5.0
+#accel_noise_m_s2_per_sqrt_hz = 8.6e-3
+#gyro_noise_rad_s_per_sqrt_hz = 1.2e-3
+#accel_bias_walk_m_s2_per_sqrt_s = 1e-4
+#gyro_bias_walk_rad_s_per_sqrt_s = 1e-6
+#gnss_lever_arm_m = [0.0, 0.0, -0.1]
+# A factor on the standard deviations that the GNSS receiver states.
+#gnss_scale = 1.0
+# How far off the receiver is for longer than one fix: standard deviations to the
+# north, to the east and down. They are added to the uncertainty of the position.
+#gnss_lasting_error_ned_m = [0.0, 0.0, 0.0]
+# Whether it uses the barometer, and how fast the bias of that wanders. By default,
+# it uses one that is on board.
+#baro = true
+#baro_bias_walk_m_per_sqrt_h = 12.0
+# Whether it uses the magnetometer, and how fast the bias of that wanders.
+#mag = true
+#mag_bias_walk_ut_per_sqrt_h = 0.0
+# How far the magnetic field may be from the one that it expects.
+#unmodeled_magnetic_field_ut = 5.0
+# Whether it uses an airspeed sensor, for which a boat has no use, and the settings
+# of that.
+#airspeed = false
+#least_airspeed_m_s = 8.0
+#wind_walk_m_s_per_sqrt_s = 0.4
+#sideslip_deg = 17.0
+# What it does about a fix that comes late: "rollback" goes back and calculates
+# anew, "delayed_horizon" stays some steps behind, which suits a microcontroller,
+# and "unused" leaves it out.
+#late_measurements = "rollback"
+# Whether it tries several headings if the start doesn't say well enough which.
+#heading_search = true
+# Whether it rejects measurements that look wrong.
+#gate = true
+# How likely it accepts a good measurement.
+#gate_probability = 0.999
+# A factor on the variance of a measurement, after each rejection.
+#gate_inflation = 4.0
+# Which failure in a row it uses all the same. 0 is never.
+#gate_forced_after = 5
+
+# The law that steers along a leg: "line-of-sight", "integral-line-of-sight",
+# "pure-pursuit" or "vector-field". The defaults of its numbers suit the boat.
+[guidance]
+kind = "integral-line-of-sight"
+# How far ahead it aims. Not with "vector-field". With "pure-pursuit", the default is
+# 14.4.
+#lookahead_m = 6.0
+# Only with "integral-line-of-sight": how quickly its integral grows.
+#integral_gain_m_s = 0.72
+# Only with "vector-field": the angle to the leg from far away, and how soon it
+# gets smaller.
+#approach_angle_deg = 60.0
+#gain_per_m = 0.167
+
+# ------------------------------------------------------------- Where it goes to
+
+# The mission. It is the same kind of file as for an aircraft, and the boat leaves
+# the heights out.
+[mission]
+file = "mission.toml"
+
+# How well the boat has to know where it is before it is let go, as standard
+# deviations; that of the position is for north and east together. An ordinary
+# receiver is off by more for minutes. If `gnss_lasting_error_ned_m` in
+# `[estimator]` says so, allow for it here.
+[arming]
+#position_m = 1.5
+#height_m = 1.5
+
+# --------------------------------------------------------------- What it leaves
+
+# The folder gets the log, sail.mcap, and two plots.
+[output]
+folder = "sail"
+# The least time between two solutions in the log. 0 writes each of them.
+#solution_interval_s = 0.1

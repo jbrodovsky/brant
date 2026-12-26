@@ -24,7 +24,7 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
   `brant-flight`.
 - `crates/brant-mavlink/`: the adapter between those messages and MAVLink, for ground stations. `no_std`, but it runs
   beside the flight code and never in it.
-- `crates/brant-cli/`: the `brant` binary with its `setup`, `fly`, `budget`, `plan`, `drive`, `tags`, `doctor`, `outage`, `record`, `convert` and `diagram`
+- `crates/brant-cli/`: the `brant` binary with its `setup`, `fly`, `budget`, `plan`, `drive`, `sail`, `tags`, `doctor`, `outage`, `record`, `convert` and `diagram`
   commands. Logs, plots and replays are from `strapdown-cli`.
 - `crates/brant-compare/`: flies the same mission with Brant and with PX4, and scores both. For a desktop computer. PX4 is a
   program of its own that somebody has built elsewhere: nothing of it is in here, and CI doesn't fly it.
@@ -40,7 +40,7 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
   data frames. It has no Rust of its own.
 - `scoreboard/`: compares Brant's navigation with PX4's EKF2 on public flight logs, and writes the tables of `docs/scoreboard.md`. A
   Python package on which nothing depends. EKF2 is C++, so it is built in strapdown's `benchmarks/`, never in this workspace.
-- `examples/`: config files for `brant fly`, `brant drive` and `brant plan`.
+- `examples/`: config files for `brant fly`, `brant drive`, `brant sail` and `brant plan`.
 - `examples/own-navigation/`: a package outside of this workspace that flies on an estimator of its own. It has a lock file of its
   own: when a dependency moves, run `cargo check` there, too.
 - `starter/`: what `just new` copies for a vehicle of one's own, with the build settings that we recommend. It is a

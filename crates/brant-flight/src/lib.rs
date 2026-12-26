@@ -35,9 +35,9 @@
 //! All of them work on a [`FlightState`], which comes from a `strapdown` navigation solution. A part that fails
 //! returns a [`ControlFault`], and the autopilot's [`Status`] says which one that is, and since when.
 //!
-//! Three classes of vehicle are in here, the [`Multirotor`], the [`FixedWing`] and the [`DifferentialRobot`] on wheels. For
-//! one of each of the first two, the [`x500`] and the
-//! [`aerosonde`], there are settings of every part.
+//! Four classes of vehicle are in here, the [`Multirotor`], the [`FixedWing`], the [`DifferentialRobot`] on wheels and the
+//! [`PropellerBoat`]. For one of each but the robot, the [`x500`], the [`aerosonde`] and the [`otter`], there are settings of
+//! every part.
 //!
 //! [`strapdown`], [`regulate`] and [`orientate`] appear in the public API, so all three are re-exported: use
 //! these re-exports to get matching versions. The general control and guidance laws are theirs. What depends
@@ -69,6 +69,7 @@ pub mod aerosonde;
 pub mod arming;
 pub mod attitude;
 pub mod autopilot;
+pub mod boat;
 pub mod collision_guard;
 pub mod commander;
 pub mod doubts;
@@ -85,6 +86,7 @@ pub mod mission;
 pub mod mode;
 pub mod motion;
 pub mod multirotor;
+pub mod otter;
 pub mod outside;
 pub mod path;
 mod pose_memory;
@@ -102,6 +104,8 @@ pub mod x500;
 pub use arming::{NotReady, Obstacle};
 pub use attitude::{AttitudeLaw, PidAttitude, torque_and_thrust, torque_limits};
 pub use autopilot::{Autopilot, AutopilotConfig, Failure, Output, Status};
+pub use boat::pilot::{PropellerBoatManoeuvres, PropellerBoatMemory, PropellerBoatPilot};
+pub use boat::{PropellerBoat, PropellerBoatProperties, PropellerSpeeds};
 pub use collision_guard::{CollisionGuard, CollisionGuardConfig, Echo, GuardReason, Guarded, RobotShape};
 pub use commander::{Commander, CommanderConfig, CommanderOutput, CommanderStatus, Disarmed};
 pub use doubts::{Doubted, Doubts, LASTING_DOUBT};

@@ -2,8 +2,8 @@
 
 use strapdown::uom::si::f64::Length;
 use strapdown::{
-    Aligner, Alignment, AngularRate, Body, Estimator, ImuId, ImuTrouble, MeasurementReport, Micros, NavError,
-    NavSolution, NotAligned, PositionOrigin, RedundancyConfig, RedundantAlignment, RedundantIns, SensorEvent,
+    Aligner, Alignment, AngularRate, Body, Estimator, ExcessNoise, ImuId, ImuTrouble, MeasurementReport, Micros,
+    NavError, NavSolution, NotAligned, PositionOrigin, RedundancyConfig, RedundantAlignment, RedundantIns, SensorEvent,
     StartState, Vec3,
 };
 use strapdown_cli::config::Date;
@@ -11,7 +11,7 @@ use strapdown_cli::replay::AnyIns;
 
 use super::error::{FlightError, Section};
 use super::recorder;
-use crate::config::{EstimatorConfig, FlightConfig};
+use crate::config::{EstimatorConfig, FlightConfig, ImuKey, SensorsConfig};
 
 /// What the estimators begin with, one for each IMU.
 #[derive(Clone, Debug)]
@@ -47,15 +47,21 @@ pub(super) enum AnyAligner {
 impl AnyAligner {
     /// Of an alignment for each IMU.
     pub(super) fn new(alignments: Vec<Alignment>) -> Result<Self, NavError> {
-        let mut alignments = alignments.into_iter().fuse();
-        match [(); 4].map(|()| alignments.next()) {
-            [Some(one), None, ..] => Ok(Self::One(Box::new(one))),
-            [Some(one), Some(two), None, _] => Ok(Self::Two(Box::new(RedundantAlignment::new(one, [two])))),
-            [Some(one), Some(two), Some(three), None] => {
-                Ok(Self::Three(Box::new(RedundantAlignment::new(one, [two, three]))))
-            }
-            _ => Err(NavError::Invalid { what: "number of imus" }),
-        }
+        const WRONG_NUMBER: NavError = NavError::Invalid { what: "number of imus" };
+        let mut alignments = alignments.into_iter();
+        let one = alignments.next().ok_or(WRONG_NUMBER)?;
+        let spares: Vec<_> = alignments.collect();
+        Ok(match spares.len() {
+            0 => Self::One(Box::new(one)),
+            1 => Self::Two(Box::new(RedundantAlignment::new(
+                one,
+                spares.try_into().map_err(|_| WRONG_NUMBER)?,
+            ))),
+            _ => Self::Three(Box::new(RedundantAlignment::new(
+                one,
+                spares.try_into().map_err(|_| WRONG_NUMBER)?,
+            ))),
+        })
     }
 }
 
@@ -106,6 +112,14 @@ impl Aligner for AnyAligner {
             Self::One(alignment) => alignment.position_from(),
             Self::Two(alignment) => alignment.position_from(),
             Self::Three(alignment) => alignment.position_from(),
+        }
+    }
+
+    fn excess_noise(&self) -> Option<(ImuId, ExcessNoise)> {
+        match self {
+            Self::One(alignment) => Aligner::excess_noise(alignment.as_ref()),
+            Self::Two(alignment) => alignment.excess_noise(),
+            Self::Three(alignment) => alignment.excess_noise(),
         }
     }
 }
@@ -209,26 +223,56 @@ impl Estimator for Navigation {
     }
 }
 
-/// The estimator that `config` asks for, at `start`.
-pub(super) fn estimator(config: &FlightConfig, start: &StartState) -> Result<Navigation, FlightError> {
-    let section = Section::new("[estimator]");
-    let name = config.estimator.name();
-    if name.trim().is_empty() {
-        return Err(section.refuse("name: it is empty"));
-    }
-    if recorder::OTHER_LINES.contains(&name) {
-        return Err(section.refuse(format!("name: the plots have another line called `{name}`")));
-    }
-    let sensors = config.sensors_on_board();
-    for (sensor, is_used, exists) in [
-        ("baro", config.estimator.baro, sensors.baro.is_some()),
-        ("mag", config.estimator.mag, sensors.mag.is_some()),
-    ] {
-        if is_used && !exists {
-            return Err(section.refuse(format!("{sensor}: `[sensors]` has no such sensor")));
+/// What the estimators of a vehicle are made of, one for each of its IMUs.
+#[derive(Clone, Debug)]
+pub(super) struct EstimatorSetup<'a> {
+    /// The settings of the one for the first IMU.
+    pub(super) config: &'a EstimatorConfig,
+    /// What of them holds for every IMU.
+    pub(super) for_every_imu: &'a [ImuKey],
+    /// All sensors on board.
+    pub(super) sensors: SensorsConfig,
+    /// The day, for the Earth's magnetic field.
+    pub(super) date: Date,
+}
+
+impl<'a> EstimatorSetup<'a> {
+    /// That of a flight.
+    pub(super) fn of(config: &'a FlightConfig) -> Self {
+        Self {
+            config: &config.estimator,
+            for_every_imu: &config.for_every_imu,
+            sensors: config.sensors_on_board(),
+            date: config.source.date,
         }
     }
-    let settings = sensors.estimators(&config.estimator, &config.for_every_imu);
-    let starts = Starts::alike(start, settings.len());
-    Navigation::new(&settings, &starts, config.source.date).map_err(|error| section.refuse(error))
+
+    /// The settings for the estimator of each IMU.
+    pub(super) fn settings(&self) -> Vec<EstimatorConfig> {
+        self.sensors.estimators(self.config, self.for_every_imu)
+    }
+
+    /// The estimators, which all begin at `start`.
+    pub(super) fn make(&self, start: &StartState) -> Result<Navigation, FlightError> {
+        let section = Section::new("[estimator]");
+        let name = self.config.name();
+        if name.trim().is_empty() {
+            return Err(section.refuse("name: it is empty"));
+        }
+        if recorder::OTHER_LINES.contains(&name) {
+            return Err(section.refuse(format!("name: the plots have another line called `{name}`")));
+        }
+        for (sensor, is_used, exists) in [
+            ("baro", self.config.baro, self.sensors.baro.is_some()),
+            ("mag", self.config.mag, self.sensors.mag.is_some()),
+            ("airspeed", self.config.airspeed, self.sensors.airspeed.is_some()),
+        ] {
+            if is_used && !exists {
+                return Err(section.refuse(format!("{sensor}: `[sensors]` has no such sensor")));
+            }
+        }
+        let settings = self.settings();
+        let starts = Starts::alike(start, settings.len());
+        Navigation::new(&settings, &starts, self.date).map_err(|error| section.refuse(error))
+    }
 }

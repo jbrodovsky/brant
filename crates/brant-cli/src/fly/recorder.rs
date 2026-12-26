@@ -6,8 +6,8 @@ use std::path::PathBuf;
 
 use brant_flight::PathSetpoint;
 use brant_msgs::message::{OutsideStatus, Status};
-use strapdown::uom::si::f64::Length;
-use strapdown::uom::si::{length, velocity};
+use strapdown::uom::si::f64::{Angle, Length, Velocity};
+use strapdown::uom::si::{angle, length, velocity};
 use strapdown::{
     Ecef, Geodetic, MeasurementReport, Micros, NavSolution, Position, SensorEvent, SensorSample, StartState, Vec3,
 };
@@ -16,6 +16,7 @@ use strapdown_physics::VehicleId;
 use super::error::{FlightError, Section};
 use super::flight_record::{ActuatorSettings, FlightRecord};
 use super::legs::PlannedLeg;
+use super::mission_total::Medium;
 use crate::config::Output;
 use strapdown_cli::files::{FileError, Unfinished, io_error};
 use strapdown_cli::log::{FlightTruth, LogError, LogItem, LogWriter, SolutionInterval};
@@ -36,9 +37,19 @@ const ESTIMATE: usize = 2;
 /// The names of the lines under the estimator's.
 pub(super) const OTHER_LINES: [&str; 2] = ["truth", "path"];
 
-// The panels of the plot over time.
+// The panels of the plot over time: of a flight, and of a trip on the water.
 const HEIGHT: usize = 0;
 const AIRSPEED: usize = 1;
+const SPEED: usize = 0;
+const HEADING: usize = 1;
+
+/// The names of the log, of a log that is kept after a bad end, and of the plot over time.
+const fn file_names(medium: Medium) -> [&'static str; 3] {
+    match medium {
+        Medium::Air => ["flight.mcap", "failed-flight.mcap", "height-airspeed.svg"],
+        Medium::Water => ["sail.mcap", "failed-sail.mcap", "speed-heading.svg"],
+    }
+}
 
 /// What is true after one step of the autopilot, and what the autopilot made of it.
 #[derive(Clone, Copy, Debug)]
@@ -79,6 +90,9 @@ pub(super) struct Recorder {
     failed_log: PathBuf,
     track: GroundTrack,
     over_time: TimePlot,
+    medium: Medium,
+    /// The last heading of each line, so that it goes on beyond a half turn.
+    headings: [Option<f64>; 3],
     /// What the log calls the estimator.
     name: String,
     solution_interval: SolutionInterval,
@@ -91,20 +105,21 @@ pub(super) struct Recorder {
 
 impl Recorder {
     /// Makes the files in the folder of `output`, and the folder if there is none. `name` is what the output calls the
-    /// estimator.
-    pub(super) fn create(output: &Output, name: &str) -> Result<Self, FlightError> {
+    /// estimator, and `medium` says what is plotted over time.
+    pub(super) fn create(output: &Output, name: &str, medium: Medium) -> Result<Self, FlightError> {
         let solution_interval = output
             .solution_interval()
             .ok_or_else(|| Section::new("[output]").refuse("solution_interval_s: it must be zero or more seconds"))?;
         let folder = &output.folder;
         fs::create_dir_all(folder).map_err(io_error(folder))?;
-        let failed_log = folder.join("failed-flight.mcap");
+        let [log_name, failed_name, plot_name] = file_names(medium);
+        let failed_log = folder.join(failed_name);
         if failed_log.is_dir() {
             return Err(FileError::NotAFile { path: failed_log }.into());
         }
-        let (unfinished_log, log_file) = Unfinished::create(&folder.join("flight.mcap"))?;
+        let (unfinished_log, log_file) = Unfinished::create(&folder.join(log_name))?;
         let (track, track_file) = Unfinished::create(&folder.join("track.svg"))?;
-        let (over_time, over_time_file) = Unfinished::create(&folder.join("height-airspeed.svg"))?;
+        let (over_time, over_time_file) = Unfinished::create(&folder.join(plot_name))?;
         let [truth, legs] = OTHER_LINES;
         let names = [truth, legs, name];
         Ok(Self {
@@ -114,9 +129,16 @@ impl Recorder {
             unfinished_plots: [track, over_time],
             failed_log,
             track: GroundTrack::new(names.into_iter(), PLOT_SPACING),
-            over_time: TimePlot::new("Height and airspeed")
-                .with_panel("Height above the ellipsoid (m)", &names, PLOT_SPACING)
-                .with_panel("Airspeed (m/s)", &["truth"], PLOT_SPACING),
+            medium,
+            over_time: match medium {
+                Medium::Air => TimePlot::new("Height and airspeed")
+                    .with_panel("Height above the ellipsoid (m)", &names, PLOT_SPACING)
+                    .with_panel("Airspeed (m/s)", &[truth], PLOT_SPACING),
+                Medium::Water => TimePlot::new("Speed and heading")
+                    .with_panel("Speed over the ground (m/s)", &names, PLOT_SPACING)
+                    .with_panel("Heading from north (degrees)", &names, PLOT_SPACING),
+            },
+            headings: [None; 3],
             name: name.to_owned(),
             solution_interval: SolutionInterval::new(solution_interval),
             last_moment: None,
@@ -193,16 +215,63 @@ impl Recorder {
             self.last_on_the_path = Some(*point);
         }
 
+        match self.medium {
+            Medium::Air => self.plot_height(moment),
+            Medium::Water => self.plot_heading(moment),
+        }
+    }
+
+    fn plot_height(&mut self, moment: &Moment) {
+        let time = moment.truth.time;
         let meters = |height: Length| height.get::<length::meter>();
         if let Some(setpoint) = &moment.setpoint {
             self.over_time.add(HEIGHT, PATH, time, meters(setpoint.closest.height));
         }
         self.over_time.add(HEIGHT, TRUTH, time, meters(moment.height));
-        if let Ok(place) = Geodetic::from_ecef(&solution.position) {
+        if let Ok(place) = Geodetic::from_ecef(&moment.solution.position) {
             self.over_time.add(HEIGHT, ESTIMATE, time, meters(place.height()));
         }
-        let airspeed = truth.airspeed.get::<velocity::meter_per_second>();
+        let airspeed = moment.truth.airspeed.get::<velocity::meter_per_second>();
         self.over_time.add(AIRSPEED, TRUTH, time, airspeed);
+    }
+
+    fn plot_heading(&mut self, moment: &Moment) {
+        let (time, state, solution) = (moment.truth.time, &moment.truth.state, &moment.solution);
+        let Ok(place) = Geodetic::from_ecef(&state.position) else {
+            return;
+        };
+        let to_ned = place.ned_to_ecef().inverse();
+        for (line, velocity, attitude) in [
+            (TRUTH, state.velocity, state.attitude),
+            (ESTIMATE, solution.velocity, solution.attitude),
+        ] {
+            let level = (to_ned * velocity).get::<velocity::meter_per_second>().xy().norm();
+            self.over_time.add(SPEED, line, time, level);
+            self.add_heading(line, time, (to_ned * attitude).roll_pitch_heading().heading);
+        }
+        // Where it holds its place, there is no path: it should stand there, and may point anywhere.
+        let asked = moment
+            .setpoint
+            .map_or_else(Velocity::default, |setpoint| setpoint.speed);
+        let asked = asked.get::<velocity::meter_per_second>();
+        self.over_time.add(SPEED, PATH, time, asked);
+        if let Some(setpoint) = &moment.setpoint {
+            self.add_heading(PATH, time, setpoint.course);
+        } else if let Some(last) = self.headings[PATH] {
+            self.over_time.add(HEADING, PATH, time, last);
+        }
+    }
+
+    /// Adds a heading within half a turn of the last one of its line, or of the true one for the first.
+    fn add_heading(&mut self, line: usize, time: Micros, heading: Angle) {
+        let heading = heading.get::<angle::degree>();
+        let last_of = |line: usize| self.headings.get(line).copied().flatten();
+        let near = last_of(line).or_else(|| last_of(TRUTH)).unwrap_or(0.0);
+        let heading = near + (heading - near + 180.0).rem_euclid(360.0) - 180.0;
+        if let Some(last) = self.headings.get_mut(line) {
+            *last = Some(heading);
+        }
+        self.over_time.add(HEADING, line, time, heading);
     }
 
     /// Writes `moment` to the log: the solution, and beside it the truth and all that the autopilot says.
@@ -272,9 +341,9 @@ impl Recorder {
 mod tests {
     use brant_flight::{FixedWingActuators, PathPoint};
     use brant_msgs::message::{Armed, CommanderStatus, Doubts, Failures, Manoeuvre, Mode, Stage};
-    use strapdown::uom::si::f64::{Angle, AngularVelocity, Velocity};
-    use strapdown::uom::si::{angle, angular_velocity};
-    use strapdown::{Covariance, FixVelocity, GnssFix, StartBiases};
+    use strapdown::uom::si::angular_velocity;
+    use strapdown::uom::si::f64::AngularVelocity;
+    use strapdown::{Covariance, FixVelocity, GnssFix, RollPitchHeading, Rot, StartBiases};
 
     use super::super::legs;
     use super::super::made_up::{moment, plane, scratch};
@@ -356,7 +425,7 @@ mod tests {
     #[test]
     fn the_paths_of_a_mission_are_lines_of_their_own() {
         let folder = scratch("mission_paths");
-        let mut recorder = Recorder::create(&Output::new(folder.clone()), "ekf").unwrap();
+        let mut recorder = Recorder::create(&Output::new(folder.clone()), "ekf", Medium::Air).unwrap();
         recorder.start(&start_state(), &place(0.0, 0.0, 0.0), &[]).unwrap();
         for number in 0..7_u32 {
             let mut moment = distinct_moment(number);
@@ -403,7 +472,7 @@ mod tests {
             solution_interval_s: 4.0,
             ..Output::new(folder.clone())
         };
-        let mut recorder = Recorder::create(&output, "ekf").unwrap();
+        let mut recorder = Recorder::create(&output, "ekf", Medium::Air).unwrap();
         recorder.start(&start_state(), &place(0.0, 0.0, 0.0), &[]).unwrap();
         for (seconds, mode) in (0..).zip(modes) {
             let mut moment = distinct_moment(seconds);
@@ -444,6 +513,38 @@ mod tests {
         assert_eq!(logged_statuses("change_at_the_end", &modes), expected);
     }
 
+    /// The boat turns to the right from north over a whole turn. Its path ends after 2 s.
+    #[test]
+    fn a_trip_has_its_speed_and_heading_drawn() {
+        let folder = scratch("trip");
+        let mut recorder = Recorder::create(&Output::new(folder.clone()), "ekf", Medium::Water).unwrap();
+        recorder.start(&start_state(), &place(0.0, 0.0, 0.0), &[]).unwrap();
+        for number in 0..=5_u32 {
+            let mut moment = distinct_moment(number);
+            let heading = Angle::new::<angle::degree>(80.0 * f64::from(number));
+            let level = Rot::from_roll_pitch_heading(RollPitchHeading {
+                roll: Angle::default(),
+                pitch: Angle::default(),
+                heading,
+            });
+            moment.truth.state.attitude = plane().axes() * level;
+            moment.setpoint = moment.setpoint.filter(|_| number <= 2);
+            recorder.add_moment(&moment).unwrap();
+        }
+        recorder.finish().unwrap();
+        for name in ["sail.mcap", "track.svg"] {
+            assert!(folder.join(name).exists(), "{name}");
+        }
+        let svg = fs::read_to_string(folder.join("speed-heading.svg")).unwrap();
+        // Of each panel: the truth, the path and the estimate. Upwards is less in an SVG.
+        let [speed, asked, _, heading, course] = [0, 1, 2, 3, 4].map(|index| line(&svg, index));
+        assert!(speed[5].1 > speed[0].1 + 10.0, "it gets slower: {speed:?}");
+        assert!(asked[3].1 > asked[2].1 + 100.0, "it should stand: {asked:?}");
+        assert!(heading.windows(2).all(|two| two[1].1 < two[0].1), "{heading:?}");
+        assert!((course[5].1 - course[2].1).abs() < 0.5, "{course:?}");
+        fs::remove_dir_all(&folder).unwrap();
+    }
+
     /// Records a flight of 5 s in which everything that could be taken for something else is different from it.
     #[test]
     fn everything_is_logged_and_drawn_as_what_it_is() {
@@ -475,7 +576,7 @@ mod tests {
             height: meters(250.0),
         };
 
-        let mut recorder = Recorder::create(&output, "mine").unwrap();
+        let mut recorder = Recorder::create(&output, "mine", Medium::Air).unwrap();
         let legs = legs::plan(&[leg], begin).unwrap();
         recorder.start(&start, &place(0.0, 0.0, 0.0), &legs).unwrap();
         recorder.add_events(&[fix], &[]).unwrap();
