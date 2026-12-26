@@ -98,6 +98,14 @@ impl Layer for Gate {
             self.zone.rule(place)
         }
     }
+
+    fn rule_in(&self, middle: Vector2<f64>, side: f64) -> Rule {
+        if self.is_open.load(Ordering::Relaxed) {
+            Rule::Free
+        } else {
+            self.zone.rule_in(middle, side)
+        }
+    }
 }
 
 #[test]
