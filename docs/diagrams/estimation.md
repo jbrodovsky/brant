@@ -73,7 +73,8 @@ position:
 - **`DetailedEstimator`** around either of the two puts the `covariance` on the wire beside the `state`, and the `innovation`: what each
   measurement said that the filter didn't expect. Look at that first when you tune a filter. `step_with_signals` logs it, too.
 - **`keep`** is for a filter that runs at a slower rate than the measurements can come. It gets each once, with its age. Here,
-  `without_age` takes the age off, because 20 ms don't matter to this cart.
+  `without_age` takes the age off, because 20 ms don't matter to this cart. The wire has to carry an `Option` of something that is
+  `Copy`, so take what the filter needs out of a `Vec` with a `function` first.
 
 ```rust
 --8<-- "crates/brant-examples/examples/diagram_careful.rs:sensors"
