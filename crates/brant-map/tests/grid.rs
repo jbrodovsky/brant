@@ -175,6 +175,10 @@ fn a_saved_map_is_the_same_when_it_is_loaded() {
         ("origin: [", "origin: [x"),
         (", 0]", ", 0.5]"),
         ("trinary", "raw"),
+        ("trinary", "\"raw\""),
+        ("trinary", "'raw' # as it is"),
+        ("trinary", "raw # as it is"),
+        ("trinary", "\"raw"),
         ("resolution: ", "resolution: -"),
         ("negate: 0", ""),
     ] {
