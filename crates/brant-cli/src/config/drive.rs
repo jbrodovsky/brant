@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Deserializer};
 
 use super::sections::numbered_sections;
-use super::{ConfigError, Output, SimulatorKind, read_flight};
+use super::sensors::SensorsSection;
+use super::{ConfigError, Output, SensorsConfig, SimulatorKind, read_flight};
 
 /// The settings of a drive through simulated rooms, as a file has them. The sections have the names of those of a
 /// [`FlightConfig`](super::FlightConfig).
@@ -18,22 +19,29 @@ use super::{ConfigError, Output, SimulatorKind, read_flight};
 /// ```
 /// use std::path::PathBuf;
 ///
-/// use brant_cli::config::{DriveFile, LidarKind, PlaceConfig};
+/// use brant_cli::config::{DriveFile, LidarModel, LidarSensorConfig, OdometryKind, OdometrySensorConfig, PlaceConfig, SensorsConfig};
 ///
 /// let mut config = DriveFile::new(PathBuf::from("target/drive"));
 /// config.source.seed = 7;
-/// config.source.sensors.lidar = LidarKind::Ld19;
+/// config.sensors = Some(SensorsConfig {
+///     odometry: vec![OdometrySensorConfig::new(OdometryKind::Visual)],
+///     lidar: Some(LidarSensorConfig { model: LidarModel::Ld19 }),
+///     ..SensorsConfig::default()
+/// });
 /// config.goal = vec![PlaceConfig { north_m: 7.5, east_m: 9.5 }];
 /// let file = r#"
 ///     [source]
 ///     kind = "simulator"
 ///     seed = 7
 ///
-///     [source.sensors]
-///     lidar = "ld19"
-///
 ///     [vehicle]
 ///     kind = "differential-drive"
+///
+///     [[sensors.odometry]]
+///     kind = "visual"
+///
+///     [sensors.lidar]
+///     model = "ld19"
 ///
 ///     [[goal]]
 ///     north_m = 7.5
@@ -46,14 +54,16 @@ use super::{ConfigError, Output, SimulatorKind, read_flight};
 /// # Ok::<(), toml::de::Error>(())
 /// ```
 #[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(try_from = "DriveSections")]
 pub struct DriveFile {
     /// The simulated rooms.
     pub source: RoomsSource,
     /// The robot.
     pub vehicle: RobotConfig,
+    /// What the robot carries. `None` is [the standard one](SensorsConfig::standard_robot). A file can name another file
+    /// here, which [`read`](Self::read) reads.
+    pub sensors: Option<SensorsConfig>,
     /// Where to go, one after the other.
-    #[serde(default, deserialize_with = "goal_sections")]
     pub goal: Vec<PlaceConfig>,
     /// Where the results go.
     pub output: Output,
@@ -67,26 +77,66 @@ impl DriveFile {
                 kind: SimulatorKind::Simulator,
                 seed: 1,
                 rooms: None,
-                sensors: RobotSensorsConfig {
-                    lidar: LidarKind::Small,
-                },
             },
             vehicle: RobotConfig {
                 kind: RobotKind::DifferentialDrive,
             },
+            sensors: None,
             goal: Vec::new(),
             output: Output::new(folder),
         }
     }
 
-    /// Reads the config file at `path`.
+    /// Reads the config file at `path`, and the file of its sensors if it names one.
     ///
     /// # Errors
     ///
-    /// Returns a [`ConfigError`] if the file cannot be read, is not TOML, lacks a key, has a key or a part that is not
+    /// Returns a [`ConfigError`] if a file cannot be read, is not TOML, lacks a key, has a key or a part that is not
     /// known, or is for a replay. [`run`](crate::drive::run) checks the values.
     pub fn read(path: &Path) -> Result<Self, ConfigError> {
-        read_flight(path)
+        let mut file: DriveSections = read_flight(path)?;
+        let sensors = file.sensors.take().map(SensorsSection::read).transpose()?;
+        Ok(file.with_sensors(sensors))
+    }
+
+    /// The sensors that the robot carries, also if the file doesn't say.
+    pub fn sensors_on_board(&self) -> SensorsConfig {
+        self.sensors.clone().unwrap_or_else(SensorsConfig::standard_robot)
+    }
+}
+
+/// A drive as its file has it, before the file of the sensors is read.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DriveSections {
+    source: RoomsSource,
+    vehicle: RobotConfig,
+    #[serde(default)]
+    sensors: Option<SensorsSection>,
+    #[serde(default, deserialize_with = "goal_sections")]
+    goal: Vec<PlaceConfig>,
+    output: Output,
+}
+
+impl DriveSections {
+    fn with_sensors(self, sensors: Option<SensorsConfig>) -> DriveFile {
+        DriveFile {
+            source: self.source,
+            vehicle: self.vehicle,
+            sensors,
+            goal: self.goal,
+            output: self.output,
+        }
+    }
+}
+
+impl TryFrom<DriveSections> for DriveFile {
+    type Error = String;
+
+    fn try_from(mut file: DriveSections) -> Result<Self, String> {
+        let sensors = file.sensors.take();
+        let sensors = sensors.map(|sensors| sensors.inline("DriveFile::read"));
+        Ok(file.with_sensors(sensors.transpose()?))
     }
 }
 
@@ -94,7 +144,7 @@ fn goal_sections<'de, D: Deserializer<'de>>(sections: D) -> Result<Vec<PlaceConf
     numbered_sections(sections, "goal")
 }
 
-/// The simulated rooms, with their random numbers and what the robot sees of them.
+/// The simulated rooms, with their random numbers.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RoomsSource {
@@ -106,29 +156,6 @@ pub struct RoomsSource {
     /// `None` is the [office](brant_world::FloorPlan::office) that comes with it.
     #[serde(default)]
     pub rooms: Option<PathBuf>,
-    /// The sensors.
-    #[serde(default)]
-    pub sensors: RobotSensorsConfig,
-}
-
-/// The sensors of a robot in rooms. Its wheels have encoders, too.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct RobotSensorsConfig {
-    /// The lidar.
-    #[serde(default)]
-    pub lidar: LidarKind,
-}
-
-/// Which lidar a robot has.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum LidarKind {
-    /// The kind that small robots have: [`LidarConfig::small`](brant_world::LidarConfig::small).
-    #[default]
-    Small,
-    /// About what an LD19 does: [`LidarConfig::ld19`](brant_world::LidarConfig::ld19).
-    Ld19,
 }
 
 /// The robot of a drive.

@@ -20,7 +20,7 @@ pub use error::WorldError;
 pub use geometry::Wall;
 pub use lidar::{Lidar, LidarConfig, Scan};
 pub use plan::FloorPlan;
-pub use robot::{LidarRobot, Seen, WHEELS, navigator, plane, position, seen_from};
+pub use robot::{LidarRobot, MotionSensors, Seen, WHEELS, navigator, plane, position, seen_from};
 pub use scene::Scene;
 
 /// The README, so that its examples are compiled with the documentation tests.

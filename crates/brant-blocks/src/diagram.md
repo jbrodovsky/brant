@@ -53,6 +53,22 @@ brant_blocks::diagram! {
 }
 ```
 
+A `keep` is for a measurement that comes now and then, so its wire carries an `Option`:
+
+```compile_fail,E0277
+# use brant_blocks::elements::Gain;
+brant_blocks::diagram! {
+    struct Always {
+        input u: f64;
+        output y: f64;
+        rate slow = every 5;
+        block gain: Gain<f64>;
+        block last: Gain<f64> @ slow;
+        wire u -> gain -> keep -> last -> hold -> y;
+    }
+}
+```
+
 # Loops
 
 Every loop needs a `state` block. Without one, each block would wait for the output of the one before, and the error names
