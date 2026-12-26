@@ -25,7 +25,7 @@
 //!
 //! # Missions
 //!
-//! A [`DifferentialRobotPilot`] drives the robot through a whole [`Mission`](crate::Mission). A
+//! A [`DifferentialRobotPilot`](pilot::DifferentialRobotPilot) drives the robot through a whole [`Mission`](crate::Mission). A
 //! [`Commander`](crate::Commander) starts it with an INS, so this needs an IMU and GNSS or another source of positions.
 
 pub mod pilot;
