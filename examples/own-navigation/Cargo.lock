@@ -22,6 +22,7 @@ name = "brant-blocks"
 version = "0.1.0"
 dependencies = [
  "brant-blocks-macros",
+ "estimate",
  "orientate",
  "regulate",
 ]
@@ -39,6 +40,7 @@ dependencies = [
 name = "brant-examples"
 version = "0.1.0"
 dependencies = [
+ "brant-blocks",
  "brant-flight",
  "libm",
  "num-traits",
