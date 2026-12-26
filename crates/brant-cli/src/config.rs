@@ -1,8 +1,8 @@
-//! What a flight does: the world that it is in, the autopilot's parts, the mission and where its output goes. And what a
-//! mission is planned for.
+//! What a flight does: the world that it is in, the autopilot's parts, the mission and where its output goes. What a
+//! mission is planned for. And which devices a recording reads, and where tags hang.
 //!
-//! `brant fly` takes a [`FlightConfig`], `brant drive` a [`DriveFile`], and `brant plan` a [`RouteConfig`]. Each is made in code or read from a TOML
-//! file, with the same result.
+//! `brant fly` takes a [`FlightConfig`], `brant drive` a [`DriveFile`], `brant plan` a [`RouteConfig`], `brant record` a
+//! [`RecordConfig`], and `brant tags` a [`TagsConfig`]. Each is made in code or read from a TOML file, with the same result.
 //!
 //! **A path in a config is relative to the folder in which the program runs**, not to that of the
 //! config file. An unknown key or part is an error.
@@ -16,9 +16,11 @@ mod drive;
 mod flight;
 mod mavlink;
 mod mission;
+mod record;
 mod route;
 mod sections;
 mod sensors;
+mod tags;
 
 use std::fmt;
 use std::fs;
@@ -28,7 +30,7 @@ use serde::de::value::MapAccessDeserializer;
 use serde::de::{DeserializeOwned, DeserializeSeed, IntoDeserializer, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 
-pub use drive::{DriveFile, PlaceConfig, RobotConfig, RobotKind, RoomsSource};
+pub use drive::{DriveFile, PlaceConfig, RobotConfig, RobotKind, RoomsSource, ZoneConfig};
 pub use flight::{
     ControllerConfig, ControllerKind, FlightConfig, GuidanceConfig, ImuFailureConfig, ImuFailureKind, LegConfig,
     MissionSource, OrbitDirection, OutageConfig, SimulatorKind, SimulatorSource, StartConfig, VehicleConfig,
@@ -37,12 +39,14 @@ pub use flight::{
 pub use mavlink::{MavlinkConfig, OdometryConfig};
 pub(crate) use mission::geofences;
 pub use mission::{FenceConfig, FenceError, FenceKind, ItemConfig, MissionConfig};
+pub use record::{ImuChipConfig, ReceiverConfig, RecordConfig, SensorAxis, StartHeadingConfig};
 pub use route::{GoalConfig, GroundConfig, HillConfig, RouteConfig, RouteStartConfig};
 pub use sensors::{
     AirspeedConfig, BaroConfig, BaroModel, GnssConfig, GnssModel, ImuConfig, ImuKey, LastingErrorConfig, LidarModel,
     LidarSensorConfig, MagConfig, MagModel, OdometryKind, OdometrySensorConfig, RangeConfig, SensorsConfig,
 };
 pub use strapdown_cli::config::{Date, EstimatorConfig, EstimatorKind, LateMeasurements, Output};
+pub use tags::{MountingConfig, Surface, TagConfig, TagUncertaintyConfig, TagsConfig};
 
 /// Why a config file cannot be used. A command checks the values after it has read them, and has its own errors for
 /// those.

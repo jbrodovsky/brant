@@ -76,7 +76,7 @@ fn surface_at(points: &[Vector2<f64>], at: usize) -> Option<Surface> {
 }
 
 /// The line through a group of points, at the one that is nearest to `here`.
-fn surface_through(here: Vector2<f64>, group: impl Iterator<Item = Vector2<f64>>) -> Option<Surface> {
+pub(crate) fn surface_through(here: Vector2<f64>, group: impl Iterator<Item = Vector2<f64>>) -> Option<Surface> {
     let mut sums = (0.0, Vector2::zeros(), Matrix2::zeros());
     for point in group.map(|point| point - here) {
         sums = (sums.0 + 1.0, sums.1 + point, sums.2 + point * point.transpose());
@@ -128,6 +128,11 @@ impl Surfaces {
         self.surfaces.len()
     }
 
+    /// The side of a square, in metres.
+    pub(crate) const fn side(&self) -> f64 {
+        self.square
+    }
+
     /// The row and column of a point, which may be outside.
     fn row_and_column(&self, point: Vector2<f64>) -> Vector2<f64> {
         ((point - self.corner) / self.square).map(libm::floor)
@@ -153,7 +158,7 @@ impl Surfaces {
     }
 
     /// The pieces of wall within `reach` of a point, which is at most the side of a square, with the squares of their distances.
-    fn within(&self, point: Vector2<f64>, reach: f64) -> impl Iterator<Item = (&Surface, f64)> {
+    pub(crate) fn within(&self, point: Vector2<f64>, reach: f64) -> impl Iterator<Item = (&Surface, f64)> {
         let place = self.row_and_column(point);
         let around = [-1.0, 0.0, 1.0].into_iter();
         let squares = around.flat_map(move |row| [-1.0, 0.0, 1.0].map(|column| (place.x + row, place.y + column)));

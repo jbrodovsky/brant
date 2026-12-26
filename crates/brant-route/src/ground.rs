@@ -1,8 +1,12 @@
 //! Where a robot can drive.
 
+use std::sync::Arc;
+
 use brant_map::{Cell, OccupancyGrid};
 use strapdown::nalgebra::{Vector2, try_convert};
 use strapdown::uom::si::length::meter;
+
+use crate::layer::{Layer, Rules};
 
 /// Which cell is where.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -54,30 +58,43 @@ impl Frame {
 }
 
 /// Where a robot can drive, and how much room it has there.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub(crate) struct Ground {
     frame: Frame,
     /// Whether something is in the cell, or nobody has seen it.
     is_taken: Vec<bool>,
+    rules: Rules,
 }
 
 impl Ground {
-    /// Everything that isn't free on the map is taken, also what nobody has seen.
-    pub(crate) fn new(map: &OccupancyGrid) -> Self {
+    /// Everything that isn't free on the map is taken, also what nobody has seen and what a layer closes.
+    pub(crate) fn new(map: &OccupancyGrid, layers: &[Arc<dyn Layer>]) -> Self {
+        let frame = Frame {
+            south_west: map.south_west(),
+            cell: map.config().cell.get::<meter>(),
+            height: map.height(),
+            width: map.width(),
+        };
+        let rules = Rules::of(layers, frame);
+        let cells = map.cells().enumerate();
         Self {
-            frame: Frame {
-                south_west: map.south_west(),
-                cell: map.config().cell.get::<meter>(),
-                height: map.height(),
-                width: map.width(),
-            },
-            is_taken: map.cells().map(|(_, cell)| cell != Cell::Free).collect(),
+            is_taken: cells
+                .map(|(index, (_, cell))| cell != Cell::Free || rules.fastest(index) <= 0.0)
+                .collect(),
+            frame,
+            rules,
         }
     }
 
+    /// What the layers say.
+    pub(crate) const fn rules(&self) -> &Rules {
+        &self.rules
+    }
+
     #[cfg(test)]
-    pub(crate) const fn of(frame: Frame, is_taken: Vec<bool>) -> Self {
-        Self { frame, is_taken }
+    pub(crate) fn of(frame: Frame, is_taken: Vec<bool>) -> Self {
+        let rules = Rules::of(&[], frame);
+        Self { frame, is_taken, rules }
     }
 
     /// The same without the places where `seen` has something.

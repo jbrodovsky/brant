@@ -1,0 +1,83 @@
+# The sensors of a Linux computer, for `brant record`: it navigates with them and
+# writes a log that can be replayed.
+#
+# Say how your devices are connected and how the IMU sits in the vehicle. What is
+# optional is commented out, with its default: remove the # in front of it to use it.
+#
+# The end of a key is its unit. An unknown key is an error.
+
+# A GNSS receiver of u-blox: an M9, M10 or F9. It is told what to send, and
+# forgets that without power.
+[gnss]
+# The names in /dev/serial/by-id stay the same when the cable is plugged in again.
+port = "/dev/ttyACM0"
+# The rate of its serial port, as the receiver is set. Leave it out for a receiver
+# with a USB cable of its own.
+#baud_rate = 38400
+# The time from one fix to the next.
+#interval_s = 0.2
+# How long the receiver calculates before it sends a fix. Nothing shows it, and an
+# error of it puts the vehicle ahead or behind.
+#latency_s = 0.05
+
+# An IMU chip ICM-42688-P on an SPI bus.
+[imu]
+bus = "/dev/spidev0.0"
+# At most 24000000.
+#bus_speed_hz = 8000000
+# 500, 1000, 2000 or 4000 samples in a second.
+#rate_hz = 1000
+# Where the axes that are printed on the chip point in the vehicle: "forward",
+# "backward", "right", "left", "down" or "up".
+x_axis = "forward"
+y_axis = "left"
+
+# Which way the vehicle points at the start, clockwise from north, and how far off
+# that may be. Without this section, the estimator finds it when the vehicle speeds
+# up or turns.
+#[start]
+#heading_deg = 90.0
+#heading_sigma_deg = 5.0
+
+[estimator]
+# "ekf" or "ukf".
+kind = "ekf"
+# What the log calls it. By default, that is its kind.
+#name = "ekf"
+# The noise of the IMU: "lsm6dso", "icm20602", "icm20649", "icm20689", "icm42688p",
+# "bmi055", "bmi088", "adis16448", "adis16470" or "adis16495". Or that of a grade:
+# "consumer", "industrial", "tactical", "navigation" or "strategic". The factor is for
+# a vehicle that shakes it. Start with 10 for one with an engine.
+#imu = "icm42688p"
+#imu_noise_scale = 1.0
+# Or in numbers.
+#accel_noise_m_s2_per_sqrt_hz = 6.4e-4
+#gyro_noise_rad_s_per_sqrt_hz = 4.9e-5
+#accel_bias_walk_m_s2_per_sqrt_s = 1e-3
+#gyro_bias_walk_rad_s_per_sqrt_s = 1e-5
+# From the IMU to the antenna: forward, right and down.
+#gnss_lever_arm_m = [0.0, 0.0, 0.0]
+# A factor on the standard deviations that the receiver states.
+#gnss_scale = 1.0
+# How far off the receiver is for longer than one fix: standard deviations to the
+# north, to the east and down. They are added to the uncertainty of the position.
+#gnss_lasting_error_ned_m = [0.0, 0.0, 0.0]
+# For a vehicle on the ground: whether it makes use of standing still, and the noise
+# then, with the engine running.
+#standstill = false
+#standstill_accel_noise_m_s2_per_sqrt_hz = 6e-3
+#standstill_gyro_noise_rad_s_per_sqrt_hz = 2e-4
+# What it does about a fix that comes late, as every one does: "rollback" goes back
+# and calculates anew, "delayed_horizon" stays some steps behind, and "unused"
+# leaves it out.
+#late_measurements = "rollback"
+# Whether it tries several headings if the start doesn't say well enough which.
+#heading_search = true
+# Whether it rejects measurements that look wrong.
+#gate = true
+# How likely it accepts a good measurement.
+#gate_probability = 0.999
+# A factor on the variance of a measurement, after each rejection.
+#gate_inflation = 4.0
+# Which failure in a row it uses all the same. 0 is never.
+#gate_forced_after = 5

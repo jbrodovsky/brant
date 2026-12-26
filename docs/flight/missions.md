@@ -53,6 +53,8 @@ If several go wrong at once, the first of them in the table counts. Everything e
 - **If the receiver only knows its place and not its height, it flies on** and finishes its mission. The barometer holds the height.
 - **If the computer that plans falls silent, it flies on.** The mission is stored in the vehicle.
 
+A [robot on wheels](wheels.md#whole-missions) stops instead of coming down, and has no height to lose.
+
 ## What nothing notices
 
 - an IMU that is wrong but goes on, if there is only one. With [two or three](../tool/fly.md#several-imus), another takes over

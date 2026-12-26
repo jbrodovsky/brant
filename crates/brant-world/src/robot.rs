@@ -220,6 +220,32 @@ impl LidarRobot {
         seed: Seed,
     ) -> Result<Self, NavError> {
         let wheels = DifferentialDrive::new(Length::new::<meter>(0.033), Length::new::<meter>(0.16))?;
+        Self::with_base(plan, wheels, lidar, sensors, seed)
+    }
+
+    /// The same as [`new`](Self::new) with other wheels, such as those of a robot base that you have.
+    ///
+    /// [`radius`](Self::radius) is still that of the small robot.
+    ///
+    /// # Errors
+    ///
+    /// As for [`new`](Self::new).
+    pub fn with_wheels(
+        plan: FloorPlan,
+        wheels: DifferentialDrive,
+        lidar: LidarConfig,
+        seed: Seed,
+    ) -> Result<Self, NavError> {
+        Self::with_base(plan, wheels, lidar, &MotionSensors::wheels(), seed)
+    }
+
+    fn with_base(
+        plan: FloorPlan,
+        wheels: DifferentialDrive,
+        lidar: LidarConfig,
+        sensors: &MotionSensors,
+        seed: Seed,
+    ) -> Result<Self, NavError> {
         let config = RoverConfig {
             imu_interval: sensors.imu.map(|_| IMU_INTERVAL),
             ..RoverConfig::new(plane()?, wheels)
@@ -333,6 +359,11 @@ impl LidarRobot {
     pub const fn now(&self) -> Micros {
         let ticks = self.poses.len().saturating_sub(1) as u64;
         Micros(TICK.0.saturating_mul(ticks))
+    }
+
+    /// How fast its wheels turn now. They reach what they were told after some tenths of a second.
+    pub const fn wheel_rates(&self) -> WheelRates {
+        self.rover.wheel_rates()
     }
 
     /// Its radius.

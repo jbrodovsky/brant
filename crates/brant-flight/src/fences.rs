@@ -47,6 +47,17 @@ impl Fences {
         })
     }
 
+    /// Checks that a vehicle that is armed at their origin could fly `mission`. A [`Commander`](crate::Commander) does the same
+    /// for the place where its vehicle stands.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`Obstacle::CrossesFence`] with the first item that leads across a fence.
+    pub fn check(&self, mission: &Mission) -> Result<(), Obstacle> {
+        self.origin
+            .map_or(Ok(()), |origin| self.seen_from(&origin.to_ecef()).check(mission))
+    }
+
     /// Where they are for a vehicle that is armed at `start`.
     pub(crate) fn seen_from(&self, start: &Vec3<Ecef, Position>) -> FencesFromStart {
         let Some(origin) = self.origin else {
@@ -203,6 +214,20 @@ mod tests {
         assert_eq!(check(Geofence::keep_out(&square(400.0, 150.0)).unwrap()), crossed(2));
         assert_eq!(check(Geofence::keep_in(&square(0.0, 0.0)).unwrap()), crossed(2));
         assert_eq!(check(Geofence::keep_out(&square(0.0, 0.0)).unwrap()), crossed(1));
+    }
+
+    #[test]
+    fn a_mission_can_be_checked_before_there_is_a_vehicle() {
+        let mission = Mission::new(&demo_mission()).unwrap();
+        let fences = |fence: Geofence| Fences::new(on_earth(45.0, 10.0), &[fence]).unwrap();
+        let beside = fences(Geofence::keep_out(&square(400.0, 0.0)).unwrap());
+        assert_eq!(beside.check(&mission), Ok(()));
+        let around = fences(Geofence::keep_in(&square(0.0, 0.0)).unwrap());
+        assert_eq!(
+            around.check(&mission),
+            Err(Obstacle::CrossesFence { item: 2, fence: 1 })
+        );
+        assert_eq!(Fences::default().check(&mission), Ok(()));
     }
 
     #[test]

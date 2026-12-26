@@ -1,0 +1,20 @@
+flowchart LR
+    fix_(["fix"])
+    wheel_(["wheel"])
+    speed_(["speed"])
+    nothing_(["nothing = Vector1 :: new(0.0)"])
+    subgraph rate_slow["slow: every 5 steps"]
+        last_fix_{{"last_fix"}}
+        last_wheel_{{"last_wheel"}}
+        filter_["filter<br/><small>DetailedEstimator#lt;Filter, Motion, TwoSensors#lt;Sensor, Sensor#gt;#gt;</small>"]
+        careful_{{"careful"}}
+        limit_["limit<br/><small>Limit</small>"]
+    end
+    fix_ -- "(keep)" --> last_fix_
+    last_fix_ -- "first" --> filter_
+    wheel_ -- "(keep)" --> last_wheel_
+    last_wheel_ -- "second" --> filter_
+    nothing_ -- "input" --> filter_
+    filter_ --> careful_
+    careful_ --> limit_
+    limit_ -- "(hold)" --> speed_

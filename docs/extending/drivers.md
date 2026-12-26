@@ -8,8 +8,11 @@
 | Device | What it gives | Serial line |
 |---|---|---|
 | LD19 and LD06, 2D lidars | points with their own times, and whole turns | 230400 baud, one way |
+| RPLIDAR C1 and S1, 2D lidars | the same | 460800 baud for a C1, 256000 for an S1. The driver starts the lidar |
 | u-blox M9, M10 and F9, GNSS receivers | position and velocity with their uncertainty, for `strapdown` | as the receiver is set, or USB. The driver sends settings |
 | ICM-42688-P, IMU chip | angles and velocities with their times, for `strapdown` | none: an SPI bus of up to 24 MHz |
+| OptiTrack, motion capture | position and heading in a hall, for `strapdown` | none: the network |
+| iRobot Create 2, and Roomba 500 and 600, robot bases | the counts of the wheels, bumpers and wheel drops. It takes speeds | 115200 baud |
 
 ## A map from the bytes of a lidar
 
@@ -48,6 +51,16 @@ Mapping takes such a turn as a `LaserScan`, together with the limits of the lida
 On a real robot, the bytes come from a `SerialLine`.
 [The README](https://github.com/jbrodovsky/brant/blob/main/crates/brant-drivers/README.md) shows that. Where the lidar sits on the
 robot, and which way its front points, is for you to say in the settings of the map.
+
+### An RPLIDAR
+
+A C1 or S1 of Slamtec stands still until it is told to measure. The driver's `set_up` does that, and starts it again after it lost its
+power. From there on, its points go into `Turns` like those of the LD19.
+
+**It doesn't say when it measured.** So the driver finds the pace from the times when the packets come. In a test with packets that are
+up to 6 ms late, the points are at most 1 ms off after the first second. Before that they can be off by more than the line is late.
+
+**The older A1, A2 and A3 aren't read.** They send other formats. An S2 or S3 has more points in a turn than `Turns` keeps.
 
 ## A GNSS receiver
 
@@ -101,6 +114,136 @@ How far off the angle was after a minute, in degrees:
 
 **Nothing on this bus has a checksum.** A flipped bit in a number isn't noticed, so keep its wires short.
 
+## A robot base
+
+The iRobot Create 2 is a robot vacuum without the vacuum, made for teaching. You ask the driver for a speed ahead and a turn rate. The
+base sends the counts of its wheels, which `strapdown`'s `WheelEncoders` turns into motion:
+
+```rust
+--8<-- "crates/brant-examples/examples/robot_base.rs:tick"
+```
+
+**The size of the wheels has to be right.** The heading comes from the difference of the two wheels, and an error in it turns
+everything that follows. So `TestDrive` finds the size from a drive with a tape measure: straight ahead, and some turns on the spot.
+Here a simulated base has worn wheels that are 1 % smaller than new ones and 3 mm further apart than stated. After its test drive it maps an office
+and goes to each of the six rooms. All that the program knows comes from the bytes of the base and of an LD19:
+
+```bash
+cargo run --release -p brant-examples --example robot_base
+```
+
+```text
+test drive: 1.49 m and 4.9 turns
+mapped the office in 188 s
+How far off the robot was then, in centimetres:
+     by new wheels, as in the manual     122
+       by wheels from the test drive      71
+                  with the lidar too       4
+ 188 s: arrived, 2 cm from the goal, touched nothing
+ 216 s: arrived, 5 cm from the goal, touched nothing
+ 245 s: arrived, 3 cm from the goal, touched nothing
+ 264 s: arrived, 5 cm from the goal, touched nothing
+ 285 s: arrived, 4 cm from the goal, touched nothing
+ 315 s: arrived, 4 cm from the goal, touched nothing
+at 0.3 m/s the program fell silent: the base stopped after 18 cm
+```
+
+![The way of the robot through the office, and the same way by the counts of its wheels alone. After the test drive, these stay nearer to the true way.](../figures/robot_base.svg)
+
+The wheels alone aren't enough for a long drive either way. With the lidar, they needn't be.
+
+**It stops when the program falls silent.** If nobody asks for a speed in half a second, the driver stops the base. It also does after the cable was
+pulled, as soon as it is back.
+
+!!! danger "If the computer dies, the base drives on"
+    The Create 2 doesn't notice that nobody talks to it any more. Then only its own sensors stop it, at a cliff or when somebody lifts it. A
+    bumper doesn't. So keep it slow, and stay near it.
+
+**After it stopped itself, it waits for you.** `has_stopped_itself` says so, and `resume` lets it drive again.
+
+**Its encoders don't see which way a wheel turns.** They count the way that was asked for. When a wheel changes its way, it rolls on for a
+moment, and the driver counts that by how fast the wheel gets slower. It is up to some 3 mm off each time. Without that, the end of this drive
+would be 2.4 m off by the wheels alone.
+
+## Motion capture
+
+Cameras on the walls of a hall see where a vehicle is, to a millimetre. OptiTrack's program Motive sends that over the network in its
+protocol NatNet. The driver is on top of the open crate [`natnet`](https://docs.rs/natnet), and behind the feature `opti-track`. It needs
+a computer: it allocates.
+
+```rust
+--8<-- "crates/brant-examples/examples/motion_capture.rs:config"
+```
+
+[The README](https://github.com/jbrodovsky/brant/blob/main/crates/brant-drivers/README.md) has a program that connects to Motive. Each
+frame becomes a position and a heading:
+
+```rust
+--8<-- "crates/brant-examples/examples/motion_capture.rs:events"
+```
+
+[Sources of positions](outside.md#without-a-magnetometer) says how an autopilot starts from them, and flies with neither GNSS nor a
+magnetometer.
+
+### Check the axes before the first flight
+
+Motive doesn't know where north is, nor which end of your vehicle is the front.
+
+1. **Make the rigid body while the vehicle stands level and points along Motive's x-axis.** Motive takes that pose for "not turned".
+2. **Copy its *Streaming ID*** into `rigid_body`.
+3. **Say how the axes lie,** with `Hall::new`: where the origin is on the Earth, where the x-axis points, and which axis is up. That is *Up
+   Axis* in Motive's streaming settings, and the y-axis unless somebody changed it. In a hall without a magnetometer, you can call any
+   direction north.
+4. **Carry the vehicle through the hall, with its motors off,** and print what the driver says:
+
+    ```rust
+    --8<-- "crates/brant-examples/examples/motion_capture.rs:check"
+    ```
+
+    ```text
+    carried by hand:      north  east    up  heading
+    on the floor           0.00  0.00  0.00      0°
+    2 m to the north       2.00  0.00  0.00      0°
+    2 m to the east        2.00  2.00  0.00      0°
+    1 m up                 2.00  2.00  1.00      0°
+    nose to the east       2.00  2.00  1.00     90°
+    ```
+
+!!! danger "Don't fly if one of these is wrong"
+    With a wrong sign, the autopilot flies away from its place instead of back to it, and ever faster.
+
+### How late it is
+
+A frame says when the cameras were exposed and when it was sent, so the driver knows how old it is. Of the network it sees only what
+changes from frame to frame. Here an x500 flies round a square of 6 m. Motive takes 8 ms, and a wireless network up to
+12 ms more. For one second, the cameras don't see it:
+
+```bash
+cargo run --release -p brant-examples --example motion_capture
+```
+
+```text
+how far off its position was, in centimetres:   mean  worst
+  with the time when the cameras saw it          0.2    1.7
+  with the time when the frame came              2.6    8.8
+it landed 2 cm from the start
+```
+
+![How far off the position was over the time. With the time when the frame came it is off by centimetres whenever the vehicle moves. With the time of the cameras it stays below half of one, and reaches 1.7 while they don't see the vehicle.](../figures/motion_capture.svg)
+
+**A vehicle that isn't seen gives no position.** The frame then says `NotSeen`, and the vehicle goes on with its IMU. `NotSent` means that
+Motive streams no rigid body with this number.
+
+**Motive may be newer than the driver.** It reads NatNet 3.0 to 4.1. A newer Motive is asked for 4.1, which it only gives if its
+*Transmission Type* is *Unicast*. `too_new` says so if it didn't work.
+
+**Vicon isn't read yet.** Nobody has asked for it.
+
+## Both at once, on Linux
+
+[`brant record`](../tool/record.md) reads the receiver and the chip on a computer such as a Raspberry Pi, navigates with them and writes a
+log. That needs no code.
+
 ## When a device fails
 
 - **Broken bytes** cost only the packets that they are in. Points that are missing leave a hole in the turn. The IMU chip's bus is the exception: see above.
@@ -114,7 +257,7 @@ How far off the angle was after a minute, in degrees:
 
 1. **takes bytes and gives measurements,** in `receive`. It opens nothing, waits for nothing and doesn't allocate,
 2. **gives each measurement its own time.** Most devices count the time themselves, and `DeviceClock` fits that count to the clock of
-   the computer. Without one, take the time when the message came, less what it took on the line,
+   the computer. Without one, take the time when the message came, less what it took on the line, or find the pace as `rplidar.rs` does,
 3. **says how it is doing,** with a `Link`,
 4. **finds its way back** after a broken message, and loses no good one that follows,
 5. **says in the README** whether it has read a real device, and which.
@@ -127,6 +270,8 @@ points.
 ## What a simulated device can't show
 
 It is only as right as our reading of the manual. Where the LD19's manual says nothing, we guessed: that the time in a packet is that of
-its last point, and that a distance of zero means that nothing came back. The simulated IMU chip has no noise, no bias and no delay of
-its filters. None of them shows how black, shiny or sunlit walls look, clocks that drift with the temperature, or a supply that is too
+its last point, and that a distance of zero means that nothing came back. The RPLIDAR's doesn't say when it sends a packet, nor whether the angle in it is that
+of its first point. OptiTrack publishes no table of its bytes, so the simulated one follows that of the `natnet` crate, and a mistake in it would be in both. The simulated IMU chip has no noise, no bias and no delay of
+its filters. The simulated base has the wheels
+of a perfect floor: they don't slip. None of them shows how black, shiny or sunlit walls look, clocks that drift with the temperature, or a supply that is too
 weak for the motor.

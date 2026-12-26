@@ -11,10 +11,12 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
   other way round.
 - `crates/brant-route/`: brings a robot to a place on such a map. As `brant-map`, on which it builds.
 - `crates/brant-world/`: simulated rooms with a lidar and a robot that carries it. For a desktop computer.
+- `crates/brant-tags/`: finds AprilTags in pictures, and the vehicle by them. As `brant-map`, and it depends on no other crate of
+  Brant.
 - `crates/brant-drivers/`: drivers that turn the bytes of a device into measurements. `no_std`, and it depends on no other crate
-  of Brant. Opening a serial port is behind its `serial` feature. Its README says which devices have been tried for real.
+  of Brant. Opening a serial port is behind its `serial` feature, and motion capture, which allocates, behind `opti-track`. Its README says which devices have been tried for real.
 - `crates/brant-devices/`: simulated devices that send the same bytes, for testing the drivers. For a desktop computer. It must
-  not use `brant-drivers` outside of its tests, or a mistake could cancel itself.
+  not use `brant-drivers` or `brant-tags` outside of its tests, or a mistake could cancel itself.
 - `crates/brant-msgs/`: the messages between the microcontroller and a computer that plans. `no_std`.
 - `crates/brant-logs/`: reads logs of PX4, ArduPilot and Brant into one form. ArduPilot's code is GPL: read its public
   documents, never its source.
@@ -22,8 +24,8 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
   `brant-flight`.
 - `crates/brant-mavlink/`: the adapter between those messages and MAVLink, for ground stations. `no_std`, but it runs
   beside the flight code and never in it.
-- `crates/brant-cli/`: the `brant` binary with its `setup`, `fly`, `budget`, `plan`, `drive`, `doctor`, `convert` and `diagram` commands. Logs,
-  plots and replays are from `strapdown-cli`.
+- `crates/brant-cli/`: the `brant` binary with its `setup`, `fly`, `budget`, `plan`, `drive`, `tags`, `doctor`, `outage`, `record`, `convert` and `diagram`
+  commands. Logs, plots and replays are from `strapdown-cli`.
 - `crates/brant-compare/`: flies the same mission with Brant and with PX4, and scores both. For a desktop computer. PX4 is a
   program of its own that somebody has built elsewhere: nothing of it is in here, and CI doesn't fly it.
 - `crates/brant-blocks/` and `crates/brant-blocks-macros/`: block diagrams, with the `diagram!` macro. `no_std`. With
@@ -34,6 +36,10 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
   `src/logs/` makes logs up, with a fault in each, for tests and for the guide.
 - `viewer/`: `brant-view`, a Python package that shows flights in Rerun, on top of strapdown's `viewer/`. No crate
   depends on it.
+- `python/`: `brant`, a Python package that runs the `brant` binary, which its wheel contains, and gives its results as
+  data frames. It has no Rust of its own.
+- `scoreboard/`: compares Brant's navigation with PX4's EKF2 on public flight logs, and writes the tables of `docs/scoreboard.md`. A
+  Python package on which nothing depends. EKF2 is C++, so it is built in strapdown's `benchmarks/`, never in this workspace.
 - `examples/`: config files for `brant fly`, `brant drive` and `brant plan`.
 - `examples/own-navigation/`: a package outside of this workspace that flies on an estimator of its own. It has a lock file of its
   own: when a dependency moves, run `cargo check` there, too.
@@ -64,6 +70,8 @@ just no-c         # no dependency may need a C toolchain
 just starter      # `starter/` on three targets: `apt install qemu-system-arm`
 just own-navigation   # the example that uses Brant from outside
 just viewer       # format, lint, licenses and tests of viewer/; needs uv
+just python       # the same for python/; needs `cargo install cargo-about --features cli`, too. `just licenses` after a change of dependencies
+just scoreboard-check   # the same for scoreboard/
 ```
 
 ## strapdown
