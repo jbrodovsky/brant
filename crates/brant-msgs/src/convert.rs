@@ -6,8 +6,9 @@ use brant_flight as autopilot;
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Time, Velocity};
 use strapdown::uom::si::{acceleration, angle, angular_velocity, length, magnetic_flux_density, time, velocity};
 use strapdown::{
-    Body, Covariance, Geodetic, HeadingFix, LatitudeLongitude, Micros, Movement, NavError, NavQuantity, NavSolution,
-    Ned, PositionFix, RollPitchHeading, Rot, SensorEvent, SensorSample, SourceId, StartState, Vec3, VelocityFix,
+    Body, Covariance, Geodetic, HeadingFix, ImuId, ImuTrouble, LatitudeLongitude, Micros, Movement, NavError,
+    NavQuantity, NavSolution, Ned, PositionFix, RollPitchHeading, Rot, SensorEvent, SensorSample, SourceId, StartState,
+    Vec3, VelocityFix,
 };
 
 use crate::message::{
@@ -420,6 +421,10 @@ impl From<strapdown::Missing> for Missing {
                 horizontal_ut: microteslas(horizontal),
                 vertical_ut: microteslas(vertical),
             },
+            strapdown::Missing::Imu { imu, trouble } => Self::Imu {
+                imu: imu.0,
+                is_silent: trouble == ImuTrouble::Silent,
+            },
             _ => Self::Other,
         }
     }
@@ -483,6 +488,14 @@ impl Missing {
             } => strapdown::Missing::Disturbed {
                 horizontal: microteslas(horizontal_ut),
                 vertical: microteslas(vertical_ut),
+            },
+            Self::Imu { imu, is_silent } => strapdown::Missing::Imu {
+                imu: ImuId(imu),
+                trouble: if is_silent {
+                    ImuTrouble::Silent
+                } else {
+                    ImuTrouble::Disagrees
+                },
             },
             Self::Other => return None,
         })
