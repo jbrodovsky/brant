@@ -66,7 +66,7 @@ kind = "none"
 # The time from one fix to the next.
 #gnss_interval_s = 1.0
 # How long the receiver calculates before a fix comes out, up to 1. A real one
-# takes 0.05 to 0.2. With more than 0, set `late_measurements` below, too.
+# takes 0.05 to 0.2. `late_measurements` below says what becomes of such a fix.
 #gnss_delay_s = 0.0
 # Standard deviations of a fix, to the north, to the east and down.
 #gnss_position_m = [1.5, 1.5, 3.0]
@@ -114,10 +114,10 @@ mag = true
 #mag_bias_walk_ut_per_sqrt_h = 0.0
 # How far the magnetic field may be from the one that it expects.
 #unmodeled_magnetic_field_ut = 5.0
-# What it does about a fix that comes late: "unused", "rollback", which goes back
-# and calculates anew, or "delayed_horizon", which stays some steps behind and
-# suits a microcontroller.
-#late_measurements = "unused"
+# What it does about a fix that comes late: "rollback" goes back and calculates
+# anew, "delayed_horizon" stays some steps behind, which suits a microcontroller,
+# and "unused" leaves it out.
+#late_measurements = "rollback"
 # Whether it tries several headings if the start doesn't say well enough which.
 #heading_search = true
 # Whether it rejects measurements that look wrong.

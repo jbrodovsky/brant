@@ -66,7 +66,7 @@ changed for good.
     A real fix comes some 50 to 200 ms after its moment, and a plain `Ins` doesn't use it. On a computer, make it with
     [`with_rollback`](https://github.com/jbrodovsky/strapdown-rs/blob/v2/crates/strapdown/src/ins.rs), and on a microcontroller
     with `with_delayed_horizon`. [Fly](../tool/fly.md#late-gnss-fixes) shows what that does in a simulated flight. The starter project
-    doesn't do this yet.
+    does this already, and so does `brant fly`.
 
 ## An IMU chip
 

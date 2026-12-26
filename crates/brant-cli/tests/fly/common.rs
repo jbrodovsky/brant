@@ -4,9 +4,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use brant_cli::config::{
-    ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig, LegConfig,
-    OrbitDirection, Output, SensorsConfig, SimulatorKind, SimulatorSource, StartConfig, VehicleConfig, VehicleKind,
-    WindConfig,
+    ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig,
+    LateMeasurements, LegConfig, OrbitDirection, Output, SensorsConfig, SimulatorKind, SimulatorSource, StartConfig,
+    VehicleConfig, VehicleKind, WindConfig,
 };
 use brant_cli::fly::FlightSummary;
 use strapdown::MeasurementKind;
@@ -147,6 +147,7 @@ pub(crate) fn in_code(vehicle: VehicleKind, output: &Path) -> FlightConfig {
         estimator: EstimatorConfig {
             baro: true,
             mag: true,
+            late_measurements: LateMeasurements::Rollback,
             ..EstimatorConfig::new(EstimatorKind::Ukf)
         },
         guidance: GuidanceConfig::VectorField {
