@@ -1,6 +1,6 @@
 //! A robot with a lidar in a simulated room.
 
-use strapdown::nalgebra::{Rotation2, Vector2};
+use strapdown::nalgebra::{Rotation2, UnitQuaternion, Vector2};
 use strapdown::uom::si::angle::{degree, radian};
 use strapdown::uom::si::angular_velocity::radian_per_second;
 use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, Velocity};
@@ -8,7 +8,7 @@ use strapdown::uom::si::length::meter;
 use strapdown::uom::si::velocity::meter_per_second;
 use strapdown::{
     DifferentialDrive, Geodetic, LatitudeLongitude, Micros, NavError, PlanarConfig, PlanarNavigator, PlanarPose,
-    PlanarStart, Plant, SensorEvent, SensorSource, SourceId, TangentPlane, WheelRates,
+    PlanarStart, Plant, Rot, SensorEvent, SensorSource, SourceId, TangentPlane, WheelRates,
 };
 use strapdown_physics::{
     BodyState, DifferentialRover, ImuErrors, OdometryErrors, RoverConfig, Seed, SensorErrors, SensorSuite,
@@ -20,6 +20,8 @@ use crate::{FloorPlan, Lidar, LidarConfig, Scan, Scene};
 
 /// How often the simulation looks at the robot.
 const TICK: Micros = Micros(10_000);
+/// The time from one sample of the IMU to the next.
+const IMU_INTERVAL: Micros = Micros(4_000);
 
 /// North and east in metres.
 pub fn position(pose: &PlanarPose) -> Vector2<f64> {
@@ -43,13 +45,80 @@ pub const WHEELS: SourceId = SourceId(1);
 ///
 /// Returns an error if the pose isn't finite.
 pub fn navigator(start: PlanarPose) -> Result<PlanarNavigator, NavError> {
-    let start = PlanarStart {
-        time: Micros(0),
-        pose: start,
-        position_sigma: Length::new::<meter>(0.01),
-        heading_sigma: Angle::new::<degree>(0.5),
-    };
-    PlanarNavigator::new(PlanarConfig::new(plane()?), start)
+    MotionSensors::wheels().navigator(start)
+}
+
+/// What shows a robot how it moves, with the errors of each: an IMU, up to two odometry sensors, or any mix of them.
+///
+/// # Examples
+///
+/// A robot whose wheels have an IMU beside them:
+///
+/// ```
+/// use brant_world::MotionSensors;
+/// use strapdown::PlanarPose;
+/// use strapdown_physics::ImuErrors;
+///
+/// let sensors = MotionSensors { imu: Some(ImuErrors::bmi088()), ..MotionSensors::wheels() };
+/// let navigator = sensors.navigator(PlanarPose::default())?;
+/// # Ok::<(), strapdown::NavError>(())
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MotionSensors {
+    /// The IMU, which measures 250 times a second.
+    pub imu: Option<ImuErrors>,
+    /// What shows how fast the robot moves and turns.
+    pub odometry: [Option<OdometryErrors>; 2],
+}
+
+impl MotionSensors {
+    /// Encoders on small wheels, 50 times a second, and nothing else. They were measured a little wrong, differently for
+    /// each seed: typically, the distance is off by 0.5% and turns are by 1%.
+    pub fn wheels() -> Self {
+        Self {
+            imu: None,
+            odometry: [Some(encoders()), None],
+        }
+    }
+
+    /// An estimator that is told of these sensors, and that knows where the robot starts, to 1 cm and half a degree.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the pose isn't finite or the IMU has no noise.
+    pub fn navigator(&self, start: PlanarPose) -> Result<PlanarNavigator, NavError> {
+        let start = PlanarStart {
+            time: Micros(0),
+            pose: start,
+            position_sigma: Length::new::<meter>(0.01),
+            heading_sigma: Angle::new::<degree>(0.5),
+        };
+        let config = PlanarConfig::new(plane()?);
+        let config = self.imu.map_or(config, |imu| PlanarConfig {
+            accel_noise: imu.accel_noise,
+            gyro_noise: imu.gyro_noise,
+            accel_bias_walk: imu.accel_bias_walk,
+            gyro_bias_walk: imu.gyro_bias_walk,
+            ..config
+        });
+        PlanarNavigator::new(config, start)
+    }
+
+    /// The simulated sensors. Those of a robot without an IMU have one too, which nobody asks.
+    fn suite(&self, seed: Seed) -> Result<SensorSuite, NavError> {
+        let errors = SensorErrors {
+            odometry: self.odometry,
+            ..SensorErrors::new(self.imu.unwrap_or_else(ImuErrors::bmi088))
+        };
+        SensorSuite::new(errors, seed)
+    }
+}
+
+/// How many whole ticks there are until `time`, and which part of the next.
+fn ticks_until(time: Micros) -> (usize, f64) {
+    let ticks = time.0.checked_div(TICK.0).unwrap_or(0);
+    let part = time.0.checked_rem(TICK.0).unwrap_or(0) as f64 / TICK.0 as f64;
+    (usize::try_from(ticks).unwrap_or(usize::MAX), part)
 }
 
 /// How a robot at `to` looks from one at `from`: `north` is forward of it, and `east` is to its right.
@@ -67,12 +136,10 @@ pub fn seen_from(from: &PlanarPose, to: &PlanarPose) -> PlanarPose {
 pub enum Seen {
     /// A turn of the lidar.
     Scan(Scan),
-    /// The odometry of its wheels.
+    /// A reading of what shows how it moves, such as the odometry of its wheels.
     Sensor(SensorEvent),
 }
 
-/// The odometry of small wheels, 50 times a second. They were measured a little wrong, differently for each seed: typically, the
-/// distance is off by 0.5% and turns are by 1%.
 fn encoders() -> OdometryErrors {
     OdometryErrors {
         source: WHEELS,
@@ -114,6 +181,8 @@ pub struct LidarRobot {
     lidar: Lidar,
     /// Where it truly was after each tick.
     poses: Vec<PlanarPose>,
+    /// The same along the axes of the Earth, and how it moved.
+    states: Vec<BodyState>,
 }
 
 /// The plane on which the rooms are. Where on Earth it is doesn't matter to anything here.
@@ -136,19 +205,31 @@ impl LidarRobot {
     ///
     /// Returns an error if the simulator refuses a setting.
     pub fn new(plan: FloorPlan, lidar: LidarConfig, seed: Seed) -> Result<Self, NavError> {
+        Self::with_sensors(plan, lidar, &MotionSensors::wheels(), seed)
+    }
+
+    /// The same, with other sensors that show how it moves.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the simulator refuses a setting.
+    pub fn with_sensors(
+        plan: FloorPlan,
+        lidar: LidarConfig,
+        sensors: &MotionSensors,
+        seed: Seed,
+    ) -> Result<Self, NavError> {
         let wheels = DifferentialDrive::new(Length::new::<meter>(0.033), Length::new::<meter>(0.16))?;
         let config = RoverConfig {
-            imu_interval: None,
+            imu_interval: sensors.imu.map(|_| IMU_INTERVAL),
             ..RoverConfig::new(plane()?, wheels)
         };
-        let errors = SensorErrors {
-            odometry: [Some(encoders()), None],
-            ..SensorErrors::new(ImuErrors::bmi088())
-        };
-        let sensors = SensorSuite::new(errors, seed)?;
+        let sensors = sensors.suite(seed)?;
         let start = plan.start();
+        let rover = DifferentialRover::new(config, sensors, Micros(0), start)?;
         Ok(Self {
-            rover: DifferentialRover::new(config, sensors, Micros(0), start)?,
+            states: vec![rover.true_state()],
+            rover,
             wheels,
             lidar: Lidar::new(lidar, seed)?,
             poses: vec![start],
@@ -172,6 +253,7 @@ impl LidarRobot {
         self.rover.advance(now)?;
         let pose = self.rover.pose();
         self.poses.push(pose);
+        self.states.push(self.rover.true_state());
         self.lidar.observe(now, &pose, &self.scene)?;
         let mut seen = Vec::new();
         while let Some(event) = self.rover.next()? {
@@ -277,18 +359,36 @@ impl LidarRobot {
         self.rover.pose()
     }
 
-    /// Where it truly is, along the axes of the Earth, and how it moves. Its place on the [plane] is that on the floor plan.
+    /// Where it truly was at a time, along the axes of the Earth, and how it moved, on a straight line between two ticks. After
+    /// the last tick, it is taken to stay as it is. Its place on the [plane] is that on the floor plan.
     ///
     /// [plane]: crate::plane
-    pub fn true_state(&self) -> BodyState {
-        self.rover.true_state()
+    pub fn true_state_at(&self, time: Micros) -> BodyState {
+        let (tick, part) = ticks_until(time);
+        let state = |tick: usize| {
+            self.states
+                .get(tick)
+                .copied()
+                .unwrap_or_else(|| self.rover.true_state())
+        };
+        let from = state(tick);
+        if part <= 0.0 {
+            return from;
+        }
+        let to = state(tick.saturating_add(1));
+        let turn = (from.attitude.raw().inverse() * to.attitude.raw()).scaled_axis() * part;
+        BodyState {
+            position: from.position + (to.position - from.position) * part,
+            velocity: from.velocity + (to.velocity - from.velocity) * part,
+            attitude: Rot::from_raw(from.attitude.raw() * UnitQuaternion::from_scaled_axis(turn)),
+            rate: from.rate + (to.rate - from.rate) * part,
+        }
     }
 
     /// Where it truly was at a time, on a straight line between two ticks.
     pub fn pose_at(&self, time: Micros) -> PlanarPose {
-        let tick = usize::try_from(time.0.checked_div(TICK.0).unwrap_or(0)).unwrap_or(usize::MAX);
+        let (tick, part) = ticks_until(time);
         let pose = |tick: usize| self.poses.get(tick).copied().unwrap_or_else(|| self.pose());
-        let part = time.0.checked_rem(TICK.0).unwrap_or(0) as f64 / TICK.0 as f64;
         let (from, to) = (pose(tick), pose(tick.saturating_add(1)));
         PlanarPose {
             north: from.north + (to.north - from.north) * part,

@@ -34,6 +34,14 @@ pub enum DriveError {
         /// Why not.
         source: RouteError,
     },
+    /// A sensor that the config describes can't be used, or one is missing. Nothing has driven.
+    #[error("{section}: {problem}")]
+    Sensor {
+        /// The section of the config, as it is written there.
+        section: String,
+        /// Which key, and why.
+        problem: String,
+    },
     /// A setting of the output can't be used.
     #[error("[output]: {0}")]
     Output(&'static str),
