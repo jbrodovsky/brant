@@ -47,9 +47,11 @@ These take something away from both autopilots alike. They can be combined, and 
 |---|---|
 | `--gnss-outage <seconds>` | no fixes for so long, from 40 s after the lift-off of each autopilot |
 | `--no-mag` | no magnetometer from then until the end |
-| `--lost-after <seconds>` | another time for these two |
+| `--lost-after <seconds>` | another time for whatever is lost in flight |
 | `--noisy-imu <factor>` | more noise in the IMU, all the time: 5 is what the config has, and 1 is a BMI088 on a table |
 | `--tell-noise` | with it, Brant's estimator is told of that noise |
+| `--imus <number>` | so many IMUs of the same kind, up to three, each with errors of its own. Both autopilots run a filter for each |
+| `--imu-failure <kind>` | the first of them fails from 40 s after the lift-off until the end: it `stops`, `sticks`, `jumps` or `drifts` |
 | `--late-gnss <seconds>` | how late the fixes come, up to the 0.3 s that PX4 can be told of. Both are told |
 
 A sensor is lost in flight, and never missing from the start. Brant is told its heading there, within 2 degrees, while PX4

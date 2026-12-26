@@ -1,6 +1,7 @@
 //! The connection over which PX4 gets its measurements and says what the motors should do.
 
 use std::io::{self, ErrorKind, Write};
+use std::iter;
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -13,7 +14,7 @@ use num_traits::ToPrimitive;
 use strapdown::uom::si::f64::AngularVelocity;
 use strapdown::uom::si::magnetic_flux_density::gauss;
 use strapdown::uom::si::{angle, angular_velocity, length, pressure, velocity};
-use strapdown::{FixVelocity, Geodetic, GnssFix, ImuIncrement, Micros, SensorEvent, SensorSample};
+use strapdown::{FixVelocity, Geodetic, GnssFix, ImuId, ImuIncrement, Micros, SensorEvent, SensorSample};
 
 use super::PATIENCE;
 use super::frames::{Frames, Writer};
@@ -40,8 +41,10 @@ pub(super) struct SimulatorLink {
     stream: TcpStream,
     frames: Frames,
     writer: Writer,
-    /// What came since the last sample of the IMU, and goes with the next one.
+    /// What came since the last sample of the IMUs, and goes with the next one.
     pending: HIL_SENSOR_DATA,
+    /// The samples of the IMUs themselves, each with its number.
+    imus: Vec<(ImuId, ImuIncrement)>,
     /// Whether PX4 has answered a sample yet. From then on, it answers each one.
     answers: bool,
     rotors: [AngularVelocity; 4],
@@ -56,12 +59,13 @@ impl SimulatorLink {
         Ok(Listener(listener))
     }
 
-    /// Sends what a sensor has measured. The other sensors wait for the next sample of the IMU, which is at most 4 ms
-    /// away, because PX4 takes its time from that.
+    /// Sends what a sensor has measured, or keeps it for [`send_imus`](Self::send_imus), because PX4 takes its time from
+    /// that.
     pub(super) fn send(&mut self, event: &SensorEvent) -> Result<(), CompareError> {
         let now = event.available_at;
         match &event.sample {
-            SensorSample::Imu(increment) => self.send_imu(now, increment)?,
+            SensorSample::Imu(increment) => self.imus.push((ImuId::FIRST, *increment)),
+            SensorSample::SpareImu(spare) => self.imus.push((spare.imu, spare.increment)),
             SensorSample::Baro(sample) => {
                 self.pending.abs_pressure = single(sample.pressure.get::<pressure::hectopascal>());
                 self.pending.temperature = TEMPERATURE;
@@ -100,21 +104,32 @@ impl SimulatorLink {
         Ok(())
     }
 
-    /// Sends the mean rate and the mean specific force over the interval, with whatever else has come.
-    fn send_imu(&mut self, now: Micros, increment: &ImuIncrement) -> io::Result<()> {
-        let interval = increment.interval.as_seconds();
-        let mut message = std::mem::take(&mut self.pending);
-        message.time_usec = now.0;
-        [message.xgyro, message.ygyro, message.zgyro] = (increment.angle.si() / interval).map(single).into();
-        [message.xacc, message.yacc, message.zacc] = (increment.velocity.si() / interval).map(single).into();
-        message.fields_updated |= HilSensorUpdatedFlags::HIL_SENSOR_UPDATED_XACC
-            | HilSensorUpdatedFlags::HIL_SENSOR_UPDATED_YACC
-            | HilSensorUpdatedFlags::HIL_SENSOR_UPDATED_ZACC
-            | HilSensorUpdatedFlags::HIL_SENSOR_UPDATED_XGYRO
-            | HilSensorUpdatedFlags::HIL_SENSOR_UPDATED_YGYRO
-            | HilSensorUpdatedFlags::HIL_SENSOR_UPDATED_ZGYRO;
-        self.pending = nothing_new();
-        self.write(&MavMessage::HIL_SENSOR(message))
+    /// Sends what the IMUs measured up to `now`, with whatever else has come.
+    ///
+    /// The message of the first IMU carries the rest, and comes first and always, also if that IMU has failed: PX4 waits for
+    /// it. Those of the others come directly after it.
+    pub(super) fn send_imus(&mut self, now: Micros) -> io::Result<()> {
+        let mut first = std::mem::replace(&mut self.pending, nothing_new());
+        first.time_usec = now.0;
+        let mut spares = Vec::new();
+        for (imu, increment) in self.imus.drain(..) {
+            if imu == ImuId::FIRST {
+                add_imu(&mut first, &increment);
+            } else {
+                let mut spare = HIL_SENSOR_DATA {
+                    time_usec: now.0,
+                    id: imu.0,
+                    ..nothing_new()
+                };
+                add_imu(&mut spare, &increment);
+                spares.push(spare);
+            }
+        }
+        let bytes: Vec<u8> = iter::once(first)
+            .chain(spares)
+            .flat_map(|message| self.writer.write(&MavMessage::HIL_SENSOR(message)))
+            .collect();
+        self.stream.write_all(&bytes)
     }
 
     fn write(&mut self, message: &MavMessage) -> io::Result<()> {
@@ -162,6 +177,7 @@ impl Listener {
                         frames: Frames::default(),
                         writer: Writer::new(1, 200),
                         pending: nothing_new(),
+                        imus: Vec::new(),
                         answers: false,
                         rotors: [AngularVelocity::default(); 4],
                     });
@@ -177,6 +193,19 @@ impl Listener {
             }
         }
     }
+}
+
+/// Puts the mean rate and the mean specific force over the interval of `increment` into `message`.
+fn add_imu(message: &mut HIL_SENSOR_DATA, increment: &ImuIncrement) {
+    let interval = increment.interval.as_seconds();
+    [message.xgyro, message.ygyro, message.zgyro] = (increment.angle.si() / interval).map(single).into();
+    [message.xacc, message.yacc, message.zacc] = (increment.velocity.si() / interval).map(single).into();
+    message.fields_updated |= HilSensorUpdatedFlags::HIL_SENSOR_UPDATED_XACC
+        | HilSensorUpdatedFlags::HIL_SENSOR_UPDATED_YACC
+        | HilSensorUpdatedFlags::HIL_SENSOR_UPDATED_ZACC
+        | HilSensorUpdatedFlags::HIL_SENSOR_UPDATED_XGYRO
+        | HilSensorUpdatedFlags::HIL_SENSOR_UPDATED_YGYRO
+        | HilSensorUpdatedFlags::HIL_SENSOR_UPDATED_ZGYRO;
 }
 
 /// A message that says of no sensor that it has measured. The default of the flags isn't that.

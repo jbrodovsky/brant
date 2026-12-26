@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use brant_cli::config::{FlightConfig, MissionConfig};
-use brant_cli::fly;
+use brant_cli::fly::{self, ImuFailures};
 use strapdown::nalgebra::Vector3;
 use strapdown::{Geodetic, Micros, NavError, Plant, SensorEvent, SensorSample, SensorSource};
 use strapdown_physics::{Multirotor, Simulator};
@@ -83,6 +83,8 @@ impl Px4 {
             ground,
             degradation: *degradation,
             lift_off: None,
+            imu_failures: ImuFailures::new(&config)?,
+            config,
             has_flown: false,
             flight: Flight {
                 contender: Contender::Px4,
@@ -106,8 +108,11 @@ struct Px4Flight {
     simulator: SimulatorLink,
     ground: GroundLink,
     degradation: Degradation,
+    /// What it flies in, for the failures that begin some time after the lift-off.
+    config: FlightConfig,
     /// When it left the ground.
     lift_off: Option<Micros>,
+    imu_failures: ImuFailures,
     has_flown: bool,
     flight: Flight,
 }
@@ -155,13 +160,18 @@ impl Px4Flight {
         self.note_contact(&point);
         if self.lift_off.is_none() && point.has_lifted_off() {
             self.lift_off = Some(now);
+            self.degradation.lose(&mut self.config, now);
+            self.imu_failures = ImuFailures::new(&self.config)?;
         }
         for event in events_up_to_sample(&mut self.world)? {
             let is_lost = |lift_off| self.degradation.withholds(&event, lift_off);
-            if !self.lift_off.is_some_and(is_lost) {
+            if !self.lift_off.is_some_and(is_lost)
+                && let Some(event) = self.imu_failures.change(event)
+            {
                 self.simulator.send(&event)?;
             }
         }
+        self.simulator.send_imus(now)?;
         let rotors = self.simulator.rotors(now, &mut self.process)?;
         self.world.command(&rotors)?;
         for believed in self.ground.exchange(now)? {

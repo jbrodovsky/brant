@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use brant_cli::config::{FlightConfig, OutageConfig};
+use brant_cli::config::{FlightConfig, ImuFailureConfig, ImuFailureKind, OutageConfig};
 use strapdown::{Micros, SensorEvent, SensorSample};
 
 use crate::CompareError;
@@ -37,6 +37,13 @@ pub struct Degradation {
     /// own settings already allow for more noise than that.
     #[arg(long, requires = "noisy_imu")]
     pub tell_noise: bool,
+    /// How many IMUs the vehicle carries, from 1 to 3, in place of the config's: all like the config's first, each with
+    /// errors of its own. Each autopilot has a filter for each.
+    #[arg(long, value_name = "NUMBER", value_parser = clap::value_parser!(u8).range(1..=3))]
+    pub imus: Option<u8>,
+    /// The first IMU fails in flight, until the end.
+    #[arg(long, value_name = "KIND")]
+    pub imu_failure: Option<ImuFailure>,
     /// How late the fixes come, in seconds, in place of the `delay_s` of the config's receiver. Both autopilots are told.
     #[arg(long, value_name = "SECONDS")]
     pub late_gnss: Option<f64>,
@@ -50,6 +57,8 @@ impl Default for Degradation {
             lost_after: 40.0,
             noisy_imu: None,
             tell_noise: false,
+            imus: None,
+            imu_failure: None,
             late_gnss: None,
         }
     }
@@ -63,6 +72,8 @@ impl Degradation {
             self.no_mag.then(|| "no-mag".to_owned()),
             self.noisy_imu
                 .map(|factor| format!("noisy-imu-{factor}x{}", if self.tell_noise { "-told" } else { "" })),
+            self.imus.map(|imus| format!("imus-{imus}")),
+            self.imu_failure.map(|failure| format!("imu-{}", failure.name())),
             self.late_gnss
                 .map(|seconds| format!("late-gnss-{:.0}ms", seconds * 1000.0)),
         ];
@@ -82,16 +93,21 @@ impl Degradation {
     /// autopilot, or if PX4 can't be told how late the fixes are.
     pub fn apply(&self, config: &FlightConfig) -> Result<FlightConfig, CompareError> {
         let mut config = config.clone();
-        if config.source.gnss_outage.is_some() || config.source.mag_outage.is_some() {
+        if config.source.gnss_outage.is_some()
+            || config.source.mag_outage.is_some()
+            || !config.source.imu_failure.is_empty()
+        {
             return Err(CompareError::Mission(
-                "leave the outages to this program, which counts from the lift-off of each autopilot",
+                "leave the outages and failures to this program, which counts from the lift-off of each autopilot",
             ));
         }
         let mut sensors = config.sensors_on_board();
         if let Some(factor) = self.noisy_imu {
-            let imu = sensors.imu.get_or_insert_default();
-            let more = factor / imu.noise_scale;
-            imu.noise_scale = factor;
+            let told = sensors.imu.first().copied().unwrap_or_default().noise_scale;
+            let more = factor / told;
+            for imu in &mut sensors.imu {
+                imu.noise_scale = factor;
+            }
             if self.tell_noise {
                 let estimator = &mut config.estimator;
                 for noise in [
@@ -110,13 +126,22 @@ impl Degradation {
                 ));
             }
         }
+        if let Some(imus) = self.imus {
+            let first = sensors.imu.first().copied().unwrap_or_default();
+            sensors.imu = vec![first; usize::from(imus)];
+        }
+        if self.imu_failure.is_some() && sensors.imu.len() < 2 {
+            return Err(CompareError::Mission(
+                "an IMU can only fail if there is another one, so add `--imus 3`",
+            ));
+        }
         config.sensors = Some(sensors);
         Ok(config)
     }
 
     /// Whether a sensor is lost in flight.
     pub const fn has_losses(&self) -> bool {
-        self.gnss_outage.is_some() || self.no_mag
+        self.gnss_outage.is_some() || self.no_mag || self.imu_failure.is_some()
     }
 
     /// Adds the losses of a flight that lifts off at `lift_off` to `config`.
@@ -125,6 +150,7 @@ impl Degradation {
         let outage = |duration_s| OutageConfig { begin_s, duration_s };
         config.source.gnss_outage = self.gnss_outage.map(outage);
         config.source.mag_outage = self.no_mag.then(|| outage(TO_THE_END));
+        config.source.imu_failure = self.imu_failure.iter().map(|failure| failure.from(begin_s)).collect();
     }
 
     /// Whether `event` is lost in a flight that lifted off at `lift_off`. It is the same as what [`lose`](Self::lose)
@@ -142,6 +168,48 @@ impl Degradation {
         duration
             .and_then(lost)
             .is_some_and(|lost| lost.contains(&event.measured_at))
+    }
+}
+
+/// How an IMU fails. How far off it is then was chosen for a failure that no filter can fly on with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+pub enum ImuFailure {
+    /// It sends nothing any more.
+    Stops,
+    /// It sends its last sample again and again.
+    Sticks,
+    /// Its gyroscope is off by 0.2 rad/s, or 11 degrees per second.
+    Jumps,
+    /// Its gyroscope gets worse by 0.01 rad/s every second.
+    Drifts,
+}
+
+impl ImuFailure {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Stops => "stops",
+            Self::Sticks => "sticks",
+            Self::Jumps => "jumps",
+            Self::Drifts => "drifts",
+        }
+    }
+
+    /// The failure of the first IMU from `begin_s` on.
+    const fn from(self, begin_s: f64) -> ImuFailureConfig {
+        let (kind, roll_rate) = match self {
+            Self::Stops => (ImuFailureKind::Stops, 0.0),
+            Self::Sticks => (ImuFailureKind::Sticks, 0.0),
+            Self::Jumps => (ImuFailureKind::Jumps, 0.2),
+            Self::Drifts => (ImuFailureKind::Drifts, 0.01),
+        };
+        ImuFailureConfig {
+            imu: 0,
+            kind,
+            begin_s,
+            duration_s: None,
+            gyro_rad_s: [roll_rate, 0.0, 0.0],
+            accel_m_s2: [0.0; 3],
+        }
     }
 }
 
@@ -222,7 +290,7 @@ mod tests {
             ..Degradation::default()
         };
         let sensors = degradation.apply(&config()).unwrap().sensors.unwrap();
-        let (imu, receiver) = (sensors.imu.unwrap(), sensors.gnss.unwrap());
+        let (imu, receiver) = (sensors.imu[0], sensors.gnss.unwrap());
         assert_eq!([imu.noise_scale, receiver.delay_s], [20.0, 0.25]);
     }
 
@@ -242,6 +310,29 @@ mod tests {
         // The config's sensors have a factor of 5.
         assert!((noise(&degradation) - 4.0 * plain).abs() < 1e-12);
         assert_eq!(degradation.name(), "noisy-imu-20x-told");
+    }
+
+    #[test]
+    fn the_first_of_several_imus_fails_after_the_lift_off() {
+        let mut degradation = Degradation {
+            imus: Some(3),
+            imu_failure: Some(ImuFailure::Drifts),
+            ..Degradation::default()
+        };
+        assert_eq!(degradation.name(), "imus-3+imu-drifts");
+        assert!(degradation.has_losses());
+        let mut config = degradation.apply(&config()).unwrap();
+        assert_eq!(config.sensors_on_board().imu.len(), 3);
+        degradation.lose(&mut config, seconds(14.0));
+        let [failure] = config.source.imu_failure[..] else {
+            panic!("there is one failure");
+        };
+        assert_eq!((failure.imu, failure.kind), (0, ImuFailureKind::Drifts));
+        assert!((failure.begin_s - 54.0).abs() < 1e-9 && failure.duration_s.is_none());
+
+        // With one IMU, both would only fall.
+        degradation.imus = None;
+        assert!(degradation.apply(&self::config()).is_err());
     }
 
     #[test]
