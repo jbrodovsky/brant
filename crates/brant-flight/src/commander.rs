@@ -23,7 +23,9 @@
 //!
 //! # Disarmed
 //!
-//! The actuators are off. The events go to an [`Alignment`], which finds out where the vehicle is and how it stands.
+//! The actuators are off. The events go to an [`Alignment`], which finds out where the vehicle is and how it stands. On a
+//! vehicle with several IMUs, that is a [`RedundantAlignment`](strapdown::RedundantAlignment). It gives a start to the
+//! estimator of each, and none as long as an IMU is silent or contradicts the others.
 //! There is no estimator yet: one that stands for long grows sure of what nothing has measured. With every step,
 //! [`Disarmed::ready`] says all that still keeps the vehicle from being armed.
 //!
@@ -63,8 +65,8 @@ use core::fmt;
 use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length;
 use strapdown::{
-    Alignment, Ecef, Estimator, HealthLimits, MeasurementReport, Micros, NavError, Position, SensorEvent, SensorSample,
-    StartState, Vec3,
+    Aligner, Alignment, Ecef, Estimator, HealthLimits, MeasurementReport, Micros, NavError, Position, SensorEvent,
+    SensorSample, StartState, Vec3,
 };
 
 use crate::fences::FencesFromStart;
@@ -148,9 +150,9 @@ struct FenceCheck {
 /// Commands a vehicle through whole flights, from disarmed to disarmed. The [module](self) says how.
 ///
 /// `E`, `L`, `A` and `V` are the parts of an [`Autopilot`](crate::Autopilot), and `F` makes the estimator for each
-/// flight.
-pub struct Commander<E, L, A, V: Manoeuvres, F> {
-    alignment: Alignment,
+/// flight. `G` finds the start: an [`Alignment`], or a [`RedundantAlignment`](strapdown::RedundantAlignment) for several IMUs.
+pub struct Commander<E, L, A, V: Manoeuvres, F, G = Alignment> {
+    alignment: G,
     make_estimator: F,
     /// As good as new. Each flight gets a copy.
     parts: Parts<L, A, V>,
@@ -171,7 +173,7 @@ pub struct Commander<E, L, A, V: Manoeuvres, F> {
     now: Micros,
 }
 
-impl<E, L, A, V: Manoeuvres, F> fmt::Debug for Commander<E, L, A, V, F> {
+impl<E, L, A, V: Manoeuvres, F, G> fmt::Debug for Commander<E, L, A, V, F, G> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let stage = self.flight.as_ref().map(Flight::stage);
         f.debug_struct("Commander")
@@ -181,18 +183,20 @@ impl<E, L, A, V: Manoeuvres, F> fmt::Debug for Commander<E, L, A, V, F> {
     }
 }
 
-impl<E, L, A, V, F> Commander<E, L, A, V, F>
+impl<E, L, A, V, F, G> Commander<E, L, A, V, F, G>
 where
     E: Estimator,
     L: CourseLaw + Clone,
     A: MotionLaw<V::Motion> + Clone,
     V: Manoeuvres + Clone,
     V::Command: FromPath,
-    F: Fn(&StartState) -> Result<E, NavError>,
+    F: Fn(&G::Start) -> Result<E, NavError>,
+    G: Aligner,
 {
     /// A commander of a vehicle that is disarmed and has no mission.
     ///
-    /// `make_estimator` is called with every arming. It gets the state that `alignment` has found.
+    /// `make_estimator` is called with every arming. It gets the start that `alignment` has found: a
+    /// [`StartState`], or one for each IMU if there are several.
     ///
     /// # Errors
     ///
@@ -202,7 +206,7 @@ where
     ///   zero or more;
     /// - a [`Navigation`](ControlFault::Navigation) if one of the `health_limits` isn't a number above zero.
     pub fn new(
-        alignment: Alignment,
+        alignment: G,
         make_estimator: F,
         follower: PathFollower<L>,
         motion_law: A,
@@ -325,7 +329,7 @@ where
         if self.flight.is_some() {
             return None;
         }
-        self.alignment.start(self.now).ok()
+        self.alignment.start(self.now).ok().map(|start| *start.as_ref())
     }
 
     /// Decides what to do, does it, and gives what the actuators should do from `now` on.
@@ -372,7 +376,7 @@ where
         self.fence_check = None;
         let (start, route) = self.check_ready().map_err(Refusal::NotReady)?;
         let estimator = (self.make_estimator)(&start).map_err(|error| Refusal::Fault(error.into()))?;
-        let flight = Flight::new(estimator, self.parts.clone(), &self.config, &start, &route);
+        let flight = Flight::new(estimator, self.parts.clone(), &self.config, start.as_ref(), &route);
         let mut flight = flight.map_err(Refusal::Fault)?;
         flight.start_from(self.alignment.position_from().into());
         flight.rank_sources(self.ranking);
@@ -436,10 +440,10 @@ where
         is_new
     }
 
-    fn check_ready(&mut self) -> Result<(StartState, Route), NotReady> {
+    fn check_ready(&mut self) -> Result<(G::Start, Route), NotReady> {
         let aligned = self.alignment.start(self.now);
         if let Ok(start) = &aligned {
-            self.check_fences(&start.position);
+            self.check_fences(&start.as_ref().position);
         }
         let (mission, vehicle) = (self.mission.as_ref(), &self.parts.vehicle);
         let crossed_fence = self.fence_check.and_then(|check| check.crossed);

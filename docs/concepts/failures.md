@@ -35,12 +35,19 @@ These are the worst of 300 flights in the first row, and of 1000 in the others. 
 moved it by 0.024 m at most.
 
 **A clock is no help if the IMU stops for good.** Without a torque, a vehicle goes on turning as fast as it did. The first x500
-turned over 0.33 s after the last sample.
+turned over 0.33 s after the last sample. What helps is a second IMU: see [below](#with-several-imus).
 
 ## If you write a driver
 
 - **Let each sample begin just where the last one ended.** Every hole costs the filter two predictions, even one of a microsecond.
 - **If a sample was lost, keep the usual interval,** so that the hole shows.
+
+## With several IMUs
+
+[`RedundantIns`](https://github.com/jbrodovsky/strapdown-rs/tree/v2/docs/navigation/several-imus.md) is an estimator that has one
+for each IMU, and goes over to another one if an IMU stops or is wrong. The autopilot takes it in the place of an `Ins`. Such an
+estimator goes by the clock: its state is that of the present, whichever sample came last. So the step comes when it always does,
+also after the first IMU has failed. [`brant fly`](../tool/fly.md#several-imus) lets IMUs fail in simulation.
 
 ## Without an IMU
 
