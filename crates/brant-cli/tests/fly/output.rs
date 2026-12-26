@@ -121,7 +121,8 @@ fn the_summary_says_what_the_log_shows() {
             .filter(|item| matches!(item, LogItem::Report { report, .. } if report.kind == kind))
             .count()
     };
-    assert_eq!(summary.measurements.len(), 4);
+    // Two from GNSS, the barometer, the magnetometer, and the airspeed, which the estimator leaves out.
+    assert_eq!(summary.measurements.len(), 5);
     for summary in &summary.measurements {
         let OutcomeCounts {
             accepted,

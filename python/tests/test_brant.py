@@ -73,7 +73,7 @@ def test_a_boat_sails_its_mission(tmp_path, monkeypatch):
     trip = brant.sail(EXAMPLES / "sail.toml", tmp_path / "sail", seed=2)
     assert trip.summary["bad_end"] is None
     assert trip.legs["part"][-1] == "is moored"
-    assert "position.north" in trip.log().names
+    assert "velocity.north" in trip.log().names
 
 
 def test_a_diagnosis_is_a_table_and_a_text(log_file):
