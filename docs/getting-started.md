@@ -60,6 +60,16 @@ brant fly examples/demo/fixed-wing.toml
 Open `examples/demo/multirotor.toml`, change `kind = "ekf"` to `"ukf"`, and fly again. The filter is another one now, and all else
 is as it was. [Fly](tool/fly.md) lists the other choices.
 
+## Make a flight of your own
+
+```bash
+brant setup > flight.toml
+brant fly flight.toml
+```
+
+`setup` prints a config that works as it is, with every other option in it as a comment. With `--guided`, it asks you what to fly.
+[Set up](tool/setup.md) has more.
+
 ## Drive a robot through rooms
 
 ```bash

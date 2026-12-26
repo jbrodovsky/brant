@@ -13,6 +13,8 @@ brant fly examples/multirotor.toml
 | `examples/multirotor.toml` | the x500 along three lines and an orbit, from the air, in gusts |
 | `examples/fixed-wing.toml` | the Aerosonde along two lines and one and a half circles |
 
+To write one of your own, let [`brant setup`](setup.md) make a file to start from.
+
 ## The config
 
 This is the whole config of the first one:

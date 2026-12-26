@@ -4,6 +4,7 @@
 
 | Command | What it does |
 |---|---|
+| [`brant setup`](setup.md) | prints a config file to start from, or asks what it should say |
 | [`brant fly`](fly.md) | flies a multirotor or a fixed-wing in the simulator, as a config file says |
 | [`brant plan`](plan.md) | plans a mission to a goal and back, around fences and hills |
 | [`brant drive`](drive.md) | lets a robot map simulated rooms, and drives it where you say |
