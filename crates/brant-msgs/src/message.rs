@@ -417,6 +417,13 @@ pub enum Missing {
         /// How much stronger it is along down.
         vertical_ut: f32,
     },
+    /// One of several IMUs contradicts the others.
+    Imu {
+        /// Its number. The first one is 0.
+        imu: u8,
+        /// Whether it sends nothing usable. Otherwise, it says something else than the others.
+        is_silent: bool,
+    },
     /// Something for which this version of the protocol has no word. `strapdown` can add reasons.
     Other,
 }

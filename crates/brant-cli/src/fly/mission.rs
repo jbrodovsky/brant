@@ -16,8 +16,8 @@ use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::f64::{Length, Time, Velocity};
 use strapdown::uom::si::{length, time, velocity};
 use strapdown::{
-    Alignment, AlignmentConfig, BiasSigmas, Estimator, Geodetic, HealthLimits, MeasurementReport, Micros, NavError,
-    Plant, SensorEvent, StartState, TangentPlane, Vec3,
+    Aligner, Alignment, AlignmentConfig, BiasSigmas, Estimator, Geodetic, HealthLimits, InsConfig, MeasurementReport,
+    Micros, NavError, Plant, SensorEvent, StartState, TangentPlane, Vec3,
 };
 use strapdown_physics::{Simulator, Touchdown};
 
@@ -26,14 +26,14 @@ use super::ground_station::{GroundStation, Pace};
 use super::imu_failure::ImuFailures;
 use super::link::{Link, Locates};
 use super::mission_total::MissionTotal;
-use super::navigation::{Navigation, estimator};
+use super::navigation::{AnyAligner, Navigation, Starts, estimator};
 use super::parts::{AnyAttitudeLaw, AnyCourseLaw};
 use super::recorder::{Moment, Recorder};
 use super::summary::{FlightSummary, FlightTotal};
 use super::vehicle::{Actuators, SimulatedVehicle};
 use super::world::{Outages, Start};
 use super::{EXTRA_TIME, SAMPLE, SAMPLES_PER_COMMAND, TIME_FACTOR, events_up_to_sample, world};
-use crate::config::{ArmingConfig, FlightConfig, MavlinkConfig, MissionConfig, MissionSource};
+use crate::config::{ArmingConfig, EstimatorConfig, FlightConfig, MavlinkConfig, MissionConfig, MissionSource};
 use strapdown_cli::log::FlightTruth;
 use strapdown_cli::magnetic_field::earth_magnetic_field;
 
@@ -54,9 +54,9 @@ const HOP: f64 = 1.0;
 const NEAR_THE_GROUND: f64 = 60.0;
 
 /// Makes the estimator of a flight, and leaves the state that it starts with where it can be read.
-type MakeEstimator = Box<dyn Fn(&StartState) -> Result<Navigation, NavError>>;
+type MakeEstimator = Box<dyn Fn(&Starts) -> Result<Navigation, NavError>>;
 type AnyCommander<V> =
-    Commander<Navigation, AnyCourseLaw, AnyAttitudeLaw, <V as SimulatedVehicle>::Pilot, MakeEstimator>;
+    Commander<Navigation, AnyCourseLaw, AnyAttitudeLaw, <V as SimulatedVehicle>::Pilot, MakeEstimator, AnyAligner>;
 
 /// Where a vehicle has its mission from, and who arms it.
 #[derive(Clone, Copy, Debug)]
@@ -454,14 +454,15 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
     }
 }
 
-impl<E, L, A, V, F> Locates for Commander<E, L, A, V, F>
+impl<E, L, A, V, F, G> Locates for Commander<E, L, A, V, F, G>
 where
     E: Estimator,
     L: CourseLaw + Clone,
     A: MotionLaw<V::Motion> + Clone,
     V: Manoeuvres + Clone,
     V::Command: FromPath,
-    F: Fn(&StartState) -> Result<E, NavError>,
+    F: Fn(&G::Start) -> Result<E, NavError>,
+    G: Aligner,
 {
     fn solution(&self) -> Option<Solution> {
         // One that makes no sense can't be sent, and the status says what is wrong.
@@ -510,10 +511,9 @@ fn commander<V: SimulatedVehicle>(
     let pilot = V::control().and_then(V::pilot).map_err(|fault| vehicle.refuse(fault))?;
 
     let section = Section::new("[estimator]");
-    let mut ins = config.estimator.ins_config().map_err(|error| section.refuse(error))?;
     // The alignment finds the heading with it, also for an estimator that doesn't use the magnetometer in flight.
     let field = earth_magnetic_field(&start.place.to_ecef(), config.source.date);
-    ins.magnetic_field = Some(field.map_err(|error| Section::new("[source]").refuse(error))?);
+    let field = field.map_err(|error| Section::new("[source]").refuse(error))?;
     let sigmas = world::start_sigmas();
     let biases = BiasSigmas {
         accel: sigmas.accel_bias,
@@ -521,16 +521,26 @@ fn commander<V: SimulatedVehicle>(
         baro: sigmas.baro_bias,
         mag: sigmas.mag_bias,
     };
-    let alignment = AlignmentConfig {
-        needs_barometer: config.estimator.baro,
-        ..AlignmentConfig::new(&ins.noise, biases)
-    };
-    let alignment = Alignment::new(ins, alignment).map_err(|error| section.refuse(error))?;
     let settings = config.sensors_on_board().estimators(&config.estimator);
+    let align = |settings: &EstimatorConfig| {
+        let ins = InsConfig {
+            magnetic_field: Some(field),
+            ..settings.ins_config()?
+        };
+        let alignment = AlignmentConfig {
+            needs_barometer: settings.baro,
+            ..AlignmentConfig::new(&ins.noise, biases)
+        };
+        Alignment::new(ins, alignment)
+    };
+    let alignments: Result<Vec<_>, _> = settings.iter().map(align).collect();
+    let alignment = alignments
+        .and_then(AnyAligner::new)
+        .map_err(|error| section.refuse(error))?;
     let date = config.source.date;
-    let make_estimator: MakeEstimator = Box::new(move |start| {
-        let estimator = Navigation::new(&settings, start, date)?;
-        estimator_start.set(Some(*start));
+    let make_estimator: MakeEstimator = Box::new(move |starts| {
+        let estimator = Navigation::new(&settings, starts, date)?;
+        estimator_start.set(Some(*starts.as_ref()));
         Ok(estimator)
     });
     let settings = CommanderConfig {

@@ -164,6 +164,24 @@ fn the_example_with_three_imus_lands() {
     assert_flew_well(&summary);
 }
 
+/// The IMU that fails while the vehicle stands may be the first one or a spare one.
+#[test]
+fn a_vehicle_does_not_take_off_without_all_its_imus() {
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    for (imu, kind, expected) in [
+        (0, ImuFailureKind::Stops, "nothing usable from IMU 0"),
+        (2, ImuFailureKind::Stops, "nothing usable from IMU 2"),
+        (1, ImuFailureKind::Jumps, "IMU 1 contradicts the others"),
+    ] {
+        let mut config = FlightConfig::read(&examples.join("three-imus.toml")).unwrap();
+        config.mission.as_mut().unwrap().file = examples.join("demo/mission.toml");
+        config.output.folder = folder(&format!("grounded_imu_{imu}_{kind:?}"));
+        config.source.imu_failure = vec![ImuFailureConfig { imu, ..failure(kind) }];
+        let error = fly::run(&config).unwrap_err().to_string();
+        assert!(error.contains(expected), "no {expected} in: {error}");
+    }
+}
+
 #[test]
 fn a_failure_that_cannot_be_is_refused() {
     let with = |failure| {

@@ -136,13 +136,21 @@ This is how the mission ends if the first IMU fails after 90 s, in two flights e
 | jumps by 0.5 rad/s | crashes after 5 to 6 s | 0.11 s | 2.2 m |
 | jumps by 3 m/s^2 | gets lost | 0.18 s | 2.2 m |
 | drifts by 0.01 rad/s each second | crashes after 27 to 29 s | 6.2 to 6.3 s | 5.4 m |
-| drifts by 0.1 m/s^2 each second | comes down hard, far away | 6.0 to 6.1 s | 2.2 m |
+| drifts by 0.1 m/s^2 each second | comes down hard, far away | 6.0 s | 2.8 m |
 
 If nothing fails, the largest error is 2.2 m, too.
 
 The three filters cost three times the time of one. [Builds](../vehicle/builds.md#several-imus) has what that means for a
-microcontroller. Alignment before the take-off goes by the first IMU alone, and so does a
-[replay](https://github.com/jbrodovsky/strapdown-rs/blob/v2/docs/tool/replay.md) of the log.
+microcontroller. A [replay](https://github.com/jbrodovsky/strapdown-rs/blob/v2/docs/tool/replay.md) of the log goes by the first
+IMU alone.
+
+**Before the take-off, every IMU has to work.** Each one measures how the vehicle stands and the bias of its own gyroscope, and its
+estimator starts with that. If one is silent or contradicts the others, the vehicle doesn't arm. This is `begin_s = 4` with
+`kind = "stops"` and `imu = 2`:
+
+```text
+the vehicle doesn't get ready: nothing usable from IMU 2, but from another one
+```
 
 ## Late GNSS fixes
 
