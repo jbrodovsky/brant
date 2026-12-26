@@ -84,14 +84,14 @@ impl core::error::Error for NotReady {}
 /// `crossed_fence` is what the fences say to the mission.
 ///
 /// While the height of the start isn't known, the mission is checked as if that was on the ellipsoid.
-pub(crate) fn check(
-    aligned: Result<StartState, NotAligned>,
+pub(crate) fn check<S: AsRef<StartState>>(
+    aligned: Result<S, NotAligned>,
     mission: Option<&Mission>,
     crossed_fence: Option<Obstacle>,
     return_height: Length,
     vehicle: &impl Manoeuvres,
-) -> Result<(StartState, Route), NotReady> {
-    let position = aligned.as_ref().ok().map(|start| start.position);
+) -> Result<(S, Route), NotReady> {
+    let position = aligned.as_ref().ok().map(|start| start.as_ref().position);
     let place = position.and_then(|position| Geodetic::from_ecef(&position).ok());
     let height = place.map_or_else(Length::default, |place| place.height());
     let route = mission.ok_or(Obstacle::NoMission).and_then(|mission| {
