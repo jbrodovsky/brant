@@ -155,6 +155,7 @@ fn sensor_errors() -> SensorErrors {
             lever_arm: Vec3::forward_right_down::<meter>(0.0, 0.0, -0.1),
             lasting: None,
             gaps: None,
+            sky: None,
         }),
         baro: Some(BaroErrors {
             noise: pascals(2.0),
@@ -404,6 +405,8 @@ fn assert_no_defaults(config: &FlightConfig) {
         baro,
         mag,
         airspeed,
+        // A flight refuses it.
+        lidar: _,
     } = config.sensors.clone().unwrap();
     let ImuConfig {
         model,
@@ -412,7 +415,7 @@ fn assert_no_defaults(config: &FlightConfig) {
         gyro_noise_rad_s_per_sqrt_hz,
         accel_bias_walk_m_s2_per_sqrt_s,
         gyro_bias_walk_rad_s_per_sqrt_s,
-    } = imu.unwrap();
+    } = imu[0];
     let default = ImuConfig::default();
     assert_ne!(model, default.model);
     // One flight has the noise of a model, and the other one states it.
@@ -573,8 +576,7 @@ fn multirotor<L: CourseLaw>(law: L) -> ByHand<physics::Multirotor, L, impl Attit
             interval: Micros(400_000),
             first_at: Micros(402_000),
             lever_arm: Vec3::forward_right_down::<meter>(0.05, 0.02, -0.15),
-            lasting: None,
-            gaps: None,
+            ..default.gnss.unwrap()
         }),
         gnss_delay: Micros(120_000),
         baro: default.baro.map(|baro| BaroErrors {
@@ -645,6 +647,10 @@ fn multirotor<L: CourseLaw>(law: L) -> ByHand<physics::Multirotor, L, impl Attit
             mag: false,
             mag_bias_walk_ut_per_sqrt_h: None,
             unmodeled_magnetic_field_ut: None,
+            airspeed: false,
+            least_airspeed_m_s: None,
+            wind_walk_m_s_per_sqrt_s: None,
+            sideslip_deg: None,
             standstill: false,
             standstill_accel_noise_m_s2_per_sqrt_hz: None,
             standstill_gyro_noise_rad_s_per_sqrt_hz: None,
@@ -794,6 +800,7 @@ fn fixed_wing_sensors() -> SensorErrors {
             lever_arm: Vec3::forward_right_down::<meter>(0.3, 0.01, -0.12),
             lasting: None,
             gaps: None,
+            sky: None,
         }),
         gnss_delay: Micros(180_000),
         baro: None,
@@ -879,6 +886,10 @@ fn every_key_of_a_fixed_wing_arrives() {
             mag: true,
             mag_bias_walk_ut_per_sqrt_h: Some(0.7),
             unmodeled_magnetic_field_ut: Some(2.5),
+            airspeed: false,
+            least_airspeed_m_s: None,
+            wind_walk_m_s_per_sqrt_s: None,
+            sideslip_deg: None,
             standstill: false,
             standstill_accel_noise_m_s2_per_sqrt_hz: None,
             standstill_gyro_noise_rad_s_per_sqrt_hz: None,

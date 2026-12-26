@@ -15,6 +15,7 @@ use strapdown_physics::{
 
 use super::error::{FlightError, Section};
 use super::sensors;
+use super::sources::{ErrorSource, Sources};
 use super::vehicle::{SimulatedVehicle, SteadyFlight};
 use crate::config::{FlightConfig, OutageConfig, SimulatorSource, StartConfig, WindConfig};
 use strapdown_cli::magnetic_field::earth_magnetic_field;
@@ -196,6 +197,7 @@ fn environment(config: &SimulatorSource, start: &Start) -> Result<Environment, F
 pub(super) fn simulator_at_rest<V: SimulatedVehicle>(
     config: &FlightConfig,
     start: &Start,
+    sources: Sources,
 ) -> Result<Simulator<V::Airframe, 4>, FlightError> {
     let on_board = config.sensors_on_board();
     let positions_from_outside = config
@@ -203,7 +205,7 @@ pub(super) fn simulator_at_rest<V: SimulatedVehicle>(
         .as_ref()
         .is_some_and(|mavlink| mavlink.odometry.is_some());
     sensors::check_for_mission(&on_board, positions_from_outside)?;
-    let sensors = sensors::suite(&on_board, config.source.seed)?;
+    let sensors = sensors::suite(&on_board, sources, config.source.seed)?;
     let dynamics = V::at_rest(environment(&config.source, start)?, start)
         .map_err(|error| Section::new("[source.start]").refuse(error))?;
     let off = V::for_airframe(&V::actuators_off());
@@ -216,6 +218,7 @@ pub(super) fn simulator<V: SimulatedVehicle>(
     config: &FlightConfig,
     start: &Start,
     steady_flight: &SteadyFlight<V>,
+    sources: Sources,
 ) -> Result<Simulator<V::Airframe, 4>, FlightError> {
     let source = Section::new("[source]");
     let position = start.place.to_ecef();
@@ -228,7 +231,7 @@ pub(super) fn simulator<V: SimulatedVehicle>(
         // It turns with the Earth.
         rate: attitude.inverse() * earth_rate(),
     };
-    let sensors = sensors::suite(&config.sensors_on_board(), config.source.seed)?;
+    let sensors = sensors::suite(&config.sensors_on_board(), sources, config.source.seed)?;
     let airframe = V::airframe().map_err(|error| source.refuse(error))?;
     let dynamics = FlightDynamics::new(airframe, environment, state, steady_flight.lag, Micros(0));
     let actuators = V::for_airframe(&steady_flight.actuators);
@@ -251,14 +254,15 @@ pub(super) fn start_sigmas() -> StartSigmas {
 }
 
 /// Where the estimator starts: one standard deviation away from the true state in each direction. That is the same in
-/// every flight, whatever its seed.
-pub(super) fn estimator_start(truth: &BodyState, plane: &TangentPlane) -> StartState {
+/// every flight, whatever its seed. Without that source of errors, it starts at the true state.
+pub(super) fn estimator_start(truth: &BodyState, plane: &TangentPlane, sources: Sources) -> StartState {
     let axes = plane.axes();
-    let turn = Vector3::new(1.0, -1.0, 2.0).map(f64::to_radians);
+    let share = if sources.has(ErrorSource::Start) { 1.0 } else { 0.0 };
+    let turn = Vector3::new(1.0, -1.0, 2.0).map(f64::to_radians) * share;
     StartState {
         time: Micros(0),
-        position: truth.position + axes * Vec3::north_east_down::<length::meter>(2.0, -2.0, 2.0),
-        velocity: truth.velocity + axes * Vec3::north_east_down::<velocity::meter_per_second>(-0.2, 0.2, 0.2),
+        position: truth.position + axes * Vec3::north_east_down::<length::meter>(2.0, -2.0, 2.0) * share,
+        velocity: truth.velocity + axes * Vec3::north_east_down::<velocity::meter_per_second>(-0.2, 0.2, 0.2) * share,
         attitude: Rot::from_raw(UnitQuaternion::from_scaled_axis(axes.raw() * turn) * truth.attitude.raw()),
         sigmas: start_sigmas(),
         biases: StartBiases::default(),

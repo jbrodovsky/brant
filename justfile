@@ -151,16 +151,26 @@ viewer:
     cd viewer && uv run --locked pytest
 
 # The package is installed from a wheel, as its users get it.
-# python: format, lint, licenses and tests of the Python package in python/. Needs uv.
+# Run it when a dependency changes, and commit the result. Needs `cargo install cargo-about --features cli`.
+# Write the licenses of the crates in the program into the file that goes into the Python package (not a CI job).
+licenses output="python/THIRD-PARTY-LICENSES.txt":
+    cargo about generate --locked --fail --all-features -c python/licenses.toml -m crates/brant-cli/Cargo.toml python/licenses.hbs -o "{{output}}"
+
+# python: format, lint, licenses and tests of the Python package in python/. Needs uv and cargo-about.
 python:
     #!/usr/bin/env bash
     set -euo pipefail
+    folder=$(mktemp -d)
+    trap 'rm -rf "$folder"' EXIT
+    just licenses "$folder/licenses.txt"
+    if ! cmp "$folder/licenses.txt" python/THIRD-PARTY-LICENSES.txt; then
+        echo "The crates in the program have changed. Run \`just licenses\` and commit the result." >&2
+        exit 1
+    fi
     cd python
     uv run --locked ruff format --check
     uv run --locked ruff check
     uv run --locked --with pip-licenses==5.5.0 pip-licenses --allow-only="0BSD;Apache-2.0;Apache-2.0 OR BSD-2-Clause;BSD License;BSD-2-Clause;BSD-3-Clause;BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0;MIT;MIT License;MIT OR Apache-2.0;MIT-CMU;PSF-2.0"
-    folder=$(mktemp -d)
-    trap 'rm -rf "$folder"' EXIT
     uv build --wheel --out-dir "$folder"
     uv run --isolated --no-project --with "$(ls "$folder"/*.whl)" --with "pytest>=8" pytest
 

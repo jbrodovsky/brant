@@ -1,10 +1,10 @@
 # brant-cli
 
-The command-line tool of [Brant](../../README.md). The binary is `brant`. It has these commands: `setup` makes a config
-file to start from, `fly` flies a multirotor or a fixed-wing aircraft in a simulator, `plan` finds a route for one of them around forbidden areas and hills, `drive`
+The command-line tool of [Brant](../../README.md). The binary is `brant`. Its commands: `setup` makes a config
+file to start from, `fly` flies a multirotor or a fixed-wing aircraft in a simulator, `budget` says which error of a sensor costs such a flight the most, `plan` finds a route for one of them around forbidden areas and hills, `drive`
 lets a robot map simulated rooms and drive through them, `sail` takes a boat through a mission on simulated water, `tags` says where pictures were taken by the AprilTags in them, `doctor` says what is wrong with the navigation in a flight
-log, also in one of PX4 or ArduPilot, `outage` says how far off that navigation would have been without GNSS, `convert` turns such a log into one for `replay`, or into
-a Parquet table for analysis, `replay` runs a log through other navigation filters, and `diagram` checks and shows the block diagrams in a Rust file. The guide has a page on [`doctor`](../../docs/tool/doctor.md) and one on
+log, also in one of PX4 or ArduPilot, `outage` says how far off that navigation would have been without GNSS, `record` navigates with real sensors and logs what they measure, `convert` turns such a log into one for `replay`, or into
+a Parquet table for analysis, `replay` runs a log through other navigation filters, and `diagram` checks and shows the block diagrams in a Rust file. The guide has a page on [`budget`](../../docs/tool/budget.md), one on [`doctor`](../../docs/tool/doctor.md) and one on
 [`convert`](../../docs/tool/convert.md).
 
 ## Installing
@@ -189,6 +189,10 @@ through the air for the aircraft.
 | | `seed` | a whole number, which sets the errors of the sensors and the gusts | required |
 | | `date` | the day of the flight, without quotes, for the Earth's magnetic field; it must be in 2020 to 2029 | required |
 | | `gnss_outage` | a time without fixes, such as `{ begin_s = 100, duration_s = 30 }`, from when the simulation begins | none |
+| `[[source.imu_failure]]` | `imu` | which IMU fails: 0 is the first | 0 |
+| | `kind` | `"stops"`: it sends nothing; `"sticks"`: its last sample again and again; `"jumps"`: it is off by the same all the time; `"drifts"`: it is off by more and more | required |
+| | `begin_s`, `duration_s` | when it begins, as for `gnss_outage`, and how long it lasts | required, to the end |
+| | `gyro_rad_s`, `accel_m_s2` | only with `"jumps"` and `"drifts"`, which need one of them: how far off it is, forward, to the right and down. If it drifts, that is after one second | `[0, 0, 0]` |
 | `[source.start]` | `latitude_deg`, `longitude_deg` | where the flight starts | required |
 | | `height_m` | the height there, from -900 to 19900 | required |
 | | `course_deg` | the course over the ground, clockwise from north; with a mission, where the nose or the launcher points | required |
@@ -248,7 +252,7 @@ A `model` has the numbers of a datasheet, and a number that is stated wins over 
 | Section | Key | What it is | Default |
 |---|---|---|---|
 | `[sensors]` | `file` | a file with the sections below, in place of them | none |
-| `[sensors.imu]` | `model` | `"bmi088"`, `"lsm6dso"`, `"icm42688p"` or `"adis16495"` | `"bmi088"` |
+| `[sensors.imu]`, or up to three `[[sensors.imu]]` | `model` | a part: `"lsm6dso"`, `"icm20602"`, `"icm20649"`, `"icm20689"`, `"icm42688p"`, `"bmi055"`, `"bmi088"`, `"adis16448"`, `"adis16470"` or `"adis16495"`. Or a typical one of a grade: `"consumer"`, `"industrial"`, `"tactical"`, `"navigation"` or `"strategic"` | `"bmi088"` |
 | | `noise_scale` | factor on the noise of the model, for the vibration; 1 is an IMU on a table | 5.0 |
 | | `accel_noise_m_s2_per_sqrt_hz`, `gyro_noise_rad_s_per_sqrt_hz` | the noise itself, without that factor | that of the model, scaled |
 | | `accel_bias_walk_m_s2_per_sqrt_s`, `gyro_bias_walk_rad_s_per_sqrt_s` | how fast the biases wander | 1e-4, 1e-6 |
@@ -272,6 +276,9 @@ A `model` has the numbers of a datasheet, and a number that is stated wins over 
 
 **A mission needs GNSS and a magnetometer**, also if `[estimator]` has `mag = false`: the vehicle finds its place and its heading
 with them before it takes off. With `[mavlink.odometry]`, another program can give the place.
+
+**With two or three `[[sensors.imu]]`**, there is an estimator for each. The flight goes by one of them, and if its IMU fails,
+by another. The summary has a line for each such switch. [`examples/three-imus.toml`](../../examples/three-imus.toml) shows it.
 
 **A flight needs an IMU**, because its estimator can't move on with odometry yet. Odometry is simulated and logged, and the
 estimator leaves it unused.
@@ -414,8 +421,9 @@ A small robot with a lidar is steered through an office that it doesn't know, an
 in metres, by its own map. `target/drive`, or the folder of `--output`, gets a log, a plot and the map. `--rooms` names a floor plan of your
 own, and another `--seed` gives other errors of the sensors. The command fails if the robot gives a goal up or touches a wall.
 A config file can say all of that too, as in `drive examples/drive.toml`, and the command line wins over it. In
-[`examples/drive.toml`](../../examples/drive.toml), there is every key but `solution_interval_s` of `[output]`, which is that
-of a flight. [The guide](../../docs/tool/drive.md) has more. In code, `brant_cli::drive::run`
+[`examples/drive.toml`](../../examples/drive.toml), there are the places to go to and the sensors. `[sensors]` is [that of a flight](#the-sensors), with
+`[[sensors.odometry]]`, `[sensors.imu]` and a `[sensors.lidar]`, whose `model` is `"small"` or `"ld19"`. The robot needs a lidar and at
+least one kind of odometry, and refuses other sensors. `solution_interval_s` of `[output]` is that of a flight, too. [The guide](../../docs/tool/drive.md) has more. In code, `brant_cli::drive::run`
 does the same.
 
 ## Sailing a boat
@@ -467,7 +475,9 @@ The last two are the messages `OutsideStatus` and `Status` of `brant-msgs`. `str
 `brant_cli::fly::FlightRecord` reads them.
 
 The log of a drive has the same format. `/odometry` has what the wheels measured, `/solution/wheels` where the robot is by its wheels
-alone, and `/extra/scan` each scan of the lidar and where it put the robot on its map. `brant_cli::drive::ScanRecord` reads the last.
+alone, or `/solution/motion` by other sensors in their place, and `/extra/scan` each scan of the lidar and where it put the robot on its map. `brant_cli::drive::ScanRecord` reads the last.
+
+That of `brant record` has in `/extra/raw` what the sensors measured while no estimator was running. `brant_logs::read_events` reads it.
 
 ## License
 

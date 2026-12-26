@@ -45,12 +45,15 @@ Your user has to be allowed to open both. On most systems, the groups `dialout` 
 first fixes. A line now and then says how far it is. This is a simulated car:
 
 ```text
-    5.0 s  Not recording yet: the vehicle has stood for only 2 s, and has to for 10 s
-   10.0 s  Not recording yet: the vehicle has stood for only 7 s, and has to for 10 s
-   12.1 s  Recording. 45.000000, 10.000000, 0.0 m (+-2.8 m), 0.0 m/s, heading not known yet
+    5.0 s  Not navigating yet: the vehicle has stood for only 2 s, and has to for 10 s
+   10.0 s  Not navigating yet: the vehicle has stood for only 7 s, and has to for 10 s
+   12.1 s  Navigating. 45.000000, 10.000000, 0.0 m (+-2.8 m), 0.0 m/s, heading not known yet
    17.1 s  45.000000, 10.000000, -0.0 m (+-0.3 m), 0.0 m/s, heading not known yet
    22.1 s  45.000013, 10.000051, 0.0 m (+-0.2 m), 4.1 m/s, heading 70 deg (+-1)
 ```
+
+**What the sensors measure before that is kept too,** so a recording without a start isn't lost. A replay passes over it, but
+[`brant doctor`](doctor.md) looks at it, and `brant_logs::read_events` gives it to a Rust program, for example to find another start.
 
 **The heading shows once the vehicle speeds up or turns,** as neither sensor measures it. If you know it, state it under `[start]`.
 
@@ -60,8 +63,8 @@ to read it. A log is never replaced.
 ## When a sensor fails
 
 The recording goes on, and says what is wrong. A receiver whose cable was pulled, or a chip that lost its power, is set up again when it
-is back. Without the IMU there is no position. If the estimator itself fails, the vehicle has to stand for 10 s again, and the same log
-goes on with another run.
+is back. Without the IMU there is no position. If the estimator itself fails, the vehicle has to stand for 10 s again. Meanwhile
+the log keeps what the sensors measure, and then goes on with another run.
 
 ## Use the log
 

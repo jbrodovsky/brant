@@ -25,6 +25,7 @@ pub(crate) mod boat;
 mod error;
 mod flight_record;
 mod ground_station;
+mod imu_failure;
 mod legs;
 mod limits;
 mod link;
@@ -33,9 +34,11 @@ mod made_up;
 mod mission;
 mod mission_total;
 mod mission_vehicle;
+mod navigation;
 mod parts;
 mod recorder;
-mod sensors;
+pub(crate) mod sensors;
+mod sources;
 mod summary;
 mod vehicle;
 mod world;
@@ -48,13 +51,12 @@ use strapdown::uom::si::f64::{Length, Time, Velocity};
 use strapdown::uom::si::{time, velocity};
 use strapdown::{
     Estimator, Geodetic, LinearVelocity, MeasurementReport, Micros, NavError, Ned, Plant, SensorEvent, SensorSample,
-    SensorSource, StartState, TangentPlane, Vec3,
+    SensorSource, TangentPlane, Vec3,
 };
 use strapdown_physics::Simulator;
 
-use crate::config::{Date, EstimatorConfig, FlightConfig, Output as OutputConfig, SensorsConfig, VehicleKind};
+use crate::config::{FlightConfig, Output as OutputConfig, VehicleKind};
 use strapdown_cli::log::FlightTruth;
-use strapdown_cli::replay::AnyIns;
 
 pub use crate::size::Size;
 pub(crate) use abilities::{Abilities, mission_style};
@@ -62,12 +64,18 @@ pub use error::{BadEnd, FlightError, FlightPart};
 pub use flight_record::{ActuatorSettings, FlightRecord};
 pub(crate) use mission_total::what_it_does;
 pub use mission_total::{Medium, MissionSummary, StageSummary, TouchdownSummary};
+pub use sources::ErrorSource;
+pub(crate) use sources::Sources;
 pub(crate) use summary::kind_name;
-pub use summary::{FlightSummary, LegSummary, MeasurementSummary, NavigationError, OutageSummary, PartFailure};
+pub use summary::{
+    FlightSummary, ImuSwitch, LegSummary, MeasurementSummary, NavigationError, OutageSummary, PartFailure,
+};
 
 use error::Section;
+use imu_failure::ImuFailures;
 use legs::PlannedLeg;
 use mission::{Orders, Setup};
+use navigation::{EstimatorSetup, Navigation};
 use parts::{AnyAttitudeLaw, AnyCourseLaw};
 use recorder::{Moment, Recorder};
 use summary::FlightTotal;
@@ -109,9 +117,14 @@ const SHORT_FLIGHT: f64 = 1.0;
 /// # Ok::<(), FlightError>(())
 /// ```
 pub fn run(config: &FlightConfig) -> Result<FlightSummary, FlightError> {
+    run_with(config, Sources::All)
+}
+
+/// [`run`], with only these `sources` of errors.
+pub(crate) fn run_with(config: &FlightConfig, sources: Sources) -> Result<FlightSummary, FlightError> {
     match config.vehicle.kind {
-        VehicleKind::Multirotor => fly::<X500>(config),
-        VehicleKind::FixedWing => fly::<Aerosonde>(config),
+        VehicleKind::Multirotor => fly::<X500>(config, sources),
+        VehicleKind::FixedWing => fly::<Aerosonde>(config, sources),
     }
 }
 
@@ -158,18 +171,17 @@ pub fn check(config: &FlightConfig) -> Result<(), FlightError> {
 
 fn check_for<V: SimulatedVehicle>(config: &FlightConfig) -> Result<(), FlightError> {
     if let Some(orders) = orders_of(config)? {
-        let setup = mission_setup::<V>(config)?;
+        let setup = mission_setup::<V>(config, Sources::All)?;
         check_wind::<V>(config, &setup.start)?;
         return mission::check(&setup, orders);
     }
     let plan = Plan::<V>::new(config)?;
     V::attitude_law(config.controller.kind).map_err(|fault| Section::new("[controller]").refuse(fault))?;
     let steady_flight = V::steady_flight(&plan.control, plan.start.course, plan.start.speed, plan.wind);
-    let world = world::simulator(config, &plan.start, &steady_flight)?;
-    let estimator_start = world::estimator_start(world.state(), &plan.start.plane);
-    let sensors = config.sensors_on_board();
-    estimator(&config.estimator, &sensors, config.source.date, &estimator_start)?;
+    let world = world::simulator(config, &plan.start, &steady_flight, Sources::All)?;
+    EstimatorSetup::of(config).make(&world::estimator_start(world.state(), &plan.start.plane, Sources::All))?;
     Outage::new(config.source.gnss_outage)?;
+    ImuFailures::new(config)?;
     Ok(())
 }
 
@@ -204,17 +216,17 @@ fn orders_of(config: &FlightConfig) -> Result<Option<Orders<'_>>, FlightError> {
 }
 
 /// What a mission needs of `config`.
-fn mission_setup<V: SimulatedVehicle>(config: &FlightConfig) -> Result<Setup<'_, V>, FlightError> {
+fn mission_setup<V: SimulatedVehicle>(config: &FlightConfig, sources: Sources) -> Result<Setup<'_, V>, FlightError> {
     let start = Start::on_the_ground::<V>(&config.source.start)?;
     Ok(Setup {
-        world: world::simulator_at_rest::<V>(config, &start)?,
+        world: world::simulator_at_rest::<V>(config, &start, sources)?,
         start,
         law: V::attitude_law(config.controller.kind).map_err(|fault| Section::new("[controller]").refuse(fault))?,
+        sources,
         outage: Outage::new(config.source.gnss_outage)?,
+        imu_failures: ImuFailures::new(config)?,
         wind_speed: world::mean_wind(&config.source.wind)?.norm(),
-        date: config.source.date,
-        sensors: config.sensors_on_board(),
-        estimator: &config.estimator,
+        estimator: EstimatorSetup::of(config),
         guidance: &config.guidance,
         output: &config.output,
     })
@@ -246,14 +258,14 @@ fn log_bytes(expected: Time, solution_interval_s: f64) -> f64 {
 }
 
 /// The autopilot of the vehicle `V`, with the parts that a config chooses.
-type AnyAutopilot<V> = Autopilot<AnyIns, AnyCourseLaw, AnyAttitudeLaw, <V as SimulatedVehicle>::Control>;
+type AnyAutopilot<V> = Autopilot<Navigation, AnyCourseLaw, AnyAttitudeLaw, <V as SimulatedVehicle>::Control>;
 
-fn fly<V: SimulatedVehicle>(config: &FlightConfig) -> Result<FlightSummary, FlightError> {
+fn fly<V: SimulatedVehicle>(config: &FlightConfig, sources: Sources) -> Result<FlightSummary, FlightError> {
     if let Some(orders) = orders_of(config)? {
-        return mission::fly(mission_setup::<V>(config)?, orders);
+        return mission::fly(mission_setup::<V>(config, sources)?, orders);
     }
     let plan = Plan::<V>::new(config)?;
-    Flight::take_off(config, plan)?.fly()
+    Flight::take_off(config, plan, sources)?.fly()
 }
 
 /// The way that a config asks for, which the vehicle can fly.
@@ -288,38 +300,15 @@ impl<V: SimulatedVehicle> Plan<V> {
     }
 }
 
-/// The estimator that `config` asks for, at `start` on this `date`, for a vehicle with these `sensors`.
-fn estimator(
-    config: &EstimatorConfig,
-    sensors: &SensorsConfig,
-    date: Date,
-    start: &StartState,
-) -> Result<AnyIns, FlightError> {
-    let section = Section::new("[estimator]");
-    let name = config.name();
-    if name.trim().is_empty() {
-        return Err(section.refuse("name: it is empty"));
-    }
-    if recorder::OTHER_LINES.contains(&name) {
-        return Err(section.refuse(format!("name: the plots have another line called `{name}`")));
-    }
-    for (sensor, is_used, exists) in [
-        ("baro", config.baro, sensors.baro.is_some()),
-        ("mag", config.mag, sensors.mag.is_some()),
-    ] {
-        if is_used && !exists {
-            return Err(section.refuse(format!("{sensor}: `[sensors]` has no such sensor")));
-        }
-    }
-    AnyIns::new(config, start, Some(date)).map_err(|error| section.refuse(error))
-}
-
 /// A flight that is under way.
 struct Flight<V: SimulatedVehicle> {
     world: Simulator<V::Airframe, 4>,
     autopilot: AnyAutopilot<V>,
     plane: TangentPlane,
+    /// Which errors the sensors have.
+    sources: Sources,
     outage: Option<Outage>,
+    imu_failures: ImuFailures,
     recorder: Recorder,
     total: FlightTotal,
     legs: Vec<PlannedLeg>,
@@ -331,7 +320,7 @@ struct Flight<V: SimulatedVehicle> {
 
 impl<V: SimulatedVehicle> Flight<V> {
     /// Makes the parts that `config` asks for, and the vehicle flies steadily at the start of `plan`.
-    fn take_off(config: &FlightConfig, plan: Plan<V>) -> Result<Self, FlightError> {
+    fn take_off(config: &FlightConfig, plan: Plan<V>, sources: Sources) -> Result<Self, FlightError> {
         let Plan {
             start,
             wind,
@@ -343,10 +332,9 @@ impl<V: SimulatedVehicle> Flight<V> {
         let attitude_law =
             V::attitude_law(config.controller.kind).map_err(|fault| Section::new("[controller]").refuse(fault))?;
         let steady_flight = V::steady_flight(&control, start.course, start.speed, wind);
-        let world = world::simulator(config, &start, &steady_flight)?;
-        let estimator_start = world::estimator_start(world.state(), &start.plane);
-        let sensors = config.sensors_on_board();
-        let estimator = estimator(&config.estimator, &sensors, config.source.date, &estimator_start)?;
+        let world = world::simulator(config, &start, &steady_flight, sources)?;
+        let estimator_start = world::estimator_start(world.state(), &start.plane, sources);
+        let estimator = EstimatorSetup::of(config).make(&estimator_start)?;
         let settings = AutopilotConfig {
             plane: start.plane,
             start_actuators: steady_flight.actuators,
@@ -356,6 +344,7 @@ impl<V: SimulatedVehicle> Flight<V> {
         let autopilot = Autopilot::new(estimator, follower, attitude_law, control, settings)
             .map_err(|fault| Section::new("[vehicle]").refuse(fault))?;
         let outage = Outage::new(config.source.gnss_outage)?;
+        let imu_failures = ImuFailures::new(config)?;
 
         let mut recorder = Recorder::create(&config.output, config.estimator.name(), Medium::Air)?;
         recorder.start(&estimator_start, &world.state().position, &legs)?;
@@ -363,7 +352,9 @@ impl<V: SimulatedVehicle> Flight<V> {
             world,
             autopilot,
             plane: start.plane,
+            sources,
             outage,
+            imu_failures,
             recorder,
             total: FlightTotal::new(outage),
             legs,
@@ -423,7 +414,12 @@ impl<V: SimulatedVehicle> Flight<V> {
     fn step(&mut self, leg: &PlannedLeg) -> Result<bool, BadEnd> {
         let time = Micros(self.world.time().0.saturating_add(SAMPLE.0));
         self.world.advance(time)?;
-        let events = events_up_to_sample(&mut self.world, self.outage.as_ref())?;
+        let events = events_up_to_sample(
+            &mut self.world,
+            self.sources,
+            self.outage.as_ref(),
+            &mut self.imu_failures,
+        )?;
         let mut reports = Vec::new();
         let output = self.autopilot.step(time, &events, &mut |report| reports.push(report));
         self.record(&events, &reports, &output, leg)?;
@@ -446,6 +442,7 @@ impl<V: SimulatedVehicle> Flight<V> {
             self.total.add_report(report);
         }
         self.total.add_status(&output.status);
+        self.total.add_imus(self.world.time(), self.autopilot.estimator());
         if output.status.without_imu_data > Micros(0) {
             return Err(BadEnd::WithoutImuData {
                 missing: output.status.without_imu_data,
@@ -482,17 +479,21 @@ impl<V: SimulatedVehicle> Flight<V> {
 /// The events that are available, up to the next sample of the IMU.
 ///
 /// One that becomes available together with the sample, but comes after it, waits for the next step. So the solution after
-/// a step is the one after its sample, which is the one that a replay writes. The fixes of an `outage` are left out.
+/// a step is the one after its sample, which is the one that a replay writes. The fixes of an `outage` are left out, and an IMU that has failed
+/// sends what its failure makes of a sample. The `sources` are those of the errors in `world`.
 fn events_up_to_sample(
     world: &mut impl SensorSource<Error = NavError>,
+    sources: Sources,
     outage: Option<&Outage>,
+    imu_failures: &mut ImuFailures,
 ) -> Result<Vec<SensorEvent>, NavError> {
     let mut events = Vec::new();
-    while let Some(event) = world.next()? {
+    while let Some(mut event) = world.next()? {
+        sources.restate(&mut event.sample);
         let is_withheld = matches!(event.sample, SensorSample::Gnss(_))
             && outage.is_some_and(|outage| outage.contains(event.measured_at));
         if !is_withheld {
-            events.push(event);
+            events.extend(imu_failures.change(event));
         }
         if matches!(event.sample, SensorSample::Imu(_)) {
             break;
@@ -506,8 +507,51 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
+    use strapdown::uom::si::length::meter;
+
     use super::made_up::scratch;
     use super::*;
+
+    /// If they stated less noise, the estimator would trust them more, and refuse those that state none.
+    #[test]
+    fn sensors_without_errors_state_the_noise_that_they_would_have() {
+        let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/multirotor.toml");
+        let config = FlightConfig::read(&example).unwrap();
+        let start = world::Start::on_the_ground::<X500>(&config.source.start).unwrap();
+        let events = |sources| {
+            let mut world = world::simulator_at_rest::<X500>(&config, &start, sources).unwrap();
+            let mut imu_failures = ImuFailures::new(&config).unwrap();
+            let mut events = Vec::new();
+            while world.time() < Micros(1_100_000) {
+                world.advance(Micros(world.time().0 + SAMPLE.0)).unwrap();
+                events.extend(events_up_to_sample(&mut world, sources, None, &mut imu_failures).unwrap());
+            }
+            events
+        };
+        let (all, none) = (events(Sources::All), events(Sources::None));
+        assert_eq!(all.len(), none.len());
+        let same = |ratio: f64| assert!((ratio - 1.0).abs() < 1e-9, "{ratio}");
+        let (mut fixes, mut pressures, mut fields) = (0, 0, 0);
+        for (all, none) in all.iter().zip(&none) {
+            match (all.sample, none.sample) {
+                (SensorSample::Gnss(all), SensorSample::Gnss(none)) => {
+                    same(none.position_covariance.si().norm() / all.position_covariance.si().norm());
+                    assert!((all.position - none.position).norm() > Length::new::<meter>(0.01));
+                    fixes += 1;
+                }
+                (SensorSample::Baro(all), SensorSample::Baro(none)) => {
+                    same((none.sigma / all.sigma).value);
+                    pressures += 1;
+                }
+                (SensorSample::Mag(all), SensorSample::Mag(none)) => {
+                    same((none.sigma / all.sigma).value);
+                    fields += 1;
+                }
+                _ => {}
+            }
+        }
+        assert!(fixes > 0 && pressures > 0 && fields > 0);
+    }
 
     /// The log can't get its name if a folder has taken it during the flight.
     #[test]
@@ -515,7 +559,7 @@ mod tests {
         let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/multirotor.toml");
         let mut config = FlightConfig::read(&example).unwrap();
         config.output.folder = scratch("lost_log");
-        let mut flight = Flight::take_off(&config, Plan::<X500>::new(&config).unwrap()).unwrap();
+        let mut flight = Flight::take_off(&config, Plan::<X500>::new(&config).unwrap(), Sources::All).unwrap();
         // The legs should be over at once, so the time is up after the 30 s that a flight has besides.
         flight.expected = Time::default();
         let failed_log = config.output.folder.join("failed-flight.mcap");

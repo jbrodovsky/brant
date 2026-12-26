@@ -11,9 +11,12 @@ use strapdown_physics::{
 
 use super::error::{FlightError, Section};
 use super::flight_record::ActuatorSettings;
+use super::imu_failure::ImuFailures;
 use super::mission::{self, Orders, Setup};
 use super::mission_total::Medium;
 use super::mission_vehicle::{Hold, MissionVehicle};
+use super::navigation::EstimatorSetup;
+use super::sources::Sources;
 use super::summary::FlightSummary;
 use super::vehicle::MissionStyle;
 use super::world::{Outage, Start};
@@ -106,7 +109,7 @@ fn setup(config: &SailConfig) -> Result<Setup<'_, Otter>, FlightError> {
     check_current(current)?;
     let on_board = config.sensors_on_board();
     sensors::check_for_mission(&on_board, false)?;
-    let suite = sensors::suite(&on_board, config.source.seed)?;
+    let suite = sensors::suite(&on_board, Sources::All, config.source.seed)?;
     let source = Section::new("[source]");
     let magnetic_field =
         earth_magnetic_field(&start.place.to_ecef(), config.source.date).map_err(|error| source.refuse(error))?;
@@ -126,11 +129,16 @@ fn setup(config: &SailConfig) -> Result<Setup<'_, Otter>, FlightError> {
         start,
         world,
         law: otter::steering().map_err(|fault| Section::new("[vehicle]").refuse(fault))?,
+        sources: Sources::All,
         outage: Outage::new(config.source.gnss_outage)?,
+        imu_failures: ImuFailures::default(),
         wind_speed: current,
-        date: config.source.date,
-        sensors: on_board,
-        estimator: &config.estimator,
+        estimator: EstimatorSetup {
+            config: &config.estimator,
+            for_every_imu: &config.for_every_imu,
+            sensors: on_board,
+            date: config.source.date,
+        },
         guidance: &config.guidance,
         output: &config.output,
     })

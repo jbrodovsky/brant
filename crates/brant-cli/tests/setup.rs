@@ -12,11 +12,11 @@ use std::process::{Command, Output, Stdio};
 use brant_cli::config::{
     AirspeedConfig, BaroConfig, BoatConfig, ControllerConfig, CurrentConfig, DriveFile, EstimatorConfig, FenceConfig,
     FlightConfig, GnssConfig, GoalConfig, GroundConfig, GuidanceConfig, HillConfig, ImuChipConfig, ImuConfig,
-    ItemConfig, LegConfig, MagConfig, MavlinkConfig, MissionConfig, MissionSource, MountingConfig, OdometryConfig,
-    OdometryKind, OdometrySensorConfig, OutageConfig, PlaceConfig, RangeConfig, ReceiverConfig, RecordConfig,
-    RobotConfig, RobotSensorsConfig, RoomsSource, RouteConfig, RouteStartConfig, SailConfig, SensorsConfig,
-    SimulatorSource, StartConfig, StartHeadingConfig, TagConfig, TagUncertaintyConfig, TagsConfig, VehicleConfig,
-    WaterSource, WavesConfig, WindConfig, ZoneConfig,
+    ImuFailureConfig, ImuFailureKind, ItemConfig, LegConfig, LidarSensorConfig, MagConfig, MavlinkConfig,
+    MissionConfig, MissionSource, MountingConfig, OdometryConfig, OdometryKind, OdometrySensorConfig, OutageConfig,
+    PlaceConfig, RangeConfig, ReceiverConfig, RecordConfig, RobotConfig, RoomsSource, RouteConfig, RouteStartConfig,
+    SailConfig, SensorsConfig, SimulatorSource, StartConfig, StartHeadingConfig, TagConfig, TagUncertaintyConfig,
+    TagsConfig, VehicleConfig, WaterSource, WavesConfig, WindConfig, ZoneConfig,
 };
 use brant_cli::drive::{self, DriveConfig};
 use brant_cli::fly;
@@ -109,6 +109,13 @@ fn assert_has_kinds(template: &str, section: &str, kinds: &[(String, Vec<String>
     }
 }
 
+/// The sensors of a flight or a trip, both of which refuse a lidar.
+fn sensors_without_a_lidar() -> Vec<String> {
+    let mut sensors = keys::<SensorsConfig>();
+    sensors.retain(|key| key != "lidar");
+    sensors
+}
+
 /// The keys of an estimator, but for those that only a vehicle on wheels has a use for.
 fn keys_of_an_estimator() -> Vec<String> {
     let (on_wheels, keys): (Vec<_>, Vec<_>) = keys::<EstimatorConfig>()
@@ -125,7 +132,8 @@ fn the_template_of_a_flight_has_every_key_and_every_choice() {
         ("", keys::<FlightConfig>()),
         ("source", keys::<SimulatorSource>()),
         ("source.start", keys::<StartConfig>()),
-        ("sensors", keys::<SensorsConfig>()),
+        ("sensors", sensors_without_a_lidar()),
+        ("source.imu_failure", keys::<ImuFailureConfig>()),
         ("sensors.imu", keys::<ImuConfig>()),
         ("sensors.odometry", keys::<OdometrySensorConfig>()),
         ("sensors.gnss", keys::<GnssConfig>()),
@@ -153,6 +161,7 @@ fn the_template_of_a_flight_has_every_key_and_every_choice() {
         possible::<EstimatorConfig>("kind = 'ekf'\nlate_measurements = 'no_such_way'"),
         possible::<ImuConfig>("model = 'no_such_model'"),
         possible::<OdometrySensorConfig>("kind = 'no_such_kind'"),
+        possible::<ImuFailureConfig>("kind = 'no_such_kind'"),
         possible::<ControllerConfig>("kind = 'no_such_kind'"),
         possible::<LegConfig>(
             "kind = 'orbit'\nnorth_m = 0\neast_m = 0\nheight_m = 0\nspeed_m_s = 1\nradius_m = 1\nturns = 1\n\
@@ -219,7 +228,9 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
     for (section, keys) in [
         ("", keys::<DriveFile>()),
         ("source", keys::<RoomsSource>()),
-        ("source.sensors", keys::<RobotSensorsConfig>()),
+        ("sensors.imu", keys::<ImuConfig>()),
+        ("sensors.odometry", keys::<OdometrySensorConfig>()),
+        ("sensors.lidar", keys::<LidarSensorConfig>()),
         ("vehicle", keys::<RobotConfig>()),
         ("goal", keys::<PlaceConfig>()),
         ("zone", keys::<ZoneConfig>()),
@@ -227,16 +238,31 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
     ] {
         assert_has_keys(template, section, &keys);
     }
-    let lidars = possible::<RobotSensorsConfig>("lidar = 'no_such_lidar'");
+    let lidars = possible::<LidarSensorConfig>("model = 'no_such_lidar'");
     let robots = possible::<RobotConfig>("kind = 'no_such_robot'");
     for kind in lidars.iter().chain(&robots) {
         assert!(template.contains(&format!("\"{kind}\"")), "{kind}");
     }
-    let config: DriveFile = read(template);
-    let mut all: DriveFile = read(&with_everything(template).replace("rooms = ", "#rooms = "));
-    assert_eq!(all.zone.len(), 1);
-    all.zone.clear();
-    assert_eq!(all, config);
+    let sections = with_sections(template);
+    let with = |is_meant: &dyn Fn(&str, &str) -> bool| {
+        read::<DriveFile>(&with_options(template, |number| {
+            let (section, line) = &sections[number];
+            let is_section = line.starts_with("#[");
+            let key = key_of(line)
+                .or_else(|| is_section.then_some(""))
+                .filter(|_| line.starts_with('#'));
+            key.is_some_and(|key| is_meant(section, key))
+        }))
+    };
+    let config = DriveConfig::try_from(&read::<DriveFile>(template)).unwrap();
+    let options = with(&|section, key| !["sensors", "sensors.imu"].contains(&section) && key != "rooms");
+    let options = DriveConfig::try_from(&options).unwrap();
+    assert_eq!((options.motion, options.lidar), (config.motion, config.lidar));
+    assert_eq!(options.output, config.output);
+    assert_eq!((options.zones.len(), config.zones.len()), (1, 0));
+    // The noise is that of the IMU's model to two digits.
+    let imu = with(&|section, key| section == "sensors.imu" && !key.contains("_noise_"));
+    assert_eq!(imu.sensors.unwrap().imu, vec![ImuConfig::default()]);
 }
 
 #[test]
@@ -248,7 +274,7 @@ fn the_template_of_a_trip_has_every_key_and_the_true_defaults() {
         ("source.start", keys::<StartConfig>()),
         ("source.current", keys::<CurrentConfig>()),
         ("source.waves", keys::<WavesConfig>()),
-        ("sensors", keys::<SensorsConfig>()),
+        ("sensors", sensors_without_a_lidar()),
         ("sensors.imu", keys::<ImuConfig>()),
         ("sensors.odometry", keys::<OdometrySensorConfig>()),
         ("sensors.gnss", keys::<GnssConfig>()),
@@ -337,7 +363,11 @@ fn the_template_of_a_recording_has_every_key_and_the_true_defaults() {
         ("estimator", keys::<EstimatorConfig>()),
     ] {
         // No recording has these sensors.
-        let of_another = |key: &String| key.contains("baro") || key.contains("mag");
+        let of_another = |key: &String| {
+            ["baro", "mag", "airspeed", "wind", "sideslip"]
+                .iter()
+                .any(|word| key.contains(word))
+        };
         let keys: Vec<_> = keys.into_iter().filter(|key| !of_another(key)).collect();
         assert_has_keys(template, section, &keys);
     }
@@ -421,11 +451,20 @@ fn each_option_that_is_commented_out_has_its_default() {
             continue;
         };
         // Their heads are commented out, too.
-        let is_another_part = ["mission", "mavlink", "mavlink.odometry", "sensors", "sensors.odometry"];
+        let is_another_part = [
+            "mission",
+            "mavlink",
+            "mavlink.odometry",
+            "sensors",
+            "sensors.odometry",
+            "source.imu_failure",
+        ];
         if is_another_part.contains(&section.as_str()) || is_of_another_kind(&section, key) {
             continue;
         }
-        let changed: FlightConfig = toml::from_str(&with_options(template, |line| line == number)).unwrap();
+        let mut changed: FlightConfig = toml::from_str(&with_options(template, |line| line == number)).unwrap();
+        // A default that is stated holds for spare IMUs too, and the template has none.
+        changed.for_every_imu.clone_from(&config.for_every_imu);
         // The default of some depends on others, and is `None` until then.
         if changed != config {
             let text = format!("{config:?}");
@@ -447,7 +486,14 @@ fn the_defaults_of_the_estimator_that_it_works_out_are_true() {
         let (section, line) = &sections[number];
         // The noise is that of the IMU's model to two digits.
         let is_rounded = |key: &str| key.contains("_noise_") && key.contains("_per_sqrt_hz");
-        section == "estimator" && line.starts_with('#') && key_of(line).is_some_and(|key| !is_rounded(key))
+        // These need an airspeed sensor, and are tested below.
+        let is_of_the_air = |key: &str| {
+            ["least_airspeed", "wind_walk", "sideslip"]
+                .iter()
+                .any(|start| key.starts_with(start))
+        };
+        let is_wanted = |key: &str| !is_rounded(key) && !is_of_the_air(key);
+        section == "estimator" && line.starts_with('#') && key_of(line).is_some_and(is_wanted)
     }))
     .unwrap();
     let config: FlightConfig = toml::from_str(template).unwrap();
@@ -455,6 +501,18 @@ fn the_defaults_of_the_estimator_that_it_works_out_are_true() {
     assert_eq!(with_all.estimator.name(), config.estimator.name());
     let settings = |config: &FlightConfig| format!("{:?}", config.estimator.ins_config().unwrap());
     assert_eq!(settings(&with_all), settings(&config));
+
+    let with_airspeed = |options: &[&str]| -> FlightConfig {
+        let text = with_options(template, |number| {
+            let (section, line) = &sections[number];
+            section == "estimator" && key_of(line).is_some_and(|key| options.contains(&key))
+        });
+        toml::from_str(&text.replace("airspeed = false", "airspeed = true")).unwrap()
+    };
+    let of_the_air = ["airspeed", "least_airspeed_m_s", "wind_walk_m_s_per_sqrt_s"];
+    let least = with_airspeed(&of_the_air[..1]);
+    assert!(least.estimator.airspeed);
+    assert_eq!(settings(&with_airspeed(&of_the_air)), settings(&least));
 }
 
 /// Takes in the commented options of one section, but only these keys if some are given.
@@ -495,6 +553,8 @@ fn what_belongs_to_another_choice_can_be_used_as_it_is() {
     read::<MissionSource>(&section_with(template, "mission", None));
     let visual: OdometrySensorConfig = read(&section_with(template, "sensors.odometry", None));
     assert_eq!(visual.kind, OdometryKind::Visual);
+    let failure: ImuFailureConfig = read(&section_with(template, "source.imu_failure", None));
+    assert_eq!(failure.kind, ImuFailureKind::Drifts);
     let route = FileKind::Route.template();
     read::<HillConfig>(&section_with(route, "hill", None));
     for template in [route, FileKind::Mission.template()] {
@@ -943,6 +1003,38 @@ fn a_mission_has_what_was_answered() {
     ];
     assert_eq!(config.item, expected);
     assert_eq!(config.geofences().unwrap().len(), 1);
+}
+
+/// The fence is 200 m wide, and the suggested waypoint is far outside.
+#[test]
+fn a_mission_that_leads_across_a_fence_is_not_written() {
+    let folder = folder("mission-fence");
+    let keep_in = ["yes", "keep-in", "-100", "100", "-100", "100", "no"];
+    let defaults = [""; 7];
+    let conflict = "It can't fly like that: item 2 of the mission leads across fence 1.";
+    for (name, change, place, fences) in [
+        (
+            "place",
+            &["waypoint", "300", "50", "", "waypoint", "50", "60", ""][..],
+            [50.0, 60.0],
+            1,
+        ),
+        (
+            "fence",
+            &["fences", "yes", "keep-in", "-100", "900", "-100", "900", "no"],
+            [800.0, 300.0],
+            1,
+        ),
+        // Enter alone gets out of it too.
+        ("enter", &["", ""], [800.0, 300.0], 0),
+    ] {
+        let path = folder.join(format!("{name}.toml"));
+        let said = answer(MISSION, &path, &[&defaults, &keep_in, change].concat());
+        assert!(said.contains(conflict), "{said}");
+        let config = MissionConfig::read(&path).unwrap();
+        assert_eq!(config.item[1], waypoint(place[0], place[1], 100.0));
+        assert_eq!(config.fence.len(), fences);
+    }
 }
 
 const fn waypoint(north_m: f64, east_m: f64, height_m: f64) -> ItemConfig {

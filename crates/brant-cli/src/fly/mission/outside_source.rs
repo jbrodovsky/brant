@@ -223,7 +223,7 @@ fn fly_through_an_outage(name: &str, has_source: bool) -> Flown {
         ..config.mavlink.clone().unwrap()
     };
     let mut flight = MissionFlight::<X500>::prepare(
-        mission_setup(&config).unwrap(),
+        mission_setup(&config, Sources::All).unwrap(),
         Orders::GroundStation(&mavlink, config.vehicle.kind),
     )
     .unwrap();

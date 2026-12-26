@@ -21,6 +21,10 @@ Config = AnyPath | Mapping[str, Any]
 """A config: the path of a TOML file, or what would be in it."""
 
 
+_FORMAT = 1
+"""The ``format`` of all results in JSON, of ``brant doctor`` too. It counts up when a field changes its meaning."""
+
+
 class BrantError(Exception):
     """The program `brant` couldn't do what it was asked for. The text says why."""
 
@@ -79,13 +83,40 @@ def config_file(config: Config) -> Iterator[Path]:
         yield path
 
 
+_TEXTS = ("bad_end", "part", "name")
+
+
 def table(rows: list[dict[str, Any]], *first: str) -> pl.DataFrame:
     """Give the `rows` as a data frame, with the columns `first` before the others."""
     frame = pl.DataFrame(rows, infer_schema_length=None)
+    # A column of numbers in which there is none would have no type, and couldn't be put together with others.
+    unknown = [name for name, kind in frame.schema.items() if kind == pl.Null]
+    frame = frame.with_columns(pl.col(name).cast(pl.String if name in _TEXTS else pl.Float64) for name in unknown)
     leading = [name for name in first if name in frame.columns]
     return frame.select(*leading, pl.exclude(leading)) if leading else frame
 
 
-def read_json(path: Path) -> Any:
-    """Read the results that the program wrote to `path`."""
-    return json.loads(path.read_text(encoding="utf-8"))
+def read_json(path: Path) -> dict[str, Any]:
+    """Read the results that the program wrote to `path`, without their ``format``.
+
+    Raises:
+        BrantError: If the program is so much older or newer that its results mean something else.
+
+    """
+    results = json.loads(path.read_text(encoding="utf-8"))
+    found = results.pop("format", None) if isinstance(results, dict) else None
+    if found != _FORMAT:
+        raise BrantError(
+            f"{find_program()} writes its results in format {found}, but this package reads format {_FORMAT}. "
+            "Take the program that was installed with this package, or a package that fits it"
+        )
+    return results
+
+
+def has_results(path: Path) -> bool:
+    """Whether the program wrote results to `path`, and all of them."""
+    try:
+        json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return True

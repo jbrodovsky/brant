@@ -177,6 +177,40 @@ fn a_network_that_is_late_now_and_then_does_not_change_the_times() {
     }
 }
 
+/// UDP keeps no order, and can deliver a datagram twice.
+#[test]
+fn a_frame_that_was_overtaken_or_comes_twice_is_left_out() {
+    let mut bench = Bench::new(settings(UpAxis::Y, 0.0, (4, 1)));
+    bench.run(1, 100, |now| Some(truth(now)));
+    let mut frames: Vec<_> = (100..200)
+        .map(|number| {
+            let now = Micros(number * INTERVAL);
+            (number, bench.device.see(now, Some(&truth(now))).unwrap())
+        })
+        .collect();
+    for ten in frames.as_chunks_mut::<10>().0 {
+        ten.swap(4, 5);
+    }
+    let mut numbers = Vec::new();
+    let mut last = Micros(0);
+    for (place, (number, sent)) in (100..).zip(&frames) {
+        let arrived_at = Micros((place * INTERVAL).max(sent.at.0));
+        for _ in 0..2 {
+            if let Some(report) = bench.driver.receive(&sent.bytes, arrived_at) {
+                assert!(
+                    report.measured_at.0.abs_diff(number * INTERVAL) <= 1,
+                    "{number}: {report:?}"
+                );
+                assert!(report.measured_at > last);
+                last = report.measured_at;
+                numbers.push(*number);
+            }
+        }
+    }
+    let expected: Vec<_> = (100..200).filter(|number| number % 10 != 4).collect();
+    assert_eq!(numbers, expected);
+}
+
 #[test]
 fn a_vehicle_that_is_not_seen_has_no_pose() {
     let mut bench = Bench::new(settings(UpAxis::Y, 0.0, (4, 1)));

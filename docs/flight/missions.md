@@ -58,7 +58,7 @@ propellers and drifts.
 
 ## What nothing notices
 
-- an IMU that is wrong but goes on
+- an IMU that is wrong but goes on, if there is only one. With [two or three](../tool/fly.md#several-imus), another takes over
 - a heading that is wrong by more than the navigation says, as beside a magnet
 - an empty battery, because there is none in the simulation yet
 

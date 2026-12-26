@@ -6,7 +6,7 @@ use serde::Deserialize;
 
 use super::sensors::SensorsSection;
 use super::{
-    ConfigError, Date, EstimatorConfig, EstimatorSection, GuidanceConfig, MissionSource, OutageConfig, Output,
+    ConfigError, Date, EstimatorConfig, EstimatorSection, GuidanceConfig, ImuKey, MissionSource, OutageConfig, Output,
     SensorsConfig, SimulatorKind, StartConfig, read_flight,
 };
 
@@ -80,6 +80,9 @@ pub struct SailConfig {
     pub sensors: Option<SensorsConfig>,
     /// The estimator with which the autopilot sails. Its defaults are those of a flight.
     pub estimator: EstimatorConfig,
+    /// What of [`estimator`](Self::estimator) holds for the estimator of every IMU, if there are several. Those of the others are
+    /// told of their own IMU for the rest. In a file, that is what `[estimator]` says of the IMU.
+    pub for_every_imu: Vec<ImuKey>,
     /// The law that steers along a line.
     pub guidance: GuidanceConfig,
     /// Where to go.
@@ -122,6 +125,7 @@ impl SailConfig {
                 late_measurements: super::LATE_BY_DEFAULT,
                 ..EstimatorConfig::new(super::EstimatorKind::Ekf)
             },
+            for_every_imu: Vec::new(),
             guidance: GuidanceConfig::IntegralLineOfSight {
                 lookahead_m: None,
                 integral_gain_m_s: None,
@@ -138,8 +142,8 @@ impl SailConfig {
     /// Returns a [`ConfigError`] if a file cannot be read, is not TOML, lacks a key, has a key or a part that is not
     /// known, or is for a replay. [`run`](crate::sail::run) checks the values.
     pub fn read(path: &Path) -> Result<Self, ConfigError> {
-        let file: SailFile = read_flight(path)?;
-        let sensors = SensorsSection::read(file.sensors.as_ref())?;
+        let mut file: SailFile = read_flight(path)?;
+        let sensors = file.sensors.take().map(SensorsSection::read).transpose()?;
         Ok(file.with_sensors(sensors))
     }
 
@@ -168,6 +172,7 @@ impl SailFile {
         SailConfig {
             source: self.source,
             vehicle: self.vehicle,
+            for_every_imu: self.estimator.about_every_imu(),
             estimator: self.estimator.for_flight(sensors.as_ref()),
             sensors,
             guidance: self.guidance,
@@ -181,8 +186,9 @@ impl TryFrom<SailFile> for SailConfig {
     type Error = String;
 
     fn try_from(mut file: SailFile) -> Result<Self, String> {
-        let sensors = file.sensors.take().map(SensorsSection::in_place).transpose()?;
-        Ok(file.with_sensors(sensors))
+        let sensors = file.sensors.take();
+        let sensors = sensors.map(|sensors| sensors.inline("SailConfig::read"));
+        Ok(file.with_sensors(sensors.transpose()?))
     }
 }
 

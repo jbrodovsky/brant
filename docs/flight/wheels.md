@@ -71,9 +71,13 @@ aircraft needs: an IMU, and GNSS or another source of positions. A `Differential
 | In the mission | What the robot does |
 |---|---|
 | Take-off | goes on at once |
-| Waypoint, return | drives there in a straight line, and slows down before it |
+| Waypoint, return | drives there in a straight line, slows down before it, and goes on when it has been there for a moment |
 | Loiter | stands for that time |
 | Land | stands, and is disarmed |
+
+**`arrival_distance` has to fit the navigation.** The robot has arrived when it is closer than this for `still_time`. Take at least four
+times what the position usually jumps at a fix, or it turns round and round to get there. In the example below, that is 0.2 m, because the filter
+weighs each fix against the IMU, so 1 m will do. The robot stops about half of it from the place, on top of the error of the navigation.
 
 **When its navigation is lost, it stops.** It waits for up to `waiting_time`, and goes on if the navigation comes back. If not, it is
 disarmed. An aircraft can't just stop, so its limit is a position that is uncertain by 50 m. Give a robot a lower one:
@@ -95,9 +99,9 @@ The robot drives round a house, which is a [fence](missions.md#failsafes). GNSS 
  14.0 s: mission
 114.4 s: descend, because the navigation is lost: the position is too uncertain
 172.0 s: mission
-303.9 s: land
-304.9 s: disarmed
-1.6 m from where it started
+308.7 s: land
+309.7 s: disarmed
+1.1 m from where it started
 ```
 
 ![A robot drives round a house along the lines of its mission. On the far side it stops for lack of GNSS, and then goes on.](../figures/rover_mission.svg)

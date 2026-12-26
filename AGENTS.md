@@ -24,7 +24,7 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
   `brant-flight`.
 - `crates/brant-mavlink/`: the adapter between those messages and MAVLink, for ground stations. `no_std`, but it runs
   beside the flight code and never in it.
-- `crates/brant-cli/`: the `brant` binary with its `setup`, `fly`, `plan`, `drive`, `sail`, `tags`, `doctor`, `outage`, `record`, `convert` and `diagram`
+- `crates/brant-cli/`: the `brant` binary with its `setup`, `fly`, `budget`, `plan`, `drive`, `sail`, `tags`, `doctor`, `outage`, `record`, `convert` and `diagram`
   commands. Logs, plots and replays are from `strapdown-cli`.
 - `crates/brant-blocks/` and `crates/brant-blocks-macros/`: block diagrams, with the `diagram!` macro. `no_std`. With
   `brant-blocks-syntax`, they must not depend on another crate of Brant, so that they work without the autopilot.
@@ -66,7 +66,7 @@ just no-c         # no dependency may need a C toolchain
 just starter      # `starter/` on three targets: `apt install qemu-system-arm`
 just own-navigation   # the example that uses Brant from outside
 just viewer       # format, lint, licenses and tests of viewer/; needs uv
-just python       # the same for python/
+just python       # the same for python/; needs `cargo install cargo-about --features cli`, too. `just licenses` after a change of dependencies
 ```
 
 ## strapdown

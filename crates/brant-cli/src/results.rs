@@ -1,6 +1,7 @@
 //! What the commands found, as JSON for other programs. The Python package `brant` reads it.
 //!
-//! The name of each number ends in its unit, such as `rms_m`. What there is no number for is `null`.
+//! The name of each number ends in its unit, such as `rms_m`. What there is no number for is `null`, and so is one that isn't finite,
+//! because JSON has no word for it. Each file is an object with a `format`, as the report of `brant doctor` is.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -27,6 +28,10 @@ pub struct WriteError {
     cause: std::io::Error,
 }
 
+/// Counts up when a field changes its meaning or goes away, not when there is a new one. `python/src/brant/program.py` has the numbers
+/// that it can read.
+const FORMAT: u32 = 1;
+
 /// Writes these `results` to `path`, replacing any file there.
 ///
 /// # Errors
@@ -50,9 +55,11 @@ pub fn flight(summary: &FlightSummary, bad_end: Option<&BadEnd>) -> Value {
         attitude_error,
         outage,
         measurements,
+        imu_switches,
         failures,
     } = summary;
     json!({
+        "format": FORMAT,
         "bad_end": bad_end.map(ToString::to_string),
         "duration_s": duration.as_seconds(),
         "position_error_rms_m": meters(position_error.size.rms),
@@ -75,6 +82,15 @@ pub fn flight(summary: &FlightSummary, bad_end: Option<&BadEnd>) -> Value {
         "measurements": measurements
             .iter()
             .map(|summary| counts(kind_name(summary.kind), summary.counts))
+            .collect::<Vec<_>>(),
+        "imu_switches": imu_switches
+            .iter()
+            .map(|switch| json!({
+                "time_s": switch.time.as_seconds(),
+                "from": switch.from.0,
+                "to": switch.to.0,
+                "cause": switch.why(),
+            }))
             .collect::<Vec<_>>(),
         "failures": failures
             .iter()
@@ -147,6 +163,7 @@ pub fn outages(outages: &Outages) -> Value {
         })
     });
     json!({
+        "format": FORMAT,
         "count": outages.count,
         "length_s": outages.config.length_s,
         "every_s": outages.config.every_s,
@@ -176,7 +193,10 @@ pub fn replay(summaries: &[Summary]) -> Value {
         }
         row
     };
-    summaries.iter().map(row).collect()
+    json!({
+        "format": FORMAT,
+        "filters": summaries.iter().map(row).collect::<Vec<_>>(),
+    })
 }
 
 fn counts(name: &str, counts: OutcomeCounts) -> Value {

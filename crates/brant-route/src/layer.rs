@@ -25,7 +25,7 @@ pub enum Rule {
 
 /// Something that knows more about the places on a map than the map does: zones, or a sensor of your own.
 ///
-/// A [`Guide`](crate::Guide) asks it for the middle of every cell of the map each time it looks for a new way, so keep it quick. If
+/// A [`Guide`](crate::Guide) asks it for every cell of the map each time it looks for a new way, so keep it quick. If
 /// layers don't agree, the strictest counts. A layer that changes while the robot drives has its own lock or atomic.
 ///
 /// # Examples
@@ -59,9 +59,17 @@ pub enum Rule {
 pub trait Layer: Debug + Send + Sync {
     /// What holds at a place on the map, north and east in metres.
     fn rule(&self, place: Vector2<f64>) -> Rule;
+
+    /// The strictest that holds anywhere in a cell of the map: a square around `middle` whose sides are `side` metres long.
+    ///
+    /// Unless you write it, this is what holds in its middle. So write it if something in the layer can be smaller than a cell.
+    fn rule_in(&self, middle: Vector2<f64>, side: f64) -> Rule {
+        let _ = side;
+        self.rule(middle)
+    }
 }
 
-/// A part of the floor with a rule of its own.
+/// A part of the floor with a rule of its own. It holds in every cell of the map that the zone touches, however little.
 ///
 /// # Examples
 ///
@@ -127,11 +135,46 @@ impl Zone {
         });
         crossings.count() % 2 == 1
     }
+
+    /// Whether an edge goes through the square around `middle`. To touch it from outside isn't enough.
+    fn has_edge_in(&self, middle: Vector2<f64>, side: f64) -> bool {
+        // Less than half, for the noise of rounding.
+        let half = side * (0.5 - 1e-6);
+        let next = self.corners.iter().cycle().skip(1);
+        let mut edges = self.corners.iter().zip(next);
+        edges.any(|(from, to)| is_through(from - middle, to - middle, half))
+    }
+}
+
+/// Whether the line between two places goes through the square around zero, whose sides are `half` metres away from there.
+fn is_through(from: Vector2<f64>, to: Vector2<f64>, half: f64) -> bool {
+    let way = to - from;
+    // The part of the line that is between the sides, first to the north and south, then also to the east and west.
+    let (mut begin, mut end) = (0.0_f64, 1.0_f64);
+    for (from, way) in [(from.x, way.x), (from.y, way.y)] {
+        if way.abs() > 0.0 {
+            let (one, other) = ((-half - from) / way, (half - from) / way);
+            begin = begin.max(one.min(other));
+            end = end.min(one.max(other));
+        } else if from.abs() > half {
+            return false;
+        }
+    }
+    begin <= end
 }
 
 impl Layer for Zone {
     fn rule(&self, place: Vector2<f64>) -> Rule {
         if self.has(place) { self.rule } else { Rule::Free }
+    }
+
+    fn rule_in(&self, middle: Vector2<f64>, side: f64) -> Rule {
+        // If no edge goes through the cell, all of it is on the same side as its middle.
+        if self.has_edge_in(middle, side) {
+            self.rule
+        } else {
+            self.rule(middle)
+        }
     }
 }
 
@@ -156,7 +199,7 @@ impl Rules {
         let fastest = (0..cells).map(|index| {
             let place = frame.middle(index);
             layers.iter().fold(f64::INFINITY, |fastest, layer| {
-                let rule = match layer.rule(place) {
+                let rule = match layer.rule_in(place, frame.cell) {
                     Rule::Free => f64::INFINITY,
                     // A number that makes no sense is no speed at which to drive.
                     Rule::AtMost(speed) => Some(speed.get::<meter_per_second>())
@@ -258,6 +301,37 @@ mod tests {
         let mut broken = corners;
         broken[1].x = f64::INFINITY;
         assert!(Zone::new(broken, Rule::Closed).is_err());
+    }
+
+    /// How many cells of 0.1 m a closed zone closes, and that those with its corners are among them.
+    fn closed_cells(corners: &[[f64; 2]]) -> usize {
+        let frame = Frame {
+            south_west: Vector2::zeros(),
+            cell: 0.1,
+            height: 10,
+            width: 10,
+        };
+        let zone = Zone::new(corners.iter().copied().map(Vector2::from).collect(), Rule::Closed).unwrap();
+        let rules = Rules::of(&[Arc::new(zone)], frame);
+        (0..100).filter(|index| rules.fastest(*index) <= 0.0).count()
+    }
+
+    #[test]
+    fn a_zone_smaller_than_a_cell_closes_all_that_it_touches() {
+        assert_eq!(
+            closed_cells(&[[0.01, 0.01], [0.03, 0.01], [0.03, 0.03], [0.01, 0.03]]),
+            1
+        );
+        // Over a corner of four cells.
+        assert_eq!(
+            closed_cells(&[[0.09, 0.09], [0.11, 0.09], [0.11, 0.11], [0.09, 0.11]]),
+            4
+        );
+        // A strip of 2 cm between the middles, straight and slanted.
+        assert_eq!(closed_cells(&[[0.01, 0.0], [0.03, 0.0], [0.03, 1.0], [0.01, 1.0]]), 10);
+        assert_eq!(closed_cells(&[[0.01, 0.0], [0.03, 0.0], [0.13, 1.0], [0.11, 1.0]]), 12);
+        // One along the borders of the cells closes no others.
+        assert_eq!(closed_cells(&[[0.2, 0.3], [0.5, 0.3], [0.5, 0.7], [0.2, 0.7]]), 12);
     }
 
     #[test]
