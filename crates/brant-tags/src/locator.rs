@@ -252,11 +252,14 @@ impl Locator {
         let place = covariance.fixed_view::<3, 3>(0, 0);
         let tag_variance = self.config.tag_sigma.get::<meter>().powi(2);
         let place = place + Matrix3::identity() * tag_variance;
-        // About the vertical, by a turn about the axes of the camera.
-        let vertical = solution.pose.turn.inverse() * Vector3::z();
-        let turn = vertical.dot(&(covariance.fixed_view::<3, 3>(3, 3) * vertical));
-        let heading_variance = turn + self.config.turn_sigma.get::<radian>().powi(2);
-        let is_usable = heading_variance.is_finite() && place.cholesky().is_some();
+        // Along the axes of the camera, as the covariance is.
+        let forward = self.camera_to_body.inverse() * Vector3::x();
+        let per_turn = heading_per_turn(&solution.pose.turn, &forward);
+        let of_turn = per_turn.dot(&(covariance.fixed_view::<3, 3>(3, 3) * per_turn));
+        // The camera and the tags can be turned a little about any axis.
+        let of_mounting = per_turn.norm_squared() * self.config.turn_sigma.get::<radian>().powi(2);
+        let heading_variance = of_turn + of_mounting;
+        let is_usable = covariance.iter().all(|number| number.is_finite()) && place.cholesky().is_some();
         is_usable.then(|| Location {
             pose,
             position: PositionFix {
@@ -278,8 +281,50 @@ impl Locator {
     }
 }
 
+/// By how much the heading grows with a small turn about each axis of the camera. `turn` is that of the camera, and `forward` the
+/// forward axis of the vehicle along those of the camera. The steeper that is, the more the heading changes.
+fn heading_per_turn(turn: &UnitQuaternion<f64>, forward: &Vector3<f64>) -> Vector3<f64> {
+    let there = turn * forward;
+    let level = there.x.mul_add(there.x, there.y * there.y);
+    // By how much it grows as the tip of the axis moves north and east.
+    let per_move = Vector3::new(-there.y, there.x, 0.0) / level;
+    forward.cross(&(turn.inverse() * per_move))
+}
+
 /// Where the forward axis points, unless it is within ten degrees of the vertical.
 fn heading(attitude: Rot<Body, Ltp>) -> Option<Angle> {
     let forward = attitude.raw() * Vector3::x();
     (forward.z.abs() < 0.985).then(|| Angle::new::<radian>(forward.y.atan2(forward.x)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::heading_per_turn;
+    use strapdown::nalgebra::{UnitQuaternion, Vector3};
+
+    #[test]
+    fn the_heading_changes_as_a_small_turn_of_the_camera_shows() {
+        let camera_to_body = UnitQuaternion::from_euler_angles(0.4, -0.7, 1.9);
+        let forward = camera_to_body.inverse() * Vector3::x();
+        for (roll, pitch, heading) in [(0.0, 0.0, 0.0), (0.3, 0.5, 2.0), (-0.2, 60_f64.to_radians(), -1.0)] {
+            let turn = UnitQuaternion::from_euler_angles(roll, pitch, heading) * camera_to_body;
+            let per_turn = heading_per_turn(&turn, &forward);
+            let heading_after = |by: Vector3<f64>| {
+                let there = turn * UnitQuaternion::from_scaled_axis(by) * forward;
+                there.y.atan2(there.x)
+            };
+            for axis in 0..3 {
+                let mut by = Vector3::zeros();
+                by[axis] = 1e-6;
+                let expected = (heading_after(by) - heading_after(-by)) / 2e-6;
+                assert!(
+                    (per_turn[axis] - expected).abs() < 1e-6,
+                    "{pitch}: {per_turn} {expected}"
+                );
+            }
+            // A turn about the vertical turns the heading by as much, and one about the horizontal by more as it gets steeper.
+            let steep = 1.0 / f64::cos(pitch);
+            assert!((per_turn.norm() - steep).abs() < 1e-9, "{pitch}: {}", per_turn.norm());
+        }
+    }
 }
