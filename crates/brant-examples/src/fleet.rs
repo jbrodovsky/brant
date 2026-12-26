@@ -1,5 +1,6 @@
 //! Many vehicles in one process. Each is a plain value with a world of its own, so no two of them share anything.
 
+use std::any::Any;
 use std::error::Error;
 use std::num::NonZeroUsize;
 use std::thread;
@@ -129,7 +130,7 @@ impl Vehicle {
 ///
 /// # Errors
 ///
-/// Returns the error of the first vehicle that can't go on.
+/// Returns the error of the first vehicle that can't go on, or what a thread said that panicked.
 pub fn advance(vehicles: &mut [Vehicle], steps: usize, threads: NonZeroUsize) -> Result<(), FleetError> {
     let share = vehicles.len().div_ceil(threads.get()).max(1);
     let go_on = |vehicles: &mut [Vehicle]| {
@@ -144,10 +145,19 @@ pub fn advance(vehicles: &mut [Vehicle], steps: usize, threads: NonZeroUsize) ->
             .collect();
         running
             .into_iter()
-            .try_for_each(|thread| thread.join().map_err(|_| "a thread has panicked")?)
+            .try_for_each(|thread| thread.join().map_err(panicked)?)
     })
 }
 // --8<-- [end:advance]
+
+/// The error of a thread that panicked, with its message.
+fn panicked(payload: Box<dyn Any + Send>) -> FleetError {
+    let message = payload.downcast::<String>().map_or_else(
+        |other| other.downcast::<&str>().map_or("no message", |text| *text).to_owned(),
+        |text| *text,
+    );
+    format!("a thread has panicked: {message}").into()
+}
 
 fn commander() -> Result<Pilot, FleetError> {
     let (ins, sigmas) = (navigation_config(), start_sigmas());
@@ -176,4 +186,23 @@ fn commander() -> Result<Pilot, FleetError> {
         )?,
         config,
     )?)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::panic::panic_any;
+    use std::thread;
+
+    use super::panicked;
+
+    #[test]
+    fn the_error_of_a_thread_says_why_it_panicked() {
+        let number = 7;
+        let with_text = thread::spawn(|| panic!("no wind")).join().unwrap_err();
+        assert_eq!(panicked(with_text).to_string(), "a thread has panicked: no wind");
+        let with_number = thread::spawn(move || panic!("vehicle {number}")).join().unwrap_err();
+        assert_eq!(panicked(with_number).to_string(), "a thread has panicked: vehicle 7");
+        let without = thread::spawn(|| panic_any(5_u8)).join().unwrap_err();
+        assert_eq!(panicked(without).to_string(), "a thread has panicked: no message");
+    }
 }

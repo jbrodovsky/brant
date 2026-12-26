@@ -44,8 +44,10 @@ y_axis = "left"
 kind = "ekf"
 # What the log calls it. By default, that is its kind.
 #name = "ekf"
-# The noise of the IMU: "lsm6dso", "icm42688p", "bmi088" or "adis16495". The factor
-# is for a vehicle that shakes it. Start with 10 for one with an engine.
+# The noise of the IMU: "lsm6dso", "icm20602", "icm20649", "icm20689", "icm42688p",
+# "bmi055", "bmi088", "adis16448", "adis16470" or "adis16495". Or that of a grade:
+# "consumer", "industrial", "tactical", "navigation" or "strategic". The factor is for
+# a vehicle that shakes it. Start with 10 for one with an engine.
 #imu = "icm42688p"
 #imu_noise_scale = 1.0
 # Or in numbers.

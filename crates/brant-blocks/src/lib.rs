@@ -18,7 +18,7 @@ pub use block::{Atomic, Block, BlockError, Enabled, EnabledInput, StateBlock, is
 #[doc(hidden)]
 pub use block::{NoInput, unwired};
 #[doc(hidden)]
-pub use rate::Keeper;
+pub use rate::{Keepable, Keeper};
 pub use rate::{Kept, Rate, without_age};
 
 /// The crate with the filters.
