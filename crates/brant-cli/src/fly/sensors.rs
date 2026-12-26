@@ -6,16 +6,16 @@ use strapdown::uom::si::pressure::pascal;
 use strapdown::uom::si::{acceleration, angular_velocity, length, time, velocity};
 use strapdown::{AccelBiasWalk, AccelNoise, GyroBiasWalk, GyroNoise, Micros, SourceId, Vec3};
 use strapdown_physics::{
-    AirspeedErrors, BaroErrors, GnssErrors, ImuErrors, MagErrors, OdometryErrors, RangeErrors, Seed, SensorErrors,
-    SensorSuite,
+    AirspeedErrors, BaroErrors, GnssErrors, GnssLastingErrors, ImuErrors, MagErrors, OdometryErrors, RangeErrors, Seed,
+    SensorErrors, SensorSuite,
 };
 
 use super::error::{FlightError, Section};
 use super::sources::Sources;
 use super::world::start_sigmas;
 use crate::config::{
-    AirspeedConfig, BaroConfig, BaroModel, GnssConfig, GnssModel, ImuConfig, MagConfig, MagModel, OdometryKind,
-    OdometrySensorConfig, RangeConfig, SensorsConfig,
+    AirspeedConfig, BaroConfig, BaroModel, GnssConfig, GnssModel, ImuConfig, LastingErrorConfig, MagConfig, MagModel,
+    OdometryKind, OdometrySensorConfig, RangeConfig, SensorsConfig,
 };
 
 /// The simulated sensors that `config` asks for, with only these `sources` of errors.
@@ -135,6 +135,7 @@ fn gnss_errors(config: &GnssConfig) -> Result<GnssErrors, FlightError> {
     let position = sigmas("position_ned_m", config.position_ned_m)?;
     let velocity = sigmas("velocity_ned_m_s", config.velocity_ned_m_s)?;
     let interval = interval(&section, config.interval_s, model.interval)?;
+    let lasting = config.lasting.as_ref().map(|lasting| lasting_errors(lasting, &section));
     for component in config.lever_arm_m {
         section.finite("lever_arm_m", component)?;
     }
@@ -146,7 +147,21 @@ fn gnss_errors(config: &GnssConfig) -> Result<GnssErrors, FlightError> {
         // Between two samples of the IMU, as those of a real receiver are.
         first_at: Micros(interval.0.saturating_add(2_000)),
         lever_arm: Vec3::forward_right_down::<length::meter>(forward, right, down),
+        lasting: lasting.transpose()?.or(model.lasting),
         ..model
+    })
+}
+
+/// The errors of that receiver that last. Those of its velocity don't.
+fn lasting_errors(config: &LastingErrorConfig, section: &Section) -> Result<GnssLastingErrors, FlightError> {
+    let position = section.all_more_than_zero("lasting.position_ned_m", config.position_ned_m)?;
+    let time_constant = section.within("lasting.time_constant_s", config.time_constant_s, &(0.001..=1e6))?;
+    let time_constant = Time::new::<time::second>(time_constant);
+    Ok(GnssLastingErrors {
+        position_ned: position.map(meters),
+        position_time_constant: time_constant,
+        velocity_ned: [Velocity::default(); 3],
+        velocity_time_constant: time_constant,
     })
 }
 

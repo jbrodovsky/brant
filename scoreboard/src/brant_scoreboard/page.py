@@ -7,6 +7,7 @@ from statistics import median
 from brant_scoreboard.epfl import SOURCES, TrackScore
 from brant_scoreboard.filters import BRANT, STRAPDOWN, STRAPDOWN_REVISION
 from brant_scoreboard.flights import Flight
+from brant_scoreboard.ground import OTHERS, Drive, against
 from brant_scoreboard.results import FlightScores
 from brant_scoreboard.scores import CONDITIONS, EVERY_FIX, OUTAGES, Score, better, tally
 from brant_scoreboard.survey import LONG_S, Survey
@@ -74,6 +75,41 @@ def with_track(tracks: dict[str, dict[str, TrackScore]]) -> str:
     return table(heading, rows)
 
 
+def on_the_ground(drives: list[Drive]) -> str:
+    """How often Brant does better on rovers and boats, against each of the others."""
+    rows = []
+    for is_simulated, kind in ((True, "rover"), (True, "boat"), (False, "rover"), (False, "boat")):
+        of = [drive for drive in drives if (drive.is_simulated, drive.kind) == (is_simulated, kind)]
+        name = f"{len(of)} {'simulated' if is_simulated else 'real'} {kind}{'s' if len(of) > 1 else ''}"
+        tallies = [against(of, other, measure) for other in OTHERS for measure in ("median", "rms")]
+        rows.append([name, *(f"{t.brant} : {t.ekf2} : {t.ties}" for t in tallies)])
+    heading = ["", *(f"against {name}, {measure}" for name in OTHERS.values() for measure in ("median", "RMS"))]
+    return table(heading, rows)
+
+
+def each_drive(drives: list[Drive]) -> str:
+    """The errors on each real drive, and the median over the simulated ones."""
+    rows = []
+    for kind in ("rover", "boat"):
+        of = [drive.scores for drive in drives if drive.is_simulated and drive.kind == kind]
+        errors = [
+            f"{median(getattr(scores[name], measure) for scores in of):.2f}"
+            for measure in ("median", "rms")
+            for name in ("brant", *OTHERS)
+        ]
+        rows.append([f"simulated {kind}s, the middle one of {len(of)}", *errors])
+    for drive in drives:
+        if not drive.is_simulated:
+            errors = [
+                f"{getattr(drive.scores[name], measure):.2f}"
+                for measure in ("median", "rms")
+                for name in ("brant", *OTHERS)
+            ]
+            rows.append([f"{drive.kind} `{drive.name}`", *errors])
+    heading = ["", "Median: Brant", *OTHERS.values(), "RMS: Brant", *OTHERS.values()]
+    return table(heading, rows)
+
+
 def over_long_flights(surveys: list[Survey]) -> str:
     """What PX4 logged of itself on long and on short flights."""
     kinds = {
@@ -134,12 +170,21 @@ def fill(text: str, parts: dict[str, str]) -> str:
     return text
 
 
-def write(scores: Scores, tracks: dict, surveys: list[Survey], flights: list[Flight], page: Path = PAGE) -> None:
+def write(
+    scores: Scores,
+    tracks: dict,
+    surveys: list[Survey],
+    flights: list[Flight],
+    drives: list[Drive],
+    page: Path = PAGE,
+) -> None:
     """Brings the tables of the page up to date. The text around them is written by hand."""
     parts = {
         "Summary": summary(scores, flights),
         "Track": with_track(tracks),
         "Flights": each_flight(scores, flights),
+        "Ground": on_the_ground(drives),
+        "Drives": each_drive(drives),
         "Endurance": over_long_flights(surveys),
         "Local frame": local_frame(surveys),
         "Revision": revision(),

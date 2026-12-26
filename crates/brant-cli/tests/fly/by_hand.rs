@@ -39,8 +39,8 @@ use strapdown_cli::replay::AnyIns;
 use strapdown_physics as physics;
 use strapdown_physics::{
     Aerosonde, Airframe, AirspeedErrors, BaroErrors, BodyState, Earth, Environment, FlightDynamics, GnssErrors,
-    GustConditions, Gusts, ImuErrors, ImuModel, MagErrors, Seed, SensorErrors, SensorSuite, Simulator, SimulatorConfig,
-    Wind,
+    GnssLastingErrors, GustConditions, Gusts, ImuErrors, ImuModel, MagErrors, Seed, SensorErrors, SensorSuite,
+    Simulator, SimulatorConfig, Wind,
 };
 
 use crate::common::{folder, one_line, read_log};
@@ -427,6 +427,7 @@ fn assert_no_defaults(config: &FlightConfig) {
         model: _,
         position_ned_m,
         velocity_ned_m_s,
+        lasting,
         interval_s,
         delay_s,
         lever_arm_m,
@@ -436,6 +437,7 @@ fn assert_no_defaults(config: &FlightConfig) {
     assert_ne!(delay_s.to_bits(), default.delay_s.to_bits());
     assert_ne!(lever_arm_m, default.lever_arm_m);
     let is_multirotor = config.vehicle.kind == VehicleKind::Multirotor;
+    assert_eq!(lasting.is_some(), is_multirotor);
     assert_eq!(
         (baro.is_some(), mag.is_some(), airspeed.is_some()),
         (is_multirotor, !is_multirotor, is_multirotor)
@@ -486,6 +488,7 @@ interval_s = 0.4
 delay_s = 0.12
 position_ned_m = [1.1, 1.2, 2.5]
 velocity_ned_m_s = [0.11, 0.12, 0.25]
+lasting = { position_ned_m = [1.6, 1.7, 3.1], time_constant_s = 250 }
 lever_arm_m = [0.05, 0.02, -0.15]
 
 [sensors.baro]
@@ -587,6 +590,16 @@ fn multirotor_legs() -> Vec<(Leg, Velocity)> {
     ]
 }
 
+/// What drifts in the fixes of the multirotor's receiver.
+fn lasting_errors() -> GnssLastingErrors {
+    GnssLastingErrors {
+        position_ned: [1.6, 1.7, 3.1].map(meters),
+        position_time_constant: Time::new::<time::second>(250.0),
+        velocity_ned: [0.0; 3].map(meters_per_second),
+        velocity_time_constant: Time::new::<time::second>(250.0),
+    }
+}
+
 /// What [`MULTIROTOR`] says, with this path law.
 fn multirotor<L: CourseLaw>(law: L) -> ByHand<physics::Multirotor, L, impl AttitudeLaw, Multirotor> {
     let vehicle = Multirotor::new(&x500::properties(), &x500::response()).unwrap();
@@ -601,6 +614,7 @@ fn multirotor<L: CourseLaw>(law: L) -> ByHand<physics::Multirotor, L, impl Attit
             interval: Micros(400_000),
             first_at: Micros(402_000),
             lever_arm: Vec3::forward_right_down::<meter>(0.05, 0.02, -0.15),
+            lasting: Some(lasting_errors()),
             ..default.gnss.unwrap()
         }),
         gnss_delay: Micros(120_000),

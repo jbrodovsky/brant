@@ -1,0 +1,35 @@
+[[item]]
+kind = "take-off"
+height_m = 30
+
+[[item]]
+kind = "waypoint"
+north_m = 150
+east_m = 0
+height_m = 30
+
+[[item]]
+kind = "waypoint"
+north_m = 150
+east_m = 100
+height_m = 45
+
+[[item]]
+kind = "loiter"
+seconds = 30
+radius_m = 50
+
+[[item]]
+kind = "waypoint"
+north_m = 0
+east_m = 100
+height_m = 45
+
+[[item]]
+kind = "waypoint"
+north_m = 0
+east_m = 0
+height_m = 30
+
+[[item]]
+kind = "land"
