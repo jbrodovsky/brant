@@ -47,9 +47,11 @@ These take something away from both autopilots alike. They can be combined, and 
 |---|---|
 | `--gnss-outage <seconds>` | no fixes for so long, from 40 s after the lift-off of each autopilot |
 | `--no-mag` | no magnetometer from then until the end |
-| `--lost-after <seconds>` | another time for these two |
+| `--lost-after <seconds>` | another time for whatever is lost in flight |
 | `--noisy-imu <factor>` | more noise in the IMU, all the time: 5 is what the config has, and 1 is a BMI088 on a table |
 | `--tell-noise` | with it, Brant's estimator is told of that noise |
+| `--imus <number>` | so many IMUs of the same kind, up to three, each with errors of its own. Both autopilots run a filter for each |
+| `--imu-failure <kind>` | the first of them fails from 40 s after the lift-off until the end: it `stops`, `sticks`, `jumps` or `drifts` |
 | `--late-gnss <seconds>` | how late the fixes come, up to the 0.3 s that PX4 can be told of. Both are told |
 
 A sensor is lost in flight, and never missing from the start. Brant is told its heading there, within 2 degrees, while PX4
@@ -77,6 +79,10 @@ what the config says.
   each fix for a new error, and is surer of its place than it should be.
 - PX4 has its own settings for the noise of the IMU, and they allow for much more than the simulated one has. Brant has
   that of the simulated IMU, and stays on the ground if the IMU shakes more than it was told.
+- If the first IMU stops, PX4 answers only every 20 ms here, and its motors go on as they were in between. Its interface for
+  simulators takes the time from that IMU's messages, so this may not be so on a real vehicle. The program waits for each of
+  these answers by the time of the simulation, and stops with an error if one comes too late. Then use
+  fewer `--jobs`.
 - Since PX4 starts later, it doesn't meet the same gust at the same waypoint. That is what the many seeds are for.
 - The simulator was made for Brant. PX4's own simulator has the same x500, but this one isn't it.
 
@@ -113,6 +119,18 @@ each with 30 flights of Brant and of PX4 1.18.0 through `comparisons/box.toml`.
 | the same, Brant told | 30 | 30 | 0.75 m | 0.91 m |
 
 The distances are the median RMS of the flights that came to the end, where at least half did.
+
+With `--imus 3`, both run a filter for each IMU, and the first IMU fails in flight:
+
+| Case | Brant flew the whole mission | PX4 | Beside the route, Brant | PX4 |
+|---|---:|---:|---:|---:|
+| all three work | 30 | 30 | 0.76 m | 0.83 m |
+| the first one stops | 30 | 30 | 0.75 m | 0.82 m |
+| it sends the same sample again and again | 30 | 30 | 0.75 m | 0.90 m |
+| its gyroscope is off by 0.2 rad/s | 30 | 30 | 0.75 m | 0.99 m |
+| its gyroscope gets worse by 0.01 rad/s every second | 30 | 30 | 0.76 m | 0.93 m |
+
+**So neither is ahead when an IMU fails:** both go over to another one and fly on.
 
 **What the outages show is mostly a decision.** PX4 gives up its mission about 5 s after the last fix and lands where it
 is. Brant flies on until its position is uncertain by 50 m. Meanwhile it was up to 37 m off its route in an outage of

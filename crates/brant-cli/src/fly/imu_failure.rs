@@ -6,9 +6,10 @@ use strapdown::{ImuId, ImuIncrement, Micros, SensorEvent, SensorSample, SpareImu
 use super::error::{FlightError, Section};
 use crate::config::{FlightConfig, ImuFailureConfig, ImuFailureKind};
 
-/// All failures of a flight.
+/// The IMUs that fail in a flight, for a program that lets another autopilot fly in the same
+/// [world](super::multirotor_on_the_ground). [`run`](super::run) has them by itself.
 #[derive(Clone, Debug, Default)]
-pub(super) struct ImuFailures(Vec<ImuFailure>);
+pub struct ImuFailures(Vec<ImuFailure>);
 
 /// One of them.
 #[derive(Clone, Copy, Debug)]
@@ -27,7 +28,12 @@ struct ImuFailure {
 
 impl ImuFailures {
     /// The failures that `config` asks for.
-    pub(super) fn new(config: &FlightConfig) -> Result<Self, FlightError> {
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`FlightError`] if one of them is of an IMU that the vehicle doesn't have, or has a number that can't be
+    /// used.
+    pub fn new(config: &FlightConfig) -> Result<Self, FlightError> {
         let imus = config.sensors_on_board().imu.len();
         (config.source.imu_failure.iter().zip(1..))
             .map(|(failure, number)| ImuFailure::new(failure, number, imus))
@@ -36,7 +42,7 @@ impl ImuFailures {
     }
 
     /// What comes of an `event`, or `None` if nothing does.
-    pub(super) fn change(&mut self, event: SensorEvent) -> Option<SensorEvent> {
+    pub fn change(&mut self, event: SensorEvent) -> Option<SensorEvent> {
         let (imu, increment) = match event.sample {
             SensorSample::Imu(increment) => (ImuId::FIRST, increment),
             SensorSample::SpareImu(sample) => (sample.imu, sample.increment),

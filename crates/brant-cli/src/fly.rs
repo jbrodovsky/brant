@@ -62,6 +62,7 @@ pub use crate::size::Size;
 pub(crate) use abilities::{Abilities, mission_style};
 pub use error::{BadEnd, FlightError, FlightPart};
 pub use flight_record::{ActuatorSettings, FlightRecord};
+pub use imu_failure::ImuFailures;
 pub(crate) use mission_total::what_it_does;
 pub use mission_total::{Medium, MissionSummary, StageSummary, TouchdownSummary};
 pub use sources::ErrorSource;
@@ -72,7 +73,6 @@ pub use summary::{
 };
 
 use error::Section;
-use imu_failure::ImuFailures;
 use legs::PlannedLeg;
 use mission::{Orders, Setup};
 use navigation::{EstimatorSetup, Navigation};
@@ -132,8 +132,8 @@ pub(crate) fn run_with(config: &FlightConfig, sources: Sources) -> Result<Flight
 /// and with the same sensor errors that [`run`] gives it.
 ///
 /// It is for a program that lets another autopilot fly the same mission, and brings its own way of steering. Its
-/// sensors measure all the time: leaving out what comes in an outage, or from an IMU that has failed, is up to that
-/// program.
+/// sensors measure all the time: leaving out what comes in an outage is up to that program. For IMUs that fail, it has
+/// [`ImuFailures`].
 ///
 /// # Errors
 ///
