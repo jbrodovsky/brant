@@ -352,8 +352,10 @@ impl fmt::Display for FlightSummary {
             write!(f, "\n{switch}")?;
         }
         for MeasurementSummary { kind, counts } in &self.measurements {
+            // The airspeed is for the autopilot, unless `[estimator]` says that the estimator has a use for it, too.
+            let is_for_others = *kind == MeasurementKind::Airspeed && counts.unused == counts.total();
             let (kind, unused, all) = (kind_name(*kind), counts.unused, counts.total());
-            if unused > 0 {
+            if unused > 0 && !is_for_others {
                 write!(f, "\nThe estimator left {unused} of {all} {kind} measurements unused.")?;
             }
         }
@@ -501,6 +503,8 @@ pub(crate) const fn kind_name(kind: MeasurementKind) -> &'static str {
         MeasurementKind::GnssVelocity => "GNSS velocity",
         MeasurementKind::BaroHeight => "barometer",
         MeasurementKind::MagHeading => "magnetometer",
+        MeasurementKind::Airspeed => "airspeed",
+        MeasurementKind::Sideslip => "sideslip",
         _ => "other",
     }
 }
@@ -572,6 +576,8 @@ mod tests {
         add_reports(&mut total, MeasurementKind::GnssPosition, Outcome::Unused, 1);
         add_reports(&mut total, MeasurementKind::BaroHeight, Outcome::Unused, 7);
         add_reports(&mut total, MeasurementKind::MagHeading, Outcome::Accepted, 5);
+        // That no airspeed is used is in the table, and is no news.
+        add_reports(&mut total, MeasurementKind::Airspeed, Outcome::Unused, 9);
 
         // The first leg has the roots of (9 + 16) / 2 and of (36 + 64) / 2. The errors have those of (4 + 16 + 16) / 3,
         // of (0.09 + 0.09 + 0.36) / 3 and of (1 + 4 + 4) / 3. In standard deviations and per direction, of which there
@@ -592,6 +598,7 @@ measurements   accepted  forced  rejected  unused
 GNSS position        12       3         4       1
 barometer             0       0         0       7
 magnetometer          5       0         0       0
+airspeed              0       0         0       9
 
 The estimator left 1 of 20 GNSS position measurements unused.
 The estimator left 7 of 7 barometer measurements unused.

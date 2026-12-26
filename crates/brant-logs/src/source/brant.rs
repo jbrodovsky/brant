@@ -290,6 +290,7 @@ const fn measurement(kind: MeasurementKind) -> Measurement {
         MeasurementKind::GnssVelocity => Measurement::GnssVelocity,
         MeasurementKind::BaroHeight => Measurement::BaroHeight,
         MeasurementKind::MagHeading => Measurement::MagneticHeading,
+        MeasurementKind::Airspeed => Measurement::Airspeed,
         MeasurementKind::Position(_) => Measurement::OutsidePosition,
         MeasurementKind::Velocity(_) => Measurement::OutsideVelocity,
         MeasurementKind::Odometry(_) => Measurement::Odometry,
