@@ -39,10 +39,10 @@ This is the flight of the starter on an emulated Cortex-M7, with the simulated w
 
 | | As above | `opt-level = "s"` | Without `target-cpu` |
 |---|---|---|---|
-| Program | 379 kB | 255 kB | 480 kB |
-| Stack at most | 223 kB | 282 kB | 227 kB |
-| Instructions in a step, on average | 81 000 | 213 000 | 1 840 000 |
-| Instructions in the longest step | 1.7 million | 3.9 million | 37 million |
+| Program | 465 kB | 291 kB | 603 kB |
+| Stack at most | 229 kB | 220 kB | 231 kB |
+| Instructions in a step, on average | 78 000 | 202 000 | 1 780 000 |
+| Instructions in the longest step | 1.5 million | 3.1 million | 33 million |
 
 - **`target-cpu=cortex-m7`** turns on the FPU for `f64`. Without it, a step takes 23 times as many instructions. The program
   then no longer runs on a Cortex-M4.
@@ -52,8 +52,23 @@ This is the flight of the starter on an emulated Cortex-M7, with the simulated w
   `board/memory/stm32h743.x` sets that.
 
 The instructions are those of `Commander::step` over the first 24 s, on the ground and in the air, counted by QEMU. They aren't times. At 480 MHz and one
-instruction per cycle, the longest step would take 3.6 ms of the 4 ms that it has. A real chip can be slower than that,
+instruction per cycle, the longest step would take 3.1 ms of the 4 ms that it has. A real chip can be slower than that,
 so **measure it before you fly.**
+
+### Several IMUs
+
+With an estimator for each of [several IMUs](../tool/fly.md#several-imus), the same flight takes:
+
+| | One IMU | Two | Three |
+|---|---|---|---|
+| Instructions in a step, on average | 78 000 | 126 000 | 171 000 |
+| Instructions in the longest step | 1.5 million | 2.9 million | 4.3 million |
+| The longest step at 480 MHz | 3.1 ms | 6.0 ms | 9.0 ms |
+| Stack at most, with the simulator | 229 kB | 493 kB | 834 kB |
+
+**Two or three don't fit an STM32H743 yet.** On average there is time enough: three take 9% of it. But one step in 250 takes in a
+GNSS fix, and that costs every filter more than ten times as much as another step, all of them at once. The stack of three is
+larger than the AXI SRAM. So for now, run several on a companion computer.
 
 ## The companion computer
 
