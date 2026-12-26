@@ -2,12 +2,12 @@
 
 use std::ffi::OsString;
 use std::fs::{self, File};
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::os::unix::ffi::OsStringExt;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
-use rustix::io::ioctl_fionbio;
+use rustix::io::{Errno, ioctl_fionbio};
 use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
 use rustix::termios::{OptionalActions, tcgetattr, tcsetattr};
 
@@ -89,6 +89,29 @@ impl PseudoTerminal {
         match device.write(bytes) {
             Err(error) if error.kind() != io::ErrorKind::WouldBlock => Err(error),
             _ => Ok(()),
+        }
+    }
+
+    /// The bytes that the program has sent. There are none if the cable is pulled, or if no program has the port open.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if Linux can't read them.
+    pub fn receive(&mut self) -> io::Result<Vec<u8>> {
+        let mut buffer = [0; 256];
+        let Some(device) = &mut self.plugged_in else {
+            return Ok(Vec::new());
+        };
+        match device.read(&mut buffer) {
+            Ok(length) => Ok(buffer.get(..length).unwrap_or_default().to_vec()),
+            // Linux says that there is an error in the device while nobody has the port open.
+            Err(error)
+                if error.kind() == io::ErrorKind::WouldBlock
+                    || error.raw_os_error() == Some(Errno::IO.raw_os_error()) =>
+            {
+                Ok(Vec::new())
+            }
+            Err(error) => Err(error),
         }
     }
 }

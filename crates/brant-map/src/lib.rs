@@ -13,16 +13,20 @@
 //!
 //! The world is flat, and all positions are north and east of a point of your choice.
 
+mod borders;
+mod drift;
 mod error;
 mod graph;
 mod grid;
 mod history;
 mod image;
+mod localizer;
 mod mapper;
 mod matching;
 mod odometry;
 mod place;
 mod points;
+mod read;
 mod scan;
 mod search;
 mod surfaces;
@@ -30,6 +34,7 @@ mod surfaces;
 pub use error::MapError;
 pub use grid::{Cell, GridConfig, OccupancyGrid};
 pub use history::PoseHistory;
+pub use localizer::{Localizer, LocalizerConfig, Located, Whereabouts};
 pub use mapper::{Mapper, MapperConfig};
 pub use odometry::{ScanMotion, ScanOdometry, ScanOdometryConfig};
 pub use points::ScanPoints;

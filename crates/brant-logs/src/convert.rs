@@ -3,12 +3,13 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use strapdown::SensorSample;
+use strapdown::{SensorEvent, SensorSample, SensorSource as _, StartState};
 use strapdown_cli::import::{self, ImportError, ImportSummary};
+use strapdown_cli::log::{LogItem, LogReader};
 use strapdown_physics::VehicleId;
 
 use crate::ReadError;
-use crate::recording::Unusable;
+use crate::recording::{Converted, Recording, Unusable};
 
 /// The longest delay of a receiver that is believed, in seconds.
 const LONGEST_DELAY: f64 = 2.0;
@@ -41,6 +42,9 @@ pub enum ConvertError {
         .0.display()
     )]
     NoStart(PathBuf),
+    /// A delay was given for a log of Brant or strapdown.
+    #[error("{}: this log says when each fix was measured, so it takes no delay", .0.display())]
+    KnowsDelay(PathBuf),
     /// The delay isn't from 0 to 2 s.
     #[error("the delay of GNSS is {0} s, but it has to be from 0 to {LONGEST_DELAY} s")]
     Delay(f64),
@@ -141,10 +145,93 @@ impl fmt::Display for Conversion {
 /// # Ok::<(), brant_logs::ConvertError>(())
 /// ```
 pub fn convert(log: &Path, output: &Path, gnss_delay: Option<f64>) -> Result<Conversion, ConvertError> {
+    check(gnss_delay)?;
+    let recording = crate::read_recording(log)?.ok_or_else(|| ConvertError::IsConverted(log.to_owned()))?;
+    let (converted, set) = converted(log, &recording, gnss_delay)?;
+    let summary = import::to_file(log, output, |writer| {
+        for item in &converted.items {
+            writer.write(VehicleId(0), item)?;
+        }
+        Ok(converted.summary)
+    })?;
+    Ok(Conversion {
+        summary,
+        imu_rate: converted.imu_rate,
+        barometer: converted.count(|sample| matches!(sample, SensorSample::Baro(_))),
+        magnetometer: converted.count(|sample| matches!(sample, SensorSample::Mag(_))),
+        airspeed: converted.count(|sample| matches!(sample, SensorSample::Airspeed(_))),
+        gnss_delay: set.delay,
+        delay_parameter: set.parameter,
+        has_ellipsoidal_heights: converted.has_ellipsoidal_heights,
+    })
+}
+
+/// A stretch of a log on which a filter runs without a new start.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Run {
+    /// Where a filter starts.
+    pub start: StartState,
+    /// What the sensors measured from there on.
+    pub events: Vec<SensorEvent>,
+}
+
+/// Reads what a filter needs of the `log`, without writing it to a file. A log of PX4 or ArduPilot gives the same as with
+/// [`convert`]. One of Brant or strapdown has it as it is.
+///
+/// # Errors
+///
+/// Returns a [`ConvertError`] if the log can't be read or lacks what a filter needs, or if a `gnss_delay` is given for a log
+/// of Brant or strapdown.
+pub fn read_runs(log: &Path, gnss_delay: Option<f64>) -> Result<Vec<Run>, ConvertError> {
+    check(gnss_delay)?;
+    let mut runs = Vec::new();
+    if let Some(recording) = crate::read_recording(log)? {
+        for item in converted(log, &recording, gnss_delay)?.0.items {
+            add(&mut runs, item);
+        }
+    } else if gnss_delay.is_some() {
+        return Err(ConvertError::KnowsDelay(log.to_owned()));
+    } else {
+        let mut reader = LogReader::open(log).map_err(ReadError::from)?;
+        while let Some((start, mut events)) = reader.next_segment().map_err(ReadError::from)? {
+            add(&mut runs, LogItem::Start(start));
+            while let Some(event) = events.next().map_err(ReadError::from)? {
+                add(&mut runs, LogItem::Event(event));
+            }
+        }
+    }
+    if runs.is_empty() {
+        return Err(ConvertError::NoStart(log.to_owned()));
+    }
+    Ok(runs)
+}
+
+fn add(runs: &mut Vec<Run>, item: LogItem) {
+    match (item, runs.last_mut()) {
+        (LogItem::Start(start), _) => runs.push(Run {
+            start,
+            events: Vec::new(),
+        }),
+        (LogItem::Event(event), Some(run)) => run.events.push(event),
+        _ => {}
+    }
+}
+
+/// The delay of the receiver, in seconds, and the parameter that it is from.
+struct Delay {
+    delay: f64,
+    parameter: Option<String>,
+}
+
+fn check(gnss_delay: Option<f64>) -> Result<(), ConvertError> {
     if let Some(delay) = gnss_delay.filter(|delay| !(0.0..=LONGEST_DELAY).contains(delay)) {
         return Err(ConvertError::Delay(delay));
     }
-    let recording = crate::read_recording(log)?.ok_or_else(|| ConvertError::IsConverted(log.to_owned()))?;
+    Ok(())
+}
+
+/// What a filter needs of the `recording` in `log`, and the delay that its fixes were put back by.
+fn converted(log: &Path, recording: &Recording, gnss_delay: Option<f64>) -> Result<(Converted, Delay), ConvertError> {
     let set = recording
         .flight
         .gnss_delay
@@ -159,20 +246,6 @@ pub fn convert(log: &Path, output: &Path, gnss_delay: Option<f64>) -> Result<Con
             Unusable::NoStart => ConvertError::NoStart(log),
         }
     })?;
-    let summary = import::to_file(log, output, |writer| {
-        for item in &converted.items {
-            writer.write(VehicleId(0), item)?;
-        }
-        Ok(converted.summary)
-    })?;
-    Ok(Conversion {
-        summary,
-        imu_rate: converted.imu_rate,
-        barometer: converted.count(|sample| matches!(sample, SensorSample::Baro(_))),
-        magnetometer: converted.count(|sample| matches!(sample, SensorSample::Mag(_))),
-        airspeed: converted.count(|sample| matches!(sample, SensorSample::Airspeed(_))),
-        gnss_delay: delay,
-        delay_parameter: set.map(|set| set.parameter.clone()),
-        has_ellipsoidal_heights: converted.has_ellipsoidal_heights,
-    })
+    let parameter = set.map(|set| set.parameter.clone());
+    Ok((converted, Delay { delay, parameter }))
 }

@@ -3,8 +3,12 @@
 //! A driver can't tell them from the real device, so what is tested here is the code that runs on the robot. What a device
 //! measures comes from a simulation, such as `brant-world`.
 //!
+//! - [`Create2`]: the robot base iRobot Create 2, which drives as it is told and counts its wheels.
 //! - [`Icm42688`]: the IMU chip ICM-42688-P with its registers, on a bus of `embedded-hal`.
 //! - [`Ld19`]: the lidar LD19.
+//! - [`OptiTrack`]: motion capture, which sends where a vehicle is in a hall.
+//! - [`Rplidar`]: the lidar RPLIDAR C1, which has to be told to measure.
+//! - [`TagCamera`]: a camera that looks at printed AprilTags. It gives pictures, not bytes.
 //! - [`UBlox`]: a GNSS receiver of u-blox, which takes settings.
 //! - [`BadLine`]: a line that flips bits, loses bytes and holds them back.
 //! - `PseudoTerminal`, on Linux: a serial port with a cable that can be pulled. A program opens it like any other port.
@@ -40,17 +44,25 @@
 //! ```
 
 mod bad_line;
+mod create2;
 mod icm42688;
 mod ld19;
+mod opti_track;
 #[cfg(target_os = "linux")]
 mod pseudo_terminal;
+mod rplidar;
+mod tag_camera;
 mod u_blox;
 
 pub use bad_line::{BadLine, Faults};
+pub use create2::Create2;
 pub use icm42688::{Icm42688, ImuBus, ImuMotion};
 pub use ld19::Ld19;
+pub use opti_track::{OptiTrack, OptiTrackConfig, Truth, UpAxis};
 #[cfg(target_os = "linux")]
 pub use pseudo_terminal::PseudoTerminal;
+pub use rplidar::Rplidar;
+pub use tag_camera::{PRINTED_TAGS, PrintedTag, TagCamera, TagCameraConfig};
 pub use u_blox::UBlox;
 
 use strapdown::Micros;

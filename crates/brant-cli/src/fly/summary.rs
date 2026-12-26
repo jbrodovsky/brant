@@ -390,20 +390,26 @@ impl fmt::Display for OutageSummary {
     }
 }
 
+impl ImuSwitch {
+    /// What was wrong with the IMU before, in a few words.
+    pub(crate) const fn why(&self) -> &'static str {
+        match self.trouble {
+            Some(ImuTrouble::Silent) => "was silent",
+            Some(ImuTrouble::Disagrees) => "disagreed with the others",
+            _ => "didn't fit the measurements",
+        }
+    }
+}
+
 impl fmt::Display for ImuSwitch {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let Self {
             time,
             from: ImuId(from),
             to: ImuId(to),
-            trouble,
+            ..
         } = self;
-        let why = match trouble {
-            Some(ImuTrouble::Silent) => "was silent",
-            Some(ImuTrouble::Disagrees) => "disagreed with the others",
-            _ => "didn't fit the measurements",
-        };
-        let time = time.as_seconds();
+        let (time, why) = (time.as_seconds(), self.why());
         write!(f, "At {time:.2} s, IMU {to} took over from IMU {from}, which {why}.")
     }
 }
@@ -499,7 +505,7 @@ impl FlightSummary {
     }
 }
 
-const fn kind_name(kind: MeasurementKind) -> &'static str {
+pub(crate) const fn kind_name(kind: MeasurementKind) -> &'static str {
     match kind {
         MeasurementKind::GnssPosition => "GNSS position",
         MeasurementKind::GnssVelocity => "GNSS velocity",

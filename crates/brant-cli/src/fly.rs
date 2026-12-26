@@ -61,9 +61,11 @@ pub(crate) use abilities::{Abilities, mission_style};
 pub use error::{BadEnd, FlightError, FlightPart};
 pub use flight_record::{ActuatorSettings, FlightRecord};
 pub use imu_failure::ImuFailures;
+pub(crate) use mission_total::what_it_does;
 pub use mission_total::{MissionSummary, StageSummary, TouchdownSummary};
 pub use sources::ErrorSource;
 pub(crate) use sources::Sources;
+pub(crate) use summary::kind_name;
 pub use summary::{
     FlightSummary, ImuSwitch, LegSummary, MeasurementSummary, NavigationError, OutageSummary, PartFailure,
 };

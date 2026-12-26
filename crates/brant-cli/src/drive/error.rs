@@ -1,5 +1,6 @@
 //! What can go wrong with a drive.
 
+use brant_flight::ControlFault;
 use brant_map::MapError;
 use brant_route::RouteError;
 use brant_world::WorldError;
@@ -25,6 +26,14 @@ pub enum DriveError {
         number: usize,
         /// The goal, north and east in metres.
         goal: Vector2<f64>,
+    },
+    /// A zone can't be used.
+    #[error("zone number {number}: {source}")]
+    Zone {
+        /// Which one it is, counted from 1.
+        number: usize,
+        /// Why not.
+        source: NavError,
     },
     /// The robot can't go to a goal.
     #[error("can't go to {},{}: {source}", goal.x, goal.y)]
@@ -60,6 +69,9 @@ pub enum DriveError {
     /// The robot can't be guided.
     #[error(transparent)]
     Route(#[from] RouteError),
+    /// The collision guard can't use a setting.
+    #[error("collision guard: {0}")]
+    Guard(#[from] ControlFault),
     /// A number can't be used, or the simulation fails.
     #[error(transparent)]
     Number(#[from] NavError),

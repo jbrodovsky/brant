@@ -20,14 +20,14 @@ use brant_blocks_syntax::syntax::{Diagram, Kind, Node, plain};
 pub(crate) fn emit(diagram: &Diagram, schedule: &Schedule) -> TokenStream {
     let names = Names::new(diagram);
     let types = [
-        diagram_struct(diagram, &names),
+        diagram_struct(diagram, schedule, &names),
         blocks_struct(diagram, &names),
         ports_struct(diagram, &names, &names.input, &inputs(diagram), "input"),
         ports_struct(diagram, &names, &names.output, &outputs(diagram), "output"),
         signals_struct(diagram, &names),
         error_enum(diagram, &names),
         inherent_impl(diagram, schedule, &names),
-        block_impl(diagram, &names),
+        block_impl(diagram, schedule, &names),
     ];
     quote! { #(#types)* }
 }
@@ -225,6 +225,15 @@ fn held(name: &Ident) -> Ident {
     format_ident!("held_{name}", span = Span::call_site())
 }
 
+/// The arrows with a `keep`, each with a number for its field.
+fn kept(edges: &[Edge]) -> impl Iterator<Item = (usize, &Edge)> {
+    edges.iter().filter(|edge| edge.is_kept()).enumerate()
+}
+
+fn kept_field(number: usize) -> Ident {
+    format_ident!("kept_{number}", span = Span::call_site())
+}
+
 fn rate_field(name: &Ident) -> Ident {
     format_ident!("rate_{name}", span = Span::call_site())
 }
@@ -249,7 +258,7 @@ fn derives(diagram: &Diagram) -> impl Iterator<Item = &Attribute> {
     attributes.filter(|attribute| attribute.path().is_ident("derive"))
 }
 
-fn diagram_struct(diagram: &Diagram, names: &Names) -> TokenStream {
+fn diagram_struct(diagram: &Diagram, schedule: &Schedule, names: &Names) -> TokenStream {
     let (attributes, visibility) = (&diagram.attributes, &diagram.visibility);
     let (name, blocks) = (&names.diagram.name, names.blocks.with_parameters());
     let (parameters, _, _) = names.diagram.generics.split_for_impl();
@@ -258,6 +267,10 @@ fn diagram_struct(diagram: &Diagram, names: &Names) -> TokenStream {
         let (field, signal) = (held(&node.name), signal_type(node));
         quote! { #field: ::core::option::Option<#signal> }
     });
+    let kept = kept(&schedule.edges).filter_map(|(number, edge)| {
+        let (field, signal) = (kept_field(number), signal_type(diagram.find(&edge.source.name)?));
+        Some(quote_spanned! { edge.span => #field: ::brant_blocks::Keeper<#signal> })
+    });
     let marker = marker(diagram).map(|marker| quote! { parameters: #marker, });
     quote! {
         #(#attributes)*
@@ -265,6 +278,7 @@ fn diagram_struct(diagram: &Diagram, names: &Names) -> TokenStream {
             blocks: #blocks,
             #(#rates: ::brant_blocks::Rate,)*
             #(#held,)*
+            #(#kept,)*
             #marker
         }
     }
@@ -513,6 +527,7 @@ fn inherent_impl(diagram: &Diagram, schedule: &Schedule, names: &Names) -> Token
         quote! { #field: ::brant_blocks::Rate::every(#every) }
     });
     let held = slow(diagram).map(|(node, _)| held(&node.name));
+    let kept = kept(&schedule.edges).map(|(number, _)| kept_field(number));
     let body = step_body(diagram, schedule, names);
     let marker = marker(diagram).map(|_| quote! { parameters: ::core::marker::PhantomData, });
     quote! {
@@ -527,6 +542,7 @@ fn inherent_impl(diagram: &Diagram, schedule: &Schedule, names: &Names) -> Token
                     blocks,
                     #(#rates,)*
                     #(#held: ::core::option::Option::None,)*
+                    #(#kept: ::brant_blocks::Keeper::new(),)*
                     #marker
                 }
             }
@@ -561,7 +577,7 @@ fn inherent_impl(diagram: &Diagram, schedule: &Schedule, names: &Names) -> Token
     }
 }
 
-fn block_impl(diagram: &Diagram, names: &Names) -> TokenStream {
+fn block_impl(diagram: &Diagram, schedule: &Schedule, names: &Names) -> TokenStream {
     let start = names.diagram.implementation(&quote! { ::brant_blocks::Block });
     let error = names.error.with_parameters();
     let input = ports_type(&names.input, &inputs(diagram));
@@ -572,6 +588,7 @@ fn block_impl(diagram: &Diagram, names: &Names) -> TokenStream {
     });
     let rates = diagram.rates.iter().map(|rate| rate_field(&rate.name));
     let held = slow(diagram).map(|(node, _)| held(&node.name));
+    let kept = kept(&schedule.edges).map(|(number, _)| kept_field(number));
     quote! {
         #start {
             type Input = #input;
@@ -591,6 +608,7 @@ fn block_impl(diagram: &Diagram, names: &Names) -> TokenStream {
                 #(#resets)*
                 #(self.#rates.reset();)*
                 #(self.#held = ::core::option::Option::None;)*
+                #(self.#kept = ::brant_blocks::Keeper::new();)*
             }
         }
     }
@@ -612,6 +630,11 @@ fn step_body(diagram: &Diagram, schedule: &Schedule, names: &Names) -> TokenStre
         let field = rate_field(&rate.name);
         quote! { self.#field.advance(time_step); }
     });
+    let keepers = kept(&schedule.edges).map(|(number, edge)| {
+        let (field, signal, is_new) = (kept_field(number), signal(&edge.source.name), is_new(diagram, edge));
+        let has_run = is_due(diagram, &edge.destination.name);
+        quote! { self.#field.advance(#signal, #is_new, #has_run, time_step); }
+    });
     let logged = signal_nodes(diagram).map(|node| {
         let (name, signal) = (&node.name, signal(&node.name));
         quote! { #name: #signal }
@@ -627,6 +650,7 @@ fn step_body(diagram: &Diagram, schedule: &Schedule, names: &Names) -> TokenStre
         #(#steps)*
         let output = #result;
         #(#updates)*
+        #(#keepers)*
         #(#advances)*
         ::core::result::Result::Ok((output, #signals { #(#logged,)* #unused }))
     }
@@ -662,6 +686,17 @@ fn constant_bindings(diagram: &Diagram) -> TokenStream {
 
 fn due(rate: &Ident) -> Ident {
     format_ident!("due_{rate}", span = Span::call_site())
+}
+
+/// Whether a node runs in this step.
+fn is_due(diagram: &Diagram, name: &Ident) -> TokenStream {
+    let rate = diagram.find(name).and_then(|node| node.rate.as_ref());
+    rate.map_or_else(|| quote! { true }, |rate| due(rate).into_token_stream())
+}
+
+/// Whether the source of a wire ran in this step, and doesn't only repeat what it said before.
+fn is_new(diagram: &Diagram, edge: &Edge) -> TokenStream {
+    is_due(diagram, &edge.source.name)
 }
 
 fn time_step_of(node: &Node) -> Ident {
@@ -732,7 +767,7 @@ fn run(diagram: &Diagram, node: &Node, schedule: &Schedule, error: &Ident) -> To
     let value = match &node.kind {
         Kind::Function(function) => {
             let (path, output) = (&function.path, &function.output);
-            let arguments = function_arguments(node, schedule);
+            let arguments = function_arguments(diagram, node, schedule);
             function.error.as_ref().map_or_else(
                 || quote! { { let value: #output = #path(#(#arguments),*); value } },
                 |function_error| {
@@ -758,21 +793,23 @@ fn run(diagram: &Diagram, node: &Node, schedule: &Schedule, error: &Ident) -> To
 }
 
 /// The arguments of a function in the order of its ports, each with the span of its wire.
-fn function_arguments(node: &Node, schedule: &Schedule) -> Vec<TokenStream> {
+fn function_arguments(diagram: &Diagram, node: &Node, schedule: &Schedule) -> Vec<TokenStream> {
     let Kind::Function(function) = &node.kind else {
         return Vec::new();
     };
     match schedule.feeds.get(&node.name.to_string()) {
         Some(Feed::Whole(edge)) => {
             let port = function.ports.first();
-            port.map(|port| typed(edge, &port.port_type)).into_iter().collect()
+            port.map(|port| typed(diagram, schedule, edge, &port.port_type))
+                .into_iter()
+                .collect()
         }
         Some(Feed::Named(named)) => {
             let ports = function.ports.iter();
             ports
                 .filter_map(|port| {
                     let (_, edge) = named.iter().find(|(name, _)| *name == port.name)?;
-                    Some(typed(edge, &port.port_type))
+                    Some(typed(diagram, schedule, edge, &port.port_type))
                 })
                 .collect()
         }
@@ -781,9 +818,20 @@ fn function_arguments(node: &Node, schedule: &Schedule) -> Vec<TokenStream> {
 }
 
 /// The source of a wire, which must have this type.
-fn typed(edge: &Edge, expected: &Type) -> TokenStream {
-    let source = source(edge);
+fn typed(diagram: &Diagram, schedule: &Schedule, edge: &Edge, expected: &Type) -> TokenStream {
+    let source = fed(diagram, schedule, edge);
     quote! { { let value: #expected = #source; value } }
+}
+
+/// What a wire brings to its destination.
+fn fed(diagram: &Diagram, schedule: &Schedule, edge: &Edge) -> TokenStream {
+    let source = source(edge);
+    let number = kept(&schedule.edges).find(|(_, kept)| kept.ends_like(edge));
+    let Some((number, _)) = number else {
+        return source;
+    };
+    let (field, is_new) = (kept_field(number), is_new(diagram, edge));
+    quote_spanned! { edge.span => self.#field.kept(#source, #is_new, time_step) }
 }
 
 /// The source of a wire. An error in its type shows up at the wire.
@@ -799,10 +847,10 @@ fn source(edge: &Edge) -> TokenStream {
 fn block_input(diagram: &Diagram, node: &Node, block: &Type, schedule: &Schedule) -> TokenStream {
     let block_trait = block_trait(node);
     match schedule.feeds.get(&node.name.to_string()) {
-        Some(Feed::Whole(edge)) => source(edge),
+        Some(Feed::Whole(edge)) => fed(diagram, schedule, edge),
         Some(Feed::Named(named)) => {
             let fields = named.iter().map(|(port, edge)| {
-                let source = source(edge);
+                let source = fed(diagram, schedule, edge);
                 quote! { #port: #source }
             });
             // A missing port is reported at the name of the block.
@@ -817,7 +865,7 @@ fn block_input(diagram: &Diagram, node: &Node, block: &Type, schedule: &Schedule
             } }
         }
         Some(Feed::Tuple(edges)) => {
-            let elements = edges.iter().map(source);
+            let elements = edges.iter().map(|edge| fed(diagram, schedule, edge));
             quote_spanned! { node.name.span() => (#(#elements,)*) }
         }
         Some(Feed::Nothing) | None => {

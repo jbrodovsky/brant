@@ -175,7 +175,7 @@ fn unwanted(name: &Ident, block: &str, incoming: &[&Edge]) -> Vec<Finding> {
 
 #[cfg(test)]
 mod tests {
-    use proc_macro2::TokenTree;
+    use proc_macro2::{Ident, TokenStream, TokenTree};
 
     use super::{SETPOINT_AND_MEASUREMENT, WITH_ONE, WITH_PORTS, type_name};
     use crate::diagram::{Severity, Sheet};
@@ -223,11 +223,40 @@ mod tests {
         names
     }
 
+    /// The macros that make blocks, which are those with an `impl` of a block in them.
+    fn makers_of_blocks() -> Vec<Ident> {
+        let items = LIBRARY.iter().flat_map(|text| syn::parse_file(text).unwrap().items);
+        let makers = items.filter_map(|item| match item {
+            Item::Macro(definition) if names_a_block(definition.mac.tokens.clone()) => definition.ident,
+            _ => None,
+        });
+        makers.collect()
+    }
+
+    /// Whether `Block for` or `StateBlock for` stands anywhere in there.
+    fn names_a_block(tokens: TokenStream) -> bool {
+        let tokens: Vec<_> = tokens.into_iter().collect();
+        let is = |token: &TokenTree, names: &[&str]| names.contains(&token.to_string().as_str());
+        let here = tokens
+            .windows(2)
+            .any(|pair| is(&pair[0], &["Block", "StateBlock"]) && is(&pair[1], &["for"]));
+        here || tokens
+            .into_iter()
+            .any(|token| matches!(token, TokenTree::Group(group) if names_a_block(group.stream())))
+    }
+
     /// Everything in `brant-blocks` that is a block.
     fn blocks() -> Vec<String> {
+        let makers = makers_of_blocks();
         let items = LIBRARY.iter().flat_map(|text| syn::parse_file(text).unwrap().items);
         let blocks = items.flat_map(|item| match item {
-            Item::Macro(call) if call.ident.is_none() => blocks_of_macro(&call),
+            Item::Macro(call) if call.mac.path.get_ident().is_some_and(|name| makers.contains(name)) => {
+                blocks_of_macro(&call)
+            }
+            // Another name for a block, such as an `Estimator`.
+            Item::Type(item) if type_name(&item.ty).is_some_and(|of| of == "SensorFusion") => {
+                vec![item.ident.to_string()]
+            }
             Item::Impl(item) => {
                 let of = item.trait_.as_ref().and_then(|of| of.0.segments.last());
                 let is_block = of.is_some_and(|of| of.ident == "Block" || of.ident == "StateBlock");
@@ -241,7 +270,7 @@ mod tests {
     #[test]
     fn every_block_of_the_library_is_in_a_list() {
         // What these take in depends on what is in them.
-        let open = ["Atomic", "Guide", "Simulated"];
+        let open = ["Atomic", "Guide", "Simulated", "SensorFusion", "DetailedEstimator"];
         let blocks = blocks();
         for block in &blocks {
             let block = block.as_str();

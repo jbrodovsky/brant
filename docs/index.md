@@ -69,9 +69,9 @@ and for 30 s there is no GNSS, which is the kink in its line:
 
 ## What it can't do yet
 
-- **Fly a real vehicle.** It has [drivers](extending/drivers.md) for a lidar, a GNSS receiver and an IMU chip that no real
-  one has tried, and no board has run it.
-- **Take boats and robots on wheels through a mission.** They follow paths or drive to a goal. Only aircraft fly whole missions.
+- **Fly a real vehicle.** It has [drivers](extending/drivers.md) for lidars, a GNSS receiver, an IMU chip, motion capture and a robot base that no real
+  one has tried, and no board has run it. [`brant record`](tool/record.md) is the way to try the last two without flying.
+- **Take boats through a mission.** They only follow paths.
 - **See obstacles in the air.** Only a robot on wheels maps rooms and drives around things. An aircraft plans around the
   areas and hills that you give it, and knows of nothing else.
 - **Do everything that a ground station offers.** QGroundControl can watch, plan and command, but
