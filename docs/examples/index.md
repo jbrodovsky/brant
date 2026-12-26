@@ -31,6 +31,7 @@ None needs hardware or data. With `-- --figure` at the end, a program also draws
 | `mapping` | a map from scans whose places are known | [Maps](../rooms/maps.md) |
 | `slam` | a map of a building that the robot doesn't know | [Mapping an unknown building](../rooms/slam.md) |
 | `driving` | from room to room by that map, around boxes that weren't there before | [Driving to a goal](../rooms/driving.md) |
+| `job` | three places one after the other, with a cart in the corridor and a shut door | [Driving to a goal](../rooms/driving.md#many-places-and-when-it-is-stuck) |
 | `collision_guard` | a broken planner that drives at the walls, and a guard that stops the robot before each | [Stopping before a collision](../rooms/guard.md) |
 
 ## Block diagrams

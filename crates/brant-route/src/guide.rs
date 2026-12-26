@@ -265,6 +265,48 @@ impl Guide {
         Ok(())
     }
 
+    /// Forgets what the lidar saw so far, but not the map. What is still there, it sees again in the next scan.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RouteError::Number`] if the cells of the map can't be used.
+    pub fn forget_seen(&mut self) -> Result<(), RouteError> {
+        self.seen = nothing_seen(&self.map)?;
+        if let Some(trip) = &mut self.trip {
+            trip.planned = f64::INFINITY;
+        }
+        Ok(())
+    }
+
+    /// Moves the robot without a goal, and still takes what the lidar sees.
+    pub(crate) fn manoeuvre(
+        &mut self,
+        scan: &ScanPoints,
+        pose: &PlanarPose,
+        next: impl FnOnce(&mut Driver, &[Vector2<f64>]) -> Drive,
+    ) -> Result<Drive, RouteError> {
+        if let Err(error) = self.seen.add(scan, pose) {
+            self.driver.stop();
+            return Err(error.into());
+        }
+        Ok(next(&mut self.driver, scan.points()))
+    }
+
+    /// The time from one scan to the next.
+    pub(crate) const fn interval(&self) -> Time {
+        self.config.interval
+    }
+
+    /// How long the robot may go without getting any closer.
+    pub(crate) const fn patience(&self) -> Time {
+        self.config.patience
+    }
+
+    /// How long a full turn takes.
+    pub(crate) const fn seconds_for_a_turn(&self) -> f64 {
+        std::f64::consts::TAU / self.limits.turn
+    }
+
     /// Stops, and forgets the goal.
     pub fn stop(&mut self) {
         self.trip = None;
