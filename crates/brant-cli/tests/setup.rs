@@ -104,6 +104,15 @@ fn assert_has_kinds(template: &str, section: &str, kinds: &[(String, Vec<String>
     }
 }
 
+/// The keys of an estimator, but for those that only a vehicle on wheels has a use for.
+fn keys_of_an_estimator() -> Vec<String> {
+    let mut keys = keys::<EstimatorConfig>();
+    let all = keys.len();
+    keys.retain(|key| !key.starts_with("standstill"));
+    assert_eq!(all - keys.len(), 3);
+    keys
+}
+
 #[test]
 fn the_template_of_a_flight_has_every_key_and_every_choice() {
     let template = FileKind::Flight.template();
@@ -113,7 +122,7 @@ fn the_template_of_a_flight_has_every_key_and_every_choice() {
         ("source.start", keys::<StartConfig>()),
         ("source.sensors", keys::<SensorsConfig>()),
         ("vehicle", keys::<VehicleConfig>()),
-        ("estimator", keys::<EstimatorConfig>()),
+        ("estimator", keys_of_an_estimator()),
         ("controller", keys::<ControllerConfig>()),
         ("mission", keys::<MissionSource>()),
         ("mavlink", keys::<MavlinkConfig>()),
