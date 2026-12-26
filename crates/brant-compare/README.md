@@ -81,7 +81,8 @@ what the config says.
   that of the simulated IMU, and stays on the ground if the IMU shakes more than it was told.
 - If the first IMU stops, PX4 answers only every 20 ms here, and its motors go on as they were in between. Its interface for
   simulators takes the time from that IMU's messages, so this may not be so on a real vehicle. The program waits for each of
-  these answers, however busy the computer is, and stops with an error if one comes too late.
+  these answers by the time of the simulation, and stops with an error if one comes too late. Then use
+  fewer `--jobs`.
 - Since PX4 starts later, it doesn't meet the same gust at the same waypoint. That is what the many seeds are for.
 - The simulator was made for Brant. PX4's own simulator has the same x500, but this one isn't it.
 

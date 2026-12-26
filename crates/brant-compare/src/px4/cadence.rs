@@ -1,40 +1,27 @@
 //! When PX4 answers after its first IMU has stopped.
 //!
-//! It then answers no longer each sample. **How long an answer takes must not decide what the motors do**, or a busy computer
-//! would fly another flight with the same seed. So all of this goes by the time of the simulation.
+//! It then answers no longer each sample, and doesn't say which. **How long an answer takes must not decide what the motors
+//! do**, or a busy computer would fly another flight with the same seed. So what is expected goes by the time of the
+//! simulation. The waits only have to be long enough: an answer that comes after its sample is found by its time, and ends the
+//! flight.
 
 use std::time::Duration;
 
 use strapdown::Micros;
 
-use super::PATIENCE;
-
 /// From one answer to the next, once PX4 goes by another IMU. This was measured with PX4 1.18.0.
 const INTERVAL: Micros = Micros(20_000);
-/// How long to wait for an answer that may come or not, while PX4 changes to another IMU.
+/// How long to wait for an answer that is due. PX4 may still not give it, as the interval begins anew when it changes from
+/// the second IMU to the third.
+const WHEN_DUE: Duration = Duration::from_secs(1);
+/// How long to wait for one that may come or not, while PX4 changes to another IMU.
 const WHILE_IT_CHANGES: Duration = Duration::from_millis(250);
-/// The same once it answers steadily. It is only there for an answer that nobody expects.
+/// The same between two that are due.
 const BETWEEN_ANSWERS: Duration = Duration::from_millis(10);
+/// Without an answer for this long, PX4 has given up. It takes less than 0.1 s to change to another IMU.
+const GIVEN_UP: Micros = Micros(1_000_000);
 
-/// How long to wait for an answer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Wait {
-    /// It has to come, or something is wrong.
-    ForAnswer,
-    /// If none comes in this time, there is none.
-    AtMost(Duration),
-}
-
-impl Wait {
-    pub(super) const fn longest(self) -> Duration {
-        match self {
-            Self::ForAnswer => PATIENCE,
-            Self::AtMost(time) => time,
-        }
-    }
-}
-
-/// The answers since the first IMU has stopped.
+/// The answers up to now.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Cadence {
     last: Option<Micros>,
@@ -43,19 +30,32 @@ pub(super) struct Cadence {
 
 impl Cadence {
     /// How long to wait for the answer to the sample of the time `now`.
-    pub(super) fn wait(&self, now: Micros) -> Wait {
-        let is_due = self.last.and_then(|last| now.since(last)) >= Some(INTERVAL);
-        match (self.is_steady, is_due) {
-            (true, true) => Wait::ForAnswer,
-            (true, false) => Wait::AtMost(BETWEEN_ANSWERS),
-            (false, _) => Wait::AtMost(WHILE_IT_CHANGES),
+    pub(super) fn wait(&self, now: Micros) -> Duration {
+        match (self.is_steady, self.since_last(now) >= Some(INTERVAL)) {
+            (true, true) => WHEN_DUE,
+            (true, false) => BETWEEN_ANSWERS,
+            (false, _) => WHILE_IT_CHANGES,
         }
     }
 
     /// Notes that PX4 has answered the sample of the time `now`.
     pub(super) fn answered(&mut self, now: Micros) {
-        self.is_steady |= self.last.and_then(|last| now.since(last)) == Some(INTERVAL);
+        self.is_steady = self.since_last(now) == Some(INTERVAL);
         self.last = Some(now);
+    }
+
+    /// Notes that PX4 hasn't answered the sample of the time `now`.
+    pub(super) fn not_answered(&mut self, now: Micros) {
+        self.is_steady &= self.since_last(now) < Some(INTERVAL);
+    }
+
+    /// Whether PX4 won't answer any more.
+    pub(super) fn is_over(&self, now: Micros) -> bool {
+        self.since_last(now) > Some(GIVEN_UP)
+    }
+
+    fn since_last(&self, now: Micros) -> Option<Micros> {
+        self.last.and_then(|last| now.since(last))
     }
 }
 
@@ -63,20 +63,47 @@ impl Cadence {
 mod tests {
     use super::*;
 
-    #[test]
-    fn once_two_answers_are_an_interval_apart_each_further_one_has_to_come() {
-        // The times that were measured, in milliseconds since the IMU stopped.
+    /// The times of the samples up to 200 ms at which an answer is due, if PX4 answers at `answers`, all in milliseconds.
+    fn due(answers: &[u64]) -> Vec<u64> {
         let mut cadence = Cadence::default();
         let mut due = Vec::new();
-        for now in (0..120).step_by(4) {
-            let time = Micros(now * 1_000);
-            if cadence.wait(time) == Wait::ForAnswer {
+        for time in (0..200_000).step_by(4_000).map(Micros) {
+            let now = time.0 / 1_000;
+            if cadence.wait(time) == WHEN_DUE {
                 due.push(now);
             }
-            if [44, 56, 76, 96, 116].contains(&now) {
+            if answers.contains(&now) {
                 cadence.answered(time);
+            } else {
+                cadence.not_answered(time);
             }
         }
-        assert_eq!(due, [96, 116]);
+        due
+    }
+
+    #[test]
+    fn once_two_answers_are_an_interval_apart_the_next_is_due_after_another() {
+        // The times that were measured, since the IMU stopped.
+        assert_eq!(
+            due(&[0, 44, 56, 76, 96, 116, 136, 156, 176, 196]),
+            [96, 116, 136, 156, 176, 196]
+        );
+    }
+
+    #[test]
+    fn if_the_interval_begins_anew_the_next_are_waited_for_from_there() {
+        assert_eq!(
+            due(&[0, 20, 40, 72, 92, 112, 132, 152, 172, 192]),
+            [40, 60, 112, 132, 152, 172, 192]
+        );
+    }
+
+    #[test]
+    fn it_is_over_after_a_second_without_an_answer() {
+        let mut cadence = Cadence::default();
+        assert!(!cadence.is_over(Micros(5_000_000)));
+        cadence.answered(Micros(5_000_000));
+        assert!(!cadence.is_over(Micros(6_000_000)));
+        assert!(cadence.is_over(Micros(6_004_000)));
     }
 }

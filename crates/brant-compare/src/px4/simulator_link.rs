@@ -17,7 +17,7 @@ use strapdown::uom::si::{angle, angular_velocity, length, pressure, velocity};
 use strapdown::{FixVelocity, Geodetic, GnssFix, ImuId, ImuIncrement, Micros, SensorEvent, SensorSample};
 
 use super::PATIENCE;
-use super::cadence::{Cadence, Wait};
+use super::cadence::Cadence;
 use super::frames::{Frames, Writer};
 use super::process::Process;
 use super::settings::ROTOR_SPEEDS;
@@ -168,42 +168,54 @@ impl SimulatorLink {
     /// Returns a [`CompareError`] if PX4 doesn't answer although it should, or too late for the flight to be the same on every
     /// computer.
     pub(super) fn rotors(&mut self, now: Micros, process: &mut Process) -> Result<[AngularVelocity; 4], CompareError> {
-        let is_answered = self.wait_for_answer(now, &mut || process.has_stopped())?;
-        if is_answered && self.first_is_silent {
-            self.cadence.answered(now);
-        }
+        self.wait_for_answer(now, &mut || process.has_stopped())?;
         Ok(self.rotors)
     }
 
-    /// Whether PX4 has answered the sample of the time `now`.
-    fn wait_for_answer(&mut self, now: Micros, has_stopped: &mut dyn FnMut() -> bool) -> io::Result<bool> {
-        let wait = if self.first_is_silent {
+    /// Waits until PX4 has answered the sample of the time `now`, or doesn't have to.
+    fn wait_for_answer(&mut self, now: Micros, has_stopped: &mut dyn FnMut() -> bool) -> io::Result<()> {
+        let longest = if self.first_is_silent {
             self.cadence.wait(now)
         } else {
-            Wait::ForAnswer
+            PATIENCE
         };
         let begin = Instant::now();
+        while !self.read_answer(now)? {
+            if !self.answers {
+                return Ok(());
+            }
+            let is_over = begin.elapsed() > longest;
+            if has_stopped() || (is_over && (!self.first_is_silent || self.cadence.is_over(now))) {
+                return Err(io::Error::new(ErrorKind::TimedOut, "PX4 doesn't answer any more"));
+            }
+            if is_over {
+                self.cadence.not_answered(now);
+                return Ok(());
+            }
+        }
+        self.cadence.answered(now);
+        Ok(())
+    }
+
+    /// Takes in what has come from PX4, and says whether the answer to the sample of the time `now` was there.
+    fn read_answer(&mut self, now: Micros) -> io::Result<bool> {
         loop {
             while let Some(message) = self.frames.next() {
-                if let MavMessage::HIL_ACTUATOR_CONTROLS(controls) = message {
-                    if self.first_is_silent && controls.time_usec < now.0 {
-                        return Err(io::Error::new(ErrorKind::TimedOut, TOO_LATE));
-                    }
-                    self.rotors = rotor_speeds(&controls);
-                    self.answers = true;
-                    if controls.time_usec >= now.0 {
-                        return Ok(true);
-                    }
+                let MavMessage::HIL_ACTUATOR_CONTROLS(controls) = message else {
+                    continue;
+                };
+                let is_newest = controls.time_usec >= now.0;
+                if self.first_is_silent && !is_newest {
+                    return Err(io::Error::new(ErrorKind::TimedOut, TOO_LATE));
+                }
+                self.rotors = rotor_speeds(&controls);
+                self.answers = true;
+                if is_newest {
+                    return Ok(true);
                 }
             }
             if !self.frames.read(&mut self.stream)? {
-                let is_over = begin.elapsed() > wait.longest();
-                if !self.answers || (is_over && wait != Wait::ForAnswer) {
-                    return Ok(false);
-                }
-                if is_over || has_stopped() {
-                    return Err(io::Error::new(ErrorKind::TimedOut, "PX4 doesn't answer any more"));
-                }
+                return Ok(false);
             }
         }
     }
@@ -322,7 +334,7 @@ mod tests {
         (link, px4)
     }
 
-    /// PX4's answer to the sample of the time `now`, with this speed for every rotor.
+    /// PX4's answer to the sample of the time `now`, with this command for every rotor.
     fn answer(px4: &mut TcpStream, now: u64, control: f32) {
         let controls = HIL_ACTUATOR_CONTROLS_DATA {
             time_usec: now,
@@ -334,29 +346,20 @@ mod tests {
         px4.write_all(&bytes).unwrap();
     }
 
-    fn step(link: &mut SimulatorLink, now: u64) -> io::Result<bool> {
-        let is_answered = link.wait_for_answer(Micros(now), &mut || false)?;
-        if is_answered {
-            link.cadence.answered(Micros(now));
-        }
-        Ok(is_answered)
-    }
-
     #[test]
-    fn an_answer_that_has_to_come_is_waited_for_however_slow_the_computer_is() {
+    fn an_answer_that_is_due_is_waited_for_however_busy_the_computer_is() {
         let (mut link, mut px4) = without_the_first_imu();
         for now in [20_000, 40_000] {
             answer(&mut px4, now, 0.5);
-            assert!(step(&mut link, now).unwrap());
+            link.wait_for_answer(Micros(now), &mut || false).unwrap();
         }
-        assert!(!step(&mut link, 44_000).unwrap());
+        link.wait_for_answer(Micros(44_000), &mut || false).unwrap();
         let before = link.rotors;
         let slow = thread::spawn(move || {
             thread::sleep(Duration::from_millis(400));
             answer(&mut px4, 60_000, 0.9);
-            px4
         });
-        assert!(step(&mut link, 60_000).unwrap());
+        link.wait_for_answer(Micros(60_000), &mut || false).unwrap();
         assert!(link.rotors[0] > before[0]);
         slow.join().unwrap();
     }
@@ -364,9 +367,9 @@ mod tests {
     #[test]
     fn an_answer_that_comes_after_its_sample_ends_the_flight() {
         let (mut link, mut px4) = without_the_first_imu();
-        assert!(!step(&mut link, 20_000).unwrap());
+        link.wait_for_answer(Micros(20_000), &mut || false).unwrap();
         answer(&mut px4, 20_000, 0.5);
-        let error = step(&mut link, 24_000).unwrap_err();
+        let error = link.wait_for_answer(Micros(24_000), &mut || false).unwrap_err();
         assert!(error.to_string().contains("too late"), "{error}");
     }
 }
