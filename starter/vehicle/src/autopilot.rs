@@ -13,7 +13,9 @@ use strapdown::estimate::gaussian::Ekf;
 use strapdown::nalgebra::{Matrix3, Vector3};
 use strapdown::uom::si::f64::{AngularVelocity, Force, Length, Mass, MassRate, Time, Velocity};
 use strapdown::uom::si::{angular_velocity, force, length, mass, mass_rate, time, torque, velocity};
-use strapdown::{Alignment, AlignmentConfig, DelayedHorizonIns, HealthLimits, Ins, NavError, NavState19, StartState, Vec3};
+use strapdown::{
+    Alignment, AlignmentConfig, DelayedHorizonIns, HealthLimits, Ins, NavError, NavState19, StartState, Vec3,
+};
 
 use crate::{numbers, world};
 
