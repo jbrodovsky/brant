@@ -30,7 +30,7 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
   `src/logs/` makes logs up, with a fault in each, for tests and for the guide.
 - `viewer/`: `brant-view`, a Python package that shows flights in Rerun, on top of strapdown's `viewer/`. No crate
   depends on it.
-- `examples/`: config files for `brant fly` and `brant plan`.
+- `examples/`: config files for `brant fly`, `brant drive` and `brant plan`.
 - `starter/`: what `just new` copies for a vehicle of one's own, with the build settings that we recommend. It is a
   workspace of its own. Work on it in a copy, or with `just starter`: in here, cargo also reads this repository's
   `.cargo/config.toml`.

@@ -39,6 +39,20 @@ Give `--to` a place on the plot, as often as you like. The robot is 24 cm wide, 
 error: can't go to 2.4,7.8: the robot doesn't fit where the goal is
 ```
 
+## With a config file
+
+What you want to do again fits into a file, with the sections that [`fly`](fly.md#the-config) has:
+
+```bash
+cargo run --release -p brant-cli -- drive examples/drive.toml
+```
+
+```toml
+--8<-- "examples/drive.toml"
+```
+
+What you say on the command line wins over the file: `--to` takes the place of all its goals.
+
 ## Change the rooms
 
 Copy the office, move a wall or a desk, and drive through that:
@@ -70,7 +84,7 @@ The command is short, and made of parts that you can use without it:
 
 | To change | Look at |
 |---|---|
-| The lidar: its noise, its range, how often it turns | [Rooms and a lidar](../rooms/index.md) |
+| The lidar, beyond the two of the config file: its noise, its range, how often it turns | [Rooms and a lidar](../rooms/index.md) |
 | How it maps | [Mapping an unknown building](../rooms/slam.md) |
 | How fast it drives and how much room it wants | [Driving to a goal](../rooms/driving.md) |
 

@@ -16,7 +16,7 @@ pub enum DriveError {
     #[error("the floor plan has no `way`: the places, [north, east], that show a robot all of it")]
     NoWay,
     /// There is nowhere to go.
-    #[error("no goal is given")]
+    #[error("no goal is given: name one with `--to`, or with `[[goal]]` in the config file")]
     NoGoal,
     /// The robot can't go to a goal.
     #[error("can't go to {},{}: {source}", goal.x, goal.y)]

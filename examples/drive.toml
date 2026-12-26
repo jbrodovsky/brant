@@ -1,0 +1,37 @@
+# A small robot maps an office that it doesn't know, and then drives to three places in it:
+#
+#     brant drive examples/drive.toml
+#
+# Paths are relative to the folder in which the command runs. `--to`, `--rooms`, `--seed` and `--output` win over this file.
+
+[source]
+kind = "simulator"
+# Another number gives other errors of the sensors.
+seed = 1
+# A floor plan of your own. Without one, it is the office.
+# rooms = "my-rooms.toml"
+
+[source.sensors]
+# "small", or "ld19".
+lidar = "small"
+
+[vehicle]
+# A robot on two driven wheels, 24 cm wide. There is no other one yet.
+kind = "differential-drive"
+
+# Where to go, north and east in metres on the floor plan, one after the other.
+[[goal]]
+north_m = 7.5
+east_m = 9.5
+
+[[goal]]
+north_m = 3.0
+east_m = 13.5
+
+[[goal]]
+north_m = 5.5
+east_m = 1.0
+
+[output]
+# It is made if there is none.
+folder = "target/drive"

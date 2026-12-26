@@ -76,6 +76,15 @@ These are the errors of the position and the velocity, RMS, on the flights of th
 
 **Without `late_measurements`, no late fix is used.** The vehicle then has no GNSS, and doesn't take off for a mission.
 
+## Again, with other random numbers
+
+`--seed` gives the sensors and the gusts other random numbers, and `--output` puts the results into another folder. Both win over the
+config, so you can compare flights without a copy of it:
+
+```bash
+cargo run --release -p brant-cli -- fly examples/multirotor.toml --seed 2 --output target/second
+```
+
 ## What comes out
 
 A summary on the terminal, and three files in the `folder` of the config: `track.svg`, `height-airspeed.svg` and the log
