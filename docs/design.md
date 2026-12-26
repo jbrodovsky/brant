@@ -16,7 +16,7 @@ because the autopilot was part of strapdown until December 2026.
 | **[The second computer asks, and the vehicle decides](extending/firmware.md#with-a-second-computer)** | the vehicle flies on if the other computer falls silent |
 | **[A multirotor gives up its heading first](flight/multirotor.md#theory)** | it flies well with its nose in any direction, but not upside down |
 | **[A fixed-wing keeps its airspeed first](flight/fixed-wing.md#theory)** | the wing carries it, and the surfaces turn it, only as long as it is fast enough |
-| **[A block diagram is the code](extending/diagrams.md)** | nothing has to be generated, exported or integrated |
+| **[A block diagram is the code](diagrams/index.md)** | nothing has to be generated, exported or integrated |
 | **General mathematics in other crates** | filters, controllers and guidance laws are of use without a vehicle |
 
 ## Not in Brant

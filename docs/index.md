@@ -53,7 +53,8 @@ and for 30 s there is no GNSS, which is the kink in its line:
 | [**Rooms**](rooms/index.md) | a robot with a lidar that maps a building and drives through it |
 | [**The command-line tool**](tool/index.md) | fly, plan and drive without writing code, and find what is wrong in a flight log |
 | [**Your own vehicle**](vehicle/index.md) | from the numbers of your quadrotor to a program for its microcontroller |
-| [**Making it yours**](extending/parts.md) | laws, estimators, block diagrams, drivers and firmware of your own |
+| [**Block diagrams**](diagrams/index.md) | sensors, estimation, guidance and control wired up as in Simulink, and the diagram is the flight code |
+| [**Making it yours**](extending/parts.md) | laws, estimators, drivers and firmware of your own |
 | [**Examples**](examples/index.md) | every program that this guide quotes |
 
 ## Principles

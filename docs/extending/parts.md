@@ -11,7 +11,7 @@ No part knows which others it works with. So you can write one, and use the rest
 | Vehicle for whole missions | `Manoeuvres` as well | 40 | documentation of `Manoeuvres` |
 | Estimator | `Estimator`, or a filter that an `Ins` runs | 9 to 43 | [`own_estimators.rs`](https://github.com/jbrodovsky/brant/blob/main/crates/brant-flight/tests/closed_loop/own_estimators.rs) |
 
-Any of these can also be a [block diagram](diagrams.md) inside.
+Any of these can also be a [block diagram](../diagrams/autopilot.md#fly-your-own) inside.
 
 The documentation is that of `cargo doc --workspace --no-deps --open`.
 

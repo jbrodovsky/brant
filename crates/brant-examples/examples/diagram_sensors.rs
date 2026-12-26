@@ -25,6 +25,8 @@ diagram! {
         /// In rad/s.
         output turn_rate: f64;
         output shakes: bool;
+        /// In s.
+        output shakes_for: f64;
 
         // The notch takes out the engine, and the low-pass the noise.
         block engine: Notch<f64>;
@@ -38,7 +40,9 @@ diagram! {
         block alarm: Relay;
         wire gyro -> shaking.raw;
         wire noise -> shaking.clean;
+        block how_long: HowLong;
         wire shaking -> average -> alarm -> shakes;
+        wire alarm -> how_long -> shakes_for;
     }
 }
 
@@ -47,6 +51,32 @@ fn distance(raw: f64, clean: f64) -> f64 {
     (raw - clean).abs()
 }
 // --8<-- [end:diagram]
+
+// --8<-- [start:own_block]
+use brant_blocks::{Block, BlockError, is_time_step};
+
+/// For how long its input has been true, in s.
+#[derive(Debug, Clone, Default)]
+pub struct HowLong(f64);
+
+impl Block for HowLong {
+    type Input = bool;
+    type Output = f64;
+    type Error = BlockError;
+
+    fn step(&mut self, input: bool, time_step: f64) -> Result<f64, BlockError> {
+        if !is_time_step(time_step) {
+            return Err(BlockError::TimeStep);
+        }
+        self.0 = if input { self.0 + time_step } else { 0.0 };
+        Ok(self.0)
+    }
+
+    fn reset(&mut self) {
+        self.0 = 0.0;
+    }
+}
+// --8<-- [end:own_block]
 
 /// In seconds.
 const STEP: f64 = 0.001;
@@ -63,6 +93,7 @@ fn gyro_filter() -> Result<GyroFilter, Box<dyn std::error::Error>> {
         average: LowPass::new(TAU * 0.5)?,
         // On above 0.1 rad/s, and off again below 0.05.
         alarm: Relay::new(0.05, 0.1)?,
+        how_long: HowLong::default(),
     }))
 }
 // --8<-- [end:blocks]
@@ -103,6 +134,7 @@ fn main() -> ExampleResult {
     let mut clean_errors = Vec::new();
     let mut alarms = Vec::new();
     let mut alarm = false;
+    let mut longest = 0.0_f64;
     for step in 0..STEPS {
         let time = f64::from(step) * STEP;
         let measured = gyro(step, &mut random);
@@ -116,6 +148,7 @@ fn main() -> ExampleResult {
             raw_errors.push(measured - truth(time));
             clean_errors.push(output.turn_rate - truth(time));
         }
+        longest = longest.max(output.shakes_for);
         if output.shakes != alarm {
             alarm = output.shakes;
             alarms.push((time, signals.average));
@@ -129,6 +162,7 @@ fn main() -> ExampleResult {
     for (time, _) in &alarms {
         writeln!(out, "alarm changes at {time:.2} s")?;
     }
+    writeln!(out, "it was on for {longest:.2} s")?;
 
     if wants_figure() {
         let truth: Vec<_> = clean.iter().map(|(time, _)| (*time, truth(*time))).collect();

@@ -116,9 +116,19 @@ nav:
   - Your own vehicle:
       - From numbers to a board: vehicle/index.md
       - Builds: vehicle/builds.md
+  - Block diagrams:
+      - diagrams/index.md
+      - A first loop: diagrams/first-loop.md
+      - Controllers: diagrams/control.md
+      - Sensors and filters: diagrams/sensors.md
+      - Models of the vehicle: diagrams/plants.md
+      - Estimation: diagrams/estimation.md
+      - Guidance: diagrams/guidance.md
+      - A whole vehicle: diagrams/whole-vehicle.md
+      - In the autopilot: diagrams/autopilot.md
+      - Reference: diagrams/reference.md
   - Making it yours:
       - Parts of your own: extending/parts.md
-      - Block diagrams: extending/diagrams.md
       - Sources of positions: extending/outside.md
       - Drivers: extending/drivers.md
       - Firmware and messages: extending/firmware.md
