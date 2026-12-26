@@ -36,7 +36,8 @@ strapdown.workspace = true
 strapdown-cli.workspace = true
 strapdown-physics.workspace = true
 thiserror.workspace = true
-toml.workspace = true
+# `display` writes the answers of `brant setup` as TOML.
+toml = { workspace = true, features = ["display"] }
 
 [dev-dependencies]
 brant-examples.workspace = true
