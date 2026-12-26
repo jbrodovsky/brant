@@ -5,9 +5,9 @@ use brant_msgs::message;
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Velocity};
 use strapdown::uom::si::{acceleration, angle, angular_velocity, length, magnetic_flux_density, velocity};
 use strapdown::{
-    Covariance, Geodetic, HeadingFix, HiddenMovement, LatitudeLongitude, Micros, Missing, Movement, NavError,
-    NavSolution, PositionFix, RollPitchHeading, Rot, SensorEvent, SensorProblem, SensorSample, SourceId, StartBiases,
-    StartSigmas, StartState, Vec3, VelocityFix,
+    Covariance, Geodetic, HeadingFix, HiddenMovement, ImuId, ImuTrouble, LatitudeLongitude, Micros, Missing, Movement,
+    NavError, NavSolution, PositionFix, RollPitchHeading, Rot, SensorEvent, SensorProblem, SensorSample, SourceId,
+    StartBiases, StartSigmas, StartState, Vec3, VelocityFix,
 };
 
 use crate::samples;
@@ -79,6 +79,7 @@ fn all_missing() -> Vec<Missing> {
         source: SourceId(7),
         sigma: degrees(34.0),
     });
+    all.extend([ImuTrouble::Silent, ImuTrouble::Disagrees].map(|trouble| Missing::Imu { imu: ImuId(2), trouble }));
     all
 }
 
