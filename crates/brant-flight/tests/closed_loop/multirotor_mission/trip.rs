@@ -16,9 +16,8 @@ use strapdown::nalgebra::{SVector, Vector3};
 use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, MagneticFluxDensity, Time, Velocity};
 use strapdown::uom::si::{angle, length, velocity};
 use strapdown::{
-    Alignment, AlignmentConfig, BiasSigmas, Estimator, Geodetic, HeadingOrigin, HealthLimits, LatitudeLongitude,
-    MeasurementReport, Micros, NavError, NavSolution, Plant, SensorEvent, SensorSample, SensorSource, SourceId,
-    StartState, Vec3,
+    Alignment, AlignmentConfig, BiasSigmas, Estimator, Geodetic, HeadingOrigin, LatitudeLongitude, MeasurementReport,
+    Micros, NavError, NavSolution, Plant, SensorEvent, SensorSample, SensorSource, SourceId, StartState, Vec3,
 };
 use strapdown_physics::{
     Airframe, BodyState, Conditions, ContactPoint, Earth, Environment, FlightDynamics, Ground, Loads, MassProperties,
@@ -30,8 +29,8 @@ use crate::multirotor::{geometric, line_of_sight, x500 as control};
 use crate::outside::Source;
 use crate::own_estimators::solution_of;
 use crate::sensing::{
-    InsWith, State, ekf, ins_config, ins_from, magnetic_field, meters, moderate_gusts, off_by_sigmas, origin, plane,
-    seconds, sensor_errors, start_sigmas,
+    InsWith, State, ekf, health_limits, ins_config, ins_from, magnetic_field, meters, moderate_gusts, off_by_sigmas,
+    origin, plane, seconds, sensor_errors, start_sigmas,
 };
 
 type Motors = [AngularVelocity; 4];
@@ -449,7 +448,7 @@ fn commander(
     let config = CommanderConfig {
         actuators_off: off(),
         samples_per_command: 5,
-        health_limits: HealthLimits::default(),
+        health_limits: health_limits(),
         lost_limits: lost_limits(),
         return_height: meters(80.0),
         outside,

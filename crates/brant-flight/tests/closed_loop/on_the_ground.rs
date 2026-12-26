@@ -13,8 +13,7 @@ use strapdown::nalgebra::{SVector, Vector3};
 use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, Time, Velocity};
 use strapdown::uom::si::{angle, angular_velocity, length};
 use strapdown::{
-    Alignment, AlignmentConfig, BiasSigmas, HealthLimits, LatitudeLongitude, Micros, NavError, Plant, SensorSource,
-    StartState,
+    Alignment, AlignmentConfig, BiasSigmas, LatitudeLongitude, Micros, NavError, Plant, SensorSource, StartState,
 };
 use strapdown_physics as physics;
 use strapdown_physics::{
@@ -24,8 +23,8 @@ use strapdown_physics::{
 use crate::flight::{SAMPLE, assert_healthy};
 use crate::multirotor::{WIND, World, geometric, line_of_sight, x500};
 use crate::sensing::{
-    InsWith, State, ekf, ins_config, ins_from, magnetic_field, meters, origin, plane, sensor_errors, start_sigmas,
-    steady_wind,
+    InsWith, State, ekf, health_limits, ins_config, ins_from, magnetic_field, meters, origin, plane, sensor_errors,
+    start_sigmas, steady_wind,
 };
 
 type Motors = [AngularVelocity; 4];
@@ -128,7 +127,7 @@ impl Stand {
         let config = CommanderConfig {
             actuators_off: off(),
             samples_per_command: 5,
-            health_limits: HealthLimits::default(),
+            health_limits: health_limits(),
             lost_limits: lost_limits(),
             return_height: meters(30.0),
             outside: OutsideLimits::default(),

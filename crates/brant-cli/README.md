@@ -110,30 +110,30 @@ one it lands by the height of its navigation, which can be metres off, and so it
 The summary has a line for each part of the mission:
 
 ```text
-The flight took 511.4 s.
+The flight took 509.0 s.
 
 item         part  until (s)  off the way, RMS (m)  largest (m)  off its height, RMS (m)  largest (m)
-1           waits       15.0                     -            -                        -            -
-1       takes off       55.0                     -            -                        -            -
-2     flies there      232.3                  0.31         0.89                     0.59         1.26
-3         loiters      292.3                  0.43         0.86                     0.36         0.66
-2      flies back      463.5                  0.37         0.88                     0.55         1.17
-1           lands      523.4                     -            -                        -            -
+1           waits       13.0                     -            -                        -            -
+1       takes off       52.9                     -            -                        -            -
+2     flies there      230.1                  0.31         0.89                     0.58         1.26
+3         loiters      290.1                  0.43         0.86                     0.38         0.78
+2      flies back      461.4                  0.37         0.93                     0.56         1.16
+1           lands      521.0                     -            -                        -            -
 
-It touched the ground at 522.8 s, 0.7 m from its place (0.1 m along its way and 0.6 m across), at 0.46 m/s down and with a bank of 2 degrees.
+It touched the ground at 520.5 s, 0.4 m from its place (0.1 m along its way and 0.4 m across), at 0.48 m/s down and with a bank of 2 degrees.
 
 navigation error      RMS  largest  RMS in standard deviations
 position (m)        3.287   32.260                        0.92
-velocity (m/s)      0.345    2.690                        1.07
-attitude (degrees)  0.919    2.325                        1.67
+velocity (m/s)      0.344    2.672                        1.08
+attitude (degrees)  0.987    2.208                        1.75
 
 measurements   accepted  forced  rejected  unused
-barometer         12773       0        11       0
-magnetometer       5113       0         0       0
-GNSS position       481       0         0       0
-GNSS velocity       480       0         1       0
+barometer         12714       0        11       0
+magnetometer       5090       0         0       0
+GNSS position       479       0         0       0
+GNSS velocity       478       0         1       0
 
-Without GNSS from 100.0 s to 130.0 s, the position was up to 32.2 m off, or 2.8 standard deviations.
+Without GNSS from 100.0 s to 130.0 s, the position was up to 32.0 m off, or 2.8 standard deviations.
 No part of the autopilot failed.
 The log and the plots are in target/demo/multirotor.
 ```
@@ -185,7 +185,7 @@ through the air for the aircraft.
 | Section | Key | What it is | Default |
 |---|---|---|---|
 | `[mission]` | `file` | the mission file, in place of every `[[leg]]` | no mission |
-| `[arming]` | `position_m`, `height_m` | how well the vehicle has to know its position and its height before it takes off from the ground, as standard deviations; that of the position is for north and east together. If the estimator's `gnss_lasting_error_ned_m` makes them larger, the vehicle stays on the ground | 1.5 |
+| `[arming]` | `position_m`, `height_m` | how well the vehicle has to know its position and its height before it takes off from the ground, as standard deviations; that of the position is for north and east together. An ordinary receiver is good enough for the defaults. If the estimator's `gnss_lasting_error_ned_m` makes the deviations larger, the vehicle stays on the ground | 3 and 5 |
 | | `most_imu_noise` | how many times the noise that `[estimator]` states an IMU may have at rest. The estimator is told what was measured then, and the summary has a warning. With 1, no noise is measured, and an IMU that is clearly noisier keeps the vehicle on the ground | 5 |
 | `[source]` | `kind` | `"simulator"` | required |
 | | `seed` | a whole number, which sets the errors of the sensors and the gusts | required |
@@ -207,7 +207,7 @@ through the air for the aircraft.
 | | `airspeed_m_s` | only with `"gusts"`: how fast the vehicle flies through the air, one for the whole flight. For a multirotor that hovers, that is the speed of the wind | required |
 | `[vehicle]` | `kind` | `"multirotor"` or `"fixed-wing"` | required |
 | `[sensors]` | | the sensors that the vehicle carries, see [below](#the-sensors) | those that it needs |
-| `[estimator]` | | the keys of [`[[estimator]]`](https://github.com/jbrodovsky/strapdown-rs/blob/v2/crates/strapdown-cli/README.md#replaying-a-log) in a replay. What it leaves out about the sensors is as `[sensors]` says. Without `[sensors]`, it has the defaults of a replay, whose noise is that of a phone. [`late_measurements`](#fixes-that-come-late) has another default here | |
+| `[estimator]` | | the keys of [`[[estimator]]`](https://github.com/jbrodovsky/strapdown-rs/blob/v2/crates/strapdown-cli/README.md#replaying-a-log) in a replay. What it leaves out about the sensors is as `[sensors]` says. Without `[sensors]`, it has the defaults of a replay, whose noise is that of a phone, and whose receiver has errors that last. For the simulated one, state `gnss_lasting_error_ned_m = [0.0, 0.0, 0.0]`. [`late_measurements`](#fixes-that-come-late) has another default here | |
 | `[guidance]` | `kind` | the law that steers along a leg: `"vector-field"`, `"line-of-sight"`, `"integral-line-of-sight"` or `"pure-pursuit"` | required |
 | | `lookahead_m` | not with `"vector-field"`: how far ahead it aims | the way of 1.25 s, or 3 s with `"pure-pursuit"`; for the aircraft always that of 3 s |
 | | `integral_gain_m_s` | only with `"integral-line-of-sight"`: how quickly its integral grows | 0.15 times the speed; for the aircraft half of it |
@@ -266,7 +266,7 @@ A `model` has the numbers of a datasheet, and a number that is stated wins over 
 | `[sensors.gnss]` | `model` | `"zedf9p-rtk"`, a u-blox ZED-F9P with an RTK fix | a simple receiver |
 | | `position_ned_m` | standard deviations of a fix's position to the north, to the east and down | `[1.5, 1.5, 3.0]` |
 | | `velocity_ned_m_s` | the same for its velocity | `[0.1, 0.1, 0.2]` |
-| | `lasting` | errors that drift, on top of that noise: `position_ned_m`, their standard deviations, and `time_constant_s`, after which all but 1/e of one is forgotten. A real receiver has them | none |
+| | `lasting` | errors that drift, on top of that noise: `position_ned_m`, their standard deviations, and `time_constant_s`, after which all but 1/e of one is forgotten. A real receiver has them. The estimator is told of them, unless its `gnss_lasting_error_ned_m` says something else | none |
 | | `interval_s` | time from one fix to the next, from 0.001 to 1000000 | 1.0 |
 | | `delay_s` | how long the receiver calculates before a fix comes out, up to 1. A real one takes 0.05 to 0.2, see [below](#fixes-that-come-late) | 0.0 |
 | | `lever_arm_m` | from the centre of mass to the antenna, forward, to the right and down | `[0, 0, -0.1]` |

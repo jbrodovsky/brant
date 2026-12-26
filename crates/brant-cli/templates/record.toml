@@ -61,7 +61,21 @@ kind = "ekf"
 #gnss_scale = 1.0
 # How far off the receiver is for longer than one fix: standard deviations to the
 # north, to the east and down. They are added to the uncertainty of the position.
-#gnss_lasting_error_ned_m = [0.0, 0.0, 0.0]
+# By default, they are what the receiver states of each fix.
+#gnss_lasting_error_ned_m = [1.5, 1.5, 3.0]
+# How far the time of a fix may be off, and how far its velocity is off, beyond what
+# the receiver states. For a real aircraft, 0.03 and 0.3 are a good start.
+#gnss_timing_error_s = 0.0
+#gnss_unmodeled_velocity_m_s = 0.0
+# How much the vehicle accelerates on average over a second. The estimator then
+# levels itself on gravity while it has no fixes. By default, it doesn't.
+#unaided_acceleration_m_s2 = 0.3
+# Whether the vehicle only moves along its nose, as most boats and robots on wheels
+# do, and nothing that flies. It needs `unaided_acceleration_m_s2`.
+#moves_nose_first = false
+# Whether it learns the scale errors and the misalignment of the IMU, which takes
+# about nine times as long.
+#imu_calibration = false
 # For a vehicle on the ground: whether it makes use of standing still, and the noise
 # then, with the engine running.
 #standstill = false

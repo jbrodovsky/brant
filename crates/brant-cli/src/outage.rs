@@ -185,7 +185,11 @@ struct Losses<'a> {
 impl Losses<'_> {
     fn add_run(&mut self, run: &Run) -> Result<(), OutageError> {
         let failed = |time| move |cause| OutageError::Filter { time, cause };
-        let filter = EstimatorConfig::new(EstimatorKind::Ekf);
+        let filter = EstimatorConfig {
+            // Both filters had the same fixes, so the errors that last are in both, and not in the distance between them.
+            gnss_lasting_error_ned_m: Some([0.0; 3]),
+            ..EstimatorConfig::new(EstimatorKind::Ekf)
+        };
         let mut ins = AnyIns::new(&filter, &run.start, None).map_err(failed(run.start.time))?;
         let mut lost: Vec<Lost> = Vec::new();
         let mut last_fix = run.start.time;

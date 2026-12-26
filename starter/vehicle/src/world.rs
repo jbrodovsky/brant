@@ -12,8 +12,8 @@ use strapdown::uom::si::{
     velocity,
 };
 use strapdown::{
-    AccelBiasWalk, BaroBiasWalk, BiasSigmas, GyroBiasWalk, InsConfig, InsNoise, LatitudeLongitude, MagBiasWalk,
-    MagneticField, Micros, NavError, Ned, Vec3, WindWalk,
+    AccelBiasWalk, BaroBiasWalk, BiasSigmas, GyroBiasWalk, InsConfig, InsNoise, LastingGnssError, LatitudeLongitude,
+    MagBiasWalk, MagneticField, Micros, NavError, Ned, Vec3, WindWalk,
 };
 use strapdown_physics::{
     BaroErrors, Earth, Environment, Feet, FlightDynamics, GnssErrors, Ground, ImuErrors, MagErrors, MassProperties,
@@ -128,6 +128,8 @@ pub fn ins_config() -> InsConfig {
     let imu = imu_errors();
     InsConfig {
         magnetic_field: Some(magnetic_field()),
+        // The simulated errors of the receiver are new in every fix. Leave this out for a real one, whose errors last.
+        lasting_gnss_error: LastingGnssError::NONE,
         ..InsConfig::new(InsNoise {
             accel: imu.accel_noise,
             gyro: imu.gyro_noise,

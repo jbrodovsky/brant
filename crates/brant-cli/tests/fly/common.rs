@@ -175,6 +175,7 @@ pub(crate) fn in_code(vehicle: VehicleKind, output: &Path) -> FlightConfig {
             imu_noise_scale: Some(4.0),
             accel_bias_walk_m_s2_per_sqrt_s: Some(1e-4),
             gyro_bias_walk_rad_s_per_sqrt_s: Some(1e-6),
+            gnss_lasting_error_ned_m: Some([0.0; 3]),
             gnss_lever_arm_m: [0.0, 0.0, -0.1],
             baro_bias_walk_m_per_sqrt_h: Some(12.0),
             late_measurements: LateMeasurements::Rollback,

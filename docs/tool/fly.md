@@ -101,6 +101,18 @@ There can be two of `[[sensors.odometry]]`, such as wheels and a camera.
 
 [`brant drive`](drive.md#change-the-sensors) takes the same sections for its robot, and a `[sensors.lidar]`.
 
+The errors of this GNSS receiver are new in every fix. Those of a real one last for minutes, and no filter can average them away. This
+receiver has both:
+
+```toml
+[sensors.gnss]
+lasting = { position_ned_m = [1.5, 1.5, 3.0], time_constant_s = 300 }
+```
+
+The estimator is told of them, and then states an uncertainty that is as large as its errors are. Without `[sensors]`, it takes them to be as large
+as the receiver states of each fix. That suits a real one, but not a simulated one without lasting errors: say
+`gnss_lasting_error_ned_m = [0, 0, 0]` in `[estimator]` there.
+
 To see what happens if the estimator is wrong about a sensor, state that key in `[estimator]` too. It wins there, and the sensor
 stays as it is.
 

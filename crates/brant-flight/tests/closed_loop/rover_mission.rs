@@ -17,8 +17,8 @@ use strapdown::{
 use strapdown_physics::{DifferentialRover, RoverConfig, Seed, SensorSuite, SimulatedPlant};
 
 use crate::sensing::{
-    InsWith, State, ekf, ins_config, magnetic_field, meters, meters_per_second, plane, seconds, sensor_errors,
-    start_sigmas,
+    InsWith, State, ekf, health_limits, ins_config, magnetic_field, meters, meters_per_second, plane, seconds,
+    sensor_errors, start_sigmas,
 };
 
 /// Along the lines, in m/s.
@@ -169,7 +169,7 @@ fn commander(drive: DifferentialDrive) -> RobotCommander {
     let config = CommanderConfig {
         actuators_off: WheelRates::default(),
         samples_per_command: 5,
-        health_limits: HealthLimits::default(),
+        health_limits: health_limits(),
         // An aircraft goes on until 50 m, because it can't just stop.
         lost_limits: HealthLimits {
             position: meters(3.0),

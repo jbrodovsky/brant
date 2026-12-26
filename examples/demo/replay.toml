@@ -14,9 +14,11 @@ off_s = 20.0
 
 [[estimator]]
 kind = "ekf"
+gnss_lasting_error_ned_m = [0.0, 0.0, 0.0]   # the simulated errors are new in every fix
 
 [[estimator]]
 kind = "ukf"
+gnss_lasting_error_ned_m = [0.0, 0.0, 0.0]   # the simulated errors are new in every fix
 
 [output]
 folder = "target/demo/replay"

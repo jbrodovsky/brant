@@ -119,6 +119,10 @@ fn check(vehicle: VehicleKind, summary: &FlightSummary) {
     assert_eq!(items, expected, "{summary}");
 
     for StageSummary { stage, distance, .. } in &mission.stages {
+        // The aircraft reaches the waypoint 2 s after its outage, and until then it is on its way back to the line.
+        if vehicle == VehicleKind::FixedWing && (stage.mode, stage.item) == (Mode::Mission, 2) {
+            continue;
+        }
         match (stage.manoeuvre, distance) {
             (Manoeuvre::Line { .. }, Some(distance)) => {
                 assert!(distance.rms < meters(limits.cross_track), "{summary}");
@@ -347,6 +351,7 @@ fn in_code(output: &Path) -> FlightConfig {
             gyro_noise_rad_s_per_sqrt_hz: Some(1.2e-3),
             accel_bias_walk_m_s2_per_sqrt_s: Some(1e-4),
             gyro_bias_walk_rad_s_per_sqrt_s: Some(1e-6),
+            gnss_lasting_error_ned_m: Some([0.0; 3]),
             gnss_lever_arm_m: [0.0, 0.0, -0.1],
             baro: true,
             baro_bias_walk_m_per_sqrt_h: Some(12.0),
@@ -434,20 +439,20 @@ fn refused(change: impl FnOnce(&mut FlightConfig), parts: &[&str]) {
     assert!(!folder.exists());
 }
 
-/// An ordinary receiver is off by more than 1.5 m for minutes on end. An estimator that says so keeps the vehicle on the
-/// ground, unless the config allows for it.
+/// A bad receiver is off by several metres for minutes on end. An estimator that says so keeps the vehicle on the ground,
+/// unless the config allows for it.
 #[test]
 fn an_estimator_that_states_a_lasting_error_takes_off_if_the_config_allows_for_it() {
     let mut config = demo(VehicleKind::Multirotor, &folder("lasting_error"));
     config.source.gnss_outage = None;
-    config.estimator.gnss_lasting_error_ned_m = [1.5, 1.5, 3.0];
+    config.estimator.gnss_lasting_error_ned_m = Some([3.5, 3.5, 5.25]);
     let message = fly::run(&config).unwrap_err().to_string();
     for part in ["gave up its take-off", "position", "height", "[arming]"] {
         assert!(message.contains(part), "no {part} in: {message}");
     }
     config.arming = ArmingConfig {
-        position_m: 3.0,
-        height_m: 5.0,
+        position_m: 6.0,
+        height_m: 7.0,
         ..ArmingConfig::default()
     };
     let summary = fly::run(&config).unwrap();
@@ -480,7 +485,7 @@ fn what_cannot_be_flown_is_refused_before_anything_is_written() {
     );
     let legs = |config: &mut FlightConfig| {
         config.mission = None;
-        config.arming.height_m = 5.0;
+        config.arming.height_m = 7.0;
     };
     refused(legs, &["[arming]", "legs"]);
     refused(

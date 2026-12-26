@@ -96,12 +96,12 @@ The robot drives round a house, which is a [fence](missions.md#failsafes). GNSS 
   0.0 s: finds out where it stands
  12.0 s: ready, so it is armed
  12.0 s: takeoff
- 14.0 s: mission
+ 12.0 s: mission
 114.4 s: descend, because the navigation is lost: the position is too uncertain
-172.0 s: mission
-308.7 s: land
-309.7 s: disarmed
-1.1 m from where it started
+170.0 s: mission
+305.0 s: land
+306.0 s: disarmed
+1.2 m from where it started
 ```
 
 ![A robot drives round a house along the lines of its mission. On the far side it stops for lack of GNSS, and then goes on.](../figures/rover_mission.svg)

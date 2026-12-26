@@ -189,7 +189,21 @@ kind = "ekf"
 #gnss_scale = 1.0
 # How far off the receiver is for longer than one fix: standard deviations to the
 # north, to the east and down. They are added to the uncertainty of the position.
+# By default, they are those of `lasting` in `[sensors.gnss]`.
 #gnss_lasting_error_ned_m = [0.0, 0.0, 0.0]
+# How far the time of a fix may be off, and how far its velocity is off, beyond what
+# the receiver states. For a real aircraft, 0.03 and 0.3 are a good start.
+#gnss_timing_error_s = 0.0
+#gnss_unmodeled_velocity_m_s = 0.0
+# How much the vehicle accelerates on average over a second. The estimator then
+# levels itself on gravity while it has no fixes. By default, it doesn't.
+#unaided_acceleration_m_s2 = 0.3
+# Whether the vehicle only moves along its nose, as most boats and robots on wheels
+# do, and nothing that flies. It needs `unaided_acceleration_m_s2`.
+#moves_nose_first = false
+# Whether it learns the scale errors and the misalignment of the IMU, which takes
+# about nine times as long.
+#imu_calibration = false
 # Whether it uses the barometer, and how fast the bias of that wanders. By default,
 # it uses one that is on board.
 #baro = true
@@ -285,11 +299,10 @@ speed_m_s = 5.0
 
 # How well a vehicle on the ground has to know where it is before it takes off,
 # as standard deviations; that of the position is for north and east together. An
-# ordinary receiver is off by more for minutes. If `gnss_lasting_error_ned_m` in
-# `[estimator]` says so, allow for it here.
+# ordinary receiver is good enough for these. For a worse one, allow for it here.
 [arming]
-#position_m = 1.5
-#height_m = 1.5
+#position_m = 3.0
+#height_m = 5.0
 # An IMU that is noisier than `[estimator]` says would look like a vehicle that
 # moves. Up to so many times the noise, the vehicle measures it while it stands,
 # tells the estimator and warns.

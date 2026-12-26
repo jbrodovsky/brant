@@ -31,16 +31,16 @@ cargo run --release -p brant-examples --example many_vehicles
 
 ```text
 vehicle 2 refuses: item 2 of the mission leads across fence 1
- 30 s: vehicle 1 is on its mission,  3.3 m north and  0.6 m east
- 30 s: vehicle 2 is taking off,  0.9 m north and 20.4 m east
- 40 s: vehicle 1 is returning, 50.4 m north and  0.1 m east
- 40 s: vehicle 2 is on its mission, 46.0 m north and 29.8 m east
- 50 s: vehicle 1 is returning,  2.2 m north and  0.4 m east
- 50 s: vehicle 2 is returning,  9.0 m north and 22.7 m east
+ 30 s: vehicle 1 is on its mission,  8.7 m north and  0.6 m east
+ 30 s: vehicle 2 is on its mission,  7.2 m north and 21.9 m east
+ 40 s: vehicle 1 is returning, 47.4 m north and  0.1 m east
+ 40 s: vehicle 2 is returning, 49.1 m north and 30.3 m east
+ 50 s: vehicle 1 is landing,  0.7 m north and  0.4 m east
+ 50 s: vehicle 2 is returning,  0.5 m north and 20.9 m east
  60 s: vehicle 1 is landing,  0.4 m north and -0.2 m east
- 60 s: vehicle 2 is landing, -0.8 m north and 19.9 m east
- 70 s: vehicle 1 is disarmed,  0.2 m north and -0.3 m east
- 70 s: vehicle 2 is disarmed, -0.3 m north and 20.4 m east
+ 60 s: vehicle 2 is landing, -0.9 m north and 19.9 m east
+ 70 s: vehicle 1 is disarmed,  0.3 m north and -0.2 m east
+ 70 s: vehicle 2 is disarmed, -0.5 m north and 20.5 m east
 ```
 
 A mission counts from where its vehicle starts, and the fences stay in their place on the Earth.

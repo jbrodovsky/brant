@@ -10,9 +10,9 @@ use strapdown::uom::si::{
     acceleration, angle, angular_velocity, length, magnetic_flux_density, pressure, time, velocity,
 };
 use strapdown::{
-    AccelBiasWalk, BaroBiasWalk, Geodetic, GyroBiasWalk, Ins, InsConfig, InsFilter, InsNoise, LatitudeLongitude,
-    MagBiasWalk, MagneticField, Micros, NavSolution, NavState, Ned, Rot, SensorEvent, SensorSample, StartBiases,
-    StartSigmas, StartState, TangentPlane, Vec3, WindWalk,
+    AccelBiasWalk, BaroBiasWalk, Geodetic, GyroBiasWalk, HealthLimits, Ins, InsConfig, InsFilter, InsNoise,
+    LastingGnssError, LatitudeLongitude, MagBiasWalk, MagneticField, Micros, NavSolution, NavState, Ned, Rot,
+    SensorEvent, SensorSample, StartBiases, StartSigmas, StartState, TangentPlane, Vec3, WindWalk,
 };
 use strapdown_physics::{
     Airframe, BaroErrors, BodyState, GnssErrors, GustConditions, Gusts, ImuErrors, MagErrors, Seed, SensorErrors,
@@ -98,6 +98,18 @@ pub(crate) fn start_sigmas() -> StartSigmas {
     }
 }
 
+/// From when on the navigation is trusted.
+///
+/// The defaults leave room for errors of a receiver that last, which no wait takes away. The errors here are new in every
+/// fix, so the vehicle waits for the third fix and then knows its place better.
+pub(crate) fn health_limits() -> HealthLimits {
+    HealthLimits {
+        position: meters(1.5),
+        height: meters(1.5),
+        ..HealthLimits::default()
+    }
+}
+
 /// A BMI088 on a vehicle that vibrates, and usual sensors beside it. Nothing comes late.
 pub(crate) fn sensor_errors() -> SensorErrors {
     let imu = ImuErrors {
@@ -171,6 +183,8 @@ pub(crate) fn ins_config() -> InsConfig {
     InsConfig {
         gnss_lever_arm: gnss.unwrap().lever_arm,
         magnetic_field: Some(magnetic_field()),
+        // The simulated errors are new in every fix.
+        lasting_gnss_error: LastingGnssError::NONE,
         ..InsConfig::new(noise)
     }
 }

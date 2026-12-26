@@ -18,9 +18,9 @@ use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::f64::Velocity;
 use strapdown::uom::si::{angle, length, velocity};
 use strapdown::{
-    Alignment, AlignmentConfig, BiasSigmas, Covariance, Estimator, Geodetic, HealthLimits, Ins, LatitudeLongitude,
-    MeasurementKind, MeasurementReport, Micros, NavError, NavSolution, Outcome, Plant, SensorEvent, SensorSample,
-    SensorSource, StartState,
+    Alignment, AlignmentConfig, BiasSigmas, Covariance, Estimator, Geodetic, Ins, LatitudeLongitude, MeasurementKind,
+    MeasurementReport, Micros, NavError, NavSolution, Outcome, Plant, SensorEvent, SensorSample, SensorSource,
+    StartState,
 };
 use strapdown_physics::{
     Aerosonde, Earth, Environment, FlightDynamics, Ground, Launcher, RangeErrors, Seed, SensorErrors, SensorSuite,
@@ -31,8 +31,8 @@ use crate::fixed_wing::{degrees, for_airframe, geometric, path_laws, sensors_wit
 use crate::flight::{SAMPLE, SAMPLES_PER_SECOND};
 use crate::own_estimators::solution_of;
 use crate::sensing::{
-    InsWith, State, ekf, ins_config, magnetic_field, meters, meters_per_second, off_by_sigmas, origin, plane, seconds,
-    start_sigmas,
+    InsWith, State, ekf, health_limits, ins_config, magnetic_field, meters, meters_per_second, off_by_sigmas, origin,
+    plane, seconds, start_sigmas,
 };
 
 /// How high the launcher holds the aircraft above the grass, in metres.
@@ -394,7 +394,7 @@ fn commander<E: Estimator, F: Fn(&StartState) -> Result<E, NavError>>(
     let config = CommanderConfig {
         actuators_off: FixedWingActuators::default(),
         samples_per_command: 5,
-        health_limits: HealthLimits::default(),
+        health_limits: health_limits(),
         lost_limits: lost_limits(),
         return_height: meters(80.0),
         outside: OutsideLimits::default(),
