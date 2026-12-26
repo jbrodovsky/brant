@@ -121,7 +121,8 @@ fn the_summary_says_what_the_log_shows() {
             .filter(|item| matches!(item, LogItem::Report { report, .. } if report.kind == kind))
             .count()
     };
-    assert_eq!(summary.measurements.len(), 4);
+    // Two from GNSS, the barometer, the magnetometer, and the airspeed, which the estimator leaves out.
+    assert_eq!(summary.measurements.len(), 5);
     for summary in &summary.measurements {
         let OutcomeCounts {
             accepted,
@@ -189,6 +190,7 @@ fn the_log_has_the_truth_the_actuators_the_path_and_every_event() {
         let is_right = |settings: &ActuatorSettings| match settings {
             ActuatorSettings::Multirotor(_) => vehicle == VehicleKind::Multirotor,
             ActuatorSettings::FixedWing(_) => vehicle == VehicleKind::FixedWing,
+            ActuatorSettings::PropellerBoat(_) => false,
         };
         assert!(actuators.iter().all(is_right));
         assert_eq!(legs, [1, 2]);

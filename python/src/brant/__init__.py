@@ -4,7 +4,7 @@ Each function runs the program `brant`, which comes with this package, and reads
 ends in its unit, such as ``height_m``, ``velocity_north_m_per_s`` or ``time_s``.
 """
 
-from brant.flights import Flight, fly, fly_many
+from brant.flights import Flight, fly, fly_many, sail
 from brant.logs import Diagnosis, Log, Outages, convert, diagnose, outage, read
 from brant.program import BrantError, find_program, run
 from brant.replays import Replay, replay
@@ -25,4 +25,5 @@ __all__ = [
     "read",
     "replay",
     "run",
+    "sail",
 ]

@@ -60,6 +60,8 @@ pub enum FlightPart {
     Leg(usize),
     /// It stood on the ground before its mission.
     OnTheGround,
+    /// It was moored before its mission.
+    Moored,
     /// It flew this item of its mission, counted from 1.
     Item(usize),
 }
@@ -69,6 +71,7 @@ impl Display for FlightPart {
         match self {
             Self::Leg(number) => write!(f, "leg {number}"),
             Self::OnTheGround => write!(f, "on the ground"),
+            Self::Moored => write!(f, "at its mooring"),
             Self::Item(number) => write!(f, "item {number} of the mission"),
         }
     }

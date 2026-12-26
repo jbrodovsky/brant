@@ -1,0 +1,254 @@
+//! What a trip on simulated water does: the water, the boat, the autopilot's parts, and the mission.
+
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
+
+use super::sensors::SensorsSection;
+use super::{
+    ConfigError, Date, EstimatorConfig, EstimatorSection, GuidanceConfig, ImuKey, MissionSource, OutageConfig, Output,
+    SensorsConfig, SimulatorKind, StartConfig, read_flight,
+};
+
+/// The settings of a trip on simulated water. The sections have the names of those of a [`FlightConfig`](super::FlightConfig), and
+/// the mission is in the same kind of file.
+///
+/// There is no `[controller]`, because a boat has no attitude to choose one for, and no `[source.wind]`: the simulated boat doesn't
+/// feel the wind.
+///
+/// # Examples
+///
+/// ```
+/// use std::path::PathBuf;
+///
+/// use brant_cli::config::{CurrentConfig, Date, SailConfig, WavesConfig};
+///
+/// let mut config = SailConfig::new(PathBuf::from("mission.toml"), PathBuf::from("target/sail"));
+/// config.source.seed = 7;
+/// config.source.start.latitude_deg = 45.6;
+/// config.source.start.longitude_deg = 10.6;
+/// config.source.start.height_m = 113.0;
+/// config.source.current = CurrentConfig { to_north_m_s: 0.0, to_east_m_s: 0.5 };
+/// config.source.waves = Some(WavesConfig { height_m: 0.2, period_s: 2.5, towards_deg: 90.0 });
+/// let file = r#"
+///     [source]
+///     kind = "simulator"
+///     seed = 7
+///     date = 2026-06-21
+///
+///     [source.start]
+///     latitude_deg = 45.6
+///     longitude_deg = 10.6
+///     height_m = 113.0
+///     course_deg = 0.0
+///
+///     [source.current]
+///     to_north_m_s = 0.0
+///     to_east_m_s = 0.5
+///
+///     [source.waves]
+///     height_m = 0.2
+///     period_s = 2.5
+///     towards_deg = 90.0
+///
+///     [vehicle]
+///     kind = "two-propellers"
+///
+///     [estimator]
+///     kind = "ekf"
+///
+///     [guidance]
+///     kind = "integral-line-of-sight"
+///
+///     [mission]
+///     file = "mission.toml"
+///
+///     [output]
+///     folder = "target/sail"
+/// "#;
+/// assert_eq!(toml::from_str::<SailConfig>(file)?, config);
+/// # Ok::<(), toml::de::Error>(())
+/// ```
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(try_from = "SailFile")]
+pub struct SailConfig {
+    /// The simulated water.
+    pub source: WaterSource,
+    /// The boat.
+    pub vehicle: BoatConfig,
+    /// The sensors on board. `None` is [the usual ones](SensorsConfig::afloat). In a file, `[sensors]` is as in that of a flight.
+    pub sensors: Option<SensorsConfig>,
+    /// The estimator with which the autopilot sails. Its defaults are those of a flight.
+    pub estimator: EstimatorConfig,
+    /// What of [`estimator`](Self::estimator) holds for the estimator of every IMU, if there are several. Those of the others are
+    /// told of their own IMU for the rest. In a file, that is what `[estimator]` says of the IMU.
+    pub for_every_imu: Vec<ImuKey>,
+    /// The law that steers along a line.
+    pub guidance: GuidanceConfig,
+    /// Where to go.
+    pub mission: MissionSource,
+    /// Where the results go.
+    pub output: Output,
+}
+
+impl SailConfig {
+    /// Sails the `mission` in this file in still water, with the results in `folder`.
+    pub fn new(mission: PathBuf, folder: PathBuf) -> Self {
+        Self {
+            source: WaterSource {
+                kind: SimulatorKind::Simulator,
+                seed: 1,
+                date: Date {
+                    year: 2026,
+                    month: 6,
+                    day: 21,
+                },
+                start: StartConfig {
+                    latitude_deg: 45.0,
+                    longitude_deg: 10.0,
+                    height_m: 0.0,
+                    course_deg: 0.0,
+                    speed_m_s: None,
+                },
+                current: CurrentConfig {
+                    to_north_m_s: 0.0,
+                    to_east_m_s: 0.0,
+                },
+                waves: None,
+                gnss_outage: None,
+            },
+            vehicle: BoatConfig {
+                kind: BoatKind::TwoPropellers,
+            },
+            sensors: None,
+            estimator: EstimatorConfig {
+                late_measurements: super::LATE_BY_DEFAULT,
+                ..EstimatorConfig::new(super::EstimatorKind::Ekf)
+            },
+            for_every_imu: Vec::new(),
+            guidance: GuidanceConfig::IntegralLineOfSight {
+                lookahead_m: None,
+                integral_gain_m_s: None,
+            },
+            mission: MissionSource { file: mission },
+            output: Output::new(folder),
+        }
+    }
+
+    /// Reads the config file at `path`, and the file of its sensors if it names one.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if a file cannot be read, is not TOML, lacks a key, has a key or a part that is not
+    /// known, or is for a replay. [`run`](crate::sail::run) checks the values.
+    pub fn read(path: &Path) -> Result<Self, ConfigError> {
+        let mut file: SailFile = read_flight(path)?;
+        let sensors = file.sensors.take().map(SensorsSection::read).transpose()?;
+        Ok(file.with_sensors(sensors))
+    }
+
+    /// The sensors on board, also if the config doesn't say.
+    pub fn sensors_on_board(&self) -> SensorsConfig {
+        self.sensors.clone().unwrap_or_else(SensorsConfig::afloat)
+    }
+}
+
+/// A trip as its file has it, before the estimator is told of the sensors.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SailFile {
+    source: WaterSource,
+    vehicle: BoatConfig,
+    #[serde(default)]
+    sensors: Option<SensorsSection>,
+    estimator: EstimatorSection,
+    guidance: GuidanceConfig,
+    mission: MissionSource,
+    output: Output,
+}
+
+impl SailFile {
+    fn with_sensors(self, sensors: Option<SensorsConfig>) -> SailConfig {
+        SailConfig {
+            source: self.source,
+            vehicle: self.vehicle,
+            for_every_imu: self.estimator.about_every_imu(),
+            estimator: self.estimator.for_flight(sensors.as_ref()),
+            sensors,
+            guidance: self.guidance,
+            mission: self.mission,
+            output: self.output,
+        }
+    }
+}
+
+impl TryFrom<SailFile> for SailConfig {
+    type Error = String;
+
+    fn try_from(mut file: SailFile) -> Result<Self, String> {
+        let sensors = file.sensors.take();
+        let sensors = sensors.map(|sensors| sensors.inline("SailConfig::read"));
+        Ok(file.with_sensors(sensors.transpose()?))
+    }
+}
+
+/// The simulated water: its random numbers, its date, the start, how it moves and what goes wrong.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WaterSource {
+    /// What kind of source it is. A trip has only this one.
+    pub kind: SimulatorKind,
+    /// Which random numbers the sensors and the waves get. The same config with the same seed gives the same trip, bit for bit.
+    pub seed: u64,
+    /// The day of the trip, for the [Earth's magnetic field](strapdown_cli::magnetic_field).
+    pub date: Date,
+    /// Where the boat is moored. Its height is that of the water, its course is where the nose points, and it has no speed.
+    pub start: StartConfig,
+    /// How the water flows. By default, it stands still.
+    #[serde(default)]
+    pub current: CurrentConfig,
+    /// The waves. By default, there are none.
+    #[serde(default)]
+    pub waves: Option<WavesConfig>,
+    /// A time in which the GNSS receiver gives nothing.
+    #[serde(default)]
+    pub gnss_outage: Option<OutageConfig>,
+}
+
+/// How the water flows, the same everywhere. It is given by where it flows to.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CurrentConfig {
+    /// How fast it flows to the north, in m/s.
+    pub to_north_m_s: f64,
+    /// How fast it flows to the east, in m/s.
+    pub to_east_m_s: f64,
+}
+
+/// [Waves](strapdown_physics::Waves) that all go the same way.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WavesConfig {
+    /// The mean height of the highest third of them, from trough to crest, in metres.
+    pub height_m: f64,
+    /// The time from one crest to the next of the strongest ones, in seconds.
+    pub period_s: f64,
+    /// Where they go, in degrees clockwise from north.
+    pub towards_deg: f64,
+}
+
+/// The boat that sails.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BoatConfig {
+    /// Which one.
+    pub kind: BoatKind,
+}
+
+/// The boats to choose from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum BoatKind {
+    /// The Otter, a boat of 2 m with two hulls, which steers with its two propellers.
+    TwoPropellers,
+}

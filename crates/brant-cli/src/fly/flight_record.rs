@@ -1,7 +1,7 @@
 //! What only the log of a flight has: the actuators, what the path asked for, what the vehicle was doing, and where it
 //! had its position from.
 
-use brant_flight::{FixedWingActuators, PathPoint, PathSetpoint};
+use brant_flight::{FixedWingActuators, PathPoint, PathSetpoint, PropellerSpeeds};
 use brant_msgs::message::{OutsideStatus, Status};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize, Serializer, ser};
@@ -30,6 +30,8 @@ pub enum ActuatorSettings {
     Multirotor([AngularVelocity; 4]),
     /// The control surfaces and the throttle of a fixed-wing.
     FixedWing(FixedWingActuators),
+    /// The speeds of the two propellers of a boat.
+    PropellerBoat(PropellerSpeeds),
 }
 
 /// What the autopilot did at one time, as the log of a flight has it.
@@ -150,7 +152,7 @@ impl Serialize for Number {
     }
 }
 
-/// The two kinds have no field in common, so a reader tells them apart by their fields.
+/// The kinds have no field in common, so a reader tells them apart by their fields.
 #[derive(Serialize, Deserialize)]
 #[serde(untagged)]
 enum ActuatorsRecord {
@@ -163,14 +165,23 @@ enum ActuatorsRecord {
         rudder_rad: Number,
         throttle: Number,
     },
+    PropellerBoat {
+        left_propeller_rad_s: Number,
+        right_propeller_rad_s: Number,
+    },
 }
 
 impl ActuatorsRecord {
     fn new(settings: &ActuatorSettings) -> Self {
         let radians = |angle: Angle| Number(angle.get::<angle::radian>());
+        let turning = |speed: AngularVelocity| Number(speed.get::<angular_velocity::radian_per_second>());
         match settings {
             ActuatorSettings::Multirotor(speeds) => Self::Multirotor {
-                rotor_speeds_rad_s: speeds.map(|speed| Number(speed.get::<angular_velocity::radian_per_second>())),
+                rotor_speeds_rad_s: speeds.map(turning),
+            },
+            ActuatorSettings::PropellerBoat(speeds) => Self::PropellerBoat {
+                left_propeller_rad_s: turning(speeds.left),
+                right_propeller_rad_s: turning(speeds.right),
             },
             ActuatorSettings::FixedWing(settings) => Self::FixedWing {
                 elevator_rad: radians(settings.elevator),
@@ -185,12 +196,16 @@ impl ActuatorsRecord {
 impl From<ActuatorsRecord> for ActuatorSettings {
     fn from(record: ActuatorsRecord) -> Self {
         let radians = |number: Number| Angle::new::<angle::radian>(number.0);
+        let turning = |number: Number| AngularVelocity::new::<angular_velocity::radian_per_second>(number.0);
         match record {
-            ActuatorsRecord::Multirotor { rotor_speeds_rad_s } => {
-                let speeds = rotor_speeds_rad_s
-                    .map(|speed| AngularVelocity::new::<angular_velocity::radian_per_second>(speed.0));
-                Self::Multirotor(speeds)
-            }
+            ActuatorsRecord::Multirotor { rotor_speeds_rad_s } => Self::Multirotor(rotor_speeds_rad_s.map(turning)),
+            ActuatorsRecord::PropellerBoat {
+                left_propeller_rad_s,
+                right_propeller_rad_s,
+            } => Self::PropellerBoat(PropellerSpeeds {
+                left: turning(left_propeller_rad_s),
+                right: turning(right_propeller_rad_s),
+            }),
             ActuatorsRecord::FixedWing {
                 elevator_rad,
                 aileron_rad,
@@ -323,7 +338,17 @@ mod tests {
             rudder: Angle::new::<angle::radian>(129.5),
             throttle: 130.5,
         };
+        let turning = AngularVelocity::new::<angular_velocity::radian_per_second>;
+        let propellers = PropellerSpeeds {
+            left: turning(119.5),
+            right: turning(120.5),
+        };
         for (record, expected_name, json) in [
+            (
+                actuators(118, ActuatorSettings::PropellerBoat(propellers)),
+                "actuators",
+                r#"{"left_propeller_rad_s":119.5,"right_propeller_rad_s":120.5}"#,
+            ),
             (
                 actuators(121, ActuatorSettings::Multirotor(rotors)),
                 "actuators",
