@@ -39,6 +39,7 @@ use super::{
 ///         },
 ///         wind: WindConfig::Steady { to_north_m_s: 3.0, to_east_m_s: -4.0 },
 ///         gnss_outage: None,
+///         mag_outage: None,
 ///         imu_failure: Vec::new(),
 ///     },
 ///     sensors: None,
@@ -237,6 +238,9 @@ pub struct SimulatorSource {
     /// A time in which the GNSS receiver gives nothing.
     #[serde(default)]
     pub gnss_outage: Option<OutageConfig>,
+    /// The same for the magnetometer.
+    #[serde(default)]
+    pub mag_outage: Option<OutageConfig>,
     /// The failures of IMUs, each written `[[source.imu_failure]]`.
     #[serde(default, deserialize_with = "imu_failure_sections")]
     pub imu_failure: Vec<ImuFailureConfig>,
@@ -328,7 +332,7 @@ impl<'de> Deserialize<'de> for WindConfig {
     }
 }
 
-/// A time without GNSS.
+/// A time in which a sensor gives nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OutageConfig {

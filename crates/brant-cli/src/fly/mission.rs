@@ -32,7 +32,7 @@ use super::parts::AnyCourseLaw;
 use super::recorder::{Moment, Recorder};
 use super::sources::Sources;
 use super::summary::{FlightSummary, FlightTotal};
-use super::world::{Outage, Start};
+use super::world::{Outages, Start};
 use super::{EXTRA_TIME, SAMPLE, SAMPLES_PER_COMMAND, TIME_FACTOR, events_up_to_sample, world};
 use crate::config::{
     EstimatorConfig, GuidanceConfig, MavlinkConfig, MissionConfig, MissionSource, Output, VehicleKind,
@@ -85,7 +85,7 @@ pub(super) struct Setup<'a, V: MissionVehicle> {
     pub(super) law: V::Law,
     /// Which errors the sensors have.
     pub(super) sources: Sources,
-    pub(super) outage: Option<Outage>,
+    pub(super) outages: Outages,
     pub(super) imu_failures: ImuFailures,
     /// How fast the wind blows, or for a boat, how fast the water flows.
     pub(super) wind_speed: Velocity,
@@ -187,7 +187,7 @@ struct MissionFlight<V: MissionVehicle> {
     estimator_start: Rc<Cell<Option<StartState>>>,
     /// Which errors the sensors have.
     sources: Sources,
-    outage: Option<Outage>,
+    outages: Outages,
     imu_failures: ImuFailures,
     recorder: Recorder,
     total: FlightTotal,
@@ -230,7 +230,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
             start,
             world,
             sources,
-            outage,
+            outages,
             imu_failures,
             ..
         } = setup;
@@ -245,11 +245,11 @@ impl<V: MissionVehicle> MissionFlight<V> {
             last_on_the_ground: Micros(0),
             estimator_start,
             sources,
-            outage,
+            outages,
             imu_failures,
             recorder: Recorder::create(setup.output, setup.estimator.config.name(), style.medium)?,
-            total: FlightTotal::new(outage),
-            mission: MissionTotal::new(start.plane, style.medium, style.circles, outage),
+            total: FlightTotal::new(outages.gnss),
+            mission: MissionTotal::new(start.plane, style.medium, style.circles, outages.gnss),
             plane: start.plane,
             expected,
             part: if V::HOLD == Hold::Mooring {
@@ -342,7 +342,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
         events.extend(events_up_to_sample(
             &mut self.world,
             self.sources,
-            self.outage.as_ref(),
+            &self.outages,
             &mut self.imu_failures,
         )?);
         let mut reports = Vec::new();

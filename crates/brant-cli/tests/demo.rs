@@ -331,6 +331,7 @@ fn in_code(output: &Path) -> FlightConfig {
                 to_north_m_s: -5.0,
                 to_east_m_s: 3.75,
             },
+            mag_outage: None,
             imu_failure: Vec::new(),
             gnss_outage: Some(OutageConfig {
                 begin_s: 100.0,
@@ -459,6 +460,13 @@ fn what_cannot_be_flown_is_refused_before_anything_is_written() {
     refused(outage(-1.0, 30.0), &["[source]", "gnss_outage.begin_s"]);
     refused(outage(1.0, 0.0), &["[source]", "gnss_outage.duration_s"]);
     refused(outage(1.0, f64::NAN), &["[source]", "gnss_outage.duration_s"]);
+    let without_mag = |config: &mut FlightConfig| {
+        config.source.mag_outage = Some(OutageConfig {
+            begin_s: 1.0,
+            duration_s: 0.0,
+        });
+    };
+    refused(without_mag, &["[source]", "mag_outage.duration_s"]);
 }
 
 #[test]

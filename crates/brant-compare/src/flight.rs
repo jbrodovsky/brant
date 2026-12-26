@@ -8,6 +8,9 @@ use strapdown::uom::si::{length, velocity};
 use strapdown::{Ecef, Geodetic, LinearVelocity, Micros, NavError, Position, TangentPlane, Vec3};
 use strapdown_physics::BodyState;
 
+/// The vehicle flies as soon as it is this far above the ground, in metres.
+const LIFT_OFF: f64 = 0.3;
+
 /// An autopilot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Contender {
@@ -104,6 +107,13 @@ pub struct TruePoint {
     pub velocity: Vector3<f64>,
 }
 
+impl TruePoint {
+    /// Whether the vehicle is off the ground.
+    pub fn has_lifted_off(&self) -> bool {
+        self.place.z > LIFT_OFF
+    }
+}
+
 /// How far an autopilot's own estimate was from the truth at one time, and how far it said that it might be. Everything
 /// is to the north, to the east and down.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -144,4 +154,6 @@ pub struct Flight {
     pub contact: Option<Contact>,
     /// What went wrong, in words: a crash, a failsafe, or an end before the landing.
     pub problems: Vec<String>,
+    /// What the autopilot warned of, although it may have flown on as if nothing were wrong.
+    pub warnings: Vec<String>,
 }

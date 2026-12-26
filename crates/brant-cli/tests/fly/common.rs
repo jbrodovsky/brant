@@ -149,6 +149,7 @@ pub(crate) fn in_code(vehicle: VehicleKind, output: &Path) -> FlightConfig {
                 airspeed_m_s: speed_m_s,
             },
             gnss_outage: None,
+            mag_outage: None,
             imu_failure: Vec::new(),
         },
         sensors: Some(SensorsConfig {

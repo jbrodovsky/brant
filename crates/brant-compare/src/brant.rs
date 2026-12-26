@@ -10,17 +10,31 @@ use strapdown::{Geodetic, NavSolution};
 use strapdown_cli::log::{FlightTruth, LogItem, LogReader};
 
 use crate::CompareError;
+use crate::degradation::{Degradation, lift_off};
 use crate::flight::{Contact, Contender, EstimateError, Flight, Frame};
 
 /// The time from one point of the log to the next, in seconds.
 const INTERVAL: f64 = 0.02;
 
-/// Flies the mission of `config` with this `seed`, and leaves the log in `folder`.
+/// Flies the mission of `config` with this `seed`, and leaves the log in `folder`. The sensors are lost as `degradation`
+/// says; what is worse from the start is already in the config.
+///
+/// To know when it lifts off, it flies twice: until a sensor is lost, both flights are the same.
 ///
 /// # Errors
 ///
 /// Returns a [`CompareError`] if the config can't be used, or if the log can't be written or read.
-pub fn fly(config: &FlightConfig, seed: u64, folder: &Path) -> Result<Flight, CompareError> {
+pub fn fly(config: &FlightConfig, degradation: &Degradation, seed: u64, folder: &Path) -> Result<Flight, CompareError> {
+    let flight = fly_once(config, seed, folder)?;
+    let Some(lift_off) = lift_off(&flight).filter(|_| degradation.has_losses()) else {
+        return Ok(flight);
+    };
+    let mut config = config.clone();
+    degradation.lose(&mut config, lift_off);
+    fly_once(&config, seed, folder)
+}
+
+fn fly_once(config: &FlightConfig, seed: u64, folder: &Path) -> Result<Flight, CompareError> {
     let mut config = config.clone();
     config.source.seed = seed;
     config.output.solution_interval_s = INTERVAL;
@@ -47,6 +61,7 @@ pub fn fly(config: &FlightConfig, seed: u64, folder: &Path) -> Result<Flight, Co
         estimates: Vec::new(),
         contact: contact(&summary),
         problems,
+        warnings: Vec::new(),
     };
     read(&log, &frame, &mut flight)?;
     Ok(flight)

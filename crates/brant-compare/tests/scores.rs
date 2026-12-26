@@ -68,6 +68,7 @@ fn flight(corners: &[Vector3<f64>], off: Vector3<f64>) -> Flight {
             sink_rate: 0.5,
         }),
         problems: Vec::new(),
+        warnings: Vec::new(),
     }
 }
 
@@ -231,8 +232,20 @@ fn a_flight_that_failed_stays_in_both_tables() {
     let lines: Vec<_> = text.lines().collect();
     assert_eq!(lines.len(), 3);
     assert!(lines[2].starts_with("PX4,all-sensors,1,false,"));
-    assert!(lines[2].ends_with("\"it 'fell', down\""));
-    assert!(summary("all-sensors", &flights).contains("| 1 of 1 | | 0 of 1 | |"));
+    assert!(lines[2].ends_with("\"it 'fell', down\",\"\""));
+    let summary = summary("all-sensors", &flights);
+    assert!(summary.contains("| flew the whole mission | 1 of 1 | | 0 of 1 | |"));
+    assert!(summary.contains("| and never left it for a failsafe | 1 of 1 | | 0 of 1 | |"));
+}
+
+/// An autopilot that says that a sensor is gone and flies on has done well.
+#[test]
+fn a_warning_is_no_problem() {
+    let mut warned = flight(&corners(), Vector3::zeros());
+    warned.warnings.push("no magnetometer".to_owned());
+    let flights = [ScoredFlight::new(&route(), warned)];
+    assert!(flights[0].is_good());
+    assert!(csv("no-mag", &flights).ends_with("\"\",\"no magnetometer\"\n"));
 }
 
 #[test]

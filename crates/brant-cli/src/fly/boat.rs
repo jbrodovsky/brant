@@ -19,7 +19,7 @@ use super::navigation::EstimatorSetup;
 use super::sources::Sources;
 use super::summary::FlightSummary;
 use super::vehicle::MissionStyle;
-use super::world::{Outage, Start};
+use super::world::{Outages, Start};
 use super::{sensors, warning_for};
 use crate::config::{BoatKind, CurrentConfig, SailConfig, WaterSource, WavesConfig};
 use strapdown_cli::magnetic_field::earth_magnetic_field;
@@ -130,7 +130,7 @@ fn setup(config: &SailConfig) -> Result<Setup<'_, Otter>, FlightError> {
         world,
         law: otter::steering().map_err(|fault| Section::new("[vehicle]").refuse(fault))?,
         sources: Sources::All,
-        outage: Outage::new(config.source.gnss_outage)?,
+        outages: Outages::new(config.source.gnss_outage, None)?,
         imu_failures: ImuFailures::default(),
         wind_speed: current,
         estimator: EstimatorSetup {

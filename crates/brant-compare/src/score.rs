@@ -5,8 +5,6 @@ use strapdown::nalgebra::Vector3;
 use crate::flight::{Flight, TruePoint};
 use crate::route::{Passage, Route};
 
-/// The vehicle flies as soon as it is this far above the ground, in metres.
-const LIFT_OFF: f64 = 0.3;
 /// A flight has come to the end of its route if it was within this many metres of it. It is more than the receiver can be
 /// wrong by.
 const ROUTE_END: f64 = 10.0;
@@ -80,7 +78,7 @@ impl Score {
         let landing_distance = landing.map(|(_, point)| level_distance(&point.place, &route.landing()));
         let is_soft = landing.is_some_and(|(contact, _)| contact.sink_rate < HARDEST_LANDING);
         let is_at_its_place = landing_distance.is_some_and(|distance| distance < FARTHEST_LANDING);
-        let lift_off = flight.truth.iter().find(|point| point.place.z > LIFT_OFF);
+        let lift_off = flight.truth.iter().find(|point| point.has_lifted_off());
         let speeds = flight.truth.iter().map(|point| point.velocity.xy().norm());
         Self {
             is_finished: came_to_the_end && is_soft && is_at_its_place,

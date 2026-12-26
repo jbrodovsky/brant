@@ -1,6 +1,7 @@
 #![doc = include_str!("../README.md")]
 
 pub mod brant;
+pub mod degradation;
 mod error;
 pub mod flight;
 pub mod px4;

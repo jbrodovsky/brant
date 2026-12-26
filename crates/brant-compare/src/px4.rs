@@ -27,6 +27,7 @@ use strapdown_physics::{Multirotor, Simulator};
 pub use settings::{Setting, settings};
 
 use crate::CompareError;
+use crate::degradation::Degradation;
 use crate::flight::{Contact, Contender, EstimateError, Flight, Frame, TruePoint};
 use ground_link::{Believed, GroundLink, Stage};
 use process::Process;
@@ -52,6 +53,7 @@ pub struct Px4 {
 
 impl Px4 {
     /// Flies `mission` in the world of `config` with this `seed`. What PX4 writes goes into `folder`.
+    /// The sensors are lost as `degradation` says; what is worse from the start is already in the config.
     ///
     /// # Errors
     ///
@@ -61,13 +63,10 @@ impl Px4 {
         &self,
         config: &FlightConfig,
         mission: &MissionConfig,
+        degradation: &Degradation,
         seed: u64,
         folder: &Path,
     ) -> Result<Flight, CompareError> {
-        if config.source.gnss_outage.is_some() {
-            // PX4 takes off later than Brant, so the same time would be another place of the route.
-            return Err(CompareError::Mission("an outage of GNSS can't be compared yet"));
-        }
         let mut config = config.clone();
         config.source.seed = seed;
         let world = fly::multirotor_on_the_ground(&config)?;
@@ -82,6 +81,8 @@ impl Px4 {
             process,
             simulator,
             ground,
+            degradation: *degradation,
+            lift_off: None,
             has_flown: false,
             flight: Flight {
                 contender: Contender::Px4,
@@ -90,6 +91,7 @@ impl Px4 {
                 estimates: Vec::new(),
                 contact: None,
                 problems: Vec::new(),
+                warnings: Vec::new(),
             },
         }
         .fly()
@@ -103,6 +105,9 @@ struct Px4Flight {
     process: Process,
     simulator: SimulatorLink,
     ground: GroundLink,
+    degradation: Degradation,
+    /// When it left the ground.
+    lift_off: Option<Micros>,
     has_flown: bool,
     flight: Flight,
 }
@@ -131,7 +136,9 @@ impl Px4Flight {
                 Stage::Disarmed => break,
             }
         }
-        self.flight.problems.extend(self.ground.take_problems());
+        let (problems, warnings) = self.ground.take_faults();
+        self.flight.problems.extend(problems);
+        self.flight.warnings.extend(warnings);
         // What was before it was armed is no part of the flight, and Brant's log doesn't have it either.
         let armed_at = armed_at.unwrap_or_default();
         self.flight.truth.retain(|point| point.time >= armed_at);
@@ -146,8 +153,14 @@ impl Px4Flight {
         let point = self.frame.true_point(now, self.world.state())?;
         self.flight.truth.push(point);
         self.note_contact(&point);
+        if self.lift_off.is_none() && point.has_lifted_off() {
+            self.lift_off = Some(now);
+        }
         for event in events_up_to_sample(&mut self.world)? {
-            self.simulator.send(&event)?;
+            let is_lost = |lift_off| self.degradation.withholds(&event, lift_off);
+            if !self.lift_off.is_some_and(is_lost) {
+                self.simulator.send(&event)?;
+            }
         }
         let rotors = self.simulator.rotors(now, &mut self.process)?;
         self.world.command(&rotors)?;

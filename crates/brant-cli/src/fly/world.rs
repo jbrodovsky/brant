@@ -6,8 +6,8 @@ use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, Magn
 use strapdown::uom::si::magnetic_flux_density::microtesla;
 use strapdown::uom::si::{acceleration, angle, angular_velocity, length, velocity};
 use strapdown::{
-    Geodetic, LatitudeLongitude, LinearVelocity, Micros, Ned, Rot, StartBiases, StartSigmas, StartState, TangentPlane,
-    Vec3, earth_rate,
+    Geodetic, LatitudeLongitude, LinearVelocity, Micros, Ned, Rot, SensorEvent, SensorSample, StartBiases, StartSigmas,
+    StartState, TangentPlane, Vec3, earth_rate,
 };
 use strapdown_physics::{
     BodyState, Earth, Environment, FlightDynamics, GustConditions, Gusts, Seed, Simulator, SimulatorConfig, Wind,
@@ -150,7 +150,7 @@ fn wind(config: &WindConfig, seed: u64) -> Result<Wind, FlightError> {
     }
 }
 
-/// When there is no GNSS.
+/// When a sensor gives nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Outage {
     pub(super) begin: Micros,
@@ -158,26 +158,51 @@ pub(super) struct Outage {
 }
 
 impl Outage {
-    /// The outage that `config` asks for, if there is one.
-    pub(super) fn new(config: Option<OutageConfig>) -> Result<Option<Self>, FlightError> {
-        let Some(outage) = config else {
-            return Ok(None);
-        };
+    /// The one of `config`, which is under `key`.
+    fn new(key: &str, config: OutageConfig) -> Result<Self, FlightError> {
         let section = Section::new("[source]");
-        let begin = section.zero_or_more("gnss_outage.begin_s", outage.begin_s)?;
-        let duration = section.more_than_zero("gnss_outage.duration_s", outage.duration_s)?;
+        let begin = section.zero_or_more(&format!("{key}.begin_s"), config.begin_s)?;
+        let duration = section.more_than_zero(&format!("{key}.duration_s"), config.duration_s)?;
         let micros = |seconds| {
             Micros::from_seconds(seconds)
-                .ok_or_else(|| section.refuse("gnss_outage: it can't be counted in microseconds"))
+                .ok_or_else(|| section.refuse(format!("{key}: it can't be counted in microseconds")))
         };
-        Ok(Some(Self {
+        Ok(Self {
             begin: micros(begin)?,
             end: micros(begin + duration)?,
-        }))
+        })
     }
 
     pub(super) fn contains(&self, time: Micros) -> bool {
         (self.begin..self.end).contains(&time)
+    }
+}
+
+/// The outages of a flight.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Outages {
+    pub(super) gnss: Option<Outage>,
+    pub(super) mag: Option<Outage>,
+}
+
+impl Outages {
+    /// Those of a config, which has them as `gnss_outage` and `mag_outage`.
+    pub(super) fn new(gnss: Option<OutageConfig>, mag: Option<OutageConfig>) -> Result<Self, FlightError> {
+        let outage = |key, config: Option<OutageConfig>| config.map(|config| Outage::new(key, config)).transpose();
+        Ok(Self {
+            gnss: outage("gnss_outage", gnss)?,
+            mag: outage("mag_outage", mag)?,
+        })
+    }
+
+    /// Whether the sensor of `event` had an outage when it measured.
+    pub(super) fn withhold(&self, event: &SensorEvent) -> bool {
+        let outage = match event.sample {
+            SensorSample::Gnss(_) => self.gnss,
+            SensorSample::Mag(_) => self.mag,
+            _ => None,
+        };
+        outage.is_some_and(|outage| outage.contains(event.measured_at))
     }
 }
 

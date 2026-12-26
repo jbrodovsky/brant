@@ -20,6 +20,8 @@ date = 2026-06-21
 # A time without GNSS, from the start of the simulation on. By default, there is
 # none.
 #gnss_outage = { begin_s = 30.0, duration_s = 20.0 }
+# The same for the magnetometer.
+#mag_outage = { begin_s = 30.0, duration_s = 20.0 }
 
 # Where the flight starts. With legs, the vehicle is in the air already. With a
 # mission or a ground station, it stands on the ground.

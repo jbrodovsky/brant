@@ -80,7 +80,7 @@ use parts::{AnyAttitudeLaw, AnyCourseLaw};
 use recorder::{Moment, Recorder};
 use summary::FlightTotal;
 use vehicle::{Actuators, Aerosonde, SimulatedVehicle, X500};
-use world::{Outage, Start};
+use world::{Outages, Start};
 
 /// The time from one sample of the IMU to the next, which is also that from one step of the autopilot to the next.
 const SAMPLE: Micros = Micros(4_000);
@@ -131,8 +131,9 @@ pub(crate) fn run_with(config: &FlightConfig, sources: Sources) -> Result<Flight
 /// The simulated world of `config` before a mission: its x500 stands on the ground with its rotors off, in the same wind
 /// and with the same sensor errors that [`run`] gives it.
 ///
-/// It is for a program that lets another autopilot fly the same mission, and brings its own way of steering. It has all
-/// fixes of the receiver: leaving out those of an outage is up to that program.
+/// It is for a program that lets another autopilot fly the same mission, and brings its own way of steering. Its
+/// sensors measure all the time: leaving out what comes in an outage, or from an IMU that has failed, is up to that
+/// program.
 ///
 /// # Errors
 ///
@@ -197,7 +198,7 @@ fn check_for<V: SimulatedVehicle>(config: &FlightConfig) -> Result<(), FlightErr
     let steady_flight = V::steady_flight(&plan.control, plan.start.course, plan.start.speed, plan.wind);
     let world = world::simulator(config, &plan.start, &steady_flight, Sources::All)?;
     EstimatorSetup::of(config).make(&world::estimator_start(world.state(), &plan.start.plane, Sources::All))?;
-    Outage::new(config.source.gnss_outage)?;
+    Outages::new(config.source.gnss_outage, config.source.mag_outage)?;
     ImuFailures::new(config)?;
     Ok(())
 }
@@ -240,7 +241,7 @@ fn mission_setup<V: SimulatedVehicle>(config: &FlightConfig, sources: Sources) -
         start,
         law: V::attitude_law(config.controller.kind).map_err(|fault| Section::new("[controller]").refuse(fault))?,
         sources,
-        outage: Outage::new(config.source.gnss_outage)?,
+        outages: Outages::new(config.source.gnss_outage, config.source.mag_outage)?,
         imu_failures: ImuFailures::new(config)?,
         wind_speed: world::mean_wind(&config.source.wind)?.norm(),
         estimator: EstimatorSetup::of(config),
@@ -324,7 +325,7 @@ struct Flight<V: SimulatedVehicle> {
     plane: TangentPlane,
     /// Which errors the sensors have.
     sources: Sources,
-    outage: Option<Outage>,
+    outages: Outages,
     imu_failures: ImuFailures,
     recorder: Recorder,
     total: FlightTotal,
@@ -360,7 +361,7 @@ impl<V: SimulatedVehicle> Flight<V> {
         };
         let autopilot = Autopilot::new(estimator, follower, attitude_law, control, settings)
             .map_err(|fault| Section::new("[vehicle]").refuse(fault))?;
-        let outage = Outage::new(config.source.gnss_outage)?;
+        let outages = Outages::new(config.source.gnss_outage, config.source.mag_outage)?;
         let imu_failures = ImuFailures::new(config)?;
 
         let mut recorder = Recorder::create(&config.output, config.estimator.name(), Medium::Air)?;
@@ -370,10 +371,10 @@ impl<V: SimulatedVehicle> Flight<V> {
             autopilot,
             plane: start.plane,
             sources,
-            outage,
+            outages,
             imu_failures,
             recorder,
-            total: FlightTotal::new(outage),
+            total: FlightTotal::new(outages.gnss),
             legs,
             expected,
             leg: 0,
@@ -431,12 +432,7 @@ impl<V: SimulatedVehicle> Flight<V> {
     fn step(&mut self, leg: &PlannedLeg) -> Result<bool, BadEnd> {
         let time = Micros(self.world.time().0.saturating_add(SAMPLE.0));
         self.world.advance(time)?;
-        let events = events_up_to_sample(
-            &mut self.world,
-            self.sources,
-            self.outage.as_ref(),
-            &mut self.imu_failures,
-        )?;
+        let events = events_up_to_sample(&mut self.world, self.sources, &self.outages, &mut self.imu_failures)?;
         let mut reports = Vec::new();
         let output = self.autopilot.step(time, &events, &mut |report| reports.push(report));
         self.record(&events, &reports, &output, leg)?;
@@ -496,20 +492,19 @@ impl<V: SimulatedVehicle> Flight<V> {
 /// The events that are available, up to the next sample of the IMU.
 ///
 /// One that becomes available together with the sample, but comes after it, waits for the next step. So the solution after
-/// a step is the one after its sample, which is the one that a replay writes. The fixes of an `outage` are left out, and an IMU that has failed
-/// sends what its failure makes of a sample. The `sources` are those of the errors in `world`.
+/// a step is the one after its sample, which is the one that a replay writes. What a sensor would measure in one of its
+/// `outages` is left out, and an IMU that has failed sends what its failure makes of a sample.
+/// The `sources` are those of the errors in `world`.
 fn events_up_to_sample(
     world: &mut impl SensorSource<Error = NavError>,
     sources: Sources,
-    outage: Option<&Outage>,
+    outages: &Outages,
     imu_failures: &mut ImuFailures,
 ) -> Result<Vec<SensorEvent>, NavError> {
     let mut events = Vec::new();
     while let Some(mut event) = world.next()? {
         sources.restate(&mut event.sample);
-        let is_withheld = matches!(event.sample, SensorSample::Gnss(_))
-            && outage.is_some_and(|outage| outage.contains(event.measured_at));
-        if !is_withheld {
+        if !outages.withhold(&event) {
             events.extend(imu_failures.change(event));
         }
         if matches!(event.sample, SensorSample::Imu(_)) {
@@ -541,7 +536,8 @@ mod tests {
             let mut events = Vec::new();
             while world.time() < Micros(1_100_000) {
                 world.advance(Micros(world.time().0 + SAMPLE.0)).unwrap();
-                events.extend(events_up_to_sample(&mut world, sources, None, &mut imu_failures).unwrap());
+                events
+                    .extend(events_up_to_sample(&mut world, sources, &Outages::default(), &mut imu_failures).unwrap());
             }
             events
         };

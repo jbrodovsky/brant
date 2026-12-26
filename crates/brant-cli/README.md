@@ -189,6 +189,7 @@ through the air for the aircraft.
 | | `seed` | a whole number, which sets the errors of the sensors and the gusts | required |
 | | `date` | the day of the flight, without quotes, for the Earth's magnetic field; it must be in 2020 to 2029 | required |
 | | `gnss_outage` | a time without fixes, such as `{ begin_s = 100, duration_s = 30 }`, from when the simulation begins | none |
+| | `mag_outage` | the same for the magnetometer | none |
 | `[[source.imu_failure]]` | `imu` | which IMU fails: 0 is the first | 0 |
 | | `kind` | `"stops"`: it sends nothing; `"sticks"`: its last sample again and again; `"jumps"`: it is off by the same all the time; `"drifts"`: it is off by more and more | required |
 | | `begin_s`, `duration_s` | when it begins, as for `gnss_outage`, and how long it lasts | required, to the end |

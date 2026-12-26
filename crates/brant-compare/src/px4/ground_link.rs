@@ -79,6 +79,7 @@ pub(super) struct GroundLink {
     deviations: Option<[Vector3<f64>; 2]>,
     mode: [u8; 2],
     problems: Vec<String>,
+    warnings: Vec<String>,
     now: Micros,
 }
 
@@ -103,6 +104,7 @@ impl GroundLink {
             deviations: None,
             mode: MISSION_MODE,
             problems: Vec::new(),
+            warnings: Vec::new(),
             now: Micros(0),
         })
     }
@@ -112,9 +114,9 @@ impl GroundLink {
         self.stage
     }
 
-    /// What went wrong so far.
-    pub(super) fn take_problems(&mut self) -> Vec<String> {
-        std::mem::take(&mut self.problems)
+    /// What went wrong so far, and what PX4 warned of.
+    pub(super) fn take_faults(&mut self) -> (Vec<String>, Vec<String>) {
+        (std::mem::take(&mut self.problems), std::mem::take(&mut self.warnings))
     }
 
     /// Hears what PX4 has said, and says what it needs for its flight. Returns where it believed that it was.
@@ -247,7 +249,7 @@ impl GroundLink {
         }
     }
 
-    /// Notes what PX4 warns of in flight. Before it is armed, it says what it is still waiting for.
+    /// Notes what PX4 warns of in flight. If it also gives up its mission, its mode says so. Before it is armed, it says what it is still waiting for.
     fn hear_text(&mut self, text: &STATUSTEXT_DATA) {
         let is_bad = matches!(
             text.severity,
@@ -260,8 +262,8 @@ impl GroundLink {
         // Such a text is of a vehicle that has landed, although the heartbeat that says so hasn't come yet.
         let is_on_the_ground = words.starts_with("Preflight");
         if is_bad && !is_on_the_ground && self.stage == Stage::Armed {
-            self.problems
-                .push(format!("PX4 at {:.1} s: {words}", self.now.as_seconds()));
+            self.warnings
+                .push(format!("{:.1} s: {}", self.now.as_seconds(), words.trim()));
         }
     }
 

@@ -3,13 +3,14 @@
 use std::error::Error;
 use std::fs;
 use std::io::{self, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 
 use brant_cli::config::{FlightConfig, MissionConfig};
+use brant_compare::degradation::Degradation;
 use brant_compare::px4::{Px4, settings};
 use brant_compare::report::{ScoredFlight, csv, summary, track_csv};
 use brant_compare::route::Route;
@@ -35,9 +36,8 @@ struct Arguments {
     /// How many flights to simulate at once.
     #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u8).range(1..=i64::from(MOST_JOBS)))]
     jobs: u8,
-    /// What the results call these sensors.
-    #[arg(long, default_value = "all-sensors")]
-    case: String,
+    #[command(flatten)]
+    degradation: Degradation,
     /// The folder for the results and the logs.
     #[arg(short, long, default_value = "target/compare")]
     output: PathBuf,
@@ -55,7 +55,8 @@ fn main() -> ExitCode {
 }
 
 fn compare(arguments: &Arguments) -> Result<(), Box<dyn Error>> {
-    let config = FlightConfig::read(&arguments.config)?;
+    let config = arguments.degradation.apply(&FlightConfig::read(&arguments.config)?)?;
+    let case = arguments.degradation.name();
     let source = config
         .mission
         .as_ref()
@@ -65,8 +66,8 @@ fn compare(arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     fs::create_dir_all(&arguments.output)?;
 
     let flights = fly_all(arguments, &config, &mission, &route)?;
-    fs::write(arguments.output.join("flights.csv"), csv(&arguments.case, &flights))?;
-    let summary = summary(&arguments.case, &flights);
+    fs::write(arguments.output.join("flights.csv"), csv(&case, &flights))?;
+    let summary = summary(&case, &flights);
     fs::write(arguments.output.join("summary.md"), &summary)?;
     let mut out = io::stdout().lock();
     writeln!(out, "{summary}")?;
@@ -77,6 +78,11 @@ fn compare(arguments: &Arguments) -> Result<(), Box<dyn Error>> {
         if !scored.score.is_finished {
             writeln!(out, "    It didn't come to the end of its mission.")?;
         }
+    }
+    for scored in flights.iter().filter(|scored| !scored.flight.warnings.is_empty()) {
+        let flight = &scored.flight;
+        let warnings = flight.warnings.join("; ");
+        writeln!(out, "{} with seed {} warned: {warnings}", flight.contender, flight.seed)?;
     }
     writeln!(out, "\nPX4 flies with its own settings for the x500, but for these:")?;
     for setting in settings(&config) {
@@ -107,7 +113,7 @@ fn fly_all(
                     if seed > arguments.seeds {
                         break;
                     }
-                    let pair = fly_both(&px4, config, mission, seed, &arguments.output, route);
+                    let pair = fly_both(&px4, config, mission, route, seed, arguments);
                     let has_failed = pair.is_err();
                     // Nobody panics while they hold it.
                     if let Ok(mut results) = results.lock() {
@@ -134,13 +140,14 @@ fn fly_both(
     px4: &Px4,
     config: &FlightConfig,
     mission: &MissionConfig,
-    seed: u64,
-    output: &Path,
     route: &Route,
+    seed: u64,
+    arguments: &Arguments,
 ) -> Result<[ScoredFlight; 2], CompareError> {
-    let folder = |name: &str| output.join(format!("{name}-{seed}"));
-    let by_brant = brant::fly(config, seed, &folder("brant"))?;
-    let by_px4 = px4.fly(config, mission, seed, &folder("px4"))?;
+    let degradation = &arguments.degradation;
+    let folder = |name: &str| arguments.output.join(format!("{name}-{seed}"));
+    let by_brant = brant::fly(config, degradation, seed, &folder("brant"))?;
+    let by_px4 = px4.fly(config, mission, degradation, seed, &folder("px4"))?;
     for flight in [&by_brant, &by_px4] {
         let name = flight.contender.to_string().to_lowercase();
         fs::write(folder(&name).join("track.csv"), track_csv(flight))?;

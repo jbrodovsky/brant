@@ -5,11 +5,11 @@
 
 use std::fs;
 
-use brant_cli::config::{FlightConfig, LastingErrorConfig, VehicleKind};
+use brant_cli::config::{FlightConfig, LastingErrorConfig, OutageConfig, VehicleKind};
 use brant_cli::fly;
 use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length;
-use strapdown::{Micros, Plant, SensorSample, SensorSource};
+use strapdown::{MeasurementKind, Micros, Plant, SensorSample, SensorSource};
 
 use crate::common::{change_receiver, folder};
 
@@ -310,6 +310,28 @@ fn the_world_on_the_ground_has_the_errors_that_the_config_asks_for() {
     assert!(plain < 15.0 && (stated - 1.5).abs() < 0.01, "{plain} m, {stated} m");
     let (drifted, stated) = first_fix(Some(lasting));
     assert!(drifted > 15.0 && stated > 30.0, "{drifted} m, {stated} m");
+}
+
+/// The estimator hears nothing of the magnetometer in its outage, and everything of the others.
+#[test]
+fn an_outage_of_the_magnetometer_takes_only_its_measurements() {
+    let measurements = |name: &str, mag_outage| {
+        let mut config = crate::common::one_line(VehicleKind::Multirotor, 50.0, &folder(name));
+        config.source.mag_outage = mag_outage;
+        let summary = fly::run(&config).unwrap();
+        [MeasurementKind::MagHeading, MeasurementKind::BaroHeight].map(|kind| {
+            let of_kind = summary.measurements.iter().find(|line| line.kind == kind).unwrap();
+            of_kind.counts.accepted + of_kind.counts.rejected + of_kind.counts.forced
+        })
+    };
+    let [mag, baro] = measurements("with_magnetometer", None);
+    let outage = OutageConfig {
+        begin_s: 2.0,
+        duration_s: 3.0,
+    };
+    // It measures ten times per second.
+    let [mag_left, baro_left] = measurements("magnetometer_outage", Some(outage));
+    assert_eq!((mag - mag_left, baro_left), (30, baro));
 }
 
 #[test]
