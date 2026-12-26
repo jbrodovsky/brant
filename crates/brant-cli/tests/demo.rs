@@ -442,6 +442,7 @@ fn an_estimator_that_states_a_lasting_error_takes_off_if_the_config_allows_for_i
     config.arming = ArmingConfig {
         position_m: 3.0,
         height_m: 5.0,
+        ..ArmingConfig::default()
     };
     let summary = fly::run(&config).unwrap();
     assert!(summary.mission.unwrap().touchdown.is_some());
@@ -463,6 +464,14 @@ fn what_cannot_be_flown_is_refused_before_anything_is_written() {
     let nowhere = |config: &mut FlightConfig| config.mission.as_mut().unwrap().file = PathBuf::from("no.toml");
     refused(nowhere, &["no.toml"]);
     refused(|config| config.arming.height_m = 0.0, &["[arming]", "height_m"]);
+    refused(
+        |config| config.arming.most_imu_noise = 0.5,
+        &["[arming]", "most_imu_noise"],
+    );
+    refused(
+        |config| config.arming.most_imu_noise = f64::NAN,
+        &["[arming]", "most_imu_noise"],
+    );
     let legs = |config: &mut FlightConfig| {
         config.mission = None;
         config.arming.height_m = 5.0;
@@ -538,16 +547,44 @@ fn a_vehicle_that_never_gets_ready_says_why() {
     assert_eq!(summary.mission.unwrap().stages, []);
 }
 
-/// The limits for a standstill come from the noise that the estimator is told.
-#[test]
-fn an_imu_that_is_noisier_than_stated_is_named_as_the_reason() {
-    let mut config = demo(VehicleKind::Multirotor, &folder("noisy_imu"));
+/// The demo with an IMU that has `times` the noise that `[estimator]` states.
+fn with_noisy_imu(times: f64, name: &str) -> FlightConfig {
+    let mut config = demo(VehicleKind::Multirotor, &folder(name));
     let mut sensors = config.sensors_on_board();
-    sensors.imu[0].noise_scale *= 4.0;
+    sensors.imu[0].noise_scale *= times;
     config.sensors = Some(sensors);
-    let message = fly::run(&config).unwrap_err().to_string();
-    for part in ["the vehicle moves", "`accel_noise_m_s2_per_sqrt_hz`", "[estimator]"] {
-        assert!(message.contains(part), "no {part} in: {message}");
+    config
+}
+
+#[test]
+fn a_vehicle_with_an_imu_that_is_noisier_than_stated_flies_with_a_warning() {
+    let summary = fly::run(&with_noisy_imu(4.0, "noisy_imu")).unwrap();
+    let excess = summary.noisy_imu.unwrap().excess;
+    for times in [excess.accel, excess.gyro] {
+        assert!((times / 4.0 - 1.0).abs() < 0.15, "{summary}");
+    }
+    let mission = summary.mission.as_ref().unwrap();
+    assert!(mission.touchdown.is_some(), "{summary}");
+    // The estimator knows how wrong it is, which it can't with the stated noise.
+    assert!(summary.attitude_error.standard_deviations < 1.5, "{summary}");
+    let text = summary.to_string();
+    assert!(text.contains("Warning: IMU 0 is noisier than stated"), "{text}");
+}
+
+#[test]
+fn an_imu_that_is_noisier_than_allowed_stays_on_the_ground_and_is_named_as_the_reason() {
+    let much_too_noisy = with_noisy_imu(8.0, "much_too_noisy_imu");
+    let mut strict = with_noisy_imu(4.0, "strict_about_noise");
+    strict.arming.most_imu_noise = 1.0;
+    for config in [much_too_noisy, strict] {
+        let message = fly::run(&config).unwrap_err().to_string();
+        for part in [
+            "the IMU is too noisy",
+            "`accel_noise_m_s2_per_sqrt_hz`",
+            "`most_imu_noise`",
+        ] {
+            assert!(message.contains(part), "no {part} in: {message}");
+        }
     }
 }
 

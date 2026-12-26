@@ -331,6 +331,12 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
         } else {
             self.add_reports(&[], &reports)?;
         }
+        if let CommanderStatus::Disarmed(Disarmed {
+            noisy_imu: Some(noisy), ..
+        }) = output.status
+        {
+            self.total.note_noise(noisy);
+        }
         self.from_outside = self.link.exchange(time, &output.status, &mut self.commander)?;
         self.launch_if_ready(time)?;
         self.world.command(&V::for_airframe(&output.actuators))?;
@@ -495,6 +501,15 @@ fn health_limits(config: &ArmingConfig) -> Result<HealthLimits, FlightError> {
     })
 }
 
+/// Refuses a limit below the stated noise, which would keep every vehicle on the ground.
+fn check_most_imu_noise(config: &ArmingConfig) -> Result<(), FlightError> {
+    let section = Section::new("[arming]");
+    if section.finite("most_imu_noise", config.most_imu_noise)? < 1.0 {
+        return Err(section.refuse("most_imu_noise: it is below 1, and 1 allows no more than the stated noise"));
+    }
+    Ok(())
+}
+
 /// The commander with the parts that `config` asks for. With every arming, the state that the estimator starts with goes
 /// to `estimator_start`.
 fn commander<V: SimulatedVehicle>(
@@ -510,6 +525,7 @@ fn commander<V: SimulatedVehicle>(
     let vehicle = Section::new("[vehicle]");
     let pilot = V::control().and_then(V::pilot).map_err(|fault| vehicle.refuse(fault))?;
 
+    check_most_imu_noise(&config.arming)?;
     let section = Section::new("[estimator]");
     // The alignment finds the heading with it, also for an estimator that doesn't use the magnetometer in flight.
     let field = earth_magnetic_field(&start.place.to_ecef(), config.source.date);
@@ -529,6 +545,7 @@ fn commander<V: SimulatedVehicle>(
         };
         let alignment = AlignmentConfig {
             needs_barometer: settings.baro,
+            most_noise: config.arming.most_imu_noise,
             ..AlignmentConfig::new(&ins.noise, biases)
         };
         Alignment::new(ins, alignment)

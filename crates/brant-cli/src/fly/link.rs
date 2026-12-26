@@ -336,6 +336,7 @@ mod tests {
             ready: Ok(()),
             starts_from: PositionSource::Gnss,
             event: None,
+            noisy_imu: None,
             gave_up: None,
             failed: None,
         });
@@ -379,6 +380,7 @@ mod tests {
             commander: message::CommanderStatus::Disarmed(message::Disarmed {
                 ready,
                 starts_from: message::PositionSource::Gnss,
+                noisy_imu: None,
                 gave_up: None,
                 failed: None,
             }),

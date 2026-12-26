@@ -156,10 +156,10 @@ fn why_not(reasons: Option<&message::NotReady>) -> String {
     let Some(reasons) = reasons else {
         return "it didn't say why".to_owned();
     };
-    let is_moving = |obstacle: &Obstacle| matches!(obstacle, Obstacle::Alignment(Missing::Moving { .. }));
-    let hint = if reasons.0.iter().flatten().any(is_moving) {
-        ". If it stands still, then its IMU is noisier than `accel_noise_m_s2_per_sqrt_hz` and \
-         `gyro_noise_rad_s_per_sqrt_hz` in `[estimator]` say"
+    let is_noisy = |obstacle: &Obstacle| matches!(obstacle, Obstacle::Alignment(Missing::TooNoisy { .. }));
+    let hint = if reasons.0.iter().flatten().any(is_noisy) {
+        ". If it isn't broken, state its noise with `accel_noise_m_s2_per_sqrt_hz` and `gyro_noise_rad_s_per_sqrt_hz` in \
+         `[estimator]`, or allow more with `most_imu_noise` in `[arming]`"
     } else {
         ""
     };

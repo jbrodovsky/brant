@@ -2,9 +2,9 @@
 
 use brant_msgs::message::{
     Aid, Armed, CommanderStatus, Disarmed, Doubt, Doubted, Doubts, Failsafe, Failure, Failures, Fault, GnssUse,
-    HiddenMovement, Manoeuvre, Missing, MissionAnswer, MissionItem, MissionRefusal, Mode, NotReady, NumberedItem,
-    Obstacle, OutsideAid, OutsideFix, OutsideMeasurement, OutsideStatus, OutsideTrouble, PositionSource, Refusal,
-    Request, RequestAnswer, SensorProblem, Solution, Stage, Status,
+    HiddenMovement, Manoeuvre, Missing, MissionAnswer, MissionItem, MissionRefusal, Mode, NoisyImu, NotReady,
+    NumberedItem, Obstacle, OutsideAid, OutsideFix, OutsideMeasurement, OutsideStatus, OutsideTrouble, PositionSource,
+    Refusal, Request, RequestAnswer, SensorProblem, Solution, Stage, Status,
 };
 use brant_msgs::{FromVehicle, Message, ToVehicle};
 
@@ -134,10 +134,17 @@ const fn armed(armed: &Armed) -> Message {
     status(&CommanderStatus::Armed(*armed))
 }
 
+const NOISY_IMU: NoisyImu = NoisyImu {
+    imu: 2,
+    accel: 3.75,
+    gyro: 4.25,
+};
+
 const fn disarmed(ready: Result<(), NotReady>, gave_up: Option<Doubts>) -> Message {
     status(&CommanderStatus::Disarmed(Disarmed {
         ready,
         starts_from: PositionSource::Outside(u8::MAX),
+        noisy_imu: Some(NOISY_IMU),
         gave_up,
         failed: None,
     }))
@@ -355,6 +362,7 @@ pub(crate) fn all_missing() -> Vec<Missing> {
         sigma_deg: 35.0,
     });
     all.extend([true, false].map(|is_silent| Missing::Imu { imu: 2, is_silent }));
+    all.push(Missing::TooNoisy { accel: 1.0, gyro: 7.5 });
     all.push(Missing::Other);
     all
 }
@@ -376,6 +384,7 @@ fn failsafes() -> Vec<Message> {
     all.push(status(&CommanderStatus::Disarmed(Disarmed {
         ready: Err(not_ready(Obstacle::CrossesFence { item: 3, fence: 2 })),
         starts_from: PositionSource::Gnss,
+        noisy_imu: None,
         gave_up: None,
         failed: Some(LONGEST_FAILURE),
     })));

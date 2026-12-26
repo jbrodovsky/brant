@@ -5,7 +5,7 @@ use core::fmt;
 use brant_flight as autopilot;
 use strapdown::NavQuantity;
 
-use crate::message::{Doubts, Failsafe, Fault, Missing, MissionRefusal, Mode, NotReady, Obstacle, Refusal};
+use crate::message::{Doubts, Failsafe, Fault, Missing, MissionRefusal, Mode, NoisyImu, NotReady, Obstacle, Refusal};
 
 /// Writes each of `items`, with "; " in between.
 fn write_list(f: &mut fmt::Formatter<'_>, items: impl Iterator<Item: fmt::Display>) -> fmt::Result {
@@ -101,6 +101,12 @@ impl fmt::Display for Failsafe {
                 write!(f, "{}", autopilot::Failsafe::OutsideFence { fence })
             }
         }
+    }
+}
+
+impl fmt::Display for NoisyImu {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.as_autopilot())
     }
 }
 

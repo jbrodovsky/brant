@@ -182,6 +182,22 @@ fn a_vehicle_does_not_take_off_without_all_its_imus() {
     }
 }
 
+/// A spare IMU may be noisier than stated, too, and its own estimator is told.
+#[test]
+fn a_noisy_spare_imu_is_named_and_does_no_harm() {
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let mut config = FlightConfig::read(&examples.join("three-imus.toml")).unwrap();
+    config.mission.as_mut().unwrap().file = examples.join("demo/mission.toml");
+    config.output.folder = folder("noisy_spare_imu");
+    config.estimator.accel_noise_m_s2_per_sqrt_hz = Some(8.6e-3);
+    config.estimator.gyro_noise_rad_s_per_sqrt_hz = Some(1.2e-3);
+    change_sensors(&mut config, |sensors| sensors.imu[2].noise_scale *= 4.0);
+    let summary = fly::run(&config).unwrap();
+    let noisy = summary.noisy_imu.unwrap();
+    assert_eq!(noisy.imu, ImuId(2));
+    assert_flew_well(&summary);
+}
+
 #[test]
 fn a_failure_that_cannot_be_is_refused() {
     let with = |failure| {

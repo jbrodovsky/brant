@@ -75,6 +75,9 @@ fn tell_readiness(voice: &mut Voice, before: &Disarmed, disarmed: &Disarmed, out
     if disarmed.ready.is_ok() && before.ready.is_err() {
         voice.tell(MavSeverity::MAV_SEVERITY_INFO, format_args!("Ready to be armed"), out);
     }
+    if let Some(noisy) = disarmed.noisy_imu.filter(|_| before.noisy_imu.is_none()) {
+        voice.tell(MavSeverity::MAV_SEVERITY_WARNING, format_args!("{noisy}"), out);
+    }
     let problem = about_the_mission(disarmed);
     if let Some(problem) = problem.filter(|_| about_the_mission(before) != problem) {
         voice.tell(

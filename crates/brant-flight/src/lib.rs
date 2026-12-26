@@ -100,7 +100,7 @@ pub mod x500;
 pub use arming::{NotReady, Obstacle};
 pub use attitude::{AttitudeLaw, PidAttitude, torque_and_thrust, torque_limits};
 pub use autopilot::{Autopilot, AutopilotConfig, Failure, Output, Status};
-pub use commander::{Commander, CommanderConfig, CommanderOutput, CommanderStatus, Disarmed};
+pub use commander::{Commander, CommanderConfig, CommanderOutput, CommanderStatus, Disarmed, NoisyImu};
 pub use doubts::{Doubted, Doubts, LASTING_DOUBT};
 pub use failsafe::{Failsafe, LASTING_FAILURE, lost_limits};
 pub use fault::ControlFault;

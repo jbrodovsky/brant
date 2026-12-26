@@ -6,7 +6,9 @@ use brant_mavlink::mavlink::dialects::common::{
 use brant_mavlink::mavlink::{MAVLinkV1MessageRaw, MavHeader, MessageData as _};
 use brant_mavlink::{Origin, Settings, SettingsError, VehicleKind};
 use brant_msgs::FromVehicle;
-use brant_msgs::message::{Aid, Failsafe, Mode, OutsideAid, OutsideStatus, OutsideTrouble, PositionSource};
+use brant_msgs::message::{
+    Aid, CommanderStatus, Failsafe, Mode, NoisyImu, OutsideAid, OutsideStatus, OutsideTrouble, PositionSource, Status,
+};
 
 use crate::peer::{AHEAD, PLACE, Peer, armed, but, disarmed, solution};
 
@@ -70,6 +72,32 @@ fn a_silent_vehicle_disappears() {
     assert_eq!(peer.at_the_ground(), []);
     peer.say(&disarmed(None));
     assert_eq!(heartbeats(&peer.at_the_ground()).len(), 1);
+}
+
+/// Once, and not with every status.
+#[test]
+fn a_noisy_imu_is_a_warning() {
+    let mut peer = Peer::new(Settings::new(VehicleKind::Multirotor));
+    peer.say(&disarmed(None));
+    peer.forget();
+    let noisy = NoisyImu {
+        imu: 1,
+        accel: 1.0,
+        gyro: 4.0,
+    };
+    let mut status = disarmed(None);
+    if let FromVehicle::Status(Status {
+        commander: CommanderStatus::Disarmed(disarmed),
+        ..
+    }) = &mut status
+    {
+        disarmed.noisy_imu = Some(noisy);
+    }
+    peer.say(&status);
+    peer.say(&status);
+    let words = "IMU 1 is noisier than stated: the noise of its gyroscope is 4.0 times and that of its accelerometer 1.0 \
+                 times the stated one";
+    assert_eq!(peer.texts(), [words]);
 }
 
 #[test]

@@ -2,9 +2,9 @@
 
 use strapdown::uom::si::f64::Length;
 use strapdown::{
-    Aligner, Alignment, AngularRate, Body, Estimator, ImuId, ImuTrouble, MeasurementReport, Micros, NavError,
-    NavSolution, NotAligned, PositionOrigin, RedundancyConfig, RedundantAlignment, RedundantIns, SensorEvent,
-    StartState, Vec3,
+    Aligner, Alignment, AngularRate, Body, Estimator, ExcessNoise, ImuId, ImuTrouble, InsNoise, MeasurementReport,
+    Micros, NavError, NavSolution, NotAligned, PositionOrigin, RedundancyConfig, RedundantAlignment, RedundantIns,
+    SensorEvent, StartState, Vec3,
 };
 use strapdown_cli::config::Date;
 use strapdown_cli::replay::AnyIns;
@@ -18,6 +18,8 @@ use crate::config::{EstimatorConfig, FlightConfig};
 pub(super) struct Starts {
     first: StartState,
     spares: Vec<StartState>,
+    /// The noise of each IMU, if it was measured to be more than stated, in the same order.
+    noises: Vec<Option<InsNoise>>,
 }
 
 impl AsRef<StartState> for Starts {
@@ -27,13 +29,40 @@ impl AsRef<StartState> for Starts {
 }
 
 impl Starts {
+    fn of_several<const SPARES: usize>(
+        alignment: &RedundantAlignment<SPARES>,
+        now: Micros,
+    ) -> Result<Self, NotAligned> {
+        let start = alignment.start(now)?;
+        // Those that aren't noisier have the stated noise here, which changes nothing.
+        let noises = (0_u8..)
+            .map(|imu| alignment.noise_of(ImuId(imu)))
+            .take_while(Option::is_some);
+        Ok(Self {
+            first: start.first,
+            spares: start.spares.to_vec(),
+            noises: noises.collect(),
+        })
+    }
+
     /// The same for all, for estimators that aren't told anything of the biases.
     fn alike(start: &StartState, imus: usize) -> Self {
         Self {
             first: *start,
             spares: vec![*start; imus.saturating_sub(1)],
+            noises: vec![None; imus],
         }
     }
+}
+
+/// The `settings` with a noise that was measured.
+fn with_noise(settings: &EstimatorConfig, noise: Option<&InsNoise>) -> EstimatorConfig {
+    let mut settings = settings.clone();
+    if let Some(noise) = noise {
+        settings.accel_noise_m_s2_per_sqrt_hz = Some(noise.accel.si());
+        settings.gyro_noise_rad_s_per_sqrt_hz = Some(noise.gyro.si());
+    }
+    settings
 }
 
 /// The alignment for the IMUs that the vehicle has.
@@ -71,18 +100,15 @@ impl Aligner for AnyAligner {
     }
 
     fn start(&self, now: Micros) -> Result<Starts, NotAligned> {
-        let (first, spares) = match self {
-            Self::One(alignment) => (alignment.start(now)?, Vec::new()),
-            Self::Two(alignment) => {
-                let start = alignment.start(now)?;
-                (start.first, start.spares.to_vec())
-            }
-            Self::Three(alignment) => {
-                let start = alignment.start(now)?;
-                (start.first, start.spares.to_vec())
-            }
-        };
-        Ok(Starts { first, spares })
+        Ok(match self {
+            Self::One(alignment) => Starts {
+                first: alignment.start(now)?,
+                spares: Vec::new(),
+                noises: vec![alignment.excess_noise().map(|_| alignment.noise())],
+            },
+            Self::Two(alignment) => Starts::of_several(alignment, now)?,
+            Self::Three(alignment) => Starts::of_several(alignment, now)?,
+        })
     }
 
     fn start_over(&mut self) {
@@ -108,6 +134,14 @@ impl Aligner for AnyAligner {
             Self::Three(alignment) => alignment.position_from(),
         }
     }
+
+    fn excess_noise(&self) -> Option<(ImuId, ExcessNoise)> {
+        match self {
+            Self::One(alignment) => Aligner::excess_noise(alignment.as_ref()),
+            Self::Two(alignment) => alignment.excess_noise(),
+            Self::Three(alignment) => alignment.excess_noise(),
+        }
+    }
 }
 
 /// The estimator for the IMUs that the vehicle has.
@@ -124,8 +158,14 @@ impl Navigation {
     pub(super) fn new(settings: &[EstimatorConfig], starts: &Starts, date: Date) -> Result<Self, NavError> {
         let make = |settings: &EstimatorConfig, start: &StartState| AnyIns::new(settings, start, Some(date));
         let config = RedundancyConfig::default();
+        let noises = starts.noises.iter().map(Option::as_ref);
+        let settings: Vec<_> = settings
+            .iter()
+            .zip(noises)
+            .map(|(settings, noise)| with_noise(settings, noise))
+            .collect();
         let first = &starts.first;
-        match (settings, starts.spares.as_slice()) {
+        match (settings.as_slice(), starts.spares.as_slice()) {
             ([one], []) => Ok(Self::One(Box::new(make(one, first)?))),
             ([one, two], [second]) => Ok(Self::Two(Box::new(RedundantIns::new(
                 make(one, first)?,

@@ -375,6 +375,7 @@ mod tests {
                 commander: CommanderStatus::Disarmed(Disarmed {
                     ready: Err(NotReady(obstacles)),
                     starts_from: PositionSource::Gnss,
+                    noisy_imu: None,
                     gave_up: None,
                     failed: None,
                 }),
