@@ -3,7 +3,7 @@
 The command-line tool of [Brant](../../README.md). The binary is `brant`. Its commands: `setup` makes a config
 file to start from, `fly` flies a multirotor or a fixed-wing aircraft in a simulator, `budget` says which error of a sensor costs such a flight the most, `plan` finds a route for one of them around forbidden areas and hills, `drive`
 lets a robot map simulated rooms and drive through them, `doctor` says what is wrong with the navigation in a flight
-log, also in one of PX4 or ArduPilot, `outage` says how far off that navigation would have been without GNSS, `convert` turns such a log into one for `strapdown replay`, or into
+log, also in one of PX4 or ArduPilot, `outage` says how far off that navigation would have been without GNSS, `record` navigates with real sensors and logs what they measure, `convert` turns such a log into one for `strapdown replay`, or into
 a Parquet table for analysis, and `diagram` checks and shows the block diagrams in a Rust file. The guide has a page on [`budget`](../../docs/tool/budget.md), one on [`doctor`](../../docs/tool/doctor.md) and one on
 [`convert`](../../docs/tool/convert.md).
 
@@ -456,6 +456,8 @@ The last two are the messages `OutsideStatus` and `Status` of `brant-msgs`. `str
 
 The log of a drive has the same format. `/odometry` has what the wheels measured, `/solution/wheels` where the robot is by its wheels
 alone, or `/solution/motion` by other sensors in their place, and `/extra/scan` each scan of the lidar and where it put the robot on its map. `brant_cli::drive::ScanRecord` reads the last.
+
+That of `brant record` has in `/extra/raw` what the sensors measured while no estimator was running. `brant_logs::read_events` reads it.
 
 ## License
 

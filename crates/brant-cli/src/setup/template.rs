@@ -175,7 +175,13 @@ mod tests {
     #[test]
     fn it_keeps_what_it_does_not_change() {
         assert_eq!(Template::read(TEXT).to_string(), TEXT);
-        for kind in [FileKind::Flight, FileKind::Route, FileKind::Mission, FileKind::Drive] {
+        for kind in [
+            FileKind::Flight,
+            FileKind::Route,
+            FileKind::Mission,
+            FileKind::Drive,
+            FileKind::Record,
+        ] {
             assert_eq!(Template::read(kind.template()).to_string(), kind.template());
         }
     }

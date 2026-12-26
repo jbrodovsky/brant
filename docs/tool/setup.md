@@ -21,6 +21,7 @@ To use an option, remove the `#` in front of it.
 | `brant setup route` | a goal and what is in the way, for [`brant plan`](plan.md) |
 | `brant setup mission` | a [mission](../flight/missions.md), which a flight can name |
 | `brant setup drive` | a robot in simulated rooms, for [`brant drive`](drive.md) |
+| `brant setup record` | the sensors of a Linux computer, for [`brant record`](record.md) |
 
 With `--output flight.toml`, or `-o`, it goes to a file. A file that is there already is never replaced.
 
@@ -67,4 +68,4 @@ The same works for the other two files of a flight:
   mission ends, and for fences. What the vehicle couldn't fly, such as a waypoint right at the take-off, it refuses at
   once. If the mission leads across a fence, you can move the waypoint or the fences.
 
-`brant setup drive` has no questions yet.
+`brant setup drive` and `brant setup record` have no questions yet.

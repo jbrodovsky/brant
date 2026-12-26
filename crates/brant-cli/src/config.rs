@@ -1,8 +1,8 @@
-//! What a flight does: the world that it is in, the autopilot's parts, the mission and where its output goes. And what a
-//! mission is planned for.
+//! What a flight does: the world that it is in, the autopilot's parts, the mission and where its output goes. What a
+//! mission is planned for. And which devices a recording reads.
 //!
-//! `brant fly` takes a [`FlightConfig`], `brant drive` a [`DriveFile`], and `brant plan` a [`RouteConfig`]. Each is made in code or read from a TOML
-//! file, with the same result.
+//! `brant fly` takes a [`FlightConfig`], `brant drive` a [`DriveFile`], `brant plan` a [`RouteConfig`], and `brant record` a
+//! [`RecordConfig`]. Each is made in code or read from a TOML file, with the same result.
 //!
 //! **A path in a config is relative to the folder in which the program runs**, not to that of the
 //! config file. An unknown key or part is an error.
@@ -16,6 +16,7 @@ mod drive;
 mod flight;
 mod mavlink;
 mod mission;
+mod record;
 mod route;
 mod sections;
 mod sensors;
@@ -37,6 +38,7 @@ pub use flight::{
 pub use mavlink::{MavlinkConfig, OdometryConfig};
 pub(crate) use mission::geofences;
 pub use mission::{FenceConfig, FenceError, FenceKind, ItemConfig, MissionConfig};
+pub use record::{ImuChipConfig, ReceiverConfig, RecordConfig, SensorAxis, StartHeadingConfig};
 pub use route::{GoalConfig, GroundConfig, HillConfig, RouteConfig, RouteStartConfig};
 pub use sensors::{
     AirspeedConfig, BaroConfig, BaroModel, GnssConfig, GnssModel, ImuConfig, ImuKey, LidarModel, LidarSensorConfig,

@@ -11,10 +11,11 @@ use std::process::{Command, Output, Stdio};
 
 use brant_cli::config::{
     AirspeedConfig, BaroConfig, ControllerConfig, DriveFile, EstimatorConfig, FenceConfig, FlightConfig, GnssConfig,
-    GoalConfig, GroundConfig, GuidanceConfig, HillConfig, ImuConfig, ImuFailureConfig, ImuFailureKind, ItemConfig,
-    LegConfig, LidarSensorConfig, MagConfig, MavlinkConfig, MissionConfig, MissionSource, OdometryConfig, OdometryKind,
-    OdometrySensorConfig, OutageConfig, PlaceConfig, RangeConfig, RobotConfig, RoomsSource, RouteConfig,
-    RouteStartConfig, SensorsConfig, SimulatorSource, StartConfig, VehicleConfig, WindConfig,
+    GoalConfig, GroundConfig, GuidanceConfig, HillConfig, ImuChipConfig, ImuConfig, ImuFailureConfig, ImuFailureKind,
+    ItemConfig, LegConfig, LidarSensorConfig, MagConfig, MavlinkConfig, MissionConfig, MissionSource, OdometryConfig,
+    OdometryKind, OdometrySensorConfig, OutageConfig, PlaceConfig, RangeConfig, ReceiverConfig, RecordConfig,
+    RobotConfig, RoomsSource, RouteConfig, RouteStartConfig, SensorsConfig, SimulatorSource, StartConfig,
+    StartHeadingConfig, VehicleConfig, WindConfig,
 };
 use brant_cli::drive::{self, DriveConfig};
 use brant_cli::fly;
@@ -253,6 +254,53 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
     // The noise is that of the IMU's model to two digits.
     let imu = with(&|section, key| section == "sensors.imu" && !key.contains("_noise_"));
     assert_eq!(imu.sensors.unwrap().imu, vec![ImuConfig::default()]);
+}
+
+#[test]
+fn the_template_of_a_recording_has_every_key_and_the_true_defaults() {
+    let template = FileKind::Record.template();
+    for (section, keys) in [
+        ("", keys::<RecordConfig>()),
+        ("gnss", keys::<ReceiverConfig>()),
+        ("imu", keys::<ImuChipConfig>()),
+        ("start", keys::<StartHeadingConfig>()),
+        ("estimator", keys::<EstimatorConfig>()),
+    ] {
+        // No recording has these sensors.
+        let of_another = |key: &String| key.contains("baro") || key.contains("mag");
+        let keys: Vec<_> = keys.into_iter().filter(|key| !of_another(key)).collect();
+        assert_has_keys(template, section, &keys);
+    }
+    for kind in [
+        possible::<ImuChipConfig>("bus = ''\nx_axis = 'no_such_axis'"),
+        possible::<EstimatorConfig>("kind = 'no_such_kind'"),
+        possible::<EstimatorConfig>("kind = 'ekf'\nimu = 'no_such_imu'"),
+        possible::<EstimatorConfig>("kind = 'ekf'\nlate_measurements = 'no_such_way'"),
+    ]
+    .concat()
+    {
+        assert!(
+            template.contains(&format!("\"{kind}\"")),
+            "the template lacks \"{kind}\""
+        );
+    }
+    let config: RecordConfig = read(template);
+    let everything: RecordConfig = read(&with_options(template, |number| {
+        let line = template.lines().nth(number).unwrap();
+        // The noise is that of the chip to two digits, and the rate is only for a serial port.
+        let is_default =
+            |key: &str| !key.ends_with("noise_m_s2_per_sqrt_hz") && !key.ends_with("noise_rad_s_per_sqrt_hz");
+        let is_default = |key: &str| is_default(key) && !key.starts_with("standstill_") && key != "baud_rate";
+        line == "#[start]" || line.starts_with('#') && key_of(line).is_some_and(is_default)
+    }));
+    assert_eq!((&everything.gnss, &everything.imu), (&config.gnss, &config.imu));
+    assert!(everything.start.is_some() && config.start.is_none());
+    let settings = |config: &RecordConfig| format!("{:?}", config.estimator.ins_config().unwrap());
+    assert_eq!(settings(&everything), settings(&config));
+    assert_eq!(
+        everything.estimator.late_measurements,
+        config.estimator.late_measurements
+    );
 }
 
 /// The template with the options of these lines taken in, counted from 0.
@@ -650,6 +698,7 @@ fn the_command_prints_a_template_or_writes_a_new_file() {
         (&["setup", "route"], FileKind::Route),
         (&["setup", "mission"], FileKind::Mission),
         (&["setup", "drive"], FileKind::Drive),
+        (&["setup", "record"], FileKind::Record),
     ] {
         let done = brant(&folder, arguments, "");
         assert!(done.status.success());

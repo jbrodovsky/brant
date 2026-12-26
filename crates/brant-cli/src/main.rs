@@ -7,21 +7,27 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{self, ExitCode, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use brant_cli::budget;
-use brant_cli::config::{DriveFile, FlightConfig, ItemConfig, MissionConfig, Output, PlaceConfig, RouteConfig};
+use brant_cli::config::{
+    DriveFile, FlightConfig, ItemConfig, MissionConfig, Output, PlaceConfig, RecordConfig, RouteConfig,
+};
 use brant_cli::diagram::{Sheet, Viewer};
 use brant_cli::doctor;
 use brant_cli::drive::{self, DriveConfig};
 use brant_cli::fly::{self, FlightError};
 use brant_cli::outage::{self, OutageConfig};
 use brant_cli::plan::{plan_mission, write_mission};
+use brant_cli::record;
 use brant_cli::setup::{self, FileKind};
 use brant_doctor::{Severity, report};
 use clap::{Parser, Subcommand, ValueEnum};
 
 /// Flights with the Brant autopilot in a simulator, routes for them, a robot that maps rooms and drives through them, and
-/// what is wrong in a flight log or a block diagram, and what a flight would have been like without GNSS. `brant setup` makes a config file to start from.
+/// what is wrong in a flight log or a block diagram, and what a flight would have been like without GNSS. On Linux, it also
+/// records real sensors. `brant setup` makes a config file to start from.
 #[derive(Debug, Parser)]
 #[command(name = "brant", version, arg_required_else_help = true)]
 struct Arguments {
@@ -42,7 +48,7 @@ enum Command {
         /// What the file is for.
         #[arg(value_enum, default_value_t = SetupKind::Flight)]
         kind: SetupKind,
-        /// Ask for the settings one by one. Not for a drive.
+        /// Ask for the settings one by one. Not for a drive or a recording.
         #[arg(long)]
         guided: bool,
         /// Write to this new file. Without it, the file is printed, or --guided asks for a name.
@@ -115,6 +121,19 @@ enum Command {
         /// The folder for the results, instead of the one in the config. Without a config, it is target/drive.
         #[arg(short, long, value_name = "FOLDER")]
         output: Option<PathBuf>,
+    },
+    /// Read a GNSS receiver and an IMU on a Linux computer, navigate with them, and write a log that can be replayed.
+    ///
+    /// The config file says how they are connected: `brant setup record` prints one. The vehicle has to stand for 10 s at first.
+    /// Then the log begins. It has all that the sensors measured and where the vehicle was by that. Ctrl-C ends it.
+    ///
+    /// No device ends the recording by falling silent. No driver has read a real device yet.
+    Record {
+        /// The TOML config file.
+        config: PathBuf,
+        /// The log to write. It has to be a new file.
+        #[arg(short, long, value_name = "FILE.mcap")]
+        output: PathBuf,
     },
     /// Say what is wrong with the navigation in a flight log of PX4, ArduPilot or Brant, and how it shows.
     ///
@@ -210,6 +229,8 @@ enum SetupKind {
     Mission,
     /// A drive through simulated rooms, for `brant drive`.
     Drive,
+    /// The sensors of a Linux computer, for `brant record`.
+    Record,
 }
 
 /// The severity of a finding from which on the command fails.
@@ -286,6 +307,7 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
             config.source.rooms = rooms.clone().or(config.source.rooms);
             drive_as(&DriveConfig::try_from(&config)?)?.into()
         }
+        Command::Record { config, output } => record_to(&RecordConfig::read(config)?, output)?.into(),
         Command::Doctor {
             log,
             html,
@@ -403,9 +425,8 @@ fn set_up(kind: SetupKind, guided: bool, output: Option<&Path>) -> Result<String
                 let path = setup::guide_mission(io::stdin().lock(), io::stdout().lock(), output.map(Path::to_owned))?;
                 Ok(format!("\n{}", mission_is_ready(&path)))
             }
-            SetupKind::Drive => {
-                Err("there is no --guided for a drive: leave it out for a file with every option".into())
-            }
+            SetupKind::Drive => Err(no_questions("a drive")),
+            SetupKind::Record => Err(no_questions("a recording")),
         };
     }
     let file = match kind {
@@ -413,6 +434,7 @@ fn set_up(kind: SetupKind, guided: bool, output: Option<&Path>) -> Result<String
         SetupKind::Route => FileKind::Route,
         SetupKind::Mission => FileKind::Mission,
         SetupKind::Drive => FileKind::Drive,
+        SetupKind::Record => FileKind::Record,
     };
     let Some(output) = output else {
         return Ok(file.template().to_owned());
@@ -424,7 +446,14 @@ fn set_up(kind: SetupKind, guided: bool, output: Option<&Path>) -> Result<String
         SetupKind::Route => format!("{path} is ready. Plan it with: brant plan {path} -o mission.toml\n"),
         SetupKind::Mission => mission_is_ready(output),
         SetupKind::Drive => format!("{path} is ready. Drive it with: brant drive {path}\n"),
+        SetupKind::Record => {
+            format!("Say in {path} how your sensors are connected. Then: brant record {path} -o drive.mcap\n")
+        }
     })
+}
+
+fn no_questions(about: &str) -> Box<dyn Error> {
+    format!("there is no --guided for {about}: leave it out for a file with every option").into()
 }
 
 fn mission_is_ready(path: &Path) -> String {
@@ -509,6 +538,26 @@ fn drive_as(config: &DriveConfig) -> Result<String, Box<dyn Error>> {
     }
     print_to(io::stdout().lock(), &text)?;
     Err("the robot gave a goal up or touched a wall".into())
+}
+
+/// Records until Ctrl-C, and says meanwhile how it goes. Returns what is in the log.
+fn record_to(config: &RecordConfig, output: &Path) -> Result<String, Box<dyn Error>> {
+    let is_over = Arc::new(AtomicBool::new(false));
+    for signal in [signal_hook::consts::SIGINT, signal_hook::consts::SIGTERM] {
+        signal_hook::flag::register(signal, Arc::clone(&is_over))?;
+    }
+    print_to(
+        io::stderr().lock(),
+        "Let the vehicle stand. Ctrl-C ends the recording.\n",
+    )?;
+    let summary = record::record(
+        config,
+        output,
+        || is_over.load(Ordering::Relaxed),
+        // That nobody can read this is no reason to lose the recording.
+        |line| print_to(io::stderr().lock(), &format!("{line}\n")).unwrap_or(()),
+    )?;
+    Ok(format!("{summary}\n"))
 }
 
 /// The way to the goal of `mission` in a few words.
