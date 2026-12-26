@@ -1,10 +1,10 @@
 # brant-cli
 
-The command-line tool of [Brant](../../README.md). The binary is `brant`. It has seven commands: `setup` makes a config
-file to start from, `fly` flies a multirotor or a fixed-wing aircraft in a simulator, `plan` finds a route for one of them around forbidden areas and hills, `drive`
+The command-line tool of [Brant](../../README.md). The binary is `brant`. It has eight commands: `setup` makes a config
+file to start from, `fly` flies a multirotor or a fixed-wing aircraft in a simulator, `budget` says which error of a sensor costs such a flight the most, `plan` finds a route for one of them around forbidden areas and hills, `drive`
 lets a robot map simulated rooms and drive through them, `doctor` says what is wrong with the navigation in a flight
 log, also in one of PX4 or ArduPilot, `convert` turns such a log into one for `strapdown replay`, or into
-a Parquet table for analysis, and `diagram` checks and shows the block diagrams in a Rust file. The guide has a page on [`doctor`](../../docs/tool/doctor.md) and one on
+a Parquet table for analysis, and `diagram` checks and shows the block diagrams in a Rust file. The guide has a page on [`budget`](../../docs/tool/budget.md), one on [`doctor`](../../docs/tool/doctor.md) and one on
 [`convert`](../../docs/tool/convert.md).
 
 ## Installing
@@ -55,14 +55,14 @@ The flight took 127.1 s.
 
 leg  until (s)  off the leg, RMS (m)  largest (m)  off its height, RMS (m)  largest (m)
 1         30.4                  0.48         1.26                     0.57         1.69
-2         51.2                  0.87         3.33                     0.37         0.77
+2         51.2                  0.86         3.32                     0.37         0.77
 3         98.6                  0.44         1.17                     0.45         1.00
 4        127.1                  0.60         2.28                     0.27         0.70
 
 navigation error      RMS  largest  RMS in standard deviations
 position (m)        0.828    3.368                        0.98
 velocity (m/s)      0.122    0.455                        0.93
-attitude (degrees)  0.877    2.460                        1.25
+attitude (degrees)  0.873    2.460                        1.24
 
 measurements   accepted  forced  rejected  unused
 barometer          3173       0         5       0
@@ -188,6 +188,11 @@ through the air for the aircraft.
 | `[source]` | `kind` | `"simulator"` | required |
 | | `seed` | a whole number, which sets the errors of the sensors and the gusts | required |
 | | `date` | the day of the flight, without quotes, for the Earth's magnetic field; it must be in 2020 to 2029 | required |
+| | `gnss_outage` | a time without fixes, such as `{ begin_s = 100, duration_s = 30 }`, from when the simulation begins | none |
+| `[[source.imu_failure]]` | `imu` | which IMU fails: 0 is the first | 0 |
+| | `kind` | `"stops"`: it sends nothing; `"sticks"`: its last sample again and again; `"jumps"`: it is off by the same all the time; `"drifts"`: it is off by more and more | required |
+| | `begin_s`, `duration_s` | when it begins, as for `gnss_outage`, and how long it lasts | required, to the end |
+| | `gyro_rad_s`, `accel_m_s2` | only with `"jumps"` and `"drifts"`, which need one of them: how far off it is, forward, to the right and down. If it drifts, that is after one second | `[0, 0, 0]` |
 | `[source.start]` | `latitude_deg`, `longitude_deg` | where the flight starts | required |
 | | `height_m` | the height there, from -900 to 19900 | required |
 | | `course_deg` | the course over the ground, clockwise from north; with a mission, where the nose or the launcher points | required |
@@ -197,18 +202,9 @@ through the air for the aircraft.
 | | `speed_at_20_feet_m_s` | only with `"gusts"`: the wind speed at 20 feet above the ground, which sets how strong they are; 7.7 is light, 15.4 moderate and 23.2 severe | required |
 | | `height_above_ground_m` | only with `"gusts"`: the vehicle's height above the ground, up to 304.8. It is one for the whole flight, because the flight knows only its height above the ellipsoid | required |
 | | `airspeed_m_s` | only with `"gusts"`: how fast the vehicle flies through the air, one for the whole flight. For a multirotor that hovers, that is the speed of the wind | required |
-| `[source.sensors]` | `imu_vibration` | factor on the noise of the IMU, a Bosch BMI088; 1 is one on a table | 5.0 |
-| | `gnss`, `baro`, `mag` | whether there is such a sensor | `true` |
-| | `airspeed` | whether there is an airspeed sensor. The aircraft flies without one too, but not on a tight orbit, and the summary says that it is missing | `true` for the aircraft |
-| | `range` | whether there is a range finder that looks down, for a landing | `true` with a mission |
-| | `gnss_outage` | a time without fixes, such as `{ begin_s = 100, duration_s = 30 }`, from when the simulation begins | none |
-| | `gnss_interval_s` | time from one fix to the next, from 0.001 to 1000000 | 1.0 |
-| | `gnss_delay_s` | how long the receiver calculates before a fix comes out, up to 1. A real one takes 0.05 to 0.2, see [below](#fixes-that-come-late) | 0.0 |
-| | `gnss_position_m` | standard deviations of a fix's position to the north, to the east and down | `[1.5, 1.5, 3.0]` |
-| | `gnss_velocity_m_s` | the same for its velocity | `[0.1, 0.1, 0.2]` |
-| | `gnss_lever_arm_m` | from the centre of mass to the antenna, forward, to the right and down | `[0, 0, -0.1]` |
 | `[vehicle]` | `kind` | `"multirotor"` or `"fixed-wing"` | required |
-| `[estimator]` | | the keys of [`[[estimator]]`](https://github.com/jbrodovsky/strapdown-rs/blob/v2/crates/strapdown-cli/README.md#replaying-a-log) in a replay, with the same defaults, but for [`late_measurements`](#fixes-that-come-late). Those of the noise are for a phone, so state the noise of the simulated IMU, as the examples do | |
+| `[sensors]` | | the sensors that the vehicle carries, see [below](#the-sensors) | those that it needs |
+| `[estimator]` | | the keys of [`[[estimator]]`](https://github.com/jbrodovsky/strapdown-rs/blob/v2/crates/strapdown-cli/README.md#replaying-a-log) in a replay. What it leaves out about the sensors is as `[sensors]` says. Without `[sensors]`, it has the defaults of a replay, whose noise is that of a phone. [`late_measurements`](#fixes-that-come-late) has another default here | |
 | `[guidance]` | `kind` | the law that steers along a leg: `"vector-field"`, `"line-of-sight"`, `"integral-line-of-sight"` or `"pure-pursuit"` | required |
 | | `lookahead_m` | not with `"vector-field"`: how far ahead it aims | the way of 1.25 s, or 3 s with `"pure-pursuit"`; for the aircraft always that of 3 s |
 | | `integral_gain_m_s` | only with `"integral-line-of-sight"`: how quickly its integral grows | 0.15 times the speed; for the aircraft half of it |
@@ -224,9 +220,72 @@ through the air for the aircraft.
 | | `turns` | only with `"orbit"`: how often to go round, such as 1.5 | required |
 | `[output]` | | the keys of a [replay](https://github.com/jbrodovsky/strapdown-rs/blob/v2/crates/strapdown-cli/README.md#replaying-a-log) | |
 
+#### The sensors
+
+`[sensors]` says what the vehicle carries. The simulator gives the sensors these errors, and the estimator is told of them, so each
+number stands in one place. A key in `[estimator]` still wins, for an estimator that is wrong about its sensors.
+
+Each section is a sensor that is on board, also if it has no keys. **With any of them, the vehicle has only those that are there.**
+Without any, it has the IMU, GNSS, the barometer and the magnetometer with their defaults, an airspeed sensor if it is the aircraft,
+and a range finder with a mission.
+
+```toml
+[sensors.imu]
+model = "icm42688p"
+
+[sensors.gnss]
+delay_s = 0.1
+
+[sensors.baro]
+```
+
+They can be in a file of their own, which many flights can name. [`examples/sensors.toml`](../../examples/sensors.toml) is one. Its
+sections are the same, without `sensors.` in their names, and beside `file` nothing else can stand in `[sensors]`:
+
+```toml
+[sensors]
+file = "examples/sensors.toml"
+```
+
+A `model` has the numbers of a datasheet, and a number that is stated wins over it.
+
+| Section | Key | What it is | Default |
+|---|---|---|---|
+| `[sensors]` | `file` | a file with the sections below, in place of them | none |
+| `[sensors.imu]`, or up to three `[[sensors.imu]]` | `model` | a part: `"lsm6dso"`, `"icm20602"`, `"icm20649"`, `"icm20689"`, `"icm42688p"`, `"bmi055"`, `"bmi088"`, `"adis16448"`, `"adis16470"` or `"adis16495"`. Or a typical one of a grade: `"consumer"`, `"industrial"`, `"tactical"`, `"navigation"` or `"strategic"` | `"bmi088"` |
+| | `noise_scale` | factor on the noise of the model, for the vibration; 1 is an IMU on a table | 5.0 |
+| | `accel_noise_m_s2_per_sqrt_hz`, `gyro_noise_rad_s_per_sqrt_hz` | the noise itself, without that factor | that of the model, scaled |
+| | `accel_bias_walk_m_s2_per_sqrt_s`, `gyro_bias_walk_rad_s_per_sqrt_s` | how fast the biases wander | 1e-4, 1e-6 |
+| `[[sensors.odometry]]` | `kind` | `"wheels"` or `"visual"`, such as VIO; one section for each, and up to two | required |
+| | `forward_m_s`, `right_m_s`, `turn_rate_rad_s` | standard deviations of a sample | those of the kind |
+| | `speed_scale`, `turn_scale` | how wrong the scales are for a whole run; 0.01 is one percent | those of the kind |
+| | `interval_s`, `delay_s` | time from one sample to the next, and how late it comes | those of the kind |
+| `[sensors.gnss]` | `model` | `"zedf9p-rtk"`, a u-blox ZED-F9P with an RTK fix | a simple receiver |
+| | `position_ned_m` | standard deviations of a fix's position to the north, to the east and down | `[1.5, 1.5, 3.0]` |
+| | `velocity_ned_m_s` | the same for its velocity | `[0.1, 0.1, 0.2]` |
+| | `interval_s` | time from one fix to the next, from 0.001 to 1000000 | 1.0 |
+| | `delay_s` | how long the receiver calculates before a fix comes out, up to 1. A real one takes 0.05 to 0.2, see [below](#fixes-that-come-late) | 0.0 |
+| | `lever_arm_m` | from the centre of mass to the antenna, forward, to the right and down | `[0, 0, -0.1]` |
+| `[sensors.baro]` | `model` | `"bmp388"` | a simple one |
+| | `noise_pa`, `interval_s` | standard deviation of a sample, and the time between two | 2.0, 0.04 |
+| `[sensors.mag]` | `model` | `"rm3100"` | a simple one |
+| | `noise_ut`, `interval_s` | the same, in microteslas | 0.5, 0.1 |
+| `[sensors.airspeed]` | `noise_pa`, `interval_s` | the same, in pascals. The aircraft flies without one too, but not on a tight orbit, and the summary says that it is missing | 3.0, 0.02 |
+| `[sensors.range]` | `noise_m`, `interval_s` | the same for a range finder that looks down, for a landing | 0.03, 0.02 |
+| | `limit_m` | from how far away it sees the ground | 40.0 |
+
+**A mission needs GNSS and a magnetometer**, also if `[estimator]` has `mag = false`: the vehicle finds its place and its heading
+with them before it takes off. With `[mavlink.odometry]`, another program can give the place.
+
+**With two or three `[[sensors.imu]]`**, there is an estimator for each. The flight goes by one of them, and if its IMU fails,
+by another. The summary has a line for each such switch. [`examples/three-imus.toml`](../../examples/three-imus.toml) shows it.
+
+**A flight needs an IMU**, because its estimator can't move on with odometry yet. Odometry is simulated and logged, and the
+estimator leaves it unused.
+
 #### Fixes that come late
 
-A real receiver gives a fix 50 to 200 ms after its moment. `gnss_delay_s` simulates that. All other measurements are available at once.
+A real receiver gives a fix 50 to 200 ms after its moment. `delay_s` in `[sensors.gnss]` simulates that. All other measurements are available at once.
 **A flight uses them by default.** `late_measurements` in `[estimator]` says how: `"rollback"`, the default, goes back and calculates
 anew, and `"delayed_horizon"` keeps the filter some steps behind, which takes less memory and suits a microcontroller. `"unused"`
 switches it off, and with late fixes, a mission then doesn't take off. In a replay, `"unused"` is the default. With fixes 200 ms late,
@@ -362,8 +421,9 @@ A small robot with a lidar is steered through an office that it doesn't know, an
 in metres, by its own map. `target/drive`, or the folder of `--output`, gets a log, a plot and the map. `--rooms` names a floor plan of your
 own, and another `--seed` gives other errors of the sensors. The command fails if the robot gives a goal up or touches a wall.
 A config file can say all of that too, as in `drive examples/drive.toml`, and the command line wins over it. In
-[`examples/drive.toml`](../../examples/drive.toml), there is every key but `solution_interval_s` of `[output]`, which is that
-of a flight. [The guide](../../docs/tool/drive.md) has more. In code, `brant_cli::drive::run`
+[`examples/drive.toml`](../../examples/drive.toml), there are the places to go to and the sensors. `[sensors]` is [that of a flight](#the-sensors), with
+`[[sensors.odometry]]`, `[sensors.imu]` and a `[sensors.lidar]`, whose `model` is `"small"` or `"ld19"`. The robot needs a lidar and at
+least one kind of odometry, and refuses other sensors. `solution_interval_s` of `[output]` is that of a flight, too. [The guide](../../docs/tool/drive.md) has more. In code, `brant_cli::drive::run`
 does the same.
 
 ## Looking at block diagrams
@@ -395,7 +455,7 @@ The last two are the messages `OutsideStatus` and `Status` of `brant-msgs`. `str
 `brant_cli::fly::FlightRecord` reads them.
 
 The log of a drive has the same format. `/odometry` has what the wheels measured, `/solution/wheels` where the robot is by its wheels
-alone, and `/extra/scan` each scan of the lidar and where it put the robot on its map. `brant_cli::drive::ScanRecord` reads the last.
+alone, or `/solution/motion` by other sensors in their place, and `/extra/scan` each scan of the lidar and where it put the robot on its map. `brant_cli::drive::ScanRecord` reads the last.
 
 ## License
 

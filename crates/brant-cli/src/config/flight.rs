@@ -6,7 +6,10 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Deserializer};
 
 use super::sections::{numbered_sections, part_section};
-use super::{ConfigError, Date, EstimatorConfig, MavlinkConfig, Output, estimator_section, read_flight};
+use super::sensors::SensorsSection;
+use super::{
+    ConfigError, Date, EstimatorConfig, EstimatorSection, ImuKey, MavlinkConfig, Output, SensorsConfig, read_flight,
+};
 
 /// The settings of a flight in the simulator.
 ///
@@ -19,7 +22,7 @@ use super::{ConfigError, Date, EstimatorConfig, MavlinkConfig, Output, estimator
 ///
 /// use brant_cli::config::{
 ///     ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig,
-///     LateMeasurements, LegConfig, Output, SensorsConfig, SimulatorKind, SimulatorSource, StartConfig, VehicleConfig, VehicleKind, WindConfig,
+///     LateMeasurements, LegConfig, Output, SimulatorKind, SimulatorSource, StartConfig, VehicleConfig, VehicleKind, WindConfig,
 /// };
 ///
 /// let config = FlightConfig {
@@ -35,13 +38,16 @@ use super::{ConfigError, Date, EstimatorConfig, MavlinkConfig, Output, estimator
 ///             speed_m_s: None,
 ///         },
 ///         wind: WindConfig::Steady { to_north_m_s: 3.0, to_east_m_s: -4.0 },
-///         sensors: SensorsConfig::default(),
+///         gnss_outage: None,
+///         imu_failure: Vec::new(),
 ///     },
+///     sensors: None,
 ///     vehicle: VehicleConfig { kind: VehicleKind::Multirotor },
 ///     estimator: EstimatorConfig {
 ///         late_measurements: LateMeasurements::Rollback,
 ///         ..EstimatorConfig::new(EstimatorKind::Ekf)
 ///     },
+///     for_every_imu: Vec::new(),
 ///     guidance: GuidanceConfig::LineOfSight { lookahead_m: None },
 ///     controller: ControllerConfig { kind: ControllerKind::Geometric },
 ///     leg: vec![LegConfig::Line { north_m: 200.0, east_m: 0.0, height_m: 260.0, speed_m_s: 5.0 }],
@@ -92,44 +98,110 @@ use super::{ConfigError, Date, EstimatorConfig, MavlinkConfig, Output, estimator
 /// # Ok::<(), toml::de::Error>(())
 /// ```
 #[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(try_from = "FlightFile")]
 pub struct FlightConfig {
     /// The simulated world.
     pub source: SimulatorSource,
     /// The vehicle.
     pub vehicle: VehicleConfig,
+    /// The sensors that the vehicle carries. `None` is the [standard ones](SensorsConfig::standard) of the vehicle.
+    ///
+    /// In a file, `[sensors]` describes them, or names a [file](SensorsConfig::read) that does: `file = "sensors.toml"`.
+    /// That path is relative to the folder in which the program runs, and only [`read`](Self::read) follows it.
+    pub sensors: Option<SensorsConfig>,
     /// The one estimator that the autopilot flies with. To compare it with others, replay the flight's log.
+    ///
+    /// In a file with `[sensors]`, what this leaves out about them is as they are: the noise of the IMU, the place of the
+    /// antenna, and whether there is a barometer and a magnetometer.
     ///
     /// In a file, `late_measurements` is [`Rollback`](crate::config::LateMeasurements::Rollback) by default, because the
     /// fixes of every real receiver come late. In code, [`EstimatorConfig::new`] doesn't use them.
-    #[serde(deserialize_with = "estimator_section")]
     pub estimator: EstimatorConfig,
+    /// What [`estimator`](Self::estimator) says about every IMU, if the vehicle has several. For the rest, the estimator of
+    /// each spare one is told of its own IMU in [`sensors`](Self::sensors).
+    ///
+    /// In a file, these are the keys that `[estimator]` has.
+    pub for_every_imu: Vec<ImuKey>,
     /// The law that steers along a leg.
     pub guidance: GuidanceConfig,
     /// What holds the attitude.
     pub controller: ControllerConfig,
     /// The legs, in the order in which they are flown. A flight has legs or a mission, and not both.
-    #[serde(default, deserialize_with = "leg_sections")]
     pub leg: Vec<LegConfig>,
     /// The mission to fly in place of legs, from the ground to the ground.
-    #[serde(default)]
     pub mission: Option<MissionSource>,
     /// Lets a ground station plan the mission and command the vehicle, in place of legs or a mission file.
-    #[serde(default)]
     pub mavlink: Option<MavlinkConfig>,
     /// Where the results go.
     pub output: Output,
 }
 
 impl FlightConfig {
-    /// Reads the config file at `path`.
+    /// Reads the config file at `path`, and the file of its sensors if it names one.
     ///
     /// # Errors
     ///
-    /// Returns a [`ConfigError`] if the file cannot be read, is not TOML, lacks a key, has a key or a part that is not
+    /// Returns a [`ConfigError`] if a file cannot be read, is not TOML, lacks a key, has a key or a part that is not
     /// known, or is for a replay. [`run`](crate::fly::run) checks the values.
     pub fn read(path: &Path) -> Result<Self, ConfigError> {
-        read_flight(path)
+        let mut file: FlightFile = read_flight(path)?;
+        let sensors = file.sensors.take().map(SensorsSection::read).transpose()?;
+        Ok(file.with_sensors(sensors))
+    }
+
+    /// The sensors that the vehicle carries, also if the config doesn't say.
+    pub fn sensors_on_board(&self) -> SensorsConfig {
+        let starts_on_the_ground = self.mission.is_some() || self.mavlink.is_some();
+        let standard = || SensorsConfig::standard(self.vehicle.kind, starts_on_the_ground);
+        self.sensors.clone().unwrap_or_else(standard)
+    }
+}
+
+/// A flight as its file has it, before the estimator is told of the sensors.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FlightFile {
+    source: SimulatorSource,
+    vehicle: VehicleConfig,
+    #[serde(default)]
+    sensors: Option<SensorsSection>,
+    estimator: EstimatorSection,
+    guidance: GuidanceConfig,
+    controller: ControllerConfig,
+    #[serde(default, deserialize_with = "leg_sections")]
+    leg: Vec<LegConfig>,
+    #[serde(default)]
+    mission: Option<MissionSource>,
+    #[serde(default)]
+    mavlink: Option<MavlinkConfig>,
+    output: Output,
+}
+
+impl FlightFile {
+    fn with_sensors(self, sensors: Option<SensorsConfig>) -> FlightConfig {
+        FlightConfig {
+            source: self.source,
+            vehicle: self.vehicle,
+            for_every_imu: self.estimator.about_every_imu(),
+            estimator: self.estimator.for_flight(sensors.as_ref()),
+            sensors,
+            guidance: self.guidance,
+            controller: self.controller,
+            leg: self.leg,
+            mission: self.mission,
+            mavlink: self.mavlink,
+            output: self.output,
+        }
+    }
+}
+
+impl TryFrom<FlightFile> for FlightConfig {
+    type Error = String;
+
+    fn try_from(mut file: FlightFile) -> Result<Self, String> {
+        let sensors = file.sensors.take();
+        let sensors = sensors.map(|sensors| sensors.inline("FlightConfig::read"));
+        Ok(file.with_sensors(sensors.transpose()?))
     }
 }
 
@@ -146,7 +218,7 @@ fn leg_sections<'de, D: Deserializer<'de>>(sections: D) -> Result<Vec<LegConfig>
     numbered_sections(sections, "leg")
 }
 
-/// The simulated world: its random numbers, its date, the start, the wind and the sensors.
+/// The simulated world: its random numbers, its date, the start, the wind and what goes wrong.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SimulatorSource {
@@ -162,9 +234,16 @@ pub struct SimulatorSource {
     /// The wind.
     #[serde(default)]
     pub wind: WindConfig,
-    /// The sensors.
+    /// A time in which the GNSS receiver gives nothing.
     #[serde(default)]
-    pub sensors: SensorsConfig,
+    pub gnss_outage: Option<OutageConfig>,
+    /// The failures of IMUs, each written `[[source.imu_failure]]`.
+    #[serde(default, deserialize_with = "imu_failure_sections")]
+    pub imu_failure: Vec<ImuFailureConfig>,
+}
+
+fn imu_failure_sections<'de, D: Deserializer<'de>>(sections: D) -> Result<Vec<ImuFailureConfig>, D::Error> {
+    numbered_sections(sections, "source.imu_failure")
 }
 
 /// The kind of a flight's source.
@@ -249,41 +328,6 @@ impl<'de> Deserialize<'de> for WindConfig {
     }
 }
 
-/// Which sensors the vehicle has besides its IMU, and the errors that are worth changing. The others are fixed.
-///
-/// Every measurement but a fix is available at once.
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct SensorsConfig {
-    /// By how much the vehicle's vibration raises the noise of the IMU, a Bosch BMI088 at 250 Hz. 1 is one on a table.
-    pub imu_vibration: f64,
-    /// Whether there is a GNSS receiver.
-    pub gnss: bool,
-    /// The time from one fix to the next, in seconds.
-    pub gnss_interval_s: f64,
-    /// How long the receiver calculates before a fix comes out, in seconds: 0.05 to 0.2 for a real one. What the
-    /// estimator does about that is its `late_measurements`.
-    pub gnss_delay_s: f64,
-    /// The standard deviations of a fix's position to the north, to the east and down, in metres.
-    pub gnss_position_m: [f64; 3],
-    /// The standard deviations of its velocity, in m/s.
-    pub gnss_velocity_m_s: [f64; 3],
-    /// From the centre of mass to the antenna, in metres forward, to the right and down. The key of the same name in
-    /// the estimator is what the estimator believes.
-    pub gnss_lever_arm_m: [f64; 3],
-    /// A time in which the receiver gives nothing.
-    pub gnss_outage: Option<OutageConfig>,
-    /// Whether there is a barometer.
-    pub baro: bool,
-    /// Whether there is a magnetometer.
-    pub mag: bool,
-    /// Whether there is an airspeed sensor. `None` is yes for a fixed-wing, and no for a multirotor, which doesn't use it.
-    pub airspeed: Option<bool>,
-    /// Whether there is a range finder that looks down and sees the ground from 40 m on. `None` is yes for a mission,
-    /// which needs one to land well, and no for legs.
-    pub range: Option<bool>,
-}
-
 /// A time without GNSS.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -295,23 +339,41 @@ pub struct OutageConfig {
     pub duration_s: f64,
 }
 
-impl Default for SensorsConfig {
-    fn default() -> Self {
-        Self {
-            imu_vibration: 5.0,
-            gnss: true,
-            gnss_interval_s: 1.0,
-            gnss_delay_s: 0.0,
-            gnss_position_m: [1.5, 1.5, 3.0],
-            gnss_velocity_m_s: [0.1, 0.1, 0.2],
-            gnss_lever_arm_m: [0.0, 0.0, -0.1],
-            gnss_outage: None,
-            baro: true,
-            mag: true,
-            airspeed: None,
-            range: None,
-        }
-    }
+/// A failure of one IMU. The others go on as they were.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ImuFailureConfig {
+    /// Which IMU fails: 0 is the first of `[sensors]`, and 1 and 2 are the ones after it.
+    #[serde(default)]
+    pub imu: u8,
+    /// What it does from then on.
+    pub kind: ImuFailureKind,
+    /// When it begins, in seconds from the start of the simulation, as in an [`OutageConfig`].
+    pub begin_s: f64,
+    /// How long it lasts, in seconds. `None` is to the end of the flight.
+    #[serde(default)]
+    pub duration_s: Option<f64>,
+    /// How much its gyroscope is off, in rad/s forward, to the right and down. If it [drifts](ImuFailureKind::Drifts), that
+    /// is after one second, and twice as much after two.
+    #[serde(default)]
+    pub gyro_rad_s: [f64; 3],
+    /// The same for its accelerometer, in m/s^2.
+    #[serde(default)]
+    pub accel_m_s2: [f64; 3],
+}
+
+/// What an IMU does that fails.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ImuFailureKind {
+    /// It sends nothing any more.
+    Stops,
+    /// It sends its last sample again and again.
+    Sticks,
+    /// It is off by the same from one sample to the next.
+    Jumps,
+    /// It gets more and more wrong.
+    Drifts,
 }
 
 /// The vehicle that flies.

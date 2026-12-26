@@ -8,8 +8,8 @@ use std::f64::consts::{FRAC_PI_2, TAU};
 use std::fs;
 
 use brant_cli::config::{
-    ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig, LateMeasurements,
-    SensorsConfig, VehicleKind,
+    ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GnssConfig, GuidanceConfig, ImuConfig,
+    LateMeasurements, SensorsConfig, VehicleKind,
 };
 use brant_cli::fly::{self, ActuatorSettings, FlightRecord};
 use brant_flight::orientate::vehicle::path::{IntegralLineOfSight, LineOfSight, PurePursuit, VectorField};
@@ -29,8 +29,9 @@ use strapdown::uom::si::pressure::pascal;
 use strapdown::uom::si::velocity::meter_per_second;
 use strapdown::uom::si::{acceleration, angular_velocity, time};
 use strapdown::{
-    AccelBiasWalk, Estimator, Geodetic, GyroBiasWalk, LatitudeLongitude, LinearVelocity, Ltp, Micros, Plant,
-    RollPitchHeading, Rot, SensorSource, StartBiases, StartSigmas, StartState, TangentPlane, Vec3, earth_rate,
+    AccelBiasWalk, AccelNoise, Estimator, Geodetic, GyroBiasWalk, GyroNoise, LatitudeLongitude, LinearVelocity, Ltp,
+    Micros, Plant, RollPitchHeading, Rot, SensorSource, StartBiases, StartSigmas, StartState, TangentPlane, Vec3,
+    earth_rate,
 };
 use strapdown_cli::log::{FlightTruth, LogItem};
 use strapdown_cli::magnetic_field::earth_magnetic_field;
@@ -38,7 +39,8 @@ use strapdown_cli::replay::AnyIns;
 use strapdown_physics as physics;
 use strapdown_physics::{
     Aerosonde, Airframe, AirspeedErrors, BaroErrors, BodyState, Earth, Environment, FlightDynamics, GnssErrors,
-    GustConditions, Gusts, ImuErrors, MagErrors, Seed, SensorErrors, SensorSuite, Simulator, SimulatorConfig, Wind,
+    GustConditions, Gusts, ImuErrors, ImuModel, MagErrors, Seed, SensorErrors, SensorSuite, Simulator, SimulatorConfig,
+    Wind,
 };
 
 use crate::common::{folder, one_line, read_log};
@@ -132,13 +134,13 @@ fn estimator_start(plane: &TangentPlane, truth: &BodyState) -> StartState {
     }
 }
 
-fn imu_errors(vibration: f64) -> ImuErrors {
+fn imu_errors(model: ImuModel, vibration: f64) -> ImuErrors {
     ImuErrors {
         accel_turn_on: Acceleration::new::<acceleration::meter_per_second_squared>(0.03),
         gyro_turn_on: AngularVelocity::new::<angular_velocity::radian_per_second>(1e-3),
         accel_bias_walk: AccelBiasWalk::per_root_second::<acceleration::meter_per_second_squared>(1e-4),
         gyro_bias_walk: GyroBiasWalk::per_root_second::<angular_velocity::radian_per_second>(1e-6),
-        ..ImuErrors::bmi088().with_vibration(vibration)
+        ..model.errors().with_vibration(vibration)
     }
 }
 
@@ -153,6 +155,7 @@ fn sensor_errors() -> SensorErrors {
             lever_arm: Vec3::forward_right_down::<meter>(0.0, 0.0, -0.1),
             lasting: None,
             gaps: None,
+            sky: None,
         }),
         baro: Some(BaroErrors {
             noise: pascals(2.0),
@@ -172,7 +175,7 @@ fn sensor_errors() -> SensorErrors {
             first_at: Micros(3_000),
             delay: Micros(0),
         }),
-        ..SensorErrors::new(imu_errors(5.0))
+        ..SensorErrors::new(imu_errors(ImuModel::Bmi088, 5.0))
     }
 }
 
@@ -393,31 +396,50 @@ fn a_fixed_wing() {
 /// pattern, so it can't be forgotten here.
 fn assert_no_defaults(config: &FlightConfig) {
     let SensorsConfig {
-        imu_vibration,
-        gnss_interval_s,
-        gnss_delay_s,
-        gnss_position_m,
-        gnss_velocity_m_s,
-        gnss_lever_arm_m,
-        // On in the flights here, and off in others.
-        gnss: _,
-        // One of the two flights has the sensor, and the other one doesn't.
-        baro: _,
-        mag: _,
-        airspeed,
-        // The demo is the test of these.
-        gnss_outage: _,
+        imu,
+        // What uses these isn't in these flights: see `sensors.rs`.
+        odometry: _,
         range: _,
-    } = config.source.sensors;
-    let default = SensorsConfig::default();
-    assert_ne!(imu_vibration.to_bits(), default.imu_vibration.to_bits());
-    assert_ne!(gnss_interval_s.to_bits(), default.gnss_interval_s.to_bits());
-    assert_ne!(gnss_delay_s.to_bits(), default.gnss_delay_s.to_bits());
-    assert_ne!(gnss_position_m, default.gnss_position_m);
-    assert_ne!(gnss_velocity_m_s, default.gnss_velocity_m_s);
-    assert_ne!(gnss_lever_arm_m, default.gnss_lever_arm_m);
-    // By default a multirotor has none, and an aircraft has one.
-    assert_eq!(airspeed, Some(config.vehicle.kind == VehicleKind::Multirotor));
+        gnss,
+        // One of the two flights has the sensor, and the other one doesn't.
+        baro,
+        mag,
+        airspeed,
+        // A flight refuses it.
+        lidar: _,
+    } = config.sensors.clone().unwrap();
+    let ImuConfig {
+        model,
+        noise_scale,
+        accel_noise_m_s2_per_sqrt_hz,
+        gyro_noise_rad_s_per_sqrt_hz,
+        accel_bias_walk_m_s2_per_sqrt_s,
+        gyro_bias_walk_rad_s_per_sqrt_s,
+    } = imu[0];
+    let default = ImuConfig::default();
+    assert_ne!(model, default.model);
+    // One flight has the noise of a model, and the other one states it.
+    let states_noise = accel_noise_m_s2_per_sqrt_hz.is_some() && gyro_noise_rad_s_per_sqrt_hz.is_some();
+    assert_ne!(states_noise, noise_scale.to_bits() != default.noise_scale.to_bits());
+    assert!(accel_bias_walk_m_s2_per_sqrt_s > default.accel_bias_walk_m_s2_per_sqrt_s);
+    assert!(gyro_bias_walk_rad_s_per_sqrt_s > default.gyro_bias_walk_rad_s_per_sqrt_s);
+    let GnssConfig {
+        model: _,
+        position_ned_m,
+        velocity_ned_m_s,
+        interval_s,
+        delay_s,
+        lever_arm_m,
+    } = gnss.unwrap();
+    assert!(position_ned_m.is_some() && velocity_ned_m_s.is_some() && interval_s.is_some());
+    let default = GnssConfig::default();
+    assert_ne!(delay_s.to_bits(), default.delay_s.to_bits());
+    assert_ne!(lever_arm_m, default.lever_arm_m);
+    let is_multirotor = config.vehicle.kind == VehicleKind::Multirotor;
+    assert_eq!(
+        (baro.is_some(), mag.is_some(), airspeed.is_some()),
+        (is_multirotor, !is_multirotor, is_multirotor)
+    );
 }
 
 /// The config in `text`, which says nothing of the output.
@@ -453,15 +475,26 @@ speed_at_20_feet_m_s = 6
 height_above_ground_m = 60
 airspeed_m_s = 4.5
 
-[source.sensors]
-imu_vibration = 3
-gnss_interval_s = 0.4
-gnss_delay_s = 0.12
-gnss_position_m = [1.1, 1.2, 2.5]
-gnss_velocity_m_s = [0.11, 0.12, 0.25]
-gnss_lever_arm_m = [0.05, 0.02, -0.15]
-mag = false
-airspeed = true
+[sensors.imu]
+model = "lsm6dso"
+noise_scale = 3
+accel_bias_walk_m_s2_per_sqrt_s = 1.5e-4
+gyro_bias_walk_rad_s_per_sqrt_s = 2e-6
+
+[sensors.gnss]
+interval_s = 0.4
+delay_s = 0.12
+position_ned_m = [1.1, 1.2, 2.5]
+velocity_ned_m_s = [0.11, 0.12, 0.25]
+lever_arm_m = [0.05, 0.02, -0.15]
+
+[sensors.baro]
+noise_pa = 2.2
+interval_s = 0.048
+
+[sensors.airspeed]
+noise_pa = 3.3
+interval_s = 0.024
 
 [vehicle]
 kind = "multirotor"
@@ -543,13 +576,25 @@ fn multirotor<L: CourseLaw>(law: L) -> ByHand<physics::Multirotor, L, impl Attit
             interval: Micros(400_000),
             first_at: Micros(402_000),
             lever_arm: Vec3::forward_right_down::<meter>(0.05, 0.02, -0.15),
-            lasting: None,
-            gaps: None,
+            ..default.gnss.unwrap()
         }),
         gnss_delay: Micros(120_000),
+        baro: default.baro.map(|baro| BaroErrors {
+            noise: pascals(2.2),
+            interval: Micros(48_000),
+            ..baro
+        }),
         mag: None,
-        airspeed: Some(airspeed_errors()),
-        imu: imu_errors(3.0),
+        airspeed: Some(AirspeedErrors {
+            noise: pascals(3.3),
+            interval: Micros(24_000),
+            ..airspeed_errors()
+        }),
+        imu: ImuErrors {
+            accel_bias_walk: AccelBiasWalk::per_root_second::<acceleration::meter_per_second_squared>(1.5e-4),
+            gyro_bias_walk: GyroBiasWalk::per_root_second::<angular_velocity::radian_per_second>(2e-6),
+            ..imu_errors(ImuModel::Lsm6dso, 3.0)
+        },
         ..default
     };
     let line = Leg::Line {
@@ -677,15 +722,23 @@ speed_at_20_feet_m_s = 7
 height_above_ground_m = 80
 airspeed_m_s = 26.5
 
-[source.sensors]
-imu_vibration = 4
-gnss_interval_s = 0.6
-gnss_delay_s = 0.18
-gnss_position_m = [1.3, 1.4, 2.7]
-gnss_velocity_m_s = [0.13, 0.14, 0.27]
-gnss_lever_arm_m = [0.3, 0.01, -0.12]
-baro = false
-airspeed = false
+[sensors.imu]
+model = "icm42688p"
+accel_noise_m_s2_per_sqrt_hz = 7e-3
+gyro_noise_rad_s_per_sqrt_hz = 9e-4
+accel_bias_walk_m_s2_per_sqrt_s = 2.5e-4
+gyro_bias_walk_rad_s_per_sqrt_s = 3e-6
+
+[sensors.gnss]
+interval_s = 0.6
+delay_s = 0.18
+position_ned_m = [1.3, 1.4, 2.7]
+velocity_ned_m_s = [0.13, 0.14, 0.27]
+lever_arm_m = [0.3, 0.01, -0.12]
+
+[sensors.mag]
+noise_ut = 0.6
+interval_s = 0.12
 
 [vehicle]
 kind = "fixed-wing"
@@ -731,6 +784,38 @@ turns = 0.1
 speed_m_s = 25.5
 "#;
 
+/// The sensors of [`FIXED_WING`].
+fn fixed_wing_sensors() -> SensorErrors {
+    let default = sensor_errors();
+    SensorErrors {
+        gnss: Some(GnssErrors {
+            position_ned: [1.3, 1.4, 2.7].map(meters),
+            velocity_ned: [0.13, 0.14, 0.27].map(meters_per_second),
+            interval: Micros(600_000),
+            first_at: Micros(602_000),
+            lever_arm: Vec3::forward_right_down::<meter>(0.3, 0.01, -0.12),
+            lasting: None,
+            gaps: None,
+            sky: None,
+        }),
+        gnss_delay: Micros(180_000),
+        baro: None,
+        mag: default.mag.map(|mag| MagErrors {
+            noise: MagneticFluxDensity::new::<microtesla>(0.6),
+            interval: Micros(120_000),
+            ..mag
+        }),
+        imu: ImuErrors {
+            accel_noise: AccelNoise::per_root_hertz::<acceleration::meter_per_second_squared>(7e-3),
+            gyro_noise: GyroNoise::per_root_hertz::<angular_velocity::radian_per_second>(9e-4),
+            accel_bias_walk: AccelBiasWalk::per_root_second::<acceleration::meter_per_second_squared>(2.5e-4),
+            gyro_bias_walk: GyroBiasWalk::per_root_second::<angular_velocity::radian_per_second>(3e-6),
+            ..imu_errors(ImuModel::Icm42688p, 1.0)
+        },
+        ..default
+    }
+}
+
 #[test]
 fn every_key_of_a_fixed_wing_arrives() {
     let vehicle = FixedWing::new(&aerosonde::properties(), &aerosonde::response()).unwrap();
@@ -751,21 +836,6 @@ fn every_key_of_a_fixed_wing_arrives() {
         elevator: trim.elevator,
         throttle: trim.throttle,
         ..aerosonde::cruise_actuators()
-    };
-    let sensors = SensorErrors {
-        gnss: Some(GnssErrors {
-            position_ned: [1.3, 1.4, 2.7].map(meters),
-            velocity_ned: [0.13, 0.14, 0.27].map(meters_per_second),
-            interval: Micros(600_000),
-            first_at: Micros(602_000),
-            lever_arm: Vec3::forward_right_down::<meter>(0.3, 0.01, -0.12),
-            lasting: None,
-            gaps: None,
-        }),
-        gnss_delay: Micros(180_000),
-        baro: None,
-        imu: imu_errors(4.0),
-        ..sensor_errors()
     };
     let line = Leg::Line {
         from: point(0.0, 0.0, 350.0),
@@ -790,7 +860,7 @@ fn every_key_of_a_fixed_wing_arrives() {
         airframe: Aerosonde::new().unwrap(),
         state: start(&plane, heading, trim.pitch, velocity),
         lag: Aerosonde::settled(&for_airframe(&actuators)),
-        sensors,
+        sensors: fixed_wing_sensors(),
         estimator: EstimatorConfig {
             name: Some("mine".to_owned()),
             kind: EstimatorKind::Ukf,

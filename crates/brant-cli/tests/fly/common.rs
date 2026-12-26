@@ -4,13 +4,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use brant_cli::config::{
-    ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig,
-    LateMeasurements, LegConfig, OrbitDirection, Output, SensorsConfig, SimulatorKind, SimulatorSource, StartConfig,
-    VehicleConfig, VehicleKind, WindConfig,
+    AirspeedConfig, BaroConfig, ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig,
+    GnssConfig, GuidanceConfig, ImuConfig, LateMeasurements, LegConfig, MagConfig, OrbitDirection, Output,
+    SensorsConfig, SimulatorKind, SimulatorSource, StartConfig, VehicleConfig, VehicleKind, WindConfig,
 };
 use brant_cli::fly::FlightSummary;
 use strapdown::MeasurementKind;
 use strapdown_cli::log::{LogItem, LogReader};
+use strapdown_physics::ImuModel;
 
 /// A new empty folder for the output of one test. Each test needs its own name.
 pub(crate) fn folder(name: &str) -> PathBuf {
@@ -46,6 +47,10 @@ pub(crate) fn file(vehicle: VehicleKind, output: &Path) -> String {
         VehicleKind::Multirotor => ("multirotor", 5.0, 20.0, 30.0),
         VehicleKind::FixedWing => ("fixed-wing", 25.0, 120.0, 200.0),
     };
+    let airspeed = match vehicle {
+        VehicleKind::Multirotor => "",
+        VehicleKind::FixedWing => "[sensors.airspeed]\n",
+    };
     format!(
         r#"
 [source]
@@ -67,8 +72,13 @@ speed_at_20_feet_m_s = 2
 height_above_ground_m = 50
 airspeed_m_s = {speed}
 
-[source.sensors]
-gnss_interval_s = 0.5
+[sensors.imu]
+noise_scale = 4
+[sensors.gnss]
+interval_s = 0.5
+[sensors.baro]
+[sensors.mag]
+{airspeed}
 
 [vehicle]
 kind = "{kind}"
@@ -138,18 +148,38 @@ pub(crate) fn in_code(vehicle: VehicleKind, output: &Path) -> FlightConfig {
                 height_above_ground_m: 50.0,
                 airspeed_m_s: speed_m_s,
             },
-            sensors: SensorsConfig {
-                gnss_interval_s: 0.5,
-                ..SensorsConfig::default()
-            },
+            gnss_outage: None,
+            imu_failure: Vec::new(),
         },
+        sensors: Some(SensorsConfig {
+            imu: vec![ImuConfig {
+                noise_scale: 4.0,
+                ..ImuConfig::default()
+            }],
+            gnss: Some(GnssConfig {
+                interval_s: Some(0.5),
+                ..GnssConfig::default()
+            }),
+            baro: Some(BaroConfig::default()),
+            mag: Some(MagConfig::default()),
+            airspeed: (vehicle == VehicleKind::FixedWing).then(AirspeedConfig::default),
+            ..SensorsConfig::default()
+        }),
         vehicle: VehicleConfig { kind: vehicle },
         estimator: EstimatorConfig {
             baro: true,
             mag: true,
+            // The file leaves the others to the sensors.
+            imu: Some(ImuModel::Bmi088),
+            imu_noise_scale: Some(4.0),
+            accel_bias_walk_m_s2_per_sqrt_s: Some(1e-4),
+            gyro_bias_walk_rad_s_per_sqrt_s: Some(1e-6),
+            gnss_lever_arm_m: [0.0, 0.0, -0.1],
+            baro_bias_walk_m_per_sqrt_h: Some(12.0),
             late_measurements: LateMeasurements::Rollback,
             ..EstimatorConfig::new(EstimatorKind::Ukf)
         },
+        for_every_imu: Vec::new(),
         guidance: GuidanceConfig::VectorField {
             approach_angle_deg: Some(50.0),
             gain_per_m: None,
@@ -183,17 +213,29 @@ pub(crate) fn in_code(vehicle: VehicleKind, output: &Path) -> FlightConfig {
 /// Checks that the estimator of `config` fused at least one measurement of each kind that the vehicle has a sensor for
 /// and that the estimator uses.
 pub(crate) fn assert_all_kinds_accepted(config: &FlightConfig, summary: &FlightSummary) {
-    let (sensors, estimator) = (&config.source.sensors, &config.estimator);
+    let (sensors, estimator) = (config.sensors_on_board(), &config.estimator);
     for (kind, is_used) in [
-        (MeasurementKind::GnssPosition, sensors.gnss),
-        (MeasurementKind::GnssVelocity, sensors.gnss),
-        (MeasurementKind::BaroHeight, sensors.baro && estimator.baro),
-        (MeasurementKind::MagHeading, sensors.mag && estimator.mag),
+        (MeasurementKind::GnssPosition, sensors.gnss.is_some()),
+        (MeasurementKind::GnssVelocity, sensors.gnss.is_some()),
+        (MeasurementKind::BaroHeight, sensors.baro.is_some() && estimator.baro),
+        (MeasurementKind::MagHeading, sensors.mag.is_some() && estimator.mag),
     ] {
         let mut of_this_kind = summary.measurements.iter().filter(|summary| summary.kind == kind);
         let accepted = of_this_kind.next().map_or(0, |summary| summary.counts.accepted);
         assert_eq!(accepted > 0, is_used, "{kind:?}: {summary}");
     }
+}
+
+/// Changes the sensors that the vehicle carries. If the config doesn't name any, it starts from the standard ones.
+pub(crate) fn change_sensors(config: &mut FlightConfig, change: impl FnOnce(&mut SensorsConfig)) {
+    let mut sensors = config.sensors_on_board();
+    change(&mut sensors);
+    config.sensors = Some(sensors);
+}
+
+/// Changes the GNSS receiver that the vehicle carries.
+pub(crate) fn change_receiver(config: &mut FlightConfig, change: impl FnOnce(&mut GnssConfig)) {
+    change_sensors(config, |sensors| change(sensors.gnss.as_mut().unwrap()));
 }
 
 /// A flight of the default parts along one level line to the north, which takes so many seconds or a little more.
@@ -205,7 +247,7 @@ pub(crate) fn one_line(vehicle: VehicleKind, seconds: f64, output: &Path) -> Fli
     let mut config = in_code(vehicle, output);
     config.source.start.course_deg = 0.0;
     config.source.wind = WindConfig::None {};
-    config.source.sensors = SensorsConfig::default();
+    config.sensors = None;
     config.estimator = EstimatorConfig {
         baro: true,
         mag: true,

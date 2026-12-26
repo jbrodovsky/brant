@@ -1,0 +1,28 @@
+# The sensors of a vehicle, for any number of flights. A flight names this file:
+#
+#     [sensors]
+#     file = "examples/sensors.toml"
+#
+# A section is a sensor that is on board. The simulator gives it these errors, and the estimator is told of them. What a
+# section leaves out is as `brant setup` says.
+
+# What shows how the vehicle moves. `[[odometry]]` would be another one.
+[imu]
+model = "icm42688p"
+noise_scale = 5.0                   # the rotors shake it, and the noise in the datasheet is that on a table
+
+# What corrects the estimate.
+[gnss]
+position_ned_m = [1.5, 1.5, 3.0]    # standard deviations to the north, to the east and down
+interval_s = 0.2
+delay_s = 0.1
+lever_arm_m = [0.05, 0.0, -0.12]    # from the centre of mass to the antenna, forward, to the right and down
+
+[baro]
+model = "bmp388"
+
+[mag]
+noise_ut = 0.5
+
+# What only the autopilot uses.
+[range]                             # looks down, for a landing

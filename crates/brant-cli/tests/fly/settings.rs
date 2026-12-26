@@ -119,16 +119,16 @@ fn a_multirotor_with_a_vector_field() {
 [source.wind]
 kind = "none"
 
-[source.sensors]
-imu_vibration = 2
-gnss = true
-gnss_interval_s = 0.5
-gnss_position_m = [1, 1, 2]
-gnss_velocity_m_s = [0.05, 0.05, 0.1]
-gnss_lever_arm_m = [0.1, 0, -0.2]
-baro = true
-mag = true
-airspeed = true
+[sensors.imu]
+noise_scale = 2
+[sensors.gnss]
+interval_s = 0.5
+position_ned_m = [1, 1, 2]
+velocity_ned_m_s = [0.05, 0.05, 0.1]
+lever_arm_m = [0.1, 0, -0.2]
+[sensors.baro]
+[sensors.mag]
+[sensors.airspeed]
 
 [estimator]
 kind = "ukf"
@@ -156,8 +156,12 @@ speed_at_20_feet_m_s = 15.4
 height_above_ground_m = 50
 airspeed_m_s = 5
 
-[source.sensors]
-gnss_lever_arm_m = [0.1, 0, -0.2]
+[sensors.gnss]
+lever_arm_m = [0.1, 0, -0.2]
+[sensors.imu]
+[sensors.baro]
+[sensors.mag]
+[sensors.airspeed]
 
 [estimator]
 kind = "ekf"
@@ -185,9 +189,12 @@ speed_at_20_feet_m_s = 15.4
 height_above_ground_m = 50
 airspeed_m_s = 25
 
-[source.sensors]
-gnss_lever_arm_m = [0.1, 0, -0.2]
-airspeed = true
+[sensors.gnss]
+lever_arm_m = [0.1, 0, -0.2]
+[sensors.imu]
+[sensors.baro]
+[sensors.mag]
+[sensors.airspeed]
 
 [estimator]
 kind = "ukf"
@@ -215,8 +222,12 @@ kind = "steady"
 to_north_m_s = 3.75
 to_east_m_s = -5
 
-[source.sensors]
-gnss_lever_arm_m = [0.1, 0, -0.2]
+[sensors.gnss]
+lever_arm_m = [0.1, 0, -0.2]
+[sensors.imu]
+[sensors.baro]
+[sensors.mag]
+[sensors.airspeed]
 
 [estimator]
 kind = "ekf"

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::{panic, thread};
 
 use brant_cli::config::{
-    ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig,
+    ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig, ImuKey,
     LateMeasurements, MissionSource, OutageConfig, Output, RouteConfig, SensorsConfig, SimulatorKind, SimulatorSource,
     StartConfig, VehicleConfig, VehicleKind, WindConfig,
 };
@@ -236,7 +236,7 @@ fn true_track(log: &Path) -> Vec<Place> {
 #[test]
 fn the_aircraft_reaches_its_line_on_the_way_there_too() {
     let mut config = demo(VehicleKind::FixedWing, &folder("no_outage"));
-    config.source.sensors.gnss_outage = None;
+    config.source.gnss_outage = None;
     let summary = fly::run(&config).unwrap();
     check(VehicleKind::FixedWing, &summary);
     assert_eq!(summary.outage, None);
@@ -331,14 +331,13 @@ fn in_code(output: &Path) -> FlightConfig {
                 to_north_m_s: -5.0,
                 to_east_m_s: 3.75,
             },
-            sensors: SensorsConfig {
-                gnss_outage: Some(OutageConfig {
-                    begin_s: 100.0,
-                    duration_s: 30.0,
-                }),
-                ..SensorsConfig::default()
-            },
+            imu_failure: Vec::new(),
+            gnss_outage: Some(OutageConfig {
+                begin_s: 100.0,
+                duration_s: 30.0,
+            }),
         },
+        sensors: None,
         vehicle: VehicleConfig {
             kind: VehicleKind::Multirotor,
         },
@@ -354,6 +353,12 @@ fn in_code(output: &Path) -> FlightConfig {
             late_measurements: LateMeasurements::Rollback,
             ..EstimatorConfig::new(EstimatorKind::Ekf)
         },
+        for_every_imu: vec![
+            ImuKey::AccelNoise,
+            ImuKey::GyroNoise,
+            ImuKey::AccelBiasWalk,
+            ImuKey::GyroBiasWalk,
+        ],
         guidance: GuidanceConfig::VectorField {
             approach_angle_deg: None,
             gain_per_m: None,
@@ -387,6 +392,8 @@ fn code_and_file_give_the_same_bytes_and_so_does_a_replay() {
 
     let flown = from_file.join("flight.mcap");
     replay::run(&ReplayConfig {
+        withhold: None,
+        corrupt: None,
         source: Source::Recording {
             path: flown.clone(),
             date: Some(config.source.date),
@@ -446,12 +453,12 @@ fn what_cannot_be_flown_is_refused_before_anything_is_written() {
     );
     let outage = |begin_s, duration_s| {
         move |config: &mut FlightConfig| {
-            config.source.sensors.gnss_outage = Some(OutageConfig { begin_s, duration_s });
+            config.source.gnss_outage = Some(OutageConfig { begin_s, duration_s });
         }
     };
-    refused(outage(-1.0, 30.0), &["[source.sensors]", "gnss_outage.begin_s"]);
-    refused(outage(1.0, 0.0), &["[source.sensors]", "gnss_outage.duration_s"]);
-    refused(outage(1.0, f64::NAN), &["[source.sensors]", "gnss_outage.duration_s"]);
+    refused(outage(-1.0, 30.0), &["[source]", "gnss_outage.begin_s"]);
+    refused(outage(1.0, 0.0), &["[source]", "gnss_outage.duration_s"]);
+    refused(outage(1.0, f64::NAN), &["[source]", "gnss_outage.duration_s"]);
 }
 
 #[test]
@@ -481,7 +488,10 @@ fn an_item_or_a_fence_that_cannot_be_is_named() {
 fn a_vehicle_that_never_gets_ready_says_why() {
     let folder = folder("not_ready");
     let mut config = demo(VehicleKind::FixedWing, &folder);
-    config.source.sensors.gnss = false;
+    config.source.gnss_outage = Some(OutageConfig {
+        begin_s: 0.0,
+        duration_s: 1e4,
+    });
     let error = fly::run(&config).unwrap_err();
     let message = error.to_string();
     for part in ["on the ground", "GNSS", "failed-flight.mcap"] {
@@ -500,6 +510,37 @@ fn a_vehicle_that_never_gets_ready_says_why() {
     assert_eq!(summary.mission.unwrap().stages, []);
 }
 
+/// It would wait for its heading or its position for good, so it is refused before anything flies.
+#[test]
+fn a_mission_without_a_magnetometer_or_gnss_is_refused_before_the_start() {
+    for kind in [VehicleKind::Multirotor, VehicleKind::FixedWing] {
+        let config = demo(kind, &folder("lacks-a-sensor"));
+        let on_board = config.sensors_on_board();
+        for (key, sensors) in [
+            (
+                "mag",
+                SensorsConfig {
+                    mag: None,
+                    ..on_board.clone()
+                },
+            ),
+            ("gnss", SensorsConfig { gnss: None, ..on_board }),
+        ] {
+            let mut config = config.clone();
+            config.sensors = Some(sensors);
+            config.estimator.mag = false;
+            for refused in [fly::check(&config).unwrap_err(), fly::run(&config).unwrap_err()] {
+                let FlightError::Setting { section, problem } = refused else {
+                    panic!("{refused}");
+                };
+                assert_eq!(section, "[sensors]");
+                assert!(problem.starts_with(&format!("{key}: ")), "{problem}");
+            }
+            assert!(!config.output.folder.join("flight.mcap").exists());
+        }
+    }
+}
+
 /// On its launcher, an aircraft doesn't believe its airspeed, and in still air it feels the launch before it is fast enough
 /// for that. This is no failure. A sensor that gives nothing in the air, either, has failed since the vehicle was armed.
 #[test]
@@ -509,7 +550,10 @@ fn only_an_airspeed_that_stays_bad_in_the_air_is_a_failure() {
     let summary = fly::run(&config).unwrap();
     assert!(summary.failures.is_empty(), "{summary}");
 
-    config.source.sensors.airspeed = Some(false);
+    config.sensors = Some(SensorsConfig {
+        airspeed: None,
+        ..config.sensors_on_board()
+    });
     let summary = fly::run(&config).unwrap();
     let [failure] = &summary.failures[..] else {
         panic!("{summary}");
