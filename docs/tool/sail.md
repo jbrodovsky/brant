@@ -8,30 +8,30 @@ brant sail examples/sail.toml
 stays at the last one for two minutes, and comes back. It takes some seconds:
 
 ```text
-The trip took 501.8 s.
+The trip took 501.3 s.
 
 item             part  until (s)  off the way, RMS (m)  largest (m)
-1               waits       15.0                     -            -
-1           casts off       15.0                     -            -
-2         sails there       79.7                  0.42         0.83
-3         sails there      136.4                  1.37         4.66
-4         sails there      195.5                  0.67         2.64
-5     holds its place      315.5                  3.98         4.88
-5          turns back      315.5                     -            -
-4          sails back      374.2                  1.16         2.63
-3          sails back      433.6                  0.52         1.00
-2          sails back      503.8                  0.71         1.33
-1           is moored      513.8                  3.33         3.95
+1               waits       13.0                     -            -
+1           casts off       13.0                     -            -
+2         sails there       78.5                  0.40         0.98
+3         sails there      134.9                  1.18         4.29
+4         sails there      194.2                  0.73         2.70
+5     holds its place      314.2                  3.94         4.88
+5          turns back      314.2                     -            -
+4          sails back      373.4                  1.14         2.79
+3          sails back      433.2                  0.57         1.15
+2          sails back      503.3                  0.68         1.30
+1           is moored      513.3                  3.35         3.93
 
 
 navigation error      RMS  largest  RMS in standard deviations
-position (m)        0.773    2.212                        0.96
-velocity (m/s)      0.118    0.349                        1.03
-attitude (degrees)  0.746    2.742                        1.23
+position (m)        0.774    2.211                        0.96
+velocity (m/s)      0.118    0.311                        1.03
+attitude (degrees)  0.982    3.719                        1.24
 
 measurements   accepted  forced  rejected  unused
-barometer         12536       0         8       0
-magnetometer       5017       0         0       0
+barometer         12524       0         9       0
+magnetometer       5013       0         0       0
 GNSS position       501       0         0       0
 GNSS velocity       501       0         0       0
 

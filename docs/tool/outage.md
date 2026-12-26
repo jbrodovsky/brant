@@ -14,13 +14,13 @@ brant outage target/demo/multirotor/flight.mcap --plot target/outage.svg
 GNSS lost 28 times for 60 s, every 10 s in the air.
 
 horizontal error in m after   half  9 in 10  worst  filter's own
-1 s                            0.2      0.3    1.0           0.6
-2 s                            0.3      0.6    1.2           0.6
-5 s                            0.7      1.5    2.1           1.1
-10 s                           2.3      4.7    6.9           3.1
-20 s                           8.7     20.6   23.8          11.2
-30 s                          20.9     47.7   60.9          26.5
-60 s                         115.2    233.4  314.6         131.8
+1 s                            0.2      0.4    1.0           0.6
+2 s                            0.3      0.7    1.1           0.6
+5 s                            0.8      1.7    2.4           1.1
+10 s                           2.4      5.0    8.9           3.1
+20 s                           9.1     20.0   30.8          11.2
+30 s                          21.2     48.2   66.8          26.5
+60 s                         114.9    229.9  294.6         131.7
 
 It is the distance from the same filter with all fixes, which takes itself to be 0.5 m off.
 ```

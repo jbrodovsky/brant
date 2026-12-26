@@ -56,12 +56,12 @@ The water flows to the north-east at 0.4 m/s. GNSS is gone from 35 s to 90 s:
   0.0 s: finds out where it is
  12.0 s: ready, so it is armed and let go
  12.0 s: takeoff
- 14.0 s: mission
+ 12.0 s: mission
  56.9 s: descend, because the navigation is lost: the position is too uncertain
- 91.0 s: mission
-229.6 s: return
-341.4 s: land
-351.4 s: disarmed
+ 90.0 s: mission
+228.8 s: return
+341.0 s: land
+351.0 s: disarmed
 4.2 m from where it started
 ```
 
@@ -69,7 +69,7 @@ The water flows to the north-east at 0.4 m/s. GNSS is gone from 35 s to 90 s:
 
 The names of the modes are those of an aircraft: in `descend`, the boat drifts.
 
-It was 29 m off its line when it stopped. The 10 m are a standard deviation, so the true error is often larger. This is one of the worst of
+It was 28 m off its line when it stopped. The 10 m are a standard deviation, so the true error is often larger. This is one of the worst of
 24 runs with other noise. If there is no room for that, lower `position` in `lost_limits`.
 
 ## What to look out for

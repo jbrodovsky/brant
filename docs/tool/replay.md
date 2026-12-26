@@ -17,12 +17,12 @@ brant replay examples/demo/replay.toml
 
 ```text
 estimator  segments  accepted  forced  rejected  unused  position NIS/DOF  velocity NIS/DOF
-ekf               1       676       0         0       0             1.041             1.002
-ukf               1       676       0         0       0             1.041             1.002
+ekf               1       672       0         0       0             1.035             1.002
+ukf               1       672       0         0       0             1.036             1.002
 
 distance from the recorded fixes  fixes  RMS m  median m  95% m  max m
-ekf                                 143    9.7       3.7   24.6   41.8
-ukf                                 143    9.7       3.7   24.6   41.8
+ekf                                 143    9.6       3.8   24.4   42.1
+ukf                                 143    9.6       3.8   24.4   42.1
 
 The log and the plots are in target/demo/replay.
 ```

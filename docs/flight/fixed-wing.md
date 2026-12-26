@@ -60,7 +60,7 @@ It has no GNSS for 30 s:
 ![Seen from above: the launch to the north, a circle around the waypoint, the way back, and a circle that leads into the landing](../figures/demo_fixed_wing.svg)
 
 ```text
-It touched the ground at 247.2 s, 13.0 m from its place (13.0 m along its way and 0.5 m across), at 0.52 m/s down and with a bank of 0 degrees.
+It touched the ground at 236.6 s, 10.9 m from its place (10.9 m along its way and 0.5 m across), at 0.49 m/s down and with a bank of 1 degrees.
 ```
 
 The aircraft has the wind behind it when it turns onto its lines, so it swings out there.
