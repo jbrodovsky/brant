@@ -119,6 +119,7 @@ The [milestones](https://github.com/jbrodovsky/brant/milestones) say what comes 
 | [`brant-route`](crates/brant-route/) | Drives a robot to a place on such a map, around what is in the way | no |
 | [`brant-world`](crates/brant-world/) | Simulated rooms, with a lidar and a robot that carries it | no |
 | [`brant-drivers`](crates/brant-drivers/) | Reads what sensors send. So far 2D lidars, a GNSS receiver, an IMU chip, motion capture and a robot base, tried only in simulation | yes |
+| [`brant-tags`](crates/brant-tags/) | Finds AprilTags in the pictures of a camera, and where the vehicle is by them | no |
 | [`brant-devices`](crates/brant-devices/) | Simulated devices that send the same bytes as real ones, for testing drivers | no |
 | [`brant-logs`](crates/brant-logs/) | Reads flight logs of PX4, ArduPilot and Brant | no |
 | [`brant-doctor`](crates/brant-doctor/) | Finds what is wrong with the navigation in such a log | no |

@@ -12,10 +12,10 @@ use std::process::{Command, Output, Stdio};
 use brant_cli::config::{
     AirspeedConfig, BaroConfig, ControllerConfig, DriveFile, EstimatorConfig, FenceConfig, FlightConfig, GnssConfig,
     GoalConfig, GroundConfig, GuidanceConfig, HillConfig, ImuChipConfig, ImuConfig, ItemConfig, LegConfig, MagConfig,
-    MavlinkConfig, MissionConfig, MissionSource, OdometryConfig, OdometryKind, OdometrySensorConfig, OutageConfig,
-    PlaceConfig, RangeConfig, ReceiverConfig, RecordConfig, RobotConfig, RobotSensorsConfig, RoomsSource, RouteConfig,
-    RouteStartConfig, SensorsConfig, SimulatorSource, StartConfig, StartHeadingConfig, VehicleConfig, WindConfig,
-    ZoneConfig,
+    MavlinkConfig, MissionConfig, MissionSource, MountingConfig, OdometryConfig, OdometryKind, OdometrySensorConfig,
+    OutageConfig, PlaceConfig, RangeConfig, ReceiverConfig, RecordConfig, RobotConfig, RobotSensorsConfig, RoomsSource,
+    RouteConfig, RouteStartConfig, SensorsConfig, SimulatorSource, StartConfig, StartHeadingConfig, TagConfig,
+    TagUncertaintyConfig, TagsConfig, VehicleConfig, WindConfig, ZoneConfig,
 };
 use brant_cli::drive::{self, DriveConfig};
 use brant_cli::fly;
@@ -281,6 +281,26 @@ fn the_template_of_a_recording_has_every_key_and_the_true_defaults() {
         everything.estimator.late_measurements,
         config.estimator.late_measurements
     );
+}
+
+#[test]
+fn the_template_of_tags_has_every_key_and_the_true_defaults() {
+    let template = FileKind::Tags.template();
+    for (section, keys) in [
+        ("", keys::<TagsConfig>()),
+        ("mounting", keys::<MountingConfig>()),
+        ("uncertainty", keys::<TagUncertaintyConfig>()),
+        ("tags", keys::<TagConfig>()),
+    ] {
+        assert_has_keys(template, section, &keys);
+    }
+    let config: TagsConfig = read(template);
+    let everything: TagsConfig = read(&with_options(template, |number| {
+        let line = template.lines().nth(number).unwrap();
+        line.starts_with('#') && key_of(line).is_some()
+    }));
+    assert_eq!(everything, config);
+    assert_eq!((config.mounting, config.uncertainty), Default::default());
 }
 
 /// The template with the options of these lines taken in, counted from 0.
@@ -668,6 +688,7 @@ fn the_command_prints_a_template_or_writes_a_new_file() {
         (&["setup", "mission"], FileKind::Mission),
         (&["setup", "drive"], FileKind::Drive),
         (&["setup", "record"], FileKind::Record),
+        (&["setup", "tags"], FileKind::Tags),
     ] {
         let done = brant(&folder, arguments, "");
         assert!(done.status.success());

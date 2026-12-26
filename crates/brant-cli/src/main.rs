@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use brant_cli::config::{
-    DriveFile, FlightConfig, ItemConfig, MissionConfig, Output, PlaceConfig, RecordConfig, RouteConfig,
+    DriveFile, FlightConfig, ItemConfig, MissionConfig, Output, PlaceConfig, RecordConfig, RouteConfig, TagsConfig,
 };
 use brant_cli::diagram::{Sheet, Viewer};
 use brant_cli::doctor;
@@ -22,6 +22,7 @@ use brant_cli::plan::{plan_mission, write_mission};
 use brant_cli::record;
 use brant_cli::results;
 use brant_cli::setup::{self, FileKind};
+use brant_cli::tags::{self, LOCATION_HEADS};
 use brant_doctor::{Severity, report};
 use clap::{Parser, Subcommand, ValueEnum};
 use strapdown_cli::config::ReplayConfig;
@@ -222,6 +223,19 @@ enum Command {
         #[arg(long, value_name = "SECONDS")]
         gnss_delay_s: Option<f64>,
     },
+    /// Say where pictures were taken, by the AprilTags in them.
+    ///
+    /// The config file says where the tags hang, and how the camera sits on the vehicle: `brant setup tags` prints one. It names the
+    /// calibration file of the camera, from ROS or OpenCV. Only the family tag36h11 is read.
+    ///
+    /// A picture that doesn't say where it was taken gets a line with the reason.
+    Tags {
+        /// The TOML config file. Paths in it are relative to the folder in which this command runs.
+        config: PathBuf,
+        /// The pictures, PNG or JPEG, as the camera has taken them.
+        #[arg(required = true, value_name = "PICTURE")]
+        pictures: Vec<PathBuf>,
+    },
 }
 
 /// The config files that `setup` can make.
@@ -237,6 +251,8 @@ enum SetupKind {
     Drive,
     /// The sensors of a Linux computer, for `brant record`.
     Record,
+    /// A camera and where AprilTags hang, for `brant tags`.
+    Tags,
 }
 
 /// The severity of a finding from which on the command fails.
@@ -317,6 +333,7 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
             config.source.rooms = rooms.clone().or(config.source.rooms);
             drive_as(&DriveConfig::try_from(&config)?)?.into()
         }
+        Command::Tags { config, pictures } => locate(&TagsConfig::read(config)?, pictures)?.into(),
         Command::Record { config, output } => record_to(&RecordConfig::read(config)?, output)?.into(),
         Command::Doctor {
             log,
@@ -442,6 +459,7 @@ fn set_up(kind: SetupKind, guided: bool, output: Option<&Path>) -> Result<String
             }
             SetupKind::Drive => Err(no_questions("a drive")),
             SetupKind::Record => Err(no_questions("a recording")),
+            SetupKind::Tags => Err(no_questions("tags")),
         };
     }
     let file = match kind {
@@ -450,6 +468,7 @@ fn set_up(kind: SetupKind, guided: bool, output: Option<&Path>) -> Result<String
         SetupKind::Mission => FileKind::Mission,
         SetupKind::Drive => FileKind::Drive,
         SetupKind::Record => FileKind::Record,
+        SetupKind::Tags => FileKind::Tags,
     };
     let Some(output) = output else {
         return Ok(file.template().to_owned());
@@ -464,6 +483,7 @@ fn set_up(kind: SetupKind, guided: bool, output: Option<&Path>) -> Result<String
         SetupKind::Record => {
             format!("Say in {path} how your sensors are connected. Then: brant record {path} -o drive.mcap\n")
         }
+        SetupKind::Tags => format!("Say in {path} where your tags hang. Then: brant tags {path} picture.png\n"),
     })
 }
 
@@ -553,6 +573,17 @@ fn drive_as(config: &DriveConfig) -> Result<String, Box<dyn Error>> {
     }
     print_to(io::stdout().lock(), &text)?;
     Err("the robot gave a goal up or touched a wall".into())
+}
+
+/// Says where each picture was taken, one line for each.
+fn locate(config: &TagsConfig, pictures: &[PathBuf]) -> Result<String, Box<dyn Error>> {
+    let locator = tags::tag_locator(config)?;
+    let mut lines = vec![LOCATION_HEADS.to_owned()];
+    for picture in pictures {
+        let location = tags::locate_picture(&locator, picture)?;
+        lines.push(tags::location_line(picture, &location));
+    }
+    Ok(format!("{}\n", lines.join("\n")))
 }
 
 /// Records until Ctrl-C, and says meanwhile how it goes. Returns what is in the log.

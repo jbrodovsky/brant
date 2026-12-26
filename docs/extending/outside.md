@@ -1,6 +1,6 @@
 # Sources of positions
 
-A vehicle can learn its position from a GNSS receiver, from motion capture, or from markers and a map. **Brant doesn't
+A vehicle can learn its position from a GNSS receiver, from [motion capture](drivers.md#motion-capture), or from [tags on the walls](tags.md). **Brant doesn't
 presume any of them.** You say which source you trust most, which comes next and so on. The best one that works leads.
 
 GNSS comes from its driver. Any other program that finds a position or a velocity in its own way can tell the autopilot,

@@ -1,8 +1,8 @@
 //! What a flight does: the world that it is in, the autopilot's parts, the mission and where its output goes. What a
-//! mission is planned for. And which devices a recording reads.
+//! mission is planned for. And which devices a recording reads, and where tags hang.
 //!
-//! `brant fly` takes a [`FlightConfig`], `brant drive` a [`DriveFile`], `brant plan` a [`RouteConfig`], and `brant record` a
-//! [`RecordConfig`]. Each is made in code or read from a TOML file, with the same result.
+//! `brant fly` takes a [`FlightConfig`], `brant drive` a [`DriveFile`], `brant plan` a [`RouteConfig`], `brant record` a
+//! [`RecordConfig`], and `brant tags` a [`TagsConfig`]. Each is made in code or read from a TOML file, with the same result.
 //!
 //! **A path in a config is relative to the folder in which the program runs**, not to that of the
 //! config file. An unknown key or part is an error.
@@ -20,6 +20,7 @@ mod record;
 mod route;
 mod sections;
 mod sensors;
+mod tags;
 
 use std::fmt;
 use std::fs;
@@ -46,6 +47,7 @@ pub use sensors::{
     OdometrySensorConfig, RangeConfig, SensorsConfig,
 };
 pub use strapdown_cli::config::{Date, EstimatorConfig, EstimatorKind, LateMeasurements, Output};
+pub use tags::{MountingConfig, Surface, TagConfig, TagUncertaintyConfig, TagsConfig};
 
 /// Why a config file cannot be used. A command checks the values after it has read them, and has its own errors for
 /// those.

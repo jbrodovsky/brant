@@ -9,6 +9,7 @@
 //! How far its navigation would have drifted without GNSS says [`outage`].
 //! The block diagrams in a Rust file are checked and drawn by [`mod@diagram`], without compiling them.
 //! Real sensors of a Linux computer are read, logged and navigated with by [`mod@record`].
+//! Where pictures were taken, by the tags in them, says [`mod@tags`].
 //! What these found is written as JSON by [`results`].
 //! A config file to start from is made by [`setup`].
 
@@ -23,6 +24,7 @@ pub mod record;
 pub mod results;
 pub mod setup;
 mod size;
+pub mod tags;
 
 /// The README, so that its examples are compiled with the documentation tests.
 #[cfg(doctest)]
