@@ -12,7 +12,10 @@ use std::process::{Command, Output, Stdio};
 use brant_cli::config::{
     AirspeedConfig, BaroConfig, ControllerConfig, DriveFile, EstimatorConfig, FenceConfig, FlightConfig, GnssConfig,
     GoalConfig, GroundConfig, GuidanceConfig, HillConfig, ImuChipConfig, ImuConfig, ImuFailureConfig, ImuFailureKind,
-    ItemConfig, LegConfig, LidarSensorConfig, MagConfig, MavlinkConfig, MissionConfig, MissionSource, MountingConfig, OdometryConfig, OdometryKind, OdometrySensorConfig, OutageConfig, PlaceConfig, RangeConfig, ReceiverConfig, RecordConfig, RobotConfig, RobotSensorsConfig, RoomsSource, RouteConfig, RouteStartConfig, SensorsConfig, SimulatorSource, StartConfig, StartHeadingConfig, TagConfig, TagUncertaintyConfig, TagsConfig, VehicleConfig, WindConfig, ZoneConfig,
+    ItemConfig, LegConfig, LidarSensorConfig, MagConfig, MavlinkConfig, MissionConfig, MissionSource, MountingConfig,
+    OdometryConfig, OdometryKind, OdometrySensorConfig, OutageConfig, PlaceConfig, RangeConfig, ReceiverConfig,
+    RecordConfig, RobotConfig, RoomsSource, RouteConfig, RouteStartConfig, SensorsConfig, SimulatorSource, StartConfig,
+    StartHeadingConfig, TagConfig, TagUncertaintyConfig, TagsConfig, VehicleConfig, WindConfig, ZoneConfig,
 };
 use brant_cli::drive::{self, DriveConfig};
 use brant_cli::fly;
