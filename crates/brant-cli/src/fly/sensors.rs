@@ -11,14 +11,15 @@ use strapdown_physics::{
 };
 
 use super::error::{FlightError, Section};
+use super::sources::Sources;
 use super::world::start_sigmas;
 use crate::config::{
     AirspeedConfig, BaroConfig, BaroModel, GnssConfig, GnssModel, ImuConfig, MagConfig, MagModel, OdometryKind,
     OdometrySensorConfig, RangeConfig, SensorsConfig,
 };
 
-/// The simulated sensors that `config` asks for.
-pub(super) fn suite(config: &SensorsConfig, seed: u64) -> Result<SensorSuite, FlightError> {
+/// The simulated sensors that `config` asks for, with only these `sources` of errors.
+pub(super) fn suite(config: &SensorsConfig, sources: Sources, seed: u64) -> Result<SensorSuite, FlightError> {
     let section = Section::new("[sensors]");
     let Some(imu) = &config.imu else {
         return Err(section.refuse(
@@ -40,7 +41,7 @@ pub(super) fn suite(config: &SensorsConfig, seed: u64) -> Result<SensorSuite, Fl
         odometry: both_odometry_errors(&config.odometry)?,
         ..SensorErrors::new(imu_errors(imu)?)
     };
-    SensorSuite::new(errors, Seed::single(seed)).map_err(|error| section.refuse(error))
+    SensorSuite::new(sources.limit(errors), Seed::single(seed)).map_err(|error| section.refuse(error))
 }
 
 /// Refuses sensors with which a vehicle on the ground can't find out where it is and where it points. It would wait for them
