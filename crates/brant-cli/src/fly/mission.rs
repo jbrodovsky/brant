@@ -79,16 +79,17 @@ pub(super) fn expected<V: SimulatedVehicle>(config: &FlightConfig, orders: Order
     let Orders::File(source) = orders else {
         return Ok(Time::default());
     };
-    Ok(duration::<V>(&read(source)?.0, wind.norm()))
+    let start = Start::on_the_ground::<V>(&config.source.start)?;
+    Ok(duration::<V>(&read(source, start.place)?.0, wind.norm()))
 }
 
-/// The mission in the file of `source`, with its fences.
-fn read(source: &MissionSource) -> Result<(Mission, Fences), FlightError> {
+/// The mission in the file of `source`, with its fences. Their corners are measured from `origin`.
+fn read(source: &MissionSource, origin: Geodetic) -> Result<(Mission, Fences), FlightError> {
     let file = MissionConfig::read(&source.file)?;
     let refuse = |problem: String| Section::new(&source.file.display().to_string()).refuse(problem);
     let mission = file.mission().map_err(|error| refuse(error.to_string()))?;
     let fences = file.geofences().map_err(|error| refuse(error.to_string()))?;
-    let fences = Fences::new(&fences).map_err(|error| refuse(format!("`[[fence]]`: {error}")))?;
+    let fences = Fences::new(origin, &fences).map_err(|error| refuse(format!("`[[fence]]`: {error}")))?;
     Ok((mission, fences))
 }
 
@@ -147,9 +148,10 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
     /// Makes the parts that `config` asks for. The vehicle stands still.
     fn prepare(config: &FlightConfig, orders: Orders<'_>) -> Result<Self, FlightError> {
         let wind_speed = world::mean_wind(&config.source.wind)?.norm();
+        let start = Start::on_the_ground::<V>(&config.source.start)?;
         let (link, fences, pace, expected) = match orders {
             Orders::File(source) => {
-                let (mission, fences) = read(source)?;
+                let (mission, fences) = read(source, start.place)?;
                 let expected = duration::<V>(&mission, wind_speed);
                 (Link::new(&mission), fences, None, Some(expected))
             }
@@ -164,7 +166,6 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
                 )
             }
         };
-        let start = Start::on_the_ground::<V>(&config.source.start)?;
         let world = world::simulator_at_rest::<V>(&config.source, &start)?;
         let outage = Outage::new(&config.source.sensors)?;
         // This refuses the settings of an estimator that can't be made.

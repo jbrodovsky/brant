@@ -275,7 +275,9 @@ This plans a flight to a goal and back: take off, fly around forbidden areas and
 same way and land. The route file names the vehicle, the goal, the wind to expect, the hills and the fences. If there is
 no way, the error says what is in it. The [example](../../examples/route.toml) explains each key.
 
-The mission file has the items of the mission and the fences, in metres from the start:
+The mission file has the items of the mission and the fences. The corners of the fences are in metres from `[source.start]`, and
+stay there. The items are in metres from where the vehicle believes that it stands when it is armed, which is off by the
+error of GNSS. So let the clearance cover that error, too:
 
 ```toml
 [[item]]

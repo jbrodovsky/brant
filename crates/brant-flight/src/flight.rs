@@ -10,14 +10,15 @@ use strapdown::{
 };
 
 use crate::failsafe::{self, Problems, Reaction};
+use crate::fences::FencesFromStart;
 use crate::ground_watch::GroundWatch;
 use crate::height_watch::HeightWatch;
 use crate::mode::Activity;
 use crate::pose_memory::PoseMemory;
 use crate::route::Route;
 use crate::{
-    Autopilot, AutopilotConfig, CommanderConfig, ControlFault, CourseLaw, Doubts, Failsafe, Failure, Fences,
-    FlightState, FromPath, Instruction, Leg, Manoeuvre, Manoeuvres, Mode, MotionLaw, Output, PathFollower, PathPoint,
+    Autopilot, AutopilotConfig, CommanderConfig, ControlFault, CourseLaw, Doubts, Failsafe, Failure, FlightState,
+    FromPath, Instruction, Leg, Manoeuvre, Manoeuvres, Mode, MotionLaw, Output, PathFollower, PathPoint,
     PositionSource, Progress, Situation, SourceRanking, Stage, Status,
 };
 
@@ -335,7 +336,7 @@ where
             && !self.doubts.concern(interrupted.stage.mode.needs())
     }
 
-    fn problems(&self, now: Micros, fences: &Fences) -> Problems {
+    fn problems(&self, now: Micros, fences: &FencesFromStart) -> Problems {
         let path = self.refused_leg.or(self.autopilot_status.path);
         Problems {
             part: failsafe::lasting_failure(&self.autopilot_status, now),
@@ -347,7 +348,7 @@ where
     }
 
     /// Does what the table of [`failsafe`] says. This returns the end of the flight, if that is it.
-    fn react(&mut self, now: Micros, fences: &Fences) -> Option<End> {
+    fn react(&mut self, now: Micros, fences: &FencesFromStart) -> Option<End> {
         let problems = self.problems(now, fences);
         self.watch.is_outside = problems.fence.is_some();
         let Some((failsafe, reaction)) = problems.reaction(self.activity()) else {
@@ -382,7 +383,7 @@ where
     /// says whether the flight is over.
     ///
     /// If a manoeuvre is over, the next one begins, but the vehicle is asked for its instruction only in the next step.
-    pub(crate) fn decide(&mut self, now: Micros, fences: &Fences) -> Option<End> {
+    pub(crate) fn decide(&mut self, now: Micros, fences: &FencesFromStart) -> Option<End> {
         let needs = self.stage.mode.needs();
         let has_not_left = self.stage.mode == Mode::TakeOff && self.progress == Progress::OnTheGround;
         if has_not_left && self.doubts.have_lasted(needs, now) {
