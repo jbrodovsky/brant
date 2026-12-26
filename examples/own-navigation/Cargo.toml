@@ -1,0 +1,32 @@
+# Two ways to navigate with something of your own, built as anyone outside of Brant would build them. Brant's guide
+# explains both under "Parts of your own".
+
+[package]
+name = "own-navigation"
+description = "Flies Brant on an estimator from another crate, and on its usual one with one more measurement."
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT OR Apache-2.0"
+publish = false
+
+# There is no example in its documentation, and rustdoc would look for a file of the repository around it.
+[lib]
+doctest = false
+
+# Not a part of the workspace around it.
+[workspace]
+
+[dependencies]
+# In a repository of your own, write `{ git = "https://github.com/jbrodovsky/brant", rev = "<commit>" }`. strapdown comes
+# from here too, so that there is one copy of its types.
+brant-flight = { path = "../../crates/brant-flight" }
+# Only for the simulated vehicle.
+brant-examples = { path = "../../crates/brant-examples" }
+rand_chacha = { version = "0.10", default-features = false }
+rand_core = { version = "0.10", default-features = false }
+rand_distr = { version = "0.6", default-features = false }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
