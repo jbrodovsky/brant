@@ -92,12 +92,16 @@ impl Route {
     /// # Errors
     ///
     /// Returns a [`CompareError::Mission`] if it isn't a take-off, two or more waypoints with at most one loiter after
-    /// the first, and a landing. A return isn't allowed, because the two autopilots go different ways back.
+    /// the first, and a landing. A return isn't allowed, because the two autopilots go different ways back. Nor is a
+    /// fence, because only Brant would be told of it.
     pub fn new(mission: &MissionConfig) -> Result<Self, CompareError> {
         let refuse = |why| Err(CompareError::Mission(why));
         let [ItemConfig::TakeOff { height_m }, ways @ .., ItemConfig::Land {}] = mission.item.as_slice() else {
             return refuse("it has to begin with a take-off and end with a landing");
         };
+        if !mission.fence.is_empty() {
+            return refuse("it has a fence, and PX4 isn't told of it");
+        }
         let mut points = vec![Vector3::new(0.0, 0.0, *height_m)];
         let mut hover = None;
         for item in ways {
