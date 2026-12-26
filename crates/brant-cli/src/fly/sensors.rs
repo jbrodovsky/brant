@@ -26,6 +26,9 @@ pub(super) fn suite(config: &SensorsConfig, seed: u64) -> Result<SensorSuite, Fl
              `[sensors.imu]`, or `[imu]` in a file of its own",
         ));
     };
+    if config.lidar.is_some() {
+        return Err(section.refuse("lidar: a flight can't use one yet"));
+    }
     let gnss_delay = config.gnss.as_ref().map_or(Ok(Micros(0)), gnss_delay)?;
     let errors = SensorErrors {
         gnss: config.gnss.as_ref().map(gnss_errors).transpose()?,
@@ -40,7 +43,7 @@ pub(super) fn suite(config: &SensorsConfig, seed: u64) -> Result<SensorSuite, Fl
     SensorSuite::new(errors, Seed::single(seed)).map_err(|error| section.refuse(error))
 }
 
-fn imu_errors(config: &ImuConfig) -> Result<ImuErrors, FlightError> {
+pub(crate) fn imu_errors(config: &ImuConfig) -> Result<ImuErrors, FlightError> {
     let section = Section::new("[sensors.imu]");
     let scale = section.more_than_zero("noise_scale", config.noise_scale)?;
     let stated = |key, number: Option<f64>| number.map(|number| section.zero_or_more(key, number)).transpose();
@@ -189,7 +192,9 @@ fn range_errors(config: &RangeConfig) -> Result<RangeErrors, FlightError> {
 
 /// The errors of up to two odometry sensors. The samples of the first say that they are from source 1, and those of the
 /// other from source 2.
-fn both_odometry_errors(configs: &[OdometrySensorConfig]) -> Result<[Option<OdometryErrors>; 2], FlightError> {
+pub(crate) fn both_odometry_errors(
+    configs: &[OdometrySensorConfig],
+) -> Result<[Option<OdometryErrors>; 2], FlightError> {
     match configs {
         [] => Ok([None, None]),
         [one] => Ok([Some(odometry_errors(one, 1)?), None]),

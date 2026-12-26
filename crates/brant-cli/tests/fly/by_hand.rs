@@ -402,6 +402,8 @@ fn assert_no_defaults(config: &FlightConfig) {
         baro,
         mag,
         airspeed,
+        // A flight refuses it.
+        lidar: _,
     } = config.sensors.clone().unwrap();
     let ImuConfig {
         model,

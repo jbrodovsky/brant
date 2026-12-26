@@ -97,6 +97,8 @@ There can be two of `[[sensors.odometry]]`, such as wheels and a camera.
 
     It is simulated and logged, but the estimator of a flight moves on with an IMU. So a flight without one is refused.
 
+[`brant drive`](drive.md#change-the-sensors) takes the same sections for its robot, and a `[sensors.lidar]`.
+
 To see what happens if the estimator is wrong about a sensor, state that key in `[estimator]` too. It wins there, and the sensor
 stays as it is.
 

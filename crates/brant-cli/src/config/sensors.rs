@@ -18,7 +18,8 @@ use super::{ConfigError, EstimatorConfig, VehicleKind, read_file};
 /// others correct the estimate, or tell the autopilot something that the estimator doesn't use.
 ///
 /// **The autopilot of a flight moves on with an IMU, so [`run`](crate::fly::run) refuses a package without one.** It
-/// simulates and logs odometry, and its estimator leaves that unused.
+/// simulates and logs odometry, and its estimator leaves that unused. The robot of a [drive](crate::drive::run) uses both,
+/// in any mix, and no sensor but these and the lidar.
 ///
 /// In a file, a section without keys is a sensor with the defaults below. A `model` puts the numbers of a datasheet in
 /// their place, and a number that is stated wins over both.
@@ -64,6 +65,8 @@ pub struct SensorsConfig {
     pub airspeed: Option<AirspeedConfig>,
     /// The range finder that looks down, for a landing. The estimator doesn't use it.
     pub range: Option<RangeConfig>,
+    /// The lidar that turns level, with which a robot maps rooms. A flight can't use one yet.
+    pub lidar: Option<LidarSensorConfig>,
 }
 
 impl SensorsConfig {
@@ -88,6 +91,16 @@ impl SensorsConfig {
             mag: Some(MagConfig::default()),
             airspeed: (vehicle == VehicleKind::FixedWing).then(AirspeedConfig::default),
             range: starts_on_the_ground.then(RangeConfig::default),
+            lidar: None,
+        }
+    }
+
+    /// What the robot of a drive carries if its file doesn't say: encoders on its wheels, and a small lidar.
+    pub fn standard_robot() -> Self {
+        Self {
+            odometry: vec![OdometrySensorConfig::new(OdometryKind::Wheels)],
+            lidar: Some(LidarSensorConfig::default()),
+            ..Self::default()
         }
     }
 
@@ -368,11 +381,52 @@ impl Default for RangeConfig {
     }
 }
 
-/// The `[sensors]` of a flight as they are written: a package, or the name of its file.
+/// A lidar that turns level.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct LidarSensorConfig {
+    /// Which one it is.
+    pub model: LidarModel,
+}
+
+/// The lidars to choose from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+#[non_exhaustive]
+pub enum LidarModel {
+    /// The kind that small robots have: [`LidarConfig::small`](brant_world::LidarConfig::small).
+    #[default]
+    Small,
+    /// About what an LD19 does: [`LidarConfig::ld19`](brant_world::LidarConfig::ld19).
+    Ld19,
+}
+
+/// The `[sensors]` of a flight or a drive as they are written: a package, or the name of its file.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum SensorsSection {
     Package(SensorsConfig),
     File(PathBuf),
+}
+
+impl SensorsSection {
+    /// The package, from its file if the section names one.
+    pub(super) fn read(self) -> Result<SensorsConfig, ConfigError> {
+        match self {
+            Self::Package(sensors) => Ok(sensors),
+            Self::File(path) => SensorsConfig::read(&path),
+        }
+    }
+
+    /// The package, if it is in the section itself. Or else the error names the `reader` that also reads its file.
+    pub(super) fn inline(self, reader: &str) -> Result<SensorsConfig, String> {
+        match self {
+            Self::Package(sensors) => Ok(sensors),
+            Self::File(path) => Err(format!(
+                "`[sensors]` names the file {}, which only `{reader}` reads",
+                path.display()
+            )),
+        }
+    }
 }
 
 impl<'de> Deserialize<'de> for SensorsSection {

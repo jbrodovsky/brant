@@ -33,7 +33,7 @@ mod mission;
 mod mission_total;
 mod parts;
 mod recorder;
-mod sensors;
+pub(crate) mod sensors;
 mod summary;
 mod vehicle;
 mod world;

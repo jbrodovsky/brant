@@ -20,6 +20,8 @@ use crate::{FloorPlan, Lidar, LidarConfig, Scan, Scene};
 
 /// How often the simulation looks at the robot.
 const TICK: Micros = Micros(10_000);
+/// The time from one sample of the IMU to the next.
+const IMU_INTERVAL: Micros = Micros(4_000);
 
 /// North and east in metres.
 pub fn position(pose: &PlanarPose) -> Vector2<f64> {
@@ -43,13 +45,73 @@ pub const WHEELS: SourceId = SourceId(1);
 ///
 /// Returns an error if the pose isn't finite.
 pub fn navigator(start: PlanarPose) -> Result<PlanarNavigator, NavError> {
-    let start = PlanarStart {
-        time: Micros(0),
-        pose: start,
-        position_sigma: Length::new::<meter>(0.01),
-        heading_sigma: Angle::new::<degree>(0.5),
-    };
-    PlanarNavigator::new(PlanarConfig::new(plane()?), start)
+    MotionSensors::wheels().navigator(start)
+}
+
+/// What shows a robot how it moves, with the errors of each: an IMU, up to two odometry sensors, or any mix of them.
+///
+/// # Examples
+///
+/// A robot whose wheels have an IMU beside them:
+///
+/// ```
+/// use brant_world::MotionSensors;
+/// use strapdown::PlanarPose;
+/// use strapdown_physics::ImuErrors;
+///
+/// let sensors = MotionSensors { imu: Some(ImuErrors::bmi088()), ..MotionSensors::wheels() };
+/// let navigator = sensors.navigator(PlanarPose::default())?;
+/// # Ok::<(), strapdown::NavError>(())
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MotionSensors {
+    /// The IMU, which measures 250 times a second.
+    pub imu: Option<ImuErrors>,
+    /// What shows how fast the robot moves and turns.
+    pub odometry: [Option<OdometryErrors>; 2],
+}
+
+impl MotionSensors {
+    /// Encoders on small wheels, 50 times a second, and nothing else. They were measured a little wrong, differently for
+    /// each seed: typically, the distance is off by 0.5% and turns are by 1%.
+    pub fn wheels() -> Self {
+        Self {
+            imu: None,
+            odometry: [Some(encoders()), None],
+        }
+    }
+
+    /// An estimator that is told of these sensors, and that knows where the robot starts, to 1 cm and half a degree.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the pose isn't finite or the IMU has no noise.
+    pub fn navigator(&self, start: PlanarPose) -> Result<PlanarNavigator, NavError> {
+        let start = PlanarStart {
+            time: Micros(0),
+            pose: start,
+            position_sigma: Length::new::<meter>(0.01),
+            heading_sigma: Angle::new::<degree>(0.5),
+        };
+        let config = PlanarConfig::new(plane()?);
+        let config = self.imu.map_or(config, |imu| PlanarConfig {
+            accel_noise: imu.accel_noise,
+            gyro_noise: imu.gyro_noise,
+            accel_bias_walk: imu.accel_bias_walk,
+            gyro_bias_walk: imu.gyro_bias_walk,
+            ..config
+        });
+        PlanarNavigator::new(config, start)
+    }
+
+    /// The simulated sensors. Those of a robot without an IMU have one too, which nobody asks.
+    fn suite(&self, seed: Seed) -> Result<SensorSuite, NavError> {
+        let errors = SensorErrors {
+            odometry: self.odometry,
+            ..SensorErrors::new(self.imu.unwrap_or_else(ImuErrors::bmi088))
+        };
+        SensorSuite::new(errors, seed)
+    }
 }
 
 /// How a robot at `to` looks from one at `from`: `north` is forward of it, and `east` is to its right.
@@ -67,12 +129,10 @@ pub fn seen_from(from: &PlanarPose, to: &PlanarPose) -> PlanarPose {
 pub enum Seen {
     /// A turn of the lidar.
     Scan(Scan),
-    /// The odometry of its wheels.
+    /// A reading of what shows how it moves, such as the odometry of its wheels.
     Sensor(SensorEvent),
 }
 
-/// The odometry of small wheels, 50 times a second. They were measured a little wrong, differently for each seed: typically, the
-/// distance is off by 0.5% and turns are by 1%.
 fn encoders() -> OdometryErrors {
     OdometryErrors {
         source: WHEELS,
@@ -136,16 +196,26 @@ impl LidarRobot {
     ///
     /// Returns an error if the simulator refuses a setting.
     pub fn new(plan: FloorPlan, lidar: LidarConfig, seed: Seed) -> Result<Self, NavError> {
+        Self::with_sensors(plan, lidar, &MotionSensors::wheels(), seed)
+    }
+
+    /// The same, with other sensors that show how it moves.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the simulator refuses a setting.
+    pub fn with_sensors(
+        plan: FloorPlan,
+        lidar: LidarConfig,
+        sensors: &MotionSensors,
+        seed: Seed,
+    ) -> Result<Self, NavError> {
         let wheels = DifferentialDrive::new(Length::new::<meter>(0.033), Length::new::<meter>(0.16))?;
         let config = RoverConfig {
-            imu_interval: None,
+            imu_interval: sensors.imu.map(|_| IMU_INTERVAL),
             ..RoverConfig::new(plane()?, wheels)
         };
-        let errors = SensorErrors {
-            odometry: [Some(encoders()), None],
-            ..SensorErrors::new(ImuErrors::bmi088())
-        };
-        let sensors = SensorSuite::new(errors, seed)?;
+        let sensors = sensors.suite(seed)?;
         let start = plan.start();
         Ok(Self {
             rover: DifferentialRover::new(config, sensors, Micros(0), start)?,
