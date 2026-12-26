@@ -149,12 +149,13 @@ pub(crate) fn in_code(vehicle: VehicleKind, output: &Path) -> FlightConfig {
                 airspeed_m_s: speed_m_s,
             },
             gnss_outage: None,
+            imu_failure: Vec::new(),
         },
         sensors: Some(SensorsConfig {
-            imu: Some(ImuConfig {
+            imu: vec![ImuConfig {
                 noise_scale: 4.0,
                 ..ImuConfig::default()
-            }),
+            }],
             gnss: Some(GnssConfig {
                 interval_s: Some(0.5),
                 ..GnssConfig::default()
@@ -178,6 +179,7 @@ pub(crate) fn in_code(vehicle: VehicleKind, output: &Path) -> FlightConfig {
             late_measurements: LateMeasurements::Rollback,
             ..EstimatorConfig::new(EstimatorKind::Ukf)
         },
+        for_every_imu: Vec::new(),
         guidance: GuidanceConfig::VectorField {
             approach_angle_deg: Some(50.0),
             gain_per_m: None,
