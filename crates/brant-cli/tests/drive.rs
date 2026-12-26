@@ -176,6 +176,10 @@ fn it_says_what_is_wrong_with_the_settings() {
     assert!(matches!(error, DriveError::NoWay), "{error}");
     let error = run(&drive(TWO_ROOMS, &[], &folder("no-goal"))).unwrap_err();
     assert!(matches!(error, DriveError::NoGoal), "{error}");
+    let output = folder("goal-that-is-no-place");
+    let error = run(&drive(TWO_ROOMS, &[[1.0, 1.0], [1.0, f64::INFINITY]], &output)).unwrap_err();
+    assert!(matches!(error, DriveError::GoalNotFinite { number: 2, .. }), "{error}");
+    assert!(!output.exists(), "it says so before it drives");
     let mut config = drive(TWO_ROOMS, &[[1.0, 1.0]], &folder("interval"));
     config.output.solution_interval_s = -1.0;
     let error = run(&config).unwrap_err().to_string();
@@ -284,6 +288,11 @@ fn it_says_what_is_wrong_with_a_config_file() {
         ("[[goal]]", "[goal]", "write `[[goal]]`"),
         ("north_m = 1.0\n", "", "`[[goal]]` number 1: missing field `north_m`"),
         ("[[goal]]\nnorth_m = 1.0\neast_m = 1.0\n", "", "no goal is given"),
+        (
+            "north_m = 1.0",
+            "north_m = nan",
+            "goal number 1 is NaN,1: `north_m` and `east_m` have to be finite",
+        ),
         ("rooms.toml", "none.toml", "none.toml"),
     ] {
         let wrong = text.replace(from, to);
