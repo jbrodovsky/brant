@@ -1,0 +1,77 @@
+//! The results that commands write as JSON, and `brant replay`.
+
+// Says that the helpers are test code too, so that Clippy lets them unwrap.
+#![cfg(test)]
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use serde_json::Value;
+use toml::Table;
+
+/// Runs `brant` in `folder` with these `arguments` and one more, `--json`. Gives the exit code, and what it wrote.
+fn brant(folder: &Path, arguments: &[&str]) -> (Option<i32>, Value) {
+    let json = folder.join("results.json");
+    fs::remove_file(&json).ok();
+    let output = Command::new(env!("CARGO_BIN_EXE_brant"))
+        .args(arguments)
+        .args(["--json", "results.json"])
+        .current_dir(folder)
+        .output()
+        .unwrap();
+    let text = fs::read_to_string(&json).unwrap_or_else(|_| "null".to_owned());
+    (output.status.code(), serde_json::from_str(&text).unwrap())
+}
+
+fn new_folder(name: &str) -> PathBuf {
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("results").join(name);
+    if folder.exists() {
+        fs::remove_dir_all(&folder).unwrap();
+    }
+    fs::create_dir_all(&folder).unwrap();
+    folder
+}
+
+fn example() -> String {
+    format!("{}/../../examples/multirotor.toml", env!("CARGO_MANIFEST_DIR"))
+}
+
+#[test]
+fn a_flight_its_drift_and_a_replay_are_written_as_json() {
+    let folder = new_folder("flight");
+    let (code, flight) = brant(&folder, &["fly", &example(), "-o", "."]);
+    assert_eq!(code, Some(0));
+    assert!(flight["bad_end"].is_null() && flight["mission"].is_null());
+    assert_eq!(flight["legs"].as_array().unwrap().len(), 4);
+    assert!(flight["position_error_rms_m"].as_f64().unwrap() < 3.0);
+    assert_eq!(flight["measurements"][0]["name"], "barometer");
+
+    let (code, outage) = brant(&folder, &["outage", "flight.mcap", "--length-s", "20"]);
+    assert_eq!(code, Some(0));
+    let drift = outage["drift"].as_array().unwrap();
+    assert_eq!((drift.len(), drift[19]["time_s"].as_f64()), (20, Some(20.0)));
+
+    let config = "[source]\nkind = \"recording\"\npath = \"flight.mcap\"\n[[estimator]]\nkind = \"ekf\"\n[output]\nfolder = \"replay\"\n";
+    fs::write(folder.join("replay.toml"), config).unwrap();
+    let (code, replay) = brant(&folder, &["replay", "replay.toml"]);
+    assert_eq!(code, Some(0));
+    assert_eq!(replay[0]["name"], "ekf");
+    assert!(replay[0]["accepted"].as_u64().unwrap() > 200);
+    // Nothing was withheld.
+    assert!(replay[0]["error_at_fixes_rms_m"].is_null());
+    assert!(folder.join("replay/replay.mcap").is_file());
+}
+
+#[test]
+fn a_flight_that_ends_badly_says_why() {
+    let folder = new_folder("bad-end");
+    let mut config: Table = fs::read_to_string(example()).unwrap().parse().unwrap();
+    // With a number this large, the estimator can't take in the first sample of the IMU.
+    let estimator = config["estimator"].as_table_mut().unwrap();
+    estimator.insert("accel_bias_walk_m_s2_per_sqrt_s".to_owned(), 1e160.into());
+    fs::write(folder.join("flight.toml"), config.to_string()).unwrap();
+    let (code, flight) = brant(&folder, &["fly", "flight.toml", "-o", "."]);
+    assert_eq!(code, Some(1));
+    assert_ne!(flight["bad_end"].as_str().unwrap(), "");
+}

@@ -169,3 +169,15 @@ jobs:
         working-directory: viewer
       - run: uv run --locked pytest
         working-directory: viewer
+
+  python:
+    name: Python package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup show
+      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+      - run: just python

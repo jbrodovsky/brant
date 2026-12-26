@@ -51,7 +51,7 @@ what the simulated sensors measure.
 </p>
 
 Each command prints how the flight went, and leaves this plot, one of the height and the airspeed, and a log in
-`target/demo`. `strapdown replay` can run the log through other filters, and `brant-view`
+`target/demo`. `brant replay` can run the log through other filters, and `brant-view`
 [shows it in 3D](docs/tool/view.md), with what the autopilot did and what it could trust.
 
 You can also plan the mission in QGroundControl and command the vehicle from there:
@@ -92,7 +92,7 @@ brant doctor flight.ulg --html report.html
 
 [The guide](docs/tool/doctor.md) says what it looks at. [`brant outage`](docs/tool/outage.md) says how far off the navigation in such a
 log would have been without GNSS. [`brant convert`](docs/tool/convert.md) turns such a log into one for
-`strapdown replay`, to try other filters on a flight that you already have, or into a table for pandas, polars or DuckDB.
+`brant replay`, to try other filters on a flight that you already have, or into a table for pandas, polars or DuckDB.
 
 ## What it can't do yet
 

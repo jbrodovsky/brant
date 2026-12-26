@@ -9,17 +9,18 @@ default:
     @just --list
 
 # Every CI job, in order.
-ci: fmt deny clippy test rustdoc user-guide bare-metal no-c starter own-navigation viewer
+ci: fmt deny clippy test rustdoc user-guide bare-metal no-c starter own-navigation viewer python
 
 # rustfmt: check formatting.
 fmt:
     cargo fmt --all --check
 
-# Apply formatting, in viewer/ too (not a CI job; the fix for a failing `fmt`).
+# Apply formatting, in viewer/ and python/ too (not a CI job; the fix for a failing `fmt`).
 fmt-fix:
     cargo fmt --all
     cd examples/own-navigation && cargo fmt
     cd viewer && uv run ruff format
+    cd python && uv run ruff format
 
 # Rules and reasons are in deny.toml. Needs `cargo install cargo-deny`.
 # dependencies: no GPL, LGPL or AGPL, crates.io and strapdown-rs as the only sources, one copy of the shared crates.
@@ -148,6 +149,20 @@ viewer:
     cd viewer && uv run --locked ruff check
     cd viewer && uv run --locked --with pip-licenses==5.5.0 pip-licenses --allow-only="0BSD;Apache-2.0;Apache-2.0 OR BSD-2-Clause;BSD License;BSD-2-Clause;BSD-3-Clause;BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0;MIT;MIT License;MIT OR Apache-2.0;MIT-CMU;PSF-2.0"
     cd viewer && uv run --locked pytest
+
+# The package is installed from a wheel, as its users get it.
+# python: format, lint, licenses and tests of the Python package in python/. Needs uv.
+python:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd python
+    uv run --locked ruff format --check
+    uv run --locked ruff check
+    uv run --locked --with pip-licenses==5.5.0 pip-licenses --allow-only="0BSD;Apache-2.0;Apache-2.0 OR BSD-2-Clause;BSD License;BSD-2-Clause;BSD-3-Clause;BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0;MIT;MIT License;MIT OR Apache-2.0;MIT-CMU;PSF-2.0"
+    folder=$(mktemp -d)
+    trap 'rm -rf "$folder"' EXIT
+    uv build --wheel --out-dir "$folder"
+    uv run --isolated --no-project --with "$(ls "$folder"/*.whl)" --with "pytest>=8" pytest
 
 # Not a CI job. `just view flight.mcap --follow` shows a log while it is written.
 # Show a log in the Rerun viewer.

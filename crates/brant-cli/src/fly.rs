@@ -58,7 +58,9 @@ pub use crate::size::Size;
 pub(crate) use abilities::{Abilities, mission_style};
 pub use error::{BadEnd, FlightError, FlightPart};
 pub use flight_record::{ActuatorSettings, FlightRecord};
+pub(crate) use mission_total::what_it_does;
 pub use mission_total::{MissionSummary, StageSummary, TouchdownSummary};
+pub(crate) use summary::kind_name;
 pub use summary::{FlightSummary, LegSummary, MeasurementSummary, NavigationError, OutageSummary, PartFailure};
 
 use error::Section;

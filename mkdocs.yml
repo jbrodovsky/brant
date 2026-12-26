@@ -119,7 +119,9 @@ nav:
       - Outage: tool/outage.md
       - Record: tool/record.md
       - Convert: tool/convert.md
+      - Replay: tool/replay.md
       - Diagram: tool/diagram.md
+      - From Python: tool/python.md
       - QGroundControl: tool/qgroundcontrol.md
   - Your own vehicle:
       - From numbers to a board: vehicle/index.md

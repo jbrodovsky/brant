@@ -1,7 +1,7 @@
 # Convert
 
 `convert` turns a flight log of PX4 or ArduPilot into one that
-[`strapdown replay`](https://github.com/jbrodovsky/strapdown-rs/tree/v2) can run through other filters. So you can try a filter
+[`brant replay`](replay.md) can run through other filters. So you can try a filter
 of your own, or other noise settings, on flights that you already have. It can also write [a table](#as-a-table) for analysis.
 
 ```bash
@@ -24,7 +24,7 @@ GNSS delay: 110 ms (EKF2_GPS_DELAY)
 heights: above the ellipsoid
 ```
 
-Then name the file in a config for strapdown's own tool:
+Then name the file in a config for `brant replay`:
 
 ```toml
 [source]

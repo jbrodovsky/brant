@@ -20,9 +20,12 @@ use brant_cli::fly::{self, FlightError};
 use brant_cli::outage::{self, OutageConfig};
 use brant_cli::plan::{plan_mission, write_mission};
 use brant_cli::record;
+use brant_cli::results;
 use brant_cli::setup::{self, FileKind};
 use brant_doctor::{Severity, report};
 use clap::{Parser, Subcommand, ValueEnum};
+use strapdown_cli::config::ReplayConfig;
+use strapdown_cli::replay::{self, Summary};
 
 /// Flights with the Brant autopilot in a simulator, routes for them, a robot that maps rooms and drives through them, and
 /// what is wrong in a flight log or a block diagram, and what a flight would have been like without GNSS. On Linux, it also
@@ -72,6 +75,9 @@ enum Command {
         /// The folder for the results, instead of the one in the config.
         #[arg(short, long, value_name = "FOLDER")]
         output: Option<PathBuf>,
+        /// Write how it went as JSON to this file, too. Also if the flight ends badly.
+        #[arg(long, value_name = "FILE.json")]
+        json: Option<PathBuf>,
     },
     /// Plan a mission to a goal and back, around fences and hills, and write it to a file.
     ///
@@ -158,6 +164,18 @@ enum Command {
         #[arg(long, value_name = "SECONDS")]
         gnss_delay_s: Option<f64>,
     },
+    /// Run a log through the navigation filters that a config file names, and print how they did.
+    ///
+    /// This is `strapdown replay`. The log is one of `fly` or `record`, or a .mcap file of `convert`. The config also
+    /// names a folder. Once the replay is complete, it holds replay.mcap, a log with the solutions of each filter, and
+    /// track.svg.
+    Replay {
+        /// The TOML config file. Paths in it are relative to the folder in which this command runs.
+        config: PathBuf,
+        /// Write how the filters did as JSON to this file, too.
+        #[arg(long, value_name = "FILE.json")]
+        json: Option<PathBuf>,
+    },
     /// Check the block diagrams in a Rust file without compiling it, and show them in a browser while you write.
     ///
     /// It reads each `diagram!` in the file and says which wires are wrong: a wrong name, an open port, a loop without a
@@ -197,6 +215,9 @@ enum Command {
         /// Also draw the error over the time since the loss.
         #[arg(long, value_name = "FILE.svg")]
         plot: Option<PathBuf>,
+        /// Write the errors as JSON to this file, too, for each second since the loss.
+        #[arg(long, value_name = "FILE.json")]
+        json: Option<PathBuf>,
         /// How many seconds a fix was on its way, instead of what the log says. Only for PX4 and ArduPilot.
         #[arg(long, value_name = "SECONDS")]
         gnss_delay_s: Option<f64>,
@@ -263,11 +284,16 @@ fn place(text: &str) -> Result<PlaceConfig, String> {
 fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
     Ok(match command {
         Command::Setup { kind, guided, output } => set_up(*kind, *guided, output.as_deref())?.into(),
-        Command::Fly { config, seed, output } => {
+        Command::Fly {
+            config,
+            seed,
+            output,
+            json,
+        } => {
             let mut config = FlightConfig::read(config)?;
             replace(&mut config.source.seed, *seed);
             replace(&mut config.output.folder, output.clone());
-            fly_as(&config)?.into()
+            fly_as(&config, json.as_deref())?.into()
         }
         Command::Plan { route, output } => {
             let mission = plan_mission(&RouteConfig::read(route)?)?;
@@ -308,6 +334,7 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
             length_s,
             every_s,
             plot,
+            json,
             gnss_delay_s,
         } => {
             let config = OutageConfig {
@@ -318,8 +345,12 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
             if let Some(path) = plot {
                 outage::write_plot(&outages, log, path)?;
             }
+            if let Some(path) = json {
+                results::write(&results::outages(&outages), path)?;
+            }
             outages.to_string().into()
         }
+        Command::Replay { config, json } => replay(&ReplayConfig::read(config)?, json.as_deref())?.into(),
         Command::Diagram { file, watch: false, .. } => check_diagrams(file)?,
         Command::Diagram {
             file, port, no_open, ..
@@ -564,7 +595,7 @@ fn describe(mission: &MissionConfig) -> String {
 
 /// Flies as `config` says. If that takes long, it says so first. Returns the summary, or prints how
 /// it went so far if the flight ends badly.
-fn fly_as(config: &FlightConfig) -> Result<String, Box<dyn Error>> {
+fn fly_as(config: &FlightConfig, json: Option<&Path>) -> Result<String, Box<dyn Error>> {
     if let Some(warning) = fly::warning(config)? {
         print_to(io::stderr().lock(), &format!("warning: {warning}\n"))?;
     }
@@ -574,11 +605,35 @@ fn fly_as(config: &FlightConfig) -> Result<String, Box<dyn Error>> {
         print_to(io::stderr().lock(), &words)?;
     }
     let flown = fly::run(config);
-    if let Err(FlightError::EndedBadly { summary, .. }) = &flown {
+    if let Err(FlightError::EndedBadly { summary, cause, .. }) = &flown {
         // If this can't be printed, the error still says why the flight ended.
         print_to(io::stdout().lock(), &format!("{summary}\n")).ok();
+        if let Some(path) = json {
+            results::write(&results::flight(summary, Some(cause)), path)?;
+        }
     }
-    Ok(with_folder(flown?, &config.output))
+    let flown = flown?;
+    if let Some(path) = json {
+        results::write(&results::flight(&flown, None), path)?;
+    }
+    Ok(with_folder(flown, &config.output))
+}
+
+/// Runs a log through the filters that `config` names, and says how they did.
+fn replay(config: &ReplayConfig, json: Option<&Path>) -> Result<String, Box<dyn Error>> {
+    let summaries = replay::run(config)?;
+    // These are about recordings, and would say little about errors that were asked for.
+    for warning in summaries
+        .iter()
+        .filter(|_| config.corrupt.is_none())
+        .filter_map(Summary::warning)
+    {
+        print_to(io::stderr().lock(), &format!("warning: {warning}\n"))?;
+    }
+    if let Some(path) = json {
+        results::write(&results::replay(&summaries), path)?;
+    }
+    Ok(with_folder(replay::summary_table(&summaries), &config.output))
 }
 
 /// A `summary`, and where the rest of the results is.

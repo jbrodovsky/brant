@@ -1,0 +1,48 @@
+[project]
+name = "brant"
+version = "0.1.0"
+description = "Reads flight logs of PX4, ArduPilot and Brant, says what is wrong in them, and flies Brant in a simulator, from Python."
+readme = "README.md"
+license = "MIT OR Apache-2.0"
+authors = [{ name = "James Brodovsky" }]
+requires-python = ">=3.11"
+dependencies = ["polars>=1.20", "tomli-w>=1.1"]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.14"]
+
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+# The wheel has the program `brant` in it, so nobody needs a Rust compiler to install it.
+[tool.maturin]
+bindings = "bin"
+manifest-path = "../crates/brant-cli/Cargo.toml"
+module-name = "brant"
+python-source = "src"
+strip = true
+
+# Without this, `uv run` keeps an old program when the Rust code changes.
+[tool.uv]
+cache-keys = [{ file = "pyproject.toml" }, { file = "../Cargo.lock" }, { file = "../crates/*/src/**/*.rs" }]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "N", "D", "SIM", "RUF"]
+ignore = [
+    "D203", # Contradicts D211.
+    "D213", # Contradicts D212.
+    "D401", # A function that gives something is described by what that is.
+    "D107", # The docstring of the class says how to make one.
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["D"]
+"examples/*" = ["D"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

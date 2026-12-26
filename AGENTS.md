@@ -32,6 +32,8 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
   `src/logs/` makes logs up, with a fault in each, for tests and for the guide.
 - `viewer/`: `brant-view`, a Python package that shows flights in Rerun, on top of strapdown's `viewer/`. No crate
   depends on it.
+- `python/`: `brant`, a Python package that runs the `brant` binary, which its wheel contains, and gives its results as
+  data frames. It has no Rust of its own.
 - `examples/`: config files for `brant fly`, `brant drive` and `brant plan`.
 - `examples/own-navigation/`: a package outside of this workspace that flies on an estimator of its own. It has a lock file of its
   own: when a dependency moves, run `cargo check` there, too.
@@ -62,6 +64,7 @@ just no-c         # no dependency may need a C toolchain
 just starter      # `starter/` on three targets: `apt install qemu-system-arm`
 just own-navigation   # the example that uses Brant from outside
 just viewer       # format, lint, licenses and tests of viewer/; needs uv
+just python       # the same for python/
 ```
 
 ## strapdown

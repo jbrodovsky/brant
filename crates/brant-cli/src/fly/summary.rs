@@ -429,7 +429,7 @@ impl FlightSummary {
     }
 }
 
-const fn kind_name(kind: MeasurementKind) -> &'static str {
+pub(crate) const fn kind_name(kind: MeasurementKind) -> &'static str {
     match kind {
         MeasurementKind::GnssPosition => "GNSS position",
         MeasurementKind::GnssVelocity => "GNSS velocity",

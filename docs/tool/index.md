@@ -12,12 +12,13 @@
 | [`brant doctor`](doctor.md) | says what is wrong with the navigation in a log of PX4, ArduPilot or Brant |
 | [`brant outage`](outage.md) | says how far off the navigation in such a log would have been without GNSS |
 | [`brant convert`](convert.md) | turns a log into one that other filters can replay, or into a table for analysis |
+| [`brant replay`](replay.md) | runs a log through other navigation filters, and compares them |
 | [`brant diagram`](diagram.md) | shows the block diagrams in a Rust file while you write them, and marks the wrong wires |
 
 `brant help fly`, and the same for each other command, lists its options.
 
 `fly` can also open the vehicle to [QGroundControl](qgroundcontrol.md), which then plans and commands. To see a flight in 3D, there is
-[a viewer](view.md), which is a program of its own.
+[a viewer](view.md), which is a program of its own. [From Python](python.md), the results are data frames.
 
 ## Files and folders
 
@@ -32,3 +33,5 @@ The exit code is 0 if the command did what it should, 1 if it couldn't, and 2 if
 [`brant doctor`](doctor.md#in-a-script) can also end with 3, if it finds something bad, and
 [`brant diagram`](diagram.md#in-a-script) ends with 1 if it finds a mistake. Results go to the standard output, and errors to the
 standard error.
+
+`fly`, `outage`, `doctor` and `replay` take `--json FILE`, which writes their results for other programs. Each number has its unit in its name.
