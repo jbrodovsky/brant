@@ -208,6 +208,7 @@ impl Adapter {
                 }
             }
             CommanderStatus::Disarmed(disarmed) => {
+                news::tell_noisy_imu(&mut self.voice, &mut self.lately, now, disarmed, out);
                 let has_no_mission = disarmed
                     .ready
                     .as_ref()

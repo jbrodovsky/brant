@@ -219,6 +219,8 @@ impl TryFrom<FlightFile> for FlightConfig {
 /// The defaults are those of [`HealthLimits`], for a vehicle that is to stay and to land within 3 m. An ordinary receiver
 /// is off by more than that for minutes on end. An estimator that is told so, with its `gnss_lasting_error_ned_m`,
 /// states it, and then the vehicle only takes off if these numbers allow for it.
+///
+/// It also says how much noisier than stated the IMU may be.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ArmingConfig {
@@ -226,6 +228,10 @@ pub struct ArmingConfig {
     pub position_m: f64,
     /// The largest standard deviation of the height, in metres.
     pub height_m: f64,
+    /// How many times the noise that `[estimator]` states each IMU may have, while the vehicle stands. The estimator is
+    /// told the noise that was measured then, if that is more. With 1, no noise is measured, and an IMU that
+    /// is clearly noisier keeps the vehicle on the ground.
+    pub most_imu_noise: f64,
 }
 
 impl Default for ArmingConfig {
@@ -234,6 +240,7 @@ impl Default for ArmingConfig {
         Self {
             position_m: limits.position.get::<length::meter>(),
             height_m: limits.height.get::<length::meter>(),
+            most_imu_noise: 5.0,
         }
     }
 }

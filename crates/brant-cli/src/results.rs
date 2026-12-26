@@ -54,6 +54,7 @@ pub fn flight(summary: &FlightSummary, bad_end: Option<&BadEnd>) -> Value {
         velocity_error,
         attitude_error,
         outage,
+        noisy_imu,
         measurements,
         imu_switches,
         failures,
@@ -83,6 +84,11 @@ pub fn flight(summary: &FlightSummary, bad_end: Option<&BadEnd>) -> Value {
             .iter()
             .map(|summary| counts(kind_name(summary.kind), summary.counts))
             .collect::<Vec<_>>(),
+        "noisy_imu": noisy_imu.map(|noisy| json!({
+            "imu": noisy.imu.0,
+            "accel_noise_over_stated": noisy.excess.accel,
+            "gyro_noise_over_stated": noisy.excess.gyro,
+        })),
         "imu_switches": imu_switches
             .iter()
             .map(|switch| json!({

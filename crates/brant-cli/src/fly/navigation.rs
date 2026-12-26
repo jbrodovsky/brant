@@ -2,9 +2,9 @@
 
 use strapdown::uom::si::f64::Length;
 use strapdown::{
-    Aligner, Alignment, AngularRate, Body, Estimator, ExcessNoise, ImuId, ImuTrouble, MeasurementReport, Micros,
-    NavError, NavSolution, NotAligned, PositionOrigin, RedundancyConfig, RedundantAlignment, RedundantIns, SensorEvent,
-    StartState, Vec3,
+    Aligner, Alignment, AngularRate, Body, Estimator, ExcessNoise, ImuId, ImuTrouble, InsNoise, MeasurementReport,
+    Micros, NavError, NavSolution, NotAligned, PositionOrigin, RedundancyConfig, RedundantAlignment, RedundantIns,
+    SensorEvent, StartState, Vec3,
 };
 use strapdown_cli::config::Date;
 use strapdown_cli::replay::AnyIns;
@@ -16,24 +16,63 @@ use crate::config::{EstimatorConfig, FlightConfig, ImuKey, SensorsConfig};
 /// What the estimators begin with, one for each IMU.
 #[derive(Clone, Debug)]
 pub(super) struct Starts {
-    first: StartState,
-    spares: Vec<StartState>,
+    first: ImuStart,
+    spares: Vec<ImuStart>,
+}
+
+/// What the estimator of one IMU begins with.
+#[derive(Clone, Copy, Debug)]
+struct ImuStart {
+    state: StartState,
+    /// The noise of the IMU, if it was measured.
+    noise: Option<InsNoise>,
 }
 
 impl AsRef<StartState> for Starts {
     fn as_ref(&self) -> &StartState {
-        &self.first
+        &self.first.state
     }
 }
 
 impl Starts {
+    fn of_several<const SPARES: usize>(
+        alignment: &RedundantAlignment<SPARES>,
+        now: Micros,
+    ) -> Result<Self, NotAligned> {
+        let start = alignment.start(now)?;
+        // An IMU that isn't noisier has the stated noise here, which changes nothing.
+        let of = |imu: ImuId, state: &StartState| ImuStart {
+            state: *state,
+            noise: alignment.noise_of(imu),
+        };
+        let spares = (1..).map(ImuId).zip(&start.spares);
+        Ok(Self {
+            first: of(ImuId::FIRST, &start.first),
+            spares: spares.map(|(imu, state)| of(imu, state)).collect(),
+        })
+    }
+
     /// The same for all, for estimators that aren't told anything of the biases.
     fn alike(start: &StartState, imus: usize) -> Self {
+        let start = ImuStart {
+            state: *start,
+            noise: None,
+        };
         Self {
-            first: *start,
-            spares: vec![*start; imus.saturating_sub(1)],
+            first: start,
+            spares: vec![start; imus.saturating_sub(1)],
         }
     }
+}
+
+/// The `settings` with a noise that was measured.
+fn with_noise(settings: &EstimatorConfig, noise: Option<&InsNoise>) -> EstimatorConfig {
+    let mut settings = settings.clone();
+    if let Some(noise) = noise {
+        settings.accel_noise_m_s2_per_sqrt_hz = Some(noise.accel.si());
+        settings.gyro_noise_rad_s_per_sqrt_hz = Some(noise.gyro.si());
+    }
+    settings
 }
 
 /// The alignment for the IMUs that the vehicle has.
@@ -77,18 +116,17 @@ impl Aligner for AnyAligner {
     }
 
     fn start(&self, now: Micros) -> Result<Starts, NotAligned> {
-        let (first, spares) = match self {
-            Self::One(alignment) => (alignment.start(now)?, Vec::new()),
-            Self::Two(alignment) => {
-                let start = alignment.start(now)?;
-                (start.first, start.spares.to_vec())
-            }
-            Self::Three(alignment) => {
-                let start = alignment.start(now)?;
-                (start.first, start.spares.to_vec())
-            }
-        };
-        Ok(Starts { first, spares })
+        Ok(match self {
+            Self::One(alignment) => Starts {
+                first: ImuStart {
+                    state: alignment.start(now)?,
+                    noise: alignment.excess_noise().map(|_| alignment.noise()),
+                },
+                spares: Vec::new(),
+            },
+            Self::Two(alignment) => Starts::of_several(alignment, now)?,
+            Self::Three(alignment) => Starts::of_several(alignment, now)?,
+        })
     }
 
     fn start_over(&mut self) {
@@ -136,7 +174,9 @@ pub(super) enum Navigation {
 impl Navigation {
     /// The estimators with these `settings`, one for each IMU, that begin at `starts`.
     pub(super) fn new(settings: &[EstimatorConfig], starts: &Starts, date: Date) -> Result<Self, NavError> {
-        let make = |settings: &EstimatorConfig, start: &StartState| AnyIns::new(settings, start, Some(date));
+        let make = |settings: &EstimatorConfig, start: &ImuStart| {
+            AnyIns::new(&with_noise(settings, start.noise.as_ref()), &start.state, Some(date))
+        };
         let config = RedundancyConfig::default();
         let first = &starts.first;
         match (settings, starts.spares.as_slice()) {

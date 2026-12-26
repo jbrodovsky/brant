@@ -217,10 +217,23 @@ pub struct Disarmed {
     pub ready: Result<(), NotReady>,
     /// The source of positions that it would start from now.
     pub starts_from: PositionSource,
+    /// If an IMU is noisier than stated, which one and by how much. It can be armed all the same.
+    pub noisy_imu: Option<NoisyImu>,
     /// If it gave up its last take-off, what it couldn't trust.
     pub gave_up: Option<Doubts>,
     /// If its last flight ended because a part failed, how that was. **It may have been in the air.**
     pub failed: Option<Failure>,
+}
+
+/// An IMU that is noisier than stated. Of several, it is the noisiest.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct NoisyImu {
+    /// Its number. The first one is 0.
+    pub imu: u8,
+    /// How many times the stated noise its accelerometer has.
+    pub accel: f32,
+    /// The same for its gyroscope.
+    pub gyro: f32,
 }
 
 /// How an armed vehicle is getting on.
@@ -423,6 +436,13 @@ pub enum Missing {
         imu: u8,
         /// Whether it sends nothing usable. Otherwise, it says something else than the others.
         is_silent: bool,
+    },
+    /// The IMU is noisier than allowed.
+    TooNoisy {
+        /// How many times the stated noise its accelerometer has.
+        accel: f32,
+        /// The same for its gyroscope.
+        gyro: f32,
     },
     /// Something for which this version of the protocol has no word. `strapdown` can add reasons.
     Other,

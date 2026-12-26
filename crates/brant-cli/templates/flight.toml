@@ -290,6 +290,10 @@ speed_m_s = 5.0
 [arming]
 #position_m = 1.5
 #height_m = 1.5
+# An IMU that is noisier than `[estimator]` says would look like a vehicle that
+# moves. Up to so many times the noise, the vehicle measures it while it stands,
+# tells the estimator and warns.
+#most_imu_noise = 5.0
 
 # A ground station that speaks MAVLink, such as QGroundControl, plans the mission
 # and commands the vehicle. MAVLink has no passwords: whoever can send something

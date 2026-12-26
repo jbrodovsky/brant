@@ -107,7 +107,7 @@ pub use autopilot::{Autopilot, AutopilotConfig, Failure, Output, Status};
 pub use boat::pilot::{PropellerBoatManoeuvres, PropellerBoatMemory, PropellerBoatPilot};
 pub use boat::{PropellerBoat, PropellerBoatProperties, PropellerSpeeds};
 pub use collision_guard::{CollisionGuard, CollisionGuardConfig, Echo, GuardReason, Guarded, RobotShape};
-pub use commander::{Commander, CommanderConfig, CommanderOutput, CommanderStatus, Disarmed};
+pub use commander::{Commander, CommanderConfig, CommanderOutput, CommanderStatus, Disarmed, NoisyImu};
 pub use doubts::{Doubted, Doubts, LASTING_DOUBT};
 pub use failsafe::{Failsafe, LASTING_FAILURE, lost_limits};
 pub use fault::ControlFault;

@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use brant_flight::{ControlFault, Failure, LegDistance, Status};
+use brant_flight::{ControlFault, Failure, LegDistance, NoisyImu, Status};
 use strapdown::nalgebra::{Matrix3, Vector3};
 use strapdown::uom::si::f64::{Angle, Length, Velocity};
 use strapdown::uom::si::{angle, length, velocity};
@@ -35,6 +35,8 @@ pub struct FlightSummary {
     pub attitude_error: NavigationError<Angle>,
     /// How far the vehicle was wrong about its place while it had no GNSS, if there was such a time.
     pub outage: Option<OutageSummary>,
+    /// The IMU that was noisier than stated, if one was. The estimator was told so before the take-off.
+    pub noisy_imu: Option<NoisyImu>,
     /// When the solution went over from one IMU to another, if the vehicle has several.
     pub imu_switches: Vec<ImuSwitch>,
     /// What became of the measurements, for each kind that there was.
@@ -188,6 +190,7 @@ pub(super) struct FlightTotal {
     position: ErrorTotal,
     velocity: ErrorTotal,
     attitude: ErrorTotal,
+    noisy_imu: Option<NoisyImu>,
     /// The IMU that the solution went by in the last step.
     imu: Option<ImuId>,
     imu_switches: Vec<ImuSwitch>,
@@ -275,6 +278,11 @@ impl FlightTotal {
         }
     }
 
+    /// Notes that an IMU is noisier than stated. The last word before the take-off counts.
+    pub(super) const fn note_noise(&mut self, noisy: NoisyImu) {
+        self.noisy_imu = Some(noisy);
+    }
+
     /// Notes which IMU the `estimator` goes by after the step at `time`.
     pub(super) fn add_imus(&mut self, time: Micros, estimator: &Navigation) {
         let to = estimator.selected();
@@ -305,6 +313,7 @@ impl FlightTotal {
             velocity_error: self.velocity.summary(Velocity::new::<velocity::meter_per_second>),
             attitude_error: self.attitude.summary(Angle::new::<angle::radian>),
             outage: self.outage.and_then(|outage| outage.summary()),
+            noisy_imu: self.noisy_imu,
             imu_switches: self.imu_switches.clone(),
             measurements: self.measurements.clone(),
             failures: self.failures.clone(),
@@ -347,6 +356,12 @@ impl fmt::Display for FlightSummary {
         }
         if let Some(outage) = &self.outage {
             write!(f, "\n{outage}")?;
+        }
+        if let Some(noisy) = &self.noisy_imu {
+            write!(
+                f,
+                "\nWarning: {noisy}. The estimator was told the noise that was measured before the take-off."
+            )?;
         }
         for switch in &self.imu_switches {
             write!(f, "\n{switch}")?;

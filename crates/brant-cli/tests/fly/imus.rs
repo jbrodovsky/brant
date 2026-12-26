@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use brant_cli::config::{FlightConfig, ImuConfig, ImuFailureConfig, ImuFailureKind, VehicleKind};
+use brant_cli::config::{FlightConfig, ImuConfig, ImuFailureConfig, ImuFailureKind, ImuKey, VehicleKind};
 use brant_cli::fly::{self, FlightSummary};
 use brant_cli::results;
 use serde_json::json;
@@ -184,6 +184,26 @@ fn a_vehicle_does_not_take_off_without_all_its_imus() {
         let error = fly::run(&config).unwrap_err().to_string();
         assert!(error.contains(expected), "no {expected} in: {error}");
     }
+}
+
+/// A spare IMU may be noisier than stated, too, and its own estimator is told.
+#[test]
+fn a_noisy_spare_imu_is_named_and_does_no_harm() {
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let mut config = FlightConfig::read(&examples.join("three-imus.toml")).unwrap();
+    config.mission.as_mut().unwrap().file = examples.join("demo/mission.toml");
+    config.output.folder = folder("noisy_spare_imu");
+    config.estimator.accel_noise_m_s2_per_sqrt_hz = Some(8.6e-3);
+    config.estimator.gyro_noise_rad_s_per_sqrt_hz = Some(1.2e-3);
+    config.for_every_imu = vec![ImuKey::AccelNoise, ImuKey::GyroNoise, ImuKey::NoiseScale];
+    change_sensors(&mut config, |sensors| sensors.imu[2].noise_scale *= 4.0);
+    let summary = fly::run(&config).unwrap();
+    let noisy = summary.noisy_imu.unwrap();
+    assert_eq!(noisy.imu, ImuId(2));
+    let results = &results::flight(&summary, None)["noisy_imu"];
+    assert_eq!(results["imu"], 2);
+    assert_eq!(results["gyro_noise_over_stated"], noisy.excess.gyro);
+    assert_flew_well(&summary);
 }
 
 #[test]

@@ -12,6 +12,8 @@ use crate::voice::{Lately, Output, Voice};
 /// Texts about a source are repeated less often, and this is where their numbers begin. Those of MAVLink's messages end
 /// before.
 const SOURCES: u32 = 1 << 24;
+/// The number of the warning about a noisy IMU.
+const NOISY_IMU: u32 = u32::MAX;
 
 /// Says what is new in `status`.
 pub(crate) fn tell_status(voice: &mut Voice, before: Option<&Status>, status: &Status, out: &mut impl FnMut(Output)) {
@@ -82,6 +84,19 @@ fn tell_readiness(voice: &mut Voice, before: &Disarmed, disarmed: &Disarmed, out
             format_args!("Not ready: {problem}"),
             out,
         );
+    }
+}
+
+/// Warns of a noisy IMU before a flight, again and again, because a ground station can connect at any time.
+pub(crate) fn tell_noisy_imu(
+    voice: &mut Voice,
+    lately: &mut Lately,
+    now: Micros,
+    disarmed: &Disarmed,
+    out: &mut impl FnMut(Output),
+) {
+    if let Some(noisy) = disarmed.noisy_imu.filter(|_| lately.is_news(NOISY_IMU, now)) {
+        voice.tell(MavSeverity::MAV_SEVERITY_WARNING, format_args!("{noisy}"), out);
     }
 }
 

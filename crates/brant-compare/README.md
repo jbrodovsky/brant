@@ -78,7 +78,8 @@ what the config says.
 - Brant's estimator is told that part of the receiver's error lasts for minutes. PX4 has no setting for that, so it takes
   each fix for a new error, and is surer of its place than it should be.
 - PX4 has its own settings for the noise of the IMU, and they allow for much more than the simulated one has. Brant has
-  that of the simulated IMU, and stays on the ground if the IMU shakes more than it was told.
+  that of the simulated IMU. If the IMU is noisier, Brant measures by how much before it takes off, and stays on the ground if it
+  is more than five times.
 - If the first IMU stops, PX4 answers only every 20 ms here, and its motors go on as they were in between. Its interface for
   simulators takes the time from that IMU's messages, so this may not be so on a real vehicle. The program waits for each of
   these answers by the time of the simulation, and stops with an error if one comes too late. Then use
@@ -115,7 +116,7 @@ each with 30 flights of Brant and of PX4 1.18.0 through `comparisons/box.toml`.
 | no GNSS for 30 s | 30 | 7, all after a failsafe | 3.33 m | |
 | no GNSS for 60 s | 30, all after a failsafe | 0 | 3.71 m | |
 | fixes 0.3 s late | 30 | 30 | 0.76 m | 0.87 m |
-| IMU with four times the noise, nobody told | 0 | 30 | | 0.92 m |
+| IMU with four times the noise, nobody told | 30 | 30 | 0.75 m | 0.98 m |
 | the same, Brant told | 30 | 30 | 0.75 m | 0.91 m |
 
 The distances are the median RMS of the flights that came to the end, where at least half did.

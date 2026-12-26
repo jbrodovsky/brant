@@ -104,6 +104,22 @@ There can be two of `[[sensors.odometry]]`, such as wheels and a camera.
 To see what happens if the estimator is wrong about a sensor, state that key in `[estimator]` too. It wins there, and the sensor
 stays as it is.
 
+## A noisier IMU than you said
+
+A vehicle that stands on the ground measures the noise of its IMUs. If one is noisier than `[estimator]` says, its
+estimator is told what was measured, the vehicle takes off all the same, and the summary has a warning:
+
+```text
+Warning: IMU 0 is noisier than stated: the noise of its gyroscope is 4.1 times and that of its accelerometer 4.0 times the stated one. The estimator was told the noise that was measured before the take-off.
+```
+
+Take it seriously: correct the numbers, or look for what is wrong with the IMU. The vehicle doesn't take off with more than five times the
+stated noise, or as many times as `most_imu_noise` in `[arming]` says. With 1, the noise isn't measured, and the vehicle
+stays on the ground if its IMU shakes clearly more than it should. It also stays there if it really moves, whatever the noise.
+
+It measures only the noise at rest. If the motors shake the IMU, state that in `[estimator]`. A replay of the log knows only the
+stated noise.
+
 ## Several IMUs
 
 With two or three `[[sensors.imu]]`, the vehicle has an estimator for each, and flies by one of them. Each IMU has errors of its

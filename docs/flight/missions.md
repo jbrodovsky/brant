@@ -28,7 +28,7 @@ A `Mission` says what and not how, so a multirotor and a fixed-wing can fly the 
 ## From arming to disarming
 
 1. **Disarmed.** An [alignment](https://github.com/jbrodovsky/strapdown-rs/blob/v2/docs/navigation/alignment.md) finds out how the vehicle stands. `Disarmed::ready` lists
-   everything that still keeps it from arming.
+   everything that still keeps it from arming, and `Disarmed::noisy_imu` warns of an IMU that is noisier than stated.
 2. **Armed.** `Request::Arm` starts the mission. The vehicle waits with its motors idle until it can trust its navigation, for some 2 to 3 s.
 3. **In the air.** It can be asked to hold, go on, return or land. An answer comes at once, and a refusal has a reason.
 4. **Down.** It disarms by itself and aligns again.

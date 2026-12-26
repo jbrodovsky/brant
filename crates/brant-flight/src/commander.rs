@@ -65,8 +65,8 @@ use core::fmt;
 use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length;
 use strapdown::{
-    Aligner, Alignment, Ecef, Estimator, HealthLimits, MeasurementReport, Micros, NavError, Position, SensorEvent,
-    SensorSample, StartState, Vec3,
+    Aligner, Alignment, Ecef, Estimator, ExcessNoise, HealthLimits, ImuId, MeasurementReport, Micros, NavError,
+    Position, SensorEvent, SensorSample, StartState, Vec3,
 };
 
 use crate::fences::FencesFromStart;
@@ -131,11 +131,37 @@ pub struct Disarmed {
     pub starts_from: PositionSource,
     /// The first event of this step that the alignment refused. After an IMU sample that it refuses, it starts over.
     pub event: Option<NavError>,
+    /// If an IMU is noisier than stated, which one and by how much. Of several, it is the noisiest. **Warn whoever flies the
+    /// vehicle.** It is only allowed if the [`Aligner`] allows
+    /// [more noise](strapdown::AlignmentConfig::most_noise). `make_estimator` has to tell the estimator then.
+    pub noisy_imu: Option<NoisyImu>,
     /// If the vehicle gave up its last take-off, what it couldn't trust. This stays until it is armed again.
     pub gave_up: Option<Doubts>,
     /// If the last flight ended because a part failed, how that was. **The vehicle may have been in the air.** This stays
     /// until it is armed again.
     pub failed: Option<Failure>,
+}
+
+/// An IMU that is noisier than stated, though not by more than is allowed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NoisyImu {
+    /// Which one.
+    pub imu: ImuId,
+    /// How many times the stated noise it has.
+    pub excess: ExcessNoise,
+}
+
+impl From<(ImuId, ExcessNoise)> for NoisyImu {
+    fn from((imu, excess): (ImuId, ExcessNoise)) -> Self {
+        Self { imu, excess }
+    }
+}
+
+impl fmt::Display for NoisyImu {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self { imu, excess } = self;
+        write!(f, "IMU {} is noisier than stated: the noise of {excess}", imu.0)
+    }
 }
 
 /// What follows from the fences for a vehicle that is armed at `start`.
@@ -402,6 +428,7 @@ where
             ready: self.check_ready().map(drop),
             starts_from: self.alignment.position_from().into(),
             event,
+            noisy_imu: self.alignment.excess_noise().map(NoisyImu::from),
             gave_up: self.gave_up,
             failed: self.failed,
         }

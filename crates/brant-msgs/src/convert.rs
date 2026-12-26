@@ -6,16 +6,16 @@ use brant_flight as autopilot;
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Time, Velocity};
 use strapdown::uom::si::{acceleration, angle, angular_velocity, length, magnetic_flux_density, time, velocity};
 use strapdown::{
-    Body, Covariance, Geodetic, HeadingFix, ImuId, ImuTrouble, LatitudeLongitude, Micros, Movement, NavError,
-    NavQuantity, NavSolution, Ned, PositionFix, RollPitchHeading, Rot, SensorEvent, SensorSample, SourceId, StartState,
-    Vec3, VelocityFix,
+    Body, Covariance, ExcessNoise, Geodetic, HeadingFix, ImuId, ImuTrouble, LatitudeLongitude, Micros, Movement,
+    NavError, NavQuantity, NavSolution, Ned, PositionFix, RollPitchHeading, Rot, SensorEvent, SensorSample, SourceId,
+    StartState, Vec3, VelocityFix,
 };
 
 use crate::message::{
     Aid, Armed, CommanderStatus, Disarmed, Doubt, Doubted, Doubts, Failsafe, Failure, Failures, Fault, GnssUse,
-    HiddenMovement, MOST_AIDS, MOST_OBSTACLES, Manoeuvre, Missing, MissionItem, MissionRefusal, Mode, NotReady,
-    Obstacle, OutsideAid, OutsideFix, OutsideMeasurement, OutsideStatus, OutsideTrouble, PositionSource, Refusal,
-    Request, SensorProblem, Solution, Stage, Status,
+    HiddenMovement, MOST_AIDS, MOST_OBSTACLES, Manoeuvre, Missing, MissionItem, MissionRefusal, Mode, NoisyImu,
+    NotReady, Obstacle, OutsideAid, OutsideFix, OutsideMeasurement, OutsideStatus, OutsideTrouble, PositionSource,
+    Refusal, Request, SensorProblem, Solution, Stage, Status,
 };
 
 /// Seven digits are enough for all numbers but a latitude, a longitude and those of a mission.
@@ -182,9 +182,37 @@ impl From<&autopilot::Disarmed> for Disarmed {
         Self {
             ready: disarmed.ready.map_err(NotReady::from),
             starts_from: disarmed.starts_from.into(),
+            noisy_imu: disarmed.noisy_imu.map(NoisyImu::from),
             gave_up: disarmed.gave_up.map(Doubts::from),
             failed: disarmed.failed.map(Failure::from),
         }
+    }
+}
+
+impl From<autopilot::NoisyImu> for NoisyImu {
+    fn from(noisy: autopilot::NoisyImu) -> Self {
+        Self {
+            imu: noisy.imu.0,
+            accel: single(noisy.excess.accel),
+            gyro: single(noisy.excess.gyro),
+        }
+    }
+}
+
+impl NoisyImu {
+    /// The same in the words of `brant-flight`, which can print it.
+    pub(crate) fn as_autopilot(self) -> autopilot::NoisyImu {
+        autopilot::NoisyImu {
+            imu: ImuId(self.imu),
+            excess: excess_noise(self.accel, self.gyro),
+        }
+    }
+}
+
+fn excess_noise(accel: f32, gyro: f32) -> ExcessNoise {
+    ExcessNoise {
+        accel: f64::from(accel),
+        gyro: f64::from(gyro),
     }
 }
 
@@ -425,6 +453,10 @@ impl From<strapdown::Missing> for Missing {
                 imu: imu.0,
                 is_silent: trouble == ImuTrouble::Silent,
             },
+            strapdown::Missing::TooNoisy(excess) => Self::TooNoisy {
+                accel: single(excess.accel),
+                gyro: single(excess.gyro),
+            },
             _ => Self::Other,
         }
     }
@@ -497,6 +529,7 @@ impl Missing {
                     ImuTrouble::Disagrees
                 },
             },
+            Self::TooNoisy { accel, gyro } => strapdown::Missing::TooNoisy(excess_noise(accel, gyro)),
             Self::Other => return None,
         })
     }

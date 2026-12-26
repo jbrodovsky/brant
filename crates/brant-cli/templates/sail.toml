@@ -217,6 +217,10 @@ file = "mission.toml"
 [arming]
 #position_m = 1.5
 #height_m = 1.5
+# An IMU that is noisier than `[estimator]` says would look like a boat that
+# moves. Up to so many times the noise, the boat measures it while it is moored,
+# tells the estimator and warns.
+#most_imu_noise = 5.0
 
 # --------------------------------------------------------------- What it leaves
 
