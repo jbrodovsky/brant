@@ -1,6 +1,6 @@
 # Sources of positions
 
-A vehicle can learn its position from a GNSS receiver, from motion capture, or from markers and a map. **Brant doesn't
+A vehicle can learn its position from a GNSS receiver, from [motion capture](drivers.md#motion-capture), or from [tags on the walls](tags.md). **Brant doesn't
 presume any of them.** You say which source you trust most, which comes next and so on. The best one that works leads.
 
 GNSS comes from its driver. Any other program that finds a position or a velocity in its own way can tell the autopilot,
@@ -31,7 +31,7 @@ cargo run --release -p brant-examples --example outside
    0.2 s: the position of source 1: in reserve
   22.2 s: the position of source 1: in use
 with it: at most 2.3 m from the line
-without it: at most 66.3 m from the line
+without it: at most 66.4 m from the line
 ```
 
 A velocity is a `SensorSample::Velocity`, and a heading a `SensorSample::Heading`. From a second computer, all of them come as an `OutsideFix` of `brant-msgs`, and

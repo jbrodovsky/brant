@@ -9,6 +9,8 @@
 //! [`convert`] writes what the sensors measured into a log for `strapdown replay`, and [`export`] writes all numbers over
 //! time into a Parquet file.
 //!
+//! [`read_events`] gives all that the sensors measured in a log of Brant, also while no estimator was running.
+//!
 //! The readers of the two foreign formats give any other message as a [`Table`], too: see [`ulog`] and [`dataflash`].
 //!
 //! # Examples
@@ -28,6 +30,7 @@ mod error;
 mod export;
 mod flight;
 mod format;
+mod raw;
 mod recording;
 mod series;
 mod source;
@@ -37,7 +40,7 @@ use std::fs::{self, File};
 use std::io::{self, Read as _};
 use std::path::Path;
 
-pub use convert::{Conversion, ConvertError, SampleCount, convert};
+pub use convert::{Conversion, ConvertError, Run, SampleCount, convert, read_runs};
 pub use error::ReadError;
 pub use export::{Export, ExportError, export};
 pub use flight::{
@@ -45,6 +48,7 @@ pub use flight::{
     Stream, Threat, Vibration,
 };
 pub use format::{dataflash, ulog};
+pub use raw::{raw_item, read_events};
 pub use series::{Series, Span, is_within};
 pub use table::{Damage, Loss, Table, Tables, Text};
 

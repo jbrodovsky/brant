@@ -8,6 +8,7 @@ use strapdown_cli::config::EstimatorKind;
 use toml::Value;
 
 use super::console::{Choice, Console};
+use super::mission::ask_mission;
 use super::template::Template;
 use super::{FileKind, SetupError, write_new};
 use crate::config::VehicleKind;
@@ -15,6 +16,14 @@ use crate::config::VehicleKind;
 const START: &str = "[source.start]";
 const WIND: &str = "[source.wind]";
 const LEG: &str = "[[leg]]";
+
+/// The name of a vehicle in a config file.
+pub(super) const fn name_of(vehicle: VehicleKind) -> &'static str {
+    match vehicle {
+        VehicleKind::Multirotor => "multirotor",
+        VehicleKind::FixedWing => "fixed-wing",
+    }
+}
 
 /// What the vehicle flies.
 #[derive(Clone, Copy)]
@@ -33,7 +42,7 @@ const fn part(kind: &'static str, about: &'static str) -> Choice<&'static str> {
     }
 }
 
-const VEHICLES: [Choice<VehicleKind>; 2] = [
+pub(super) const VEHICLES: [Choice<VehicleKind>; 2] = [
     Choice {
         value: VehicleKind::Multirotor,
         name: "multirotor",
@@ -162,6 +171,8 @@ impl RoundTrip {
 struct Guide<R, W> {
     console: Console<R, W>,
     template: Template,
+    /// The text of the mission file, if it is to be made too.
+    mission: Option<String>,
 }
 
 /// What came of the questions.
@@ -177,12 +188,13 @@ pub struct Guided {
 /// Asks in `output` for the settings of a flight, reads the answers from `input`, and writes the config file.
 ///
 /// An empty answer takes the default. One that can't be used is asked for again. The file has every other option too,
-/// commented out. If it can't be written to `file`, or if that is `None`, its name is asked for.
+/// commented out. If it can't be written to `file`, or if that is `None`, its name is asked for. If the vehicle flies a
+/// mission and there is no such file yet, it offers to make that too.
 ///
 /// # Errors
 ///
 /// Returns a [`SetupError`] if `file` is there already, if the answers end too early, or if a question can't be asked.
-/// Then nothing was written.
+/// Then nothing was written. If only the mission file can't be written, the error says so, and the config is there.
 ///
 /// # Examples
 ///
@@ -196,18 +208,23 @@ pub struct Guided {
 /// # Ok::<(), brant_cli::setup::SetupError>(())
 /// ```
 pub fn guide(input: impl BufRead, output: impl Write, file: Option<PathBuf>) -> Result<Guided, SetupError> {
-    if let Some(path) = file.as_ref().filter(|path| path.exists()) {
-        return Err(SetupError::Exists { path: path.clone() });
-    }
+    SetupError::refuse_existing(file.as_deref())?;
     let mut guide = Guide {
         console: Console::new(input, output),
         template: Template::read(FileKind::Flight.template()),
+        mission: None,
     };
     guide
         .console
         .say("This makes a config file for a flight in the simulator. Enter takes what is in [brackets].")?;
     let mission = guide.ask_everything()?;
-    let path = guide.write(file)?;
+    let text = guide.template.to_string();
+    let path = guide
+        .console
+        .write_file(file, "The config file to write", "flight.toml", &text)?;
+    if let Some((path, text)) = mission.as_deref().zip(guide.mission) {
+        write_new(path, &text)?;
+    }
     Ok(Guided { path, mission })
 }
 
@@ -215,11 +232,7 @@ impl<R: BufRead, W: Write> Guide<R, W> {
     /// Asks for all settings. Returns the mission file, if the vehicle flies one.
     fn ask_everything(&mut self) -> Result<Option<PathBuf>, SetupError> {
         let vehicle = self.console.choose("Which vehicle?", &VEHICLES, "multirotor")?;
-        let kind = match vehicle {
-            VehicleKind::Multirotor => "multirotor",
-            VehicleKind::FixedWing => "fixed-wing",
-        };
-        self.set("[vehicle]", "kind", kind)?;
+        self.set("[vehicle]", "kind", name_of(vehicle))?;
         let task = self.console.choose("What does it fly?", &TASKS, "legs")?;
         let mission = self.ask_mission(task)?;
         let start = self.ask_start(task)?;
@@ -252,7 +265,15 @@ impl<R: BufRead, W: Write> Guide<R, W> {
         }
         let file = self.console.text("The mission file", "mission.toml")?;
         self.set("[mission]", "file", file.as_str())?;
-        Ok(Some(file.into()))
+        let path = PathBuf::from(&file);
+        if !path.exists()
+            && self
+                .console
+                .confirm(&format!("There is no {file} yet. Make it now?"), true)?
+        {
+            self.mission = Some(ask_mission(&mut self.console)?);
+        }
+        Ok(Some(path))
     }
 
     /// Asks where the flight starts.
@@ -341,25 +362,9 @@ impl<R: BufRead, W: Write> Guide<R, W> {
         let controller = self.console.choose(question, &ATTITUDE_LAWS, attitude_law)?;
         self.set("[controller]", "kind", controller)
     }
-
-    /// Writes the config to `file`. Without one, or if that can't be written, it asks for a name, so that no answer is
-    /// lost.
-    fn write(&mut self, mut file: Option<PathBuf>) -> Result<PathBuf, SetupError> {
-        let text = self.template.to_string();
-        loop {
-            let path = match file.take() {
-                Some(path) => path,
-                None => self.console.text("The config file to write", "flight.toml")?.into(),
-            };
-            match write_new(&path, &text) {
-                Ok(()) => return Ok(path),
-                Err(error) => self.console.say(&format!("  {error}"))?,
-            }
-        }
-    }
 }
 
 /// The number with two decimals, and without a minus before a zero.
-fn hundredths(number: f64) -> f64 {
+pub(super) fn hundredths(number: f64) -> f64 {
     libm::round(number * 100.0) / 100.0 + 0.0
 }

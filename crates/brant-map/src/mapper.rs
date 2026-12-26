@@ -6,13 +6,14 @@ use strapdown::uom::si::f64::{Angle, Length};
 use strapdown::uom::si::length::{centimeter, meter};
 use strapdown::{Micros, NavError, PlanarPose};
 
+use crate::drift::Drift;
 use crate::error::check_positive;
 use crate::graph::{Graph, Link};
 use crate::matching::{FEWEST, covariance_of, match_points};
 use crate::place::{Place, Uncertain, wrapped};
 use crate::search::{Field, Region};
 use crate::surfaces::{Surface, Surfaces, surfaces_of};
-use crate::{GridConfig, LaserScan, MapError, OccupancyGrid, ScanMotion, ScanOdometry, ScanOdometryConfig, ScanPoints};
+use crate::{GridConfig, LaserScan, MapError, OccupancyGrid, ScanOdometry, ScanOdometryConfig, ScanPoints};
 
 /// The settings of a [`Mapper`].
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -53,15 +54,14 @@ impl MapperConfig {
 
     /// The covariance of the other source of motion after this motion.
     fn drifted(&self, moved: &Place) -> Matrix3<f64> {
-        // Even a robot that stands still may tremble by a tenth of a millimetre.
-        let way = moved.position.norm() + 1e-6;
-        let position = self.drift.get::<meter>();
-        let heading = self.heading_drift.get::<radian>();
-        Matrix3::from_diagonal(&Vector3::new(
-            position * position * way,
-            position * position * way,
-            heading * heading * (way + moved.heading.abs()),
-        ))
+        self.drift().covariance(moved)
+    }
+
+    fn drift(&self) -> Drift {
+        Drift {
+            position: self.drift.get::<meter>(),
+            heading: self.heading_drift.get::<radian>(),
+        }
     }
 }
 
@@ -197,7 +197,7 @@ impl Mapper {
             self.see(points);
             return Ok(());
         }
-        let moved = self.moved(motion.as_ref(), &self.there.to(&there));
+        let moved = self.config.drift().moved(motion.as_ref(), &self.there.to(&there));
         self.there = there;
         self.since = self.since.then(&moved);
         self.since_scan = self.since_scan.then(&moved.place);
@@ -211,25 +211,6 @@ impl Mapper {
             self.keep(points);
         }
         Ok(())
-    }
-
-    /// How the robot moved, by the scans and by the other source.
-    fn moved(&self, motion: Option<&ScanMotion>, told: &Place) -> Uncertain {
-        let drifted = self.config.drifted(told);
-        let Some(motion) = motion else {
-            return Uncertain {
-                place: *told,
-                covariance: drifted,
-            };
-        };
-        // The scans were laid on the walls from where the other source had the robot, and stayed there in a direction of which
-        // the walls say nothing.
-        let sum = (motion.covariance + drifted).try_inverse().unwrap_or_default();
-        let covariance = motion.covariance * sum * drifted;
-        Uncertain {
-            place: Place::new(&motion.moved),
-            covariance: (covariance + covariance.transpose()) / 2.0,
-        }
     }
 
     /// Takes a scan as the view from the last place of the graph.

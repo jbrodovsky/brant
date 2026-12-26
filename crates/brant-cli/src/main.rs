@@ -7,20 +7,31 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{self, ExitCode, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use brant_cli::budget;
-use brant_cli::config::{DriveFile, FlightConfig, ItemConfig, MissionConfig, Output, PlaceConfig, RouteConfig};
+use brant_cli::config::{
+    DriveFile, FlightConfig, ItemConfig, MissionConfig, Output, PlaceConfig, RecordConfig, RouteConfig, TagsConfig,
+};
 use brant_cli::diagram::{Sheet, Viewer};
 use brant_cli::doctor;
 use brant_cli::drive::{self, DriveConfig};
 use brant_cli::fly::{self, FlightError};
+use brant_cli::outage::{self, OutageConfig};
 use brant_cli::plan::{plan_mission, write_mission};
+use brant_cli::record;
+use brant_cli::results;
 use brant_cli::setup::{self, FileKind};
+use brant_cli::tags::{self, LOCATION_HEADS};
 use brant_doctor::{Severity, report};
 use clap::{Parser, Subcommand, ValueEnum};
+use strapdown_cli::config::ReplayConfig;
+use strapdown_cli::replay::{self, Summary};
 
 /// Flights with the Brant autopilot in a simulator, routes for them, a robot that maps rooms and drives through them, and
-/// what is wrong in a flight log or a block diagram. `brant setup` makes a config file to start from.
+/// what is wrong in a flight log or a block diagram, and what a flight would have been like without GNSS. On Linux, it also
+/// records real sensors. `brant setup` makes a config file to start from.
 #[derive(Debug, Parser)]
 #[command(name = "brant", version, arg_required_else_help = true)]
 struct Arguments {
@@ -35,12 +46,13 @@ enum Command {
     /// The file works as it is. What isn't needed is commented out, with its default and what it does.
     ///
     /// With --guided, it asks which vehicle flies, what, where, in which wind and with which parts, and writes the file
-    /// with your answers in it. It has all other options too. A file that is there already is never replaced.
+    /// with your answers in it. It has all other options too. For a route and a mission, it asks where to go, and what is in
+    /// the way. A file that is there already is never replaced.
     Setup {
         /// What the file is for.
         #[arg(value_enum, default_value_t = SetupKind::Flight)]
         kind: SetupKind,
-        /// Ask for the settings of a flight one by one.
+        /// Ask for the settings one by one. Not for a drive or a recording.
         #[arg(long)]
         guided: bool,
         /// Write to this new file. Without it, the file is printed, or --guided asks for a name.
@@ -65,6 +77,9 @@ enum Command {
         /// The folder for the results, instead of the one in the config.
         #[arg(short, long, value_name = "FOLDER")]
         output: Option<PathBuf>,
+        /// Write how it went as JSON to this file, too. Also if the flight ends badly.
+        #[arg(long, value_name = "FILE.json")]
+        json: Option<PathBuf>,
     },
     /// Say which error of a sensor costs a flight the most.
     ///
@@ -114,6 +129,19 @@ enum Command {
         #[arg(short, long, value_name = "FOLDER")]
         output: Option<PathBuf>,
     },
+    /// Read a GNSS receiver and an IMU on a Linux computer, navigate with them, and write a log that can be replayed.
+    ///
+    /// The config file says how they are connected: `brant setup record` prints one. The vehicle has to stand for 10 s at first.
+    /// Then the log begins. It has all that the sensors measured and where the vehicle was by that. Ctrl-C ends it.
+    ///
+    /// No device ends the recording by falling silent. No driver has read a real device yet.
+    Record {
+        /// The TOML config file.
+        config: PathBuf,
+        /// The log to write. It has to be a new file.
+        #[arg(short, long, value_name = "FILE.mcap")]
+        output: PathBuf,
+    },
     /// Say what is wrong with the navigation in a flight log of PX4, ArduPilot or Brant, and how it shows.
     ///
     /// Twelve rules look at the log, and each finding comes with its evidence, likely causes and what to do. A rule that
@@ -152,6 +180,18 @@ enum Command {
         #[arg(long, value_name = "SECONDS")]
         gnss_delay_s: Option<f64>,
     },
+    /// Run a log through the navigation filters that a config file names, and print how they did.
+    ///
+    /// This is `strapdown replay`. The log is one of `fly` or `record`, or a .mcap file of `convert`. The config also
+    /// names a folder. Once the replay is complete, it holds replay.mcap, a log with the solutions of each filter, and
+    /// track.svg.
+    Replay {
+        /// The TOML config file. Paths in it are relative to the folder in which this command runs.
+        config: PathBuf,
+        /// Write how the filters did as JSON to this file, too.
+        #[arg(long, value_name = "FILE.json")]
+        json: Option<PathBuf>,
+    },
     /// Check the block diagrams in a Rust file without compiling it, and show them in a browser while you write.
     ///
     /// It reads each `diagram!` in the file and says which wires are wrong: a wrong name, an open port, a loop without a
@@ -175,6 +215,42 @@ enum Command {
         #[arg(long, requires = "watch")]
         no_open: bool,
     },
+    /// Say how far off the navigation in a flight log would have been without GNSS.
+    ///
+    /// A filter runs through the log with all fixes. Every few seconds in the air, a copy of it goes on without any, and its
+    /// distance from the filter that still has them is how far off it is. It takes the same logs as `doctor`.
+    Outage {
+        /// The log: .ulg of PX4, .bin of ArduPilot, or .mcap of Brant.
+        log: PathBuf,
+        /// How long GNSS is lost each time, in whole seconds.
+        #[arg(long, value_name = "SECONDS", default_value_t = 60)]
+        length_s: u32,
+        /// The time from the beginning of one loss to that of the next, in whole seconds. They may overlap.
+        #[arg(long, value_name = "SECONDS", default_value_t = 10)]
+        every_s: u32,
+        /// Also draw the error over the time since the loss.
+        #[arg(long, value_name = "FILE.svg")]
+        plot: Option<PathBuf>,
+        /// Write the errors as JSON to this file, too, for each second since the loss.
+        #[arg(long, value_name = "FILE.json")]
+        json: Option<PathBuf>,
+        /// How many seconds a fix was on its way, instead of what the log says. Only for PX4 and ArduPilot.
+        #[arg(long, value_name = "SECONDS")]
+        gnss_delay_s: Option<f64>,
+    },
+    /// Say where pictures were taken, by the AprilTags in them.
+    ///
+    /// The config file says where the tags hang, and how the camera sits on the vehicle: `brant setup tags` prints one. It names the
+    /// calibration file of the camera, from ROS or OpenCV. Only the family tag36h11 is read.
+    ///
+    /// A picture that doesn't say where it was taken gets a line with the reason.
+    Tags {
+        /// The TOML config file. Paths in it are relative to the folder in which this command runs.
+        config: PathBuf,
+        /// The pictures, PNG or JPEG, as the camera has taken them.
+        #[arg(required = true, value_name = "PICTURE")]
+        pictures: Vec<PathBuf>,
+    },
 }
 
 /// The config files that `setup` can make.
@@ -188,6 +264,10 @@ enum SetupKind {
     Mission,
     /// A drive through simulated rooms, for `brant drive`.
     Drive,
+    /// The sensors of a Linux computer, for `brant record`.
+    Record,
+    /// A camera and where AprilTags hang, for `brant tags`.
+    Tags,
 }
 
 /// The severity of a finding from which on the command fails.
@@ -235,11 +315,16 @@ fn place(text: &str) -> Result<PlaceConfig, String> {
 fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
     Ok(match command {
         Command::Setup { kind, guided, output } => set_up(*kind, *guided, output.as_deref())?.into(),
-        Command::Fly { config, seed, output } => {
+        Command::Fly {
+            config,
+            seed,
+            output,
+            json,
+        } => {
             let mut config = FlightConfig::read(config)?;
             replace(&mut config.source.seed, *seed);
             replace(&mut config.output.folder, output.clone());
-            fly_as(&config)?.into()
+            fly_as(&config, json.as_deref())?.into()
         }
         Command::Budget { config, runs } => budget::run(&FlightConfig::read(config)?, *runs)?.to_string().into(),
         Command::Plan { route, output } => {
@@ -264,6 +349,8 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
             config.source.rooms = rooms.clone().or(config.source.rooms);
             drive_as(&DriveConfig::try_from(&config)?)?.into()
         }
+        Command::Tags { config, pictures } => locate(&TagsConfig::read(config)?, pictures)?.into(),
+        Command::Record { config, output } => record_to(&RecordConfig::read(config)?, output)?.into(),
         Command::Doctor {
             log,
             html,
@@ -275,6 +362,28 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
             output,
             gnss_delay_s,
         } => convert(log, output, *gnss_delay_s)?.into(),
+        Command::Outage {
+            log,
+            length_s,
+            every_s,
+            plot,
+            json,
+            gnss_delay_s,
+        } => {
+            let config = OutageConfig {
+                length_s: *length_s,
+                every_s: *every_s,
+            };
+            let outages = outage::examine(log, config, *gnss_delay_s)?;
+            if let Some(path) = plot {
+                outage::write_plot(&outages, log, path)?;
+            }
+            if let Some(path) = json {
+                results::write(&results::outages(&outages), path)?;
+            }
+            outages.to_string().into()
+        }
+        Command::Replay { config, json } => replay(&ReplayConfig::read(config)?, json.as_deref())?.into(),
         Command::Diagram { file, watch: false, .. } => check_diagrams(file)?,
         Command::Diagram {
             file, port, no_open, ..
@@ -359,7 +468,14 @@ fn set_up(kind: SetupKind, guided: bool, output: Option<&Path>) -> Result<String
     if guided {
         return match kind {
             SetupKind::Flight => guide(output),
-            _ => Err("--guided is only for a flight so far: leave it out for a file with every option".into()),
+            SetupKind::Route => guide_route(output),
+            SetupKind::Mission => {
+                let path = setup::guide_mission(io::stdin().lock(), io::stdout().lock(), output.map(Path::to_owned))?;
+                Ok(format!("\n{}", mission_is_ready(&path)))
+            }
+            SetupKind::Drive => Err(no_questions("a drive")),
+            SetupKind::Record => Err(no_questions("a recording")),
+            SetupKind::Tags => Err(no_questions("tags")),
         };
     }
     let file = match kind {
@@ -367,17 +483,43 @@ fn set_up(kind: SetupKind, guided: bool, output: Option<&Path>) -> Result<String
         SetupKind::Route => FileKind::Route,
         SetupKind::Mission => FileKind::Mission,
         SetupKind::Drive => FileKind::Drive,
+        SetupKind::Record => FileKind::Record,
+        SetupKind::Tags => FileKind::Tags,
     };
-    let Some(path) = output else {
+    let Some(output) = output else {
         return Ok(file.template().to_owned());
     };
-    setup::write_new(path, file.template())?;
-    let path = path.display();
+    setup::write_new(output, file.template())?;
+    let path = output.display();
     Ok(match kind {
         SetupKind::Flight => format!("{path} is ready. Fly it with: brant fly {path}\n"),
         SetupKind::Route => format!("{path} is ready. Plan it with: brant plan {path} -o mission.toml\n"),
-        SetupKind::Mission => format!("{path} is ready. Name it under [mission] in the config of a flight.\n"),
+        SetupKind::Mission => mission_is_ready(output),
         SetupKind::Drive => format!("{path} is ready. Drive it with: brant drive {path}\n"),
+        SetupKind::Record => {
+            format!("Say in {path} how your sensors are connected. Then: brant record {path} -o drive.mcap\n")
+        }
+        SetupKind::Tags => format!("Say in {path} where your tags hang. Then: brant tags {path} picture.png\n"),
+    })
+}
+
+fn no_questions(about: &str) -> Box<dyn Error> {
+    format!("there is no --guided for {about}: leave it out for a file with every option").into()
+}
+
+fn mission_is_ready(path: &Path) -> String {
+    let path = path.display();
+    format!("{path} is ready. Name it under [mission] in the config of a flight.\n")
+}
+
+/// Asks for a route, and writes it. Says what to do next, or what is in the way.
+fn guide_route(output: Option<&Path>) -> Result<String, Box<dyn Error>> {
+    let path = setup::guide_route(io::stdin().lock(), io::stdout().lock(), output.map(Path::to_owned))?;
+    let config = RouteConfig::read(&path)?;
+    let path = path.display();
+    Ok(match plan_mission(&config) {
+        Ok(_) => format!("\n{path} is ready. Plan it with: brant plan {path} -o mission.toml\n"),
+        Err(error) => format!("\n{path} is written, but there is no way like that: {error}\n"),
     })
 }
 
@@ -449,6 +591,37 @@ fn drive_as(config: &DriveConfig) -> Result<String, Box<dyn Error>> {
     Err("the robot gave a goal up or touched a wall".into())
 }
 
+/// Says where each picture was taken, one line for each.
+fn locate(config: &TagsConfig, pictures: &[PathBuf]) -> Result<String, Box<dyn Error>> {
+    let locator = tags::tag_locator(config)?;
+    let mut lines = vec![LOCATION_HEADS.to_owned()];
+    for picture in pictures {
+        let location = tags::locate_picture(&locator, picture)?;
+        lines.push(tags::location_line(picture, &location));
+    }
+    Ok(format!("{}\n", lines.join("\n")))
+}
+
+/// Records until Ctrl-C, and says meanwhile how it goes. Returns what is in the log.
+fn record_to(config: &RecordConfig, output: &Path) -> Result<String, Box<dyn Error>> {
+    let is_over = Arc::new(AtomicBool::new(false));
+    for signal in [signal_hook::consts::SIGINT, signal_hook::consts::SIGTERM] {
+        signal_hook::flag::register(signal, Arc::clone(&is_over))?;
+    }
+    print_to(
+        io::stderr().lock(),
+        "Let the vehicle stand. Ctrl-C ends the recording.\n",
+    )?;
+    let summary = record::record(
+        config,
+        output,
+        || is_over.load(Ordering::Relaxed),
+        // That nobody can read this is no reason to lose the recording.
+        |line| print_to(io::stderr().lock(), &format!("{line}\n")).unwrap_or(()),
+    )?;
+    Ok(format!("{summary}\n"))
+}
+
 /// The way to the goal of `mission` in a few words.
 fn describe(mission: &MissionConfig) -> String {
     let places = mission.item.iter().filter_map(|item| match *item {
@@ -469,7 +642,7 @@ fn describe(mission: &MissionConfig) -> String {
 
 /// Flies as `config` says. If that takes long, it says so first. Returns the summary, or prints how
 /// it went so far if the flight ends badly.
-fn fly_as(config: &FlightConfig) -> Result<String, Box<dyn Error>> {
+fn fly_as(config: &FlightConfig, json: Option<&Path>) -> Result<String, Box<dyn Error>> {
     if let Some(warning) = fly::warning(config)? {
         print_to(io::stderr().lock(), &format!("warning: {warning}\n"))?;
     }
@@ -479,11 +652,35 @@ fn fly_as(config: &FlightConfig) -> Result<String, Box<dyn Error>> {
         print_to(io::stderr().lock(), &words)?;
     }
     let flown = fly::run(config);
-    if let Err(FlightError::EndedBadly { summary, .. }) = &flown {
+    if let Err(FlightError::EndedBadly { summary, cause, .. }) = &flown {
         // If this can't be printed, the error still says why the flight ended.
         print_to(io::stdout().lock(), &format!("{summary}\n")).ok();
+        if let Some(path) = json {
+            results::write(&results::flight(summary, Some(cause)), path)?;
+        }
     }
-    Ok(with_folder(flown?, &config.output))
+    let flown = flown?;
+    if let Some(path) = json {
+        results::write(&results::flight(&flown, None), path)?;
+    }
+    Ok(with_folder(flown, &config.output))
+}
+
+/// Runs a log through the filters that `config` names, and says how they did.
+fn replay(config: &ReplayConfig, json: Option<&Path>) -> Result<String, Box<dyn Error>> {
+    let summaries = replay::run(config)?;
+    // These are about recordings, and would say little about errors that were asked for.
+    for warning in summaries
+        .iter()
+        .filter(|_| config.corrupt.is_none())
+        .filter_map(Summary::warning)
+    {
+        print_to(io::stderr().lock(), &format!("warning: {warning}\n"))?;
+    }
+    if let Some(path) = json {
+        results::write(&results::replay(&summaries), path)?;
+    }
+    Ok(with_folder(replay::summary_table(&summaries), &config.output))
 }
 
 /// A `summary`, and where the rest of the results is.
