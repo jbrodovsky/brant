@@ -29,8 +29,8 @@ pub struct Degradation {
     /// How long after the lift-off a sensor is lost, in seconds.
     #[arg(long, value_name = "SECONDS", default_value_t = 40.0)]
     pub lost_after: f64,
-    /// The factor on the noise of the IMU, all the time, in place of the `noise_scale` of the config's IMU. Neither autopilot is
-    /// told, but for `tell_noise`.
+    /// The factor on the noise of the IMU, all the time, in place of the `noise_scale` of the config's IMU. If the config
+    /// states the noise itself, that grows as much as the factor does. Neither autopilot is told, but for `tell_noise`.
     #[arg(long, value_name = "FACTOR")]
     pub noisy_imu: Option<f64>,
     /// Tells Brant's estimator of the noisy IMU, as its owner would from the data sheet. PX4 stays as it is, because its
@@ -92,14 +92,14 @@ impl Degradation {
             let imu = sensors.imu.get_or_insert_default();
             let more = factor / imu.noise_scale;
             imu.noise_scale = factor;
+            // Noise that the config states itself already has its factor in it.
+            multiply(&mut imu.accel_noise_m_s2_per_sqrt_hz, more);
+            multiply(&mut imu.gyro_noise_rad_s_per_sqrt_hz, more);
             if self.tell_noise {
                 let estimator = &mut config.estimator;
-                for noise in [
-                    &mut estimator.accel_noise_m_s2_per_sqrt_hz,
-                    &mut estimator.gyro_noise_rad_s_per_sqrt_hz,
-                ] {
-                    *noise = noise.map(|noise| noise * more);
-                }
+                multiply(&mut estimator.accel_noise_m_s2_per_sqrt_hz, more);
+                multiply(&mut estimator.gyro_noise_rad_s_per_sqrt_hz, more);
+                multiply(&mut estimator.imu_noise_scale, more);
             }
         }
         if let Some(receiver) = &mut sensors.gnss {
@@ -142,6 +142,13 @@ impl Degradation {
         duration
             .and_then(lost)
             .is_some_and(|lost| lost.contains(&event.measured_at))
+    }
+}
+
+/// Multiplies `number` by `factor`, if there is one.
+fn multiply(number: &mut Option<f64>, factor: f64) {
+    if let Some(number) = number {
+        *number *= factor;
     }
 }
 
@@ -242,6 +249,43 @@ mod tests {
         // The config's sensors have a factor of 5.
         assert!((noise(&degradation) - 4.0 * plain).abs() < 1e-12);
         assert_eq!(degradation.name(), "noisy-imu-20x-told");
+    }
+
+    /// A config may state the noise itself, for the sensor, the estimator or both.
+    #[test]
+    fn noise_that_the_config_states_itself_is_scaled_too() {
+        let mut config = config();
+        let mut sensors = config.sensors_on_board();
+        let imu = sensors.imu.get_or_insert_default();
+        imu.accel_noise_m_s2_per_sqrt_hz = Some(0.01);
+        imu.gyro_noise_rad_s_per_sqrt_hz = Some(0.002);
+        config.sensors = Some(sensors);
+        let degradation = Degradation {
+            noisy_imu: Some(20.0),
+            ..Degradation::default()
+        };
+        let imu = degradation.apply(&config).unwrap().sensors.unwrap().imu.unwrap();
+        // The config's sensors have a factor of 5.
+        assert!((imu.accel_noise_m_s2_per_sqrt_hz.unwrap() - 0.04).abs() < 1e-12);
+        assert!((imu.gyro_noise_rad_s_per_sqrt_hz.unwrap() - 0.008).abs() < 1e-12);
+    }
+
+    #[test]
+    fn an_estimator_that_knows_its_imu_by_name_is_told_too() {
+        let mut config = config();
+        config.estimator.imu = Some(strapdown_physics::ImuModel::Bmi088);
+        config.estimator.accel_noise_m_s2_per_sqrt_hz = None;
+        config.estimator.gyro_noise_rad_s_per_sqrt_hz = None;
+        config.estimator.imu_noise_scale = Some(5.0);
+        let mut degradation = Degradation {
+            noisy_imu: Some(20.0),
+            ..Degradation::default()
+        };
+        for (is_told, scale) in [(false, 5.0), (true, 20.0)] {
+            degradation.tell_noise = is_told;
+            let told = degradation.apply(&config).unwrap().estimator;
+            assert_eq!(told.imu_noise_scale, Some(scale));
+        }
     }
 
     #[test]
