@@ -5,7 +5,7 @@ use std::env;
 use std::process::ExitCode;
 
 /// Without it, Rust 1.99 and later compile some comparisons of enums wrongly.
-const NEEDED: &str = "llvm-args=-enable-dfa-jump-thread=false";
+const NEEDED: &str = "-enable-dfa-jump-thread=false";
 
 fn main() -> ExitCode {
     println!("cargo::rerun-if-changed=build.rs");
@@ -14,8 +14,8 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     println!(
-        "cargo::error=the compiler flag `{NEEDED}` is missing, and the failsafes need it. Install from a clone of the \
-         repository, with `cargo install --locked --path crates/brant-cli` and no RUSTFLAGS environment variable set"
+        "cargo::error=LLVM's flag `{NEEDED}` is missing, and the failsafes need it. Install from the root of a clone of \
+         the repository, with `cargo install --locked --path crates/brant-cli` and no RUSTFLAGS environment variable set"
     );
     ExitCode::FAILURE
 }

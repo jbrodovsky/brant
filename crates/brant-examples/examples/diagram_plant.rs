@@ -9,8 +9,8 @@ use brant_examples::figure::{Color, Corner, Figure};
 use brant_examples::{ExampleResult, wants_figure};
 // --8<-- [start:zigzag]
 use brant_blocks::control::Simulated;
-use brant_blocks::diagram;
 use brant_blocks::elements::{Relay, Switch};
+use brant_blocks::{Block, diagram};
 
 diagram! {
     /// Rudder to the right until the heading has changed by so much, then to the left, and so on.
@@ -56,7 +56,7 @@ fn main() -> ExampleResult {
     let mut rudders = Vec::new();
     for step in 0..STEPS {
         let time = f64::from(step) * STEP;
-        let (output, _) = test.step_with_signals((), STEP)?;
+        let output = test.step((), STEP)?;
         headings.push((time, output.heading.to_degrees()));
         rudders.push((time, output.rudder.to_degrees()));
     }

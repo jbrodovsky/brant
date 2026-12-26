@@ -62,8 +62,9 @@ These of [regulate](https://jbrodovsky.github.io/regulate/) are blocks as they a
 | `StateFeedback`, `Lqi` | several states at once, such as an LQR, without and with an integral |
 | `SlidingMode`, `Indi` | plants whose model is only roughly known |
 | `AttitudeController`, `TranslationController`, `PoseController` | attitudes and positions in space |
-| `Schedule` | gains from a table |
 
 `Control` goes around any other `Controller`, such as one of your own.
+
+`Schedule` looks gains up in a table. It has one input, such as the airspeed, and its output is what the table says there.
 
 Next: [Sensors and filters](sensors.md).

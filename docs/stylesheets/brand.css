@@ -125,8 +125,8 @@
 
 /* Titanium is too pale for words on white. */
 [data-md-color-scheme="default"] {
-  --md-mermaid-node-fg-color: #64748b;
-  --md-mermaid-edge-color: #64748b;
+  --md-mermaid-node-fg-color: #5a6a80;
+  --md-mermaid-edge-color: #5a6a80;
 }
 
 /* ---- Home page hero -------------------------------------------------------------------------- */
@@ -204,12 +204,17 @@
   background-color: var(--brand-orange-on-light);
 }
 
-[data-md-color-scheme="slate"] .md-typeset .crate-hero .md-button--primary {
+[data-md-color-scheme="slate"] .md-typeset .crate-hero .md-button--primary,
+[data-md-color-scheme="slate"] .md-typeset .crate-hero .md-button--primary:hover {
   color: var(--brand-midnight);
 }
 
 [data-md-color-scheme="slate"] .md-typeset .crate-hero .md-button--primary::before {
   background-color: var(--brand-orange-on-dark);
+}
+
+[data-md-color-scheme="slate"] .md-typeset .crate-hero .md-button--primary:hover::before {
+  background-color: var(--brand-alabaster);
 }
 
 .md-typeset .crate-hero .md-button:focus-visible {

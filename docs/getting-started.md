@@ -84,7 +84,7 @@ brant doctor flight.ulg --html report.html
 The documentation of every type, with more examples, comes with the source:
 
 ```bash
-cargo doc --workspace --no-deps --open
+cargo doc --workspace --all-features --no-deps --open
 ```
 
 ## Next

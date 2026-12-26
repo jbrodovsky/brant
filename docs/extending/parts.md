@@ -13,7 +13,7 @@ No part knows which others it works with. So you can write one, and use the rest
 
 Any of these can also be a [block diagram](../diagrams/autopilot.md#fly-your-own) inside.
 
-The documentation is that of `cargo doc --workspace --no-deps --open`.
+The documentation is that of `cargo doc --workspace --all-features --no-deps --open`.
 
 ## Vehicles that don't fly
 
