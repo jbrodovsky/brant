@@ -10,7 +10,10 @@ use strapdown::{
     DifferentialDrive, Geodetic, LatitudeLongitude, Micros, NavError, PlanarConfig, PlanarNavigator, PlanarPose,
     PlanarStart, Plant, SensorEvent, SensorSource, SourceId, TangentPlane, WheelRates,
 };
-use strapdown_physics::{DifferentialRover, ImuErrors, OdometryErrors, RoverConfig, Seed, SensorErrors, SensorSuite};
+use strapdown_physics::{
+    BodyState, DifferentialRover, ImuErrors, OdometryErrors, RoverConfig, Seed, SensorErrors, SensorSuite,
+    SimulatedPlant,
+};
 
 use crate::geometry::Place;
 use crate::{FloorPlan, Lidar, LidarConfig, Scan, Scene};
@@ -207,13 +210,23 @@ impl LidarRobot {
     ///
     /// Returns [`NavError::NonFinite`] if the place isn't finite, and an error if the simulator can't go on.
     pub fn drive_to(&mut self, place: Vector2<f64>) -> Result<Vec<Seen>, NavError> {
-        check_place(place)?;
         let mut seen = Vec::new();
-        let is_far = |robot: &Self| (place - position(&robot.pose())).norm() > 0.1;
-        while is_far(self) {
-            seen.extend(self.steer(&self.pose(), place)?);
+        while let Some(more) = self.tick_towards(place)? {
+            seen.extend(more);
         }
         Ok(seen)
+    }
+
+    /// The next 10 ms of [`drive_to`](Self::drive_to), or `None` once it is there: 10 cm from the place, or nearer.
+    ///
+    /// # Errors
+    ///
+    /// As for [`drive_to`](Self::drive_to).
+    pub fn tick_towards(&mut self, place: Vector2<f64>) -> Result<Option<Vec<Seen>>, NavError> {
+        check_place(place)?;
+        let pose = self.pose();
+        let is_far = (place - position(&pose)).norm() > 0.1;
+        is_far.then(|| self.steer(&pose, place)).transpose()
     }
 
     /// Goes on for 10 ms towards a place, as if the robot were at `pose`, and hands over what its sensors saw. So it can steer by
@@ -262,6 +275,13 @@ impl LidarRobot {
     /// Where it truly is.
     pub fn pose(&self) -> PlanarPose {
         self.rover.pose()
+    }
+
+    /// Where it truly is, along the axes of the Earth, and how it moves. Its place on the [plane] is that on the floor plan.
+    ///
+    /// [plane]: crate::plane
+    pub fn true_state(&self) -> BodyState {
+        self.rover.true_state()
     }
 
     /// Where it truly was at a time, on a straight line between two ticks.

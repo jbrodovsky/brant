@@ -2,11 +2,12 @@
 
 use std::error::Error;
 use std::ffi::OsStr;
+use std::fmt::Display;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use brant_cli::config::{FlightConfig, ItemConfig, MissionConfig, RouteConfig};
+use brant_cli::config::{FlightConfig, ItemConfig, MissionConfig, Output, RouteConfig};
 use brant_cli::doctor;
 use brant_cli::drive::{self, DriveConfig};
 use brant_cli::fly::{self, FlightError};
@@ -53,8 +54,8 @@ enum Command {
     },
     /// Let a robot map simulated rooms, and then drive where you say by that map.
     ///
-    /// Without --rooms, it is an office of six rooms. The folder gets the map, and drive.svg, a plot with the way of the
-    /// robot. It is an error if the robot gives a goal up or touches a wall.
+    /// Without --rooms, it is an office of six rooms. The folder gets drive.mcap, a log with what the sensors measured, the
+    /// poses that the robot made of it and the truth, a plot, track.svg, and the map. It is an error if the robot gives a goal up or touches a wall.
     Drive {
         /// Where to go, north and east in metres, such as 7.5,9.5. Give it again for the next goal.
         #[arg(long, value_name = "NORTH,EAST", required = true, value_parser = place, allow_hyphen_values = true)]
@@ -165,7 +166,7 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
             plan: rooms.as_ref().map_or_else(FloorPlan::office, FloorPlan::load)?,
             goals: to.clone(),
             seed: *seed,
-            output: output.clone(),
+            output: Output::new(output.clone()),
         })?
         .into(),
         Command::Doctor {
@@ -225,8 +226,7 @@ fn examine(
 /// Drives as `config` says. Returns the summary, or prints it if the robot didn't get everywhere without touching a wall.
 fn drive_as(config: &DriveConfig) -> Result<String, Box<dyn Error>> {
     let summary = drive::run(config)?;
-    let plot = config.output.join("drive.svg");
-    let text = format!("{summary}\nThe plot is {}.\n", plot.display());
+    let text = with_folder(&summary, &config.output);
     if summary.is_success() {
         return Ok(text);
     }
@@ -269,7 +269,12 @@ fn fly_as(config: &Path) -> Result<String, Box<dyn Error>> {
         // If this can't be printed, the error still says why the flight ended.
         print_to(io::stdout().lock(), &format!("{summary}\n")).ok();
     }
-    Ok(format!("{}\n", flown?))
+    Ok(with_folder(flown?, &config.output))
+}
+
+/// A `summary`, and where the rest of the results is.
+fn with_folder(summary: impl Display, output: &Output) -> String {
+    format!("{summary}\nThe log and the plots are in {}.\n", output.folder.display())
 }
 
 /// Prints `text` to `stream`. That nobody reads a pipe any more, as after `| head`, is no error.
