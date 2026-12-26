@@ -5,7 +5,8 @@ the failsafe, what the navigation can be trusted in, where the position comes fr
 flown.
 
 ```bash
-uv run --project viewer brant-view target/demo/multirotor/flight.mcap
+uv tool install ./viewer
+brant-view target/demo/multirotor/flight.mcap
 ```
 
 [uv](https://docs.astral.sh/uv/) installs what it needs, the viewer included. The guide has [a page about it](../docs/tool/view.md).

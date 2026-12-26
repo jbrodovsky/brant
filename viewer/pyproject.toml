@@ -6,7 +6,7 @@ readme = "README.md"
 license = "MIT OR Apache-2.0"
 authors = [{ name = "James Brodovsky" }]
 requires-python = ">=3.11"
-dependencies = ["numpy>=2", "rerun-sdk", "strapdown-viewer"]
+dependencies = ["numpy>=2", "rerun-sdk>=0.47,<0.48", "strapdown-viewer"]
 
 [project.scripts]
 brant-view = "brant_viewer.command:main"

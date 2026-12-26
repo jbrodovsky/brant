@@ -51,7 +51,7 @@ It knows the wind from its airspeed and its speed over the ground.
 ## Example
 
 ```bash
-cargo run --release -p brant-cli -- fly examples/demo/fixed-wing.toml
+brant fly examples/demo/fixed-wing.toml
 ```
 
 The Aerosonde, with a wingspan of 2.9 m, is thrown from a launcher, circles for 60 s around the waypoint, and comes back.

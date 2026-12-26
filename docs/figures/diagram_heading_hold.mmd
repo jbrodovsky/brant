@@ -1,0 +1,18 @@
+flowchart LR
+    wanted_(["wanted"])
+    heading_(["heading"])
+    yaw_rate_(["yaw_rate"])
+    rudder_(["rudder"])
+    turn_{{"turn"}}
+    stiffness_["stiffness<br/><small>Gain</small>"]
+    damping_["damping<br/><small>Gain</small>"]
+    command_["command<br/><small>Difference</small>"]
+    stop_["stop<br/><small>Limit</small>"]
+    heading_ -- "from" --> turn_
+    wanted_ -- "to" --> turn_
+    turn_ --> stiffness_
+    stiffness_ -- "plus" --> command_
+    yaw_rate_ --> damping_
+    damping_ -- "minus" --> command_
+    command_ --> stop_
+    stop_ --> rudder_

@@ -37,7 +37,7 @@ it stays where it is for half a second, it stands on the ground, and the motors 
 ## Example
 
 ```bash
-cargo run --release -p brant-cli -- fly examples/multirotor.toml
+brant fly examples/multirotor.toml
 ```
 
 An x500 flies three lines and an orbit in gusts:

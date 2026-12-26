@@ -27,15 +27,19 @@ simulation, [`estimate`](https://github.com/jbrodovsky/estimate) for filters,
 
 ## The demo
 
-You need Git and [Rust](https://rustup.rs), with the linker that Rust's installer asks for. The first flight takes a few
-minutes, because everything is downloaded and built. After that, one takes seconds.
+You need Git and [Rust](https://rustup.rs), with the linker that Rust's installer asks for. Installing
+takes a few minutes, because everything is downloaded and built. After that, a flight takes seconds.
 
 ```bash
 git clone https://github.com/jbrodovsky/brant
 cd brant
-cargo run --release -p brant-cli -- fly examples/demo/multirotor.toml
-cargo run --release -p brant-cli -- fly examples/demo/fixed-wing.toml
+cargo install --locked --path crates/brant-cli
+brant fly examples/demo/multirotor.toml
+brant fly examples/demo/fixed-wing.toml
 ```
+
+Nothing is on crates.io yet. Install from a clone, as here, and not with `cargo install --git`, which misses
+[a compiler flag](docs/vehicle/builds.md#the-flag-that-every-build-needs) that the failsafes need. `brant help` lists the commands.
 
 Both vehicles fly [one mission](examples/demo/mission.toml): take off, go to a waypoint, loiter for 60 s, return and
 land. A wind of 6 m/s blows, and on the way to the waypoint there is no GNSS for 30 s. The autopilot gets nothing but
@@ -67,7 +71,7 @@ All 32 combinations of these with the two vehicles fly in the tests. A part of y
 ## A robot in rooms
 
 ```bash
-cargo run --release -p brant-cli -- drive --to 7.5,9.5 --to 3,13.5
+brant drive --to 7.5,9.5 --to 3,13.5
 ```
 
 A small robot with a lidar maps an office that it doesn't know, and then drives where it is told by that map, without ROS.
@@ -83,7 +87,7 @@ A small robot with a lidar maps an office that it doesn't know, and then drives 
 could cause it and what to do:
 
 ```bash
-cargo run --release -p brant-cli -- doctor flight.ulg --html report.html
+brant doctor flight.ulg --html report.html
 ```
 
 [The guide](docs/tool/doctor.md) says what it looks at. [`brant convert`](docs/tool/convert.md) turns such a log into one for

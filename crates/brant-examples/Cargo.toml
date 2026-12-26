@@ -10,6 +10,7 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+brant-blocks = { workspace = true, features = ["estimate", "orientate", "regulate"] }
 libm.workspace = true
 # f64 to u32 for a figure's size, without `as`.
 num-traits = { version = "0.2", default-features = false, features = ["std"] }
@@ -22,8 +23,7 @@ brant-flight.workspace = true
 strapdown-physics.workspace = true
 
 [dev-dependencies]
-# Only the programs in `examples/` use it.
-brant-blocks = { workspace = true, features = ["regulate"] }
+# Only the programs in `examples/` use these.
 brant-devices.workspace = true
 brant-drivers.workspace = true
 brant-map.workspace = true
