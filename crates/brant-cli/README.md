@@ -1,11 +1,30 @@
 # brant-cli
 
-The command-line tool of [Brant](../../README.md). The binary is `brant`. It has five commands: `fly` flies a multirotor
-or a fixed-wing aircraft in a simulator, `plan` finds a route for one of them around forbidden areas and hills, `drive`
+The command-line tool of [Brant](../../README.md). The binary is `brant`. It has six commands: `setup` makes a config
+file to start from, `fly` flies a multirotor or a fixed-wing aircraft in a simulator, `plan` finds a route for one of them around forbidden areas and hills, `drive`
 lets a robot map simulated rooms and drive through them, `doctor` says what is wrong with the navigation in a flight
 log, also in one of PX4 or ArduPilot, and `convert` turns such a log into one for `strapdown replay`, or into
 a Parquet table for analysis. The guide has a page on [`doctor`](../../docs/tool/doctor.md) and one on
 [`convert`](../../docs/tool/convert.md).
+
+## Making a config file
+
+```bash
+brant setup > flight.toml
+brant fly flight.toml
+```
+
+The first command prints a config for `brant fly` that works as it is. It has every option: what isn't needed is
+commented out, with its default and what it does. `brant setup route` and `brant setup mission` print a file for
+`brant plan` and a mission file.
+
+```bash
+brant setup --guided
+```
+
+This asks which vehicle flies, what, where, in which wind and with which parts, and writes the same file with your
+answers in it. A file that is there already is never replaced. [The guide](../../docs/tool/setup.md) has more. In code,
+`brant_cli::setup` does the same.
 
 ## Flying in the simulator
 

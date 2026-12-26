@@ -1,0 +1,53 @@
+# A route for `brant plan`, which makes a mission of it: to a goal and back, around
+# hills and forbidden areas.
+#
+# It can be planned as it is. What is optional is commented out: remove the # in
+# front of it to use it.
+#
+# Places and heights are in metres from the start, where the vehicle takes off and
+# lands. The end of a key is its unit: m_s stands for m/s. An unknown key is an
+# error.
+
+# How far to stay away from the ground and the fences. The room to turn comes on
+# top.
+clearance_m = 20.0
+# The most wind to expect, from anywhere.
+wind_m_s = 5.0
+
+# "multirotor" or "fixed-wing".
+[vehicle]
+kind = "multirotor"
+
+[start]
+# A vehicle can do less in thin air.
+height_above_ellipsoid_m = 250.0
+take_off_height_m = 60.0
+
+[goal]
+north_m = 3500.0
+east_m = 500.0
+height_m = 120.0
+loiter_s = 60.0
+# The circle of a fixed-wing. A multirotor hovers.
+loiter_radius_m = 200.0
+
+# The part of the world that the route may use: how far north or east each of its
+# edges is. It is flat but for the hills.
+[ground]
+south_m = -1500.0
+west_m = -2500.0
+north_m = 5000.0
+east_m = 3000.0
+
+# Round hills, one section for each: where the top is, and how wide the foot.
+#[[hill]]
+#north_m = 2200.0
+#east_m = -900.0
+#height_m = 150.0
+#width_m = 1200.0
+
+# Fences, one section for each, by their corners: how far north and how far east
+# each one is. The way stays inside of a "keep-in" and outside of a "keep-out".
+#[[fence]]
+#kind = "keep-out"
+#corners_m = [[1400.0, -300.0], [2000.0, -300.0], [2000.0, 900.0], [1400.0, 900.0]]
