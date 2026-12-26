@@ -2,7 +2,7 @@
 
 use brant_flight::{Failsafe, Geofence, MissionItem, Mode, Place, Request};
 
-use super::{Knowledge, Moment, SEEDS, Trip, for_seeds, up, waypoint};
+use super::{Knowledge, Moment, Receiver, SEEDS, Trip, for_seeds, up, waypoint};
 use crate::flight::SAMPLES_PER_SECOND;
 use crate::sensing::{meters, seconds};
 
@@ -69,11 +69,11 @@ fn it_flies_through_30_s_without_gnss() {
     let flights = for_seeds(SEEDS, |seed| {
         let mut trip = estimated(seed, &around_a_corner());
         trip.go_on_until(2, |moment| is_at(moment, 2));
-        trip.gnss_fails = true;
+        trip.receiver = Receiver::WithoutFix;
         let begin = trip.moments.len();
         trip.go_on(30.0);
         let outage = begin..trip.moments.len();
-        trip.gnss_fails = false;
+        trip.receiver = Receiver::Good;
         let landing = trip.go_on_to_the_end();
         let most = trip.moments[outage].iter().map(|moment| moment.off_by_sigmas);
         (landing, most.fold(0.0, f64::max), trip.moments)
@@ -92,7 +92,7 @@ fn it_finishes_its_mission_on_fixes_without_a_height() {
     let flights = for_seeds(SEEDS, |seed| {
         let mut trip = estimated(seed, &around_a_corner());
         trip.go_on_until(2, |moment| is_at(moment, 2));
-        trip.gnss_has_no_height = true;
+        trip.receiver = Receiver::WithoutHeight;
         let landing = trip.go_on_to_the_end();
         (landing, trip.moments)
     });
@@ -108,7 +108,7 @@ fn lost(seed: u64) -> Trip {
     let mut trip = estimated(seed, &up(HEIGHT));
     trip.go_on_until(2, |moment| moment.place.z > HEIGHT - 2.0);
     trip.request(Request::Hold);
-    trip.gnss_fails = true;
+    trip.receiver = Receiver::WithoutFix;
     let begin = trip.moments.len();
     trip.go_on_until(3, |moment| moment.failsafe.is_some());
     let last = trip.last();
@@ -145,7 +145,7 @@ fn when_gnss_comes_back_in_a_descent_it_goes_on() {
     let flights = for_seeds(SEEDS, |seed| {
         let mut trip = lost(seed);
         trip.go_on_until(2, |moment| moment.place.z < HEIGHT / 2.0);
-        trip.gnss_fails = false;
+        trip.receiver = Receiver::Good;
         trip.go_on_until(1, |moment| moment.is_in(Mode::Hold));
         assert_eq!(trip.last().failsafe, None, "{seed}");
         // It was above the start when it was asked to hold.
