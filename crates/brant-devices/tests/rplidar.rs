@@ -127,6 +127,32 @@ fn a_bad_line_leaves_holes_and_no_wrong_ranges() {
     assert!(right > scans.len() * 500 * 8 / 10);
 }
 
+/// As from an adapter whose buffer runs over. No byte of a lost packet comes, so only the angles show it.
+#[test]
+fn whole_packets_that_are_lost_leave_no_wrong_points() {
+    let scans = drive();
+    let (mut lidar, mut device) = (Rplidar::new(C1_BAUD_RATE), Device::new());
+    talk(&mut lidar, &mut device, Micros(0), Micros(100_000));
+    let mut line = BadLine::new(Faults::default(), Seed::single(1));
+    let mut points = Vec::new();
+    for (number, sent) in scans.iter().flat_map(|scan| device.see(&scan.view())).enumerate() {
+        if number % 10 == 7 {
+            continue;
+        }
+        let came = line.pass(&sent);
+        points.extend(
+            came.bytes
+                .iter()
+                .filter_map(|byte| lidar.receive(*byte, came.at))
+                .flatten(),
+        );
+    }
+    assert!(lidar.broken_packets() > 20);
+    // The points of each packet before a lost one are there as well.
+    assert!(points.len() > scans.len() * 500 * 8 / 10);
+    assert_eq!(compare(&points, &scans, 20), (points.len(), 0));
+}
+
 #[test]
 fn a_lidar_that_lost_its_power_is_started_again() {
     let scans = drive();

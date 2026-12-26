@@ -35,6 +35,8 @@ struct Drive {
     speeds: Speeds,
     /// What it tried so far.
     tried: Vec<Attempt>,
+    /// Whether the wheels turn without moving the robot.
+    is_stuck: bool,
 }
 
 impl Drive {
@@ -49,6 +51,7 @@ impl Drive {
             job: Job::new(guide, stops.collect()).unwrap(),
             speeds: Speeds::default(),
             tried: Vec::new(),
+            is_stuck: false,
         }
     }
 
@@ -60,7 +63,8 @@ impl Drive {
     /// Goes on for 10 ms, and touches nothing.
     fn tick(&mut self) -> Option<JobProgress> {
         let mut last = None;
-        for seen in self.robot.go(self.speeds.forward, self.speeds.turn_rate).unwrap() {
+        let speeds = if self.is_stuck { Speeds::default() } else { self.speeds };
+        for seen in self.robot.go(speeds.forward, speeds.turn_rate).unwrap() {
             let Seen::Scan(scan) = seen else { continue };
             let points = points_of(&scan, |time| self.robot.pose_at(time));
             let progress = self.job.step(&points, &self.robot.pose_at(points.taken_at())).unwrap();
@@ -176,6 +180,21 @@ fn it_backs_up_as_far_as_it_should_or_can() {
     // The end of the corridor is behind it. `tick` checks that it doesn't touch that.
     let (way, seconds) = backed_up(closed(), 5_000.0);
     assert!(way < 5.0 && seconds < 60.0, "{way} m in {seconds} s");
+}
+
+/// Its lidar shows a free way behind it, but it doesn't move.
+#[test]
+fn it_goes_on_to_the_next_attempt_when_its_wheels_are_stuck() {
+    let mut drive = Drive::new(closed(), &[FAR]).with_attempts(&[back_up(20.0), wait(3.0)]);
+    while drive.tried.is_empty() {
+        drive.tick();
+    }
+    drive.is_stuck = true;
+    let began = drive.robot.now();
+    assert_eq!(drive.go(), JobProgress::GaveUp(0, Reason::NoWay));
+    assert_eq!(drive.tried, [back_up(20.0), wait(3.0)]);
+    let took = drive.robot.now().as_seconds() - began.as_seconds();
+    assert!((13.0..60.0).contains(&took), "{took} s");
 }
 
 #[test]

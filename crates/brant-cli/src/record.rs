@@ -1,12 +1,13 @@
 //! Reads the sensors of a Linux computer, navigates with them, and writes a log that can be replayed.
 //!
 //! [`record`] opens a GNSS receiver and an IMU, as a [`RecordConfig`] says. The vehicle has to stand at first. Once it has
-//! stood for 10 s and the receiver has fixes, an estimator starts, and with it the log. The log has everything that the
+//! stood for 10 s and the receiver has fixes, an estimator starts. The log has everything that the
 //! estimator gets, so `strapdown replay` can run other filters on it, and what came of it.
 //!
 //! **None of this has read a real device yet**, only simulated ones that send the same bytes.
 //!
-//! If it never starts, no log is left.
+//! What the sensors measure while no estimator is running is in the log too, but a replay passes over it.
+//! [`read_events`](brant_logs::read_events) gives it.
 //!
 //! If the estimator fails, for example after a long hole in the IMU data, the vehicle has to stand again, and the same log
 //! goes on with another run.
