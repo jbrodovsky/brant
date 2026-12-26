@@ -55,6 +55,22 @@ brant drive examples/drive.toml
 
 What you say on the command line wins over the file: `--to` takes the place of all its goals.
 
+## Close a part of the floor
+
+A `[[zone]]` in the config file is closed, or slow if it has a speed. Name its corners in their order around it, `[north, east]` in metres:
+
+```toml
+[[zone]]
+corners_m = [[5.5, 5.0], [5.5, 7.0], [6.4, 7.0], [6.4, 5.0]]
+
+[[zone]]
+corners_m = [[4.6, 10.0], [4.6, 12.0], [6.4, 12.0], [6.4, 10.0]]
+speed_m_s = 0.2
+```
+
+The plot shows the first in red and the second in yellow. They hold for the drive to the goals. Whoever steers the robot while it maps doesn't
+look at them. For more, see [closed and slow parts](../rooms/driving.md#closed-parts-slow-parts-and-robots-that-arent-round).
+
 ## Change the sensors
 
 The robot has encoders on its wheels and a small lidar. `[sensors]` gives it others, with the
@@ -133,5 +149,5 @@ The last page has the whole loop from a scan to the wheels. To steer with a law 
 ## On a robot
 
 `Mapper` and `Guide` don't know that they are in a simulator. On a robot, `LidarRobot` goes: your lidar's driver gives a `LaserScan`,
-your wheels give their odometry, and the `Speeds` go to the motors. Brant has [drivers](../extending/drivers.md) for two kinds of lidar and none for wheels, and **none of this has run on a
+your wheels give their odometry, and the `Speeds` go to the motors. Brant has [drivers](../extending/drivers.md) for two kinds of lidar and for one robot base, and **none of this has run on a
 real robot so far**.

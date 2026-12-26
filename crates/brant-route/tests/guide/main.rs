@@ -4,6 +4,8 @@
 #![cfg(test)]
 
 mod job;
+mod shape;
+mod zones;
 
 use std::sync::LazyLock;
 
@@ -236,7 +238,7 @@ fn a_goal_in_a_wall_is_refused_and_the_old_one_stays() {
 fn settings_that_make_no_sense_are_refused() {
     for wrong in [
         GuideConfig {
-            radius: Length::default(),
+            shape: Length::default().into(),
             ..config()
         },
         GuideConfig {

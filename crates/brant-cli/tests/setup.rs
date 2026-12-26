@@ -15,7 +15,7 @@ use brant_cli::config::{
     ItemConfig, LegConfig, LidarSensorConfig, MagConfig, MavlinkConfig, MissionConfig, MissionSource, OdometryConfig,
     OdometryKind, OdometrySensorConfig, OutageConfig, PlaceConfig, RangeConfig, ReceiverConfig, RecordConfig,
     RobotConfig, RoomsSource, RouteConfig, RouteStartConfig, SensorsConfig, SimulatorSource, StartConfig,
-    StartHeadingConfig, VehicleConfig, WindConfig,
+    StartHeadingConfig, VehicleConfig, WindConfig, ZoneConfig,
 };
 use brant_cli::drive::{self, DriveConfig};
 use brant_cli::fly;
@@ -226,6 +226,7 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
         ("sensors.lidar", keys::<LidarSensorConfig>()),
         ("vehicle", keys::<RobotConfig>()),
         ("goal", keys::<PlaceConfig>()),
+        ("zone", keys::<ZoneConfig>()),
         ("output", keys::<brant_cli::config::Output>()),
     ] {
         assert_has_keys(template, section, &keys);
@@ -239,7 +240,7 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
     let with = |is_meant: &dyn Fn(&str, &str) -> bool| {
         read::<DriveFile>(&with_options(template, |number| {
             let (section, line) = &sections[number];
-            let is_section = line.starts_with(&format!("#[{section}]"));
+            let is_section = line.starts_with("#[");
             let key = key_of(line)
                 .or_else(|| is_section.then_some(""))
                 .filter(|_| line.starts_with('#'));
@@ -251,6 +252,7 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
     let options = DriveConfig::try_from(&options).unwrap();
     assert_eq!((options.motion, options.lidar), (config.motion, config.lidar));
     assert_eq!(options.output, config.output);
+    assert_eq!((options.zones.len(), config.zones.len()), (1, 0));
     // The noise is that of the IMU's model to two digits.
     let imu = with(&|section, key| section == "sensors.imu" && !key.contains("_noise_"));
     assert_eq!(imu.sensors.unwrap().imu, vec![ImuConfig::default()]);

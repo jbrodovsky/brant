@@ -8,11 +8,15 @@ use strapdown::uom::si::f64::{Angle, AngularVelocity, Velocity};
 use strapdown::uom::si::length::meter;
 use strapdown::uom::si::velocity::meter_per_second;
 
+use crate::layer::Rules;
+use crate::shape::Outline;
 use crate::ways::Ways;
 
 /// The numbers of a [`GuideConfig`](crate::GuideConfig) in metres, radians and seconds.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Limits {
+    pub(crate) outline: Outline,
+    /// The robot reaches at least this far to every side.
     pub(crate) radius: f64,
     pub(crate) speed: f64,
     pub(crate) turn: f64,
@@ -41,18 +45,46 @@ impl Limits {
         self.interval + speed / self.slower
     }
 
-    /// Whether it can be checked in few enough parts that the robot gets past everything.
-    pub(crate) fn can_be_checked(&self) -> bool {
-        self.parts(self.speed * self.stopping(self.speed).max(AHEAD)) < MOST_PARTS
+    /// How long it would drive at full speed to get as far as in this time, if it brakes from the next scan on.
+    fn worth(&self, speed: f64, time: f64) -> f64 {
+        let slowed = (time - self.interval).max(0.0);
+        time - self.slower * slowed * slowed / (2.0 * speed.max(f64::MIN_POSITIVE))
     }
 
-    /// Into how many parts a way of this many metres is divided to see if anything is too close to it.
+    /// Whether it can be checked in few enough parts that the robot gets past everything.
+    pub(crate) fn can_be_checked(&self) -> bool {
+        let longest = self.stopping(self.speed).max(self.stopping_turn(self.turn)).max(AHEAD);
+        self.parts(self.speed * longest, self.turn * longest) < MOST_PARTS
+    }
+
+    /// How long it takes to stop turning on the spot, from the last scan on. For a round robot nothing gets nearer by that, so
+    /// only the time to the next scan counts.
+    fn stopping_turn(&self, turn: f64) -> f64 {
+        match self.outline {
+            Outline::Round(_) => self.interval,
+            Outline::Box { .. } => self.interval + turn.abs() / self.turning,
+        }
+    }
+
+    /// As far from the robot as this, something can matter to it in the next moment.
+    pub(crate) fn view(&self) -> f64 {
+        self.outline.largest() + self.speed * self.stopping(self.speed).max(AHEAD) + self.room.max(PLENTY)
+    }
+
+    /// Into how many parts a way of this many metres, with a turn by this many radians, is divided to see if anything is too close to it.
     ///
     /// Something that is far enough from both ends of a part must not touch the robot in the middle of it. This counts on half of
     /// the room, as that is all that is left where it is tight.
-    fn parts(&self, way: f64) -> u32 {
+    fn parts(&self, way: f64, turn: f64) -> u32 {
         let room = self.room / 2.0;
-        let longest = (2.0 * libm::sqrt(room * (2.0 * self.radius + room))).min(self.radius);
+        let (way, longest) = match self.outline {
+            Outline::Round(radius) => {
+                let longest = 2.0 * libm::sqrt(room * (2.0 * radius + room));
+                (way, longest.min(radius))
+            }
+            // No corner may move further than twice that room.
+            Outline::Box { .. } => (way + turn.abs() * self.outline.largest(), self.room),
+        };
         let parts = libm::ceil(way / longest).clamp(f64::from(PARTS), f64::from(MOST_PARTS));
         try_convert(parts).unwrap_or(MOST_PARTS)
     }
@@ -105,13 +137,15 @@ pub(crate) struct Driver {
 #[derive(Clone, Copy, Debug)]
 struct Seen {
     point: Vector2<f64>,
-    /// How far it is from the robot now.
+    /// How far it is from the outline of the robot now.
     distance: f64,
+    /// It is at least this far from it, however the robot turns.
+    least: f64,
 }
 
-/// The points that can be nearer than `distance` once the robot has moved so far, from points in the order of their distances.
+/// The points that can be nearer than `distance` once the robot has moved so far, from points in the order of `least`.
 fn within(near: &[Seen], distance: f64, moved: f64) -> impl Iterator<Item = &Seen> {
-    near.iter().take_while(move |seen| seen.distance < distance + moved)
+    near.iter().take_while(move |seen| seen.least < distance + moved)
 }
 
 impl Driver {
@@ -149,16 +183,18 @@ impl Driver {
         ways: &Ways,
         heading: Option<Angle>,
         pose: &PlanarPose,
+        rules: &Rules,
         seen: &[Vector2<f64>],
     ) -> Drive {
         let robot = Robot::new(pose);
+        let near = self.near(seen);
         let to_goal = (ways.goal() - robot.position).norm();
         // Once it is there, it may be off a little more while it turns.
         self.is_there = to_goal < self.limits.nearness * if self.is_there { 2.0 } else { 1.0 };
         let drive = if self.is_there {
-            self.turn_to(heading, &robot)
+            self.turn_to(heading, &robot, &near)
         } else {
-            self.go(ways, &robot, &self.near(seen), to_goal)
+            self.go(ways, &robot, rules, &near, to_goal)
         };
         self.last = match drive {
             Drive::Moving(speeds) => (
@@ -170,14 +206,21 @@ impl Driver {
         drive
     }
 
-    /// Backs up in a straight line at half the speed of driving. It waits if something behind it is too close for that.
-    pub(crate) fn back_up(&mut self, seen: &[Vector2<f64>]) -> Drive {
+    /// Backs up in a straight line at half the speed of driving, or at the `fastest` that is allowed there. It waits if something behind it is too close for that.
+    pub(crate) fn back_up(&mut self, fastest: f64, seen: &[Vector2<f64>]) -> Drive {
         let limits = &self.limits;
         let faster = limits.faster.mul_add(limits.interval, (-self.last.0).max(0.0));
-        let speed = faster.min(limits.speed / 2.0);
+        let speed = faster.min(limits.speed / 2.0).min(fastest);
         // Seen from its rear, it drives ahead.
         let behind: Vec<_> = seen.iter().map(|point| -point).collect();
-        if self.can_stop((speed, 0.0), &self.near(&behind)) {
+        let backwards = Self {
+            limits: Limits {
+                outline: limits.outline.backwards(),
+                ..*limits
+            },
+            ..self.clone()
+        };
+        if backwards.can_stop((speed, 0.0), &backwards.near(&behind)) {
             self.last = (-speed, 0.0);
             moving(-speed, 0.0)
         } else {
@@ -186,16 +229,26 @@ impl Driver {
         }
     }
 
-    /// Turns to the right on the spot. As it takes the robot for a round one, nothing can be in the way.
-    pub(crate) fn turn(&mut self) -> Drive {
+    /// Turns to the right on the spot. A box waits if something is in the way of its corners.
+    pub(crate) fn turn(&mut self, seen: &[Vector2<f64>]) -> Drive {
         let limits = &self.limits;
         let turn = limits.turning.mul_add(limits.interval, self.last.1).min(limits.turn);
+        if !self.can_turn(turn, &self.near(seen)) {
+            self.stop();
+            return Drive::Waiting;
+        }
         self.last = (0.0, turn);
         moving(0.0, turn)
     }
 
+    /// Whether the robot can turn on the spot like this until the next step, and then stop. Around a round one, nothing can be in
+    /// the way.
+    fn can_turn(&self, turn: f64, near: &[Seen]) -> bool {
+        matches!(self.limits.outline, Outline::Round(_)) || self.can_stop((0.0, turn), near)
+    }
+
     /// Turns on the spot at the goal.
-    fn turn_to(&self, heading: Option<Angle>, robot: &Robot) -> Drive {
+    fn turn_to(&self, heading: Option<Angle>, robot: &Robot, near: &[Seen]) -> Drive {
         let limits = &self.limits;
         let (speed, turn) = self.last;
         let slowest = (speed - limits.slower * limits.interval).max(0.0);
@@ -212,28 +265,39 @@ impl Driver {
             .min(libm::sqrt(limits.turning * off.abs()))
             .min(limits.turn);
         let change = limits.turning * limits.interval;
-        moving(0.0, fastest.copysign(off).clamp(turn - change, turn + change))
+        let turn = fastest.copysign(off).clamp(turn - change, turn + change);
+        if self.can_turn(turn, near) {
+            moving(0.0, turn)
+        } else {
+            Drive::Waiting
+        }
     }
 
     /// The points that the robot could get to in the next moment, the nearest first.
     fn near(&self, seen: &[Vector2<f64>]) -> Vec<Seen> {
         let limits = &self.limits;
         let reach = limits.speed * limits.stopping(limits.speed).max(AHEAD) + limits.room.max(PLENTY);
+        let largest = limits.outline.largest();
         let near = seen.iter().map(|point| Seen {
             point: *point,
-            distance: point.norm() - self.limits.radius,
+            distance: limits.outline.distance(*point),
+            least: point.norm() - largest,
         });
-        let mut near: Vec<_> = near.filter(|seen| seen.distance < reach).collect();
-        near.sort_unstable_by(|one, other| one.distance.total_cmp(&other.distance));
+        let mut near: Vec<_> = near.filter(|seen| seen.least < reach).collect();
+        near.sort_unstable_by(|one, other| one.least.total_cmp(&other.least));
         near
     }
 
     /// How far a point is from the outline of the robot.
     fn distance(&self, robot: &Robot, seen: &Seen) -> f64 {
-        (seen.point - robot.position).norm() - self.limits.radius
+        let away = seen.point - robot.position;
+        match self.limits.outline {
+            Outline::Round(radius) => away.norm() - radius,
+            Outline::Box { .. } => self.limits.outline.distance(robot.turned.inverse() * away),
+        }
     }
 
-    fn go(&self, ways: &Ways, robot: &Robot, near: &[Seen], to_goal: f64) -> Drive {
+    fn go(&self, ways: &Ways, robot: &Robot, rules: &Rules, near: &[Seen], to_goal: f64) -> Drive {
         let limits = &self.limits;
         let most = limits.speed.min(SLOWING * to_goal);
         let (speed, turn) = self.last;
@@ -243,7 +307,11 @@ impl Driver {
         let (left, right) = ((turn - change).max(-limits.turn), (turn + change).min(limits.turn));
         let speeds = (0..SPEEDS).map(|step| between(slowest, fastest, step, SPEEDS));
         let choices = speeds.flat_map(|speed| (0..TURNS).map(move |step| (speed, between(left, right, step, TURNS))));
-        let good = choices.filter(|choice| self.can_stop(*choice, near));
+        let good = choices.filter(|choice| {
+            // It may always get slower.
+            let is_slow_enough = choice.0 <= slowest || self.keeps_to(rules, *choice, robot);
+            is_slow_enough && self.can_stop(*choice, near)
+        });
         let is_too_close = !ways.fits_at(robot.position);
         let scored = good.filter_map(|choice| {
             let score = if is_too_close {
@@ -260,18 +328,36 @@ impl Driver {
         }
     }
 
+    /// Whether the robot can drive like this until the next step, and get slower then where it has to.
+    fn keeps_to(&self, rules: &Rules, (speed, turn): (f64, f64), robot: &Robot) -> bool {
+        if rules.are_none() {
+            return true;
+        }
+        let limits = &self.limits;
+        let stopping = limits.stopping(speed);
+        let parts = limits.parts(speed * stopping, turn * stopping);
+        (0..=parts).all(|part| {
+            let time = stopping * f64::from(part) / f64::from(parts);
+            let slowed = (time - limits.interval).max(0.0);
+            let way = Robot::after(speed, turn, limits.worth(speed, time));
+            speed - limits.slower * slowed <= rules.fastest_at(robot.out_of(way.position))
+        })
+    }
+
     /// Whether the robot can drive like this until the next step, and then stand still before it gets too close to anything.
     fn can_stop(&self, (speed, turn): (f64, f64), near: &[Seen]) -> bool {
         let limits = &self.limits;
-        let stopping = limits.stopping(speed);
+        let is_driving = speed > 0.0;
+        let stopping = if is_driving {
+            limits.stopping(speed)
+        } else {
+            limits.stopping_turn(turn)
+        };
         let closest = self.closest(near);
-        let parts = limits.parts(speed * stopping);
+        let parts = limits.parts(speed * stopping, turn * stopping);
         (1..=parts).all(|part| {
             let time = stopping * f64::from(part) / f64::from(parts);
-            // As if it had driven at full speed for a shorter time.
-            let slowed = (time - limits.interval).max(0.0);
-            let worth = time - limits.slower * slowed * slowed / (2.0 * speed.max(f64::MIN_POSITIVE));
-            let worth = if speed > 0.0 { worth } else { time };
+            let worth = if is_driving { limits.worth(speed, time) } else { time };
             let robot = Robot::after(speed, turn, worth);
             within(near, limits.room, speed * worth)
                 .all(|seen| self.distance(&robot, seen) >= limits.room.min(closest).min(seen.distance))
@@ -281,7 +367,7 @@ impl Driver {
     /// How close the robot may get to anything at all if it is too close to something already, so that it gets out of there. Else
     /// there is no such exception.
     fn closest(&self, near: &[Seen]) -> f64 {
-        let nearest = near.first().map_or(f64::INFINITY, |seen| seen.distance);
+        let nearest = near.iter().map(|seen| seen.distance).fold(f64::INFINITY, f64::min);
         let least = self.limits.room / 2.0;
         if nearest < self.limits.room {
             nearest.max(least)
@@ -303,7 +389,7 @@ impl Driver {
         let mut last = Robot::after(0.0, 0.0, 0.0);
         let mut free = 0_u32;
         let room = self.limits.room.min(self.closest(near));
-        let parts = self.limits.parts(speed * AHEAD);
+        let parts = self.limits.parts(speed * AHEAD, turn * AHEAD);
         for part in 1..=parts {
             let time = AHEAD * f64::from(part) / f64::from(parts);
             let next = Robot::after(speed, turn, time);

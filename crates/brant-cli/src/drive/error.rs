@@ -27,6 +27,14 @@ pub enum DriveError {
         /// The goal, north and east in metres.
         goal: Vector2<f64>,
     },
+    /// A zone can't be used.
+    #[error("zone number {number}: {source}")]
+    Zone {
+        /// Which one it is, counted from 1.
+        number: usize,
+        /// Why not.
+        source: NavError,
+    },
     /// The robot can't go to a goal.
     #[error("can't go to {},{}: {source}", goal.x, goal.y)]
     Goal {
