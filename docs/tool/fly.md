@@ -1,7 +1,7 @@
 # Fly
 
 ```bash
-cargo run --release -p brant-cli -- fly examples/multirotor.toml
+brant fly examples/multirotor.toml
 ```
 
 `fly` puts a simulated vehicle, its sensors and an autopilot together from a config file. There are four to start from:
@@ -90,7 +90,7 @@ say otherwise, so copy the line there.
 config, so you can compare flights without a copy of it:
 
 ```bash
-cargo run --release -p brant-cli -- fly examples/multirotor.toml --seed 2 --output target/second
+brant fly examples/multirotor.toml --seed 2 --output target/second
 ```
 
 ## What comes out

@@ -10,7 +10,7 @@ can watch it, plan its mission, arm it and bring it back.
 **1. Start both programs** on the same computer, in any order:
 
 ```bash
-cargo run --release -p brant-cli -- fly examples/qgroundcontrol.toml
+brant fly examples/qgroundcontrol.toml
 ```
 
 The vehicle appears on the map after a few seconds. It says "Not Ready", because it has no mission.

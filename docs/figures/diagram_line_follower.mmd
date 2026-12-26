@@ -1,0 +1,14 @@
+flowchart LR
+    line_(["line"])
+    position_(["position"])
+    velocity_(["velocity"])
+    course_(["course"])
+    place_{{"place"}}
+    law_["law<br/><small>Guide#lt;L#gt;</small>"]
+    turning_["turning<br/><small>CourseRateLimiter</small>"]
+    line_ -- "line" --> place_
+    position_ -- "position" --> place_
+    velocity_ -- "velocity" --> place_
+    place_ --> law_
+    law_ --> turning_
+    turning_ -- "course" --> course_
