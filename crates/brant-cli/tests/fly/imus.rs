@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use brant_cli::config::{FlightConfig, ImuConfig, ImuFailureConfig, ImuFailureKind, VehicleKind};
+use brant_cli::config::{FlightConfig, ImuConfig, ImuFailureConfig, ImuFailureKind, ImuKey, VehicleKind};
 use brant_cli::fly::{self, FlightSummary};
 use brant_cli::results;
 use serde_json::json;
@@ -195,6 +195,7 @@ fn a_noisy_spare_imu_is_named_and_does_no_harm() {
     config.output.folder = folder("noisy_spare_imu");
     config.estimator.accel_noise_m_s2_per_sqrt_hz = Some(8.6e-3);
     config.estimator.gyro_noise_rad_s_per_sqrt_hz = Some(1.2e-3);
+    config.for_every_imu = vec![ImuKey::AccelNoise, ImuKey::GyroNoise, ImuKey::NoiseScale];
     change_sensors(&mut config, |sensors| sensors.imu[2].noise_scale *= 4.0);
     let summary = fly::run(&config).unwrap();
     let noisy = summary.noisy_imu.unwrap();
