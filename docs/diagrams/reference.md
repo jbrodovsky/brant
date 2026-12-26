@@ -92,6 +92,8 @@ of your own.
 Units and frames are part of the check only where the signals have them in their types, such as those of `strapdown`. The
 controllers of regulate take plain numbers.
 
+[`brant diagram`](../tool/diagram.md) finds most of the last three without compiling.
+
 ## What to look out for
 
 - **A `hold` repeats, and a `sample` can miss.** That matters for [measurements](estimation.md#what-to-look-out-for): [issue #83](https://github.com/jbrodovsky/brant/issues/83).
