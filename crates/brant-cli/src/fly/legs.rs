@@ -214,9 +214,14 @@ pub(super) fn follower<V: SimulatedVehicle>(
                 Leg::Orbit { .. } => {
                     // Rounded up, so that the radius in the message isn't refused.
                     let least = libm::ceil((leg.speed / course_rate).value * 10.0) / 10.0;
+                    let circumstances = if wind.norm() > Velocity::default() {
+                        "at this speed and height and in this wind"
+                    } else {
+                        "at this speed and height"
+                    };
                     format!(
-                        "radius_m: {fault}: at this speed and height and in this wind, {least:.1} m is the least that \
-                         can be flown, and exact flight needs more room"
+                        "radius_m: {fault}: {circumstances}, {least:.1} m is the least that can be flown, and exact \
+                         flight needs more room"
                     )
                 }
             };
