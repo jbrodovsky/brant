@@ -44,6 +44,7 @@ jobs:
       # Rules and reasons: deny.toml. Security advisories are in audit.yml.
       - run: cargo deny --locked check bans licenses sources
       - run: cargo deny --locked --manifest-path starter/Cargo.toml --config deny.toml check bans licenses sources
+      - run: cargo deny --locked --manifest-path examples/own-navigation/Cargo.toml --config deny.toml check bans licenses sources
 
   clippy:
     name: Clippy
@@ -137,6 +138,17 @@ jobs:
       - name: Install QEMU
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-arm
       - run: just starter
+
+  own-navigation:
+    name: Navigation from another crate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup show
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+      - run: just own-navigation
 
   # The tests read logs that the commands here write, so they notice a change of the format.
   viewer:

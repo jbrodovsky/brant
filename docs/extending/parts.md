@@ -9,7 +9,7 @@ No part knows which others it works with. So you can write one, and use the rest
 | Aircraft | `Vehicle`, and `FromPath` for its command | 60 | documentation of `Vehicle` |
 | Boat or rover | `Vehicle` | 39 | documentation of `HeadingSpeed` |
 | Vehicle for whole missions | `Manoeuvres` as well | 40 | documentation of `Manoeuvres` |
-| Estimator | `Estimator`, or a filter that an `Ins` runs | 9 to 43 | [`own_estimators.rs`](https://github.com/jbrodovsky/brant/blob/main/crates/brant-flight/tests/closed_loop/own_estimators.rs) |
+| Estimator | `Estimator`, or a filter or a measurement for an `Ins` | 9 to 200 | [below](#example-an-estimator) |
 
 Any of these can also be a [block diagram](diagrams.md) inside.
 
@@ -66,10 +66,73 @@ rate of zero, an Aerosonde flew 26 m beside an orbit instead of 2 m, and no part
 
 ## Example: an estimator
 
-There are three ways to one, from the least work to the most freedom:
+There are four ways to one, from the least work to the most freedom:
 
-1. **Change what an `Ins` gives out.** Wrap it, and pass the events on.
-2. **Bring a filter of your own.** The `Ins` goes on with the gates, the gaps and the split at a fix.
-3. **Implement `Estimator`.** It has two functions, `handle` and `solution`.
+1. **Give an `Ins` one more measurement.** It needs a model of what you measure.
+2. **Change what an `Ins` gives out.** Wrap it, and pass the events on.
+3. **Bring a filter of your own.** The `Ins` goes on with the gates, the gaps and the split at a fix.
+4. **Implement `Estimator`.** It has two functions, `handle` and `solution`.
 
-[`strapdown-cli`'s README](https://github.com/jbrodovsky/strapdown-rs/blob/v2/crates/strapdown-cli/README.md#estimators-of-ones-own) has a complete one that is replayed beside the EKF.
+The first and the last are in [`examples/own-navigation`](https://github.com/jbrodovsky/brant/tree/main/examples/own-navigation),
+a package of its own outside of Brant's workspace, as yours would be. The other two are in
+[`own_estimators.rs`](https://github.com/jbrodovsky/brant/blob/main/crates/brant-flight/tests/closed_loop/own_estimators.rs).
+
+The commander takes either in the same place. It makes a new estimator with every arming, from what the
+[alignment](../flight/missions.md) has found out on the ground:
+
+```rust
+--8<-- "examples/own-navigation/src/main.rs:swap"
+```
+
+**Nothing else knows where the solution comes from.** An x500 flies twice round a square on each. Where GNSS is lost, that is 30 s after
+the start of the simulation:
+
+```bash
+cd examples/own-navigation
+cargo run --release
+```
+
+```text
+fixed gains: down after 91 s, 1.5 m from the start, at most 2.3 m off while it trusted its position
+fixed gains, GNSS lost: down after 64 s, 44.6 m from the start, at most 1.4 m off while it trusted its position
+  at 67 s: the navigation is lost: the position is too uncertain
+beacons, GNSS lost: down after 92 s, 0.4 m from the start, at most 0.5 m off while it trusted its position
+beacons, both lost: down after 71 s, 92.9 m from the start, at most 3.1 m off while it trusted its position
+  at 78 s: the navigation is lost: the position is too uncertain
+```
+
+The failsafes go by two things: how uncertain the solution says it is, and which measurements the estimator reports. So both have
+to be honest. One that always says that it is good to 1 m is trusted, however wrong it is.
+
+### An estimator from scratch
+
+This one has fixed gains instead of a filter:
+
+```rust
+--8<-- "examples/own-navigation/src/observer.rs:estimator"
+```
+
+- **It says how good it is.** Its deviation grows with the time since the last fix. That is why the vehicle comes down after 37 s
+  without GNSS.
+- **It reports each measurement that it uses.** After 10 s without one, the autopilot doubts the position: a vehicle on the ground then
+  doesn't take off, and one in the air flies on for as long as the deviations allow.
+- **It lets no IMU sample go missing.** `Estimator` in the documentation of strapdown has the rules. With them, the autopilot
+  bridges a sample that is lost.
+
+### One more measurement
+
+Four beacons with a radio tell how far away they are. An `Ins` needs to know what it should expect to measure, how uncertain
+that is, and how it changes with the state:
+
+```rust
+--8<-- "examples/own-navigation/src/beacons.rs:model"
+```
+
+A type around the `Ins` hands the measurements in, because the autopilot only passes on the events that it knows:
+
+```rust
+--8<-- "examples/own-navigation/src/beacons.rs:wrapper"
+```
+
+If your source gives a whole position, you need none of this: send it as a [position from outside](outside.md). That also gives it
+a place in the ranking of the sources, and the autopilot watches it. What an estimator takes in by itself has neither.
