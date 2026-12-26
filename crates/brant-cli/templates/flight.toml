@@ -51,6 +51,21 @@ kind = "none"
 # How fast it flies through the air.
 #airspeed_m_s = 7.0
 
+# An IMU that fails, to see what comes of it. There can be several failures. One
+# IMU "stops" and sends nothing, "sticks" to its last sample, "jumps" so that it is
+# off by the same all the time, or "drifts" off further with each second.
+#[[source.imu_failure]]
+# Which IMU, counted from 0 in the order of the sections below.
+#imu = 0
+#kind = "drifts"
+#begin_s = 30.0
+# How long it lasts. By default, that is to the end.
+#duration_s = 20.0
+# How far off it is, forward, to the right and down: one that "drifts" after one
+# second. One of the two is needed for "jumps" and "drifts" alone.
+#gyro_rad_s = [0.0, 0.0, 0.0]
+#accel_m_s2 = [0.0, 0.0, 0.0]
+
 # ---------------------------------------------------------------- The vehicle
 
 # "multirotor" is PX4's x500, a quadrotor of 2 kg. "fixed-wing" is the Aerosonde,
@@ -74,9 +89,13 @@ kind = "multirotor"
 #[sensors]
 #file = "sensors.toml"
 
-# Sensors that show how the vehicle moves. A flight needs the IMU.
+# Sensors that show how the vehicle moves. A flight needs an IMU. For two or three,
+# write [[sensors.imu]] above the keys of each. Then there is an estimator for each
+# IMU, and the flight goes on with another one if an IMU fails.
 [sensors.imu]
-# "bmi088", "lsm6dso", "icm42688p" or "adis16495".
+# A part: "lsm6dso", "icm20602", "icm20649", "icm20689", "icm42688p", "bmi055",
+# "bmi088", "adis16448", "adis16470" or "adis16495". Or a typical one of a grade:
+# "consumer", "industrial", "tactical", "navigation" or "strategic".
 #model = "bmi088"
 # A factor on the noise of the model, for the vibration. 1 is an IMU on a table.
 #noise_scale = 5.0

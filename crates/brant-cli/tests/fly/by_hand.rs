@@ -155,6 +155,7 @@ fn sensor_errors() -> SensorErrors {
             lever_arm: Vec3::forward_right_down::<meter>(0.0, 0.0, -0.1),
             lasting: None,
             gaps: None,
+            sky: None,
         }),
         baro: Some(BaroErrors {
             noise: pascals(2.0),
@@ -412,7 +413,7 @@ fn assert_no_defaults(config: &FlightConfig) {
         gyro_noise_rad_s_per_sqrt_hz,
         accel_bias_walk_m_s2_per_sqrt_s,
         gyro_bias_walk_rad_s_per_sqrt_s,
-    } = imu.unwrap();
+    } = imu[0];
     let default = ImuConfig::default();
     assert_ne!(model, default.model);
     // One flight has the noise of a model, and the other one states it.
@@ -587,7 +588,7 @@ fn multirotor<L: CourseLaw>(law: L) -> ByHand<physics::Multirotor, L, impl Attit
             first_at: Micros(402_000),
             lever_arm: Vec3::forward_right_down::<meter>(0.05, 0.02, -0.15),
             lasting: Some(lasting_errors()),
-            gaps: None,
+            ..default.gnss.unwrap()
         }),
         gnss_delay: Micros(120_000),
         baro: default.baro.map(|baro| BaroErrors {
@@ -807,6 +808,7 @@ fn fixed_wing_sensors() -> SensorErrors {
             lever_arm: Vec3::forward_right_down::<meter>(0.3, 0.01, -0.12),
             lasting: None,
             gaps: None,
+            sky: None,
         }),
         gnss_delay: Micros(180_000),
         baro: None,

@@ -500,7 +500,11 @@ impl Listener {
         let position = PositionFix {
             source: SourceId(0),
             position: fix.position,
-            covariance: fix.position_covariance,
+            covariance: if fix.has_height {
+                fix.position_covariance
+            } else {
+                without_height(&fix.position_covariance)
+            },
             lever_arm: Vec3::zeros(),
             is_reference: false,
         };
@@ -617,6 +621,16 @@ impl Listener {
 pub(crate) fn deviation_along_ground(covariance: &Covariance<Ned, Position>) -> f64 {
     let [north, east, _] = covariance.standard_deviations::<length::meter>();
     north.max(east)
+}
+
+/// The covariance of a place whose height is only a stand-in: so uncertain that it says nothing in a comparison.
+fn without_height(covariance: &Covariance<Ned, Position>) -> Covariance<Ned, Position> {
+    let mut matrix = *covariance.si();
+    matrix.fill_row(2, 0.0);
+    matrix.fill_column(2, 0.0);
+    // 1000 km, which is far more than any stand-in is off.
+    matrix.m33 = 1e12;
+    Covariance::from_si(matrix)
 }
 
 /// A position with or without the right to correct an estimator that disagrees. Anything else stays as it is.
@@ -1035,6 +1049,7 @@ mod tests {
         let fix = GnssFix {
             position: now.position,
             position_covariance: Covariance::from_standard_deviations::<length::meter>([deviation; 3]),
+            has_height: true,
             velocity: FixVelocity::None,
         };
         assert!(listener.hear_gnss(now.time, now.time, &fix, &now));
@@ -1083,6 +1098,7 @@ mod tests {
         let far_off = GnssFix {
             position: solution(105.0).position,
             position_covariance: Covariance::from_standard_deviations::<length::meter>([3.0; 3]),
+            has_height: true,
             velocity: FixVelocity::None,
         };
         for (measured_at, expected) in [(3.9, GnssUse::InReserve), (5.0, GnssUse::Doubted)] {
@@ -1090,6 +1106,25 @@ mod tests {
             assert!(!listener.hear_gnss(now.time, measured_at, &far_off, &now));
             assert_eq!(listener.gnss(), Some(expected));
         }
+    }
+
+    /// Its height says nothing, however wrong it is. Its place still counts.
+    #[test]
+    fn a_fix_without_a_height_is_compared_by_its_place() {
+        let now = solution(5.0);
+        let up = Geodetic::from_ecef(&now.position).unwrap().ned_to_ecef()
+            * Vec3::north_east_down::<length::meter>(0.0, 0.0, -1_000.0);
+        let fix = |position, has_height| GnssFix {
+            position,
+            position_covariance: Covariance::from_standard_deviations::<length::meter>([3.0; 3]),
+            has_height,
+            velocity: FixVelocity::None,
+        };
+        let mut listener = listener();
+        let mut distance = |fix| listener.distance_of_fix(now.time, now.time, &fix, &now).unwrap();
+        assert!(distance(fix(now.position + up, true)) > LARGEST_DISTANCE);
+        assert!(distance(fix(now.position + up, false)) < 0.1);
+        assert!(distance(fix(solution(105.0).position + up, false)) > LARGEST_DISTANCE);
     }
 
     #[test]

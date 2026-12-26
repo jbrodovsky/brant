@@ -30,16 +30,17 @@ use serde::{Deserialize, Deserializer};
 
 pub use drive::{DriveFile, LidarKind, PlaceConfig, RobotConfig, RobotKind, RobotSensorsConfig, RoomsSource};
 pub use flight::{
-    ControllerConfig, ControllerKind, FlightConfig, GuidanceConfig, LegConfig, MissionSource, OrbitDirection,
-    OutageConfig, SimulatorKind, SimulatorSource, StartConfig, VehicleConfig, VehicleKind, WindConfig,
+    ControllerConfig, ControllerKind, FlightConfig, GuidanceConfig, ImuFailureConfig, ImuFailureKind, LegConfig,
+    MissionSource, OrbitDirection, OutageConfig, SimulatorKind, SimulatorSource, StartConfig, VehicleConfig,
+    VehicleKind, WindConfig,
 };
 pub use mavlink::{MavlinkConfig, OdometryConfig};
 pub(crate) use mission::geofences;
 pub use mission::{FenceConfig, FenceError, FenceKind, ItemConfig, MissionConfig};
 pub use route::{GoalConfig, GroundConfig, HillConfig, RouteConfig, RouteStartConfig};
 pub use sensors::{
-    AirspeedConfig, BaroConfig, BaroModel, GnssConfig, GnssModel, ImuConfig, LastingErrorConfig, MagConfig, MagModel,
-    OdometryKind, OdometrySensorConfig, RangeConfig, SensorsConfig,
+    AirspeedConfig, BaroConfig, BaroModel, GnssConfig, GnssModel, ImuConfig, ImuKey, LastingErrorConfig, MagConfig,
+    MagModel, OdometryKind, OdometrySensorConfig, RangeConfig, SensorsConfig,
 };
 pub use strapdown_cli::config::{Date, EstimatorConfig, EstimatorKind, LateMeasurements, Output};
 
@@ -130,6 +131,14 @@ struct EstimatorSection {
 impl EstimatorSection {
     fn is_stated(&self, key: &str) -> bool {
         self.stated.iter().any(|stated| stated == key)
+    }
+
+    /// The keys about the IMU that the section has.
+    fn about_every_imu(&self) -> Vec<ImuKey> {
+        ImuKey::ALL
+            .into_iter()
+            .filter(|key| self.is_stated(key.name()))
+            .collect()
     }
 
     /// The settings for a flight. What the section leaves out is as the `sensors` are, if the flight describes them.
