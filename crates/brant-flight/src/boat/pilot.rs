@@ -103,8 +103,8 @@ impl PropellerBoatPilot {
     }
 
     fn sail_line(&self, from: PathPoint, to: PathPoint, now: &Situation, is_near: &mut bool) -> (Order, Progress) {
-        let remaining = now.setpoint.and_then(|setpoint| setpoint.remaining);
-        *is_near |= remaining.is_some_and(|way| way < self.numbers.line_speed * self.numbers.slowing_time);
+        let left = from.left_to(&to, &PathPoint::of(&now.state));
+        *is_near |= left < self.numbers.line_speed * self.numbers.slowing_time;
         if *is_near {
             let (distance, heading) = way_to(&to, now);
             if distance < self.numbers.arrival_distance {
@@ -213,7 +213,7 @@ impl Manoeuvres for PropellerBoatPilot {
         }
     }
 
-    /// It can lie anywhere, and sail every line of a [`Mission`](crate::Mission).
+    /// It refuses nothing, on purpose: it can lie anywhere, and sail every line of a [`Mission`](crate::Mission).
     fn check(&self, _manoeuvre: &Manoeuvre) -> Result<(), ControlFault> {
         Ok(())
     }
@@ -349,7 +349,7 @@ mod tests {
             "{order:?}"
         );
 
-        memory.is_near = true;
+        // It sees by itself that the end is near.
         let (order, _) = pilot.fly(&line, &at(46.0, 0.0, 0.0, 30.0), &mut memory);
         assert_eq!(command(&order), [0.0, 1.0]);
         // Too far, so it turns round.
