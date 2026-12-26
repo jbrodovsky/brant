@@ -43,6 +43,7 @@ None needs hardware or data. With `-- --figure` at the end, a program also draws
 | `diagram_sensors` | a gyro next to an engine, with filters and an alarm | [Sensors and filters](../diagrams/sensors.md) |
 | `diagram_plant` | a model of a boat, and a zigzag test for it | [Models of the vehicle](../diagrams/plants.md) |
 | `diagram_estimation` | the position and the current, also without GNSS | [Estimation](../diagrams/estimation.md) |
+| `diagram_careful` | a cart that slows down when its filter isn't sure of the position | [Estimation](../diagrams/estimation.md#several-sensors-and-how-sure-the-filter-is) |
 | `diagram_path_following` | one line and three guidance laws in a current | [Guidance](../diagrams/guidance.md) |
 | `diagram_whole_boat` | from sensors to rudder, along three legs | [A whole vehicle](../diagrams/whole-vehicle.md) |
 | `attitude_diagram` | a diagram of your own that holds the attitude in the autopilot | [In the autopilot](../diagrams/autopilot.md#fly-your-own) |
