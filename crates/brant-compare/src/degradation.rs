@@ -171,7 +171,7 @@ impl Degradation {
     }
 }
 
-/// How an IMU fails. How far off it is then was chosen for a failure that no filter can fly on with.
+/// How an IMU fails.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
 pub enum ImuFailure {
     /// It sends nothing any more.

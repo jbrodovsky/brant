@@ -79,6 +79,8 @@ what the config says.
   each fix for a new error, and is surer of its place than it should be.
 - PX4 has its own settings for the noise of the IMU, and they allow for much more than the simulated one has. Brant has
   that of the simulated IMU, and stays on the ground if the IMU shakes more than it was told.
+- If the first IMU stops, PX4 answers only every 20 ms here, and its motors go on as they were in between. Its interface for
+  simulators takes the time from that IMU's messages, so this may not be so on a real vehicle.
 - Since PX4 starts later, it doesn't meet the same gust at the same waypoint. That is what the many seeds are for.
 - The simulator was made for Brant. PX4's own simulator has the same x500, but this one isn't it.
 
@@ -114,6 +116,18 @@ each with 30 flights of Brant and of PX4 1.18.0 through `comparisons/box.toml`.
 | the same, Brant told | 30 | 30 | 0.75 m | 0.91 m |
 
 The distances are the median RMS of the flights that came to the end, where at least half did.
+
+With `--imus 3`, both run a filter for each IMU, and the first IMU fails in flight:
+
+| Case | Brant flew the whole mission | PX4 | Beside the route, Brant | PX4 |
+|---|---:|---:|---:|---:|
+| all three work | 30 | 30 | 0.76 m | 0.83 m |
+| the first one stops | 30 | 30 | 0.76 m | 0.89 m |
+| it sends the same sample again and again | 30 | 30 | 0.75 m | 0.90 m |
+| its gyroscope is off by 0.2 rad/s | 30 | 30 | 0.75 m | 0.99 m |
+| its gyroscope gets worse by 0.01 rad/s every second | 30 | 30 | 0.76 m | 0.93 m |
+
+**So neither is ahead when an IMU fails:** both go over to another one and fly on.
 
 **What the outages show is mostly a decision.** PX4 gives up its mission about 5 s after the last fix and lands where it
 is. Brant flies on until its position is uncertain by 50 m. Meanwhile it was up to 37 m off its route in an outage of
