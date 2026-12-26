@@ -65,6 +65,6 @@ The same works for the other two files of a flight:
   fences on the way.
 - `brant setup mission --guided` asks for the take-off, for one place after the other, how long to stay at each, how the
   mission ends, and for fences. What the vehicle couldn't fly, such as a waypoint right at the take-off, it refuses at
-  once.
+  once. If the mission leads across a fence, you can move the waypoint or the fences.
 
 `brant setup drive` has no questions yet.
