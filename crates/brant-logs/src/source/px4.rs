@@ -793,6 +793,7 @@ fn fixes(table: &Table) -> Vec<GnssFix> {
                 field(&["vel_e_m_s", "vel_east"], row),
                 field(&["vel_d_m_s", "vel_down"], row),
             ];
+            // Old logs don't have this column, and their velocities count. It is a boolean, so a row can't be without a number.
             let is_velocity_valid = field(&["vel_ned_valid"], row).is_none_or(|valid| !is_code(valid, 0.0));
             GnssFix {
                 time,
