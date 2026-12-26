@@ -360,18 +360,18 @@ fn the_radius_in_the_message_is_one_that_the_vehicle_can_fly() {
 }
 
 /// In 4 km, the aircraft needs 57.5 m at 28 m/s for its tightest turn, and a path gets 80 % of that turn. At 250 m, it
-/// would be 43.6 m.
+/// would be 43.6 m. The wind of 2.5 m/s makes it 1.19 times as much.
 #[test]
 fn an_orbit_that_is_too_tight_for_the_thin_air() {
     let start = ("height_m = 250", "height_m = 4000\nspeed_m_s = 28");
     let line = ("height_m = 252\nspeed_m_s = 25", "height_m = 4000\nspeed_m_s = 28");
-    let orbit = ("height_m = 252\nradius_m = 120", "height_m = 4000\nradius_m = 71.8");
+    let orbit = ("height_m = 252\nradius_m = 120", "height_m = 4000\nradius_m = 85.3");
     let speed = ("turns = 0.1\nspeed_m_s = 25", "turns = 0.1\nspeed_m_s = 28");
     let parts = [
         "`[[leg]]` number 2",
         "radius_m",
         "height",
-        "71.9 m is the least that can be flown",
+        "85.4 m is the least that can be flown",
     ];
     assert_refused(VehicleKind::FixedWing, &[start, line, orbit, speed], &parts);
 }

@@ -449,10 +449,8 @@ fn both_vehicles_fly_the_mission_of_the_template() {
     fs::write(&mission, with_everything(FileKind::Mission.template())).unwrap();
     for vehicle in ["multirotor", "fixed-wing"] {
         let path = folder.join(format!("{vehicle}.toml"));
-        // In the wind of the demo. In still air, the airspeed of the aircraft fails before it takes off (issue #77).
-        let (start, wind) = (["", "", "", ""], ["steady", "6.25", "323"]);
         let what = [vehicle, "mission", mission.to_str().unwrap()];
-        let answers = [&what[..], &start, &wind, &["", "", "", "", ""]].concat();
+        let answers = [&what[..], &[""; 10]].concat();
         let mut config = answered(&path, &answers);
         assert_eq!(config.leg, []);
         config.output.folder = folder.join(vehicle);

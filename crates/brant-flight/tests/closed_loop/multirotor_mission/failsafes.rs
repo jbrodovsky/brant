@@ -1,6 +1,6 @@
 //! What the x500 does by itself when something goes wrong.
 
-use brant_flight::{Failsafe, Fences, Geofence, MissionItem, Mode, Place, Request};
+use brant_flight::{Failsafe, Geofence, MissionItem, Mode, Place, Request};
 
 use super::{Knowledge, Moment, SEEDS, Trip, for_seeds, up, waypoint};
 use crate::flight::SAMPLES_PER_SECOND;
@@ -163,10 +163,10 @@ fn a_gust_takes_it_over_a_fence_and_it_turns_back() {
         north: meters(north),
         east: meters(east),
     });
-    let fences = Fences::new(&[Geofence::keep_out(&corners).unwrap()]).unwrap();
+    let fence = Geofence::keep_out(&corners).unwrap();
     let flights = for_seeds(SEEDS, |seed| {
         let mut trip = Trip::disarmed(Knowledge::Estimated, seed, &items)
-            .with_fences(&fences)
+            .with_fence_from_the_start(&fence)
             .arm();
         trip.go_on_until(4, |moment| moment.failsafe.is_some());
         let turned = trip.last();

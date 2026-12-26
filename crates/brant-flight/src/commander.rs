@@ -61,10 +61,13 @@
 use core::fmt;
 
 use strapdown::uom::si::f64::Length;
+use strapdown::uom::si::length;
 use strapdown::{
-    Alignment, Estimator, HealthLimits, MeasurementReport, Micros, NavError, SensorEvent, SensorSample, StartState,
+    Alignment, Ecef, Estimator, HealthLimits, MeasurementReport, Micros, NavError, Position, SensorEvent, SensorSample,
+    StartState, Vec3,
 };
 
+use crate::fences::FencesFromStart;
 use crate::flight::{End, Flight, Parts};
 use crate::mode::{Activity, Decision, answer};
 use crate::outside::as_believed;
@@ -72,8 +75,11 @@ use crate::route::Route;
 use crate::start_source::StartSources;
 use crate::{
     Armed, ControlFault, CourseLaw, Doubts, Failure, Fences, FromPath, Manoeuvres, Mission, MotionLaw, NotReady,
-    Obstacle, PathFollower, PositionSource, Refusal, Request, SourceRanking, arming,
+    Obstacle, OutsideLimits, PathFollower, PositionSource, Refusal, Request, SourceRanking, arming,
 };
+
+/// How far a vehicle may be from where its fences were checked, in metres, until that is done again before it is armed.
+const BESIDE: f64 = 1.0;
 
 /// The settings of a [`Commander`]. `A` is what the vehicle's actuators are set to.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -89,6 +95,10 @@ pub struct CommanderConfig<A> {
     pub lost_limits: HealthLimits,
     /// How high above the start a [return](crate::Mode::Return) is flown at least.
     pub return_height: Length,
+    /// How exact a source [from outside](crate::outside) can be at best, for the start and in flight. The default is right
+    /// outdoors. With motion capture, it can be much less: see
+    /// [`AutopilotConfig::outside`](crate::AutopilotConfig::outside).
+    pub outside: OutsideLimits,
 }
 
 /// What [`Commander::step`] gives.
@@ -126,6 +136,15 @@ pub struct Disarmed {
     pub failed: Option<Failure>,
 }
 
+/// What follows from the fences for a vehicle that is armed at `start`.
+#[derive(Debug, Clone, Copy)]
+struct FenceCheck {
+    start: Vec3<Ecef, Position>,
+    fences: FencesFromStart,
+    /// The first part of the mission that leads across one.
+    crossed: Option<Obstacle>,
+}
+
 /// Commands a vehicle through whole flights, from disarmed to disarmed. The [module](self) says how.
 ///
 /// `E`, `L`, `A` and `V` are the parts of an [`Autopilot`](crate::Autopilot), and `F` makes the estimator for each
@@ -138,11 +157,12 @@ pub struct Commander<E, L, A, V: Manoeuvres, F> {
     config: CommanderConfig<V::Actuators>,
     mission: Option<Mission>,
     fences: Fences,
+    /// What follows from the fences and the mission at the place where the vehicle would be armed now, or was armed.
+    /// `None` until that is known.
+    fence_check: Option<FenceCheck>,
     ranking: SourceRanking,
     /// What is heard of them while the vehicle is disarmed.
     start_sources: StartSources,
-    /// What the fences say to the mission.
-    crossed_fence: Option<Obstacle>,
     /// `None` while the vehicle is disarmed.
     flight: Option<Flight<E, L, A, V>>,
     gave_up: Option<Doubts>,
@@ -197,6 +217,7 @@ where
         }
         config.health_limits.check()?;
         config.lost_limits.check()?;
+        config.outside.check()?;
         Ok(Self {
             alignment,
             make_estimator,
@@ -208,9 +229,9 @@ where
             config,
             mission: None,
             fences: Fences::default(),
+            fence_check: None,
             ranking: SourceRanking::default(),
             start_sources: StartSources::default(),
-            crossed_fence: None,
             flight: None,
             gave_up: None,
             failed: None,
@@ -225,30 +246,29 @@ where
     /// # Errors
     ///
     /// Returns [`Refusal::Armed`] if the vehicle is armed. It then goes on with the mission that it has.
-    pub fn load(&mut self, mission: Mission) -> Result<(), Refusal> {
+    pub const fn load(&mut self, mission: Mission) -> Result<(), Refusal> {
         if self.flight.is_some() {
             return Err(Refusal::Armed);
         }
         self.mission = Some(mission);
-        self.check_fences();
+        self.fence_check = None;
         Ok(())
     }
 
     /// Takes `fences` in the place of those before. The vehicle then refuses to arm for a mission that leads across one,
     /// and returns if it gets to the wrong side of one.
     ///
-    /// They stay for the flights after that, but [move with the start](Fences): **if the vehicle has landed elsewhere, set
-    /// them again before you arm it.**
+    /// They stay for the flights after that, and [in their place on the Earth](Fences), wherever the vehicle is armed.
     ///
     /// # Errors
     ///
     /// Returns [`Refusal::Armed`] if the vehicle is armed.
-    pub fn set_fences(&mut self, fences: Fences) -> Result<(), Refusal> {
+    pub const fn set_fences(&mut self, fences: Fences) -> Result<(), Refusal> {
         if self.flight.is_some() {
             return Err(Refusal::Armed);
         }
         self.fences = fences;
-        self.check_fences();
+        self.fence_check = None;
         Ok(())
     }
 
@@ -265,11 +285,6 @@ where
         if let Some(flight) = &mut self.flight {
             flight.rank_sources(ranking);
         }
-    }
-
-    /// This takes long for many fences, so it isn't done with every step.
-    fn check_fences(&mut self) {
-        self.crossed_fence = self.mission.and_then(|mission| self.fences.check(&mission).err());
     }
 
     /// Asks the vehicle to do something. What follows from that begins with the next step.
@@ -329,7 +344,10 @@ where
     ) -> CommanderOutput<V::Actuators> {
         self.now = now;
         if let Some(flight) = &mut self.flight {
-            let Some(end) = flight.decide(now, &self.fences) else {
+            let fences = self
+                .fence_check
+                .map_or_else(FencesFromStart::default, |check| check.fences);
+            let Some(end) = flight.decide(now, &fences) else {
                 let (actuators, armed) = flight.step(now, events, report);
                 let status = CommanderStatus::Armed(armed);
                 return CommanderOutput { actuators, status };
@@ -350,6 +368,8 @@ where
     }
 
     fn arm(&mut self) -> Result<(), Refusal> {
+        // The one that is left may be from a place beside this one.
+        self.fence_check = None;
         let (start, route) = self.check_ready().map_err(Refusal::NotReady)?;
         let estimator = (self.make_estimator)(&start).map_err(|error| Refusal::Fault(error.into()))?;
         let flight = Flight::new(estimator, self.parts.clone(), &self.config, &start, &route);
@@ -394,7 +414,7 @@ where
             return Ok(());
         }
         let event = SensorEvent {
-            sample: as_believed(event.sample),
+            sample: as_believed(event.sample, &self.config.outside),
             ..*event
         };
         self.alignment.handle(&event)?;
@@ -416,9 +436,29 @@ where
         is_new
     }
 
-    fn check_ready(&self) -> Result<(StartState, Route), NotReady> {
+    fn check_ready(&mut self) -> Result<(StartState, Route), NotReady> {
         let aligned = self.alignment.start(self.now);
+        if let Ok(start) = &aligned {
+            self.check_fences(&start.position);
+        }
         let (mission, vehicle) = (self.mission.as_ref(), &self.parts.vehicle);
-        arming::check(aligned, mission, self.crossed_fence, self.config.return_height, vehicle)
+        let crossed_fence = self.fence_check.and_then(|check| check.crossed);
+        arming::check(aligned, mission, crossed_fence, self.config.return_height, vehicle)
+    }
+
+    /// Looks where the fences are from `start`, and whether the mission crosses one. This takes long for many fences, so a
+    /// check stays good for the places beside it.
+    fn check_fences(&mut self, start: &Vec3<Ecef, Position>) {
+        let beside = Length::new::<length::meter>(BESIDE);
+        let is_beside = |check: &FenceCheck| (check.start - *start).norm() <= beside;
+        if self.fence_check.as_ref().is_some_and(is_beside) {
+            return;
+        }
+        let fences = self.fences.seen_from(start);
+        self.fence_check = Some(FenceCheck {
+            start: *start,
+            fences,
+            crossed: self.mission.and_then(|mission| fences.check(&mission).err()),
+        });
     }
 }
