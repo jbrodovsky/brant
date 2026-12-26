@@ -4,7 +4,7 @@ import argparse
 import os
 from pathlib import Path
 
-from brant_scoreboard import epfl, filters, flights, page, pick, results, scores, survey
+from brant_scoreboard import epfl, filters, flights, ground, page, pick, results, scores, survey
 
 WORK = filters.BRANT / "target/scoreboard"
 
@@ -25,7 +25,7 @@ def write_page() -> None:
     """Writes the tables of the page from the results."""
     listed = [flight for flight in flights.read_list() if flight.use == "score"]
     scored, tracks = results.load()
-    page.write(scored, tracks, survey.read(results.SURVEY), listed)
+    page.write(scored, tracks, survey.read(results.SURVEY), listed, ground.read())
 
 
 def main() -> None:
