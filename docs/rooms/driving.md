@@ -146,7 +146,7 @@ a layer may change its mind. If the robot stands in a part that gets closed, it 
 - **It isn't a safety device.** It knows what the lidar sees, at the height of the lidar: no table tops, stairs or glass.
   A [`CollisionGuard`](guard.md) checks its commands once more before they reach the motors.
 - **It doesn't expect things to move.** It stops for whatever is in front of it, but not for something that comes towards it.
-- **It is for robots that can turn on the spot.** No cars yet.
+- **It is for robots that can turn on the spot.** For others, there are [paths for cars](cars.md).
 - **A long robot can get stuck where a round one doesn't.** The way over the map only asks if its narrowest part fits. Whether its
   corners do is checked on the next metre or so, not before it sets out.
 - **A closed zone isn't a wall.** The robot plans around it, but nothing stops it if its place on the map is wrong.

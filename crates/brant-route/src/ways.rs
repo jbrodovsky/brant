@@ -25,6 +25,8 @@ pub(crate) struct Ways {
     times: Vec<f64>,
     /// In seconds for each metre. Infinite where the robot doesn't fit.
     slowness: Vec<f64>,
+    /// The most of those that aren't infinite.
+    slowest: f64,
 }
 
 /// How long the robot takes for each metre with this much room to each side, or `None` if that is less than `least`. Little room
@@ -57,6 +59,11 @@ impl Ways {
             times: vec![f64::INFINITY; slowness.len()],
             frame: *ground.frame(),
             goal,
+            slowest: slowness
+                .iter()
+                .copied()
+                .filter(|slowness| slowness.is_finite())
+                .fold(0.0, f64::max),
             slowness,
         };
         let at = ways.frame.index(goal).filter(|index| ways.fits(*index))?;
@@ -79,6 +86,21 @@ impl Ways {
 
     fn fits(&self, index: usize) -> bool {
         self.slowness_at(index).is_finite()
+    }
+
+    pub(crate) const fn frame(&self) -> &Frame {
+        &self.frame
+    }
+
+    /// How many seconds a metre takes at a place, or `None` if the robot doesn't fit there. Little room counts as slow.
+    pub(crate) fn slowness_from(&self, place: Vector2<f64>) -> Option<f64> {
+        let slowness = self.slowness_at(self.frame.index(place)?);
+        slowness.is_finite().then_some(slowness)
+    }
+
+    /// The most seconds that a metre takes anywhere.
+    pub(crate) const fn slowest(&self) -> f64 {
+        self.slowest
     }
 
     /// Whether the robot has room at a place, by its cell.
