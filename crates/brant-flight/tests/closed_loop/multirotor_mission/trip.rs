@@ -122,6 +122,16 @@ impl Estimator for Knowing {
     }
 }
 
+/// How the GNSS receiver works.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Receiver {
+    Good,
+    /// It only knows its place. It says that it is 200 m higher than it is.
+    WithoutHeight,
+    /// It has no fix.
+    WithoutFix,
+}
+
 /// How the range finder works.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum RangeFinder {
@@ -304,7 +314,7 @@ pub(crate) struct Trip {
     lift: Rc<Lift>,
     pub(crate) range_finder: RangeFinder,
     range_finder_has_stopped: bool,
-    pub(crate) gnss_fails: bool,
+    pub(crate) receiver: Receiver,
     /// How fast somebody leads the fixes away to the north, in m/s, and how far they are off by now, in metres.
     pub(crate) gnss_drift: f64,
     pub(crate) gnss_wrong_by: f64,
@@ -511,7 +521,7 @@ impl Trip {
             lift,
             range_finder: RangeFinder::Good,
             range_finder_has_stopped: false,
-            gnss_fails: false,
+            receiver: Receiver::Good,
             gnss_drift: 0.0,
             gnss_wrong_by: 0.0,
             source: None,
@@ -605,8 +615,12 @@ impl Trip {
     /// What the vehicle gets of an event, with the faults of its range finder and its receiver.
     fn sensed(&mut self, mut event: SensorEvent) -> Option<SensorEvent> {
         match &mut event.sample {
-            SensorSample::Gnss(_) if self.gnss_fails => return None,
+            SensorSample::Gnss(_) if self.receiver == Receiver::WithoutFix => return None,
             SensorSample::Gnss(fix) => {
+                if self.receiver == Receiver::WithoutHeight {
+                    fix.has_height = false;
+                    fix.position = fix.position + plane().axes() * Vec3::from_si(Vector3::z() * -200.0);
+                }
                 fix.position = fix.position + plane().axes() * Vec3::from_si(Vector3::x() * self.gnss_wrong_by);
             }
             SensorSample::Imu(_) if self.imu_fails => return None,

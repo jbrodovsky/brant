@@ -7,8 +7,10 @@ use std::path::{Path, PathBuf};
 
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer};
-use strapdown_physics::ImuModel;
+use strapdown::{AccelBiasWalk, GyroBiasWalk};
+use strapdown_physics::{ImuErrors, ImuModel};
 
+use super::sections::one_or_more_sections;
 use super::{ConfigError, EstimatorConfig, VehicleKind, read_file};
 
 /// The sensors that a vehicle carries. One that is `None` isn't there.
@@ -41,7 +43,7 @@ use super::{ConfigError, EstimatorConfig, VehicleKind, read_file};
 ///     model = "bmp388"
 /// "#;
 /// let package = SensorsConfig {
-///     imu: Some(ImuConfig { noise_scale: 3.0, ..ImuConfig::default() }),
+///     imu: vec![ImuConfig { noise_scale: 3.0, ..ImuConfig::default() }],
 ///     gnss: Some(GnssConfig { lever_arm_m: [0.1, 0.0, -0.2], ..GnssConfig::default() }),
 ///     baro: Some(BaroConfig { model: Some(BaroModel::Bmp388), ..BaroConfig::default() }),
 ///     ..SensorsConfig::default()
@@ -52,8 +54,12 @@ use super::{ConfigError, EstimatorConfig, VehicleKind, read_file};
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct SensorsConfig {
-    /// The IMU, which measures 250 times a second.
-    pub imu: Option<ImuConfig>,
+    /// The IMUs, which measure 250 times a second: up to three, each written `[[imu]]`. A single one can be written
+    /// `[imu]` too.
+    ///
+    /// With several, a flight has an estimator for each, and [leaves](strapdown::RedundantIns) the one whose IMU fails.
+    #[serde(deserialize_with = "imu_sections")]
+    pub imu: Vec<ImuConfig>,
     /// What shows how the vehicle moves over the ground: up to two, each written `[[odometry]]`.
     pub odometry: Vec<OdometrySensorConfig>,
     /// The GNSS receiver.
@@ -83,7 +89,7 @@ impl SensorsConfig {
     /// airspeed sensor too. A vehicle that starts on the ground has a range finder, which it needs to land well.
     pub fn standard(vehicle: VehicleKind, starts_on_the_ground: bool) -> Self {
         Self {
-            imu: Some(ImuConfig::default()),
+            imu: vec![ImuConfig::default()],
             odometry: Vec::new(),
             gnss: Some(GnssConfig::default()),
             baro: Some(BaroConfig::default()),
@@ -94,9 +100,10 @@ impl SensorsConfig {
     }
 
     /// Tells an estimator of these sensors, but for the keys that its section has: `is_stated` says whether it has one.
+    /// If there are several IMUs, this is about the first.
     pub(super) fn describe_to(&self, estimator: &mut EstimatorConfig, is_stated: impl Fn(&str) -> bool) {
-        if let Some(imu) = &self.imu {
-            imu.describe_to(estimator, &is_stated);
+        if let Some(imu) = self.imu.first() {
+            imu.describe_to(estimator, |key| is_stated(key.name()));
         }
         if let Some(gnss) = &self.gnss
             && !is_stated("gnss_lever_arm_m")
@@ -156,26 +163,95 @@ impl Default for ImuConfig {
 impl ImuConfig {
     /// Tells an estimator of this IMU, but for the keys that it has. If it names an IMU itself, it has the noise of
     /// that one, on the same vehicle.
-    fn describe_to(&self, estimator: &mut EstimatorConfig, is_stated: impl Fn(&str) -> bool) {
-        if !is_stated("imu") {
+    fn describe_to(&self, estimator: &mut EstimatorConfig, is_stated: impl Fn(ImuKey) -> bool) {
+        // Some models have a bias that wavers beside the walk. A filter knows only walks, so its walk has to cover both.
+        let told = ImuErrors {
+            accel_bias_walk: AccelBiasWalk::from_si(self.accel_bias_walk_m_s2_per_sqrt_s),
+            gyro_bias_walk: GyroBiasWalk::from_si(self.gyro_bias_walk_rad_s_per_sqrt_s),
+            ..self.model.errors()
+        }
+        .filter_noise();
+        if !is_stated(ImuKey::Model) {
             estimator.imu = Some(self.model);
-            if !is_stated("accel_noise_m_s2_per_sqrt_hz") {
+            if !is_stated(ImuKey::AccelNoise) {
                 estimator.accel_noise_m_s2_per_sqrt_hz = self.accel_noise_m_s2_per_sqrt_hz;
             }
-            if !is_stated("gyro_noise_rad_s_per_sqrt_hz") {
+            if !is_stated(ImuKey::GyroNoise) {
                 estimator.gyro_noise_rad_s_per_sqrt_hz = self.gyro_noise_rad_s_per_sqrt_hz;
             }
         }
-        if !is_stated("imu_noise_scale") {
+        if !is_stated(ImuKey::NoiseScale) {
             estimator.imu_noise_scale = Some(self.noise_scale);
         }
-        if !is_stated("accel_bias_walk_m_s2_per_sqrt_s") {
-            estimator.accel_bias_walk_m_s2_per_sqrt_s = Some(self.accel_bias_walk_m_s2_per_sqrt_s);
+        if !is_stated(ImuKey::AccelBiasWalk) {
+            estimator.accel_bias_walk_m_s2_per_sqrt_s = Some(told.accel_bias_walk.si());
         }
-        if !is_stated("gyro_bias_walk_rad_s_per_sqrt_s") {
-            estimator.gyro_bias_walk_rad_s_per_sqrt_s = Some(self.gyro_bias_walk_rad_s_per_sqrt_s);
+        if !is_stated(ImuKey::GyroBiasWalk) {
+            estimator.gyro_bias_walk_rad_s_per_sqrt_s = Some(told.gyro_bias_walk.si());
         }
     }
+}
+
+/// A key of `[estimator]` about the IMU.
+///
+/// If the vehicle has several, one that a file states holds for the estimators of all of them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ImuKey {
+    /// `imu`: which one it is. Its noise is then that of the model, unless the file states that too.
+    Model,
+    /// `imu_noise_scale`.
+    NoiseScale,
+    /// `accel_noise_m_s2_per_sqrt_hz`.
+    AccelNoise,
+    /// `gyro_noise_rad_s_per_sqrt_hz`.
+    GyroNoise,
+    /// `accel_bias_walk_m_s2_per_sqrt_s`.
+    AccelBiasWalk,
+    /// `gyro_bias_walk_rad_s_per_sqrt_s`.
+    GyroBiasWalk,
+}
+
+impl ImuKey {
+    /// All of them.
+    pub const ALL: [Self; 6] = [
+        Self::Model,
+        Self::NoiseScale,
+        Self::AccelNoise,
+        Self::GyroNoise,
+        Self::AccelBiasWalk,
+        Self::GyroBiasWalk,
+    ];
+
+    /// The key as a file has it.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Model => "imu",
+            Self::NoiseScale => "imu_noise_scale",
+            Self::AccelNoise => "accel_noise_m_s2_per_sqrt_hz",
+            Self::GyroNoise => "gyro_noise_rad_s_per_sqrt_hz",
+            Self::AccelBiasWalk => "accel_bias_walk_m_s2_per_sqrt_s",
+            Self::GyroBiasWalk => "gyro_bias_walk_rad_s_per_sqrt_s",
+        }
+    }
+}
+
+impl SensorsConfig {
+    /// The settings for the estimator of each IMU, if `estimator` has those for that of the first one.
+    ///
+    /// The estimators of the others are told of their own IMU, but for the keys in `for_every_imu`.
+    pub(crate) fn estimators(&self, estimator: &EstimatorConfig, for_every_imu: &[ImuKey]) -> Vec<EstimatorConfig> {
+        let of_spare = |imu: &ImuConfig| {
+            let mut told = estimator.clone();
+            imu.describe_to(&mut told, |key| for_every_imu.contains(&key));
+            told
+        };
+        let first = self.imu.first().map(|_| estimator.clone());
+        first.into_iter().chain(self.imu.iter().skip(1).map(of_spare)).collect()
+    }
+}
+
+fn imu_sections<'de, D: Deserializer<'de>>(sections: D) -> Result<Vec<ImuConfig>, D::Error> {
+    one_or_more_sections(sections, "imu")
 }
 
 /// The IMU whose name a config has.
@@ -404,6 +480,50 @@ impl<'de> Deserialize<'de> for SensorsSection {
                 "`file` in `[sensors]` names the whole package, so nothing can stand beside it: change that file",
             )),
             Some(_) => Err(D::Error::custom("`file` in `[sensors]` must be a text in quotes")),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::FlightConfig;
+    use super::*;
+
+    /// The settings of all estimators in a flight whose IMUs and `[estimator]` have these lines.
+    fn settings(first: &str, spare: &str, estimator: &str) -> Vec<EstimatorConfig> {
+        let example = include_str!("../../../../examples/three-imus.toml");
+        let mut file: toml::Table = toml::from_str(example).unwrap();
+        let sensors = format!("[[imu]]\n{first}\n[[imu]]\n{spare}\n[gnss]\n[baro]\n[mag]\n");
+        file.insert("sensors".to_owned(), toml::from_str(&sensors).unwrap());
+        let estimator = format!("kind = 'ekf'\n{estimator}");
+        file.insert("estimator".to_owned(), toml::from_str(&estimator).unwrap());
+        let config: FlightConfig = file.try_into().unwrap();
+        (config.sensors.as_ref().unwrap()).estimators(&config.estimator, &config.for_every_imu)
+    }
+
+    #[test]
+    fn what_the_estimator_states_holds_for_every_imu_whatever_the_first_one_is() {
+        for (key, of_sensor, stated, other) in [
+            (ImuKey::Model, "model", "'bmi088'", "'icm42688p'"),
+            (ImuKey::NoiseScale, "noise_scale", "5.0", "2.0"),
+            (ImuKey::AccelNoise, ImuKey::AccelNoise.name(), "0.01", "0.02"),
+            (ImuKey::GyroNoise, ImuKey::GyroNoise.name(), "0.001", "0.002"),
+            (ImuKey::AccelBiasWalk, ImuKey::AccelBiasWalk.name(), "1e-3", "2e-3"),
+            (ImuKey::GyroBiasWalk, ImuKey::GyroBiasWalk.name(), "1e-5", "2e-5"),
+        ] {
+            let same = format!("{of_sensor} = {stated}");
+            let differs = format!("{of_sensor} = {other}");
+            let estimator = format!("{} = {stated}", key.name());
+            let expected = settings(&same, &same, &estimator);
+            assert_eq!(expected[0], expected[1], "{key:?}");
+            assert_eq!(settings(&same, &differs, &estimator), expected, "{key:?}");
+            assert_eq!(settings(&differs, &same, &estimator), expected, "{key:?}");
+
+            let [first, spare] = &settings(&same, &differs, "")[..] else {
+                panic!("not two estimators");
+            };
+            assert_eq!(*first, settings(&same, &same, "")[0], "{key:?}");
+            assert_eq!(*spare, settings(&differs, &same, "")[0], "{key:?}");
         }
     }
 }

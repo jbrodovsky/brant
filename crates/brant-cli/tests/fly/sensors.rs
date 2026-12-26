@@ -181,7 +181,7 @@ fn a_flight_with_a_tactical_imu_is_consistent() {
     let mut config: FlightConfig = toml::from_str(&flight(sensors, "")).unwrap();
     config.output.folder = folder;
     assert_eq!(
-        config.sensors.as_ref().unwrap().imu.unwrap(),
+        config.sensors.as_ref().unwrap().imu[0],
         ImuConfig {
             model: ImuModel::Adis16495,
             ..ImuConfig::default()
@@ -203,7 +203,7 @@ fn the_example_of_a_package_flies() {
     let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
     let mut config = FlightConfig::read(&examples.join("multirotor.toml")).unwrap();
     let sensors = SensorsConfig::read(&examples.join("sensors.toml")).unwrap();
-    assert!(sensors.imu.is_some() && sensors.range.is_some());
+    assert!(sensors.imu.len() == 1 && sensors.range.is_some());
     config.sensors = Some(sensors);
     config.output.folder = folder("package_example");
     let summary = fly::run(&config).unwrap();

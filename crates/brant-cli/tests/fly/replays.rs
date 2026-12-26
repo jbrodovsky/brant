@@ -72,6 +72,8 @@ fn check_replay(config: &FlightConfig, folder: &Path) {
     assert_all_kinds_accepted(config, &summary);
     let flown = config.output.folder.join("flight.mcap");
     let replayed = ReplayConfig {
+        withhold: None,
+        corrupt: None,
         source: Source::Recording {
             path: flown.clone(),
             date: Some(config.source.date),

@@ -9,8 +9,8 @@ use std::{panic, thread};
 
 use brant_cli::config::{
     ArmingConfig, ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig,
-    LateMeasurements, MissionSource, OutageConfig, Output, RouteConfig, SensorsConfig, SimulatorKind, SimulatorSource,
-    StartConfig, VehicleConfig, VehicleKind, WindConfig,
+    ImuKey, LateMeasurements, MissionSource, OutageConfig, Output, RouteConfig, SensorsConfig, SimulatorKind,
+    SimulatorSource, StartConfig, VehicleConfig, VehicleKind, WindConfig,
 };
 use brant_cli::fly::{self, BadEnd, FlightError, FlightPart, FlightSummary, StageSummary};
 use brant_cli::plan::plan_mission;
@@ -332,6 +332,7 @@ fn in_code(output: &Path) -> FlightConfig {
                 to_east_m_s: 3.75,
             },
             mag_outage: None,
+            imu_failure: Vec::new(),
             gnss_outage: Some(OutageConfig {
                 begin_s: 100.0,
                 duration_s: 30.0,
@@ -353,6 +354,12 @@ fn in_code(output: &Path) -> FlightConfig {
             late_measurements: LateMeasurements::Rollback,
             ..EstimatorConfig::new(EstimatorKind::Ekf)
         },
+        for_every_imu: vec![
+            ImuKey::AccelNoise,
+            ImuKey::GyroNoise,
+            ImuKey::AccelBiasWalk,
+            ImuKey::GyroBiasWalk,
+        ],
         guidance: GuidanceConfig::VectorField {
             approach_angle_deg: None,
             gain_per_m: None,
@@ -387,6 +394,8 @@ fn code_and_file_give_the_same_bytes_and_so_does_a_replay() {
 
     let flown = from_file.join("flight.mcap");
     replay::run(&ReplayConfig {
+        withhold: None,
+        corrupt: None,
         source: Source::Recording {
             path: flown.clone(),
             date: Some(config.source.date),
@@ -540,7 +549,7 @@ fn a_vehicle_that_never_gets_ready_says_why() {
 fn an_imu_that_is_noisier_than_stated_is_named_as_the_reason() {
     let mut config = demo(VehicleKind::Multirotor, &folder("noisy_imu"));
     let mut sensors = config.sensors_on_board();
-    sensors.imu.as_mut().unwrap().noise_scale *= 4.0;
+    sensors.imu[0].noise_scale *= 4.0;
     config.sensors = Some(sensors);
     let message = fly::run(&config).unwrap_err().to_string();
     for part in ["the vehicle moves", "`accel_noise_m_s2_per_sqrt_hz`", "[estimator]"] {

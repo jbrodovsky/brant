@@ -73,6 +73,7 @@ pub fn gnss_errors() -> GnssErrors {
         lever_arm: Vec3::zeros(),
         lasting: None,
         gaps: None,
+        sky: None,
     }
 }
 

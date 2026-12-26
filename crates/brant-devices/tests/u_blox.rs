@@ -28,6 +28,7 @@ fn fix(latitude: f64, longitude: f64, seconds: f64) -> GnssFix {
     GnssFix {
         position: place.to_ecef(),
         position_covariance: Covariance::from_standard_deviations::<meter>([1.5, 1.5, 3.0]),
+        has_height: true,
         velocity: FixVelocity::Full {
             velocity: place.ned_to_ecef() * velocity,
             covariance: Covariance::from_standard_deviations::<meter_per_second>([0.1; 3]),
@@ -121,6 +122,23 @@ fn fixes_come_back_as_they_were_sent() {
             let took = event.available_at.since(event.measured_at).unwrap();
             assert!((65_500..=66_100).contains(&took.0), "{took:?}");
         }
+    }
+}
+
+#[test]
+fn a_fix_from_few_satellites_has_no_height() {
+    let mut bench = Bench::new(Faults::default());
+    let flat = |seconds| GnssFix {
+        has_height: seconds < 5.0,
+        ..fix(40.0, -75.0, seconds)
+    };
+    let reports = bench.run(0, 100, |seconds| Some(flat(seconds)));
+    assert!(reports.len() > 45);
+    for report in reports {
+        let has_height = report.measured_at < Micros(4_950_000);
+        assert_eq!(report.quality, FixQuality::Standard);
+        assert_eq!(report.fix.unwrap().has_height, has_height);
+        assert!(report.event().is_some());
     }
 }
 

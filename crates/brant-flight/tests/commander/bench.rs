@@ -381,6 +381,7 @@ fn fix(place: Geodetic) -> SensorSample {
     SensorSample::Gnss(GnssFix {
         position: place.to_ecef(),
         position_covariance: Covariance::from_standard_deviations::<length::meter>([3.0; 3]),
+        has_height: true,
         velocity: FixVelocity::None,
     })
 }
