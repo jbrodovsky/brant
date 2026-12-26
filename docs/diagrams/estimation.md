@@ -55,14 +55,52 @@ the current alone moves the boat 48 m in that time
 
 It is one run with simulated sensors, and with a current that never changes. The compass and the log are exact here.
 
+## Several sensors, and how sure the filter is
+
+A cart gets a fix once a second and the speed of its wheels five times a second. It should drive slower the less sure it is of its
+position:
+
+```rust
+--8<-- "crates/brant-examples/examples/diagram_careful.rs:diagram"
+```
+
+```mermaid
+--8<-- "docs/figures/diagram_careful.mmd"
+```
+
+- **`SensorFusion`** is an `Estimator` with two to four sensors. It has the ports `first`, `second` and so on, each with an `Option`,
+  so each sensor has a rate of its own. The filter takes them in in that order.
+- **`DetailedEstimator`** around either of the two puts the `covariance` on the wire beside the `state`, and the `innovation`: what each
+  measurement said that the filter didn't expect. Look at that first when you tune a filter. `step_with_signals` logs it, too.
+- **`keep`** is for a filter that runs at a slower rate than the measurements can come. It gets each once, with its age. Here,
+  `without_age` takes the age off, because 20 ms don't matter to this cart.
+
+```rust
+--8<-- "crates/brant-examples/examples/diagram_careful.rs:sensors"
+```
+
+```bash
+cargo run --release -p brant-examples --example diagram_careful
+```
+
+```text
+the filter took in 80 fixes
+1.84 m/s with GNSS
+0.66 m/s after 39 s without
+1.84 m/s with it again
+```
+
+![The cart drives at 1.8 to 2 m/s with GNSS. Without it from 40 to 80 s, it slows down to 0.7 m/s, as the position gets less certain](../figures/diagram_careful.svg)
+
+All 80 fixes came in a step in which the filter didn't run. With `sample`, it would have missed every one.
+
 ## What to look out for
 
 - **Never bring a measurement through `hold`.** The filter would take in the same one in each step, and trust it far too much.
-- **`sample` can miss one.** If the filter runs in every fifth step, it doesn't see a fix that comes between two of them. Run it at the
-  rate at which measurements can come, as here ([issue #83](https://github.com/jbrodovsky/brant/issues/83)).
+- **`sample` can miss a measurement**, and `keep` doesn't. If two come before the slow block runs, `keep` hands over the last one.
+- **A filter takes a measurement for one of now.** Behind a `keep` it is older. If the vehicle moves far in that time, correct for the
+  `age` first, or run the filter at the rate at which measurements can come, as the boat does.
 - **The models are for one time step.** `Estimator` doesn't tell them how long it was, so make them for the rate of the block.
-- **One sensor for each filter.** Two that measure at the same moments can share a vector. Two with rates of their own don't fit into
-  this block yet: [issue #81](https://github.com/jbrodovsky/brant/issues/81). The autopilot's own navigation is the `Ins` of `strapdown`, which takes many.
-- **Only the state comes out.** Its covariance isn't on a wire: [issue #82](https://github.com/jbrodovsky/brant/issues/82).
+- **For a whole vehicle, take the autopilot's own navigation**, the `Ins` of `strapdown`. It takes many sensors, and late fixes.
 
 Next: [Guidance](guidance.md), now that the boat knows where it is.

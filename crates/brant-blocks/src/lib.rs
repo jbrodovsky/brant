@@ -17,7 +17,9 @@ mod rate;
 pub use block::{Atomic, Block, BlockError, Enabled, EnabledInput, StateBlock, is_time_step};
 #[doc(hidden)]
 pub use block::{NoInput, unwired};
-pub use rate::Rate;
+#[doc(hidden)]
+pub use rate::Keeper;
+pub use rate::{Kept, Rate, without_age};
 
 /// The crate with the filters.
 #[cfg(feature = "estimate")]

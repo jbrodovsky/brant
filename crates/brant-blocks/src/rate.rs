@@ -67,6 +67,72 @@ impl Rate {
     }
 }
 
+/// A measurement that came through a `keep`, for a block at a slower rate.
+///
+/// Its age matters to a filter: it says that the measurement is of now, while the vehicle has moved on since. If the
+/// block runs often enough for that not to matter, [`without_age`] takes the age off.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Kept<T> {
+    /// The measurement.
+    pub value: T,
+    /// How long ago it came, in seconds. Zero if it came in this step.
+    pub age: f64,
+}
+
+/// Takes the age off a [`Kept`] measurement, for a block that doesn't ask for it.
+///
+/// # Examples
+///
+/// ```
+/// use brant_blocks::{Kept, without_age};
+///
+/// assert_eq!(without_age(Some(Kept { value: 5.0, age: 0.02 })), Some(5.0));
+/// assert_eq!(without_age::<f64>(None), None);
+/// ```
+#[must_use]
+pub fn without_age<T>(kept: Option<Kept<T>>) -> Option<T> {
+    let Kept { value, .. } = kept?;
+    Some(value)
+}
+
+/// What a diagram keeps for a wire with a `keep`. `S` is the type of its signal, an `Option`.
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Keeper<S> {
+    last: S,
+    /// How old it was in the last step.
+    age: f64,
+}
+
+impl<T: Copy> Keeper<Option<T>> {
+    /// Nothing came yet.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self { last: None, age: 0.0 }
+    }
+
+    /// What there is for the slower block now. `signal` is what is on the wire, and `is_new` whether its source ran.
+    #[must_use]
+    pub fn kept(&self, signal: Option<T>, is_new: bool, time_step: f64) -> Option<Kept<T>> {
+        let new = signal.filter(|_| is_new).map(|value| Kept { value, age: 0.0 });
+        let age = self.age + time_step;
+        new.or_else(|| self.last.map(|value| Kept { value, age }))
+    }
+
+    /// Goes on to the next step. If the slower block `has_run`, nothing is left for the next time.
+    pub fn advance(&mut self, signal: Option<T>, is_new: bool, has_run: bool, time_step: f64) {
+        let kept = self.kept(signal, is_new, time_step).filter(|_| !has_run);
+        self.age = kept.as_ref().map_or(0.0, |kept| kept.age);
+        self.last = without_age(kept);
+    }
+}
+
+impl<T: Copy> Default for Keeper<Option<T>> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::Rate;

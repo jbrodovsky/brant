@@ -25,7 +25,7 @@ mod keyword {
 }
 
 /// The names that stand for a change of rate in a wire.
-pub(crate) const TRANSITIONS: [&str; 2] = ["hold", "sample"];
+pub(crate) const TRANSITIONS: [&str; 3] = ["hold", "sample", "keep"];
 
 /// All that is between the braces of `diagram!`.
 #[derive(Debug, Clone)]
@@ -140,7 +140,7 @@ pub struct Port {
 /// `wire a.field -> hold -> b.port;`, with at least two ends.
 #[derive(Debug, Clone)]
 pub struct Wire {
-    /// The nodes that it goes through, with `hold` and `sample` among them.
+    /// The nodes that it goes through, with `hold`, `sample` and `keep` among them.
     pub chain: Vec<Endpoint>,
 }
 

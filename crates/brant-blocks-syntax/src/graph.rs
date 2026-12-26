@@ -20,10 +20,24 @@ pub struct Edge {
     pub source: Endpoint,
     /// Where it ends.
     pub destination: Endpoint,
-    /// `hold` or `sample`, if the wire goes from one rate to another.
+    /// `hold`, `sample` or `keep`, if the wire goes from one rate to another.
     pub transition: Option<Ident>,
     /// Where to point if something is wrong with it.
     pub span: Span,
+}
+
+impl Edge {
+    /// Whether the diagram keeps what comes through it until the slower block runs.
+    #[must_use]
+    pub fn is_kept(&self) -> bool {
+        self.transition.as_ref().is_some_and(|word| word == "keep")
+    }
+
+    /// Whether it ends where the other one does. No two arrows of a checked diagram do.
+    #[must_use]
+    pub fn ends_like(&self, other: &Self) -> bool {
+        self.destination.name == other.destination.name && self.destination.members == other.destination.members
+    }
 }
 
 /// What a node gets as its input.
@@ -232,7 +246,7 @@ fn edges_of(diagram: &Diagram, errors: &mut Errors) -> Vec<Edge> {
     edges
 }
 
-/// The arrows between the nodes of a chain. A `hold` or `sample` belongs to the arrow that it stands in.
+/// The arrows between the nodes of a chain. A `hold`, `sample` or `keep` belongs to the arrow that it stands in.
 fn edges_of_wire(diagram: &Diagram, wire: &Wire) -> syn::Result<Vec<Edge>> {
     let mut edges = Vec::new();
     let mut source: Option<&Endpoint> = None;
@@ -336,6 +350,13 @@ fn check_transition(diagram: &Diagram, edge: &Edge, errors: &mut Errors) {
     };
     let written = edge.transition.as_ref().map(ToString::to_string);
     if needed == written.as_deref() {
+        return;
+    }
+    if needed == Some("sample") && edge.is_kept() {
+        if !edge.source.members.is_empty() {
+            let message = "`keep` takes a whole signal, so take this part out with a `function` first";
+            errors.report(edge.span, message);
+        }
         return;
     }
     let (source, destination) = (&source.name, &destination.name);
@@ -699,6 +720,18 @@ mod tests {
             let messages = errors(&format!("{ENDS} wire {wire};"));
             assert!(messages[0].ends_with("stands between two nodes"), "{messages:?}");
         }
+    }
+
+    #[test]
+    fn a_measurement_can_be_kept_for_a_slower_rate_only() {
+        let nodes = "rate slow = every 5; block a: Sum @ slow; block b: Sum;";
+        let kept = format!("{ENDS} {nodes} wire u -> keep -> a -> hold -> b -> y;");
+        assert_eq!(check(&kept).unwrap().order, ["a", "b"]);
+        let backwards = format!("{ENDS} {nodes} wire u -> sample -> a -> keep -> b -> y;");
+        let message = "`a` runs every 5 and `b` every 1 steps, so write `a -> hold -> b`";
+        assert_eq!(errors(&backwards), [message]);
+        let part = format!("{ENDS} {nodes} wire u -> b; wire b.fix -> keep -> a; wire a -> hold -> y;");
+        assert!(errors(&part)[0].contains("`function`"));
     }
 
     #[test]
