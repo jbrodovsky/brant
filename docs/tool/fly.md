@@ -90,7 +90,7 @@ say otherwise, so copy the line there.
 config, so you can compare flights without a copy of it:
 
 ```bash
-cargo run --release -p brant-cli -- fly examples/multirotor.toml --seed 2 --output target/second
+brant fly examples/multirotor.toml --seed 2 --output target/second
 ```
 
 ## What comes out

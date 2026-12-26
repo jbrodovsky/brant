@@ -44,7 +44,7 @@ error: can't go to 2.4,7.8: the robot doesn't fit where the goal is
 What you want to do again fits into a file, with the sections that [`fly`](fly.md#the-config) has:
 
 ```bash
-cargo run --release -p brant-cli -- drive examples/drive.toml
+brant drive examples/drive.toml
 ```
 
 ```toml
