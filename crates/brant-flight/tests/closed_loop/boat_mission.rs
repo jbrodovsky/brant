@@ -10,8 +10,8 @@ use strapdown::estimate::gaussian::Ekf;
 use strapdown::nalgebra::{SVector, Vector2};
 use strapdown::uom::si::f64::Angle;
 use strapdown::{
-    Alignment, AlignmentConfig, BiasSigmas, HealthLimits, Ins, LatitudeLongitude, LinearVelocity, Micros, NavError,
-    Ned, Plant, SensorEvent, SensorSample, SensorSource, StartState, Vec3,
+    Alignment, AlignmentConfig, BiasSigmas, Ins, LatitudeLongitude, LinearVelocity, Micros, NavError, Ned, Plant,
+    SensorEvent, SensorSample, SensorSource, StartState, Vec3,
 };
 use strapdown_physics::{
     Boat, BoatActuators, Earth, Environment, FlightDynamics, Seed, SensorSuite, Simulator, SimulatorConfig, Water,
@@ -20,7 +20,8 @@ use strapdown_physics::{
 
 use crate::flight::SAMPLE;
 use crate::sensing::{
-    InsWith, State, ekf, ins_config, magnetic_field, meters, origin, plane, seconds, sensor_errors, start_sigmas,
+    InsWith, State, ekf, health_limits, ins_config, magnetic_field, meters, origin, plane, seconds, sensor_errors,
+    start_sigmas,
 };
 
 type BoatCommander = Commander<
@@ -200,7 +201,7 @@ fn commander() -> BoatCommander {
     let config = CommanderConfig {
         actuators_off: PropellerSpeeds::default(),
         samples_per_command: 5,
-        health_limits: HealthLimits::default(),
+        health_limits: health_limits(),
         lost_limits: otter::lost(),
         return_height: meters(40.0),
         outside: OutsideLimits::default(),

@@ -4,8 +4,8 @@ use strapdown::nalgebra::UnitQuaternion;
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Velocity};
 use strapdown::uom::si::{acceleration, angle, angular_velocity, length, magnetic_flux_density, velocity};
 use strapdown::{
-    AccelBiasWalk, BaroBiasWalk, Geodetic, GyroBiasWalk, InsConfig, InsNoise, LatitudeLongitude, MagBiasWalk, Micros,
-    NavError, NavState15, Ned, Rot, StartBiases, StartSigmas, StartState, Vec3, WindWalk,
+    AccelBiasWalk, BaroBiasWalk, Geodetic, GyroBiasWalk, InsConfig, InsNoise, LastingGnssError, LatitudeLongitude,
+    MagBiasWalk, Micros, NavError, NavState15, Ned, Rot, StartBiases, StartSigmas, StartState, Vec3, WindWalk,
 };
 use strapdown_physics::{GnssErrors, ImuErrors};
 
@@ -80,7 +80,7 @@ pub fn gnss_errors() -> GnssErrors {
 /// The settings of an INS that knows how much noise the simulated IMU makes.
 pub fn ins_config() -> InsConfig {
     let imu = imu_errors();
-    InsConfig::new(InsNoise {
+    let noise = InsNoise {
         accel: imu.accel_noise,
         gyro: imu.gyro_noise,
         accel_bias: imu.accel_bias_walk,
@@ -88,7 +88,12 @@ pub fn ins_config() -> InsConfig {
         baro_bias: BaroBiasWalk::per_root_hour::<length::meter>(6.0),
         mag_bias: MagBiasWalk::per_root_hour::<magnetic_flux_density::microtesla>(0.0),
         wind: WindWalk::LIGHT_TURBULENCE,
-    })
+    };
+    InsConfig {
+        // The simulated errors of the receiver are new in every fix. Those of a real one last.
+        lasting_gnss_error: LastingGnssError::NONE,
+        ..InsConfig::new(noise)
+    }
 }
 
 /// A start that is one standard deviation away from the true state `truth` in position, velocity, tilt and heading.

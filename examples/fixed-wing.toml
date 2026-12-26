@@ -34,6 +34,7 @@ gyro_noise_rad_s_per_sqrt_hz = 1.2e-3
 accel_bias_walk_m_s2_per_sqrt_s = 1e-4
 gyro_bias_walk_rad_s_per_sqrt_s = 1e-6
 gnss_lever_arm_m = [0.0, 0.0, -0.1]
+gnss_lasting_error_ned_m = [0.0, 0.0, 0.0]   # the simulated errors are new in every fix
 baro = true
 baro_bias_walk_m_per_sqrt_h = 12.0
 mag = true

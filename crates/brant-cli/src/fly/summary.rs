@@ -520,6 +520,7 @@ pub(crate) const fn kind_name(kind: MeasurementKind) -> &'static str {
         MeasurementKind::MagHeading => "magnetometer",
         MeasurementKind::Airspeed => "airspeed",
         MeasurementKind::Sideslip => "sideslip",
+        MeasurementKind::Gravity => "gravity",
         _ => "other",
     }
 }

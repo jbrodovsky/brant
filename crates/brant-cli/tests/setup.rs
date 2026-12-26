@@ -392,6 +392,9 @@ fn the_template_of_a_recording_has_every_key_and_the_true_defaults() {
         // The noise is that of the chip to two digits, and the rate is only for a serial port.
         let is_default =
             |key: &str| !key.ends_with("noise_m_s2_per_sqrt_hz") && !key.ends_with("noise_rad_s_per_sqrt_hz");
+        // These have no default, and an example in the template.
+        let has_none = |key: &str| ["gnss_lasting_error_ned_m", "unaided_acceleration_m_s2"].contains(&key);
+        let is_default = |key: &str| is_default(key) && !has_none(key);
         let is_default = |key: &str| is_default(key) && !key.starts_with("standstill_") && key != "baud_rate";
         line == "#[start]" || line.starts_with('#') && key_of(line).is_some_and(is_default)
     }));
@@ -494,7 +497,8 @@ fn the_defaults_of_the_estimator_that_it_works_out_are_true() {
                 .iter()
                 .any(|start| key.starts_with(start))
         };
-        let is_wanted = |key: &str| !is_rounded(key) && !is_of_the_air(key);
+        // It has no default, and an example in the template.
+        let is_wanted = |key: &str| !is_rounded(key) && !is_of_the_air(key) && key != "unaided_acceleration_m_s2";
         section == "estimator" && line.starts_with('#') && key_of(line).is_some_and(is_wanted)
     }))
     .unwrap();

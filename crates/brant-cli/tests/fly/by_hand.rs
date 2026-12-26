@@ -510,6 +510,7 @@ gyro_noise_rad_s_per_sqrt_hz = 0.002
 accel_bias_walk_m_s2_per_sqrt_s = 2e-4
 gyro_bias_walk_rad_s_per_sqrt_s = 3e-6
 gnss_scale = 1.2
+gnss_lasting_error_ned_m = [0, 0, 0]
 gnss_lever_arm_m = [0.04, 0.03, -0.16]
 gate_probability = 0.99
 gate_inflation = 1.5
@@ -659,7 +660,12 @@ fn multirotor<L: CourseLaw>(law: L) -> ByHand<physics::Multirotor, L, impl Attit
             accel_bias_walk_m_s2_per_sqrt_s: Some(2e-4),
             gyro_bias_walk_rad_s_per_sqrt_s: Some(3e-6),
             gnss_scale: 1.2,
-            gnss_lasting_error_ned_m: [0.0; 3],
+            gnss_lasting_error_ned_m: Some([0.0; 3]),
+            gnss_timing_error_s: 0.0,
+            gnss_unmodeled_velocity_m_s: 0.0,
+            unaided_acceleration_m_s2: None,
+            moves_nose_first: false,
+            imu_calibration: false,
             gnss_lever_arm_m: [0.04, 0.03, -0.16],
             gate: true,
             gate_probability: Some(0.99),
@@ -774,6 +780,7 @@ gyro_noise_rad_s_per_sqrt_hz = 0.003
 accel_bias_walk_m_s2_per_sqrt_s = 3e-4
 gyro_bias_walk_rad_s_per_sqrt_s = 4e-6
 gnss_scale = 1.3
+gnss_lasting_error_ned_m = [0, 0, 0]
 gnss_lever_arm_m = [0.31, 0.02, -0.13]
 gate = false
 mag = true
@@ -894,7 +901,12 @@ fn every_key_of_a_fixed_wing_arrives() {
             accel_bias_walk_m_s2_per_sqrt_s: Some(3e-4),
             gyro_bias_walk_rad_s_per_sqrt_s: Some(4e-6),
             gnss_scale: 1.3,
-            gnss_lasting_error_ned_m: [0.0; 3],
+            gnss_lasting_error_ned_m: Some([0.0; 3]),
+            gnss_timing_error_s: 0.0,
+            gnss_unmodeled_velocity_m_s: 0.0,
+            unaided_acceleration_m_s2: None,
+            moves_nose_first: false,
+            imu_calibration: false,
             gnss_lever_arm_m: [0.31, 0.02, -0.13],
             gate: false,
             gate_probability: None,

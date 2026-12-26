@@ -123,10 +123,13 @@ impl SensorsConfig {
         if let Some(imu) = self.imu.first() {
             imu.describe_to(estimator, |key| is_stated(key.name()));
         }
-        if let Some(gnss) = &self.gnss
-            && !is_stated("gnss_lever_arm_m")
-        {
-            estimator.gnss_lever_arm_m = gnss.lever_arm_m;
+        if let Some(gnss) = &self.gnss {
+            if !is_stated("gnss_lever_arm_m") {
+                estimator.gnss_lever_arm_m = gnss.lever_arm_m;
+            }
+            if !is_stated("gnss_lasting_error_ned_m") {
+                estimator.gnss_lasting_error_ned_m = Some(gnss.lasting_position_error());
+            }
         }
         if !is_stated("baro") {
             estimator.baro = self.baro.is_some();
@@ -374,9 +377,17 @@ impl Default for GnssConfig {
     }
 }
 
+impl GnssConfig {
+    /// The standard deviations of the errors that last. Without [`lasting`](Self::lasting), all errors are new in every fix.
+    fn lasting_position_error(&self) -> [f64; 3] {
+        self.lasting.map_or([0.0; 3], |lasting| lasting.position_ned_m)
+    }
+}
+
 /// The part of a receiver's error that changes slowly, as from the ionosphere and from reflected signals.
 ///
-/// It comes on top of the noise, and the fixes state both together. The estimator isn't told that this part lasts.
+/// It comes on top of the noise, and the fixes state both together. The estimator is told that this part lasts, unless its
+/// `gnss_lasting_error_ned_m` says something else.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LastingErrorConfig {
@@ -545,7 +556,7 @@ impl<'de> Deserialize<'de> for SensorsSection {
 
 #[cfg(test)]
 mod tests {
-    use super::super::FlightConfig;
+    use super::super::{EstimatorKind, FlightConfig};
     use super::*;
 
     /// The settings of all estimators in a flight whose IMUs and `[estimator]` have these lines.
@@ -558,6 +569,31 @@ mod tests {
         file.insert("estimator".to_owned(), toml::from_str(&estimator).unwrap());
         let config: FlightConfig = file.try_into().unwrap();
         (config.sensors.as_ref().unwrap()).estimators(&config.estimator, &config.for_every_imu)
+    }
+
+    #[test]
+    fn the_estimator_knows_how_long_the_errors_of_the_receiver_last() {
+        let told = |lasting: Option<LastingErrorConfig>, stated: bool| {
+            let gnss = GnssConfig {
+                lasting,
+                ..GnssConfig::default()
+            };
+            let sensors = SensorsConfig {
+                gnss: Some(gnss),
+                ..SensorsConfig::default()
+            };
+            let mut estimator = EstimatorConfig::new(EstimatorKind::Ekf);
+            sensors.describe_to(&mut estimator, |key| stated && key == "gnss_lasting_error_ned_m");
+            estimator.gnss_lasting_error_ned_m
+        };
+        let lasting = LastingErrorConfig {
+            position_ned_m: [1.0, 2.0, 3.0],
+            time_constant_s: 300.0,
+        };
+        assert_eq!(told(None, false), Some([0.0; 3]));
+        assert_eq!(told(Some(lasting), false), Some([1.0, 2.0, 3.0]));
+        // The section has another opinion, which here is the one of the receiver itself.
+        assert_eq!(told(Some(lasting), true), None);
     }
 
     #[test]

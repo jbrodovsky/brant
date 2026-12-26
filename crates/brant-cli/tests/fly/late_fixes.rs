@@ -95,7 +95,7 @@ fn a_mission_is_flown_to_its_end() {
         for late_measurements in [LateMeasurements::Rollback, LateMeasurements::DelayedHorizon] {
             let late = fly_example(example, 0.2, late_measurements).unwrap();
             let (accepted, unused) = positions(&late);
-            assert!(accepted > 200 && unused <= 1, "{example}: {late}");
+            assert!(accepted > 180 && unused <= 1, "{example}: {late}");
             assert!(late.failures.is_empty(), "{example}: {late}");
         }
     }

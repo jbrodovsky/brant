@@ -216,9 +216,9 @@ impl TryFrom<FlightFile> for FlightConfig {
 
 /// How well a vehicle on the ground has to know where it is, by its own account, before it takes off.
 ///
-/// The defaults are those of [`HealthLimits`], for a vehicle that is to stay and to land within 3 m. An ordinary receiver
-/// is off by more than that for minutes on end. An estimator that is told so, with its `gnss_lasting_error_ned_m`,
-/// states it, and then the vehicle only takes off if these numbers allow for it.
+/// The defaults are those of [`HealthLimits`], which an ordinary receiver meets. A worse one is off by more for minutes on
+/// end. The estimator states that, by its `gnss_lasting_error_ned_m`, and then the vehicle only takes off if these numbers
+/// allow for it.
 ///
 /// It also says how much noisier than stated the IMU may be.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
