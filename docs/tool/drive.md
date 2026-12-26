@@ -82,14 +82,13 @@ one, a BMI088 that the robot shakes:
 |---|---|---|
 | wheels | 0.6 to 1.9 cm | 0.09 to 0.15° |
 | a camera | 0.8 to 1.8 cm | 0.13 to 0.16° |
-| wheels and a camera | 0.6 to 1.9 cm | 0.09 to 0.15° |
+| wheels and a camera | 1.0 to 1.7 cm | 0.10 to 0.16° |
 | wheels and an IMU | 1.3 to 1.6 cm | 0.12 to 0.18° |
-| wheels, a camera and an IMU | 1.4 to 1.6 cm | 0.12 to 0.18° |
-| a camera and an IMU | **4 to 8 cm** | **0.5 to 1.4°** |
+| wheels, a camera and an IMU | 0.8 to 1.1 cm | 0.08 to 0.11° |
+| a camera and an IMU | 0.7 to 1.6 cm | 0.09 to 0.14° |
 
-The lidar does most of the work in rooms, so more sensors change little here. **A camera and an IMU without wheels are worse than the
-camera alone.** Its odometry comes 40 ms late, and the estimator compares it with what the IMU says now. With `delay_s = 0.0` for the camera,
-the two are at 1.3 to 2.0 cm.
+The lidar does most of the work in rooms, so more sensors change little here. The odometry of a camera comes 40 ms late, and the
+estimator compares it with how the robot moved then.
 
 ## Change the rooms
 
