@@ -544,15 +544,15 @@ fn a_vehicle_that_never_gets_ready_says_why() {
     assert_eq!(summary.mission.unwrap().stages, []);
 }
 
-/// The limits for a standstill come from the noise that the estimator is told.
+/// Its estimator would be wrong about how well it knows the vehicle's motion.
 #[test]
-fn an_imu_that_is_noisier_than_stated_is_named_as_the_reason() {
+fn a_vehicle_whose_imu_is_noisier_than_stated_stays_on_the_ground() {
     let mut config = demo(VehicleKind::Multirotor, &folder("noisy_imu"));
     let mut sensors = config.sensors_on_board();
     sensors.imu[0].noise_scale *= 4.0;
     config.sensors = Some(sensors);
     let message = fly::run(&config).unwrap_err().to_string();
-    for part in ["the vehicle moves", "`accel_noise_m_s2_per_sqrt_hz`", "[estimator]"] {
+    for part in ["on the ground", "doesn't get ready"] {
         assert!(message.contains(part), "no {part} in: {message}");
     }
 }
