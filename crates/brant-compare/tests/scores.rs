@@ -165,6 +165,19 @@ fn a_hard_landing_is_not_good() {
     assert!(!ScoredFlight::new(&route(), hard).is_good());
 }
 
+/// It flies the whole route and comes down softly, but to the side of its place.
+#[test]
+fn a_landing_far_from_its_place_is_not_good() {
+    for (to_the_side, is_finished) in [(9.0, true), (11.0, false), (20.0, false)] {
+        let mut flight = flight(&corners(), Vector3::zeros());
+        flight.truth.last_mut().unwrap().place.x += to_the_side;
+        let scored = ScoredFlight::new(&route(), flight);
+        assert_close(scored.score.landing_distance.unwrap(), to_the_side, 1e-6);
+        assert_eq!(scored.score.is_finished, is_finished, "{to_the_side} m");
+        assert_eq!(scored.is_good(), is_finished, "{to_the_side} m");
+    }
+}
+
 #[test]
 fn an_autopilot_that_says_how_wrong_it_is_has_a_nees_of_one() {
     let error = Vector3::new(1.0, -2.0, 3.0);
@@ -254,4 +267,16 @@ fn missions_that_the_two_would_fly_differently_are_refused() {
         assert!(MISSION.contains(from));
         assert!(Route::new(&mission(&MISSION.replace(from, to))).is_err(), "{to}");
     }
+}
+
+/// Only Brant would know of the fence.
+#[test]
+fn a_mission_with_a_fence_is_refused() {
+    let fence = r#"
+[[fence]]
+kind = "keep-in"
+corners_m = [[-50, -50], [200, -50], [200, 200], [-50, 200]]
+"#;
+    let error = Route::new(&mission(&format!("{MISSION}{fence}"))).unwrap_err();
+    assert!(error.to_string().contains("fence"), "{error}");
 }
