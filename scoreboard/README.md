@@ -28,6 +28,6 @@ that is here, and `just scoreboard` takes the scores as they are.
 ## Files
 
 - `flights.csv`: the flights, with their checksums. `imu_holes` counts the holes of over 50 ms in the IMU data in flight.
-- `results/ground.json`: how far off each filter was on each drive, in m.
+- `results/ground.json`: how far off each filter was on each drive, in m. Brant's are with `--nose-first`, a flag of `strapdown-benchmarks`.
 - `src/brant_scoreboard/positioning.py`: calculates fixes from the raw GPS data of the EPFL flights.
 - `src/brant_scoreboard/filters.py`: which strapdown and which EKF2 are run.

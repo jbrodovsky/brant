@@ -93,7 +93,7 @@ The errors are in metres, with every sensor. The better one is in bold.
 ArduPilot's navigation filter is EKF3. ArduPilot runs as a program of its own (Rover 4.6.3, in its simulator), and only its logs are compared.
 There are two kinds of drives:
 
-- **Simulated:** ArduPilot's simulator drives a rover at 2 to 9 m/s and a boat at 1 to 4.5 m/s for 14 minutes each, with errors in the IMU
+- **Simulated:** ArduPilot's simulator drives a rover at up to 8 m/s and a boat at up to 6 m/s for 14 minutes each, with errors in the IMU
   and in GNSS. All three filters are compared with where the vehicle really was.
 - **Real:** the public logs of rovers and boats that are long enough and don't stand all the time. ArduPilot gets the recorded data through its
   interface for simulators, without GNSS at the same times as the others. The reference is the vehicle's own receiver.
@@ -105,10 +105,10 @@ from that time. As above, each number counts drives: **Brant better : the other 
 
 |  | against EKF2, median | against EKF2, RMS | against ArduPilot, median | against ArduPilot, RMS |
 | --- | ---: | ---: | ---: | ---: |
-| 12 simulated rovers | 2 : 10 : 0 | 0 : 12 : 0 | 8 : 4 : 0 | 7 : 4 : 1 |
-| 12 simulated boats | 10 : 1 : 1 | 9 : 2 : 1 | 9 : 2 : 1 | 6 : 4 : 2 |
-| 4 real rovers | 2 : 2 : 0 | 2 : 1 : 1 | 1 : 3 : 0 | 2 : 2 : 0 |
-| 1 real boat | 1 : 0 : 0 | 1 : 0 : 0 | 1 : 0 : 0 | 1 : 0 : 0 |
+| 12 simulated rovers | 7 : 4 : 1 | 11 : 1 : 0 | 12 : 0 : 0 | 12 : 0 : 0 |
+| 12 simulated boats | 12 : 0 : 0 | 12 : 0 : 0 | 11 : 0 : 1 | 12 : 0 : 0 |
+| 4 real rovers | 1 : 3 : 0 | 2 : 2 : 0 | 1 : 3 : 0 | 2 : 2 : 0 |
+| 1 real boat | 1 : 0 : 0 | 1 : 0 : 0 | 0 : 1 : 0 | 0 : 1 : 0 |
 
 <!-- Ground ends -->
 
@@ -118,27 +118,33 @@ The errors, in metres:
 
 |  | Median: Brant | EKF2 | ArduPilot | RMS: Brant | EKF2 | ArduPilot |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| simulated rovers, the middle one of 12 | 21.96 | 14.04 | 28.74 | 52.65 | 31.39 | 53.73 |
-| simulated boats, the middle one of 12 | 10.87 | 15.61 | 15.41 | 35.82 | 42.50 | 36.79 |
-| rover `047d3529-bfd0-44f1-90e6-0b792b896372` | 13.54 | 7.03 | 13.26 | 13.31 | 30.39 | 14.60 |
-| rover `ae8fde9e-e248-4512-8ce7-b7fc7879f9e2` | 1.80 | 2.13 | 2.32 | 4.95 | 13.12 | 2.16 |
-| rover `bd2d8eb8-ebff-46e5-83ca-a2d79532314a` | 2.58 | 2.05 | 0.59 | 12.18 | 12.27 | 29.36 |
-| rover `f33a76e0-7774-4c4d-9dbb-bffac8fcda98` | 2.11 | 2.25 | 0.64 | 3.20 | 3.03 | 0.63 |
-| boat `95f74c9e-1c2b-42e5-93b0-f41eecd0f1d3` | 20.95 | 32.38 | 23.31 | 36.05 | 54.26 | 37.13 |
+| simulated rovers, the middle one of 12 | 10.80 | 11.43 | 32.11 | 24.69 | 37.70 | 59.69 |
+| simulated boats, the middle one of 12 | 6.73 | 17.41 | 14.52 | 15.32 | 41.06 | 39.70 |
+| rover `047d3529-bfd0-44f1-90e6-0b792b896372` | 10.06 | 7.03 | 13.26 | 12.43 | 30.39 | 14.60 |
+| rover `ae8fde9e-e248-4512-8ce7-b7fc7879f9e2` | 2.51 | 2.13 | 2.32 | 4.54 | 13.12 | 2.16 |
+| rover `bd2d8eb8-ebff-46e5-83ca-a2d79532314a` | 2.14 | 2.05 | 0.59 | 13.68 | 12.27 | 29.36 |
+| rover `f33a76e0-7774-4c4d-9dbb-bffac8fcda98` | 2.04 | 2.25 | 0.64 | 3.14 | 3.03 | 0.63 |
+| boat `95f74c9e-1c2b-42e5-93b0-f41eecd0f1d3` | 25.97 | 32.38 | 23.31 | 47.18 | 54.26 | 37.13 |
 
 <!-- Drives ends -->
 
-- **EKF2 beats Brant on the simulated rovers.** Without fixes, Brant levels itself on gravity, and its setting for that was chosen on aircraft. Over
-  ten seconds, these drives gather more speed than it allows for, and the real rovers less.
-  [An issue](https://github.com/jbrodovsky/strapdown-rs/issues/588) has the plan.
+- **Brant is told that a rover and a boat move along their nose,** with the setting
+  [`moves_nose_first`](https://github.com/jbrodovsky/strapdown-rs/blob/v2/docs/navigation/outages.md#rovers-and-boats). It then learns with fixes how
+  much the vehicle accelerates, and in a turn it learns its speed from the force. EKF2 has no such setting.
+- **It lost to EKF2 without that.** With its settings for aircraft, it was 0 : 12 on twelve earlier rovers by RMS, and 4 : 8 on these. The
+  setting was made because of those earlier drives. These here were recorded after it was settled.
+- **The simulator flatters the setting,** because its vehicles hardly slip sideways: 4 cm/s, as an RMS. Of the five real
+  drives, it makes two better by RMS and two worse. The boat gets the worst of it, with 47 m instead of 36 m.
+  On 25 private drives with a phone in a car, it took off only 4 %. There, strapdown's plain defaults were
+  [the better choice](https://github.com/jbrodovsky/strapdown-rs/pull/594), with half the error of EKF2.
 - **ArduPilot does best where a rover stands still.** While GNSS was off, `ae8fde9e` and `f33a76e0` moved by 3 m and 1 m at most. ArduPilot's
   estimate then stays where it is, while the other two drift. Brant can recognise a standstill, but that is off here, as in the air.
 - **With fixes, all three are alike:** the middle ones of the simulated drives are within 0.1 m of each other.
 - **ArduPilot counts with the position that it steers by.** Some 15 s after the last fix, EKF3 stops and ArduPilot goes on with a simpler
   estimate. EKF3 alone would be hundreds of metres off on the simulated drives.
 - **There are few real drives,** and they show little by themselves: most public logs of rovers hardly move. Three of the five are in the
-  flights above, too, so they had been seen before.
-- **Nothing was tuned for the ground.** Brant and EKF2 have the settings from above. ArduPilot has its defaults for a rover and a boat, but
+  flights above, too, and all five had been seen when the setting was made.
+- **The rest is as above** for Brant and EKF2. ArduPilot has its defaults for a rover and a boat, but
   with one IMU and without the low-pass filters on it, so that it gets the same data as the others.
 
 `just scoreboard` doesn't make these drives again, because it would need ArduPilot. It only writes the tables from
@@ -242,6 +248,6 @@ To add a flight, or if a setting of EKF2 isn't fair, [open an issue](https://git
 
 <!-- Revision begins: `just scoreboard` writes it -->
 
-strapdown at [`e1911e9f5725`](https://github.com/jbrodovsky/strapdown-rs/tree/e1911e9f5725da2c579cacfa3441e37bda9838f4).
+strapdown at [`ef851c646a66`](https://github.com/jbrodovsky/strapdown-rs/tree/ef851c646a6656e965ca59d0cd5efda02e85f069).
 
 <!-- Revision ends -->
