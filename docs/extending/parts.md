@@ -11,9 +11,9 @@ No part knows which others it works with. So you can write one, and use the rest
 | Vehicle for whole missions | `Manoeuvres` as well | 40 | documentation of `Manoeuvres` |
 | Estimator | `Estimator`, or a filter or a measurement for an `Ins` | 9 to 200 | [below](#example-an-estimator) |
 
-Any of these can also be a [block diagram](diagrams.md) inside.
+Any of these can also be a [block diagram](../diagrams/autopilot.md#fly-your-own) inside.
 
-The documentation is that of `cargo doc --workspace --no-deps --open`.
+The documentation is that of `cargo doc --workspace --all-features --no-deps --open`.
 
 ## Vehicles that don't fly
 

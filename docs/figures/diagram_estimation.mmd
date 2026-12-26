@@ -1,0 +1,23 @@
+flowchart LR
+    heading_(["heading"])
+    fix_(["fix"])
+    position_(["position"])
+    velocity_(["velocity"])
+    current_(["current"])
+    speed_(["speed<br/><small>f64</small>"])
+    water_{{"water"}}
+    filter_["filter<br/><small>Estimator#lt;CurrentFilter, Drift, Fix#gt;</small>"]
+    place_{{"place"}}
+    drift_{{"drift"}}
+    motion_{{"motion"}}
+    speed_ -- "speed" --> water_
+    heading_ -- "heading" --> water_
+    water_ -- "input" --> filter_
+    fix_ -- "measurement" --> filter_
+    filter_ --> place_
+    place_ --> position_
+    filter_ --> drift_
+    drift_ --> current_
+    water_ -- "water" --> motion_
+    drift_ -- "current" --> motion_
+    motion_ --> velocity_

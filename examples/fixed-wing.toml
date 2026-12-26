@@ -1,7 +1,7 @@
 # A flight of the Aerosonde, an aircraft of 11 kg with a wingspan of 2.9 m, in the simulator. Run it from the root of the
 # repository:
 #
-#     cargo run --release -p brant-cli -- fly examples/fixed-wing.toml
+#     brant fly examples/fixed-wing.toml
 #
 # It takes a few seconds and leaves target/fixed-wing/flight.mcap, track.svg and height-airspeed.svg. An unknown key or part
 # is an error. crates/strapdown-cli/README.md lists all keys with their defaults.

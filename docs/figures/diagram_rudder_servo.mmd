@@ -1,0 +1,13 @@
+flowchart LR
+    wanted_(["wanted"])
+    rudder_(["rudder"])
+    error_["error<br/><small>Difference</small>"]
+    gain_["gain<br/><small>Gain</small>"]
+    fastest_["fastest<br/><small>Limit</small>"]
+    angle_[["angle<br/><small>Integrator</small>"]]
+    wanted_ -- "plus" --> error_
+    angle_ -- "minus" --> error_
+    error_ --> gain_
+    gain_ --> fastest_
+    fastest_ --> angle_
+    angle_ --> rudder_
