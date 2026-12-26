@@ -12,6 +12,8 @@ file = "examples/demo/mission.toml"
 kind = "simulator"
 seed = 1            # another number gives other sensor errors
 date = 2026-06-21   # for the Earth's magnetic field
+# 30 s without GNSS on the way to the waypoint.
+gnss_outage = { begin_s = 26, duration_s = 30 }
 
 [source.start]
 latitude_deg = 45.0
@@ -24,9 +26,6 @@ speed_m_s = 24.0    # when it leaves the launcher, over the ground
 kind = "steady"
 to_north_m_s = -5.0
 to_east_m_s = 3.75
-
-[source.sensors]    # 30 s without GNSS on the way to the waypoint
-gnss_outage = { begin_s = 26, duration_s = 30 }
 
 [vehicle]
 kind = "fixed-wing"
