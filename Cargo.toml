@@ -19,6 +19,7 @@ rust-version = "1.100"
 [workspace.dependencies]
 brant-blocks = { path = "crates/brant-blocks" }
 brant-blocks-macros = { path = "crates/brant-blocks-macros" }
+brant-blocks-syntax = { path = "crates/brant-blocks-syntax" }
 brant-devices = { path = "crates/brant-devices" }
 brant-doctor = { path = "crates/brant-doctor" }
 brant-drivers = { path = "crates/brant-drivers" }
@@ -57,6 +58,8 @@ orientate = { version = "=0.5.0", default-features = false }
 pathfinding = "=4.17.0"
 # Writes the messages on the serial line. Its default features would bring in an unmaintained version of `heapless`.
 postcard = { version = "1.2", default-features = false, features = ["use-crc"] }
+# Splits Rust code into tokens, for the diagrams in a file. The feature says in which line each one is.
+proc-macro2 = { version = "1", features = ["span-locations"] }
 # The random numbers of the simulated sensors. ChaCha gives the same stream on every platform and
 # in every version. The normal draws made from it come from `rand_distr`, and may differ if a crate
 # in the build turns on the `std` feature of `num-traits`.
@@ -79,6 +82,8 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 strapdown = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "0503099c4ff311f6dca2bc6c5dd452e6b143efe8" }
 strapdown-cli = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "0503099c4ff311f6dca2bc6c5dd452e6b143efe8" }
 strapdown-physics = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "0503099c4ff311f6dca2bc6c5dd452e6b143efe8" }
+# Parses these tokens. `brant-blocks-syntax` uses the same version of it.
+syn = "3"
 thiserror = "2"
 # Config files.
 toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }

@@ -12,9 +12,9 @@ use quote::{ToTokens, format_ident, quote, quote_spanned};
 use syn::{Attribute, Generics, Ident, Type};
 
 use crate::generics;
-use crate::graph::{Edge, Feed, Schedule};
-use crate::mermaid;
-use crate::syntax::{Diagram, Kind, Node, plain};
+use brant_blocks_syntax::graph::{Edge, Feed, Schedule};
+use brant_blocks_syntax::mermaid;
+use brant_blocks_syntax::syntax::{Diagram, Kind, Node, plain};
 
 /// Writes all items of one diagram.
 pub(crate) fn emit(diagram: &Diagram, schedule: &Schedule) -> TokenStream {
