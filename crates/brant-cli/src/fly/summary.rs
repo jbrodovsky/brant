@@ -6,9 +6,10 @@ use brant_flight::{ControlFault, Failure, LegDistance, Status};
 use strapdown::nalgebra::{Matrix3, Vector3};
 use strapdown::uom::si::f64::{Angle, Length, Velocity};
 use strapdown::uom::si::{angle, length, velocity};
-use strapdown::{Geodetic, MeasurementKind, MeasurementReport, Micros, NavError};
+use strapdown::{Geodetic, ImuId, ImuTrouble, MeasurementKind, MeasurementReport, Micros, NavError};
 
 use super::mission_total::MissionSummary;
+use super::navigation::Navigation;
 use super::recorder::Moment;
 use super::world::Outage;
 use crate::size::{Size, SizeTotal};
@@ -34,6 +35,8 @@ pub struct FlightSummary {
     pub attitude_error: NavigationError<Angle>,
     /// How far the vehicle was wrong about its place while it had no GNSS, if there was such a time.
     pub outage: Option<OutageSummary>,
+    /// When the solution went over from one IMU to another, if the vehicle has several.
+    pub imu_switches: Vec<ImuSwitch>,
     /// What became of the measurements, for each kind that there was.
     pub measurements: Vec<MeasurementSummary>,
     /// The parts of the autopilot that failed, if any.
@@ -73,6 +76,19 @@ pub struct OutageSummary {
     /// The largest error of the position to the north, to the east or down, in standard deviations that the estimator
     /// stated for that direction.
     pub standard_deviations: f64,
+}
+
+/// The solution went over from one IMU to another.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ImuSwitch {
+    /// When.
+    pub time: Micros,
+    /// Which IMU it went by until then.
+    pub from: ImuId,
+    /// Which one it goes by from then on.
+    pub to: ImuId,
+    /// What was wrong with the old one. `None` if its estimator only fitted the measurements worse than another.
+    pub trouble: Option<ImuTrouble>,
 }
 
 /// What became of the measurements of one kind.
@@ -172,6 +188,9 @@ pub(super) struct FlightTotal {
     position: ErrorTotal,
     velocity: ErrorTotal,
     attitude: ErrorTotal,
+    /// The IMU that the solution went by in the last step.
+    imu: Option<ImuId>,
+    imu_switches: Vec<ImuSwitch>,
     measurements: Vec<MeasurementSummary>,
     failures: Vec<PartFailure>,
     /// Since when each part has failed that failed in the last step.
@@ -256,6 +275,20 @@ impl FlightTotal {
         }
     }
 
+    /// Notes which IMU the `estimator` goes by after the step at `time`.
+    pub(super) fn add_imus(&mut self, time: Micros, estimator: &Navigation) {
+        let to = estimator.selected();
+        if let Some(from) = self.imu.replace(to).filter(|from| *from != to) {
+            let trouble = estimator.trouble(from);
+            self.imu_switches.push(ImuSwitch {
+                time,
+                from,
+                to,
+                trouble,
+            });
+        }
+    }
+
     /// How the flight went, with what is only known of a mission.
     pub(super) fn summary(&self, mission: Option<MissionSummary>) -> FlightSummary {
         let meters = |number| Length::new::<length::meter>(number);
@@ -272,6 +305,7 @@ impl FlightTotal {
             velocity_error: self.velocity.summary(Velocity::new::<velocity::meter_per_second>),
             attitude_error: self.attitude.summary(Angle::new::<angle::radian>),
             outage: self.outage.and_then(|outage| outage.summary()),
+            imu_switches: self.imu_switches.clone(),
             measurements: self.measurements.clone(),
             failures: self.failures.clone(),
         }
@@ -309,6 +343,9 @@ impl fmt::Display for FlightSummary {
         if let Some(outage) = &self.outage {
             write!(f, "\n{outage}")?;
         }
+        for switch in &self.imu_switches {
+            write!(f, "\n{switch}")?;
+        }
         for MeasurementSummary { kind, counts } in &self.measurements {
             let (kind, unused, all) = (kind_name(*kind), counts.unused, counts.total());
             if unused > 0 {
@@ -335,6 +372,24 @@ impl fmt::Display for OutageSummary {
             self.position_error.get::<length::meter>(),
             self.standard_deviations
         )
+    }
+}
+
+impl fmt::Display for ImuSwitch {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self {
+            time,
+            from: ImuId(from),
+            to: ImuId(to),
+            trouble,
+        } = self;
+        let why = match trouble {
+            Some(ImuTrouble::Silent) => "was silent",
+            Some(ImuTrouble::Disagrees) => "disagreed with the others",
+            _ => "didn't fit the measurements",
+        };
+        let time = time.as_seconds();
+        write!(f, "At {time:.2} s, IMU {to} took over from IMU {from}, which {why}.")
     }
 }
 

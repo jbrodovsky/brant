@@ -115,6 +115,7 @@ pub(crate) fn sensor_errors() -> SensorErrors {
         lever_arm: Vec3::forward_right_down::<length::meter>(0.0, 0.0, -0.1),
         lasting: None,
         gaps: None,
+        sky: None,
     };
     let baro = BaroErrors {
         noise: pascals(2.0),

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::{panic, thread};
 
 use brant_cli::config::{
-    ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig,
+    ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig, ImuKey,
     LateMeasurements, MissionSource, OutageConfig, Output, RouteConfig, SensorsConfig, SimulatorKind, SimulatorSource,
     StartConfig, VehicleConfig, VehicleKind, WindConfig,
 };
@@ -331,6 +331,7 @@ fn in_code(output: &Path) -> FlightConfig {
                 to_north_m_s: -5.0,
                 to_east_m_s: 3.75,
             },
+            imu_failure: Vec::new(),
             gnss_outage: Some(OutageConfig {
                 begin_s: 100.0,
                 duration_s: 30.0,
@@ -352,6 +353,12 @@ fn in_code(output: &Path) -> FlightConfig {
             late_measurements: LateMeasurements::Rollback,
             ..EstimatorConfig::new(EstimatorKind::Ekf)
         },
+        for_every_imu: vec![
+            ImuKey::AccelNoise,
+            ImuKey::GyroNoise,
+            ImuKey::AccelBiasWalk,
+            ImuKey::GyroBiasWalk,
+        ],
         guidance: GuidanceConfig::VectorField {
             approach_angle_deg: None,
             gain_per_m: None,
