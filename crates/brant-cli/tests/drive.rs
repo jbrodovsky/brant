@@ -369,6 +369,7 @@ fn any_mix_of_wheels_a_camera_and_an_imu_finds_the_way() {
 fn sensors_in(log: &Path) -> (usize, bool) {
     let mut sources = BTreeSet::new();
     let mut has_imu = false;
+    let mut last_solution = Micros(0);
     for record in LogReader::open(log).unwrap() {
         match record.unwrap().item {
             LogItem::Event(event) => match event.sample {
@@ -378,7 +379,12 @@ fn sensors_in(log: &Path) -> (usize, bool) {
                 SensorSample::Imu(_) => has_imu = true,
                 other => panic!("{other:?}"),
             },
-            LogItem::Solution { name, .. } => assert_eq!(name, "motion"),
+            LogItem::Solution { name, solution } => {
+                assert_eq!(name, "motion");
+                last_solution = solution.time;
+            }
+            // Late odometry gives a solution from before now, and the truth has to be that of the same time.
+            LogItem::Truth(truth) => assert_eq!(truth.time, last_solution),
             _ => {}
         }
     }

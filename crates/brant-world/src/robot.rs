@@ -1,6 +1,6 @@
 //! A robot with a lidar in a simulated room.
 
-use strapdown::nalgebra::{Rotation2, Vector2};
+use strapdown::nalgebra::{Rotation2, UnitQuaternion, Vector2};
 use strapdown::uom::si::angle::{degree, radian};
 use strapdown::uom::si::angular_velocity::radian_per_second;
 use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, Velocity};
@@ -8,7 +8,7 @@ use strapdown::uom::si::length::meter;
 use strapdown::uom::si::velocity::meter_per_second;
 use strapdown::{
     DifferentialDrive, Geodetic, LatitudeLongitude, Micros, NavError, PlanarConfig, PlanarNavigator, PlanarPose,
-    PlanarStart, Plant, SensorEvent, SensorSource, SourceId, TangentPlane, WheelRates,
+    PlanarStart, Plant, Rot, SensorEvent, SensorSource, SourceId, TangentPlane, WheelRates,
 };
 use strapdown_physics::{
     BodyState, DifferentialRover, ImuErrors, OdometryErrors, RoverConfig, Seed, SensorErrors, SensorSuite,
@@ -114,6 +114,13 @@ impl MotionSensors {
     }
 }
 
+/// How many whole ticks there are until `time`, and which part of the next.
+fn ticks_until(time: Micros) -> (usize, f64) {
+    let ticks = time.0.checked_div(TICK.0).unwrap_or(0);
+    let part = time.0.checked_rem(TICK.0).unwrap_or(0) as f64 / TICK.0 as f64;
+    (usize::try_from(ticks).unwrap_or(usize::MAX), part)
+}
+
 /// How a robot at `to` looks from one at `from`: `north` is forward of it, and `east` is to its right.
 pub fn seen_from(from: &PlanarPose, to: &PlanarPose) -> PlanarPose {
     let way = Rotation2::new(-from.heading.get::<radian>()) * (position(to) - position(from));
@@ -174,6 +181,8 @@ pub struct LidarRobot {
     lidar: Lidar,
     /// Where it truly was after each tick.
     poses: Vec<PlanarPose>,
+    /// The same along the axes of the Earth, and how it moved.
+    states: Vec<BodyState>,
 }
 
 /// The plane on which the rooms are. Where on Earth it is doesn't matter to anything here.
@@ -217,8 +226,10 @@ impl LidarRobot {
         };
         let sensors = sensors.suite(seed)?;
         let start = plan.start();
+        let rover = DifferentialRover::new(config, sensors, Micros(0), start)?;
         Ok(Self {
-            rover: DifferentialRover::new(config, sensors, Micros(0), start)?,
+            states: vec![rover.true_state()],
+            rover,
             wheels,
             lidar: Lidar::new(lidar, seed)?,
             poses: vec![start],
@@ -242,6 +253,7 @@ impl LidarRobot {
         self.rover.advance(now)?;
         let pose = self.rover.pose();
         self.poses.push(pose);
+        self.states.push(self.rover.true_state());
         self.lidar.observe(now, &pose, &self.scene)?;
         let mut seen = Vec::new();
         while let Some(event) = self.rover.next()? {
@@ -347,18 +359,36 @@ impl LidarRobot {
         self.rover.pose()
     }
 
-    /// Where it truly is, along the axes of the Earth, and how it moves. Its place on the [plane] is that on the floor plan.
+    /// Where it truly was at a time, along the axes of the Earth, and how it moved, on a straight line between two ticks. After
+    /// the last tick, it is taken to stay as it is. Its place on the [plane] is that on the floor plan.
     ///
     /// [plane]: crate::plane
-    pub fn true_state(&self) -> BodyState {
-        self.rover.true_state()
+    pub fn true_state_at(&self, time: Micros) -> BodyState {
+        let (tick, part) = ticks_until(time);
+        let state = |tick: usize| {
+            self.states
+                .get(tick)
+                .copied()
+                .unwrap_or_else(|| self.rover.true_state())
+        };
+        let from = state(tick);
+        if part <= 0.0 {
+            return from;
+        }
+        let to = state(tick.saturating_add(1));
+        let turn = (from.attitude.raw().inverse() * to.attitude.raw()).scaled_axis() * part;
+        BodyState {
+            position: from.position + (to.position - from.position) * part,
+            velocity: from.velocity + (to.velocity - from.velocity) * part,
+            attitude: Rot::from_raw(from.attitude.raw() * UnitQuaternion::from_scaled_axis(turn)),
+            rate: from.rate + (to.rate - from.rate) * part,
+        }
     }
 
     /// Where it truly was at a time, on a straight line between two ticks.
     pub fn pose_at(&self, time: Micros) -> PlanarPose {
-        let tick = usize::try_from(time.0.checked_div(TICK.0).unwrap_or(0)).unwrap_or(usize::MAX);
+        let (tick, part) = ticks_until(time);
         let pose = |tick: usize| self.poses.get(tick).copied().unwrap_or_else(|| self.pose());
-        let part = time.0.checked_rem(TICK.0).unwrap_or(0) as f64 / TICK.0 as f64;
         let (from, to) = (pose(tick), pose(tick.saturating_add(1)));
         PlanarPose {
             north: from.north + (to.north - from.north) * part,

@@ -114,10 +114,12 @@ impl Drive {
             Seen::Sensor(event) => {
                 let mut reports = Vec::new();
                 self.motion.handle(event, &mut |report| reports.push(report))?;
-                self.history.push(event.available_at, self.motion.pose())?;
+                // That is before now if what came last is late, such as the odometry of a camera.
+                let solution = self.motion.solution();
+                self.history.push(solution.time, self.motion.pose())?;
                 self.recorder.add_event(event, &reports)?;
                 self.recorder
-                    .add_solution(&self.motion.solution(), self.robot.now(), &self.robot.true_state())?;
+                    .add_solution(&solution, &self.robot.true_state_at(solution.time))?;
                 Ok(None)
             }
             Seen::Scan(scan) => {

@@ -8,7 +8,7 @@ use strapdown::uom::si::angle::radian;
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Velocity};
 use strapdown::uom::si::length::meter;
 use strapdown::uom::si::velocity::meter_per_second;
-use strapdown::{MeasurementReport, Micros, NavSolution, SensorEvent, StartBiases, StartSigmas, StartState};
+use strapdown::{MeasurementReport, NavSolution, SensorEvent, StartBiases, StartSigmas, StartState};
 use strapdown_cli::files::{Unfinished, io_error};
 use strapdown_cli::log::{FlightTruth, LogError, LogItem, LogWriter, SolutionInterval};
 use strapdown_physics::{BodyState, VehicleId};
@@ -77,15 +77,11 @@ impl Recorder {
         Ok(())
     }
 
-    /// Records where the robot is by these sensors alone, and beside it the true `state` at `time`, if it is time for another solution.
-    pub(super) fn add_solution(
-        &mut self,
-        solution: &NavSolution,
-        time: Micros,
-        state: &BodyState,
-    ) -> Result<(), LogError> {
+    /// Records where the robot is by these sensors alone, and beside it the true `state` at the time of that, if it is time for
+    /// another solution.
+    pub(super) fn add_solution(&mut self, solution: &NavSolution, state: &BodyState) -> Result<(), LogError> {
         let truth = FlightTruth {
-            time,
+            time: solution.time,
             state: *state,
             // There is no wind in a building.
             airspeed: state.velocity.norm(),
