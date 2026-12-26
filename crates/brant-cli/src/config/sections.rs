@@ -38,6 +38,39 @@ pub(super) fn numbered_sections<'de, D: Deserializer<'de>, S: Deserialize<'de>>(
     })
 }
 
+/// Reads the sections with this `name` as [`numbered_sections`] does, or a single one that is written `[name]`.
+pub(super) fn one_or_more_sections<'de, D: Deserializer<'de>, S: Deserialize<'de>>(
+    sections: D,
+    name: &'static str,
+) -> Result<Vec<S>, D::Error> {
+    sections.deserialize_any(OneOrMore(Sections {
+        name,
+        kind: PhantomData,
+    }))
+}
+
+struct OneOrMore<S>(Sections<S>);
+
+impl<'de, S: Deserialize<'de>> Visitor<'de> for OneOrMore<S> {
+    type Value = Vec<S>;
+
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let name = self.0.name;
+        write!(
+            f,
+            "a section: write `[{name}]`, or `[[{name}]]` above the keys of each of several"
+        )
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, keys: A) -> Result<Self::Value, A::Error> {
+        Ok(vec![S::deserialize(MapAccessDeserializer::new(keys))?])
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, sections: A) -> Result<Self::Value, A::Error> {
+        self.0.visit_seq(sections)
+    }
+}
+
 /// Reads all sections of one name.
 struct Sections<S> {
     name: &'static str,
