@@ -382,6 +382,7 @@ dependencies = [
  "brant-map",
  "brant-world",
  "libm",
+ "orientate",
  "strapdown",
  "strapdown-physics",
  "thiserror",

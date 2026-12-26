@@ -33,4 +33,5 @@ fn next(guide: &mut Guide, scan: &ScanPoints, pose: &PlanarPose) -> Result<Speed
 
 - It isn't a safety device. It knows what the lidar sees, at the height of the lidar.
 - It doesn't expect anything to move towards the robot.
-- It is for robots that can turn on the spot: round ones, and boxes with `RobotShape::Box`.
+- A `Guide` is for robots that can turn on the spot: round ones, and boxes with `RobotShape::Box`. For a car, a `CarPlanner` finds
+  [a path as plain data](../../docs/rooms/cars.md), but nothing here follows it.
