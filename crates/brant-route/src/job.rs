@@ -25,7 +25,8 @@ pub struct Stop {
 pub enum Attempt {
     /// Forgets what the lidar saw, but not the map. It helps if something is gone from where the robot can't see it now.
     Forget,
-    /// Backs up in a straight line for so far, or until something is behind it. It makes room for others, and for the robot.
+    /// Backs up in a straight line for so far, or until something is behind it. It makes room for others, and for the robot. If its
+    /// wheels are stuck, it ends when the robot hasn't moved for the [`patience`](crate::GuideConfig::patience) of its guide.
     BackUp(Length),
     /// Turns once on the spot. It helps a lidar that doesn't see all around.
     LookAround,
@@ -68,6 +69,21 @@ struct Trying {
     from: Vector2<f64>,
     /// How many seconds ago that was.
     since: f64,
+    /// The farthest it has backed up, in metres, and after how many seconds it got there.
+    farthest: (f64, f64),
+}
+
+/// The robot has backed up farther if it is by so much, in metres. Less can be an error of its place.
+const FARTHER: f64 = 0.01;
+
+impl Trying {
+    /// For how many seconds the robot, which is `way` metres from where it began, hasn't got any farther.
+    fn seconds_without_progress(&mut self, way: f64) -> f64 {
+        if way > self.farthest.0 + FARTHER {
+            self.farthest = (way, self.since);
+        }
+        self.since - self.farthest.1
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -214,6 +230,7 @@ impl Job {
             attempt,
             from: position(pose),
             since: 0.0,
+            farthest: (0.0, 0.0),
         };
         self.state = State::Stuck(trying, reason);
         JobProgress::Trying(attempt, Speeds::default())
@@ -228,12 +245,13 @@ impl Job {
     ) -> Result<JobProgress, RouteError> {
         trying.since += self.guide.interval().get::<second>();
         let backed_up = (position(pose) - trying.from).norm();
+        let is_moving = trying.seconds_without_progress(backed_up) < self.guide.patience().get::<second>();
         let next = match trying.attempt {
             Attempt::Forget => {
                 self.guide.forget_seen()?;
                 None
             }
-            Attempt::BackUp(way) if backed_up < way.get::<meter>() => {
+            Attempt::BackUp(way) if is_moving && backed_up < way.get::<meter>() => {
                 let drive = self.guide.manoeuvre(scan, pose, Driver::back_up)?;
                 // Something is behind it, so it can't get farther.
                 Some(drive).filter(|drive| *drive != Drive::Waiting)

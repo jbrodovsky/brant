@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use brant_devices::{Icm42688, ImuBus, ImuMotion, UBlox};
+use brant_logs::read_events;
 use rand_chacha::ChaCha8Rng;
 use rand_core::SeedableRng;
 use rand_distr::{Distribution, StandardNormal};
@@ -15,7 +16,10 @@ use strapdown::uom::si::angle::degree;
 use strapdown::uom::si::f64::{Angle, Length};
 use strapdown::uom::si::length::meter;
 use strapdown::uom::si::velocity::meter_per_second;
-use strapdown::{Covariance, Estimator, FixVelocity, Geodetic, GnssFix, LatitudeLongitude, Micros, SensorSource, Vec3};
+use strapdown::{
+    Covariance, Estimator, FixVelocity, Geodetic, GnssFix, LatitudeLongitude, Micros, SensorEvent, SensorSample,
+    SensorSource, Vec3,
+};
 use strapdown_cli::log::{LogItem, LogReader};
 use strapdown_cli::replay::AnyIns;
 
@@ -274,7 +278,7 @@ fn a_drive_is_navigated_and_can_be_replayed_bit_for_bit() {
     assert!(distance < 1.0, "{distance} m\n{lines:#?}");
     assert!(heading < 3.0, "{heading} degrees\n{lines:#?}");
     assert!(
-        lines.iter().any(|line| line.contains("Not recording yet: ")),
+        lines.iter().any(|line| line.contains("Not navigating yet: ")),
         "{lines:#?}"
     );
     assert!(
@@ -377,6 +381,19 @@ fn after_the_estimator_fails_the_same_log_has_another_run() {
         failures = failures.saturating_add(u32::from(navigator.take_failure().is_some()));
     }
     assert_eq!((failures, navigator.finish().unwrap().runs), (1, 2));
+    // The sample with which it failed is there too, and those until the next start.
+    let events = read_events(&output).unwrap();
+    let mut imu = events.iter().filter_map(|event| match event.sample {
+        SensorSample::Imu(increment) => Some((event.measured_at, increment.interval)),
+        _ => None,
+    });
+    let mut last = imu.next().unwrap().0;
+    let mut holes = 0_u32;
+    for (time, interval) in imu {
+        holes = holes.saturating_add(u32::from(time.since(last).unwrap() != interval));
+        last = time;
+    }
+    assert_eq!(holes, 1);
     let mut log = LogReader::open(&output).unwrap();
     let mut runs = 0_u32;
     while let Some((start, mut events)) = log.next_segment().unwrap() {
@@ -414,12 +431,36 @@ fn another_chip_or_none_is_an_error_at_once() {
 }
 
 #[test]
-fn a_recording_that_never_starts_leaves_no_file() {
-    let output = new_file("short");
-    let world = Rc::new(RefCell::new(World::started(&[])));
-    let (summary, _) = recorded(&config(), &output, &world, 5.0);
+fn what_was_measured_is_kept_even_if_the_estimator_never_starts() {
+    let output = new_file("moving");
+    // It never stands.
+    let world = Rc::new(RefCell::new(World::started(&[(0.0, 10.0, 0.3)])));
+    let (summary, lines) = recorded(&config(), &output, &world, 20.0);
     let summary = summary.unwrap();
-    assert_eq!(summary.runs, 0);
+    assert_eq!(summary.runs, 0, "{lines:#?}");
+    assert!(summary.to_string().contains("never started"), "{summary}");
+    assert!(LogReader::open(&output).unwrap().next_segment().unwrap().is_none());
+
+    let events = read_events(&output).unwrap();
+    assert_eq!(events.len() as u64, summary.raw_measurements);
+    let is_fix = |event: &&SensorEvent| matches!(event.sample, SensorSample::Gnss(_));
+    assert!(events.iter().filter(is_fix).count() > 60, "{lines:#?}");
+    let measured = events.iter().map(|event| match event.sample {
+        SensorSample::Imu(increment) => increment.interval.as_seconds(),
+        _ => 0.0,
+    });
+    assert!(measured.sum::<f64>() > 18.0, "{lines:#?}");
+    // Somebody who knows where it was can start there.
+    let flight = brant_logs::read_flight(&output).unwrap();
+    assert!(flight.gnss[0].len() > 60 && !flight.streams.is_empty());
+    fs::remove_file(output).unwrap();
+}
+
+#[test]
+fn a_recording_without_any_measurement_leaves_no_file() {
+    let output = new_file("nothing");
+    let navigator = Navigator::new(&config(), &output).unwrap();
+    let summary = navigator.finish().unwrap();
     assert!(summary.to_string().contains("nothing was recorded"), "{summary}");
     assert!(!output.exists());
 }

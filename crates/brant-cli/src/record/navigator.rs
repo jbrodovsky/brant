@@ -4,6 +4,7 @@ use std::fs::{self, File};
 use std::io::ErrorKind;
 use std::path::Path;
 
+use brant_logs::raw_item;
 use strapdown::uom::si::acceleration::meter_per_second_squared;
 use strapdown::uom::si::angle::degree;
 use strapdown::uom::si::angular_velocity::degree_per_second;
@@ -84,7 +85,7 @@ impl Navigator {
             Phase::Waiting(alignment) => {
                 // What it can't use, it leaves out, and says later what is missing.
                 alignment.handle(event).ok();
-                return Ok(());
+                return self.keep(event);
             }
             Phase::Running(ins, interval) => (ins, interval),
         };
@@ -92,16 +93,25 @@ impl Navigator {
         if let Err(failure) = ins.handle(event, &mut |report| reports.push(report)) {
             self.failure = Some(failure);
             self.phase = Phase::Waiting(Box::new(self.alignment.clone()));
-            return Ok(());
+            // A replay fails with the event with which the estimator failed, so that isn't one of its run.
+            return self.keep(event);
         }
         let solution = ins.solution();
         let is_due = interval.is_due(&solution);
-        // A replay fails with the event with which the estimator failed, so that isn't in the log.
         self.log.write(VEHICLE, &LogItem::Event(*event))?;
         self.summary.count(event);
         self.log_reports(reports)?;
         if is_due {
             self.log_solution(&solution)?;
+        }
+        Ok(())
+    }
+
+    /// Logs what no estimator got, so that somebody can find another start in it, or see why there was none.
+    fn keep(&mut self, event: &SensorEvent) -> Result<(), RecordError> {
+        if let Some(item) = raw_item(event) {
+            self.log.write(VEHICLE, &item)?;
+            self.summary.raw_measurements = self.summary.raw_measurements.saturating_add(1);
         }
         Ok(())
     }
@@ -148,7 +158,7 @@ impl Navigator {
             }
         }
         self.log.finish()?;
-        if self.summary.runs == 0 {
+        if self.summary.runs == 0 && self.summary.raw_measurements == 0 {
             // An empty log would only be in the way of the next try.
             fs::remove_file(&self.summary.path).ok();
         }
