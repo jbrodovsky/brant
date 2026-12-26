@@ -30,8 +30,6 @@ pub(super) trait SimulatedVehicle {
     /// How it flies the parts of a mission.
     type Pilot: Manoeuvres<Actuators = Actuators<Self>, Command: FromPath, Motion = AttitudeThrust> + Clone;
 
-    /// Whether it needs an airspeed sensor.
-    const NEEDS_AIRSPEED: bool;
     /// The speed at which it starts if the config doesn't say, in m/s.
     const START_SPEED: f64;
     /// How fast it leaves its launcher if the config doesn't say, in m/s over the ground. `None` for a vehicle that takes
@@ -125,7 +123,6 @@ impl SimulatedVehicle for X500 {
     type Control = Multirotor;
     type Pilot = MultirotorPilot;
 
-    const NEEDS_AIRSPEED: bool = false;
     const START_SPEED: f64 = 0.0;
     const LAUNCH_SPEED: Option<f64> = None;
 
@@ -229,7 +226,6 @@ impl SimulatedVehicle for Aerosonde {
     type Control = FixedWing;
     type Pilot = FixedWingPilot;
 
-    const NEEDS_AIRSPEED: bool = true;
     const START_SPEED: f64 = 25.0;
     const LAUNCH_SPEED: Option<f64> = Some(24.0);
 
