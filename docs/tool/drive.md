@@ -16,8 +16,9 @@ goal  north (m)  east (m)  until (s)  off the goal (m)
 
 error on the map     RMS  largest
 position (m)       0.006    0.014
-heading (degrees)  0.092    0.348
+heading (degrees)  0.091    0.348
 
+Times that the collision guard slowed the robot: 0. Stopped it: 1.
 It touched nothing, and was never nearer than 6 cm to a wall.
 The log and the plots are in target/drive.
 ```
@@ -26,7 +27,8 @@ The log and the plots are in target/drive.
 
 It needs no ROS. The times are those of the simulation. What the robot knows of its place comes from its
 wheels, which were measured a little wrong, and its lidar. "Off the goal" is where it truly was, and the second table compares its place on
-its own map with the true one.
+its own map with the true one. A [collision guard](../rooms/guard.md) checks each command of the planner before it reaches the wheels, and
+the line about it is only there if it stepped in.
 
 The folder gets the plot above as `track.svg`, the map as `map.yaml` and `map.pgm`, and a log, `drive.mcap`.
 **The same command gives the same files, bit for bit, on the same machine.** Another `--seed` gives other errors of the sensors.
@@ -122,6 +124,7 @@ The command is short, and made of parts that you can use without it:
 | To change | Look at |
 |---|---|
 | The lidar, beyond the two models of the config file: its noise, its range, how often it turns | [Rooms and a lidar](../rooms/index.md) |
+| When it stops before a wall | [Stopping before a collision](../rooms/guard.md) |
 | How it maps | [Mapping an unknown building](../rooms/slam.md) |
 | How fast it drives and how much room it wants | [Driving to a goal](../rooms/driving.md) |
 
