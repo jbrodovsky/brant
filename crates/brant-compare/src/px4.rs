@@ -64,6 +64,10 @@ impl Px4 {
         seed: u64,
         folder: &Path,
     ) -> Result<Flight, CompareError> {
+        if config.source.sensors.gnss_outage.is_some() {
+            // PX4 takes off later than Brant, so the same time would be another place of the route.
+            return Err(CompareError::Mission("an outage of GNSS can't be compared yet"));
+        }
         let mut config = config.clone();
         config.source.seed = seed;
         let world = fly::multirotor_on_the_ground(&config)?;

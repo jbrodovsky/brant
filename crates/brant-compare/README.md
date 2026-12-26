@@ -68,3 +68,8 @@ too, because the vehicle truly was there.
 
 The other scores compare what each autopilot *believed* with the truth: how wrong its position was, and whether it knew.
 [`uncertainty`] says what they mean.
+
+## Results
+
+[`results/all-sensors.csv`](https://github.com/jbrodovsky/brant/blob/main/crates/brant-compare/results/all-sensors.csv) has
+30 flights of each through `comparisons/box.toml`, where every sensor works all the time.
