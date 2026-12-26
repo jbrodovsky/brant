@@ -387,6 +387,8 @@ fn code_and_file_give_the_same_bytes_and_so_does_a_replay() {
 
     let flown = from_file.join("flight.mcap");
     replay::run(&ReplayConfig {
+        withhold: None,
+        corrupt: None,
         source: Source::Recording {
             path: flown.clone(),
             date: Some(config.source.date),
