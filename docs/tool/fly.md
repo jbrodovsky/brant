@@ -4,12 +4,13 @@
 brant fly examples/multirotor.toml
 ```
 
-`fly` puts a simulated vehicle, its sensors and an autopilot together from a config file. There are four to start from:
+`fly` puts a simulated vehicle, its sensors and an autopilot together from a config file. There are five to start from:
 
 | File | What flies |
 |---|---|
 | `examples/demo/multirotor.toml` | the x500 through a mission, from the ground, with a GNSS outage |
 | `examples/demo/fixed-wing.toml` | the Aerosonde through the same mission |
+| `examples/three-imus.toml` | the x500 through the same mission with [three IMUs](#several-imus), of which one fails |
 | `examples/multirotor.toml` | the x500 along three lines and an orbit, from the air, in gusts |
 | `examples/fixed-wing.toml` | the Aerosonde along two lines and one and a half circles |
 
@@ -62,7 +63,7 @@ number stands in one place:
 
 ```toml
 [sensors.imu]
-model = "icm42688p"        # or "bmi088", "lsm6dso", "adis16495"
+model = "icm42688p"        # or a grade, such as "tactical"
 
 [sensors.gnss]
 position_ned_m = [1.5, 1.5, 3.0]
@@ -87,7 +88,7 @@ file = "examples/sensors.toml"
 
 | Section | What it is for | Models |
 |---|---|---|
-| `imu`, `odometry` | show how the vehicle moves | `"bmi088"`, `"lsm6dso"`, `"icm42688p"`, `"adis16495"` for the IMU, and `"wheels"` or `"visual"` as the `kind` of odometry |
+| `imu`, `odometry` | show how the vehicle moves | ten parts such as `"bmi088"`, and the grades `"consumer"` to `"strategic"` for the IMU, and `"wheels"` or `"visual"` as the `kind` of odometry |
 | `gnss`, `baro`, `mag` | correct the estimate | `"zedf9p-rtk"`, `"bmp388"`, `"rm3100"` |
 | `airspeed`, `range` | tell the autopilot its airspeed, and the height above the ground for a landing | |
 
@@ -100,6 +101,48 @@ There can be two of `[[sensors.odometry]]`, such as wheels and a camera.
 
 To see what happens if the estimator is wrong about a sensor, state that key in `[estimator]` too. It wins there, and the sensor
 stays as it is.
+
+## Several IMUs
+
+With two or three `[[sensors.imu]]`, the vehicle has an estimator for each, and flies by one of them. Each IMU has errors of its
+own. With `[[source.imu_failure]]`, one fails:
+
+```toml
+[[sensors.imu]]
+[[sensors.imu]]
+[[sensors.imu]]
+
+[[source.imu_failure]]
+imu = 0                          # the first one
+kind = "drifts"                  # or "stops", "sticks", "jumps"
+begin_s = 90
+gyro_rad_s = [0.01, 0, 0]        # further off by this much each second
+```
+
+`examples/three-imus.toml` flies the demo mission like that, and the summary says:
+
+```text
+At 96.16 s, IMU 1 took over from IMU 0, which disagreed with the others.
+```
+
+![With three IMUs, the x500 climbs on as planned after the gyroscope began to drift. With one, it leaves its height and hits the ground 27 s after the drift began.](../figures/fly_three_imus.svg)
+
+This is how the mission ends if the first IMU fails after 90 s, in two flights each. With three BMI088, all of them landed as planned:
+
+| Failure | One IMU | Three IMUs: another takes over after | Largest error of the position |
+|---|---|---|---|
+| stops | switched off in the air | 0.02 s | 2.2 m |
+| sticks | crashes after 4 s | 0.07 to 0.10 s | 2.2 m |
+| jumps by 0.5 rad/s | crashes after 5 to 6 s | 0.11 s | 2.2 m |
+| jumps by 3 m/s^2 | gets lost | 0.18 s | 2.2 m |
+| drifts by 0.01 rad/s each second | crashes after 27 to 29 s | 6.2 to 6.3 s | 5.4 m |
+| drifts by 0.1 m/s^2 each second | comes down hard, far away | 6.0 to 6.1 s | 2.2 m |
+
+If nothing fails, the largest error is 2.2 m, too.
+
+The three filters cost three times the time of one. [Builds](../vehicle/builds.md#several-imus) has what that means for a
+microcontroller. Alignment before the take-off goes by the first IMU alone, and so does a
+[replay](https://github.com/jbrodovsky/strapdown-rs/blob/v2/docs/tool/replay.md) of the log.
 
 ## Late GNSS fixes
 

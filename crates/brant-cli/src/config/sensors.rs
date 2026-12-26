@@ -7,8 +7,10 @@ use std::path::{Path, PathBuf};
 
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer};
-use strapdown_physics::ImuModel;
+use strapdown::{AccelBiasWalk, GyroBiasWalk};
+use strapdown_physics::{ImuErrors, ImuModel};
 
+use super::sections::one_or_more_sections;
 use super::{ConfigError, EstimatorConfig, VehicleKind, read_file};
 
 /// The sensors that a vehicle carries. One that is `None` isn't there.
@@ -41,7 +43,7 @@ use super::{ConfigError, EstimatorConfig, VehicleKind, read_file};
 ///     model = "bmp388"
 /// "#;
 /// let package = SensorsConfig {
-///     imu: Some(ImuConfig { noise_scale: 3.0, ..ImuConfig::default() }),
+///     imu: vec![ImuConfig { noise_scale: 3.0, ..ImuConfig::default() }],
 ///     gnss: Some(GnssConfig { lever_arm_m: [0.1, 0.0, -0.2], ..GnssConfig::default() }),
 ///     baro: Some(BaroConfig { model: Some(BaroModel::Bmp388), ..BaroConfig::default() }),
 ///     ..SensorsConfig::default()
@@ -52,8 +54,12 @@ use super::{ConfigError, EstimatorConfig, VehicleKind, read_file};
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct SensorsConfig {
-    /// The IMU, which measures 250 times a second.
-    pub imu: Option<ImuConfig>,
+    /// The IMUs, which measure 250 times a second: up to three, each written `[[imu]]`. A single one can be written
+    /// `[imu]` too.
+    ///
+    /// With several, a flight has an estimator for each, and [leaves](strapdown::RedundantIns) the one whose IMU fails.
+    #[serde(deserialize_with = "imu_sections")]
+    pub imu: Vec<ImuConfig>,
     /// What shows how the vehicle moves over the ground: up to two, each written `[[odometry]]`.
     pub odometry: Vec<OdometrySensorConfig>,
     /// The GNSS receiver.
@@ -83,7 +89,7 @@ impl SensorsConfig {
     /// airspeed sensor too. A vehicle that starts on the ground has a range finder, which it needs to land well.
     pub fn standard(vehicle: VehicleKind, starts_on_the_ground: bool) -> Self {
         Self {
-            imu: Some(ImuConfig::default()),
+            imu: vec![ImuConfig::default()],
             odometry: Vec::new(),
             gnss: Some(GnssConfig::default()),
             baro: Some(BaroConfig::default()),
@@ -94,8 +100,9 @@ impl SensorsConfig {
     }
 
     /// Tells an estimator of these sensors, but for the keys that its section has: `is_stated` says whether it has one.
+    /// If there are several IMUs, this is about the first.
     pub(super) fn describe_to(&self, estimator: &mut EstimatorConfig, is_stated: impl Fn(&str) -> bool) {
-        if let Some(imu) = &self.imu {
+        if let Some(imu) = self.imu.first() {
             imu.describe_to(estimator, &is_stated);
         }
         if let Some(gnss) = &self.gnss
@@ -157,6 +164,13 @@ impl ImuConfig {
     /// Tells an estimator of this IMU, but for the keys that it has. If it names an IMU itself, it has the noise of
     /// that one, on the same vehicle.
     fn describe_to(&self, estimator: &mut EstimatorConfig, is_stated: impl Fn(&str) -> bool) {
+        // Some models have a bias that wavers beside the walk. A filter knows only walks, so its walk has to cover both.
+        let told = ImuErrors {
+            accel_bias_walk: AccelBiasWalk::from_si(self.accel_bias_walk_m_s2_per_sqrt_s),
+            gyro_bias_walk: GyroBiasWalk::from_si(self.gyro_bias_walk_rad_s_per_sqrt_s),
+            ..self.model.errors()
+        }
+        .filter_noise();
         if !is_stated("imu") {
             estimator.imu = Some(self.model);
             if !is_stated("accel_noise_m_s2_per_sqrt_hz") {
@@ -170,12 +184,53 @@ impl ImuConfig {
             estimator.imu_noise_scale = Some(self.noise_scale);
         }
         if !is_stated("accel_bias_walk_m_s2_per_sqrt_s") {
-            estimator.accel_bias_walk_m_s2_per_sqrt_s = Some(self.accel_bias_walk_m_s2_per_sqrt_s);
+            estimator.accel_bias_walk_m_s2_per_sqrt_s = Some(told.accel_bias_walk.si());
         }
         if !is_stated("gyro_bias_walk_rad_s_per_sqrt_s") {
-            estimator.gyro_bias_walk_rad_s_per_sqrt_s = Some(self.gyro_bias_walk_rad_s_per_sqrt_s);
+            estimator.gyro_bias_walk_rad_s_per_sqrt_s = Some(told.gyro_bias_walk.si());
         }
     }
+}
+
+impl SensorsConfig {
+    /// The settings for the estimator of each IMU, if `estimator` has those for that of the first one.
+    ///
+    /// What `estimator` has from the first IMU is replaced by what is so with the other ones. If it states a noise of its
+    /// own, that counts for all of them.
+    pub(crate) fn estimators(&self, estimator: &EstimatorConfig) -> Vec<EstimatorConfig> {
+        let told_of = |imu: &ImuConfig, is_stated: &dyn Fn(&str) -> bool| {
+            let mut told = estimator.clone();
+            imu.describe_to(&mut told, is_stated);
+            told
+        };
+        let Some(first) = self.imu.first() else {
+            return Vec::new();
+        };
+        let as_first = told_of(first, &|_| false);
+        let is_stated = |key: &str| match key {
+            "imu" => estimator.imu != as_first.imu,
+            "imu_noise_scale" => estimator.imu_noise_scale != as_first.imu_noise_scale,
+            "accel_noise_m_s2_per_sqrt_hz" => {
+                estimator.accel_noise_m_s2_per_sqrt_hz != as_first.accel_noise_m_s2_per_sqrt_hz
+            }
+            "gyro_noise_rad_s_per_sqrt_hz" => {
+                estimator.gyro_noise_rad_s_per_sqrt_hz != as_first.gyro_noise_rad_s_per_sqrt_hz
+            }
+            "accel_bias_walk_m_s2_per_sqrt_s" => {
+                estimator.accel_bias_walk_m_s2_per_sqrt_s != as_first.accel_bias_walk_m_s2_per_sqrt_s
+            }
+            "gyro_bias_walk_rad_s_per_sqrt_s" => {
+                estimator.gyro_bias_walk_rad_s_per_sqrt_s != as_first.gyro_bias_walk_rad_s_per_sqrt_s
+            }
+            _ => true,
+        };
+        let spares = self.imu.iter().skip(1).map(|imu| told_of(imu, &is_stated));
+        std::iter::once(estimator.clone()).chain(spares).collect()
+    }
+}
+
+fn imu_sections<'de, D: Deserializer<'de>>(sections: D) -> Result<Vec<ImuConfig>, D::Error> {
+    one_or_more_sections(sections, "imu")
 }
 
 /// The IMU whose name a config has.

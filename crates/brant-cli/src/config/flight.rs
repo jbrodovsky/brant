@@ -40,6 +40,7 @@ use super::{ConfigError, Date, EstimatorConfig, EstimatorSection, MavlinkConfig,
 ///         wind: WindConfig::Steady { to_north_m_s: 3.0, to_east_m_s: -4.0 },
 ///         gnss_outage: None,
 ///         mag_outage: None,
+///         imu_failure: Vec::new(),
 ///     },
 ///     sensors: None,
 ///     vehicle: VehicleConfig { kind: VehicleKind::Multirotor },
@@ -272,6 +273,13 @@ pub struct SimulatorSource {
     /// The same for the magnetometer.
     #[serde(default)]
     pub mag_outage: Option<OutageConfig>,
+    /// The failures of IMUs, each written `[[source.imu_failure]]`.
+    #[serde(default, deserialize_with = "imu_failure_sections")]
+    pub imu_failure: Vec<ImuFailureConfig>,
+}
+
+fn imu_failure_sections<'de, D: Deserializer<'de>>(sections: D) -> Result<Vec<ImuFailureConfig>, D::Error> {
+    numbered_sections(sections, "source.imu_failure")
 }
 
 /// The kind of a flight's source.
@@ -365,6 +373,43 @@ pub struct OutageConfig {
     pub begin_s: f64,
     /// How long it is, in seconds.
     pub duration_s: f64,
+}
+
+/// A failure of one IMU. The others go on as they were.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ImuFailureConfig {
+    /// Which IMU fails: 0 is the first of `[sensors]`, and 1 and 2 are the ones after it.
+    #[serde(default)]
+    pub imu: u8,
+    /// What it does from then on.
+    pub kind: ImuFailureKind,
+    /// When it begins, in seconds from the start of the simulation, as in an [`OutageConfig`].
+    pub begin_s: f64,
+    /// How long it lasts, in seconds. `None` is to the end of the flight.
+    #[serde(default)]
+    pub duration_s: Option<f64>,
+    /// How much its gyroscope is off, in rad/s forward, to the right and down. If it [drifts](ImuFailureKind::Drifts), that
+    /// is after one second, and twice as much after two.
+    #[serde(default)]
+    pub gyro_rad_s: [f64; 3],
+    /// The same for its accelerometer, in m/s^2.
+    #[serde(default)]
+    pub accel_m_s2: [f64; 3],
+}
+
+/// What an IMU does that fails.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ImuFailureKind {
+    /// It sends nothing any more.
+    Stops,
+    /// It sends its last sample again and again.
+    Sticks,
+    /// It is off by the same from one sample to the next.
+    Jumps,
+    /// It gets more and more wrong.
+    Drifts,
 }
 
 /// The vehicle that flies.

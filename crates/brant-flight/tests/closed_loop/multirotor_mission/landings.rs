@@ -2,7 +2,7 @@
 
 use brant_flight::Request;
 
-use super::{BOTH, Knowledge, Landing, RangeFinder, SEEDS, Trip, for_seeds, up};
+use super::{BOTH, Knowledge, Landing, RangeFinder, Receiver, SEEDS, Trip, for_seeds, up};
 
 /// The weight of the vehicle, in N.
 const WEIGHT: f64 = 19.6;
@@ -106,7 +106,7 @@ fn it_comes_down_level_without_a_position() {
             let mut trip = Trip::armed_to_descend(knowledge, seed, &up(20.0));
             trip.go_on_until(2, |moment| moment.known_height > 15.0);
             trip.request(Request::Hold);
-            trip.gnss_fails = true;
+            trip.receiver = Receiver::WithoutFix;
             trip.go_on(20.0);
             trip.request(Request::Land);
             // Until then, it leaned against the wind.
