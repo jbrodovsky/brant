@@ -135,8 +135,9 @@ pub fn warning(config: &FlightConfig) -> Result<Option<String>, FlightError> {
 ///
 /// # Errors
 ///
-/// Returns a [`FlightError`] if a setting can't be used, if the mission file can't be read, if the vehicle can't fly a leg,
-/// or if there is too much wind for its missions. The message names the section.
+/// Returns a [`FlightError`] if a setting can't be used, if the mission file can't be read, or if the vehicle can't fly a
+/// leg. The message names the section. It is also one if the wind is beyond the limits of the vehicle for its missions.
+/// [`run`] doesn't refuse that, and such a flight can still go well.
 pub fn check(config: &FlightConfig) -> Result<(), FlightError> {
     match config.vehicle.kind {
         VehicleKind::Multirotor => check_for::<X500>(config),

@@ -110,7 +110,7 @@ fn check_wind<V: SimulatedVehicle>(config: &FlightConfig, start: &Start) -> Resu
     }
     let number = |speed: Velocity| speed.get::<velocity::meter_per_second>();
     Err(section.refuse(format!(
-        "the vehicle flies missions at {:.1} m/s, and can't do that against {:.1} m/s",
+        "missions at {:.1} m/s are beyond the limits of the vehicle against {:.1} m/s",
         number(speed),
         number(wind_speed)
     )))

@@ -593,13 +593,13 @@ fn the_guided_command_says_what_to_do_next() {
         let answers = format!("{vehicle}\nground-station\n{}steady\n40\n{}", enter(4), enter(6));
         let (is_done, said) = guided(&file, &answers);
         assert!(
-            is_done && said.contains("can't be flown yet") && said.contains("[source.wind]"),
+            is_done && said.contains("isn't ready to fly") && said.contains("[source.wind]"),
             "{said}"
         );
     }
     // Legs in more wind than the multirotor can stand.
     let (is_done, said) = guided("c.toml", &format!("{}steady\n40\n{}", enter(6), enter(6)));
-    assert!(is_done && said.contains("it can't be flown yet"), "{said}");
+    assert!(is_done && said.contains("it isn't ready to fly"), "{said}");
     let (is_done, said) = guided("a.toml", &enter(20));
     assert!(
         !is_done && !said.contains("Which vehicle?") && said.contains("is there already"),
