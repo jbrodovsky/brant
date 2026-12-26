@@ -37,7 +37,7 @@ It prints a summary, and leaves this in `target/compare`:
 A flight that crashes or doesn't end stays in all of them.
 
 The config is that of `brant fly`, with a multirotor and a mission. The mission is a take-off, waypoints with at most one
-loiter among them, and a landing. A `return` is refused, because the two go different ways back.
+loiter among them, and a landing. A `return` is refused, because the two go different ways back, and so is a `[[fence]]`, because PX4 isn't told of it.
 
 ## Making it harder
 
@@ -93,7 +93,8 @@ it.
 Along the route, every metre counts once: how far the vehicle was beside the route, and on its level legs, how far above or
 below it. Where the route climbs, the height doesn't count, because a mission doesn't say how to climb: Brant flies
 straight to the next waypoint, and PX4 climbs first and then flies level. The stop, the
-landing and the time in the air have their own scores. A wrong height or place that comes from the receiver counts here
+landing and the time in the air have their own scores. A mission is flown whole if the vehicle came to the end of the route and touched
+the ground within 10 m of its place, with less than 2 m/s. A wrong height or place that comes from the receiver counts here
 too, because the vehicle truly was there.
 
 The other scores compare what each autopilot *believed* with the truth: how wrong its position was, and whether it knew.
