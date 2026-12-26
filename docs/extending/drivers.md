@@ -60,6 +60,9 @@ changed for good.
 
 **No fix isn't no receiver.** A `Report` without a fix says that the receiver works and sees too few satellites.
 
+**With few satellites, it may know its place and not its height.** The fix then says so with `has_height`. The vehicle flies on with
+such fixes, and its barometer holds the height, but it can't start from them.
+
 **`latency` is yours to find out:** how long the receiver calculates. Nothing in the bytes shows it.
 
 !!! warning "Say what the estimator does with late fixes"

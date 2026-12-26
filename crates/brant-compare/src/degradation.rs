@@ -88,13 +88,19 @@ impl Degradation {
             ));
         }
         let mut sensors = config.sensors_on_board();
+        if sensors.imu.len() > 1 || !config.source.imu_failure.is_empty() {
+            return Err(CompareError::Mission(
+                "PX4 gets one IMU, and that can't fail, so neither may Brant have more",
+            ));
+        }
         if let Some(factor) = self.noisy_imu {
-            let imu = sensors.imu.get_or_insert_default();
-            let more = factor / imu.noise_scale;
-            imu.noise_scale = factor;
-            // Noise that the config states itself already has its factor in it.
-            multiply(&mut imu.accel_noise_m_s2_per_sqrt_hz, more);
-            multiply(&mut imu.gyro_noise_rad_s_per_sqrt_hz, more);
+            let more = factor / sensors.imu.first().copied().unwrap_or_default().noise_scale;
+            for imu in &mut sensors.imu {
+                // Noise that the config states itself already has its factor in it.
+                multiply(&mut imu.accel_noise_m_s2_per_sqrt_hz, more);
+                multiply(&mut imu.gyro_noise_rad_s_per_sqrt_hz, more);
+                imu.noise_scale = factor;
+            }
             if self.tell_noise {
                 let estimator = &mut config.estimator;
                 multiply(&mut estimator.accel_noise_m_s2_per_sqrt_hz, more);
@@ -229,7 +235,7 @@ mod tests {
             ..Degradation::default()
         };
         let sensors = degradation.apply(&config()).unwrap().sensors.unwrap();
-        let (imu, receiver) = (sensors.imu.unwrap(), sensors.gnss.unwrap());
+        let (imu, receiver) = (sensors.imu[0], sensors.gnss.unwrap());
         assert_eq!([imu.noise_scale, receiver.delay_s], [20.0, 0.25]);
     }
 
@@ -256,7 +262,7 @@ mod tests {
     fn noise_that_the_config_states_itself_is_scaled_too() {
         let mut config = config();
         let mut sensors = config.sensors_on_board();
-        let imu = sensors.imu.get_or_insert_default();
+        let imu = &mut sensors.imu[0];
         imu.accel_noise_m_s2_per_sqrt_hz = Some(0.01);
         imu.gyro_noise_rad_s_per_sqrt_hz = Some(0.002);
         config.sensors = Some(sensors);
@@ -264,7 +270,7 @@ mod tests {
             noisy_imu: Some(20.0),
             ..Degradation::default()
         };
-        let imu = degradation.apply(&config).unwrap().sensors.unwrap().imu.unwrap();
+        let imu = degradation.apply(&config).unwrap().sensors.unwrap().imu[0];
         // The config's sensors have a factor of 5.
         assert!((imu.accel_noise_m_s2_per_sqrt_hz.unwrap() - 0.04).abs() < 1e-12);
         assert!((imu.gyro_noise_rad_s_per_sqrt_hz.unwrap() - 0.008).abs() < 1e-12);
@@ -286,6 +292,15 @@ mod tests {
             let told = degradation.apply(&config).unwrap().estimator;
             assert_eq!(told.imu_noise_scale, Some(scale));
         }
+    }
+
+    #[test]
+    fn more_imus_than_px4_gets_are_refused() {
+        let mut config = config();
+        let mut sensors = config.sensors_on_board();
+        sensors.imu.push(sensors.imu[0]);
+        config.sensors = Some(sensors);
+        assert!(Degradation::default().apply(&config).is_err());
     }
 
     #[test]

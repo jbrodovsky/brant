@@ -47,10 +47,10 @@ pub(crate) struct StartSources {
 }
 
 impl StartSources {
-    /// Notes what comes `now`, if it is a position.
+    /// Notes what comes `now`, if it is a position. A fix of GNSS without a height isn't: nothing can start from it.
     pub(crate) fn hear(&mut self, now: Micros, sample: &SensorSample) {
         let (source, covariance) = match sample {
-            SensorSample::Gnss(fix) => (PositionSource::Gnss, &fix.position_covariance),
+            SensorSample::Gnss(fix) if fix.has_height => (PositionSource::Gnss, &fix.position_covariance),
             SensorSample::Position(fix) => (PositionSource::Outside(fix.source), &fix.covariance),
             _ => return,
         };
@@ -111,7 +111,7 @@ impl From<PositionOrigin> for PositionSource {
 #[cfg(test)]
 mod tests {
     use strapdown::uom::si::length;
-    use strapdown::{Covariance, PositionFix, SourceId, Vec3};
+    use strapdown::{Covariance, FixVelocity, GnssFix, PositionFix, SourceId, Vec3};
 
     use super::*;
 
@@ -198,6 +198,26 @@ mod tests {
         hear(&mut sources, SECOND, 0..=20);
         assert_eq!(sources.best(seconds(15.0), &ranking()), FIRST);
         assert_eq!(sources.best(seconds(16.0), &ranking()), SECOND);
+    }
+
+    /// Nothing can start from it, so a better rank doesn't help it.
+    #[test]
+    fn gnss_without_a_height_does_not_count() {
+        let mut sources = StartSources::default();
+        hear(&mut sources, SECOND, 0..=10);
+        let ranking = SourceRanking::new(&[PositionSource::Gnss, SECOND]).unwrap();
+        for (has_height, expected) in [(false, SECOND), (true, PositionSource::Gnss)] {
+            for second in 0..=10 {
+                let fix = GnssFix {
+                    position: Vec3::zeros(),
+                    position_covariance: Covariance::from_standard_deviations::<length::meter>([1.0; 3]),
+                    has_height,
+                    velocity: FixVelocity::None,
+                };
+                sources.hear(seconds(second.into()), &SensorSample::Gnss(fix));
+            }
+            assert_eq!(sources.best(seconds(10.0), &ranking), expected);
+        }
     }
 
     #[test]
