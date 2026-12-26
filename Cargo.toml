@@ -42,6 +42,7 @@ embedded-hal = "1.0"
 # Filters, for the blocks of `brant-blocks`. The version is the one that strapdown uses, so that there is one copy.
 estimate = "=0.6.0"
 # `no_std` sin, cos, sqrt and similar.
+linux-embedded-hal = { version = "0.5", default-features = false, features = ["spi"] }
 libm = "0.2"
 # The messages of ground stations. The version is exact because the generated types are part of `brant-mavlink`'s public
 # API. The default features bring in sockets and serial ports, and `embedded` is what it is called without `std`.
@@ -79,6 +80,7 @@ serde = { version = "1", default-features = false, features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 # Inertial navigation and the simulator. All three are from the same commit, so that there is one copy of each type.
 # They become ordinary versions once strapdown 2 is on crates.io.
+signal-hook = { version = "0.4", default-features = false }
 strapdown = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "a1fb1953b41391b9c243fc8a3f051748bbb15f56" }
 strapdown-cli = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "a1fb1953b41391b9c243fc8a3f051748bbb15f56" }
 strapdown-physics = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "a1fb1953b41391b9c243fc8a3f051748bbb15f56" }

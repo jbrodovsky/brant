@@ -1,0 +1,95 @@
+//! Reads the sensors of a Linux computer, navigates with them, and writes a log that can be replayed.
+//!
+//! [`record`] opens a GNSS receiver and an IMU, as a [`RecordConfig`] says. The vehicle has to stand at first. Once it has
+//! stood for 10 s and the receiver has fixes, an estimator starts, and with it the log. The log has everything that the
+//! estimator gets, so `strapdown replay` can run other filters on it, and what came of it.
+//!
+//! **None of this has read a real device yet**, only simulated ones that send the same bytes.
+//!
+//! If it never starts, no log is left.
+//!
+//! If the estimator fails, for example after a long hole in the IMU data, the vehicle has to stand again, and the same log
+//! goes on with another run.
+
+mod devices;
+mod error;
+mod navigator;
+mod notes;
+mod summary;
+#[cfg(test)]
+mod tests;
+
+use std::path::Path;
+
+#[cfg(target_os = "linux")]
+use brant_drivers::serial::Clock;
+use strapdown::Micros;
+
+pub use error::RecordError;
+pub use summary::RecordSummary;
+
+use crate::config::RecordConfig;
+use devices::{Devices, Line, Sensor};
+use navigator::Navigator;
+use notes::Notes;
+
+/// Reads the devices of `config` until `is_over`, and writes the log to a new file at `output`.
+///
+/// `tell` gets a line of text now and then: what the start is still waiting for, where the vehicle is, and which device has
+/// stopped working. No device ends the recording by falling silent, and one that comes back is used again.
+///
+/// # Errors
+///
+/// Returns a [`RecordError`] if a setting can't be used, if there is a file at `output` already, if the IMU can't be set up
+/// at the start, or if the log can't be written.
+#[cfg(target_os = "linux")]
+pub fn record(
+    config: &RecordConfig,
+    output: &Path,
+    is_over: impl Fn() -> bool,
+    tell: impl FnMut(&str),
+) -> Result<RecordSummary, RecordError> {
+    let clock = Clock::start();
+    let devices = devices::open(config)?;
+    run(config, output, devices, || clock.now(), is_over, tell)
+}
+
+/// There is no such thing on other systems than Linux.
+///
+/// # Errors
+///
+/// Returns [`RecordError::NotLinux`].
+#[cfg(not(target_os = "linux"))]
+pub fn record(
+    _: &RecordConfig,
+    _: &Path,
+    _: impl Fn() -> bool,
+    _: impl FnMut(&str),
+) -> Result<RecordSummary, RecordError> {
+    Err(RecordError::NotLinux)
+}
+
+fn run<L: Line, S: Sensor>(
+    config: &RecordConfig,
+    output: &Path,
+    mut devices: Devices<L, S>,
+    now: impl Fn() -> Micros,
+    is_over: impl Fn() -> bool,
+    mut tell: impl FnMut(&str),
+) -> Result<RecordSummary, RecordError> {
+    // A chip that doesn't answer leaves no file behind.
+    devices.set_up(now())?;
+    let mut navigator = Navigator::new(config, output)?;
+    let mut notes = Notes::default();
+    while !is_over() {
+        for event in devices.read(&now) {
+            navigator.handle(&event)?;
+        }
+        let time = now();
+        navigator.start_if_ready(time)?;
+        for line in notes.lines(time, &devices, &mut navigator) {
+            tell(&line);
+        }
+    }
+    navigator.finish()
+}

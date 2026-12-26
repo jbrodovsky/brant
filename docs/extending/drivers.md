@@ -112,6 +112,11 @@ How far off the angle was after a minute, in degrees:
 
 **Nothing on this bus has a checksum.** A flipped bit in a number isn't noticed, so keep its wires short.
 
+## Both at once, on Linux
+
+[`brant record`](../tool/record.md) reads the receiver and the chip on a computer such as a Raspberry Pi, navigates with them and writes a
+log. That needs no code.
+
 ## When a device fails
 
 - **Broken bytes** cost only the packets that they are in. Points that are missing leave a hole in the turn. The IMU chip's bus is the exception: see above.
