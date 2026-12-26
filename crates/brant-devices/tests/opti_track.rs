@@ -185,6 +185,10 @@ fn a_frame_that_was_overtaken_or_comes_twice_is_left_out() {
     let mut frames: Vec<_> = (100..200)
         .map(|number| {
             let now = Micros(number * INTERVAL);
+            // Motive sends only to those that keep asking.
+            if let Some(request) = bench.driver.to_send(now) {
+                let _answer = bench.device.receive(&request, now);
+            }
             (number, bench.device.see(now, Some(&truth(now))).unwrap())
         })
         .collect();
