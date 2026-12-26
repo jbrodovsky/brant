@@ -456,6 +456,8 @@ The last two are the messages `OutsideStatus` and `Status` of `brant-msgs`. `str
 The log of a drive has the same format. `/odometry` has what the wheels measured, `/solution/wheels` where the robot is by its wheels
 alone, and `/extra/scan` each scan of the lidar and where it put the robot on its map. `brant_cli::drive::ScanRecord` reads the last.
 
+That of `brant record` has in `/extra/raw` what the sensors measured while no estimator was running. `brant_logs::read_events` reads it.
+
 ## License
 
 Licensed under either the Apache License, Version 2.0 or the MIT license, at your option.

@@ -21,25 +21,31 @@ pub struct Curve {
     pub course: f64,
     /// One over the radius in metres, positive to the right. Zero for a line.
     pub curvature: f64,
-    /// In metres.
+    /// In metres. A curve whose length is negative or no number has only its start.
     pub length: f64,
 }
 
 impl Curve {
     /// Where the car is after so many metres, and which way it moves there. It never leaves the curve.
     pub fn at(&self, along: f64) -> (Vector2<f64>, f64) {
-        let along = along.clamp(0.0, self.length.max(0.0));
+        let along = along.clamp(0.0, self.whole_length());
         let half = self.curvature * along / 2.0;
         let part = if half.abs() < 1e-9 { 1.0 } else { libm::sin(half) / half };
         let there = direction(self.course + half) * (along * part);
         (self.start + there, self.course + 2.0 * half)
     }
 
+    /// Its length, or zero if that makes no sense.
+    const fn whole_length(&self) -> f64 {
+        self.length.max(0.0)
+    }
+
     /// How many metres after the start the curve is nearest to a place. At its end, that is its length.
     pub fn along(&self, place: Vector2<f64>) -> f64 {
         let off = place - self.start;
+        let length = self.whole_length();
         if self.curvature == 0.0 {
-            return off.dot(&direction(self.course)).clamp(0.0, self.length);
+            return off.dot(&direction(self.course)).clamp(0.0, length);
         }
         let side = self.curvature.signum();
         // From the middle of the circle.
@@ -47,11 +53,11 @@ impl Curve {
         let to_place = off + to_start;
         let turned = side * libm::atan2(to_start.perp(&to_place), to_start.dot(&to_place));
         let turned = if turned < 0.0 { turned + TAU } else { turned };
-        let whole = self.length * self.curvature.abs();
+        let whole = length * self.curvature.abs();
         if turned <= whole {
             turned / self.curvature.abs()
         } else if turned - whole < TAU - turned {
-            self.length
+            length
         } else {
             0.0
         }
@@ -59,7 +65,7 @@ impl Curve {
 
     /// Whether a car at this place is at the end of the curve or beyond, so that it should follow the next one.
     pub fn is_done_at(&self, place: Vector2<f64>) -> bool {
-        self.along(place) >= self.length
+        self.along(place) >= self.whole_length()
     }
 
     /// The same curve from its end to its start.
@@ -103,6 +109,12 @@ impl Path for Curve {
     type Scalar = f64;
 
     fn project(&self, position: &Vector2<f64>) -> Result<PathPoint<f64>, GuidanceError> {
+        if !self.length.is_finite() {
+            return Err(GuidanceError::NonFinite);
+        }
+        if self.length < 0.0 {
+            return Err(GuidanceError::InvalidParameter);
+        }
         let (point, course) = self.at(self.along(*position));
         PathPoint::new(point, direction(course), self.curvature)
     }
@@ -201,6 +213,27 @@ mod tests {
                 assert!(found < best + 1e-3 || is_at_end, "{curve:?} {place}: {found} {best}");
                 let point = curve.project(&place).unwrap();
                 assert!((point.point() - place).norm() - found < 1e-12);
+            }
+        }
+    }
+
+    #[test]
+    fn a_curve_with_a_length_that_makes_no_sense_is_refused() {
+        let place = Vector2::new(3.0, 1.0);
+        for length in [-1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            for curvature in [0.0, 0.5] {
+                let curve = Curve {
+                    start: Vector2::zeros(),
+                    course: 0.0,
+                    curvature,
+                    length,
+                };
+                assert!(curve.project(&place).is_err(), "{curve:?}");
+                if length != f64::INFINITY {
+                    assert_eq!(curve.along(place), 0.0);
+                    assert_eq!(curve.at(1.0).0, curve.start);
+                    assert!(curve.is_done_at(place));
+                }
             }
         }
     }

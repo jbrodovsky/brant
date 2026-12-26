@@ -93,7 +93,8 @@ pub enum Bump {
 /// What the base says of itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BaseReport {
-    /// When it sent this.
+    /// When it sent this, which is never after it came. If several messages come at once, their times aren't known, and some can
+    /// have the time of the report before. Their counts are in the next report too, so leave those out for odometry.
     pub measured_at: Micros,
     /// The counts of the wheels, for [`WheelEncoders`](strapdown::WheelEncoders).
     pub ticks: WheelTicks,
@@ -435,8 +436,12 @@ impl Create2 {
         let on_the_line = LENGTH as f64 * 10.0 * 1e6 / f64::from(BAUD_RATE);
         let found = Micros((sending.time - on_the_line).max(0.0).to_u64().unwrap_or(now.0));
         // When a message shows that those before it came late, the time found for it can be before theirs.
-        let earliest = |last: &Count| Micros(last.sent_at.0.saturating_add(LEAST_INTERVAL.0));
-        self.last.as_ref().map_or(found, |last| found.max(earliest(last)))
+        self.last.as_ref().map_or(found, |last| {
+            let earliest = Micros(last.sent_at.0.saturating_add(LEAST_INTERVAL.0));
+            let time = found.max(earliest);
+            // It can't have been sent after it came. Less than `LEAST_INTERVAL` after the last one, its speeds would be nonsense.
+            if time <= now { time } else { last.sent_at }
+        })
     }
 }
 
@@ -525,6 +530,32 @@ mod tests {
         assert_eq!(first[0].ticks, WheelTicks::default());
         let second = read(&message(i16::MIN + 9, i16::MAX - 4), 1_015_000);
         assert_eq!(second[0].ticks, WheelTicks { left: 10, right: -5 });
+    }
+
+    /// As from a USB adapter that gives everything it has at once.
+    #[test]
+    fn no_time_is_after_the_message_came() {
+        let mut base = base();
+        let (mut last, mut standstills) = (Micros(0), 0);
+        for batch in 1..=100_u64 {
+            let now = Micros(batch * 100_000);
+            for number in 0..7 {
+                let count = i16::try_from(batch * 7 + number).unwrap();
+                let reports: Vec<_> = message(count, count)
+                    .iter()
+                    .filter_map(|byte| base.receive(*byte, now))
+                    .collect();
+                let time = reports[0].measured_at;
+                assert!(time <= now, "{time:?} is after {now:?}");
+                let passed = time.since(last).unwrap();
+                assert!(passed == Micros(0) || passed >= super::LEAST_INTERVAL, "{passed:?}");
+                standstills += u32::from(passed == Micros(0));
+                last = time;
+            }
+        }
+        assert_eq!(base.broken_messages(), 0);
+        // Once the pace is known, nearly every message has a time of its own.
+        assert!(standstills < 40, "{standstills}");
     }
 
     /// Two broken bytes can make the same sum.

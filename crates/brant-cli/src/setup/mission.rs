@@ -3,7 +3,10 @@
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
 
-use brant_flight::{MOST_FENCES, MOST_ITEMS};
+use brant_flight::{Fences, MOST_FENCES, MOST_ITEMS, Obstacle};
+use strapdown::Geodetic;
+use strapdown::LatitudeLongitude;
+use strapdown::uom::si::f64::{Angle, Length};
 
 use super::SetupError;
 use super::console::{Choice, Console};
@@ -42,6 +45,20 @@ const FENCES: [Choice<FenceKind>; 2] = [
         value: FenceKind::KeepOut,
         name: "keep-out",
         about: "it has to stay outside",
+    },
+];
+
+/// What to change if the mission leads across a fence.
+const CHANGES: [Choice<bool>; 2] = [
+    Choice {
+        value: true,
+        name: "waypoint",
+        about: "the place that it flies to there",
+    },
+    Choice {
+        value: false,
+        name: "fences",
+        about: "all of them",
     },
 ];
 
@@ -97,6 +114,10 @@ pub(super) fn ask_mission<R: BufRead, W: Write>(console: &mut Console<R, W>) -> 
     }
     mission.item.push(ItemConfig::Land {});
     mission.fence = ask_fences(console)?;
+    while let Some((problem, item)) = conflict(&mission) {
+        console.say(&format!("  It can't fly like that: {problem}."))?;
+        revise(console, &mut mission, item)?;
+    }
     Ok(format!(
         "# A mission, which a flight names under `[mission]`.\n\
          #\n\
@@ -107,38 +128,112 @@ pub(super) fn ask_mission<R: BufRead, W: Write>(console: &mut Console<R, W>) -> 
     ))
 }
 
-/// Asks for a waypoint until the mission can have it, and how long to stay there. Returns where it is.
-fn ask_waypoint<R: BufRead, W: Write>(
+/// Why `mission` can't be flown with its fences, and the number of the item that leads across one, if one does.
+fn conflict(mission: &MissionConfig) -> Option<(String, Option<usize>)> {
+    let items = match mission.mission() {
+        Ok(items) => items,
+        Err(error) => return Some((error.to_string(), None)),
+    };
+    let fences = match mission.geofences() {
+        Ok(fences) => fences,
+        Err(error) => return Some((error.to_string(), None)),
+    };
+    // Both are measured from the start, so any place on the Earth does.
+    let equator = LatitudeLongitude {
+        latitude: Angle::default(),
+        longitude: Angle::default(),
+    };
+    let start = Geodetic::new(equator, Length::default()).ok()?;
+    let checked = match Fences::new(start, &fences) {
+        Ok(fences) => fences.check(&items),
+        Err(error) => return Some((error.to_string(), None)),
+    };
+    let obstacle = checked.err()?;
+    let item = match obstacle {
+        Obstacle::CrossesFence { item, .. } => Some(item),
+        _ => None,
+    };
+    Some((obstacle.to_string(), item))
+}
+
+/// Asks for another place for the item with this number, or for other fences.
+fn revise<R: BufRead, W: Write>(
     console: &mut Console<R, W>,
     mission: &mut MissionConfig,
+    item: Option<usize>,
+) -> Result<(), SetupError> {
+    let index = item.and_then(|number| number.checked_sub(1));
+    let waypoint = index.and_then(|index| mission.item.get(index).copied().map(|item| (index, item)));
+    // If the start is in a forbidden place, no waypoint can help.
+    if let Some((
+        index,
+        ItemConfig::Waypoint {
+            north_m,
+            east_m,
+            height_m,
+        },
+    )) = waypoint
+        && console.choose("What do you want to change?", &CHANGES, "fences")?
+    {
+        let place = [north_m, east_m, height_m];
+        ask_place(console, place, |waypoint| {
+            let mut changed = mission.clone();
+            if let Some(item) = changed.item.get_mut(index) {
+                *item = waypoint;
+            }
+            changed
+        })
+        .map(|(changed, _)| *mission = changed)
+    } else {
+        mission.fence = ask_fences(console)?;
+        Ok(())
+    }
+}
+
+/// Asks for a place until the mission `with` it can be flown, but for its fences. Returns that mission and the place.
+fn ask_place<R: BufRead, W: Write>(
+    console: &mut Console<R, W>,
     [north, east, height]: [f64; 3],
-) -> Result<[f64; 3], SetupError> {
+    with: impl Fn(ItemConfig) -> MissionConfig,
+) -> Result<(MissionConfig, [f64; 3]), SetupError> {
     loop {
         console.say("\nWhere does it fly?")?;
         let north_m = console.number("How far north", north, -FAR..=FAR)?;
         let east_m = console.number("How far east", east, -FAR..=FAR)?;
         let height_m = console.number("How high", height, LOW..=HIGH)?;
-        let mut with_it = mission.clone();
-        with_it.item.push(ItemConfig::Waypoint {
+        let mission = with(ItemConfig::Waypoint {
             north_m,
             east_m,
             height_m,
         });
-        let mut whole = with_it.clone();
-        whole.item.push(ItemConfig::Land {});
-        if let Err(error) = whole.mission() {
-            console.say(&format!("  It can't fly there: {}.", error.problem))?;
-            continue;
+        match mission.mission() {
+            Ok(_) => return Ok((mission, [north_m, east_m, height_m])),
+            Err(error) => console.say(&format!("  It can't fly there: {}.", error.problem))?,
         }
-        *mission = with_it;
-        let seconds = console.number("How long it stays there, in seconds (0 flies on)", 0.0, 0.0..=1e5)?;
-        if seconds > 0.0 {
-            let question = "The radius of the circle that a fixed-wing flies there";
-            let radius_m = console.number(question, 200.0, 1.0..=FAR)?;
-            mission.item.push(ItemConfig::Loiter { seconds, radius_m });
-        }
-        return Ok([north_m, east_m, height_m]);
     }
+}
+
+/// Asks for a waypoint until the mission can have it, and how long to stay there. Returns where it is.
+fn ask_waypoint<R: BufRead, W: Write>(
+    console: &mut Console<R, W>,
+    mission: &mut MissionConfig,
+    suggested: [f64; 3],
+) -> Result<[f64; 3], SetupError> {
+    let (whole, place) = ask_place(console, suggested, |waypoint| {
+        let mut whole = mission.clone();
+        whole.item.extend([waypoint, ItemConfig::Land {}]);
+        whole
+    })?;
+    *mission = whole;
+    // It lands only after the last one.
+    mission.item.pop();
+    let seconds = console.number("How long it stays there, in seconds (0 flies on)", 0.0, 0.0..=1e5)?;
+    if seconds > 0.0 {
+        let question = "The radius of the circle that a fixed-wing flies there";
+        let radius_m = console.number(question, 200.0, 1.0..=FAR)?;
+        mission.item.push(ItemConfig::Loiter { seconds, radius_m });
+    }
+    Ok(place)
 }
 
 /// Asks for fences, each with four edges.
