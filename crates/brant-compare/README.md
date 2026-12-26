@@ -75,6 +75,8 @@ what the config says.
   still metres off, and it keeps that error. Brant takes off once it has found out how it stands.
 - Brant's estimator begins 3.5 m, 0.3 m/s and 2 degrees away from the truth. PX4 finds its place by itself, for which it has
   the minute on the ground.
+- Brant's estimator is told that part of the receiver's error lasts for minutes. PX4 has no setting for that, so it takes
+  each fix for a new error, and is surer of its place than it should be.
 - PX4 has its own settings for the noise of the IMU, and they allow for much more than the simulated one has. Brant has
   that of the simulated IMU, and stays on the ground if the IMU shakes more than it was told.
 - Since PX4 starts later, it doesn't meet the same gust at the same waypoint. That is what the many seeds are for.
@@ -102,17 +104,17 @@ each with 30 flights of Brant and of PX4 1.18.0 through `comparisons/box.toml`.
 
 | Case | Brant flew the whole mission | PX4 | Beside the route, Brant | PX4 |
 |---|---:|---:|---:|---:|
-| every sensor on | 30 | 30 | 0.76 m | 0.86 m |
-| magnetometer lost | 30 | 30 | 0.76 m | 0.86 m |
-| no GNSS for 10 s | 30 | 30, all after a failsafe | 0.80 m | 1.05 m |
-| no GNSS for 30 s | 30 | 9, all after a failsafe | 3.82 m | |
-| no GNSS for 60 s | 21, all after a failsafe | 0 | 4.12 m | |
-| fixes 0.3 s late | 30 | 30 | 0.76 m | 0.93 m |
-| IMU with four times the noise, nobody told | 0 | 30 | | 0.93 m |
-| the same, Brant told | 30 | 30 | 0.75 m | 0.94 m |
+| every sensor on | 30 | 30 | 0.76 m | 0.90 m |
+| magnetometer lost | 30 | 30 | 0.76 m | 0.87 m |
+| no GNSS for 10 s | 30 | 30, all after a failsafe | 0.79 m | 1.06 m |
+| no GNSS for 30 s | 30 | 7, all after a failsafe | 3.33 m | |
+| no GNSS for 60 s | 30, all after a failsafe | 0 | 3.71 m | |
+| fixes 0.3 s late | 30 | 30 | 0.76 m | 0.87 m |
+| IMU with four times the noise, nobody told | 0 | 30 | | 0.92 m |
+| the same, Brant told | 30 | 30 | 0.75 m | 0.91 m |
 
 The distances are the median RMS of the flights that came to the end, where at least half did.
 
 **What the outages show is mostly a decision.** PX4 gives up its mission about 5 s after the last fix and lands where it
-is. Brant flies on until its position is uncertain by 50 m. Meanwhile it was up to 35 m off its route in an outage of
-30 s. Where that is too much, landing is the better choice.
+is. Brant flies on until its position is uncertain by 50 m. Meanwhile it was up to 37 m off its route in an outage of
+30 s, and 74 m in one of 60 s. Where that is too much, landing is the better choice.
