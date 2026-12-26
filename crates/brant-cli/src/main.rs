@@ -11,13 +11,14 @@ use brant_cli::doctor;
 use brant_cli::drive::{self, DriveConfig};
 use brant_cli::fly::{self, FlightError};
 use brant_cli::plan::{plan_mission, write_mission};
+use brant_cli::setup::{self, FileKind};
 use brant_doctor::{Severity, report};
 use brant_world::FloorPlan;
 use clap::{Parser, Subcommand, ValueEnum};
 use strapdown::nalgebra::Vector2;
 
 /// Flights with the Brant autopilot in a simulator, routes for them, a robot that maps rooms and drives through them, and
-/// what is wrong in a flight log.
+/// what is wrong in a flight log. `brant setup` makes a config file to start from.
 #[derive(Debug, Parser)]
 #[command(name = "brant", version, arg_required_else_help = true)]
 struct Arguments {
@@ -27,6 +28,23 @@ struct Arguments {
 
 #[derive(Debug, Subcommand)]
 enum Command {
+    /// Print a config file to start from, with every option, or make one from your answers.
+    ///
+    /// The file works as it is. What isn't needed is commented out, with its default and what it does.
+    ///
+    /// With --guided, it asks which vehicle flies, what, where, in which wind and with which parts, and writes the file
+    /// with your answers in it. It has all other options too. A file that is there already is never replaced.
+    Setup {
+        /// What the file is for.
+        #[arg(value_enum, default_value_t = SetupKind::Flight)]
+        kind: SetupKind,
+        /// Ask for the settings of a flight one by one.
+        #[arg(long)]
+        guided: bool,
+        /// Write to this new file. Without it, the file is printed, or --guided asks for a name.
+        #[arg(short, long, value_name = "FILE.toml")]
+        output: Option<PathBuf>,
+    },
     /// Fly a multirotor or a fixed-wing in a simulator, as a config file says, and print how it went.
     ///
     /// The config names legs to fly in the air, or a mission file from `plan` to fly from the ground to the ground. Or it
@@ -109,6 +127,17 @@ enum Command {
     },
 }
 
+/// The config files that `setup` can make.
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum SetupKind {
+    /// A flight, for `brant fly`.
+    Flight,
+    /// A goal with what is in the way, for `brant plan`.
+    Route,
+    /// A mission file, which a flight can name.
+    Mission,
+}
+
 /// The severity of a finding from which on the command fails.
 #[derive(Clone, Copy, Debug, ValueEnum)]
 enum FailOn {
@@ -150,6 +179,7 @@ fn place(text: &str) -> Result<Vector2<f64>, String> {
 /// Does what `command` says.
 fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
     Ok(match command {
+        Command::Setup { kind, guided, output } => set_up(*kind, *guided, output.as_deref())?.into(),
         Command::Fly { config } => fly_as(config)?.into(),
         Command::Plan { route, output } => {
             let mission = plan_mission(&RouteConfig::read(route)?)?;
@@ -179,6 +209,48 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
             output,
             gnss_delay_s,
         } => convert(log, output, *gnss_delay_s)?.into(),
+    })
+}
+
+/// Makes a config file. Returns the file itself if there is no `output` to write it to, and otherwise what to do with it.
+fn set_up(kind: SetupKind, guided: bool, output: Option<&Path>) -> Result<String, Box<dyn Error>> {
+    if guided {
+        return match kind {
+            SetupKind::Flight => guide(output),
+            _ => Err("--guided is only for a flight so far: leave it out for a file with every option".into()),
+        };
+    }
+    let file = match kind {
+        SetupKind::Flight => FileKind::Flight,
+        SetupKind::Route => FileKind::Route,
+        SetupKind::Mission => FileKind::Mission,
+    };
+    let Some(path) = output else {
+        return Ok(file.template().to_owned());
+    };
+    setup::write_new(path, file.template())?;
+    let path = path.display();
+    Ok(match kind {
+        SetupKind::Flight => format!("{path} is ready. Fly it with: brant fly {path}\n"),
+        SetupKind::Route => format!("{path} is ready. Plan it with: brant plan {path} -o mission.toml\n"),
+        SetupKind::Mission => format!("{path} is ready. Name it under [mission] in the config of a flight.\n"),
+    })
+}
+
+/// Asks for the settings of a flight, and writes them. Says what to do next, or why the flight can't be flown like that.
+fn guide(output: Option<&Path>) -> Result<String, Box<dyn Error>> {
+    let made = setup::guide(io::stdin().lock(), io::stdout().lock(), output.map(Path::to_owned))?;
+    let path = made.path.display();
+    if let Some(mission) = made.mission.filter(|mission| !mission.exists()) {
+        let mission = mission.display();
+        return Ok(format!(
+            "\n{path} is ready, but there is no {mission} yet. Make one with: brant setup mission -o {mission}\n\
+             Then fly it with: brant fly {path}\n"
+        ));
+    }
+    Ok(match fly::check(&FlightConfig::read(&made.path)?) {
+        Ok(()) => format!("\n{path} is ready. Fly it with: brant fly {path}\n"),
+        Err(error) => format!("\n{path} is written, but it isn't ready to fly: {error}\n"),
     })
 }
 
