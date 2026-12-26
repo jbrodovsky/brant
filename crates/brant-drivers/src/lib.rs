@@ -1,13 +1,15 @@
-//! Drivers for sensors.
+//! Drivers for sensors and robot bases.
 //!
 //! A driver turns the bytes of a device into plain measurements, each with the time when it was measured. It doesn't open
 //! ports, wait or allocate, so the same code runs on a microcontroller, on a computer and on a recording.
 //!
+//! - [`create2`]: the robot base iRobot Create 2, which also drives.
 //! - [`icm42688`]: the IMU chip ICM-42688-P, on an SPI bus.
 //! - [`ld19`]: the 2D lidars LD19 and LD06.
 //! - [`lidar`]: points of any such lidar, and the turns that they make.
 //! - [`rplidar`]: the 2D lidars RPLIDAR C1 and S1.
 //! - `u_blox`, with the feature `u-blox`: GNSS receivers of u-blox.
+//! - [`wheels`]: finds the size of the wheels from a test drive.
 //! - [`DeviceClock`]: finds out when something was measured, from the clock of the device.
 //! - [`Link`]: says whether a device is working, silent or sends nonsense.
 //! - `serial`, with the feature of that name: a serial port that goes on after its cable was pulled.
@@ -39,6 +41,7 @@
 extern crate std;
 
 mod clock;
+pub mod create2;
 pub mod icm42688;
 pub mod ld19;
 pub mod lidar;
@@ -50,6 +53,7 @@ pub mod serial;
 mod stream_clock;
 #[cfg(feature = "u-blox")]
 pub mod u_blox;
+pub mod wheels;
 
 pub use clock::DeviceClock;
 pub use link::{Link, LinkState};

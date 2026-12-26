@@ -3,6 +3,7 @@
 //! A driver can't tell them from the real device, so what is tested here is the code that runs on the robot. What a device
 //! measures comes from a simulation, such as `brant-world`.
 //!
+//! - [`Create2`]: the robot base iRobot Create 2, which drives as it is told and counts its wheels.
 //! - [`Icm42688`]: the IMU chip ICM-42688-P with its registers, on a bus of `embedded-hal`.
 //! - [`Ld19`]: the lidar LD19.
 //! - [`Rplidar`]: the lidar RPLIDAR C1, which has to be told to measure.
@@ -41,6 +42,7 @@
 //! ```
 
 mod bad_line;
+mod create2;
 mod icm42688;
 mod ld19;
 #[cfg(target_os = "linux")]
@@ -49,6 +51,7 @@ mod rplidar;
 mod u_blox;
 
 pub use bad_line::{BadLine, Faults};
+pub use create2::Create2;
 pub use icm42688::{Icm42688, ImuBus, ImuMotion};
 pub use ld19::Ld19;
 #[cfg(target_os = "linux")]
