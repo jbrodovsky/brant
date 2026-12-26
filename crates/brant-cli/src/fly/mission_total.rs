@@ -19,9 +19,21 @@ const BESIDE: f64 = 5.0;
 /// The largest angle between its way over the ground and a line that it moves along, in degrees.
 const ALONG: f64 = 5.0;
 
+/// What a vehicle moves in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Medium {
+    /// It flies.
+    #[default]
+    Air,
+    /// It floats. The heights of its mission mean nothing to it.
+    Water,
+}
+
 /// How a mission went. All of it is by the truth, not by what the estimator believed.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MissionSummary {
+    /// Whether it was flown or sailed.
+    pub medium: Medium,
     /// Everything that the vehicle did, one after the other.
     pub stages: Vec<StageSummary>,
     /// How it came down, if it did.
@@ -46,7 +58,7 @@ pub struct StageSummary {
     /// course for the first time, and for the first time after an outage. For a loiter, it ends as long before the end as the loiter should take. `None` if
     /// nothing counts.
     pub distance: Option<Size<Length>>,
-    /// The distance from the height of the line or the place.
+    /// The distance from the height of the line or the place. `None` for a boat, too.
     pub height: Option<Size<Length>>,
 }
 
@@ -81,6 +93,7 @@ struct StageTotal {
 pub(super) struct MissionTotal {
     /// Touches the Earth at the true start.
     true_plane: TangentPlane,
+    medium: Medium,
     /// Whether the vehicle circles round a place to stay there.
     circles: bool,
     outage: Option<Outage>,
@@ -91,9 +104,10 @@ pub(super) struct MissionTotal {
 }
 
 impl MissionTotal {
-    pub(super) const fn new(true_plane: TangentPlane, circles: bool, outage: Option<Outage>) -> Self {
+    pub(super) const fn new(true_plane: TangentPlane, medium: Medium, circles: bool, outage: Option<Outage>) -> Self {
         Self {
             true_plane,
+            medium,
             circles,
             outage,
             stages: Vec::new(),
@@ -151,16 +165,21 @@ impl MissionTotal {
         place: &Vec3<Ltp, Position>,
         height: Length,
     ) -> Result<Option<LegDistance>, ControlFault> {
+        let from_place = |place_of_it: &PathPoint, radius: Length| {
+            let from_center = (place.get::<length::meter>().xy() - on_the_ground(place_of_it)).norm();
+            LegDistance {
+                cross_track: Length::new::<length::meter>(from_center) - radius,
+                above: height - place_of_it.height,
+            }
+        };
         Ok(match *manoeuvre {
             Manoeuvre::Line { from, to } => Some(Leg::Line { from, to }.distance(place, height)?),
             Manoeuvre::Loiter { center, radius, .. } => {
                 let radius = if self.circles { radius } else { Some(Length::default()) };
-                let from_center = (place.get::<length::meter>().xy() - on_the_ground(&center)).norm();
-                radius.map(|radius| LegDistance {
-                    cross_track: Length::new::<length::meter>(from_center) - radius,
-                    above: height - center.height,
-                })
+                radius.map(|radius| from_place(&center, radius))
             }
+            // A boat has a place there until it is moored.
+            Manoeuvre::Land { place } if self.medium == Medium::Water => Some(from_place(&place, Length::default())),
             _ => None,
         })
     }
@@ -189,7 +208,8 @@ impl MissionTotal {
 
     pub(super) fn summary(&self) -> MissionSummary {
         MissionSummary {
-            stages: self.stages.iter().map(StageTotal::summary).collect(),
+            medium: self.medium,
+            stages: self.stages.iter().map(|stage| stage.summary(self.medium)).collect(),
             touchdown: self.touchdown,
             failsafes: self.failsafes.clone(),
         }
@@ -222,7 +242,7 @@ impl StageTotal {
         }
     }
 
-    fn summary(&self) -> StageSummary {
+    fn summary(&self, medium: Medium) -> StageSummary {
         let counted = self.counts_from();
         let (mut distance, mut height) = (SizeTotal::default(), SizeTotal::default());
         for (_, from) in self.distances.iter().filter(|(time, _)| time.as_time() >= counted) {
@@ -234,7 +254,7 @@ impl StageTotal {
             stage: self.stage,
             end: self.end,
             distance: distance.any_size(meters),
-            height: height.any_size(meters),
+            height: height.any_size(meters).filter(|_| medium == Medium::Air),
         }
     }
 }
@@ -265,27 +285,36 @@ impl MissionSummary {
                 |size| format!("{:.2}", number(&size).get::<length::meter>()),
             )
         };
+        let from_the_way = |summary: &StageSummary| {
+            [
+                summary.stage.item.to_string(),
+                what_it_does(self.medium, &summary.stage).to_owned(),
+                format!("{:.1}", summary.end.as_seconds()),
+                meters(summary.distance, |size| size.rms),
+                meters(summary.distance, |size| size.largest),
+            ]
+        };
+        let headings = ["item", "part", "until (s)", "off the way, RMS (m)", "largest (m)"];
+        if self.medium == Medium::Water {
+            return table(headings, &self.stages.iter().map(from_the_way).collect::<Vec<_>>());
+        }
         let rows: Vec<_> = self
             .stages
             .iter()
             .map(|summary| {
-                [
-                    summary.stage.item.to_string(),
-                    what_it_does(&summary.stage).to_owned(),
-                    format!("{:.1}", summary.end.as_seconds()),
-                    meters(summary.distance, |size| size.rms),
-                    meters(summary.distance, |size| size.largest),
-                    meters(summary.height, |size| size.rms),
-                    meters(summary.height, |size| size.largest),
-                ]
+                let [item, part, until, rms, largest] = from_the_way(summary);
+                let height_rms = meters(summary.height, |size| size.rms);
+                let height_largest = meters(summary.height, |size| size.largest);
+                [item, part, until, rms, largest, height_rms, height_largest]
             })
             .collect();
+        let [item, part, until, rms, largest] = headings;
         let headings = [
-            "item",
-            "part",
-            "until (s)",
-            "off the way, RMS (m)",
-            "largest (m)",
+            item,
+            part,
+            until,
+            rms,
+            largest,
             "off its height, RMS (m)",
             "largest (m)",
         ];
@@ -294,7 +323,14 @@ impl MissionSummary {
 }
 
 /// A few words for the table.
-pub(crate) const fn what_it_does(stage: &Stage) -> &'static str {
+pub(crate) const fn what_it_does(medium: Medium, stage: &Stage) -> &'static str {
+    match medium {
+        Medium::Air => what_it_flies(stage),
+        Medium::Water => what_it_sails(stage),
+    }
+}
+
+const fn what_it_flies(stage: &Stage) -> &'static str {
     match (stage.mode, stage.manoeuvre) {
         (_, Manoeuvre::Wait) => "waits",
         (_, Manoeuvre::TakeOff { .. }) => "takes off",
@@ -305,6 +341,20 @@ pub(crate) const fn what_it_does(stage: &Stage) -> &'static str {
         (_, Manoeuvre::Climb { .. }) => "climbs",
         (_, Manoeuvre::Land { .. }) => "lands",
         (_, Manoeuvre::Descend) => "comes down",
+    }
+}
+
+/// A boat has nothing to do for a take-off or a climb, so these are over at once.
+const fn what_it_sails(stage: &Stage) -> &'static str {
+    match (stage.mode, stage.manoeuvre) {
+        (_, Manoeuvre::Wait) => "waits",
+        (_, Manoeuvre::TakeOff { .. }) => "casts off",
+        (_, Manoeuvre::Climb { .. }) => "turns back",
+        (Mode::Return, Manoeuvre::Line { .. }) => "sails back",
+        (_, Manoeuvre::Line { .. }) => "sails there",
+        (_, Manoeuvre::Loiter { .. }) => "holds its place",
+        (_, Manoeuvre::Land { .. }) => "is moored",
+        (_, Manoeuvre::Descend) => "drifts",
     }
 }
 
@@ -393,7 +443,7 @@ mod tests {
             begin: Micros(4_000_000),
             end: Micros(6_000_000),
         };
-        let mut total = MissionTotal::new(plane(), true, Some(outage));
+        let mut total = MissionTotal::new(plane(), Medium::Air, true, Some(outage));
         let stage = Stage {
             manoeuvre: Manoeuvre::Line {
                 from: point(0.0, 0.0),
@@ -442,19 +492,41 @@ mod tests {
             ([196.0, 0.0, 0.0], still),
             ([0.0, -200.0, 0.0], still),
         ];
-        let mut circle = MissionTotal::new(plane(), true, None);
+        let mut circle = MissionTotal::new(plane(), Medium::Air, true, None);
         fly(&mut circle, 0, stage, &places);
         assert_size(circle.summary().stages[0].distance, 2.887, 4.0);
         // A multirotor stays in the middle.
-        let mut hover = MissionTotal::new(plane(), false, None);
+        let mut hover = MissionTotal::new(plane(), Medium::Air, false, None);
         fly(&mut hover, 0, stage, &places[..1]);
         assert_size(hover.summary().stages[0].distance, 0.0, 0.0);
+    }
+
+    /// A boat leaves out the heights, and has a place until it is moored.
+    #[test]
+    fn a_boat_has_no_heights() {
+        let stage = Stage {
+            manoeuvre: Manoeuvre::Land { place: point(0.0, 0.0) },
+            ..LINE
+        };
+        let still = [0.0, 0.0];
+        let places = [([3.0, 0.0, -250.0], still), ([0.0, 4.0, -250.0], still)];
+        let mut trip = MissionTotal::new(plane(), Medium::Water, false, None);
+        fly(&mut trip, 0, stage, &places);
+        let summary = trip.summary();
+        assert_size(summary.stages[0].distance, 3.536, 4.0);
+        assert_eq!(summary.stages[0].height, None);
+        let table = summary.to_string();
+        assert!(table.contains("is moored") && !table.contains("height"), "{table}");
+        // An aircraft has no place to be at while it lands.
+        let mut flight = MissionTotal::new(plane(), Medium::Air, false, None);
+        fly(&mut flight, 0, stage, &places);
+        assert_eq!(flight.summary().stages[0].distance, None);
     }
 
     /// The aircraft lands to the east of its place, too far to the right of it.
     #[test]
     fn a_touchdown_is_seen_along_the_way() {
-        let mut total = MissionTotal::new(plane(), true, None);
+        let mut total = MissionTotal::new(plane(), Medium::Air, true, None);
         let mut state = moment(0).truth.state;
         let axes = plane().axes();
         state.position = plane().to_ecef(&Vec3::north_east_down::<length::meter>(90.0, 30.0, 0.0));

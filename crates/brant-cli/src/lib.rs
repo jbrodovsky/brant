@@ -3,7 +3,7 @@
 //!
 //! A flight is simulated from start to end, with an autopilot of the parts that a [`config`] names. See [`mod@fly`].
 //! A mission around forbidden areas and hills is planned for one of its vehicles, and can be flown like that. See
-//! [`plan`]. A robot maps simulated rooms and drives through them, see [`mod@drive`].
+//! [`plan`]. A robot maps simulated rooms and drives through them, see [`mod@drive`]. A boat goes on a mission in [`mod@sail`].
 //! Which error of a sensor costs a flight the most says [`budget`].
 //! The log of a flight has the format of [`strapdown_cli::log`], so `strapdown replay` can replay it.
 //! What is wrong with the navigation in such a log, or in one of PX4 or ArduPilot, says [`doctor`].
@@ -24,6 +24,7 @@ pub mod outage;
 pub mod plan;
 pub mod record;
 pub mod results;
+pub mod sail;
 pub mod setup;
 mod size;
 pub mod tags;

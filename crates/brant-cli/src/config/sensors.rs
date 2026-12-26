@@ -69,7 +69,7 @@ pub struct SensorsConfig {
     pub baro: Option<BaroConfig>,
     /// The magnetometer.
     pub mag: Option<MagConfig>,
-    /// The airspeed sensor. The fixed-wing holds its speed with it, and the estimator doesn't use it.
+    /// The airspeed sensor. The fixed-wing holds its speed with it, and the estimator uses it only if its `airspeed` says so.
     pub airspeed: Option<AirspeedConfig>,
     /// The range finder that looks down, for a landing. The estimator doesn't use it.
     pub range: Option<RangeConfig>,
@@ -110,6 +110,11 @@ impl SensorsConfig {
             lidar: Some(LidarSensorConfig::default()),
             ..Self::default()
         }
+    }
+
+    /// What a boat carries if its trip doesn't say: an IMU, GNSS, a barometer and a magnetometer.
+    pub fn afloat() -> Self {
+        Self::standard(VehicleKind::Multirotor, false)
     }
 
     /// Tells an estimator of these sensors, but for the keys that its section has: `is_stated` says whether it has one.

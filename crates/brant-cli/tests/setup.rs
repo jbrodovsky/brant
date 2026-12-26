@@ -10,17 +10,20 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use brant_cli::config::{
-    AirspeedConfig, BaroConfig, ControllerConfig, DriveFile, EstimatorConfig, FenceConfig, FlightConfig, GnssConfig,
-    GoalConfig, GroundConfig, GuidanceConfig, HillConfig, ImuChipConfig, ImuConfig, ImuFailureConfig, ImuFailureKind,
-    ItemConfig, LegConfig, LidarSensorConfig, MagConfig, MavlinkConfig, MissionConfig, MissionSource, MountingConfig,
-    OdometryConfig, OdometryKind, OdometrySensorConfig, OutageConfig, PlaceConfig, RangeConfig, ReceiverConfig,
-    RecordConfig, RobotConfig, RoomsSource, RouteConfig, RouteStartConfig, SensorsConfig, SimulatorSource, StartConfig,
-    StartHeadingConfig, TagConfig, TagUncertaintyConfig, TagsConfig, VehicleConfig, WindConfig, ZoneConfig,
+    AirspeedConfig, ArmingConfig, BaroConfig, BoatConfig, ControllerConfig, CurrentConfig, DriveFile, EstimatorConfig,
+    FenceConfig, FlightConfig, GnssConfig, GoalConfig, GroundConfig, GuidanceConfig, HillConfig, ImuChipConfig,
+    ImuConfig, ImuFailureConfig, ImuFailureKind, ItemConfig, LegConfig, LidarSensorConfig, MagConfig, MavlinkConfig,
+    MissionConfig, MissionSource, MountingConfig, OdometryConfig, OdometryKind, OdometrySensorConfig, OutageConfig,
+    PlaceConfig, RangeConfig, ReceiverConfig, RecordConfig, RobotConfig, RoomsSource, RouteConfig, RouteStartConfig,
+    SailConfig, SensorsConfig, SimulatorSource, StartConfig, StartHeadingConfig, TagConfig, TagUncertaintyConfig,
+    TagsConfig, VehicleConfig, WaterSource, WavesConfig, WindConfig, ZoneConfig,
 };
 use brant_cli::drive::{self, DriveConfig};
 use brant_cli::fly;
 use brant_cli::plan::plan_mission;
+use brant_cli::sail;
 use brant_cli::setup::{FileKind, SetupError, guide, guide_mission, guide_route};
+use brant_flight::otter;
 use serde::de::DeserializeOwned;
 use strapdown::uom::si::length::meter;
 
@@ -106,6 +109,13 @@ fn assert_has_kinds(template: &str, section: &str, kinds: &[(String, Vec<String>
     }
 }
 
+/// The sensors of a flight or a trip, both of which refuse a lidar.
+fn sensors_without_a_lidar() -> Vec<String> {
+    let mut sensors = keys::<SensorsConfig>();
+    sensors.retain(|key| key != "lidar");
+    sensors
+}
+
 /// The keys of an estimator, but for those that only a vehicle on wheels has a use for.
 fn keys_of_an_estimator() -> Vec<String> {
     let (on_wheels, keys): (Vec<_>, Vec<_>) = keys::<EstimatorConfig>()
@@ -118,14 +128,11 @@ fn keys_of_an_estimator() -> Vec<String> {
 #[test]
 fn the_template_of_a_flight_has_every_key_and_every_choice() {
     let template = FileKind::Flight.template();
-    let mut sensors = keys::<SensorsConfig>();
-    // A flight refuses a lidar.
-    sensors.retain(|key| key != "lidar");
     for (section, keys) in [
         ("", keys::<FlightConfig>()),
         ("source", keys::<SimulatorSource>()),
         ("source.start", keys::<StartConfig>()),
-        ("sensors", sensors),
+        ("sensors", sensors_without_a_lidar()),
         ("source.imu_failure", keys::<ImuFailureConfig>()),
         ("sensors.imu", keys::<ImuConfig>()),
         ("sensors.odometry", keys::<OdometrySensorConfig>()),
@@ -136,6 +143,7 @@ fn the_template_of_a_flight_has_every_key_and_every_choice() {
         ("sensors.range", keys::<RangeConfig>()),
         ("vehicle", keys::<VehicleConfig>()),
         ("estimator", keys_of_an_estimator()),
+        ("arming", keys::<ArmingConfig>()),
         ("controller", keys::<ControllerConfig>()),
         ("mission", keys::<MissionSource>()),
         ("mavlink", keys::<MavlinkConfig>()),
@@ -259,6 +267,94 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
 }
 
 #[test]
+fn the_template_of_a_trip_has_every_key_and_the_true_defaults() {
+    let template = FileKind::Sail.template();
+    for (section, keys) in [
+        ("", keys::<SailConfig>()),
+        ("source", keys::<WaterSource>()),
+        ("source.start", keys::<StartConfig>()),
+        ("source.current", keys::<CurrentConfig>()),
+        ("source.waves", keys::<WavesConfig>()),
+        ("sensors", sensors_without_a_lidar()),
+        ("sensors.imu", keys::<ImuConfig>()),
+        ("sensors.odometry", keys::<OdometrySensorConfig>()),
+        ("sensors.gnss", keys::<GnssConfig>()),
+        ("sensors.baro", keys::<BaroConfig>()),
+        ("sensors.mag", keys::<MagConfig>()),
+        ("sensors.airspeed", keys::<AirspeedConfig>()),
+        ("sensors.range", keys::<RangeConfig>()),
+        ("vehicle", keys::<BoatConfig>()),
+        ("estimator", keys_of_an_estimator()),
+        ("arming", keys::<ArmingConfig>()),
+        ("mission", keys::<MissionSource>()),
+        ("output", keys::<brant_cli::config::Output>()),
+    ] {
+        assert_has_keys(template, section, &keys);
+    }
+    assert_has_kinds(template, "guidance", &kinds::<GuidanceConfig>());
+    // The estimator and the sensors are those of a flight, where they are checked, down to their numbers.
+    let of = |template, part: &str| {
+        let lines = with_sections(template).into_iter();
+        let lines = lines.filter(|(name, line)| name.starts_with(part) && key_of(line).is_some());
+        lines.map(|(name, line)| (name, line.to_owned())).collect::<Vec<_>>()
+    };
+    for part in ["estimator", "sensors"] {
+        assert_eq!(of(template, part), of(FileKind::Flight.template(), part));
+    }
+    // The numbers of the path laws are those that a trip has without them.
+    let law = |kind: &str| {
+        let mut kinds = kinds::<GuidanceConfig>().into_iter();
+        let (kind, keys) = kinds.find(|(name, _)| name == kind).unwrap();
+        read::<GuidanceConfig>(&section_with(template, "guidance", Some((&kind, &keys))))
+    };
+    let laws = otter::path_laws(otter::manoeuvres().line_speed).unwrap();
+    let is_in = |law: &str, name: &str, number: Option<f64>| {
+        let (_, text) = law.split_once(&format!("{name}: ")).unwrap();
+        let of_the_law: f64 = text.split([',', ' ']).next().unwrap().parse().unwrap();
+        assert!((of_the_law - number.unwrap()).abs() < 1e-3, "{name} in {law}");
+    };
+    let GuidanceConfig::IntegralLineOfSight {
+        lookahead_m,
+        integral_gain_m_s,
+    } = law("integral-line-of-sight")
+    else {
+        panic!("another law");
+    };
+    let integral = format!("{:?}", laws.integral_line_of_sight);
+    is_in(&integral, "lookahead", lookahead_m);
+    is_in(&integral, "integral_gain", integral_gain_m_s);
+    let GuidanceConfig::VectorField { gain_per_m, .. } = law("vector-field") else {
+        panic!("another law");
+    };
+    is_in(&format!("{:?}", laws.vector_field), "gain", gain_per_m);
+    is_in(&format!("{:?}", laws.pure_pursuit), "lookahead", Some(14.4));
+    let config: SailConfig = read(template);
+    assert_eq!(
+        (config.source.current, config.source.waves),
+        (CurrentConfig::default(), None)
+    );
+    read::<CurrentConfig>(&section_with(template, "source.current", None));
+    read::<WavesConfig>(&section_with(template, "source.waves", None));
+}
+
+#[test]
+fn the_template_of_a_trip_sails() {
+    let folder = folder("sail");
+    let mission = folder.join("mission.toml");
+    fs::write(
+        &mission,
+        "[[item]]\nkind = 'take-off'\nheight_m = 10\n[[item]]\nkind = 'waypoint'\nnorth_m = 20\neast_m = 0\nheight_m = 10\n\
+         [[item]]\nkind = 'land'\n",
+    )
+    .unwrap();
+    let mut config: SailConfig = read(FileKind::Sail.template());
+    config.mission.file = mission;
+    config.output.folder = folder.join("out");
+    let summary = sail::run(&config).unwrap();
+    assert!(summary.failures.is_empty(), "{summary}");
+}
+
+#[test]
 fn the_template_of_a_recording_has_every_key_and_the_true_defaults() {
     let template = FileKind::Record.template();
     for (section, keys) in [
@@ -269,7 +365,11 @@ fn the_template_of_a_recording_has_every_key_and_the_true_defaults() {
         ("estimator", keys::<EstimatorConfig>()),
     ] {
         // No recording has these sensors.
-        let of_another = |key: &String| key.contains("baro") || key.contains("mag");
+        let of_another = |key: &String| {
+            ["baro", "mag", "airspeed", "wind", "sideslip"]
+                .iter()
+                .any(|word| key.contains(word))
+        };
         let keys: Vec<_> = keys.into_iter().filter(|key| !of_another(key)).collect();
         assert_has_keys(template, section, &keys);
     }
@@ -388,7 +488,14 @@ fn the_defaults_of_the_estimator_that_it_works_out_are_true() {
         let (section, line) = &sections[number];
         // The noise is that of the IMU's model to two digits.
         let is_rounded = |key: &str| key.contains("_noise_") && key.contains("_per_sqrt_hz");
-        section == "estimator" && line.starts_with('#') && key_of(line).is_some_and(|key| !is_rounded(key))
+        // These need an airspeed sensor, and are tested below.
+        let is_of_the_air = |key: &str| {
+            ["least_airspeed", "wind_walk", "sideslip"]
+                .iter()
+                .any(|start| key.starts_with(start))
+        };
+        let is_wanted = |key: &str| !is_rounded(key) && !is_of_the_air(key);
+        section == "estimator" && line.starts_with('#') && key_of(line).is_some_and(is_wanted)
     }))
     .unwrap();
     let config: FlightConfig = toml::from_str(template).unwrap();
@@ -396,6 +503,18 @@ fn the_defaults_of_the_estimator_that_it_works_out_are_true() {
     assert_eq!(with_all.estimator.name(), config.estimator.name());
     let settings = |config: &FlightConfig| format!("{:?}", config.estimator.ins_config().unwrap());
     assert_eq!(settings(&with_all), settings(&config));
+
+    let with_airspeed = |options: &[&str]| -> FlightConfig {
+        let text = with_options(template, |number| {
+            let (section, line) = &sections[number];
+            section == "estimator" && key_of(line).is_some_and(|key| options.contains(&key))
+        });
+        toml::from_str(&text.replace("airspeed = false", "airspeed = true")).unwrap()
+    };
+    let of_the_air = ["airspeed", "least_airspeed_m_s", "wind_walk_m_s_per_sqrt_s"];
+    let least = with_airspeed(&of_the_air[..1]);
+    assert!(least.estimator.airspeed);
+    assert_eq!(settings(&with_airspeed(&of_the_air)), settings(&least));
 }
 
 /// Takes in the commented options of one section, but only these keys if some are given.
@@ -720,6 +839,7 @@ fn the_command_prints_a_template_or_writes_a_new_file() {
         (&["setup", "route"], FileKind::Route),
         (&["setup", "mission"], FileKind::Mission),
         (&["setup", "drive"], FileKind::Drive),
+        (&["setup", "sail"], FileKind::Sail),
         (&["setup", "record"], FileKind::Record),
         (&["setup", "tags"], FileKind::Tags),
     ] {

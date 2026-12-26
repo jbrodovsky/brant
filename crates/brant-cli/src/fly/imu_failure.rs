@@ -7,7 +7,7 @@ use super::error::{FlightError, Section};
 use crate::config::{FlightConfig, ImuFailureConfig, ImuFailureKind};
 
 /// All failures of a flight.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub(super) struct ImuFailures(Vec<ImuFailure>);
 
 /// One of them.

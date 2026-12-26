@@ -15,7 +15,7 @@ use strapdown_cli::replay::Summary;
 use thiserror::Error;
 
 use crate::fly::{
-    BadEnd, FlightSummary, LegSummary, MissionSummary, StageSummary, TouchdownSummary, kind_name, what_it_does,
+    BadEnd, FlightSummary, LegSummary, Medium, MissionSummary, StageSummary, TouchdownSummary, kind_name, what_it_does,
 };
 use crate::outage::Outages;
 use crate::size::Size;
@@ -118,7 +118,7 @@ fn leg(summary: &LegSummary) -> Value {
 fn whole_mission(mission: &MissionSummary) -> Value {
     let failsafe = |(time, failsafe): &(Micros, _)| json!({"time_s": time.as_seconds(), "cause": words(failsafe)});
     json!({
-        "stages": mission.stages.iter().map(stage).collect::<Vec<_>>(),
+        "stages": mission.stages.iter().map(|summary| stage(mission.medium, summary)).collect::<Vec<_>>(),
         "touchdown": mission.touchdown.as_ref().map(touchdown),
         "failsafes": mission.failsafes.iter().map(failsafe).collect::<Vec<_>>(),
     })
@@ -128,11 +128,11 @@ fn words(value: &impl ToString) -> String {
     value.to_string()
 }
 
-fn stage(summary: &StageSummary) -> Value {
+fn stage(medium: Medium, summary: &StageSummary) -> Value {
     let part = |size: Option<Size<Length>>, number: fn(&Size<Length>) -> Length| size.map(|size| meters(number(&size)));
     json!({
         "item": summary.stage.item,
-        "part": what_it_does(&summary.stage),
+        "part": what_it_does(medium, &summary.stage),
         "end_s": summary.end.as_seconds(),
         "distance_rms_m": part(summary.distance, |size| size.rms),
         "distance_largest_m": part(summary.distance, |size| size.largest),
