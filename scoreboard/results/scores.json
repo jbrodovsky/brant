@@ -1,0 +1,3030 @@
+{
+ "flights": [
+  {
+   "condition": "all sensors",
+   "schedule": [
+    "--every-fix"
+   ],
+   "scores": {
+    "011e216e": {
+     "brant": {
+      "median": 0.059,
+      "rms": 0.105,
+      "position_log_score": -0.108,
+      "velocity_log_score": -0.842
+     },
+     "ekf2": {
+      "median": 0.147,
+      "rms": 0.282,
+      "position_log_score": -0.101,
+      "velocity_log_score": 0.044
+     }
+    },
+    "099f8c1a": {
+     "brant": {
+      "median": 0.081,
+      "rms": 0.127,
+      "position_log_score": 1.374,
+      "velocity_log_score": -0.762
+     },
+     "ekf2": {
+      "median": 0.076,
+      "rms": 0.117,
+      "position_log_score": 1.058,
+      "velocity_log_score": -0.774
+     }
+    },
+    "1ca6b209": {
+     "brant": {
+      "median": 0.22,
+      "rms": 0.301,
+      "position_log_score": 1.921,
+      "velocity_log_score": -0.776
+     },
+     "ekf2": {
+      "median": 0.222,
+      "rms": 0.302,
+      "position_log_score": 1.612,
+      "velocity_log_score": -0.804
+     }
+    },
+    "234e1278": {
+     "brant": {
+      "median": 0.206,
+      "rms": 0.465,
+      "position_log_score": 0.181,
+      "velocity_log_score": -0.799
+     },
+     "ekf2": {
+      "median": 0.219,
+      "rms": 0.474,
+      "position_log_score": 0.397,
+      "velocity_log_score": -0.793
+     }
+    },
+    "2ba88f0a": {
+     "brant": {
+      "median": 0.268,
+      "rms": 0.66,
+      "position_log_score": 1.64,
+      "velocity_log_score": 0.312
+     },
+     "ekf2": {
+      "median": 0.261,
+      "rms": 0.696,
+      "position_log_score": 1.563,
+      "velocity_log_score": 0.297
+     }
+    },
+    "30d3f845": {
+     "brant": {
+      "median": 0.383,
+      "rms": 0.971,
+      "position_log_score": 2.536,
+      "velocity_log_score": -0.976
+     },
+     "ekf2": {
+      "median": 0.396,
+      "rms": 0.996,
+      "position_log_score": 2.211,
+      "velocity_log_score": -0.977
+     }
+    },
+    "31579e47": {
+     "brant": {
+      "median": 0.035,
+      "rms": 0.061,
+      "position_log_score": 0.151,
+      "velocity_log_score": -1.051
+     },
+     "ekf2": {
+      "median": 0.037,
+      "rms": 0.064,
+      "position_log_score": -0.071,
+      "velocity_log_score": -1.051
+     }
+    },
+    "3ea6a972": {
+     "brant": {
+      "median": 0.214,
+      "rms": 0.298,
+      "position_log_score": 1.025,
+      "velocity_log_score": -0.69
+     },
+     "ekf2": {
+      "median": 0.213,
+      "rms": 0.308,
+      "position_log_score": 0.707,
+      "velocity_log_score": -0.621
+     }
+    },
+    "4d909281": {
+     "brant": {
+      "median": 0.292,
+      "rms": 0.387,
+      "position_log_score": 0.752,
+      "velocity_log_score": 1.001
+     },
+     "ekf2": {
+      "median": 0.242,
+      "rms": 0.301,
+      "position_log_score": 0.945,
+      "velocity_log_score": 2.476
+     }
+    },
+    "4de93a35": {
+     "brant": {
+      "median": 4.671,
+      "rms": 27.113,
+      "position_log_score": 3.403,
+      "velocity_log_score": 1.321
+     },
+     "ekf2": {
+      "median": 4.567,
+      "rms": 42.981,
+      "position_log_score": 5.509,
+      "velocity_log_score": 4.224
+     }
+    },
+    "55d080d6": {
+     "brant": {
+      "median": 0.157,
+      "rms": 0.346,
+      "position_log_score": 1.352,
+      "velocity_log_score": -0.329
+     },
+     "ekf2": {
+      "median": 0.192,
+      "rms": 0.404,
+      "position_log_score": 1.112,
+      "velocity_log_score": -0.201
+     }
+    },
+    "58fb93d1": {
+     "brant": {
+      "median": 0.131,
+      "rms": 0.222,
+      "position_log_score": 0.642,
+      "velocity_log_score": 0.019
+     },
+     "ekf2": {
+      "median": 0.094,
+      "rms": 0.173,
+      "position_log_score": 0.376,
+      "velocity_log_score": 0.057
+     }
+    },
+    "5d529411": {
+     "brant": {
+      "median": 0.058,
+      "rms": 0.083,
+      "position_log_score": 1.235,
+      "velocity_log_score": -0.843
+     },
+     "ekf2": {
+      "median": 0.062,
+      "rms": 0.087,
+      "position_log_score": 0.897,
+      "velocity_log_score": -0.803
+     }
+    },
+    "5e9d4b5a": {
+     "brant": {
+      "median": 0.069,
+      "rms": 0.088,
+      "position_log_score": 0.434,
+      "velocity_log_score": -0.737
+     },
+     "ekf2": {
+      "median": 0.074,
+      "rms": 0.096,
+      "position_log_score": 0.127,
+      "velocity_log_score": -0.728
+     }
+    },
+    "95f74c9e": {
+     "brant": {
+      "median": 0.15,
+      "rms": 0.229,
+      "position_log_score": 2.42,
+      "velocity_log_score": 0.308
+     },
+     "ekf2": {
+      "median": 0.166,
+      "rms": 0.261,
+      "position_log_score": 2.083,
+      "velocity_log_score": 0.313
+     }
+    },
+    "a3171008": {
+     "brant": {
+      "median": 0.185,
+      "rms": 0.335,
+      "position_log_score": 0.537,
+      "velocity_log_score": -0.183
+     },
+     "ekf2": {
+      "median": 0.194,
+      "rms": 4.435,
+      "position_log_score": 4.222,
+      "velocity_log_score": 5.48
+     }
+    },
+    "a97a6b28": {
+     "brant": {
+      "median": 0.275,
+      "rms": 0.788,
+      "position_log_score": 1.325,
+      "velocity_log_score": -0.059
+     },
+     "ekf2": {
+      "median": 0.269,
+      "rms": 0.882,
+      "position_log_score": 1.091,
+      "velocity_log_score": -0.018
+     }
+    },
+    "ae8fde9e": {
+     "brant": {
+      "median": 0.23,
+      "rms": 0.311,
+      "position_log_score": 1.91,
+      "velocity_log_score": -0.471
+     },
+     "ekf2": {
+      "median": 0.273,
+      "rms": 0.355,
+      "position_log_score": 1.661,
+      "velocity_log_score": -0.49
+     }
+    },
+    "bd2d8eb8": {
+     "brant": {
+      "median": 0.041,
+      "rms": 0.094,
+      "position_log_score": 1.021,
+      "velocity_log_score": -0.995
+     },
+     "ekf2": {
+      "median": 0.044,
+      "rms": 0.104,
+      "position_log_score": 0.694,
+      "velocity_log_score": -1.026
+     }
+    },
+    "bd503a73": {
+     "brant": {
+      "median": 0.053,
+      "rms": 0.128,
+      "position_log_score": -2.051,
+      "velocity_log_score": -1.186
+     },
+     "ekf2": {
+      "median": 0.072,
+      "rms": 0.151,
+      "position_log_score": -0.823,
+      "velocity_log_score": -0.487
+     }
+    },
+    "c5f5c0ea": {
+     "brant": {
+      "median": 0.014,
+      "rms": 0.082,
+      "position_log_score": -1.915,
+      "velocity_log_score": -0.898
+     },
+     "ekf2": {
+      "median": 0.033,
+      "rms": 0.268,
+      "position_log_score": -0.359,
+      "velocity_log_score": -0.968
+     }
+    },
+    "d76b1023": {
+     "brant": {
+      "median": 0.057,
+      "rms": 0.089,
+      "position_log_score": 0.28,
+      "velocity_log_score": -0.993
+     },
+     "ekf2": {
+      "median": 0.059,
+      "rms": 0.09,
+      "position_log_score": 0.009,
+      "velocity_log_score": -1.005
+     }
+    },
+    "e4717cd2": {
+     "brant": {
+      "median": 0.282,
+      "rms": 0.349,
+      "position_log_score": 0.921,
+      "velocity_log_score": 0.393
+     },
+     "ekf2": {
+      "median": 0.323,
+      "rms": 25.62,
+      "position_log_score": 11.593,
+      "velocity_log_score": 11.046
+     }
+    },
+    "ef76c7fb": {
+     "brant": {
+      "median": 0.183,
+      "rms": 0.399,
+      "position_log_score": 0.551,
+      "velocity_log_score": 0.727
+     },
+     "ekf2": {
+      "median": 0.231,
+      "rms": 0.533,
+      "position_log_score": 0.546,
+      "velocity_log_score": 1.879
+     }
+    },
+    "f19045fe": {
+     "brant": {
+      "median": 0.051,
+      "rms": 0.114,
+      "position_log_score": 1.025,
+      "velocity_log_score": -0.545
+     },
+     "ekf2": {
+      "median": 0.059,
+      "rms": 0.179,
+      "position_log_score": 0.717,
+      "velocity_log_score": -0.357
+     }
+    },
+    "f30ea392": {
+     "brant": {
+      "median": 0.055,
+      "rms": 0.143,
+      "position_log_score": 0.53,
+      "velocity_log_score": -0.602
+     },
+     "ekf2": {
+      "median": 0.068,
+      "rms": 0.137,
+      "position_log_score": 0.257,
+      "velocity_log_score": -0.469
+     }
+    }
+   }
+  },
+  {
+   "condition": "all sensors",
+   "schedule": [
+    "--outage",
+    "120",
+    "60"
+   ],
+   "scores": {
+    "011e216e": {
+     "brant": {
+      "median": 21.38,
+      "rms": 69.25,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 26.76,
+      "rms": 153.71,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "099f8c1a": {
+     "brant": {
+      "median": 2.98,
+      "rms": 6.51,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 9.21,
+      "rms": 56.39,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "1ca6b209": {
+     "brant": {
+      "median": 3.21,
+      "rms": 42.39,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 25.2,
+      "rms": 102.46,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "234e1278": {
+     "brant": {
+      "median": 14.73,
+      "rms": 28.76,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 17.44,
+      "rms": 33.99,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "2ba88f0a": {
+     "brant": {
+      "median": 14.85,
+      "rms": 25.05,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 20.47,
+      "rms": 81.88,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "30d3f845": {
+     "brant": {
+      "median": 2.49,
+      "rms": 5.86,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 6.77,
+      "rms": 70.05,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "31579e47": {
+     "brant": {
+      "median": 10.42,
+      "rms": 22.37,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 12.57,
+      "rms": 24.84,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "3ea6a972": {
+     "brant": {
+      "median": 18.65,
+      "rms": 39.39,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 12.15,
+      "rms": 30.83,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "4d909281": {
+     "brant": {
+      "median": 52.22,
+      "rms": 84.03,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 277.58,
+      "rms": 369.76,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "4de93a35": {
+     "brant": {
+      "median": 27.37,
+      "rms": 63.41,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 49.59,
+      "rms": 248.61,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "55d080d6": {
+     "brant": {
+      "median": 11.57,
+      "rms": 48.16,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 14.33,
+      "rms": 52.86,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "58fb93d1": {
+     "brant": {
+      "median": 13.41,
+      "rms": 34.69,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 16.65,
+      "rms": 30.91,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "5d529411": {
+     "brant": {
+      "median": 7.75,
+      "rms": 41.39,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 22.71,
+      "rms": 31.17,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "5e9d4b5a": {
+     "brant": {
+      "median": 9.54,
+      "rms": 14.98,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 10.65,
+      "rms": 13.39,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "95f74c9e": {
+     "brant": {
+      "median": 20.95,
+      "rms": 36.05,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 32.38,
+      "rms": 54.26,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "a3171008": {
+     "brant": {
+      "median": 10.59,
+      "rms": 15.79,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 23.49,
+      "rms": 35.68,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "a97a6b28": {
+     "brant": {
+      "median": 5.73,
+      "rms": 26.33,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 14.84,
+      "rms": 19.32,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "ae8fde9e": {
+     "brant": {
+      "median": 1.8,
+      "rms": 4.95,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 2.13,
+      "rms": 13.12,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "bd2d8eb8": {
+     "brant": {
+      "median": 2.58,
+      "rms": 12.18,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 2.05,
+      "rms": 12.27,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "bd503a73": {
+     "brant": {
+      "median": 36.48,
+      "rms": 59.18,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 52.82,
+      "rms": 224.83,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "c5f5c0ea": {
+     "brant": {
+      "median": 4.62,
+      "rms": 13.72,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 6.21,
+      "rms": 31.98,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "d76b1023": {
+     "brant": {
+      "median": 17.51,
+      "rms": 42.53,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 19.19,
+      "rms": 38.2,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "e4717cd2": {
+     "brant": {
+      "median": 18.6,
+      "rms": 43.18,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 390.25,
+      "rms": 346.2,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "ef76c7fb": {
+     "brant": {
+      "median": 30.02,
+      "rms": 49.25,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 12.7,
+      "rms": 26.24,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "f19045fe": {
+     "brant": {
+      "median": 15.31,
+      "rms": 19.04,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 14.12,
+      "rms": 28.88,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "f30ea392": {
+     "brant": {
+      "median": 268.21,
+      "rms": 349.34,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 180.41,
+      "rms": 263.78,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    }
+   }
+  },
+  {
+   "condition": "no magnetometer",
+   "schedule": [
+    "--every-fix"
+   ],
+   "scores": {
+    "011e216e": {
+     "brant": {
+      "median": 0.058,
+      "rms": 0.105,
+      "position_log_score": -0.108,
+      "velocity_log_score": -0.843
+     },
+     "ekf2": {
+      "median": 0.147,
+      "rms": 0.282,
+      "position_log_score": -0.101,
+      "velocity_log_score": 0.044
+     }
+    },
+    "099f8c1a": {
+     "brant": {
+      "median": 0.081,
+      "rms": 0.127,
+      "position_log_score": 1.374,
+      "velocity_log_score": -0.758
+     },
+     "ekf2": {
+      "median": 0.076,
+      "rms": 0.117,
+      "position_log_score": 1.058,
+      "velocity_log_score": -0.774
+     }
+    },
+    "1ca6b209": {
+     "brant": {
+      "median": 0.219,
+      "rms": 0.301,
+      "position_log_score": 1.921,
+      "velocity_log_score": -0.774
+     },
+     "ekf2": {
+      "median": 0.222,
+      "rms": 0.302,
+      "position_log_score": 1.612,
+      "velocity_log_score": -0.804
+     }
+    },
+    "234e1278": {
+     "brant": {
+      "median": 0.206,
+      "rms": 0.465,
+      "position_log_score": 0.181,
+      "velocity_log_score": -0.799
+     },
+     "ekf2": {
+      "median": 0.219,
+      "rms": 0.474,
+      "position_log_score": 0.397,
+      "velocity_log_score": -0.793
+     }
+    },
+    "2ba88f0a": {
+     "brant": {
+      "median": 0.263,
+      "rms": 0.658,
+      "position_log_score": 1.64,
+      "velocity_log_score": 0.312
+     },
+     "ekf2": {
+      "median": 0.261,
+      "rms": 0.696,
+      "position_log_score": 1.563,
+      "velocity_log_score": 0.297
+     }
+    },
+    "30d3f845": {
+     "brant": {
+      "median": 0.383,
+      "rms": 0.971,
+      "position_log_score": 2.536,
+      "velocity_log_score": -0.975
+     },
+     "ekf2": {
+      "median": 0.396,
+      "rms": 0.996,
+      "position_log_score": 2.211,
+      "velocity_log_score": -0.977
+     }
+    },
+    "31579e47": {
+     "brant": {
+      "median": 0.031,
+      "rms": 0.059,
+      "position_log_score": 0.151,
+      "velocity_log_score": -1.05
+     },
+     "ekf2": {
+      "median": 0.037,
+      "rms": 0.064,
+      "position_log_score": -0.071,
+      "velocity_log_score": -1.051
+     }
+    },
+    "3ea6a972": {
+     "brant": {
+      "median": 0.214,
+      "rms": 0.298,
+      "position_log_score": 1.025,
+      "velocity_log_score": -0.69
+     },
+     "ekf2": {
+      "median": 0.213,
+      "rms": 0.308,
+      "position_log_score": 0.707,
+      "velocity_log_score": -0.621
+     }
+    },
+    "4d909281": {
+     "brant": {
+      "median": 0.294,
+      "rms": 0.389,
+      "position_log_score": 0.752,
+      "velocity_log_score": 1.024
+     },
+     "ekf2": {
+      "median": 0.242,
+      "rms": 0.301,
+      "position_log_score": 0.945,
+      "velocity_log_score": 2.476
+     }
+    },
+    "4de93a35": {
+     "brant": {
+      "median": 4.718,
+      "rms": 28.248,
+      "position_log_score": 3.405,
+      "velocity_log_score": 1.336
+     },
+     "ekf2": {
+      "median": 4.567,
+      "rms": 42.981,
+      "position_log_score": 5.509,
+      "velocity_log_score": 4.224
+     }
+    },
+    "55d080d6": {
+     "brant": {
+      "median": 0.158,
+      "rms": 0.346,
+      "position_log_score": 1.352,
+      "velocity_log_score": -0.333
+     },
+     "ekf2": {
+      "median": 0.192,
+      "rms": 0.404,
+      "position_log_score": 1.112,
+      "velocity_log_score": -0.201
+     }
+    },
+    "58fb93d1": {
+     "brant": {
+      "median": 0.114,
+      "rms": 0.218,
+      "position_log_score": 0.641,
+      "velocity_log_score": 0.004
+     },
+     "ekf2": {
+      "median": 0.094,
+      "rms": 0.173,
+      "position_log_score": 0.376,
+      "velocity_log_score": 0.057
+     }
+    },
+    "5d529411": {
+     "brant": {
+      "median": 0.057,
+      "rms": 0.083,
+      "position_log_score": 1.235,
+      "velocity_log_score": -0.844
+     },
+     "ekf2": {
+      "median": 0.062,
+      "rms": 0.087,
+      "position_log_score": 0.897,
+      "velocity_log_score": -0.803
+     }
+    },
+    "5e9d4b5a": {
+     "brant": {
+      "median": 0.069,
+      "rms": 0.088,
+      "position_log_score": 0.434,
+      "velocity_log_score": -0.737
+     },
+     "ekf2": {
+      "median": 0.074,
+      "rms": 0.096,
+      "position_log_score": 0.127,
+      "velocity_log_score": -0.728
+     }
+    },
+    "95f74c9e": {
+     "brant": {
+      "median": 0.148,
+      "rms": 0.231,
+      "position_log_score": 2.42,
+      "velocity_log_score": 0.311
+     },
+     "ekf2": {
+      "median": 0.166,
+      "rms": 0.261,
+      "position_log_score": 2.083,
+      "velocity_log_score": 0.313
+     }
+    },
+    "a3171008": {
+     "brant": {
+      "median": 0.182,
+      "rms": 0.335,
+      "position_log_score": 0.537,
+      "velocity_log_score": -0.188
+     },
+     "ekf2": {
+      "median": 0.194,
+      "rms": 4.435,
+      "position_log_score": 4.222,
+      "velocity_log_score": 5.48
+     }
+    },
+    "a97a6b28": {
+     "brant": {
+      "median": 0.269,
+      "rms": 0.769,
+      "position_log_score": 1.323,
+      "velocity_log_score": -0.073
+     },
+     "ekf2": {
+      "median": 0.269,
+      "rms": 0.882,
+      "position_log_score": 1.091,
+      "velocity_log_score": -0.018
+     }
+    },
+    "ae8fde9e": {
+     "brant": {
+      "median": 0.236,
+      "rms": 0.315,
+      "position_log_score": 1.91,
+      "velocity_log_score": -0.472
+     },
+     "ekf2": {
+      "median": 0.273,
+      "rms": 0.355,
+      "position_log_score": 1.661,
+      "velocity_log_score": -0.49
+     }
+    },
+    "bd2d8eb8": {
+     "brant": {
+      "median": 0.039,
+      "rms": 0.095,
+      "position_log_score": 1.021,
+      "velocity_log_score": -0.998
+     },
+     "ekf2": {
+      "median": 0.044,
+      "rms": 0.104,
+      "position_log_score": 0.694,
+      "velocity_log_score": -1.026
+     }
+    },
+    "bd503a73": {
+     "brant": {
+      "median": 0.052,
+      "rms": 0.127,
+      "position_log_score": -2.054,
+      "velocity_log_score": -1.188
+     },
+     "ekf2": {
+      "median": 0.072,
+      "rms": 0.151,
+      "position_log_score": -0.823,
+      "velocity_log_score": -0.487
+     }
+    },
+    "c5f5c0ea": {
+     "brant": {
+      "median": 0.014,
+      "rms": 0.082,
+      "position_log_score": -1.915,
+      "velocity_log_score": -0.899
+     },
+     "ekf2": {
+      "median": 0.033,
+      "rms": 0.268,
+      "position_log_score": -0.359,
+      "velocity_log_score": -0.968
+     }
+    },
+    "d76b1023": {
+     "brant": {
+      "median": 0.057,
+      "rms": 0.089,
+      "position_log_score": 0.28,
+      "velocity_log_score": -0.993
+     },
+     "ekf2": {
+      "median": 0.059,
+      "rms": 0.09,
+      "position_log_score": 0.009,
+      "velocity_log_score": -1.005
+     }
+    },
+    "e4717cd2": {
+     "brant": {
+      "median": 0.283,
+      "rms": 0.35,
+      "position_log_score": 0.922,
+      "velocity_log_score": 0.395
+     },
+     "ekf2": {
+      "median": 0.323,
+      "rms": 25.62,
+      "position_log_score": 11.593,
+      "velocity_log_score": 11.046
+     }
+    },
+    "ef76c7fb": {
+     "brant": {
+      "median": 0.184,
+      "rms": 0.399,
+      "position_log_score": 0.551,
+      "velocity_log_score": 0.726
+     },
+     "ekf2": {
+      "median": 0.231,
+      "rms": 0.533,
+      "position_log_score": 0.546,
+      "velocity_log_score": 1.879
+     }
+    },
+    "f19045fe": {
+     "brant": {
+      "median": 0.052,
+      "rms": 0.114,
+      "position_log_score": 1.025,
+      "velocity_log_score": -0.548
+     },
+     "ekf2": {
+      "median": 0.059,
+      "rms": 0.179,
+      "position_log_score": 0.717,
+      "velocity_log_score": -0.357
+     }
+    },
+    "f30ea392": {
+     "brant": {
+      "median": 0.054,
+      "rms": 0.141,
+      "position_log_score": 0.53,
+      "velocity_log_score": -0.61
+     },
+     "ekf2": {
+      "median": 0.068,
+      "rms": 0.137,
+      "position_log_score": 0.257,
+      "velocity_log_score": -0.469
+     }
+    }
+   }
+  },
+  {
+   "condition": "no magnetometer",
+   "schedule": [
+    "--outage",
+    "120",
+    "60"
+   ],
+   "scores": {
+    "011e216e": {
+     "brant": {
+      "median": 22.08,
+      "rms": 68.64,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 26.76,
+      "rms": 153.71,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "099f8c1a": {
+     "brant": {
+      "median": 2.98,
+      "rms": 6.54,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 9.21,
+      "rms": 56.39,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "1ca6b209": {
+     "brant": {
+      "median": 3.34,
+      "rms": 41.59,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 25.19,
+      "rms": 102.45,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "234e1278": {
+     "brant": {
+      "median": 15.46,
+      "rms": 29.6,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 17.44,
+      "rms": 33.99,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "2ba88f0a": {
+     "brant": {
+      "median": 16.02,
+      "rms": 25.77,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 20.47,
+      "rms": 81.88,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "30d3f845": {
+     "brant": {
+      "median": 2.49,
+      "rms": 5.54,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 6.77,
+      "rms": 70.04,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "31579e47": {
+     "brant": {
+      "median": 10.39,
+      "rms": 25.59,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 12.57,
+      "rms": 24.84,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "3ea6a972": {
+     "brant": {
+      "median": 18.94,
+      "rms": 38.52,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 12.15,
+      "rms": 30.83,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "4d909281": {
+     "brant": {
+      "median": 51.87,
+      "rms": 97.67,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 277.58,
+      "rms": 369.76,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "4de93a35": {
+     "brant": {
+      "median": 34.72,
+      "rms": 96.15,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 49.59,
+      "rms": 248.61,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "55d080d6": {
+     "brant": {
+      "median": 13.4,
+      "rms": 48.42,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 14.33,
+      "rms": 52.86,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "58fb93d1": {
+     "brant": {
+      "median": 9.9,
+      "rms": 29.12,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 16.65,
+      "rms": 30.91,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "5d529411": {
+     "brant": {
+      "median": 6.71,
+      "rms": 37.17,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 22.71,
+      "rms": 31.17,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "5e9d4b5a": {
+     "brant": {
+      "median": 9.4,
+      "rms": 15.9,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 10.65,
+      "rms": 13.39,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "95f74c9e": {
+     "brant": {
+      "median": 9.93,
+      "rms": 31.85,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 32.38,
+      "rms": 54.26,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "a3171008": {
+     "brant": {
+      "median": 13.12,
+      "rms": 21.46,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 23.49,
+      "rms": 35.68,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "a97a6b28": {
+     "brant": {
+      "median": 3.75,
+      "rms": 21.16,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 14.84,
+      "rms": 19.32,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "ae8fde9e": {
+     "brant": {
+      "median": 1.64,
+      "rms": 3.96,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 2.13,
+      "rms": 13.12,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "bd2d8eb8": {
+     "brant": {
+      "median": 2.12,
+      "rms": 11.84,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 2.05,
+      "rms": 12.27,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "bd503a73": {
+     "brant": {
+      "median": 23.59,
+      "rms": 43.0,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 52.82,
+      "rms": 224.83,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "c5f5c0ea": {
+     "brant": {
+      "median": 3.26,
+      "rms": 5.89,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 6.21,
+      "rms": 31.98,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "d76b1023": {
+     "brant": {
+      "median": 17.08,
+      "rms": 43.34,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 19.19,
+      "rms": 38.2,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "e4717cd2": {
+     "brant": {
+      "median": 19.3,
+      "rms": 44.1,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 390.25,
+      "rms": 346.2,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "ef76c7fb": {
+     "brant": {
+      "median": 29.86,
+      "rms": 47.74,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 12.7,
+      "rms": 26.24,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "f19045fe": {
+     "brant": {
+      "median": 14.19,
+      "rms": 21.47,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 14.12,
+      "rms": 28.88,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "f30ea392": {
+     "brant": {
+      "median": 279.71,
+      "rms": 369.25,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 180.41,
+      "rms": 263.78,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    }
+   }
+  },
+  {
+   "condition": "noisy IMU",
+   "schedule": [
+    "--every-fix"
+   ],
+   "scores": {
+    "011e216e": {
+     "brant": {
+      "median": 0.059,
+      "rms": 0.106,
+      "position_log_score": -0.108,
+      "velocity_log_score": -0.838
+     },
+     "ekf2": {
+      "median": 0.146,
+      "rms": 0.294,
+      "position_log_score": -0.083,
+      "velocity_log_score": 0.096
+     }
+    },
+    "099f8c1a": {
+     "brant": {
+      "median": 0.095,
+      "rms": 0.132,
+      "position_log_score": 1.374,
+      "velocity_log_score": -0.75
+     },
+     "ekf2": {
+      "median": 0.079,
+      "rms": 0.119,
+      "position_log_score": 1.059,
+      "velocity_log_score": -0.766
+     }
+    },
+    "1ca6b209": {
+     "brant": {
+      "median": 0.224,
+      "rms": 0.305,
+      "position_log_score": 1.921,
+      "velocity_log_score": -0.755
+     },
+     "ekf2": {
+      "median": 0.224,
+      "rms": 0.303,
+      "position_log_score": 1.613,
+      "velocity_log_score": -0.786
+     }
+    },
+    "234e1278": {
+     "brant": {
+      "median": 0.205,
+      "rms": 0.465,
+      "position_log_score": 0.181,
+      "velocity_log_score": -0.787
+     },
+     "ekf2": {
+      "median": 0.219,
+      "rms": 0.474,
+      "position_log_score": 0.4,
+      "velocity_log_score": -0.777
+     }
+    },
+    "2ba88f0a": {
+     "brant": {
+      "median": 0.27,
+      "rms": 0.659,
+      "position_log_score": 1.641,
+      "velocity_log_score": 0.315
+     },
+     "ekf2": {
+      "median": 0.268,
+      "rms": 0.696,
+      "position_log_score": 1.568,
+      "velocity_log_score": 0.299
+     }
+    },
+    "30d3f845": {
+     "brant": {
+      "median": 0.383,
+      "rms": 0.971,
+      "position_log_score": 2.536,
+      "velocity_log_score": -0.971
+     },
+     "ekf2": {
+      "median": 0.396,
+      "rms": 0.995,
+      "position_log_score": 2.211,
+      "velocity_log_score": -0.966
+     }
+    },
+    "31579e47": {
+     "brant": {
+      "median": 0.042,
+      "rms": 0.066,
+      "position_log_score": 0.151,
+      "velocity_log_score": -1.039
+     },
+     "ekf2": {
+      "median": 0.041,
+      "rms": 0.067,
+      "position_log_score": -0.071,
+      "velocity_log_score": -1.038
+     }
+    },
+    "3ea6a972": {
+     "brant": {
+      "median": 0.213,
+      "rms": 0.299,
+      "position_log_score": 1.025,
+      "velocity_log_score": -0.683
+     },
+     "ekf2": {
+      "median": 0.217,
+      "rms": 0.308,
+      "position_log_score": 0.707,
+      "velocity_log_score": -0.61
+     }
+    },
+    "4d909281": {
+     "brant": {
+      "median": 0.29,
+      "rms": 0.384,
+      "position_log_score": 0.752,
+      "velocity_log_score": 1.015
+     },
+     "ekf2": {
+      "median": 0.243,
+      "rms": 0.3,
+      "position_log_score": 0.955,
+      "velocity_log_score": 2.523
+     }
+    },
+    "4de93a35": {
+     "brant": {
+      "median": 4.751,
+      "rms": 27.182,
+      "position_log_score": 3.403,
+      "velocity_log_score": 1.321
+     },
+     "ekf2": {
+      "median": 4.626,
+      "rms": 42.6,
+      "position_log_score": 5.145,
+      "velocity_log_score": 4.001
+     }
+    },
+    "55d080d6": {
+     "brant": {
+      "median": 0.162,
+      "rms": 0.344,
+      "position_log_score": 1.352,
+      "velocity_log_score": -0.325
+     },
+     "ekf2": {
+      "median": 0.196,
+      "rms": 0.404,
+      "position_log_score": 1.113,
+      "velocity_log_score": -0.199
+     }
+    },
+    "58fb93d1": {
+     "brant": {
+      "median": 0.145,
+      "rms": 0.23,
+      "position_log_score": 0.644,
+      "velocity_log_score": 0.033
+     },
+     "ekf2": {
+      "median": 0.099,
+      "rms": 0.177,
+      "position_log_score": 0.377,
+      "velocity_log_score": 0.066
+     }
+    },
+    "5d529411": {
+     "brant": {
+      "median": 0.06,
+      "rms": 0.085,
+      "position_log_score": 1.235,
+      "velocity_log_score": -0.835
+     },
+     "ekf2": {
+      "median": 0.063,
+      "rms": 0.088,
+      "position_log_score": 0.898,
+      "velocity_log_score": -0.792
+     }
+    },
+    "5e9d4b5a": {
+     "brant": {
+      "median": 0.07,
+      "rms": 0.088,
+      "position_log_score": 0.434,
+      "velocity_log_score": -0.734
+     },
+     "ekf2": {
+      "median": 0.074,
+      "rms": 0.096,
+      "position_log_score": 0.127,
+      "velocity_log_score": -0.724
+     }
+    },
+    "95f74c9e": {
+     "brant": {
+      "median": 0.151,
+      "rms": 0.23,
+      "position_log_score": 2.42,
+      "velocity_log_score": 0.31
+     },
+     "ekf2": {
+      "median": 0.168,
+      "rms": 0.262,
+      "position_log_score": 2.083,
+      "velocity_log_score": 0.314
+     }
+    },
+    "a3171008": {
+     "brant": {
+      "median": 0.193,
+      "rms": 0.335,
+      "position_log_score": 0.537,
+      "velocity_log_score": -0.154
+     },
+     "ekf2": {
+      "median": 0.196,
+      "rms": 4.419,
+      "position_log_score": 4.2,
+      "velocity_log_score": 5.532
+     }
+    },
+    "a97a6b28": {
+     "brant": {
+      "median": 0.272,
+      "rms": 0.785,
+      "position_log_score": 1.325,
+      "velocity_log_score": -0.047
+     },
+     "ekf2": {
+      "median": 0.274,
+      "rms": 0.882,
+      "position_log_score": 1.091,
+      "velocity_log_score": -0.006
+     }
+    },
+    "ae8fde9e": {
+     "brant": {
+      "median": 0.237,
+      "rms": 0.309,
+      "position_log_score": 1.91,
+      "velocity_log_score": -0.464
+     },
+     "ekf2": {
+      "median": 0.277,
+      "rms": 0.355,
+      "position_log_score": 1.663,
+      "velocity_log_score": -0.483
+     }
+    },
+    "bd2d8eb8": {
+     "brant": {
+      "median": 0.047,
+      "rms": 0.095,
+      "position_log_score": 1.021,
+      "velocity_log_score": -0.981
+     },
+     "ekf2": {
+      "median": 0.048,
+      "rms": 0.105,
+      "position_log_score": 0.695,
+      "velocity_log_score": -1.01
+     }
+    },
+    "bd503a73": {
+     "brant": {
+      "median": 0.054,
+      "rms": 0.128,
+      "position_log_score": -2.046,
+      "velocity_log_score": -1.181
+     },
+     "ekf2": {
+      "median": 0.073,
+      "rms": 0.15,
+      "position_log_score": -0.824,
+      "velocity_log_score": -0.491
+     }
+    },
+    "c5f5c0ea": {
+     "brant": {
+      "median": 0.015,
+      "rms": 0.084,
+      "position_log_score": -1.91,
+      "velocity_log_score": -0.893
+     },
+     "ekf2": {
+      "median": 0.04,
+      "rms": 0.27,
+      "position_log_score": -0.352,
+      "velocity_log_score": -0.954
+     }
+    },
+    "d76b1023": {
+     "brant": {
+      "median": 0.064,
+      "rms": 0.094,
+      "position_log_score": 0.28,
+      "velocity_log_score": -0.979
+     },
+     "ekf2": {
+      "median": 0.064,
+      "rms": 0.093,
+      "position_log_score": 0.01,
+      "velocity_log_score": -0.987
+     }
+    },
+    "e4717cd2": {
+     "brant": {
+      "median": 0.294,
+      "rms": 0.355,
+      "position_log_score": 0.923,
+      "velocity_log_score": 0.398
+     },
+     "ekf2": {
+      "median": 0.334,
+      "rms": 25.742,
+      "position_log_score": 11.618,
+      "velocity_log_score": 11.941
+     }
+    },
+    "ef76c7fb": {
+     "brant": {
+      "median": 0.18,
+      "rms": 0.398,
+      "position_log_score": 0.552,
+      "velocity_log_score": 0.726
+     },
+     "ekf2": {
+      "median": 0.229,
+      "rms": 0.534,
+      "position_log_score": 0.547,
+      "velocity_log_score": 1.894
+     }
+    },
+    "f19045fe": {
+     "brant": {
+      "median": 0.054,
+      "rms": 0.118,
+      "position_log_score": 1.025,
+      "velocity_log_score": -0.536
+     },
+     "ekf2": {
+      "median": 0.058,
+      "rms": 0.187,
+      "position_log_score": 0.719,
+      "velocity_log_score": -0.345
+     }
+    },
+    "f30ea392": {
+     "brant": {
+      "median": 0.059,
+      "rms": 0.144,
+      "position_log_score": 0.53,
+      "velocity_log_score": -0.586
+     },
+     "ekf2": {
+      "median": 0.071,
+      "rms": 0.138,
+      "position_log_score": 0.258,
+      "velocity_log_score": -0.45
+     }
+    }
+   }
+  },
+  {
+   "condition": "noisy IMU",
+   "schedule": [
+    "--outage",
+    "120",
+    "60"
+   ],
+   "scores": {
+    "011e216e": {
+     "brant": {
+      "median": 32.59,
+      "rms": 68.77,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 41.26,
+      "rms": 155.4,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "099f8c1a": {
+     "brant": {
+      "median": 6.54,
+      "rms": 11.07,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 7.65,
+      "rms": 60.89,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "1ca6b209": {
+     "brant": {
+      "median": 11.3,
+      "rms": 45.03,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 28.36,
+      "rms": 105.37,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "234e1278": {
+     "brant": {
+      "median": 14.07,
+      "rms": 37.98,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 19.43,
+      "rms": 43.3,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "2ba88f0a": {
+     "brant": {
+      "median": 8.98,
+      "rms": 20.49,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 21.45,
+      "rms": 58.6,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "30d3f845": {
+     "brant": {
+      "median": 4.45,
+      "rms": 9.82,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 9.41,
+      "rms": 100.91,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "31579e47": {
+     "brant": {
+      "median": 9.49,
+      "rms": 25.76,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 12.11,
+      "rms": 25.04,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "3ea6a972": {
+     "brant": {
+      "median": 26.91,
+      "rms": 46.82,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 12.37,
+      "rms": 28.58,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "4d909281": {
+     "brant": {
+      "median": 56.2,
+      "rms": 85.27,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 280.78,
+      "rms": 364.72,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "4de93a35": {
+     "brant": {
+      "median": 27.74,
+      "rms": 60.83,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 52.33,
+      "rms": 250.99,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "55d080d6": {
+     "brant": {
+      "median": 18.46,
+      "rms": 47.3,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 34.77,
+      "rms": 60.81,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "58fb93d1": {
+     "brant": {
+      "median": 20.68,
+      "rms": 38.86,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 17.58,
+      "rms": 31.17,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "5d529411": {
+     "brant": {
+      "median": 7.15,
+      "rms": 43.11,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 21.16,
+      "rms": 32.22,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "5e9d4b5a": {
+     "brant": {
+      "median": 10.82,
+      "rms": 14.29,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 10.53,
+      "rms": 12.2,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "95f74c9e": {
+     "brant": {
+      "median": 23.21,
+      "rms": 42.4,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 35.9,
+      "rms": 61.49,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "a3171008": {
+     "brant": {
+      "median": 22.54,
+      "rms": 23.4,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 23.0,
+      "rms": 35.37,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "a97a6b28": {
+     "brant": {
+      "median": 15.59,
+      "rms": 23.14,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 16.72,
+      "rms": 19.29,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "ae8fde9e": {
+     "brant": {
+      "median": 2.1,
+      "rms": 9.45,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 12.62,
+      "rms": 31.17,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "bd2d8eb8": {
+     "brant": {
+      "median": 5.09,
+      "rms": 10.47,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 9.21,
+      "rms": 17.46,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "bd503a73": {
+     "brant": {
+      "median": 35.45,
+      "rms": 57.77,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 53.07,
+      "rms": 217.32,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "c5f5c0ea": {
+     "brant": {
+      "median": 2.93,
+      "rms": 7.67,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 9.41,
+      "rms": 30.6,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "d76b1023": {
+     "brant": {
+      "median": 20.85,
+      "rms": 48.35,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 18.32,
+      "rms": 44.88,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "e4717cd2": {
+     "brant": {
+      "median": 25.7,
+      "rms": 44.21,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 406.26,
+      "rms": 364.95,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "ef76c7fb": {
+     "brant": {
+      "median": 28.92,
+      "rms": 41.6,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 13.25,
+      "rms": 27.35,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "f19045fe": {
+     "brant": {
+      "median": 13.19,
+      "rms": 18.29,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 15.51,
+      "rms": 29.41,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "f30ea392": {
+     "brant": {
+      "median": 282.28,
+      "rms": 372.35,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 191.45,
+      "rms": 283.37,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    }
+   }
+  },
+  {
+   "condition": "late GNSS",
+   "schedule": [
+    "--every-fix"
+   ],
+   "scores": {
+    "011e216e": {
+     "brant": {
+      "median": 0.075,
+      "rms": 0.123,
+      "position_log_score": -0.083,
+      "velocity_log_score": -0.758
+     },
+     "ekf2": {
+      "median": 0.19,
+      "rms": 0.401,
+      "position_log_score": 0.156,
+      "velocity_log_score": 0.561
+     }
+    },
+    "099f8c1a": {
+     "brant": {
+      "median": 0.081,
+      "rms": 0.126,
+      "position_log_score": 1.374,
+      "velocity_log_score": -0.762
+     },
+     "ekf2": {
+      "median": 0.084,
+      "rms": 0.127,
+      "position_log_score": 1.052,
+      "velocity_log_score": -0.795
+     }
+    },
+    "1ca6b209": {
+     "brant": {
+      "median": 0.22,
+      "rms": 0.301,
+      "position_log_score": 1.921,
+      "velocity_log_score": -0.776
+     },
+     "ekf2": {
+      "median": 0.234,
+      "rms": 0.321,
+      "position_log_score": 1.612,
+      "velocity_log_score": -0.831
+     }
+    },
+    "234e1278": {
+     "brant": {
+      "median": 0.215,
+      "rms": 0.467,
+      "position_log_score": 0.17,
+      "velocity_log_score": -0.765
+     },
+     "ekf2": {
+      "median": 0.234,
+      "rms": 0.477,
+      "position_log_score": 0.405,
+      "velocity_log_score": -0.772
+     }
+    },
+    "2ba88f0a": {
+     "brant": {
+      "median": 0.314,
+      "rms": 0.701,
+      "position_log_score": 1.664,
+      "velocity_log_score": 0.323
+     },
+     "ekf2": {
+      "median": 0.3,
+      "rms": 0.742,
+      "position_log_score": 1.612,
+      "velocity_log_score": 0.304
+     }
+    },
+    "30d3f845": {
+     "brant": {
+      "median": 0.396,
+      "rms": 0.999,
+      "position_log_score": 2.537,
+      "velocity_log_score": -0.924
+     },
+     "ekf2": {
+      "median": 0.403,
+      "rms": 1.021,
+      "position_log_score": 2.212,
+      "velocity_log_score": -0.957
+     }
+    },
+    "31579e47": {
+     "brant": {
+      "median": 0.04,
+      "rms": 0.067,
+      "position_log_score": 0.161,
+      "velocity_log_score": -1.02
+     },
+     "ekf2": {
+      "median": 0.043,
+      "rms": 0.071,
+      "position_log_score": -0.07,
+      "velocity_log_score": -1.052
+     }
+    },
+    "3ea6a972": {
+     "brant": {
+      "median": 0.251,
+      "rms": 0.331,
+      "position_log_score": 1.031,
+      "velocity_log_score": -0.606
+     },
+     "ekf2": {
+      "median": 0.265,
+      "rms": 0.354,
+      "position_log_score": 0.718,
+      "velocity_log_score": -0.509
+     }
+    },
+    "4d909281": {
+     "brant": {
+      "median": 0.291,
+      "rms": 0.387,
+      "position_log_score": 0.752,
+      "velocity_log_score": 1.001
+     },
+     "ekf2": {
+      "median": 0.313,
+      "rms": 0.405,
+      "position_log_score": 1.092,
+      "velocity_log_score": 3.028
+     }
+    },
+    "4de93a35": {
+     "brant": {
+      "median": 5.249,
+      "rms": 33.942,
+      "position_log_score": 3.447,
+      "velocity_log_score": 1.581
+     },
+     "ekf2": {
+      "median": 5.219,
+      "rms": 46.737,
+      "position_log_score": 5.761,
+      "velocity_log_score": 4.751
+     }
+    },
+    "55d080d6": {
+     "brant": {
+      "median": 0.172,
+      "rms": 0.372,
+      "position_log_score": 1.372,
+      "velocity_log_score": -0.302
+     },
+     "ekf2": {
+      "median": 0.217,
+      "rms": 0.439,
+      "position_log_score": 1.154,
+      "velocity_log_score": -0.191
+     }
+    },
+    "58fb93d1": {
+     "brant": {
+      "median": 0.131,
+      "rms": 0.222,
+      "position_log_score": 0.642,
+      "velocity_log_score": 0.019
+     },
+     "ekf2": {
+      "median": 0.122,
+      "rms": 0.246,
+      "position_log_score": 0.385,
+      "velocity_log_score": 0.139
+     }
+    },
+    "5d529411": {
+     "brant": {
+      "median": 0.065,
+      "rms": 0.089,
+      "position_log_score": 1.236,
+      "velocity_log_score": -0.784
+     },
+     "ekf2": {
+      "median": 0.081,
+      "rms": 0.109,
+      "position_log_score": 0.899,
+      "velocity_log_score": -0.753
+     }
+    },
+    "5e9d4b5a": {
+     "brant": {
+      "median": 0.084,
+      "rms": 0.105,
+      "position_log_score": 0.444,
+      "velocity_log_score": -0.695
+     },
+     "ekf2": {
+      "median": 0.102,
+      "rms": 0.129,
+      "position_log_score": 0.141,
+      "velocity_log_score": -0.687
+     }
+    },
+    "95f74c9e": {
+     "brant": {
+      "median": 0.161,
+      "rms": 0.259,
+      "position_log_score": 2.421,
+      "velocity_log_score": 0.324
+     },
+     "ekf2": {
+      "median": 0.183,
+      "rms": 0.329,
+      "position_log_score": 2.084,
+      "velocity_log_score": 0.333
+     }
+    },
+    "a3171008": {
+     "brant": {
+      "median": 0.194,
+      "rms": 0.348,
+      "position_log_score": 0.55,
+      "velocity_log_score": -0.021
+     },
+     "ekf2": {
+      "median": 0.219,
+      "rms": 4.619,
+      "position_log_score": 4.972,
+      "velocity_log_score": 6.287
+     }
+    },
+    "a97a6b28": {
+     "brant": {
+      "median": 0.275,
+      "rms": 0.788,
+      "position_log_score": 1.325,
+      "velocity_log_score": -0.059
+     },
+     "ekf2": {
+      "median": 0.29,
+      "rms": 0.925,
+      "position_log_score": 1.096,
+      "velocity_log_score": -0.024
+     }
+    },
+    "ae8fde9e": {
+     "brant": {
+      "median": 0.238,
+      "rms": 0.325,
+      "position_log_score": 1.913,
+      "velocity_log_score": -0.451
+     },
+     "ekf2": {
+      "median": 0.292,
+      "rms": 0.383,
+      "position_log_score": 1.664,
+      "velocity_log_score": -0.481
+     }
+    },
+    "bd2d8eb8": {
+     "brant": {
+      "median": 0.045,
+      "rms": 0.1,
+      "position_log_score": 1.024,
+      "velocity_log_score": -0.966
+     },
+     "ekf2": {
+      "median": 0.05,
+      "rms": 0.115,
+      "position_log_score": 0.694,
+      "velocity_log_score": -1.032
+     }
+    },
+    "bd503a73": {
+     "brant": {
+      "median": 0.056,
+      "rms": 0.145,
+      "position_log_score": -1.879,
+      "velocity_log_score": -1.128
+     },
+     "ekf2": {
+      "median": 0.092,
+      "rms": 0.233,
+      "position_log_score": -0.487,
+      "velocity_log_score": -0.146
+     }
+    },
+    "c5f5c0ea": {
+     "brant": {
+      "median": 0.018,
+      "rms": 0.092,
+      "position_log_score": -1.782,
+      "velocity_log_score": -0.895
+     },
+     "ekf2": {
+      "median": 0.036,
+      "rms": 0.304,
+      "position_log_score": -0.225,
+      "velocity_log_score": -0.957
+     }
+    },
+    "d76b1023": {
+     "brant": {
+      "median": 0.064,
+      "rms": 0.094,
+      "position_log_score": 0.288,
+      "velocity_log_score": -0.96
+     },
+     "ekf2": {
+      "median": 0.074,
+      "rms": 0.101,
+      "position_log_score": 0.009,
+      "velocity_log_score": -0.998
+     }
+    },
+    "e4717cd2": {
+     "brant": {
+      "median": 0.282,
+      "rms": 0.349,
+      "position_log_score": 0.921,
+      "velocity_log_score": 0.394
+     },
+     "ekf2": {
+      "median": 0.432,
+      "rms": 28.63,
+      "position_log_score": 16.933,
+      "velocity_log_score": 14.937
+     }
+    },
+    "ef76c7fb": {
+     "brant": {
+      "median": 0.203,
+      "rms": 0.441,
+      "position_log_score": 0.572,
+      "velocity_log_score": 1.118
+     },
+     "ekf2": {
+      "median": 0.298,
+      "rms": 0.632,
+      "position_log_score": 0.727,
+      "velocity_log_score": 2.405
+     }
+    },
+    "f19045fe": {
+     "brant": {
+      "median": 0.064,
+      "rms": 0.153,
+      "position_log_score": 1.029,
+      "velocity_log_score": -0.467
+     },
+     "ekf2": {
+      "median": 0.083,
+      "rms": 0.249,
+      "position_log_score": 0.737,
+      "velocity_log_score": -0.241
+     }
+    },
+    "f30ea392": {
+     "brant": {
+      "median": 0.065,
+      "rms": 0.182,
+      "position_log_score": 0.542,
+      "velocity_log_score": -0.499
+     },
+     "ekf2": {
+      "median": 0.085,
+      "rms": 0.192,
+      "position_log_score": 0.287,
+      "velocity_log_score": -0.299
+     }
+    }
+   }
+  },
+  {
+   "condition": "late GNSS",
+   "schedule": [
+    "--outage",
+    "120",
+    "60"
+   ],
+   "scores": {
+    "011e216e": {
+     "brant": {
+      "median": 21.22,
+      "rms": 72.39,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 27.2,
+      "rms": 153.8,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "099f8c1a": {
+     "brant": {
+      "median": 2.96,
+      "rms": 6.76,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 9.15,
+      "rms": 56.41,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "1ca6b209": {
+     "brant": {
+      "median": 3.57,
+      "rms": 40.45,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 24.79,
+      "rms": 102.3,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "234e1278": {
+     "brant": {
+      "median": 16.45,
+      "rms": 31.29,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 17.58,
+      "rms": 33.9,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "2ba88f0a": {
+     "brant": {
+      "median": 12.92,
+      "rms": 24.97,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 20.9,
+      "rms": 81.31,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "30d3f845": {
+     "brant": {
+      "median": 2.75,
+      "rms": 7.08,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 6.71,
+      "rms": 66.02,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "31579e47": {
+     "brant": {
+      "median": 10.11,
+      "rms": 30.64,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 12.9,
+      "rms": 24.92,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "3ea6a972": {
+     "brant": {
+      "median": 18.49,
+      "rms": 39.07,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 12.28,
+      "rms": 31.25,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "4d909281": {
+     "brant": {
+      "median": 54.76,
+      "rms": 120.73,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 279.2,
+      "rms": 372.45,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "4de93a35": {
+     "brant": {
+      "median": 28.09,
+      "rms": 62.85,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 49.67,
+      "rms": 249.82,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "55d080d6": {
+     "brant": {
+      "median": 7.9,
+      "rms": 46.24,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 16.09,
+      "rms": 52.62,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "58fb93d1": {
+     "brant": {
+      "median": 13.31,
+      "rms": 34.55,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 16.57,
+      "rms": 30.97,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "5d529411": {
+     "brant": {
+      "median": 7.74,
+      "rms": 42.04,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 22.82,
+      "rms": 30.98,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "5e9d4b5a": {
+     "brant": {
+      "median": 9.55,
+      "rms": 14.99,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 10.63,
+      "rms": 13.15,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "95f74c9e": {
+     "brant": {
+      "median": 20.87,
+      "rms": 35.91,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 33.61,
+      "rms": 54.49,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "a3171008": {
+     "brant": {
+      "median": 10.61,
+      "rms": 15.9,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 23.33,
+      "rms": 37.92,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "a97a6b28": {
+     "brant": {
+      "median": 5.7,
+      "rms": 26.34,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 15.43,
+      "rms": 20.61,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "ae8fde9e": {
+     "brant": {
+      "median": 1.91,
+      "rms": 5.07,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 2.1,
+      "rms": 13.1,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "bd2d8eb8": {
+     "brant": {
+      "median": 2.46,
+      "rms": 18.58,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 1.99,
+      "rms": 12.34,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "bd503a73": {
+     "brant": {
+      "median": 40.61,
+      "rms": 63.91,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 48.64,
+      "rms": 180.49,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "c5f5c0ea": {
+     "brant": {
+      "median": 4.04,
+      "rms": 12.01,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 6.12,
+      "rms": 31.04,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "d76b1023": {
+     "brant": {
+      "median": 11.84,
+      "rms": 35.98,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 19.21,
+      "rms": 38.35,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "e4717cd2": {
+     "brant": {
+      "median": 18.8,
+      "rms": 43.19,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 380.79,
+      "rms": 337.34,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "ef76c7fb": {
+     "brant": {
+      "median": 30.08,
+      "rms": 49.32,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 12.66,
+      "rms": 26.35,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "f19045fe": {
+     "brant": {
+      "median": 15.32,
+      "rms": 19.11,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 13.56,
+      "rms": 29.26,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    },
+    "f30ea392": {
+     "brant": {
+      "median": 267.08,
+      "rms": 348.18,
+      "position_log_score": null,
+      "velocity_log_score": null
+     },
+     "ekf2": {
+      "median": 180.98,
+      "rms": 261.38,
+      "position_log_score": null,
+      "velocity_log_score": null
+     }
+    }
+   }
+  }
+ ],
+ "tracks": {
+  "flight 6": {
+   "brant": {
+    "with_fixes": 1.44,
+    "without_fixes": {
+     "median": 8.18,
+     "rms": 25.67,
+     "position_log_score": null,
+     "velocity_log_score": null
+    }
+   },
+   "ekf2": {
+    "with_fixes": 1.47,
+    "without_fixes": {
+     "median": 7.86,
+     "rms": 73.29,
+     "position_log_score": null,
+     "velocity_log_score": null
+    }
+   }
+  },
+  "flight 8": {
+   "brant": {
+    "with_fixes": 1.24,
+    "without_fixes": {
+     "median": 8.6,
+     "rms": 28.86,
+     "position_log_score": null,
+     "velocity_log_score": null
+    }
+   },
+   "ekf2": {
+    "with_fixes": 1.24,
+    "without_fixes": {
+     "median": 10.57,
+     "rms": 65.77,
+     "position_log_score": null,
+     "velocity_log_score": null
+    }
+   }
+  }
+ }
+}
