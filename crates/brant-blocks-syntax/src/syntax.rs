@@ -158,6 +158,15 @@ impl Kind {
     pub const fn is_steady(&self) -> bool {
         matches!(self, Self::Constant(..) | Self::Parameter(_))
     }
+
+    /// The type of what it puts on a wire, if the diagram says it. For a block, only the compiler knows.
+    pub const fn signal(&self) -> Option<&Type> {
+        match self {
+            Self::Input(signal) | Self::Constant(signal, _) | Self::Parameter(signal) => Some(signal),
+            Self::Function(function) => Some(&function.output),
+            Self::Output(_) | Self::Block(_) | Self::State(_) => None,
+        }
+    }
 }
 
 impl Diagram {

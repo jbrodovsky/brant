@@ -56,11 +56,15 @@ fn a_flight_its_drift_and_a_replay_are_written_as_json() {
     fs::write(folder.join("replay.toml"), config).unwrap();
     let (code, replay) = brant(&folder, &["replay", "replay.toml"]);
     assert_eq!(code, Some(0));
-    assert_eq!(replay[0]["name"], "ekf");
-    assert!(replay[0]["accepted"].as_u64().unwrap() > 200);
+    let filters = &replay["filters"];
+    assert_eq!(filters[0]["name"], "ekf");
+    assert!(filters[0]["accepted"].as_u64().unwrap() > 200);
     // Nothing was withheld.
-    assert!(replay[0]["error_at_fixes_rms_m"].is_null());
+    assert!(filters[0]["error_at_fixes_rms_m"].is_null());
     assert!(folder.join("replay/replay.mcap").is_file());
+    for results in [&flight, &outage, &replay] {
+        assert_eq!(results["format"], 1);
+    }
 }
 
 #[test]

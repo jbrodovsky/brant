@@ -15,8 +15,21 @@ const SECOND: usize = 250;
 
 fn main() -> Result<(), FleetError> {
     let threads = thread::available_parallelism()?;
-    let count = std::env::args().nth(1).and_then(|count| count.parse().ok());
-    count.map_or_else(|| two(threads), |count| many(count, threads))
+    let arguments: Vec<_> = std::env::args().skip(1).collect();
+    count_of(&arguments)?.map_or_else(|| two(threads), |count| many(count, threads))
+}
+
+/// How many vehicles these `arguments` ask for. `None` without any.
+fn count_of(arguments: &[String]) -> Result<Option<u32>, FleetError> {
+    match arguments {
+        [] => Ok(None),
+        [count] if let Ok(count @ 1..) = count.parse() => Ok(Some(count)),
+        _ => Err(format!(
+            "`{}` isn't a number of vehicles. Call it as `many_vehicles`, or as `many_vehicles 50`",
+            arguments.join(" ")
+        )
+        .into()),
+    }
 }
 
 // --8<-- [start:mission]
@@ -109,4 +122,23 @@ fn many(count: u32, threads: NonZeroUsize) -> Result<(), FleetError> {
         60.0 / took
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::count_of;
+
+    fn asked(arguments: &[&str]) -> Option<Option<u32>> {
+        let arguments: Vec<_> = arguments.iter().map(ToString::to_string).collect();
+        count_of(&arguments).ok()
+    }
+
+    #[test]
+    fn what_is_not_a_number_of_vehicles_is_an_error() {
+        assert_eq!(asked(&[]), Some(None));
+        assert_eq!(asked(&["50"]), Some(Some(50)));
+        for wrong in [&["50x"][..], &["-1"], &["0"], &["many"], &["50", "2"]] {
+            assert_eq!(asked(wrong), None, "{wrong:?}");
+        }
+    }
 }

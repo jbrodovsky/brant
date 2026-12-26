@@ -8,13 +8,21 @@
 //! |---|---|---|
 //! | `Wait` | It stands. | when the commander says so |
 //! | `TakeOff`, `Climb` | It stands. | at once |
-//! | `Line` | It drives along the line, and more slowly near its end. | when it is close to the end |
+//! | `Line` | It drives along the line, and more slowly near its end. | when it has been close to the end for a moment |
 //! | `Loiter` | It stands where it is, whatever the radius is. | when the time is up |
 //! | `Land` | It stands where it is. | when it has been still for a moment |
 //! | `Descend` | It stands where it is. | after a while |
 //!
 //! `Descend` is what the commander asks for when the navigation is lost. An aircraft has to come down then. The robot waits
 //! whether the navigation comes back, and goes on if it does. If it doesn't, the robot is disarmed.
+//!
+//! # When it has arrived
+//!
+//! The position of the navigation jumps a little with each fix, so a robot at the edge of
+//! [`arrival_distance`](DifferentialRobotManoeuvres::arrival_distance) would be there one moment and not the next. It therefore drives on
+//! until half of that distance is left, and has arrived once it was within all of it for
+//! [`still_time`](DifferentialRobotManoeuvres::still_time) without a break. How far it is to the end of a line, it works out itself, so
+//! that it slows down with any path law.
 //!
 //! **It sees no obstacles.** An aircraft flies over a house, and the robot drives into it. So plan its mission for the ground, with
 //! [`Fences`](crate::Fences) around what it has to keep away from.
@@ -36,12 +44,13 @@ pub struct DifferentialRobotManoeuvres {
     pub line_speed: Velocity,
     /// Near the end of a line, the robot is so slow that it would take this long at its speed to get there.
     pub slowing_time: Time,
-    /// It has arrived when it is closer to a place than this. It has to be more than the position of the navigation jumps, or
-    /// the robot turns round and round to get there.
+    /// It has arrived when it is closer to a place than this for `still_time`, and it stops at half of it. **Take at least four times
+    /// what the position of the navigation usually jumps at a fix**, or the robot turns round and round to get there. That jump is much smaller
+    /// than the error of a single fix, because the filter weighs each against the IMU.
     pub arrival_distance: Length,
     /// Slower than this, it counts as still. It has to be more than the velocity of the navigation can be off.
     pub still_speed: Velocity,
-    /// For how long it has to be still until the mission is over.
+    /// For how long it has to be close to a place to have arrived, and still until the mission is over.
     pub still_time: Time,
     /// For how long it waits for its navigation to come back before it is disarmed.
     pub waiting_time: Time,
@@ -59,6 +68,8 @@ pub struct DifferentialRobotPilot {
 pub struct DifferentialRobotMemory {
     /// On a line: whether the end is near.
     is_near: bool,
+    /// On a line: since when it has been within the arrival distance.
+    there_since: Option<Time>,
     /// At the end of a mission: since when it has been still.
     still_since: Option<Time>,
 }
@@ -96,11 +107,17 @@ impl DifferentialRobotPilot {
         Ok(Self { robot, numbers })
     }
 
-    fn drive_line(&self, from: PathPoint, to: PathPoint, now: &Situation, is_near: &mut bool) -> (Order, Progress) {
-        let remaining = now.setpoint.and_then(|setpoint| setpoint.remaining);
-        *is_near |= remaining.is_some_and(|way| way < self.numbers.line_speed * self.numbers.slowing_time);
-        if *is_near {
-            return self.arrive(&to, now);
+    fn drive_line(
+        &self,
+        from: PathPoint,
+        to: PathPoint,
+        now: &Situation,
+        memory: &mut DifferentialRobotMemory,
+    ) -> (Order, Progress) {
+        let left = from.left_to(&to, &PathPoint::of(&now.state));
+        memory.is_near |= left < self.numbers.line_speed * self.numbers.slowing_time;
+        if memory.is_near {
+            return self.arrive(&to, now, &mut memory.there_since);
         }
         // The path laws aim over the ground. The height is that of the start, and nothing follows it.
         let level = |place: PathPoint| PathPoint {
@@ -118,18 +135,25 @@ impl DifferentialRobotPilot {
     }
 
     /// Straight to the place, and slower the closer it is.
-    fn arrive(&self, to: &PathPoint, now: &Situation) -> (Order, Progress) {
+    fn arrive(&self, to: &PathPoint, now: &Situation, there_since: &mut Option<Time>) -> (Order, Progress) {
         let way = to.ground() - PathPoint::of(&now.state).ground();
         let distance = Length::new::<length::meter>(way.norm());
-        if distance < self.numbers.arrival_distance {
-            return (stand(), Progress::Done);
+        let progress = if distance < self.numbers.arrival_distance {
+            let since = *there_since.get_or_insert(now.elapsed);
+            done_after(now.elapsed - since, self.numbers.still_time)
+        } else {
+            *there_since = None;
+            Progress::InTheAir
+        };
+        if progress == Progress::Done || distance < self.numbers.arrival_distance / 2.0 {
+            return (stand(), progress);
         }
         let command = HeadingSpeed {
             heading: Angle::new::<angle::radian>(libm::atan2(way.y, way.x)),
             rate: AngularVelocity::default(),
             speed: (distance / self.numbers.slowing_time).min(self.numbers.line_speed),
         };
-        (Instruction::Command(command), Progress::InTheAir)
+        (Instruction::Command(command), progress)
     }
 
     fn stop(&self, now: &Situation, still_since: &mut Option<Time>) -> Progress {
@@ -181,7 +205,7 @@ impl Manoeuvres for DifferentialRobotPilot {
         let progress = match *manoeuvre {
             Manoeuvre::Wait => Progress::OnTheGround,
             Manoeuvre::TakeOff { .. } | Manoeuvre::Climb { .. } => Progress::Done,
-            Manoeuvre::Line { from, to } => return self.drive_line(from, to, now, &mut memory.is_near),
+            Manoeuvre::Line { from, to } => return self.drive_line(from, to, now, memory),
             Manoeuvre::Loiter { duration: None, .. } => Progress::InTheAir,
             Manoeuvre::Loiter {
                 duration: Some(duration),
@@ -193,7 +217,9 @@ impl Manoeuvres for DifferentialRobotPilot {
         (stand(), progress)
     }
 
-    /// It can stand anywhere, and drive every line of a [`Mission`](crate::Mission).
+    /// It can stand anywhere, and drive every line of a [`Mission`](crate::Mission), so nothing is refused, on purpose. A line that is shorter
+    /// than the arrival distance is one whose end the robot has already reached. A `Loiter` has no circle to drive, so its centre and
+    /// radius can't be wrong: the robot stands where the manoeuvre before has brought it.
     fn check(&self, _manoeuvre: &Manoeuvre) -> Result<(), ControlFault> {
         Ok(())
     }
@@ -335,8 +361,8 @@ mod tests {
     #[test]
     fn it_slows_down_near_a_place_and_stands_when_it_is_there() {
         let pilot = pilot(numbers()).unwrap();
-        for (north, heading, speed) in [(48.0, 0.0, 1.0), (49.0, 0.0, 0.5), (51.0, 180.0, 0.5)] {
-            let (order, progress) = pilot.arrive(&point(50.0, 30.0), &at(north, 1.0, 50.0));
+        for (north, heading, speed) in [(48.0, 0.0, 1.0), (49.0, 0.0, 0.5), (51.0, 180.0, 0.5), (49.6, 0.0, 0.2)] {
+            let (order, progress) = pilot.arrive(&point(50.0, 30.0), &at(north, 1.0, 50.0), &mut None);
             assert_eq!(progress, Progress::InTheAir);
             let Instruction::Command(command) = order else {
                 panic!("{order:?}")
@@ -344,10 +370,49 @@ mod tests {
             assert!((command.heading.get::<angle::degree>() - heading).abs() < 1e-9);
             assert!((command.speed.get::<velocity::meter_per_second>() - speed).abs() < 1e-9);
         }
-        assert_eq!(
-            pilot.arrive(&point(50.0, 30.0), &at(49.6, 0.2, 50.0)),
-            (stand(), Progress::Done)
-        );
+    }
+
+    /// Here it is within 0.5 m from 49.5 m on, and stands from 49.75 m on.
+    #[test]
+    fn it_has_arrived_when_it_was_there_for_a_moment() {
+        let pilot = pilot(numbers()).unwrap();
+        let mut since = None;
+        for (north, elapsed, stands, expected) in [
+            (49.6, 10.0, false, Progress::InTheAir),
+            // The navigation jumps.
+            (49.4, 10.9, false, Progress::InTheAir),
+            (49.6, 11.0, false, Progress::InTheAir),
+            (49.8, 11.9, true, Progress::InTheAir),
+            (49.6, 12.0, true, Progress::Done),
+        ] {
+            let (order, progress) = pilot.arrive(&point(50.0, 30.0), &at(north, 0.2, elapsed), &mut since);
+            assert_eq!((order == stand(), progress), (stands, expected), "{elapsed} s");
+        }
+    }
+
+    /// Nothing in these situations comes from a path law.
+    #[test]
+    fn it_finds_the_end_of_a_line_without_the_help_of_the_path_law() {
+        let pilot = pilot(numbers()).unwrap();
+        let line = |from| Manoeuvre::Line {
+            from: point(from, 30.0),
+            to: point(50.0, 30.0),
+        };
+        for (from, north, is_near) in [
+            (0.0, 47.9, false),
+            (0.0, 48.1, true),
+            (0.0, 60.0, true),
+            (50.0, 0.0, true),
+        ] {
+            let mut memory = DifferentialRobotMemory::default();
+            let (order, _) = pilot.fly(&line(from), &at(north, 1.0, 0.0), &mut memory);
+            assert_eq!(
+                matches!(order, Instruction::Command(_)),
+                is_near,
+                "from {from} at {north}"
+            );
+            assert_eq!(memory.is_near, is_near);
+        }
     }
 
     #[test]

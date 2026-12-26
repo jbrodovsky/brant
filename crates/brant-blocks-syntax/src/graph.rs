@@ -9,7 +9,8 @@
 use std::collections::BTreeMap;
 
 use proc_macro2::Span;
-use syn::{Error, Ident, Member};
+use quote::ToTokens;
+use syn::{Error, Ident, Member, Type};
 
 use crate::syntax::{Diagram, Endpoint, Function, Kind, Node, TRANSITIONS, Wire, plain};
 
@@ -356,6 +357,12 @@ fn check_transition(diagram: &Diagram, edge: &Edge, errors: &mut Errors) {
         if !edge.source.members.is_empty() {
             let message = "`keep` takes a whole signal, so take this part out with a `function` first";
             errors.report(edge.span, message);
+        } else if let Some(signal) = source.kind.signal().filter(|signal| cannot_be_an_option(signal)) {
+            let (name, signal) = (&source.name, signal.to_token_stream());
+            let message = format!(
+                "`keep` takes an `Option`, but `{name}` is always there, as {signal}. Write `sample` to take the value of the moment"
+            );
+            errors.report(edge.span, message);
         }
         return;
     }
@@ -366,6 +373,24 @@ fn check_transition(diagram: &Diagram, edge: &Edge, errors: &mut Errors) {
         |word| format!("{rates}, so write `{source} -> {word} -> {destination}`"),
     );
     errors.report(edge.span, message);
+}
+
+/// Whether this type is surely no `Option`. Any other name could be an alias of one, so only the compiler can tell.
+fn cannot_be_an_option(signal: &Type) -> bool {
+    const PRIMITIVES: [&str; 16] = [
+        "f64", "f32", "bool", "char", "u8", "u16", "u32", "u64", "u128", "usize", "i8", "i16", "i32", "i64", "i128",
+        "isize",
+    ];
+    match signal {
+        Type::Path(path) => path
+            .path
+            .get_ident()
+            .is_some_and(|name| PRIMITIVES.iter().any(|primitive| name == primitive)),
+        Type::Array(_) | Type::Tuple(_) | Type::Reference(_) => true,
+        Type::Group(group) => cannot_be_an_option(&group.elem),
+        Type::Paren(paren) => cannot_be_an_option(&paren.elem),
+        _ => false,
+    }
 }
 
 fn check_all_used(diagram: &Diagram, edges: &[Edge], errors: &mut Errors) {
@@ -725,13 +750,37 @@ mod tests {
     #[test]
     fn a_measurement_can_be_kept_for_a_slower_rate_only() {
         let nodes = "rate slow = every 5; block a: Sum @ slow; block b: Sum;";
-        let kept = format!("{ENDS} {nodes} wire u -> keep -> a -> hold -> b -> y;");
+        let kept = format!("input u: Option<f64>; output y: f64; {nodes} wire u -> keep -> a -> hold -> b -> y;");
         assert_eq!(check(&kept).unwrap().order, ["a", "b"]);
         let backwards = format!("{ENDS} {nodes} wire u -> sample -> a -> keep -> b -> y;");
         let message = "`a` runs every 5 and `b` every 1 steps, so write `a -> hold -> b`";
         assert_eq!(errors(&backwards), [message]);
         let part = format!("{ENDS} {nodes} wire u -> b; wire b.fix -> keep -> a; wire a -> hold -> y;");
         assert!(errors(&part)[0].contains("`function`"));
+    }
+
+    /// What a block gives isn't written in the diagram, and a name could be an alias. These are up to the compiler.
+    #[test]
+    fn only_a_measurement_can_be_kept() {
+        let kept = |signal: &str| {
+            format!(
+                "input u: {signal}; output y: f64; rate slow = every 5; block a: Sum @ slow; wire u -> keep -> a -> hold -> y;"
+            )
+        };
+        for wrong in ["f64", "(f64)", "bool", "[f64; 3]", "(f64, f64)", "&'static str"] {
+            let messages = errors(&kept(wrong));
+            assert_eq!(messages.len(), 1, "{messages:?}");
+            assert!(
+                messages[0].starts_with("`keep` takes an `Option`, but `u`"),
+                "{messages:?}"
+            );
+        }
+        for right in ["Option<f64>", "core::option::Option<[f64; 3]>", "Fix"] {
+            assert!(check(&kept(right)).is_ok(), "{right}");
+        }
+        let function = "rate slow = every 5; block b: Sum @ slow; function a: double(x: f64) -> f64;
+            wire u -> a -> keep -> b -> hold -> y;";
+        assert!(errors(&format!("{ENDS} {function}"))[0].contains("but `a` is always there, as f64"));
     }
 
     #[test]
