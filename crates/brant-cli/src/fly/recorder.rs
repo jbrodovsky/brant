@@ -459,6 +459,7 @@ mod tests {
             sample: SensorSample::Gnss(GnssFix {
                 position: place(10.0, 300.0, 0.0),
                 position_covariance: Covariance::from_standard_deviations::<length::meter>([1.0; 3]),
+                has_height: true,
                 velocity: FixVelocity::None,
             }),
         };

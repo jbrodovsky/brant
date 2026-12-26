@@ -50,8 +50,8 @@ airspeed sensor measured.
   starts anew. Each start begins a segment.
 - **Delay:** a fix is put at the time at which it was measured, not at which the autopilot got it. The delay is the one that the
   autopilot was told. `--gnss-delay-s` sets another, which helps with ArduPilot: its logs often don't have one.
-- **Accuracy:** each fix has what the receiver says of it. What it doesn't say is taken from an ordinary receiver:
-  2.5 m, 5 m of height and 0.5 m/s.
+- **Accuracy:** each fix has what the receiver says of it. Each number that it doesn't say, in a log of either
+  autopilot, is taken from an ordinary receiver: 2.5 m, 5 m of height and 0.5 m/s.
 - **Other sensors:** strapdown's filters use a barometer if the config says `baro = true`, and a magnetometer if it says `mag = true` and
   the source has a `date`. They can't use an airspeed yet. No log says how good these sensors are, so the new one has what PX4's
   estimator takes them to be by default.

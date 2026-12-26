@@ -70,7 +70,7 @@ pub struct Config {
 /// How good the receiver says that a fix is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum FixQuality {
-    /// It doesn't know its place, or not in three dimensions.
+    /// It doesn't know its place.
     None,
     /// An ordinary fix.
     Standard,
@@ -96,6 +96,9 @@ pub struct Report {
     /// The receiver gives one deviation for the horizontal position, one for the height and one for the speed. The first is taken
     /// to be of the distance, so along north and along east it is smaller by the square root of two. That of the speed is taken
     /// for each axis.
+    ///
+    /// A receiver that sees too few satellites only knows where it is on the ground. The fix then says that it
+    /// [has no height](GnssFix::has_height).
     pub fix: Option<GnssFix>,
 }
 
@@ -299,7 +302,7 @@ fn quality(message: &NavPvtRef<'_>) -> FixQuality {
     let flags = message.flags();
     let has_place = matches!(
         message.fix_type(),
-        GnssFixType::Fix3D | GnssFixType::GPSPlusDeadReckoning
+        GnssFixType::Fix2D | GnssFixType::Fix3D | GnssFixType::GPSPlusDeadReckoning
     );
     if !has_place || !flags.contains(NavPvtFlags::GPS_FIX_OK) || message.flags3().invalid_llh() {
         FixQuality::None
@@ -327,6 +330,7 @@ fn fix(message: &NavPvtRef<'_>) -> Option<GnssFix> {
     Some(GnssFix {
         position: place.to_ecef(),
         position_covariance: Covariance::from_standard_deviations::<meter>([horizontal, horizontal, vertical]),
+        has_height: message.fix_type() != GnssFixType::Fix2D,
         velocity: FixVelocity::Full {
             velocity: place.ned_to_ecef() * velocity,
             covariance: Covariance::from_standard_deviations::<meter_per_second>([speed; 3]),

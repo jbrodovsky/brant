@@ -4,12 +4,13 @@
 brant fly examples/multirotor.toml
 ```
 
-`fly` puts a simulated vehicle, its sensors and an autopilot together from a config file. There are four to start from:
+`fly` puts a simulated vehicle, its sensors and an autopilot together from a config file. There are five to start from:
 
 | File | What flies |
 |---|---|
 | `examples/demo/multirotor.toml` | the x500 through a mission, from the ground, with a GNSS outage |
 | `examples/demo/fixed-wing.toml` | the Aerosonde through the same mission |
+| `examples/three-imus.toml` | the x500 through the same mission with [three IMUs](#several-imus), of which one fails |
 | `examples/multirotor.toml` | the x500 along three lines and an orbit, from the air, in gusts |
 | `examples/fixed-wing.toml` | the Aerosonde along two lines and one and a half circles |
 
@@ -55,14 +56,113 @@ turns = 1.5
 What the vehicle can't fly is refused before the start, with a message that says what is possible.
 [All keys and their defaults](https://github.com/jbrodovsky/brant/blob/main/crates/brant-cli/README.md#the-config-of-a-flight) are in the README of the tool.
 
+## Sensors
+
+`[sensors]` says what the vehicle carries. The simulator gives the sensors these errors, and the estimator is told of them, so each
+number stands in one place:
+
+```toml
+[sensors.imu]
+model = "icm42688p"        # or a grade, such as "tactical"
+
+[sensors.gnss]
+position_ned_m = [1.5, 1.5, 3.0]
+delay_s = 0.1
+
+[sensors.baro]
+```
+
+A section is a sensor that is on board, also if it has no keys. This vehicle has no magnetometer. Without any of these
+sections, a vehicle has the sensors that it needs, as in the config above.
+
+To use a set of sensors in many flights, give it a file of its own:
+
+```toml
+[sensors]
+file = "examples/sensors.toml"
+```
+
+```toml
+--8<-- "examples/sensors.toml"
+```
+
+| Section | What it is for | Models |
+|---|---|---|
+| `imu`, `odometry` | show how the vehicle moves | ten parts such as `"bmi088"`, and the grades `"consumer"` to `"strategic"` for the IMU, and `"wheels"` or `"visual"` as the `kind` of odometry |
+| `gnss`, `baro`, `mag` | correct the estimate | `"zedf9p-rtk"`, `"bmp388"`, `"rm3100"` |
+| `airspeed`, `range` | tell the autopilot its airspeed, and the height above the ground for a landing | |
+
+A flight from the ground needs `mag` for its heading and `gnss` for its place before it takes off, and is refused without them.
+There can be two of `[[sensors.odometry]]`, such as wheels and a camera.
+
+!!! note "Odometry isn't used in a flight yet"
+
+    It is simulated and logged, but the estimator of a flight moves on with an IMU. So a flight without one is refused.
+
+[`brant drive`](drive.md#change-the-sensors) takes the same sections for its robot, and a `[sensors.lidar]`.
+
+To see what happens if the estimator is wrong about a sensor, state that key in `[estimator]` too. It wins there, and the sensor
+stays as it is.
+
+## Several IMUs
+
+With two or three `[[sensors.imu]]`, the vehicle has an estimator for each, and flies by one of them. Each IMU has errors of its
+own, and its estimator is told of them. A key about the IMU in `[estimator]`, such as `imu_noise_scale`, holds for all
+estimators. With `[[source.imu_failure]]`, one fails:
+
+```toml
+[[sensors.imu]]
+[[sensors.imu]]
+[[sensors.imu]]
+
+[[source.imu_failure]]
+imu = 0                          # the first one
+kind = "drifts"                  # or "stops", "sticks", "jumps"
+begin_s = 90
+gyro_rad_s = [0.01, 0, 0]        # further off by this much each second
+```
+
+`examples/three-imus.toml` flies the demo mission like that, and the summary says:
+
+```text
+At 96.16 s, IMU 1 took over from IMU 0, which disagreed with the others.
+```
+
+![With three IMUs, the x500 climbs on as planned after the gyroscope began to drift. With one, it leaves its height and hits the ground 27 s after the drift began.](../figures/fly_three_imus.svg)
+
+This is how the mission ends if the first IMU fails after 90 s, in two flights each. With three BMI088, all of them landed as planned:
+
+| Failure | One IMU | Three IMUs: another takes over after | Largest error of the position |
+|---|---|---|---|
+| stops | switched off in the air | 0.02 s | 2.2 m |
+| sticks | crashes after 4 s | 0.07 to 0.10 s | 2.2 m |
+| jumps by 0.5 rad/s | crashes after 5 to 6 s | 0.11 s | 2.2 m |
+| jumps by 3 m/s^2 | gets lost | 0.18 s | 2.2 m |
+| drifts by 0.01 rad/s each second | crashes after 27 to 29 s | 6.2 to 6.3 s | 5.4 m |
+| drifts by 0.1 m/s^2 each second | comes down hard, far away | 6.0 s | 2.8 m |
+
+If nothing fails, the largest error is 2.2 m, too.
+
+The three filters cost three times the time of one. [Builds](../vehicle/builds.md#several-imus) has what that means for a
+microcontroller. A [replay](https://github.com/jbrodovsky/strapdown-rs/blob/v2/docs/tool/replay.md) of the log goes by the first
+IMU alone.
+
+**Before the take-off, every IMU has to work.** Each one measures how the vehicle stands and the bias of its own gyroscope, and its
+estimator starts with that. If one is silent or contradicts the others, the vehicle doesn't arm. This is `begin_s = 4` with
+`kind = "stops"` and `imu = 2`:
+
+```text
+the vehicle doesn't get ready: nothing usable from IMU 2, but from another one
+```
+
 ## Late GNSS fixes
 
 A real receiver calculates for 50 to 200 ms before a fix comes out, and `brant fly` uses such fixes without being told. In the
 simulator, they come at once unless you say how late they are:
 
 ```toml
-[source.sensors]
-gnss_delay_s = 0.2
+[sensors.gnss]                   # beside the other sensors
+delay_s = 0.2
 
 [estimator]
 late_measurements = "rollback"   # this is the default
@@ -102,7 +202,7 @@ A summary on the terminal, and three files in the `folder` of the config: `track
 navigation error      RMS  largest  RMS in standard deviations
 position (m)        0.828    3.368                        0.98
 velocity (m/s)      0.122    0.455                        0.93
-attitude (degrees)  0.877    2.460                        1.25
+attitude (degrees)  0.873    2.460                        1.24
 ```
 
 **The last column says whether the estimator knows how wrong it is.** About 1 is right. If it is much larger, the filter is too sure of itself, and its

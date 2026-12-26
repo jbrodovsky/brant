@@ -11,7 +11,7 @@ use strapdown::{Geodetic, LatitudeLongitude, MeasurementKind, Micros, NavSolutio
 use strapdown_cli::log::{FlightTruth, LogItem};
 use strapdown_cli::{FileError, OutcomeCounts};
 
-use crate::common::{file, folder, names, one_line, read_log};
+use crate::common::{change_sensors, file, folder, names, one_line, read_log};
 
 /// Gusts of a wind of 200 m/s, which no storm on Earth has. They blow the x500 away.
 const STORM: WindConfig = WindConfig::Gusts {
@@ -30,11 +30,11 @@ fn blown_away(output: &Path) -> FlightConfig {
 }
 
 /// Leaves the estimator only the IMU.
-const fn without_measurements(config: &mut FlightConfig) {
-    let FlightConfig { source, estimator, .. } = config;
-    source.sensors.gnss = false;
-    source.sensors.baro = false;
-    source.sensors.mag = false;
+fn without_measurements(config: &mut FlightConfig) {
+    change_sensors(config, |sensors| {
+        (sensors.gnss, sensors.baro, sensors.mag) = (None, None, None);
+    });
+    let estimator = &mut config.estimator;
     estimator.baro = false;
     estimator.mag = false;
 }
@@ -385,7 +385,7 @@ fn a_folder_in_the_place_of_an_output_is_refused_before_the_flight() {
 fn a_flight_without_an_airspeed_sensor_says_so_if_the_vehicle_needs_one() {
     for vehicle in [VehicleKind::FixedWing, VehicleKind::Multirotor] {
         let mut config = one_line(vehicle, 20.0, &folder("no_airspeed"));
-        config.source.sensors.airspeed = Some(false);
+        change_sensors(&mut config, |sensors| sensors.airspeed = None);
         let printed = fly::run(&config).unwrap().to_string();
         let expected = match vehicle {
             VehicleKind::FixedWing => {

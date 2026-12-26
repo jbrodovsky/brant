@@ -152,6 +152,8 @@ fn a_filter_follows_the_flight() {
 
     let folder = output.with_extension("replay");
     let summaries = replay::run(&ReplayConfig {
+        withhold: None,
+        corrupt: None,
         source: Source::Recording {
             path: output,
             date: None,
@@ -423,9 +425,14 @@ fn the_other_sensors_of_ardupilot() {
 
 /// The fixes among `items`.
 fn fixes(items: &[LogItem]) -> Vec<GnssFix> {
+    timed_fixes(items).into_iter().map(|(_, fix)| fix).collect()
+}
+
+/// The fixes, each with the time at which it was measured.
+fn timed_fixes(items: &[LogItem]) -> Vec<(Micros, GnssFix)> {
     let fix = |item: &LogItem| match item {
         LogItem::Event(event) => match event.sample {
-            SensorSample::Gnss(fix) => Some(fix),
+            SensorSample::Gnss(fix) => Some((event.measured_at, fix)),
             _ => None,
         },
         _ => None,
@@ -462,11 +469,15 @@ fn a_velocity_that_px4_calls_invalid_is_left_out() {
         |time| [1.0, 1.5, 0.2, f64::from(u8::from(is_valid(time)))],
     );
     let (_, output) = converted("invalid_velocity.ulg", &log.finish());
-    let fixes = fixes(&items(&output));
-    let with_velocity = fixes.iter().filter(|fix| fix.velocity != FixVelocity::None);
-    // One of the two halves of the flight, less its beginning.
-    assert!((120..=150).contains(&with_velocity.count()));
-    assert!(fixes.len() > 280);
+    let mut counts = [0; 2];
+    for (time, fix) in timed_fixes(&items(&output)) {
+        let has_velocity = fix.velocity != FixVelocity::None;
+        // The autopilot logged a fix when it got it.
+        assert_eq!(has_velocity, is_valid(time.as_seconds() + DELAY), "at {time:?}");
+        counts[usize::from(has_velocity)] += 1;
+    }
+    // Five a second, in both halves of the flight, less its beginning.
+    assert!(counts.iter().all(|count| (120..=150).contains(count)), "{counts:?}");
 }
 
 /// A log of ArduPilot whose barometer and magnetometer say when they took each sample: `age_us` before its row was

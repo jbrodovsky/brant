@@ -16,25 +16,27 @@ use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::f64::{Length, Time, Velocity};
 use strapdown::uom::si::{length, time, velocity};
 use strapdown::{
-    Alignment, AlignmentConfig, BiasSigmas, Estimator, Geodetic, HealthLimits, MeasurementReport, Micros, NavError,
-    Plant, SensorEvent, StartState, TangentPlane, Vec3,
+    Aligner, Alignment, AlignmentConfig, BiasSigmas, Estimator, Geodetic, HealthLimits, InsConfig, MeasurementReport,
+    Micros, NavError, Plant, SensorEvent, StartState, TangentPlane, Vec3,
 };
 use strapdown_physics::{Simulator, Touchdown};
 
 use super::error::{BadEnd, FlightError, FlightPart, Section};
 use super::ground_station::{GroundStation, Pace};
+use super::imu_failure::ImuFailures;
 use super::link::{Link, Locates};
 use super::mission_total::MissionTotal;
+use super::navigation::{AnyAligner, Navigation, Starts, estimator};
 use super::parts::{AnyAttitudeLaw, AnyCourseLaw};
 use super::recorder::{Moment, Recorder};
+use super::sources::Sources;
 use super::summary::{FlightSummary, FlightTotal};
 use super::vehicle::{Actuators, SimulatedVehicle};
 use super::world::{Outage, Start};
-use super::{EXTRA_TIME, SAMPLE, SAMPLES_PER_COMMAND, TIME_FACTOR, estimator, events_up_to_sample, world};
-use crate::config::{FlightConfig, MavlinkConfig, MissionConfig, MissionSource};
+use super::{EXTRA_TIME, SAMPLE, SAMPLES_PER_COMMAND, TIME_FACTOR, events_up_to_sample, world};
+use crate::config::{EstimatorConfig, FlightConfig, MavlinkConfig, MissionConfig, MissionSource};
 use strapdown_cli::log::FlightTruth;
 use strapdown_cli::magnetic_field::earth_magnetic_field;
-use strapdown_cli::replay::AnyIns;
 
 /// How long the vehicle may take until it can be armed. It needs some seconds of fixes for that.
 const LONGEST_WAIT: Micros = Micros(120_000_000);
@@ -53,8 +55,9 @@ const HOP: f64 = 1.0;
 const NEAR_THE_GROUND: f64 = 60.0;
 
 /// Makes the estimator of a flight, and leaves the state that it starts with where it can be read.
-type MakeEstimator = Box<dyn Fn(&StartState) -> Result<AnyIns, NavError>>;
-type AnyCommander<V> = Commander<AnyIns, AnyCourseLaw, AnyAttitudeLaw, <V as SimulatedVehicle>::Pilot, MakeEstimator>;
+type MakeEstimator = Box<dyn Fn(&Starts) -> Result<Navigation, NavError>>;
+type AnyCommander<V> =
+    Commander<Navigation, AnyCourseLaw, AnyAttitudeLaw, <V as SimulatedVehicle>::Pilot, MakeEstimator, AnyAligner>;
 
 /// Where a vehicle has its mission from, and who arms it.
 #[derive(Clone, Copy, Debug)]
@@ -69,8 +72,9 @@ pub(super) enum Orders<'a> {
 pub(super) fn fly<V: SimulatedVehicle>(
     config: &FlightConfig,
     orders: Orders<'_>,
+    sources: Sources,
 ) -> Result<FlightSummary, FlightError> {
-    MissionFlight::<V>::prepare(config, orders)?.fly()
+    MissionFlight::<V>::prepare(config, orders, sources)?.fly()
 }
 
 /// How long the mission should take. That of a ground station isn't known, and counts as none.
@@ -95,9 +99,13 @@ pub(super) fn check<V: SimulatedVehicle>(config: &FlightConfig, orders: Orders<'
         }
     }
     check_wind::<V>(config, &start)?;
-    let world = world::simulator_at_rest::<V>(&config.source, &start)?;
-    Outage::new(&config.source.sensors)?;
-    estimator(config, &world::estimator_start(world.state(), &start.plane))?;
+    let world = world::simulator_at_rest::<V>(config, &start, Sources::All)?;
+    Outage::new(&config.source)?;
+    ImuFailures::new(config)?;
+    estimator(
+        config,
+        &world::estimator_start(world.state(), &start.plane, Sources::All),
+    )?;
     commander::<V>(config, &start, Rc::new(Cell::new(None)))?;
     Ok(())
 }
@@ -170,7 +178,10 @@ struct MissionFlight<V: SimulatedVehicle> {
     last_on_the_ground: Micros,
     /// Where the estimator of the flight started.
     estimator_start: Rc<Cell<Option<StartState>>>,
+    /// Which errors the sensors have.
+    sources: Sources,
     outage: Option<Outage>,
+    imu_failures: ImuFailures,
     recorder: Recorder,
     total: FlightTotal,
     mission: MissionTotal,
@@ -183,7 +194,7 @@ struct MissionFlight<V: SimulatedVehicle> {
 
 impl<V: SimulatedVehicle> MissionFlight<V> {
     /// Makes the parts that `config` asks for. The vehicle stands still.
-    fn prepare(config: &FlightConfig, orders: Orders<'_>) -> Result<Self, FlightError> {
+    fn prepare(config: &FlightConfig, orders: Orders<'_>, sources: Sources) -> Result<Self, FlightError> {
         let wind_speed = world::mean_wind(&config.source.wind)?.norm();
         let start = Start::on_the_ground::<V>(&config.source.start)?;
         let (link, fences, pace, expected) = match orders {
@@ -203,10 +214,14 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
                 )
             }
         };
-        let world = world::simulator_at_rest::<V>(&config.source, &start)?;
-        let outage = Outage::new(&config.source.sensors)?;
+        let world = world::simulator_at_rest::<V>(config, &start, sources)?;
+        let outage = Outage::new(&config.source)?;
+        let imu_failures = ImuFailures::new(config)?;
         // This refuses the settings of an estimator that can't be made.
-        estimator(config, &world::estimator_start(world.state(), &start.plane))?;
+        estimator(
+            config,
+            &world::estimator_start(world.state(), &start.plane, Sources::All),
+        )?;
         let estimator_start = Rc::new(Cell::new(None));
         let mut commander = commander::<V>(config, &start, Rc::clone(&estimator_start))?;
         let disarmed = "a vehicle that is disarmed takes any fences";
@@ -222,7 +237,9 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
             is_launched: false,
             last_on_the_ground: Micros(0),
             estimator_start,
+            sources,
             outage,
+            imu_failures,
             recorder: Recorder::create(&config.output, config.estimator.name())?,
             total: FlightTotal::new(outage),
             mission: MissionTotal::new(start.plane, V::mission_style().circles, outage),
@@ -311,7 +328,12 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
         self.world.advance(time)?;
         // The sample of the IMU has to be the last one.
         let mut events = mem::take(&mut self.from_outside);
-        events.extend(events_up_to_sample(&mut self.world, self.outage.as_ref())?);
+        events.extend(events_up_to_sample(
+            &mut self.world,
+            self.sources,
+            self.outage.as_ref(),
+            &mut self.imu_failures,
+        )?);
         let mut reports = Vec::new();
         let output = self.commander.step(time, &events, &mut |report| reports.push(report));
         if let CommanderStatus::Armed(armed) = &output.status {
@@ -362,6 +384,9 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
                 .filter(|failure| failure.since > self.last_on_the_ground);
         }
         self.total.add_status(&status);
+        if let Some(estimator) = self.commander.estimator() {
+            self.total.add_imus(self.world.time(), estimator);
+        }
     }
 
     /// Records one step of the commander: what it was given, what it did and `said`, and beside it the truth.
@@ -441,14 +466,15 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
     }
 }
 
-impl<E, L, A, V, F> Locates for Commander<E, L, A, V, F>
+impl<E, L, A, V, F, G> Locates for Commander<E, L, A, V, F, G>
 where
     E: Estimator,
     L: CourseLaw + Clone,
     A: MotionLaw<V::Motion> + Clone,
     V: Manoeuvres + Clone,
     V::Command: FromPath,
-    F: Fn(&StartState) -> Result<E, NavError>,
+    F: Fn(&G::Start) -> Result<E, NavError>,
+    G: Aligner,
 {
     fn solution(&self) -> Option<Solution> {
         // One that makes no sense can't be sent, and the status says what is wrong.
@@ -486,10 +512,9 @@ fn commander<V: SimulatedVehicle>(
     let pilot = V::control().and_then(V::pilot).map_err(|fault| vehicle.refuse(fault))?;
 
     let section = Section::new("[estimator]");
-    let mut ins = config.estimator.ins_config().map_err(|error| section.refuse(error))?;
     // The alignment finds the heading with it, also for an estimator that doesn't use the magnetometer in flight.
     let field = earth_magnetic_field(&start.place.to_ecef(), config.source.date);
-    ins.magnetic_field = Some(field.map_err(|error| Section::new("[source]").refuse(error))?);
+    let field = field.map_err(|error| Section::new("[source]").refuse(error))?;
     let sigmas = world::start_sigmas();
     let biases = BiasSigmas {
         accel: sigmas.accel_bias,
@@ -497,15 +522,28 @@ fn commander<V: SimulatedVehicle>(
         baro: sigmas.baro_bias,
         mag: sigmas.mag_bias,
     };
-    let alignment = AlignmentConfig {
-        needs_barometer: config.estimator.baro,
-        ..AlignmentConfig::new(&ins.noise, biases)
+    let settings = config
+        .sensors_on_board()
+        .estimators(&config.estimator, &config.for_every_imu);
+    let align = |settings: &EstimatorConfig| {
+        let ins = InsConfig {
+            magnetic_field: Some(field),
+            ..settings.ins_config()?
+        };
+        let alignment = AlignmentConfig {
+            needs_barometer: settings.baro,
+            ..AlignmentConfig::new(&ins.noise, biases)
+        };
+        Alignment::new(ins, alignment)
     };
-    let alignment = Alignment::new(ins, alignment).map_err(|error| section.refuse(error))?;
-    let (settings, date) = (config.estimator.clone(), config.source.date);
-    let make_estimator: MakeEstimator = Box::new(move |start| {
-        let estimator = AnyIns::new(&settings, start, Some(date))?;
-        estimator_start.set(Some(*start));
+    let alignments: Result<Vec<_>, _> = settings.iter().map(align).collect();
+    let alignment = alignments
+        .and_then(AnyAligner::new)
+        .map_err(|error| section.refuse(error))?;
+    let date = config.source.date;
+    let make_estimator: MakeEstimator = Box::new(move |starts| {
+        let estimator = Navigation::new(&settings, starts, date)?;
+        estimator_start.set(Some(*starts.as_ref()));
         Ok(estimator)
     });
     let settings = CommanderConfig {
