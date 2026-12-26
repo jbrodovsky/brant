@@ -220,10 +220,10 @@ impl LidarRobot {
         seed: Seed,
     ) -> Result<Self, NavError> {
         let wheels = DifferentialDrive::new(Length::new::<meter>(0.033), Length::new::<meter>(0.16))?;
-        Self::with_wheels(plan, wheels, lidar, seed)
+        Self::with_base(plan, wheels, lidar, sensors, seed)
     }
 
-    /// The same with other wheels, such as those of a robot base that you have.
+    /// The same as [`new`](Self::new) with other wheels, such as those of a robot base that you have.
     ///
     /// [`radius`](Self::radius) is still that of the small robot.
     ///
@@ -234,6 +234,16 @@ impl LidarRobot {
         plan: FloorPlan,
         wheels: DifferentialDrive,
         lidar: LidarConfig,
+        seed: Seed,
+    ) -> Result<Self, NavError> {
+        Self::with_base(plan, wheels, lidar, &MotionSensors::wheels(), seed)
+    }
+
+    fn with_base(
+        plan: FloorPlan,
+        wheels: DifferentialDrive,
+        lidar: LidarConfig,
+        sensors: &MotionSensors,
         seed: Seed,
     ) -> Result<Self, NavError> {
         let config = RoverConfig {
