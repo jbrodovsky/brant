@@ -43,6 +43,25 @@ pub(super) fn suite(config: &SensorsConfig, seed: u64) -> Result<SensorSuite, Fl
     SensorSuite::new(errors, Seed::single(seed)).map_err(|error| section.refuse(error))
 }
 
+/// Refuses sensors with which a vehicle on the ground can't find out where it is and where it points. It would wait for them
+/// and never take off.
+pub(super) fn check_for_mission(config: &SensorsConfig, positions_from_outside: bool) -> Result<(), FlightError> {
+    let refuse = |problem: &str| Err(Section::new("[sensors]").refuse(problem));
+    if config.mag.is_none() {
+        return refuse(
+            "mag: a flight from the ground needs a magnetometer to find its heading before it takes off, also if its \
+             estimator doesn't use it in the air. Add `[sensors.mag]`, or `[mag]` in a file of its own",
+        );
+    }
+    if config.gnss.is_none() && !positions_from_outside {
+        return refuse(
+            "gnss: a flight from the ground needs its position before it takes off. Add `[sensors.gnss]`, or `[gnss]` in \
+             a file of its own, or let another program send it, with `[mavlink.odometry]`",
+        );
+    }
+    Ok(())
+}
+
 pub(crate) fn imu_errors(config: &ImuConfig) -> Result<ImuErrors, FlightError> {
     let section = Section::new("[sensors.imu]");
     let scale = section.more_than_zero("noise_scale", config.noise_scale)?;

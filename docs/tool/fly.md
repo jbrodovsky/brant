@@ -91,6 +91,7 @@ file = "examples/sensors.toml"
 | `gnss`, `baro`, `mag` | correct the estimate | `"zedf9p-rtk"`, `"bmp388"`, `"rm3100"` |
 | `airspeed`, `range` | tell the autopilot its airspeed, and the height above the ground for a landing | |
 
+A flight from the ground needs `mag` for its heading and `gnss` for its place before it takes off, and is refused without them.
 There can be two of `[[sensors.odometry]]`, such as wheels and a camera.
 
 !!! note "Odometry isn't used in a flight yet"

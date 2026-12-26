@@ -479,9 +479,9 @@ fn an_item_or_a_fence_that_cannot_be_is_named() {
 fn a_vehicle_that_never_gets_ready_says_why() {
     let folder = folder("not_ready");
     let mut config = demo(VehicleKind::FixedWing, &folder);
-    config.sensors = Some(SensorsConfig {
-        gnss: None,
-        ..config.sensors_on_board()
+    config.source.gnss_outage = Some(OutageConfig {
+        begin_s: 0.0,
+        duration_s: 1e4,
     });
     let error = fly::run(&config).unwrap_err();
     let message = error.to_string();
@@ -499,6 +499,37 @@ fn a_vehicle_that_never_gets_ready_says_why() {
     };
     assert_eq!(summary.duration, Micros(0));
     assert_eq!(summary.mission.unwrap().stages, []);
+}
+
+/// It would wait for its heading or its position for good, so it is refused before anything flies.
+#[test]
+fn a_mission_without_a_magnetometer_or_gnss_is_refused_before_the_start() {
+    for kind in [VehicleKind::Multirotor, VehicleKind::FixedWing] {
+        let config = demo(kind, &folder("lacks-a-sensor"));
+        let on_board = config.sensors_on_board();
+        for (key, sensors) in [
+            (
+                "mag",
+                SensorsConfig {
+                    mag: None,
+                    ..on_board.clone()
+                },
+            ),
+            ("gnss", SensorsConfig { gnss: None, ..on_board }),
+        ] {
+            let mut config = config.clone();
+            config.sensors = Some(sensors);
+            config.estimator.mag = false;
+            for refused in [fly::check(&config).unwrap_err(), fly::run(&config).unwrap_err()] {
+                let FlightError::Setting { section, problem } = refused else {
+                    panic!("{refused}");
+                };
+                assert_eq!(section, "[sensors]");
+                assert!(problem.starts_with(&format!("{key}: ")), "{problem}");
+            }
+            assert!(!config.output.folder.join("flight.mcap").exists());
+        }
+    }
 }
 
 /// On its launcher, an aircraft doesn't believe its airspeed, and in still air it feels the launch before it is fast enough
