@@ -1,10 +1,10 @@
 # brant-cli
 
-The command-line tool of [Brant](../../README.md). The binary is `brant`. It has seven commands: `setup` makes a config
-file to start from, `fly` flies a multirotor or a fixed-wing aircraft in a simulator, `plan` finds a route for one of them around forbidden areas and hills, `drive`
+The command-line tool of [Brant](../../README.md). The binary is `brant`. It has eight commands: `setup` makes a config
+file to start from, `fly` flies a multirotor or a fixed-wing aircraft in a simulator, `budget` says which error of a sensor costs such a flight the most, `plan` finds a route for one of them around forbidden areas and hills, `drive`
 lets a robot map simulated rooms and drive through them, `doctor` says what is wrong with the navigation in a flight
 log, also in one of PX4 or ArduPilot, `convert` turns such a log into one for `strapdown replay`, or into
-a Parquet table for analysis, and `diagram` checks and shows the block diagrams in a Rust file. The guide has a page on [`doctor`](../../docs/tool/doctor.md) and one on
+a Parquet table for analysis, and `diagram` checks and shows the block diagrams in a Rust file. The guide has a page on [`budget`](../../docs/tool/budget.md), one on [`doctor`](../../docs/tool/doctor.md) and one on
 [`convert`](../../docs/tool/convert.md).
 
 ## Installing
@@ -425,8 +425,9 @@ A small robot with a lidar is steered through an office that it doesn't know, an
 in metres, by its own map. `target/drive`, or the folder of `--output`, gets a log, a plot and the map. `--rooms` names a floor plan of your
 own, and another `--seed` gives other errors of the sensors. The command fails if the robot gives a goal up or touches a wall.
 A config file can say all of that too, as in `drive examples/drive.toml`, and the command line wins over it. In
-[`examples/drive.toml`](../../examples/drive.toml), there is every key but `solution_interval_s` of `[output]`, which is that
-of a flight. [The guide](../../docs/tool/drive.md) has more. In code, `brant_cli::drive::run`
+[`examples/drive.toml`](../../examples/drive.toml), there are the places to go to and the sensors. `[sensors]` is [that of a flight](#the-sensors), with
+`[[sensors.odometry]]`, `[sensors.imu]` and a `[sensors.lidar]`, whose `model` is `"small"` or `"ld19"`. The robot needs a lidar and at
+least one kind of odometry, and refuses other sensors. `solution_interval_s` of `[output]` is that of a flight, too. [The guide](../../docs/tool/drive.md) has more. In code, `brant_cli::drive::run`
 does the same.
 
 ## Looking at block diagrams
@@ -458,7 +459,7 @@ The last two are the messages `OutsideStatus` and `Status` of `brant-msgs`. `str
 `brant_cli::fly::FlightRecord` reads them.
 
 The log of a drive has the same format. `/odometry` has what the wheels measured, `/solution/wheels` where the robot is by its wheels
-alone, and `/extra/scan` each scan of the lidar and where it put the robot on its map. `brant_cli::drive::ScanRecord` reads the last.
+alone, or `/solution/motion` by other sensors in their place, and `/extra/scan` each scan of the lidar and where it put the robot on its map. `brant_cli::drive::ScanRecord` reads the last.
 
 ## License
 
