@@ -1,0 +1,27 @@
+[package]
+name = "brant-compare"
+description = "Flies the same missions with Brant and with PX4 in the same simulated world, and compares how they did."
+readme = "README.md"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+brant-cli.workspace = true
+clap.workspace = true
+mavlink.workspace = true
+num-traits.workspace = true
+strapdown.workspace = true
+strapdown-cli.workspace = true
+strapdown-physics.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+toml.workspace = true
+
+[lints]
+workspace = true

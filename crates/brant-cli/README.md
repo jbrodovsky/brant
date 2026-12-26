@@ -263,6 +263,7 @@ A `model` has the numbers of a datasheet, and a number that is stated wins over 
 | `[sensors.gnss]` | `model` | `"zedf9p-rtk"`, a u-blox ZED-F9P with an RTK fix | a simple receiver |
 | | `position_ned_m` | standard deviations of a fix's position to the north, to the east and down | `[1.5, 1.5, 3.0]` |
 | | `velocity_ned_m_s` | the same for its velocity | `[0.1, 0.1, 0.2]` |
+| | `lasting` | errors that drift, on top of that noise: `position_ned_m`, their standard deviations, and `time_constant_s`, after which all but 1/e of one is forgotten. A real receiver has them | none |
 | | `interval_s` | time from one fix to the next, from 0.001 to 1000000 | 1.0 |
 | | `delay_s` | how long the receiver calculates before a fix comes out, up to 1. A real one takes 0.05 to 0.2, see [below](#fixes-that-come-late) | 0.0 |
 | | `lever_arm_m` | from the centre of mass to the antenna, forward, to the right and down | `[0, 0, -0.1]` |

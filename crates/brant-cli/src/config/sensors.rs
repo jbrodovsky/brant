@@ -344,6 +344,8 @@ pub struct GnssConfig {
     pub position_ned_m: Option<[f64; 3]>,
     /// The standard deviations of its velocity, in m/s.
     pub velocity_ned_m_s: Option<[f64; 3]>,
+    /// Errors that last from one fix to the next. `None` is a receiver whose fixes only have new errors each time.
+    pub lasting: Option<LastingErrorConfig>,
     /// The time from one fix to the next, in seconds.
     pub interval_s: Option<f64>,
     /// How long the receiver calculates before a fix comes out, in seconds: 0.05 to 0.2 for a real one. What the
@@ -359,11 +361,24 @@ impl Default for GnssConfig {
             model: None,
             position_ned_m: None,
             velocity_ned_m_s: None,
+            lasting: None,
             interval_s: None,
             delay_s: 0.0,
             lever_arm_m: [0.0, 0.0, -0.1],
         }
     }
+}
+
+/// The part of a receiver's error that changes slowly, as from the ionosphere and from reflected signals.
+///
+/// It comes on top of the noise, and the fixes state both together. The estimator isn't told that this part lasts.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LastingErrorConfig {
+    /// The standard deviations to the north, to the east and down, in metres.
+    pub position_ned_m: [f64; 3],
+    /// How long an error lasts, in seconds: after this time, all but 1/e of it is forgotten.
+    pub time_constant_s: f64,
 }
 
 /// The GNSS receivers to choose from. In a config file, a model is its part number in small letters, without dashes.

@@ -399,6 +399,14 @@ fn a_number_of_a_sensor_that_can_not_be_used() {
             (receiver, "delay_s = nan"),
             (receiver, "position_ned_m = [1, 0, 1]"),
             (receiver, "velocity_ned_m_s = [1, 1, -1]"),
+            (
+                receiver,
+                "lasting = { position_ned_m = [1, 1, -1], time_constant_s = 100 }",
+            ),
+            (
+                receiver,
+                "lasting = { position_ned_m = [1, 1, 1], time_constant_s = 0 }",
+            ),
             (receiver, "lever_arm_m = [nan, 0, 0]"),
         ],
     );
