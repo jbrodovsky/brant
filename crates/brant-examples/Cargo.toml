@@ -20,16 +20,17 @@ rand_core.workspace = true
 rand_distr.workspace = true
 strapdown.workspace = true
 brant-flight.workspace = true
+# The exercises of `src/course.rs`.
+brant-map.workspace = true
+brant-route.workspace = true
+brant-world.workspace = true
 strapdown-physics.workspace = true
 
 [dev-dependencies]
 # Only the programs in `examples/` use these.
 brant-devices.workspace = true
 brant-drivers = { workspace = true, features = ["opti-track"] }
-brant-map.workspace = true
-brant-route.workspace = true
 brant-tags.workspace = true
-brant-world.workspace = true
 
 [lints]
 workspace = true
