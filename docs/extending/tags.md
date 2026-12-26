@@ -43,12 +43,12 @@ cargo run --release -p brant-examples --example tags
 ```text
 122 pictures, 1 of them didn't say where the vehicle was
 how far off the position was, in centimetres:   mean  worst
-  by each picture alone                          1.8    7.2
-  of the autopilot                               2.4    9.4
+  by each picture alone                          1.8    5.4
+  of the autopilot                               2.4    9.3
 it landed 0 cm from the start
 ```
 
-![How far off the position was over the time. Single pictures are up to 7 cm off, and the autopilot up to 9 cm, in a turn.](../figures/tags.svg)
+![How far off the position was over the time. Single pictures are up to 5 cm off, and the autopilot up to 9 cm, in a turn.](../figures/tags.svg)
 
 This puts the camera and the tags together:
 
