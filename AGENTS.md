@@ -32,6 +32,8 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
   `src/logs/` makes logs up, with a fault in each, for tests and for the guide.
 - `viewer/`: `brant-view`, a Python package that shows flights in Rerun, on top of strapdown's `viewer/`. No crate
   depends on it.
+- `python/`: `brant`, a Python package that runs the `brant` binary, which its wheel contains, and gives its results as
+  data frames. It has no Rust of its own.
 - `scoreboard/`: compares Brant's navigation with PX4's EKF2 on public flight logs, and writes the tables of `docs/scoreboard.md`. A
   Python package on which nothing depends. EKF2 is C++, so it is built in strapdown's `benchmarks/`, never in this workspace.
 - `examples/`: config files for `brant fly`, `brant drive` and `brant plan`.
@@ -64,6 +66,7 @@ just no-c         # no dependency may need a C toolchain
 just starter      # `starter/` on three targets: `apt install qemu-system-arm`
 just own-navigation   # the example that uses Brant from outside
 just viewer       # format, lint, licenses and tests of viewer/; needs uv
+just python       # the same for python/; needs `cargo install cargo-about --features cli`, too. `just licenses` after a change of dependencies
 just scoreboard-check   # the same for scoreboard/
 ```
 

@@ -10,6 +10,7 @@
 //! How far its navigation would have drifted without GNSS says [`outage`].
 //! The block diagrams in a Rust file are checked and drawn by [`mod@diagram`], without compiling them.
 //! Real sensors of a Linux computer are read, logged and navigated with by [`mod@record`].
+//! What these found is written as JSON by [`results`].
 //! A config file to start from is made by [`setup`].
 
 pub mod budget;
@@ -21,6 +22,7 @@ pub mod fly;
 pub mod outage;
 pub mod plan;
 pub mod record;
+pub mod results;
 pub mod setup;
 mod size;
 

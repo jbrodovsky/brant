@@ -40,6 +40,7 @@ noise of the IMU don't fit then, as on a vehicle that shakes a lot.
 | `--length-s` | how long each loss is | 60 |
 | `--every-s` | the time from the beginning of one loss to that of the next | 10 |
 | `--plot` | draws the errors into an SVG file | no plot |
+| `--json` | writes the errors of every second into a file for other programs | no file |
 | `--gnss-delay-s` | how long a fix was on its way, for PX4 and ArduPilot | what the log says, as for [`convert`](convert.md) |
 
 ## What it does

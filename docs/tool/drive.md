@@ -131,7 +131,7 @@ brant-view target/drive/drive.mcap
 
 The log has all that the robot was given: each reading of its wheels, or of what it has in their place, and each scan. So you can try other settings of the
 [`Mapper`](../rooms/slam.md) on the same drive. `brant_cli::drive::ScanRecord` reads the scans, and a mapper with the same settings
-makes the same map of them, bit for bit. `strapdown replay` can't replay it, because its filters are built around an IMU.
+makes the same map of them, bit for bit. `brant replay` can't replay it, because its filters are built around an IMU.
 
 ## Change the robot, or steer it yourself
 
