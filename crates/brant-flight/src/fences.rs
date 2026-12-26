@@ -2,7 +2,7 @@
 
 use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length;
-use strapdown::{Geodetic, TangentPlane, Vec3};
+use strapdown::{Ecef, Geodetic, Position, TangentPlane, Vec3};
 
 use crate::{Geofence, GeofenceError, Mission, MissionItem, Obstacle, Place};
 
@@ -43,19 +43,29 @@ impl Fences {
         }
         Ok(Self {
             fences: places,
-            origin: Some(origin),
+            origin: (!fences.is_empty()).then_some(origin),
         })
     }
 
     /// Where they are for a vehicle that is armed at `start`.
-    pub(crate) fn seen_from(&self, start: Geodetic) -> FencesFromStart {
+    pub(crate) fn seen_from(&self, start: &Vec3<Ecef, Position>) -> FencesFromStart {
         let Some(origin) = self.origin else {
             return FencesFromStart::default();
         };
         let from_origin = TangentPlane::new(origin);
-        let from_start = TangentPlane::new(start);
+        let is_near = from_origin.to_local(start).norm() <= Length::new::<length::meter>(FURTHEST_START);
+        // A place without a latitude isn't near either, and one that isn't a number is no place.
+        let place = Geodetic::from_ecef(start).ok().filter(|_| is_near);
+        let Some(place) = place else {
+            return FencesFromStart {
+                fences: self.fences,
+                are_too_far: true,
+            };
+        };
+        let from_start = TangentPlane::new(place);
         let moved = |corner: Place| {
-            let corner = Vec3::north_east_down::<length::meter>(corner.north.value, corner.east.value, 0.0);
+            let [north, east] = [corner.north, corner.east].map(|side| side.get::<length::meter>());
+            let corner = Vec3::north_east_down::<length::meter>(north, east, 0.0);
             let corner = from_start
                 .to_local(&from_origin.to_ecef(&corner))
                 .get::<length::meter>();
@@ -64,10 +74,9 @@ impl Fences {
                 east: Length::new::<length::meter>(corner.y),
             }
         };
-        let distance = from_origin.to_local(&start.to_ecef()).norm();
         FencesFromStart {
             fences: self.fences.map(|fence| fence.map(|fence| fence.with_corners(moved))),
-            are_too_far: distance > Length::new::<length::meter>(FURTHEST_START),
+            are_too_far: false,
         }
     }
 }
@@ -164,7 +173,7 @@ mod tests {
     /// These fences for a vehicle that is armed at their origin.
     fn from_origin(fences: &[Geofence]) -> FencesFromStart {
         let origin = on_earth(45.0, 10.0);
-        Fences::new(origin, fences).unwrap().seen_from(origin)
+        Fences::new(origin, fences).unwrap().seen_from(&origin.to_ecef())
     }
 
     /// The corners of a square with sides of 100 m.
@@ -212,7 +221,7 @@ mod tests {
         let origin = on_earth(70.0, 10.0);
         let fences = Fences::new(origin, &[Geofence::keep_out(&square(200.0, 0.0)).unwrap()]).unwrap();
         let start = beside(origin, 0.0, 5000.0);
-        let from_there = fences.seen_from(start);
+        let from_there = fences.seen_from(&start.to_ecef());
         for [north, east] in [[151.0, 0.0], [249.0, 0.0], [200.0, -49.0], [200.0, 49.0]] {
             for (reach, is_forbidden) in [(1.0, true), (1.1, false)] {
                 let point = beside(origin, 200.0 + (north - 200.0) * reach, east * reach);
@@ -226,19 +235,30 @@ mod tests {
             }
         }
         assert_eq!(from_there.forbidding(place(200.0, 0.0)), None);
-        assert_eq!(fences.seen_from(origin).forbidding(place(200.0, 0.0)), Some(1));
+        assert_eq!(
+            fences.seen_from(&origin.to_ecef()).forbidding(place(200.0, 0.0)),
+            Some(1)
+        );
     }
 
     #[test]
     fn fences_far_from_the_start_forbid_everything() {
         let origin = on_earth(45.0, 10.0);
         let fences = Fences::new(origin, &[Geofence::keep_out(&square(200.0, 0.0)).unwrap()]).unwrap();
-        let forbidden_from = |start| fences.seen_from(start).forbidding(place(0.0, 0.0));
+        let forbidden_from = |start: Geodetic| fences.seen_from(&start.to_ecef()).forbidding(place(0.0, 0.0));
         assert_eq!(forbidden_from(beside(origin, 0.0, 99_000.0)), None);
         assert_eq!(forbidden_from(beside(origin, 0.0, 101_000.0)), Some(1));
         // Right on the other side of the Earth.
         assert_eq!(forbidden_from(on_earth(-45.0, -170.0)), Some(1));
-        let none = Fences::default().seen_from(on_earth(-45.0, -170.0));
-        assert_eq!(none.forbidding(place(0.0, 0.0)), None);
+        // Places that no alignment should give.
+        for nowhere in [[0.0; 3], [f64::NAN; 3], [f64::INFINITY; 3]] {
+            let from_there = fences.seen_from(&Vec3::from_si(nowhere.into()));
+            assert_eq!(from_there.forbidding(place(0.0, 0.0)), Some(1), "{nowhere:?}");
+        }
+        for none in [Fences::default(), Fences::new(origin, &[]).unwrap()] {
+            assert_eq!(none, Fences::default());
+            let from_there = none.seen_from(&on_earth(-45.0, -170.0).to_ecef());
+            assert_eq!(from_there.forbidding(place(0.0, 0.0)), None);
+        }
     }
 }

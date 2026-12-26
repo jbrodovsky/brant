@@ -1,13 +1,12 @@
 //! What can go wrong with a drive.
 
-use std::io;
-use std::path::PathBuf;
-
 use brant_map::MapError;
 use brant_route::RouteError;
 use brant_world::WorldError;
 use strapdown::NavError;
 use strapdown::nalgebra::Vector2;
+use strapdown_cli::files::FileError;
+use strapdown_cli::log::LogError;
 
 /// Why a robot can't drive, or its results can't be written.
 #[derive(Debug, thiserror::Error)]
@@ -17,7 +16,7 @@ pub enum DriveError {
     #[error("the floor plan has no `way`: the places, [north, east], that show a robot all of it")]
     NoWay,
     /// There is nowhere to go.
-    #[error("no goal is given")]
+    #[error("no goal is given: name one with `--to`, or with `[[goal]]` in the config file")]
     NoGoal,
     /// The robot can't go to a goal.
     #[error("can't go to {},{}: {source}", goal.x, goal.y)]
@@ -27,14 +26,15 @@ pub enum DriveError {
         /// Why not.
         source: RouteError,
     },
-    /// A result can't be written.
-    #[error("can't write {path}: {source}")]
-    Write {
-        /// The file or folder.
-        path: PathBuf,
-        /// Why not.
-        source: io::Error,
-    },
+    /// A setting of the output can't be used.
+    #[error("[output]: {0}")]
+    Output(&'static str),
+    /// Something went wrong with a file or a folder.
+    #[error(transparent)]
+    File(#[from] FileError),
+    /// The log can't be written.
+    #[error(transparent)]
+    Log(#[from] LogError),
     /// The floor plan can't be read.
     #[error(transparent)]
     World(#[from] WorldError),

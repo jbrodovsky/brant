@@ -1,0 +1,142 @@
+//! What a drive leaves behind, but for the map: its log and its plot.
+
+use std::fs::{self, File};
+use std::io::Write as _;
+
+use strapdown::uom::si::angle::radian;
+use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Velocity};
+use strapdown::uom::si::length::meter;
+use strapdown::uom::si::velocity::meter_per_second;
+use strapdown::{MeasurementReport, Micros, NavSolution, SensorEvent, StartBiases, StartSigmas, StartState};
+use strapdown_cli::files::{Unfinished, io_error};
+use strapdown_cli::log::{FlightTruth, LogError, LogItem, LogWriter, SolutionInterval};
+use strapdown_physics::{BodyState, VehicleId};
+
+use super::{DriveError, ScanRecord};
+use crate::config::Output;
+
+/// The only robot of a drive.
+const ROBOT: VehicleId = VehicleId(0);
+/// What the log calls the estimator that has only the wheels.
+const WHEELS: &str = "wheels";
+
+/// Collects the log, and writes it and the plot to files with temporary names.
+///
+/// The log has all that the robot was given, in its order, so the same estimator and the same mapper make the same of it,
+/// bit for bit.
+pub(super) struct Recorder {
+    log: LogWriter,
+    // The open file comes before the unfinished ones, so that it is closed before those are removed.
+    plot_file: File,
+    unfinished_log: Unfinished,
+    unfinished_plot: Unfinished,
+    solution_interval: SolutionInterval,
+    last: Option<(NavSolution, FlightTruth)>,
+}
+
+impl Recorder {
+    /// Makes the files in the folder of `output`, and the folder if there is none. The estimator starts with this solution.
+    pub(super) fn create(output: &Output, start: &NavSolution) -> Result<Self, DriveError> {
+        let solution_interval = output.solution_interval().ok_or(DriveError::Output(
+            "solution_interval_s: it must be zero or more seconds",
+        ))?;
+        let folder = &output.folder;
+        fs::create_dir_all(folder).map_err(io_error(folder))?;
+        let (unfinished_log, log_file) = Unfinished::create(&folder.join("drive.mcap"))?;
+        let (unfinished_plot, plot_file) = Unfinished::create(&folder.join("track.svg"))?;
+        let mut log = LogWriter::start(unfinished_log.path(), log_file)?;
+        log.write(ROBOT, &LogItem::Start(start_state(start)))?;
+        Ok(Self {
+            log,
+            plot_file,
+            unfinished_log,
+            unfinished_plot,
+            solution_interval: SolutionInterval::new(solution_interval),
+            last: None,
+        })
+    }
+
+    /// Records what the wheels measured, and what the estimator said to it.
+    pub(super) fn add_event(&mut self, event: &SensorEvent, reports: &[MeasurementReport]) -> Result<(), LogError> {
+        self.log.write(ROBOT, &LogItem::Event(*event))?;
+        for report in reports {
+            let (name, report) = (WHEELS.to_owned(), *report);
+            self.log.write(ROBOT, &LogItem::Report { name, report })?;
+        }
+        Ok(())
+    }
+
+    /// Records where the robot is by its wheels, and beside it the true `state` at `time`, if it is time for another solution.
+    pub(super) fn add_solution(
+        &mut self,
+        solution: &NavSolution,
+        time: Micros,
+        state: &BodyState,
+    ) -> Result<(), LogError> {
+        let truth = FlightTruth {
+            time,
+            state: *state,
+            // There is no wind in a building.
+            airspeed: state.velocity.norm(),
+        };
+        self.last = Some((*solution, truth));
+        if self.solution_interval.is_due(solution) {
+            self.write_solution(solution, &truth)?;
+        }
+        Ok(())
+    }
+
+    fn write_solution(&mut self, solution: &NavSolution, truth: &FlightTruth) -> Result<(), LogError> {
+        let (name, solution) = (WHEELS.to_owned(), *solution);
+        self.log.write(ROBOT, &LogItem::Solution { name, solution })?;
+        self.log.write(ROBOT, &LogItem::Truth(*truth))
+    }
+
+    /// Records a scan, and where it puts the robot on its map.
+    pub(super) fn add_scan(&mut self, scan: &ScanRecord) -> Result<(), LogError> {
+        let item = scan.to_item().map_err(|cause| LogError::Encode {
+            path: self.unfinished_log.path().to_owned(),
+            channel: "/extra/scan".to_owned(),
+            cause,
+        })?;
+        self.log.write(ROBOT, &item)
+    }
+
+    /// Writes the last solution and the `plot`, and gives both files their names.
+    pub(super) fn finish(mut self, plot: &str) -> Result<(), DriveError> {
+        if let Some((solution, truth)) = self.last.filter(|(last, _)| self.solution_interval.lacks(last)) {
+            self.write_solution(&solution, &truth)?;
+        }
+        self.log.finish()?;
+        self.plot_file
+            .write_all(plot.as_bytes())
+            .map_err(io_error(self.unfinished_plot.path()))?;
+        // Neither has the name of a folder, so the second is as good as sure to follow the first.
+        self.unfinished_log.put_in_place()?;
+        Ok(self.unfinished_plot.put_in_place()?)
+    }
+}
+
+/// The start of an estimator whose first solution is `start`. It takes what isn't on the floor for known.
+fn start_state(start: &NavSolution) -> StartState {
+    let [north, east, _] = start.position_covariance.standard_deviations::<meter>();
+    let [speed_north, speed_east, _] = start.velocity_covariance.standard_deviations::<meter_per_second>();
+    let [_, _, heading] = start.attitude_covariance.standard_deviations::<radian>();
+    StartState {
+        time: start.time,
+        position: start.position,
+        velocity: start.velocity,
+        attitude: start.attitude,
+        biases: StartBiases::default(),
+        sigmas: StartSigmas {
+            position: Length::new::<meter>(north.max(east)),
+            velocity: Velocity::new::<meter_per_second>(speed_north.max(speed_east)),
+            tilt: Angle::default(),
+            heading: Angle::new::<radian>(heading),
+            accel_bias: Acceleration::default(),
+            gyro_bias: AngularVelocity::default(),
+            baro_bias: Length::default(),
+            mag_bias: MagneticFluxDensity::default(),
+        },
+    }
+}

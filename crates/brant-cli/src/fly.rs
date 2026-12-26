@@ -53,11 +53,12 @@ use crate::config::{FlightConfig, VehicleKind};
 use strapdown_cli::log::FlightTruth;
 use strapdown_cli::replay::AnyIns;
 
+pub use crate::size::Size;
 pub(crate) use abilities::{Abilities, mission_style};
 pub use error::{BadEnd, FlightError, FlightPart};
 pub use flight_record::{ActuatorSettings, FlightRecord};
 pub use mission_total::{MissionSummary, StageSummary, TouchdownSummary};
-pub use summary::{FlightSummary, LegSummary, MeasurementSummary, NavigationError, OutageSummary, PartFailure, Size};
+pub use summary::{FlightSummary, LegSummary, MeasurementSummary, NavigationError, OutageSummary, PartFailure};
 
 use error::Section;
 use legs::PlannedLeg;
@@ -127,6 +128,35 @@ pub fn warning(config: &FlightConfig) -> Result<Option<String>, FlightError> {
             "the flight takes about {hours:.1} hours of simulated time, and its log will have about {gigabytes:.1} GB"
         )
     }))
+}
+
+/// Whether the vehicle can fly as `config` says, as far as that can be told before the start.
+///
+/// It makes all parts of the flight, but nothing flies, no file is written, and no port is opened. The section `[output]` isn't checked.
+///
+/// # Errors
+///
+/// Returns a [`FlightError`] if a setting can't be used, if the mission file can't be read, or if the vehicle can't fly a
+/// leg. The message names the section. It is also one if the wind is beyond the limits of the vehicle for its missions.
+/// [`run`] doesn't refuse that, and such a flight can still go well.
+pub fn check(config: &FlightConfig) -> Result<(), FlightError> {
+    match config.vehicle.kind {
+        VehicleKind::Multirotor => check_for::<X500>(config),
+        VehicleKind::FixedWing => check_for::<Aerosonde>(config),
+    }
+}
+
+fn check_for<V: SimulatedVehicle>(config: &FlightConfig) -> Result<(), FlightError> {
+    if let Some(orders) = orders_of(config)? {
+        return mission::check::<V>(config, orders);
+    }
+    let plan = Plan::<V>::new(config)?;
+    V::attitude_law(config.controller.kind).map_err(|fault| Section::new("[controller]").refuse(fault))?;
+    let steady_flight = V::steady_flight(&plan.control, plan.start.course, plan.start.speed, plan.wind);
+    let world = world::simulator(&config.source, &plan.start, &steady_flight)?;
+    estimator(config, &world::estimator_start(world.state(), &plan.start.plane))?;
+    Outage::new(&config.source.sensors)?;
+    Ok(())
 }
 
 /// How long the flight of `config` should take.

@@ -9,8 +9,8 @@ use strapdown::uom::si::{angle, length, velocity};
 use strapdown::{Ltp, Micros, Position, TangentPlane, Vec3};
 use strapdown_physics::Touchdown;
 
-use super::summary::{Size, SizeTotal};
 use super::world::Outage;
+use crate::size::{Size, SizeTotal};
 use strapdown_cli::log::FlightTruth;
 use strapdown_cli::table::table;
 

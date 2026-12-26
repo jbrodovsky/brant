@@ -13,6 +13,8 @@ cargo run --release -p brant-cli -- fly examples/multirotor.toml
 | `examples/multirotor.toml` | the x500 along three lines and an orbit, from the air, in gusts |
 | `examples/fixed-wing.toml` | the Aerosonde along two lines and one and a half circles |
 
+To write one of your own, let [`brant setup`](setup.md) make a file to start from.
+
 ## The config
 
 This is the whole config of the first one:
@@ -81,6 +83,15 @@ These are the errors of the position and the velocity, RMS, on the flights of th
 
 A [replay](https://github.com/jbrodovsky/strapdown-rs/blob/v2/docs/tool/replay.md) leaves late fixes unused if its config doesn't
 say otherwise, so copy the line there.
+
+## Again, with other random numbers
+
+`--seed` gives the sensors and the gusts other random numbers, and `--output` puts the results into another folder. Both win over the
+config, so you can compare flights without a copy of it:
+
+```bash
+cargo run --release -p brant-cli -- fly examples/multirotor.toml --seed 2 --output target/second
+```
 
 ## What comes out
 
