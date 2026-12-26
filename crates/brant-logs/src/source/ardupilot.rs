@@ -6,6 +6,7 @@ use strapdown::uom::si::angle;
 use strapdown::uom::si::f64::Angle;
 use strapdown::{Body, Ned, RollPitchHeading, Rot};
 
+use crate::aiding::{AidingSample, Reading};
 use crate::flight::{
     Autopilot, Bias, BiasOf, Event, EventKind, Flight, GnssFix, Innovations, Measurement, Refusals, SetDelay, State,
     Vibration, spans_of,
@@ -14,12 +15,12 @@ use crate::recording::{Attitude, ImuSample};
 use crate::series::{Series, Span};
 use crate::table::{Table, Tables};
 
-use super::{imu_samples, is_code, length, logged, numbers, stream};
+use super::{imu_samples, is_code, length, logged, numbers, readings, stream};
 
 /// The messages that are read.
 pub(crate) const MESSAGES: &[&str] = &[
-    "ARM", "ATT", "BARO", "BAT", "CTUN", "ERR", "EV", "GPA", "GPS", "IMU", "MAG", "NKF1", "NKF2", "NKF3", "NKF4",
-    "STAT", "VIBE", "XKF1", "XKF2", "XKF3", "XKF4",
+    "ARM", "ARSP", "ATT", "BARO", "BAT", "CTUN", "ERR", "EV", "GPA", "GPS", "IMU", "MAG", "NKF1", "NKF2", "NKF3",
+    "NKF4", "STAT", "VIBE", "XKF1", "XKF2", "XKF3", "XKF4",
 ];
 
 /// The number of an `EV` message for the take-off.
@@ -553,4 +554,22 @@ pub(crate) fn attitudes(log: &Tables) -> Vec<Attitude> {
             }
         })
         .collect()
+}
+
+/// What the first barometer, magnetometer and airspeed sensor measured.
+pub(crate) fn aiding(log: &Tables) -> Vec<AidingSample> {
+    let mut samples = Vec::new();
+    if let Some(table) = log.table("BARO", 0) {
+        samples.extend(readings(table, ["Press"], |[pressure]| Reading::Pressure(pressure)));
+    }
+    if let Some(table) = log.table("MAG", 0) {
+        // The log has milligauss.
+        samples.extend(readings(table, ["MagX", "MagY", "MagZ"], |field| {
+            Reading::Field(field.map(|component| component * 1e-3))
+        }));
+    }
+    if let Some(table) = log.table("ARSP", 0) {
+        samples.extend(readings(table, ["Airspeed"], |[airspeed]| Reading::Airspeed(airspeed)));
+    }
+    samples
 }

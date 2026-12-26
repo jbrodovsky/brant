@@ -12,10 +12,13 @@ It prints what it wrote. This is a public log of PX4:
 
 ```text
 segments: 1
-IMU samples: 24440 at 250 Hz
+IMU samples: 60194 at 200 Hz
 gaps: 0
-GNSS fixes: 488
-dropped fixes: 47
+GNSS fixes: 1525
+dropped fixes: 37
+barometer samples: 1526 at 6 Hz
+magnetometer samples: 611 at 2 Hz
+airspeed samples: 0
 skipped samples: 0
 GNSS delay: 110 ms (EKF2_GPS_DELAY)
 heights: above the ellipsoid
@@ -37,7 +40,8 @@ folder = "target/replay"
 
 ## What is in it
 
-The new log has the data of the IMU and the fixes of the first GNSS receiver.
+The new log has the data of the IMU, the fixes of the first GNSS receiver, and what the barometer, the magnetometer and the
+airspeed sensor measured.
 
 - **Start:** a filter starts 2 s before the first take-off, because the autopilot's heading is at its best then. If nothing says
   when the vehicle flew, it starts at the first fix. The position and velocity are from the fix, and the attitude is what the
@@ -47,6 +51,11 @@ The new log has the data of the IMU and the fixes of the first GNSS receiver.
 - **Delay:** a fix is put at the time at which it was measured, not at which the autopilot got it. The delay is the one that the
   autopilot was told. `--gnss-delay-s` sets another, which helps with ArduPilot: its logs often don't have one.
 - **Accuracy:** each fix has what the receiver says of it. What it doesn't say counts as 15 m, 1000 m of height or 100 m/s.
+- **Other sensors:** strapdown's filters use a barometer if the config says `baro = true`, and a magnetometer if it says `mag = true` and
+  the source has a `date`. They can't use an airspeed yet. No log says how good these sensors are, so the new one has what PX4's
+  estimator takes them to be by default.
+- **Airspeed:** without a sensor that works, PX4 can log the ground speed less the wind, or an airspeed that it worked out from the
+  thrust. Neither is a measurement, so they are left out.
 
 ## How far to trust it
 
@@ -62,7 +71,8 @@ filter is better.
   `convert` says so. Set it to log the IMU faster before you fly.
 - **No antenna offset is written.** If the antenna is far from the autopilot, set `gnss_lever_arm_m` for the estimator.
 - **Without GNSS, there is nothing to start from.** 50 of the 243 logs never had a fix.
-- Barometer, magnetometer and airspeed are left out.
+- **PX4 logs the other sensors slowly** unless told otherwise: the barometer at 5 Hz and the magnetometer at 2 Hz. Its own estimator
+  had more than that in flight. For a log with every sample, add the profile for replaying the estimator to `SDLOG_PROFILE`.
 
 ## As a table
 
