@@ -44,4 +44,4 @@ def replay(
     }
     with config_file(config) as path, results_file(".json") as results:
         run("replay", path, "--json", results)
-        return Replay(table(read_json(results), "name", "segments"), Path(output))
+        return Replay(table(read_json(results)["filters"], "name", "segments"), Path(output))

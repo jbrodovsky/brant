@@ -11,7 +11,7 @@ from typing import Any
 import polars as pl
 
 from brant.logs import Log, read
-from brant.program import AnyPath, BrantError, Config, config_file, read_json, results_file, run, table
+from brant.program import AnyPath, BrantError, Config, config_file, has_results, read_json, results_file, run, table
 
 
 @dataclass(frozen=True)
@@ -60,7 +60,8 @@ def fly(config: Config, output: AnyPath, *, seed: int | None = None) -> Flight:
         try:
             run(*arguments)
         except BrantError:
-            if not results.is_file():
+            # A flight that ended badly has results, too. Without them, or with a part of them, something else failed.
+            if not has_results(results):
                 raise
         return Flight(read_json(results), Path(output))
 

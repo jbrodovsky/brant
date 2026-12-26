@@ -1,13 +1,17 @@
 """Runs the program for real: it flies for some seconds, and its results come back as data frames."""
 
 import math
+import os
+import sys
 import tomllib
+from importlib.metadata import distribution
 from pathlib import Path
 
 import polars as pl
 import pytest
 
 import brant
+from brant.program import table
 
 EXAMPLES = Path(__file__).parents[2] / "examples"
 
@@ -98,3 +102,46 @@ def test_errors_are_those_of_the_program(tmp_path):
 def test_a_program_of_ones_own_can_be_named(monkeypatch):
     monkeypatch.setenv("BRANT", "/somewhere/brant")
     assert brant.find_program() == Path("/somewhere/brant")
+
+
+def program(folder: Path, results: str) -> Path:
+    """A stand-in for `brant` that writes these `results` where ``--json`` says, and fails."""
+    script = folder / "brant.py"
+    lines = [
+        f"#!{sys.executable}",
+        "import sys",
+        "path = sys.argv[sys.argv.index('--json') + 1]",
+        f"open(path, 'w').write({results!r})",
+        "sys.exit('error: the disk is full')",
+    ]
+    script.write_text("\n".join(lines))
+    script.chmod(0o755)
+    return script
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows doesn't start a script by its first line")
+def test_half_a_file_of_results_does_not_hide_the_error(monkeypatch, tmp_path):
+    monkeypatch.setenv("BRANT", str(program(tmp_path, '{"format": 1, "bad_')))
+    with pytest.raises(brant.BrantError, match="the disk is full"):
+        brant.fly({}, tmp_path)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows doesn't start a script by its first line")
+@pytest.mark.parametrize("results", ['{"format": 2}', '{"bad_end": null}', "[]"])
+def test_results_of_another_format_are_an_error(monkeypatch, tmp_path, results):
+    monkeypatch.setenv("BRANT", str(program(tmp_path, results)))
+    with pytest.raises(brant.BrantError, match="this package reads format 1"):
+        brant.fly({}, tmp_path)
+
+
+def test_a_column_without_any_number_is_still_one_of_numbers():
+    frame = table([{"name": "ekf", "rms_m": None, "bad_end": None}])
+    assert frame.schema == {"name": pl.String, "rms_m": pl.Float64, "bad_end": pl.String}
+
+
+def test_the_package_has_the_licenses_of_the_crates_in_the_program():
+    files = distribution("brant").files
+    [notices] = [file for file in files if file.name == "THIRD-PARTY-LICENSES.txt"]
+    text = notices.read_text(encoding="utf-8")
+    assert "Apache License" in text
+    assert "strapdown" in text
