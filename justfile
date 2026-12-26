@@ -9,7 +9,7 @@ default:
     @just --list
 
 # Every CI job, in order.
-ci: fmt deny clippy test rustdoc user-guide bare-metal no-c starter own-navigation viewer python
+ci: fmt deny clippy test rustdoc user-guide bare-metal no-c starter own-navigation viewer python scoreboard-check
 
 # rustfmt: check formatting.
 fmt:
@@ -21,6 +21,7 @@ fmt-fix:
     cd examples/own-navigation && cargo fmt
     cd viewer && uv run ruff format
     cd python && uv run ruff format
+    cd scoreboard && uv run ruff format
 
 # Rules and reasons are in deny.toml. Needs `cargo install cargo-deny`.
 # dependencies: no GPL, LGPL or AGPL, crates.io and strapdown-rs as the only sources, one copy of the shared crates.
@@ -178,3 +179,15 @@ python:
 # Show a log in the Rerun viewer.
 view *arguments:
     uv run --project viewer brant-view {{arguments}}
+
+# scoreboard: format, lint, licenses and tests of the Python package in scoreboard/. It downloads and scores nothing.
+scoreboard-check:
+    cd scoreboard && uv run --locked ruff format --check
+    cd scoreboard && uv run --locked ruff check
+    cd scoreboard && uv run --locked --with pip-licenses==5.5.0 pip-licenses --allow-only="0BSD;Apache-2.0;Apache-2.0 OR BSD-2-Clause;BSD License;BSD-2-Clause;BSD-3-Clause;BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0;MIT;MIT License;MIT OR Apache-2.0;MIT-CMU;PSF-2.0"
+    cd scoreboard && uv run --locked pytest
+
+# Runs Brant's navigation and PX4's EKF2 on public flight logs, and writes docs/scoreboard.md (not a CI job: it downloads some
+# 2 GB and takes an hour or so). Needs a C++ compiler and CMake.
+scoreboard:
+    cd scoreboard && uv run --locked brant-scoreboard run
