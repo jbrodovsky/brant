@@ -182,12 +182,19 @@ fn environment(config: &SimulatorSource, start: &Start) -> Result<Environment, F
     })
 }
 
-/// The vehicle at rest at `start` before its mission, with everything around it.
+/// The vehicle at rest at `start` before its mission, with everything around it. It is refused if it lacks a sensor without
+/// which it would never get ready.
 pub(super) fn simulator_at_rest<V: SimulatedVehicle>(
     config: &FlightConfig,
     start: &Start,
 ) -> Result<Simulator<V::Airframe, 4>, FlightError> {
-    let sensors = sensors::suite(&config.sensors_on_board(), config.source.seed)?;
+    let on_board = config.sensors_on_board();
+    let positions_from_outside = config
+        .mavlink
+        .as_ref()
+        .is_some_and(|mavlink| mavlink.odometry.is_some());
+    sensors::check_for_mission(&on_board, positions_from_outside)?;
+    let sensors = sensors::suite(&on_board, config.source.seed)?;
     let dynamics = V::at_rest(environment(&config.source, start)?, start)
         .map_err(|error| Section::new("[source.start]").refuse(error))?;
     let off = V::for_airframe(&V::actuators_off());

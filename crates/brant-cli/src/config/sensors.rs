@@ -20,6 +20,8 @@ use super::{ConfigError, EstimatorConfig, VehicleKind, read_file};
 /// **The autopilot of a flight moves on with an IMU, so [`run`](crate::fly::run) refuses a package without one.** It
 /// simulates and logs odometry, and its estimator leaves that unused.
 ///
+/// One from the ground also needs the magnetometer and GNSS, to find its heading and its place before it takes off.
+///
 /// In a file, a section without keys is a sensor with the defaults below. A `model` puts the numbers of a datasheet in
 /// their place, and a number that is stated wins over both.
 ///

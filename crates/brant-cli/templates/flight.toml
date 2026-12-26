@@ -102,7 +102,8 @@ kind = "multirotor"
 #interval_s = 0.05
 #delay_s = 0.04
 
-# Sensors that correct the estimate.
+# Sensors that correct the estimate. A flight from the ground needs GNSS for its
+# place and the magnetometer for its heading before it takes off.
 [sensors.gnss]
 # "zedf9p-rtk" is a u-blox ZED-F9P with an RTK fix. By default, it is a simple
 # receiver.

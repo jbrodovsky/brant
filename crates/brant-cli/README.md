@@ -268,6 +268,9 @@ A `model` has the numbers of a datasheet, and a number that is stated wins over 
 | `[sensors.range]` | `noise_m`, `interval_s` | the same for a range finder that looks down, for a landing | 0.03, 0.02 |
 | | `limit_m` | from how far away it sees the ground | 40.0 |
 
+**A mission needs GNSS and a magnetometer**, also if `[estimator]` has `mag = false`: the vehicle finds its place and its heading
+with them before it takes off. With `[mavlink.odometry]`, another program can give the place.
+
 **A flight needs an IMU**, because its estimator can't move on with odometry yet. Odometry is simulated and logged, and the
 estimator leaves it unused.
 
