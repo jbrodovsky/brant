@@ -17,9 +17,9 @@ smaller or larger Brant's error typically is.
 | no magnetometer, every fix | 12 : 4 : 3 | -5% | 19 : 4 : 3 |
 | no magnetometer, 60 s without GNSS | 14 : 4 : 1 | -22% | 21 : 4 : 1 |
 | noisy IMU, every fix | 12 : 4 : 3 | -5% | 18 : 4 : 4 |
-| noisy IMU, 60 s without GNSS | 13 : 6 : 0 | -29% | 20 : 6 : 0 |
+| noisy IMU, 60 s without GNSS | 13 : 6 : 0 | -28% | 20 : 6 : 0 |
 | late GNSS, every fix | 18 : 0 : 1 | -13% | 25 : 0 : 1 |
-| late GNSS, 60 s without GNSS | 14 : 5 : 0 | -19% | 21 : 5 : 0 |
+| late GNSS, 60 s without GNSS | 14 : 5 : 0 | -34% | 21 : 5 : 0 |
 
 <!-- Summary ends -->
 
@@ -58,32 +58,32 @@ The errors are in metres, with every sensor. The better one is in bold.
 
 | Log | Vehicle | PX4 | Every fix: Brant | EKF2 | Without GNSS: Brant | EKF2 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `234e1278-42c5-41dc-9437-842bcce0882a` | Fixed Wing | v1.17.0 | 0.47 | 0.47 | **14.73** | 17.38 |
+| `234e1278-42c5-41dc-9437-842bcce0882a` | Fixed Wing | v1.17.0 | 0.47 | 0.47 | **14.73** | 17.44 |
 | `58fb93d1-3cda-4e11-b171-26be2705ba7a` | Fixed Wing | v1.14.4 | 0.22 | **0.17** | **13.41** | 16.65 |
 | `a3171008-e747-4e7e-b97e-30564849729b` (2 holes) | Fixed Wing | v1.16.0 | **0.34** | 4.43 | **10.59** | 23.49 |
-| `a97a6b28-c724-444d-812b-db3cd9755bd6` | Fixed Wing | v1.14.3 | **0.79** | 0.88 | **5.73** | 14.83 |
-| `e4717cd2-2c99-4675-8710-118050a56a87` (4 holes) | Fixed Wing | v1.14.3 | **0.35** | 25.62 | **18.79** | 390.25 |
-| `f19045fe-a459-44c7-b81b-586b33053289` | Fixed Wing | v1.17.0 | **0.11** | 0.18 | 15.32 | **14.20** |
+| `a97a6b28-c724-444d-812b-db3cd9755bd6` | Fixed Wing | v1.14.3 | **0.79** | 0.88 | **5.73** | 14.84 |
+| `e4717cd2-2c99-4675-8710-118050a56a87` (4 holes) | Fixed Wing | v1.14.3 | **0.35** | 25.62 | **18.60** | 390.25 |
+| `f19045fe-a459-44c7-b81b-586b33053289` | Fixed Wing | v1.17.0 | **0.11** | 0.18 | 15.31 | **14.12** |
 | `ae8fde9e-e248-4512-8ce7-b7fc7879f9e2` | Ground Rover | v1.17.0 | **0.31** | 0.35 | **1.80** | 2.13 |
-| `bd2d8eb8-ebff-46e5-83ca-a2d79532314a` | Ground Rover | v1.17.0 | **0.09** | 0.10 | 2.58 | **2.07** |
-| `011e216e-9e22-4ee4-acaa-3c87ac2acc34` (76 holes) | Hexarotor | v1.16.0 | **0.10** | 0.28 | **21.37** | 26.76 |
-| `2ba88f0a-8f73-4dbd-89ef-e1bab4960d50` | Hexarotor | v1.16.1 | **0.66** | 0.70 | **15.00** | 20.47 |
-| `4d909281-946d-4eda-9176-b315b6da8617` | Hexarotor | v1.14.0 | 0.39 | **0.30** | **52.21** | 277.58 |
-| `1ca6b209-ff8f-423e-91b3-9906be859e0f` | Normal helicopter with tail rotor | v1.14.0 | 0.30 | 0.30 | **3.26** | 25.19 |
-| `31579e47-bd19-482b-9d5f-29be64f004b6` (5 holes) | Octorotor | v1.16.2 | **0.06** | 0.06 | **10.49** | 12.57 |
-| `d76b1023-4d0c-42b5-bab7-44c878c38c27` | Octorotor | v1.15.4 | 0.09 | 0.09 | **17.95** | 19.19 |
-| `3ea6a972-3a8e-45be-b6db-805beb3a284a` | Quad-rotor VTOL (Tailsitter) | v1.17.0 | **0.30** | 0.31 | 18.67 | **12.15** |
+| `bd2d8eb8-ebff-46e5-83ca-a2d79532314a` | Ground Rover | v1.17.0 | **0.09** | 0.10 | 2.58 | **2.05** |
+| `011e216e-9e22-4ee4-acaa-3c87ac2acc34` (76 holes) | Hexarotor | v1.16.0 | **0.10** | 0.28 | **21.38** | 26.76 |
+| `2ba88f0a-8f73-4dbd-89ef-e1bab4960d50` | Hexarotor | v1.16.1 | **0.66** | 0.70 | **14.85** | 20.47 |
+| `4d909281-946d-4eda-9176-b315b6da8617` | Hexarotor | v1.14.0 | 0.39 | **0.30** | **52.22** | 277.58 |
+| `1ca6b209-ff8f-423e-91b3-9906be859e0f` | Normal helicopter with tail rotor | v1.14.0 | 0.30 | 0.30 | **3.21** | 25.20 |
+| `31579e47-bd19-482b-9d5f-29be64f004b6` (5 holes) | Octorotor | v1.16.2 | **0.06** | 0.06 | **10.42** | 12.57 |
+| `d76b1023-4d0c-42b5-bab7-44c878c38c27` | Octorotor | v1.15.4 | 0.09 | 0.09 | **17.51** | 19.19 |
+| `3ea6a972-3a8e-45be-b6db-805beb3a284a` | Quad-rotor VTOL (Tailsitter) | v1.17.0 | **0.30** | 0.31 | 18.65 | **12.15** |
 | `099f8c1a-64c0-41a2-8b88-2dfbacf81fbd` | Quadrotor | v1.14.0 | 0.13 | **0.12** | **2.98** | 9.21 |
-| `30d3f845-554f-4aef-9ec9-33de0c47d386` (3 holes) | Quadrotor | v1.15.0 | **0.97** | 1.00 | **2.52** | 6.77 |
-| `4de93a35-0dc7-43bd-8915-258d6ab76f8f` (136 holes) | Quadrotor | v1.15.4 | **27.11** | 42.98 | **27.35** | 49.59 |
-| `55d080d6-4628-482c-ad6f-94564fdb5def` | Quadrotor | v1.15.1 | **0.35** | 0.40 | **11.44** | 14.31 |
+| `30d3f845-554f-4aef-9ec9-33de0c47d386` (3 holes) | Quadrotor | v1.15.0 | **0.97** | 1.00 | **2.49** | 6.77 |
+| `4de93a35-0dc7-43bd-8915-258d6ab76f8f` (136 holes) | Quadrotor | v1.15.4 | **27.11** | 42.98 | **27.37** | 49.59 |
+| `55d080d6-4628-482c-ad6f-94564fdb5def` | Quadrotor | v1.15.1 | **0.35** | 0.40 | **11.57** | 14.33 |
 | `c5f5c0ea-cc81-4521-b126-17dc955a7525` | Quadrotor | v1.15.4 | **0.08** | 0.27 | **4.62** | 6.21 |
-| `f30ea392-81dd-45c3-adaf-48c6ab5557c8` | Quadrotor | v1.15.4 | 0.14 | **0.14** | 268.21 | **180.40** |
-| `95f74c9e-1c2b-42e5-93b0-f41eecd0f1d3` | Surface Vessel, Boat, Ship | v1.15.0 | **0.23** | 0.26 | **20.91** | 31.80 |
-| `5d529411-f445-4287-b6e7-43170575ed90` | VTOL Standard | v1.16.0 | **0.08** | 0.09 | **7.72** | 22.71 |
+| `f30ea392-81dd-45c3-adaf-48c6ab5557c8` | Quadrotor | v1.15.4 | 0.14 | **0.14** | 268.21 | **180.41** |
+| `95f74c9e-1c2b-42e5-93b0-f41eecd0f1d3` | Surface Vessel, Boat, Ship | v1.15.0 | **0.23** | 0.26 | **20.95** | 32.38 |
+| `5d529411-f445-4287-b6e7-43170575ed90` | VTOL Standard | v1.16.0 | **0.08** | 0.09 | **7.75** | 22.71 |
 | `5e9d4b5a-1a47-4045-b323-49562dc67b92` | VTOL Standard | v1.15.2 | **0.09** | 0.10 | **9.54** | 10.65 |
-| `bd503a73-cdb0-42af-bb51-59bc5924b2ea` (8 holes) | VTOL Standard | v1.15.1 | **0.13** | 0.15 | **36.53** | 52.82 |
-| `ef76c7fb-fc7a-4541-be33-58a456fa976d` | VTOL Standard | v1.16.0 | **0.40** | 0.53 | 29.92 | **12.70** |
+| `bd503a73-cdb0-42af-bb51-59bc5924b2ea` (8 holes) | VTOL Standard | v1.15.1 | **0.13** | 0.15 | **36.48** | 52.82 |
+| `ef76c7fb-fc7a-4541-be33-58a456fa976d` | VTOL Standard | v1.16.0 | **0.40** | 0.53 | 30.02 | **12.70** |
 
 <!-- Flights ends -->
 
@@ -146,8 +146,9 @@ flight. Each waypoint is put on it exactly, from the ellipsoid. Distances on it 
   of the log's id, at most one flight per vehicle, and a fixed number of each kind.
 - **Settings were chosen on other flights.** The 41 flights that Brant's settings were tried on are marked `tune` in the
   [list](https://github.com/jbrodovsky/brant/blob/main/scoreboard/flights.csv), and don't count here.
-- **These flights were scored before,** and Brant's filter was changed twice since. The first change came from the EPFL flights. The second
-  corrects a mistake that showed on these very flights with the noisy IMU, where it was 7 : 12 without GNSS. It was found and tried on others.
+- **These flights were scored before,** and Brant's filter was changed three times since. The first change came from the EPFL flights. The second
+  corrects a mistake that showed on these very flights with the noisy IMU, where it was 7 : 12 without GNSS. It was found and tried on others. The third
+  corrects two mistakes that a review of the code found, and changes none of the counts.
   So the first run is the strictest test: with every fix 19 : 4 : 3 on all flights and 12 : 4 : 3 on those without holes, and without GNSS
   18 : 8 and 13 : 6.
 - **Each filter has one set of settings for all flights.** EKF2 has PX4's defaults, and Brant those that its guide recommends for an
@@ -184,6 +185,6 @@ To add a flight, or if a setting of EKF2 isn't fair, [open an issue](https://git
 
 <!-- Revision begins: `just scoreboard` writes it -->
 
-strapdown at [`ac0b558d2af9`](https://github.com/jbrodovsky/strapdown-rs/tree/ac0b558d2af98f552a5eb93d5469ec471af03d99).
+strapdown at [`e1911e9f5725`](https://github.com/jbrodovsky/strapdown-rs/tree/e1911e9f5725da2c579cacfa3441e37bda9838f4).
 
 <!-- Revision ends -->
