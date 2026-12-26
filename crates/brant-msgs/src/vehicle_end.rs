@@ -1,7 +1,7 @@
 //! What the vehicle does with the bytes from Linux.
 
 use brant_flight::{self as autopilot, Commander, CourseLaw, FromPath, Manoeuvres, Mission, MotionLaw};
-use strapdown::{Estimator, Micros, NavError, SensorEvent, StartState};
+use strapdown::{Aligner, Estimator, Micros, NavError, SensorEvent};
 
 use crate::message::{MissionAnswer, NumberedItem, Request, RequestAnswer};
 use crate::{FrameError, FromVehicle, Message, Reader, ToVehicle, Upload};
@@ -26,14 +26,15 @@ pub trait Decides {
     fn load(&mut self, mission: Mission) -> Result<(), autopilot::Refusal>;
 }
 
-impl<E, L, A, V, F> Decides for Commander<E, L, A, V, F>
+impl<E, L, A, V, F, G> Decides for Commander<E, L, A, V, F, G>
 where
     E: Estimator,
     L: CourseLaw + Clone,
     A: MotionLaw<V::Motion> + Clone,
     V: Manoeuvres + Clone,
     V::Command: FromPath,
-    F: Fn(&StartState) -> Result<E, NavError>,
+    F: Fn(&G::Start) -> Result<E, NavError>,
+    G: Aligner,
 {
     fn request(&mut self, request: autopilot::Request) -> Result<(), autopilot::Refusal> {
         Self::request(self, request)
