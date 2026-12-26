@@ -20,6 +20,7 @@ None needs hardware or data. With `-- --figure` at the end, a program also draws
 | `outside` | GNSS is lost, with and without another source of positions | [Sources of positions](../extending/outside.md#example) |
 | `ranking` | GNSS is led astray, and the order of the sources decides what happens | [Sources of positions](../extending/outside.md#which-source-goes-first) |
 | `without_gnss` | a whole mission without a GNSS receiver | [Sources of positions](../extending/outside.md#arming-without-gnss) |
+| `many_vehicles` | two vehicles in one process, or as many as you like, and missions from outside of the autopilot | [Many vehicles](../flight/many.md) |
 
 ## Robots on wheels
 

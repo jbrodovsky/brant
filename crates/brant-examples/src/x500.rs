@@ -121,10 +121,21 @@ pub fn hovering(seed: u64) -> Result<World, Box<dyn std::error::Error>> {
 ///
 /// None in practice: the numbers are good.
 pub fn standing(seed: u64) -> Result<World, Box<dyn std::error::Error>> {
+    Ok(standing_beside(seed, 0.0, 0.0)?)
+}
+
+/// The same, but so many metres to the north and to the east of the [`place`].
+///
+/// # Errors
+///
+/// Returns a [`NavError`] if there is no such place.
+pub fn standing_beside(seed: u64, north: f64, east: f64) -> Result<World, NavError> {
     let place = place()?;
+    let beside = plane()?.to_ecef(&Vec3::north_east_down::<length::meter>(north, east, 0.0));
+    let beside = Geodetic::from_ecef(&beside)?;
     let below = LatitudeLongitude {
-        latitude: place.latitude(),
-        longitude: place.longitude(),
+        latitude: beside.latitude(),
+        longitude: beside.longitude(),
     };
     let dynamics = FlightDynamics::on_ground(
         Multirotor::x500()?,
@@ -137,7 +148,7 @@ pub fn standing(seed: u64) -> Result<World, Box<dyn std::error::Error>> {
     )?;
     let sensors = SensorSuite::new(sensor_errors(), Seed::single(seed))?;
     let off = [AngularVelocity::default(); 4];
-    Ok(Simulator::new(dynamics, sensors, off, SimulatorConfig::default())?)
+    Simulator::new(dynamics, sensors, off, SimulatorConfig::default())
 }
 
 /// An INS that starts a little beside the true state of `world`.
