@@ -51,7 +51,7 @@ what the simulated sensors measure.
 </p>
 
 Each command prints how the flight went, and leaves this plot, one of the height and the airspeed, and a log in
-`target/demo`. `strapdown replay` can run the log through other filters, and `brant-view`
+`target/demo`. `brant replay` can run the log through other filters, and `brant-view`
 [shows it in 3D](docs/tool/view.md), with what the autopilot did and what it could trust.
 
 You can also plan the mission in QGroundControl and command the vehicle from there:
@@ -90,16 +90,17 @@ could cause it and what to do:
 brant doctor flight.ulg --html report.html
 ```
 
-[The guide](docs/tool/doctor.md) says what it looks at. [`brant convert`](docs/tool/convert.md) turns such a log into one for
-`strapdown replay`, to try other filters on a flight that you already have, or into a table for pandas, polars or DuckDB.
+[The guide](docs/tool/doctor.md) says what it looks at. [`brant outage`](docs/tool/outage.md) says how far off the navigation in such a
+log would have been without GNSS. [`brant convert`](docs/tool/convert.md) turns such a log into one for
+`brant replay`, to try other filters on a flight that you already have, or into a table for pandas, polars or DuckDB.
 
 ## What it can't do yet
 
-- **Fly a real vehicle.** It has [drivers](docs/extending/drivers.md) for a lidar, a GNSS receiver and an IMU chip that no real one has tried, and no board has run it. CI only builds the flight code for a Cortex-M4F. If you
+- **Fly a real vehicle.** It has [drivers](docs/extending/drivers.md) for lidars, a GNSS receiver, an IMU chip, motion capture and a robot base that no real one has tried, and no board has run it. CI only builds the flight code for a Cortex-M4F. If you
   want to fly today, use PX4 or ArduPilot.
 - **Do everything that a ground station offers.** QGroundControl can watch, plan and command, but
   [some of its buttons](docs/tool/qgroundcontrol.md#buttons-for-brant) need an autopilot that it knows.
-- **Take boats and robots on wheels through a mission.** They follow paths or drive to a goal, and only aircraft fly whole missions.
+- **Take boats through a mission.** They only follow paths.
 - **See obstacles in the air.** Only a robot on wheels maps rooms and drives around things. An aircraft plans around the areas
   and hills that you give it, and knows of nothing else.
 - **Stay the same.** Nothing is on crates.io, and any interface can still change.
@@ -117,7 +118,8 @@ The [milestones](https://github.com/jbrodovsky/brant/milestones) say what comes 
 | [`brant-map`](crates/brant-map/) | Maps and SLAM from the scans of a 2D lidar, with or without the autopilot | no |
 | [`brant-route`](crates/brant-route/) | Drives a robot to a place on such a map, around what is in the way | no |
 | [`brant-world`](crates/brant-world/) | Simulated rooms, with a lidar and a robot that carries it | no |
-| [`brant-drivers`](crates/brant-drivers/) | Reads what sensors send. So far a 2D lidar, a GNSS receiver and an IMU chip, tried only in simulation | yes |
+| [`brant-drivers`](crates/brant-drivers/) | Reads what sensors send. So far 2D lidars, a GNSS receiver, an IMU chip, motion capture and a robot base, tried only in simulation | yes |
+| [`brant-tags`](crates/brant-tags/) | Finds AprilTags in the pictures of a camera, and where the vehicle is by them | no |
 | [`brant-devices`](crates/brant-devices/) | Simulated devices that send the same bytes as real ones, for testing drivers | no |
 | [`brant-logs`](crates/brant-logs/) | Reads flight logs of PX4, ArduPilot and Brant | no |
 | [`brant-doctor`](crates/brant-doctor/) | Finds what is wrong with the navigation in such a log | no |

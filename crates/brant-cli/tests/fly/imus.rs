@@ -4,6 +4,8 @@ use std::path::Path;
 
 use brant_cli::config::{FlightConfig, ImuConfig, ImuFailureConfig, ImuFailureKind, VehicleKind};
 use brant_cli::fly::{self, FlightSummary};
+use brant_cli::results;
+use serde_json::json;
 use strapdown::uom::si::length::{meter, millimeter};
 use strapdown::{ImuId, ImuTrouble};
 use strapdown_cli::log::LogItem;
@@ -104,6 +106,8 @@ fn a_vehicle_with_three_imus_flies_on_when_one_fails() {
                 (0.0..found_after_s).contains(&after),
                 "{vehicle:?}, {kind:?}: {summary}"
             );
+            let results = &results::flight(&summary, None)["imu_switches"][0];
+            assert_eq!((&results["from"], &results["to"]), (&json!(0), &json!(switch.to.0)));
             assert_flew_well(&summary);
         }
     }

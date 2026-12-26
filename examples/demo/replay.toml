@@ -1,0 +1,22 @@
+# Compares two filters on the flight of the demo, without GNSS for 20 s of every minute.
+#
+#     brant fly examples/demo/multirotor.toml
+#     brant replay examples/demo/replay.toml
+
+[source]
+kind = "recording"
+path = "target/demo/multirotor/flight.mcap"
+
+[withhold]
+kind = "outages"
+on_s = 40.0
+off_s = 20.0
+
+[[estimator]]
+kind = "ekf"
+
+[[estimator]]
+kind = "ukf"
+
+[output]
+folder = "target/demo/replay"

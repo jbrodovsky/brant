@@ -44,7 +44,8 @@ pub fn point(north: f64, east: f64, height: f64) -> PathPoint {
     }
 }
 
-fn magnetic_field() -> Vec3<Ned, MagneticField> {
+/// The magnetic field of the Earth at the [`place`], in µT.
+pub fn magnetic_field() -> Vec3<Ned, MagneticField> {
     Vec3::north_east_down::<magnetic_flux_density::microtesla>(21.0, 1.5, 43.0)
 }
 
@@ -58,7 +59,7 @@ fn environment() -> Environment {
 }
 
 /// Usual sensors for a small multirotor.
-fn sensor_errors() -> SensorErrors {
+pub fn sensor_errors() -> SensorErrors {
     let baro = BaroErrors {
         noise: Pressure::new::<pressure::pascal>(2.0),
         bias: Pressure::new::<pressure::pascal>(500.0),
@@ -121,10 +122,21 @@ pub fn hovering(seed: u64) -> Result<World, Box<dyn std::error::Error>> {
 ///
 /// None in practice: the numbers are good.
 pub fn standing(seed: u64) -> Result<World, Box<dyn std::error::Error>> {
+    Ok(standing_beside(seed, 0.0, 0.0)?)
+}
+
+/// The same, but so many metres to the north and to the east of the [`place`].
+///
+/// # Errors
+///
+/// Returns a [`NavError`] if there is no such place.
+pub fn standing_beside(seed: u64, north: f64, east: f64) -> Result<World, NavError> {
     let place = place()?;
+    let beside = plane()?.to_ecef(&Vec3::north_east_down::<length::meter>(north, east, 0.0));
+    let beside = Geodetic::from_ecef(&beside)?;
     let below = LatitudeLongitude {
-        latitude: place.latitude(),
-        longitude: place.longitude(),
+        latitude: beside.latitude(),
+        longitude: beside.longitude(),
     };
     let dynamics = FlightDynamics::on_ground(
         Multirotor::x500()?,
@@ -137,7 +149,35 @@ pub fn standing(seed: u64) -> Result<World, Box<dyn std::error::Error>> {
     )?;
     let sensors = SensorSuite::new(sensor_errors(), Seed::single(seed))?;
     let off = [AngularVelocity::default(); 4];
-    Ok(Simulator::new(dynamics, sensors, off, SimulatorConfig::default())?)
+    Simulator::new(dynamics, sensors, off, SimulatorConfig::default())
+}
+
+/// The same, but in a hall: without wind, a magnetometer and a receiver, and with its nose to `heading`.
+///
+/// # Errors
+///
+/// None in practice: the numbers are good.
+pub fn standing_in_a_hall(seed: u64, heading: Angle) -> Result<World, NavError> {
+    let place = place()?;
+    let below = LatitudeLongitude {
+        latitude: place.latitude(),
+        longitude: place.longitude(),
+    };
+    let environment = Environment {
+        wind: Wind::Calm,
+        ..environment()
+    };
+    let ground = Ground::grass(place.height());
+    let (airframe, still) = (Multirotor::x500()?, SVector::zeros());
+    let dynamics = FlightDynamics::on_ground(airframe, environment, ground, below, heading, still, Micros(0))?;
+    let sensors = SensorErrors {
+        gnss: None,
+        mag: None,
+        ..sensor_errors()
+    };
+    let sensors = SensorSuite::new(sensors, Seed::single(seed))?;
+    let off = [AngularVelocity::default(); 4];
+    Simulator::new(dynamics, sensors, off, SimulatorConfig::default())
 }
 
 /// An INS that starts a little beside the true state of `world`.

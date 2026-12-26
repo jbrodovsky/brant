@@ -53,6 +53,22 @@ brant_blocks::diagram! {
 }
 ```
 
+A `keep` is for a measurement that comes now and then, so its wire carries an `Option`:
+
+```compile_fail,E0277
+# use brant_blocks::elements::Gain;
+brant_blocks::diagram! {
+    struct Always {
+        input u: f64;
+        output y: f64;
+        rate slow = every 5;
+        block gain: Gain<f64>;
+        block last: Gain<f64> @ slow;
+        wire u -> gain -> keep -> last -> hold -> y;
+    }
+}
+```
+
 # Loops
 
 Every loop needs a `state` block. Without one, each block would wait for the output of the one before, and the error names
@@ -168,6 +184,8 @@ ran as its `time_step`. Wherever a wire goes from one rate to another, it says s
 
 - `slow -> hold -> fast`: the fast block reads the last output of the slow one until there is a new one.
 - `fast -> sample -> slow`: the slow block reads what the fast one says when it is due, and misses the rest.
+- `fast -> keep -> slow`: for an `Option<T>`, such as a measurement that comes now and then. The slow block gets the last
+  `Some` since it last ran, once. It comes as a [`Kept`](crate::Kept) with its age, in an `Option`.
 
 ```
 use brant_blocks::elements::Gain;
@@ -188,6 +206,33 @@ let mut diagram = TwoRates::new(TwoRatesBlocks { outer: Gain::new(1.0), inner: G
 let outputs = [1.0, 2.0, 3.0, 4.0, 5.0].map(|u| diagram.step(u, 0.01));
 assert_eq!(outputs, [Ok(10.0), Ok(10.0), Ok(10.0), Ok(40.0), Ok(40.0)]);
 ```
+
+A measurement in step 1 isn't lost, although the slow block only runs in steps 0 and 3:
+
+```
+use brant_blocks::{Block, Kept, diagram};
+
+diagram! {
+    struct Slow {
+        rate slow = every 3;
+        input fix: Option<f64>;
+        output north: f64;
+        function position: corrected(fix: Option<Kept<f64>>) -> f64 @ slow;
+        wire fix -> keep -> position -> hold -> north;
+    }
+}
+
+/// At 2 m/s, it has moved on since the fix.
+fn corrected(fix: Option<Kept<f64>>) -> f64 {
+    fix.map_or(0.0, |fix| fix.value + 2.0 * fix.age)
+}
+
+let mut diagram = Slow::new(SlowBlocks {});
+let outputs = [None, Some(10.0), None, None].map(|fix| diagram.step(fix, 0.5));
+assert_eq!(outputs[3], Ok(12.0));
+```
+
+A block that doesn't care for the age gets the measurement through [`without_age`](crate::without_age), as a `function`.
 
 Nothing runs in another thread. All rates that are due run one after the other within the same step, so the longest step
 is one in which all are due.

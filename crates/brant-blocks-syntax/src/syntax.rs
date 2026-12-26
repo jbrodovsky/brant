@@ -25,7 +25,7 @@ mod keyword {
 }
 
 /// The names that stand for a change of rate in a wire.
-pub(crate) const TRANSITIONS: [&str; 2] = ["hold", "sample"];
+pub(crate) const TRANSITIONS: [&str; 3] = ["hold", "sample", "keep"];
 
 /// All that is between the braces of `diagram!`.
 #[derive(Debug, Clone)]
@@ -140,7 +140,7 @@ pub struct Port {
 /// `wire a.field -> hold -> b.port;`, with at least two ends.
 #[derive(Debug, Clone)]
 pub struct Wire {
-    /// The nodes that it goes through, with `hold` and `sample` among them.
+    /// The nodes that it goes through, with `hold`, `sample` and `keep` among them.
     pub chain: Vec<Endpoint>,
 }
 
@@ -157,6 +157,15 @@ impl Kind {
     /// Whether it is the same in every step, and so at every rate.
     pub const fn is_steady(&self) -> bool {
         matches!(self, Self::Constant(..) | Self::Parameter(_))
+    }
+
+    /// The type of what it puts on a wire, if the diagram says it. For a block, only the compiler knows.
+    pub const fn signal(&self) -> Option<&Type> {
+        match self {
+            Self::Input(signal) | Self::Constant(signal, _) | Self::Parameter(signal) => Some(signal),
+            Self::Function(function) => Some(&function.output),
+            Self::Output(_) | Self::Block(_) | Self::State(_) => None,
+        }
     }
 }
 

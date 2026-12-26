@@ -3,8 +3,11 @@
 use std::fmt::Write as _;
 
 use brant_map::{Cell, OccupancyGrid};
+use brant_route::{Rule, Zone};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::length::meter;
+
+use super::DriveConfig;
 
 /// Pixels for each metre.
 const SCALE: f64 = 50.0;
@@ -46,11 +49,12 @@ impl Frame {
     }
 }
 
-/// Draws `map`, the way on which the robot mapped, that on which it drove by itself, and the goals.
+/// Draws `map`, the way on which the robot mapped, that on which it drove by itself, and the zones and goals of
+/// `config`.
 pub(super) fn svg(
     map: &OccupancyGrid,
     (mapping, driving): (&[Vector2<f64>], &[Vector2<f64>]),
-    goals: &[Vector2<f64>],
+    config: &DriveConfig,
 ) -> String {
     let frame = Frame::around(map);
     let width = frame.size.y.mul_add(SCALE, 2.0 * MARGIN).max(LEAST_WIDTH);
@@ -60,10 +64,13 @@ pub(super) fn svg(
          font-size=\"13\">\n<rect width=\"100%\" height=\"100%\" fill=\"#e4e6e9\"/>\n"
     );
     add_cells(&mut text, map, &frame);
+    for zone in &config.zones {
+        add_zone(&mut text, &frame, zone);
+    }
     add_axes(&mut text, &frame);
     add_line(&mut text, &frame, mapping, "#9aa0a6");
     add_line(&mut text, &frame, driving, "#1a73e8");
-    for goal in goals {
+    for goal in &config.goals {
         let (x, y) = (frame.x(goal.y), frame.y(goal.x));
         // Writing to a string can't fail, here and below.
         let _ = writeln!(text, "<circle cx=\"{x:.1}\" cy=\"{y:.1}\" r=\"6\" fill=\"#e8710a\"/>");
@@ -98,6 +105,19 @@ fn add_cells(text: &mut String, map: &OccupancyGrid, frame: &Frame) {
             );
         }
     }
+}
+
+/// Draws a zone red if it is closed, and yellow if the robot has to be slow there.
+fn add_zone(text: &mut String, frame: &Frame, zone: &Zone) {
+    let color = match zone.inside() {
+        Rule::Closed => "#d93025",
+        _ => "#f9ab00",
+    };
+    let _ = write!(text, "<polygon fill=\"{color}\" fill-opacity=\"0.25\" points=\"");
+    for corner in zone.corners() {
+        let _ = write!(text, "{:.1},{:.1} ", frame.x(corner.y), frame.y(corner.x));
+    }
+    text.push_str("\"/>\n");
 }
 
 /// The whole metres from `from` on, over `size` metres.

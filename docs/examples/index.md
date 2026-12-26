@@ -20,16 +20,20 @@ None needs hardware or data. With `-- --figure` at the end, a program also draws
 | `outside` | GNSS is lost, with and without another source of positions | [Sources of positions](../extending/outside.md#example) |
 | `ranking` | GNSS is led astray, and the order of the sources decides what happens | [Sources of positions](../extending/outside.md#which-source-goes-first) |
 | `without_gnss` | a whole mission without a GNSS receiver | [Sources of positions](../extending/outside.md#arming-without-gnss) |
+| `many_vehicles` | two vehicles in one process, or as many as you like, and missions from outside of the autopilot | [Many vehicles](../flight/many.md) |
 
 ## Robots on wheels
 
 | Program | What it shows | Page |
 |---|---|---|
 | `on_wheels` | one robot on one track, with five sets of sensors | [Robots on wheels](../flight/wheels.md#example) |
+| `rover_mission` | a whole mission round a house, and what the robot does when it loses GNSS | [Robots on wheels](../flight/wheels.md#whole-missions) |
 | `rooms` | simulated rooms and what a lidar sees in them | [Rooms and a lidar](../rooms/index.md#example) |
 | `mapping` | a map from scans whose places are known | [Maps](../rooms/maps.md) |
 | `slam` | a map of a building that the robot doesn't know | [Mapping an unknown building](../rooms/slam.md) |
 | `driving` | from room to room by that map, around boxes that weren't there before | [Driving to a goal](../rooms/driving.md) |
+| `job` | three places one after the other, with a cart in the corridor and a shut door | [Driving to a goal](../rooms/driving.md#many-places-and-when-it-is-stuck) |
+| `collision_guard` | a broken planner that drives at the walls, and a guard that stops the robot before each | [Stopping before a collision](../rooms/guard.md) |
 
 ## Block diagrams
 
@@ -40,6 +44,7 @@ None needs hardware or data. With `-- --figure` at the end, a program also draws
 | `diagram_sensors` | a gyro next to an engine, with filters and an alarm | [Sensors and filters](../diagrams/sensors.md) |
 | `diagram_plant` | a model of a boat, and a zigzag test for it | [Models of the vehicle](../diagrams/plants.md) |
 | `diagram_estimation` | the position and the current, also without GNSS | [Estimation](../diagrams/estimation.md) |
+| `diagram_careful` | a cart that slows down when its filter isn't sure of the position | [Estimation](../diagrams/estimation.md#several-sensors-and-how-sure-the-filter-is) |
 | `diagram_path_following` | one line and three guidance laws in a current | [Guidance](../diagrams/guidance.md) |
 | `diagram_whole_boat` | from sensors to rudder, along three legs | [A whole vehicle](../diagrams/whole-vehicle.md) |
 | `attitude_diagram` | a diagram of your own that holds the attitude in the autopilot | [In the autopilot](../diagrams/autopilot.md#fly-your-own) |

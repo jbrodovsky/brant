@@ -21,6 +21,8 @@ To use an option, remove the `#` in front of it.
 | `brant setup route` | a goal and what is in the way, for [`brant plan`](plan.md) |
 | `brant setup mission` | a [mission](../flight/missions.md), which a flight can name |
 | `brant setup drive` | a robot in simulated rooms, for [`brant drive`](drive.md) |
+| `brant setup record` | the sensors of a Linux computer, for [`brant record`](record.md) |
+| `brant setup tags` | a camera and where AprilTags hang, for [`brant tags`](tags.md) |
 
 With `--output flight.toml`, or `-o`, it goes to a file. A file that is there already is never replaced.
 
@@ -51,8 +53,20 @@ What does it fly?
 A number or a name [legs]:
 ```
 
-Enter takes what is in brackets. Then it asks where the flight starts, how the wind is, whether GNSS fails on the way, and
-which filter and which control laws fly the vehicle.
+Enter takes what is in brackets. An answer that can't be right is asked for again. Then it asks where the flight starts,
+how the wind is, whether GNSS fails on the way, and which filter and which control laws fly the vehicle.
 
-The file is the one of `brant setup` with your answers in it, so all other options are still there to find. If the flight
-can't be flown like that, for example in too much wind, it says so and names what to change.
+The file is the one of `brant setup` with your answers in it, so all other options are still there to find. If the
+flight can't be flown like that, for example in too much wind, it says so and names what to change.
+
+If you choose a mission and name a file that isn't there, `setup` offers to make that one too.
+
+The same works for the other two files of a flight:
+
+- `brant setup route --guided` asks for the goal, how much room to leave, how much wind to expect, and for the hills and
+  fences on the way.
+- `brant setup mission --guided` asks for the take-off, for one place after the other, how long to stay at each, how the
+  mission ends, and for fences. What the vehicle couldn't fly, such as a waypoint right at the take-off, it refuses at
+  once. If the mission leads across a fence, you can move the waypoint or the fences.
+
+`brant setup drive`, `brant setup record` and `brant setup tags` have no questions yet.
