@@ -21,20 +21,21 @@ mod picture;
 mod recorder;
 mod summary;
 
+use brant_flight::{CollisionGuard, CollisionGuardConfig, ControlFault, Echo, RobotShape, SpeedTurn};
 use brant_map::{Mapper, MapperConfig, PoseHistory, ScanPoints};
 use brant_route::{Guide, GuideConfig, Progress, Speeds};
 use brant_world::{FloorPlan, LidarConfig, LidarRobot, Seen, navigator, position};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length::meter;
-use strapdown::{Estimator, Micros, PlanarNavigator, PlanarPose};
+use strapdown::{Estimator, Micros, PlanarNavigator, PlanarPose, SensorEvent, SensorSample};
 use strapdown_physics::Seed;
 
 use crate::config::{DriveFile, LidarKind, Output};
 
 pub use drive_record::ScanRecord;
 pub use error::DriveError;
-pub use summary::{DriveSummary, GoalSummary};
+pub use summary::{DriveSummary, GoalSummary, GuardSummary};
 
 use recorder::Recorder;
 use summary::ErrorTotal;
@@ -79,12 +80,37 @@ impl TryFrom<&DriveFile> for DriveConfig {
     }
 }
 
+/// The last check before the wheels, for the robot with this lidar in its middle.
+fn guard(lidar: &LidarConfig) -> Result<CollisionGuard, ControlFault> {
+    CollisionGuard::new(&CollisionGuardConfig {
+        lidar: lidar.mounting,
+        smallest_range: lidar.smallest_range,
+        ..CollisionGuardConfig::new(RobotShape::Round {
+            radius: LidarRobot::radius(),
+        })
+    })
+}
+
+/// How the wheels rolled, if that is what the sensor saw.
+fn rolled(event: &SensorEvent) -> Option<SpeedTurn> {
+    let SensorSample::Odometry(odometry) = &event.sample else {
+        return None;
+    };
+    Some(SpeedTurn {
+        speed: odometry.forward.as_ref()?.value,
+        turn_rate: odometry.turn_rate.as_ref()?.value,
+    })
+}
+
 /// The robot, and what finds it: its wheels, and the map that it makes.
 struct Drive {
     robot: LidarRobot,
     wheels: PlanarNavigator,
     history: PoseHistory,
     mapper: Mapper,
+    /// Stops it before a wall, whatever its guide says.
+    guard: CollisionGuard,
+    guarded: GuardSummary,
     recorder: Recorder,
     /// How far the robot was wrong about its place on the map.
     errors: ErrorTotal,
@@ -98,6 +124,8 @@ impl Drive {
             robot: LidarRobot::new(plan.clone(), config.lidar, seed)?,
             history: PoseHistory::new(HISTORY),
             mapper: Mapper::new(&plan.start(), MapperConfig::default())?,
+            guard: guard(&config.lidar)?,
+            guarded: GuardSummary::default(),
             recorder: Recorder::create(&config.output, &wheels.solution())?,
             errors: ErrorTotal::default(),
             wheels,
@@ -111,12 +139,20 @@ impl Drive {
                 let mut reports = Vec::new();
                 self.wheels.handle(event, &mut |report| reports.push(report))?;
                 self.history.push(event.available_at, self.wheels.pose())?;
+                if let Some(rolled) = rolled(event) {
+                    self.guard.roll(event.measured_at, &rolled);
+                }
                 self.recorder.add_event(event, &reports)?;
                 self.recorder
                     .add_solution(&self.wheels.solution(), self.robot.now(), &self.robot.true_state())?;
                 Ok(None)
             }
             Seen::Scan(scan) => {
+                self.guard.see(scan.view().beams().map(|beam| Echo {
+                    time: beam.time,
+                    angle: beam.angle,
+                    range: beam.range,
+                }));
                 let pose_at = |time| self.history.at(time).unwrap_or_default();
                 self.mapper.step(&scan.view(), pose_at)?;
                 let pose = self.mapper.pose();
@@ -155,7 +191,7 @@ impl Drive {
         let mut progress = Progress::Waiting;
         let mut speeds = Speeds::default();
         while !matches!(progress, Progress::Arrived | Progress::GaveUp(_)) {
-            for seen in self.robot.go(speeds.forward, speeds.turn_rate)? {
+            for seen in self.go(&speeds)? {
                 let corrections = self.mapper.corrections();
                 let Some(points) = self.see(&seen)? else { continue };
                 if self.mapper.corrections() != corrections {
@@ -174,6 +210,17 @@ impl Drive {
             end: self.robot.now(),
             off: Length::new::<meter>((position(&self.robot.pose()) - goal).norm()),
         })
+    }
+
+    /// Goes on for 10 ms with these speeds, or with what the guard makes of them.
+    fn go(&mut self, speeds: &Speeds) -> Result<Vec<Seen>, DriveError> {
+        let wanted = SpeedTurn {
+            speed: speeds.forward,
+            turn_rate: speeds.turn_rate,
+        };
+        let guarded = self.guard.check(self.robot.now(), &wanted);
+        self.guarded.note(guarded.reason);
+        Ok(self.robot.go(guarded.speeds.speed, guarded.speeds.turn_rate)?)
     }
 
     /// The least distance from the side of the robot to a wall of `plan` on its whole way.
@@ -246,6 +293,7 @@ pub fn run(config: &DriveConfig) -> Result<DriveSummary, DriveError> {
         goals,
         position_error: drive.errors.position(),
         heading_error: drive.errors.heading(),
+        guard: drive.guarded,
         nearest,
     })
 }

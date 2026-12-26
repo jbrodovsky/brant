@@ -49,6 +49,7 @@ floor.** The robot counts on it to stop in time.
 ## What to look out for
 
 - **It isn't a safety device.** It knows what the lidar sees, at the height of the lidar: no table tops, stairs or glass.
+  A [`CollisionGuard`](guard.md) checks its commands once more before they reach the motors.
 - **It doesn't expect things to move.** It stops for whatever is in front of it, but not for something that comes towards it.
 - **It is for round robots that can turn on the spot.** For another shape, take the radius of the circle around it.
 - **A step takes longer when it plans.** Twice a second, it looks at the whole map, which takes longer for a larger one.

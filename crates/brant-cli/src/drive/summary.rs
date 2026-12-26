@@ -2,6 +2,7 @@
 
 use std::fmt::{self, Display, Formatter};
 
+use brant_flight::GuardReason;
 use brant_route::Reason;
 use brant_world::position;
 use strapdown::nalgebra::Vector2;
@@ -27,6 +28,31 @@ pub struct GoalSummary {
     pub off: Length,
 }
 
+/// How often the collision guard stepped in. A time is counted from when it does until it lets the guide have its way again.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct GuardSummary {
+    /// How many times it only slowed the robot down.
+    pub slowed: u32,
+    /// How many times it stopped it.
+    pub stopped: u32,
+    /// What it does now.
+    now: Option<GuardReason>,
+}
+
+impl GuardSummary {
+    /// Takes what the guard said to a command.
+    pub(super) fn note(&mut self, reason: Option<GuardReason>) {
+        let is_stop = |reason: Option<GuardReason>| reason.is_some_and(|reason| reason != GuardReason::Slowed);
+        if is_stop(reason) && !is_stop(self.now) {
+            self.stopped = self.stopped.saturating_add(1);
+        } else if reason.is_some() && self.now.is_none() {
+            self.slowed = self.slowed.saturating_add(1);
+        }
+        self.now = reason;
+    }
+}
+
 /// How it all went. Its [`Display`] is what `brant drive` prints.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -45,6 +71,8 @@ pub struct DriveSummary {
     pub heading_error: Size<Angle>,
     /// The least distance from the side of the robot to a wall, from the start on. Negative if it touched one.
     pub nearest: Length,
+    /// How often the collision guard had to step in while the robot drove by itself.
+    pub guard: GuardSummary,
 }
 
 /// Adds up how far the robot was wrong.
@@ -132,6 +160,13 @@ impl Display for DriveSummary {
                 Some(Reason::Blocked) => writeln!(f, "It gave up goal {number}: something is in the way.")?,
             }
         }
+        if self.guard.slowed.max(self.guard.stopped) > 0 {
+            let GuardSummary { slowed, stopped, .. } = self.guard;
+            writeln!(
+                f,
+                "Times that the collision guard slowed the robot: {slowed}. Stopped it: {stopped}."
+            )?;
+        }
         let nearest = self.nearest.get::<centimeter>();
         if nearest <= 0.0 {
             write!(f, "It touched a wall.")
@@ -145,5 +180,28 @@ impl Display for DriveSummary {
                 "It touched nothing, and was never nearer than {nearest:.0} cm to a wall."
             )
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::GuardSummary;
+    use brant_flight::GuardReason::{Blocked, LidarQuiet, Slowed};
+
+    #[test]
+    fn each_time_that_the_guard_steps_in_counts_once() {
+        let mut summary = GuardSummary::default();
+        let said = [
+            None,
+            Some(Slowed),
+            Some(Slowed),
+            Some(Blocked),
+            Some(LidarQuiet),
+            Some(Slowed),
+        ];
+        for reason in said.into_iter().chain([None, Some(Blocked), None, Some(Slowed)]) {
+            summary.note(reason);
+        }
+        assert_eq!((summary.slowed, summary.stopped), (2, 2));
     }
 }

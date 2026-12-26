@@ -105,6 +105,7 @@ nav:
       - Maps: rooms/maps.md
       - Mapping an unknown building: rooms/slam.md
       - Driving to a goal: rooms/driving.md
+      - Stopping before a collision: rooms/guard.md
   - The command-line tool:
       - tool/index.md
       - Set up: tool/setup.md

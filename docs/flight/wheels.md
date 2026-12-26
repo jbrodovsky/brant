@@ -71,6 +71,7 @@ ones.
   its sensors work.
 - **Lower `AutopilotConfig::outside` for motion capture.** The default takes no position for better than 0.5 m, which is right
   beside GNSS.
-- **It sees no obstacles**, and flies no `Mission` yet. Give it one leg after another, or a `HeadingSpeed` to hold.
+- **It sees no obstacles.** With a lidar, a [`CollisionGuard`](../rooms/guard.md) stops it before them. It also flies no
+  `Mission` yet. Give it one leg after another, or a `HeadingSpeed` to hold.
 - **The floor has to be level.**
 - Nothing of this has driven a real robot yet.
