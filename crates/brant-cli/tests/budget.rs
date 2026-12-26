@@ -34,7 +34,7 @@ fn flight() -> FlightConfig {
 
 fn with_gyro_noise(config: &FlightConfig, noise: f64) -> SensorsConfig {
     let mut sensors = config.sensors_on_board();
-    sensors.imu.as_mut().unwrap().gyro_noise_rad_s_per_sqrt_hz = Some(noise);
+    sensors.imu.first_mut().unwrap().gyro_noise_rad_s_per_sqrt_hz = Some(noise);
     sensors
 }
 

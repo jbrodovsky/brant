@@ -2,7 +2,7 @@
 
 use strapdown::uom::si::{acceleration, angular_velocity};
 use strapdown::{AccelBiasWalk, AccelNoise, Covariance, FixVelocity, GyroBiasWalk, GyroNoise, SensorSample};
-use strapdown_physics::SensorErrors;
+use strapdown_physics::{ImuErrors, SensorErrors};
 
 /// Something that makes the estimator of a flight wrong.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,10 +76,7 @@ impl Sources {
         }
     }
 
-    /// The `errors` that these sources leave. Those of the sensors that the estimator doesn't use stay. The samples then need
-    /// [`restate`](Self::restate).
-    pub(super) fn limit(self, mut errors: SensorErrors) -> SensorErrors {
-        let imu = &mut errors.imu;
+    fn limit_imu(self, imu: &mut ImuErrors) {
         if !self.has(ErrorSource::AccelBias) {
             imu.accel_turn_on *= 0.0;
             imu.accel_bias_walk = AccelBiasWalk::per_root_second::<acceleration::meter_per_second_squared>(0.0);
@@ -93,6 +90,15 @@ impl Sources {
         }
         if !self.has(ErrorSource::GyroNoise) {
             imu.gyro_noise = GyroNoise::per_root_hertz::<angular_velocity::radian_per_second>(0.0);
+        }
+    }
+
+    /// The `errors` that these sources leave. Those of the sensors that the estimator doesn't use stay. The samples then need
+    /// [`restate`](Self::restate).
+    pub(super) fn limit(self, mut errors: SensorErrors) -> SensorErrors {
+        self.limit_imu(&mut errors.imu);
+        for imu in errors.spare_imus.iter_mut().flatten() {
+            self.limit_imu(imu);
         }
         if let Some(gnss) = errors.gnss.as_mut().filter(|_| !self.has(ErrorSource::Gnss)) {
             gnss.position_ned = gnss.position_ned.map(|sigma| sigma * NOISE_LEFT);
@@ -130,5 +136,27 @@ impl Sources {
             SensorSample::Mag(mag) if !self.has(ErrorSource::Mag) => mag.sigma /= NOISE_LEFT,
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use strapdown_physics::{ImuErrors, SensorErrors};
+
+    use super::{ErrorSource, Sources};
+
+    /// A budget would call the errors of a spare IMU those of something else.
+    #[test]
+    fn a_source_goes_from_every_imu() {
+        let imu = ImuErrors::bmi088();
+        let errors = SensorErrors {
+            spare_imus: [Some(imu), None],
+            ..SensorErrors::new(imu)
+        };
+        let noise = Sources::Only(ErrorSource::GyroNoise).limit(errors);
+        assert_eq!(noise.imu.gyro_noise, imu.gyro_noise);
+        assert_ne!(noise.imu.accel_noise, imu.accel_noise);
+        assert_eq!(noise.spare_imus, [Some(noise.imu), None]);
+        assert_eq!(Sources::All.limit(errors), errors);
     }
 }
