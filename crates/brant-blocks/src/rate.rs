@@ -71,6 +71,9 @@ impl Rate {
 ///
 /// Its age matters to a filter: it says that the measurement is of now, while the vehicle has moved on since. If the
 /// block runs often enough for that not to matter, [`without_age`] takes the age off.
+///
+/// The wire has to carry an `Option<T>`, and `T` has to be [`Copy`], since the diagram remembers it from one step to the next. A
+/// `Vec` isn't, so take what the slow block needs out of it with a `function` first, such as an array.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Kept<T> {
     /// The measurement.
@@ -95,10 +98,21 @@ pub fn without_age<T>(kept: Option<Kept<T>>) -> Option<T> {
     Some(value)
 }
 
+/// What can go through a `keep`. It is only there for the message.
+#[doc(hidden)]
+#[diagnostic::on_unimplemented(
+    message = "`keep` takes an `Option` of something that is `Copy`, but this wire carries a `{Self}`",
+    label = "this isn't a measurement that comes now and then",
+    note = "`sample` takes what is on the wire at the moment"
+)]
+pub trait Keepable {}
+
+impl<T: Copy> Keepable for Option<T> {}
+
 /// What a diagram keeps for a wire with a `keep`. `S` is the type of its signal, an `Option`.
 #[doc(hidden)]
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Keeper<S> {
+pub struct Keeper<S: Keepable> {
     last: S,
     /// How old it was in the last step.
     age: f64,

@@ -16,13 +16,51 @@ seed = 1
 # A floor plan of your own. Without one, it is an office of six rooms.
 #rooms = "my-rooms.toml"
 
-[source.sensors]
-# "small", the kind that small robots have, or "ld19".
-#lidar = "small"
-
 [vehicle]
 # A round robot on two driven wheels. There is no other one yet.
 kind = "differential-drive"
+
+# The sensors that it carries. Each section is one that is on board. The simulator
+# gives it these errors, and the robot is told of them. Without any section, it has
+# the wheels and the lidar below.
+
+# The sensors can be in a file of their own instead, which many drives can share. It
+# has the same sections, without "sensors." in their names. Then put a # in front of
+# each line of those below.
+#[sensors]
+#file = "sensors.toml"
+
+# What shows how the robot moves: "wheels", or a "visual" system such as VIO. There
+# can be two.
+[[sensors.odometry]]
+kind = "wheels"
+# Standard deviations of a sample.
+#forward_m_s = 0.01
+#right_m_s = 0.01
+#turn_rate_rad_s = 0.05
+# How wrong the scales are, for a whole run. 0.01 is one percent.
+#speed_scale = 0.005
+#turn_scale = 0.01
+#interval_s = 0.02
+#delay_s = 0.0
+
+# An IMU helps the odometry.
+#[sensors.imu]
+# "bmi088", "lsm6dso", "icm42688p" or "adis16495".
+#model = "bmi088"
+# A factor on the noise of the model, for the vibration. 1 is an IMU on a table.
+#noise_scale = 5.0
+# The noise, if you know it better than by the model.
+#accel_noise_m_s2_per_sqrt_hz = 8.6e-3
+#gyro_noise_rad_s_per_sqrt_hz = 1.2e-3
+# How fast the biases wander.
+#accel_bias_walk_m_s2_per_sqrt_s = 1e-4
+#gyro_bias_walk_rad_s_per_sqrt_s = 1e-6
+
+# What maps the rooms. A drive needs it.
+[sensors.lidar]
+# "small", the kind that small robots have, or "ld19".
+#model = "small"
 
 # Where to go, one section for each goal, in this order: how far north and east it
 # is on the floor plan.

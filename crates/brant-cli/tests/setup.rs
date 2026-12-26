@@ -12,9 +12,9 @@ use std::process::{Command, Output, Stdio};
 use brant_cli::config::{
     AirspeedConfig, BaroConfig, ControllerConfig, DriveFile, EstimatorConfig, FenceConfig, FlightConfig, GnssConfig,
     GoalConfig, GroundConfig, GuidanceConfig, HillConfig, ImuChipConfig, ImuConfig, ImuFailureConfig, ImuFailureKind,
-    ItemConfig, LegConfig, MagConfig, MavlinkConfig, MissionConfig, MissionSource, OdometryConfig, OdometryKind,
-    OdometrySensorConfig, OutageConfig, PlaceConfig, RangeConfig, ReceiverConfig, RecordConfig, RobotConfig,
-    RobotSensorsConfig, RoomsSource, RouteConfig, RouteStartConfig, SensorsConfig, SimulatorSource, StartConfig,
+    ItemConfig, LegConfig, LidarSensorConfig, MagConfig, MavlinkConfig, MissionConfig, MissionSource, OdometryConfig,
+    OdometryKind, OdometrySensorConfig, OutageConfig, PlaceConfig, RangeConfig, ReceiverConfig, RecordConfig,
+    RobotConfig, RoomsSource, RouteConfig, RouteStartConfig, SensorsConfig, SimulatorSource, StartConfig,
     StartHeadingConfig, VehicleConfig, WindConfig,
 };
 use brant_cli::drive::{self, DriveConfig};
@@ -118,12 +118,15 @@ fn keys_of_an_estimator() -> Vec<String> {
 #[test]
 fn the_template_of_a_flight_has_every_key_and_every_choice() {
     let template = FileKind::Flight.template();
+    let mut sensors = keys::<SensorsConfig>();
+    // A flight refuses a lidar.
+    sensors.retain(|key| key != "lidar");
     for (section, keys) in [
         ("", keys::<FlightConfig>()),
         ("source", keys::<SimulatorSource>()),
         ("source.start", keys::<StartConfig>()),
+        ("sensors", sensors),
         ("source.imu_failure", keys::<ImuFailureConfig>()),
-        ("sensors", keys::<SensorsConfig>()),
         ("sensors.imu", keys::<ImuConfig>()),
         ("sensors.odometry", keys::<OdometrySensorConfig>()),
         ("sensors.gnss", keys::<GnssConfig>()),
@@ -218,21 +221,39 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
     for (section, keys) in [
         ("", keys::<DriveFile>()),
         ("source", keys::<RoomsSource>()),
-        ("source.sensors", keys::<RobotSensorsConfig>()),
+        ("sensors.imu", keys::<ImuConfig>()),
+        ("sensors.odometry", keys::<OdometrySensorConfig>()),
+        ("sensors.lidar", keys::<LidarSensorConfig>()),
         ("vehicle", keys::<RobotConfig>()),
         ("goal", keys::<PlaceConfig>()),
         ("output", keys::<brant_cli::config::Output>()),
     ] {
         assert_has_keys(template, section, &keys);
     }
-    let lidars = possible::<RobotSensorsConfig>("lidar = 'no_such_lidar'");
+    let lidars = possible::<LidarSensorConfig>("model = 'no_such_lidar'");
     let robots = possible::<RobotConfig>("kind = 'no_such_robot'");
     for kind in lidars.iter().chain(&robots) {
         assert!(template.contains(&format!("\"{kind}\"")), "{kind}");
     }
-    let config: DriveFile = read(template);
-    let lidar = with_everything(template).replace("rooms = ", "#rooms = ");
-    assert_eq!(read::<DriveFile>(&lidar), config);
+    let sections = with_sections(template);
+    let with = |is_meant: &dyn Fn(&str, &str) -> bool| {
+        read::<DriveFile>(&with_options(template, |number| {
+            let (section, line) = &sections[number];
+            let is_section = line.starts_with(&format!("#[{section}]"));
+            let key = key_of(line)
+                .or_else(|| is_section.then_some(""))
+                .filter(|_| line.starts_with('#'));
+            key.is_some_and(|key| is_meant(section, key))
+        }))
+    };
+    let config = DriveConfig::try_from(&read::<DriveFile>(template)).unwrap();
+    let options = with(&|section, key| !["sensors", "sensors.imu"].contains(&section) && key != "rooms");
+    let options = DriveConfig::try_from(&options).unwrap();
+    assert_eq!((options.motion, options.lidar), (config.motion, config.lidar));
+    assert_eq!(options.output, config.output);
+    // The noise is that of the IMU's model to two digits.
+    let imu = with(&|section, key| section == "sensors.imu" && !key.contains("_noise_"));
+    assert_eq!(imu.sensors.unwrap().imu, vec![ImuConfig::default()]);
 }
 
 #[test]
