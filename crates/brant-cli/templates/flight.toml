@@ -17,6 +17,9 @@ kind = "simulator"
 seed = 1
 # The day of the flight, from 2020 to 2029, for the Earth's magnetic field.
 date = 2026-06-21
+# A time without GNSS, from the start of the simulation on. By default, there is
+# none.
+#gnss_outage = { begin_s = 30.0, duration_s = 20.0 }
 
 # Where the flight starts. With legs, the vehicle is in the air already. With a
 # mission or a ground station, it stands on the ground.
@@ -48,32 +51,6 @@ kind = "none"
 # How fast it flies through the air.
 #airspeed_m_s = 7.0
 
-[source.sensors]
-# A factor on the noise of the IMU, for the vibration. 1 is an IMU on a table.
-#imu_vibration = 5.0
-# Which sensors there are.
-#gnss = true
-#baro = true
-#mag = true
-# By default, only the fixed-wing has an airspeed sensor.
-#airspeed = true
-# A range finder that looks down, for landing. By default, there is one in a
-# flight from the ground, and none with legs.
-#range = true
-# A time without GNSS, from the start of the simulation on. By default, there is
-# none.
-#gnss_outage = { begin_s = 30.0, duration_s = 20.0 }
-# The time from one fix to the next.
-#gnss_interval_s = 1.0
-# How long the receiver calculates before a fix comes out, up to 1. A real one
-# takes 0.05 to 0.2. `late_measurements` below says what becomes of such a fix.
-#gnss_delay_s = 0.0
-# Standard deviations of a fix, to the north, to the east and down.
-#gnss_position_m = [1.5, 1.5, 3.0]
-#gnss_velocity_m_s = [0.1, 0.1, 0.2]
-# From the centre of mass to the antenna, forward, to the right and down.
-#gnss_lever_arm_m = [0.0, 0.0, -0.1]
-
 # ---------------------------------------------------------------- The vehicle
 
 # "multirotor" is PX4's x500, a quadrotor of 2 kg. "fixed-wing" is the Aerosonde,
@@ -83,6 +60,89 @@ kind = "none"
 [vehicle]
 kind = "multirotor"
 
+# ------------------------------------------------- The sensors that it carries
+
+# Each section is a sensor that is on board. To take one away, put a # in front of
+# each of its lines. The simulator gives it these errors, and the estimator below
+# is told of them. A `model` has the numbers of a datasheet, and a number that you
+# write wins over it. Without any of these sections, the vehicle has the sensors
+# that it needs.
+
+# The sensors can be in a file of their own instead, which many flights can share.
+# It has the same sections, without "sensors." in their names. Then put a # in
+# front of each line of those below.
+#[sensors]
+#file = "sensors.toml"
+
+# Sensors that show how the vehicle moves. A flight needs the IMU.
+[sensors.imu]
+# "bmi088", "lsm6dso", "icm42688p" or "adis16495".
+#model = "bmi088"
+# A factor on the noise of the model, for the vibration. 1 is an IMU on a table.
+#noise_scale = 5.0
+# The noise, if you know it better than by the model.
+#accel_noise_m_s2_per_sqrt_hz = 8.6e-3
+#gyro_noise_rad_s_per_sqrt_hz = 1.2e-3
+# How fast the biases wander.
+#accel_bias_walk_m_s2_per_sqrt_s = 1e-4
+#gyro_bias_walk_rad_s_per_sqrt_s = 1e-6
+
+# Odometry: the speed ahead and to the right, and the turn rate, from "wheels" or
+# from a "visual" system such as VIO. There can be two. The estimator of a flight
+# can't use it yet, so it is only in the log.
+#[[sensors.odometry]]
+#kind = "visual"
+# Standard deviations of a sample.
+#forward_m_s = 0.02
+#right_m_s = 0.02
+#turn_rate_rad_s = 0.02
+# How wrong the scales are, for a whole run. 0.01 is one percent.
+#speed_scale = 0.005
+#turn_scale = 0.01
+#interval_s = 0.05
+#delay_s = 0.04
+
+# Sensors that correct the estimate.
+[sensors.gnss]
+# "zedf9p-rtk" is a u-blox ZED-F9P with an RTK fix. By default, it is a simple
+# receiver.
+#model = "zedf9p-rtk"
+# Standard deviations of a fix, to the north, to the east and down.
+#position_ned_m = [1.5, 1.5, 3.0]
+#velocity_ned_m_s = [0.1, 0.1, 0.2]
+# The time from one fix to the next.
+#interval_s = 1.0
+# How long the receiver calculates before a fix comes out, up to 1. A real one
+# takes 0.05 to 0.2.
+#delay_s = 0.0
+# From the centre of mass to the antenna, forward, to the right and down.
+#lever_arm_m = [0.0, 0.0, -0.1]
+
+[sensors.baro]
+# By default, it is no particular one.
+#model = "bmp388"
+#noise_pa = 2.0
+#interval_s = 0.04
+
+[sensors.mag]
+# By default, it is no particular one.
+#model = "rm3100"
+#noise_ut = 0.5
+#interval_s = 0.1
+
+# Sensors for the autopilot, which the estimator doesn't use. A fixed-wing needs
+# its airspeed, and a multirotor doesn't use it.
+[sensors.airspeed]
+#noise_pa = 3.0
+#interval_s = 0.02
+
+# A range finder that looks down. A mission needs it to land well.
+[sensors.range]
+#noise_m = 0.03
+# From how far away it sees the ground.
+#limit_m = 40.0
+#interval_s = 0.02
+
 # ---------------------------------------------------- The parts of the autopilot
 
 # What works out where the vehicle is. "ekf" is an extended Kalman filter, and
@@ -91,26 +151,23 @@ kind = "multirotor"
 kind = "ekf"
 # What the plots and the log call it. By default, that is its kind.
 #name = "ekf"
-# Which IMU it is, for its noise: "bmi088", "lsm6dso", "icm42688p" or
-# "adis16495", and a factor on that noise, for the vibration. By default, it is
-# none of them. What stands below counts more, so comment that out to use these.
+# What it believes of the sensors. By default, that is what `[sensors]` says. State
+# it here for an estimator that is wrong about them.
 #imu = "bmi088"
-#imu_noise_scale = 1.0
-# The noise that it expects from the IMU, and how fast the biases wander. These
-# are the numbers of the simulated IMU.
-accel_noise_m_s2_per_sqrt_hz = 8.6e-3
-gyro_noise_rad_s_per_sqrt_hz = 1.2e-3
-accel_bias_walk_m_s2_per_sqrt_s = 1e-4
-gyro_bias_walk_rad_s_per_sqrt_s = 1e-6
-# Where it believes the GNSS antenna to be.
-gnss_lever_arm_m = [0.0, 0.0, -0.1]
+#imu_noise_scale = 5.0
+#accel_noise_m_s2_per_sqrt_hz = 8.6e-3
+#gyro_noise_rad_s_per_sqrt_hz = 1.2e-3
+#accel_bias_walk_m_s2_per_sqrt_s = 1e-4
+#gyro_bias_walk_rad_s_per_sqrt_s = 1e-6
+#gnss_lever_arm_m = [0.0, 0.0, -0.1]
 # A factor on the standard deviations that the GNSS receiver states.
 #gnss_scale = 1.0
-# Whether it uses the barometer, and how fast the bias of that wanders.
-baro = true
-baro_bias_walk_m_per_sqrt_h = 12.0
+# Whether it uses the barometer, and how fast the bias of that wanders. By default,
+# it uses one that is on board.
+#baro = true
+#baro_bias_walk_m_per_sqrt_h = 12.0
 # Whether it uses the magnetometer, and how fast the bias of that wanders.
-mag = true
+#mag = true
 #mag_bias_walk_ut_per_sqrt_h = 0.0
 # How far the magnetic field may be from the one that it expects.
 #unmodeled_magnetic_field_ut = 5.0
