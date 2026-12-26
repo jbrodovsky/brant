@@ -354,6 +354,7 @@ pub(crate) fn all_missing() -> Vec<Missing> {
         source: 7,
         sigma_deg: 35.0,
     });
+    all.extend([true, false].map(|is_silent| Missing::Imu { imu: 2, is_silent }));
     all.push(Missing::Other);
     all
 }
