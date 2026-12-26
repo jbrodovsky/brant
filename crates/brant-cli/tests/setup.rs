@@ -846,6 +846,38 @@ fn a_mission_has_what_was_answered() {
     assert_eq!(config.geofences().unwrap().len(), 1);
 }
 
+/// The fence is 200 m wide, and the suggested waypoint is far outside.
+#[test]
+fn a_mission_that_leads_across_a_fence_is_not_written() {
+    let folder = folder("mission-fence");
+    let keep_in = ["yes", "keep-in", "-100", "100", "-100", "100", "no"];
+    let defaults = [""; 7];
+    let conflict = "It can't fly like that: item 2 of the mission leads across fence 1.";
+    for (name, change, place, fences) in [
+        (
+            "place",
+            &["waypoint", "300", "50", "", "waypoint", "50", "60", ""][..],
+            [50.0, 60.0],
+            1,
+        ),
+        (
+            "fence",
+            &["fences", "yes", "keep-in", "-100", "900", "-100", "900", "no"],
+            [800.0, 300.0],
+            1,
+        ),
+        // Enter alone gets out of it too.
+        ("enter", &["", ""], [800.0, 300.0], 0),
+    ] {
+        let path = folder.join(format!("{name}.toml"));
+        let said = answer(MISSION, &path, &[&defaults, &keep_in, change].concat());
+        assert!(said.contains(conflict), "{said}");
+        let config = MissionConfig::read(&path).unwrap();
+        assert_eq!(config.item[1], waypoint(place[0], place[1], 100.0));
+        assert_eq!(config.fence.len(), fences);
+    }
+}
+
 const fn waypoint(north_m: f64, east_m: f64, height_m: f64) -> ItemConfig {
     ItemConfig::Waypoint {
         north_m,
