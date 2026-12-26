@@ -339,7 +339,7 @@ impl CollisionGuard {
 
     /// Whether the robot gets too close to nothing at any of the [`PLACES`] on its way, which are `step` seconds apart.
     ///
-    /// If it is too close to something already, it may go wherever it gets no closer to anything than that. If the places are so
+    /// If it is too close to something already, it may go wherever it gets no closer to that, and not too close to anything else. If the places are so
     /// far apart that it could have touched something in between, the answer is no.
     fn is_free(&self, speeds: impl Fn(f64) -> Rolling, step: f64, around: &Around) -> bool {
         let shape = &self.config.shape;
@@ -352,9 +352,10 @@ impl CollisionGuard {
             place = place.after(&speeds, step);
             let way = (speeds.speed.abs() + speeds.turn.abs() * shape.largest()) * step;
             way <= farthest
-                && around
-                    .points()
-                    .all(|point| self.room_to(place.look_at(point)) >= around.least)
+                && around.points().all(|point| {
+                    let room = self.room_to(place.look_at(point));
+                    room >= 0.0 || room >= self.room_to(point) - NO_CLOSER
+                })
         })
     }
 
@@ -395,21 +396,15 @@ fn direction(point: Vector2<f64>) -> usize {
 struct Around {
     /// Forward and to the right in metres.
     points: [Option<Vector2<f64>>; DIRECTIONS],
-    /// How little room there may be to any of them: none, or as much as there is if that is less.
-    least: f64,
 }
 
 impl Around {
     /// All within `reach` metres.
     fn new(guard: &CollisionGuard, here: &Place, reach: f64) -> Self {
         let look_at = |point| Some(here.look_at(point)).filter(|point| point.norm() <= reach);
-        let mut around = Self {
+        Self {
             points: guard.seen.map(|seen| seen.and_then(look_at)),
-            least: 0.0,
-        };
-        let rooms = around.points().map(|point| guard.room_to(point) - NO_CLOSER);
-        around.least = rooms.fold(0.0, f64::min);
-        around
+        }
     }
 
     fn points(&self) -> impl Iterator<Item = Vector2<f64>> + '_ {
@@ -533,6 +528,18 @@ mod tests {
         );
         assert_eq!(check(&round(), near, STILL, [-0.1, 0.0]).reason, None);
         assert_eq!(check(&round(), near, STILL, [0.0, 1.0]).reason, None);
+    }
+
+    /// That it is too close to one thing allows it nothing with another.
+    #[test]
+    fn a_robot_that_is_too_close_backs_up_only_as_far_as_it_may() {
+        let mut guard = CollisionGuard::new(&round()).unwrap();
+        let back = drive([-0.06, 0.0]);
+        guard.roll(Micros(0), &back);
+        guard.see([echo(0, 0.0, 0.125)]);
+        assert_eq!(guard.check(Micros(0), &back).reason, None);
+        guard.see([echo(0, 180.0, 0.151)]);
+        assert_eq!(guard.check(Micros(0), &back).reason, Some(GuardReason::Blocked));
     }
 
     #[test]

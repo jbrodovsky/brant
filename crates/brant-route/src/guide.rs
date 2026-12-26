@@ -297,6 +297,11 @@ impl Guide {
         self.config.interval
     }
 
+    /// How long the robot may go without getting any closer.
+    pub(crate) const fn patience(&self) -> Time {
+        self.config.patience
+    }
+
     /// How long a full turn takes.
     pub(crate) const fn seconds_for_a_turn(&self) -> f64 {
         std::f64::consts::TAU / self.limits.turn
