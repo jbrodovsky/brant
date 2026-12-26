@@ -562,6 +562,31 @@ fn gusts([to_north, to_east]: [f64; 2], at_20_feet: f64, height: f64, airspeed: 
     Wind::Gusts(Gusts::new(conditions, Seed::single(seed)).unwrap())
 }
 
+/// The legs of [`MULTIROTOR`], and how fast it flies them.
+fn multirotor_legs() -> Vec<(Leg, Velocity)> {
+    let line = Leg::Line {
+        from: point(0.0, 0.0, 300.0),
+        to: point(12.0, 8.0, 302.0),
+    };
+    let to_the_left = Leg::Orbit {
+        center: point(17.5, 0.0, 303.0),
+        radius: meters(10.0),
+        direction: Turn::Left,
+        turns: Some(0.25),
+    };
+    let to_the_right = Leg::Orbit {
+        center: point(36.0, 12.0, 301.0),
+        radius: meters(12.0),
+        direction: Turn::Right,
+        turns: Some(0.15),
+    };
+    vec![
+        (line, meters_per_second(4.0)),
+        (to_the_left, meters_per_second(3.0)),
+        (to_the_right, meters_per_second(2.5)),
+    ]
+}
+
 /// What [`MULTIROTOR`] says, with this path law.
 fn multirotor<L: CourseLaw>(law: L) -> ByHand<physics::Multirotor, L, impl AttitudeLaw, Multirotor> {
     let vehicle = Multirotor::new(&x500::properties(), &x500::response()).unwrap();
@@ -596,22 +621,6 @@ fn multirotor<L: CourseLaw>(law: L) -> ByHand<physics::Multirotor, L, impl Attit
             ..imu_errors(ImuModel::Lsm6dso, 3.0)
         },
         ..default
-    };
-    let line = Leg::Line {
-        from: point(0.0, 0.0, 300.0),
-        to: point(12.0, 8.0, 302.0),
-    };
-    let to_the_left = Leg::Orbit {
-        center: point(17.5, 0.0, 303.0),
-        radius: meters(10.0),
-        direction: Turn::Left,
-        turns: Some(0.25),
-    };
-    let to_the_right = Leg::Orbit {
-        center: point(36.0, 12.0, 301.0),
-        radius: meters(12.0),
-        direction: Turn::Right,
-        turns: Some(0.15),
     };
     ByHand {
         seed: 3,
@@ -661,11 +670,7 @@ fn multirotor<L: CourseLaw>(law: L) -> ByHand<physics::Multirotor, L, impl Attit
         attitude_law: x500::pid().unwrap(),
         vehicle,
         actuators: [x500::hover_speed(); 4],
-        legs: vec![
-            (line, meters_per_second(4.0)),
-            (to_the_left, meters_per_second(3.0)),
-            (to_the_right, meters_per_second(2.5)),
-        ],
+        legs: multirotor_legs(),
     }
 }
 

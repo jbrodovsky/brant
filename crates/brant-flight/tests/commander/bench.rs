@@ -18,7 +18,7 @@ use strapdown::{
     AccelBiasWalk, AccelNoise, Alignment, AlignmentConfig, BaroBiasWalk, BiasSigmas, Covariance, Estimator,
     FixVelocity, Geodetic, GnssFix, GyroBiasWalk, GyroNoise, HeadingOrigin, HealthLimits, ImuIncrement, InsConfig,
     InsNoise, LatitudeLongitude, MagBiasWalk, MeasurementKind, MeasurementReport, Micros, NavError, NavSolution,
-    Outcome, SensorEvent, SensorSample, StartState, StatedHeading, Vec3,
+    Outcome, SensorEvent, SensorSample, StartState, StatedHeading, Vec3, WindWalk,
 };
 
 use crate::stand_in::{StandIn, Word};
@@ -333,6 +333,7 @@ fn ins_config() -> InsConfig {
         gyro_bias: GyroBiasWalk::per_root_second::<angular_velocity::radian_per_second>(1e-6),
         baro_bias: BaroBiasWalk::per_root_hour::<length::meter>(6.0),
         mag_bias: MagBiasWalk::per_root_hour::<magnetic_flux_density::microtesla>(0.0),
+        wind: WindWalk::LIGHT_TURBULENCE,
     })
 }
 

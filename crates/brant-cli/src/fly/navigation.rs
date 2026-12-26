@@ -47,15 +47,21 @@ pub(super) enum AnyAligner {
 impl AnyAligner {
     /// Of an alignment for each IMU.
     pub(super) fn new(alignments: Vec<Alignment>) -> Result<Self, NavError> {
-        let mut alignments = alignments.into_iter().fuse();
-        match [(); 4].map(|()| alignments.next()) {
-            [Some(one), None, ..] => Ok(Self::One(Box::new(one))),
-            [Some(one), Some(two), None, _] => Ok(Self::Two(Box::new(RedundantAlignment::new(one, [two])))),
-            [Some(one), Some(two), Some(three), None] => {
-                Ok(Self::Three(Box::new(RedundantAlignment::new(one, [two, three]))))
-            }
-            _ => Err(NavError::Invalid { what: "number of imus" }),
-        }
+        const WRONG_NUMBER: NavError = NavError::Invalid { what: "number of imus" };
+        let mut alignments = alignments.into_iter();
+        let one = alignments.next().ok_or(WRONG_NUMBER)?;
+        let spares: Vec<_> = alignments.collect();
+        Ok(match spares.len() {
+            0 => Self::One(Box::new(one)),
+            1 => Self::Two(Box::new(RedundantAlignment::new(
+                one,
+                spares.try_into().map_err(|_| WRONG_NUMBER)?,
+            ))),
+            _ => Self::Three(Box::new(RedundantAlignment::new(
+                one,
+                spares.try_into().map_err(|_| WRONG_NUMBER)?,
+            ))),
+        })
     }
 }
 
