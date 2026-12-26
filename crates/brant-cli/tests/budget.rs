@@ -90,6 +90,21 @@ fn what_can_not_be_compared_is_refused() {
     assert!(error.contains("height_m"), "{error}");
 }
 
+/// Its error over the flight would be another number than the one that was asked for.
+#[test]
+fn a_flight_that_is_over_before_its_outage_is_refused() {
+    let mut config = flight();
+    config.source.gnss_outage = Some(OutageConfig {
+        begin_s: 1_000.0,
+        duration_s: 15.0,
+    });
+    let error = budget::run(&config, 1).unwrap_err();
+    assert!(
+        matches!(error, BudgetError::OutageNotReached { seed: 1, .. }),
+        "{error}"
+    );
+}
+
 #[test]
 fn the_command_says_why_there_is_no_budget() {
     let config = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/multirotor.toml");

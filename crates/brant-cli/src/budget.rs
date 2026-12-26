@@ -31,6 +31,17 @@ pub enum BudgetError {
     /// Not even the flight with all errors can be flown.
     #[error(transparent)]
     Unusable(FlightError),
+    /// A flight was over before the GNSS outage of its config began, so it has no error without GNSS.
+    #[error(
+        "with {which} and seed {seed}: the flight was over before the `gnss_outage` in `[source]` began: let it begin earlier, or \
+         take it out"
+    )]
+    OutageNotReached {
+        /// Which errors there were.
+        which: String,
+        /// The seed of its random numbers.
+        seed: u64,
+    },
     /// A flight didn't come to its end.
     #[error("with {which} and seed {seed}: {cause}")]
     Flight {
@@ -67,6 +78,24 @@ pub enum Measure {
     LargestInOutage,
     /// The RMS of the error of the position over the flight, for one that has GNSS all the time.
     OverFlight,
+}
+
+impl Measure {
+    const fn of(config: &FlightConfig) -> Self {
+        if config.source.gnss_outage.is_some() {
+            Self::LargestInOutage
+        } else {
+            Self::OverFlight
+        }
+    }
+
+    /// This error of a flight, or `None` if the flight was over before its outage.
+    fn error_of(self, summary: &FlightSummary) -> Option<Length> {
+        match self {
+            Self::LargestInOutage => summary.outage.map(|outage| outage.position_error),
+            Self::OverFlight => Some(summary.position_error.size.rms),
+        }
+    }
 }
 
 /// What one source costs.
@@ -153,8 +182,8 @@ impl fmt::Display for Budget {
 ///
 /// # Errors
 ///
-/// Returns a [`BudgetError`] if there are no runs, if a ground station is to command the vehicle, or if a flight can't be
-/// flown to its end.
+/// Returns a [`BudgetError`] if there are no runs, if a ground station is to command the vehicle, if a flight can't be
+/// flown to its end, or if one is over before its GNSS outage begins.
 ///
 /// # Examples
 ///
@@ -201,11 +230,7 @@ pub fn run(config: &FlightConfig, runs: u32) -> Result<Budget, BudgetError> {
     Ok(Budget {
         first_seed: config.source.seed,
         runs,
-        measure: if config.source.gnss_outage.is_some() {
-            Measure::LargestInOutage
-        } else {
-            Measure::OverFlight
-        },
+        measure: Measure::of(config),
         whole: root(whole),
         without_any: root(none),
         parts,
@@ -281,24 +306,20 @@ fn squared_error(config: &FlightConfig, sources: Sources, seed: u64) -> Result<f
     let mut config = config.clone();
     config.source.seed = seed;
     config.output.folder.clone_from(&folder.0);
-    match run_with(&config, sources) {
-        Ok(summary) => Ok(square(error_of(&summary))),
-        Err(cause) => Err(BudgetError::Flight {
-            which: match sources {
-                Sources::All => "all errors".to_owned(),
-                Sources::Only(source) => format!("only the errors of one source ({})", source.name()),
-                Sources::None => "no errors".to_owned(),
-            },
-            seed,
-            cause,
-        }),
-    }
-}
-
-fn error_of(summary: &FlightSummary) -> Length {
-    summary
-        .outage
-        .map_or(summary.position_error.size.rms, |outage| outage.position_error)
+    let which = || match sources {
+        Sources::All => "all errors".to_owned(),
+        Sources::Only(source) => format!("only the errors of one source ({})", source.name()),
+        Sources::None => "no errors".to_owned(),
+    };
+    let summary = run_with(&config, sources).map_err(|cause| BudgetError::Flight {
+        which: which(),
+        seed,
+        cause,
+    })?;
+    Measure::of(&config)
+        .error_of(&summary)
+        .map(square)
+        .ok_or_else(|| BudgetError::OutageNotReached { which: which(), seed })
 }
 
 /// A folder for the results of one flight, which nobody looks at. It goes away with this.

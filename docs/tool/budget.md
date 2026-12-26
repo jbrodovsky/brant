@@ -42,6 +42,7 @@ The estimator is the same in all flights. With half the noise, it could also be 
 
 ## What to look out for
 
-- All flights have to come to their end. If one fails, the message has its seed and which errors it had.
+- All flights have to come to their end. If one fails, the message has its seed and which errors it had. So it does if
+  a flight is over before its `gnss_outage` begins.
 - It needs legs or a mission file. With `[mavlink]`, somebody else flies, and no two flights are the same.
 - It uses all cores, and writes no files. 20 runs are about 200 flights, which take a few minutes.
