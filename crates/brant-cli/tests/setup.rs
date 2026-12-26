@@ -11,10 +11,10 @@ use std::process::{Command, Output, Stdio};
 
 use brant_cli::config::{
     AirspeedConfig, BaroConfig, ControllerConfig, DriveFile, EstimatorConfig, FenceConfig, FlightConfig, GnssConfig,
-    GoalConfig, GroundConfig, GuidanceConfig, HillConfig, ImuConfig, ItemConfig, LegConfig, LidarSensorConfig,
-    MagConfig, MavlinkConfig, MissionConfig, MissionSource, OdometryConfig, OdometryKind, OdometrySensorConfig,
-    OutageConfig, PlaceConfig, RangeConfig, RobotConfig, RoomsSource, RouteConfig, RouteStartConfig, SensorsConfig,
-    SimulatorSource, StartConfig, VehicleConfig, WindConfig,
+    GoalConfig, GroundConfig, GuidanceConfig, HillConfig, ImuConfig, ImuFailureConfig, ImuFailureKind, ItemConfig,
+    LegConfig, LidarSensorConfig, MagConfig, MavlinkConfig, MissionConfig, MissionSource, OdometryConfig, OdometryKind,
+    OdometrySensorConfig, OutageConfig, PlaceConfig, RangeConfig, RobotConfig, RoomsSource, RouteConfig,
+    RouteStartConfig, SensorsConfig, SimulatorSource, StartConfig, VehicleConfig, WindConfig,
 };
 use brant_cli::drive::{self, DriveConfig};
 use brant_cli::fly;
@@ -125,6 +125,7 @@ fn the_template_of_a_flight_has_every_key_and_every_choice() {
         ("source", keys::<SimulatorSource>()),
         ("source.start", keys::<StartConfig>()),
         ("sensors", sensors),
+        ("source.imu_failure", keys::<ImuFailureConfig>()),
         ("sensors.imu", keys::<ImuConfig>()),
         ("sensors.odometry", keys::<OdometrySensorConfig>()),
         ("sensors.gnss", keys::<GnssConfig>()),
@@ -152,6 +153,7 @@ fn the_template_of_a_flight_has_every_key_and_every_choice() {
         possible::<EstimatorConfig>("kind = 'ekf'\nlate_measurements = 'no_such_way'"),
         possible::<ImuConfig>("model = 'no_such_model'"),
         possible::<OdometrySensorConfig>("kind = 'no_such_kind'"),
+        possible::<ImuFailureConfig>("kind = 'no_such_kind'"),
         possible::<ControllerConfig>("kind = 'no_such_kind'"),
         possible::<LegConfig>(
             "kind = 'orbit'\nnorth_m = 0\neast_m = 0\nheight_m = 0\nspeed_m_s = 1\nradius_m = 1\nturns = 1\n\
@@ -250,7 +252,7 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
     assert_eq!(options.output, config.output);
     // The noise is that of the IMU's model to two digits.
     let imu = with(&|section, key| section == "sensors.imu" && !key.contains("_noise_"));
-    assert_eq!(imu.sensors.unwrap().imu, Some(ImuConfig::default()));
+    assert_eq!(imu.sensors.unwrap().imu, vec![ImuConfig::default()]);
 }
 
 /// The template with the options of these lines taken in, counted from 0.
@@ -281,11 +283,20 @@ fn each_option_that_is_commented_out_has_its_default() {
             continue;
         };
         // Their heads are commented out, too.
-        let is_another_part = ["mission", "mavlink", "mavlink.odometry", "sensors", "sensors.odometry"];
+        let is_another_part = [
+            "mission",
+            "mavlink",
+            "mavlink.odometry",
+            "sensors",
+            "sensors.odometry",
+            "source.imu_failure",
+        ];
         if is_another_part.contains(&section.as_str()) || is_of_another_kind(&section, key) {
             continue;
         }
-        let changed: FlightConfig = toml::from_str(&with_options(template, |line| line == number)).unwrap();
+        let mut changed: FlightConfig = toml::from_str(&with_options(template, |line| line == number)).unwrap();
+        // A default that is stated holds for spare IMUs too, and the template has none.
+        changed.for_every_imu.clone_from(&config.for_every_imu);
         // The default of some depends on others, and is `None` until then.
         if changed != config {
             let text = format!("{config:?}");
@@ -355,6 +366,8 @@ fn what_belongs_to_another_choice_can_be_used_as_it_is() {
     read::<MissionSource>(&section_with(template, "mission", None));
     let visual: OdometrySensorConfig = read(&section_with(template, "sensors.odometry", None));
     assert_eq!(visual.kind, OdometryKind::Visual);
+    let failure: ImuFailureConfig = read(&section_with(template, "source.imu_failure", None));
+    assert_eq!(failure.kind, ImuFailureKind::Drifts);
     let route = FileKind::Route.template();
     read::<HillConfig>(&section_with(route, "hill", None));
     for template in [route, FileKind::Mission.template()] {

@@ -20,7 +20,7 @@ use strapdown::{
 use strapdown_physics::BodyState;
 
 use crate::flight::SAMPLES_PER_SECOND;
-use crate::multirotor_mission::{Knowledge, MOTION_CAPTURE, Moment, STANDING, Trip, for_seeds, waypoint};
+use crate::multirotor_mission::{Knowledge, MOTION_CAPTURE, Moment, Receiver, STANDING, Trip, for_seeds, waypoint};
 use crate::sensing::{meters, plane, seconds};
 
 /// Every test flies these many seeds of the gusts, of the noise of the sensors and of that of the source.
@@ -186,7 +186,7 @@ fn mean_and_worst(numbers: &[f64]) -> String {
 fn distances_without_gnss(source: fn(u64) -> Source) -> Vec<f64> {
     let landings = for_seeds(SEEDS, |seed| {
         let mut trip = hovering(seed, Some(source(seed)));
-        trip.gnss_fails = true;
+        trip.receiver = Receiver::WithoutFix;
         let landing = trip.go_on_to_the_end();
         (landing, trip.moments)
     });
@@ -233,7 +233,7 @@ fn if_the_source_stops_too_the_navigation_is_lost_as_without_one() {
         for_seeds(SEEDS, |seed| {
             let source = minute_with_source.then(|| Source::positions(seed));
             let mut trip = hovering(seed, source);
-            trip.gnss_fails = true;
+            trip.receiver = Receiver::WithoutFix;
             if let Some(source) = &mut trip.source {
                 source.stops_at = Some(Micros(trip.moments.last().unwrap().time.0 + 60_000_000));
             }
@@ -271,11 +271,11 @@ fn a_source_that_drifts_is_given_up_when_gnss_is_back() {
         let mut trip = on_its_way(seed, None);
         trip.go_on_until(2, |moment| moment.place.x > 98.0);
         trip.source = Some(source);
-        trip.gnss_fails = true;
+        trip.receiver = Receiver::WithoutFix;
         trip.go_on(100.0);
         let astray = from_waypoint(&trip.last());
         assert_eq!(trip.last().position_source, Some(FROM_SOURCE), "{seed}");
-        trip.gnss_fails = false;
+        trip.receiver = Receiver::Good;
         trip.go_on(30.0);
         let last = trip.last();
         assert_eq!(
@@ -456,7 +456,7 @@ fn with_gnss_no_source_changes_the_flight() {
 fn without_gnss_a_useless_source_changes_nothing() {
     let fly = |source: Option<Source>| {
         let mut trip = hovering(1, source);
-        trip.gnss_fails = true;
+        trip.receiver = Receiver::WithoutFix;
         trip.go_on(60.0);
         trip.moments.iter().map(|moment| moment.place).collect::<Vec<_>>()
     };
@@ -649,7 +649,9 @@ fn assert_flies_without_gnss(name: &str, ranking: SourceRanking, gnss: Option<Gn
 #[test]
 fn it_arms_and_flies_a_whole_mission_without_a_gnss_receiver() {
     let ranking = SourceRanking::default();
-    assert_flies_without_gnss("no receiver", ranking, None, |trip| trip.gnss_fails = true);
+    assert_flies_without_gnss("no receiver", ranking, None, |trip| {
+        trip.receiver = Receiver::WithoutFix;
+    });
 }
 
 #[test]
@@ -677,7 +679,7 @@ fn height_error_with_motion_capture(limits: OutsideLimits) -> f64 {
     let errors = for_seeds(SEEDS, |seed| {
         let mut trip = Trip::disarmed(Knowledge::Estimated, seed, &items);
         trip.believe_sources(limits, &items);
-        trip.gnss_fails = true;
+        trip.receiver = Receiver::WithoutFix;
         trip.source = Some(Source {
             late_by: Micros(12_000),
             stated: 0.005,

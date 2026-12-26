@@ -5,7 +5,7 @@ use brant_world::{LidarConfig, MotionSensors};
 use super::DriveError;
 use crate::config::{LidarModel, SensorsConfig};
 use crate::fly::FlightError;
-use crate::fly::sensors::{both_odometry_errors, imu_errors};
+use crate::fly::sensors::{both_odometry_errors, only_imu_errors};
 
 /// What shows the robot how it moves.
 pub(super) fn motion(config: &SensorsConfig) -> Result<MotionSensors, DriveError> {
@@ -16,9 +16,8 @@ pub(super) fn motion(config: &SensorsConfig) -> Result<MotionSensors, DriveError
              `[[sensors.odometry]]`, or `[[odometry]]` in a file of its own",
         ));
     }
-    let imu = config.imu.as_ref().map(imu_errors).transpose();
     Ok(MotionSensors {
-        imu: imu.map_err(refused)?,
+        imu: only_imu_errors(&config.imu).map_err(refused)?,
         odometry: both_odometry_errors(&config.odometry).map_err(refused)?,
     })
 }

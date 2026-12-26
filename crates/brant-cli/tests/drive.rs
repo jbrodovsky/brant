@@ -423,6 +423,10 @@ fn it_says_what_is_wrong_with_the_sensors() {
             format!("{wheels}{lidar}[sensors.imu]\nnoise_scale = 0\n"),
             "[sensors.imu]: noise_scale",
         ),
+        (
+            format!("{wheels}{lidar}[[sensors.imu]]\n[[sensors.imu]]\n"),
+            "[sensors]: imu: a robot in rooms can't use more than one yet",
+        ),
     ] {
         let error = drive_with(&sensors, Path::new("out")).unwrap_err().to_string();
         assert!(error.starts_with(expected), "no {expected} in: {error}");
