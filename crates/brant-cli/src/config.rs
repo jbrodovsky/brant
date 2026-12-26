@@ -29,7 +29,9 @@ use serde::de::value::MapAccessDeserializer;
 use serde::de::{DeserializeOwned, DeserializeSeed, IntoDeserializer, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 
-pub use drive::{DriveFile, LidarKind, PlaceConfig, RobotConfig, RobotKind, RobotSensorsConfig, RoomsSource};
+pub use drive::{
+    DriveFile, LidarKind, PlaceConfig, RobotConfig, RobotKind, RobotSensorsConfig, RoomsSource, ZoneConfig,
+};
 pub use flight::{
     ControllerConfig, ControllerKind, FlightConfig, GuidanceConfig, LegConfig, MissionSource, OrbitDirection,
     OutageConfig, SimulatorKind, SimulatorSource, StartConfig, VehicleConfig, VehicleKind, WindConfig,

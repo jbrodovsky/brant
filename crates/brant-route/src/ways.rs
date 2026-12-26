@@ -29,12 +29,12 @@ pub(crate) struct Ways {
 
 /// How long the robot takes for each metre with this much room to each side, or `None` if that is less than `least`. Little room
 /// counts as slow.
-fn seconds_per_metre(room: f64, least: f64, limits: &Limits) -> Option<f64> {
+fn seconds_per_metre(room: f64, least: f64, fastest: f64, limits: &Limits) -> Option<f64> {
     if room < least {
         return None;
     }
     let missing = (1.0 - room / limits.margin).max(0.0);
-    Some((1.0 + NARROW * missing * missing) / limits.speed)
+    Some((1.0 + NARROW * missing * missing) / limits.speed.min(fastest))
 }
 
 impl Ways {
@@ -47,7 +47,11 @@ impl Ways {
         let least = (limits.room - ground.frame().cell).max(0.0);
         let slowness: Vec<_> = clearance
             .iter()
-            .map(|clearance| seconds_per_metre(clearance - limits.radius, least, limits).unwrap_or(f64::INFINITY))
+            .enumerate()
+            .map(|(index, clearance)| {
+                let fastest = ground.rules().fastest(index);
+                seconds_per_metre(clearance - limits.radius, least, fastest, limits).unwrap_or(f64::INFINITY)
+            })
             .collect();
         let mut ways = Self {
             times: vec![f64::INFINITY; slowness.len()],
@@ -162,10 +166,12 @@ mod tests {
     use super::Ways;
     use crate::driver::Limits;
     use crate::ground::{Frame, Ground};
+    use crate::shape::Outline;
     use strapdown::nalgebra::Vector2;
 
     /// 0.5 m/s, and it wants hardly any room.
     const LIMITS: Limits = Limits {
+        outline: Outline::Round(0.1),
         radius: 0.1,
         speed: 0.5,
         turn: 1.0,

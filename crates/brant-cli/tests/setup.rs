@@ -15,6 +15,7 @@ use brant_cli::config::{
     MavlinkConfig, MissionConfig, MissionSource, OdometryConfig, OdometryKind, OdometrySensorConfig, OutageConfig,
     PlaceConfig, RangeConfig, ReceiverConfig, RecordConfig, RobotConfig, RobotSensorsConfig, RoomsSource, RouteConfig,
     RouteStartConfig, SensorsConfig, SimulatorSource, StartConfig, StartHeadingConfig, VehicleConfig, WindConfig,
+    ZoneConfig,
 };
 use brant_cli::drive::{self, DriveConfig};
 use brant_cli::fly;
@@ -218,6 +219,7 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
         ("source.sensors", keys::<RobotSensorsConfig>()),
         ("vehicle", keys::<RobotConfig>()),
         ("goal", keys::<PlaceConfig>()),
+        ("zone", keys::<ZoneConfig>()),
         ("output", keys::<brant_cli::config::Output>()),
     ] {
         assert_has_keys(template, section, &keys);
@@ -228,8 +230,10 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
         assert!(template.contains(&format!("\"{kind}\"")), "{kind}");
     }
     let config: DriveFile = read(template);
-    let lidar = with_everything(template).replace("rooms = ", "#rooms = ");
-    assert_eq!(read::<DriveFile>(&lidar), config);
+    let mut all: DriveFile = read(&with_everything(template).replace("rooms = ", "#rooms = "));
+    assert_eq!(all.zone.len(), 1);
+    all.zone.clear();
+    assert_eq!(all, config);
 }
 
 #[test]

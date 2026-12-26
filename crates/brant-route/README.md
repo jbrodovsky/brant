@@ -27,10 +27,10 @@ fn next(guide: &mut Guide, scan: &ScanPoints, pose: &PlanarPose) -> Result<Speed
 }
 ```
 
-A `Job` sends the robot to many places, and tries to get it unstuck. [The guide](../../docs/rooms/driving.md) has more, with a figure.
+`Guide::with_layers` closes parts of the floor, or makes the robot slow there. A `Job` sends the robot to many places, and tries to get it unstuck. [The guide](../../docs/rooms/driving.md) has more, with a figure.
 
 ## What it doesn't do
 
 - It isn't a safety device. It knows what the lidar sees, at the height of the lidar.
 - It doesn't expect anything to move towards the robot.
-- It is for robots that can turn on the spot, and takes every robot for a round one.
+- It is for robots that can turn on the spot: round ones, and boxes with `RobotShape::Box`.

@@ -22,7 +22,7 @@ mapped the office in 132 s
 First somebody steers the robot through the office once, and it [makes a map](slam.md). Then it drives to all six rooms by that map.
 Nothing tells it where it is but its wheels and its lidar.
 
-## A guide needs a map and a radius
+## A guide needs a map and a shape
 
 ```rust
 --8<-- "crates/brant-examples/examples/driving.rs:guide"
@@ -106,12 +106,50 @@ After each attempt, it sets out for the same stop again. `with_attempts` says wh
 Each stop has all of them once. After the last, the job says `GaveUp` with the stop and the reason, and the robot stands still. You
 decide if it carries on with the next one.
 
+## Closed parts, slow parts, and robots that aren't round
+
+A `Zone` is a part of the floor with a rule: closed, or a speed that the robot keeps to there. A `RobotShape::Box` is a robot with corners,
+measured from the middle between its wheels:
+
+```rust
+--8<-- "crates/brant-examples/examples/zones.rs:guide"
+```
+
+```bash
+cargo run --release -p brant-examples --example zones
+```
+
+```text
+  10 s: arrived, touched nothing
+  31 s: arrived, touched nothing
+  61 s: arrived, touched nothing
+  76 s: arrived, touched nothing
+ 101 s: arrived, touched nothing
+ 125 s: arrived, touched nothing
+fastest in the slow zone: 0.20 m/s
+fastest elsewhere: 0.50 m/s
+```
+
+![A robot drives to six rooms. In the corridor it keeps out of a closed part, and passes through one where it has to be slow](../figures/zones.svg)
+
+The robot is 70 cm long, 40 cm wide, and drives through doors of 1 m. The circle around it would be 98 cm wide. The guide checks its corners
+wherever it drives, turns on the spot or backs up.
+
+A zone is one kind of `Layer`. For a rule of your own, such as a door that is locked at night, implement that trait: it says for a place if it
+is `Free`, `Closed`, or `AtMost` some speed. Layers never change the map. The guide asks them again whenever it plans, twice a second, so
+a layer may change its mind. If the robot stands in a part that gets closed, it stays there and gives up with `NoWay`.
+
+[`brant drive`](../tool/drive.md#close-a-part-of-the-floor) takes zones from its config file.
+
 ## What to look out for
 
 - **It isn't a safety device.** It knows what the lidar sees, at the height of the lidar: no table tops, stairs or glass.
   A [`CollisionGuard`](guard.md) checks its commands once more before they reach the motors.
 - **It doesn't expect things to move.** It stops for whatever is in front of it, but not for something that comes towards it.
-- **It is for round robots that can turn on the spot.** For another shape, take the radius of the circle around it.
+- **It is for robots that can turn on the spot.** No cars yet.
+- **A long robot can get stuck where a round one doesn't.** The way over the map only asks if its narrowest part fits. Whether its
+  corners do is checked on the next metre or so, not before it sets out.
+- **A closed zone isn't a wall.** The robot plans around it, but nothing stops it if its place on the map is wrong.
 - **A step takes longer when it plans.** Twice a second, it looks at the whole map, which takes longer for a larger one.
 
 ## How it works

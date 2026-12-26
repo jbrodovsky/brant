@@ -7,7 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{self, Command};
 
-use brant_cli::config::{DriveFile, Output};
+use brant_cli::config::{DriveFile, Output, PlaceConfig};
 use brant_cli::drive::{DriveConfig, DriveError, ScanRecord, run};
 use brant_map::{Mapper, MapperConfig, PoseHistory};
 use brant_route::Reason;
@@ -43,6 +43,7 @@ fn drive(plan: &str, goals: &[[f64; 2]], output: &Path) -> DriveConfig {
     DriveConfig {
         plan: FloorPlan::from_toml(plan).unwrap(),
         goals: goals.iter().copied().map(Vector2::from).collect(),
+        zones: Vec::new(),
         lidar: LidarConfig::small(),
         seed: 1,
         output: Output::new(output.to_owned()),
@@ -62,6 +63,44 @@ fn it_maps_two_rooms_and_drives_where_it_is_told() {
     let plot = fs::read_to_string(folder.join("track.svg")).unwrap();
     assert_eq!(plot.matches("<circle").count(), 2);
     assert!(folder.join("map.yaml").exists() && folder.join("map.pgm").exists());
+}
+
+#[test]
+fn it_keeps_to_the_zones_of_its_config() {
+    let folder = folder("zones");
+    let mut file = DriveFile::new(folder.clone());
+    let config: toml::Table = toml::from_str(
+        r"
+        [[zone]]
+        corners_m = [[5.6, 4.0], [5.6, 6.0], [7.0, 6.0], [7.0, 4.0]]
+        [[zone]]
+        corners_m = [[4.0, 4.0], [4.0, 6.0], [5.6, 6.0], [5.6, 4.0]]
+        speed_m_s = 0.1
+        ",
+    )
+    .unwrap();
+    file.zone = config["zone"].clone().try_into().unwrap();
+    file.goal = vec![PlaceConfig {
+        north_m: 5.5,
+        east_m: 8.0,
+    }];
+    let summary = run(&DriveConfig::try_from(&file).unwrap()).unwrap();
+    assert!(summary.is_success(), "{summary}");
+    let plot = fs::read_to_string(folder.join("track.svg")).unwrap();
+    assert_eq!(plot.matches("<polygon").count(), 2);
+    // The mapping ends in the room at the west end. The 2 m at 0.1 m/s alone take 20 s.
+    let seconds = summary.duration.as_seconds() - summary.mapped.as_seconds();
+    assert!(seconds > 30.0, "{seconds}");
+
+    file.goal[0] = PlaceConfig {
+        north_m: 6.0,
+        east_m: 5.0,
+    };
+    let refused = run(&DriveConfig::try_from(&file).unwrap()).unwrap_err().to_string();
+    assert!(refused.contains("can't go to 6,5"), "{refused}");
+    file.zone[1].speed_m_s = Some(-0.1);
+    let refused = DriveConfig::try_from(&file).unwrap_err().to_string();
+    assert!(refused.starts_with("zone number 2: "), "{refused}");
 }
 
 #[test]

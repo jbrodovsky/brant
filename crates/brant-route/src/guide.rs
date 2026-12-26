@@ -1,7 +1,10 @@
 //! Brings a robot to a goal on a map, from scan to scan.
 
+use std::borrow::Cow;
+use std::sync::Arc;
+
 use brant_map::{GridConfig, OccupancyGrid, ScanPoints};
-use strapdown::nalgebra::Vector2;
+use strapdown::nalgebra::{Rotation2, Vector2};
 use strapdown::uom::si::acceleration::meter_per_second_squared;
 use strapdown::uom::si::angle::{degree, radian};
 use strapdown::uom::si::angular_acceleration::radian_per_second_squared;
@@ -16,13 +19,15 @@ use crate::RouteError;
 use crate::driver::{Drive, Driver, Limits, Speeds};
 use crate::error::check_positive;
 use crate::ground::Ground;
+use crate::layer::{Layer, Rules};
+use crate::shape::RobotShape;
 use crate::ways::Ways;
 
 /// What a robot can do, and how careful it is.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GuideConfig {
-    /// The robot fits into a circle of this radius around the middle of its driven wheels.
-    pub radius: Length,
+    /// What the robot looks like from above.
+    pub shape: RobotShape,
     /// How fast it drives at most.
     pub speed: Velocity,
     /// How fast it may turn.
@@ -50,11 +55,13 @@ pub struct GuideConfig {
 }
 
 impl GuideConfig {
-    /// For a small robot of this radius that can turn on the spot, with a lidar that turns ten times a second: 0.5 m/s, turns of
+    /// For a small robot of this shape that can turn on the spot, with a lidar that turns ten times a second: 0.5 m/s, turns of
     /// 1 rad/s, 0.5 m/s² to get faster and 1 m/s² to stop. It gives up after ten seconds.
-    pub fn new(radius: Length) -> Self {
+    ///
+    /// The shape is the radius of a round robot, or a [`RobotShape`].
+    pub fn new(shape: impl Into<RobotShape>) -> Self {
         Self {
-            radius,
+            shape: shape.into(),
             speed: Velocity::new::<meter_per_second>(0.5),
             turn_rate: AngularVelocity::new::<radian_per_second>(1.0),
             acceleration: Acceleration::new::<meter_per_second_squared>(0.5),
@@ -71,8 +78,10 @@ impl GuideConfig {
     }
 
     pub(crate) fn limits(&self) -> Result<Limits, NavError> {
+        let outline = self.shape.outline()?;
         let limits = Limits {
-            radius: self.radius.get::<meter>(),
+            outline,
+            radius: outline.smallest(),
             speed: self.speed.get::<meter_per_second>(),
             turn: self.turn_rate.get::<radian_per_second>(),
             faster: self.acceleration.get::<meter_per_second_squared>(),
@@ -85,7 +94,6 @@ impl GuideConfig {
             interval: self.interval.get::<second>(),
         };
         for (number, what) in [
-            (limits.radius, "radius of the robot"),
             (limits.speed, "speed of the robot"),
             (limits.turn, "turn rate"),
             (limits.faster, "acceleration"),
@@ -201,6 +209,9 @@ pub struct Guide {
     map: OccupancyGrid,
     /// What the lidar saw lately, whether it is on the map or not.
     seen: OccupancyGrid,
+    layers: Vec<Arc<dyn Layer>>,
+    /// What the layers said when the robot last looked for a way.
+    rules: Rules,
     driver: Driver,
     trip: Option<Trip>,
     gave_up: Option<Reason>,
@@ -219,10 +230,42 @@ impl Guide {
             limits,
             map: map.clone(),
             seen: nothing_seen(map)?,
+            layers: Vec::new(),
+            rules: Ground::new(map, &[]).rules().clone(),
             driver: Driver::new(limits),
             trip: None,
             gave_up: None,
         })
+    }
+
+    /// Keeps to these [layers](Layer), such as [zones](crate::Zone) of the floor.
+    ///
+    /// The robot stands still if the place where it is gets closed, and then gives up. Somebody has to bring it out, or open the
+    /// place again.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::sync::Arc;
+    ///
+    /// use brant_route::brant_map::OccupancyGrid;
+    /// use brant_route::strapdown::nalgebra::Vector2;
+    /// use brant_route::strapdown::uom::si::{f64::Length, length::centimeter};
+    /// use brant_route::{Guide, GuideConfig, RouteError, Rule, Zone};
+    ///
+    /// /// A robot that never goes into the kitchen.
+    /// fn guide(map: &OccupancyGrid) -> Result<Guide, RouteError> {
+    ///     let corners = [[6.6, 0.1], [6.6, 5.9], [10.9, 5.9], [10.9, 0.1]].map(Vector2::from);
+    ///     let kitchen = Zone::new(corners.to_vec(), Rule::Closed)?;
+    ///     let config = GuideConfig::new(Length::new::<centimeter>(12.0));
+    ///     Ok(Guide::new(map, config)?.with_layers(vec![Arc::new(kitchen)]))
+    /// }
+    /// ```
+    #[must_use]
+    pub fn with_layers(mut self, layers: Vec<Arc<dyn Layer>>) -> Self {
+        self.rules = Ground::new(&self.map, &layers).rules().clone();
+        self.layers = layers;
+        self
     }
 
     /// Takes a new map, after the old one was corrected or grew. What the lidar saw before is forgotten, and the goal stays.
@@ -233,6 +276,7 @@ impl Guide {
     pub fn renew_map(&mut self, map: &OccupancyGrid) -> Result<(), RouteError> {
         self.seen = nothing_seen(map)?;
         self.map = map.clone();
+        self.rules = Ground::new(map, &self.layers).rules().clone();
         if let Some(trip) = &mut self.trip {
             trip.planned = f64::INFINITY;
         }
@@ -243,13 +287,14 @@ impl Guide {
     ///
     /// # Errors
     ///
-    /// Returns [`RouteError::GoalTaken`] if the robot doesn't fit there, by the map alone, and [`RouteError::Number`] if the
+    /// Returns [`RouteError::GoalTaken`] if the robot doesn't fit there, by the map and the layers alone, and [`RouteError::Number`] if the
     /// heading isn't finite. It keeps its old goal then.
     pub fn go_to(&mut self, goal: Vector2<f64>, heading: Option<Angle>) -> Result<(), RouteError> {
         if heading.is_some_and(|heading| !heading.is_finite()) {
             return Err(NavError::NonFinite { what: "heading" }.into());
         }
-        let ways = Ways::to(goal, &Ground::new(&self.map), &self.limits).ok_or(RouteError::GoalTaken)?;
+        let ground = Ground::new(&self.map, &self.layers);
+        let ways = Ways::to(goal, &ground, &self.limits).ok_or(RouteError::GoalTaken)?;
         self.gave_up = None;
         self.driver.renew_goal();
         self.trip = Some(Trip {
@@ -278,18 +323,33 @@ impl Guide {
         Ok(())
     }
 
-    /// Moves the robot without a goal, and still takes what the lidar sees.
+    /// Moves the robot without a goal, and still takes what the lidar sees. `next` gets the fastest speed that is allowed there, and
+    /// the points that are in the way.
     pub(crate) fn manoeuvre(
         &mut self,
         scan: &ScanPoints,
         pose: &PlanarPose,
-        next: impl FnOnce(&mut Driver, &[Vector2<f64>]) -> Drive,
+        next: impl FnOnce(&mut Driver, f64, &[Vector2<f64>]) -> Drive,
     ) -> Result<Drive, RouteError> {
         if let Err(error) = self.seen.add(scan, pose) {
             self.driver.stop();
             return Err(error.into());
         }
-        Ok(next(&mut self.driver, scan.points()))
+        let fastest = self.rules.fastest_at(position(pose));
+        let points = self.in_the_way(scan, pose);
+        Ok(next(&mut self.driver, fastest, &points))
+    }
+
+    /// What the lidar sees, and the edges of closed places beside the robot: forward and to its right, in metres.
+    fn in_the_way<'a>(&self, scan: &'a ScanPoints, pose: &PlanarPose) -> Cow<'a, [Vector2<f64>]> {
+        if self.rules.are_none() {
+            return Cow::Borrowed(scan.points());
+        }
+        let place = position(pose);
+        let turned = Rotation2::new(-pose.heading.get::<radian>());
+        let edges = self.rules.edges_near(place, self.limits.view());
+        let edges = edges.map(|edge| turned * (edge - place));
+        Cow::Owned(scan.points().iter().copied().chain(edges).collect())
     }
 
     /// The time from one scan to the next.
@@ -329,16 +389,19 @@ impl Guide {
         let is_new = trip.planned >= self.config.replan.get::<second>();
         if is_new {
             trip.planned = 0.0;
-            let ground = Ground::new(&self.map).without(&self.seen);
+            let ground = Ground::new(&self.map, &self.layers).without(&self.seen);
             trip.ways = Ways::to(trip.goal, &ground, &self.limits);
+            self.rules = ground.rules().clone();
         }
-        let place = Vector2::new(pose.north.get::<meter>(), pose.east.get::<meter>());
+        let place = position(pose);
+        let is_open = self.rules.fastest_at(place) > 0.0;
         let left = trip.ways.as_ref().and_then(|ways| ways.seconds_from(place));
         if is_new {
             trip.notice_detour(left, patience);
         }
-        let drive = if let Some(ways) = &trip.ways {
-            self.driver.step(ways, trip.heading, pose, scan.points())
+        let points = self.in_the_way(scan, pose);
+        let drive = if let Some(ways) = trip.ways.as_ref().filter(|_| is_open) {
+            self.driver.step(ways, trip.heading, pose, &self.rules, &points)
         } else {
             self.driver.stop();
             Drive::Waiting
@@ -358,6 +421,11 @@ impl Guide {
         self.trip = Some(trip);
         Ok(progress)
     }
+}
+
+/// North and east in metres.
+fn position(pose: &PlanarPose) -> Vector2<f64> {
+    Vector2::new(pose.north.get::<meter>(), pose.east.get::<meter>())
 }
 
 /// An empty map for what the lidar sees now. One scan is enough to put something there, and two or three that see through it take

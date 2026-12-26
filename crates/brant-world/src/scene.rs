@@ -1,6 +1,6 @@
 //! What is around a robot right now.
 
-use strapdown::nalgebra::Vector2;
+use strapdown::nalgebra::{Rotation2, Vector2};
 use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length::meter;
 use strapdown::{NavError, PlanarPose};
@@ -35,6 +35,26 @@ use crate::geometry::Place;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Scene {
     plan: FloorPlan,
+}
+
+/// Whether a line touches the box between two corners. Each pair of its sides leaves only a part of the line.
+fn goes_through(from: Vector2<f64>, to: Vector2<f64>, low: Vector2<f64>, high: Vector2<f64>) -> bool {
+    let (mut begin, mut end) = (0.0_f64, 1.0_f64);
+    let axes = [(from.x, to.x, low.x, high.x), (from.y, to.y, low.y, high.y)];
+    for (from, to, low, high) in axes {
+        let along = to - from;
+        let (one, other) = (low - from, high - from);
+        if along == 0.0 {
+            if one > 0.0 || other < 0.0 {
+                return false;
+            }
+            continue;
+        }
+        let (one, other) = (one / along, other / along);
+        begin = begin.max(one.min(other));
+        end = end.min(one.max(other));
+    }
+    begin <= end
 }
 
 impl Scene {
@@ -97,5 +117,61 @@ impl Scene {
             return Err(NavError::NonFinite { what: "robot pose" });
         }
         Ok(self.clearance(pose) <= radius)
+    }
+
+    /// The same for a robot that is a box. It reaches `front` ahead of the pose, `rear` behind it, and `side` to each side.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NavError::NonFinite`] or [`NavError::Invalid`] if a number of the pose isn't finite, or a length isn't more
+    /// than zero.
+    pub fn is_touched_by_box(
+        &self,
+        front: Length,
+        rear: Length,
+        side: Length,
+        pose: &PlanarPose,
+    ) -> Result<bool, NavError> {
+        for length in [front, rear, side] {
+            check_positive(length.get::<meter>(), "size of the robot")?;
+        }
+        let place = Place::new(pose);
+        if !place.is_finite() {
+            return Err(NavError::NonFinite { what: "robot pose" });
+        }
+        let [front, rear, side] = [front, rear, side].map(|length| length.get::<meter>());
+        let turned = Rotation2::new(-place.heading);
+        let seen = |point: Vector2<f64>| turned * (point - place.position);
+        let (low, high) = (Vector2::new(-rear, -side), Vector2::new(front, side));
+        let mut walls = self.plan.walls().iter();
+        Ok(walls.any(|wall| goes_through(seen(wall.from), seen(wall.to), low, high)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::goes_through;
+    use strapdown::nalgebra::Vector2;
+
+    #[test]
+    fn a_wall_touches_a_box_if_any_part_of_it_is_inside() {
+        let (low, high) = (Vector2::new(-0.2, -0.1), Vector2::new(0.4, 0.1));
+        for (from, to, touches) in [
+            // Right through, inside, along a side, and beside it.
+            ([-1.0, 0.0], [1.0, 0.05], true),
+            ([0.0, 0.0], [0.1, 0.05], true),
+            ([-1.0, 0.1], [1.0, 0.1], true),
+            ([-1.0, 0.11], [1.0, 0.11], false),
+            // Past a corner, just too far and near enough.
+            ([0.4, 0.2], [0.6, 0.0], false),
+            ([0.4, 0.15], [0.5, 0.05], false),
+            ([0.3, 0.15], [0.45, 0.0], true),
+            // It ends in front of it.
+            ([1.0, 0.0], [0.41, 0.0], false),
+            ([1.0, 0.0], [0.39, 0.0], true),
+        ] {
+            let found = goes_through(from.into(), to.into(), low, high);
+            assert_eq!(found, touches, "{from:?} {to:?}");
+        }
     }
 }

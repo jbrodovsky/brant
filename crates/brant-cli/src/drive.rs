@@ -21,17 +21,20 @@ mod picture;
 mod recorder;
 mod summary;
 
+use std::sync::Arc;
+
 use brant_flight::{CollisionGuard, CollisionGuardConfig, ControlFault, Echo, RobotShape, SpeedTurn};
 use brant_map::{Mapper, MapperConfig, PoseHistory, ScanPoints};
-use brant_route::{Guide, GuideConfig, Progress, Speeds};
+use brant_route::{Guide, GuideConfig, Layer, Progress, Rule, Speeds, Zone};
 use brant_world::{FloorPlan, LidarConfig, LidarRobot, Seen, navigator, position};
 use strapdown::nalgebra::Vector2;
-use strapdown::uom::si::f64::Length;
+use strapdown::uom::si::f64::{Length, Velocity};
 use strapdown::uom::si::length::meter;
-use strapdown::{Estimator, Micros, PlanarNavigator, PlanarPose, SensorEvent, SensorSample};
+use strapdown::uom::si::velocity::meter_per_second;
+use strapdown::{Estimator, Micros, NavError, PlanarNavigator, PlanarPose, SensorEvent, SensorSample};
 use strapdown_physics::Seed;
 
-use crate::config::{DriveFile, LidarKind, Output};
+use crate::config::{DriveFile, LidarKind, Output, ZoneConfig};
 
 pub use drive_record::ScanRecord;
 pub use error::DriveError;
@@ -52,6 +55,9 @@ pub struct DriveConfig {
     pub plan: FloorPlan,
     /// Where to go, one after the other: north and east in metres, on the floor plan.
     pub goals: Vec<Vector2<f64>>,
+    /// Parts of the floor that are closed, or where the robot has to be slow. Whoever steers it while it maps doesn't look at
+    /// them.
+    pub zones: Vec<Zone>,
     /// What lidar the robot has.
     pub lidar: LidarConfig,
     /// What sets the errors of the sensors.
@@ -63,13 +69,17 @@ pub struct DriveConfig {
 impl TryFrom<&DriveFile> for DriveConfig {
     type Error = DriveError;
 
-    /// Reads the floor plan that `file` names.
+    /// Reads the floor plan that `file` names, and checks its zones.
     fn try_from(file: &DriveFile) -> Result<Self, DriveError> {
         let source = &file.source;
         let goals = file.goal.iter().map(|goal| Vector2::new(goal.north_m, goal.east_m));
         Ok(Self {
             plan: source.rooms.as_ref().map_or_else(FloorPlan::office, FloorPlan::load)?,
             goals: goals.collect(),
+            zones: (1..)
+                .zip(&file.zone)
+                .map(|(number, config)| zone(config).map_err(|source| DriveError::Zone { number, source }))
+                .collect::<Result<_, _>>()?,
             lidar: match source.sensors.lidar {
                 LidarKind::Small => LidarConfig::small(),
                 LidarKind::Ld19 => LidarConfig::ld19(),
@@ -78,6 +88,14 @@ impl TryFrom<&DriveFile> for DriveConfig {
             output: file.output.clone(),
         })
     }
+}
+
+fn zone(config: &ZoneConfig) -> Result<Zone, NavError> {
+    let corners = config.corners_m.iter().copied().map(Vector2::from).collect();
+    let rule = config.speed_m_s.map_or(Rule::Closed, |speed| {
+        Rule::AtMost(Velocity::new::<meter_per_second>(speed))
+    });
+    Zone::new(corners, rule)
 }
 
 /// The last check before the wheels, for the robot with this lidar in its middle.
@@ -254,6 +272,7 @@ impl Drive {
 /// let summary = run(&DriveConfig {
 ///     plan: FloorPlan::office()?,
 ///     goals: vec![Vector2::new(7.5, 9.5)],
+///     zones: Vec::new(),
 ///     lidar: LidarConfig::small(),
 ///     seed: 1,
 ///     output: Output::new("target/drive".into()),
@@ -276,7 +295,9 @@ pub fn run(config: &DriveConfig) -> Result<DriveSummary, DriveError> {
     drive.map(config.plan.way())?;
     let mapped = drive.robot.now();
     let places_before = drive.robot.way().count();
-    let mut guide = Guide::new(drive.mapper.map()?, GuideConfig::new(LidarRobot::radius()))?;
+    let zones = config.zones.iter().map(|zone| Arc::new(zone.clone()) as Arc<dyn Layer>);
+    let guide = Guide::new(drive.mapper.map()?, GuideConfig::new(LidarRobot::radius()))?;
+    let mut guide = guide.with_layers(zones.collect());
     let goals = config.goals.iter().map(|goal| drive.go_to(*goal, &mut guide));
     let goals = goals.collect::<Result<_, _>>()?;
 
@@ -284,7 +305,7 @@ pub fn run(config: &DriveConfig) -> Result<DriveSummary, DriveError> {
     let map = drive.mapper.map()?;
     map.save(config.output.folder.join("map.yaml"))?;
     let way: Vec<_> = drive.robot.way().collect();
-    let picture = picture::svg(map, way.split_at(places_before.min(way.len())), &config.goals);
+    let picture = picture::svg(map, way.split_at(places_before.min(way.len())), config);
     drive.recorder.finish(&picture)?;
     Ok(DriveSummary {
         plan: config.plan.name().to_owned(),

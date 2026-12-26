@@ -239,10 +239,10 @@ impl Job {
                 Some(drive).filter(|drive| *drive != Drive::Waiting)
             }
             Attempt::LookAround if trying.since < self.guide.seconds_for_a_turn() => {
-                Some(self.guide.manoeuvre(scan, pose, |driver, _| driver.turn())?)
+                Some(self.guide.manoeuvre(scan, pose, |driver, _, seen| driver.turn(seen))?)
             }
             Attempt::Wait(time) if trying.since < time.get::<second>() => {
-                Some(self.guide.manoeuvre(scan, pose, |driver, _| stand_still(driver))?)
+                Some(self.guide.manoeuvre(scan, pose, |driver, _, _| stand_still(driver))?)
             }
             Attempt::BackUp(_) | Attempt::LookAround | Attempt::Wait(_) => None,
         };

@@ -34,6 +34,14 @@ east_m = 9.5
 north_m = 5.5
 east_m = 1.0
 
+# Parts of the floor that are closed, or where the robot has to be slow, one
+# section for each. The corners are [north, east] in metres, in their order around
+# it. Without a speed, the zone is closed. While the robot maps, somebody steers it,
+# and zones don't count.
+#[[zone]]
+#corners_m = [[4.6, 5.0], [4.6, 7.0], [6.4, 7.0], [6.4, 5.0]]
+#speed_m_s = 0.2
+
 [output]
 # It is made if there is none.
 folder = "target/drive"
