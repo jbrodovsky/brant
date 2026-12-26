@@ -9,7 +9,7 @@ default:
     @just --list
 
 # Every CI job, in order.
-ci: fmt deny clippy test rustdoc user-guide bare-metal no-c starter viewer
+ci: fmt deny clippy test rustdoc user-guide bare-metal no-c starter own-navigation viewer
 
 # rustfmt: check formatting.
 fmt:
@@ -18,6 +18,7 @@ fmt:
 # Apply formatting, in viewer/ too (not a CI job; the fix for a failing `fmt`).
 fmt-fix:
     cargo fmt --all
+    cd examples/own-navigation && cargo fmt
     cd viewer && uv run ruff format
 
 # Rules and reasons are in deny.toml. Needs `cargo install cargo-deny`.
@@ -25,6 +26,7 @@ fmt-fix:
 deny:
     cargo deny --locked check bans licenses sources
     cargo deny --locked --manifest-path starter/Cargo.toml --config deny.toml check bans licenses sources
+    cargo deny --locked --manifest-path examples/own-navigation/Cargo.toml --config deny.toml check bans licenses sources
 
 # Not in `just ci`: the Audit workflow runs it weekly and when dependencies change.
 # Security advisories, yanked versions and unmaintained direct dependencies.
@@ -125,6 +127,16 @@ starter:
     cargo clippy --workspace --all-targets -- -D warnings
     cargo clippy -p board --target thumbv7em-none-eabihf -- -D warnings
     just fly test emulate board companion
+
+# own navigation: the example that uses Brant from outside of this workspace, with an estimator of its own.
+own-navigation:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd examples/own-navigation
+    cargo metadata --locked --format-version 1 > /dev/null
+    cargo fmt --check
+    cargo clippy --all-targets -- -D warnings
+    CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true cargo test --release
 
 # The tests read logs that the commands here write, so they notice a change of the format.
 # viewer: format, lint, licenses and tests of the Python package in viewer/. Needs uv.

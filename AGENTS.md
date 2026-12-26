@@ -33,6 +33,8 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
 - `viewer/`: `brant-view`, a Python package that shows flights in Rerun, on top of strapdown's `viewer/`. No crate
   depends on it.
 - `examples/`: config files for `brant fly` and `brant plan`.
+- `examples/own-navigation/`: a package outside of this workspace that flies on an estimator of its own. It has a lock file of its
+  own: when a dependency moves, run `cargo check` there, too.
 - `starter/`: what `just new` copies for a vehicle of one's own, with the build settings that we recommend. It is a
   workspace of its own. Work on it in a copy, or with `just starter`: in here, cargo also reads this repository's
   `.cargo/config.toml`.
@@ -58,6 +60,7 @@ just user-guide   # the guide, strictly; `just serve` shows it
 just bare-metal   # brant-flight, brant-msgs, brant-mavlink, brant-drivers and brant-blocks for thumbv7em
 just no-c         # no dependency may need a C toolchain
 just starter      # `starter/` on three targets: `apt install qemu-system-arm`
+just own-navigation   # the example that uses Brant from outside
 just viewer       # format, lint, licenses and tests of viewer/; needs uv
 ```
 
