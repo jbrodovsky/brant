@@ -38,6 +38,8 @@ The Navigation tab has the errors of the navigation, between the bounds of 3 sta
 The other tabs are described in
 [strapdown's guide](https://github.com/jbrodovsky/strapdown-rs/blob/v2/docs/tool/view.md).
 
+The log of a [drive](drive.md) has no autopilot's tab. Its tracks have the points that the lidar saw, too.
+
 ## While it is flown
 
 Start the viewer first, and then the flight:

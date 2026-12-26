@@ -11,6 +11,7 @@ use strapdown::{Geodetic, MeasurementKind, MeasurementReport, Micros, NavError};
 use super::mission_total::MissionSummary;
 use super::recorder::Moment;
 use super::world::Outage;
+use crate::size::{Size, SizeTotal};
 use strapdown_cli::OutcomeCounts;
 use strapdown_cli::table::table;
 
@@ -37,15 +38,6 @@ pub struct FlightSummary {
     pub measurements: Vec<MeasurementSummary>,
     /// The parts of the autopilot that failed, if any.
     pub failures: Vec<PartFailure>,
-}
-
-/// How large something was over a time.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Size<Q> {
-    /// The root of the mean square.
-    pub rms: Q,
-    /// The largest value, without its sign.
-    pub largest: Q,
 }
 
 /// How close the vehicle was to a leg. This is the true distance, not the one that the estimator believed.
@@ -103,39 +95,6 @@ pub struct PartFailure {
     pub times: usize,
     /// Why it failed last.
     pub fault: ControlFault,
-}
-
-/// Adds up numbers for a [`Size`].
-#[derive(Clone, Copy, Debug, Default)]
-pub(super) struct SizeTotal {
-    count: f64,
-    squares: f64,
-    largest: f64,
-}
-
-impl SizeTotal {
-    pub(super) fn add(&mut self, number: f64) {
-        self.count += 1.0;
-        self.squares += number * number;
-        self.largest = self.largest.max(number.abs());
-    }
-
-    fn rms(&self) -> f64 {
-        (self.squares / self.count).sqrt()
-    }
-
-    /// As [`size`](Self::size), or `None` if there were no numbers.
-    pub(super) fn any_size<Q>(&self, unit: impl Fn(f64) -> Q) -> Option<Size<Q>> {
-        (self.count > 0.0).then(|| self.size(unit))
-    }
-
-    /// The size of numbers that `unit` gives their unit.
-    fn size<Q>(&self, unit: impl Fn(f64) -> Q) -> Size<Q> {
-        Size {
-            rms: unit(self.rms()),
-            largest: unit(self.largest),
-        }
-    }
 }
 
 /// Adds up the distances of one leg.

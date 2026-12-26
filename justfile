@@ -143,6 +143,7 @@ own-navigation:
 viewer:
     cargo run --release -p brant-cli -- fly examples/demo/multirotor.toml
     cargo run --release -p brant-cli -- fly examples/demo/fixed-wing.toml
+    cargo run --release -p brant-cli -- drive --to 7.5,9.5 --to 3,13.5 --output target/demo/drive
     cd viewer && uv run --locked ruff format --check
     cd viewer && uv run --locked ruff check
     cd viewer && uv run --locked --with pip-licenses==5.5.0 pip-licenses --allow-only="0BSD;Apache-2.0;Apache-2.0 OR BSD-2-Clause;BSD License;BSD-2-Clause;BSD-3-Clause;BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0;MIT;MIT License;MIT OR Apache-2.0;MIT-CMU;PSF-2.0"
