@@ -4,7 +4,7 @@
 
 use strapdown::uom::si::angle;
 use strapdown::uom::si::f64::Angle;
-use strapdown::{Body, Ned, RollPitchHeading, Rot};
+use strapdown::{Body, Micros, Ned, RollPitchHeading, Rot};
 
 use crate::aiding::{AidingSample, Reading};
 use crate::flight::{
@@ -560,16 +560,72 @@ pub(crate) fn attitudes(log: &Tables) -> Vec<Attitude> {
 pub(crate) fn aiding(log: &Tables) -> Vec<AidingSample> {
     let mut samples = Vec::new();
     if let Some(table) = log.table("BARO", 0) {
-        samples.extend(readings(table, ["Press"], |[pressure]| Reading::Pressure(pressure)));
+        let table = at_sample_times(table, "SMS", 1000);
+        samples.extend(readings(&table, ["Press"], |[pressure]| Reading::Pressure(pressure)));
     }
     if let Some(table) = log.table("MAG", 0) {
+        let table = at_sample_times(table, "S", 1);
         // The log has milligauss.
-        samples.extend(readings(table, ["MagX", "MagY", "MagZ"], |field| {
+        samples.extend(readings(&table, ["MagX", "MagY", "MagZ"], |field| {
             Reading::Field(field.map(|component| component * 1e-3))
         }));
     }
     if let Some(table) = log.table("ARSP", 0) {
+        // It doesn't say when the sample was taken.
         samples.extend(readings(table, ["Airspeed"], |[airspeed]| Reading::Airspeed(airspeed)));
     }
     samples
+}
+
+/// `table` at the times at which its samples were taken, and not at those at which its rows were written.
+///
+/// The first are in `field`, in units of `microseconds`. Where it has none, or 0, the time of the row stays.
+fn at_sample_times(table: &Table, field: &str, microseconds: u64) -> Table {
+    let mut table = table.clone();
+    let taken = table.columns.remove(field).unwrap_or_default();
+    for (time, taken) in table.time_us.iter_mut().zip(taken) {
+        *time = sample_time(*time, taken, microseconds).unwrap_or(*time);
+    }
+    table
+}
+
+/// When a sample was taken that was `written` at this time in microseconds, if `taken` says so, in units of `microseconds`.
+///
+/// `taken` can be a number of 32 bits, which starts again from 0 after 71 minutes if it counts microseconds. So only how
+/// much older than its row a sample is comes from it.
+fn sample_time(written: u64, taken: f64, microseconds: u64) -> Option<u64> {
+    const TURN: u64 = 1 << 32;
+    let taken = Micros::from_seconds(taken / 1e6).filter(|taken| taken.0 > 0)?.0;
+    let written = written.checked_div(microseconds)?;
+    let age = written.wrapping_sub(taken) % TURN;
+    // More than half a turn is a sample from after its row, which can't be.
+    (age < TURN / 2).then(|| written.saturating_sub(age).saturating_mul(microseconds))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sample_time;
+
+    #[test]
+    fn a_sample_is_older_than_its_row() {
+        assert_eq!(sample_time(1_100_300, 1_093_300.0, 1), Some(1_093_300));
+        assert_eq!(sample_time(1_100_300, 1050.0, 1000), Some(1_050_000));
+    }
+
+    #[test]
+    fn the_time_of_a_sample_goes_on_after_32_bits_are_full() {
+        let turn = 1_u64 << 32;
+        // Both after the turn, and only the row after it.
+        assert_eq!(sample_time(turn + 9000, 2000.0, 1), Some(turn + 2000));
+        assert_eq!(sample_time(turn + 9000, (turn - 1000) as f64, 1), Some(turn - 1000));
+        // A log with more bits.
+        assert_eq!(sample_time(turn + 9000, (turn + 2000) as f64, 1), Some(turn + 2000));
+    }
+
+    #[test]
+    fn no_time_and_one_after_the_row_are_not_used() {
+        for taken in [0.0, f64::NAN, -5.0, 1_200_000.0] {
+            assert_eq!(sample_time(1_100_000, taken, 1), None, "{taken}");
+        }
+    }
 }

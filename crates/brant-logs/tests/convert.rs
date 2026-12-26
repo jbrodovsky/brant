@@ -408,3 +408,52 @@ fn the_other_sensors_of_ardupilot() {
     });
     assert!((field.unwrap().x - 20.0).abs() < 1e-3);
 }
+
+/// A log of ArduPilot whose barometer and magnetometer say when they took each sample: `age_us` before its row was
+/// written. In 32 bits, as in a real log.
+fn ardupilot_with_sample_times(age_us: impl Fn(u64) -> [u64; 2]) -> Vec<u8> {
+    let mut log = ardupilot_writer(-75, 270.0);
+    for (time_us, _) in every(10, 20) {
+        let [baro_age, mag_age] = age_us(time_us);
+        let baro_ms = u32::try_from(time_us.saturating_sub(baro_age) / 1000).unwrap();
+        let mag_us = u32::try_from(time_us.saturating_sub(mag_age)).unwrap();
+        let baro = [95_000.0_f32.to_le_bytes(), baro_ms.to_le_bytes()].concat();
+        log.message("BARO", "fI", "Press,SMS", time_us, &baro);
+        let field = 200.0_f32.to_le_bytes();
+        let mag = [field, field, field, mag_us.to_le_bytes()].concat();
+        log.message("MAG", "fffI", "MagX,MagY,MagZ,S", time_us, &mag);
+    }
+    log.finish()
+}
+
+/// When the last sample of the barometer and of the magnetometer was taken, in the log `bytes` once it is converted.
+fn last_samples(name: &str, bytes: &[u8]) -> [u64; 2] {
+    let (_, output) = converted(name, bytes);
+    let samples = aiding(&items(&output));
+    let last = |is_it: fn(&SensorSample) -> bool| {
+        let sample = samples.iter().rfind(|(_, sample)| is_it(sample));
+        sample.unwrap().0.0
+    };
+    [
+        last(|sample| matches!(sample, SensorSample::Baro(_))),
+        last(|sample| matches!(sample, SensorSample::Mag(_))),
+    ]
+}
+
+#[test]
+fn ardupilot_samples_are_at_the_times_at_which_they_were_taken() {
+    let fresh = last_samples("ardupilot_fresh.bin", &ardupilot_with_sample_times(|_| [0, 0]));
+    let old = last_samples("ardupilot_old.bin", &ardupilot_with_sample_times(|_| [50_000, 7000]));
+    assert_eq!(old, [fresh[0] - 50_000, fresh[1] - 7000]);
+}
+
+#[test]
+fn an_ardupilot_sample_that_says_no_time_is_at_that_of_its_row() {
+    let fresh = last_samples("ardupilot_fresh_too.bin", &ardupilot_with_sample_times(|_| [0, 0]));
+    // The time is then 0.
+    let never = last_samples(
+        "ardupilot_never.bin",
+        &ardupilot_with_sample_times(|time_us| [time_us; 2]),
+    );
+    assert_eq!(never, fresh);
+}
