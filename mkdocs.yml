@@ -1,10 +1,14 @@
-site_name: Brant
-site_description: An autopilot for multirotors and fixed-wing aircraft, in Rust.
+site_name: brant
+site_description: An autopilot for multirotors, fixed-wing aircraft and small robots on wheels, in Rust.
 repo_url: https://github.com/jbrodovsky/brant
 repo_name: jbrodovsky/brant
 edit_uri: edit/main/docs/
 exclude_docs: |
   requirements.txt
+
+copyright: >-
+  brant flies on four crates that work without it, too:
+  <a href="https://github.com/jbrodovsky/strapdown-rs/tree/v2">strapdown</a>, <a href="https://jbrodovsky.github.io/estimate/">estimate</a>, <a href="https://jbrodovsky.github.io/regulate/">regulate</a> and <a href="https://jbrodovsky.github.io/orientate/">orientate</a>. MIT or Apache-2.0.
 
 # A link to a heading that isn't there fails the build, too.
 validation:
@@ -13,8 +17,14 @@ validation:
 
 theme:
   name: material
+  # The marks are copies from Brant's brand kit. Don't edit them here.
+  logo: assets/brand/logo.svg
+  favicon: assets/brand/favicon.svg
   icon:
     repo: fontawesome/brands/github
+  font:
+    text: Inter
+    code: JetBrains Mono
   features:
     - navigation.sections
     - navigation.indexes
@@ -24,11 +34,15 @@ theme:
   palette:
     - media: "(prefers-color-scheme: light)"
       scheme: default
+      primary: custom
+      accent: custom
       toggle:
         icon: material/brightness-7
         name: Switch to dark mode
     - media: "(prefers-color-scheme: dark)"
       scheme: slate
+      primary: custom
+      accent: custom
       toggle:
         icon: material/brightness-4
         name: Switch to light mode
@@ -68,12 +82,16 @@ extra_javascript:
 
 extra_css:
   - https://unpkg.com/katex@0/dist/katex.min.css
+  - stylesheets/brand.css
+  - stylesheets/layout.css
 
 nav:
   - Home: index.md
-  - Your own vehicle:
-      - From numbers to a board: vehicle/index.md
-      - Builds: vehicle/builds.md
+  - Getting started: getting-started.md
+  - Concepts:
+      - How the parts fit: concepts/parts.md
+      - Frames and units: concepts/frames-and-units.md
+      - When a part fails: concepts/failures.md
   - Flight:
       - flight/index.md
       - Path following: flight/paths.md
@@ -87,6 +105,7 @@ nav:
       - Mapping an unknown building: rooms/slam.md
       - Driving to a goal: rooms/driving.md
   - The command-line tool:
+      - tool/index.md
       - Set up: tool/setup.md
       - Fly: tool/fly.md
       - Look at a flight: tool/view.md
@@ -96,9 +115,24 @@ nav:
       - Convert: tool/convert.md
       - Diagram: tool/diagram.md
       - QGroundControl: tool/qgroundcontrol.md
+  - Your own vehicle:
+      - From numbers to a board: vehicle/index.md
+      - Builds: vehicle/builds.md
+  - Block diagrams:
+      - diagrams/index.md
+      - A first loop: diagrams/first-loop.md
+      - Controllers: diagrams/control.md
+      - Sensors and filters: diagrams/sensors.md
+      - Models of the vehicle: diagrams/plants.md
+      - Estimation: diagrams/estimation.md
+      - Guidance: diagrams/guidance.md
+      - A whole vehicle: diagrams/whole-vehicle.md
+      - In the autopilot: diagrams/autopilot.md
+      - Reference: diagrams/reference.md
   - Making it yours:
       - Parts of your own: extending/parts.md
-      - Block diagrams: extending/diagrams.md
       - Sources of positions: extending/outside.md
       - Drivers: extending/drivers.md
       - Firmware and messages: extending/firmware.md
+  - Examples: examples/index.md
+  - Design decisions: design.md

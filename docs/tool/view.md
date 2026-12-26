@@ -1,11 +1,18 @@
 # Look at a flight
 
-`brant-view` shows the log of a flight in the [Rerun](https://rerun.io) viewer. It needs
-[uv](https://docs.astral.sh/uv/), which downloads the rest, the viewer included. That takes about 800 MB on the disk.
+`brant-view` shows the log of a flight in the [Rerun](https://rerun.io) viewer. It is a Python program, and
+[uv](https://docs.astral.sh/uv/) installs it from [the clone](../getting-started.md#install), with all that it needs. That takes about
+800 MB on the disk.
 
 ```bash
-cargo run --release -p brant-cli -- fly examples/demo/multirotor.toml
-uv run --project viewer brant-view target/demo/multirotor/flight.mcap
+uv tool install ./viewer
+```
+
+Then fly, and look at the log:
+
+```bash
+brant fly examples/demo/multirotor.toml
+brant-view target/demo/multirotor/flight.mcap
 ```
 
 ![The flight tab of the multirotor's demo. Lanes show the modes from take-off to landing, and the 30 s without GNSS, in which the position can't be trusted.](../figures/view_flight.png)
@@ -36,8 +43,8 @@ The other tabs are described in
 Start the viewer first, and then the flight:
 
 ```bash
-uv run --project viewer brant-view --follow target/demo/multirotor/flight.mcap
-cargo run --release -p brant-cli -- fly examples/demo/multirotor.toml
+brant-view --follow target/demo/multirotor/flight.mcap
+brant fly examples/demo/multirotor.toml
 ```
 
 A simulated flight runs much faster than real time, so this one is over in seconds.

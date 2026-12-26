@@ -1,7 +1,7 @@
 # PX4's x500, a quadrotor of 2 kg, on the ground in the simulator. QGroundControl plans its mission and arms it. Run it
 # from the root of the repository, with QGroundControl on the same computer:
 #
-#     cargo run --release -p brant-cli -- fly examples/qgroundcontrol.toml
+#     brant fly examples/qgroundcontrol.toml
 #
 # It ends some seconds after the landing, or with Ctrl-C. docs/tool/qgroundcontrol.md goes through it step by step.
 

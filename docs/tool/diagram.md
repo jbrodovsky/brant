@@ -1,6 +1,6 @@
 # Diagram
 
-`diagram` shows the [block diagrams](../extending/diagrams.md) in a Rust file while you write them. Nothing is compiled, so
+`diagram` shows the [block diagrams](../diagrams/index.md) in a Rust file while you write them. Nothing is compiled, so
 you see at once whether the wires go where you want them:
 
 ```bash
@@ -31,7 +31,7 @@ A mistake doesn't compile. A question may be what you want, and is orange.
 **A drawing without mistakes may still not compile.** Only the compiler knows the types and units of the signals. The ports are known for
 functions, for the blocks of `brant-blocks`, and for other diagrams in the same file, but not for a block of your own.
 
-It also doesn't run the diagram. For how it responds, [step it](../extending/diagrams.md#try-it-out) on a test bench.
+It also doesn't run the diagram. For how it responds, [step it](../diagrams/control.md#a-test-bench) on a test bench.
 
 ## In a script
 
