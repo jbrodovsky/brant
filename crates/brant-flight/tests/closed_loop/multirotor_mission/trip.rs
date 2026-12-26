@@ -16,12 +16,13 @@ use strapdown::nalgebra::{SVector, Vector3};
 use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, MagneticFluxDensity, Time, Velocity};
 use strapdown::uom::si::{angle, length, velocity};
 use strapdown::{
-    Alignment, AlignmentConfig, BiasSigmas, Estimator, Geodetic, HealthLimits, LatitudeLongitude, MeasurementReport,
-    Micros, NavError, NavSolution, Plant, SensorEvent, SensorSample, SensorSource, StartState, Vec3,
+    Alignment, AlignmentConfig, BiasSigmas, Estimator, Geodetic, HeadingOrigin, HealthLimits, LatitudeLongitude,
+    MeasurementReport, Micros, NavError, NavSolution, Plant, SensorEvent, SensorSample, SensorSource, SourceId,
+    StartState, Vec3,
 };
 use strapdown_physics::{
     Airframe, BodyState, Conditions, ContactPoint, Earth, Environment, FlightDynamics, Ground, Loads, MassProperties,
-    Multirotor, RangeErrors, Seed, SensorErrors, SensorSuite, Simulator, SimulatorConfig,
+    Multirotor, PoseErrors, RangeErrors, Seed, SensorErrors, SensorSuite, Simulator, SimulatorConfig, Wind,
 };
 
 use crate::flight::{SAMPLE, SAMPLES_PER_SECOND, assert_healthy};
@@ -310,6 +311,8 @@ pub(crate) struct Trip {
     /// Where positions or velocities come from beside its sensors.
     pub(crate) source: Option<Source>,
     pub(crate) imu_fails: bool,
+    /// Changes what motion capture says in a hall. `false` loses the message.
+    pub(crate) motion_capture: fn(&mut SensorSample) -> bool,
     /// Which source it said it would start from when it was armed.
     pub(crate) started_from: Option<PositionSource>,
     pub(crate) moments: Vec<Moment>,
@@ -355,11 +358,33 @@ fn errors(knowledge: Knowledge) -> SensorErrors {
     errors
 }
 
-/// An x500 on its feet in the design's wind with moderate gusts, with its motors off.
-fn world(knowledge: Knowledge, seed: u64, lift: &Rc<Lift>) -> Simulator<X500, 4> {
+/// What sees the vehicle in a hall.
+pub(crate) const MOTION_CAPTURE: SourceId = SourceId(3);
+
+/// What an x500 has in a hall: motion capture that is good to 2 mm and 0.2 degrees, and neither a receiver nor a
+/// magnetometer.
+fn errors_in_a_hall() -> SensorErrors {
+    SensorErrors {
+        gnss: None,
+        mag: None,
+        pose: Some(PoseErrors {
+            source: MOTION_CAPTURE,
+            position: meters(0.002),
+            heading: Some(Angle::new::<angle::degree>(0.2)),
+            lever_arm: Vec3::zeros(),
+            interval: Micros(40_000),
+            first_at: Micros(1_000),
+            delay: Micros(12_000),
+        }),
+        ..errors(Knowledge::Estimated)
+    }
+}
+
+/// An x500 on its feet, with its motors off.
+fn world(errors: &SensorErrors, wind: Wind, seed: u64, lift: &Rc<Lift>) -> Simulator<X500, 4> {
     let environment = Environment {
         earth: Earth::wgs84(),
-        wind: moderate_gusts(WIND, WIND_SPEED, seed),
+        wind,
         magnetic_field: magnetic_field(),
     };
     let below = LatitudeLongitude {
@@ -379,17 +404,12 @@ fn world(knowledge: Knowledge, seed: u64, lift: &Rc<Lift>) -> Simulator<X500, 4>
         SVector::zeros(),
         Micros(0),
     );
-    let sensors = SensorSuite::new(errors(knowledge), Seed::single(seed)).unwrap();
+    let sensors = SensorSuite::new(*errors, Seed::single(seed)).unwrap();
     Simulator::new(dynamics.unwrap(), sensors, off(), SimulatorConfig::default()).unwrap()
 }
 
-fn commander(truth: Option<Rc<Cell<NavSolution>>>, descends: bool, outside: OutsideLimits) -> X500Commander {
-    let make_estimator: MakeEstimator = Box::new(move |start| {
-        Ok(Knowing {
-            ins: ins_from(ekf, start),
-            truth: truth.clone(),
-        })
-    });
+/// What a vehicle aligns with that has GNSS and a magnetometer.
+fn alignment() -> AlignmentConfig {
     let sigmas = start_sigmas();
     let biases = BiasSigmas {
         accel: sigmas.accel_bias,
@@ -397,7 +417,21 @@ fn commander(truth: Option<Rc<Cell<NavSolution>>>, descends: bool, outside: Outs
         baro: sigmas.baro_bias,
         mag: sigmas.mag_bias,
     };
-    let ins = ins_config();
+    AlignmentConfig::new(&ins_config().noise, biases)
+}
+
+fn commander(
+    truth: Option<Rc<Cell<NavSolution>>>,
+    descends: bool,
+    outside: OutsideLimits,
+    alignment: AlignmentConfig,
+) -> X500Commander {
+    let make_estimator: MakeEstimator = Box::new(move |start| {
+        Ok(Knowing {
+            ins: ins_from(ekf, start),
+            truth: truth.clone(),
+        })
+    });
     let pilot = Pilot {
         pilot: MultirotorPilot::new(control(), x500::manoeuvres()).unwrap(),
         descends,
@@ -411,7 +445,7 @@ fn commander(truth: Option<Rc<Cell<NavSolution>>>, descends: bool, outside: Outs
         outside,
     };
     Commander::new(
-        Alignment::new(ins, AlignmentConfig::new(&ins.noise, biases)).unwrap(),
+        Alignment::new(ins_config(), alignment).unwrap(),
         make_estimator,
         PathFollower::new(line_of_sight()),
         geometric(),
@@ -438,10 +472,37 @@ fn seen_from_the_start(state: &BodyState) -> (Vector3<f64>, Vector3<f64>, f64) {
 impl Trip {
     fn new(knowledge: Knowledge, seed: u64, items: &[MissionItem], descends: bool) -> Self {
         let lift = Rc::new(Lift::default());
-        let world = world(knowledge, seed, &lift);
+        let gusts = moderate_gusts(WIND, WIND_SPEED, seed);
+        let world = world(&errors(knowledge), gusts, seed, &lift);
         let truth = Rc::new(Cell::new(solution_of(world.time(), world.state())));
         let told = (knowledge == Knowledge::True).then(|| Rc::clone(&truth));
-        let mut commander = commander(told, descends, OutsideLimits::default());
+        let commander = commander(told, descends, OutsideLimits::default(), alignment());
+        Self::with(world, commander, truth, lift, items)
+    }
+
+    /// One that stands in a hall without wind, disarmed. Motion capture gives it its position and its first heading.
+    pub(crate) fn in_a_hall(seed: u64, items: &[MissionItem]) -> Self {
+        let lift = Rc::new(Lift::default());
+        let world = world(&errors_in_a_hall(), Wind::Calm, seed, &lift);
+        let truth = Rc::new(Cell::new(solution_of(world.time(), world.state())));
+        let limits = OutsideLimits {
+            position: meters(0.01),
+            ..OutsideLimits::default()
+        };
+        let alignment = AlignmentConfig {
+            heading_from: HeadingOrigin::Other(MOTION_CAPTURE),
+            ..alignment()
+        };
+        Self::with(world, commander(None, false, limits, alignment), truth, lift, items)
+    }
+
+    fn with(
+        world: Simulator<X500, 4>,
+        mut commander: X500Commander,
+        truth: Rc<Cell<NavSolution>>,
+        lift: Rc<Lift>,
+        items: &[MissionItem],
+    ) -> Self {
         commander.load(Mission::new(items).unwrap()).unwrap();
         Self {
             world,
@@ -455,6 +516,7 @@ impl Trip {
             gnss_wrong_by: 0.0,
             source: None,
             imu_fails: false,
+            motion_capture: |_| true,
             started_from: None,
             moments: Vec::new(),
             first_touch: None,
@@ -474,6 +536,21 @@ impl Trip {
     /// One that comes down wherever it is when it should land.
     pub(crate) fn armed_to_descend(knowledge: Knowledge, seed: u64, items: &[MissionItem]) -> Self {
         Self::new(knowledge, seed, items, true).arm()
+    }
+
+    pub(crate) fn is_ready(&mut self) -> bool {
+        matches!(self.step(), CommanderStatus::Disarmed(Disarmed { ready: Ok(()), .. }))
+    }
+
+    /// What keeps a disarmed vehicle from being armed after `seconds`, as it says it.
+    pub(crate) fn not_ready_after(&mut self, seconds: f64) -> String {
+        self.go_on(seconds);
+        match self.step() {
+            CommanderStatus::Disarmed(Disarmed {
+                ready: Err(reasons), ..
+            }) => reasons.to_string(),
+            other => panic!("{other:?}"),
+        }
     }
 
     /// Arms the vehicle as soon as it is ready. That may take a minute at most.
@@ -533,6 +610,9 @@ impl Trip {
                 fix.position = fix.position + plane().axes() * Vec3::from_si(Vector3::x() * self.gnss_wrong_by);
             }
             SensorSample::Imu(_) if self.imu_fails => return None,
+            sample @ (SensorSample::Position(_) | SensorSample::Heading(_)) => {
+                return (self.motion_capture)(sample).then_some(event);
+            }
             SensorSample::Range(range) => match self.range_finder {
                 RangeFinder::Good => {}
                 RangeFinder::None => return None,
@@ -615,7 +695,7 @@ impl Trip {
 
     /// Believes sources from outside to be as good as `limits` say. The vehicle must be new.
     pub(crate) fn believe_sources(&mut self, limits: OutsideLimits, items: &[MissionItem]) {
-        self.commander = commander(None, false, limits);
+        self.commander = commander(None, false, limits, alignment());
         self.commander.load(Mission::new(items).unwrap()).unwrap();
     }
 

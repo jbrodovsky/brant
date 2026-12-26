@@ -153,6 +153,8 @@ fn sensor_errors() -> SensorErrors {
             interval: Micros(1_000_000),
             first_at: Micros(1_002_000),
             lever_arm: Vec3::forward_right_down::<meter>(0.0, 0.0, -0.1),
+            lasting: None,
+            gaps: None,
         }),
         baro: Some(BaroErrors {
             noise: pascals(2.0),
@@ -571,6 +573,8 @@ fn multirotor<L: CourseLaw>(law: L) -> ByHand<physics::Multirotor, L, impl Attit
             interval: Micros(400_000),
             first_at: Micros(402_000),
             lever_arm: Vec3::forward_right_down::<meter>(0.05, 0.02, -0.15),
+            lasting: None,
+            gaps: None,
         }),
         gnss_delay: Micros(120_000),
         baro: default.baro.map(|baro| BaroErrors {
@@ -630,6 +634,7 @@ fn multirotor<L: CourseLaw>(law: L) -> ByHand<physics::Multirotor, L, impl Attit
             accel_bias_walk_m_s2_per_sqrt_s: Some(2e-4),
             gyro_bias_walk_rad_s_per_sqrt_s: Some(3e-6),
             gnss_scale: 1.2,
+            gnss_lasting_error_ned_m: [0.0; 3],
             gnss_lever_arm_m: [0.04, 0.03, -0.16],
             gate: true,
             gate_probability: Some(0.99),
@@ -640,6 +645,9 @@ fn multirotor<L: CourseLaw>(law: L) -> ByHand<physics::Multirotor, L, impl Attit
             mag: false,
             mag_bias_walk_ut_per_sqrt_h: None,
             unmodeled_magnetic_field_ut: None,
+            standstill: false,
+            standstill_accel_noise_m_s2_per_sqrt_hz: None,
+            standstill_gyro_noise_rad_s_per_sqrt_hz: None,
             late_measurements: LateMeasurements::Rollback,
             heading_search: true,
         },
@@ -774,6 +782,37 @@ turns = 0.1
 speed_m_s = 25.5
 "#;
 
+/// The sensors of [`FIXED_WING`].
+fn fixed_wing_sensors() -> SensorErrors {
+    let default = sensor_errors();
+    SensorErrors {
+        gnss: Some(GnssErrors {
+            position_ned: [1.3, 1.4, 2.7].map(meters),
+            velocity_ned: [0.13, 0.14, 0.27].map(meters_per_second),
+            interval: Micros(600_000),
+            first_at: Micros(602_000),
+            lever_arm: Vec3::forward_right_down::<meter>(0.3, 0.01, -0.12),
+            lasting: None,
+            gaps: None,
+        }),
+        gnss_delay: Micros(180_000),
+        baro: None,
+        mag: default.mag.map(|mag| MagErrors {
+            noise: MagneticFluxDensity::new::<microtesla>(0.6),
+            interval: Micros(120_000),
+            ..mag
+        }),
+        imu: ImuErrors {
+            accel_noise: AccelNoise::per_root_hertz::<acceleration::meter_per_second_squared>(7e-3),
+            gyro_noise: GyroNoise::per_root_hertz::<angular_velocity::radian_per_second>(9e-4),
+            accel_bias_walk: AccelBiasWalk::per_root_second::<acceleration::meter_per_second_squared>(2.5e-4),
+            gyro_bias_walk: GyroBiasWalk::per_root_second::<angular_velocity::radian_per_second>(3e-6),
+            ..imu_errors(ImuModel::Icm42688p, 1.0)
+        },
+        ..default
+    }
+}
+
 #[test]
 fn every_key_of_a_fixed_wing_arrives() {
     let vehicle = FixedWing::new(&aerosonde::properties(), &aerosonde::response()).unwrap();
@@ -794,31 +833,6 @@ fn every_key_of_a_fixed_wing_arrives() {
         elevator: trim.elevator,
         throttle: trim.throttle,
         ..aerosonde::cruise_actuators()
-    };
-    let default = sensor_errors();
-    let sensors = SensorErrors {
-        gnss: Some(GnssErrors {
-            position_ned: [1.3, 1.4, 2.7].map(meters),
-            velocity_ned: [0.13, 0.14, 0.27].map(meters_per_second),
-            interval: Micros(600_000),
-            first_at: Micros(602_000),
-            lever_arm: Vec3::forward_right_down::<meter>(0.3, 0.01, -0.12),
-        }),
-        gnss_delay: Micros(180_000),
-        baro: None,
-        mag: default.mag.map(|mag| MagErrors {
-            noise: MagneticFluxDensity::new::<microtesla>(0.6),
-            interval: Micros(120_000),
-            ..mag
-        }),
-        imu: ImuErrors {
-            accel_noise: AccelNoise::per_root_hertz::<acceleration::meter_per_second_squared>(7e-3),
-            gyro_noise: GyroNoise::per_root_hertz::<angular_velocity::radian_per_second>(9e-4),
-            accel_bias_walk: AccelBiasWalk::per_root_second::<acceleration::meter_per_second_squared>(2.5e-4),
-            gyro_bias_walk: GyroBiasWalk::per_root_second::<angular_velocity::radian_per_second>(3e-6),
-            ..imu_errors(ImuModel::Icm42688p, 1.0)
-        },
-        ..default
     };
     let line = Leg::Line {
         from: point(0.0, 0.0, 350.0),
@@ -843,7 +857,7 @@ fn every_key_of_a_fixed_wing_arrives() {
         airframe: Aerosonde::new().unwrap(),
         state: start(&plane, heading, trim.pitch, velocity),
         lag: Aerosonde::settled(&for_airframe(&actuators)),
-        sensors,
+        sensors: fixed_wing_sensors(),
         estimator: EstimatorConfig {
             name: Some("mine".to_owned()),
             kind: EstimatorKind::Ukf,
@@ -854,6 +868,7 @@ fn every_key_of_a_fixed_wing_arrives() {
             accel_bias_walk_m_s2_per_sqrt_s: Some(3e-4),
             gyro_bias_walk_rad_s_per_sqrt_s: Some(4e-6),
             gnss_scale: 1.3,
+            gnss_lasting_error_ned_m: [0.0; 3],
             gnss_lever_arm_m: [0.31, 0.02, -0.13],
             gate: false,
             gate_probability: None,
@@ -864,6 +879,9 @@ fn every_key_of_a_fixed_wing_arrives() {
             mag: true,
             mag_bias_walk_ut_per_sqrt_h: Some(0.7),
             unmodeled_magnetic_field_ut: Some(2.5),
+            standstill: false,
+            standstill_accel_noise_m_s2_per_sqrt_hz: None,
+            standstill_gyro_noise_rad_s_per_sqrt_hz: None,
             late_measurements: LateMeasurements::DelayedHorizon,
             heading_search: true,
         },

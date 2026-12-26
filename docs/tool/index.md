@@ -22,7 +22,7 @@
 - **Paths are relative to the folder in which you run the command,** also those in a config file.
 - **Results go where the config or `--output` says.** The examples write to the folder `target`, and so does `brant drive` if you name
   none.
-- **If `fly`, `plan` or `convert` fails, older results stay as they were.**
+- **If `fly`, `drive`, `plan` or `convert` fails, older results stay as they were.**
 
 ## In a script
 

@@ -130,6 +130,15 @@ These are the errors of the position and the velocity, RMS, on the flights of th
 A [replay](https://github.com/jbrodovsky/strapdown-rs/blob/v2/docs/tool/replay.md) leaves late fixes unused if its config doesn't
 say otherwise, so copy the line there.
 
+## Again, with other random numbers
+
+`--seed` gives the sensors and the gusts other random numbers, and `--output` puts the results into another folder. Both win over the
+config, so you can compare flights without a copy of it:
+
+```bash
+brant fly examples/multirotor.toml --seed 2 --output target/second
+```
+
 ## What comes out
 
 A summary on the terminal, and three files in the `folder` of the config: `track.svg`, `height-airspeed.svg` and the log

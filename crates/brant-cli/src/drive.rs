@@ -4,29 +4,40 @@
 //! nobody helps. Only its wheels and its lidar tell it where it is, all the time. [`run`] says how each drive ended, and
 //! writes to the output folder:
 //!
-//! - `map.yaml` and `map.pgm`, the map, which other tools can read,
-//! - `drive.svg`, a plot of the map with the way of the robot and its goals.
+//! - `drive.mcap`, a [log](strapdown_cli::log) with everything that the robot was given: the odometry of its wheels, and the
+//!   [scans](ScanRecord) of its lidar. Beside them, it has where the robot was by its wheels alone, where it was on its map,
+//!   and the truth.
+//! - `track.svg`, a plot of the map with the way of the robot and its goals.
+//! - `map.yaml` and `map.pgm`, the map, which other tools can read.
+//!
+//! The log and the plot have temporary names, such as `drive.mcap.partial`, until the drive is over. One that ends with an
+//! error removes them, and leaves those of an older drive as they were.
 //!
 //! The same settings give the same files, bit for bit, on the same machine.
 
+mod drive_record;
 mod error;
 mod picture;
-
-use std::fmt::{self, Display, Formatter};
-use std::fs;
-use std::path::PathBuf;
+mod recorder;
+mod summary;
 
 use brant_map::{Mapper, MapperConfig, PoseHistory, ScanPoints};
-use brant_route::{Guide, GuideConfig, Progress, Reason, Speeds};
+use brant_route::{Guide, GuideConfig, Progress, Speeds};
 use brant_world::{FloorPlan, LidarConfig, LidarRobot, Seen, navigator, position};
 use strapdown::nalgebra::Vector2;
-use strapdown::uom::si::f64::{Length, Time};
-use strapdown::uom::si::length::{centimeter, meter};
-use strapdown::uom::si::time::second;
+use strapdown::uom::si::f64::Length;
+use strapdown::uom::si::length::meter;
 use strapdown::{Estimator, Micros, PlanarNavigator, PlanarPose};
 use strapdown_physics::Seed;
 
+use crate::config::{DriveFile, LidarKind, Output};
+
+pub use drive_record::ScanRecord;
 pub use error::DriveError;
+pub use summary::{DriveSummary, GoalSummary};
+
+use recorder::Recorder;
+use summary::ErrorTotal;
 
 /// How long the robot stands still at first, in steps of its simulation.
 const STEPS_AT_REST: u32 = 20;
@@ -40,84 +51,31 @@ pub struct DriveConfig {
     pub plan: FloorPlan,
     /// Where to go, one after the other: north and east in metres, on the floor plan.
     pub goals: Vec<Vector2<f64>>,
+    /// What lidar the robot has.
+    pub lidar: LidarConfig,
     /// What sets the errors of the sensors.
     pub seed: u64,
-    /// The folder for the results. It is made if there is none.
-    pub output: PathBuf,
+    /// Where the results go.
+    pub output: Output,
 }
 
-/// How the drive to one goal ended.
-#[derive(Debug, Clone, Copy, PartialEq)]
-#[non_exhaustive]
-pub struct GoalSummary {
-    /// The goal, north and east in metres.
-    pub goal: Vector2<f64>,
-    /// Why the robot gave up, if it did.
-    pub gave_up: Option<Reason>,
-    /// How long it took.
-    pub took: Time,
-    /// How far from the goal the robot truly was in the end.
-    pub off: Length,
-}
+impl TryFrom<&DriveFile> for DriveConfig {
+    type Error = DriveError;
 
-/// How it all went. Its [`Display`] is what `brant drive` prints.
-#[derive(Debug, Clone, PartialEq)]
-#[non_exhaustive]
-pub struct DriveSummary {
-    /// The name of the floor plan.
-    pub plan: String,
-    /// How long the robot was steered through the building.
-    pub mapped_in: Time,
-    /// One for each goal, in their order.
-    pub goals: Vec<GoalSummary>,
-    /// The least distance from the side of the robot to a wall, from the start on. Negative if it touched one.
-    pub nearest: Length,
-}
-
-impl DriveSummary {
-    /// Whether the robot came to every goal and touched nothing.
-    pub fn is_success(&self) -> bool {
-        self.goals.iter().all(|goal| goal.gave_up.is_none()) && self.nearest > Length::default()
-    }
-}
-
-impl Display for DriveSummary {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        writeln!(
-            f,
-            "Mapped \"{}\" in {:.0} s.\n",
-            self.plan,
-            self.mapped_in.get::<second>()
-        )?;
-        writeln!(f, "north (m)  east (m)  time (s)  off the goal (cm)")?;
-        for summary in &self.goals {
-            write!(
-                f,
-                "{:9.2}  {:8.2}  {:8.0}  {:17.0}",
-                summary.goal.x,
-                summary.goal.y,
-                summary.took.get::<second>(),
-                summary.off.get::<centimeter>()
-            )?;
-            match summary.gave_up {
-                None => writeln!(f)?,
-                Some(Reason::NoWay) => writeln!(f, "  gave up: there is no way")?,
-                Some(Reason::Blocked) => writeln!(f, "  gave up: something is in the way")?,
-            }
-        }
-        let nearest = self.nearest.get::<centimeter>();
-        if nearest <= 0.0 {
-            write!(f, "\nIt touched a wall.")
-        } else if nearest < 1.0 {
-            write!(f, "\nIt touched nothing, but came nearer than 1 cm to a wall.")
-        } else {
-            // Rounded down, because it says what the robot kept at least.
-            write!(
-                f,
-                "\nIt touched nothing, and was never nearer than {:.0} cm to a wall.",
-                nearest.floor()
-            )
-        }
+    /// Reads the floor plan that `file` names.
+    fn try_from(file: &DriveFile) -> Result<Self, DriveError> {
+        let source = &file.source;
+        let goals = file.goal.iter().map(|goal| Vector2::new(goal.north_m, goal.east_m));
+        Ok(Self {
+            plan: source.rooms.as_ref().map_or_else(FloorPlan::office, FloorPlan::load)?,
+            goals: goals.collect(),
+            lidar: match source.sensors.lidar {
+                LidarKind::Small => LidarConfig::small(),
+                LidarKind::Ld19 => LidarConfig::ld19(),
+            },
+            seed: source.seed,
+            output: file.output.clone(),
+        })
     }
 }
 
@@ -127,15 +85,22 @@ struct Drive {
     wheels: PlanarNavigator,
     history: PoseHistory,
     mapper: Mapper,
+    recorder: Recorder,
+    /// How far the robot was wrong about its place on the map.
+    errors: ErrorTotal,
 }
 
 impl Drive {
-    fn new(plan: &FloorPlan, seed: u64) -> Result<Self, DriveError> {
+    fn new(config: &DriveConfig) -> Result<Self, DriveError> {
+        let (plan, seed) = (&config.plan, Seed::single(config.seed));
+        let wheels = navigator(plan.start())?;
         Ok(Self {
-            robot: LidarRobot::new(plan.clone(), LidarConfig::small(), Seed::single(seed))?,
-            wheels: navigator(PlanarPose::default())?,
+            robot: LidarRobot::new(plan.clone(), config.lidar, seed)?,
             history: PoseHistory::new(HISTORY),
             mapper: Mapper::new(&plan.start(), MapperConfig::default())?,
+            recorder: Recorder::create(&config.output, &wheels.solution())?,
+            errors: ErrorTotal::default(),
+            wheels,
         })
     }
 
@@ -143,13 +108,22 @@ impl Drive {
     fn see(&mut self, seen: &Seen) -> Result<Option<ScanPoints>, DriveError> {
         match seen {
             Seen::Sensor(event) => {
-                self.wheels.handle(event, &mut |_| {})?;
+                let mut reports = Vec::new();
+                self.wheels.handle(event, &mut |report| reports.push(report))?;
                 self.history.push(event.available_at, self.wheels.pose())?;
+                self.recorder.add_event(event, &reports)?;
+                self.recorder
+                    .add_solution(&self.wheels.solution(), self.robot.now(), &self.robot.true_state())?;
                 Ok(None)
             }
             Seen::Scan(scan) => {
                 let pose_at = |time| self.history.at(time).unwrap_or_default();
                 self.mapper.step(&scan.view(), pose_at)?;
+                let pose = self.mapper.pose();
+                self.recorder
+                    .add_scan(&ScanRecord::new(scan.available_at, &scan.view(), pose))?;
+                let ended_at = Micros(scan.view().started_at.0.saturating_add(scan.view().duration.0));
+                self.errors.add(&pose, &self.robot.pose_at(ended_at));
                 let lidar_on_robot = PlanarPose::default();
                 Ok(Some(ScanPoints::straighten(&scan.view(), &lidar_on_robot, pose_at)?))
             }
@@ -158,12 +132,16 @@ impl Drive {
 
     /// Is steered along `way`, and maps what it sees.
     fn map(&mut self, way: &[Vector2<f64>]) -> Result<(), DriveError> {
-        for seen in self.robot.wait(STEPS_AT_REST)? {
-            self.see(&seen)?;
+        for _ in 0..STEPS_AT_REST {
+            for seen in self.robot.wait(1)? {
+                self.see(&seen)?;
+            }
         }
         for place in way {
-            for seen in self.robot.drive_to(*place)? {
-                self.see(&seen)?;
+            while let Some(all_seen) = self.robot.tick_towards(*place)? {
+                for seen in all_seen {
+                    self.see(&seen)?;
+                }
             }
         }
         Ok(())
@@ -171,7 +149,6 @@ impl Drive {
 
     /// Drives to `goal` by its own map, until it is there or gives up.
     fn go_to(&mut self, goal: Vector2<f64>, guide: &mut Guide) -> Result<GoalSummary, DriveError> {
-        let began = self.robot.now();
         guide
             .go_to(goal, None)
             .map_err(|source| DriveError::Goal { goal, source })?;
@@ -194,7 +171,7 @@ impl Drive {
                 Progress::GaveUp(reason) => Some(reason),
                 _ => None,
             },
-            took: Time::new::<second>(self.robot.now().as_seconds() - began.as_seconds()),
+            end: self.robot.now(),
             off: Length::new::<meter>((position(&self.robot.pose()) - goal).norm()),
         })
     }
@@ -215,22 +192,24 @@ impl Drive {
 ///
 /// # Errors
 ///
-/// Returns a [`DriveError`] if the floor plan has no way or no goal is given, if the robot doesn't fit where a goal is, if a
-/// number can't be used, or if a result can't be written. Not if the robot gives up or touches something: see
-/// [`DriveSummary::is_success`].
+/// Returns a [`DriveError`] if the floor plan has no way, if no goal is given or one is no place, if the robot doesn't fit
+/// where a goal is, if a number can't be used, or if a result can't be written. Not if the robot gives up or touches
+/// something: see [`DriveSummary::is_success`].
 ///
 /// # Examples
 ///
 /// ```no_run
+/// use brant_cli::config::Output;
 /// use brant_cli::drive::{DriveConfig, DriveError, run};
-/// use brant_world::FloorPlan;
+/// use brant_world::{FloorPlan, LidarConfig};
 /// use strapdown::nalgebra::Vector2;
 ///
 /// let summary = run(&DriveConfig {
 ///     plan: FloorPlan::office()?,
 ///     goals: vec![Vector2::new(7.5, 9.5)],
+///     lidar: LidarConfig::small(),
 ///     seed: 1,
-///     output: "target/drive".into(),
+///     output: Output::new("target/drive".into()),
 /// })?;
 /// println!("{summary}");
 /// # Ok::<(), DriveError>(())
@@ -242,29 +221,31 @@ pub fn run(config: &DriveConfig) -> Result<DriveSummary, DriveError> {
     if config.goals.is_empty() {
         return Err(DriveError::NoGoal);
     }
-    // Before the drive, so that a folder that can't be made costs no time.
-    fs::create_dir_all(&config.output).map_err(|source| DriveError::Write {
-        path: config.output.clone(),
-        source,
-    })?;
-    let mut drive = Drive::new(&config.plan, config.seed)?;
+    let no_place = |goal: &&Vector2<f64>| goal.iter().any(|number| !number.is_finite());
+    if let Some((number, goal)) = (1..).zip(&config.goals).find(|(_, goal)| no_place(goal)) {
+        return Err(DriveError::GoalNotFinite { number, goal: *goal });
+    }
+    let mut drive = Drive::new(config)?;
     drive.map(config.plan.way())?;
-    let mapped_in = Time::new::<second>(drive.robot.now().as_seconds());
+    let mapped = drive.robot.now();
     let places_before = drive.robot.way().count();
     let mut guide = Guide::new(drive.mapper.map()?, GuideConfig::new(LidarRobot::radius()))?;
     let goals = config.goals.iter().map(|goal| drive.go_to(*goal, &mut guide));
     let goals = goals.collect::<Result<_, _>>()?;
 
+    let nearest = drive.nearest(&config.plan);
     let map = drive.mapper.map()?;
-    map.save(config.output.join("map.yaml"))?;
+    map.save(config.output.folder.join("map.yaml"))?;
     let way: Vec<_> = drive.robot.way().collect();
     let picture = picture::svg(map, way.split_at(places_before.min(way.len())), &config.goals);
-    let path = config.output.join("drive.svg");
-    fs::write(&path, picture).map_err(|source| DriveError::Write { path, source })?;
+    drive.recorder.finish(&picture)?;
     Ok(DriveSummary {
         plan: config.plan.name().to_owned(),
-        mapped_in,
+        duration: drive.robot.now(),
+        mapped,
         goals,
-        nearest: drive.nearest(&config.plan),
+        position_error: drive.errors.position(),
+        heading_error: drive.errors.heading(),
+        nearest,
     })
 }

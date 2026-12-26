@@ -5,9 +5,9 @@ use brant_msgs::message;
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Velocity};
 use strapdown::uom::si::{acceleration, angle, angular_velocity, length, magnetic_flux_density, velocity};
 use strapdown::{
-    Covariance, Geodetic, HiddenMovement, LatitudeLongitude, Micros, Missing, Movement, NavError, NavSolution,
-    PositionFix, RollPitchHeading, Rot, SensorEvent, SensorProblem, SensorSample, SourceId, StartBiases, StartSigmas,
-    StartState, Vec3, VelocityFix,
+    Covariance, Geodetic, HeadingFix, HiddenMovement, LatitudeLongitude, Micros, Missing, Movement, NavError,
+    NavSolution, PositionFix, RollPitchHeading, Rot, SensorEvent, SensorProblem, SensorSample, SourceId, StartBiases,
+    StartSigmas, StartState, Vec3, VelocityFix,
 };
 
 use crate::samples;
@@ -30,11 +30,13 @@ fn all_missing() -> Vec<Missing> {
         HiddenMovement::Tilt(degrees(4.56)),
         HiddenMovement::Distance(meters(78.9)),
         HiddenMovement::FieldChange(microteslas(-10.11)),
+        HiddenMovement::Turn(degrees(12.13)),
     ];
     let problems = [
         SensorProblem::Silent,
         SensorProblem::HeardFor(Micros(3_000_000)),
         SensorProblem::Disagrees(meters(40.4)),
+        SensorProblem::DisagreesOnHeading(degrees(25.6)),
     ];
     let time = |after| Missing::Time {
         stood: Micros(7_654_321),
@@ -69,6 +71,14 @@ fn all_missing() -> Vec<Missing> {
     }));
     all.extend(problems.map(Missing::BaroSamples));
     all.extend(problems.map(Missing::MagSamples));
+    all.extend(problems.map(|problem| Missing::Headings {
+        source: SourceId(7),
+        problem,
+    }));
+    all.push(Missing::HeadingTooUncertain {
+        source: SourceId(7),
+        sigma: degrees(34.0),
+    });
     all
 }
 
@@ -318,6 +328,23 @@ fn a_velocity_from_outside_becomes_an_event() {
         lever_arm: Vec3::forward_right_down::<length::meter>(0.5, -0.25, 0.125),
     };
     assert_eq!(fix.to_event(Micros(1_500)).sample, SensorSample::Velocity(expected));
+}
+
+#[test]
+fn a_heading_from_outside_becomes_an_event() {
+    let fix = message::OutsideFix {
+        measured: message::OutsideMeasurement::Heading {
+            heading_deg: -90.0,
+            sigma_deg: 0.5,
+        },
+        ..FIX
+    };
+    let expected = HeadingFix {
+        source: SourceId(3),
+        heading: degrees(-90.0),
+        sigma: degrees(0.5),
+    };
+    assert_eq!(fix.to_event(Micros(1_500)).sample, SensorSample::Heading(expected));
 }
 
 /// The autopilot then refuses it, and says so in the status of its source.

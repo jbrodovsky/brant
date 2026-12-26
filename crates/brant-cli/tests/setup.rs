@@ -10,11 +10,13 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use brant_cli::config::{
-    AirspeedConfig, BaroConfig, ControllerConfig, EstimatorConfig, FenceConfig, FlightConfig, GnssConfig, GoalConfig,
-    GroundConfig, GuidanceConfig, HillConfig, ImuConfig, ItemConfig, LegConfig, MagConfig, MavlinkConfig,
-    MissionConfig, MissionSource, OdometryConfig, OdometryKind, OdometrySensorConfig, OutageConfig, RangeConfig,
-    RouteConfig, RouteStartConfig, SensorsConfig, SimulatorSource, StartConfig, VehicleConfig, WindConfig,
+    AirspeedConfig, BaroConfig, ControllerConfig, DriveFile, EstimatorConfig, FenceConfig, FlightConfig, GnssConfig,
+    GoalConfig, GroundConfig, GuidanceConfig, HillConfig, ImuConfig, ItemConfig, LegConfig, MagConfig, MavlinkConfig,
+    MissionConfig, MissionSource, OdometryConfig, OdometryKind, OdometrySensorConfig, OutageConfig, PlaceConfig,
+    RangeConfig, RobotConfig, RobotSensorsConfig, RoomsSource, RouteConfig, RouteStartConfig, SensorsConfig,
+    SimulatorSource, StartConfig, VehicleConfig, WindConfig,
 };
+use brant_cli::drive::{self, DriveConfig};
 use brant_cli::fly;
 use brant_cli::plan::plan_mission;
 use brant_cli::setup::{FileKind, SetupError, guide};
@@ -103,6 +105,15 @@ fn assert_has_kinds(template: &str, section: &str, kinds: &[(String, Vec<String>
     }
 }
 
+/// The keys of an estimator, but for those that only a vehicle on wheels has a use for.
+fn keys_of_an_estimator() -> Vec<String> {
+    let (on_wheels, keys): (Vec<_>, Vec<_>) = keys::<EstimatorConfig>()
+        .into_iter()
+        .partition(|key| key.starts_with("standstill"));
+    assert_eq!(on_wheels.len(), 3);
+    keys
+}
+
 #[test]
 fn the_template_of_a_flight_has_every_key_and_every_choice() {
     let template = FileKind::Flight.template();
@@ -119,7 +130,7 @@ fn the_template_of_a_flight_has_every_key_and_every_choice() {
         ("sensors.airspeed", keys::<AirspeedConfig>()),
         ("sensors.range", keys::<RangeConfig>()),
         ("vehicle", keys::<VehicleConfig>()),
-        ("estimator", keys::<EstimatorConfig>()),
+        ("estimator", keys_of_an_estimator()),
         ("controller", keys::<ControllerConfig>()),
         ("mission", keys::<MissionSource>()),
         ("mavlink", keys::<MavlinkConfig>()),
@@ -196,6 +207,29 @@ fn the_templates_of_a_route_and_a_mission_have_every_key_and_every_choice() {
             assert!(template.contains(&format!("\"{kind}\"")), "{kind}");
         }
     }
+}
+
+#[test]
+fn the_template_of_a_drive_has_every_key_and_every_choice() {
+    let template = FileKind::Drive.template();
+    for (section, keys) in [
+        ("", keys::<DriveFile>()),
+        ("source", keys::<RoomsSource>()),
+        ("source.sensors", keys::<RobotSensorsConfig>()),
+        ("vehicle", keys::<RobotConfig>()),
+        ("goal", keys::<PlaceConfig>()),
+        ("output", keys::<brant_cli::config::Output>()),
+    ] {
+        assert_has_keys(template, section, &keys);
+    }
+    let lidars = possible::<RobotSensorsConfig>("lidar = 'no_such_lidar'");
+    let robots = possible::<RobotConfig>("kind = 'no_such_robot'");
+    for kind in lidars.iter().chain(&robots) {
+        assert!(template.contains(&format!("\"{kind}\"")), "{kind}");
+    }
+    let config: DriveFile = read(template);
+    let lidar = with_everything(template).replace("rooms = ", "#rooms = ");
+    assert_eq!(read::<DriveFile>(&lidar), config);
 }
 
 /// The template with the options of these lines taken in, counted from 0.
@@ -322,6 +356,14 @@ fn a_route_can_be_planned_with_and_without_its_options() {
     let around = plan_mission(&read::<RouteConfig>(&with_everything(template))).unwrap();
     assert!(around.item.len() > straight.item.len());
     assert_eq!((straight.fence.len(), around.fence.len()), (0, 1));
+}
+
+#[test]
+fn the_template_of_a_drive_drives() {
+    let mut config: DriveFile = read(FileKind::Drive.template());
+    config.output.folder = folder("drive");
+    let summary = drive::run(&DriveConfig::try_from(&config).unwrap()).unwrap();
+    assert!(summary.is_success(), "{summary}");
 }
 
 /// A new empty folder for the files of one test.
@@ -573,6 +615,7 @@ fn the_command_prints_a_template_or_writes_a_new_file() {
         (&["setup", "flight"], FileKind::Flight),
         (&["setup", "route"], FileKind::Route),
         (&["setup", "mission"], FileKind::Mission),
+        (&["setup", "drive"], FileKind::Drive),
     ] {
         let done = brant(&folder, arguments, "");
         assert!(done.status.success());

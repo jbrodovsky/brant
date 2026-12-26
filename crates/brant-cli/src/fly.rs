@@ -54,11 +54,12 @@ use crate::config::{FlightConfig, VehicleKind};
 use strapdown_cli::log::FlightTruth;
 use strapdown_cli::replay::AnyIns;
 
+pub use crate::size::Size;
 pub(crate) use abilities::{Abilities, mission_style};
 pub use error::{BadEnd, FlightError, FlightPart};
 pub use flight_record::{ActuatorSettings, FlightRecord};
 pub use mission_total::{MissionSummary, StageSummary, TouchdownSummary};
-pub use summary::{FlightSummary, LegSummary, MeasurementSummary, NavigationError, OutageSummary, PartFailure, Size};
+pub use summary::{FlightSummary, LegSummary, MeasurementSummary, NavigationError, OutageSummary, PartFailure};
 
 use error::Section;
 use legs::PlannedLeg;

@@ -26,8 +26,8 @@ brant fly flight.toml
 ```
 
 The first command prints a config for `brant fly` that works as it is. It has every option: what isn't needed is
-commented out, with its default and what it does. `brant setup route` and `brant setup mission` print a file for
-`brant plan` and a mission file.
+commented out, with its default and what it does. `brant setup route`, `brant setup mission` and
+`brant setup drive` print a file for `brant plan`, a mission file and one for `brant drive`.
 
 ```bash
 brant setup --guided
@@ -71,6 +71,7 @@ GNSS position       127       0         0       0
 GNSS velocity       127       0         0       0
 
 No part of the autopilot failed.
+The log and the plots are in target/multirotor.
 ```
 
 - **How far off a leg** the vehicle was is measured from its true place, not from the one that it believed. The way to
@@ -134,6 +135,7 @@ GNSS velocity       480       0         1       0
 
 Without GNSS from 100.0 s to 130.0 s, the position was up to 32.2 m off, or 2.8 standard deviations.
 No part of the autopilot failed.
+The log and the plots are in target/demo/multirotor.
 ```
 
 - The times are those of the simulation, which begins before the vehicle has aligned itself. The flight takes from
@@ -409,9 +411,12 @@ brant drive --to 7.5,9.5 --to 3,13.5
 ```
 
 A small robot with a lidar is steered through an office that it doesn't know, and maps it. Then it drives to each `--to`, north and east
-in metres, by its own map. `target/drive`, or the folder of `--output`, gets the map and a plot. `--rooms` names a floor plan of your
+in metres, by its own map. `target/drive`, or the folder of `--output`, gets a log, a plot and the map. `--rooms` names a floor plan of your
 own, and another `--seed` gives other errors of the sensors. The command fails if the robot gives a goal up or touches a wall.
-[The guide](../../docs/tool/drive.md) has more. In code, `brant_cli::drive::run` does the same.
+A config file can say all of that too, as in `drive examples/drive.toml`, and the command line wins over it. In
+[`examples/drive.toml`](../../examples/drive.toml), there is every key but `solution_interval_s` of `[output]`, which is that
+of a flight. [The guide](../../docs/tool/drive.md) has more. In code, `brant_cli::drive::run`
+does the same.
 
 ## Looking at block diagrams
 
@@ -440,6 +445,9 @@ The log of a flight has the format of [`strapdown-cli`](https://github.com/jbrod
 
 The last two are the messages `OutsideStatus` and `Status` of `brant-msgs`. `strapdown replay` passes over all four, and
 `brant_cli::fly::FlightRecord` reads them.
+
+The log of a drive has the same format. `/odometry` has what the wheels measured, `/solution/wheels` where the robot is by its wheels
+alone, and `/extra/scan` each scan of the lidar and where it put the robot on its map. `brant_cli::drive::ScanRecord` reads the last.
 
 ## License
 

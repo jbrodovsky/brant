@@ -1,7 +1,7 @@
 //! What a flight does: the world that it is in, the autopilot's parts, the mission and where its output goes. And what a
 //! mission is planned for.
 //!
-//! `brant fly` takes a [`FlightConfig`], and `brant plan` a [`RouteConfig`]. Each is made in code or read from a TOML
+//! `brant fly` takes a [`FlightConfig`], `brant drive` a [`DriveFile`], and `brant plan` a [`RouteConfig`]. Each is made in code or read from a TOML
 //! file, with the same result.
 //!
 //! **A path in a config is relative to the folder in which the program runs**, not to that of the
@@ -12,6 +12,7 @@
 //! The estimator and the output of a flight have the settings of those of a replay, so their types are from
 //! [`strapdown_cli::config`].
 
+mod drive;
 mod flight;
 mod mavlink;
 mod mission;
@@ -27,6 +28,7 @@ use serde::de::value::MapAccessDeserializer;
 use serde::de::{DeserializeOwned, DeserializeSeed, IntoDeserializer, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 
+pub use drive::{DriveFile, LidarKind, PlaceConfig, RobotConfig, RobotKind, RobotSensorsConfig, RoomsSource};
 pub use flight::{
     ControllerConfig, ControllerKind, FlightConfig, GuidanceConfig, LegConfig, MissionSource, OrbitDirection,
     OutageConfig, SimulatorKind, SimulatorSource, StartConfig, VehicleConfig, VehicleKind, WindConfig,
@@ -97,7 +99,7 @@ fn from_toml<C: DeserializeOwned>(path: &Path, text: &str) -> Result<C, ConfigEr
     })
 }
 
-/// Reads the config file of a flight at `path`. If it is for a replay, the error says so.
+/// Reads the config file of a flight or a drive at `path`. If it is for a replay, the error says so.
 fn read_flight<C: DeserializeOwned>(path: &Path) -> Result<C, ConfigError> {
     let text = text_of(path)?;
     if source_kind(&text).as_deref() == Some(REPLAY) {

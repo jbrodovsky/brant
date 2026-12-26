@@ -16,6 +16,7 @@ pub mod drive;
 pub mod fly;
 pub mod plan;
 pub mod setup;
+mod size;
 
 /// The README, so that its examples are compiled with the documentation tests.
 #[cfg(doctest)]

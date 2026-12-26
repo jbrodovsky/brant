@@ -163,6 +163,9 @@ kind = "ekf"
 #gnss_lever_arm_m = [0.0, 0.0, -0.1]
 # A factor on the standard deviations that the GNSS receiver states.
 #gnss_scale = 1.0
+# How far off the receiver is for longer than one fix: standard deviations to the
+# north, to the east and down. They are added to the uncertainty of the position.
+#gnss_lasting_error_ned_m = [0.0, 0.0, 0.0]
 # Whether it uses the barometer, and how fast the bias of that wanders. By default,
 # it uses one that is on board.
 #baro = true

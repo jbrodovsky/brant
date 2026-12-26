@@ -171,6 +171,11 @@ const VELOCITY: OutsideMeasurement = OutsideMeasurement::Velocity {
     sigma_ned_m_s: [0.2, 0.3, 0.4],
 };
 
+const HEADING: OutsideMeasurement = OutsideMeasurement::Heading {
+    heading_deg: -123.5,
+    sigma_deg: 0.5,
+};
+
 const fn outside(measured_at_us: u64, measured: OutsideMeasurement) -> Message {
     Message::ToVehicle(ToVehicle::Outside(OutsideFix {
         source: 3,
@@ -304,17 +309,19 @@ const ITEMS: [MissionItem; 5] = [
     MissionItem::Land,
 ];
 
-const MOVEMENTS: [HiddenMovement; 4] = [
+const MOVEMENTS: [HiddenMovement; 5] = [
     HiddenMovement::Speed { speed_m_s: 1.5 },
     HiddenMovement::Tilt { tilt_deg: 0.7 },
     HiddenMovement::Distance { distance_m: 12.0 },
     HiddenMovement::FieldChange { change_ut: -3.5 },
+    HiddenMovement::Turn { turn_deg: 4.5 },
 ];
 
-const PROBLEMS: [SensorProblem; 3] = [
+const PROBLEMS: [SensorProblem; 4] = [
     SensorProblem::Silent,
     SensorProblem::HeardFor { heard_us: 3_000_000 },
     SensorProblem::Disagrees { distance_m: 40.0 },
+    SensorProblem::DisagreesOnHeading { angle_deg: 25.0 },
 ];
 
 /// Every reason that an alignment can give, and [`Missing::Other`] as the last one.
@@ -342,6 +349,11 @@ pub(crate) fn all_missing() -> Vec<Missing> {
     all.extend(PROBLEMS.map(|problem| Missing::Positions { source: 7, problem }));
     all.extend(PROBLEMS.map(Missing::BaroSamples));
     all.extend(PROBLEMS.map(Missing::MagSamples));
+    all.extend(PROBLEMS.map(|problem| Missing::Headings { source: 7, problem }));
+    all.push(Missing::HeadingTooUncertain {
+        source: 7,
+        sigma_deg: 35.0,
+    });
     all.push(Missing::Other);
     all
 }
@@ -396,6 +408,7 @@ fn from_outside() -> Vec<Message> {
     });
     all.extend(without_aids);
     all.push(outside(HOUR_US, VELOCITY));
+    all.push(outside(HOUR_US, HEADING));
     all
 }
 
