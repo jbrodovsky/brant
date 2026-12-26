@@ -22,7 +22,7 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
   `brant-flight`.
 - `crates/brant-mavlink/`: the adapter between those messages and MAVLink, for ground stations. `no_std`, but it runs
   beside the flight code and never in it.
-- `crates/brant-cli/`: the `brant` binary with its `setup`, `fly`, `plan`, `drive`, `doctor`, `convert` and `diagram` commands. Logs,
+- `crates/brant-cli/`: the `brant` binary with its `setup`, `fly`, `budget`, `plan`, `drive`, `doctor`, `convert` and `diagram` commands. Logs,
   plots and replays are from `strapdown-cli`.
 - `crates/brant-compare/`: flies the same mission with Brant and with PX4, and scores both. For a desktop computer. PX4 is a
   program of its own that somebody has built elsewhere: nothing of it is in here, and CI doesn't fly it.

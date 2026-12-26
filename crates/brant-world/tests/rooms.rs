@@ -5,12 +5,14 @@
 
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
-use brant_world::{FloorPlan, Lidar, LidarConfig, LidarRobot, Scan, Scene, Seen, Wall, WorldError};
-use strapdown::nalgebra::Vector2;
+use brant_world::{FloorPlan, Lidar, LidarConfig, LidarRobot, Scan, Scene, Seen, Wall, WorldError, plane, position};
+use strapdown::nalgebra::{Vector2, Vector3};
 use strapdown::uom::si::angle::{degree, radian};
-use strapdown::uom::si::f64::{Angle, Length};
+use strapdown::uom::si::angular_velocity::radian_per_second;
+use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, Velocity};
 use strapdown::uom::si::length::meter;
-use strapdown::{Estimator, Micros, NavError, PlanarPose};
+use strapdown::uom::si::velocity::meter_per_second;
+use strapdown::{Body, Estimator, LinearVelocity, Micros, NavError, PlanarPose, Vec3};
 use strapdown_physics::Seed;
 
 const TICK: u64 = 10_000;
@@ -442,4 +444,31 @@ fn a_beam_into_the_open_meets_nothing_however_far_it_may_go() {
     assert_eq!(to(PI), None);
     assert!((to(0.0).unwrap().get::<meter>() - 1.0).abs() < 1e-12);
     assert!(scene.clearance(&pose(f64::NAN, 0.0, 0.0)).is_nan());
+}
+
+/// Between two ticks too, on a way that bends.
+#[test]
+fn the_true_state_of_a_time_is_where_the_robot_was_then() {
+    let mut robot = LidarRobot::new(FloorPlan::office().unwrap(), LidarConfig::small(), Seed::single(1)).unwrap();
+    for _ in 0..100 {
+        let (speed, turn_rate) = (
+            Velocity::new::<meter_per_second>(0.5),
+            AngularVelocity::new::<radian_per_second>(1.0),
+        );
+        robot.go(speed, turn_rate).unwrap();
+    }
+    let plane = plane().unwrap();
+    for time in [0, 10_000, 334_000, 773_333, 1_000_000].map(Micros) {
+        let (state, pose) = (robot.true_state_at(time), robot.pose_at(time));
+        let off = plane.to_local(&state.position).get::<meter>().xy() - position(&pose);
+        assert!(off.norm() < 1e-6, "{time:?}: {off:?}");
+        let ahead = plane.axes().inverse() * (state.attitude * Vec3::<Body, LinearVelocity>::from_si(Vector3::x()));
+        let heading = ahead.si().y.atan2(ahead.si().x);
+        assert!(
+            (heading - pose.heading.get::<radian>()).abs() < 1e-6,
+            "{time:?}: {heading}"
+        );
+    }
+    let (now, later) = (Micros(1_000_000), Micros(1_040_000));
+    assert_eq!(robot.true_state_at(later), robot.true_state_at(now));
 }
