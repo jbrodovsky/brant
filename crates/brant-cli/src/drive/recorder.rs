@@ -3,11 +3,12 @@
 use std::fs::{self, File};
 use std::io::Write as _;
 
+use brant_world::MotionSensors;
 use strapdown::uom::si::angle::radian;
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Velocity};
 use strapdown::uom::si::length::meter;
 use strapdown::uom::si::velocity::meter_per_second;
-use strapdown::{MeasurementReport, Micros, NavSolution, SensorEvent, StartBiases, StartSigmas, StartState};
+use strapdown::{MeasurementReport, NavSolution, SensorEvent, StartBiases, StartSigmas, StartState};
 use strapdown_cli::files::{Unfinished, io_error};
 use strapdown_cli::log::{FlightTruth, LogError, LogItem, LogWriter, SolutionInterval};
 use strapdown_physics::{BodyState, VehicleId};
@@ -19,6 +20,8 @@ use crate::config::Output;
 const ROBOT: VehicleId = VehicleId(0);
 /// What the log calls the estimator that has only the wheels.
 const WHEELS: &str = "wheels";
+/// What it calls one that has other sensors for the motion.
+const MOTION: &str = "motion";
 
 /// Collects the log, and writes it and the plot to files with temporary names.
 ///
@@ -26,6 +29,8 @@ const WHEELS: &str = "wheels";
 /// bit for bit.
 pub(super) struct Recorder {
     log: LogWriter,
+    /// What the log calls the estimator.
+    name: &'static str,
     // The open file comes before the unfinished ones, so that it is closed before those are removed.
     plot_file: File,
     unfinished_log: Unfinished,
@@ -35,8 +40,9 @@ pub(super) struct Recorder {
 }
 
 impl Recorder {
-    /// Makes the files in the folder of `output`, and the folder if there is none. The estimator starts with this solution.
-    pub(super) fn create(output: &Output, start: &NavSolution) -> Result<Self, DriveError> {
+    /// Makes the files in the folder of `output`, and the folder if there is none. The estimator has these `sensors`, and
+    /// starts with this solution.
+    pub(super) fn create(output: &Output, sensors: &MotionSensors, start: &NavSolution) -> Result<Self, DriveError> {
         let solution_interval = output.solution_interval().ok_or(DriveError::Output(
             "solution_interval_s: it must be zero or more seconds",
         ))?;
@@ -48,6 +54,11 @@ impl Recorder {
         log.write(ROBOT, &LogItem::Start(start_state(start)))?;
         Ok(Self {
             log,
+            name: if *sensors == MotionSensors::wheels() {
+                WHEELS
+            } else {
+                MOTION
+            },
             plot_file,
             unfinished_log,
             unfinished_plot,
@@ -56,25 +67,21 @@ impl Recorder {
         })
     }
 
-    /// Records what the wheels measured, and what the estimator said to it.
+    /// Records what a sensor of the motion measured, and what the estimator said to it.
     pub(super) fn add_event(&mut self, event: &SensorEvent, reports: &[MeasurementReport]) -> Result<(), LogError> {
         self.log.write(ROBOT, &LogItem::Event(*event))?;
         for report in reports {
-            let (name, report) = (WHEELS.to_owned(), *report);
+            let (name, report) = (self.name.to_owned(), *report);
             self.log.write(ROBOT, &LogItem::Report { name, report })?;
         }
         Ok(())
     }
 
-    /// Records where the robot is by its wheels, and beside it the true `state` at `time`, if it is time for another solution.
-    pub(super) fn add_solution(
-        &mut self,
-        solution: &NavSolution,
-        time: Micros,
-        state: &BodyState,
-    ) -> Result<(), LogError> {
+    /// Records where the robot is by these sensors alone, and beside it the true `state` at the time of that, if it is time for
+    /// another solution.
+    pub(super) fn add_solution(&mut self, solution: &NavSolution, state: &BodyState) -> Result<(), LogError> {
         let truth = FlightTruth {
-            time,
+            time: solution.time,
             state: *state,
             // There is no wind in a building.
             airspeed: state.velocity.norm(),
@@ -87,7 +94,7 @@ impl Recorder {
     }
 
     fn write_solution(&mut self, solution: &NavSolution, truth: &FlightTruth) -> Result<(), LogError> {
-        let (name, solution) = (WHEELS.to_owned(), *solution);
+        let (name, solution) = (self.name.to_owned(), *solution);
         self.log.write(ROBOT, &LogItem::Solution { name, solution })?;
         self.log.write(ROBOT, &LogItem::Truth(*truth))
     }

@@ -8,6 +8,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{self, ExitCode, Stdio};
 
+use brant_cli::budget;
 use brant_cli::config::{DriveFile, FlightConfig, ItemConfig, MissionConfig, Output, PlaceConfig, RouteConfig};
 use brant_cli::diagram::{Sheet, Viewer};
 use brant_cli::doctor;
@@ -64,6 +65,20 @@ enum Command {
         /// The folder for the results, instead of the one in the config.
         #[arg(short, long, value_name = "FOLDER")]
         output: Option<PathBuf>,
+    },
+    /// Say which error of a sensor costs a flight the most.
+    ///
+    /// It flies the config many times: with all errors, with each source of errors alone, and with none. The table has what
+    /// each one costs, and how large the whole error would be with half of it, as with a better sensor. With `gnss_outage`
+    /// in the config, that is the largest error of the position in the outage, and otherwise the RMS over the flight.
+    ///
+    /// It uses all cores of the computer, and writes no files.
+    Budget {
+        /// The TOML config file of the flight. Paths in it are relative to the folder in which this command runs.
+        config: PathBuf,
+        /// How many flights to fly with each set of errors. The first has the seed of the config, and the next one the next.
+        #[arg(long, default_value_t = 20)]
+        runs: u32,
     },
     /// Plan a mission to a goal and back, around fences and hills, and write it to a file.
     ///
@@ -226,6 +241,7 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
             replace(&mut config.output.folder, output.clone());
             fly_as(&config)?.into()
         }
+        Command::Budget { config, runs } => budget::run(&FlightConfig::read(config)?, *runs)?.to_string().into(),
         Command::Plan { route, output } => {
             let mission = plan_mission(&RouteConfig::read(route)?)?;
             write_mission(&mission, output)?;
