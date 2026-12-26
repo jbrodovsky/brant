@@ -333,6 +333,8 @@ fn converted_fix(fix: &GnssFix, height: f64, delay: f64) -> Option<Fix> {
             position_covariance: Covariance::from_standard_deviations::<length::meter>([
                 horizontal, horizontal, vertical,
             ]),
+            // The others are left out above.
+            has_height: true,
             velocity: measured_velocity,
         },
     })
