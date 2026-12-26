@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::{panic, thread};
 
 use brant_cli::config::{
-    ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig,
+    ArmingConfig, ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig,
     LateMeasurements, MissionSource, OutageConfig, Output, RouteConfig, SensorsConfig, SimulatorKind, SimulatorSource,
     StartConfig, VehicleConfig, VehicleKind, WindConfig,
 };
@@ -366,6 +366,7 @@ fn in_code(output: &Path) -> FlightConfig {
             file: demo_folder().join("mission.toml"),
         }),
         mavlink: None,
+        arming: ArmingConfig::default(),
         output: Output::new(output.to_owned()),
     }
 }
@@ -425,6 +426,25 @@ fn refused(change: impl FnOnce(&mut FlightConfig), parts: &[&str]) {
     assert!(!folder.exists());
 }
 
+/// An ordinary receiver is off by more than 1.5 m for minutes on end. An estimator that says so keeps the vehicle on the
+/// ground, unless the config allows for it.
+#[test]
+fn an_estimator_that_states_a_lasting_error_takes_off_if_the_config_allows_for_it() {
+    let mut config = demo(VehicleKind::Multirotor, &folder("lasting_error"));
+    config.source.sensors.gnss_outage = None;
+    config.estimator.gnss_lasting_error_ned_m = [1.5, 1.5, 3.0];
+    let message = fly::run(&config).unwrap_err().to_string();
+    for part in ["gave up its take-off", "position", "height", "[arming]"] {
+        assert!(message.contains(part), "no {part} in: {message}");
+    }
+    config.arming = ArmingConfig {
+        position_m: 3.0,
+        height_m: 5.0,
+    };
+    let summary = fly::run(&config).unwrap();
+    assert!(summary.mission.unwrap().touchdown.is_some());
+}
+
 #[test]
 fn what_cannot_be_flown_is_refused_before_anything_is_written() {
     refused(
@@ -440,6 +460,12 @@ fn what_cannot_be_flown_is_refused_before_anything_is_written() {
     );
     let nowhere = |config: &mut FlightConfig| config.mission.as_mut().unwrap().file = PathBuf::from("no.toml");
     refused(nowhere, &["no.toml"]);
+    refused(|config| config.arming.height_m = 0.0, &["[arming]", "height_m"]);
+    let legs = |config: &mut FlightConfig| {
+        config.mission = None;
+        config.arming.height_m = 5.0;
+    };
+    refused(legs, &["[arming]", "legs"]);
     refused(
         |config| config.source.start.speed_m_s = Some(5.0),
         &["speed_m_s", "at rest"],
@@ -505,6 +531,17 @@ fn a_vehicle_that_never_gets_ready_says_why() {
     };
     assert_eq!(summary.duration, Micros(0));
     assert_eq!(summary.mission.unwrap().stages, []);
+}
+
+/// The limits for a standstill come from the noise that the estimator is told.
+#[test]
+fn an_imu_that_is_noisier_than_stated_is_named_as_the_reason() {
+    let mut config = demo(VehicleKind::Multirotor, &folder("noisy_imu"));
+    config.source.sensors.imu_vibration *= 4.0;
+    let message = fly::run(&config).unwrap_err().to_string();
+    for part in ["the vehicle moves", "`accel_noise_m_s2_per_sqrt_hz`", "[estimator]"] {
+        assert!(message.contains(part), "no {part} in: {message}");
+    }
 }
 
 /// On its launcher, an aircraft doesn't believe its airspeed, and in still air it feels the launch before it is fast enough

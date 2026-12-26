@@ -31,7 +31,7 @@ use super::summary::{FlightSummary, FlightTotal};
 use super::vehicle::{Actuators, SimulatedVehicle};
 use super::world::{Outages, Start};
 use super::{EXTRA_TIME, SAMPLE, SAMPLES_PER_COMMAND, TIME_FACTOR, estimator, events_up_to_sample, world};
-use crate::config::{FlightConfig, MavlinkConfig, MissionConfig, MissionSource};
+use crate::config::{ArmingConfig, FlightConfig, MavlinkConfig, MissionConfig, MissionSource};
 use strapdown_cli::log::FlightTruth;
 use strapdown_cli::magnetic_field::earth_magnetic_field;
 use strapdown_cli::replay::AnyIns;
@@ -460,14 +460,25 @@ where
 }
 
 /// Whether the vehicle was disarmed because it had landed.
-const fn how_it_ended(disarmed: &Disarmed) -> Result<(), BadEnd> {
+fn how_it_ended(disarmed: &Disarmed) -> Result<(), BadEnd> {
     if let Some(failure) = disarmed.failed {
         return Err(BadEnd::PartFailed(failure));
     }
-    if disarmed.gave_up.is_some() {
-        return Err(BadEnd::GaveUp);
+    if let Some(doubts) = disarmed.gave_up {
+        return Err(BadEnd::GaveUp { doubts: doubts.into() });
     }
     Ok(())
+}
+
+/// From when on the vehicle doesn't trust its navigation enough to take off.
+fn health_limits(config: &ArmingConfig) -> Result<HealthLimits, FlightError> {
+    let section = Section::new("[arming]");
+    let limit = |key, metres| section.more_than_zero(key, metres).map(Length::new::<length::meter>);
+    Ok(HealthLimits {
+        position: limit("position_m", config.position_m)?,
+        height: limit("height_m", config.height_m)?,
+        ..HealthLimits::default()
+    })
 }
 
 /// The commander with the parts that `config` asks for. With every arming, the state that the estimator starts with goes
@@ -511,7 +522,7 @@ fn commander<V: SimulatedVehicle>(
     let settings = CommanderConfig {
         actuators_off: V::actuators_off(),
         samples_per_command: SAMPLES_PER_COMMAND,
-        health_limits: HealthLimits::default(),
+        health_limits: health_limits(&config.arming)?,
         lost_limits: lost_limits(),
         return_height: Length::new::<length::meter>(RETURN_HEIGHT),
         outside: OutsideLimits::default(),

@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use brant_cli::config::{
-    ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig,
+    ArmingConfig, ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig,
     LateMeasurements, LegConfig, OrbitDirection, Output, SensorsConfig, SimulatorKind, SimulatorSource, StartConfig,
     VehicleConfig, VehicleKind, WindConfig,
 };
@@ -176,6 +176,7 @@ pub(crate) fn in_code(vehicle: VehicleKind, output: &Path) -> FlightConfig {
         ],
         mission: None,
         mavlink: None,
+        arming: ArmingConfig::default(),
         output: Output::new(output.to_owned()),
     }
 }

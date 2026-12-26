@@ -29,9 +29,9 @@ use serde::{Deserialize, Deserializer};
 
 pub use drive::{DriveFile, LidarKind, PlaceConfig, RobotConfig, RobotKind, RobotSensorsConfig, RoomsSource};
 pub use flight::{
-    ControllerConfig, ControllerKind, FlightConfig, GuidanceConfig, LastingErrorConfig, LegConfig, MissionSource,
-    OrbitDirection, OutageConfig, SensorsConfig, SimulatorKind, SimulatorSource, StartConfig, VehicleConfig,
-    VehicleKind, WindConfig,
+    ArmingConfig, ControllerConfig, ControllerKind, FlightConfig, GuidanceConfig, LastingErrorConfig, LegConfig,
+    MissionSource, OrbitDirection, OutageConfig, SensorsConfig, SimulatorKind, SimulatorSource, StartConfig,
+    VehicleConfig, VehicleKind, WindConfig,
 };
 pub use mavlink::{MavlinkConfig, OdometryConfig};
 pub(crate) use mission::geofences;

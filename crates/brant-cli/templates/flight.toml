@@ -193,6 +193,14 @@ speed_m_s = 5.0
 #[mission]
 #file = "mission.toml"
 
+# How well a vehicle on the ground has to know where it is before it takes off,
+# as standard deviations; that of the position is for north and east together. An
+# ordinary receiver is off by more for minutes. If `gnss_lasting_error_ned_m` in
+# `[estimator]` says so, allow for it here.
+[arming]
+#position_m = 1.5
+#height_m = 1.5
+
 # A ground station that speaks MAVLink, such as QGroundControl, plans the mission
 # and commands the vehicle. MAVLink has no passwords: whoever can send something
 # to `listen` can command the vehicle.
