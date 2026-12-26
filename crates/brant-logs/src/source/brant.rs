@@ -11,6 +11,7 @@ use strapdown::{
 use strapdown_cli::log::{LogError, LogItem, LogReader};
 
 use crate::flight::{Autopilot, Bias, BiasOf, Flight, GnssFix, Innovations, Measurement, Refusals, Stream};
+use crate::raw::event_of;
 use crate::series::{Series, Span};
 
 /// How fast a vehicle moves that is on its way, in m/s.
@@ -78,14 +79,17 @@ impl Collected {
     /// Takes in one item of the log.
     fn add(&mut self, item: LogItem) {
         match item {
-            LogItem::Event(event) => self.add_event(&event),
             LogItem::Solution { name, solution } if self.is_used(&name) => self.add_solution(&solution),
             LogItem::Report { name, report } if self.is_used(&name) => self.add_report(&report),
             LogItem::Extra { name, time, fields } if name == "actuators" => {
                 let throttle = fields.get("throttle").and_then(serde_json::Value::as_f64);
                 self.throttle.extend(throttle.map(|throttle| (seconds(time), throttle)));
             }
-            _ => {}
+            item => {
+                if let Some(event) = event_of(item) {
+                    self.add_event(&event);
+                }
+            }
         }
     }
 

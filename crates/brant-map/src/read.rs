@@ -112,8 +112,11 @@ impl<'a> Description<'a> {
 
     /// What each shade of the image says of a cell.
     fn shades(&self) -> Result<impl Fn(u8) -> Cell + use<>, &'static str> {
-        if self.value("mode").is_some_and(|mode| mode == "raw") {
-            return Err("it is in raw mode");
+        if let Some(mode) = self.value("mode") {
+            let mode = unquoted(mode).ok_or("its mode can't be read")?;
+            if mode.eq_ignore_ascii_case("raw") {
+                return Err("it is in raw mode");
+            }
         }
         let taken_from = self.number("occupied_thresh")?;
         let free_below = self.number("free_thresh")?;
@@ -132,19 +135,31 @@ impl<'a> Description<'a> {
     }
 }
 
-/// A text as YAML has it, without its quotes. Of the special letters in double quotes, it knows those that this crate writes.
+/// A text as YAML has it, without its quotes and without a comment behind it. Of the special letters in double quotes, it knows those that this crate writes.
 fn unquoted(text: &str) -> Option<String> {
     if let Some(text) = text.strip_prefix('\'') {
-        return Some(text.strip_suffix('\'')?.replace("''", "'"));
+        // Two quotes stand for one, which doesn't end the text.
+        let mut plain = String::new();
+        let mut rest = text;
+        loop {
+            let (part, after) = rest.split_once('\'')?;
+            plain.push_str(part);
+            let Some(after) = after.strip_prefix('\'') else {
+                return is_only_comment(after).then_some(plain);
+            };
+            plain.push('\'');
+            rest = after;
+        }
     }
     let Some(text) = text.strip_prefix('"') else {
         let text = text.split(" #").next().unwrap_or_default().trim();
         return (!text.is_empty()).then(|| text.to_owned());
     };
-    let mut letters = text.strip_suffix('"')?.chars();
+    let mut letters = text.chars();
     let mut plain = String::new();
-    while let Some(letter) = letters.next() {
-        plain.push(match letter {
+    loop {
+        plain.push(match letters.next()? {
+            '"' => return is_only_comment(letters.as_str()).then_some(plain),
             '\\' => match letters.next()? {
                 'u' => char::from_u32(u32::from_str_radix(&letters.by_ref().take(4).collect::<String>(), 16).ok()?)?,
                 letter @ ('"' | '\\') => letter,
@@ -153,7 +168,12 @@ fn unquoted(text: &str) -> Option<String> {
             letter => letter,
         });
     }
-    Some(plain)
+}
+
+/// Whether nothing but a comment comes after a text in quotes.
+fn is_only_comment(rest: &str) -> bool {
+    let trimmed = rest.trim_start();
+    trimmed.is_empty() || (trimmed.starts_with('#') && trimmed.len() < rest.len())
 }
 
 impl<'a> Image<'a> {
@@ -205,6 +225,11 @@ mod tests {
             (r#""a \"b\" \\: #c\u000A.pgm""#, Some("a \"b\" \\: #c\n.pgm")),
             (r#""a\x""#, None),
             ("\"a", None),
+            ("'a", None),
+            ("\"a\" # \"the\" image", Some("a")),
+            ("'a' # the image's name", Some("a")),
+            ("'a'b", None),
+            ("\"a\"#b", None),
             ("", None),
         ] {
             assert_eq!(unquoted(text).as_deref(), name, "{text}");

@@ -51,11 +51,11 @@ impl Notes {
                 Ok(solution) if now.since(solution.time).is_some_and(|age| age > PATIENCE) => {
                     format!("No position without the IMU since {:.1} s", solution.time.as_seconds())
                 }
-                Ok(solution) if has_changed => format!("Recording. {}", described(&solution)),
+                Ok(solution) if has_changed => format!("Navigating. {}", described(&solution)),
                 Ok(solution) => described(&solution),
                 Err(missing) => {
                     let missing = missing.map_or_else(String::new, |missing| missing.to_string());
-                    format!("Not recording yet: {missing}")
+                    format!("Not navigating yet: {missing}")
                 }
             });
         }

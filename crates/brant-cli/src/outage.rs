@@ -127,6 +127,8 @@ struct Lost {
     since: Micros,
     /// Once a second.
     errors: Vec<Error>,
+    /// What the filter with all fixes said of itself at the same times. It counts only once the loss is over.
+    reference: Vec<f64>,
 }
 
 /// Runs a filter through the `log` of PX4, ArduPilot or Brant, and takes GNSS away from copies of it.
@@ -198,7 +200,7 @@ impl Losses<'_> {
                 last_fix = now;
                 continue;
             }
-            for lost in &mut lost {
+            for lost in lost.iter_mut().filter(|_| is_from_an_imu(&event.sample)) {
                 lost.ins.handle(event, &mut |_| {}).map_err(failed(now))?;
             }
             if after(last_fix, LONGEST_WAIT) < now {
@@ -214,6 +216,7 @@ impl Losses<'_> {
                         ins: ins.clone(),
                         since: now,
                         errors: Vec::new(),
+                        reference: Vec::new(),
                     });
                 }
             }
@@ -239,12 +242,14 @@ impl Losses<'_> {
                 continue;
             }
             lost.errors.extend(error(&lost.ins.solution(), reference));
-            self.reference.push(stated(reference));
+            lost.reference.push(stated(reference));
         }
         let length = self.config.length_s as usize;
         let is_over = |lost: &mut Lost| lost.errors.len() >= length;
-        self.finished
-            .extend(lost.extract_if(.., is_over).map(|lost| lost.errors));
+        for lost in lost.extract_if(.., is_over) {
+            self.finished.push(lost.errors);
+            self.reference.extend(lost.reference);
+        }
     }
 
     fn summary(mut self) -> Outages {
@@ -274,6 +279,14 @@ impl Losses<'_> {
             knows_flight: self.airborne.is_some(),
         }
     }
+}
+
+/// A filter that has lost GNSS gets nothing else, or a position from something else would hide how far it drifts.
+const fn is_from_an_imu(sample: &SensorSample) -> bool {
+    matches!(
+        sample,
+        SensorSample::Imu(_) | SensorSample::SpareImu(_) | SensorSample::ImuGap { .. }
+    )
 }
 
 const fn after(time: Micros, wait: Micros) -> Micros {
@@ -383,8 +396,8 @@ mod tests {
     use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Velocity};
     use strapdown::uom::si::{acceleration, angle, angular_velocity, length, velocity};
     use strapdown::{
-        Covariance, FixVelocity, Geodetic, GnssFix, ImuIncrement, LatitudeLongitude, Micros, Rot, SensorEvent,
-        SensorSample, StartBiases, StartSigmas, StartState, Vec3,
+        Covariance, FixVelocity, Geodetic, GnssFix, ImuIncrement, LatitudeLongitude, Micros, PositionFix, Rot,
+        SensorEvent, SensorSample, SourceId, StartBiases, StartSigmas, StartState, Vec3,
     };
 
     use super::{Losses, OutageConfig, Outages, percentile};
@@ -453,6 +466,10 @@ mod tests {
     }
 
     fn outages(run: &Run, airborne: Option<&[Span]>) -> Outages {
+        losses(run, airborne).summary()
+    }
+
+    fn losses<'a>(run: &Run, airborne: Option<&'a [Span]>) -> Losses<'a> {
         let config = OutageConfig {
             length_s: 20,
             every_s: 10,
@@ -464,7 +481,7 @@ mod tests {
             reference: Vec::new(),
         };
         losses.add_run(run).unwrap();
-        losses.summary()
+        losses
     }
 
     #[test]
@@ -498,6 +515,36 @@ mod tests {
         // Those at 50 s, 60 s and 70 s go on without a reference.
         let found = outages(&run(f64::INFINITY, |time| !(65.0..75.0).contains(&time)), None);
         assert_eq!(found.count, 5);
+    }
+
+    #[test]
+    fn what_the_reference_says_during_a_loss_that_does_not_count_does_not_count_either() {
+        let found = losses(&run(f64::INFINITY, |time| !(65.0..75.0).contains(&time)), None);
+        assert_eq!((found.finished.len(), found.reference.len()), (5, 5 * 20));
+    }
+
+    /// As from motion capture. If the filters without GNSS got them, they wouldn't drift.
+    #[test]
+    fn positions_from_something_else_are_lost_too() {
+        let mut run = run(60.0, |_| true);
+        let positions: Vec<_> = run
+            .events
+            .iter()
+            .filter(|event| matches!(event.sample, SensorSample::Gnss(_)))
+            .map(|event| SensorEvent {
+                sample: SensorSample::Position(PositionFix {
+                    source: SourceId(1),
+                    position: run.start.position,
+                    covariance: Covariance::from_standard_deviations::<length::meter>([0.5; 3]),
+                    lever_arm: Vec3::zeros(),
+                    is_reference: false,
+                }),
+                ..*event
+            })
+            .collect();
+        run.events.extend(positions);
+        let worst = outages(&run, None).drift[19].largest;
+        assert!((worst / 20.0 - 1.0).abs() < 0.15, "{worst} m");
     }
 
     #[test]

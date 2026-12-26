@@ -53,8 +53,9 @@ const SPIN_UP: Micros = Micros(10_000_000);
 /// A lidar that works sends a hundred packets in this time.
 const PATIENCE: Micros = Micros(500_000);
 
-/// Between two packets the lidar turns by some 29 degrees. By more than this, something is wrong.
+/// Between two packets the lidar turns by some 29 degrees. By more or less than these, something is wrong.
 const LARGEST_SWEEP: f64 = 90.0;
+const SMALLEST_SWEEP: f64 = 1.0;
 
 /// What the lidar is doing, as far as this driver told it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -186,7 +187,7 @@ impl Rplidar {
         self.link.state(now)
     }
 
-    /// How many packets had a wrong checksum or an impossible angle, or were lost in part.
+    /// How many packets had a wrong checksum or an impossible angle, or were lost.
     pub const fn broken_packets(&self) -> u32 {
         self.broken_packets
     }
@@ -242,7 +243,11 @@ impl Rplidar {
             return None;
         };
         // Those that were lost count too, as the lidar measured on.
-        let steps = self.since_packet.div_ceil(LENGTH);
+        let by_bytes = self.since_packet.div_ceil(LENGTH);
+        let steps = by_bytes.max(self.steps_to(start));
+        // Those of which a part came were counted when it was found broken.
+        let lost_whole = steps.saturating_sub(by_bytes).to_u32().unwrap_or(u32::MAX);
+        self.broken_packets = self.broken_packets.saturating_add(lost_whole);
         self.length = 0;
         self.since_packet = 0;
         self.link.message(arrived_at);
@@ -264,10 +269,26 @@ impl Rplidar {
         self.place(&before, ended_at, interval / POINTS as f64)
     }
 
+    /// How many packets further one is that begins at `start` than the last one, by how far the lidar has turned. That shows those of
+    /// which not a single byte came. It is 1 while nobody knows how far the lidar turns in a packet.
+    fn steps_to(&self, start: f64) -> usize {
+        let steps = self.waiting.zip(self.usual_sweep()).and_then(|(last, sweep)| {
+            let turned = libm::fmod(start - last.start + 360.0, 360.0);
+            libm::round(turned / sweep).to_usize()
+        });
+        steps.unwrap_or(1).max(1)
+    }
+
+    /// How far the lidar turns in a packet, in degrees, if that can be right.
+    fn usual_sweep(&self) -> Option<f64> {
+        self.sweep
+            .filter(|sweep| (SMALLEST_SWEEP..LARGEST_SWEEP).contains(sweep))
+    }
+
     /// Places the points of `packet`. The last was measured at `ended_at`, and the others `interval` apart, in microseconds.
     fn place(&self, packet: &Packet, ended_at: f64, interval: f64) -> Option<[LidarPoint; POINTS]> {
         // If the next packet is missing, the lidar still turns as fast as before.
-        let sweep = self.sweep.filter(|sweep| *sweep < LARGEST_SWEEP)?;
+        let sweep = self.usual_sweep()?;
         let mut points = [LidarPoint::default(); POINTS];
         for (index, (point, range)) in points.iter_mut().zip(packet.ranges).enumerate() {
             let before_last = (POINTS - 1).saturating_sub(index) as f64;
@@ -433,6 +454,32 @@ mod tests {
             assert_eq!(starts, [0.0, 28.75, 86.25], "byte {lost}");
             let end = found[1][39].angle.get::<degree>();
             assert!((end - 56.781_25).abs() < 1e-9, "byte {lost}");
+        }
+    }
+
+    /// Nothing in the bytes shows it, only that the lidar has turned further.
+    #[test]
+    fn whole_packets_that_are_lost_leave_the_others_in_place() {
+        for (lost, next_start) in [(1, 115.0), (3, 172.5)] {
+            let mut lidar = started();
+            // They come every 8 ms.
+            let numbers = [0, 1, 2].into_iter().chain([3, 4, 5].map(|number| number + lost));
+            let mut found = Vec::new();
+            for number in numbers {
+                found.extend(receive(&mut lidar, &packet(number), 1_000 + u64::from(number) * 8));
+            }
+            let starts: Vec<f64> = found.iter().map(|points| points[0].angle.get::<degree>()).collect();
+            let expected = [0.0, 28.75, 57.5, next_start, next_start + 28.75];
+            assert_eq!(starts.len(), expected.len(), "{lost} lost");
+            let is_right = |(start, expected): (&f64, f64)| (start - expected).abs() < 1e-9;
+            assert!(starts.iter().zip(expected).all(is_right), "{starts:?} with {lost} lost");
+            for (points, number) in found.iter().zip([0, 1, 2, 3 + lost, 4 + lost]) {
+                let turned = points[39].angle.get::<degree>() - points[0].angle.get::<degree>();
+                assert!((turned - 28.031_25).abs() < 1e-9, "{turned} degrees with {lost} lost");
+                let sent = Micros(1_000_000 + u64::from(number) * 8_000 - 1_823);
+                assert_eq!(points[39].measured_at, sent, "{lost} lost");
+            }
+            assert_eq!(lidar.broken_packets(), u32::from(lost));
         }
     }
 
