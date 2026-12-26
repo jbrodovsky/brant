@@ -80,6 +80,25 @@ impl Estimator for Observer {
 }
 // --8<-- [end:estimator]
 
+/// Checks that `numbers` has no NaN and no infinity: a single one would stay in the solution for good. An error calls them
+/// `what`.
+fn check_finite(numbers: &Vector3<f64>, what: &'static str) -> Result<(), NavError> {
+    if numbers.iter().all(|number| number.is_finite()) {
+        Ok(())
+    } else {
+        Err(NavError::NonFinite { what })
+    }
+}
+
+/// Checks that an IMU sample is one. To bridge a gap, the observer divides by the time that the last one took.
+fn check_imu(sample: &ImuIncrement) -> Result<(), NavError> {
+    if sample.interval == Micros(0) {
+        return Err(NavError::Invalid { what: "IMU interval" });
+    }
+    check_finite(sample.angle.si(), "IMU angle")?;
+    check_finite(sample.velocity.si(), "IMU velocity")
+}
+
 /// The report on a measurement that was used. There is no gate, so none is rejected.
 const fn used(measured_at: Micros, kind: MeasurementKind, degrees_of_freedom: u8) -> MeasurementReport {
     MeasurementReport {
@@ -116,6 +135,7 @@ impl Observer {
     }
 
     fn move_on(&mut self, end: Micros, sample: &ImuIncrement) -> Result<(), NavError> {
+        check_imu(sample)?;
         let expected = Micros(self.time.0.saturating_add(sample.interval.0));
         if end != expected {
             return Err(NavError::TimeMismatch { expected, found: end });
@@ -145,6 +165,10 @@ impl Observer {
     }
 
     fn use_fix(&mut self, time: Micros, fix: &GnssFix) -> Result<(), NavError> {
+        check_finite(fix.position.si(), "GNSS position")?;
+        if let FixVelocity::Full { velocity, .. } = &fix.velocity {
+            check_finite(velocity.si(), "GNSS velocity")?;
+        }
         let place = Geodetic::from_ecef(&self.state.position)?;
         let (to_ecef, to_ned) = (place.ned_to_ecef(), place.ned_to_ecef().inverse());
         // The fix is a little older or newer than the state.
@@ -182,6 +206,7 @@ impl Observer {
     }
 
     fn use_field(&mut self, sample: &MagSample) -> Result<(), NavError> {
+        check_finite(sample.field.si(), "magnetometer field")?;
         let place = Geodetic::from_ecef(&self.state.position)?;
         let field = sample.field - self.state.mag_bias().unwrap_or_else(Vec3::zeros);
         let model = MagModel::new(&self.state, self.magnetic_field, sample.sigma)?;
@@ -207,6 +232,8 @@ impl Observer {
 mod tests {
     use super::*;
     use brant_examples::x500::{navigation_config, standing};
+    use brant_flight::strapdown::uom::si::f64::MagneticFluxDensity;
+    use brant_flight::strapdown::uom::si::magnetic_flux_density;
 
     /// An observer of a vehicle that stands still, from the time zero on.
     fn at_rest() -> Observer {
@@ -229,12 +256,16 @@ mod tests {
         }
     }
 
-    fn resting_sample() -> SensorSample {
-        SensorSample::Imu(ImuIncrement {
+    fn resting_increment() -> ImuIncrement {
+        ImuIncrement {
             angle: Vec3::zeros(),
             velocity: Vec3::forward_right_down::<velocity::meter_per_second>(0.0, 0.0, -9.81 * 0.004),
             interval: Micros(4_000),
-        })
+        }
+    }
+
+    fn resting_sample() -> SensorSample {
+        SensorSample::Imu(resting_increment())
     }
 
     /// Whoever flies with an estimator relies on this to bridge lost samples.
@@ -257,6 +288,49 @@ mod tests {
         assert_eq!(handle(event(104_000, resting_sample())), Ok(()));
         let solution = observer.solution();
         assert_eq!(solution.time, Micros(104_000));
+        assert!((solution.position - start).norm() < Length::new::<length::millimeter>(1.0));
+    }
+
+    /// After a refused sample, a gap is bridged with the last good one.
+    #[test]
+    fn it_refuses_what_would_spoil_the_solution_for_good() {
+        let mut observer = at_rest();
+        let start = observer.solution().position;
+        let mut handle = |event| observer.handle(&event, &mut |_| {});
+        assert_eq!(handle(event(4_000, resting_sample())), Ok(()));
+
+        let good = resting_increment();
+        let of_no_time = ImuIncrement {
+            interval: Micros(0),
+            ..good
+        };
+        let endless_turn = ImuIncrement {
+            angle: Vec3::from_si(Vector3::new(0.0, f64::INFINITY, 0.0)),
+            ..good
+        };
+        let no_velocity = ImuIncrement {
+            velocity: Vec3::from_si(Vector3::new(f64::NAN, 0.0, 0.0)),
+            ..good
+        };
+        let not_finite = |what| Err(NavError::NonFinite { what });
+        for (time, sample, expected) in [
+            (4_000, of_no_time, Err(NavError::Invalid { what: "IMU interval" })),
+            (8_000, endless_turn, not_finite("IMU angle")),
+            (8_000, no_velocity, not_finite("IMU velocity")),
+        ] {
+            assert_eq!(handle(event(time, SensorSample::Imu(sample))), expected);
+        }
+        let field = MagSample {
+            field: Vec3::from_si(Vector3::new(f64::NAN, 0.0, 0.0)),
+            sigma: MagneticFluxDensity::new::<magnetic_flux_density::microtesla>(1.0),
+        };
+        let refused = handle(event(4_000, SensorSample::Mag(field)));
+        assert_eq!(refused, not_finite("magnetometer field"));
+
+        let gap = SensorSample::ImuGap { until: Micros(100_000) };
+        assert_eq!(handle(event(4_000, gap)), Ok(()));
+        let solution = observer.solution();
+        assert_eq!(solution.time, Micros(100_000));
         assert!((solution.position - start).norm() < Length::new::<length::millimeter>(1.0));
     }
 }

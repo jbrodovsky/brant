@@ -18,6 +18,7 @@ mod mavlink;
 mod mission;
 mod route;
 mod sections;
+mod sensors;
 
 use std::fmt;
 use std::fs;
@@ -29,14 +30,17 @@ use serde::{Deserialize, Deserializer};
 
 pub use drive::{DriveFile, LidarKind, PlaceConfig, RobotConfig, RobotKind, RobotSensorsConfig, RoomsSource};
 pub use flight::{
-    ControllerConfig, ControllerKind, FlightConfig, GuidanceConfig, LastingErrorConfig, LegConfig, MissionSource,
-    OrbitDirection, OutageConfig, SensorsConfig, SimulatorKind, SimulatorSource, StartConfig, VehicleConfig,
-    VehicleKind, WindConfig,
+    ControllerConfig, ControllerKind, FlightConfig, GuidanceConfig, LegConfig, MissionSource, OrbitDirection,
+    OutageConfig, SimulatorKind, SimulatorSource, StartConfig, VehicleConfig, VehicleKind, WindConfig,
 };
 pub use mavlink::{MavlinkConfig, OdometryConfig};
 pub(crate) use mission::geofences;
 pub use mission::{FenceConfig, FenceError, FenceKind, ItemConfig, MissionConfig};
 pub use route::{GoalConfig, GroundConfig, HillConfig, RouteConfig, RouteStartConfig};
+pub use sensors::{
+    AirspeedConfig, BaroConfig, BaroModel, GnssConfig, GnssModel, ImuConfig, LastingErrorConfig, MagConfig, MagModel,
+    OdometryKind, OdometrySensorConfig, RangeConfig, SensorsConfig,
+};
 pub use strapdown_cli::config::{Date, EstimatorConfig, EstimatorKind, LateMeasurements, Output};
 
 /// Why a config file cannot be used. A command checks the values after it has read them, and has its own errors for
@@ -115,10 +119,36 @@ const LATE_MEASUREMENTS: &str = "late_measurements";
 /// What a flight does with late measurements if its file doesn't say. The fixes of every real receiver come late.
 const LATE_BY_DEFAULT: LateMeasurements = LateMeasurements::Rollback;
 
-/// Passes the keys of a section on, and notes whether [`LATE_MEASUREMENTS`] is one of them.
+/// The one `[estimator]` section of a flight as it is written. The error for `[[estimator]]` says what to write.
+#[derive(Clone, Debug, PartialEq)]
+struct EstimatorSection {
+    config: EstimatorConfig,
+    /// The keys that the section has. For the others, the config has the default of a replay.
+    stated: Vec<String>,
+}
+
+impl EstimatorSection {
+    fn is_stated(&self, key: &str) -> bool {
+        self.stated.iter().any(|stated| stated == key)
+    }
+
+    /// The settings for a flight. What the section leaves out is as the `sensors` are, if the flight describes them.
+    fn for_flight(self, sensors: Option<&SensorsConfig>) -> EstimatorConfig {
+        let mut config = self.config.clone();
+        if !self.is_stated(LATE_MEASUREMENTS) {
+            config.late_measurements = LATE_BY_DEFAULT;
+        }
+        if let Some(sensors) = sensors {
+            sensors.describe_to(&mut config, |key| self.is_stated(key));
+        }
+        config
+    }
+}
+
+/// Passes the keys of a section on, and notes them.
 struct Noting<'seen, A> {
     keys: A,
-    has_late_measurements: &'seen mut bool,
+    stated: &'seen mut Vec<String>,
 }
 
 impl<'de, A: MapAccess<'de>> MapAccess<'de> for Noting<'_, A> {
@@ -128,7 +158,7 @@ impl<'de, A: MapAccess<'de>> MapAccess<'de> for Noting<'_, A> {
         let Some(key) = self.keys.next_key::<String>()? else {
             return Ok(None);
         };
-        *self.has_late_measurements |= key == LATE_MEASUREMENTS;
+        self.stated.push(key.clone());
         seed.deserialize(key.into_deserializer()).map(Some)
     }
 
@@ -137,30 +167,28 @@ impl<'de, A: MapAccess<'de>> MapAccess<'de> for Noting<'_, A> {
     }
 }
 
-/// Reads the one `[estimator]` section of a flight. The error for `[[estimator]]` says what to write.
-fn estimator_section<'de, D: Deserializer<'de>>(section: D) -> Result<EstimatorConfig, D::Error> {
-    struct Section;
+impl<'de> Deserialize<'de> for EstimatorSection {
+    fn deserialize<D: Deserializer<'de>>(section: D) -> Result<Self, D::Error> {
+        struct Section;
 
-    impl<'de> Visitor<'de> for Section {
-        type Value = EstimatorConfig;
+        impl<'de> Visitor<'de> for Section {
+            type Value = EstimatorSection;
 
-        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-            f.write_str("one section: write `[estimator]`, with single brackets, above the keys of the estimator")
-        }
-
-        fn visit_map<A: MapAccess<'de>>(self, section: A) -> Result<Self::Value, A::Error> {
-            let mut has_late_measurements = false;
-            let section = Noting {
-                keys: section,
-                has_late_measurements: &mut has_late_measurements,
-            };
-            let mut config = EstimatorConfig::deserialize(MapAccessDeserializer::new(section))?;
-            if !has_late_measurements {
-                config.late_measurements = LATE_BY_DEFAULT;
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("one section: write `[estimator]`, with single brackets, above the keys of the estimator")
             }
-            Ok(config)
-        }
-    }
 
-    section.deserialize_map(Section)
+            fn visit_map<A: MapAccess<'de>>(self, keys: A) -> Result<Self::Value, A::Error> {
+                let mut stated = Vec::new();
+                let keys = Noting {
+                    keys,
+                    stated: &mut stated,
+                };
+                let config = EstimatorConfig::deserialize(MapAccessDeserializer::new(keys))?;
+                Ok(EstimatorSection { config, stated })
+            }
+        }
+
+        section.deserialize_map(Section)
+    }
 }

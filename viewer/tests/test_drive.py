@@ -1,5 +1,7 @@
 """Shows the log of a drive through the office. `just viewer` drives there, so a change of the log fails here."""
 
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 import rerun as rr
@@ -8,6 +10,7 @@ from strapdown_viewer.command import show
 from test_flight import DEMO
 
 from brant_viewer.command import DASHBOARD
+from brant_viewer.drive import add_scans
 
 LOG = DEMO / "drive" / "drive.mcap"
 START = np.array([5.5, 1.0])
@@ -50,3 +53,44 @@ def test_the_way_on_the_map_is_the_true_one(shown):
     for way in ways.values():
         assert np.allclose(way[-1, :2] + START, [3.0, 13.5], atol=0.15)
     assert np.allclose(ways["on_the_map"].min(axis=0), ways["truth"].min(axis=0), atol=0.05)
+
+
+class Sheet:
+    """Takes the place of a vehicle in the viewer, and keeps the points that it is to show."""
+
+    def __init__(self) -> None:
+        self.plane = SimpleNamespace(positions=np.zeros_like)
+        self.seen: list[np.ndarray] = []
+
+    def track(self, *_) -> None:
+        """The track isn't looked at here."""
+
+    def points(self, _name, times, positions, _colour) -> None:
+        self.seen.append(np.column_stack([times, positions]))
+
+
+@pytest.mark.parametrize("length", [1, 3, 7])
+def test_the_walls_do_not_depend_on_how_the_scans_are_split(length):
+    # 10 scans a second. The robot drives at 0.5 m/s and turns past south, where the heading jumps by a whole turn.
+    ends = np.arange(1, 36) / 10
+    rows = [
+        {
+            "time_us": 1e6 * end,
+            "started_at_us": 1e6 * (end - 0.1),
+            "duration_us": 1e5,
+            "north_m": 0.5 * end,
+            "east_m": 0.0,
+            "heading_rad": (3.0 + 0.2 * end + np.pi) % (2 * np.pi) - np.pi,
+            "first_angle_rad": 0.0,
+            "angle_step_rad": 0.5,
+            "ranges_m": [2.0, None, 3.0, 4.0],
+        }
+        for end in ends
+    ]
+    whole, parts = Sheet(), Sheet()
+    add_scans(whole, rows)
+    for begin in range(0, len(rows), length):
+        add_scans(parts, rows[begin : begin + length])
+    points = np.concatenate(whole.seen)
+    assert len(points) == 3 * 4, "three beams of the first scan in each second"
+    assert np.allclose(np.concatenate(parts.seen), points, atol=1e-9)

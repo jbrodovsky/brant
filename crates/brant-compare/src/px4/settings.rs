@@ -23,8 +23,8 @@ pub struct Setting {
 /// All that a flight in the world of `config` sets. **No gain, limit or noise is among them:** PX4 flies its own x500
 /// with its own tuning.
 pub fn settings(config: &FlightConfig) -> Vec<Setting> {
-    let sensors = &config.source.sensors;
-    let [forward, right, down] = sensors.gnss_lever_arm_m;
+    let receiver = config.sensors_on_board().gnss.unwrap_or_default();
+    let [forward, right, down] = receiver.lever_arm_m;
     let setting = |name, value: String, reason| Setting { name, value, reason };
     let motor = "the motors go to this simulator, in PX4's own order";
     let antenna = "where the antenna is, which Brant is told too";
@@ -35,7 +35,7 @@ pub fn settings(config: &FlightConfig) -> Vec<Setting> {
         setting("PWM_MAIN_FUNC4", "104".to_owned(), motor),
         setting(
             "SENS_GPS0_DELAY",
-            format!("{:.0}", sensors.gnss_delay_s * 1000.0),
+            format!("{:.0}", receiver.delay_s * 1000.0),
             "how late the fixes come, which Brant reads from their time stamps",
         ),
         setting("SENS_GPS0_OFFX", forward.to_string(), antenna),

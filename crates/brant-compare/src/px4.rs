@@ -64,7 +64,7 @@ impl Px4 {
         seed: u64,
         folder: &Path,
     ) -> Result<Flight, CompareError> {
-        if config.source.sensors.gnss_outage.is_some() {
+        if config.source.gnss_outage.is_some() {
             // PX4 takes off later than Brant, so the same time would be another place of the route.
             return Err(CompareError::Mission("an outage of GNSS can't be compared yet"));
         }

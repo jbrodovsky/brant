@@ -5,7 +5,7 @@ use std::path::Path;
 
 use brant_cli::config::{
     ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig, LegConfig,
-    Output, SensorsConfig, SimulatorKind, SimulatorSource, StartConfig, VehicleConfig, VehicleKind, WindConfig,
+    Output, SimulatorKind, SimulatorSource, StartConfig, VehicleConfig, VehicleKind, WindConfig,
 };
 use strapdown::uom::si::f64::{Angle, Length};
 use strapdown::uom::si::{angle, length};
@@ -50,8 +50,9 @@ fn flight(map: &Map, route: &[[f64; 3]], bearing: f64, guidance: GuidanceConfig,
                 to_north_m_s: map.wind * bearing.cos(),
                 to_east_m_s: map.wind * bearing.sin(),
             },
-            sensors: SensorsConfig::default(),
+            gnss_outage: None,
         },
+        sensors: None,
         vehicle: VehicleConfig { kind: map.vehicle },
         estimator: EstimatorConfig {
             baro: true,

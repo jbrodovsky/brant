@@ -33,6 +33,7 @@ mod mission;
 mod mission_total;
 mod parts;
 mod recorder;
+mod sensors;
 mod summary;
 mod vehicle;
 mod world;
@@ -124,7 +125,7 @@ pub fn multirotor_on_the_ground(config: &FlightConfig) -> Result<Simulator<Multi
         return Err(Section::new("[vehicle]").refuse("kind: it has to be the multirotor"));
     }
     let start = Start::on_the_ground::<X500>(&config.source.start)?;
-    world::simulator_at_rest::<X500>(&config.source, &start)
+    world::simulator_at_rest::<X500>(config, &start)
 }
 
 /// How long the flight of `config` will be and how large its log gets, if it takes more than an hour of simulated time.
@@ -170,9 +171,9 @@ fn check_for<V: SimulatedVehicle>(config: &FlightConfig) -> Result<(), FlightErr
     let plan = Plan::<V>::new(config)?;
     V::attitude_law(config.controller.kind).map_err(|fault| Section::new("[controller]").refuse(fault))?;
     let steady_flight = V::steady_flight(&plan.control, plan.start.course, plan.start.speed, plan.wind);
-    let world = world::simulator(&config.source, &plan.start, &steady_flight)?;
+    let world = world::simulator(config, &plan.start, &steady_flight)?;
     estimator(config, &world::estimator_start(world.state(), &plan.start.plane))?;
-    Outage::new(&config.source.sensors)?;
+    Outage::new(&config.source)?;
     Ok(())
 }
 
@@ -263,13 +264,13 @@ fn estimator(config: &FlightConfig, start: &StartState) -> Result<AnyIns, Flight
     if recorder::OTHER_LINES.contains(&name) {
         return Err(section.refuse(format!("name: the plots have another line called `{name}`")));
     }
-    let sensors = &config.source.sensors;
+    let sensors = config.sensors_on_board();
     for (sensor, is_used, exists) in [
-        ("baro", config.estimator.baro, sensors.baro),
-        ("mag", config.estimator.mag, sensors.mag),
+        ("baro", config.estimator.baro, sensors.baro.is_some()),
+        ("mag", config.estimator.mag, sensors.mag.is_some()),
     ] {
         if is_used && !exists {
-            return Err(section.refuse(format!("{sensor}: `[source.sensors]` switches this sensor off")));
+            return Err(section.refuse(format!("{sensor}: `[sensors]` has no such sensor")));
         }
     }
     AnyIns::new(&config.estimator, start, Some(config.source.date)).map_err(|error| section.refuse(error))
@@ -304,7 +305,7 @@ impl<V: SimulatedVehicle> Flight<V> {
         let attitude_law =
             V::attitude_law(config.controller.kind).map_err(|fault| Section::new("[controller]").refuse(fault))?;
         let steady_flight = V::steady_flight(&control, start.course, start.speed, wind);
-        let world = world::simulator(&config.source, &start, &steady_flight)?;
+        let world = world::simulator(config, &start, &steady_flight)?;
         let estimator_start = world::estimator_start(world.state(), &start.plane);
         let estimator = estimator(config, &estimator_start)?;
         let settings = AutopilotConfig {
@@ -315,7 +316,7 @@ impl<V: SimulatedVehicle> Flight<V> {
         };
         let autopilot = Autopilot::new(estimator, follower, attitude_law, control, settings)
             .map_err(|fault| Section::new("[vehicle]").refuse(fault))?;
-        let outage = Outage::new(&config.source.sensors)?;
+        let outage = Outage::new(&config.source)?;
 
         let mut recorder = Recorder::create(&config.output, config.estimator.name())?;
         recorder.start(&estimator_start, &world.state().position, &legs)?;

@@ -5,13 +5,13 @@
 
 use std::fs;
 
-use brant_cli::config::{FlightConfig, VehicleKind};
+use brant_cli::config::{FlightConfig, LastingErrorConfig, VehicleKind};
 use brant_cli::fly;
 use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length;
 use strapdown::{Micros, Plant, SensorSample, SensorSource};
 
-use crate::common::folder;
+use crate::common::{change_receiver, folder};
 
 /// A line of 200 m, and then a circle and a half to the left.
 const MULTIROTOR: &str = r#"
@@ -120,16 +120,16 @@ fn a_multirotor_with_a_vector_field() {
 [source.wind]
 kind = "none"
 
-[source.sensors]
-imu_vibration = 2
-gnss = true
-gnss_interval_s = 0.5
-gnss_position_m = [1, 1, 2]
-gnss_velocity_m_s = [0.05, 0.05, 0.1]
-gnss_lever_arm_m = [0.1, 0, -0.2]
-baro = true
-mag = true
-airspeed = true
+[sensors.imu]
+noise_scale = 2
+[sensors.gnss]
+interval_s = 0.5
+position_ned_m = [1, 1, 2]
+velocity_ned_m_s = [0.05, 0.05, 0.1]
+lever_arm_m = [0.1, 0, -0.2]
+[sensors.baro]
+[sensors.mag]
+[sensors.airspeed]
 
 [estimator]
 kind = "ukf"
@@ -157,8 +157,12 @@ speed_at_20_feet_m_s = 15.4
 height_above_ground_m = 50
 airspeed_m_s = 5
 
-[source.sensors]
-gnss_lever_arm_m = [0.1, 0, -0.2]
+[sensors.gnss]
+lever_arm_m = [0.1, 0, -0.2]
+[sensors.imu]
+[sensors.baro]
+[sensors.mag]
+[sensors.airspeed]
 
 [estimator]
 kind = "ekf"
@@ -186,9 +190,12 @@ speed_at_20_feet_m_s = 15.4
 height_above_ground_m = 50
 airspeed_m_s = 25
 
-[source.sensors]
-gnss_lever_arm_m = [0.1, 0, -0.2]
-airspeed = true
+[sensors.gnss]
+lever_arm_m = [0.1, 0, -0.2]
+[sensors.imu]
+[sensors.baro]
+[sensors.mag]
+[sensors.airspeed]
 
 [estimator]
 kind = "ukf"
@@ -216,8 +223,12 @@ kind = "steady"
 to_north_m_s = 3.75
 to_east_m_s = -5
 
-[source.sensors]
-gnss_lever_arm_m = [0.1, 0, -0.2]
+[sensors.gnss]
+lever_arm_m = [0.1, 0, -0.2]
+[sensors.imu]
+[sensors.baro]
+[sensors.mag]
+[sensors.airspeed]
 
 [estimator]
 kind = "ekf"
@@ -275,12 +286,13 @@ kind = "geometric"
 /// Another autopilot can have the world of a flight. The receiver's lasting error is in its fixes, on top of the noise.
 #[test]
 fn the_world_on_the_ground_has_the_errors_that_the_config_asks_for() {
-    let lasting = "gnss_lasting = { position_m = [30, 30, 60], time_constant_s = 1e6 }";
-    let first_fix = |extra: &str| {
-        let sensors = format!("[source.sensors]\n{extra}");
+    let lasting = LastingErrorConfig {
+        position_ned_m: [30.0, 30.0, 60.0],
+        time_constant_s: 1e6,
+    };
+    let first_fix = |lasting| {
         let mut config = crate::common::one_line(VehicleKind::Multirotor, 10.0, &folder("on_the_ground"));
-        let sensors = toml::from_str::<toml::Table>(&sensors).unwrap()["source"]["sensors"].clone();
-        config.source.sensors = sensors.try_into().unwrap();
+        change_receiver(&mut config, |receiver| receiver.lasting = lasting);
         let mut world = fly::multirotor_on_the_ground(&config).unwrap();
         let start = world.state().position;
         for sample in 1..=300 {
@@ -294,9 +306,9 @@ fn the_world_on_the_ground_has_the_errors_that_the_config_asks_for() {
         }
         panic!("no fix came");
     };
-    let (plain, stated) = first_fix("");
+    let (plain, stated) = first_fix(None);
     assert!(plain < 15.0 && (stated - 1.5).abs() < 0.01, "{plain} m, {stated} m");
-    let (drifted, stated) = first_fix(lasting);
+    let (drifted, stated) = first_fix(Some(lasting));
     assert!(drifted > 15.0 && stated > 30.0, "{drifted} m, {stated} m");
 }
 
