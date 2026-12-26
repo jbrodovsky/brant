@@ -23,7 +23,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::de::value::MapAccessDeserializer;
-use serde::de::{DeserializeOwned, MapAccess, Visitor};
+use serde::de::{DeserializeOwned, DeserializeSeed, IntoDeserializer, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 
 pub use flight::{
@@ -107,6 +107,33 @@ fn source_kind(text: &str) -> Option<String> {
     Some(file.get("source")?.get("kind")?.as_str()?.to_owned())
 }
 
+/// The key of the one setting of an estimator whose default is another one in a flight than in a replay.
+const LATE_MEASUREMENTS: &str = "late_measurements";
+/// What a flight does with late measurements if its file doesn't say. The fixes of every real receiver come late.
+const LATE_BY_DEFAULT: LateMeasurements = LateMeasurements::Rollback;
+
+/// Passes the keys of a section on, and notes whether [`LATE_MEASUREMENTS`] is one of them.
+struct Noting<'seen, A> {
+    keys: A,
+    has_late_measurements: &'seen mut bool,
+}
+
+impl<'de, A: MapAccess<'de>> MapAccess<'de> for Noting<'_, A> {
+    type Error = A::Error;
+
+    fn next_key_seed<K: DeserializeSeed<'de>>(&mut self, seed: K) -> Result<Option<K::Value>, A::Error> {
+        let Some(key) = self.keys.next_key::<String>()? else {
+            return Ok(None);
+        };
+        *self.has_late_measurements |= key == LATE_MEASUREMENTS;
+        seed.deserialize(key.into_deserializer()).map(Some)
+    }
+
+    fn next_value_seed<V: DeserializeSeed<'de>>(&mut self, seed: V) -> Result<V::Value, A::Error> {
+        self.keys.next_value_seed(seed)
+    }
+}
+
 /// Reads the one `[estimator]` section of a flight. The error for `[[estimator]]` says what to write.
 fn estimator_section<'de, D: Deserializer<'de>>(section: D) -> Result<EstimatorConfig, D::Error> {
     struct Section;
@@ -119,7 +146,16 @@ fn estimator_section<'de, D: Deserializer<'de>>(section: D) -> Result<EstimatorC
         }
 
         fn visit_map<A: MapAccess<'de>>(self, section: A) -> Result<Self::Value, A::Error> {
-            EstimatorConfig::deserialize(MapAccessDeserializer::new(section))
+            let mut has_late_measurements = false;
+            let section = Noting {
+                keys: section,
+                has_late_measurements: &mut has_late_measurements,
+            };
+            let mut config = EstimatorConfig::deserialize(MapAccessDeserializer::new(section))?;
+            if !has_late_measurements {
+                config.late_measurements = LATE_BY_DEFAULT;
+            }
+            Ok(config)
         }
     }
 

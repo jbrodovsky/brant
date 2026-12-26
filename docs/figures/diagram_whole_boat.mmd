@@ -1,0 +1,26 @@
+flowchart LR
+    leg_(["leg"])
+    heading_(["heading"])
+    yaw_rate_(["yaw_rate"])
+    fix_(["fix"])
+    rudder_(["rudder"])
+    position_(["position"])
+    navigation_["navigation<br/><small>Navigation</small>"]
+    bow_{{"bow"}}
+    steering_["steering<br/><small>HeadingHold</small>"]
+    subgraph rate_guidance["guidance: every 5 steps"]
+        follower_["follower<br/><small>LineFollower#lt;LineOfSight#gt;</small>"]
+    end
+    heading_ -- "heading" --> navigation_
+    fix_ -- "fix" --> navigation_
+    navigation_ -- "position" --> position_
+    leg_ -- "(sample) → line" --> follower_
+    navigation_ -- "position → (sample) → position" --> follower_
+    navigation_ -- "velocity → (sample) → velocity" --> follower_
+    follower_ -- "(hold) → course" --> bow_
+    heading_ -- "heading" --> bow_
+    navigation_ -- "velocity → velocity" --> bow_
+    bow_ -- "wanted" --> steering_
+    heading_ -- "heading" --> steering_
+    yaw_rate_ -- "yaw_rate" --> steering_
+    steering_ --> rudder_

@@ -1,7 +1,7 @@
 # Fly
 
 ```bash
-cargo run --release -p brant-cli -- fly examples/multirotor.toml
+brant fly examples/multirotor.toml
 ```
 
 `fly` puts a simulated vehicle, its sensors and an autopilot together from a config file. There are four to start from:
@@ -12,6 +12,8 @@ cargo run --release -p brant-cli -- fly examples/multirotor.toml
 | `examples/demo/fixed-wing.toml` | the Aerosonde through the same mission |
 | `examples/multirotor.toml` | the x500 along three lines and an orbit, from the air, in gusts |
 | `examples/fixed-wing.toml` | the Aerosonde along two lines and one and a half circles |
+
+To write one of your own, let [`brant setup`](setup.md) make a file to start from.
 
 ## The config
 
@@ -55,16 +57,21 @@ What the vehicle can't fly is refused before the start, with a message that says
 
 ## Late GNSS fixes
 
-A real receiver calculates for 50 to 200 ms before a fix comes out. To fly with that, say how late the fixes are and what the estimator
-does about them:
+A real receiver calculates for 50 to 200 ms before a fix comes out, and `brant fly` uses such fixes without being told. In the
+simulator, they come at once unless you say how late they are:
 
 ```toml
 [source.sensors]
 gnss_delay_s = 0.2
 
 [estimator]
-late_measurements = "rollback"   # or "delayed_horizon", for a microcontroller
+late_measurements = "rollback"   # this is the default
 ```
+
+- **`"rollback"`** goes back to the moment of the fix and calculates anew what came after it. It suits a computer.
+- **`"delayed_horizon"`** keeps the filter some steps behind, so that the fix is still on time for it. Each step takes about as long
+  as the others, which suits a microcontroller.
+- **`"unused"`** switches it off. With late fixes, the vehicle then has no GNSS, and doesn't take off for a mission.
 
 These are the errors of the position and the velocity, RMS, on the flights of the examples:
 
@@ -74,7 +81,8 @@ These are the errors of the position and the velocity, RMS, on the flights of th
 | 200 ms late, `"rollback"` | 0.84 m, 0.13 m/s | 0.82 m, 0.13 m/s |
 | 200 ms late, `"delayed_horizon"` | 0.86 m, 0.14 m/s | 0.83 m, 0.14 m/s |
 
-**Without `late_measurements`, no late fix is used.** The vehicle then has no GNSS, and doesn't take off for a mission.
+A [replay](https://github.com/jbrodovsky/strapdown-rs/blob/v2/docs/tool/replay.md) leaves late fixes unused if its config doesn't
+say otherwise, so copy the line there.
 
 ## What comes out
 

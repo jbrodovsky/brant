@@ -6,21 +6,30 @@ use brant_flight::orientate::vehicle::path::LineOfSight;
 use brant_flight::regulate::geometric::{AttitudeController, AttitudeGains};
 use brant_flight::{
     Commander, CommanderConfig, ControlFault, Multirotor, MultirotorManoeuvres, MultirotorPilot, MultirotorProperties,
-    MultirotorResponse, PathFollower, lost_limits, torque_limits, x500,
+    MultirotorResponse, OutsideLimits, PathFollower, lost_limits, torque_limits, x500,
 };
 use strapdown::estimate::covariance::Dense;
 use strapdown::estimate::gaussian::Ekf;
 use strapdown::nalgebra::{Matrix3, Vector3};
 use strapdown::uom::si::f64::{AngularVelocity, Force, Length, Mass, MassRate, Time, Velocity};
 use strapdown::uom::si::{angular_velocity, force, length, mass, mass_rate, time, torque, velocity};
-use strapdown::{Alignment, AlignmentConfig, HealthLimits, Ins, NavError, NavState19, StartState, Vec3};
+use strapdown::{
+    Alignment, AlignmentConfig, DelayedHorizonIns, HealthLimits, Ins, NavError, NavState19, StartState, Vec3,
+};
 
 use crate::{numbers, world};
 
 const GRAVITY: f64 = 9.81;
 
-/// Inertial navigation with a barometer and a magnetometer.
-pub type Navigation = Ins<Ekf<NavState19<f64>>, f64, 4, 19>;
+/// How many steps the filter of the [`Navigation`] stays behind. A fix may come 200 ms late, which is 20 steps of 10 ms, and
+/// each sample of the barometer and the magnetometer in that time takes one more.
+const STEPS_BEHIND: usize = 32;
+/// How many measurements can wait for the filter: more than all sensors give in the time that it is behind.
+const MOST_WAITING: usize = 24;
+
+/// Inertial navigation with a barometer and a magnetometer. Its filter stays behind, so that the fixes of a real receiver,
+/// which come late, are still on time for it.
+pub type Navigation = DelayedHorizonIns<Ekf<NavState19<f64>>, f64, 4, 19, STEPS_BEHIND, MOST_WAITING>;
 /// The autopilot, which flies whole missions. `F` makes its [`Navigation`] when it is armed.
 pub type Autopilot<F> = Commander<Navigation, LineOfSight<f64>, AttitudeController<f64>, MultirotorPilot, F>;
 
@@ -41,6 +50,7 @@ where
         health_limits: HealthLimits::default(),
         lost_limits: lost_limits(),
         return_height: Length::new::<length::meter>(10.0),
+        outside: OutsideLimits::default(),
     };
     Commander::new(
         Alignment::new(ins, alignment)?,
@@ -60,7 +70,7 @@ where
 /// Returns a [`NavError`] if the numbers of `start` can't be.
 pub fn navigation(start: &StartState) -> Result<Navigation, NavError> {
     let filter = Ekf::new(start.mean(), Dense::new(start.covariance()?)?)?.with_covariance_reset(true);
-    Ins::new(filter, start.time, world::ins_config())
+    Ins::new(filter, start.time, world::ins_config())?.with_delayed_horizon()
 }
 
 /// What the control knows about the vehicle.

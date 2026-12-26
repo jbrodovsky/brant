@@ -136,7 +136,7 @@ cargo run --release -p brant-examples --example without_gnss
 - **When it was measured,** on the clock of the vehicle. Not when it was sent.
 - **How uncertain it is,** with the errors that stay the same from one message to the next. The estimator takes all errors
   for noise. Nobody is believed to be better than 0.5 m or 0.1 m/s, unless you lower
-  `AutopilotConfig::outside`, as for [motion capture](../flight/wheels.md). If a source claims much less than its errors are, most of
+  `outside` in the `CommanderConfig` or the `AutopilotConfig`, as for [motion capture](../flight/wheels.md). If a source claims much less than its errors are, most of
   its messages are rejected, and the position can be lost as if there were none.
 - **Only news.** Ten messages from one picture count as ten measurements.
 - **A number for each source,** at most six kinds of message in all.

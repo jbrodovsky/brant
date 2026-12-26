@@ -1,6 +1,6 @@
 # The demo mission with PX4's x500, a quadrotor of 2 kg, in the simulator. Run it from the root of the repository:
 #
-#     cargo run --release -p brant-cli -- fly examples/demo/multirotor.toml
+#     brant fly examples/demo/multirotor.toml
 #
 # It takes some seconds and leaves target/demo/multirotor/flight.mcap, track.svg and height-airspeed.svg.
 # crates/strapdown-cli/README.md lists all keys with their defaults.

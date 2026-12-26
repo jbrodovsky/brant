@@ -1,7 +1,9 @@
 //! When a vehicle can be armed, and all that keeps it from that.
 
 use brant_flight::orientate::vehicle::path::LineOfSight;
-use brant_flight::{Commander, CommanderConfig, ControlFault, Mission, MissionItem, PathFollower, Refusal, Request};
+use brant_flight::{
+    Commander, CommanderConfig, ControlFault, Mission, MissionItem, OutsideLimits, PathFollower, Refusal, Request,
+};
 use strapdown::{HealthLimits, Micros, NavError};
 
 use crate::bench::{
@@ -159,6 +161,16 @@ fn settings_that_cannot_work_are_refused() {
                 ..config()
             },
             ControlFault::Navigation(NavError::Invalid { what: "position limit" }),
+        ),
+        (
+            CommanderConfig {
+                outside: OutsideLimits {
+                    position: meters(0.0),
+                    ..OutsideLimits::default()
+                },
+                ..config()
+            },
+            ControlFault::Setting("a limit of outside isn't a positive number"),
         ),
     ];
     for (config, fault) in cases {

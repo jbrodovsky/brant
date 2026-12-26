@@ -1,17 +1,47 @@
 # brant-cli
 
-The command-line tool of [Brant](../../README.md). The binary is `brant`. It has five commands: `fly` flies a multirotor
-or a fixed-wing aircraft in a simulator, `plan` finds a route for one of them around forbidden areas and hills, `drive`
+The command-line tool of [Brant](../../README.md). The binary is `brant`. It has seven commands: `setup` makes a config
+file to start from, `fly` flies a multirotor or a fixed-wing aircraft in a simulator, `plan` finds a route for one of them around forbidden areas and hills, `drive`
 lets a robot map simulated rooms and drive through them, `doctor` says what is wrong with the navigation in a flight
-log, also in one of PX4 or ArduPilot, and `convert` turns such a log into one for `strapdown replay`, or into
-a Parquet table for analysis. The guide has a page on [`doctor`](../../docs/tool/doctor.md) and one on
+log, also in one of PX4 or ArduPilot, `convert` turns such a log into one for `strapdown replay`, or into
+a Parquet table for analysis, and `diagram` checks and shows the block diagrams in a Rust file. The guide has a page on [`doctor`](../../docs/tool/doctor.md) and one on
 [`convert`](../../docs/tool/convert.md).
+
+## Installing
+
+It isn't on crates.io yet. In a clone of the repository, this installs the command `brant`:
+
+```bash
+cargo install --locked --path crates/brant-cli
+```
+
+`cargo install --git` doesn't work: it misses [a compiler flag](../../docs/vehicle/builds.md#the-flag-that-every-build-needs) of the
+repository that the failsafes need, so the build stops. The commands below are for the root of the clone, where the examples are.
+
+## Making a config file
+
+```bash
+brant setup > flight.toml
+brant fly flight.toml
+```
+
+The first command prints a config for `brant fly` that works as it is. It has every option: what isn't needed is
+commented out, with its default and what it does. `brant setup route` and `brant setup mission` print a file for
+`brant plan` and a mission file.
+
+```bash
+brant setup --guided
+```
+
+This asks which vehicle flies, what, where, in which wind and with which parts, and writes the same file with your
+answers in it. A file that is there already is never replaced. [The guide](../../docs/tool/setup.md) has more. In code,
+`brant_cli::setup` does the same.
 
 ## Flying in the simulator
 
 ```bash
-cargo run --release -p brant-cli -- fly examples/multirotor.toml
-cargo run --release -p brant-cli -- fly examples/fixed-wing.toml
+brant fly examples/multirotor.toml
+brant fly examples/fixed-wing.toml
 ```
 
 This flies a vehicle along the legs that a config file names, or through [a whole mission](#flying-a-mission). The
@@ -59,8 +89,8 @@ says first how long it will be and how large its log gets.
 ### Flying a mission
 
 ```bash
-cargo run --release -p brant-cli -- fly examples/demo/multirotor.toml
-cargo run --release -p brant-cli -- fly examples/demo/fixed-wing.toml
+brant fly examples/demo/multirotor.toml
+brant fly examples/demo/fixed-wing.toml
 ```
 
 With a `[mission]` in place of legs, the vehicle starts at rest on the ground and ends there. The section names a
@@ -130,9 +160,8 @@ steeply, and an orbit that is too tight. The message says what is possible. The 
 the highest point of the leg and in the mean wind, without its gusts. For the speed, the wind counts as against the
 vehicle, whatever the course of the leg. In still air at 250 m, the multirotor flies at up to 20 m/s, and goes up and
 down at up to 3 m/s and by no more than 3 m for each metre along the leg. The aircraft flies at 21.3 to 31.6 m/s,
-and at 25 m/s it climbs at up to 5.1 m/s and descends at up to 7.3 m/s. **The least radius of an orbit doesn't count
-the wind**, so give an orbit more room there: in a wind of a quarter of its airspeed, the aircraft needs 1.6 times the
-radius.
+and at 25 m/s it climbs at up to 5.1 m/s and descends at up to 7.3 m/s. The least radius of an orbit
+counts the wind too: in a wind of a quarter of its airspeed, the aircraft needs 1.6 times the radius of still air.
 
 **The aircraft flies an orbit of the least radius metres off, and the summary shows that only as its distance from
 the leg**, not as a failure. So give an orbit more room. For one turn at 25 m/s, at sea level in still air and after a
@@ -172,12 +201,12 @@ through the air for the aircraft.
 | | `range` | whether there is a range finder that looks down, for a landing | `true` with a mission |
 | | `gnss_outage` | a time without fixes, such as `{ begin_s = 100, duration_s = 30 }`, from when the simulation begins | none |
 | | `gnss_interval_s` | time from one fix to the next, from 0.001 to 1000000 | 1.0 |
-| | `gnss_delay_s` | how long the receiver calculates before a fix comes out, up to 1. A real one takes 0.05 to 0.2. It needs `late_measurements` in `[estimator]`, see [below](#fixes-that-come-late) | 0.0 |
+| | `gnss_delay_s` | how long the receiver calculates before a fix comes out, up to 1. A real one takes 0.05 to 0.2, see [below](#fixes-that-come-late) | 0.0 |
 | | `gnss_position_m` | standard deviations of a fix's position to the north, to the east and down | `[1.5, 1.5, 3.0]` |
 | | `gnss_velocity_m_s` | the same for its velocity | `[0.1, 0.1, 0.2]` |
 | | `gnss_lever_arm_m` | from the centre of mass to the antenna, forward, to the right and down | `[0, 0, -0.1]` |
 | `[vehicle]` | `kind` | `"multirotor"` or `"fixed-wing"` | required |
-| `[estimator]` | | the keys of [`[[estimator]]`](https://github.com/jbrodovsky/strapdown-rs/blob/v2/crates/strapdown-cli/README.md#replaying-a-log) in a replay, with the same defaults. Those of the noise are for a phone, so state the noise of the simulated IMU, as the examples do | |
+| `[estimator]` | | the keys of [`[[estimator]]`](https://github.com/jbrodovsky/strapdown-rs/blob/v2/crates/strapdown-cli/README.md#replaying-a-log) in a replay, with the same defaults, but for [`late_measurements`](#fixes-that-come-late). Those of the noise are for a phone, so state the noise of the simulated IMU, as the examples do | |
 | `[guidance]` | `kind` | the law that steers along a leg: `"vector-field"`, `"line-of-sight"`, `"integral-line-of-sight"` or `"pure-pursuit"` | required |
 | | `lookahead_m` | not with `"vector-field"`: how far ahead it aims | the way of 1.25 s, or 3 s with `"pure-pursuit"`; for the aircraft always that of 3 s |
 | | `integral_gain_m_s` | only with `"integral-line-of-sight"`: how quickly its integral grows | 0.15 times the speed; for the aircraft half of it |
@@ -196,10 +225,10 @@ through the air for the aircraft.
 #### Fixes that come late
 
 A real receiver gives a fix 50 to 200 ms after its moment. `gnss_delay_s` simulates that. All other measurements are available at once.
-**By default, an estimator doesn't use a late fix,** and a mission then doesn't take off. `late_measurements` in `[estimator]` says what
-to do about them: `"rollback"` goes back and calculates anew, and `"delayed_horizon"` keeps the filter some steps behind, which takes
-less memory and suits a microcontroller. With fixes 200 ms late, the flights of the examples had a position at most 4 % more wrong than
-with fixes on time.
+**A flight uses them by default.** `late_measurements` in `[estimator]` says how: `"rollback"`, the default, goes back and calculates
+anew, and `"delayed_horizon"` keeps the filter some steps behind, which takes less memory and suits a microcontroller. `"unused"`
+switches it off, and with late fixes, a mission then doesn't take off. In a replay, `"unused"` is the default. With fixes 200 ms late,
+the flights of the examples had a position at most 4 % more wrong than with fixes on time.
 
 The defaults of `[guidance]` are for the speed of the fastest leg. An aircraft can't turn on the spot, so let each
 of its legs lead straight into the next one, as the example does. After a right angle at 25 m/s, it was up to 80 m
@@ -247,7 +276,7 @@ part of one's own, put an autopilot together from the parts of
 ### Flying from a ground station
 
 ```bash
-cargo run --release -p brant-cli -- fly examples/qgroundcontrol.toml
+brant fly examples/qgroundcontrol.toml
 ```
 
 With a `[mavlink]` in place of legs and of a `[mission]`, the vehicle stands on the ground until a ground station such
@@ -269,14 +298,16 @@ Such a flight can't be repeated bit for bit, because what comes over the network
 ## Planning a mission
 
 ```bash
-cargo run --release -p brant-cli -- plan examples/route.toml -o target/mission.toml
+brant plan examples/route.toml -o target/mission.toml
 ```
 
 This plans a flight to a goal and back: take off, fly around forbidden areas and hills, loiter at the goal, return the
 same way and land. The route file names the vehicle, the goal, the wind to expect, the hills and the fences. If there is
 no way, the error says what is in it. The [example](../../examples/route.toml) explains each key.
 
-The mission file has the items of the mission and the fences, in metres from the start:
+The mission file has the items of the mission and the fences. The corners of the fences are in metres from `[source.start]`, and
+stay there. The items are in metres from where the vehicle believes that it stands when it is armed, which is off by the
+error of GNSS. So let the clearance cover that error, too:
 
 ```toml
 [[item]]
@@ -322,13 +353,26 @@ plan doesn't leave a fixed-wing room to circle there.
 ## Driving through rooms
 
 ```bash
-cargo run --release -p brant-cli -- drive --to 7.5,9.5 --to 3,13.5
+brant drive --to 7.5,9.5 --to 3,13.5
 ```
 
 A small robot with a lidar is steered through an office that it doesn't know, and maps it. Then it drives to each `--to`, north and east
 in metres, by its own map. `target/drive`, or the folder of `--output`, gets the map and a plot. `--rooms` names a floor plan of your
 own, and another `--seed` gives other errors of the sensors. The command fails if the robot gives a goal up or touches a wall.
 [The guide](../../docs/tool/drive.md) has more. In code, `brant_cli::drive::run` does the same.
+
+## Looking at block diagrams
+
+```bash
+brant diagram my_controller.rs --watch
+```
+
+This shows each `diagram!` of a Rust file in your browser, again each time you save it, and marks the wires that are wrong. Nothing is
+compiled, so the types and units of the signals aren't checked. Without `--watch`, it prints the mistakes, and the exit code is 1 if
+there is one. [The guide](../../docs/tool/diagram.md) has more. In code, `brant_cli::diagram::Sheet` does the same.
+
+The drawings are made by [Mermaid](https://mermaid.js.org), which is in the program. Its [licenses](src/diagram/page/mermaid-licenses.txt)
+are also on the page.
 
 ## Logs
 

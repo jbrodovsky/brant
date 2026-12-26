@@ -58,7 +58,9 @@ If several go wrong at once, the first of them in the table counts. Everything e
 - a heading that is wrong by more than the navigation says, as beside a magnet
 - an empty battery, because there is none in the simulation yet
 
-A geofence is measured from where the vehicle is armed. If you arm it elsewhere, the fence moves with it.
+Geofences are fixed to the Earth: you give their corners in metres from an origin with a latitude and a longitude. The
+places of a mission are measured from where the vehicle is armed. So if you arm it elsewhere, the mission moves and the
+fences don't. A vehicle that is more than 100 km from the origin of its fences doesn't arm.
 
 ## In Brant
 

@@ -5,7 +5,7 @@
 of your own, or other noise settings, on flights that you already have. It can also write [a table](#as-a-table) for analysis.
 
 ```bash
-cargo run --release -p brant-cli -- convert flight.ulg -o target/flight.mcap
+brant convert flight.ulg -o target/flight.mcap
 ```
 
 It prints what it wrote. This is a public log of PX4:
@@ -79,7 +79,7 @@ filter is better.
 If the name of the output ends in `.parquet`, it is a table for tools that analyse data, such as pandas, polars or DuckDB:
 
 ```bash
-cargo run --release -p brant-cli -- convert flight.ulg -o target/flight.parquet
+brant convert flight.ulg -o target/flight.parquet
 ```
 
 It has a row for each number that the log has on the navigation, with the columns `signal`, `unit`, `time_s` and `value`. A

@@ -6,7 +6,7 @@ use strapdown::uom::si::pressure;
 use strapdown::{SensorEvent, SensorSample};
 
 use crate::flight::for_seeds;
-use crate::sensing::{meters, moderate_gusts, seconds};
+use crate::sensing::{meters, moderate_gusts, origin, seconds};
 use crate::sortie::{End, Flight, Moment, Sortie};
 
 const SEEDS: u64 = 12;
@@ -238,7 +238,7 @@ fn a_circle_takes_it_over_a_fence_and_it_turns_back() {
         north: meters(north),
         east: meters(east),
     });
-    let fences = Fences::new(&[Geofence::keep_out(&corners).unwrap()]).unwrap();
+    let fences = Fences::new(origin(), &[Geofence::keep_out(&corners).unwrap()]).unwrap();
     let flights = for_seeds(SEEDS, |seed| {
         let sortie = Sortie {
             fences,

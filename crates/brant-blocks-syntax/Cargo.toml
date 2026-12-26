@@ -1,0 +1,21 @@
+[package]
+name = "brant-blocks-syntax"
+description = "Reads, checks and draws the diagrams of the `diagram!` macro of `brant-blocks`."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+# What every procedural macro is made with. In the macro they run in the compiler, and nothing of them gets into the
+# program.
+proc-macro2 = "1"
+quote = "1"
+# `extra-traits` makes the parts of a diagram printable.
+syn = { version = "3", features = ["extra-traits", "full"] }
+
+[lints]
+workspace = true
