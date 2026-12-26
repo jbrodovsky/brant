@@ -11,16 +11,20 @@ use strapdown_physics::{
 };
 
 use super::error::{FlightError, Section};
+use super::sources::Sources;
 use super::world::start_sigmas;
 use crate::config::{
     AirspeedConfig, BaroConfig, BaroModel, GnssConfig, GnssModel, ImuConfig, MagConfig, MagModel, OdometryKind,
     OdometrySensorConfig, RangeConfig, SensorsConfig,
 };
 
-/// The simulated sensors that `config` asks for.
-pub(super) fn suite(config: &SensorsConfig, seed: u64) -> Result<SensorSuite, FlightError> {
+/// The simulated sensors that `config` asks for, with only these `sources` of errors.
+pub(super) fn suite(config: &SensorsConfig, sources: Sources, seed: u64) -> Result<SensorSuite, FlightError> {
     let section = Section::new("[sensors]");
     let (imu, spare_imus) = all_imu_errors(&config.imu)?;
+    if config.lidar.is_some() {
+        return Err(section.refuse("lidar: a flight can't use one yet"));
+    }
     let gnss_delay = config.gnss.as_ref().map_or(Ok(Micros(0)), gnss_delay)?;
     let errors = SensorErrors {
         gnss: config.gnss.as_ref().map(gnss_errors).transpose()?,
@@ -33,7 +37,7 @@ pub(super) fn suite(config: &SensorsConfig, seed: u64) -> Result<SensorSuite, Fl
         spare_imus,
         ..SensorErrors::new(imu)
     };
-    SensorSuite::new(errors, Seed::single(seed)).map_err(|error| section.refuse(error))
+    SensorSuite::new(sources.limit(errors), Seed::single(seed)).map_err(|error| section.refuse(error))
 }
 
 /// Refuses sensors with which a vehicle on the ground can't find out where it is and where it points. It would wait for them
@@ -67,6 +71,15 @@ fn all_imu_errors(configs: &[ImuConfig]) -> Result<(ImuErrors, [Option<ImuErrors
         [one, two] => Ok((numbered(1, one)?, [Some(numbered(2, two)?), None])),
         [one, two, three] => Ok((numbered(1, one)?, [Some(numbered(2, two)?), Some(numbered(3, three)?)])),
         _ => Err(Section::new("`[[sensors.imu]]`").refuse("there can be three at most")),
+    }
+}
+
+/// The errors of the IMU of a robot in rooms, if it has one.
+pub(crate) fn only_imu_errors(configs: &[ImuConfig]) -> Result<Option<ImuErrors>, FlightError> {
+    match configs {
+        [] => Ok(None),
+        [one] => imu_errors(&Section::new("[sensors.imu]"), one).map(Some),
+        _ => Err(Section::new("[sensors]").refuse("imu: a robot in rooms can't use more than one yet")),
     }
 }
 
@@ -219,7 +232,9 @@ fn range_errors(config: &RangeConfig) -> Result<RangeErrors, FlightError> {
 
 /// The errors of up to two odometry sensors. The samples of the first say that they are from source 1, and those of the
 /// other from source 2.
-fn both_odometry_errors(configs: &[OdometrySensorConfig]) -> Result<[Option<OdometryErrors>; 2], FlightError> {
+pub(crate) fn both_odometry_errors(
+    configs: &[OdometrySensorConfig],
+) -> Result<[Option<OdometryErrors>; 2], FlightError> {
     match configs {
         [] => Ok([None, None]),
         [one] => Ok([Some(odometry_errors(one, 1)?), None]),
