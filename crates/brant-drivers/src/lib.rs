@@ -7,11 +7,13 @@
 //! - [`icm42688`]: the IMU chip ICM-42688-P, on an SPI bus.
 //! - [`ld19`]: the 2D lidars LD19 and LD06.
 //! - [`lidar`]: points of any such lidar, and the turns that they make.
+//! - `opti_track`, with the feature `opti-track`: motion capture of OptiTrack, over the network.
 //! - [`rplidar`]: the 2D lidars RPLIDAR C1 and S1.
 //! - `u_blox`, with the feature `u-blox`: GNSS receivers of u-blox.
 //! - [`wheels`]: finds the size of the wheels from a test drive.
 //! - [`DeviceClock`]: finds out when something was measured, from the clock of the device.
 //! - [`Link`]: says whether a device is working, silent or sends nonsense.
+//! - `Clock`, with the feature `serial` or `opti-track`: the clock of the computer.
 //! - `serial`, with the feature of that name: a serial port that goes on after its cable was pulled.
 //!
 //! None of this has run on a real device yet.
@@ -37,15 +39,19 @@
 //! ```
 #![no_std]
 
-#[cfg(any(test, feature = "serial"))]
+#[cfg(any(test, feature = "serial", feature = "opti-track"))]
 extern crate std;
 
 mod clock;
+#[cfg(any(feature = "serial", feature = "opti-track"))]
+mod computer;
 pub mod create2;
 pub mod icm42688;
 pub mod ld19;
 pub mod lidar;
 mod link;
+#[cfg(feature = "opti-track")]
+pub mod opti_track;
 pub mod rplidar;
 mod sample_clock;
 #[cfg(feature = "serial")]
@@ -56,9 +62,11 @@ pub mod u_blox;
 pub mod wheels;
 
 pub use clock::DeviceClock;
+#[cfg(any(feature = "serial", feature = "opti-track"))]
+pub use computer::Clock;
 pub use link::{Link, LinkState};
 
 /// The README, so that its examples are compiled with the documentation tests.
-#[cfg(all(doctest, feature = "serial", feature = "u-blox"))]
+#[cfg(all(doctest, feature = "serial", feature = "u-blox", feature = "opti-track"))]
 #[doc = include_str!("../README.md")]
 struct Readme;

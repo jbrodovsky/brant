@@ -6,6 +6,7 @@
 //! - [`Create2`]: the robot base iRobot Create 2, which drives as it is told and counts its wheels.
 //! - [`Icm42688`]: the IMU chip ICM-42688-P with its registers, on a bus of `embedded-hal`.
 //! - [`Ld19`]: the lidar LD19.
+//! - [`OptiTrack`]: motion capture, which sends where a vehicle is in a hall.
 //! - [`Rplidar`]: the lidar RPLIDAR C1, which has to be told to measure.
 //! - [`UBlox`]: a GNSS receiver of u-blox, which takes settings.
 //! - [`BadLine`]: a line that flips bits, loses bytes and holds them back.
@@ -45,6 +46,7 @@ mod bad_line;
 mod create2;
 mod icm42688;
 mod ld19;
+mod opti_track;
 #[cfg(target_os = "linux")]
 mod pseudo_terminal;
 mod rplidar;
@@ -54,6 +56,7 @@ pub use bad_line::{BadLine, Faults};
 pub use create2::Create2;
 pub use icm42688::{Icm42688, ImuBus, ImuMotion};
 pub use ld19::Ld19;
+pub use opti_track::{OptiTrack, OptiTrackConfig, Truth, UpAxis};
 #[cfg(target_os = "linux")]
 pub use pseudo_terminal::PseudoTerminal;
 pub use rplidar::Rplidar;

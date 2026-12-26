@@ -11,6 +11,7 @@
 | RPLIDAR C1 and S1, 2D lidars | the same | 460800 baud for a C1, 256000 for an S1. The driver starts the lidar |
 | u-blox M9, M10 and F9, GNSS receivers | position and velocity with their uncertainty, for `strapdown` | as the receiver is set, or USB. The driver sends settings |
 | ICM-42688-P, IMU chip | angles and velocities with their times, for `strapdown` | none: an SPI bus of up to 24 MHz |
+| OptiTrack, motion capture | position and heading in a hall, for `strapdown` | none: the network |
 | iRobot Create 2, and Roomba 500 and 600, robot bases | the counts of the wheels, bumpers and wheel drops. It takes speeds | 115200 baud |
 
 ## A map from the bytes of a lidar
@@ -164,6 +165,80 @@ pulled, as soon as it is back.
 moment, and the driver counts that by how fast the wheel gets slower. It is up to some 3 mm off each time. Without that, the end of this drive
 would be 2.4 m off by the wheels alone.
 
+## Motion capture
+
+Cameras on the walls of a hall see where a vehicle is, to a millimetre. OptiTrack's program Motive sends that over the network in its
+protocol NatNet. The driver is on top of the open crate [`natnet`](https://docs.rs/natnet), and behind the feature `opti-track`. It needs
+a computer: it allocates.
+
+```rust
+--8<-- "crates/brant-examples/examples/motion_capture.rs:config"
+```
+
+[The README](https://github.com/jbrodovsky/brant/blob/main/crates/brant-drivers/README.md) has a program that connects to Motive. Each
+frame becomes a position and a heading:
+
+```rust
+--8<-- "crates/brant-examples/examples/motion_capture.rs:events"
+```
+
+[Sources of positions](outside.md#without-a-magnetometer) says how an autopilot starts from them, and flies with neither GNSS nor a
+magnetometer.
+
+### Check the axes before the first flight
+
+Motive doesn't know where north is, nor which end of your vehicle is the front.
+
+1. **Make the rigid body while the vehicle stands level and points along Motive's x-axis.** Motive takes that pose for "not turned".
+2. **Copy its *Streaming ID*** into `rigid_body`.
+3. **Say how the axes lie,** with `Hall::new`: where the origin is on the Earth, where the x-axis points, and which axis is up. That is *Up
+   Axis* in Motive's streaming settings, and the y-axis unless somebody changed it. In a hall without a magnetometer, you can call any
+   direction north.
+4. **Carry the vehicle through the hall, with its motors off,** and print what the driver says:
+
+    ```rust
+    --8<-- "crates/brant-examples/examples/motion_capture.rs:check"
+    ```
+
+    ```text
+    carried by hand:      north  east    up  heading
+    on the floor           0.00  0.00  0.00      0°
+    2 m to the north       2.00  0.00  0.00      0°
+    2 m to the east        2.00  2.00  0.00      0°
+    1 m up                 2.00  2.00  1.00      0°
+    nose to the east       2.00  2.00  1.00     90°
+    ```
+
+!!! danger "Don't fly if one of these is wrong"
+    With a wrong sign, the autopilot flies away from its place instead of back to it, and ever faster.
+
+### How late it is
+
+A frame says when the cameras were exposed and when it was sent, so the driver knows how old it is. Of the network it sees only what
+changes from frame to frame. Here an x500 flies round a square of 6 m. Motive takes 8 ms, and a wireless network up to
+12 ms more. For one second, the cameras don't see it:
+
+```bash
+cargo run --release -p brant-examples --example motion_capture
+```
+
+```text
+how far off its position was, in centimetres:   mean  worst
+  with the time when the cameras saw it          0.2    1.7
+  with the time when the frame came              2.6    8.8
+it landed 2 cm from the start
+```
+
+![How far off the position was over the time. With the time when the frame came it is off by centimetres whenever the vehicle moves. With the time of the cameras it stays below half of one, and reaches 1.7 while they don't see the vehicle.](../figures/motion_capture.svg)
+
+**A vehicle that isn't seen gives no position.** The frame then says `NotSeen`, and the vehicle goes on with its IMU. `NotSent` means that
+Motive streams no rigid body with this number.
+
+**Motive may be newer than the driver.** It reads NatNet 3.0 to 4.1. A newer Motive is asked for 4.1, which it only gives if its
+*Transmission Type* is *Unicast*. `too_new` says so if it didn't work.
+
+**Vicon isn't read yet.** Nobody has asked for it.
+
 ## Both at once, on Linux
 
 [`brant record`](../tool/record.md) reads the receiver and the chip on a computer such as a Raspberry Pi, navigates with them and writes a
@@ -196,7 +271,7 @@ points.
 
 It is only as right as our reading of the manual. Where the LD19's manual says nothing, we guessed: that the time in a packet is that of
 its last point, and that a distance of zero means that nothing came back. The RPLIDAR's doesn't say when it sends a packet, nor whether the angle in it is that
-of its first point. The simulated IMU chip has no noise, no bias and no delay of
+of its first point. OptiTrack publishes no table of its bytes, so the simulated one follows that of the `natnet` crate, and a mistake in it would be in both. The simulated IMU chip has no noise, no bias and no delay of
 its filters. The simulated base has the wheels
 of a perfect floor: they don't slip. None of them shows how black, shiny or sunlit walls look, clocks that drift with the temperature, or a supply that is too
 weak for the motor.

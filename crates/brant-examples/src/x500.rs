@@ -152,6 +152,34 @@ pub fn standing_beside(seed: u64, north: f64, east: f64) -> Result<World, NavErr
     Simulator::new(dynamics, sensors, off, SimulatorConfig::default())
 }
 
+/// The same, but in a hall: without wind, a magnetometer and a receiver, and with its nose to `heading`.
+///
+/// # Errors
+///
+/// None in practice: the numbers are good.
+pub fn standing_in_a_hall(seed: u64, heading: Angle) -> Result<World, NavError> {
+    let place = place()?;
+    let below = LatitudeLongitude {
+        latitude: place.latitude(),
+        longitude: place.longitude(),
+    };
+    let environment = Environment {
+        wind: Wind::Calm,
+        ..environment()
+    };
+    let ground = Ground::grass(place.height());
+    let (airframe, still) = (Multirotor::x500()?, SVector::zeros());
+    let dynamics = FlightDynamics::on_ground(airframe, environment, ground, below, heading, still, Micros(0))?;
+    let sensors = SensorErrors {
+        gnss: None,
+        mag: None,
+        ..sensor_errors()
+    };
+    let sensors = SensorSuite::new(sensors, Seed::single(seed))?;
+    let off = [AngularVelocity::default(); 4];
+    Simulator::new(dynamics, sensors, off, SimulatorConfig::default())
+}
+
 /// An INS that starts a little beside the true state of `world`.
 ///
 /// # Errors

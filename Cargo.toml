@@ -72,6 +72,8 @@ rand_distr = { version = "0.6", default-features = false }
 regulate = { version = "=0.8.0", default-features = false, features = ["libm"] }
 # Pseudo-terminals for simulated devices, without `unsafe` here.
 rustix = { version = "1.1", default-features = false, features = ["pty", "std", "termios"] }
+# The messages of OptiTrack's motion capture. Its `net` stays off: `brant-drivers` opens the sockets itself, so that nothing waits.
+natnet = { version = "0.1", default-features = false }
 # Serial ports. It is plain Rust over the operating system, and gives any baud rate.
 serial2 = "0.2"
 # `std` would leave out microcontrollers.

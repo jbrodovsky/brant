@@ -3,6 +3,7 @@
 Simulated devices that send the same bytes as real ones. A driver can't tell the difference, so it can be tested without hardware.
 
 - `Ld19`: the 2D lidar LD19. It sees what a lidar of `brant-world` sees.
+- `OptiTrack`: motion capture. It answers requests, and sends where a vehicle is in a hall, with noise.
 - `Rplidar`: the 2D lidar RPLIDAR C1. It sees the same, but only after it was told to measure.
 - `Create2`: the robot base iRobot Create 2. It drives as it is told, counts its wheels, and goes on if nobody talks to it any more.
 - `UBlox`: a GNSS receiver of u-blox. It takes settings, answers, and forgets them without power.
