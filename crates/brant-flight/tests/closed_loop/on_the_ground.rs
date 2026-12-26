@@ -17,7 +17,9 @@ use strapdown::{
     StartState,
 };
 use strapdown_physics as physics;
-use strapdown_physics::{Earth, Environment, FlightDynamics, Ground, Seed, SensorSuite, Simulator, SimulatorConfig};
+use strapdown_physics::{
+    Earth, Environment, FlightDynamics, Ground, Seed, SensorErrors, SensorSuite, Simulator, SimulatorConfig,
+};
 
 use crate::flight::{SAMPLE, assert_healthy};
 use crate::multirotor::{WIND, World, geometric, line_of_sight, x500};
@@ -77,7 +79,7 @@ impl Manoeuvres for Standing {
 }
 
 /// An x500 on its feet in a wind of 5 m/s, with its motors off.
-fn world(seed: u64) -> World {
+pub(crate) fn world(seed: u64, errors: &SensorErrors) -> World {
     let environment = Environment {
         earth: Earth::wgs84(),
         wind: steady_wind(WIND),
@@ -96,8 +98,19 @@ fn world(seed: u64) -> World {
         SVector::zeros(),
         Micros(0),
     );
-    let sensors = SensorSuite::new(sensor_errors(), Seed::single(seed)).unwrap();
+    let sensors = SensorSuite::new(*errors, Seed::single(seed)).unwrap();
     Simulator::new(dynamics.unwrap(), sensors, off(), SimulatorConfig::default()).unwrap()
+}
+
+/// How far off the sensors may be from the start on.
+pub(crate) fn biases() -> BiasSigmas {
+    let sigmas = start_sigmas();
+    BiasSigmas {
+        accel: sigmas.accel_bias,
+        gyro: sigmas.gyro_bias,
+        baro: sigmas.baro_bias,
+        mag: sigmas.mag_bias,
+    }
 }
 
 type Estimator = InsWith<Ekf<State>>;
@@ -111,13 +124,6 @@ struct Stand {
 
 impl Stand {
     fn new(seed: u64) -> Self {
-        let sigmas = start_sigmas();
-        let biases = BiasSigmas {
-            accel: sigmas.accel_bias,
-            gyro: sigmas.gyro_bias,
-            baro: sigmas.baro_bias,
-            mag: sigmas.mag_bias,
-        };
         let ins = ins_config();
         let config = CommanderConfig {
             actuators_off: off(),
@@ -129,7 +135,7 @@ impl Stand {
         };
         let make_estimator: MakeEstimator = |start| Ok(ins_from(ekf, start));
         let mut commander = Commander::new(
-            Alignment::new(ins, AlignmentConfig::new(&ins.noise, biases)).unwrap(),
+            Alignment::new(ins, AlignmentConfig::new(&ins.noise, biases())).unwrap(),
             make_estimator,
             PathFollower::new(line_of_sight()),
             geometric(),
@@ -140,7 +146,7 @@ impl Stand {
         let up_and_down = [MissionItem::TakeOff { height: meters(20.0) }, MissionItem::Land];
         commander.load(Mission::new(&up_and_down).unwrap()).unwrap();
         Self {
-            world: world(seed),
+            world: world(seed, &sensor_errors()),
             commander,
         }
     }

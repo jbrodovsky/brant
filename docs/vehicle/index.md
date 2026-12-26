@@ -56,6 +56,21 @@ they can't disagree. If a number can't be, `just fly` says which one.
 The simulated sensors are in `vehicle/src/world.rs`. Put the noise of your IMU there. The fixes of its GNSS receiver come 200 ms
 late, as those of a real one can.
 
+If the real IMU turns out noisier than that, the vehicle measures it on the ground, and its navigation is told. `just fly`
+then ends with a warning. With more than five times the noise, it isn't armed: `MOST_IMU_NOISE` in `vehicle/src/autopilot.rs`
+is that limit. [A noisier IMU](../tool/fly.md#a-noisier-imu-than-you-said) says what to do about it.
+
+??? note "If you copied the starter before it measured the noise"
+    Your copy goes on as it is, and refuses a noisier IMU. To let it measure the noise, change three things in
+    `vehicle/src/autopilot.rs`, as the starter has them now:
+
+    1. Set `most_noise: MOST_IMU_NOISE` in the `AlignmentConfig`.
+    2. Give the `Commander` a `MeasuredAlignment::from(Alignment::new(ins, alignment)?)`.
+    3. Let `navigation` take a `&MeasuredStart`. It begins at `start.state`, with `start.noise` as the noise in its `InsConfig`.
+
+    Whatever else makes a navigation, as in `vehicle/src/flight.rs`, gets a `&MeasuredStart`, too. Don't do only the first: the
+    vehicle would fly with a noisy IMU, and its navigation wouldn't know.
+
 ## 3. Tune
 
 ```bash
