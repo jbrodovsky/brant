@@ -188,8 +188,8 @@ fn a_frame_that_was_overtaken_or_comes_twice_is_left_out() {
             (number, bench.device.see(now, Some(&truth(now))).unwrap())
         })
         .collect();
-    for pair in frames.chunks_exact_mut(10) {
-        pair.swap(4, 5);
+    for ten in frames.as_chunks_mut::<10>().0 {
+        ten.swap(4, 5);
     }
     let mut numbers = Vec::new();
     let mut last = Micros(0);

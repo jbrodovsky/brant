@@ -1,11 +1,13 @@
 //! Drives in simulated rooms: a robot maps a building that it doesn't know, and then goes where it is told by that map.
 //!
 //! While it maps, somebody steers it along the `way` of the floor plan, as a person would with a joystick. After that,
-//! nobody helps. Only its wheels and its lidar tell it where it is, all the time. [`run`] says how each drive ended, and
+//! nobody helps. Only its lidar and what shows how it moves, such as its
+//! wheels, tell it where it is, all the time. [`run`] says how each drive ended, and
 //! writes to the output folder:
 //!
-//! - `drive.mcap`, a [log](strapdown_cli::log) with everything that the robot was given: the odometry of its wheels, and the
-//!   [scans](ScanRecord) of its lidar. Beside them, it has where the robot was by its wheels alone, where it was on its map,
+//! - `drive.mcap`, a [log](strapdown_cli::log) with everything that the robot was given: the readings of its wheels or
+//!   what else shows how it moves, and the [scans](ScanRecord) of its lidar. Beside them, it has where the robot was by
+//!   these alone, where it was on its map,
 //!   and the truth.
 //! - `track.svg`, a plot of the map with the way of the robot and its goals.
 //! - `map.yaml` and `map.pgm`, the map, which other tools can read.
@@ -19,6 +21,7 @@ mod drive_record;
 mod error;
 mod picture;
 mod recorder;
+mod sensors;
 mod summary;
 
 use std::sync::Arc;
@@ -26,7 +29,7 @@ use std::sync::Arc;
 use brant_flight::{CollisionGuard, CollisionGuardConfig, ControlFault, Echo, RobotShape, SpeedTurn};
 use brant_map::{Mapper, MapperConfig, PoseHistory, ScanPoints};
 use brant_route::{Guide, GuideConfig, Layer, Progress, Rule, Speeds, Zone};
-use brant_world::{FloorPlan, LidarConfig, LidarRobot, Seen, navigator, position};
+use brant_world::{FloorPlan, LidarConfig, LidarRobot, MotionSensors, Seen, position};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::f64::{Length, Velocity};
 use strapdown::uom::si::length::meter;
@@ -34,7 +37,7 @@ use strapdown::uom::si::velocity::meter_per_second;
 use strapdown::{Estimator, Micros, NavError, PlanarNavigator, PlanarPose, SensorEvent, SensorSample};
 use strapdown_physics::Seed;
 
-use crate::config::{DriveFile, LidarKind, Output, ZoneConfig};
+use crate::config::{DriveFile, Output, ZoneConfig};
 
 pub use drive_record::ScanRecord;
 pub use error::DriveError;
@@ -45,7 +48,7 @@ use summary::ErrorTotal;
 
 /// How long the robot stands still at first, in steps of its simulation.
 const STEPS_AT_REST: u32 = 20;
-/// How long back it knows where its wheels were. A turn of the lidar takes a tenth of a second.
+/// How long back it knows how it has moved. A turn of the lidar takes a tenth of a second.
 const HISTORY: Micros = Micros(500_000);
 
 /// What to drive through, and where to.
@@ -58,6 +61,8 @@ pub struct DriveConfig {
     /// Parts of the floor that are closed, or where the robot has to be slow. Whoever steers it while it maps doesn't look at
     /// them.
     pub zones: Vec<Zone>,
+    /// What shows the robot how it moves.
+    pub motion: MotionSensors,
     /// What lidar the robot has.
     pub lidar: LidarConfig,
     /// What sets the errors of the sensors.
@@ -69,9 +74,10 @@ pub struct DriveConfig {
 impl TryFrom<&DriveFile> for DriveConfig {
     type Error = DriveError;
 
-    /// Reads the floor plan that `file` names, and checks its zones.
+    /// Reads the floor plan that `file` names, and checks its zones and the sensors.
     fn try_from(file: &DriveFile) -> Result<Self, DriveError> {
         let source = &file.source;
+        let sensors = file.sensors_on_board();
         let goals = file.goal.iter().map(|goal| Vector2::new(goal.north_m, goal.east_m));
         Ok(Self {
             plan: source.rooms.as_ref().map_or_else(FloorPlan::office, FloorPlan::load)?,
@@ -80,10 +86,8 @@ impl TryFrom<&DriveFile> for DriveConfig {
                 .zip(&file.zone)
                 .map(|(number, config)| zone(config).map_err(|source| DriveError::Zone { number, source }))
                 .collect::<Result<_, _>>()?,
-            lidar: match source.sensors.lidar {
-                LidarKind::Small => LidarConfig::small(),
-                LidarKind::Ld19 => LidarConfig::ld19(),
-            },
+            motion: sensors::motion(&sensors)?,
+            lidar: sensors::lidar(&sensors)?,
             seed: source.seed,
             output: file.output.clone(),
         })
@@ -109,7 +113,7 @@ fn guard(lidar: &LidarConfig) -> Result<CollisionGuard, ControlFault> {
     })
 }
 
-/// How the wheels rolled, if that is what the sensor saw.
+/// How the robot rolls, if that is what the sensor saw: its wheels or a camera.
 fn rolled(event: &SensorEvent) -> Option<SpeedTurn> {
     let SensorSample::Odometry(odometry) = &event.sample else {
         return None;
@@ -120,10 +124,10 @@ fn rolled(event: &SensorEvent) -> Option<SpeedTurn> {
     })
 }
 
-/// The robot, and what finds it: its wheels, and the map that it makes.
+/// The robot, and what finds it: what shows how it moves, and the map that it makes.
 struct Drive {
     robot: LidarRobot,
-    wheels: PlanarNavigator,
+    motion: PlanarNavigator,
     history: PoseHistory,
     mapper: Mapper,
     /// Stops it before a wall, whatever its guide says.
@@ -137,16 +141,16 @@ struct Drive {
 impl Drive {
     fn new(config: &DriveConfig) -> Result<Self, DriveError> {
         let (plan, seed) = (&config.plan, Seed::single(config.seed));
-        let wheels = navigator(plan.start())?;
+        let motion = config.motion.navigator(plan.start())?;
         Ok(Self {
-            robot: LidarRobot::new(plan.clone(), config.lidar, seed)?,
+            robot: LidarRobot::with_sensors(plan.clone(), config.lidar, &config.motion, seed)?,
             history: PoseHistory::new(HISTORY),
             mapper: Mapper::new(&plan.start(), MapperConfig::default())?,
             guard: guard(&config.lidar)?,
             guarded: GuardSummary::default(),
-            recorder: Recorder::create(&config.output, &wheels.solution())?,
+            recorder: Recorder::create(&config.output, &config.motion, &motion.solution())?,
             errors: ErrorTotal::default(),
-            wheels,
+            motion,
         })
     }
 
@@ -155,14 +159,16 @@ impl Drive {
         match seen {
             Seen::Sensor(event) => {
                 let mut reports = Vec::new();
-                self.wheels.handle(event, &mut |report| reports.push(report))?;
-                self.history.push(event.available_at, self.wheels.pose())?;
+                self.motion.handle(event, &mut |report| reports.push(report))?;
+                // That is before now if what came last is late, such as the odometry of a camera.
+                let solution = self.motion.solution();
+                self.history.push(solution.time, self.motion.pose())?;
                 if let Some(rolled) = rolled(event) {
                     self.guard.roll(event.measured_at, &rolled);
                 }
                 self.recorder.add_event(event, &reports)?;
                 self.recorder
-                    .add_solution(&self.wheels.solution(), self.robot.now(), &self.robot.true_state())?;
+                    .add_solution(&solution, &self.robot.true_state_at(solution.time))?;
                 Ok(None)
             }
             Seen::Scan(scan) => {
@@ -266,13 +272,14 @@ impl Drive {
 /// ```no_run
 /// use brant_cli::config::Output;
 /// use brant_cli::drive::{DriveConfig, DriveError, run};
-/// use brant_world::{FloorPlan, LidarConfig};
+/// use brant_world::{FloorPlan, LidarConfig, MotionSensors};
 /// use strapdown::nalgebra::Vector2;
 ///
 /// let summary = run(&DriveConfig {
 ///     plan: FloorPlan::office()?,
 ///     goals: vec![Vector2::new(7.5, 9.5)],
 ///     zones: Vec::new(),
+///     motion: MotionSensors::wheels(),
 ///     lidar: LidarConfig::small(),
 ///     seed: 1,
 ///     output: Output::new("target/drive".into()),
