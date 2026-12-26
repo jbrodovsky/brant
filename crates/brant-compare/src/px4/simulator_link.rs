@@ -17,6 +17,7 @@ use strapdown::uom::si::{angle, angular_velocity, length, pressure, velocity};
 use strapdown::{FixVelocity, Geodetic, GnssFix, ImuId, ImuIncrement, Micros, SensorEvent, SensorSample};
 
 use super::PATIENCE;
+use super::cadence::{Cadence, Wait};
 use super::frames::{Frames, Writer};
 use super::process::Process;
 use super::settings::ROTOR_SPEEDS;
@@ -26,10 +27,9 @@ use crate::CompareError;
 const PORT: u16 = 4560;
 /// How long to wait for the motors while PX4 is still starting, and doesn't answer.
 const WHILE_STARTING: Duration = Duration::from_millis(2);
-/// How long to wait for the motors when the first IMU sends nothing. PX4 doesn't answer until it goes by another IMU, and
-/// only each 20 ms of the simulation from then on. An answer takes less than a millisecond, and one that comes later than
-/// this counts from the next sample on.
-const WHILE_THE_FIRST_IMU_IS_SILENT: Duration = Duration::from_millis(10);
+/// Why a flight without the first IMU doesn't count.
+const TOO_LATE: &str = "an answer of PX4 came too late, so this flight could be another one on a faster computer. Fly again, \
+                        with fewer `--jobs`";
 /// The satellites that the receiver says it sees. PX4 wants some before it flies.
 const SATELLITES: u8 = 16;
 /// The standard temperature, in degrees Celsius. PX4 wants one with the pressure.
@@ -51,6 +51,7 @@ pub(super) struct SimulatorLink {
     imus: Vec<(ImuId, ImuIncrement)>,
     /// Whether the first IMU had nothing to send the last time.
     first_is_silent: bool,
+    cadence: Cadence,
     /// Whether PX4 has answered a sample yet. From then on, it answers each one.
     answers: bool,
     rotors: [AngularVelocity; 4],
@@ -63,6 +64,21 @@ impl SimulatorLink {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port))?;
         listener.set_nonblocking(true)?;
         Ok(Listener(listener))
+    }
+
+    /// A connection that is open. Its reads must end after a while.
+    fn over(stream: TcpStream) -> Self {
+        Self {
+            stream,
+            frames: Frames::default(),
+            writer: Writer::new(1, 200),
+            pending: nothing_new(),
+            imus: Vec::new(),
+            first_is_silent: false,
+            cadence: Cadence::default(),
+            answers: false,
+            rotors: [AngularVelocity::default(); 4],
+        }
     }
 
     /// Sends what a sensor has measured, or keeps it for [`send_imus`](Self::send_imus), because PX4 takes its time from
@@ -146,25 +162,47 @@ impl SimulatorLink {
 
     /// What the rotors should do after the sample of the time `now`. While PX4 starts, that is nothing. If it lacks the
     /// first IMU and doesn't answer, they go on as they were.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`CompareError`] if PX4 doesn't answer although it should, or too late for the flight to be the same on every
+    /// computer.
     pub(super) fn rotors(&mut self, now: Micros, process: &mut Process) -> Result<[AngularVelocity; 4], CompareError> {
+        let is_answered = self.wait_for_answer(now, &mut || process.has_stopped())?;
+        if is_answered && self.first_is_silent {
+            self.cadence.answered(now);
+        }
+        Ok(self.rotors)
+    }
+
+    /// Whether PX4 has answered the sample of the time `now`.
+    fn wait_for_answer(&mut self, now: Micros, has_stopped: &mut dyn FnMut() -> bool) -> io::Result<bool> {
+        let wait = if self.first_is_silent {
+            self.cadence.wait(now)
+        } else {
+            Wait::ForAnswer
+        };
         let begin = Instant::now();
         loop {
             while let Some(message) = self.frames.next() {
                 if let MavMessage::HIL_ACTUATOR_CONTROLS(controls) = message {
+                    if self.first_is_silent && controls.time_usec < now.0 {
+                        return Err(io::Error::new(ErrorKind::TimedOut, TOO_LATE));
+                    }
                     self.rotors = rotor_speeds(&controls);
                     self.answers = true;
                     if controls.time_usec >= now.0 {
-                        return Ok(self.rotors);
+                        return Ok(true);
                     }
                 }
             }
             if !self.frames.read(&mut self.stream)? {
-                let is_without_imu = self.first_is_silent && begin.elapsed() > WHILE_THE_FIRST_IMU_IS_SILENT;
-                if !self.answers || (is_without_imu && !process.has_stopped()) {
-                    return Ok(self.rotors);
+                let is_over = begin.elapsed() > wait.longest();
+                if !self.answers || (is_over && wait != Wait::ForAnswer) {
+                    return Ok(false);
                 }
-                if process.has_stopped() || begin.elapsed() > PATIENCE {
-                    return Err(io::Error::new(ErrorKind::TimedOut, "PX4 doesn't answer any more").into());
+                if is_over || has_stopped() {
+                    return Err(io::Error::new(ErrorKind::TimedOut, "PX4 doesn't answer any more"));
                 }
             }
         }
@@ -181,16 +219,7 @@ impl Listener {
                     stream.set_nonblocking(false)?;
                     stream.set_nodelay(true)?;
                     stream.set_read_timeout(Some(WHILE_STARTING))?;
-                    return Ok(SimulatorLink {
-                        stream,
-                        frames: Frames::default(),
-                        writer: Writer::new(1, 200),
-                        pending: nothing_new(),
-                        imus: Vec::new(),
-                        first_is_silent: false,
-                        answers: false,
-                        rotors: [AngularVelocity::default(); 4],
-                    });
+                    return Ok(SimulatorLink::over(stream));
                 }
                 Err(error) if error.kind() != ErrorKind::WouldBlock => return Err(error.into()),
                 Err(_) if process.has_stopped() => {
@@ -275,4 +304,69 @@ fn whole<T: num_traits::NumCast + Default>(number: f64) -> T {
 
 fn single(number: f64) -> f32 {
     number.to_f32().unwrap_or(f32::NAN)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A link whose first IMU has stopped, and PX4's side of it.
+    fn without_the_first_imu() -> (SimulatorLink, TcpStream) {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let px4 = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (stream, _) = listener.accept().unwrap();
+        stream.set_read_timeout(Some(WHILE_STARTING)).unwrap();
+        let mut link = SimulatorLink::over(stream);
+        link.answers = true;
+        link.first_is_silent = true;
+        (link, px4)
+    }
+
+    /// PX4's answer to the sample of the time `now`, with this speed for every rotor.
+    fn answer(px4: &mut TcpStream, now: u64, control: f32) {
+        let controls = HIL_ACTUATOR_CONTROLS_DATA {
+            time_usec: now,
+            controls: [control; 16],
+            mode: MavModeFlag::MAV_MODE_FLAG_SAFETY_ARMED,
+            ..HIL_ACTUATOR_CONTROLS_DATA::default()
+        };
+        let bytes = Writer::new(1, 1).write(&MavMessage::HIL_ACTUATOR_CONTROLS(controls));
+        px4.write_all(&bytes).unwrap();
+    }
+
+    fn step(link: &mut SimulatorLink, now: u64) -> io::Result<bool> {
+        let is_answered = link.wait_for_answer(Micros(now), &mut || false)?;
+        if is_answered {
+            link.cadence.answered(Micros(now));
+        }
+        Ok(is_answered)
+    }
+
+    #[test]
+    fn an_answer_that_has_to_come_is_waited_for_however_slow_the_computer_is() {
+        let (mut link, mut px4) = without_the_first_imu();
+        for now in [20_000, 40_000] {
+            answer(&mut px4, now, 0.5);
+            assert!(step(&mut link, now).unwrap());
+        }
+        assert!(!step(&mut link, 44_000).unwrap());
+        let before = link.rotors;
+        let slow = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(400));
+            answer(&mut px4, 60_000, 0.9);
+            px4
+        });
+        assert!(step(&mut link, 60_000).unwrap());
+        assert!(link.rotors[0] > before[0]);
+        slow.join().unwrap();
+    }
+
+    #[test]
+    fn an_answer_that_comes_after_its_sample_ends_the_flight() {
+        let (mut link, mut px4) = without_the_first_imu();
+        assert!(!step(&mut link, 20_000).unwrap());
+        answer(&mut px4, 20_000, 0.5);
+        let error = step(&mut link, 24_000).unwrap_err();
+        assert!(error.to_string().contains("too late"), "{error}");
+    }
 }
