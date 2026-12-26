@@ -18,6 +18,14 @@ pub enum DriveError {
     /// There is nowhere to go.
     #[error("no goal is given: name one with `--to`, or with `[[goal]]` in the config file")]
     NoGoal,
+    /// A goal is no place.
+    #[error("goal number {number} is {},{}: `north_m` and `east_m` have to be finite", goal.x, goal.y)]
+    GoalNotFinite {
+        /// Which one it is, counted from 1.
+        number: usize,
+        /// The goal, north and east in metres.
+        goal: Vector2<f64>,
+    },
     /// The robot can't go to a goal.
     #[error("can't go to {},{}: {source}", goal.x, goal.y)]
     Goal {

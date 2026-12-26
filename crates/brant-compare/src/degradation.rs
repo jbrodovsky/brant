@@ -29,7 +29,7 @@ pub struct Degradation {
     /// How long after the lift-off a sensor is lost, in seconds.
     #[arg(long, value_name = "SECONDS", default_value_t = 40.0)]
     pub lost_after: f64,
-    /// The factor on the noise of the IMU, all the time, in place of the config's `imu_vibration`. Neither autopilot is
+    /// The factor on the noise of the IMU, all the time, in place of the `noise_scale` of the config's IMU. Neither autopilot is
     /// told, but for `tell_noise`.
     #[arg(long, value_name = "FACTOR")]
     pub noisy_imu: Option<f64>,
@@ -37,7 +37,7 @@ pub struct Degradation {
     /// own settings already allow for more noise than that.
     #[arg(long, requires = "noisy_imu")]
     pub tell_noise: bool,
-    /// How late the fixes come, in seconds, in place of the config's `gnss_delay_s`. Both autopilots are told.
+    /// How late the fixes come, in seconds, in place of the `delay_s` of the config's receiver. Both autopilots are told.
     #[arg(long, value_name = "SECONDS")]
     pub late_gnss: Option<f64>,
 }
@@ -82,15 +82,16 @@ impl Degradation {
     /// autopilot, or if PX4 can't be told how late the fixes are.
     pub fn apply(&self, config: &FlightConfig) -> Result<FlightConfig, CompareError> {
         let mut config = config.clone();
-        let sensors = &mut config.source.sensors;
-        if sensors.gnss_outage.is_some() || sensors.mag_outage.is_some() {
+        if config.source.gnss_outage.is_some() || config.source.mag_outage.is_some() {
             return Err(CompareError::Mission(
                 "leave the outages to this program, which counts from the lift-off of each autopilot",
             ));
         }
+        let mut sensors = config.sensors_on_board();
         if let Some(factor) = self.noisy_imu {
-            let more = factor / sensors.imu_vibration;
-            sensors.imu_vibration = factor;
+            let imu = sensors.imu.get_or_insert_default();
+            let more = factor / imu.noise_scale;
+            imu.noise_scale = factor;
             if self.tell_noise {
                 let estimator = &mut config.estimator;
                 for noise in [
@@ -101,12 +102,15 @@ impl Degradation {
                 }
             }
         }
-        sensors.gnss_delay_s = self.late_gnss.unwrap_or(sensors.gnss_delay_s);
-        if sensors.gnss_delay_s > LATEST {
-            return Err(CompareError::Mission(
-                "PX4 takes no fixes that are more than 0.3 s late",
-            ));
+        if let Some(receiver) = &mut sensors.gnss {
+            receiver.delay_s = self.late_gnss.unwrap_or(receiver.delay_s);
+            if receiver.delay_s > LATEST {
+                return Err(CompareError::Mission(
+                    "PX4 takes no fixes that are more than 0.3 s late",
+                ));
+            }
         }
+        config.sensors = Some(sensors);
         Ok(config)
     }
 
@@ -119,8 +123,8 @@ impl Degradation {
     pub(crate) fn lose(&self, config: &mut FlightConfig, lift_off: Micros) {
         let begin_s = lift_off.as_seconds() + self.lost_after;
         let outage = |duration_s| OutageConfig { begin_s, duration_s };
-        config.source.sensors.gnss_outage = self.gnss_outage.map(outage);
-        config.source.sensors.mag_outage = self.no_mag.then(|| outage(TO_THE_END));
+        config.source.gnss_outage = self.gnss_outage.map(outage);
+        config.source.mag_outage = self.no_mag.then(|| outage(TO_THE_END));
     }
 
     /// Whether `event` is lost in a flight that lifted off at `lift_off`. It is the same as what [`lose`](Self::lose)
@@ -190,7 +194,7 @@ mod tests {
         };
         let mut config = config();
         degradation.lose(&mut config, seconds(14.0));
-        let sensors = &config.source.sensors;
+        let sensors = &config.source;
         let (gnss, mag) = (sensors.gnss_outage.unwrap(), sensors.mag_outage.unwrap());
         assert!((gnss.begin_s - 54.0).abs() < 1e-9 && (gnss.duration_s - 30.0).abs() < 1e-9);
         assert!((mag.begin_s - 54.0).abs() < 1e-9);
@@ -217,8 +221,9 @@ mod tests {
             late_gnss: Some(0.25),
             ..Degradation::default()
         };
-        let sensors = degradation.apply(&config()).unwrap().source.sensors;
-        assert_eq!([sensors.imu_vibration, sensors.gnss_delay_s], [20.0, 0.25]);
+        let sensors = degradation.apply(&config()).unwrap().sensors.unwrap();
+        let (imu, receiver) = (sensors.imu.unwrap(), sensors.gnss.unwrap());
+        assert_eq!([imu.noise_scale, receiver.delay_s], [20.0, 0.25]);
     }
 
     #[test]
@@ -252,7 +257,7 @@ mod tests {
         };
         assert!(too_late.apply(&config()).is_err());
         let mut with_an_outage = config();
-        with_an_outage.source.sensors.mag_outage = Some(OutageConfig {
+        with_an_outage.source.mag_outage = Some(OutageConfig {
             begin_s: 60.0,
             duration_s: 10.0,
         });

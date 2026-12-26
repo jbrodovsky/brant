@@ -43,7 +43,7 @@ fn a_key_that_no_section_has() {
         "[source]",
         "[source.start]",
         "[source.wind]",
-        "[source.sensors]",
+        "[sensors.gnss]",
         "[vehicle]",
         "[estimator]",
         "[guidance]",
@@ -386,6 +386,73 @@ fn assert_numbers_refused(section: &str, changes: &[(&str, &str)]) {
 }
 
 #[test]
+fn a_number_of_a_sensor_that_can_not_be_used() {
+    let receiver = "interval_s = 0.5";
+    assert_numbers_refused(
+        "[sensors.gnss]",
+        &[
+            (receiver, "interval_s = 0"),
+            (receiver, "interval_s = nan"),
+            (receiver, "interval_s = 1e30"),
+            (receiver, "delay_s = -0.1"),
+            (receiver, "delay_s = 1.1"),
+            (receiver, "delay_s = nan"),
+            (receiver, "position_ned_m = [1, 0, 1]"),
+            (receiver, "velocity_ned_m_s = [1, 1, -1]"),
+            (
+                receiver,
+                "lasting = { position_ned_m = [1, 1, -1], time_constant_s = 100 }",
+            ),
+            (
+                receiver,
+                "lasting = { position_ned_m = [1, 1, 1], time_constant_s = 0 }",
+            ),
+            (receiver, "lever_arm_m = [nan, 0, 0]"),
+        ],
+    );
+    let imu = "noise_scale = 4";
+    assert_numbers_refused(
+        "[sensors.imu]",
+        &[
+            (imu, "noise_scale = 0"),
+            (imu, "accel_noise_m_s2_per_sqrt_hz = -1"),
+            (imu, "gyro_noise_rad_s_per_sqrt_hz = nan"),
+            (imu, "accel_bias_walk_m_s2_per_sqrt_s = -1"),
+            (imu, "gyro_bias_walk_rad_s_per_sqrt_s = inf"),
+        ],
+    );
+    for (section, keys) in [
+        ("[sensors.baro]", &["noise_pa = -1", "interval_s = 0"][..]),
+        ("[sensors.mag]", &["noise_ut = nan", "interval_s = 0"]),
+    ] {
+        for key in keys {
+            assert_numbers_refused(section, &[(section, &format!("{section}\n{key}"))]);
+        }
+    }
+    for key in ["noise_pa", "interval_s"] {
+        let bad = format!("[sensors.airspeed]\n{key} = -1\n[sensors.mag]");
+        refused("[sensors.mag]", &bad, &["[sensors.airspeed]", key]);
+    }
+    let range = "[sensors.range]\nKEY\n[sensors.mag]";
+    for key in ["noise_m = -1", "limit_m = 0", "interval_s = 0"] {
+        let name = key.split(' ').next().unwrap();
+        refused("[sensors.mag]", &range.replace("KEY", key), &["[sensors.range]", name]);
+    }
+    let odometry = "[[sensors.odometry]]\nkind = 'visual'\nKEY\n[sensors.mag]";
+    for key in [
+        "forward_m_s = 0",
+        "right_m_s = 0",
+        "turn_rate_rad_s = nan",
+        "speed_scale = -1",
+        "turn_scale = -1",
+    ] {
+        let name = key.split(' ').next().unwrap();
+        let parts = ["`[[sensors.odometry]]` number 1", name];
+        refused("[sensors.mag]", &odometry.replace("KEY", key), &parts);
+    }
+}
+
+#[test]
 fn a_number_that_can_not_be_used() {
     assert_numbers_refused(
         "[source.start]",
@@ -412,29 +479,6 @@ fn a_number_that_can_not_be_used() {
             ("height_above_ground_m = 50", "height_above_ground_m = 0"),
             ("height_above_ground_m = 50", "height_above_ground_m = 305"),
             ("airspeed_m_s = 5", "airspeed_m_s = 0"),
-        ],
-    );
-    assert_numbers_refused(
-        "[source.sensors]",
-        &[
-            ("gnss_interval_s = 0.5", "gnss_interval_s = 0"),
-            ("gnss_interval_s = 0.5", "gnss_interval_s = nan"),
-            ("gnss_interval_s = 0.5", "gnss_interval_s = 1e30"),
-            ("gnss_interval_s = 0.5", "gnss_delay_s = -0.1"),
-            ("gnss_interval_s = 0.5", "gnss_delay_s = 1.1"),
-            ("gnss_interval_s = 0.5", "gnss_delay_s = nan"),
-            ("gnss_interval_s = 0.5", "gnss_position_m = [1, 0, 1]"),
-            ("gnss_interval_s = 0.5", "gnss_velocity_m_s = [1, 1, -1]"),
-            (
-                "gnss_interval_s = 0.5",
-                "gnss_lasting = { position_m = [1, 1, -1], time_constant_s = 100 }",
-            ),
-            (
-                "gnss_interval_s = 0.5",
-                "gnss_lasting = { position_m = [1, 1, 1], time_constant_s = 0 }",
-            ),
-            ("gnss_interval_s = 0.5", "gnss_lever_arm_m = [nan, 0, 0]"),
-            ("gnss_interval_s = 0.5", "imu_vibration = -1"),
         ],
     );
     assert_numbers_refused(
@@ -480,20 +524,50 @@ fn a_number_that_can_not_be_used() {
 /// The message has the largest number, and not only the smallest.
 #[test]
 fn the_message_about_a_number_out_of_a_range_has_the_range() {
-    refused(
-        "gnss_interval_s = 0.5",
-        "gnss_interval_s = 1e30",
-        &["from 0.001 to 1000000"],
-    );
+    refused("interval_s = 0.5", "interval_s = 1e30", &["from 0.001 to 1000000"]);
     refused("height_m = 250", "height_m = 30000", &["from -900 to 19900"]);
 }
 
 #[test]
 fn an_estimator_that_waits_for_a_sensor_that_is_switched_off() {
     for sensor in ["baro", "mag"] {
-        let off = format!("gnss_interval_s = 0.5\n{sensor} = false");
-        let parts = ["[estimator]", &format!("{sensor}:"), "[source.sensors]"];
-        refused("gnss_interval_s = 0.5", &off, &parts);
+        let section = format!("[sensors.{sensor}]\n");
+        let parts = ["[estimator]", &format!("{sensor}:"), "`[sensors]`"];
+        refused(&section, "", &parts);
+    }
+}
+
+/// The estimator of a flight can't move on with odometry yet.
+#[test]
+fn a_flight_without_an_imu() {
+    let imu = "[sensors.imu]\nnoise_scale = 4\n";
+    for odometry in ["", "[[sensors.odometry]]\nkind = \"wheels\"\n"] {
+        refused(imu, odometry, &["[sensors]", "imu", "odometry"]);
+    }
+}
+
+#[test]
+fn more_odometry_than_there_is_room_for() {
+    let odometry = "[[sensors.odometry]]\nkind = \"visual\"\n".repeat(3) + "[sensors.mag]";
+    refused("[sensors.mag]", &odometry, &["`[[sensors.odometry]]`", "two"]);
+}
+
+#[test]
+fn a_sensor_or_a_model_that_does_not_exist() {
+    refused(
+        "[sensors.mag]",
+        "[sensors.sonar]",
+        &["[sensors]", "unknown field `sonar`", "`mag`"],
+    );
+    refused(
+        "noise_scale = 4",
+        "model = \"mpu6000\"",
+        &["unknown IMU `mpu6000`", "`bmi088`"],
+    );
+    for (sensor, known) in [("gnss", "zedf9p-rtk"), ("baro", "bmp388"), ("mag", "rm3100")] {
+        let section = format!("[sensors.{sensor}]\n");
+        let model = format!("{section}model = \"abc\"\n");
+        refused(&section, &model, &["unknown variant `abc`", known, sensor]);
     }
 }
 

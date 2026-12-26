@@ -192,9 +192,9 @@ impl Drive {
 ///
 /// # Errors
 ///
-/// Returns a [`DriveError`] if the floor plan has no way or no goal is given, if the robot doesn't fit where a goal is, if a
-/// number can't be used, or if a result can't be written. Not if the robot gives up or touches something: see
-/// [`DriveSummary::is_success`].
+/// Returns a [`DriveError`] if the floor plan has no way, if no goal is given or one is no place, if the robot doesn't fit
+/// where a goal is, if a number can't be used, or if a result can't be written. Not if the robot gives up or touches
+/// something: see [`DriveSummary::is_success`].
 ///
 /// # Examples
 ///
@@ -220,6 +220,10 @@ pub fn run(config: &DriveConfig) -> Result<DriveSummary, DriveError> {
     }
     if config.goals.is_empty() {
         return Err(DriveError::NoGoal);
+    }
+    let no_place = |goal: &&Vector2<f64>| goal.iter().any(|number| !number.is_finite());
+    if let Some((number, goal)) = (1..).zip(&config.goals).find(|(_, goal)| no_place(goal)) {
+        return Err(DriveError::GoalNotFinite { number, goal: *goal });
     }
     let mut drive = Drive::new(config)?;
     drive.map(config.plan.way())?;

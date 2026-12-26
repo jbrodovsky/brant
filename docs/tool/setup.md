@@ -10,7 +10,7 @@ commented out, with its default and what it does:
 
 ```toml
 # The time from one fix to the next.
-#gnss_interval_s = 1.0
+#interval_s = 1.0
 ```
 
 To use an option, remove the `#` in front of it.

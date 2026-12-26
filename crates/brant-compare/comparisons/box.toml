@@ -27,16 +27,24 @@ speed_at_20_feet_m_s = 4.0
 height_above_ground_m = 40.0
 airspeed_m_s = 7.0
 
-[source.sensors]    # five fixes per second that come 0.1 s late, as from an ordinary receiver; the rest is the default
-gnss_interval_s = 0.2
-gnss_delay_s = 0.1
-gnss_position_m = [0.3, 0.3, 0.6]   # what is new in each fix
-# What drifts over minutes. With errors that are all new in each fix, PX4 doesn't get off the ground properly: it takes
-# them for a vehicle that moves, and then corrects the height of its home by them in flight.
-gnss_lasting = { position_m = [1.5, 1.5, 3.0], time_constant_s = 300.0 }
-
 [vehicle]
 kind = "multirotor"
+
+[sensors.imu]       # a BMI088 that the rotors shake
+
+[sensors.gnss]      # five fixes per second that come 0.1 s late, as from an ordinary receiver
+interval_s = 0.2
+delay_s = 0.1
+position_ned_m = [0.3, 0.3, 0.6]    # what is new in each fix
+# What drifts over minutes. With errors that are all new in each fix, PX4 doesn't get off the ground properly: it takes
+# them for a vehicle that moves, and then corrects the height of its home by them in flight.
+lasting = { position_ned_m = [1.5, 1.5, 3.0], time_constant_s = 300.0 }
+
+[sensors.baro]
+
+[sensors.mag]
+
+[sensors.range]     # looks down, for the landing
 
 [estimator]
 kind = "ekf"

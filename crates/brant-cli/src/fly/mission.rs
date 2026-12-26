@@ -95,8 +95,8 @@ pub(super) fn check<V: SimulatedVehicle>(config: &FlightConfig, orders: Orders<'
         }
     }
     check_wind::<V>(config, &start)?;
-    let world = world::simulator_at_rest::<V>(&config.source, &start)?;
-    Outages::new(&config.source.sensors)?;
+    let world = world::simulator_at_rest::<V>(config, &start)?;
+    Outages::new(&config.source)?;
     estimator(config, &world::estimator_start(world.state(), &start.plane))?;
     commander::<V>(config, &start, Rc::new(Cell::new(None)))?;
     Ok(())
@@ -203,8 +203,8 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
                 )
             }
         };
-        let world = world::simulator_at_rest::<V>(&config.source, &start)?;
-        let outages = Outages::new(&config.source.sensors)?;
+        let world = world::simulator_at_rest::<V>(config, &start)?;
+        let outages = Outages::new(&config.source)?;
         // This refuses the settings of an estimator that can't be made.
         estimator(config, &world::estimator_start(world.state(), &start.plane))?;
         let estimator_start = Rc::new(Cell::new(None));
