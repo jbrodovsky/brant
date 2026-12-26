@@ -71,7 +71,7 @@ into every room and not through a wall, because nobody stops it there.
 its map, and what the lidar saw.
 
 ```bash
-uv run --project viewer brant-view target/drive/drive.mcap
+brant-view target/drive/drive.mcap
 ```
 
 The log has all that the robot was given: each reading of its wheels, and each scan. So you can try other settings of the
