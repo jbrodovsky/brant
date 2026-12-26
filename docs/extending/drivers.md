@@ -8,6 +8,7 @@
 | Device | What it gives | Serial line |
 |---|---|---|
 | LD19 and LD06, 2D lidars | points with their own times, and whole turns | 230400 baud, one way |
+| RPLIDAR C1 and S1, 2D lidars | the same | 460800 baud for a C1, 256000 for an S1. The driver starts the lidar |
 | u-blox M9, M10 and F9, GNSS receivers | position and velocity with their uncertainty, for `strapdown` | as the receiver is set, or USB. The driver sends settings |
 | ICM-42688-P, IMU chip | angles and velocities with their times, for `strapdown` | none: an SPI bus of up to 24 MHz |
 
@@ -48,6 +49,16 @@ Mapping takes such a turn as a `LaserScan`, together with the limits of the lida
 On a real robot, the bytes come from a `SerialLine`.
 [The README](https://github.com/jbrodovsky/brant/blob/main/crates/brant-drivers/README.md) shows that. Where the lidar sits on the
 robot, and which way its front points, is for you to say in the settings of the map.
+
+### An RPLIDAR
+
+A C1 or S1 of Slamtec stands still until it is told to measure. The driver's `set_up` does that, and starts it again after it lost its
+power. From there on, its points go into `Turns` like those of the LD19.
+
+**It doesn't say when it measured.** So the driver finds the pace from the times when the packets come. In a test with packets that are
+up to 6 ms late, the points are at most 1 ms off after the first second. Before that they can be off by more than the line is late.
+
+**The older A1, A2 and A3 aren't read.** They send other formats. An S2 or S3 has more points in a turn than `Turns` keeps.
 
 ## A GNSS receiver
 
@@ -114,7 +125,7 @@ How far off the angle was after a minute, in degrees:
 
 1. **takes bytes and gives measurements,** in `receive`. It opens nothing, waits for nothing and doesn't allocate,
 2. **gives each measurement its own time.** Most devices count the time themselves, and `DeviceClock` fits that count to the clock of
-   the computer. Without one, take the time when the message came, less what it took on the line,
+   the computer. Without one, take the time when the message came, less what it took on the line, or find the pace as `rplidar.rs` does,
 3. **says how it is doing,** with a `Link`,
 4. **finds its way back** after a broken message, and loses no good one that follows,
 5. **says in the README** whether it has read a real device, and which.
@@ -127,6 +138,7 @@ points.
 ## What a simulated device can't show
 
 It is only as right as our reading of the manual. Where the LD19's manual says nothing, we guessed: that the time in a packet is that of
-its last point, and that a distance of zero means that nothing came back. The simulated IMU chip has no noise, no bias and no delay of
+its last point, and that a distance of zero means that nothing came back. The RPLIDAR's doesn't say when it sends a packet, nor whether the angle in it is that
+of its first point. The simulated IMU chip has no noise, no bias and no delay of
 its filters. None of them shows how black, shiny or sunlit walls look, clocks that drift with the temperature, or a supply that is too
 weak for the motor.

@@ -5,6 +5,7 @@ Turns the bytes of a device into plain measurements, each with the time when it 
 | Device | Module | Tried on a real one |
 |---|---|---|
 | LD19 and LD06, 2D lidars | `ld19` | **no**, only on a [simulated one](../brant-devices/README.md) and on the example in its manual |
+| RPLIDAR C1 and S1, 2D lidars | `rplidar` | **no**, only on a simulated C1 |
 | u-blox M9, M10 and F9, GNSS receivers | `u_blox`, with the feature `u-blox` | **no**, only on a simulated one |
 | ICM-42688-P, IMU chip on SPI | `icm42688` | **no**, only on a simulated one |
 
@@ -29,6 +30,28 @@ loop {
     }
     // Waiting, working, silent or garbled, and since when.
     println!("{:?} {:?}", lidar.state(now), line.problem());
+}
+```
+
+An RPLIDAR stands still until it is told to measure. `set_up` gives the bytes for that, and starts it again after it lost its power:
+
+```rust,no_run
+use brant_drivers::rplidar::{C1_BAUD_RATE, Rplidar};
+use brant_drivers::serial::{Clock, SerialLine};
+
+let clock = Clock::start();
+let mut line = SerialLine::new("/dev/ttyUSB0", C1_BAUD_RATE);
+let mut lidar = Rplidar::new(C1_BAUD_RATE);
+let mut buffer = [0; 256];
+loop {
+    let mut requests = Vec::new();
+    lidar.set_up(clock.now(), &mut requests);
+    line.write(&requests);
+    let bytes = line.read(&mut buffer);
+    let now = clock.now();
+    for points in bytes.iter().filter_map(|byte| lidar.receive(*byte, now)) {
+        println!("{:?}", points[0]);
+    }
 }
 ```
 
