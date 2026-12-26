@@ -68,5 +68,6 @@ These need no code, only the [installed](../getting-started.md) `brant`:
 |---|---|
 | `examples/demo/multirotor.toml`, `examples/demo/fixed-wing.toml` | [a whole mission](../tool/fly.md) from the ground to the ground, with a GNSS outage |
 | `examples/multirotor.toml`, `examples/fixed-wing.toml` | [legs](../tool/fly.md) in the air |
+| `examples/sensors.toml` | the [sensors](../tool/fly.md#sensors) of a vehicle, for a flight to name |
 | `examples/route.toml` | hills and fences to [plan](../tool/plan.md) around |
 | `examples/qgroundcontrol.toml` | a vehicle for [QGroundControl](../tool/qgroundcontrol.md) to command |
