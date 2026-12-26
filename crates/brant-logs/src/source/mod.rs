@@ -4,6 +4,7 @@ pub(crate) mod ardupilot;
 pub(crate) mod brant;
 pub(crate) mod px4;
 
+use crate::aiding::{AidingSample, Reading};
 use crate::flight::Stream;
 use crate::recording::ImuSample;
 use crate::series::Span;
@@ -79,4 +80,16 @@ fn imu_samples(table: &Table, rates: [&str; 3], forces: [&str; 3]) -> Vec<ImuSam
             force: [forward, right, down],
         })
         .collect()
+}
+
+/// What the numbers of the fields `names` in each row of `table` stand for.
+fn readings<'a, const COUNT: usize>(
+    table: &'a Table,
+    names: [&str; COUNT],
+    reading: impl Fn([f64; COUNT]) -> Reading + 'a,
+) -> impl Iterator<Item = AidingSample> + 'a {
+    numbers(table, names).map(move |(time_us, numbers)| AidingSample {
+        time_us,
+        reading: reading(numbers),
+    })
 }
