@@ -28,37 +28,51 @@ mod keyword {
 pub(crate) const TRANSITIONS: [&str; 2] = ["hold", "sample"];
 
 /// All that is between the braces of `diagram!`.
-pub(crate) struct Diagram {
-    pub(crate) attributes: Vec<Attribute>,
-    pub(crate) visibility: Visibility,
-    pub(crate) name: Ident,
+#[derive(Debug, Clone)]
+pub struct Diagram {
+    /// The documentation and the derives above it.
+    pub attributes: Vec<Attribute>,
+    /// The visibility of all that is made from it.
+    pub visibility: Visibility,
+    /// What it is called.
+    pub name: Ident,
     /// Its type parameters with all their bounds, also those after `where`.
-    pub(crate) generics: Generics,
-    pub(crate) rates: Vec<Rate>,
-    pub(crate) nodes: Vec<Node>,
-    pub(crate) wires: Vec<Wire>,
+    pub generics: Generics,
+    /// The rates that are slower than the step.
+    pub rates: Vec<Rate>,
+    /// Everything that wires connect.
+    pub nodes: Vec<Node>,
+    /// The wires, as they are written.
+    pub wires: Vec<Wire>,
 }
 
 /// `rate outer = every 5;`.
-pub(crate) struct Rate {
-    pub(crate) name: Ident,
-    pub(crate) every: u32,
+#[derive(Debug, Clone)]
+pub struct Rate {
+    /// The name that stands after an `@`.
+    pub name: Ident,
+    /// How many steps there are from one run to the next.
+    pub every: u32,
 }
 
 /// Anything that a wire can start or end at.
-pub(crate) struct Node {
-    pub(crate) documentation: Vec<Attribute>,
-    pub(crate) name: Ident,
-    pub(crate) kind: Kind,
+#[derive(Debug, Clone)]
+pub struct Node {
+    /// The documentation above it.
+    pub documentation: Vec<Attribute>,
+    /// What wires call it.
+    pub name: Ident,
+    /// What it is.
+    pub kind: Kind,
     /// The name after the `@`.
-    pub(crate) rate: Option<Ident>,
+    pub rate: Option<Ident>,
 }
 
 impl Node {
     /// What the error of this node is called among the errors of the diagram: `speed_loop` becomes `SpeedLoop`.
     ///
     /// Not every name gives an identifier. `None` stands for a node that can't fail.
-    pub(crate) fn variant(&self) -> Option<String> {
+    pub fn variant(&self) -> Option<String> {
         let can_fail = match &self.kind {
             Kind::Block(_) | Kind::State(_) => true,
             Kind::Function(function) => function.error.is_some(),
@@ -78,63 +92,82 @@ impl Node {
 }
 
 /// A name without `r#`, which is how it goes into the names that the macro makes.
-pub(crate) fn plain(name: &Ident) -> String {
+pub fn plain(name: &Ident) -> String {
     name.unraw().to_string()
 }
 
 /// What a node is.
-pub(crate) enum Kind {
+#[derive(Debug, Clone)]
+pub enum Kind {
+    /// An input of the diagram.
     Input(Type),
+    /// An output of the diagram.
     Output(Type),
+    /// A value that is written in the diagram.
     Constant(Type, Box<Expr>),
+    /// A setting that whoever makes the diagram gives.
     Parameter(Type),
+    /// A block whose output depends on its input of the same step.
     Block(Type),
+    /// A block whose output only depends on earlier steps, so that it can break a loop.
     State(Type),
+    /// A function without a memory.
     Function(Function),
 }
 
 /// `heading_error(setpoint: f64, measurement: f64) -> f64`.
-pub(crate) struct Function {
-    pub(crate) path: ExprPath,
-    pub(crate) ports: Vec<Port>,
+#[derive(Debug, Clone)]
+pub struct Function {
+    /// The function that is called.
+    pub path: ExprPath,
+    /// Its arguments, in their order.
+    pub ports: Vec<Port>,
     /// What its wire carries: for a function that returns a `Result`, the value in it.
-    pub(crate) output: Type,
+    pub output: Type,
     /// The error of a function that returns a `Result`.
-    pub(crate) error: Option<Type>,
+    pub error: Option<Type>,
 }
 
 /// `setpoint: f64`.
-pub(crate) struct Port {
-    pub(crate) name: Ident,
-    pub(crate) port_type: Type,
+#[derive(Debug, Clone)]
+pub struct Port {
+    /// What a wire calls it.
+    pub name: Ident,
+    /// What it takes.
+    pub port_type: Type,
 }
 
 /// `wire a.field -> hold -> b.port;`, with at least two ends.
-pub(crate) struct Wire {
-    pub(crate) chain: Vec<Endpoint>,
+#[derive(Debug, Clone)]
+pub struct Wire {
+    /// The nodes that it goes through, with `hold` and `sample` among them.
+    pub chain: Vec<Endpoint>,
 }
 
 /// `name` or `name.member.member`.
-#[derive(Clone)]
-pub(crate) struct Endpoint {
-    pub(crate) name: Ident,
-    pub(crate) members: Vec<Member>,
+#[derive(Debug, Clone)]
+pub struct Endpoint {
+    /// The node.
+    pub name: Ident,
+    /// The port, or the part of a signal.
+    pub members: Vec<Member>,
 }
 
 impl Kind {
     /// Whether it is the same in every step, and so at every rate.
-    pub(crate) const fn is_steady(&self) -> bool {
+    pub const fn is_steady(&self) -> bool {
         matches!(self, Self::Constant(..) | Self::Parameter(_))
     }
 }
 
 impl Diagram {
-    pub(crate) fn find(&self, name: &Ident) -> Option<&Node> {
+    /// The node with this name.
+    pub fn find(&self, name: &Ident) -> Option<&Node> {
         self.nodes.iter().find(|node| node.name == *name)
     }
 
     /// Every how many steps a node runs.
-    pub(crate) fn period(&self, node: &Node) -> u32 {
+    pub fn period(&self, node: &Node) -> u32 {
         let rate = node.rate.as_ref();
         let rate = rate.and_then(|name| self.rates.iter().find(|rate| rate.name == *name));
         rate.map_or(1, |rate| rate.every)
@@ -143,7 +176,7 @@ impl Diagram {
 
 impl Endpoint {
     /// Where to point if something is wrong with this end.
-    pub(crate) fn span(&self) -> Span {
+    pub fn span(&self) -> Span {
         let start = self.name.span();
         let end = self.members.last().map(syn::spanned::Spanned::span);
         end.and_then(|end| start.join(end)).unwrap_or(start)

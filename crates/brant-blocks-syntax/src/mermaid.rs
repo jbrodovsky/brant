@@ -9,12 +9,25 @@ use crate::graph::Edge;
 use crate::syntax::{Diagram, Endpoint, Kind, Node, plain};
 
 /// The picture of `diagram`, with the nodes of each slower rate in a box of their own.
-pub(crate) fn draw(diagram: &Diagram, edges: &[Edge]) -> String {
+///
+/// The arrows are in the order of `edges`, by which `linkStyle` counts them. A node with a rate that isn't declared stands
+/// outside of all boxes.
+pub fn draw(diagram: &Diagram, edges: &[Edge]) -> String {
     let mut text = String::from("flowchart LR\n");
-    for node in diagram.nodes.iter().filter(|node| node.rate.is_none()) {
+    let has_box = |node: &Node| diagram.rates.iter().any(|rate| node.rate.as_ref() == Some(&rate.name));
+    for node in diagram.nodes.iter().filter(|node| !has_box(node)) {
         line(&mut text, "    ", &shape(node));
     }
-    for rate in &diagram.rates {
+    for (index, rate) in diagram.rates.iter().enumerate() {
+        // An unfinished diagram can have two rates with the same name. Two boxes can't.
+        if diagram
+            .rates
+            .iter()
+            .take(index)
+            .any(|earlier| earlier.name == rate.name)
+        {
+            continue;
+        }
         line(
             &mut text,
             "    ",
@@ -45,7 +58,7 @@ fn line(text: &mut String, indent: &str, content: &str) {
 }
 
 /// The name of a node for Mermaid. A few words, such as `end`, mean something there, and none ends like this.
-fn identifier(name: &Ident) -> String {
+pub fn identifier(name: &Ident) -> String {
     format!("{}_", plain(name))
 }
 
@@ -108,7 +121,9 @@ fn short(block: &Type) -> String {
 }
 
 fn escaped(text: &str) -> String {
-    text.replace('"', "#quot;").replace('<', "#lt;").replace('>', "#gt;")
+    let text = text.replace('"', "#quot;").replace('<', "#lt;").replace('>', "#gt;");
+    // Mermaid reads one line at a time, and a constant can have more.
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 #[cfg(test)]
@@ -157,5 +172,28 @@ mod tests {
     pose_ --> previous_
 "#;
         assert_eq!(draw(&diagram, &schedule.edges), expected);
+    }
+
+    #[test]
+    fn a_constant_of_several_lines_and_a_rate_that_is_there_twice_can_be_drawn() {
+        let diagram: Diagram = syn::parse_str(
+            "struct Test { rate slow = every 2; rate slow = every 3; block a: Gain @ slow;
+                constant text: &str = \"one\n  two\"; }",
+        )
+        .unwrap();
+        let expected = r#"flowchart LR
+    text_(["text = #quot;one two#quot;"])
+    subgraph rate_slow["slow: every 2 steps"]
+        a_["a<br/><small>Gain</small>"]
+    end
+"#;
+        assert_eq!(draw(&diagram, &[]), expected);
+    }
+
+    #[test]
+    fn a_node_whose_rate_is_not_declared_is_drawn() {
+        let diagram: Diagram = syn::parse_str("struct Test { block a: Gain @ slow; }").unwrap();
+        let expected = "flowchart LR\n    a_[\"a<br/><small>Gain</small>\"]\n";
+        assert_eq!(draw(&diagram, &[]), expected);
     }
 }

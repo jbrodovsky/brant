@@ -14,17 +14,21 @@ use syn::{Error, Ident, Member};
 use crate::syntax::{Diagram, Endpoint, Function, Kind, Node, TRANSITIONS, Wire, plain};
 
 /// One arrow of a wire, from a source to a port.
-#[derive(Clone)]
-pub(crate) struct Edge {
-    pub(crate) source: Endpoint,
-    pub(crate) destination: Endpoint,
+#[derive(Debug, Clone)]
+pub struct Edge {
+    /// Where it starts.
+    pub source: Endpoint,
+    /// Where it ends.
+    pub destination: Endpoint,
     /// `hold` or `sample`, if the wire goes from one rate to another.
-    pub(crate) transition: Option<Ident>,
-    pub(crate) span: Span,
+    pub transition: Option<Ident>,
+    /// Where to point if something is wrong with it.
+    pub span: Span,
 }
 
 /// What a node gets as its input.
-pub(crate) enum Feed {
+#[derive(Debug, Clone)]
+pub enum Feed {
     /// No wire ends here.
     Nothing,
     /// One wire brings all of it.
@@ -36,55 +40,99 @@ pub(crate) enum Feed {
 }
 
 /// The checked diagram.
-pub(crate) struct Schedule {
+#[derive(Debug, Clone)]
+pub struct Schedule {
     /// The `block`s and `function`s, in the order in which they run.
-    pub(crate) order: Vec<Ident>,
+    pub order: Vec<Ident>,
     /// What each node gets, by the node's name.
-    pub(crate) feeds: BTreeMap<String, Feed>,
-    pub(crate) edges: Vec<Edge>,
+    pub feeds: BTreeMap<String, Feed>,
+    /// Every arrow, in the order of the wires.
+    pub edges: Vec<Edge>,
 }
 
-/// Collects errors, so that one doesn't hide the others.
+/// Something that is wrong with the wires.
+#[derive(Debug, Clone)]
+pub struct Problem {
+    /// What is wrong, and where.
+    pub error: Error,
+    /// The nodes of a loop in the direction of its wires, with the first one again at the end. Empty for all else.
+    pub around: Vec<Ident>,
+}
+
+/// A diagram as far as it can be understood, for a drawing of one that isn't finished yet.
+#[derive(Debug, Clone)]
+pub struct Inspection {
+    /// The arrows whose ends are both there.
+    pub edges: Vec<Edge>,
+    /// All that is wrong.
+    pub problems: Vec<Problem>,
+    /// Whether every name was right. If not, the wires were not checked any further, and some may lack in `edges`.
+    pub names_are_right: bool,
+}
+
+/// Collects problems, so that one doesn't hide the others.
 #[derive(Default)]
-struct Errors(Option<Error>);
+struct Errors(Vec<Problem>);
 
 impl Errors {
     fn add(&mut self, error: Error) {
-        match &mut self.0 {
-            Some(errors) => errors.combine(error),
-            none => *none = Some(error),
-        }
+        let around = Vec::new();
+        self.0.push(Problem { error, around });
     }
 
     fn report(&mut self, span: Span, message: impl std::fmt::Display) {
         self.add(Error::new(span, message));
     }
-
-    fn finish(self) -> syn::Result<()> {
-        self.0.map_or(Ok(()), Err)
-    }
 }
 
 /// Checks the wires and orders the blocks.
-pub(crate) fn schedule(diagram: &Diagram) -> syn::Result<Schedule> {
+///
+/// # Errors
+///
+/// Returns everything that is wrong with the wires as one error, so that the compiler shows all of it at once.
+pub fn schedule(diagram: &Diagram) -> syn::Result<Schedule> {
+    let (schedule, problems, _) = examine(diagram);
+    let errors = problems.into_iter().map(|problem| problem.error);
+    let all = errors.reduce(|mut all, error| {
+        all.combine(error);
+        all
+    });
+    all.map_or(Ok(schedule), Err)
+}
+
+/// Finds what can be drawn of a diagram, and all that is wrong with its wires.
+pub fn inspect(diagram: &Diagram) -> Inspection {
+    let (schedule, problems, names_are_right) = examine(diagram);
+    Inspection {
+        edges: schedule.edges,
+        problems,
+        names_are_right,
+    }
+}
+
+/// The schedule, which is complete only if there are no problems, the problems, and whether every name was right.
+fn examine(diagram: &Diagram) -> (Schedule, Vec<Problem>, bool) {
     let mut errors = Errors::default();
     check_names(diagram, &mut errors);
     check_variants(diagram, &mut errors);
     check_ports(diagram, &mut errors);
     check_rates(diagram, &mut errors);
-    let edges = edges_of(diagram, &mut errors);
+    let mut schedule = Schedule {
+        order: Vec::new(),
+        feeds: BTreeMap::new(),
+        edges: edges_of(diagram, &mut errors),
+    };
     // The checks below would only repeat what is wrong with a name.
-    errors.finish()?;
-
-    let mut errors = Errors::default();
-    for edge in &edges {
-        check_transition(diagram, edge, &mut errors);
+    let names_are_right = errors.0.is_empty();
+    if names_are_right {
+        for edge in &schedule.edges {
+            check_transition(diagram, edge, &mut errors);
+        }
+        check_all_used(diagram, &schedule.edges, &mut errors);
+        schedule.feeds = feeds_of(diagram, &schedule.edges, &mut errors);
+        schedule.order = order_of(diagram, &schedule.edges, &mut errors);
     }
-    check_all_used(diagram, &edges, &mut errors);
-    let feeds = feeds_of(diagram, &edges, &mut errors);
-    let order = order_of(diagram, &edges, &mut errors);
-    errors.finish()?;
-    Ok(Schedule { order, feeds, edges })
+    (schedule, errors.0, names_are_right)
 }
 
 fn check_names(diagram: &Diagram, errors: &mut Errors) {
@@ -458,13 +506,13 @@ fn order_of(diagram: &Diagram, edges: &[Edge], errors: &mut Errors) -> Vec<Ident
         order.push(waiting.remove(next).clone());
     }
     if let Some(first) = waiting.first() {
-        errors.add(algebraic_loop(diagram, edges, &waiting, first));
+        errors.0.push(algebraic_loop(diagram, edges, &waiting, first));
     }
     order
 }
 
 /// Goes against the wires, among those that can't run, until it comes back to a block that it has seen.
-fn algebraic_loop(diagram: &Diagram, edges: &[Edge], waiting: &[&Ident], first: &Ident) -> Error {
+fn algebraic_loop(diagram: &Diagram, edges: &[Edge], waiting: &[&Ident], first: &Ident) -> Problem {
     let mut way = vec![first.clone()];
     while let Some(current) = way.last() {
         let sources = sources_of(diagram, edges, current);
@@ -478,19 +526,23 @@ fn algebraic_loop(diagram: &Diagram, edges: &[Edge], waiting: &[&Ident], first: 
             break;
         }
     }
-    let names: Vec<_> = way.iter().rev().map(ToString::to_string).collect();
-    let span = way.first().map_or_else(Span::call_site, Ident::span);
+    way.reverse();
+    let names: Vec<_> = way.iter().map(ToString::to_string).collect();
+    let span = way.last().map_or_else(Span::call_site, Ident::span);
     let message = format!(
         "algebraic loop: {}. Each needs the output of the one before in the same step. Put a `state` block in the \
          loop, such as `state previous: Delay<...>`",
         names.join(" -> ")
     );
-    Error::new(span, message)
+    Problem {
+        error: Error::new(span, message),
+        around: way,
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Schedule, schedule};
+    use super::{Schedule, inspect, schedule};
     use crate::syntax::Diagram;
 
     fn check(body: &str) -> syn::Result<Schedule> {
@@ -524,6 +576,26 @@ mod tests {
             messages[0].starts_with("algebraic loop: a -> b -> c -> a."),
             "{messages:?}"
         );
+    }
+
+    #[test]
+    fn an_unfinished_diagram_still_has_the_wires_that_are_fine() {
+        let diagram = syn::parse_str("struct Test { input u: f64; output y: f64; wire u -> y; wire u -> z; }").unwrap();
+        let inspection = inspect(&diagram);
+        assert_eq!(inspection.edges.len(), 1);
+        assert_eq!(inspection.problems.len(), 1);
+        assert!(!inspection.names_are_right);
+        assert_eq!(inspection.problems[0].around.len(), 0);
+    }
+
+    #[test]
+    fn a_loop_comes_with_its_nodes() {
+        let diagram = syn::parse_str(
+            "struct Test { output y: f64; block a: Gain; block b: Gain; wire a -> b -> a; wire b -> y; }",
+        );
+        let problems = inspect(&diagram.unwrap()).problems;
+        assert_eq!(problems.len(), 1);
+        assert_eq!(problems[0].around, ["a", "b", "a"]);
     }
 
     #[test]
