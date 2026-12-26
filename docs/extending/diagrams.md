@@ -19,6 +19,8 @@ This turns a motor at a wanted speed. The PID runs in every 20th step, and all e
 --8<-- "docs/figures/block_diagram.mmd"
 ```
 
+[`brant diagram --watch`](../tool/diagram.md) shows this picture in your browser while you write, and marks the mistakes in it.
+
 The settings are separate from the wires. `new` takes the blocks by name:
 
 ```rust
@@ -87,6 +89,8 @@ of your own.
 
 Units and frames are part of the check only where the signals have them in their types, such as those of `strapdown`. The
 controllers of regulate take plain numbers.
+
+[`brant diagram`](../tool/diagram.md) finds most of the last three without compiling.
 
 ## In the autopilot
 

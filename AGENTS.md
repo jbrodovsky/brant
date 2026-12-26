@@ -22,10 +22,12 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
   `brant-flight`.
 - `crates/brant-mavlink/`: the adapter between those messages and MAVLink, for ground stations. `no_std`, but it runs
   beside the flight code and never in it.
-- `crates/brant-cli/`: the `brant` binary with its `fly`, `plan`, `drive`, `doctor` and `convert` commands. Logs,
+- `crates/brant-cli/`: the `brant` binary with its `fly`, `plan`, `drive`, `doctor`, `convert` and `diagram` commands. Logs,
   plots and replays are from `strapdown-cli`.
-- `crates/brant-blocks/` and `crates/brant-blocks-macros/`: block diagrams, with the `diagram!` macro. `no_std`. They must
-  not depend on another crate of Brant, so that they work without the autopilot.
+- `crates/brant-blocks/` and `crates/brant-blocks-macros/`: block diagrams, with the `diagram!` macro. `no_std`. With
+  `brant-blocks-syntax`, they must not depend on another crate of Brant, so that they work without the autopilot.
+- `crates/brant-blocks-syntax/`: reads, checks and draws what is in a `diagram!`, for the macro and for `brant diagram`, so
+  that both find the same mistakes. A desktop computer runs it, and nothing of it gets into the vehicle.
 - `crates/brant-examples/`: the programs that the guide quotes. With `--figure`, each draws its figure into `docs/figures`.
   `src/logs/` makes logs up, with a fault in each, for tests and for the guide.
 - `viewer/`: `brant-view`, a Python package that shows flights in Rerun, on top of strapdown's `viewer/`. No crate

@@ -204,6 +204,16 @@ dependencies = [
 name = "brant-blocks-macros"
 version = "0.1.0"
 dependencies = [
+ "brant-blocks-syntax",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
+name = "brant-blocks-syntax"
+version = "0.1.0"
+dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",

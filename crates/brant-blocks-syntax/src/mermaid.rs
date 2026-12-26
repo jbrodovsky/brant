@@ -9,9 +9,13 @@ use crate::graph::Edge;
 use crate::syntax::{Diagram, Endpoint, Kind, Node, plain};
 
 /// The picture of `diagram`, with the nodes of each slower rate in a box of their own.
-pub(crate) fn draw(diagram: &Diagram, edges: &[Edge]) -> String {
+///
+/// The arrows are in the order of `edges`, by which `linkStyle` counts them. A node with a rate that isn't declared stands
+/// outside of all boxes.
+pub fn draw(diagram: &Diagram, edges: &[Edge]) -> String {
     let mut text = String::from("flowchart LR\n");
-    for node in diagram.nodes.iter().filter(|node| node.rate.is_none()) {
+    let has_box = |node: &Node| diagram.rates.iter().any(|rate| node.rate.as_ref() == Some(&rate.name));
+    for node in diagram.nodes.iter().filter(|node| !has_box(node)) {
         line(&mut text, "    ", &shape(node));
     }
     for rate in &diagram.rates {
@@ -45,7 +49,7 @@ fn line(text: &mut String, indent: &str, content: &str) {
 }
 
 /// The name of a node for Mermaid. A few words, such as `end`, mean something there, and none ends like this.
-fn identifier(name: &Ident) -> String {
+pub fn identifier(name: &Ident) -> String {
     format!("{}_", plain(name))
 }
 
@@ -157,5 +161,12 @@ mod tests {
     pose_ --> previous_
 "#;
         assert_eq!(draw(&diagram, &schedule.edges), expected);
+    }
+
+    #[test]
+    fn a_node_whose_rate_is_not_declared_is_drawn() {
+        let diagram: Diagram = syn::parse_str("struct Test { block a: Gain @ slow; }").unwrap();
+        let expected = "flowchart LR\n    a_[\"a<br/><small>Gain</small>\"]\n";
+        assert_eq!(draw(&diagram, &[]), expected);
     }
 }

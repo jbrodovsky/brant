@@ -330,6 +330,19 @@ in metres, by its own map. `target/drive`, or the folder of `--output`, gets the
 own, and another `--seed` gives other errors of the sensors. The command fails if the robot gives a goal up or touches a wall.
 [The guide](../../docs/tool/drive.md) has more. In code, `brant_cli::drive::run` does the same.
 
+## Looking at block diagrams
+
+```bash
+brant diagram my_controller.rs --watch
+```
+
+This shows each `diagram!` of a Rust file in your browser, again each time you save it, and marks the wires that are wrong. Nothing is
+compiled, so the types and units of the signals aren't checked. Without `--watch`, it prints the mistakes, and the exit code is 1 if
+there is one. [The guide](../../docs/tool/diagram.md) has more. In code, `brant_cli::diagram::Sheet` does the same.
+
+The drawings are made by [Mermaid](https://mermaid.js.org), which is in the program. Its [licenses](src/diagram/page/mermaid-licenses.txt)
+are also on the page.
+
 ## Logs
 
 The log of a flight has the format of [`strapdown-cli`](https://github.com/jbrodovsky/strapdown-rs/blob/v2/crates/strapdown-cli/README.md#logs), an
