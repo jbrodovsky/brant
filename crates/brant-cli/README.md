@@ -171,12 +171,12 @@ through the air for the aircraft.
 | | `range` | whether there is a range finder that looks down, for a landing | `true` with a mission |
 | | `gnss_outage` | a time without fixes, such as `{ begin_s = 100, duration_s = 30 }`, from when the simulation begins | none |
 | | `gnss_interval_s` | time from one fix to the next, from 0.001 to 1000000 | 1.0 |
-| | `gnss_delay_s` | how long the receiver calculates before a fix comes out, up to 1. A real one takes 0.05 to 0.2. It needs `late_measurements` in `[estimator]`, see [below](#fixes-that-come-late) | 0.0 |
+| | `gnss_delay_s` | how long the receiver calculates before a fix comes out, up to 1. A real one takes 0.05 to 0.2, see [below](#fixes-that-come-late) | 0.0 |
 | | `gnss_position_m` | standard deviations of a fix's position to the north, to the east and down | `[1.5, 1.5, 3.0]` |
 | | `gnss_velocity_m_s` | the same for its velocity | `[0.1, 0.1, 0.2]` |
 | | `gnss_lever_arm_m` | from the centre of mass to the antenna, forward, to the right and down | `[0, 0, -0.1]` |
 | `[vehicle]` | `kind` | `"multirotor"` or `"fixed-wing"` | required |
-| `[estimator]` | | the keys of [`[[estimator]]`](https://github.com/jbrodovsky/strapdown-rs/blob/v2/crates/strapdown-cli/README.md#replaying-a-log) in a replay, with the same defaults. Those of the noise are for a phone, so state the noise of the simulated IMU, as the examples do | |
+| `[estimator]` | | the keys of [`[[estimator]]`](https://github.com/jbrodovsky/strapdown-rs/blob/v2/crates/strapdown-cli/README.md#replaying-a-log) in a replay, with the same defaults, but for [`late_measurements`](#fixes-that-come-late). Those of the noise are for a phone, so state the noise of the simulated IMU, as the examples do | |
 | `[guidance]` | `kind` | the law that steers along a leg: `"vector-field"`, `"line-of-sight"`, `"integral-line-of-sight"` or `"pure-pursuit"` | required |
 | | `lookahead_m` | not with `"vector-field"`: how far ahead it aims | the way of 1.25 s, or 3 s with `"pure-pursuit"`; for the aircraft always that of 3 s |
 | | `integral_gain_m_s` | only with `"integral-line-of-sight"`: how quickly its integral grows | 0.15 times the speed; for the aircraft half of it |
@@ -195,10 +195,10 @@ through the air for the aircraft.
 #### Fixes that come late
 
 A real receiver gives a fix 50 to 200 ms after its moment. `gnss_delay_s` simulates that. All other measurements are available at once.
-**By default, an estimator doesn't use a late fix,** and a mission then doesn't take off. `late_measurements` in `[estimator]` says what
-to do about them: `"rollback"` goes back and calculates anew, and `"delayed_horizon"` keeps the filter some steps behind, which takes
-less memory and suits a microcontroller. With fixes 200 ms late, the flights of the examples had a position at most 4 % more wrong than
-with fixes on time.
+**A flight uses them by default.** `late_measurements` in `[estimator]` says how: `"rollback"`, the default, goes back and calculates
+anew, and `"delayed_horizon"` keeps the filter some steps behind, which takes less memory and suits a microcontroller. `"unused"`
+switches it off, and with late fixes, a mission then doesn't take off. In a replay, `"unused"` is the default. With fixes 200 ms late,
+the flights of the examples had a position at most 4 % more wrong than with fixes on time.
 
 The defaults of `[guidance]` are for the speed of the fastest leg. An aircraft can't turn on the spot, so let each
 of its legs lead straight into the next one, as the example does. After a right angle at 25 m/s, it was up to 80 m

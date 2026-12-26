@@ -9,8 +9,8 @@ use std::{panic, thread};
 
 use brant_cli::config::{
     ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig,
-    MissionSource, OutageConfig, Output, RouteConfig, SensorsConfig, SimulatorKind, SimulatorSource, StartConfig,
-    VehicleConfig, VehicleKind, WindConfig,
+    LateMeasurements, MissionSource, OutageConfig, Output, RouteConfig, SensorsConfig, SimulatorKind, SimulatorSource,
+    StartConfig, VehicleConfig, VehicleKind, WindConfig,
 };
 use brant_cli::fly::{self, BadEnd, FlightError, FlightPart, FlightSummary, StageSummary};
 use brant_cli::plan::plan_mission;
@@ -351,6 +351,7 @@ fn in_code(output: &Path) -> FlightConfig {
             baro: true,
             baro_bias_walk_m_per_sqrt_h: Some(12.0),
             mag: true,
+            late_measurements: LateMeasurements::Rollback,
             ..EstimatorConfig::new(EstimatorKind::Ekf)
         },
         guidance: GuidanceConfig::VectorField {
@@ -398,6 +399,9 @@ fn code_and_file_give_the_same_bytes_and_so_does_a_replay() {
     let navigation = |log: &Path| {
         let mut items = read_log(log);
         items.retain(|item| matches!(item, LogItem::Solution { .. } | LogItem::Report { .. }));
+        // At the end of a flight, the reports that the estimator held back come before its last solution, and in a replay
+        // after that. So each kind is compared by itself.
+        items.sort_by_key(|item| matches!(item, LogItem::Report { .. }));
         items
     };
     let (flown, replayed) = (navigation(&flown), navigation(&folder.join("replay/replay.mcap")));

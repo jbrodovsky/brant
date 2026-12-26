@@ -18,8 +18,8 @@ use super::{ConfigError, Date, EstimatorConfig, MavlinkConfig, Output, estimator
 /// use std::path::PathBuf;
 ///
 /// use brant_cli::config::{
-///     ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig, LegConfig,
-///     Output, SensorsConfig, SimulatorKind, SimulatorSource, StartConfig, VehicleConfig, VehicleKind, WindConfig,
+///     ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig,
+///     LateMeasurements, LegConfig, Output, SensorsConfig, SimulatorKind, SimulatorSource, StartConfig, VehicleConfig, VehicleKind, WindConfig,
 /// };
 ///
 /// let config = FlightConfig {
@@ -38,7 +38,10 @@ use super::{ConfigError, Date, EstimatorConfig, MavlinkConfig, Output, estimator
 ///         sensors: SensorsConfig::default(),
 ///     },
 ///     vehicle: VehicleConfig { kind: VehicleKind::Multirotor },
-///     estimator: EstimatorConfig::new(EstimatorKind::Ekf),
+///     estimator: EstimatorConfig {
+///         late_measurements: LateMeasurements::Rollback,
+///         ..EstimatorConfig::new(EstimatorKind::Ekf)
+///     },
 ///     guidance: GuidanceConfig::LineOfSight { lookahead_m: None },
 ///     controller: ControllerConfig { kind: ControllerKind::Geometric },
 ///     leg: vec![LegConfig::Line { north_m: 200.0, east_m: 0.0, height_m: 260.0, speed_m_s: 5.0 }],
@@ -96,6 +99,9 @@ pub struct FlightConfig {
     /// The vehicle.
     pub vehicle: VehicleConfig,
     /// The one estimator that the autopilot flies with. To compare it with others, replay the flight's log.
+    ///
+    /// In a file, `late_measurements` is [`Rollback`](crate::config::LateMeasurements::Rollback) by default, because the
+    /// fixes of every real receiver come late. In code, [`EstimatorConfig::new`] doesn't use them.
     #[serde(deserialize_with = "estimator_section")]
     pub estimator: EstimatorConfig,
     /// The law that steers along a leg.
@@ -255,8 +261,8 @@ pub struct SensorsConfig {
     pub gnss: bool,
     /// The time from one fix to the next, in seconds.
     pub gnss_interval_s: f64,
-    /// How long the receiver calculates before a fix comes out, in seconds: 0.05 to 0.2 for a real one. The estimator uses
-    /// no fix that comes late if its `late_measurements` doesn't say how.
+    /// How long the receiver calculates before a fix comes out, in seconds: 0.05 to 0.2 for a real one. What the
+    /// estimator does about that is its `late_measurements`.
     pub gnss_delay_s: f64,
     /// The standard deviations of a fix's position to the north, to the east and down, in metres.
     pub gnss_position_m: [f64; 3],

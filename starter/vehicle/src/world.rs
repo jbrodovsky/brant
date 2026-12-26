@@ -143,6 +143,8 @@ fn sensor_errors() -> SensorErrors {
             first_at: Micros(1_002_000),
             lever_arm: Vec3::zeros(),
         }),
+        // A receiver calculates for 50 to 200 ms before a fix comes out.
+        gnss_delay: Micros(200_000),
         baro: Some(BaroErrors {
             noise: pascals(2.0),
             bias: pascals(500.0),
