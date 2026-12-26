@@ -199,6 +199,9 @@ fn a_noisy_spare_imu_is_named_and_does_no_harm() {
     let summary = fly::run(&config).unwrap();
     let noisy = summary.noisy_imu.unwrap();
     assert_eq!(noisy.imu, ImuId(2));
+    let results = &results::flight(&summary, None)["noisy_imu"];
+    assert_eq!(results["imu"], 2);
+    assert_eq!(results["gyro_noise_over_stated"], noisy.excess.gyro);
     assert_flew_well(&summary);
 }
 
