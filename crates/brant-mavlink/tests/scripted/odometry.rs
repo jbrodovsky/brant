@@ -148,6 +148,29 @@ fn the_heading_goes_to_the_vehicle_if_it_says_how_uncertain_it_is() {
     }
 }
 
+/// The first number stands for the whole covariance then, whatever is left in the others.
+#[test]
+fn a_covariance_that_begins_with_a_nan_says_nothing_about_the_heading() {
+    let mut peer = peer();
+    let mut message = ODOMETRY_DATA {
+        child_frame_id: MavFrame::MAV_FRAME_LOCAL_NED,
+        ..odometry(&peer)
+    };
+    message.pose_covariance[0] = NAN;
+    let fixes = all_sent(&mut peer, &message);
+    // A velocity along north, east and down needs no attitude.
+    assert!(
+        matches!(
+            fixes[..],
+            [OutsideFix {
+                measured: OutsideMeasurement::Velocity { .. },
+                ..
+            }]
+        ),
+        "{fixes:?}"
+    );
+}
+
 /// The vehicle gets three numbers for nine. They may say less than the covariance, but never more.
 #[test]
 fn a_correlation_never_makes_a_position_look_better() {
@@ -231,8 +254,9 @@ fn what_cannot_be_used_is_refused_with_a_reason_and_not_every_time() {
             "its time isn't on the vehicle's clock",
         ),
         (
+            // Nothing is known of the attitude either then, and the velocity needs that.
             |message| message.pose_covariance[0] = NAN,
-            1,
+            0,
             "it doesn't say how uncertain its position is",
         ),
         (
