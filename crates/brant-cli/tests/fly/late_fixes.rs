@@ -6,12 +6,12 @@ use brant_cli::config::{FlightConfig, LateMeasurements, VehicleKind};
 use brant_cli::fly::{self, BadEnd, FlightError, FlightSummary};
 use strapdown::MeasurementKind;
 
-use crate::common::{file, folder};
+use crate::common::{change_receiver, file, folder};
 
 /// Flies `examples/<name>.toml` with fixes that come `delay_s` late.
 fn fly_example(name: &str, delay_s: f64, late_measurements: LateMeasurements) -> Result<FlightSummary, FlightError> {
     let mut config = example(name);
-    config.source.sensors.gnss_delay_s = delay_s;
+    change_receiver(&mut config, |receiver| receiver.delay_s = delay_s);
     config.estimator.late_measurements = late_measurements;
     let name = name.replace('/', "_");
     config.output.folder = folder(&format!("late_{name}_{delay_s}_{late_measurements:?}"));

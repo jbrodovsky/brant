@@ -156,8 +156,7 @@ fn from_body(
     covariance: &Matrix3<f64>,
 ) -> Result<(Vector3<f64>, Matrix3<f64>), Useless> {
     let attitude = attitude(odometry).ok_or(Useless::Attitude)?.to_rotation_matrix();
-    let covariance_of_pose = &odometry.pose_covariance;
-    let of_attitude = [15, 18, 20].map(|place| covariance_of_pose.get(place).copied().map_or(f64::NAN, f64::from));
+    let of_attitude = attitude_variances(odometry);
     if !of_attitude
         .iter()
         .all(|variance| variance.is_finite() && *variance >= 0.0)
@@ -172,11 +171,21 @@ fn from_body(
 /// Where the nose points. `None` if the message doesn't say it with its uncertainty: few need it, so that is no complaint.
 fn heading(odometry: &ODOMETRY_DATA) -> Option<OutsideMeasurement> {
     let attitude: Rot<Body, Ned> = Rot::from_raw(attitude(odometry)?);
-    let [.., variance] = odometry.pose_covariance.map(f64::from);
+    let [_, _, variance] = attitude_variances(odometry);
     (variance.is_finite() && variance > 0.0).then(|| OutsideMeasurement::Heading {
         heading_deg: strapdown::nalgebra::convert(attitude.roll_pitch_heading().heading.get::<angle::degree>()),
         sigma_deg: strapdown::nalgebra::convert(libm::sqrt(variance).to_degrees()),
     })
+}
+
+/// The variances of roll, pitch and yaw, in rad^2. All are NaN if the first number of the covariance is: this is how a
+/// source says that it knows none of it, whatever the other numbers are.
+fn attitude_variances(odometry: &ODOMETRY_DATA) -> [f64; 3] {
+    let [first, .., roll, _, _, pitch, _, yaw] = odometry.pose_covariance.map(f64::from);
+    if first.is_nan() {
+        return [f64::NAN; 3];
+    }
+    [roll, pitch, yaw]
 }
 
 /// The turn from the body's axes to north, east and down. `None` if there is none.

@@ -1,0 +1,409 @@
+//! A sensor package: which sensors a vehicle carries, how good they are and where they sit.
+//!
+//! The simulator gives the sensors these errors, and the estimator is told of them, so a package is described once. It is
+//! the `[sensors]` of a flight, or a file of its own that many flights can name.
+
+use std::path::{Path, PathBuf};
+
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer};
+use strapdown_physics::ImuModel;
+
+use super::{ConfigError, EstimatorConfig, VehicleKind, read_file};
+
+/// The sensors that a vehicle carries. One that is `None` isn't there.
+///
+/// Some of them are inputs: they show how the vehicle moves, and move the estimate on from one moment to the next. These
+/// are the [IMU](Self::imu) and [odometry](Self::odometry) from wheels or a camera, and a package needs one of them. The
+/// others correct the estimate, or tell the autopilot something that the estimator doesn't use.
+///
+/// **The autopilot of a flight moves on with an IMU, so [`run`](crate::fly::run) refuses a package without one.** It
+/// simulates and logs odometry, and its estimator leaves that unused.
+///
+/// One from the ground also needs the magnetometer and GNSS, to find its heading and its place before it takes off.
+///
+/// In a file, a section without keys is a sensor with the defaults below. A `model` puts the numbers of a datasheet in
+/// their place, and a number that is stated wins over both.
+///
+/// # Examples
+///
+/// ```
+/// use brant_cli::config::{BaroConfig, BaroModel, GnssConfig, ImuConfig, SensorsConfig};
+///
+/// let file = r#"
+///     [imu]
+///     noise_scale = 3.0
+///
+///     [gnss]
+///     lever_arm_m = [0.1, 0.0, -0.2]
+///
+///     [baro]
+///     model = "bmp388"
+/// "#;
+/// let package = SensorsConfig {
+///     imu: Some(ImuConfig { noise_scale: 3.0, ..ImuConfig::default() }),
+///     gnss: Some(GnssConfig { lever_arm_m: [0.1, 0.0, -0.2], ..GnssConfig::default() }),
+///     baro: Some(BaroConfig { model: Some(BaroModel::Bmp388), ..BaroConfig::default() }),
+///     ..SensorsConfig::default()
+/// };
+/// assert_eq!(toml::from_str::<SensorsConfig>(file)?, package);
+/// # Ok::<(), toml::de::Error>(())
+/// ```
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SensorsConfig {
+    /// The IMU, which measures 250 times a second.
+    pub imu: Option<ImuConfig>,
+    /// What shows how the vehicle moves over the ground: up to two, each written `[[odometry]]`.
+    pub odometry: Vec<OdometrySensorConfig>,
+    /// The GNSS receiver.
+    pub gnss: Option<GnssConfig>,
+    /// The barometer.
+    pub baro: Option<BaroConfig>,
+    /// The magnetometer.
+    pub mag: Option<MagConfig>,
+    /// The airspeed sensor. The fixed-wing holds its speed with it, and the estimator doesn't use it.
+    pub airspeed: Option<AirspeedConfig>,
+    /// The range finder that looks down, for a landing. The estimator doesn't use it.
+    pub range: Option<RangeConfig>,
+}
+
+impl SensorsConfig {
+    /// Reads the package in the file at `path`.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if the file cannot be read, is not TOML, or has a key or a model that is not known.
+    /// [`run`](crate::fly::run) checks the values.
+    pub fn read(path: &Path) -> Result<Self, ConfigError> {
+        read_file(path)
+    }
+
+    /// What a vehicle carries if its flight doesn't say: an IMU, GNSS, a barometer and a magnetometer. A fixed-wing has an
+    /// airspeed sensor too. A vehicle that starts on the ground has a range finder, which it needs to land well.
+    pub fn standard(vehicle: VehicleKind, starts_on_the_ground: bool) -> Self {
+        Self {
+            imu: Some(ImuConfig::default()),
+            odometry: Vec::new(),
+            gnss: Some(GnssConfig::default()),
+            baro: Some(BaroConfig::default()),
+            mag: Some(MagConfig::default()),
+            airspeed: (vehicle == VehicleKind::FixedWing).then(AirspeedConfig::default),
+            range: starts_on_the_ground.then(RangeConfig::default),
+        }
+    }
+
+    /// Tells an estimator of these sensors, but for the keys that its section has: `is_stated` says whether it has one.
+    pub(super) fn describe_to(&self, estimator: &mut EstimatorConfig, is_stated: impl Fn(&str) -> bool) {
+        if let Some(imu) = &self.imu {
+            imu.describe_to(estimator, &is_stated);
+        }
+        if let Some(gnss) = &self.gnss
+            && !is_stated("gnss_lever_arm_m")
+        {
+            estimator.gnss_lever_arm_m = gnss.lever_arm_m;
+        }
+        if !is_stated("baro") {
+            estimator.baro = self.baro.is_some();
+        }
+        if !is_stated("mag") {
+            estimator.mag = self.mag.is_some();
+        }
+        if estimator.baro && !is_stated("baro_bias_walk_m_per_sqrt_h") {
+            estimator.baro_bias_walk_m_per_sqrt_h = Some(BARO_BIAS_WALK);
+        }
+    }
+}
+
+/// How fast the bias of the simulated barometer wanders, in metres per square root of an hour: 500 Pa, or 42 m, with a time
+/// constant of a day.
+const BARO_BIAS_WALK: f64 = 12.0;
+
+/// An IMU: its noise, and how its biases wander. The biases with which it starts are those that a calibration leaves.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ImuConfig {
+    /// Which one it is, for its noise. In a config file, its [name](ImuModel::name).
+    #[serde(deserialize_with = "imu_model")]
+    pub model: ImuModel,
+    /// What the noise of the model is multiplied by, because the vehicle shakes it. 1 is an IMU on a table.
+    pub noise_scale: f64,
+    /// The noise of the accelerometer, in m/s^2 per square root of a hertz. `None` is that of the model, times
+    /// [`noise_scale`](Self::noise_scale).
+    pub accel_noise_m_s2_per_sqrt_hz: Option<f64>,
+    /// The noise of the gyroscope, in rad/s per square root of a hertz. `None` is that of the model, times
+    /// [`noise_scale`](Self::noise_scale).
+    pub gyro_noise_rad_s_per_sqrt_hz: Option<f64>,
+    /// The random walk of the accelerometer bias, in m/s^2 per square root of a second.
+    pub accel_bias_walk_m_s2_per_sqrt_s: f64,
+    /// The random walk of the gyroscope bias, in rad/s per square root of a second.
+    pub gyro_bias_walk_rad_s_per_sqrt_s: f64,
+}
+
+impl Default for ImuConfig {
+    fn default() -> Self {
+        Self {
+            model: ImuModel::Bmi088,
+            noise_scale: 5.0,
+            accel_noise_m_s2_per_sqrt_hz: None,
+            gyro_noise_rad_s_per_sqrt_hz: None,
+            accel_bias_walk_m_s2_per_sqrt_s: 1e-4,
+            gyro_bias_walk_rad_s_per_sqrt_s: 1e-6,
+        }
+    }
+}
+
+impl ImuConfig {
+    /// Tells an estimator of this IMU, but for the keys that it has. If it names an IMU itself, it has the noise of
+    /// that one, on the same vehicle.
+    fn describe_to(&self, estimator: &mut EstimatorConfig, is_stated: impl Fn(&str) -> bool) {
+        if !is_stated("imu") {
+            estimator.imu = Some(self.model);
+            if !is_stated("accel_noise_m_s2_per_sqrt_hz") {
+                estimator.accel_noise_m_s2_per_sqrt_hz = self.accel_noise_m_s2_per_sqrt_hz;
+            }
+            if !is_stated("gyro_noise_rad_s_per_sqrt_hz") {
+                estimator.gyro_noise_rad_s_per_sqrt_hz = self.gyro_noise_rad_s_per_sqrt_hz;
+            }
+        }
+        if !is_stated("imu_noise_scale") {
+            estimator.imu_noise_scale = Some(self.noise_scale);
+        }
+        if !is_stated("accel_bias_walk_m_s2_per_sqrt_s") {
+            estimator.accel_bias_walk_m_s2_per_sqrt_s = Some(self.accel_bias_walk_m_s2_per_sqrt_s);
+        }
+        if !is_stated("gyro_bias_walk_rad_s_per_sqrt_s") {
+            estimator.gyro_bias_walk_rad_s_per_sqrt_s = Some(self.gyro_bias_walk_rad_s_per_sqrt_s);
+        }
+    }
+}
+
+/// The IMU whose name a config has.
+fn imu_model<'de, D: Deserializer<'de>>(name: D) -> Result<ImuModel, D::Error> {
+    let name = String::deserialize(name)?;
+    ImuModel::from_name(&name).ok_or_else(|| {
+        let known = ImuModel::ALL.map(ImuModel::name).join("`, `");
+        D::Error::custom(format!("unknown IMU `{name}`, expected one of `{known}`"))
+    })
+}
+
+/// Something that shows how fast the vehicle moves over the ground, ahead and to the right, and how fast it turns.
+///
+/// Each number that is `None` is that of its [kind](Self::kind).
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OdometrySensorConfig {
+    /// What it is.
+    pub kind: OdometryKind,
+    /// The standard deviation of the speed ahead, in m/s.
+    #[serde(default)]
+    pub forward_m_s: Option<f64>,
+    /// The standard deviation of the speed to the right, in m/s.
+    #[serde(default)]
+    pub right_m_s: Option<f64>,
+    /// The standard deviation of the turn rate, in rad/s.
+    #[serde(default)]
+    pub turn_rate_rad_s: Option<f64>,
+    /// The standard deviation of the scale of both speeds, which stays the same for a whole run: 0.01 is one percent.
+    #[serde(default)]
+    pub speed_scale: Option<f64>,
+    /// The same for the turn rate.
+    #[serde(default)]
+    pub turn_scale: Option<f64>,
+    /// The time from one sample to the next, in seconds.
+    #[serde(default)]
+    pub interval_s: Option<f64>,
+    /// How long after it was measured a sample is available, in seconds.
+    #[serde(default)]
+    pub delay_s: Option<f64>,
+}
+
+impl OdometrySensorConfig {
+    /// Odometry of this `kind`, with its numbers.
+    pub const fn new(kind: OdometryKind) -> Self {
+        Self {
+            kind,
+            forward_m_s: None,
+            right_m_s: None,
+            turn_rate_rad_s: None,
+            speed_scale: None,
+            turn_scale: None,
+            interval_s: None,
+            delay_s: None,
+        }
+    }
+}
+
+/// Where odometry is from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OdometryKind {
+    /// The encoders of small wheels that don't slide, 50 times a second.
+    Wheels,
+    /// A camera, with an IMU of its own or without, 20 times a second and 40 ms late.
+    Visual,
+}
+
+/// A GNSS receiver. Each number that is `None` is that of the [model](Self::model).
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct GnssConfig {
+    /// Which one it is. `None` is a simple receiver: one fix a second, good to 1.5 m and 0.1 m/s along north and east, and
+    /// to twice that down.
+    pub model: Option<GnssModel>,
+    /// The standard deviations of a fix's position to the north, to the east and down, in metres.
+    pub position_ned_m: Option<[f64; 3]>,
+    /// The standard deviations of its velocity, in m/s.
+    pub velocity_ned_m_s: Option<[f64; 3]>,
+    /// Errors that last from one fix to the next. `None` is a receiver whose fixes only have new errors each time.
+    pub lasting: Option<LastingErrorConfig>,
+    /// The time from one fix to the next, in seconds.
+    pub interval_s: Option<f64>,
+    /// How long the receiver calculates before a fix comes out, in seconds: 0.05 to 0.2 for a real one. What the
+    /// estimator does about that is its `late_measurements`.
+    pub delay_s: f64,
+    /// From the centre of mass to the antenna, in metres forward, to the right and down.
+    pub lever_arm_m: [f64; 3],
+}
+
+impl Default for GnssConfig {
+    fn default() -> Self {
+        Self {
+            model: None,
+            position_ned_m: None,
+            velocity_ned_m_s: None,
+            lasting: None,
+            interval_s: None,
+            delay_s: 0.0,
+            lever_arm_m: [0.0, 0.0, -0.1],
+        }
+    }
+}
+
+/// The part of a receiver's error that changes slowly, as from the ionosphere and from reflected signals.
+///
+/// It comes on top of the noise, and the fixes state both together. The estimator isn't told that this part lasts.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LastingErrorConfig {
+    /// The standard deviations to the north, to the east and down, in metres.
+    pub position_ned_m: [f64; 3],
+    /// How long an error lasts, in seconds: after this time, all but 1/e of it is forgotten.
+    pub time_constant_s: f64,
+}
+
+/// The GNSS receivers to choose from. In a config file, a model is its part number in small letters, without dashes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[non_exhaustive]
+pub enum GnssModel {
+    /// A u-blox ZED-F9P [with an RTK fix](strapdown_physics::GnssErrors::zed_f9p_rtk), 8 times a second. It is the best that
+    /// this receiver does, and it needs a base station.
+    #[serde(rename = "zedf9p-rtk")]
+    ZedF9pRtk,
+}
+
+/// A barometer. Each number that is `None` is that of the [model](Self::model).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct BaroConfig {
+    /// Which one it is. `None` is one with a noise of 2 Pa, 25 times a second.
+    pub model: Option<BaroModel>,
+    /// The standard deviation of the noise, in pascals. 1 Pa is 8 cm.
+    pub noise_pa: Option<f64>,
+    /// The time from one sample to the next, in seconds.
+    pub interval_s: Option<f64>,
+}
+
+/// The barometers to choose from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+#[non_exhaustive]
+pub enum BaroModel {
+    /// A [Bosch BMP388](strapdown_physics::BaroErrors::bmp388), 50 times a second.
+    Bmp388,
+}
+
+/// A magnetometer. Each number that is `None` is that of the [model](Self::model).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct MagConfig {
+    /// Which one it is. `None` is one with a noise of 0.5 microteslas, 10 times a second.
+    pub model: Option<MagModel>,
+    /// The standard deviation of the noise of each axis, in microteslas.
+    pub noise_ut: Option<f64>,
+    /// The time from one sample to the next, in seconds.
+    pub interval_s: Option<f64>,
+}
+
+/// The magnetometers to choose from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+#[non_exhaustive]
+pub enum MagModel {
+    /// A [PNI RM3100](strapdown_physics::MagErrors::rm3100), 100 times a second.
+    Rm3100,
+}
+
+/// An airspeed sensor, which measures the pressure of the air that comes from ahead.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AirspeedConfig {
+    /// The standard deviation of the noise, in pascals. At 25 m/s, 3 Pa are 0.1 m/s.
+    pub noise_pa: f64,
+    /// The time from one sample to the next, in seconds.
+    pub interval_s: f64,
+}
+
+impl Default for AirspeedConfig {
+    fn default() -> Self {
+        Self {
+            noise_pa: 3.0,
+            interval_s: 0.02,
+        }
+    }
+}
+
+/// A range finder that looks down.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct RangeConfig {
+    /// The standard deviation of the noise, in metres.
+    pub noise_m: f64,
+    /// From how far away it sees the ground, in metres.
+    pub limit_m: f64,
+    /// The time from one sample to the next, in seconds.
+    pub interval_s: f64,
+}
+
+impl Default for RangeConfig {
+    fn default() -> Self {
+        Self {
+            noise_m: 0.03,
+            limit_m: 40.0,
+            interval_s: 0.02,
+        }
+    }
+}
+
+/// The `[sensors]` of a flight as they are written: a package, or the name of its file.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum SensorsSection {
+    Package(SensorsConfig),
+    File(PathBuf),
+}
+
+impl<'de> Deserialize<'de> for SensorsSection {
+    fn deserialize<D: Deserializer<'de>>(section: D) -> Result<Self, D::Error> {
+        let mut keys = toml::Table::deserialize(section)?;
+        match keys.remove("file") {
+            None => SensorsConfig::deserialize(keys)
+                .map(Self::Package)
+                .map_err(|error| D::Error::custom(format!("`[sensors]`: {}", error.to_string().trim_end()))),
+            Some(toml::Value::String(file)) if keys.is_empty() => Ok(Self::File(file.into())),
+            Some(toml::Value::String(_)) => Err(D::Error::custom(
+                "`file` in `[sensors]` names the whole package, so nothing can stand beside it: change that file",
+            )),
+            Some(_) => Err(D::Error::custom("`file` in `[sensors]` must be a text in quotes")),
+        }
+    }
+}

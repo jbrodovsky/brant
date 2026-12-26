@@ -95,5 +95,22 @@ The other scores compare what each autopilot *believed* with the truth: how wron
 
 ## Results
 
-[`results/all-sensors.csv`](https://github.com/jbrodovsky/brant/blob/main/crates/brant-compare/results/all-sensors.csv) has
-30 flights of each through `comparisons/box.toml`, where every sensor works all the time.
+The folder [`results`](https://github.com/jbrodovsky/brant/tree/main/crates/brant-compare/results) has one file per case,
+each with 30 flights of Brant and of PX4 1.18.0 through `comparisons/box.toml`.
+
+| Case | Brant flew the whole mission | PX4 | Beside the route, Brant | PX4 |
+|---|---:|---:|---:|---:|
+| every sensor on | 30 | 30 | 0.76 m | 0.86 m |
+| magnetometer lost | 30 | 30 | 0.76 m | 0.86 m |
+| no GNSS for 10 s | 30 | 30, all after a failsafe | 0.80 m | 1.05 m |
+| no GNSS for 30 s | 30 | 9, all after a failsafe | 3.82 m | |
+| no GNSS for 60 s | 21, all after a failsafe | 0 | 4.12 m | |
+| fixes 0.3 s late | 30 | 30 | 0.76 m | 0.93 m |
+| IMU with four times the noise, nobody told | 0 | 30 | | 0.93 m |
+| the same, Brant told | 30 | 30 | 0.75 m | 0.94 m |
+
+The distances are the median RMS of the flights that came to the end, where at least half did.
+
+**What the outages show is mostly a decision.** PX4 gives up its mission about 5 s after the last fix and lands where it
+is. Brant flies on until its position is uncertain by 50 m. Meanwhile it was up to 35 m off its route in an outage of
+30 s. Where that is too much, landing is the better choice.

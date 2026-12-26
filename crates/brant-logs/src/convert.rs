@@ -3,6 +3,7 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use strapdown::SensorSample;
 use strapdown_cli::import::{self, ImportError, ImportSummary};
 use strapdown_physics::VehicleId;
 
@@ -45,6 +46,24 @@ pub enum ConvertError {
     Delay(f64),
 }
 
+/// How many samples of a sensor were written.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SampleCount {
+    /// How many there are.
+    pub samples: usize,
+    /// How many there usually are in a second, or 0 if there are fewer than two.
+    pub rate: f64,
+}
+
+impl fmt::Display for SampleCount {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.samples {
+            0 | 1 => write!(f, "{}", self.samples),
+            samples => write!(f, "{samples} at {:.0} Hz", self.rate),
+        }
+    }
+}
+
 /// What a conversion wrote, and what a user should know of it. It prints as one line each.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Conversion {
@@ -52,6 +71,12 @@ pub struct Conversion {
     pub summary: ImportSummary,
     /// How many samples of the IMU there usually are in a second.
     pub imu_rate: f64,
+    /// How much there is of the barometer.
+    pub barometer: SampleCount,
+    /// How much there is of the magnetometer.
+    pub magnetometer: SampleCount,
+    /// How much there is of the airspeed sensor.
+    pub airspeed: SampleCount,
     /// By how much the fixes were put back in time, in seconds.
     pub gnss_delay: f64,
     /// Where that delay is from: a parameter in the log, or `None` if the caller gave it or nobody knows it.
@@ -68,6 +93,9 @@ impl fmt::Display for Conversion {
         writeln!(f, "gaps: {}", summary.gaps)?;
         writeln!(f, "GNSS fixes: {}", summary.fixes)?;
         writeln!(f, "dropped fixes: {}", summary.dropped_fixes)?;
+        writeln!(f, "barometer samples: {}", self.barometer)?;
+        writeln!(f, "magnetometer samples: {}", self.magnetometer)?;
+        writeln!(f, "airspeed samples: {}", self.airspeed)?;
         writeln!(f, "skipped samples: {}", summary.skipped_samples)?;
         let source = self.delay_parameter.as_deref().unwrap_or("not from the log");
         writeln!(f, "GNSS delay: {:.0} ms ({source})", self.gnss_delay * 1e3)?;
@@ -91,7 +119,8 @@ impl fmt::Display for Conversion {
 /// Writes what the sensors measured in the `log` of PX4 or ArduPilot to `output`, in the format of `strapdown replay`,
 /// and replaces any file there. The new log appears only once it is complete.
 ///
-/// - It has the data of the IMU, and the fixes of the first GNSS receiver.
+/// - It has the data of the IMU, the fixes of the first GNSS receiver, and what a barometer, a magnetometer and an airspeed
+///   sensor measured.
 /// - A filter starts 2 s before the first take-off, or at the first fix if nothing says when the vehicle flew. The
 ///   attitude is that of the autopilot's own estimator at that time, and the position and velocity are from the fix.
 /// - A hole in the data of the IMU of up to 1 s is a gap. After a longer one, a filter starts anew.
@@ -139,6 +168,9 @@ pub fn convert(log: &Path, output: &Path, gnss_delay: Option<f64>) -> Result<Con
     Ok(Conversion {
         summary,
         imu_rate: converted.imu_rate,
+        barometer: converted.count(|sample| matches!(sample, SensorSample::Baro(_))),
+        magnetometer: converted.count(|sample| matches!(sample, SensorSample::Mag(_))),
+        airspeed: converted.count(|sample| matches!(sample, SensorSample::Airspeed(_))),
         gnss_delay: delay,
         delay_parameter: set.map(|set| set.parameter.clone()),
         has_ellipsoidal_heights: converted.has_ellipsoidal_heights,

@@ -321,7 +321,7 @@ impl<R: BufRead, W: Write> Guide<R, W> {
             ("begin_s".to_owned(), begin.into()),
             ("duration_s".to_owned(), duration.into()),
         ]);
-        self.set("[source.sensors]", "gnss_outage", outage)
+        self.set("[source]", "gnss_outage", outage)
     }
 
     /// Asks for the parts of the autopilot.

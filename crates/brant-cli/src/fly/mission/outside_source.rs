@@ -202,7 +202,7 @@ fn fly_through_an_outage(name: &str, has_source: bool) -> Flown {
     let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/qgroundcontrol.toml");
     let mut config = FlightConfig::read(&example).unwrap();
     config.output.folder = scratch(name);
-    config.source.sensors.gnss_outage = Some(OutageConfig {
+    config.source.gnss_outage = Some(OutageConfig {
         begin_s: 60.0,
         duration_s: 3_000.0,
     });
