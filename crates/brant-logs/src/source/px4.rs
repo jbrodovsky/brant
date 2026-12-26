@@ -4,6 +4,11 @@
 //! `estimator_aid_src_`. From 1.11 on, there are `estimator_innovations` and two topics like it. Before that, all of it
 //! was in `ekf2_innovations`. The newest one that a log has is used.
 
+use std::ops::RangeInclusive;
+
+use strapdown::Micros;
+
+use crate::aiding::{AidingSample, Reading};
 use crate::flight::{
     Autopilot, Bias, BiasOf, Event, EventKind, Flight, GnssFix, Innovations, Measurement, Refusals, SetDelay, State,
     Threat, Vibration, spans_of,
@@ -12,11 +17,13 @@ use crate::recording::{Attitude, ImuSample};
 use crate::series::Series;
 use crate::table::{Table, Tables};
 
-use super::{imu_samples, is_code, length, logged, numbers, stream};
+use super::{imu_samples, is_code, length, logged, numbers, readings, stream};
 
 /// The topics that are read.
 pub(crate) const TOPICS: &[&str] = &[
     "actuator_controls_0",
+    "airspeed",
+    "airspeed_validated",
     "battery_status",
     "ekf2_innovations",
     "estimator_aid_src_airspeed",
@@ -57,6 +64,8 @@ pub(crate) const TOPICS: &[&str] = &[
 /// The longest time between two rows of the variances that still says what the variance was in between, in seconds. Some
 /// logs have one row a second.
 const SLOWEST: f64 = 3.0;
+/// The numbers that stand for a real sensor as the source of an airspeed.
+const AIRSPEED_SENSORS: RangeInclusive<f64> = 1.0..=3.0;
 const HORIZONTAL: &[&str] = &["north", "east"];
 const NED: &[&str] = &["north", "east", "down"];
 const BODY: &[&str] = &["x", "y", "z"];
@@ -860,4 +869,64 @@ pub(crate) fn attitudes(log: &Tables) -> Vec<Attitude> {
     let rows = numbers(table, ["q[0]", "q[1]", "q[2]", "q[3]"]);
     rows.map(|(time_us, quaternion)| Attitude { time_us, quaternion })
         .collect()
+}
+
+/// What the barometer, the magnetometer and the airspeed sensor in use measured.
+pub(crate) fn aiding(log: &Tables) -> Vec<AidingSample> {
+    let mut samples = Vec::new();
+    if let Some(table) = log.table("vehicle_air_data", 0) {
+        let table = at_sample_times(table);
+        samples.extend(readings(&table, ["baro_pressure_pa"], |[pressure]| {
+            Reading::Pressure(pressure)
+        }));
+    }
+    if let Some(table) = log.table("vehicle_magnetometer", 0) {
+        let axes = ["magnetometer_ga[0]", "magnetometer_ga[1]", "magnetometer_ga[2]"];
+        samples.extend(readings(&at_sample_times(table), axes, Reading::Field));
+    }
+    samples.extend(airspeeds(log));
+    samples
+}
+
+/// The airspeeds that the estimator gets: those that PX4 has checked and calibrated, or the raw ones if it checks none.
+///
+/// Without a sensor that works, PX4 can put the ground speed less the wind in its place, or an airspeed from the thrust.
+/// The first of these is from GNSS, and neither is a measurement, so they are left out.
+fn airspeeds(log: &Tables) -> Vec<AidingSample> {
+    let Some(checked) = log.table("airspeed_validated", 0) else {
+        return log.table("airspeed", 0).map_or_else(Vec::new, |table| {
+            readings(&at_sample_times(table), ["indicated_airspeed_m_s"], |[airspeed]| {
+                Reading::Airspeed(airspeed)
+            })
+            .collect()
+        });
+    };
+    let mut checked = checked.clone();
+    // Both fields were renamed.
+    for (name, older) in [
+        ("airspeed_source", "selected_airspeed_index"),
+        ("calibrated_airspeed_m_s", "equivalent_airspeed_m_s"),
+    ] {
+        if let Some(column) = checked.columns.remove(older) {
+            checked.columns.entry(name.to_owned()).or_insert(column);
+        }
+    }
+    numbers(&checked, ["airspeed_source", "calibrated_airspeed_m_s"])
+        .filter(|(_, [source, _])| AIRSPEED_SENSORS.contains(source))
+        .map(|(time_us, [_, airspeed])| AidingSample {
+            time_us,
+            reading: Reading::Airspeed(airspeed),
+        })
+        .collect()
+}
+
+/// `table` at the times at which its rows were measured, where it has them, and not at those at which they were sent.
+fn at_sample_times(table: &Table) -> Table {
+    let mut table = table.clone();
+    let sampled = table.columns.remove("timestamp_sample").unwrap_or_default();
+    for (time, sampled) in table.time_us.iter_mut().zip(sampled) {
+        let sampled = Micros::from_seconds(sampled / 1e6).filter(|sampled| sampled.0 > 0);
+        *time = sampled.map_or(*time, |sampled| sampled.0.min(*time));
+    }
+    table
 }
