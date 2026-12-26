@@ -139,6 +139,7 @@ fn setup(config: &SailConfig) -> Result<Setup<'_, Otter>, FlightError> {
             sensors: on_board,
             date: config.source.date,
         },
+        arming: &config.arming,
         guidance: &config.guidance,
         output: &config.output,
     })

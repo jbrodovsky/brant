@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 use std::{panic, thread};
 
 use brant_cli::config::{
-    ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig, ImuKey,
-    LateMeasurements, MissionSource, OutageConfig, Output, RouteConfig, SensorsConfig, SimulatorKind, SimulatorSource,
-    StartConfig, VehicleConfig, VehicleKind, WindConfig,
+    ArmingConfig, ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig,
+    ImuKey, LateMeasurements, MissionSource, OutageConfig, Output, RouteConfig, SensorsConfig, SimulatorKind,
+    SimulatorSource, StartConfig, VehicleConfig, VehicleKind, WindConfig,
 };
 use brant_cli::fly::{self, BadEnd, FlightError, FlightPart, FlightSummary, StageSummary};
 use brant_cli::plan::plan_mission;
@@ -372,6 +372,7 @@ fn in_code(output: &Path) -> FlightConfig {
             file: demo_folder().join("mission.toml"),
         }),
         mavlink: None,
+        arming: ArmingConfig::default(),
         output: Output::new(output.to_owned()),
     }
 }
@@ -433,6 +434,25 @@ fn refused(change: impl FnOnce(&mut FlightConfig), parts: &[&str]) {
     assert!(!folder.exists());
 }
 
+/// An ordinary receiver is off by more than 1.5 m for minutes on end. An estimator that says so keeps the vehicle on the
+/// ground, unless the config allows for it.
+#[test]
+fn an_estimator_that_states_a_lasting_error_takes_off_if_the_config_allows_for_it() {
+    let mut config = demo(VehicleKind::Multirotor, &folder("lasting_error"));
+    config.source.gnss_outage = None;
+    config.estimator.gnss_lasting_error_ned_m = [1.5, 1.5, 3.0];
+    let message = fly::run(&config).unwrap_err().to_string();
+    for part in ["gave up its take-off", "position", "height", "[arming]"] {
+        assert!(message.contains(part), "no {part} in: {message}");
+    }
+    config.arming = ArmingConfig {
+        position_m: 3.0,
+        height_m: 5.0,
+    };
+    let summary = fly::run(&config).unwrap();
+    assert!(summary.mission.unwrap().touchdown.is_some());
+}
+
 #[test]
 fn what_cannot_be_flown_is_refused_before_anything_is_written() {
     refused(
@@ -448,6 +468,12 @@ fn what_cannot_be_flown_is_refused_before_anything_is_written() {
     );
     let nowhere = |config: &mut FlightConfig| config.mission.as_mut().unwrap().file = PathBuf::from("no.toml");
     refused(nowhere, &["no.toml"]);
+    refused(|config| config.arming.height_m = 0.0, &["[arming]", "height_m"]);
+    let legs = |config: &mut FlightConfig| {
+        config.mission = None;
+        config.arming.height_m = 5.0;
+    };
+    refused(legs, &["[arming]", "legs"]);
     refused(
         |config| config.source.start.speed_m_s = Some(5.0),
         &["speed_m_s", "at rest"],
@@ -516,6 +542,19 @@ fn a_vehicle_that_never_gets_ready_says_why() {
     };
     assert_eq!(summary.duration, Micros(0));
     assert_eq!(summary.mission.unwrap().stages, []);
+}
+
+/// Its estimator would be wrong about how well it knows the vehicle's motion.
+#[test]
+fn a_vehicle_whose_imu_is_noisier_than_stated_stays_on_the_ground() {
+    let mut config = demo(VehicleKind::Multirotor, &folder("noisy_imu"));
+    let mut sensors = config.sensors_on_board();
+    sensors.imu[0].noise_scale *= 4.0;
+    config.sensors = Some(sensors);
+    let message = fly::run(&config).unwrap_err().to_string();
+    for part in ["on the ground", "doesn't get ready"] {
+        assert!(message.contains(part), "no {part} in: {message}");
+    }
 }
 
 /// It would wait for its heading or its position for good, so it is refused before anything flies.

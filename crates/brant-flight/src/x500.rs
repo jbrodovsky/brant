@@ -70,6 +70,8 @@ pub fn manoeuvres() -> MultirotorManoeuvres {
         arrival_distance: meters(1.0),
         // The velocity is trusted up to a deviation of 0.5 m/s.
         arrival_speed: meters_per_second(0.5),
+        // More than a gust pushes it away while GNSS is there.
+        hover_reach: meters(5.0),
         // PX4's speed down in a mission.
         descent_speed: meters_per_second(1.5),
         // One metre to slow down, and two for the height of the start, which is known no better than that.

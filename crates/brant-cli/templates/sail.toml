@@ -210,6 +210,14 @@ kind = "integral-line-of-sight"
 [mission]
 file = "mission.toml"
 
+# How well the boat has to know where it is before it is let go, as standard
+# deviations; that of the position is for north and east together. An ordinary
+# receiver is off by more for minutes. If `gnss_lasting_error_ned_m` in
+# `[estimator]` says so, allow for it here.
+[arming]
+#position_m = 1.5
+#height_m = 1.5
+
 # --------------------------------------------------------------- What it leaves
 
 # The folder gets the log, sail.mcap, and two plots.

@@ -10,9 +10,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use brant_cli::config::{
-    AirspeedConfig, BaroConfig, BoatConfig, ControllerConfig, CurrentConfig, DriveFile, EstimatorConfig, FenceConfig,
-    FlightConfig, GnssConfig, GoalConfig, GroundConfig, GuidanceConfig, HillConfig, ImuChipConfig, ImuConfig,
-    ImuFailureConfig, ImuFailureKind, ItemConfig, LegConfig, LidarSensorConfig, MagConfig, MavlinkConfig,
+    AirspeedConfig, ArmingConfig, BaroConfig, BoatConfig, ControllerConfig, CurrentConfig, DriveFile, EstimatorConfig,
+    FenceConfig, FlightConfig, GnssConfig, GoalConfig, GroundConfig, GuidanceConfig, HillConfig, ImuChipConfig,
+    ImuConfig, ImuFailureConfig, ImuFailureKind, ItemConfig, LegConfig, LidarSensorConfig, MagConfig, MavlinkConfig,
     MissionConfig, MissionSource, MountingConfig, OdometryConfig, OdometryKind, OdometrySensorConfig, OutageConfig,
     PlaceConfig, RangeConfig, ReceiverConfig, RecordConfig, RobotConfig, RoomsSource, RouteConfig, RouteStartConfig,
     SailConfig, SensorsConfig, SimulatorSource, StartConfig, StartHeadingConfig, TagConfig, TagUncertaintyConfig,
@@ -143,6 +143,7 @@ fn the_template_of_a_flight_has_every_key_and_every_choice() {
         ("sensors.range", keys::<RangeConfig>()),
         ("vehicle", keys::<VehicleConfig>()),
         ("estimator", keys_of_an_estimator()),
+        ("arming", keys::<ArmingConfig>()),
         ("controller", keys::<ControllerConfig>()),
         ("mission", keys::<MissionSource>()),
         ("mavlink", keys::<MavlinkConfig>()),
@@ -284,6 +285,7 @@ fn the_template_of_a_trip_has_every_key_and_the_true_defaults() {
         ("sensors.range", keys::<RangeConfig>()),
         ("vehicle", keys::<BoatConfig>()),
         ("estimator", keys_of_an_estimator()),
+        ("arming", keys::<ArmingConfig>()),
         ("mission", keys::<MissionSource>()),
         ("output", keys::<brant_cli::config::Output>()),
     ] {

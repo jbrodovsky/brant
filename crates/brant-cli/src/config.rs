@@ -33,8 +33,8 @@ use serde::{Deserialize, Deserializer};
 
 pub use drive::{DriveFile, PlaceConfig, RobotConfig, RobotKind, RoomsSource, ZoneConfig};
 pub use flight::{
-    ControllerConfig, ControllerKind, FlightConfig, GuidanceConfig, ImuFailureConfig, ImuFailureKind, LegConfig,
-    MissionSource, OrbitDirection, OutageConfig, SimulatorKind, SimulatorSource, StartConfig, VehicleConfig,
+    ArmingConfig, ControllerConfig, ControllerKind, FlightConfig, GuidanceConfig, ImuFailureConfig, ImuFailureKind,
+    LegConfig, MissionSource, OrbitDirection, OutageConfig, SimulatorKind, SimulatorSource, StartConfig, VehicleConfig,
     VehicleKind, WindConfig,
 };
 pub use mavlink::{MavlinkConfig, OdometryConfig};

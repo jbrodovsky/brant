@@ -5,6 +5,7 @@ use std::ops::RangeInclusive;
 use std::path::PathBuf;
 
 use brant_flight::{ControlFault, Failure};
+use brant_msgs::message::{Missing, Obstacle};
 use brant_msgs::{FrameError, TooLong, message};
 use strapdown::uom::si::f64::{Length, Time, Velocity};
 use strapdown::uom::si::{length, time, velocity};
@@ -122,8 +123,14 @@ pub enum BadEnd {
     #[error("the vehicle refused to be armed: {0}")]
     NotArmed(message::Refusal),
     /// The vehicle gave up its take-off, because it couldn't trust its navigation any more.
-    #[error("the vehicle gave up its take-off, because it couldn't trust its navigation")]
-    GaveUp,
+    #[error(
+        "the vehicle gave up its take-off, because it couldn't trust its navigation: {doubts}. `[arming]` in the \
+        config says how well it has to know its position and its height"
+    )]
+    GaveUp {
+        /// What it couldn't trust, and why.
+        doubts: message::Doubts,
+    },
     /// The vehicle flew into the ground when it was neither landing nor coming down.
     #[error("the vehicle hit the ground at {:.1} m/s", speed.get::<velocity::meter_per_second>())]
     HitTheGround {
@@ -149,7 +156,17 @@ pub enum BadEnd {
 }
 
 fn why_not(reasons: Option<&message::NotReady>) -> String {
-    reasons.map_or_else(|| "it didn't say why".to_owned(), ToString::to_string)
+    let Some(reasons) = reasons else {
+        return "it didn't say why".to_owned();
+    };
+    let is_moving = |obstacle: &Obstacle| matches!(obstacle, Obstacle::Alignment(Missing::Moving { .. }));
+    let hint = if reasons.0.iter().flatten().any(is_moving) {
+        ". If it stands still, then its IMU is noisier than `accel_noise_m_s2_per_sqrt_hz` and \
+         `gyro_noise_rad_s_per_sqrt_hz` in `[estimator]` say"
+    } else {
+        ""
+    };
+    format!("{reasons}{hint}")
 }
 
 /// The heights at which a flight can be, in metres above the ellipsoid. They leave 100 m to the ends of the standard

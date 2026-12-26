@@ -6,8 +6,8 @@ use serde::Deserialize;
 
 use super::sensors::SensorsSection;
 use super::{
-    ConfigError, Date, EstimatorConfig, EstimatorSection, GuidanceConfig, ImuKey, MissionSource, OutageConfig, Output,
-    SensorsConfig, SimulatorKind, StartConfig, read_flight,
+    ArmingConfig, ConfigError, Date, EstimatorConfig, EstimatorSection, GuidanceConfig, ImuKey, MissionSource,
+    OutageConfig, Output, SensorsConfig, SimulatorKind, StartConfig, read_flight,
 };
 
 /// The settings of a trip on simulated water. The sections have the names of those of a [`FlightConfig`](super::FlightConfig), and
@@ -83,6 +83,8 @@ pub struct SailConfig {
     /// What of [`estimator`](Self::estimator) holds for the estimator of every IMU, if there are several. Those of the others are
     /// told of their own IMU for the rest. In a file, that is what `[estimator]` says of the IMU.
     pub for_every_imu: Vec<ImuKey>,
+    /// How well the boat has to know where it is before it is let go.
+    pub arming: ArmingConfig,
     /// The law that steers along a line.
     pub guidance: GuidanceConfig,
     /// Where to go.
@@ -126,6 +128,7 @@ impl SailConfig {
                 ..EstimatorConfig::new(super::EstimatorKind::Ekf)
             },
             for_every_imu: Vec::new(),
+            arming: ArmingConfig::default(),
             guidance: GuidanceConfig::IntegralLineOfSight {
                 lookahead_m: None,
                 integral_gain_m_s: None,
@@ -162,6 +165,8 @@ struct SailFile {
     #[serde(default)]
     sensors: Option<SensorsSection>,
     estimator: EstimatorSection,
+    #[serde(default)]
+    arming: ArmingConfig,
     guidance: GuidanceConfig,
     mission: MissionSource,
     output: Output,
@@ -175,6 +180,7 @@ impl SailFile {
             for_every_imu: self.estimator.about_every_imu(),
             estimator: self.estimator.for_flight(sensors.as_ref()),
             sensors,
+            arming: self.arming,
             guidance: self.guidance,
             mission: self.mission,
             output: self.output,

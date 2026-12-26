@@ -111,7 +111,7 @@ fn a_mission_that_leaves_late_fixes_unused_does_not_take_off() {
         let FlightError::EndedBadly { summary, cause, .. } = error else {
             panic!("{message}");
         };
-        assert!(matches!(cause, BadEnd::GaveUp), "{cause:?}");
+        assert!(matches!(cause, BadEnd::GaveUp { .. }), "{cause:?}");
         let (accepted, unused) = positions(&summary);
         assert!(accepted == 0 && unused > 0, "{summary}");
     }

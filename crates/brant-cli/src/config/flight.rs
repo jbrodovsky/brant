@@ -4,6 +4,8 @@
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Deserializer};
+use strapdown::HealthLimits;
+use strapdown::uom::si::length;
 
 use super::sections::{numbered_sections, part_section};
 use super::sensors::SensorsSection;
@@ -21,7 +23,7 @@ use super::{
 /// use std::path::PathBuf;
 ///
 /// use brant_cli::config::{
-///     ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig,
+///     ArmingConfig, ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig,
 ///     LateMeasurements, LegConfig, Output, SimulatorKind, SimulatorSource, StartConfig, VehicleConfig, VehicleKind, WindConfig,
 /// };
 ///
@@ -54,6 +56,7 @@ use super::{
 ///     leg: vec![LegConfig::Line { north_m: 200.0, east_m: 0.0, height_m: 260.0, speed_m_s: 5.0 }],
 ///     mission: None,
 ///     mavlink: None,
+///     arming: ArmingConfig::default(),
 ///     output: Output::new(PathBuf::from("target/flight")),
 /// };
 /// let file = r#"
@@ -133,6 +136,8 @@ pub struct FlightConfig {
     pub mission: Option<MissionSource>,
     /// Lets a ground station plan the mission and command the vehicle, in place of legs or a mission file.
     pub mavlink: Option<MavlinkConfig>,
+    /// How well the vehicle has to know where it is before it takes off. It isn't for legs, which begin in the air.
+    pub arming: ArmingConfig,
     /// Where the results go.
     pub output: Output,
 }
@@ -175,6 +180,8 @@ struct FlightFile {
     mission: Option<MissionSource>,
     #[serde(default)]
     mavlink: Option<MavlinkConfig>,
+    #[serde(default)]
+    arming: ArmingConfig,
     output: Output,
 }
 
@@ -191,6 +198,7 @@ impl FlightFile {
             leg: self.leg,
             mission: self.mission,
             mavlink: self.mavlink,
+            arming: self.arming,
             output: self.output,
         }
     }
@@ -203,6 +211,30 @@ impl TryFrom<FlightFile> for FlightConfig {
         let sensors = file.sensors.take();
         let sensors = sensors.map(|sensors| sensors.inline("FlightConfig::read"));
         Ok(file.with_sensors(sensors.transpose()?))
+    }
+}
+
+/// How well a vehicle on the ground has to know where it is, by its own account, before it takes off.
+///
+/// The defaults are those of [`HealthLimits`], for a vehicle that is to stay and to land within 3 m. An ordinary receiver
+/// is off by more than that for minutes on end. An estimator that is told so, with its `gnss_lasting_error_ned_m`,
+/// states it, and then the vehicle only takes off if these numbers allow for it.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ArmingConfig {
+    /// The largest standard deviation of the position on the level, to the north and to the east together, in metres.
+    pub position_m: f64,
+    /// The largest standard deviation of the height, in metres.
+    pub height_m: f64,
+}
+
+impl Default for ArmingConfig {
+    fn default() -> Self {
+        let limits = HealthLimits::default();
+        Self {
+            position_m: limits.position.get::<length::meter>(),
+            height_m: limits.height.get::<length::meter>(),
+        }
     }
 }
 

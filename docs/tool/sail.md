@@ -54,7 +54,7 @@ like that of a flight, so [`replay`](replay.md), [`outage`](outage.md), [`doctor
 --8<-- "examples/sail.toml"
 ```
 
-`[sensors]`, `[estimator]`, `[guidance]` and `[output]` are [those of a flight](fly.md#the-config). There is no `[controller]`, because a
+`[sensors]`, `[estimator]`, `[arming]`, `[guidance]` and `[output]` are [those of a flight](fly.md#the-config). There is no `[controller]`, because a
 boat has no attitude to choose one for, and no wind, because the simulated boat doesn't feel it.
 
 `brant setup sail` prints a file with every option. `--seed` and `--output` win over the file, and `--json FILE` writes the results for

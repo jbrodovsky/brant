@@ -7,7 +7,7 @@
 //! | `Wait` | It stands with its motors idle. | when the commander says so |
 //! | `TakeOff`, `Climb` | It goes straight up, or straight down. | when it has come to rest at the height |
 //! | `Line` | It follows the line and stops at the end. | when it has come to rest there |
-//! | `Loiter` | It hovers over the place, whatever the radius is. | when the time is up |
+//! | `Loiter` | It hovers over the place, whatever the radius is. | when it has been there for the time |
 //! | `Land` | It goes over the place, at the height that it has, and comes down there. | when it stands |
 //! | `Descend` | It comes down level, wherever the wind takes it. | when it stands |
 //!
@@ -61,6 +61,12 @@ pub struct MultirotorManoeuvres {
     pub arrival_distance: Length,
     /// How slow it has to be to have arrived, over the ground and up or down.
     pub arrival_speed: Velocity,
+    /// The time of a loiter counts while the vehicle is closer to its place than this, over the ground and in height. After a
+    /// [descent](Manoeuvre::Descend) in the middle of a loiter, it can be much farther away, and its way back doesn't count.
+    ///
+    /// **It has to be more than gusts and the errors of the navigation move the vehicle.** One that is seldom so close takes
+    /// longer over its loiter, and one that never is hovers there until it is told to go on.
+    pub hover_reach: Length,
     /// How fast it sinks in a landing while the ground is far away.
     pub descent_speed: Velocity,
     /// Closer to the ground than this, it only takes off and lands. It sinks at `landing_speed`, and goes up to this
@@ -115,6 +121,11 @@ pub struct MultirotorMemory {
     is_there: bool,
     /// In a landing: since when it has neither sunk nor been lifted.
     still_since: Option<Time>,
+    /// In a loiter: for how long it has been at its place.
+    hovered: Time,
+    /// In a loiter: how long that had been going on when this was asked last. `None` if it hasn't been, so that whatever was
+    /// before the first time doesn't count.
+    asked_at: Option<Time>,
 }
 
 /// How a manoeuvre began.
@@ -157,7 +168,7 @@ impl Manoeuvres for MultirotorPilot {
             Manoeuvre::TakeOff { to } => self.take_off(to.height, &beginning, now),
             Manoeuvre::Climb { to } => self.climb(&to, beginning.heading, now),
             Manoeuvre::Line { from, to } => self.fly_line(from, to, now, &mut memory.is_there),
-            Manoeuvre::Loiter { center, duration, .. } => self.hover(&center, duration, &beginning, now),
+            Manoeuvre::Loiter { center, duration, .. } => self.hover(&center, duration, &beginning, now, memory),
             Manoeuvre::Land { place } => self.land(&place, &beginning, now, memory),
             Manoeuvre::Descend => self.descend(now, memory),
         }
@@ -216,19 +227,26 @@ impl MultirotorPilot {
 
     /// A loiter of a mission is at the height that the mission says. It has a duration, and a hold hasn't. A hold can be
     /// asked for at any moment, also close to the ground.
+    ///
+    /// Only the time at its place counts, and not the way back to it after an interruption.
     fn hover(
         &self,
         center: &PathPoint,
         duration: Option<Time>,
         beginning: &Beginning,
         now: &Situation,
+        memory: &mut MultirotorMemory,
     ) -> (Order, Progress) {
         let Some(duration) = duration else {
             let above = higher(center, beginning.too_low_by);
             return (self.go_to(&above, beginning.heading, now), Progress::InTheAir);
         };
         let order = self.go_to(center, beginning.heading, now);
-        (order, done_if(now.elapsed >= duration))
+        if is_within(self.numbers.hover_reach, center, now) {
+            memory.hovered += now.elapsed - memory.asked_at.unwrap_or(now.elapsed);
+        }
+        memory.asked_at = Some(now.elapsed);
+        (order, done_if(memory.hovered >= duration))
     }
 
     fn land(
@@ -382,6 +400,11 @@ fn length_of(from: &PathPoint, to: &PathPoint) -> Length {
     Length::new::<length::meter>((to.ground() - from.ground()).norm())
 }
 
+/// Whether the vehicle is this close to `place`, in metres, over the ground and in height.
+fn is_within(reach: Length, place: &PathPoint, now: &Situation) -> bool {
+    length_of(&PathPoint::of(&now.state), place) < reach && (place.height - now.state.height).abs() < reach
+}
+
 fn course_of(from: &PathPoint, to: &PathPoint) -> Angle {
     let way = to.ground() - from.ground();
     Angle::new::<angle::radian>(libm::atan2(way.y, way.x))
@@ -404,6 +427,7 @@ fn check_that_all_are_positive(numbers: &MultirotorManoeuvres) -> Result<(), Con
         braking_distance,
         arrival_distance,
         arrival_speed,
+        hover_reach,
         descent_speed,
         landing_height,
         landing_speed,
@@ -420,6 +444,7 @@ fn check_that_all_are_positive(numbers: &MultirotorManoeuvres) -> Result<(), Con
         (braking_distance.value, "braking_distance isn't a positive number"),
         (arrival_distance.value, "arrival_distance isn't a positive number"),
         (arrival_speed.value, "arrival_speed isn't a positive number"),
+        (hover_reach.value, "hover_reach isn't a positive number"),
         (descent_speed.value, "descent_speed isn't a positive number"),
         (landing_height.value, "landing_height isn't a positive number"),
         (landing_speed.value, "landing_speed isn't a positive number"),
@@ -517,5 +542,98 @@ fn level(thrust: Force, now: &FlightState) -> AttitudeThrust {
         attitude: Rot::from_roll_pitch_heading(attitude),
         rate: Vec3::zeros(),
         thrust,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MultirotorManoeuvres, MultirotorMemory, MultirotorPilot};
+    use crate::testing::{meters, seconds};
+    use crate::{FlightState, Manoeuvre, Manoeuvres, Multirotor, PathPoint, Progress, Situation, x500};
+    use strapdown::uom::si::f64::Angle;
+    use strapdown::uom::si::length;
+    use strapdown::{Micros, Rot, Vec3};
+
+    fn point(north: f64, height: f64) -> PathPoint {
+        PathPoint {
+            north: meters(north),
+            east: meters(0.0),
+            height: meters(height),
+        }
+    }
+
+    /// At rest so far north and so high, after so many seconds of its manoeuvre.
+    fn at(north: f64, height: f64, elapsed: f64) -> Situation {
+        Situation {
+            state: FlightState {
+                time: Micros(0),
+                position: Vec3::north_east_down::<length::meter>(north, 0.0, -height),
+                velocity: Vec3::zeros(),
+                attitude: Rot::level_north(),
+                rate: Vec3::zeros(),
+                height: meters(height),
+                dynamic_pressure: None,
+            },
+            setpoint: None,
+            height_above_ground: None,
+            height_deviation: meters(0.0),
+            start: point(0.0, 0.0),
+            start_heading: Angle::default(),
+            elapsed: seconds(elapsed),
+        }
+    }
+
+    fn pilot(hover_reach: f64) -> MultirotorPilot {
+        let control = Multirotor::new(&x500::properties(), &x500::response()).unwrap();
+        let numbers = MultirotorManoeuvres {
+            hover_reach: meters(hover_reach),
+            ..x500::manoeuvres()
+        };
+        MultirotorPilot::new(control, numbers).unwrap()
+    }
+
+    fn loiter(duration: f64) -> Manoeuvre {
+        Manoeuvre::Loiter {
+            center: point(100.0, 40.0),
+            radius: Some(meters(50.0)),
+            duration: Some(seconds(duration)),
+        }
+    }
+
+    #[test]
+    fn a_vehicle_that_is_moved_farther_can_have_a_larger_reach() {
+        for (reach, progress) in [(5.0, Progress::InTheAir), (10.0, Progress::Done)] {
+            let mut memory = MultirotorMemory::default();
+            let mut fly = |now| pilot(reach).fly(&loiter(30.0), &now, &mut memory).1;
+            fly(at(108.0, 40.0, 0.0));
+            assert_eq!(fly(at(108.0, 40.0, 30.0)), progress);
+        }
+    }
+
+    #[test]
+    fn what_was_before_the_pilot_was_first_asked_does_not_count() {
+        let mut memory = MultirotorMemory::default();
+        let mut fly = |elapsed| pilot(5.0).fly(&loiter(30.0), &at(100.0, 40.0, elapsed), &mut memory).1;
+        assert_eq!(
+            [20.0, 40.0, 50.0].map(&mut fly),
+            [Progress::InTheAir, Progress::InTheAir, Progress::Done]
+        );
+    }
+
+    /// It was interrupted after 20 s, and has drifted. The time of the manoeuvre goes on when it flies back.
+    #[test]
+    fn the_way_back_to_a_loiter_is_no_part_of_it() {
+        let mut memory = MultirotorMemory::default();
+        let mut progress = |now| pilot(5.0).fly(&loiter(30.0), &now, &mut memory).1;
+        assert_eq!(progress(at(100.0, 40.0, 0.0)), Progress::InTheAir);
+        // A gust doesn't stop the clock.
+        assert_eq!(progress(at(102.0, 41.0, 20.0)), Progress::InTheAir);
+        // It is too far away, and then right above the place.
+        assert_eq!(progress(at(60.0, 40.0, 30.0)), Progress::InTheAir);
+        assert_eq!(progress(at(100.0, 70.0, 45.0)), Progress::InTheAir);
+        // It is back, for 9 s and then for 10 s.
+        assert_eq!(progress(at(100.0, 70.0, 50.0)), Progress::InTheAir);
+        assert_eq!(progress(at(100.0, 40.0, 59.0)), Progress::InTheAir);
+        assert_eq!(progress(at(100.0, 40.0, 60.0)), Progress::Done);
     }
 }

@@ -197,6 +197,11 @@ fn what_it_cannot_do_is_refused() {
         &["[source.current]", "1.4 m/s", "2.8 m/s"],
     );
     assert_refused(
+        "arming",
+        |config| config.arming.position_m = 0.0,
+        &["[arming]", "position_m"],
+    );
+    assert_refused(
         "no number",
         |config| config.source.current.to_north_m_s = f64::NAN,
         &["[source.current]", "to_north_m_s"],

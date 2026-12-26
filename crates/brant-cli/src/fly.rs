@@ -55,7 +55,7 @@ use strapdown::{
 };
 use strapdown_physics::{Multirotor, Simulator};
 
-use crate::config::{FlightConfig, Output as OutputConfig, VehicleKind};
+use crate::config::{ArmingConfig, FlightConfig, Output as OutputConfig, VehicleKind};
 use strapdown_cli::log::FlightTruth;
 
 pub use crate::size::Size;
@@ -221,6 +221,11 @@ fn orders_of(config: &FlightConfig) -> Result<Option<Orders<'_>>, FlightError> {
         return Err(Section::new("[mission]").refuse(format!("there is a `[[leg]]` too, {either}")));
     }
     let Some(mavlink) = &config.mavlink else {
+        if config.mission.is_none() && config.arming != ArmingConfig::default() {
+            return Err(
+                Section::new("[arming]").refuse("it is for a flight from the ground, and legs begin in the air")
+            );
+        }
         return Ok(config.mission.as_ref().map(Orders::File));
     };
     let section = Section::new("[mavlink]");
@@ -245,6 +250,7 @@ fn mission_setup<V: SimulatedVehicle>(config: &FlightConfig, sources: Sources) -
         imu_failures: ImuFailures::new(config)?,
         wind_speed: world::mean_wind(&config.source.wind)?.norm(),
         estimator: EstimatorSetup::of(config),
+        arming: &config.arming,
         guidance: &config.guidance,
         output: &config.output,
     })
