@@ -136,4 +136,5 @@ nav:
       - Drivers: extending/drivers.md
       - Firmware and messages: extending/firmware.md
   - Examples: examples/index.md
+  - Scoreboard: scoreboard.md
   - Design decisions: design.md
