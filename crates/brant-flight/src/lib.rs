@@ -20,7 +20,8 @@
 //!    these could not give goes back to the attitude controller, with [`AttitudeLaw::hold_integrals`].
 //!
 //! A boat or a rover goes the same way with a [`HeadingSpeed`] and a [`YawThrust`] instead, and [`PidSteering`] between
-//! them. A small robot whose wheels hold their own speed has the parts in [`wheels`], and needs no IMU. The [`motion`]
+//! them. A small robot whose wheels hold their own speed has the parts in [`wheels`], and needs no IMU, and a
+//! [`CollisionGuard`] stops it before it runs into something. The [`motion`]
 //! module says how all kinds fit into one [`Autopilot`].
 //!
 //! The command can come from a [`PathFollower`]. It follows a line or an orbit with any [`CourseLaw`], and the
@@ -68,6 +69,7 @@ pub mod aerosonde;
 pub mod arming;
 pub mod attitude;
 pub mod autopilot;
+pub mod collision_guard;
 pub mod commander;
 pub mod doubts;
 pub mod failsafe;
@@ -101,6 +103,7 @@ pub mod x500;
 pub use arming::{NotReady, Obstacle};
 pub use attitude::{AttitudeLaw, PidAttitude, torque_and_thrust, torque_limits};
 pub use autopilot::{Autopilot, AutopilotConfig, Failure, Output, Status};
+pub use collision_guard::{CollisionGuard, CollisionGuardConfig, Echo, GuardReason, Guarded, RobotShape};
 pub use commander::{Commander, CommanderConfig, CommanderOutput, CommanderStatus, Disarmed, NoisyImu};
 pub use doubts::{Doubted, Doubts, LASTING_DOUBT};
 pub use failsafe::{Failsafe, LASTING_FAILURE, lost_limits};
@@ -131,6 +134,7 @@ pub use state::FlightState;
 pub use steering::{HeadingSpeed, PidSteering, YawThrust};
 pub use strapdown;
 pub use vehicle::{Allocated, AttitudeThrust, TorqueThrust, Vehicle};
+pub use wheels::pilot::{DifferentialRobotManoeuvres, DifferentialRobotMemory, DifferentialRobotPilot};
 pub use wheels::{DifferentialRobot, DifferentialRobotProperties, SpeedTurn, TurnToHeading, WheelMotion};
 
 /// The README, so that its examples are compiled with the documentation tests.

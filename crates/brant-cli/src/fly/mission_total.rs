@@ -294,7 +294,7 @@ impl MissionSummary {
 }
 
 /// A few words for the table.
-const fn what_it_does(stage: &Stage) -> &'static str {
+pub(crate) const fn what_it_does(stage: &Stage) -> &'static str {
     match (stage.mode, stage.manoeuvre) {
         (_, Manoeuvre::Wait) => "waits",
         (_, Manoeuvre::TakeOff { .. }) => "takes off",

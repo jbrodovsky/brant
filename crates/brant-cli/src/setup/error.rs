@@ -1,7 +1,7 @@
 //! What can go wrong while a config file is set up.
 
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Why there is no new config file.
 #[derive(Debug, thiserror::Error)]
@@ -35,4 +35,12 @@ pub enum SetupError {
         /// The key.
         key: &'static str,
     },
+}
+
+impl SetupError {
+    /// Fails if there is something at `file` already.
+    pub(super) fn refuse_existing(file: Option<&Path>) -> Result<(), Self> {
+        file.filter(|path| path.exists())
+            .map_or(Ok(()), |path| Err(Self::Exists { path: path.to_owned() }))
+    }
 }

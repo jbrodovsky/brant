@@ -542,3 +542,72 @@ mod tests {
         assert_eq!(named.step(2.0, 0.1), Ok(2.0));
     }
 }
+
+mod kept {
+    use brant_blocks::{Block, Kept, diagram, without_age};
+
+    diagram! {
+        /// Adds up measurements that come now and then, at a slower rate than they can come.
+        struct Slow {
+            rate slow = every 3;
+            rate medium = every 2;
+            input fix: Option<f64>;
+            output kept: Option<Kept<f64>>;
+            output sampled: Option<f64>;
+            output twice: Option<f64>;
+            function keeper: same(kept: Option<Kept<f64>>) -> Option<Kept<f64>> @ slow;
+            function sampler: same(fix: Option<f64>) -> Option<f64> @ slow;
+            function first: same(fix: Option<f64>) -> Option<f64> @ medium;
+            function second: without_age(kept: Option<Kept<f64>>) -> Option<f64> @ slow;
+            wire fix -> keep -> keeper -> hold -> kept;
+            wire fix -> sample -> sampler -> hold -> sampled;
+            wire fix -> sample -> first -> keep -> second -> hold -> twice;
+        }
+    }
+
+    const fn same<T>(signal: T) -> T {
+        signal
+    }
+
+    #[test]
+    fn a_measurement_between_two_runs_is_handed_over_once() {
+        let mut diagram = Slow::new(SlowBlocks {});
+        let mut run = |fix| diagram.step(fix, 0.25).unwrap();
+        // Steps 0, 3, 6 and 9 run the slow ones, and 0, 2, 4, 6 and 8 the medium one.
+        let fixes = [
+            None,
+            Some(1.0),
+            None,
+            None,
+            Some(2.0),
+            Some(3.0),
+            Some(4.0),
+            None,
+            Some(5.0),
+            None,
+        ];
+        let outputs = fixes.map(&mut run);
+        let kept = [0, 3, 6, 9].map(|step| outputs[step].kept);
+        let ages = [None, Some((1.0, 0.5)), Some((4.0, 0.0)), Some((5.0, 0.25))];
+        assert_eq!(kept, ages.map(|kept| kept.map(|(value, age)| Kept { value, age })));
+        assert_eq!(
+            [0, 3, 6, 9].map(|step| outputs[step].sampled),
+            [None, None, Some(4.0), None]
+        );
+        // From one slower rate to another. The medium one repeats its last output, but that isn't a new one.
+        assert_eq!(
+            [0, 3, 6, 9].map(|step| outputs[step].twice),
+            [None, None, Some(4.0), Some(5.0)]
+        );
+    }
+
+    #[test]
+    fn a_reset_forgets_what_was_kept() {
+        let mut diagram = Slow::new(SlowBlocks {});
+        for fix in [None, Some(1.0)] {
+            diagram.step(fix, 0.25).unwrap();
+        }
+        diagram.reset();
+        assert_eq!(diagram.step(None, 0.25).unwrap().kept, None);
+    }
+}

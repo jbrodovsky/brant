@@ -494,6 +494,9 @@ where
     /// If the vehicle loses height, its airspeed sensor may be to blame, so that isn't believed any more. If it still
     /// loses height then, there is nothing left to try.
     fn watch_height(&mut self, now: Micros) {
+        if !self.autopilot.vehicle().can_lose_height() {
+            return;
+        }
         let follows_leg = self.leg.is_some() && self.refused_leg.is_none();
         let setpoint = self.autopilot_status.setpoint.filter(|_| follows_leg);
         let below = setpoint

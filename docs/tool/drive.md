@@ -16,8 +16,9 @@ goal  north (m)  east (m)  until (s)  off the goal (m)
 
 error on the map     RMS  largest
 position (m)       0.006    0.014
-heading (degrees)  0.092    0.348
+heading (degrees)  0.091    0.348
 
+Times that the collision guard slowed the robot: 0. Stopped it: 1.
 It touched nothing, and was never nearer than 6 cm to a wall.
 The log and the plots are in target/drive.
 ```
@@ -26,7 +27,8 @@ The log and the plots are in target/drive.
 
 It needs no ROS. The times are those of the simulation. What the robot knows of its place comes from its
 wheels, which were measured a little wrong, and its lidar. "Off the goal" is where it truly was, and the second table compares its place on
-its own map with the true one.
+its own map with the true one. A [collision guard](../rooms/guard.md) checks each command of the planner before it reaches the wheels, and
+the line about it is only there if it stepped in.
 
 The folder gets the plot above as `track.svg`, the map as `map.yaml` and `map.pgm`, and a log, `drive.mcap`.
 **The same command gives the same files, bit for bit, on the same machine.** Another `--seed` gives other errors of the sensors.
@@ -52,6 +54,22 @@ brant drive examples/drive.toml
 ```
 
 What you say on the command line wins over the file: `--to` takes the place of all its goals.
+
+## Close a part of the floor
+
+A `[[zone]]` in the config file is closed, or slow if it has a speed. Name its corners in their order around it, `[north, east]` in metres:
+
+```toml
+[[zone]]
+corners_m = [[5.5, 5.0], [5.5, 7.0], [6.4, 7.0], [6.4, 5.0]]
+
+[[zone]]
+corners_m = [[4.6, 10.0], [4.6, 12.0], [6.4, 12.0], [6.4, 10.0]]
+speed_m_s = 0.2
+```
+
+The plot shows the first in red and the second in yellow. They hold for the drive to the goals. Whoever steers the robot while it maps doesn't
+look at them. For more, see [closed and slow parts](../rooms/driving.md#closed-parts-slow-parts-and-robots-that-arent-round).
 
 ## Change the sensors
 
@@ -113,7 +131,7 @@ brant-view target/drive/drive.mcap
 
 The log has all that the robot was given: each reading of its wheels, or of what it has in their place, and each scan. So you can try other settings of the
 [`Mapper`](../rooms/slam.md) on the same drive. `brant_cli::drive::ScanRecord` reads the scans, and a mapper with the same settings
-makes the same map of them, bit for bit. `strapdown replay` can't replay it, because its filters are built around an IMU.
+makes the same map of them, bit for bit. `brant replay` can't replay it, because its filters are built around an IMU.
 
 ## Change the robot, or steer it yourself
 
@@ -122,6 +140,7 @@ The command is short, and made of parts that you can use without it:
 | To change | Look at |
 |---|---|
 | The lidar, beyond the two models of the config file: its noise, its range, how often it turns | [Rooms and a lidar](../rooms/index.md) |
+| When it stops before a wall | [Stopping before a collision](../rooms/guard.md) |
 | How it maps | [Mapping an unknown building](../rooms/slam.md) |
 | How fast it drives and how much room it wants | [Driving to a goal](../rooms/driving.md) |
 
@@ -130,5 +149,5 @@ The last page has the whole loop from a scan to the wheels. To steer with a law 
 ## On a robot
 
 `Mapper` and `Guide` don't know that they are in a simulator. On a robot, `LidarRobot` goes: your lidar's driver gives a `LaserScan`,
-your wheels give their odometry, and the `Speeds` go to the motors. Brant has [drivers](../extending/drivers.md) for two kinds of lidar and none for wheels, and **none of this has run on a
+your wheels give their odometry, and the `Speeds` go to the motors. Brant has [drivers](../extending/drivers.md) for two kinds of lidar and for one robot base, and **none of this has run on a
 real robot so far**.

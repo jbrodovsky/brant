@@ -29,5 +29,6 @@ mod on_wheels;
 mod outside;
 mod own_estimators;
 mod own_vehicle;
+mod rover_mission;
 mod sensing;
 mod sortie;

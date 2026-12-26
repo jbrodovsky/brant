@@ -9,7 +9,9 @@
 //! This crate is never published.
 
 pub mod boat;
+pub mod course;
 pub mod figure;
+pub mod fleet;
 pub mod logs;
 pub mod setup;
 pub mod x500;

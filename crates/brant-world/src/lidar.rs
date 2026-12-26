@@ -83,6 +83,17 @@ impl LidarConfig {
         }
     }
 
+    /// About what an RPLIDAR C1 does: 500 beams ten times a second, from 0.05 to 12 m, and the first one points ahead. The noise
+    /// and the missing beams are those of [`small`](Self::small), and nobody has compared them with a real one yet.
+    pub fn rplidar_c1() -> Self {
+        Self {
+            beams: 500,
+            first_angle: Angle::new::<radian>(0.0),
+            smallest_range: Length::new::<centimeter>(5.0),
+            ..Self::small()
+        }
+    }
+
     fn check(&self) -> Result<(), NavError> {
         if self.beams == 0 || self.turn == Micros(0) {
             return Err(NavError::Invalid {
