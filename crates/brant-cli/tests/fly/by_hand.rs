@@ -38,7 +38,8 @@ use strapdown_cli::replay::AnyIns;
 use strapdown_physics as physics;
 use strapdown_physics::{
     Aerosonde, Airframe, AirspeedErrors, BaroErrors, BodyState, Earth, Environment, FlightDynamics, GnssErrors,
-    GustConditions, Gusts, ImuErrors, MagErrors, Seed, SensorErrors, SensorSuite, Simulator, SimulatorConfig, Wind,
+    GnssLastingErrors, GustConditions, Gusts, ImuErrors, MagErrors, Seed, SensorErrors, SensorSuite, Simulator,
+    SimulatorConfig, Wind,
 };
 
 use crate::common::{folder, one_line, read_log};
@@ -405,6 +406,7 @@ fn assert_no_defaults(config: &FlightConfig) {
         baro: _,
         mag: _,
         airspeed,
+        gnss_lasting,
         // The demo is the test of these.
         gnss_outage: _,
         range: _,
@@ -418,6 +420,8 @@ fn assert_no_defaults(config: &FlightConfig) {
     assert_ne!(gnss_lever_arm_m, default.gnss_lever_arm_m);
     // By default a multirotor has none, and an aircraft has one.
     assert_eq!(airspeed, Some(config.vehicle.kind == VehicleKind::Multirotor));
+    // By default none has them.
+    assert_eq!(gnss_lasting.is_some(), config.vehicle.kind == VehicleKind::Multirotor);
 }
 
 /// The config in `text`, which says nothing of the output.
@@ -459,6 +463,7 @@ gnss_interval_s = 0.4
 gnss_delay_s = 0.12
 gnss_position_m = [1.1, 1.2, 2.5]
 gnss_velocity_m_s = [0.11, 0.12, 0.25]
+gnss_lasting = { position_m = [1.6, 1.7, 3.1], time_constant_s = 250 }
 gnss_lever_arm_m = [0.05, 0.02, -0.15]
 mag = false
 airspeed = true
@@ -543,7 +548,12 @@ fn multirotor<L: CourseLaw>(law: L) -> ByHand<physics::Multirotor, L, impl Attit
             interval: Micros(400_000),
             first_at: Micros(402_000),
             lever_arm: Vec3::forward_right_down::<meter>(0.05, 0.02, -0.15),
-            lasting: None,
+            lasting: Some(GnssLastingErrors {
+                position_ned: [1.6, 1.7, 3.1].map(meters),
+                position_time_constant: Time::new::<time::second>(250.0),
+                velocity_ned: [0.0; 3].map(meters_per_second),
+                velocity_time_constant: Time::new::<time::second>(250.0),
+            }),
             gaps: None,
         }),
         gnss_delay: Micros(120_000),

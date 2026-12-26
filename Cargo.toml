@@ -20,6 +20,7 @@ rust-version = "1.100"
 brant-blocks = { path = "crates/brant-blocks" }
 brant-blocks-macros = { path = "crates/brant-blocks-macros" }
 brant-blocks-syntax = { path = "crates/brant-blocks-syntax" }
+brant-cli = { path = "crates/brant-cli" }
 brant-devices = { path = "crates/brant-devices" }
 brant-doctor = { path = "crates/brant-doctor" }
 brant-drivers = { path = "crates/brant-drivers" }

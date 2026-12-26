@@ -5,10 +5,11 @@
 
 use std::fs;
 
-use brant_cli::config::FlightConfig;
+use brant_cli::config::{FlightConfig, VehicleKind};
 use brant_cli::fly;
 use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length;
+use strapdown::{Micros, Plant, SensorSample, SensorSource};
 
 use crate::common::folder;
 
@@ -269,4 +270,39 @@ kind = "line-of-sight"
 kind = "geometric"
 "#;
     check("tight_orbit", legs, 2.0, parts);
+}
+
+/// Another autopilot can have the world of a flight. The receiver's lasting error is in its fixes, on top of the noise.
+#[test]
+fn the_world_on_the_ground_has_the_errors_that_the_config_asks_for() {
+    let lasting = "gnss_lasting = { position_m = [30, 30, 60], time_constant_s = 1e6 }";
+    let first_fix = |extra: &str| {
+        let sensors = format!("[source.sensors]\n{extra}");
+        let mut config = crate::common::one_line(VehicleKind::Multirotor, 10.0, &folder("on_the_ground"));
+        let sensors = toml::from_str::<toml::Table>(&sensors).unwrap()["source"]["sensors"].clone();
+        config.source.sensors = sensors.try_into().unwrap();
+        let mut world = fly::multirotor_on_the_ground(&config).unwrap();
+        let start = world.state().position;
+        for sample in 1..=300 {
+            world.advance(Micros(4_000 * sample)).unwrap();
+            while let Some(event) = world.next().unwrap() {
+                if let SensorSample::Gnss(fix) = event.sample {
+                    let [north, ..] = fix.position_covariance.standard_deviations::<length::meter>();
+                    return ((fix.position - start).get::<length::meter>().norm(), north);
+                }
+            }
+        }
+        panic!("no fix came");
+    };
+    let (plain, stated) = first_fix("");
+    assert!(plain < 15.0 && (stated - 1.5).abs() < 0.01, "{plain} m, {stated} m");
+    let (drifted, stated) = first_fix(lasting);
+    assert!(drifted > 15.0 && stated > 30.0, "{drifted} m, {stated} m");
+}
+
+#[test]
+fn the_world_on_the_ground_is_that_of_the_multirotor() {
+    let config = crate::common::one_line(VehicleKind::FixedWing, 10.0, &folder("no_multirotor"));
+    let error = fly::multirotor_on_the_ground(&config).unwrap_err().to_string();
+    assert!(error.contains("multirotor"), "{error}");
 }

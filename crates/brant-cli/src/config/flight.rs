@@ -268,6 +268,8 @@ pub struct SensorsConfig {
     pub gnss_position_m: [f64; 3],
     /// The standard deviations of its velocity, in m/s.
     pub gnss_velocity_m_s: [f64; 3],
+    /// Errors that last from one fix to the next. `None` is a receiver whose fixes only have new errors each time.
+    pub gnss_lasting: Option<LastingErrorConfig>,
     /// From the centre of mass to the antenna, in metres forward, to the right and down. The key of the same name in
     /// the estimator is what the estimator believes.
     pub gnss_lever_arm_m: [f64; 3],
@@ -282,6 +284,18 @@ pub struct SensorsConfig {
     /// Whether there is a range finder that looks down and sees the ground from 40 m on. `None` is yes for a mission,
     /// which needs one to land well, and no for legs.
     pub range: Option<bool>,
+}
+
+/// The part of a receiver's error that changes slowly, as from the ionosphere and from reflected signals.
+///
+/// It comes on top of the noise, and the fixes state both together. The estimator isn't told that this part lasts.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LastingErrorConfig {
+    /// The standard deviations to the north, to the east and down, in metres.
+    pub position_m: [f64; 3],
+    /// How long an error lasts, in seconds: after this time, all but 1/e of it is forgotten.
+    pub time_constant_s: f64,
 }
 
 /// A time without GNSS.
@@ -304,6 +318,7 @@ impl Default for SensorsConfig {
             gnss_delay_s: 0.0,
             gnss_position_m: [1.5, 1.5, 3.0],
             gnss_velocity_m_s: [0.1, 0.1, 0.2],
+            gnss_lasting: None,
             gnss_lever_arm_m: [0.0, 0.0, -0.1],
             gnss_outage: None,
             baro: true,

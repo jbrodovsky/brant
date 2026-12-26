@@ -71,6 +71,8 @@ kind = "none"
 # Standard deviations of a fix, to the north, to the east and down.
 #gnss_position_m = [1.5, 1.5, 3.0]
 #gnss_velocity_m_s = [0.1, 0.1, 0.2]
+# Errors that drift over minutes, on top of that noise, as those of a real receiver do.
+#gnss_lasting = { position_m = [1.5, 1.5, 3.0], time_constant_s = 300.0 }
 # From the centre of mass to the antenna, forward, to the right and down.
 #gnss_lever_arm_m = [0.0, 0.0, -0.1]
 

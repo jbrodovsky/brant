@@ -24,6 +24,8 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
   beside the flight code and never in it.
 - `crates/brant-cli/`: the `brant` binary with its `setup`, `fly`, `plan`, `drive`, `doctor`, `convert` and `diagram` commands. Logs,
   plots and replays are from `strapdown-cli`.
+- `crates/brant-compare/`: flies the same mission with Brant and with PX4, and scores both. For a desktop computer. PX4 is a
+  program of its own that somebody has built elsewhere: nothing of it is in here, and CI doesn't fly it.
 - `crates/brant-blocks/` and `crates/brant-blocks-macros/`: block diagrams, with the `diagram!` macro. `no_std`. With
   `brant-blocks-syntax`, they must not depend on another crate of Brant, so that they work without the autopilot.
 - `crates/brant-blocks-syntax/`: reads, checks and draws what is in a `diagram!`, for the macro and for `brant diagram`, so

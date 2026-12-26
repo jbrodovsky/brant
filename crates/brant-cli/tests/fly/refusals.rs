@@ -425,6 +425,14 @@ fn a_number_that_can_not_be_used() {
             ("gnss_interval_s = 0.5", "gnss_delay_s = nan"),
             ("gnss_interval_s = 0.5", "gnss_position_m = [1, 0, 1]"),
             ("gnss_interval_s = 0.5", "gnss_velocity_m_s = [1, 1, -1]"),
+            (
+                "gnss_interval_s = 0.5",
+                "gnss_lasting = { position_m = [1, 1, -1], time_constant_s = 100 }",
+            ),
+            (
+                "gnss_interval_s = 0.5",
+                "gnss_lasting = { position_m = [1, 1, 1], time_constant_s = 0 }",
+            ),
             ("gnss_interval_s = 0.5", "gnss_lever_arm_m = [nan, 0, 0]"),
             ("gnss_interval_s = 0.5", "imu_vibration = -1"),
         ],

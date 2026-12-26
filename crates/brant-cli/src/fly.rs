@@ -47,7 +47,7 @@ use strapdown::{
     Estimator, Geodetic, LinearVelocity, MeasurementReport, Micros, NavError, Ned, Plant, SensorEvent, SensorSample,
     SensorSource, StartState, TangentPlane, Vec3,
 };
-use strapdown_physics::Simulator;
+use strapdown_physics::{Multirotor, Simulator};
 
 use crate::config::{FlightConfig, VehicleKind};
 use strapdown_cli::log::FlightTruth;
@@ -108,6 +108,23 @@ pub fn run(config: &FlightConfig) -> Result<FlightSummary, FlightError> {
         VehicleKind::Multirotor => fly::<X500>(config),
         VehicleKind::FixedWing => fly::<Aerosonde>(config),
     }
+}
+
+/// The simulated world of `config` before a mission: its x500 stands on the ground with its rotors off, in the same wind
+/// and with the same sensor errors that [`run`] gives it.
+///
+/// It is for a program that lets another autopilot fly the same mission, and brings its own way of steering. It has all
+/// fixes of the receiver: leaving out those of an outage is up to that program.
+///
+/// # Errors
+///
+/// Returns a [`FlightError`] if the vehicle isn't the multirotor, or if a setting of `[source]` can't be used.
+pub fn multirotor_on_the_ground(config: &FlightConfig) -> Result<Simulator<Multirotor, 4>, FlightError> {
+    if config.vehicle.kind != VehicleKind::Multirotor {
+        return Err(Section::new("[vehicle]").refuse("kind: it has to be the multirotor"));
+    }
+    let start = Start::on_the_ground::<X500>(&config.source.start)?;
+    world::simulator_at_rest::<X500>(&config.source, &start)
 }
 
 /// How long the flight of `config` will be and how large its log gets, if it takes more than an hour of simulated time.

@@ -13,13 +13,14 @@ use strapdown::{
     StartSigmas, StartState, TangentPlane, Vec3, earth_rate,
 };
 use strapdown_physics::{
-    AirspeedErrors, BaroErrors, BodyState, Earth, Environment, FlightDynamics, GnssErrors, GustConditions, Gusts,
-    ImuErrors, MagErrors, RangeErrors, Seed, SensorErrors, SensorSuite, Simulator, SimulatorConfig, Wind,
+    AirspeedErrors, BaroErrors, BodyState, Earth, Environment, FlightDynamics, GnssErrors, GnssLastingErrors,
+    GustConditions, Gusts, ImuErrors, MagErrors, RangeErrors, Seed, SensorErrors, SensorSuite, Simulator,
+    SimulatorConfig, Wind,
 };
 
 use super::error::{FlightError, Section};
 use super::vehicle::{SimulatedVehicle, SteadyFlight};
-use crate::config::{SensorsConfig, SimulatorSource, StartConfig, WindConfig};
+use crate::config::{LastingErrorConfig, SensorsConfig, SimulatorSource, StartConfig, WindConfig};
 use strapdown_cli::magnetic_field::earth_magnetic_field;
 
 /// The start of a flight as the config has it, checked.
@@ -260,8 +261,24 @@ fn receiver(config: &SensorsConfig, section: &Section) -> Result<GnssErrors, Fli
         // Between two samples of the IMU, as those of a real receiver are.
         first_at: Micros(interval.0.saturating_add(2_000)),
         lever_arm: Vec3::forward_right_down::<length::meter>(forward, right, down),
-        lasting: None,
+        lasting: config
+            .gnss_lasting
+            .map(|lasting| lasting_errors(&lasting, section))
+            .transpose()?,
         gaps: None,
+    })
+}
+
+/// The errors of that receiver that last. Those of its velocity don't.
+fn lasting_errors(config: &LastingErrorConfig, section: &Section) -> Result<GnssLastingErrors, FlightError> {
+    let position = section.all_more_than_zero("gnss_lasting.position_m", config.position_m)?;
+    let time_constant = section.within("gnss_lasting.time_constant_s", config.time_constant_s, &(0.001..=1e6))?;
+    let time_constant = Time::new::<time::second>(time_constant);
+    Ok(GnssLastingErrors {
+        position_ned: position.map(Length::new::<length::meter>),
+        position_time_constant: time_constant,
+        velocity_ned: [Velocity::default(); 3],
+        velocity_time_constant: time_constant,
     })
 }
 
