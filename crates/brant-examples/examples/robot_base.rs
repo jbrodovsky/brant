@@ -99,6 +99,10 @@ impl Odometry {
         let dt = report.measured_at.since(self.last).unwrap_or(Micros(0));
         self.last = report.measured_at;
         if let Some(encoders) = self.encoders.as_mut().filter(|_| !report.is_new_count) {
+            if dt == Micros(0) {
+                // It came at once with the one before. The next one has its counts too.
+                return Ok(None);
+            }
             return Ok(Some(SensorEvent {
                 measured_at: report.measured_at,
                 available_at: report.measured_at,
