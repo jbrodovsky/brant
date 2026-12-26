@@ -18,7 +18,7 @@ before there is a board.
 | Heartbeat | It notes the time, as with every message |
 | Request: arm, disarm, hold, continue, return or land | It answers `Ok`, or why not |
 | Mission item, with its number and the checksum of the mission | It answers once all items are there |
-| Outside fix: a position or a velocity, with its source, its time and how uncertain it is | It checks it, and keeps it in reserve or uses it |
+| Outside fix: a position, a velocity or a heading, with its source, its time and how uncertain it is | It checks it, and keeps it in reserve or uses it. A heading only counts before the flight |
 
 | The vehicle sends | With |
 |---|---|
@@ -50,7 +50,7 @@ of a message, and a `Reader` finds the messages in what comes back.
 damage, the next zero is a border again. This asks the vehicle to hold:
 
 ```text
-00 02 04 07 01 02 b4 92 dc c1 00
+00 02 05 07 01 02 0c 38 99 1c 00
 ```
 
 - **Damage is noticed:** the tests flip each bit of each kind of message, and cut frames at each byte. About one in

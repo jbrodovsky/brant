@@ -6,8 +6,8 @@ use brant_flight as autopilot;
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Time, Velocity};
 use strapdown::uom::si::{acceleration, angle, angular_velocity, length, magnetic_flux_density, time, velocity};
 use strapdown::{
-    Body, Covariance, Geodetic, LatitudeLongitude, Micros, Movement, NavError, NavQuantity, NavSolution, Ned,
-    PositionFix, RollPitchHeading, Rot, SensorEvent, SensorSample, SourceId, StartState, Vec3, VelocityFix,
+    Body, Covariance, Geodetic, HeadingFix, LatitudeLongitude, Micros, Movement, NavError, NavQuantity, NavSolution,
+    Ned, PositionFix, RollPitchHeading, Rot, SensorEvent, SensorSample, SourceId, StartState, Vec3, VelocityFix,
 };
 
 use crate::message::{
@@ -400,6 +400,14 @@ impl From<strapdown::Missing> for Missing {
                 problem: problem.into(),
             },
             strapdown::Missing::BaroSamples(problem) => Self::BaroSamples(problem.into()),
+            strapdown::Missing::Headings { source, problem } => Self::Headings {
+                source: source.0,
+                problem: problem.into(),
+            },
+            strapdown::Missing::HeadingTooUncertain { source, sigma } => Self::HeadingTooUncertain {
+                source: source.0,
+                sigma_deg: degrees(sigma),
+            },
             strapdown::Missing::MagneticModel => Self::MagneticModel,
             strapdown::Missing::MagSamples(problem) => Self::MagSamples(problem.into()),
             strapdown::Missing::FieldTooWeak { sigma } => Self::FieldTooWeak {
@@ -453,6 +461,14 @@ impl Missing {
                 problem: problem.into(),
             },
             Self::BaroSamples(problem) => strapdown::Missing::BaroSamples(problem.into()),
+            Self::Headings { source, problem } => strapdown::Missing::Headings {
+                source: SourceId(source),
+                problem: problem.into(),
+            },
+            Self::HeadingTooUncertain { source, sigma_deg } => strapdown::Missing::HeadingTooUncertain {
+                source: SourceId(source),
+                sigma: degrees(sigma_deg),
+            },
             Self::MagneticModel => strapdown::Missing::MagneticModel,
             Self::MagSamples(problem) => strapdown::Missing::MagSamples(problem.into()),
             Self::FieldTooWeak { sigma_deg } => strapdown::Missing::FieldTooWeak {
@@ -488,6 +504,9 @@ impl From<strapdown::HiddenMovement> for HiddenMovement {
             strapdown::HiddenMovement::FieldChange(change) => Self::FieldChange {
                 change_ut: microteslas(change),
             },
+            strapdown::HiddenMovement::Turn(turn) => Self::Turn {
+                turn_deg: degrees(turn),
+            },
         }
     }
 }
@@ -505,6 +524,7 @@ impl From<HiddenMovement> for strapdown::HiddenMovement {
             HiddenMovement::FieldChange { change_ut } => Self::FieldChange(MagneticFluxDensity::new::<
                 magnetic_flux_density::microtesla,
             >(f64::from(change_ut))),
+            HiddenMovement::Turn { turn_deg } => Self::Turn(Angle::new::<angle::degree>(f64::from(turn_deg))),
         }
     }
 }
@@ -517,6 +537,9 @@ impl From<strapdown::SensorProblem> for SensorProblem {
             strapdown::SensorProblem::Disagrees(distance) => Self::Disagrees {
                 distance_m: meters(distance),
             },
+            strapdown::SensorProblem::DisagreesOnHeading(angle) => Self::DisagreesOnHeading {
+                angle_deg: degrees(angle),
+            },
         }
     }
 }
@@ -528,6 +551,9 @@ impl From<SensorProblem> for strapdown::SensorProblem {
             SensorProblem::HeardFor { heard_us } => Self::HeardFor(Micros(heard_us)),
             SensorProblem::Disagrees { distance_m } => {
                 Self::Disagrees(Length::new::<length::meter>(f64::from(distance_m)))
+            }
+            SensorProblem::DisagreesOnHeading { angle_deg } => {
+                Self::DisagreesOnHeading(Angle::new::<angle::degree>(f64::from(angle_deg)))
             }
         }
     }
@@ -638,6 +664,11 @@ impl OutsideFix {
                     lever_arm,
                 })
             }
+            OutsideMeasurement::Heading { heading_deg, sigma_deg } => SensorSample::Heading(HeadingFix {
+                source,
+                heading: Angle::new::<angle::degree>(heading_deg.into()),
+                sigma: Angle::new::<angle::degree>(sigma_deg.into()),
+            }),
         };
         SensorEvent {
             measured_at: Micros(self.measured_at_us),

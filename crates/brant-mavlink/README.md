@@ -56,7 +56,7 @@ for heard in &heard {
 | Arm, disarm, return, land here, pause and continue, start of the mission, a change to Mission, Hold, Return or Land | The vehicle is asked, and its answer goes back |
 | `REQUEST_MESSAGE` for what the adapter sends | It is sent |
 | `TIMESYNC` | It gets the time of the vehicle's clock |
-| `ODOMETRY`, if an origin is set | The position and the velocity go to the vehicle, with their uncertainty |
+| `ODOMETRY`, if an origin is set | The position, the velocity and the heading go to the vehicle, with their uncertainty |
 
 **What isn't supported is refused, and never ignored.** A command gets `UNSUPPORTED`, a mission an answer with the item
 that is wrong, a parameter `PARAM_ERROR`, and any other wish a text that a ground station shows. Each refusal that needs

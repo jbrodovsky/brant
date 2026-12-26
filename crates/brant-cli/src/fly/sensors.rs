@@ -104,6 +104,8 @@ fn gnss_errors(config: &GnssConfig) -> Result<GnssErrors, FlightError> {
             interval: Micros(1_000_000),
             first_at: Micros(0),
             lever_arm: Vec3::zeros(),
+            lasting: None,
+            gaps: None,
         },
         Some(GnssModel::ZedF9pRtk) => GnssErrors::zed_f9p_rtk(),
     };
@@ -126,6 +128,7 @@ fn gnss_errors(config: &GnssConfig) -> Result<GnssErrors, FlightError> {
         // Between two samples of the IMU, as those of a real receiver are.
         first_at: Micros(interval.0.saturating_add(2_000)),
         lever_arm: Vec3::forward_right_down::<length::meter>(forward, right, down),
+        ..model
     })
 }
 
