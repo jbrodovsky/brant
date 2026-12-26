@@ -20,12 +20,7 @@ use crate::config::{
 /// The simulated sensors that `config` asks for.
 pub(super) fn suite(config: &SensorsConfig, seed: u64) -> Result<SensorSuite, FlightError> {
     let section = Section::new("[sensors]");
-    let Some(imu) = &config.imu else {
-        return Err(section.refuse(
-            "imu: a flight needs an IMU, because the autopilot's estimator can't move on with odometry yet. Add \
-             `[sensors.imu]`, or `[imu]` in a file of its own",
-        ));
-    };
+    let (imu, spare_imus) = all_imu_errors(&config.imu)?;
     let gnss_delay = config.gnss.as_ref().map_or(Ok(Micros(0)), gnss_delay)?;
     let errors = SensorErrors {
         gnss: config.gnss.as_ref().map(gnss_errors).transpose()?,
@@ -35,7 +30,8 @@ pub(super) fn suite(config: &SensorsConfig, seed: u64) -> Result<SensorSuite, Fl
         airspeed: config.airspeed.as_ref().map(airspeed_errors).transpose()?,
         range: config.range.as_ref().map(range_errors).transpose()?,
         odometry: both_odometry_errors(&config.odometry)?,
-        ..SensorErrors::new(imu_errors(imu)?)
+        spare_imus,
+        ..SensorErrors::new(imu)
     };
     SensorSuite::new(errors, Seed::single(seed)).map_err(|error| section.refuse(error))
 }
@@ -59,8 +55,22 @@ pub(super) fn check_for_mission(config: &SensorsConfig, positions_from_outside: 
     Ok(())
 }
 
-fn imu_errors(config: &ImuConfig) -> Result<ImuErrors, FlightError> {
-    let section = Section::new("[sensors.imu]");
+/// The errors of the first IMU and of the spare ones.
+fn all_imu_errors(configs: &[ImuConfig]) -> Result<(ImuErrors, [Option<ImuErrors>; 2]), FlightError> {
+    let numbered = |number, config| imu_errors(&Section::new(&format!("`[[sensors.imu]]` number {number}")), config);
+    match configs {
+        [] => Err(Section::new("[sensors]").refuse(
+            "imu: a flight needs an IMU, because the autopilot's estimator can't move on with odometry yet. Add \
+             `[sensors.imu]`, or `[imu]` in a file of its own",
+        )),
+        [one] => Ok((imu_errors(&Section::new("[sensors.imu]"), one)?, [None; 2])),
+        [one, two] => Ok((numbered(1, one)?, [Some(numbered(2, two)?), None])),
+        [one, two, three] => Ok((numbered(1, one)?, [Some(numbered(2, two)?), Some(numbered(3, three)?)])),
+        _ => Err(Section::new("`[[sensors.imu]]`").refuse("there can be three at most")),
+    }
+}
+
+fn imu_errors(section: &Section, config: &ImuConfig) -> Result<ImuErrors, FlightError> {
     let scale = section.more_than_zero("noise_scale", config.noise_scale)?;
     let stated = |key, number: Option<f64>| number.map(|number| section.zero_or_more(key, number)).transpose();
     let accel_noise = stated("accel_noise_m_s2_per_sqrt_hz", config.accel_noise_m_s2_per_sqrt_hz)?;
@@ -100,9 +110,7 @@ fn gnss_errors(config: &GnssConfig) -> Result<GnssErrors, FlightError> {
             velocity_ned: [0.1, 0.1, 0.2].map(meters_per_second),
             interval: Micros(1_000_000),
             first_at: Micros(0),
-            lever_arm: Vec3::zeros(),
-            lasting: None,
-            gaps: None,
+            ..GnssErrors::zed_f9p_rtk()
         },
         Some(GnssModel::ZedF9pRtk) => GnssErrors::zed_f9p_rtk(),
     };

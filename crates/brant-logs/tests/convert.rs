@@ -140,6 +140,8 @@ fn a_filter_follows_the_flight() {
 
     let folder = output.with_extension("replay");
     let summaries = replay::run(&ReplayConfig {
+        withhold: None,
+        corrupt: None,
         source: Source::Recording {
             path: output,
             date: None,

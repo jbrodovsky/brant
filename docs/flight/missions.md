@@ -50,11 +50,12 @@ If several go wrong at once, the first of them in the table counts. Everything e
 
 - **Without GNSS, it flies on** until its position is uncertain by 50 m. In the demo it flies for 30 s like that, drifts
   by 32 m, and returns to its line. With [another source of positions](../extending/outside.md), it can finish its mission.
+- **If the receiver only knows its place and not its height, it flies on** and finishes its mission. The barometer holds the height.
 - **If the computer that plans falls silent, it flies on.** The mission is stored in the vehicle.
 
 ## What nothing notices
 
-- an IMU that is wrong but goes on
+- an IMU that is wrong but goes on, if there is only one. With [two or three](../tool/fly.md#several-imus), another takes over
 - a heading that is wrong by more than the navigation says, as beside a magnet
 - an empty battery, because there is none in the simulation yet
 

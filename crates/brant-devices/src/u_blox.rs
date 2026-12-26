@@ -193,8 +193,8 @@ fn position_velocity_time(now: Micros, fix: Option<&GnssFix>) -> Option<Vec<u8>>
     };
     let place = Geodetic::from_ecef(&fix.position).ok()?;
     let [north, east, down] = fix.position_covariance.standard_deviations::<meter>();
-    // A fix in three dimensions, good, from 14 satellites.
-    body.extend([3, 1, 0, 14]);
+    // A good fix, in three dimensions from 14 satellites, or in two from 3.
+    body.extend(if fix.has_height { [3, 1, 0, 14] } else { [2, 1, 0, 3] });
     body.extend(four_bytes(place.longitude().get::<degree>(), 1e-7));
     body.extend(four_bytes(place.latitude().get::<degree>(), 1e-7));
     body.extend(four_bytes(place.height().get::<meter>(), 1e-3));

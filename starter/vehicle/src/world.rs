@@ -144,6 +144,7 @@ fn sensor_errors() -> SensorErrors {
             lever_arm: Vec3::zeros(),
             lasting: None,
             gaps: None,
+            sky: None,
         }),
         // A receiver calculates for 50 to 200 ms before a fix comes out.
         gnss_delay: Micros(200_000),

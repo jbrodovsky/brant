@@ -1,0 +1,66 @@
+# The demo mission with three IMUs, of which the first one fails on the way. Run it from the root of the repository:
+#
+#     brant fly examples/three-imus.toml
+#
+# The summary says which IMU took over, when and why. Take two of the three `[[sensors.imu]]` away to see what happens
+# with one. It leaves target/three-imus/flight.mcap, track.svg and height-airspeed.svg.
+
+[mission]           # in place of legs, and the same for both vehicles
+file = "examples/demo/mission.toml"
+
+[source]
+kind = "simulator"
+seed = 1            # another number gives other sensor errors
+date = 2026-06-21   # for the Earth's magnetic field
+
+# After 90 s, its gyroscope begins to drift: by 0.01 rad/s in the first second, by twice that in the next, and so on.
+# "stops", "sticks" and "jumps" are other ways to fail.
+[[source.imu_failure]]
+imu = 0
+kind = "drifts"
+begin_s = 90
+gyro_rad_s = [0.01, 0, 0]
+
+[source.start]
+latitude_deg = 45.0
+longitude_deg = 10.0
+height_m = 250.0    # that of the ground, above the ellipsoid
+course_deg = 0.0    # where its nose points
+
+[source.wind]       # a quarter of the aircraft's airspeed, from the north-west
+kind = "steady"
+to_north_m_s = -5.0
+to_east_m_s = 3.75
+
+[vehicle]
+kind = "multirotor"
+
+# An estimator for each IMU. They can be of different types.
+[[sensors.imu]]
+model = "bmi088"
+
+[[sensors.imu]]
+model = "bmi088"
+
+[[sensors.imu]]
+model = "icm42688p"
+
+[sensors.gnss]
+
+[sensors.baro]
+
+[sensors.mag]
+
+[sensors.range]     # for the landing
+
+[estimator]
+kind = "ekf"        # or "ukf"
+
+[guidance]          # or "line-of-sight", "integral-line-of-sight", "pure-pursuit"
+kind = "vector-field"
+
+[controller]        # or "pid"
+kind = "geometric"
+
+[output]
+folder = "target/three-imus"
