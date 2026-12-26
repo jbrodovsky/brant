@@ -2,7 +2,7 @@
 
 use brant_cli::config::{FlightConfig, LegConfig, OrbitDirection, VehicleKind, WindConfig};
 use brant_cli::fly::{self, FlightError, FlightSummary};
-use brant_flight::{FixedWing, Multirotor, aerosonde, x500};
+use brant_flight::{FixedWing, Multirotor, Vehicle, aerosonde, x500};
 use strapdown::uom::si::f64::{Length, Velocity};
 use strapdown::uom::si::{length, velocity};
 
@@ -196,6 +196,38 @@ fn the_way_to_an_orbit_may_be_with_the_wind() {
     let summary = fly::run(&far(0.0)).unwrap();
     assert!(summary.legs[1].height.rms < meters(2.0), "{summary}");
     assert_refused(&far(12.0), "height_m: ");
+}
+
+/// Against a wind of 12 m/s, the way to the same orbit takes 77 s. That is time enough for the climb.
+#[test]
+fn the_way_to_an_orbit_may_be_against_the_wind() {
+    let mut config = orbit("far_orbit_against_the_wind", -12.0, [1400.0, 0.0], 400.0, 0.05, 330.0);
+    let summary = fly::run(&config).unwrap();
+    assert!(summary.legs[1].height.rms < meters(2.0), "{summary}");
+    // In still air it isn't.
+    config.source.wind = WindConfig::None {};
+    assert_refused(&config, "height_m: ");
+}
+
+/// The wind comes from behind on one side of the circle. There, the aircraft is faster over the ground and has to turn
+/// harder.
+#[test]
+fn an_orbit_that_is_too_tight_for_the_wind_is_refused() {
+    let control = FixedWing::new(&aerosonde::properties(), &aerosonde::response()).unwrap();
+    let speed = Velocity::new::<velocity::meter_per_second>(25.0);
+    let in_still_air = speed / control.max_course_rate(speed, meters(250.0)).unwrap();
+    let flight = |wind: f64, radius: Length| {
+        let (name, radius) = (format!("tight_{wind}"), radius.get::<length::meter>());
+        orbit(&name, wind, [0.0, radius], radius, 2.0, 0.0)
+    };
+    for wind in [0.0, 6.25, 12.0] {
+        let least = in_still_air * (1.0 + wind / 25.0_f64).powi(2);
+        assert_refused(&flight(wind, 0.99 * least), "radius_m: ");
+        let summary = fly::run(&flight(wind, 1.01 * least)).unwrap();
+        // It is the same in any wind, 11.1 to 11.5 m. With 0.7 times the radius it was 30 m in the strongest.
+        assert!(summary.legs[0].distance.largest < meters(13.0), "{wind} m/s: {summary}");
+        assert!(summary.failures.is_empty(), "{wind} m/s: {summary}");
+    }
 }
 
 /// In a wind of 22 m/s, a turn at 25 m/s takes more than three times as long as the 100 s in still air. If the flight

@@ -10,8 +10,8 @@ use brant_flight::orientate::vehicle::path::VectorField;
 use brant_flight::regulate::geometric::AttitudeController;
 use brant_flight::{
     Armed, Commander, CommanderConfig, CommanderStatus, Disarmed, Failsafe, Fences, FixedWing, FixedWingActuators,
-    FixedWingPilot, FixedWingProcedures, Manoeuvre, Mission, MissionItem, Mode, PathFollower, Refusal, Request, Stage,
-    aerosonde, lost_limits,
+    FixedWingPilot, FixedWingProcedures, Manoeuvre, Mission, MissionItem, Mode, OutsideLimits, PathFollower, Refusal,
+    Request, Stage, aerosonde, lost_limits,
 };
 use strapdown::estimate::gaussian::Ekf;
 use strapdown::nalgebra::Vector2;
@@ -397,6 +397,7 @@ fn commander<E: Estimator, F: Fn(&StartState) -> Result<E, NavError>>(
         health_limits: HealthLimits::default(),
         lost_limits: lost_limits(),
         return_height: meters(80.0),
+        outside: OutsideLimits::default(),
     };
     let aircraft = FixedWing::new(&aerosonde::properties(), &aerosonde::response()).unwrap();
     Commander::new(

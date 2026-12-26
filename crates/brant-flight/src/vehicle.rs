@@ -80,6 +80,14 @@ pub struct Allocated<A, M = Vec3<Body, TorqueVector>> {
 /// argument of the second. What the second reports as missing then goes back to the law. For an aircraft, that is any
 /// [`AttitudeLaw`](crate::AttitudeLaw).
 ///
+/// # How often to call them
+///
+/// **The vehicles of this crate are tested with [`motion`](Self::motion) 50 times per second, and the attitude law and
+/// [`allocate`](Self::allocate) 250 times per second.** An [`Autopilot`](crate::Autopilot) does that with an IMU at 250 Hz
+/// and [`samples_per_command`](crate::AutopilotConfig::samples_per_command) of 5. Nothing refuses other rates, and nobody has
+/// tried how slow is too slow. `elapsed` must be the true time between two calls: with a wrong one, the integrals and the turn
+/// rates are wrong by the same factor.
+///
 /// # Examples
 ///
 /// An airship with one propeller on each side, which can only turn to a heading and push. Its propellers are

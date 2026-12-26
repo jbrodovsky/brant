@@ -7,17 +7,17 @@ use brant_flight::orientate::vehicle::path::LineOfSight;
 use brant_flight::regulate::geometric::AttitudeController;
 use brant_flight::{
     Allocated, Armed, AttitudeThrust, Commander, CommanderConfig, CommanderStatus, ControlFault, Disarmed, Failsafe,
-    Fences, FlightState, GnssUse, Instruction, Manoeuvre, Manoeuvres, Mission, MissionItem, Mode, MultirotorCommand,
-    MultirotorMemory, MultirotorPilot, OutsideAids, PathFollower, PositionSource, Progress, Request, Situation,
-    SourceRanking, Status, TorqueThrust, Vehicle, lost_limits, x500,
+    Fences, FlightState, Geofence, GnssUse, Instruction, Manoeuvre, Manoeuvres, Mission, MissionItem, Mode,
+    MultirotorCommand, MultirotorMemory, MultirotorPilot, OutsideAids, OutsideLimits, PathFollower, PositionSource,
+    Progress, Request, Situation, SourceRanking, Status, TorqueThrust, Vehicle, lost_limits, x500,
 };
 use strapdown::estimate::gaussian::Ekf;
 use strapdown::nalgebra::{SVector, Vector3};
 use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, MagneticFluxDensity, Time, Velocity};
 use strapdown::uom::si::{angle, length, velocity};
 use strapdown::{
-    Alignment, AlignmentConfig, BiasSigmas, Estimator, HealthLimits, LatitudeLongitude, MeasurementReport, Micros,
-    NavError, NavSolution, Plant, SensorEvent, SensorSample, SensorSource, StartState, Vec3,
+    Alignment, AlignmentConfig, BiasSigmas, Estimator, Geodetic, HealthLimits, LatitudeLongitude, MeasurementReport,
+    Micros, NavError, NavSolution, Plant, SensorEvent, SensorSample, SensorSource, StartState, Vec3,
 };
 use strapdown_physics::{
     Airframe, BodyState, Conditions, ContactPoint, Earth, Environment, FlightDynamics, Ground, Loads, MassProperties,
@@ -42,7 +42,7 @@ const WIND_SPEED: f64 = 6.25;
 
 /// How high the centre of mass is while the vehicle stands, in metres. Its feet are 227 mm below it, and they press the
 /// grass down by 5 mm.
-const STANDING: f64 = 0.222;
+pub(crate) const STANDING: f64 = 0.222;
 
 /// The lift that an updraft of 1 m/s gives the four rotors in a hover, in N.
 ///
@@ -383,7 +383,7 @@ fn world(knowledge: Knowledge, seed: u64, lift: &Rc<Lift>) -> Simulator<X500, 4>
     Simulator::new(dynamics.unwrap(), sensors, off(), SimulatorConfig::default()).unwrap()
 }
 
-fn commander(truth: Option<Rc<Cell<NavSolution>>>, descends: bool) -> X500Commander {
+fn commander(truth: Option<Rc<Cell<NavSolution>>>, descends: bool, outside: OutsideLimits) -> X500Commander {
     let make_estimator: MakeEstimator = Box::new(move |start| {
         Ok(Knowing {
             ins: ins_from(ekf, start),
@@ -408,6 +408,7 @@ fn commander(truth: Option<Rc<Cell<NavSolution>>>, descends: bool) -> X500Comman
         health_limits: HealthLimits::default(),
         lost_limits: lost_limits(),
         return_height: meters(80.0),
+        outside,
     };
     Commander::new(
         Alignment::new(ins, AlignmentConfig::new(&ins.noise, biases)).unwrap(),
@@ -440,7 +441,7 @@ impl Trip {
         let world = world(knowledge, seed, &lift);
         let truth = Rc::new(Cell::new(solution_of(world.time(), world.state())));
         let told = (knowledge == Knowledge::True).then(|| Rc::clone(&truth));
-        let mut commander = commander(told, descends);
+        let mut commander = commander(told, descends, OutsideLimits::default());
         commander.load(Mission::new(items).unwrap()).unwrap();
         Self {
             world,
@@ -477,6 +478,13 @@ impl Trip {
 
     /// Arms the vehicle as soon as it is ready. That may take a minute at most.
     pub(crate) fn arm(mut self) -> Self {
+        self.get_ready();
+        self.moments.clear();
+        self.commander.request(Request::Arm).unwrap();
+        self
+    }
+
+    fn get_ready(&mut self) {
         loop {
             let status = self.step();
             if let CommanderStatus::Disarmed(Disarmed {
@@ -490,9 +498,6 @@ impl Trip {
             }
             assert!(self.moments.len() < 60 * SAMPLES_PER_SECOND, "{status:?}");
         }
-        self.moments.clear();
-        self.commander.request(Request::Arm).unwrap();
-        self
     }
 
     fn step(&mut self) -> CommanderStatus {
@@ -608,13 +613,23 @@ impl Trip {
         self.moments.push(moment);
     }
 
+    /// Believes sources from outside to be as good as `limits` say. The vehicle must be new.
+    pub(crate) fn believe_sources(&mut self, limits: OutsideLimits, items: &[MissionItem]) {
+        self.commander = commander(None, false, limits);
+        self.commander.load(Mission::new(items).unwrap()).unwrap();
+    }
+
     pub(crate) fn rank_sources(&mut self, ranking: SourceRanking) {
         self.commander.rank_sources(ranking);
     }
 
-    /// Puts up fences. The vehicle must be disarmed.
-    pub(crate) fn with_fences(mut self, fences: &Fences) -> Self {
-        self.commander.set_fences(*fences).unwrap();
+    /// Puts up a `fence` whose corners are measured from where the vehicle believes that it stands. It must be disarmed.
+    pub(crate) fn with_fence_from_the_start(mut self, fence: &Geofence) -> Self {
+        self.get_ready();
+        let start = self.commander.start_state().unwrap();
+        let origin = Geodetic::from_ecef(&start.position).unwrap();
+        let fences = Fences::new(origin, &[*fence]).unwrap();
+        self.commander.set_fences(fences).unwrap();
         self
     }
 

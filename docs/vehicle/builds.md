@@ -39,19 +39,20 @@ This is the flight of the starter on an emulated Cortex-M7, with the simulated w
 
 | | As above | `opt-level = "s"` | Without `target-cpu` |
 |---|---|---|---|
-| Program | 359 kB | 241 kB | 454 kB |
-| Stack at most | 124 kB | 149 kB | 127 kB |
-| Instructions in a step, on average | 74 000 | 196 000 | 1 750 000 |
-| Instructions in the longest step | 1.4 million | 3.1 million | 29 million |
+| Program | 379 kB | 255 kB | 480 kB |
+| Stack at most | 223 kB | 282 kB | 227 kB |
+| Instructions in a step, on average | 81 000 | 213 000 | 1 840 000 |
+| Instructions in the longest step | 1.7 million | 3.9 million | 37 million |
 
-- **`target-cpu=cortex-m7`** turns on the FPU for `f64`. Without it, a step takes 24 times as many instructions. The program
+- **`target-cpu=cortex-m7`** turns on the FPU for `f64`. Without it, a step takes 23 times as many instructions. The program
   then no longer runs on a Cortex-M4.
 - **`opt-level = 3`**, because an STM32H743 has 2 MB of flash, and time is what is short.
-- **The stack is in the AXI SRAM**, which has 512 kB. The faster DTCM has 128 kB, and this program would leave 4 kB of it.
+- **The stack is in the AXI SRAM**, which has 512 kB. The faster DTCM has 128 kB, which is too little: the
+  navigation keeps the last 200 ms in memory for GNSS fixes that come late, and that takes 80 kB of the stack.
   `board/memory/stm32h743.x` sets that.
 
 The instructions are those of `Commander::step` over the first 24 s, on the ground and in the air, counted by QEMU. They aren't times. At 480 MHz and one
-instruction per cycle, the longest step would take 2.8 ms of the 4 ms that it has. A real chip can be slower than that,
+instruction per cycle, the longest step would take 3.6 ms of the 4 ms that it has. A real chip can be slower than that,
 so **measure it before you fly.**
 
 ## The companion computer
