@@ -101,8 +101,8 @@ beacons, both lost: down after 71 s, 92.9 m from the start, at most 3.1 m off wh
   at 78 s: the navigation is lost: the position is too uncertain
 ```
 
-The failsafes go by two things: how uncertain the solution says it is, and which measurements the estimator reports. So both have
-to be honest. One that always says that it is good to 1 m is trusted, however wrong it is.
+The failsafe goes by how uncertain the solution says it is, so that has to be honest. An estimator that always says that it is good to
+1 m is trusted, however wrong it is.
 
 ### An estimator from scratch
 
@@ -114,8 +114,8 @@ This one has fixed gains instead of a filter:
 
 - **It says how good it is.** Its deviation grows with the time since the last fix. That is why the vehicle comes down after 37 s
   without GNSS.
-- **It reports each measurement that it uses.** After 10 s without one, the autopilot doubts the position: a vehicle on the ground then
-  doesn't take off, and one in the air flies on for as long as the deviations allow.
+- **It reports each measurement that it uses.** Without reports, the vehicle flies the same mission, but the autopilot
+  soon doubts the position, and says so in its status.
 - **It lets no IMU sample go missing.** `Estimator` in the documentation of strapdown has the rules. With them, the autopilot
   bridges a sample that is lost.
 
