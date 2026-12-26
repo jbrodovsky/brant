@@ -207,11 +207,16 @@ fn a_bad_line_gives_no_wrong_counts() {
     // Of 4,000 messages, nearly one in ten is broken.
     assert!(pair.reports.len() > 3_400, "{}", pair.reports.len());
     let pairs = pair.reports.iter().zip(pair.reports.iter().skip(1));
+    let mut without_a_time = 0;
     for (before, after) in pairs {
         let step = after.ticks.left - before.ticks.left;
         assert!((0..100).contains(&step), "{step}");
-        assert!(after.measured_at > before.measured_at);
+        assert!(after.measured_at >= before.measured_at);
+        without_a_time += usize::from(after.measured_at == before.measured_at);
     }
+    // The line holds messages back for longer than the time between two. Those that come at once can have the time of the one
+    // before, which is less than 2 % of them.
+    assert!(without_a_time * 40 < pair.reports.len(), "{without_a_time}");
     // 30 ms more than on a good line.
     assert_right_way(&pair, pair.last().ticks, 25.0);
 }
