@@ -21,8 +21,14 @@
 //!
 //! # What it doesn't do
 //!
-//! It sees no obstacles, and it goes on no [`Mission`](crate::Mission) yet. It follows one leg after another, or holds a
-//! heading and a speed. It takes the ground for level, and slip is only what the sensors show of it.
+//! It sees no obstacles. It takes the ground for level, and slip is only what the sensors show of it.
+//!
+//! # Missions
+//!
+//! A [`DifferentialRobotPilot`] drives the robot through a whole [`Mission`](crate::Mission). A
+//! [`Commander`](crate::Commander) starts it with an INS, so this needs an IMU and GNSS or another source of positions.
+
+pub mod pilot;
 
 use orientate::vehicle::wrap_angle;
 use regulate::ControlError;

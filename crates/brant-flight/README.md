@@ -90,6 +90,9 @@ missing, stops or is wrong.
 200 m, and touches down within 60 m along and 10 m across, at less than 1.5 m/s and level. In the gusts, about one landing
 in some hundred is harder than that. With a range finder that is missing or wrong by a metre, it is up to 3.3 m/s.
 
+**And a [robot on wheels](tests/closed_loop/rover_mission.rs)** drives the mission of an aircraft on the ground, on the state that it
+estimates from an IMU and GNSS. In five runs it comes within 3 m of each place and of its start. Without GNSS, it stops and waits.
+
 What the commander itself does is [tested](tests/commander/) with a vehicle that only pretends to fly.
 
 This flies the 32 combinations and prints how far each one was from its legs:

@@ -44,7 +44,8 @@ pub fn point(north: f64, east: f64, height: f64) -> PathPoint {
     }
 }
 
-fn magnetic_field() -> Vec3<Ned, MagneticField> {
+/// The magnetic field of the Earth at the [`place`], in µT.
+pub fn magnetic_field() -> Vec3<Ned, MagneticField> {
     Vec3::north_east_down::<magnetic_flux_density::microtesla>(21.0, 1.5, 43.0)
 }
 
@@ -58,7 +59,7 @@ fn environment() -> Environment {
 }
 
 /// Usual sensors for a small multirotor.
-fn sensor_errors() -> SensorErrors {
+pub fn sensor_errors() -> SensorErrors {
     let baro = BaroErrors {
         noise: Pressure::new::<pressure::pascal>(2.0),
         bias: Pressure::new::<pressure::pascal>(500.0),

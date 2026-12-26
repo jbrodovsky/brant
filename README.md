@@ -100,7 +100,7 @@ log would have been without GNSS. [`brant convert`](docs/tool/convert.md) turns 
   want to fly today, use PX4 or ArduPilot.
 - **Do everything that a ground station offers.** QGroundControl can watch, plan and command, but
   [some of its buttons](docs/tool/qgroundcontrol.md#buttons-for-brant) need an autopilot that it knows.
-- **Take boats and robots on wheels through a mission.** They follow paths or drive to a goal, and only aircraft fly whole missions.
+- **Take boats through a mission.** They only follow paths.
 - **See obstacles in the air.** Only a robot on wheels maps rooms and drives around things. An aircraft plans around the areas
   and hills that you give it, and knows of nothing else.
 - **Stay the same.** Nothing is on crates.io, and any interface can still change.
