@@ -1,7 +1,7 @@
 //! What the sensors measured, as events for a filter.
 
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Velocity};
-use strapdown::uom::si::{acceleration, angle, angular_velocity, length, velocity};
+use strapdown::uom::si::{acceleration, angle, angular_velocity, length, magnetic_flux_density, velocity};
 use strapdown::{
     Body, Covariance, FixVelocity, Geodetic, ImuIncrement, LatitudeLongitude, Micros, Ned, Rot, SensorEvent,
     SensorSample, StartBiases, StartSigmas, StartState, Vec3,
@@ -10,6 +10,8 @@ use strapdown::{
 use strapdown_cli::import::ImportSummary;
 use strapdown_cli::log::LogItem;
 
+use crate::aiding::AidingSample;
+use crate::convert::SampleCount;
 use crate::flight::{Flight, GnssFix};
 
 /// How long before the first take-off a recording starts, in seconds. The estimator's heading is at its best then.
@@ -23,6 +25,12 @@ const ATTITUDE_REACH: u64 = 500_000;
 /// The largest difference between heights above the sea and above the ellipsoid, in m, with some room. A receiver that
 /// doesn't know the second one often sends 0.
 const LARGEST_UNDULATION: f64 = 120.0;
+/// The standard deviation of a barometer's bias at a start, in m. It is that of strapdown's importers: the weather makes the
+/// height of the standard atmosphere wrong by up to a hundred metres or more.
+const BARO_BIAS: f64 = 100.0;
+/// The standard deviation of a magnetometer's bias at a start, in microteslas along each axis. An autopilot has been
+/// calibrated in its vehicle, but the currents on board add to the field.
+const MAG_BIAS: f64 = 10.0;
 /// The share of the samples that may be out of order.
 const OUT_OF_ORDER: f64 = 0.01;
 
@@ -60,6 +68,8 @@ pub(crate) struct Recording {
     pub imu: Vec<ImuSample>,
     /// In the order of time.
     pub attitudes: Vec<Attitude>,
+    /// In the order of time.
+    pub aiding: Vec<AidingSample>,
 }
 
 /// Why no filter can run on a log.
@@ -121,10 +131,21 @@ struct Fix {
     fix: strapdown::GnssFix,
 }
 
+impl Fix {
+    const fn event(&self) -> SensorEvent {
+        let time = Micros(self.time_us);
+        SensorEvent {
+            measured_at: time,
+            available_at: time,
+            sample: SensorSample::Gnss(self.fix),
+        }
+    }
+}
+
 impl Recording {
     /// What a filter needs of this recording. The fixes were measured `gnss_delay` seconds before the autopilot got them.
     pub(crate) fn convert(&self, gnss_delay: f64) -> Result<Converted, Unusable> {
-        let interval = usual_interval(&self.imu).ok_or(Unusable::NoImu)?;
+        let interval = usual_interval(self.imu.iter().map(|sample| sample.time_us)).ok_or(Unusable::NoImu)?;
         let (pieces, skipped) = pieces(&self.imu, interval);
         if skipped as f64 > OUT_OF_ORDER * self.imu.len() as f64 {
             return Err(Unusable::OutOfOrder);
@@ -140,7 +161,7 @@ impl Recording {
             has_ellipsoidal_heights,
         };
         for run in pieces.split(Piece::ends_the_run) {
-            converted.add_run(run, &fixes, |fix| self.start(run, fix));
+            converted.add_run(run, &fixes, &self.aiding, |fix| self.start(run, fix));
         }
         let summary = &mut converted.summary;
         let used = summary.fixes.saturating_add(summary.segments);
@@ -215,8 +236,27 @@ impl Recording {
 }
 
 impl Converted {
-    /// Adds the data of `run` from the first of the `fixes` on for which there is a `start`.
-    fn add_run(&mut self, run: &[Piece], fixes: &[Fix], start: impl Fn(&Fix) -> Option<StartState>) {
+    /// How many samples there are for which `is_sensor` holds.
+    pub(crate) fn count(&self, is_sensor: fn(&SensorSample) -> bool) -> SampleCount {
+        let times = self.items.iter().filter_map(|item| match item {
+            LogItem::Event(event) if is_sensor(&event.sample) => Some(event.measured_at.0),
+            _ => None,
+        });
+        SampleCount {
+            samples: times.clone().count(),
+            rate: usual_interval(times).map_or(0.0, |interval| 1e6 / interval),
+        }
+    }
+
+    /// Adds the data of `run`, and what of the `fixes` and the `aiding` is in it, from the first fix on for which there is a
+    /// `start`.
+    fn add_run(
+        &mut self,
+        run: &[Piece],
+        fixes: &[Fix],
+        aiding: &[AidingSample],
+        start: impl Fn(&Fix) -> Option<StartState>,
+    ) {
         let first = fixes
             .iter()
             .enumerate()
@@ -227,14 +267,16 @@ impl Converted {
         self.items.push(LogItem::Start(state));
         self.summary.segments = self.summary.segments.saturating_add(1);
         let begin = state.time.0;
-        let mut later = fixes
-            .iter()
-            .skip(place.saturating_add(1))
-            .skip_while(|fix| fix.time_us < begin)
-            .peekable();
+        let later_fixes = fixes.iter().skip(place.saturating_add(1)).map(Fix::event);
+        let mut later: Vec<SensorEvent> = later_fixes
+            .chain(aiding.iter().map(AidingSample::event))
+            .filter(|event| event.measured_at.0 >= begin)
+            .collect();
+        later.sort_by_key(|event| event.measured_at);
+        let mut later = later.into_iter().peekable();
         for piece in run.iter().skip_while(|piece| piece.start < begin) {
-            while let Some(fix) = later.next_if(|fix| fix.time_us < piece.end) {
-                self.add_fix(fix);
+            while let Some(event) = later.next_if(|event| event.measured_at.0 < piece.end) {
+                self.add_measurement(event);
             }
             self.items.push(LogItem::Event(piece.event()));
             let count = if piece.increment.is_some() {
@@ -246,23 +288,21 @@ impl Converted {
         }
     }
 
-    fn add_fix(&mut self, fix: &Fix) {
-        let time = Micros(fix.time_us);
-        self.items.push(LogItem::Event(SensorEvent {
-            measured_at: time,
-            available_at: time,
-            sample: SensorSample::Gnss(fix.fix),
-        }));
-        self.summary.fixes = self.summary.fixes.saturating_add(1);
+    /// Adds a fix or a sample of another sensor than the IMU.
+    fn add_measurement(&mut self, event: SensorEvent) {
+        if matches!(event.sample, SensorSample::Gnss(_)) {
+            self.summary.fixes = self.summary.fixes.saturating_add(1);
+        }
+        self.items.push(LogItem::Event(event));
     }
 }
 
-/// The usual time between two samples, in microseconds.
-fn usual_interval(imu: &[ImuSample]) -> Option<f64> {
-    let mut intervals: Vec<u64> = imu
-        .iter()
-        .zip(imu.iter().skip(1))
-        .filter_map(|(one, next)| next.time_us.checked_sub(one.time_us))
+/// The usual time between two samples at these `times`, in microseconds.
+fn usual_interval(times: impl Iterator<Item = u64> + Clone) -> Option<f64> {
+    let mut intervals: Vec<u64> = times
+        .clone()
+        .zip(times.skip(1))
+        .filter_map(|(one, next)| next.checked_sub(one))
         .filter(|interval| *interval > 0)
         .collect();
     intervals.sort_unstable();
@@ -379,9 +419,8 @@ fn start_state(time: u64, fix: &Fix, attitude: Rot<Body, Ned>) -> Option<StartSt
             heading: Angle::new::<angle::radian>(0.3),
             accel_bias: Acceleration::new::<acceleration::meter_per_second_squared>(0.3),
             gyro_bias: AngularVelocity::new::<angular_velocity::radian_per_second>(0.01),
-            // Zero stands for one that the log doesn't state.
-            baro_bias: Length::default(),
-            mag_bias: MagneticFluxDensity::default(),
+            baro_bias: Length::new::<length::meter>(BARO_BIAS),
+            mag_bias: MagneticFluxDensity::new::<magnetic_flux_density::microtesla>(MAG_BIAS),
         },
     })
 }
