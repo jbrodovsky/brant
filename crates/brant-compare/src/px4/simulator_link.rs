@@ -26,6 +26,10 @@ use crate::CompareError;
 const PORT: u16 = 4560;
 /// How long to wait for the motors while PX4 is still starting, and doesn't answer.
 const WHILE_STARTING: Duration = Duration::from_millis(2);
+/// How long to wait for the motors when the first IMU sends nothing. PX4 doesn't answer until it goes by another IMU, and
+/// only each 20 ms of the simulation from then on. An answer takes less than a millisecond, and one that comes later than
+/// this counts from the next sample on.
+const WHILE_THE_FIRST_IMU_IS_SILENT: Duration = Duration::from_millis(10);
 /// The satellites that the receiver says it sees. PX4 wants some before it flies.
 const SATELLITES: u8 = 16;
 /// The standard temperature, in degrees Celsius. PX4 wants one with the pressure.
@@ -45,6 +49,8 @@ pub(super) struct SimulatorLink {
     pending: HIL_SENSOR_DATA,
     /// The samples of the IMUs themselves, each with its number.
     imus: Vec<(ImuId, ImuIncrement)>,
+    /// Whether the first IMU had nothing to send the last time.
+    first_is_silent: bool,
     /// Whether PX4 has answered a sample yet. From then on, it answers each one.
     answers: bool,
     rotors: [AngularVelocity; 4],
@@ -112,6 +118,7 @@ impl SimulatorLink {
         let mut first = std::mem::replace(&mut self.pending, nothing_new());
         first.time_usec = now.0;
         let mut spares = Vec::new();
+        self.first_is_silent = !self.imus.iter().any(|(imu, _)| *imu == ImuId::FIRST);
         for (imu, increment) in self.imus.drain(..) {
             if imu == ImuId::FIRST {
                 add_imu(&mut first, &increment);
@@ -137,7 +144,8 @@ impl SimulatorLink {
         self.stream.write_all(&bytes)
     }
 
-    /// What the rotors should do after the sample of the time `now`. While PX4 starts, that is nothing.
+    /// What the rotors should do after the sample of the time `now`. While PX4 starts, that is nothing. If it lacks the
+    /// first IMU and doesn't answer, they go on as they were.
     pub(super) fn rotors(&mut self, now: Micros, process: &mut Process) -> Result<[AngularVelocity; 4], CompareError> {
         let begin = Instant::now();
         loop {
@@ -151,7 +159,8 @@ impl SimulatorLink {
                 }
             }
             if !self.frames.read(&mut self.stream)? {
-                if !self.answers {
+                let is_without_imu = self.first_is_silent && begin.elapsed() > WHILE_THE_FIRST_IMU_IS_SILENT;
+                if !self.answers || (is_without_imu && !process.has_stopped()) {
                     return Ok(self.rotors);
                 }
                 if process.has_stopped() || begin.elapsed() > PATIENCE {
@@ -178,6 +187,7 @@ impl Listener {
                         writer: Writer::new(1, 200),
                         pending: nothing_new(),
                         imus: Vec::new(),
+                        first_is_silent: false,
                         answers: false,
                         rotors: [AngularVelocity::default(); 4],
                     });
