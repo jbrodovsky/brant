@@ -8,9 +8,10 @@ Turns the bytes of a device into plain measurements, each with the time when it 
 | RPLIDAR C1 and S1, 2D lidars | `rplidar` | **no**, only on a simulated C1 |
 | u-blox M9, M10 and F9, GNSS receivers | `u_blox`, with the feature `u-blox` | **no**, only on a simulated one |
 | ICM-42688-P, IMU chip on SPI | `icm42688` | **no**, only on a simulated one |
+| OptiTrack, motion capture over the network | `opti_track`, with the feature `opti-track` | **no**, only on a simulated one |
 | iRobot Create 2, and Roomba 500 and 600, robot bases | `create2` | **no**, only on a simulated one |
 
-A driver doesn't open ports, wait or allocate. You give it bytes and the time when they came, and it gives back what they say. So the
+A driver doesn't open ports, wait or allocate. Only that of OptiTrack does the first and the last, as it is for a computer. You give it bytes and the time when they came, and it gives back what they say. So the
 same code runs on a microcontroller, on a computer and on a recording.
 
 On a computer, the feature `serial` has a serial port that goes on after its cable was pulled:
@@ -136,6 +137,48 @@ fn run<Spi: SpiDevice>(spi: Spi, mut delay: impl DelayNs, now: impl Fn() -> Micr
         }
         delay.delay_ms(4);
     }
+}
+```
+
+Motion capture comes over the network. This needs the feature `opti-track`. Say how the axes of your hall lie, and
+[check them](../../docs/extending/drivers.md#motion-capture) before you fly:
+
+```rust,no_run
+use std::net::Ipv4Addr;
+
+use brant_drivers::Clock;
+use brant_drivers::opti_track::{Config, Connection, Hall, Up};
+use strapdown::uom::si::f64::{Angle, Length};
+use strapdown::uom::si::{angle::degree, length::meter};
+use strapdown::{Geodetic, LatitudeLongitude, SourceId, Vec3};
+
+let place = LatitudeLongitude {
+    latitude: Angle::new::<degree>(45.0),
+    longitude: Angle::new::<degree>(10.0),
+};
+let origin = Geodetic::new(place, Length::new::<meter>(100.0)).unwrap();
+let config = Config {
+    // Its Streaming ID in Motive.
+    rigid_body: 1,
+    source: SourceId(1),
+    // Motive's x-axis points north, and its y-axis up.
+    hall: Hall::new(origin, Angle::new::<degree>(0.0), Up::Y),
+    lever_arm: Vec3::zeros(),
+    position_sigma: Length::new::<meter>(0.005),
+    heading_sigma: Angle::new::<degree>(1.0),
+};
+let (this_computer, motive) = (Ipv4Addr::new(192, 168, 1, 20), Ipv4Addr::new(192, 168, 1, 10));
+let mut cameras = Connection::open(this_computer, motive, config).unwrap();
+let clock = Clock::start();
+loop {
+    while let Some(report) = cameras.receive(clock.now()) {
+        for event in report.events() {
+            // For the next step of the autopilot.
+        }
+    }
+    // Waiting, working, silent or garbled, and since when.
+    println!("{:?} {:?}", cameras.state(clock.now()), cameras.problem());
+    std::thread::sleep(std::time::Duration::from_millis(5));
 }
 ```
 
