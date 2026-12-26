@@ -115,6 +115,44 @@ impl Template {
         is_set.then_some(()).ok_or(SetupError::Template { section, key })
     }
 
+    /// Sets a key above the first section to a `value` as TOML writes it.
+    pub(super) fn set_top(&mut self, key: &'static str, value: &toml::Value) -> Result<(), SetupError> {
+        let section = "the top";
+        let mut keys = self.lines.iter_mut().take_while(|line| !line.is_section());
+        let line = keys.find(|line| matches!(line, Line::Key { name, .. } if name == key));
+        let Some(Line::Key {
+            value: old, is_used, ..
+        }) = line
+        else {
+            return Err(SetupError::Template { section, key });
+        };
+        *old = value.to_string();
+        *is_used = true;
+        Ok(())
+    }
+
+    /// Puts copies of the first such section behind it until there are `count` of them. The words between its last key and the
+    /// next section aren't copied. A `count` of zero changes nothing.
+    pub(super) fn repeat(&mut self, section: &str, count: usize) {
+        let is_it = |line: &Line| matches!(line, Line::Section { name, .. } if name == section);
+        let Some(begin) = self.lines.iter().position(is_it) else {
+            return;
+        };
+        let own = self.lines.iter().skip(begin);
+        let own: Vec<_> = own
+            .enumerate()
+            .take_while(|(number, line)| *number == 0 || !line.is_section())
+            .collect();
+        let last_key = own.iter().rposition(|(_, line)| matches!(line, Line::Key { .. }));
+        let copied = last_key.map_or(1, |number| number.saturating_add(1));
+        let mut copy = vec![Line::Text(String::new())];
+        copy.extend(own.iter().take(copied).map(|(_, line)| (*line).clone()));
+        let end = begin.saturating_add(copied);
+        for _ in 1..count {
+            self.lines.splice(end..end, copy.iter().cloned());
+        }
+    }
+
     /// Comments a section out, with all its keys.
     pub(super) fn leave_out(&mut self, section: &str, number: usize) {
         self.section(section, number).for_each(|line| line.switch(false));
@@ -164,6 +202,34 @@ mod tests {
         let mut template = Template::read(TEXT);
         template.leave_out("[a]", 0);
         assert_eq!(template.to_string(), TEXT.replace("[a]\nx", "#[a]\n#x"));
+    }
+
+    #[test]
+    fn it_repeats_a_section_without_the_words_for_the_next_one() {
+        let text = "[[a]]\n#x = 1\n\n# About b.\n[b]\ny = 1\n";
+        for (count, expected) in [
+            (0, text.to_owned()),
+            (1, text.to_owned()),
+            (
+                3,
+                text.replace("#x = 1\n", "#x = 1\n\n[[a]]\n#x = 1\n\n[[a]]\n#x = 1\n"),
+            ),
+        ] {
+            let mut template = Template::read(text);
+            template.repeat("[[a]]", count);
+            assert_eq!(template.to_string(), expected);
+            template.repeat("[[c]]", count);
+            assert_eq!(template.to_string(), expected);
+        }
+    }
+
+    #[test]
+    fn it_sets_a_key_above_the_sections() {
+        let mut template = Template::read("#x = 1\n[a]\ny = 1\n");
+        template.set_top("x", &2.into()).unwrap();
+        assert_eq!(template.to_string(), "x = 2\n[a]\ny = 1\n");
+        let error = template.set_top("y", &2.into()).unwrap_err();
+        assert!(error.to_string().contains("`y` in `the top`"), "{error}");
     }
 
     #[test]

@@ -36,12 +36,13 @@ enum Command {
     /// The file works as it is. What isn't needed is commented out, with its default and what it does.
     ///
     /// With --guided, it asks which vehicle flies, what, where, in which wind and with which parts, and writes the file
-    /// with your answers in it. It has all other options too. A file that is there already is never replaced.
+    /// with your answers in it. It has all other options too. For a route and a mission, it asks where to go, and what is in
+    /// the way. A file that is there already is never replaced.
     Setup {
         /// What the file is for.
         #[arg(value_enum, default_value_t = SetupKind::Flight)]
         kind: SetupKind,
-        /// Ask for the settings of a flight one by one.
+        /// Ask for the settings one by one. Not for a drive.
         #[arg(long)]
         guided: bool,
         /// Write to this new file. Without it, the file is printed, or --guided asks for a name.
@@ -397,7 +398,14 @@ fn set_up(kind: SetupKind, guided: bool, output: Option<&Path>) -> Result<String
     if guided {
         return match kind {
             SetupKind::Flight => guide(output),
-            _ => Err("--guided is only for a flight so far: leave it out for a file with every option".into()),
+            SetupKind::Route => guide_route(output),
+            SetupKind::Mission => {
+                let path = setup::guide_mission(io::stdin().lock(), io::stdout().lock(), output.map(Path::to_owned))?;
+                Ok(format!("\n{}", mission_is_ready(&path)))
+            }
+            SetupKind::Drive => {
+                Err("there is no --guided for a drive: leave it out for a file with every option".into())
+            }
         };
     }
     let file = match kind {
@@ -406,16 +414,32 @@ fn set_up(kind: SetupKind, guided: bool, output: Option<&Path>) -> Result<String
         SetupKind::Mission => FileKind::Mission,
         SetupKind::Drive => FileKind::Drive,
     };
-    let Some(path) = output else {
+    let Some(output) = output else {
         return Ok(file.template().to_owned());
     };
-    setup::write_new(path, file.template())?;
-    let path = path.display();
+    setup::write_new(output, file.template())?;
+    let path = output.display();
     Ok(match kind {
         SetupKind::Flight => format!("{path} is ready. Fly it with: brant fly {path}\n"),
         SetupKind::Route => format!("{path} is ready. Plan it with: brant plan {path} -o mission.toml\n"),
-        SetupKind::Mission => format!("{path} is ready. Name it under [mission] in the config of a flight.\n"),
+        SetupKind::Mission => mission_is_ready(output),
         SetupKind::Drive => format!("{path} is ready. Drive it with: brant drive {path}\n"),
+    })
+}
+
+fn mission_is_ready(path: &Path) -> String {
+    let path = path.display();
+    format!("{path} is ready. Name it under [mission] in the config of a flight.\n")
+}
+
+/// Asks for a route, and writes it. Says what to do next, or what is in the way.
+fn guide_route(output: Option<&Path>) -> Result<String, Box<dyn Error>> {
+    let path = setup::guide_route(io::stdin().lock(), io::stdout().lock(), output.map(Path::to_owned))?;
+    let config = RouteConfig::read(&path)?;
+    let path = path.display();
+    Ok(match plan_mission(&config) {
+        Ok(_) => format!("\n{path} is ready. Plan it with: brant plan {path} -o mission.toml\n"),
+        Err(error) => format!("\n{path} is written, but there is no way like that: {error}\n"),
     })
 }
 
