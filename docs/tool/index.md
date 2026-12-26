@@ -1,6 +1,6 @@
 # The command-line tool
 
-`brant` flies the autopilot in a simulator, and looks into flight logs. [Getting started](../getting-started.md#install) installs it.
+`brant` flies the autopilot in a simulator, looks into flight logs, and shows block diagrams. [Getting started](../getting-started.md#install) installs it.
 
 | Command | What it does |
 |---|---|
@@ -10,6 +10,7 @@
 | [`brant drive`](drive.md) | lets a robot map simulated rooms, and drives it where you say |
 | [`brant doctor`](doctor.md) | says what is wrong with the navigation in a log of PX4, ArduPilot or Brant |
 | [`brant convert`](convert.md) | turns a log into one that other filters can replay, or into a table for analysis |
+| [`brant diagram`](diagram.md) | shows the block diagrams in a Rust file while you write them, and marks the wrong wires |
 
 `brant help fly`, and the same for each other command, lists its options.
 
@@ -26,5 +27,6 @@
 ## In a script
 
 The exit code is 0 if the command did what it should, 1 if it couldn't, and 2 if the arguments are wrong.
-[`brant doctor`](doctor.md#in-a-script) can also end with 3, if it finds something bad. Results go to the standard output, and errors
-to the standard error.
+[`brant doctor`](doctor.md#in-a-script) can also end with 3, if it finds something bad, and
+[`brant diagram`](diagram.md#in-a-script) ends with 1 if it finds a mistake. Results go to the standard output, and errors to the
+standard error.
