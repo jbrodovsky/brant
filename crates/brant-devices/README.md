@@ -3,6 +3,7 @@
 Simulated devices that send the same bytes as real ones. A driver can't tell the difference, so it can be tested without hardware.
 
 - `Ld19`: the 2D lidar LD19. It sees what a lidar of `brant-world` sees.
+- `Rplidar`: the 2D lidar RPLIDAR C1. It sees the same, but only after it was told to measure.
 - `UBlox`: a GNSS receiver of u-blox. It takes settings, answers, and forgets them without power.
 - `Icm42688`: the IMU chip ICM-42688-P, register by register. It notes what a driver does that the real one doesn't allow.
 - `BadLine`: flips bits, loses bytes and holds them back, as a bad cable or a USB adapter does.

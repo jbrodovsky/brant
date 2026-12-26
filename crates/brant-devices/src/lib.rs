@@ -5,6 +5,7 @@
 //!
 //! - [`Icm42688`]: the IMU chip ICM-42688-P with its registers, on a bus of `embedded-hal`.
 //! - [`Ld19`]: the lidar LD19.
+//! - [`Rplidar`]: the lidar RPLIDAR C1, which has to be told to measure.
 //! - [`UBlox`]: a GNSS receiver of u-blox, which takes settings.
 //! - [`BadLine`]: a line that flips bits, loses bytes and holds them back.
 //! - `PseudoTerminal`, on Linux: a serial port with a cable that can be pulled. A program opens it like any other port.
@@ -44,6 +45,7 @@ mod icm42688;
 mod ld19;
 #[cfg(target_os = "linux")]
 mod pseudo_terminal;
+mod rplidar;
 mod u_blox;
 
 pub use bad_line::{BadLine, Faults};
@@ -51,6 +53,7 @@ pub use icm42688::{Icm42688, ImuBus, ImuMotion};
 pub use ld19::Ld19;
 #[cfg(target_os = "linux")]
 pub use pseudo_terminal::PseudoTerminal;
+pub use rplidar::Rplidar;
 pub use u_blox::UBlox;
 
 use strapdown::Micros;

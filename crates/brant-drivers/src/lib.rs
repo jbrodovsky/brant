@@ -6,6 +6,7 @@
 //! - [`icm42688`]: the IMU chip ICM-42688-P, on an SPI bus.
 //! - [`ld19`]: the 2D lidars LD19 and LD06.
 //! - [`lidar`]: points of any such lidar, and the turns that they make.
+//! - [`rplidar`]: the 2D lidars RPLIDAR C1 and S1.
 //! - `u_blox`, with the feature `u-blox`: GNSS receivers of u-blox.
 //! - [`DeviceClock`]: finds out when something was measured, from the clock of the device.
 //! - [`Link`]: says whether a device is working, silent or sends nonsense.
@@ -42,9 +43,11 @@ pub mod icm42688;
 pub mod ld19;
 pub mod lidar;
 mod link;
+pub mod rplidar;
 mod sample_clock;
 #[cfg(feature = "serial")]
 pub mod serial;
+mod stream_clock;
 #[cfg(feature = "u-blox")]
 pub mod u_blox;
 
