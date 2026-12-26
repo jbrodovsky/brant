@@ -1,6 +1,7 @@
 """Runs both filters on the flights, and says on how many each did better."""
 
 import math
+import shlex
 import subprocess
 from collections import Counter
 from collections.abc import Iterable
@@ -37,25 +38,45 @@ class Score:
 
 
 def parse(output: str, with_log_scores: bool) -> dict[str, Score | None]:
-    """The scores of both filters in what the program printed, or `None` for a filter that failed."""
+    """The scores of both filters in what the program printed, or `None` for a filter of which it says that it failed.
+
+    Raises a `ValueError` if there is no line on a filter, or one that is neither.
+    """
     scores: dict[str, Score | None] = {}
     for key, name in FILTERS.items():
-        line = next((line for line in output.splitlines() if line.strip().startswith(name)), "")
-        try:
-            numbers = [float(word) for word in line.split(name, 1)[1].replace("%", "").split()]
-        except (IndexError, ValueError):
+        line = next((line for line in output.splitlines() if line.strip().startswith(name)), None)
+        if line is None:
+            raise ValueError(f"nothing on {name}")
+        rest = line.split(name, 1)[1]
+        if rest.strip().startswith("failed:"):
             scores[key] = None
             continue
-        logs = (numbers[5], numbers[7]) if with_log_scores else ()
-        scores[key] = Score(numbers[1], numbers[2], *logs)
+        try:
+            numbers = [float(word) for word in rest.replace("%", "").split()]
+            logs = (numbers[5], numbers[7]) if with_log_scores else ()
+            scores[key] = Score(numbers[1], numbers[2], *logs)
+        except (IndexError, ValueError) as error:
+            raise ValueError(f"not the scores of a filter: {line}") from error
     return scores
 
 
 def score(program: Path, log: Path, condition: str, schedule: tuple[str, ...]) -> dict[str, Score | None]:
-    """Runs both filters over `log`. A filter that fails has no score, and the other still has one."""
+    """Runs both filters over `log`. A filter that fails has no score, and the other still has one.
+
+    Raises a `RuntimeError` with what the program printed if it didn't get to both filters, or if both failed:
+    then it is the log or the command that is wrong, and nothing was compared.
+    """
     command = [program, log, "--all-sensors", *schedule, *CONDITIONS[condition], "--threads", "1"]
     done = subprocess.run(command, capture_output=True, text=True, check=False)
-    return parse(done.stdout, schedule == EVERY_FIX)
+    printed = f"{shlex.join(map(str, command))} ended with {done.returncode}:\n{done.stdout}{done.stderr}"
+    try:
+        both = parse(done.stdout, schedule == EVERY_FIX)
+    except ValueError as error:
+        raise RuntimeError(f"{error}. {printed}") from error
+    # It ends with 1 if any filter failed, also one that isn't on the page.
+    if done.returncode not in (0, 1) or not any(both.values()):
+        raise RuntimeError(printed)
+    return both
 
 
 def score_all(

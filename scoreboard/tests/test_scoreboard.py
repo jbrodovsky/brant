@@ -13,6 +13,15 @@ FORECASTS = """a.mcap
   strapdown, all    5191     0.150     0.229     0.474     0.012     2.081     0.111     0.308
   EKF2, all         5191     0.166     0.261     0.533     0.016     2.083     0.129     0.313
 """
+ONE_FAILED = "\n".join([*FORECASTS.splitlines()[:3], "  EKF2, all    failed: it gave up"])
+
+
+def program(folder, printed, complaint="", code=0):
+    """A stand-in for the program with the filters."""
+    path = folder / "program"
+    path.write_text(f"#!/bin/sh\ncat <<'END'\n{printed}\nEND\necho '{complaint}' >&2\nexit {code}\n")
+    path.chmod(0o755)
+    return path
 
 
 def test_the_list_has_every_flight_once_and_no_place():
@@ -25,8 +34,29 @@ def test_the_list_has_every_flight_once_and_no_place():
 def test_scores_are_read_from_what_the_program_prints():
     both = scores.parse(FORECASTS, with_log_scores=True)
     assert both == {"brant": Score(0.150, 0.229, 2.081, 0.308), "ekf2": Score(0.166, 0.261, 2.083, 0.313)}
-    failed = FORECASTS.replace("5191     0.166", "failed: it gave up")
-    assert scores.parse(failed, with_log_scores=True)["ekf2"] is None
+    assert scores.parse(ONE_FAILED, with_log_scores=True)["ekf2"] is None
+
+
+def test_one_filter_that_fails_leaves_the_other_its_score(tmp_path):
+    both = scores.score(program(tmp_path, ONE_FAILED, code=1), tmp_path, "all sensors", EVERY_FIX)
+    assert both == {"brant": Score(0.150, 0.229, 2.081, 0.308), "ekf2": None}
+
+
+@pytest.mark.parametrize(
+    ("printed", "complaint", "code"),
+    [
+        ("", "error: unexpected argument", 2),
+        (FORECASTS, "killed", 101),
+        ("a.mcap", "thread panicked", 101),
+        ("  strapdown, all  failed: not MCAP\n  EKF2, all  failed: not MCAP", "", 1),
+        ("  strapdown, all  1 2\n  EKF2, all  1 2", "", 0),
+    ],
+)
+def test_a_run_that_compared_nothing_is_no_tie(tmp_path, printed, complaint, code):
+    with pytest.raises(RuntimeError) as failure:
+        scores.score(program(tmp_path, printed, complaint, code), tmp_path, "all sensors", EVERY_FIX)
+    assert complaint in str(failure.value)
+    assert printed in str(failure.value)
 
 
 def test_a_filter_that_fails_loses_and_a_small_difference_is_a_tie():
