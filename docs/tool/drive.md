@@ -71,6 +71,44 @@ speed_m_s = 0.2
 The plot shows the first in red and the second in yellow. They hold for the drive to the goals. Whoever steers the robot while it maps doesn't
 look at them. For more, see [closed and slow parts](../rooms/driving.md#closed-parts-slow-parts-and-robots-that-arent-round).
 
+## Change the sensors
+
+The robot has encoders on its wheels and a small lidar. `[sensors]` gives it others, with the
+[sections that a flight has](fly.md#sensors), here or in a file of their own:
+
+```toml
+[[sensors.odometry]]
+kind = "visual"            # a camera, in place of the wheels
+
+[[sensors.odometry]]
+kind = "wheels"            # or beside them
+
+[sensors.imu]
+model = "icm42688p"
+
+[sensors.lidar]
+model = "ld19"             # or "small"
+```
+
+The robot is told how good its IMU is, and odometry says that of itself. It needs the lidar, to map, and at least one kind of odometry:
+with an IMU alone, it got lost before its map was done. A sensor that it can't use in rooms, such as GNSS, is refused.
+
+This is how far the robot was off on its map, RMS, in the drive at the top of this page with three seeds. The IMU is the default
+one, a BMI088 that the robot shakes:
+
+| Sensors | Position | Heading |
+|---|---|---|
+| wheels | 0.6 to 1.9 cm | 0.09 to 0.15° |
+| a camera | 0.8 to 1.8 cm | 0.13 to 0.16° |
+| wheels and a camera | 0.6 to 1.9 cm | 0.09 to 0.15° |
+| wheels and an IMU | 1.3 to 1.6 cm | 0.12 to 0.18° |
+| wheels, a camera and an IMU | 1.4 to 1.6 cm | 0.12 to 0.18° |
+| a camera and an IMU | **4 to 8 cm** | **0.5 to 1.4°** |
+
+The lidar does most of the work in rooms, so more sensors change little here. **A camera and an IMU without wheels are worse than the
+camera alone.** Its odometry comes 40 ms late, and the estimator compares it with what the IMU says now. With `delay_s = 0.0` for the camera,
+the two are at 1.3 to 2.0 cm.
+
 ## Change the rooms
 
 Copy the office, move a wall or a desk, and drive through that:
@@ -92,9 +130,9 @@ its map, and what the lidar saw.
 brant-view target/drive/drive.mcap
 ```
 
-The log has all that the robot was given: each reading of its wheels, and each scan. So you can try other settings of the
+The log has all that the robot was given: each reading of its wheels, or of what it has in their place, and each scan. So you can try other settings of the
 [`Mapper`](../rooms/slam.md) on the same drive. `brant_cli::drive::ScanRecord` reads the scans, and a mapper with the same settings
-makes the same map of them, bit for bit. `strapdown replay` can't replay it, because its filters need an IMU, and this robot has none.
+makes the same map of them, bit for bit. `strapdown replay` can't replay it, because its filters are built around an IMU.
 
 ## Change the robot, or steer it yourself
 
@@ -102,7 +140,7 @@ The command is short, and made of parts that you can use without it:
 
 | To change | Look at |
 |---|---|
-| The lidar, beyond the two of the config file: its noise, its range, how often it turns | [Rooms and a lidar](../rooms/index.md) |
+| The lidar, beyond the two models of the config file: its noise, its range, how often it turns | [Rooms and a lidar](../rooms/index.md) |
 | When it stops before a wall | [Stopping before a collision](../rooms/guard.md) |
 | How it maps | [Mapping an unknown building](../rooms/slam.md) |
 | How fast it drives and how much room it wants | [Driving to a goal](../rooms/driving.md) |

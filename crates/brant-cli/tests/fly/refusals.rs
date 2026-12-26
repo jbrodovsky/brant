@@ -545,6 +545,15 @@ fn more_odometry_than_there_is_room_for() {
 }
 
 #[test]
+fn a_lidar_that_a_flight_can_not_use() {
+    refused(
+        "[sensors.mag]",
+        "[sensors.lidar]\n[sensors.mag]",
+        &["[sensors]", "lidar"],
+    );
+}
+
+#[test]
 fn a_sensor_or_a_model_that_does_not_exist() {
     refused(
         "[sensors.mag]",

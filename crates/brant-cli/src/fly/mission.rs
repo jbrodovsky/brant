@@ -29,6 +29,7 @@ use super::mission_total::MissionTotal;
 use super::navigation::{AnyAligner, Navigation, Starts, estimator};
 use super::parts::{AnyAttitudeLaw, AnyCourseLaw};
 use super::recorder::{Moment, Recorder};
+use super::sources::Sources;
 use super::summary::{FlightSummary, FlightTotal};
 use super::vehicle::{Actuators, SimulatedVehicle};
 use super::world::{Outage, Start};
@@ -71,8 +72,9 @@ pub(super) enum Orders<'a> {
 pub(super) fn fly<V: SimulatedVehicle>(
     config: &FlightConfig,
     orders: Orders<'_>,
+    sources: Sources,
 ) -> Result<FlightSummary, FlightError> {
-    MissionFlight::<V>::prepare(config, orders)?.fly()
+    MissionFlight::<V>::prepare(config, orders, sources)?.fly()
 }
 
 /// How long the mission should take. That of a ground station isn't known, and counts as none.
@@ -97,10 +99,13 @@ pub(super) fn check<V: SimulatedVehicle>(config: &FlightConfig, orders: Orders<'
         }
     }
     check_wind::<V>(config, &start)?;
-    let world = world::simulator_at_rest::<V>(config, &start)?;
+    let world = world::simulator_at_rest::<V>(config, &start, Sources::All)?;
     Outage::new(&config.source)?;
     ImuFailures::new(config)?;
-    estimator(config, &world::estimator_start(world.state(), &start.plane))?;
+    estimator(
+        config,
+        &world::estimator_start(world.state(), &start.plane, Sources::All),
+    )?;
     commander::<V>(config, &start, Rc::new(Cell::new(None)))?;
     Ok(())
 }
@@ -173,6 +178,8 @@ struct MissionFlight<V: SimulatedVehicle> {
     last_on_the_ground: Micros,
     /// Where the estimator of the flight started.
     estimator_start: Rc<Cell<Option<StartState>>>,
+    /// Which errors the sensors have.
+    sources: Sources,
     outage: Option<Outage>,
     imu_failures: ImuFailures,
     recorder: Recorder,
@@ -187,7 +194,7 @@ struct MissionFlight<V: SimulatedVehicle> {
 
 impl<V: SimulatedVehicle> MissionFlight<V> {
     /// Makes the parts that `config` asks for. The vehicle stands still.
-    fn prepare(config: &FlightConfig, orders: Orders<'_>) -> Result<Self, FlightError> {
+    fn prepare(config: &FlightConfig, orders: Orders<'_>, sources: Sources) -> Result<Self, FlightError> {
         let wind_speed = world::mean_wind(&config.source.wind)?.norm();
         let start = Start::on_the_ground::<V>(&config.source.start)?;
         let (link, fences, pace, expected) = match orders {
@@ -207,11 +214,14 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
                 )
             }
         };
-        let world = world::simulator_at_rest::<V>(config, &start)?;
+        let world = world::simulator_at_rest::<V>(config, &start, sources)?;
         let outage = Outage::new(&config.source)?;
         let imu_failures = ImuFailures::new(config)?;
         // This refuses the settings of an estimator that can't be made.
-        estimator(config, &world::estimator_start(world.state(), &start.plane))?;
+        estimator(
+            config,
+            &world::estimator_start(world.state(), &start.plane, Sources::All),
+        )?;
         let estimator_start = Rc::new(Cell::new(None));
         let mut commander = commander::<V>(config, &start, Rc::clone(&estimator_start))?;
         let disarmed = "a vehicle that is disarmed takes any fences";
@@ -227,6 +237,7 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
             is_launched: false,
             last_on_the_ground: Micros(0),
             estimator_start,
+            sources,
             outage,
             imu_failures,
             recorder: Recorder::create(&config.output, config.estimator.name())?,
@@ -319,6 +330,7 @@ impl<V: SimulatedVehicle> MissionFlight<V> {
         let mut events = mem::take(&mut self.from_outside);
         events.extend(events_up_to_sample(
             &mut self.world,
+            self.sources,
             self.outage.as_ref(),
             &mut self.imu_failures,
         )?);

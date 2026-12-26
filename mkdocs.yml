@@ -112,6 +112,7 @@ nav:
       - Set up: tool/setup.md
       - Fly: tool/fly.md
       - Look at a flight: tool/view.md
+      - Budget: tool/budget.md
       - Plan: tool/plan.md
       - Drive: tool/drive.md
       - Doctor: tool/doctor.md
