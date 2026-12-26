@@ -19,7 +19,7 @@ use brant_cli::config::{
 use brant_cli::drive::{self, DriveConfig};
 use brant_cli::fly;
 use brant_cli::plan::plan_mission;
-use brant_cli::setup::{FileKind, SetupError, guide};
+use brant_cli::setup::{FileKind, SetupError, guide, guide_mission, guide_route};
 use serde::de::DeserializeOwned;
 use strapdown::uom::si::length::meter;
 
@@ -653,8 +653,15 @@ fn the_guided_command_says_what_to_do_next() {
         is_done && said.ends_with("a.toml is ready. Fly it with: brant fly a.toml\n"),
         "{said}"
     );
-    let (is_done, said) = guided("b.toml", &format!("\nmission\n{}", enter(12)));
-    let next = "there is no mission.toml yet. Make one with: brant setup mission -o mission.toml\n";
+    let (is_done, said) = guided("b.toml", &format!("\nmission\n{}", enter(22)));
+    assert!(
+        is_done && said.contains("There is no mission.toml yet. Make it now?") && said.contains("Fly it with"),
+        "{said}"
+    );
+    let mission = MissionConfig::read(&folder.join("mission.toml")).unwrap();
+    assert_eq!(mission.item.len(), 4);
+    let (is_done, said) = guided("b2.toml", &format!("\nmission\nother.toml\nno\n{}", enter(10)));
+    let next = "there is no other.toml yet. Make one with: brant setup mission -o other.toml\n";
     assert!(is_done && said.contains(next), "{said}");
     // A mission in more wind than the vehicle can stand.
     for vehicle in ["multirotor", "fixed-wing"] {
@@ -677,7 +684,191 @@ fn the_guided_command_says_what_to_do_next() {
     let (is_done, said) = guided("d.toml", &enter(3));
     assert!(!is_done && said.contains("no file was written"), "{said}");
     assert!(!folder.join("d.toml").exists());
-    let route = brant(&folder, &["setup", "route", "--guided"], "");
-    assert_eq!(route.status.code(), Some(1));
-    assert!(text(route.stderr).contains("only for a flight"));
+    let drive = brant(&folder, &["setup", "drive", "--guided"], "");
+    assert_eq!(drive.status.code(), Some(1));
+    assert!(text(drive.stderr).contains("no --guided for a drive"));
+}
+
+/// Enter, to each question about a route without hills and fences, and about a mission with one waypoint and no fence.
+const ROUTE_DEFAULTS: [&str; 13] = [""; 13];
+const MISSION_DEFAULTS: [&str; 8] = [""; 8];
+
+type Questions = fn(&[u8], &mut Vec<u8>, Option<PathBuf>) -> Result<PathBuf, SetupError>;
+
+/// Answers the questions of a route or a mission. Returns what was said.
+fn answer(questions: Questions, path: &Path, answers: &[&str]) -> String {
+    let mut said = Vec::new();
+    let made = questions((answers.join("\n") + "\n").as_bytes(), &mut said, Some(path.to_owned())).unwrap();
+    assert_eq!(made, path);
+    text(said)
+}
+
+const ROUTE: Questions = |input, output, file| guide_route(input, output, file);
+const MISSION: Questions = |input, output, file| guide_mission(input, output, file);
+
+#[test]
+fn both_vehicles_can_plan_the_route_of_the_defaults() {
+    let folder = folder("route-defaults");
+    for vehicle in ["multirotor", "fixed-wing"] {
+        let path = folder.join(format!("{vehicle}.toml"));
+        let mut answers = ROUTE_DEFAULTS;
+        answers[0] = vehicle;
+        answer(ROUTE, &path, &answers);
+        let config = RouteConfig::read(&path).unwrap();
+        assert_eq!((config.hill.len(), config.fence.len()), (0, 0));
+        plan_mission(&config).unwrap();
+    }
+}
+
+#[test]
+fn a_route_goes_around_what_was_answered() {
+    let path = folder("route-around").join("route.toml");
+    let hills = ["yes", "2200", "-900", "150", "1200", "y", "", "", "80", "300", "no"];
+    let fences = [
+        "yes", "keep-out", "1400", "2000", "-300", "900", "yes", "keep-in", "", "5500", "", "2500", "",
+    ];
+    let answers = [&ROUTE_DEFAULTS[..11], &hills, &fences].concat();
+    answer(ROUTE, &path, &answers);
+    let config = RouteConfig::read(&path).unwrap();
+    let hills: Vec<_> = config
+        .hill
+        .iter()
+        .map(|hill| [hill.north_m, hill.east_m, hill.height_m, hill.width_m].map(f64::to_bits))
+        .collect();
+    let expected = [[2200.0, -900.0, 150.0, 1200.0], [1750.0, 250.0, 80.0, 300.0]];
+    assert_eq!(hills, expected.map(|hill| hill.map(f64::to_bits)));
+    let [out, within] = config.fence.as_slice() else {
+        panic!("{:?}", config.fence);
+    };
+    assert_eq!(
+        out.corners_m,
+        [[1400.0, -300.0], [2000.0, -300.0], [2000.0, 900.0], [1400.0, 900.0]]
+    );
+    assert_eq!(within.corners_m[0], [-1500.0, -1500.0]);
+    let planned = plan_mission(&config).unwrap();
+    assert!(planned.item.len() > 5 && planned.fence.len() == 2, "{planned}");
+    // The explanations are still there.
+    let file = fs::read_to_string(path).unwrap();
+    assert_eq!(file.matches("# Round hills, one section for each").count(), 1, "{file}");
+}
+
+#[test]
+fn a_mission_has_what_was_answered() {
+    let folder = folder("mission-answers");
+    let mission = folder.join("mission.toml");
+    let answers = [
+        "50", // the take-off
+        "0", "0", "80", // right above the start
+        "700", "200", "90", "20", "150", "yes", // stays there
+        "", "", "", "", "no", // the suggested place
+        "return", "yes", "keep-in", "-2000", "2500", "-2000", "2500", "",
+    ];
+    let said = answer(MISSION, &mission, &answers);
+    assert!(said.contains("It can't fly there: "), "{said}");
+    let config = MissionConfig::read(&mission).unwrap();
+    let expected = vec![
+        ItemConfig::TakeOff { height_m: 50.0 },
+        waypoint(700.0, 200.0, 90.0),
+        ItemConfig::Loiter {
+            seconds: 20.0,
+            radius_m: 150.0,
+        },
+        waypoint(700.0, 700.0, 90.0),
+        ItemConfig::Return {},
+        ItemConfig::Land {},
+    ];
+    assert_eq!(config.item, expected);
+    assert_eq!(config.geofences().unwrap().len(), 1);
+}
+
+const fn waypoint(north_m: f64, east_m: f64, height_m: f64) -> ItemConfig {
+    ItemConfig::Waypoint {
+        north_m,
+        east_m,
+        height_m,
+    }
+}
+
+#[test]
+fn a_flight_can_make_its_mission_and_both_vehicles_fly_it() {
+    let folder = folder("flight-and-mission");
+    for vehicle in ["multirotor", "fixed-wing"] {
+        let path = folder.join(format!("{vehicle}.toml"));
+        let mission = folder.join(format!("{vehicle}-mission.toml"));
+        let answers = [
+            &[vehicle, "mission", mission.to_str().unwrap(), "yes"][..],
+            // The mission: 20 s at its only waypoint. Then the rest of the flight.
+            &["", "", "", "", "20", "", "", "", ""],
+            &[""; 10],
+        ];
+        let mut config = answered(&path, &answers.concat());
+        assert!(mission.exists());
+        config.output.folder = folder.join(vehicle);
+        let summary = fly::run(&config).unwrap();
+        assert!(summary.failures.is_empty(), "{summary}");
+    }
+}
+
+#[test]
+fn a_mission_stops_asking_when_it_is_full() {
+    let path = folder("full").join("mission.toml");
+    let mut answers = vec![""];
+    for _ in 0..40 {
+        answers.extend(["", "", "", "5", "", "yes"]);
+    }
+    // The answers that are left over don't fit the other questions, which are asked again.
+    guide_mission((answers.join("\n") + "\n").as_bytes(), Vec::new(), Some(path.clone())).unwrap();
+    let mission = MissionConfig::read(&path).unwrap();
+    assert_eq!(mission.item.len(), 31);
+    mission.mission().unwrap();
+}
+
+#[test]
+fn a_route_and_a_mission_write_nothing_if_the_answers_end_too_early() {
+    let folder = folder("too-early");
+    let whole: [(Questions, usize); 2] = [(ROUTE, ROUTE_DEFAULTS.len()), (MISSION, MISSION_DEFAULTS.len())];
+    for (questions, count) in whole {
+        for given in 0..count {
+            let path = folder.join("early.toml");
+            let error = questions("\n".repeat(given).as_bytes(), &mut Vec::new(), Some(path.clone())).unwrap_err();
+            assert!(matches!(error, SetupError::Ended), "{given}: {error}");
+            assert!(!path.exists());
+        }
+        let path = folder.join(format!("{count}.toml"));
+        answer(questions, &path, &vec![""; count]);
+        let error = questions(b"", &mut Vec::new(), Some(path)).unwrap_err();
+        assert!(matches!(error, SetupError::Exists { .. }), "{error}");
+    }
+}
+
+#[test]
+fn the_guided_route_says_what_is_in_the_way() {
+    let folder = folder("in-the-way");
+    let route = |file: &str, answers: &str| {
+        let done = brant(&folder, &["setup", "route", "--guided", "-o", file], answers);
+        assert!(done.status.success());
+        text(done.stdout)
+    };
+    let said = route("free.toml", &"\n".repeat(13));
+    assert!(
+        said.ends_with("free.toml is ready. Plan it with: brant plan free.toml -o mission.toml\n"),
+        "{said}"
+    );
+    // A fence across the whole ground.
+    let fence = "yes\nkeep-out\n1500\n2000\n-5000\n5000\n\n";
+    let said = route("closed.toml", &format!("{}{fence}", "\n".repeat(12)));
+    assert!(
+        said.contains("there is no way like that") && said.contains("fence"),
+        "{said}"
+    );
+    let done = brant(
+        &folder,
+        &["setup", "mission", "--guided", "-o", "m.toml"],
+        &"\n".repeat(8),
+    );
+    let said = text(done.stdout);
+    assert!(
+        said.ends_with("m.toml is ready. Name it under [mission] in the config of a flight.\n"),
+        "{said}"
+    );
 }

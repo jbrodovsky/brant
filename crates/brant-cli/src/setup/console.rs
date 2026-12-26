@@ -2,8 +2,9 @@
 
 use std::io::{BufRead, Write};
 use std::ops::RangeInclusive;
+use std::path::PathBuf;
 
-use super::SetupError;
+use super::{SetupError, write_new};
 
 /// One of the answers to choose from.
 #[derive(Clone, Copy, Debug)]
@@ -69,6 +70,39 @@ impl<R: BufRead, W: Write> Console<R, W> {
                 range.start(),
                 range.end()
             ))?;
+        }
+    }
+
+    /// Asks for a yes or a no.
+    pub(super) fn confirm(&mut self, question: &str, default: bool) -> Result<bool, SetupError> {
+        let default = if default { "yes" } else { "no" };
+        loop {
+            match self.answer(question, default)?.to_ascii_lowercase().as_str() {
+                "yes" | "y" => return Ok(true),
+                "no" | "n" => return Ok(false),
+                _ => self.say("  That has to be yes or no.")?,
+            }
+        }
+    }
+
+    /// Writes `text` to a new `file`, and returns its name. Without one, or if it can't be written, it asks for a name, so that
+    /// no answer is lost.
+    pub(super) fn write_file(
+        &mut self,
+        mut file: Option<PathBuf>,
+        question: &str,
+        default: &str,
+        text: &str,
+    ) -> Result<PathBuf, SetupError> {
+        loop {
+            let path = match file.take() {
+                Some(path) => path,
+                None => self.text(question, default)?.into(),
+            };
+            match write_new(&path, text) {
+                Ok(()) => return Ok(path),
+                Err(error) => self.say(&format!("  {error}"))?,
+            }
         }
     }
 
@@ -147,6 +181,15 @@ mod tests {
         let mut console = Console::new(&b"Other\n-0.0\n"[..], Vec::new());
         assert_eq!(console.choose("Which?", &CHOICES, "one").unwrap(), 20);
         assert_eq!(console.number("How many", 1.5, 0.0..=2.0).unwrap().to_bits(), 0);
+    }
+
+    #[test]
+    fn a_yes_is_a_yes_and_anything_else_is_asked_again() {
+        let mut said = Vec::new();
+        let mut console = Console::new(&b"\n\nYES\nn\nmaybe\ny\n"[..], &mut said);
+        let answers = [true, false, false, true, false].map(|default| console.confirm("Sure?", default).unwrap());
+        assert_eq!(answers, [true, false, true, false, true]);
+        assert_eq!(String::from_utf8(said).unwrap().matches("yes or no").count(), 1);
     }
 
     #[test]
