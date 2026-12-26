@@ -61,6 +61,7 @@ fn flight(map: &Map, route: &[[f64; 3]], bearing: f64, guidance: GuidanceConfig,
             mag: true,
             ..EstimatorConfig::new(EstimatorKind::Ekf)
         },
+        for_every_imu: Vec::new(),
         guidance,
         controller: ControllerConfig {
             kind: ControllerKind::Geometric,

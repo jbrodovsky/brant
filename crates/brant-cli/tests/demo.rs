@@ -9,8 +9,8 @@ use std::{panic, thread};
 
 use brant_cli::config::{
     ArmingConfig, ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig,
-    LateMeasurements, MissionSource, OutageConfig, Output, RouteConfig, SensorsConfig, SimulatorKind, SimulatorSource,
-    StartConfig, VehicleConfig, VehicleKind, WindConfig,
+    ImuKey, LateMeasurements, MissionSource, OutageConfig, Output, RouteConfig, SensorsConfig, SimulatorKind,
+    SimulatorSource, StartConfig, VehicleConfig, VehicleKind, WindConfig,
 };
 use brant_cli::fly::{self, BadEnd, FlightError, FlightPart, FlightSummary, StageSummary};
 use brant_cli::plan::plan_mission;
@@ -354,6 +354,12 @@ fn in_code(output: &Path) -> FlightConfig {
             late_measurements: LateMeasurements::Rollback,
             ..EstimatorConfig::new(EstimatorKind::Ekf)
         },
+        for_every_imu: vec![
+            ImuKey::AccelNoise,
+            ImuKey::GyroNoise,
+            ImuKey::AccelBiasWalk,
+            ImuKey::GyroBiasWalk,
+        ],
         guidance: GuidanceConfig::VectorField {
             approach_angle_deg: None,
             gain_per_m: None,
