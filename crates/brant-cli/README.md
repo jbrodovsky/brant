@@ -186,7 +186,7 @@ through the air for the aircraft.
 |---|---|---|---|
 | `[mission]` | `file` | the mission file, in place of every `[[leg]]` | no mission |
 | `[arming]` | `position_m`, `height_m` | how well the vehicle has to know its position and its height before it takes off from the ground, as standard deviations; that of the position is for north and east together. If the estimator's `gnss_lasting_error_ned_m` makes them larger, the vehicle stays on the ground | 1.5 |
-| | `most_imu_noise` | how many times the noise that `[estimator]` states an IMU may have at rest. The estimator is told what was measured then, and the summary has a warning. With 1, a noisier IMU keeps the vehicle on the ground | 5 |
+| | `most_imu_noise` | how many times the noise that `[estimator]` states an IMU may have at rest. The estimator is told what was measured then, and the summary has a warning. With 1, no noise is measured, and an IMU that is clearly noisier keeps the vehicle on the ground | 5 |
 | `[source]` | `kind` | `"simulator"` | required |
 | | `seed` | a whole number, which sets the errors of the sensors and the gusts | required |
 | | `date` | the day of the flight, without quotes, for the Earth's magnetic field; it must be in 2020 to 2029 | required |

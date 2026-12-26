@@ -74,12 +74,11 @@ fn a_silent_vehicle_disappears() {
     assert_eq!(heartbeats(&peer.at_the_ground()).len(), 1);
 }
 
-/// Once, and not with every status.
+/// Also if the vehicle had it before anybody listened, and again for a ground station that connects later. But not with
+/// every status.
 #[test]
 fn a_noisy_imu_is_a_warning() {
     let mut peer = Peer::new(Settings::new(VehicleKind::Multirotor));
-    peer.say(&disarmed(None));
-    peer.forget();
     let noisy = NoisyImu {
         imu: 1,
         accel: 1.0,
@@ -97,6 +96,11 @@ fn a_noisy_imu_is_a_warning() {
     peer.say(&status);
     let words = "IMU 1 is noisier than stated: the noise of its gyroscope is 4.0 times and that of its accelerometer 1.0 \
                  times the stated one";
+    assert_eq!(peer.texts(), [words]);
+    peer.forget();
+    peer.wait(25.0, &status);
+    assert_eq!(peer.texts(), [""; 0]);
+    peer.wait(10.0, &status);
     assert_eq!(peer.texts(), [words]);
 }
 

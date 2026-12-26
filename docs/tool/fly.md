@@ -112,8 +112,8 @@ Warning: IMU 0 is noisier than stated: the noise of its gyroscope is 4.1 times a
 ```
 
 Take it seriously: correct the numbers, or look for what is wrong with the IMU. The vehicle doesn't take off with more than five times the
-stated noise, or as many times as `most_imu_noise` in `[arming]` says. With 1, it stays on the ground with any noisier IMU. The vehicle
-also stays there if it really moves, whatever the noise.
+stated noise, or as many times as `most_imu_noise` in `[arming]` says. With 1, the noise isn't measured, and the vehicle
+stays on the ground if its IMU shakes clearly more than it should. It also stays there if it really moves, whatever the noise.
 
 It measures only the noise at rest. If the motors shake the IMU, state that in `[estimator]`. A replay of the log knows only the
 stated noise.

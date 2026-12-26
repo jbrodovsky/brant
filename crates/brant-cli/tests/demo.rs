@@ -588,6 +588,19 @@ fn an_imu_that_is_noisier_than_allowed_stays_on_the_ground_and_is_named_as_the_r
     }
 }
 
+/// By chance, about half of all good IMUs seem to be a little noisier than they are.
+#[test]
+fn an_imu_that_is_as_good_as_stated_takes_off_however_strict_the_limit_is() {
+    for seed in 0..3 {
+        let mut config = with_noisy_imu(1.0, "as_good_as_stated");
+        config.arming.most_imu_noise = 1.0;
+        config.source.seed = seed;
+        let summary = fly::run(&config).unwrap();
+        assert_eq!(summary.noisy_imu, None);
+        assert!(summary.mission.unwrap().touchdown.is_some());
+    }
+}
+
 /// It would wait for its heading or its position for good, so it is refused before anything flies.
 #[test]
 fn a_mission_without_a_magnetometer_or_gnss_is_refused_before_the_start() {
