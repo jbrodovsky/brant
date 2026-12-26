@@ -8,29 +8,29 @@ brant sail examples/sail.toml
 stays at the last one for two minutes, and comes back. It takes some seconds:
 
 ```text
-The trip took 501.7 s.
+The trip took 501.8 s.
 
 item             part  until (s)  off the way, RMS (m)  largest (m)
 1               waits       15.0                     -            -
 1           casts off       15.0                     -            -
 2         sails there       79.7                  0.42         0.83
 3         sails there      136.4                  1.37         4.66
-4         sails there      195.5                  0.66         2.63
+4         sails there      195.5                  0.67         2.64
 5     holds its place      315.5                  3.98         4.88
 5          turns back      315.5                     -            -
 4          sails back      374.2                  1.16         2.63
-3          sails back      433.5                  0.52         1.00
-2          sails back      503.7                  0.70         1.31
-1           is moored      513.7                  3.33         3.94
+3          sails back      433.6                  0.52         1.00
+2          sails back      503.8                  0.71         1.33
+1           is moored      513.8                  3.33         3.95
 
 
 navigation error      RMS  largest  RMS in standard deviations
 position (m)        0.773    2.212                        0.96
 velocity (m/s)      0.118    0.349                        1.03
-attitude (degrees)  0.745    2.742                        1.23
+attitude (degrees)  0.746    2.742                        1.23
 
 measurements   accepted  forced  rejected  unused
-barometer         12535       0         8       0
+barometer         12536       0         8       0
 magnetometer       5017       0         0       0
 GNSS position       501       0         0       0
 GNSS velocity       501       0         0       0
