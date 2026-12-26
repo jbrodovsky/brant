@@ -35,6 +35,8 @@ pub enum FileKind {
     Mission,
     /// A [`DriveFile`](crate::config::DriveFile), for `brant drive`.
     Drive,
+    /// A [`SailConfig`](crate::config::SailConfig), for `brant sail`.
+    Sail,
     /// A [`RecordConfig`](crate::config::RecordConfig), for `brant record`.
     Record,
     /// A [`TagsConfig`](crate::config::TagsConfig), for `brant tags`.
@@ -60,6 +62,7 @@ impl FileKind {
             Self::Route => include_str!("../templates/route.toml"),
             Self::Mission => include_str!("../templates/mission.toml"),
             Self::Drive => include_str!("../templates/drive.toml"),
+            Self::Sail => include_str!("../templates/sail.toml"),
             Self::Record => include_str!("../templates/record.toml"),
             Self::Tags => include_str!("../templates/tags.toml"),
         }

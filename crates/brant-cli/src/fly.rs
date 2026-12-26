@@ -21,6 +21,7 @@
 //! platform, the last bits may differ, because `num-traits` takes its functions from the system there.
 
 mod abilities;
+pub(crate) mod boat;
 mod error;
 mod flight_record;
 mod ground_station;
@@ -32,6 +33,7 @@ mod link;
 mod made_up;
 mod mission;
 mod mission_total;
+mod mission_vehicle;
 mod navigation;
 mod parts;
 mod recorder;
@@ -45,15 +47,15 @@ use std::mem;
 
 use brant_flight::{Autopilot, AutopilotConfig, Output, OutsideLimits, PathFollower};
 use brant_msgs::message::OutsideStatus;
-use strapdown::uom::si::f64::{Length, Time};
-use strapdown::uom::si::time;
+use strapdown::uom::si::f64::{Length, Time, Velocity};
+use strapdown::uom::si::{time, velocity};
 use strapdown::{
     Estimator, Geodetic, LinearVelocity, MeasurementReport, Micros, NavError, Ned, Plant, SensorEvent, SensorSample,
     SensorSource, TangentPlane, Vec3,
 };
 use strapdown_physics::{Multirotor, Simulator};
 
-use crate::config::{FlightConfig, VehicleKind};
+use crate::config::{FlightConfig, Output as OutputConfig, VehicleKind};
 use strapdown_cli::log::FlightTruth;
 
 pub use crate::size::Size;
@@ -61,7 +63,7 @@ pub(crate) use abilities::{Abilities, mission_style};
 pub use error::{BadEnd, FlightError, FlightPart};
 pub use flight_record::{ActuatorSettings, FlightRecord};
 pub(crate) use mission_total::what_it_does;
-pub use mission_total::{MissionSummary, StageSummary, TouchdownSummary};
+pub use mission_total::{Medium, MissionSummary, StageSummary, TouchdownSummary};
 pub use sources::ErrorSource;
 pub(crate) use sources::Sources;
 pub(crate) use summary::kind_name;
@@ -72,8 +74,8 @@ pub use summary::{
 use error::Section;
 use imu_failure::ImuFailures;
 use legs::PlannedLeg;
-use mission::Orders;
-use navigation::{Navigation, estimator};
+use mission::{Orders, Setup};
+use navigation::{EstimatorSetup, Navigation};
 use parts::{AnyAttitudeLaw, AnyCourseLaw};
 use recorder::{Moment, Recorder};
 use summary::FlightTotal;
@@ -155,13 +157,18 @@ pub fn warning(config: &FlightConfig) -> Result<Option<String>, FlightError> {
         VehicleKind::Multirotor => expected::<X500>(config)?,
         VehicleKind::FixedWing => expected::<Aerosonde>(config)?,
     };
+    Ok(warning_for("flight", expected, &config.output))
+}
+
+/// What to say of something that takes `expected`, if that is long. `what` is its name.
+fn warning_for(what: &str, expected: Time, output: &OutputConfig) -> Option<String> {
     let hours = expected.get::<time::hour>();
-    let gigabytes = log_bytes(expected, config.output.solution_interval_s) / 1e9;
-    Ok((hours > SHORT_FLIGHT).then(|| {
+    let gigabytes = log_bytes(expected, output.solution_interval_s) / 1e9;
+    (hours > SHORT_FLIGHT).then(|| {
         format!(
-            "the flight takes about {hours:.1} hours of simulated time, and its log will have about {gigabytes:.1} GB"
+            "the {what} takes about {hours:.1} hours of simulated time, and its log will have about {gigabytes:.1} GB"
         )
-    }))
+    })
 }
 
 /// Whether the vehicle can fly as `config` says, as far as that can be told before the start.
@@ -182,17 +189,16 @@ pub fn check(config: &FlightConfig) -> Result<(), FlightError> {
 
 fn check_for<V: SimulatedVehicle>(config: &FlightConfig) -> Result<(), FlightError> {
     if let Some(orders) = orders_of(config)? {
-        return mission::check::<V>(config, orders);
+        let setup = mission_setup::<V>(config, Sources::All)?;
+        check_wind::<V>(config, &setup.start)?;
+        return mission::check(&setup, orders);
     }
     let plan = Plan::<V>::new(config)?;
     V::attitude_law(config.controller.kind).map_err(|fault| Section::new("[controller]").refuse(fault))?;
     let steady_flight = V::steady_flight(&plan.control, plan.start.course, plan.start.speed, plan.wind);
     let world = world::simulator(config, &plan.start, &steady_flight, Sources::All)?;
-    estimator(
-        config,
-        &world::estimator_start(world.state(), &plan.start.plane, Sources::All),
-    )?;
-    Outages::new(&config.source)?;
+    EstimatorSetup::of(config).make(&world::estimator_start(world.state(), &plan.start.plane, Sources::All))?;
+    Outages::new(config.source.gnss_outage, config.source.mag_outage)?;
     ImuFailures::new(config)?;
     Ok(())
 }
@@ -200,7 +206,10 @@ fn check_for<V: SimulatedVehicle>(config: &FlightConfig) -> Result<(), FlightErr
 /// How long the flight of `config` should take.
 fn expected<V: SimulatedVehicle>(config: &FlightConfig) -> Result<Time, FlightError> {
     match orders_of(config)? {
-        Some(orders) => mission::expected::<V>(config, orders),
+        Some(orders) => {
+            let start = Start::on_the_ground::<V>(&config.source.start)?;
+            mission::expected::<V>(&start, world::mean_wind(&config.source.wind)?.norm(), orders)
+        }
         None => Ok(Plan::<V>::new(config)?.expected),
     }
 }
@@ -221,7 +230,42 @@ fn orders_of(config: &FlightConfig) -> Result<Option<Orders<'_>>, FlightError> {
     if !config.leg.is_empty() {
         return Err(section.refuse(format!("there is a `[[leg]]` too, {either}")));
     }
-    Ok(Some(Orders::GroundStation(mavlink)))
+    Ok(Some(Orders::GroundStation(mavlink, config.vehicle.kind)))
+}
+
+/// What a mission needs of `config`.
+fn mission_setup<V: SimulatedVehicle>(config: &FlightConfig, sources: Sources) -> Result<Setup<'_, V>, FlightError> {
+    let start = Start::on_the_ground::<V>(&config.source.start)?;
+    Ok(Setup {
+        world: world::simulator_at_rest::<V>(config, &start, sources)?,
+        start,
+        law: V::attitude_law(config.controller.kind).map_err(|fault| Section::new("[controller]").refuse(fault))?,
+        sources,
+        outages: Outages::new(config.source.gnss_outage, config.source.mag_outage)?,
+        imu_failures: ImuFailures::new(config)?,
+        wind_speed: world::mean_wind(&config.source.wind)?.norm(),
+        estimator: EstimatorSetup::of(config),
+        guidance: &config.guidance,
+        output: &config.output,
+    })
+}
+
+/// Refuses a wind against which the vehicle can't keep the speed of its missions at the height of the start.
+fn check_wind<V: SimulatedVehicle>(config: &FlightConfig, start: &Start) -> Result<(), FlightError> {
+    let section = Section::new("[source.wind]");
+    let wind_speed = world::mean_wind(&config.source.wind)?.norm();
+    let control = V::control().map_err(|fault| Section::new("[vehicle]").refuse(fault))?;
+    let possible = V::speeds(&control, start.place.height(), wind_speed).map_err(|fault| section.refuse(fault))?;
+    let speed = V::mission_style().speed;
+    if possible.contains(&speed) {
+        return Ok(());
+    }
+    let number = |speed: Velocity| speed.get::<velocity::meter_per_second>();
+    Err(section.refuse(format!(
+        "missions at {:.1} m/s are beyond the limits of the vehicle against {:.1} m/s",
+        number(speed),
+        number(wind_speed)
+    )))
 }
 
 /// About how many bytes the log of a flight has that takes the `expected` time. That is 90 kB per second for what the
@@ -236,7 +280,7 @@ type AnyAutopilot<V> = Autopilot<Navigation, AnyCourseLaw, AnyAttitudeLaw, <V as
 
 fn fly<V: SimulatedVehicle>(config: &FlightConfig, sources: Sources) -> Result<FlightSummary, FlightError> {
     if let Some(orders) = orders_of(config)? {
-        return mission::fly::<V>(config, orders, sources);
+        return mission::fly(mission_setup::<V>(config, sources)?, orders);
     }
     let plan = Plan::<V>::new(config)?;
     Flight::take_off(config, plan, sources)?.fly()
@@ -308,7 +352,7 @@ impl<V: SimulatedVehicle> Flight<V> {
         let steady_flight = V::steady_flight(&control, start.course, start.speed, wind);
         let world = world::simulator(config, &start, &steady_flight, sources)?;
         let estimator_start = world::estimator_start(world.state(), &start.plane, sources);
-        let estimator = estimator(config, &estimator_start)?;
+        let estimator = EstimatorSetup::of(config).make(&estimator_start)?;
         let settings = AutopilotConfig {
             plane: start.plane,
             start_actuators: steady_flight.actuators,
@@ -317,10 +361,10 @@ impl<V: SimulatedVehicle> Flight<V> {
         };
         let autopilot = Autopilot::new(estimator, follower, attitude_law, control, settings)
             .map_err(|fault| Section::new("[vehicle]").refuse(fault))?;
-        let outages = Outages::new(&config.source)?;
+        let outages = Outages::new(config.source.gnss_outage, config.source.mag_outage)?;
         let imu_failures = ImuFailures::new(config)?;
 
-        let mut recorder = Recorder::create(&config.output, config.estimator.name())?;
+        let mut recorder = Recorder::create(&config.output, config.estimator.name(), Medium::Air)?;
         recorder.start(&estimator_start, &world.state().position, &legs)?;
         Ok(Self {
             world,

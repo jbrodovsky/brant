@@ -1,0 +1,194 @@
+//! The Otter, a boat, and how it goes on a mission.
+
+use brant_flight::{ControlFault, PathLaws, PidSteering, PropellerBoat, PropellerBoatPilot, PropellerSpeeds, otter};
+use strapdown::nalgebra::SVector;
+use strapdown::uom::si::f64::{Angle, Length, Time, Velocity};
+use strapdown::uom::si::{angle, length, time, velocity};
+use strapdown::{HealthLimits, LinearVelocity, Micros, Ned, Vec3};
+use strapdown_physics::{
+    Boat, BoatActuators, Earth, Environment, FlightDynamics, Seed, Simulator, SimulatorConfig, Water, Waves, Wind,
+};
+
+use super::error::{FlightError, Section};
+use super::flight_record::ActuatorSettings;
+use super::imu_failure::ImuFailures;
+use super::mission::{self, Orders, Setup};
+use super::mission_total::Medium;
+use super::mission_vehicle::{Hold, MissionVehicle};
+use super::navigation::EstimatorSetup;
+use super::sources::Sources;
+use super::summary::FlightSummary;
+use super::vehicle::MissionStyle;
+use super::world::{Outages, Start};
+use super::{sensors, warning_for};
+use crate::config::{BoatKind, CurrentConfig, SailConfig, WaterSource, WavesConfig};
+use strapdown_cli::magnetic_field::earth_magnetic_field;
+
+/// The fastest that the Otter can go through the water and still steer, in m/s.
+const FASTEST: f64 = 2.8;
+
+/// The boat of Maritime Robotics.
+#[derive(Debug)]
+struct Otter;
+
+impl MissionVehicle for Otter {
+    type World = Simulator<Boat, 2>;
+    type Pilot = PropellerBoatPilot;
+    type Law = PidSteering;
+
+    const HOLD: Hold = Hold::Mooring;
+
+    fn mission_style() -> MissionStyle {
+        MissionStyle {
+            speed: otter::manoeuvres().line_speed,
+            landing_area: Length::default(),
+            circles: false,
+            medium: Medium::Water,
+        }
+    }
+
+    fn pilot() -> Result<PropellerBoatPilot, ControlFault> {
+        PropellerBoatPilot::new(PropellerBoat::new(&otter::properties())?, otter::manoeuvres())
+    }
+
+    fn actuators_off() -> PropellerSpeeds {
+        PropellerSpeeds::default()
+    }
+
+    fn path_laws(speed: Velocity) -> Result<PathLaws, ControlFault> {
+        otter::path_laws(speed)
+    }
+
+    fn lost() -> HealthLimits {
+        otter::lost()
+    }
+
+    /// Its speed is that over the ground.
+    fn ground_speed(speed: Velocity, _: Velocity) -> Velocity {
+        speed
+    }
+
+    fn for_world(actuators: &PropellerSpeeds) -> BoatActuators {
+        let PropellerSpeeds { left, right } = *actuators;
+        BoatActuators { left, right }
+    }
+
+    fn for_log(actuators: &PropellerSpeeds) -> ActuatorSettings {
+        ActuatorSettings::PropellerBoat(*actuators)
+    }
+}
+
+/// Sails as `config` says.
+pub(crate) fn run(config: &SailConfig) -> Result<FlightSummary, FlightError> {
+    match config.vehicle.kind {
+        BoatKind::TwoPropellers => mission::fly::<Otter>(setup(config)?, Orders::File(&config.mission)),
+    }
+}
+
+/// Refuses what [`run`] would refuse. Nothing is written.
+pub(crate) fn check(config: &SailConfig) -> Result<(), FlightError> {
+    match config.vehicle.kind {
+        BoatKind::TwoPropellers => mission::check::<Otter>(&setup(config)?, Orders::File(&config.mission)),
+    }
+}
+
+/// How long the trip takes and how large its log gets, if it is a long one.
+pub(crate) fn warning(config: &SailConfig) -> Result<Option<String>, FlightError> {
+    let start = Start::on_the_water(&config.source.start)?;
+    let still = Velocity::default();
+    let expected: Time = match config.vehicle.kind {
+        BoatKind::TwoPropellers => mission::expected::<Otter>(&start, still, Orders::File(&config.mission))?,
+    };
+    Ok(warning_for("trip", expected, &config.output))
+}
+
+fn setup(config: &SailConfig) -> Result<Setup<'_, Otter>, FlightError> {
+    let start = Start::on_the_water(&config.source.start)?;
+    let water = water(&config.source, &start)?;
+    let current = water.current.norm();
+    check_current(current)?;
+    let on_board = config.sensors_on_board();
+    sensors::check_for_mission(&on_board, false)?;
+    let suite = sensors::suite(&on_board, Sources::All, config.source.seed)?;
+    let source = Section::new("[source]");
+    let magnetic_field =
+        earth_magnetic_field(&start.place.to_ecef(), config.source.date).map_err(|error| source.refuse(error))?;
+    let calm = Environment {
+        earth: Earth::wgs84(),
+        wind: Wind::Calm,
+        magnetic_field,
+    };
+    let (below, stopped) = (start.below(), SVector::zeros());
+    let boat = Boat::otter().map_err(|error| source.refuse(error))?;
+    let moored = FlightDynamics::afloat(boat, calm, water, below, start.course, stopped, Micros(0))
+        .map_err(|error| source.refuse(error))?
+        .moored();
+    let world = Simulator::new(moored, suite, BoatActuators::default(), SimulatorConfig::default())
+        .map_err(|error| source.refuse(error))?;
+    Ok(Setup {
+        start,
+        world,
+        law: otter::steering().map_err(|fault| Section::new("[vehicle]").refuse(fault))?,
+        sources: Sources::All,
+        outages: Outages::new(config.source.gnss_outage, None)?,
+        imu_failures: ImuFailures::default(),
+        wind_speed: current,
+        estimator: EstimatorSetup {
+            config: &config.estimator,
+            for_every_imu: &config.for_every_imu,
+            sensors: on_board,
+            date: config.source.date,
+        },
+        guidance: &config.guidance,
+        output: &config.output,
+    })
+}
+
+/// The sea at the height of the `start`.
+fn water(source: &WaterSource, start: &Start) -> Result<Water, FlightError> {
+    let CurrentConfig {
+        to_north_m_s,
+        to_east_m_s,
+    } = source.current;
+    let section = Section::new("[source.current]");
+    let current: Vec3<Ned, LinearVelocity> = Vec3::north_east_down::<velocity::meter_per_second>(
+        section.finite("to_north_m_s", to_north_m_s)?,
+        section.finite("to_east_m_s", to_east_m_s)?,
+        0.0,
+    );
+    let waves = source
+        .waves
+        .map(|config| waves(config, start, source.seed))
+        .transpose()?;
+    Ok(Water {
+        current,
+        waves,
+        ..Water::sea(start.place.height())
+    })
+}
+
+fn waves(config: WavesConfig, start: &Start, seed: u64) -> Result<Waves, FlightError> {
+    let section = Section::new("[source.waves]");
+    let WavesConfig {
+        height_m,
+        period_s,
+        towards_deg,
+    } = config;
+    let towards = Angle::new::<angle::degree>(section.within("towards_deg", towards_deg, &(-360.0..=360.0))?);
+    let height = Length::new::<length::meter>(section.zero_or_more("height_m", height_m)?);
+    let period = Time::new::<time::second>(section.more_than_zero("period_s", period_s)?);
+    Waves::new(start.place, towards, height, period, Seed::single(seed)).map_err(|error| section.refuse(error))
+}
+
+/// Refuses a current against which the boat can't keep the speed of its missions.
+fn check_current(current: Velocity) -> Result<(), FlightError> {
+    let number = |speed: Velocity| speed.get::<velocity::meter_per_second>();
+    let (current, speed) = (number(current), number(Otter::mission_style().speed));
+    if current + speed <= FASTEST {
+        return Ok(());
+    }
+    Err(Section::new("[source.current]").refuse(format!(
+        "it flows at {current:.1} m/s. The boat goes {FASTEST:.1} m/s through the water at most, and its missions need \
+         {speed:.1} m/s over the ground against it"
+    )))
+}

@@ -19,7 +19,7 @@ leg --path law--> setpoint --vehicle--> attitude and thrust --attitude law--> to
 
 That is an aircraft. A boat or a rover takes a heading and a speed instead of an attitude and a thrust, and
 [goes through the same steps](../extending/parts.md#vehicles-that-dont-fly). For a small robot, there are
-[all parts](wheels.md), and it needs neither GNSS nor an IMU.
+[all parts](wheels.md), and it needs neither GNSS nor an IMU. So there are for a [boat](boats.md) with two propellers.
 
 Two attitude laws are there. `AttitudeController`, from `regulate`, works on the rotation itself and knows the inertia.
 `PidAttitude` has a PID for each axis, and cancels a steady torque over time. Both turn the shortest way. If the actuators

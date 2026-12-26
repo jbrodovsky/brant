@@ -1,7 +1,7 @@
 //! What a flight does: the world that it is in, the autopilot's parts, the mission and where its output goes. What a
 //! mission is planned for. And which devices a recording reads, and where tags hang.
 //!
-//! `brant fly` takes a [`FlightConfig`], `brant drive` a [`DriveFile`], `brant plan` a [`RouteConfig`], `brant record` a
+//! `brant fly` takes a [`FlightConfig`], `brant drive` a [`DriveFile`], `brant sail` a [`SailConfig`], `brant plan` a [`RouteConfig`], `brant record` a
 //! [`RecordConfig`], and `brant tags` a [`TagsConfig`]. Each is made in code or read from a TOML file, with the same result.
 //!
 //! **A path in a config is relative to the folder in which the program runs**, not to that of the
@@ -18,6 +18,7 @@ mod mavlink;
 mod mission;
 mod record;
 mod route;
+mod sail;
 mod sections;
 mod sensors;
 mod tags;
@@ -41,6 +42,7 @@ pub(crate) use mission::geofences;
 pub use mission::{FenceConfig, FenceError, FenceKind, ItemConfig, MissionConfig};
 pub use record::{ImuChipConfig, ReceiverConfig, RecordConfig, SensorAxis, StartHeadingConfig};
 pub use route::{GoalConfig, GroundConfig, HillConfig, RouteConfig, RouteStartConfig};
+pub use sail::{BoatConfig, BoatKind, CurrentConfig, SailConfig, WaterSource, WavesConfig};
 pub use sensors::{
     AirspeedConfig, BaroConfig, BaroModel, GnssConfig, GnssModel, ImuConfig, ImuKey, LastingErrorConfig, LidarModel,
     LidarSensorConfig, MagConfig, MagModel, OdometryKind, OdometrySensorConfig, RangeConfig, SensorsConfig,

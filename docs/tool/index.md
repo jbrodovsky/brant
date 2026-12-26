@@ -1,6 +1,6 @@
 # The command-line tool
 
-`brant` flies the autopilot in a simulator, records sensors, looks into flight logs, and shows block diagrams. [Getting started](../getting-started.md#install) installs it.
+`brant` runs the autopilot in a simulator, records sensors, looks into flight logs, and shows block diagrams. [Getting started](../getting-started.md#install) installs it.
 
 | Command | What it does |
 |---|---|
@@ -9,6 +9,7 @@
 | [`brant budget`](budget.md) | says which error of a sensor costs a flight the most |
 | [`brant plan`](plan.md) | plans a mission to a goal and back, around fences and hills |
 | [`brant drive`](drive.md) | lets a robot map simulated rooms, and drives it where you say |
+| [`brant sail`](sail.md) | takes a boat through a whole mission on simulated water |
 | [`brant record`](record.md) | reads real sensors on a Linux computer, navigates with them and logs them |
 | [`brant tags`](tags.md) | says where pictures were taken, by the AprilTags in them |
 | [`brant doctor`](doctor.md) | says what is wrong with the navigation in a log of PX4, ArduPilot or Brant |
@@ -27,7 +28,7 @@
 - **Paths are relative to the folder in which you run the command,** also those in a config file.
 - **Results go where the config or `--output` says.** The examples write to the folder `target`, and so does `brant drive` if you name
   none.
-- **If `fly`, `drive`, `plan` or `convert` fails, older results stay as they were.** `record` never replaces a file at all.
+- **If `fly`, `drive`, `sail`, `plan` or `convert` fails, older results stay as they were.** `record` never replaces a file at all.
 
 ## In a script
 
@@ -36,4 +37,4 @@ The exit code is 0 if the command did what it should, 1 if it couldn't, and 2 if
 [`brant diagram`](diagram.md#in-a-script) ends with 1 if it finds a mistake. Results go to the standard output, and errors to the
 standard error.
 
-`fly`, `outage`, `doctor` and `replay` take `--json FILE`, which writes their results for other programs. Each number has its unit in its name.
+`fly`, `sail`, `outage`, `doctor` and `replay` take `--json FILE`, which writes their results for other programs. Each number has its unit in its name.
