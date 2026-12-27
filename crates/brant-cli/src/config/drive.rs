@@ -57,17 +57,23 @@ use super::{ConfigError, Output, SensorsConfig, SimulatorKind, read_flight};
 #[serde(try_from = "DriveSections")]
 pub struct DriveFile {
     /// The simulated rooms.
+    /// Unit: none (dimensionless or a table). Default: required.
     pub source: RoomsSource,
     /// The robot.
+    /// Unit: none (dimensionless or a table). Default: required.
     pub vehicle: RobotConfig,
     /// What the robot carries. `None` is [the standard one](SensorsConfig::standard_robot). A file can name another file
     /// here, which [`read`](Self::read) reads.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub sensors: Option<SensorsConfig>,
     /// Where to go, one after the other.
+    /// Unit: none (dimensionless or a table). Default: empty list.
     pub goal: Vec<PlaceConfig>,
     /// Parts of the floor that are closed, or where the robot has to be slow. They hold once it has mapped the rooms.
+    /// Unit: none (dimensionless or a table). Default: empty list.
     pub zone: Vec<ZoneConfig>,
     /// Where the results go.
+    /// Unit: none (dimensionless or a table). Default: required.
     pub output: Output,
 }
 
@@ -112,14 +118,20 @@ impl DriveFile {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct DriveSections {
+    /// Unit: none (dimensionless or a table). Default: required.
     source: RoomsSource,
+    /// Unit: none (dimensionless or a table). Default: required.
     vehicle: RobotConfig,
     #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     sensors: Option<SensorsSection>,
     #[serde(default, deserialize_with = "goal_sections")]
+    /// Unit: none (dimensionless or a table). Default: `[]`.
     goal: Vec<PlaceConfig>,
     #[serde(default, deserialize_with = "zone_sections")]
+    /// Unit: none (dimensionless or a table). Default: `[]`.
     zone: Vec<ZoneConfig>,
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     output: Output,
 }
 
@@ -159,12 +171,15 @@ fn zone_sections<'de, D: Deserializer<'de>>(sections: D) -> Result<Vec<ZoneConfi
 #[serde(deny_unknown_fields)]
 pub struct RoomsSource {
     /// What kind of source it is. A drive has only this one.
+    /// Unit: none (dimensionless or a table). Default: required.
     pub kind: SimulatorKind,
     /// Which random numbers the sensors get. The same config with the same seed gives the same drive, bit for bit.
+    /// Unit: none (dimensionless or a table). Default: required.
     pub seed: u64,
     /// The [floor plan](brant_world::FloorPlan) of the rooms. The path is relative to the folder in which the program runs.
     /// `None` is the [office](brant_world::FloorPlan::office) that comes with it.
     #[serde(default)]
+    /// Unit: path. Default: omitted; see the description for its effect.
     pub rooms: Option<PathBuf>,
 }
 
@@ -173,6 +188,7 @@ pub struct RoomsSource {
 #[serde(deny_unknown_fields)]
 pub struct RobotConfig {
     /// Which one it is.
+    /// Unit: none (dimensionless or a table). Default: required.
     pub kind: RobotKind,
 }
 
@@ -189,8 +205,10 @@ pub enum RobotKind {
 #[serde(deny_unknown_fields)]
 pub struct PlaceConfig {
     /// How far to the north it is on the floor plan, in metres.
+    /// Unit: metres. Default: required.
     pub north_m: f64,
     /// How far to the east it is, in metres.
+    /// Unit: metres. Default: required.
     pub east_m: f64,
 }
 
@@ -199,8 +217,10 @@ pub struct PlaceConfig {
 #[serde(deny_unknown_fields)]
 pub struct ZoneConfig {
     /// Its corners in their order around it, each as `[north, east]` on the floor plan, in metres.
+    /// Unit: metres. Default: required.
     pub corners_m: Vec<[f64; 2]>,
     /// The fastest that the robot may drive there, in m/s. `None` closes the zone.
     #[serde(default)]
+    /// Unit: m/s. Default: omitted; see the description for its effect.
     pub speed_m_s: Option<f64>,
 }

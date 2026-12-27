@@ -1,0 +1,305 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "additionalProperties": {
+    "not": {}
+  },
+  "definitions": {
+    "FenceConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "A [`Geofence`].",
+      "properties": {
+        "corners_m": {
+          "description": "Its corners, one after the other: how far north each one is, and how far east.\nUnit: metres. Default: required.",
+          "items": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/FenceKind"
+            }
+          ],
+          "description": "On which side of it the vehicle has to be.\nUnit: none (dimensionless or a table). Default: required."
+        }
+      },
+      "required": [
+        "kind",
+        "corners_m"
+      ],
+      "type": "object"
+    },
+    "FenceKind": {
+      "description": "On which side of a fence the vehicle has to be.",
+      "oneOf": [
+        {
+          "description": "Inside.",
+          "enum": [
+            "keep-in"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "Outside.",
+          "enum": [
+            "keep-out"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "GoalConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "The place to fly to.",
+      "properties": {
+        "east_m": {
+          "description": "How far east it is.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "height_m": {
+          "description": "How high it is.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "loiter_radius_m": {
+          "description": "The radius of the circle that a fixed-wing flies there.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "loiter_s": {
+          "description": "How long to stay there, in seconds.\nUnit: seconds. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "north_m": {
+          "description": "How far north it is.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "north_m",
+        "east_m",
+        "height_m",
+        "loiter_s",
+        "loiter_radius_m"
+      ],
+      "type": "object"
+    },
+    "GroundConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "A rectangle of the world.",
+      "properties": {
+        "east_m": {
+          "description": "How far east its eastern edge is.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "north_m": {
+          "description": "How far north its northern edge is.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "south_m": {
+          "description": "How far north its southern edge is. It is below zero if the edge is to the south of the start.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "west_m": {
+          "description": "How far east its western edge is.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "south_m",
+        "west_m",
+        "north_m",
+        "east_m"
+      ],
+      "type": "object"
+    },
+    "HillConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "A round hill.",
+      "properties": {
+        "east_m": {
+          "description": "How far east its top is.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "height_m": {
+          "description": "How high its top is.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "north_m": {
+          "description": "How far north its top is.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "width_m": {
+          "description": "From one side of its foot to the other.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "north_m",
+        "east_m",
+        "height_m",
+        "width_m"
+      ],
+      "type": "object"
+    },
+    "RouteStartConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "The place where a mission begins and ends.",
+      "properties": {
+        "height_above_ellipsoid_m": {
+          "description": "How high the start is above the ellipsoid, in metres. A vehicle can do less in thin air.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "take_off_height_m": {
+          "description": "How high the vehicle climbs before it flies to the first waypoint.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "height_above_ellipsoid_m",
+        "take_off_height_m"
+      ],
+      "type": "object"
+    },
+    "VehicleConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "The vehicle that flies.",
+      "properties": {
+        "kind": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/VehicleKind"
+            }
+          ],
+          "description": "Which one.\nUnit: none (dimensionless or a table). Default: required."
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
+    },
+    "VehicleKind": {
+      "description": "The vehicles to choose from.",
+      "oneOf": [
+        {
+          "description": "PX4's x500, a quadrotor of 2 kg.",
+          "enum": [
+            "multirotor"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "The Aerosonde, a small aircraft with a wingspan of 2.9 m.",
+          "enum": [
+            "fixed-wing"
+          ],
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "description": "The settings of a plan: fly to a goal, loiter there, and come back.\n\nAll places are from the start, and so are all heights but that of the start itself.\n\n# Examples\n\n```\nuse brant_cli::config::{RouteConfig, VehicleKind};\n\nlet file = r#\"\n    clearance_m = 20\n    wind_m_s = 5\n\n    [vehicle]\n    kind = \"multirotor\"\n\n    [start]\n    height_above_ellipsoid_m = 250\n    take_off_height_m = 60\n\n    [goal]\n    north_m = 800\n    east_m = 300\n    height_m = 100\n    loiter_s = 60\n    loiter_radius_m = 200\n\n    [ground]\n    south_m = -500\n    west_m = -800\n    north_m = 1500\n    east_m = 1200\n\n    [[hill]]\n    north_m = 450\n    east_m = 150\n    height_m = 90\n    width_m = 400\n\n    [[fence]]\n    kind = \"keep-out\"\n    corners_m = [[300, 300], [500, 300], [500, 500], [300, 500]]\n\"#;\nlet config: RouteConfig = toml::from_str(file)?;\nassert_eq!(config.vehicle.kind, VehicleKind::Multirotor);\nassert_eq!((config.hill.len(), config.fence.len()), (1, 1));\n# Ok::<(), toml::de::Error>(())\n```",
+  "properties": {
+    "clearance_m": {
+      "description": "How close the vehicle may come to the ground and to the border of a fence, in metres. This has to cover the errors\nof its navigation and of its height. The room that it needs to turn comes on top.\nUnit: metres. Default: required.",
+      "format": "double",
+      "type": "number"
+    },
+    "fence": {
+      "default": [],
+      "description": "Where the vehicle may be. There can be no fence. The mission gets them too.\nUnit: none (dimensionless or a table). Default: `[]`.",
+      "items": {
+        "$ref": "#/definitions/FenceConfig"
+      },
+      "type": "array"
+    },
+    "goal": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/GoalConfig"
+        }
+      ],
+      "description": "Where it is to go.\nUnit: none (dimensionless or a table). Default: required."
+    },
+    "ground": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/GroundConfig"
+        }
+      ],
+      "description": "The part of the world that the route may use. The ground there is as high as the start, but for the hills.\nUnit: none (dimensionless or a table). Default: required."
+    },
+    "hill": {
+      "default": [],
+      "description": "The hills. There can be none.\nUnit: none (dimensionless or a table). Default: `[]`.",
+      "items": {
+        "$ref": "#/definitions/HillConfig"
+      },
+      "type": "array"
+    },
+    "start": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/RouteStartConfig"
+        }
+      ],
+      "description": "Where the vehicle takes off and lands.\nUnit: none (dimensionless or a table). Default: required."
+    },
+    "vehicle": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/VehicleConfig"
+        }
+      ],
+      "description": "The vehicle that will fly the mission. Its speed is the one that it flies missions with.\nUnit: none (dimensionless or a table). Default: required."
+    },
+    "wind_m_s": {
+      "description": "The most wind to expect, from anywhere, in m/s.\nUnit: m/s. Default: required.",
+      "format": "double",
+      "type": "number"
+    }
+  },
+  "required": [
+    "clearance_m",
+    "wind_m_s",
+    "vehicle",
+    "start",
+    "goal",
+    "ground"
+  ],
+  "title": "RouteConfig",
+  "type": "object"
+}

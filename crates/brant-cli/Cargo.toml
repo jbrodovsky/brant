@@ -53,12 +53,29 @@ toml = { workspace = true, features = ["display"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 linux-embedded-hal.workspace = true
 
+[features]
+# Source-derived schema models are built only for the documentation generator.
+config-reference = []
+
+[[example]]
+name = "config_reference"
+required-features = ["config-reference"]
+
 [dev-dependencies]
 brant-devices.workspace = true
 brant-examples.workspace = true
+# The newer validator pulls MIT-0 through fluent-uri; keep the existing license policy.
+jsonschema = { version = "0.18", default-features = false }
 rand_chacha.workspace = true
 rand_core.workspace = true
 rand_distr.workspace = true
+schemars.workspace = true
+
+[build-dependencies]
+proc-macro2.workspace = true
+syn.workspace = true
+quote.workspace = true
+serde_json.workspace = true
 
 [lints]
 workspace = true

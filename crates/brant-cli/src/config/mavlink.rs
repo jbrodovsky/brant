@@ -23,18 +23,25 @@ use serde::Deserialize;
 #[serde(default, deny_unknown_fields)]
 pub struct MavlinkConfig {
     /// Where the ground station listens, as a host and a UDP port. QGroundControl's port is 14550.
+    /// Unit: none (dimensionless or a table). Default: `"127.0.0.1:14550"`.
     pub address: String,
     /// The address and the UDP port that the vehicle listens at. Whoever sends something there hears the vehicle too.
+    /// Unit: none (dimensionless or a table). Default: `"127.0.0.1:14580"`.
     pub listen: String,
     /// The vehicle's system id.
+    /// Unit: none (dimensionless or a table). Default: `1`.
     pub system_id: u8,
     /// How many seconds of the flight pass in one real second.
+    /// Unit: none (dimensionless or a table). Default: `1.0`.
     pub speed: f64,
     /// How far mean sea level is above the ellipsoid, in metres. It only changes the heights that a ground station shows.
+    /// Unit: metres. Default: `0.0`.
     pub geoid_height_m: f64,
     /// The radius of the circles that a fixed-wing flies where the mission names none, in metres.
+    /// Unit: metres. Default: `120.0`.
     pub loiter_radius_m: f64,
     /// Where the local frame of `ODOMETRY` messages has its origin. Without it, they are refused.
+    /// Unit: none (dimensionless or a table). Default: `"127.0.0.1:14550"`.
     pub odometry: Option<OdometryConfig>,
 }
 
@@ -57,9 +64,12 @@ impl Default for MavlinkConfig {
 #[serde(deny_unknown_fields)]
 pub struct OdometryConfig {
     /// The latitude, in degrees.
+    /// Unit: degrees. Default: required.
     pub latitude_deg: f64,
     /// The longitude, in degrees.
+    /// Unit: degrees. Default: required.
     pub longitude_deg: f64,
     /// The height above the ellipsoid, in metres.
+    /// Unit: metres. Default: required.
     pub height_m: f64,
 }

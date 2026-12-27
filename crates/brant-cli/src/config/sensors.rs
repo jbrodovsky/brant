@@ -60,20 +60,28 @@ pub struct SensorsConfig {
     ///
     /// With several, a flight has an estimator for each, and [leaves](strapdown::RedundantIns) the one whose IMU fails.
     #[serde(deserialize_with = "imu_sections")]
+    /// Unit: none (dimensionless or a table). Default: `[]`.
     pub imu: Vec<ImuConfig>,
     /// What shows how the vehicle moves over the ground: up to two, each written `[[odometry]]`.
+    /// Unit: none (dimensionless or a table). Default: `[]`.
     pub odometry: Vec<OdometrySensorConfig>,
     /// The GNSS receiver.
+    /// Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference.
     pub gnss: Option<GnssConfig>,
     /// The barometer.
+    /// Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference.
     pub baro: Option<BaroConfig>,
     /// The magnetometer.
+    /// Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference.
     pub mag: Option<MagConfig>,
     /// The airspeed sensor. The fixed-wing holds its speed with it, and the estimator uses it only if its `airspeed` says so.
+    /// Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference.
     pub airspeed: Option<AirspeedConfig>,
     /// The range finder that looks down, for a landing. The estimator doesn't use it.
+    /// Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference.
     pub range: Option<RangeConfig>,
     /// The lidar that turns level, with which a robot maps rooms. A flight can't use one yet.
+    /// Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference.
     pub lidar: Option<LidarSensorConfig>,
 }
 
@@ -150,18 +158,24 @@ const BARO_BIAS_WALK: f64 = 12.0;
 pub struct ImuConfig {
     /// Which one it is, for its noise. In a config file, its [name](ImuModel::name).
     #[serde(deserialize_with = "imu_model")]
+    /// Unit: none (dimensionless or a table). Default: `"bmi088"`.
     pub model: ImuModel,
     /// What the noise of the model is multiplied by, because the vehicle shakes it. 1 is an IMU on a table.
+    /// Unit: none (dimensionless or a table). Default: `5.0`.
     pub noise_scale: f64,
     /// The noise of the accelerometer, in m/s^2 per square root of a hertz. `None` is that of the model, times
     /// [`noise_scale`](Self::noise_scale).
+    /// Unit: m/s² per square root of Hz. Default: the type's `Default` value, listed in the generated reference.
     pub accel_noise_m_s2_per_sqrt_hz: Option<f64>,
     /// The noise of the gyroscope, in rad/s per square root of a hertz. `None` is that of the model, times
     /// [`noise_scale`](Self::noise_scale).
+    /// Unit: rad/s per square root of Hz. Default: the type's `Default` value, listed in the generated reference.
     pub gyro_noise_rad_s_per_sqrt_hz: Option<f64>,
     /// The random walk of the accelerometer bias, in m/s^2 per square root of a second.
+    /// Unit: m/s² per square root of s. Default: `0.0001`.
     pub accel_bias_walk_m_s2_per_sqrt_s: f64,
     /// The random walk of the gyroscope bias, in rad/s per square root of a second.
+    /// Unit: rad/s per square root of s. Default: `"bmi088"`.
     pub gyro_bias_walk_rad_s_per_sqrt_s: f64,
 }
 
@@ -288,27 +302,35 @@ fn imu_model<'de, D: Deserializer<'de>>(name: D) -> Result<ImuModel, D::Error> {
 #[serde(deny_unknown_fields)]
 pub struct OdometrySensorConfig {
     /// What it is.
+    /// Unit: none (dimensionless or a table). Default: required.
     pub kind: OdometryKind,
     /// The standard deviation of the speed ahead, in m/s.
     #[serde(default)]
+    /// Unit: m/s. Default: omitted; see the description for its effect.
     pub forward_m_s: Option<f64>,
     /// The standard deviation of the speed to the right, in m/s.
     #[serde(default)]
+    /// Unit: m/s. Default: omitted; see the description for its effect.
     pub right_m_s: Option<f64>,
     /// The standard deviation of the turn rate, in rad/s.
     #[serde(default)]
+    /// Unit: rad/s. Default: omitted; see the description for its effect.
     pub turn_rate_rad_s: Option<f64>,
     /// The standard deviation of the scale of both speeds, which stays the same for a whole run: 0.01 is one percent.
     #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub speed_scale: Option<f64>,
     /// The same for the turn rate.
     #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub turn_scale: Option<f64>,
     /// The time from one sample to the next, in seconds.
     #[serde(default)]
+    /// Unit: seconds. Default: omitted; see the description for its effect.
     pub interval_s: Option<f64>,
     /// How long after it was measured a sample is available, in seconds.
     #[serde(default)]
+    /// Unit: seconds. Default: omitted; see the description for its effect.
     pub delay_s: Option<f64>,
 }
 
@@ -344,19 +366,26 @@ pub enum OdometryKind {
 pub struct GnssConfig {
     /// Which one it is. `None` is a simple receiver: one fix a second, good to 1.5 m and 0.1 m/s along north and east, and
     /// to twice that down.
+    /// Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference.
     pub model: Option<GnssModel>,
     /// The standard deviations of a fix's position to the north, to the east and down, in metres.
+    /// Unit: metres. Default: the type's `Default` value, listed in the generated reference.
     pub position_ned_m: Option<[f64; 3]>,
     /// The standard deviations of its velocity, in m/s.
+    /// Unit: m/s. Default: the type's `Default` value, listed in the generated reference.
     pub velocity_ned_m_s: Option<[f64; 3]>,
     /// Errors that last from one fix to the next. `None` is a receiver whose fixes only have new errors each time.
+    /// Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference.
     pub lasting: Option<LastingErrorConfig>,
     /// The time from one fix to the next, in seconds.
+    /// Unit: seconds. Default: the type's `Default` value, listed in the generated reference.
     pub interval_s: Option<f64>,
     /// How long the receiver calculates before a fix comes out, in seconds: 0.05 to 0.2 for a real one. What the
     /// estimator does about that is its `late_measurements`.
+    /// Unit: seconds. Default: `0.0`.
     pub delay_s: f64,
     /// From the centre of mass to the antenna, in metres forward, to the right and down.
+    /// Unit: metres. Default: `[0.0,0.0,-0.1]`.
     pub lever_arm_m: [f64; 3],
 }
 
@@ -381,8 +410,10 @@ impl Default for GnssConfig {
 #[serde(deny_unknown_fields)]
 pub struct LastingErrorConfig {
     /// The standard deviations to the north, to the east and down, in metres.
+    /// Unit: metres. Default: required.
     pub position_ned_m: [f64; 3],
     /// How long an error lasts, in seconds: after this time, all but 1/e of it is forgotten.
+    /// Unit: seconds. Default: required.
     pub time_constant_s: f64,
 }
 
@@ -401,10 +432,13 @@ pub enum GnssModel {
 #[serde(default, deny_unknown_fields)]
 pub struct BaroConfig {
     /// Which one it is. `None` is one with a noise of 2 Pa, 25 times a second.
+    /// Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference.
     pub model: Option<BaroModel>,
     /// The standard deviation of the noise, in pascals. 1 Pa is 8 cm.
+    /// Unit: pascals. Default: the type's `Default` value, listed in the generated reference.
     pub noise_pa: Option<f64>,
     /// The time from one sample to the next, in seconds.
+    /// Unit: seconds. Default: the type's `Default` value, listed in the generated reference.
     pub interval_s: Option<f64>,
 }
 
@@ -422,10 +456,13 @@ pub enum BaroModel {
 #[serde(default, deny_unknown_fields)]
 pub struct MagConfig {
     /// Which one it is. `None` is one with a noise of 0.5 microteslas, 10 times a second.
+    /// Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference.
     pub model: Option<MagModel>,
     /// The standard deviation of the noise of each axis, in microteslas.
+    /// Unit: microteslas. Default: the type's `Default` value, listed in the generated reference.
     pub noise_ut: Option<f64>,
     /// The time from one sample to the next, in seconds.
+    /// Unit: seconds. Default: the type's `Default` value, listed in the generated reference.
     pub interval_s: Option<f64>,
 }
 
@@ -443,8 +480,10 @@ pub enum MagModel {
 #[serde(default, deny_unknown_fields)]
 pub struct AirspeedConfig {
     /// The standard deviation of the noise, in pascals. At 25 m/s, 3 Pa are 0.1 m/s.
+    /// Unit: pascals. Default: `3.0`.
     pub noise_pa: f64,
     /// The time from one sample to the next, in seconds.
+    /// Unit: seconds. Default: `3.0`.
     pub interval_s: f64,
 }
 
@@ -462,10 +501,13 @@ impl Default for AirspeedConfig {
 #[serde(default, deny_unknown_fields)]
 pub struct RangeConfig {
     /// The standard deviation of the noise, in metres.
+    /// Unit: metres. Default: `0.03`.
     pub noise_m: f64,
     /// From how far away it sees the ground, in metres.
+    /// Unit: metres. Default: `40.0`.
     pub limit_m: f64,
     /// The time from one sample to the next, in seconds.
+    /// Unit: seconds. Default: `0.03`.
     pub interval_s: f64,
 }
 
@@ -484,6 +526,7 @@ impl Default for RangeConfig {
 #[serde(default, deny_unknown_fields)]
 pub struct LidarSensorConfig {
     /// Which one it is.
+    /// Unit: none (dimensionless or a table). Default: `"small"`.
     pub model: LidarModel,
 }
 

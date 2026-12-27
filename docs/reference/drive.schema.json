@@ -1,0 +1,856 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "additionalProperties": {
+    "not": {}
+  },
+  "definitions": {
+    "AirspeedConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "An airspeed sensor, which measures the pressure of the air that comes from ahead.",
+      "properties": {
+        "interval_s": {
+          "default": 0.02,
+          "description": "The time from one sample to the next, in seconds.\nUnit: seconds. Default: `3.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "noise_pa": {
+          "default": 3.0,
+          "description": "The standard deviation of the noise, in pascals. At 25 m/s, 3 Pa are 0.1 m/s.\nUnit: pascals. Default: `3.0`.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "BaroConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "A barometer. Each number that is `None` is that of the [model](Self::model).",
+      "properties": {
+        "interval_s": {
+          "default": null,
+          "description": "The time from one sample to the next, in seconds.\nUnit: seconds. Default: the type's `Default` value, listed in the generated reference.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "model": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/BaroModel"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Which one it is. `None` is one with a noise of 2 Pa, 25 times a second.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference."
+        },
+        "noise_pa": {
+          "default": null,
+          "description": "The standard deviation of the noise, in pascals. 1 Pa is 8 cm.\nUnit: pascals. Default: the type's `Default` value, listed in the generated reference.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "BaroModel": {
+      "description": "The barometers to choose from.",
+      "oneOf": [
+        {
+          "description": "A [Bosch BMP388](strapdown_physics::BaroErrors::bmp388), 50 times a second.",
+          "enum": [
+            "bmp388"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "GnssConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "A GNSS receiver. Each number that is `None` is that of the [model](Self::model).",
+      "properties": {
+        "delay_s": {
+          "default": 0.0,
+          "description": "How long the receiver calculates before a fix comes out, in seconds: 0.05 to 0.2 for a real one. What the\nestimator does about that is its `late_measurements`.\nUnit: seconds. Default: `0.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "interval_s": {
+          "default": null,
+          "description": "The time from one fix to the next, in seconds.\nUnit: seconds. Default: the type's `Default` value, listed in the generated reference.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "lasting": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/LastingErrorConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Errors that last from one fix to the next. `None` is a receiver whose fixes only have new errors each time.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference."
+        },
+        "lever_arm_m": {
+          "default": [
+            0.0,
+            0.0,
+            -0.1
+          ],
+          "description": "From the centre of mass to the antenna, in metres forward, to the right and down.\nUnit: metres. Default: `[0.0,0.0,-0.1]`.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/GnssModel"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Which one it is. `None` is a simple receiver: one fix a second, good to 1.5 m and 0.1 m/s along north and east, and\nto twice that down.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference."
+        },
+        "position_ned_m": {
+          "default": null,
+          "description": "The standard deviations of a fix's position to the north, to the east and down, in metres.\nUnit: metres. Default: the type's `Default` value, listed in the generated reference.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "velocity_ned_m_s": {
+          "default": null,
+          "description": "The standard deviations of its velocity, in m/s.\nUnit: m/s. Default: the type's `Default` value, listed in the generated reference.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "GnssModel": {
+      "description": "The GNSS receivers to choose from. In a config file, a model is its part number in small letters, without dashes.",
+      "oneOf": [
+        {
+          "description": "A u-blox ZED-F9P [with an RTK fix](strapdown_physics::GnssErrors::zed_f9p_rtk), 8 times a second. It is the best that\nthis receiver does, and it needs a base station.",
+          "enum": [
+            "zedf9p-rtk"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "ImuConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "An IMU: its noise, and how its biases wander. The biases with which it starts are those that a calibration leaves.",
+      "properties": {
+        "accel_bias_walk_m_s2_per_sqrt_s": {
+          "default": 0.0001,
+          "description": "The random walk of the accelerometer bias, in m/s^2 per square root of a second.\nUnit: m/s² per square root of s. Default: `0.0001`.",
+          "format": "double",
+          "type": "number"
+        },
+        "accel_noise_m_s2_per_sqrt_hz": {
+          "default": null,
+          "description": "The noise of the accelerometer, in m/s^2 per square root of a hertz. `None` is that of the model, times\n[`noise_scale`](Self::noise_scale).\nUnit: m/s² per square root of Hz. Default: the type's `Default` value, listed in the generated reference.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "gyro_bias_walk_rad_s_per_sqrt_s": {
+          "default": 1e-6,
+          "description": "The random walk of the gyroscope bias, in rad/s per square root of a second.\nUnit: rad/s per square root of s. Default: `\"bmi088\"`.",
+          "format": "double",
+          "type": "number"
+        },
+        "gyro_noise_rad_s_per_sqrt_hz": {
+          "default": null,
+          "description": "The noise of the gyroscope, in rad/s per square root of a hertz. `None` is that of the model, times\n[`noise_scale`](Self::noise_scale).\nUnit: rad/s per square root of Hz. Default: the type's `Default` value, listed in the generated reference.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "model": {
+          "default": "bmi088",
+          "description": "Which one it is, for its noise. In a config file, its [name](ImuModel::name).\nUnit: none (dimensionless or a table). Default: `\"bmi088\"`.",
+          "enum": [
+            "lsm6dso",
+            "icm20602",
+            "icm20649",
+            "icm20689",
+            "icm42688p",
+            "bmi055",
+            "bmi088",
+            "adis16448",
+            "adis16470",
+            "adis16495",
+            "consumer",
+            "industrial",
+            "tactical",
+            "navigation",
+            "strategic"
+          ],
+          "type": "string"
+        },
+        "noise_scale": {
+          "default": 5.0,
+          "description": "What the noise of the model is multiplied by, because the vehicle shakes it. 1 is an IMU on a table.\nUnit: none (dimensionless or a table). Default: `5.0`.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "LastingErrorConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "The part of a receiver's error that changes slowly, as from the ionosphere and from reflected signals.\n\nIt comes on top of the noise, and the fixes state both together. The estimator isn't told that this part lasts.",
+      "properties": {
+        "position_ned_m": {
+          "description": "The standard deviations to the north, to the east and down, in metres.\nUnit: metres. Default: required.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "time_constant_s": {
+          "description": "How long an error lasts, in seconds: after this time, all but 1/e of it is forgotten.\nUnit: seconds. Default: required.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "position_ned_m",
+        "time_constant_s"
+      ],
+      "type": "object"
+    },
+    "LidarModel": {
+      "description": "The lidars to choose from.",
+      "oneOf": [
+        {
+          "description": "The kind that small robots have: [`LidarConfig::small`](brant_world::LidarConfig::small).",
+          "enum": [
+            "small"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "About what an LD19 does: [`LidarConfig::ld19`](brant_world::LidarConfig::ld19).",
+          "enum": [
+            "ld19"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "LidarSensorConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "A lidar that turns level.",
+      "properties": {
+        "model": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/LidarModel"
+            }
+          ],
+          "default": "small",
+          "description": "Which one it is.\nUnit: none (dimensionless or a table). Default: `\"small\"`."
+        }
+      },
+      "type": "object"
+    },
+    "MagConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "A magnetometer. Each number that is `None` is that of the [model](Self::model).",
+      "properties": {
+        "interval_s": {
+          "default": null,
+          "description": "The time from one sample to the next, in seconds.\nUnit: seconds. Default: the type's `Default` value, listed in the generated reference.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "model": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/MagModel"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Which one it is. `None` is one with a noise of 0.5 microteslas, 10 times a second.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference."
+        },
+        "noise_ut": {
+          "default": null,
+          "description": "The standard deviation of the noise of each axis, in microteslas.\nUnit: microteslas. Default: the type's `Default` value, listed in the generated reference.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "MagModel": {
+      "description": "The magnetometers to choose from.",
+      "oneOf": [
+        {
+          "description": "A [PNI RM3100](strapdown_physics::MagErrors::rm3100), 100 times a second.",
+          "enum": [
+            "rm3100"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "OdometryKind": {
+      "description": "Where odometry is from.",
+      "oneOf": [
+        {
+          "description": "The encoders of small wheels that don't slide, 50 times a second.",
+          "enum": [
+            "wheels"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "A camera, with an IMU of its own or without, 20 times a second and 40 ms late.",
+          "enum": [
+            "visual"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "OdometrySensorConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "Something that shows how fast the vehicle moves over the ground, ahead and to the right, and how fast it turns.\n\nEach number that is `None` is that of its [kind](Self::kind).",
+      "properties": {
+        "delay_s": {
+          "default": null,
+          "description": "How long after it was measured a sample is available, in seconds.\nUnit: seconds. Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "forward_m_s": {
+          "default": null,
+          "description": "The standard deviation of the speed ahead, in m/s.\nUnit: m/s. Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "interval_s": {
+          "default": null,
+          "description": "The time from one sample to the next, in seconds.\nUnit: seconds. Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "kind": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/OdometryKind"
+            }
+          ],
+          "description": "What it is.\nUnit: none (dimensionless or a table). Default: required."
+        },
+        "right_m_s": {
+          "default": null,
+          "description": "The standard deviation of the speed to the right, in m/s.\nUnit: m/s. Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "speed_scale": {
+          "default": null,
+          "description": "The standard deviation of the scale of both speeds, which stays the same for a whole run: 0.01 is one percent.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "turn_rate_rad_s": {
+          "default": null,
+          "description": "The standard deviation of the turn rate, in rad/s.\nUnit: rad/s. Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "turn_scale": {
+          "default": null,
+          "description": "The same for the turn rate.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
+    },
+    "Output": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "Where the results go.",
+      "properties": {
+        "folder": {
+          "description": "The folder for the log and the plots. It is made if it does not exist.",
+          "type": "string"
+        },
+        "solution_interval_s": {
+          "default": 0.1,
+          "description": "The least time between two solutions in the log, in seconds, except that the last one of each\nrun is always written. 0 writes one after every IMU event. The scores, the summary and the\nplot do not depend on it.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "folder"
+      ],
+      "type": "object"
+    },
+    "PlaceConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "A place in the rooms.",
+      "properties": {
+        "east_m": {
+          "description": "How far to the east it is, in metres.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "north_m": {
+          "description": "How far to the north it is on the floor plan, in metres.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "north_m",
+        "east_m"
+      ],
+      "type": "object"
+    },
+    "RangeConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "A range finder that looks down.",
+      "properties": {
+        "interval_s": {
+          "default": 0.02,
+          "description": "The time from one sample to the next, in seconds.\nUnit: seconds. Default: `0.03`.",
+          "format": "double",
+          "type": "number"
+        },
+        "limit_m": {
+          "default": 40.0,
+          "description": "From how far away it sees the ground, in metres.\nUnit: metres. Default: `40.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "noise_m": {
+          "default": 0.03,
+          "description": "The standard deviation of the noise, in metres.\nUnit: metres. Default: `0.03`.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "RobotConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "The robot of a drive.",
+      "properties": {
+        "kind": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/RobotKind"
+            }
+          ],
+          "description": "Which one it is.\nUnit: none (dimensionless or a table). Default: required."
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
+    },
+    "RobotKind": {
+      "description": "The robots that can drive.",
+      "oneOf": [
+        {
+          "description": "A small round robot with two driven wheels: a [`LidarRobot`](brant_world::LidarRobot).",
+          "enum": [
+            "differential-drive"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "RoomsSource": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "The simulated rooms, with their random numbers.",
+      "properties": {
+        "kind": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/SimulatorKind"
+            }
+          ],
+          "description": "What kind of source it is. A drive has only this one.\nUnit: none (dimensionless or a table). Default: required."
+        },
+        "rooms": {
+          "default": null,
+          "description": "The [floor plan](brant_world::FloorPlan) of the rooms. The path is relative to the folder in which the program runs.\n`None` is the [office](brant_world::FloorPlan::office) that comes with it.\nUnit: path. Default: omitted; see the description for its effect.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "seed": {
+          "description": "Which random numbers the sensors get. The same config with the same seed gives the same drive, bit for bit.\nUnit: none (dimensionless or a table). Default: required.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "seed"
+      ],
+      "type": "object"
+    },
+    "SensorFile": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "An external sensor package.",
+      "properties": {
+        "file": {
+          "description": "The sensor package file, relative to the working directory. Unit: path. Default: required.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file"
+      ],
+      "type": "object"
+    },
+    "SensorsConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "The sensors that a vehicle carries. One that is `None` isn't there.\n\nSome of them are inputs: they show how the vehicle moves, and move the estimate on from one moment to the next. These\nare the [IMU](Self::imu) and [odometry](Self::odometry) from wheels or a camera, and a package needs one of them. The\nothers correct the estimate, or tell the autopilot something that the estimator doesn't use.\n\n**The autopilot of a flight moves on with an IMU, so [`run`](crate::fly::run) refuses a package without one.** It\nsimulates and logs odometry, and its estimator leaves that unused. The robot of a [drive](crate::drive::run) uses both,\nin any mix, and no sensor but these and the lidar.\n\nOne from the ground also needs the magnetometer and GNSS, to find its heading and its place before it takes off.\n\nIn a file, a section without keys is a sensor with the defaults below. A `model` puts the numbers of a datasheet in\ntheir place, and a number that is stated wins over both.\n\n# Examples\n\n```\nuse brant_cli::config::{BaroConfig, BaroModel, GnssConfig, ImuConfig, SensorsConfig};\n\nlet file = r#\"\n    [imu]\n    noise_scale = 3.0\n\n    [gnss]\n    lever_arm_m = [0.1, 0.0, -0.2]\n\n    [baro]\n    model = \"bmp388\"\n\"#;\nlet package = SensorsConfig {\n    imu: vec![ImuConfig { noise_scale: 3.0, ..ImuConfig::default() }],\n    gnss: Some(GnssConfig { lever_arm_m: [0.1, 0.0, -0.2], ..GnssConfig::default() }),\n    baro: Some(BaroConfig { model: Some(BaroModel::Bmp388), ..BaroConfig::default() }),\n    ..SensorsConfig::default()\n};\nassert_eq!(toml::from_str::<SensorsConfig>(file)?, package);\n# Ok::<(), toml::de::Error>(())\n```",
+      "properties": {
+        "airspeed": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/AirspeedConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The airspeed sensor. The fixed-wing holds its speed with it, and the estimator uses it only if its `airspeed` says so.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference."
+        },
+        "baro": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/BaroConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The barometer.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference."
+        },
+        "gnss": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/GnssConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The GNSS receiver.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference."
+        },
+        "imu": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ImuConfig"
+            },
+            {
+              "items": {
+                "$ref": "#/definitions/ImuConfig"
+              },
+              "type": "array"
+            }
+          ],
+          "default": [],
+          "description": "The IMUs, which measure 250 times a second: up to three, each written `[[imu]]`. A single one can be written\n`[imu]` too.\n\nWith several, a flight has an estimator for each, and [leaves](strapdown::RedundantIns) the one whose IMU fails.\nUnit: none (dimensionless or a table). Default: `[]`."
+        },
+        "lidar": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/LidarSensorConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The lidar that turns level, with which a robot maps rooms. A flight can't use one yet.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference."
+        },
+        "mag": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/MagConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The magnetometer.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference."
+        },
+        "odometry": {
+          "default": [],
+          "description": "What shows how the vehicle moves over the ground: up to two, each written `[[odometry]]`.\nUnit: none (dimensionless or a table). Default: `[]`.",
+          "items": {
+            "$ref": "#/definitions/OdometrySensorConfig"
+          },
+          "type": "array"
+        },
+        "range": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RangeConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The range finder that looks down, for a landing. The estimator doesn't use it.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference."
+        }
+      },
+      "type": "object"
+    },
+    "SensorsSection": {
+      "anyOf": [
+        {
+          "allOf": [
+            {
+              "$ref": "#/definitions/SensorsConfig"
+            }
+          ],
+          "description": "An inline package."
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/definitions/SensorFile"
+            }
+          ],
+          "description": "A package file."
+        }
+      ],
+      "description": "An inline sensor package or its external file."
+    },
+    "SimulatorKind": {
+      "description": "The kind of a flight's source.",
+      "oneOf": [
+        {
+          "description": "The simulator.",
+          "enum": [
+            "simulator"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "ZoneConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "A part of the floor with a rule of its own: a [`Zone`](brant_route::Zone).",
+      "properties": {
+        "corners_m": {
+          "description": "Its corners in their order around it, each as `[north, east]` on the floor plan, in metres.\nUnit: metres. Default: required.",
+          "items": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "speed_m_s": {
+          "default": null,
+          "description": "The fastest that the robot may drive there, in m/s. `None` closes the zone.\nUnit: m/s. Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "corners_m"
+      ],
+      "type": "object"
+    }
+  },
+  "description": "A drive as its file has it, before the file of the sensors is read.",
+  "properties": {
+    "goal": {
+      "default": [],
+      "description": "Where to go, one after the other.\nUnit: none (dimensionless or a table). Default: empty list.",
+      "items": {
+        "$ref": "#/definitions/PlaceConfig"
+      },
+      "type": "array"
+    },
+    "output": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/Output"
+        }
+      ],
+      "description": "Where the results go.\nUnit: none (dimensionless or a table). Default: required."
+    },
+    "sensors": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/SensorsSection"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "What the robot carries. `None` is [the standard one](SensorsConfig::standard_robot). A file can name another file\nhere, which [`read`](Self::read) reads.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+    },
+    "source": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/RoomsSource"
+        }
+      ],
+      "description": "The simulated rooms.\nUnit: none (dimensionless or a table). Default: required."
+    },
+    "vehicle": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/RobotConfig"
+        }
+      ],
+      "description": "The robot.\nUnit: none (dimensionless or a table). Default: required."
+    },
+    "zone": {
+      "default": [],
+      "description": "Parts of the floor that are closed, or where the robot has to be slow. They hold once it has mapped the rooms.\nUnit: none (dimensionless or a table). Default: empty list.",
+      "items": {
+        "$ref": "#/definitions/ZoneConfig"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "source",
+    "vehicle",
+    "output"
+  ],
+  "title": "DriveSections",
+  "type": "object"
+}

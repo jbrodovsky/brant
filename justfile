@@ -208,3 +208,8 @@ scoreboard-check:
 # 2 GB and takes an hour or so). Needs a C++ compiler and CMake.
 scoreboard:
     cd scoreboard && uv run --locked brant-scoreboard run
+
+# Config references and JSON Schemas, from the config source and its doc comments.
+docs-gen-config:
+    cargo run --quiet --locked -p brant-cli --features config-reference --example config_reference
+    cargo test --quiet --locked -p brant-cli --features config-reference --example config_reference
