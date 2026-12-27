@@ -1,6 +1,11 @@
 # How the parts fit
 
-## One loop
+How Brant divides a vehicle into interchangeable parts, how they run in one loop, and which crates run on a
+microcontroller versus a computer.
+
+## Explanation
+
+### One loop
 
 It looks the same in the simulator and on a vehicle:
 
@@ -18,7 +23,7 @@ Plant ----------------> Estimator --------> control ---------------> Plant
 
 `step` is a plain function without threads, a clock or I/O. Your program calls it, at a steady rate.
 
-## What can be swapped
+### What can be swapped
 
 Every part is a type parameter, so a swap is a change of one line, and costs nothing while the program runs.
 
@@ -34,10 +39,7 @@ Every part is a type parameter, so a swap is a change of one line, and costs not
 All 32 combinations of two filters, four path laws, two attitude laws and two aircraft fly in the tests.
 [Parts of your own](../extending/parts.md) shows how to add one.
 
-**The settings do depend on each other.** The attitude has to be faster than the position, for example. The modules `x500` and
-`aerosonde` have settings of every part that were flown together.
-
-## The crates
+### The crates
 
 These can run on a microcontroller. They are `no_std` and never allocate:
 
@@ -62,3 +64,18 @@ These are for a computer with an operating system:
 | `brant-doctor` | finds [what is wrong](../tool/doctor.md) with the navigation in such a log |
 
 You don't need all of it. `brant-blocks`, `brant-map` and `brant-drivers` work without the autopilot, for example.
+
+## Limits
+
+**The settings depend on each other.** Swapping a part compiles as long as the traits match, but the inner and outer
+loops still have to be tuned together: the attitude controller has to be faster than the position controller, for
+example. The modules `x500` and `aerosonde` have settings of every part that were flown together in simulation.
+
+The 32 tested combinations establish that those parts fly together in simulation, not on a real vehicle.
+
+## Related pages
+
+- [Getting started](../learn/getting-started.md): install Brant, fly the demo and swap one part.
+- [Flight](../flight/index.md): build an autopilot from its parts in Rust.
+- [Parts of your own](../extending/parts.md): implement a custom law or estimator behind one of these traits.
+- [Design decisions](design.md): why the step is a plain function and why parts are type parameters.

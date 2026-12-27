@@ -3,7 +3,7 @@
 The package `brant` gives you the tools of this section in a notebook or a script. Results are [Polars](https://pola.rs) data frames,
 and the name of each column ends in its unit.
 
-It isn't on PyPI yet. In the clone from [Getting started](../getting-started.md#install):
+It isn't on PyPI yet. In the clone from [Getting started](../learn/getting-started.md#install):
 
 ```bash
 uv pip install ./python       # or: pip install ./python

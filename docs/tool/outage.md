@@ -3,7 +3,7 @@
 `outage` takes GNSS away from a flight that you already have, and says how far off the navigation would have been. It reads the same
 logs as [`doctor`](doctor.md): those of PX4 (`.ulg`), of ArduPilot (`.bin`) and of Brant (`.mcap`).
 
-This flies the multirotor of [Getting started](../getting-started.md) and looks into its log:
+This flies the multirotor of [Getting started](../learn/getting-started.md) and looks into its log:
 
 ```bash
 brant fly examples/demo/multirotor.toml

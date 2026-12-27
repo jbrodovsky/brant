@@ -1,7 +1,7 @@
 # Look at a flight
 
 `brant-view` shows the log of a flight in the [Rerun](https://rerun.io) viewer. It is a Python program, and
-[uv](https://docs.astral.sh/uv/) installs it from [the clone](../getting-started.md#install), with all that it needs. That takes about
+[uv](https://docs.astral.sh/uv/) installs it from [the clone](../learn/getting-started.md#install), with all that it needs. That takes about
 800 MB on the disk.
 
 ```bash

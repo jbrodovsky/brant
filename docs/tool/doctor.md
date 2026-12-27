@@ -3,7 +3,7 @@
 `doctor` reads a flight log and says what is wrong with its navigation. It reads logs of PX4 (`.ulg`) and ArduPilot (`.bin`), so
 you can use it without flying Brant. It also reads Brant's own logs (`.mcap`).
 
-If you have no log at hand, make one up. That needs [the source](../examples/index.md). This one has GNSS that is 60 m off for 10 s:
+If you have no log at hand, make one up. That needs [the source](../learn/examples.md). This one has GNSS that is 60 m off for 10 s:
 
 ```bash
 cargo run --release -p brant-examples --example log_with_fault

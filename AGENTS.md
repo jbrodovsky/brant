@@ -38,7 +38,7 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
   depends on it.
 - `python/`: `brant`, a Python package that runs the `brant` binary, which its wheel contains, and gives its results as
   data frames. It has no Rust of its own.
-- `scoreboard/`: compares Brant's navigation with PX4's EKF2 on public flight logs, and writes the tables of `docs/scoreboard.md`. A
+- `scoreboard/`: compares Brant's navigation with PX4's EKF2 on public flight logs, and writes the tables of `docs/reference/scoreboard.md`. A
   Python package on which nothing depends. EKF2 is C++, so it is built in strapdown's `benchmarks/`, never in this workspace.
 - `examples/`: config files for `brant fly`, `brant drive`, `brant sail` and `brant plan`.
 - `examples/own-navigation/`: a package outside of this workspace that flies on an estimator of its own. It has a lock file of its

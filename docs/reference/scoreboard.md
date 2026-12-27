@@ -4,7 +4,9 @@ How well does Brant know where it is, compared with PX4 and [ArduPilot](#rovers-
 navigation filters run on the same public flight logs, with the same
 sensors: Brant's, which is [strapdown](https://github.com/jbrodovsky/strapdown-rs/tree/v2)'s EKF, and EKF2 from PX4 1.18.0.
 
-## Who does better
+## Entries
+
+### Who does better
 
 Each number counts flights: **Brant better : EKF2 better : a tie**, which is a difference of under 2%. The percentage is how much
 smaller or larger Brant's error typically is.
@@ -34,7 +36,7 @@ smaller or larger Brant's error typically is.
 **The first column is the fairer one.** The logs of the other flights have holes in the IMU data, which EKF2 copes badly with here.
 In the vehicle it didn't have those holes.
 
-## Against a track of its own
+### Against a track of its own
 
 On most logs, the only reference is the receiver that the filters listen to. Two flights of a fixed-wing drone, published by EPFL,
 have a track that is good to centimetres. The filters get fixes that are calculated from the raw GPS data, and no other sensor
@@ -51,7 +53,7 @@ but the IMU. The errors are in metres, and those without GNSS are from 60 s of e
 
 With fixes, both are as good as the fixes themselves, which are off by over a metre for minutes at a time.
 
-## Each flight
+### Each flight
 
 The errors are in metres, with every sensor. The better one is in bold.
 
@@ -88,7 +90,7 @@ The errors are in metres, with every sensor. The better one is in bold.
 
 <!-- Flights ends -->
 
-## Rovers and boats, with ArduPilot, too
+### Rovers and boats, with ArduPilot, too
 
 ArduPilot's navigation filter is EKF3. ArduPilot runs as a program of its own (Rover 4.6.3, in its simulator), and only its logs are compared.
 There are two kinds of drives:
@@ -150,7 +152,7 @@ The errors, in metres:
 `just scoreboard` doesn't make these drives again, because it would need ArduPilot. It only writes the tables from
 [the scores](https://github.com/jbrodovsky/brant/blob/main/scoreboard/results/ground.json).
 
-## Long flights
+### Long flights
 
 What PX4 logged of its own position, on public logs of real vehicles with PX4 1.14 to 1.18, one for each vehicle.
 
@@ -182,7 +184,7 @@ Both filters also ran on 45 of the long flights, without GNSS for 60 s of every 
 
 This table was made once, on 2026-12-26, before the last change to Brant's filter. `just scoreboard` doesn't make it again.
 
-## What a flat map costs
+### What a flat map costs
 
 EKF2 has kept latitude, longitude and height since PX4 1.16. But PX4 still publishes a local position, on a flat map around an origin, and
 much of its control uses that. The map takes the Earth to be a sphere, so distances on it are off by up to 0.6%. On the same logs:
@@ -203,7 +205,7 @@ The origin moved on 21 of 164 flights, by 0.1 m at most.
 Brant navigates in an Earth-fixed frame. A mission's path is on a plane that touches the Earth where the flight starts, and that never moves in
 flight. Each waypoint is put on it exactly, from the ellipsoid. Distances on it are off by about 0.5 m at 50 km.
 
-## How it is compared
+### How it is compared
 
 - **The flights** are picked by a script, by what is in the log and never by how a filter does on it: real vehicles, in the order of a hash
   of the log's id, at most one flight per vehicle, and a fixed number of each kind.
@@ -221,9 +223,7 @@ flight. Each waypoint is put on it exactly, from the ellipsoid. Distances on it 
 - **EKF2 has one correction:** the radius of the Earth along a meridian, which PX4 fixed after 1.18.0.
 - **Both start alike:** at the position, velocity and attitude that the log has before the first take-off. The first two minutes don't count.
 
-What it doesn't show: how the whole autopilots fly, what several IMUs or receivers together are good for, and how PX4 does with settings made for the vehicle.
-
-## Run it yourself
+### Run it yourself
 
 With Rust, a C++ compiler, CMake and [uv](https://docs.astral.sh/uv/), one command downloads the flights, builds and runs both filters, and
 writes the tables of this page:
@@ -238,7 +238,7 @@ It needs about 6 GB. The numbers are the same each time on one computer. On anot
 
 To add a flight, or if a setting of EKF2 isn't fair, [open an issue](https://github.com/jbrodovsky/brant/issues).
 
-## Credits
+### Credits
 
 - The flight logs are from [PX4's Flight Review](https://review.px4.io), where their owners published them under
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). They were converted for this.
@@ -251,3 +251,24 @@ To add a flight, or if a setting of EKF2 isn't fair, [open an issue](https://git
 strapdown at [`ef851c646a66`](https://github.com/jbrodovsky/strapdown-rs/tree/ef851c646a6656e965ca59d0cd5efda02e85f069).
 
 <!-- Revision ends -->
+
+## Limits
+
+- **What this comparison doesn't show:** how the whole autopilots fly, what several IMUs or receivers together are good
+  for, and how PX4 does with settings made for the vehicle.
+- **IMU holes in recorded logs:** seven of the 26 public flights have holes in the recorded IMU data, which EKF2 handles
+  poorly in offline replay even though it did not have those holes in flight; the 19-flight column is the fairer comparison.
+- **Small real ground-vehicle sample:** only four real rovers and one real boat are included, and all five had been seen
+  when `moves_nose_first` was chosen. The simulated rover and boat drives flatter that setting because the simulator has
+  very little lateral slip.
+- **Re-runs and hardware differences:** `just scoreboard` does not re-run the ArduPilot drives or the 45-flight endurance
+  outage table. Re-runs on the same machine reproduce the same numbers, while the last digits can differ on another
+  processor architecture.
+
+## Related pages
+
+- [Outage](../tool/outage.md): measure GNSS-outage drift on a log of your own.
+- [Replay](../tool/replay.md): replay a log through alternative navigation filters.
+- [Doctor](../tool/doctor.md): diagnose navigation problems in PX4, ArduPilot and Brant logs.
+- [Frames and units](../concepts/frames-and-units.md): how Brant's Earth-fixed frame and local tangent plane work.
+- [Scoreboard generator](https://github.com/jbrodovsky/brant/tree/main/scoreboard): the scripts, flight list and saved scores that build these tables.

@@ -1,6 +1,6 @@
 # The command-line tool
 
-`brant` runs the autopilot in a simulator, records sensors, looks into flight logs, and shows block diagrams. [Getting started](../getting-started.md#install) installs it.
+`brant` runs the autopilot in a simulator, records sensors, looks into flight logs, and shows block diagrams. [Getting started](../learn/getting-started.md#install) installs it.
 
 | Command | What it does |
 |---|---|
