@@ -317,6 +317,7 @@ name = "brant-examples"
 version = "0.1.0"
 dependencies = [
  "brant-blocks",
+ "brant-cli",
  "brant-devices",
  "brant-drivers",
  "brant-flight",
@@ -331,6 +332,7 @@ dependencies = [
  "rand_core",
  "rand_distr",
  "strapdown",
+ "strapdown-cli",
  "strapdown-physics",
 ]
 
