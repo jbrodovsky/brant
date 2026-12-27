@@ -1,7 +1,7 @@
 # Tags
 
 `tags` says where pictures were taken, by the AprilTags in them. Use it to check a camera and the places of your tags before a vehicle
-[flies by them](../extending/tags.md).
+[flies by them](../guides/extending/tags.md).
 
 ```bash
 brant setup tags -o tags.toml
@@ -46,7 +46,7 @@ It gets a line with the reason:
 
 - **No tag of the map is seen.** The tag is too small in the picture, of another family, cut off, or not in the file. A tag that is in the
   picture twice doesn't count.
-- **Two poses fit equally well.** Both are printed. [A second tag](../extending/tags.md#when-one-tag-looks-the-same-from-two-places) decides
+- **Two poses fit equally well.** Both are printed. [A second tag](../guides/extending/tags.md#when-one-tag-looks-the-same-from-two-places) decides
   it.
 - **The corners are some pixels off.** A tag hangs somewhere else than the file says, or the calibration is for another camera.
 

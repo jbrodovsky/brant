@@ -54,7 +54,7 @@ longer, and it never ends if the vehicle never gets so close. If you build your 
 If several go wrong at once, the first of them in the table counts. Everything else changes nothing. In particular:
 
 - **Without GNSS, it flies on** until its position is uncertain by 50 m. In the demo it flies for 30 s like that, drifts
-  by 32 m, and returns to its line. With [another source of positions](../extending/outside.md), it can finish its mission.
+  by 32 m, and returns to its line. With [another source of positions](../guides/extending/outside.md), it can finish its mission.
 - **If the receiver only knows its place and not its height, it flies on** and finishes its mission. The barometer holds the height.
 - **If the computer that plans falls silent, it flies on.** The mission is stored in the vehicle.
 
@@ -74,7 +74,7 @@ fences don't. A vehicle that is more than 100 km from the origin of its fences d
 ## In Brant
 
 `Commander::step` takes the same events as an autopilot, and `Commander::request` a `Request`. The link to a second computer
-is in [Firmware and messages](../extending/firmware.md). To fly a mission from files, see [Fly](../tool/fly.md).
+is in [Firmware and messages](../guides/extending/firmware.md). To fly a mission from files, see [Fly](../tool/fly.md).
 
 ## How far this was tested
 

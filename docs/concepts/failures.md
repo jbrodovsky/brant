@@ -57,4 +57,4 @@ for a quarter of a second, there is no state, and [the robot stops](../flight/wh
 ## Next
 
 - [Missions and failsafes](../flight/missions.md): what a whole flight does about it, and what nothing notices.
-- [Sources of positions](../extending/outside.md): how a flight goes on without GNSS.
+- [Sources of positions](../guides/extending/outside.md): how a flight goes on without GNSS.

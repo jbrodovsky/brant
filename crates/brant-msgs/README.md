@@ -32,7 +32,7 @@ before there is a board.
 - **A mission counts only when it is complete** and its checksum is right. Until then, the vehicle keeps the one before.
   If an upload stops, Linux sends all items again, in any order.
 - **Outside fixes are welcome, but never needed.** The vehicle flies the same without them, and there is no answer to one.
-  The outside status says how each source is getting on. [Sources of positions](../../docs/extending/outside.md) has the
+  The outside status says how each source is getting on. [Sources of positions](../../docs/guides/extending/outside.md) has the
   rules.
 - **`Ok` to a mission says that it is stored,** not that this vehicle can fly it. The next status says that.
 

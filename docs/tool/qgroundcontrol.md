@@ -68,9 +68,9 @@ height_m = 488.0            # above the ellipsoid
 - **The message has to say how uncertain it is,** in its covariances. The vehicle uses exactly that, and never takes a
   position to be better than its source says. Without it, the measurement is refused.
 - **The heading goes along,** if the covariance says how uncertain it is. A vehicle that
-  [has no magnetometer](../extending/outside.md#without-a-magnetometer) can start from it.
+  [has no magnetometer](../guides/extending/outside.md#without-a-magnetometer) can start from it.
 - **Its time is that of the vehicle's clock.** `TIMESYNC` tells how far the two clocks are apart.
-- **The sender's component id is the number of the source** in the [ranking](../extending/outside.md#which-source-goes-first).
+- **The sender's component id is the number of the source** in the [ranking](../concepts/position-sources.md#which-source-goes-first).
 
 In a test, the x500 loses GNSS for good after 60 s. A source that is good to 0.1 m sends `ODOMETRY` ten times a second:
 
@@ -85,4 +85,4 @@ and comes down where it is:
 
 `brant fly` is only one user of [`brant-mavlink`](https://github.com/jbrodovsky/brant/tree/main/crates/brant-mavlink). The
 crate has no sockets and no clock: bytes go in, and bytes come out. It knows of the vehicle only what comes over the
-[line to the microcontroller](../extending/firmware.md), so it works the same with a real one.
+[line to the microcontroller](../guides/extending/firmware.md), so it works the same with a real one.

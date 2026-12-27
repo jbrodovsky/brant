@@ -22,7 +22,7 @@ Four floor plans come with it. Each has a `way` that shows a robot all of it:
 --8<-- "crates/brant-world/plans/corridor.toml"
 ```
 
-To use a real lidar, see [Drivers](../extending/drivers.md).
+To use a real lidar, see [Drivers](../guides/extending/drivers.md).
 
 ## The robot
 

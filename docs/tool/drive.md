@@ -149,5 +149,5 @@ The last page has the whole loop from a scan to the wheels. To steer with a law 
 ## On a robot
 
 `Mapper` and `Guide` don't know that they are in a simulator. On a robot, `LidarRobot` goes: your lidar's driver gives a `LaserScan`,
-your wheels give their odometry, and the `Speeds` go to the motors. Brant has [drivers](../extending/drivers.md) for two kinds of lidar and for one robot base, and **none of this has run on a
+your wheels give their odometry, and the `Speeds` go to the motors. Brant has [drivers](../guides/extending/drivers.md) for two kinds of lidar and for one robot base, and **none of this has run on a
 real robot so far**.

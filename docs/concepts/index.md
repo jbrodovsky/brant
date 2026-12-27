@@ -6,4 +6,5 @@ These explanations give the reasoning behind the [tutorials](../learn/index.md) 
 - [How the parts fit](parts.md): the loop, the interchangeable parts and the crates.
 - [Frames and units](frames-and-units.md): coordinates, heights and measurement units.
 - [When a part fails](failures.md): continuing the loop and reporting what stopped working.
+- [Position sources and ranking](position-sources.md): how incoming position messages are checked and which source leads.
 - [Design decisions](../design.md): choices, tradeoffs and what belongs in the sibling crates.

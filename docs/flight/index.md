@@ -18,7 +18,7 @@ leg --path law--> setpoint --vehicle--> attitude and thrust --attitude law--> to
 | Which leg comes next, and what to do when something fails | `Commander` | [Missions and failsafes](missions.md) |
 
 That is an aircraft. A boat or a rover takes a heading and a speed instead of an attitude and a thrust, and
-[goes through the same steps](../extending/parts.md#vehicles-that-dont-fly). For a small robot, there are
+[goes through the same steps](../guides/extending/parts.md#vehicles-that-dont-fly). For a small robot, there are
 [all parts](wheels.md), and it needs neither GNSS nor an IMU. So there are for a [boat](boats.md) with two propellers.
 
 Two attitude laws are there. `AttitudeController`, from `regulate`, works on the rotation itself and knows the inertia.

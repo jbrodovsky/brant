@@ -66,4 +66,4 @@ Without an operating system, take them from `libm`. On a microcontroller, call `
 - **An error is yours to handle.** `step` says which block refused its input, and the rudder needs a setting all the same, such as the last
   one. The [autopilot](autopilot.md) of Brant does this for you, and has missions and failsafes, too.
 
-[Firmware and messages](../extending/firmware.md) shows how a program on a board runs the autopilot.
+[Firmware and messages](../guides/extending/firmware.md) shows how a program on a board runs the autopilot.

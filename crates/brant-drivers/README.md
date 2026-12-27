@@ -141,7 +141,7 @@ fn run<Spi: SpiDevice>(spi: Spi, mut delay: impl DelayNs, now: impl Fn() -> Micr
 ```
 
 Motion capture comes over the network. This needs the feature `opti-track`. Say how the axes of your hall lie, and
-[check them](../../docs/extending/drivers.md#motion-capture) before you fly:
+[check them](../../docs/guides/extending/drivers.md#motion-capture) before you fly:
 
 ```rust,no_run
 use std::net::Ipv4Addr;
@@ -182,7 +182,7 @@ loop {
 }
 ```
 
-[The guide](../../docs/extending/drivers.md) shows how to make a map with it, and how to write another driver.
+[The guide](../../docs/guides/extending/drivers.md) shows how to make a map with it, and how to write another driver.
 
 ## License
 

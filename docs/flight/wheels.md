@@ -18,7 +18,7 @@ encoders, visual odometry, an IMU, motion capture, or some of them. The autopilo
 ```
 
 The motor drives have to hold the speed of their wheels. A rover that takes a force or a torque instead needs a
-[`Vehicle` of its own](../extending/parts.md#vehicles-that-dont-fly), with `PidSteering`.
+[`Vehicle` of its own](../guides/extending/parts.md#vehicles-that-dont-fly), with `PidSteering`.
 
 ## The loop
 

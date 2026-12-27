@@ -72,6 +72,6 @@ The two without an integral stay where the current pushes them. The integral lea
 | `PureProportionalNavigation` and its relatives | meeting something that moves |
 
 `Guide` goes around any other `Guidance`: a `Sampler` that plays back a trajectory, a `Sequencer` of waypoints, or
-[a law of your own](../extending/parts.md#example-a-path-law).
+[a law of your own](../guides/extending/parts.md#example-a-path-law).
 
 Next: [A whole vehicle](whole-vehicle.md).

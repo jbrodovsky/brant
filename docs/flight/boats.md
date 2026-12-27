@@ -22,7 +22,7 @@ The module `otter` has the numbers of each for the Otter of Maritime Robotics, a
 ```
 
 For a boat of your own, begin with its size and its propellers, in `PropellerBoatProperties`. The docs of each function in `otter` say how
-its numbers were found. A boat with a rudder needs a [`Vehicle` of its own](../extending/parts.md#vehicles-that-dont-fly).
+its numbers were found. A boat with a rudder needs a [`Vehicle` of its own](../guides/extending/parts.md#vehicles-that-dont-fly).
 
 ## Missions
 
