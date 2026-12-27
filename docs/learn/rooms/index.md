@@ -33,6 +33,8 @@ Four floor plans come with `brant-world`. Each has a `way` that shows a robot al
 --8<-- "crates/brant-world/plans/corridor.toml"
 ```
 
+To use a real lidar, see [Drivers](../../guides/extending/drivers.md).
+
 ### The robot
 
 `LidarRobot` drives as it is told and hands over what its sensors saw: scans, and the odometry of its wheels. The wheels were

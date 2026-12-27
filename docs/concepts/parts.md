@@ -32,7 +32,7 @@ Every part is a type parameter, so a swap is a change of one line, and costs not
 | Vehicle | `Vehicle` | `Multirotor`, `FixedWing`, `DifferentialRobot` |
 
 All 32 combinations of two filters, four path laws, two attitude laws and two aircraft fly in the tests.
-[Parts of your own](../extending/parts.md) shows how to add one.
+[Parts of your own](../guides/extending/parts.md) shows how to add one.
 
 **The settings do depend on each other.** The attitude has to be faster than the position, for example. The modules `x500` and
 `aerosonde` have settings of every part that were flown together.
@@ -44,9 +44,9 @@ These can run on a microcontroller. They are `no_std` and never allocate:
 | Crate | What it does |
 |---|---|
 | `brant-flight` | the autopilot: guidance, control, mixing, the mission and failsafes |
-| `brant-msgs` | [the messages](../extending/firmware.md#with-a-second-computer) between the microcontroller that flies and a computer that plans |
+| `brant-msgs` | [the messages](../guides/extending/firmware.md#with-a-second-computer) between the microcontroller that flies and a computer that plans |
 | `brant-mavlink` | lets [QGroundControl](../guides/cli/qgroundcontrol.md) and others who speak MAVLink watch, plan and command |
-| `brant-drivers` | reads what [sensors](../extending/drivers.md) send |
+| `brant-drivers` | reads what [sensors](../guides/extending/drivers.md) send |
 | `brant-blocks` | [block diagrams](../learn/diagrams/index.md) as Rust code |
 
 These are for a computer with an operating system:

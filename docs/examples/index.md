@@ -16,10 +16,10 @@ None needs hardware or data. With `-- --figure` at the end, a program also draws
 | Program | What it shows | Page |
 |---|---|---|
 | `autopilot` | an autopilot from its parts, which flies a line and an orbit | [Flight](../flight/index.md#example) |
-| `own_path_law` | a path law of your own beside a usual one | [Parts of your own](../extending/parts.md#example-a-path-law) |
-| `outside` | GNSS is lost, with and without another source of positions | [Sources of positions](../extending/outside.md#example) |
-| `ranking` | GNSS is led astray, and the order of the sources decides what happens | [Sources of positions](../extending/outside.md#which-source-goes-first) |
-| `without_gnss` | a whole mission without a GNSS receiver | [Sources of positions](../extending/outside.md#arming-without-gnss) |
+| `own_path_law` | a path law of your own beside a usual one | [Parts of your own](../guides/extending/parts.md#example-a-path-law) |
+| `outside` | GNSS is lost, with and without another source of positions | [Sources of positions](../guides/extending/outside.md#example) |
+| `ranking` | GNSS is led astray, and the order of the sources decides what happens | [Position sources and ranking](../concepts/position-sources.md#which-source-goes-first) |
+| `without_gnss` | a whole mission without a GNSS receiver | [Sources of positions](../guides/extending/outside.md#arming-without-gnss) |
 | `many_vehicles` | two vehicles in one process, or as many as you like, and missions from outside of the autopilot | [Many vehicles](../flight/many.md) |
 
 ## Robots on wheels and boats
@@ -54,8 +54,8 @@ None needs hardware or data. With `-- --figure` at the end, a program also draws
 
 | Program | What it shows | Page |
 |---|---|---|
-| `lidar_driver` | a map from the bytes that a lidar sends over a bad line | [Drivers](../extending/drivers.md) |
-| `imu_driver` | the turns that an IMU chip measures, although its clock is wrong | [Drivers](../extending/drivers.md) |
+| `lidar_driver` | a map from the bytes that a lidar sends over a bad line | [Drivers](../guides/extending/drivers.md) |
+| `imu_driver` | the turns that an IMU chip measures, although its clock is wrong | [Drivers](../guides/extending/drivers.md) |
 
 ## Logs
 

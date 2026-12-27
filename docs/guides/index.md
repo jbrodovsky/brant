@@ -7,9 +7,9 @@ a part. Each guide names the inputs and the result. If you are trying Brant for 
 - [The command-line tool](cli/index.md): fly, drive, sail, plan and inspect logs.
 - [Your own vehicle](vehicle/index.md): go from measured properties to a board build.
 - [Builds](vehicle/builds.md): build targets, flags and tests.
-- [Making it yours](../extending/parts.md): supply control laws, estimators and other parts.
-- [Sources of positions](../extending/outside.md), [drivers](../extending/drivers.md),
-  [AprilTags](../extending/tags.md) and [firmware](../extending/firmware.md): connect a vehicle to its surroundings.
+- [Making it yours](extending/parts.md): supply control laws, estimators and other parts.
+- [Sources of positions](extending/outside.md), [drivers](extending/drivers.md),
+  [AprilTags](extending/tags.md) and [firmware](extending/firmware.md): connect a vehicle to its surroundings.
 - [Python](cli/python.md) and [QGroundControl](cli/qgroundcontrol.md): use Brant from other tools.
 
 Use [Reference](../reference/index.md) to look up an interface and [Concepts](../concepts/index.md) to understand its design.

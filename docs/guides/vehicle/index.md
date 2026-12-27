@@ -135,7 +135,7 @@ addresses. What is left for you, in this order:
 2. **Measure the longest step** at the clock and with the caches that you will fly with. A step has 4 ms. See
    [Builds](builds.md#the-stm32h7) for what to expect.
 3. **Put drivers in the place of the world.** They make `SensorEvent`s, a clock calls `step`, and the motors get what it
-   returns. [Firmware and messages](../../extending/firmware.md) has the rules.
+   returns. [Firmware and messages](../extending/firmware.md) has the rules.
 4. **Fly without propellers first.**
 
 ## Check the result

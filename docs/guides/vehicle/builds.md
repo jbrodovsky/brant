@@ -115,4 +115,4 @@ exceed the stated STM32H743 limits; use a companion computer for those experimen
 ## Next
 
 Return to [From numbers to a board](index.md#6-build-for-the-board) for the checks before replacing the simulated world
-with [drivers and firmware](../../extending/firmware.md).
+with [drivers and firmware](../extending/firmware.md).

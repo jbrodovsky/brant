@@ -66,7 +66,7 @@ Without an operating system, take them from `libm`. On a microcontroller, call `
 - **An error is yours to handle.** `step` says which block refused its input, and the rudder needs a setting all the same, such as the last
   one. The [autopilot](autopilot.md) of Brant does this for you, and has missions and failsafes, too.
 
-[Firmware and messages](../../extending/firmware.md) shows how a program on a board runs the autopilot.
+[Firmware and messages](../../guides/extending/firmware.md) shows how a program on a board runs the autopilot.
 
 ## Check the result
 
@@ -92,5 +92,5 @@ measured on a 64-bit computer. `BoatAutopilot` relies on `std` math functions (`
 ## Next
 
 - [Diagrams in the autopilot](autopilot.md): see which parts of Brant are diagrams and fly a custom attitude diagram.
-- [Firmware and messages](../../extending/firmware.md): run an autopilot on a microcontroller board.
+- [Firmware and messages](../../guides/extending/firmware.md): run an autopilot on a microcontroller board.
 - [Block diagram reference](../../reference/diagrams.md): declarations, blocks and compiler diagnostics.

@@ -10,10 +10,10 @@ because the autopilot was part of strapdown until December 2026.
 | **Parts are type parameters** | a swap is one line and costs nothing while the program runs, and a law for the wrong kind of vehicle doesn't compile |
 | **[A step never fails](concepts/failures.md)** | an aircraft needs its actuators set whatever happens |
 | **[A clock calls the step](concepts/failures.md#call-step-from-a-clock), not the IMU** | if the IMU falls silent, nobody would notice |
-| **[Only one source of positions leads](extending/outside.md#which-source-goes-first)** | an estimator that uses two can't tell which of them is wrong |
+| **[Only one source of positions leads](concepts/position-sources.md#which-source-goes-first)** | an estimator that uses two can't tell which of them is wrong |
 | **You rank the sources, not their stated accuracy** | a receiver that is being deceived also says that it is good |
 | **No estimator runs before arming** | one that stands for long grows sure of what nothing has measured |
-| **[The second computer asks, and the vehicle decides](extending/firmware.md#with-a-second-computer)** | the vehicle flies on if the other computer falls silent |
+| **[The second computer asks, and the vehicle decides](guides/extending/firmware.md#with-a-second-computer)** | the vehicle flies on if the other computer falls silent |
 | **[A multirotor gives up its heading first](flight/multirotor.md#theory)** | it flies well with its nose in any direction, but not upside down |
 | **[A fixed-wing keeps its airspeed first](flight/fixed-wing.md#theory)** | the wing carries it, and the surfaces turn it, only as long as it is fast enough |
 | **[A block diagram is the code](learn/diagrams/index.md)** | nothing has to be generated, exported or integrated |

@@ -96,7 +96,7 @@ log would have been without GNSS. [`brant convert`](docs/guides/cli/convert.md) 
 
 ## What it can't do yet
 
-- **Fly a real vehicle.** It has [drivers](docs/extending/drivers.md) for lidars, a GNSS receiver, an IMU chip, motion capture and a robot base that no real one has tried, and no board has run it. CI only builds the flight code for a Cortex-M4F. If you
+- **Fly a real vehicle.** It has [drivers](docs/guides/extending/drivers.md) for lidars, a GNSS receiver, an IMU chip, motion capture and a robot base that no real one has tried, and no board has run it. CI only builds the flight code for a Cortex-M4F. If you
   want to fly today, use PX4 or ArduPilot.
 - **Do everything that a ground station offers.** QGroundControl can watch, plan and command, but
   [some of its buttons](docs/guides/cli/qgroundcontrol.md#buttons-for-brant) need an autopilot that it knows.

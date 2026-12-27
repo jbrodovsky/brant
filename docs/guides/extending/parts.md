@@ -4,18 +4,26 @@ No part knows which others it works with. So you can write one, and use the rest
 
 | Part | What to implement | Lines in the example | Where the example is |
 |---|---|---|---|
-| Path law | `orientate`'s `Guidance` | 13 | below |
+| Path law | `orientate`'s `Guidance` | 13 | [below](#example-a-path-law) |
 | Attitude law | `regulate`'s `Controller`, and `AttitudeLaw` | 21 | documentation of `AttitudeLaw` |
 | Aircraft | `Vehicle`, and `FromPath` for its command | 60 | documentation of `Vehicle` |
 | Boat or rover | `Vehicle` | 39 | documentation of `HeadingSpeed` |
 | Vehicle for whole missions | `Manoeuvres` as well | 40 | documentation of `Manoeuvres` |
 | Estimator | `Estimator`, or a filter or a measurement for an `Ins` | 9 to 200 | [below](#example-an-estimator) |
 
-Any of these can also be a [block diagram](../learn/diagrams/autopilot.md#fly-your-own) inside.
+Any of these can also be a [block diagram](../../learn/diagrams/autopilot.md#fly-your-own) inside.
 
-The documentation is that of `cargo doc --workspace --all-features --no-deps --open`.
+## Before you start
 
-## Vehicles that don't fly
+You need a source checkout of Brant with Rust installed to run the Cargo examples below. Read [How the parts fit](../../concepts/parts.md) to see how the traits connect, and generate the API documentation when implementing a trait:
+
+```bash
+cargo doc --workspace --all-features --no-deps --open
+```
+
+## Steps
+
+### Vehicles that don't fly
 
 An aircraft needs an attitude and a thrust to follow its command. A boat or a rover needs a heading and a speed. A
 `Vehicle` says which with its type `Motion`, and the law between the vehicle's command and its actuators has to fit:
@@ -30,10 +38,10 @@ All else is the same `Autopilot`: the estimator, the path laws, and what happens
 kind doesn't compile. For a vehicle that fits none, implement `Motion` and `MotionLaw`.
 
 !!! note
-    There is a [robot with two driven wheels](../flight/wheels.md), and a [boat with two
-    propellers](../flight/boats.md). Both go through whole missions, and `brant sail` has the boat.
+    There is a [robot with two driven wheels](../../flight/wheels.md), and a [boat with two
+    propellers](../../flight/boats.md). Both go through whole missions, and `brant sail` has the boat.
 
-## Example: a path law
+### Example: a path law
 
 This law flies towards its leg at an angle that grows with the distance, up to 45°:
 
@@ -47,6 +55,8 @@ It goes where the other one was. Nothing else changes:
 --8<-- "crates/brant-examples/examples/own_path_law.rs:swap"
 ```
 
+Run the example from the Brant workspace:
+
 ```bash
 cargo run --release -p brant-examples --example own_path_law
 ```
@@ -59,12 +69,12 @@ Largest distance from the line over the last 10 s:
   line of sight: 0.52 m
 ```
 
-![Both tracks come back to the line at 45 degrees and then stay on it](../figures/own_path_law.svg)
+![Both tracks come back to the line at 45 degrees and then stay on it](../../figures/own_path_law.svg)
 
 **A path law must also say how fast the course turns**, which is `path_course_rate` here. An aircraft steers by it: with a
 rate of zero, an Aerosonde flew 26 m beside an orbit instead of 2 m, and no part failed.
 
-## Example: an estimator
+### Example: an estimator
 
 There are four ways to one, from the least work to the most freedom:
 
@@ -78,7 +88,7 @@ a package of its own outside of Brant's workspace, as yours would be. The other 
 [`own_estimators.rs`](https://github.com/jbrodovsky/brant/blob/main/crates/brant-flight/tests/closed_loop/own_estimators.rs).
 
 The commander takes either in the same place. It makes a new estimator with every arming, from what the
-[alignment](../flight/missions.md) has found out on the ground:
+[alignment](../../flight/missions.md) has found out on the ground:
 
 ```rust
 --8<-- "examples/own-navigation/src/main.rs:swap"
@@ -104,7 +114,7 @@ beacons, both lost: down after 71 s, 92.9 m from the start, at most 3.1 m off wh
 The failsafe goes by how uncertain the solution says it is, so that has to be honest. An estimator that always says that it is good to
 1 m is trusted, however wrong it is.
 
-### An estimator from scratch
+#### An estimator from scratch
 
 This one has fixed gains instead of a filter:
 
@@ -119,7 +129,7 @@ This one has fixed gains instead of a filter:
 - **It lets no IMU sample go missing.** `Estimator` in the documentation of strapdown has the rules. With them, the autopilot
   bridges a sample that is lost.
 
-### One more measurement
+#### One more measurement
 
 Four beacons with a radio tell how far away they are. An `Ins` needs to know what it should expect to measure, how uncertain
 that is, and how it changes with the state:
@@ -136,3 +146,24 @@ A type around the `Ins` hands the measurements in, because the autopilot only pa
 
 If your source gives a whole position, you need none of this: send it as a [position from outside](outside.md). That also gives it
 a place in the ranking of the sources, and the autopilot watches it. What an estimator takes in by itself has neither.
+
+## Check the result
+
+Compare your implementation beside the stock part on the same simulated mission:
+
+- In `own_path_law`, both tracks join the line and stay within 0.53 m over the last 10 s.
+- In `examples/own-navigation`, both estimators finish the mission when their sensors work and trigger `the navigation is lost: the position is too uncertain` when their position sources are lost.
+
+## Limits
+
+The examples above run in simulation only (`x500` and `Aerosonde`).
+
+- A path law that omits `path_course_rate` still compiles and triggers no fault, but degrades curved-path tracking (26 m beside an orbit instead of 2 m on a simulated Aerosonde).
+- The failsafe trusts the uncertainty reported by your estimator; an estimator that understates its uncertainty will be trusted even when its position is wrong.
+- Measurements fed directly into a custom estimator wrapper are not ranked or watched by the autopilot's position-source checks.
+
+## Next
+
+- [Sources of positions](outside.md): supply whole positions or velocities from outside the estimator.
+- [How the parts fit](../../concepts/parts.md): understand the loop and crate boundaries.
+- [In the autopilot](../../diagrams/autopilot.md#fly-your-own): build a custom part as a block diagram.

@@ -154,11 +154,11 @@ nav:
           - From numbers to a board: guides/vehicle/index.md
           - Builds: guides/vehicle/builds.md
       - Making it yours:
-          - Parts of your own: extending/parts.md
-          - Sources of positions: extending/outside.md
-          - Drivers: extending/drivers.md
-          - A camera and AprilTags: extending/tags.md
-          - Firmware and messages: extending/firmware.md
+          - Parts of your own: guides/extending/parts.md
+          - Sources of positions: guides/extending/outside.md
+          - Drivers: guides/extending/drivers.md
+          - A camera and AprilTags: guides/extending/tags.md
+          - Firmware and messages: guides/extending/firmware.md
   - Reference:
       - reference/index.md
       - Command-line interface: reference/cli.md
@@ -177,4 +177,5 @@ nav:
       - Mapping and loop closure: concepts/mapping.md
       - Room routing: concepts/room-routing.md
       - Car paths: concepts/car-paths.md
+      - Position sources and ranking: concepts/position-sources.md
       - Design decisions: design.md

@@ -42,7 +42,7 @@ position control, and there it matters little.
 ## Example
 
 The `autopilot` example on [the page before](index.md#example) follows both kinds of leg with `VectorField`. For a path law of your
-own, see [Parts of your own](../extending/parts.md).
+own, see [Parts of your own](../guides/extending/parts.md).
 
 ## Next
 
