@@ -99,6 +99,18 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.0
       - run: uvx --with-requirements docs/requirements.txt mkdocs build --strict
 
+  # The generated pages of the guide. The `user-guide` job needs no Rust, so the drift check is here.
+  docs-gen:
+    name: Generated guide pages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup show
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+      - run: just docs-check
+
   embedded:
     name: Build for thumbv7em-none-eabihf
     runs-on: ubuntu-latest

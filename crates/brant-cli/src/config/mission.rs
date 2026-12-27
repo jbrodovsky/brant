@@ -58,9 +58,11 @@ use super::sections::{numbered_sections, part_section};
 pub struct MissionConfig {
     /// What to do, one after the other. The rules are those of [`Mission`].
     #[serde(default, deserialize_with = "item_sections")]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub item: Vec<ItemConfig>,
     /// Where the vehicle may be. There can be none.
     #[serde(default, deserialize_with = "fence_sections")]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub fence: Vec<FenceConfig>,
 }
 
@@ -71,22 +73,28 @@ pub enum ItemConfig {
     /// Take off.
     TakeOff {
         /// How high to climb.
+        /// Unit: metres. Default: required.
         height_m: f64,
     },
     /// Fly straight to a place.
     Waypoint {
         /// How far north it is.
+        /// Unit: metres. Default: required.
         north_m: f64,
         /// How far east it is.
+        /// Unit: metres. Default: required.
         east_m: f64,
         /// How high it is.
+        /// Unit: metres. Default: required.
         height_m: f64,
     },
     /// Stay at the last place.
     Loiter {
         /// For how long.
+        /// Unit: seconds. Default: required.
         seconds: f64,
         /// The radius of the circle that a fixed-wing flies.
+        /// Unit: metres. Default: required.
         radius_m: f64,
     },
     /// Fly back to the start along the waypoints. It has no keys, and the braces are what refuses any.
@@ -106,8 +114,10 @@ impl<'de> Deserialize<'de> for ItemConfig {
 #[serde(deny_unknown_fields)]
 pub struct FenceConfig {
     /// On which side of it the vehicle has to be.
+    /// Unit: none (dimensionless or a table). Default: required.
     pub kind: FenceKind,
     /// Its corners, one after the other: how far north each one is, and how far east.
+    /// Unit: metres. Default: required.
     pub corners_m: Vec<[f64; 2]>,
 }
 
@@ -126,8 +136,10 @@ pub enum FenceKind {
 #[error("`[[fence]]` number {number}: {cause}")]
 pub struct FenceError {
     /// Which one, counted from 1.
+    /// Unit: none (dimensionless or a table). Default: required.
     pub number: usize,
     /// What is wrong with it.
+    /// Unit: none (dimensionless or a table). Default: required.
     pub cause: GeofenceError,
 }
 

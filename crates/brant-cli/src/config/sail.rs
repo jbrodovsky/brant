@@ -73,23 +73,32 @@ use super::{
 #[serde(try_from = "SailFile")]
 pub struct SailConfig {
     /// The simulated water.
+    /// Unit: none (dimensionless or a table). Default: required.
     pub source: WaterSource,
     /// The boat.
+    /// Unit: none (dimensionless or a table). Default: required.
     pub vehicle: BoatConfig,
     /// The sensors on board. `None` is [the usual ones](SensorsConfig::afloat). In a file, `[sensors]` is as in that of a flight.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub sensors: Option<SensorsConfig>,
     /// The estimator with which the autopilot sails. Its defaults are those of a flight.
+    /// Unit: none (dimensionless or a table). Default: required.
     pub estimator: EstimatorConfig,
     /// What of [`estimator`](Self::estimator) holds for the estimator of every IMU, if there are several. Those of the others are
     /// told of their own IMU for the rest. In a file, that is what `[estimator]` says of the IMU.
+    /// Unit: none (dimensionless or a table). Default: required.
     pub for_every_imu: Vec<ImuKey>,
     /// How well the boat has to know where it is before it is let go.
+    /// Unit: none (dimensionless or a table). Default: `ArmingConfig::default()`.
     pub arming: ArmingConfig,
     /// The law that steers along a line.
+    /// Unit: none (dimensionless or a table). Default: required.
     pub guidance: GuidanceConfig,
     /// Where to go.
+    /// Unit: none (dimensionless or a table). Default: required.
     pub mission: MissionSource,
     /// Where the results go.
+    /// Unit: none (dimensionless or a table). Default: required.
     pub output: Output,
 }
 
@@ -160,15 +169,23 @@ impl SailConfig {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SailFile {
+    /// Unit: none (dimensionless or a table). Default: required.
     source: WaterSource,
+    /// Unit: none (dimensionless or a table). Default: required.
     vehicle: BoatConfig,
     #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     sensors: Option<SensorsSection>,
+    /// Unit: none (dimensionless or a table). Default: required.
     estimator: EstimatorSection,
     #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: `{"height_m":1.5,"most_imu_noise":5.0,"position_m":1.5}`.
     arming: ArmingConfig,
+    /// Unit: none (dimensionless or a table). Default: required.
     guidance: GuidanceConfig,
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     mission: MissionSource,
+    /// Unit: none (dimensionless or a table). Default: required.
     output: Output,
 }
 
@@ -203,21 +220,28 @@ impl TryFrom<SailFile> for SailConfig {
 #[serde(deny_unknown_fields)]
 pub struct WaterSource {
     /// What kind of source it is. A trip has only this one.
+    /// Unit: none (dimensionless or a table). Default: required.
     pub kind: SimulatorKind,
     /// Which random numbers the sensors and the waves get. The same config with the same seed gives the same trip, bit for bit.
+    /// Unit: none (dimensionless or a table). Default: required.
     pub seed: u64,
     /// The day of the trip, for the [Earth's magnetic field](strapdown_cli::magnetic_field).
+    /// Unit: calendar date. Default: required.
     pub date: Date,
     /// Where the boat is moored. Its height is that of the water, its course is where the nose points, and it has no speed.
+    /// Unit: none (dimensionless or a table). Default: required.
     pub start: StartConfig,
     /// How the water flows. By default, it stands still.
     #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: `{"to_east_m_s":0.0,"to_north_m_s":0.0}`.
     pub current: CurrentConfig,
     /// The waves. By default, there are none.
     #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub waves: Option<WavesConfig>,
     /// A time in which the GNSS receiver gives nothing.
     #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub gnss_outage: Option<OutageConfig>,
 }
 
@@ -226,8 +250,10 @@ pub struct WaterSource {
 #[serde(deny_unknown_fields)]
 pub struct CurrentConfig {
     /// How fast it flows to the north, in m/s.
+    /// Unit: m/s. Default: required.
     pub to_north_m_s: f64,
     /// How fast it flows to the east, in m/s.
+    /// Unit: m/s. Default: required.
     pub to_east_m_s: f64,
 }
 
@@ -236,10 +262,13 @@ pub struct CurrentConfig {
 #[serde(deny_unknown_fields)]
 pub struct WavesConfig {
     /// The mean height of the highest third of them, from trough to crest, in metres.
+    /// Unit: metres. Default: required.
     pub height_m: f64,
     /// The time from one crest to the next of the strongest ones, in seconds.
+    /// Unit: seconds. Default: required.
     pub period_s: f64,
     /// Where they go, in degrees clockwise from north.
+    /// Unit: degrees. Default: required.
     pub towards_deg: f64,
 }
 
@@ -248,6 +277,7 @@ pub struct WavesConfig {
 #[serde(deny_unknown_fields)]
 pub struct BoatConfig {
     /// Which one.
+    /// Unit: none (dimensionless or a table). Default: required.
     pub kind: BoatKind,
 }
 

@@ -9,7 +9,7 @@ default:
     @just --list
 
 # Every CI job, in order.
-ci: fmt deny clippy test rustdoc user-guide bare-metal no-c starter own-navigation viewer python scoreboard-check
+ci: fmt deny clippy test rustdoc docs-check user-guide bare-metal no-c starter own-navigation viewer python scoreboard-check
 
 # rustfmt: check formatting.
 fmt:
@@ -62,6 +62,23 @@ figures:
 # rustdoc
 rustdoc:
     cargo doc --workspace --all-features --no-deps
+
+# The pages of the guide that a program writes, so that they can't differ from it. The guide itself needs no Rust:
+# commit what this changes. Add each generator as a dependency below.
+# Rewrite the generated pages of the guide.
+docs-gen: docs-gen-cli
+
+# Rewrite the CLI reference from clap's command definitions.
+docs-gen-cli:
+    mkdir -p docs/reference
+    cargo run --quiet --locked -p brant-cli -- reference > docs/reference/cli.md.new
+    mv docs/reference/cli.md.new docs/reference/cli.md
+
+# Needs a clean tree: what differs from the last commit is what `docs-gen` changed.
+# docs-gen, and fail if that changed a page of the guide, or made one: the same as the `docs-gen` job of ci.yml.
+docs-check: docs-gen
+    git diff --exit-code HEAD -- docs
+    test -z "$(git ls-files --others --exclude-standard -- docs)"
 
 # user guide (mkdocs), strict build.
 user-guide:
@@ -191,3 +208,8 @@ scoreboard-check:
 # 2 GB and takes an hour or so). Needs a C++ compiler and CMake.
 scoreboard:
     cd scoreboard && uv run --locked brant-scoreboard run
+
+# Config references and JSON Schemas, from the config source and its doc comments.
+docs-gen-config:
+    cargo run --quiet --locked -p brant-cli --features config-reference --example config_reference
+    cargo test --quiet --locked -p brant-cli --features config-reference --example config_reference
