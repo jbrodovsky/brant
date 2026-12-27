@@ -94,7 +94,7 @@ This figure shows the demo from above.
 
 The control laws, estimator and devices are interchangeable parts. Use the defaults to begin, then
 [replace one](extending/parts.md) without rewriting the rest of the vehicle. With
-[block diagrams](diagrams/index.md), the connections you draw are the code the vehicle runs.
+[block diagrams](learn/diagrams/index.md), the connections you draw are the code the vehicle runs.
 
 The guide has four kinds of page: [Learn](learn/index.md) for a first working result,
 [Guides](guides/index.md) for a task, [Reference](reference/index.md) for lookup, and

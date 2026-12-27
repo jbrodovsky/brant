@@ -47,7 +47,7 @@ These can run on a microcontroller. They are `no_std` and never allocate:
 | `brant-msgs` | [the messages](../extending/firmware.md#with-a-second-computer) between the microcontroller that flies and a computer that plans |
 | `brant-mavlink` | lets [QGroundControl](../tool/qgroundcontrol.md) and others who speak MAVLink watch, plan and command |
 | `brant-drivers` | reads what [sensors](../extending/drivers.md) send |
-| `brant-blocks` | [block diagrams](../diagrams/index.md) as Rust code |
+| `brant-blocks` | [block diagrams](../learn/diagrams/index.md) as Rust code |
 
 These are for a computer with an operating system:
 

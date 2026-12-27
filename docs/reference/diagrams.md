@@ -1,9 +1,12 @@
-# Reference
+# Block diagrams
 
-The documentation of `diagram!` says it all, with an example for each: `cargo doc -p brant-blocks --all-features --no-deps --open`.
-This page is the short form.
+Lookup reference for the `diagram!` macro, generated types, elementary blocks, Simulink equivalents and compiler diagnostics
+from `brant-blocks`. For full API documentation with an example for each item, run
+`cargo doc -p brant-blocks --all-features --no-deps --open`.
 
-## Declarations
+## Entries
+
+### Declarations
 
 | Declaration | What it is |
 |---|---|
@@ -20,7 +23,7 @@ This page is the short form.
 A wire to a slower rate goes through `sample`, and one to a faster rate through `hold`: `a -> sample -> slow -> hold -> b`.
 A measurement that comes now and then goes through `keep` instead of `sample`, so that none is missed without a word.
 
-## What the macro makes
+### What the macro makes
 
 For `struct Turn`:
 
@@ -33,7 +36,7 @@ For `struct Turn`:
 | `TurnError` | why a step failed, with the block or the function that refused it |
 | `Turn::MERMAID` | the drawing, as text for [Mermaid](https://mermaid.js.org). GitHub and this guide show it as a picture |
 
-## Elementary blocks
+### Elementary blocks
 
 | Block | Its output |
 |---|---|
@@ -48,15 +51,16 @@ For `struct Turn`:
 `Enabled` goes around a block that should only run now and then, and starts it afresh each time. `Atomic` goes around one that has to stay
 as it was if a step fails.
 
-The other blocks are on the pages about [controllers](control.md#other-controllers), [filters](sensors.md#blocks-for-signals),
-[models](plants.md#from-equations), [estimation](estimation.md) and [guidance](guidance.md#other-laws).
+The other blocks are on the pages about [controllers](../learn/diagrams/control.md#other-controllers),
+[filters](../learn/diagrams/sensors.md#blocks-for-signals), [models](../learn/diagrams/plants.md#from-equations),
+[estimation](../learn/diagrams/estimation.md) and [guidance](../learn/diagrams/guidance.md#other-laws).
 
-## A block of your own
+### A block of your own
 
 A function is enough for whatever remembers nothing. For the rest, implement `Block`, or `StateBlock` if the output doesn't depend on the
-input of the same step. [Here is one](sensors.md#a-block-of-your-own).
+input of the same step. [Sensors and filters](../learn/diagrams/sensors.md#a-block-of-your-own) shows a complete example.
 
-## What you know from Simulink
+### What you know from Simulink
 
 | Simulink | Here |
 |---|---|
@@ -71,17 +75,14 @@ input of the same step. [Here is one](sensors.md#a-block-of-your-own).
 | MATLAB Function | a Rust function, declared with `function` |
 | S-Function | a type that implements `Block` |
 | Subsystem | another diagram |
-| Variant or masked subsystem | a diagram with [type parameters](guidance.md) |
+| Variant or masked subsystem | a diagram with [type parameters](../learn/diagrams/guidance.md) |
 | Enabled Subsystem | `Enabled` around a block or a diagram |
 | Rate Transition | `hold`, `sample` or `keep` on the wire |
 | Bus | a struct. `a.field` picks a part of it |
 | Scope, signal logging | `step_with_signals` |
 | Algebraic loop | an error that names the blocks |
 
-There is no editor to draw in, nothing reads `.slx` files, and there is no Stateflow: write a chart as a `match` in a block
-of your own.
-
-## What the compiler finds
+### What the compiler finds
 
 | Mistake | The error, at the wire or at the block |
 |---|---|
@@ -90,15 +91,22 @@ of your own.
 | a loop without a `state` | `algebraic loop: error -> gain -> angle -> error` |
 | a change of rate that isn't written down | `` `error` runs every 5 and `gain` every 1 steps, so write `error -> hold -> gain` `` |
 
-Units and frames are part of the check only where the signals have them in their types, such as those of `strapdown`. The
-controllers of regulate take plain numbers.
-
 [`brant diagram`](../tool/diagram.md) finds most of the last three without compiling.
 
-## What to look out for
+## Limits
 
-- **A `hold` repeats, and a `sample` can miss.** That matters for [measurements](estimation.md#what-to-look-out-for). A `keep` hands each over once.
+- **A `hold` repeats, and a `sample` can miss.** That matters for [measurements](../learn/diagrams/estimation.md#limits). A `keep` hands each over once.
 - **The longest step is one in which all rates are due.** They run one after the other, and not in threads.
 - **A step that fails stops halfway.** The blocks before the one that failed have made their step. `Atomic` is for where
   that matters.
 - **All numbers are `f64`.** Blocks with `f32` don't fit in yet.
+- **No graphical editor, `.slx` import or Stateflow.** A diagram is written as Rust code and drawn from it; write a chart as a
+  `match` in a block of your own.
+- **Units and frames are checked only where types carry them.** Signals from `strapdown` carry unit and frame types; the
+  controllers of `regulate` take plain `f64` numbers.
+
+## Related pages
+
+- [Block diagrams course](../learn/diagrams/index.md): start with [A first loop](../learn/diagrams/first-loop.md) and build up to a whole vehicle.
+- [Diagram](../tool/diagram.md): preview diagrams and catch wiring errors in the browser with `brant diagram --watch`.
+- [`brant-blocks` source](https://github.com/jbrodovsky/brant/tree/main/crates/brant-blocks): crate implementation and rustdoc.
