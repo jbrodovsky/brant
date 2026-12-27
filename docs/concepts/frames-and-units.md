@@ -4,7 +4,9 @@ A number means nothing until you know its axes and its unit. Brant takes both fr
 doesn't compile. [strapdown's page](https://github.com/jbrodovsky/strapdown-rs/blob/v2/docs/concepts/frames-and-units.md) explains the
 types. This page says what the autopilot does with them.
 
-## Frames
+## Explanation
+
+### Frames
 
 | Frame | Axes | Used for |
 |---|---|---|
@@ -17,7 +19,7 @@ axes of the vehicle. The autopilot makes it from each navigation solution.
 
 **The heading is clockwise from north.** Pitch is positive with the nose up, and roll with the right wing down.
 
-## Heights
+### Heights
 
 **A height is above the ellipsoid (WGS84), and never measured from the plane.** The plane is flat and the Earth is round:
 10 km from its origin, a vehicle that has kept its height is 8 m below the plane.
@@ -29,14 +31,33 @@ The two differ by up to about 100 m, depending on the place.
     In a mission file, as in one from [`brant plan`](../guides/cli/plan.md), places and heights are in metres from the start. QGroundControl's
     heights [have to be](../guides/cli/qgroundcontrol.md#limits) relative to the start, too.
 
-## Units
+### Units
 
 All units are SI. In the code, a quantity is a type of [`uom`](https://docs.rs/uom), such as a `Length` or a `Time`. In a config
 file or a log, the unit is in the name, as in `height_m`, `speed_m_s` and `course_deg`.
 
 The controllers of regulate and the laws of orientate take plain numbers. Brant hands them metres, seconds and radians.
 
-## Rooms
+### Rooms
 
 A robot in a room has no place on the Earth. Its maps and goals are metres north and east of a point that you choose, so
 `--to 7.5,9.5` is 7.5 m north and 9.5 m east. North is up on the map.
+
+## Limits
+
+- Ellipsoidal height (WGS84) differs from height above mean sea level by up to about 100 m depending on location; do not
+  mix the two without converting.
+- Because the local tangent plane is flat, horizontal paths over large distances depart from the curved Earth (8 m below
+  the plane at 10 km from the origin).
+- Mission files and QGroundControl expect heights relative to the start rather than the WGS84 ellipsoid.
+- The controllers of `regulate` and the laws of `orientate` accept plain numbers without compile-time unit checks; Brant
+  converts to metres, seconds and radians at the boundary.
+- Room coordinates have no geographic origin on the Earth.
+
+## Related pages
+
+- [How the parts fit](parts.md): where `FlightState` sits between the estimator and the controllers.
+- [From numbers to a board](../guides/vehicle/index.md): enter vehicle measurements in SI units.
+- [Plan](../tool/plan.md): mission files with places and heights relative to the start.
+- [QGroundControl](../tool/qgroundcontrol.md): height conventions when commanding Brant from a ground station.
+- [Scoreboard](../reference/scoreboard.md#what-a-flat-map-costs): measured flat-map error over distance on public flights.

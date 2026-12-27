@@ -1,7 +1,7 @@
 # The scoreboard
 
 Compares Brant's navigation with PX4's EKF2 on public flight logs, and writes the tables of
-[docs/scoreboard.md](../docs/scoreboard.md). It isn't part of Brant, and nothing of Brant depends on it.
+[docs/reference/scoreboard.md](../docs/reference/scoreboard.md). It isn't part of Brant, and nothing of Brant depends on it.
 
 | Command | What it does |
 |---|---|

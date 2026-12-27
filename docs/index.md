@@ -73,7 +73,7 @@ Start with room-mapping exercises, then explore guidance and control through blo
 
 ## Watch a mission
 
-With Brant [installed](getting-started.md), one command flies a simulated quadrotor to a waypoint and home:
+With Brant [installed](learn/getting-started.md), one command flies a simulated quadrotor to a waypoint and home:
 
 ```bash
 brant fly examples/demo/multirotor.toml
@@ -88,7 +88,7 @@ This figure shows the demo from above.
 
 </div>
 
-[Run and inspect the demo](getting-started.md#fly-the-demo) · [Understand the parts](concepts/parts.md)
+[Run and inspect the demo](learn/getting-started.md#fly-the-demo) · [Understand the parts](concepts/parts.md)
 
 ## Parts you can change
 

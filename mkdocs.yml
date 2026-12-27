@@ -97,7 +97,7 @@ nav:
           - Build my own vehicle: learn/paths/build-a-vehicle.md
           - Extend the crates: learn/paths/extend-the-crates.md
           - Teach a course: learn/paths/teach-a-course.md
-      - Getting started: getting-started.md
+      - Getting started: learn/getting-started.md
       - Flight:
           - learn/flight/index.md
           - Path following: learn/flight/paths.md
@@ -125,7 +125,7 @@ nav:
           - Guidance: learn/diagrams/guidance.md
           - A whole vehicle: learn/diagrams/whole-vehicle.md
           - In the autopilot: learn/diagrams/autopilot.md
-      - Examples: examples/index.md
+      - Examples: learn/examples.md
   - Guides:
       - guides/index.md
       - Command-line tool:
@@ -156,6 +156,7 @@ nav:
           - Parts of your own: guides/extending/parts.md
           - Sources of positions: guides/extending/outside.md
           - Drivers: guides/extending/drivers.md
+          - Timing and driver failures: guides/extending/failures.md
           - A camera and AprilTags: guides/extending/tags.md
           - Firmware and messages: guides/extending/firmware.md
   - Reference:
@@ -168,7 +169,7 @@ nav:
           - Plan: reference/config-plan.md
       - Flight settings: reference/flight-settings.md
       - Block diagrams: reference/diagrams.md
-      - Scoreboard: scoreboard.md
+      - Scoreboard: reference/scoreboard.md
   - Concepts:
       - concepts/index.md
       - How the parts fit: concepts/parts.md
@@ -184,4 +185,4 @@ nav:
       - Room routing: concepts/room-routing.md
       - Car paths: concepts/car-paths.md
       - Position sources and ranking: concepts/position-sources.md
-      - Design decisions: design.md
+      - Design decisions: concepts/design.md

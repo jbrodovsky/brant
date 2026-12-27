@@ -204,7 +204,7 @@ scoreboard-check:
     cd scoreboard && uv run --locked --with pip-licenses==5.5.0 pip-licenses --allow-only="0BSD;Apache-2.0;Apache-2.0 OR BSD-2-Clause;BSD License;BSD-2-Clause;BSD-3-Clause;BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0;MIT;MIT License;MIT OR Apache-2.0;MIT-CMU;PSF-2.0"
     cd scoreboard && uv run --locked pytest
 
-# Runs Brant's navigation and PX4's EKF2 on public flight logs, and writes docs/scoreboard.md (not a CI job: it downloads some
+# Runs Brant's navigation and PX4's EKF2 on public flight logs, and writes docs/reference/scoreboard.md (not a CI job: it downloads some
 # 2 GB and takes an hour or so). Needs a C++ compiler and CMake.
 scoreboard:
     cd scoreboard && uv run --locked brant-scoreboard run
