@@ -4,7 +4,7 @@ Launch a simulated Aerosonde fixed-wing aircraft, fly an orbit through a 30 s GN
 
 ## Before you start
 
-Install `brant` (see [Getting started](../../getting-started.md)) and read [Multirotor](multirotor.md).
+Install `brant` (see [Getting started](../getting-started.md)) and read [Multirotor](multirotor.md).
 For why airspeed comes first, how banking and total energy control work, and how the flare is computed, see
 [How a fixed-wing aircraft flies](../../concepts/fixed-wing.md).
 
@@ -49,4 +49,4 @@ The aircraft has the wind behind it when it turns onto its lines, so it swings o
 - [Robots on wheels](wheels.md): run the same autopilot on flat ground with five sensor sets.
 - [How a fixed-wing aircraft flies](../../concepts/fixed-wing.md): course-to-bank, TECS, airspeed fallback and landing flare.
 - [Missions and failsafes](../../concepts/missions.md): how a `Commander` handles lost height and lost navigation.
-- [Fly](../../tool/fly.md) and [Flight settings](../../reference/flight-settings.md): config options and Rust settings.
+- [Fly](../../guides/cli/fly.md) and [Flight settings](../../reference/flight-settings.md): config options and Rust settings.

@@ -6,7 +6,7 @@ A robot that maps a building needs something to see. `brant-world` has rooms, se
 ## Before you start
 
 Use a source checkout of Brant with Rust and Cargo installed (`cargo run --release -p brant-examples`). No hardware or external data is
-needed. To use a real lidar instead of the simulator, see [Drivers](../../extending/drivers.md).
+needed. To use a real lidar instead of the simulator, see [Drivers](../../guides/extending/drivers.md).
 
 ## Steps
 
@@ -90,6 +90,6 @@ turns, the end of the scan is several degrees off.
 ## Next
 
 - [Maps](maps.md): turn scans with known poses into an occupancy grid.
-- [Drive](../../tool/drive.md): run mapping and goal-driving from the command line.
-- [Drivers](../../extending/drivers.md): connect a real lidar instead of `brant-world`.
+- [Drive](../../guides/cli/drive.md): run mapping and goal-driving from the command line.
+- [Drivers](../../guides/extending/drivers.md): connect a real lidar instead of `brant-world`.
 - [How the parts fit](../../concepts/parts.md): see how `brant-world`, `brant-map` and `brant-route` relate.

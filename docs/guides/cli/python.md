@@ -5,7 +5,7 @@ Call `brant` commands from a Python script or notebook and receive logs, flight 
 
 ## Before you start
 
-Clone the repository as in [Getting started](../../getting-started.md#install) with Rust and Python (or `uv`) installed.
+Clone the repository as in [Getting started](../../learn/getting-started.md#install) with Rust and Python (or `uv`) installed.
 The `brant` package is not on PyPI yet; building from the clone compiles the `brant` binary and takes a few minutes
 (a prebuilt wheel needs neither Rust nor a compiler).
 

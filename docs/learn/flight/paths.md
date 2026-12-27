@@ -27,7 +27,7 @@ Read [Flight](index.md) for the autopilot pipeline, and have a source checkout w
     ```
 
 3. To swap in a different path law (`LineOfSight`, `IntegralLineOfSight`, `VectorField` or `PurePursuit`), pass it when
-   building `PathFollower`. To implement a custom path law, see [Parts of your own](../../extending/parts.md).
+   building `PathFollower`. To implement a custom path law, see [Parts of your own](../../guides/extending/parts.md).
 
 ## Check the result
 

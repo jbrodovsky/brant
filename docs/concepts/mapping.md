@@ -42,5 +42,5 @@ let the autopilot steer in the local wheel frame, whose axes drift slowly but ne
 
 - [Mapping an unknown building](../learn/rooms/slam.md): run `Mapper` on a simulated floor.
 - [Finding itself on a saved map](../learn/rooms/localize.md): localize on a saved map and transform goals into the local frame.
-- [Drive](../tool/drive.md): map and drive from the command line.
+- [Drive](../guides/cli/drive.md): map and drive from the command line.
 - [Frames and units](frames-and-units.md): coordinate frames used across Brant.

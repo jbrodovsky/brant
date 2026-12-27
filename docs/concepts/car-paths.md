@@ -35,4 +35,4 @@ Once a path is found, the planner replaces parts of it with shorter curves, but 
 
 - [A path for a car](../learn/rooms/cars.md): plan a parallel-parking manoeuvre and follow it with `orientate`.
 - [Room routing](room-routing.md): planning and local arc selection for robots that can turn on the spot.
-- [Drive](../tool/drive.md): command-line room simulation for differential-drive robots.
+- [Drive](../guides/cli/drive.md): command-line room simulation for differential-drive robots.

@@ -16,7 +16,7 @@ position messages, why only one source leads at a time, and how your ranking dec
 `Status::outside` says of each source whether it is in use or in reserve, or what is wrong and since when: silent, too
 late, refused or rejected. `Status::position_source` says who leads, and `Status::gnss` whether GNSS is used. No failsafe
 looks at that. They look at the navigation as a whole, so with a good source the vehicle can finish its mission, and
-without one it [comes down](../flight/missions.md#failsafes) when its position is lost.
+without one it [comes down](missions.md#failsafes) when its position is lost.
 
 ### Which source goes first
 
@@ -80,4 +80,4 @@ by 0.5 m/s and goes on saying that it is good:
 
 - [Sources of positions](../guides/extending/outside.md): send external positions, set a ranking and arm without GNSS.
 - [When a part fails](failures.md): how Brant continues the loop and reports failed sensors.
-- [Design decisions](../design.md): why only one source leads and why you rank sources yourself.
+- [Design decisions](design.md): why only one source leads and why you rank sources yourself.

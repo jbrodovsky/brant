@@ -4,7 +4,7 @@ Generate a working starter TOML file for `brant` commands, or answer prompts to 
 
 ## Before you start
 
-Install `brant` by following [Getting started](../../getting-started.md#install).
+Install `brant` by following [Getting started](../../learn/getting-started.md#install).
 
 ## Steps
 
@@ -67,7 +67,7 @@ Guided mode also works for routes and missions:
 
 - `brant setup route --guided` asks for the goal, clearance, expected wind, hills and fences for [`brant plan`](plan.md).
 - `brant setup mission --guided` asks for the take-off, waypoints, hold times, ending and fences for a
-  [mission](../../flight/missions.md). Impossible items, such as a waypoint at the take-off point, are rejected immediately;
+  [mission](../../concepts/missions.md). Impossible items, such as a waypoint at the take-off point, are rejected immediately;
   if a path crosses a fence, you can move the waypoint or the fence.
 
 ## Check the result

@@ -118,6 +118,6 @@ for another camera. With only one tag in the picture, a wrong place of that tag 
 
 ## Next
 
-- [Tags](../../tool/tags.md): test pictures from the command line with `brant tags`.
+- [Tags](../cli/tags.md): test pictures from the command line with `brant tags`.
 - [Sources of positions](outside.md#without-a-magnetometer): start and fly without GNSS or a magnetometer.
 - [Drivers](drivers.md#motion-capture): compare with OptiTrack motion capture.

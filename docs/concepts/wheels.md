@@ -17,7 +17,7 @@ as an aircraft.
 | Actuators | a speed for each wheel | rotor speeds, or surfaces and a throttle |
 
 `DifferentialRobot` assumes the motor drives hold the commanded wheel speeds. A rover commanded by force or torque instead
-needs a custom [`Vehicle`](../extending/parts.md#vehicles-that-dont-fly) with `PidSteering`.
+needs a custom [`Vehicle`](../guides/extending/parts.md#vehicles-that-dont-fly) with `PidSteering`.
 
 ### Clock-driven loop and sensor silence
 
@@ -53,7 +53,7 @@ disarming. Because a robot can safely stop, give it a tighter `lost_limits` thre
 ## Limits
 
 - **Drift without fixes.** Without external fixes (motion capture, known tags or GNSS), dead-reckoning drift goes unnoticed.
-- **No obstacle avoidance.** The autopilot sees no obstacles; pair it with a [`CollisionGuard`](../rooms/guard.md) and
+- **No obstacle avoidance.** The autopilot sees no obstacles; pair it with a [`CollisionGuard`](../learn/rooms/guard.md) and
   plan outdoor missions with geofences.
 - **Outdoor missions do not use wheel encoders yet.** `Commander` navigates with IMU and GNSS; `PlanarNavigator` cannot
   start a mission yet.

@@ -6,7 +6,7 @@ detected instead of freezing actuator outputs.
 ## Before you start
 
 Read [When a part fails](../../concepts/failures.md) for what `Autopilot::step` returns when a sensor or control stage
-fails. If you are implementing a sensor driver, read [Drivers](../../extending/drivers.md) first.
+fails. If you are implementing a sensor driver, read [Drivers](drivers.md) first.
 
 ## Steps
 
@@ -44,7 +44,7 @@ When writing a driver that emits IMU samples:
 
 A clock bridges short dropouts, not a permanent IMU failure. To survive an IMU that stops completely, put
 [`RedundantIns`](https://github.com/jbrodovsky/strapdown-rs/tree/v2/docs/navigation/several-imus.md) in place of `Ins`
-and test IMU failure in simulation with [`brant fly`](../../tool/fly.md#several-imus).
+and test IMU failure in simulation with [`brant fly`](../cli/multiple-imus.md).
 
 ## Check the result
 
@@ -69,5 +69,5 @@ dropped sample preserves the nominal sample interval so the gap is visible to th
 ## Next
 
 - [When a part fails](../../concepts/failures.md): the full table of what `Autopilot::step` holds when each part fails.
-- [Drivers](../../extending/drivers.md): turn device bytes into measurements and test timing.
-- [Missions and failsafes](../../flight/missions.md): how `Commander` responds to prolonged failures.
+- [Drivers](drivers.md): turn device bytes into measurements and test timing.
+- [Missions and failsafes](../../concepts/missions.md): how `Commander` responds to prolonged failures.

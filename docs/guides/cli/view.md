@@ -5,7 +5,7 @@ Inspect the log of a simulated flight, boat trip or room drive in 3D with `brant
 
 ## Before you start
 
-Install `brant` and clone the repository by following [Getting started](../../getting-started.md#install). You also need
+Install `brant` and clone the repository by following [Getting started](../../learn/getting-started.md#install). You also need
 [uv](https://docs.astral.sh/uv/) and about 800 MB of disk space for the viewer and its dependencies.
 
 ## Steps

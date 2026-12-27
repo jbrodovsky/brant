@@ -5,7 +5,7 @@ upload a mission, arm it and command holds or returns.
 
 ## Before you start
 
-Install `brant` by following [Getting started](../../getting-started.md#install) and install
+Install `brant` by following [Getting started](../../learn/getting-started.md#install) and install
 [QGroundControl](https://qgroundcontrol.com) on the same computer.
 
 ## Steps
@@ -34,7 +34,7 @@ Brant's own actions:
 1. Copy `examples/qgroundcontrol-actions.json` to `Documents/QGroundControl/MavlinkActions`.
 2. Select it under *Fly View* settings -> *MAVLink Actions* and restart QGroundControl.
 
-*Actions* on the left then provides *Hold*, *Continue*, *Return* (retracing the [mission](../../flight/missions.md) at
+*Actions* on the left then provides *Hold*, *Continue*, *Return* (retracing the [mission](../../concepts/missions.md) at
 80 m or higher, shown as "Safe Recovery") and *Land*.
 
 ### Positions from another program
@@ -51,8 +51,8 @@ height_m = 488.0            # above the ellipsoid
 
 Send `LOCAL_NED` positions, `BODY_FRD` or `LOCAL_NED` velocities, valid covariances (messages without covariances are
 refused; heading is used when its covariance is given, allowing a vehicle
-[without a magnetometer](../../extending/outside.md#without-a-magnetometer) to start), timestamps synced via `TIMESYNC`
-and a component ID matching the source's [ranking](../../extending/outside.md#which-source-goes-first).
+[without a magnetometer](../extending/outside.md#without-a-magnetometer) to start), timestamps synced via `TIMESYNC`
+and a component ID matching the source's [ranking](../../concepts/position-sources.md#which-source-goes-first).
 
 ## Check the result
 
@@ -88,6 +88,6 @@ Brant refuses unsupported MAVLink commands with a reason shown in QGroundControl
 ## Next
 
 - Use [`brant-mavlink`](https://github.com/jbrodovsky/brant/tree/main/crates/brant-mavlink) directly over a
-  [microcontroller link](../../extending/firmware.md) (it has no sockets or clock of its own).
-- Read [Sources of positions](../../extending/outside.md) for external position ranking.
+  [microcontroller link](../extending/firmware.md) (it has no sockets or clock of its own).
+- Read [Sources of positions](../extending/outside.md) for external position ranking.
 - Look up `[mavlink]` keys in the [`fly` config reference](../../reference/config-fly.md).

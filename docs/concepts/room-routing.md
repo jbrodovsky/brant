@@ -34,5 +34,5 @@ window approach, [Fox and others, 1997](https://doi.org/10.1109/100.580977)). No
 
 - [Driving to a goal](../learn/rooms/driving.md): run `Guide`, `Job` and `Zone` layers in the simulated office.
 - [Stopping before a collision](../learn/rooms/guard.md): enforce stopping-distance safety before the motors.
-- [Drive](../tool/drive.md): configure goals and zones from the command line.
+- [Drive](../guides/cli/drive.md): configure goals and zones from the command line.
 - [Car paths](car-paths.md): planning for vehicles that cannot turn on the spot.

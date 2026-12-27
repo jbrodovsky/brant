@@ -5,7 +5,7 @@ Sail a simulated two-propeller boat through a mission in a current and a GNSS ou
 ## Before you start
 
 Have a source checkout with Rust installed and read [Robots on wheels](wheels.md).
-To sail a boat from a config file without writing Rust, use [`brant sail`](../../tool/sail.md).
+To sail a boat from a config file without writing Rust, use [`brant sail`](../../guides/cli/sail.md).
 For how differential-propeller steering and position holding in a current work, see
 [How a two-propeller boat steers and holds position](../../concepts/boats.md).
 
@@ -26,7 +26,7 @@ For how differential-propeller steering and position holding in a current work, 
 
     For a boat of your own, begin with its size and propellers in `PropellerBoatProperties`
     (see [Flight settings](../../reference/flight-settings.md#boats)). A boat with a rudder needs a
-    [`Vehicle` of its own](../../extending/parts.md#vehicles-that-dont-fly).
+    [`Vehicle` of its own](../../guides/extending/parts.md#vehicles-that-dont-fly).
 
 2. Run the `boat_mission` example. The water flows to the north-east at 0.4 m/s, and GNSS is gone from 35 s to 90 s:
 
@@ -74,5 +74,5 @@ often larger; this is one of the worst of 24 runs with different noise. If there
 
 - [Many vehicles](many.md): fly multiple independent vehicles in one process.
 - [How a two-propeller boat steers and holds position](../../concepts/boats.md): mission mapping and holding a place in a current.
-- [Sail](../../tool/sail.md): run a boat mission from a config file.
+- [Sail](../../guides/cli/sail.md): run a boat mission from a config file.
 - [Flight settings](../../reference/flight-settings.md): `PropellerBoatProperties`, `PropellerBoatManoeuvres` and `otter`.

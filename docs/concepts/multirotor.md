@@ -47,4 +47,4 @@ ground and sets the motors to idle.
 - [Multirotor](../learn/flight/multirotor.md): fly a simulated x500 through lines and an orbit.
 - [Missions and failsafes](missions.md): how a `Commander` runs take-off, loiter, landing and failsafes.
 - [Flight settings](../reference/flight-settings.md): `MultirotorProperties`, `MultirotorResponse` and `x500`.
-- [Design decisions](../design.md): why heading is given up first.
+- [Design decisions](design.md): why heading is given up first.

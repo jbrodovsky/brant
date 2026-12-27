@@ -5,7 +5,7 @@ or export any PX4, ArduPilot or Brant log to a `.parquet` table for data analysi
 
 ## Before you start
 
-Install `brant` by following [Getting started](../../getting-started.md#install) and have a flight log.
+Install `brant` by following [Getting started](../../learn/getting-started.md#install) and have a flight log.
 
 ## Steps
 

@@ -99,5 +99,5 @@ a heading without drift correction.
 ## Next
 
 - [A whole vehicle](whole-vehicle.md): combine navigation, guidance and heading hold into one boat autopilot.
-- [Parts of your own](../../extending/parts.md#example-a-path-law): write a custom path law.
+- [Parts of your own](../../guides/extending/parts.md#example-a-path-law): write a custom path law.
 - [Block diagram reference](../../reference/diagrams.md): type parameters and fallible functions.

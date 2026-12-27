@@ -5,9 +5,9 @@ evidence and likely causes.
 
 ## Before you start
 
-Install `brant` by following [Getting started](../../getting-started.md#install) and have a flight log. If you do not
+Install `brant` by following [Getting started](../../learn/getting-started.md#install) and have a flight log. If you do not
 have a log on hand, a source checkout can generate a synthetic PX4 log with a 60 m GNSS jump for 10 s (see
-[Examples](../../examples/index.md)).
+[Examples](../../learn/examples.md)).
 
 ## Steps
 

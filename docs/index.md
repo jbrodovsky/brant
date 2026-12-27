@@ -82,10 +82,21 @@ brant fly examples/demo/multirotor.toml
 A wind of 6 m/s blows. GNSS stops for 30 s, and the estimated position drifts by about 32 m before fixes return.
 This figure shows the demo from above.
 
-<div class="brant-demo" markdown>
-
-![The simulated demo track seen from above, with a kink of about 32 m during the GNSS outage](figures/demo_multirotor.svg)
-
+<div class="brant-demo">
+  <div class="demo-flight">
+    <picture class="demo-flight-light">
+      <source media="(prefers-reduced-motion: reduce)"
+              srcset="figures/demo_hero-light-static.svg">
+      <img src="figures/demo_hero-light.svg" width="800" height="500"
+           alt="Simulation only: take-off, waypoint, 60 s hover, return and landing in wind. Dashed orange marks GNSS lost from 100 to 130 s; about 32 m peak navigation error.">
+    </picture>
+    <picture class="demo-flight-dark">
+      <source media="(prefers-reduced-motion: reduce)"
+              srcset="figures/demo_hero-dark-static.svg">
+      <img src="figures/demo_hero-dark.svg" width="800" height="500"
+           alt="Simulation only: take-off, waypoint, 60 s hover, return and landing in wind. Dashed orange marks GNSS lost from 100 to 130 s; about 32 m peak navigation error.">
+    </picture>
+  </div>
 </div>
 
 [Run and inspect the demo](learn/getting-started.md#fly-the-demo) · [Understand the parts](concepts/parts.md)

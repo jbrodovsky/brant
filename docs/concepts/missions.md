@@ -61,7 +61,7 @@ ends. Adjust `hover_reach` in `MultirotorManoeuvres` for your vehicle.
 If several conditions trigger at once, the first row in the table wins. Everything not in the table changes nothing:
 
 - **Without GNSS, it flies on** until position uncertainty reaches 50 m. In the demo it flies for 30 s without GNSS,
-  drifts 32 m, and returns to its line. With [another source of positions](../extending/outside.md), it can finish its
+  drifts 32 m, and returns to its line. With [another source of positions](../guides/extending/outside.md), it can finish its
   mission.
 - **If the receiver knows position but not height, it flies on** and finishes its mission; the barometer holds height.
 - **If the companion computer falls silent, it flies on.** The mission is stored in the vehicle.
@@ -79,7 +79,7 @@ stay fixed. A vehicle more than 100 km from its fence origin refuses to arm.
 
 ### What nothing notices
 
-- **A single IMU that is wrong but keeps running.** With [two or three IMUs](../tool/fly.md#several-imus), another takes
+- **A single IMU that is wrong but keeps running.** With [two or three IMUs](../guides/cli/multiple-imus.md), another takes
   over.
 - **A heading wrong by more than the navigation reports**, such as near a magnet.
 - **An empty battery**, because no battery is modelled in the simulation yet.
@@ -95,7 +95,7 @@ harder than 1.5 m/s.
 - [Multirotor](../learn/flight/multirotor.md) and [Fixed-wing](../learn/flight/fixed-wing.md): fly missions from the CLI.
 - [Robots on wheels](../learn/flight/wheels.md) and [Boats](../learn/flight/boats.md): ground and surface missions in Rust.
 - [Many vehicles](../learn/flight/many.md): run multiple `Commander` instances with shared geofences.
-- [Fly](../tool/fly.md): run missions from config files.
-- [Firmware and messages](../extending/firmware.md): link a companion computer to a `Commander`.
+- [Fly](../guides/cli/fly.md): run missions from config files.
+- [Firmware and messages](../guides/extending/firmware.md): link a companion computer to a `Commander`.
 - [When a part fails](failures.md): per-step fault handling inside `Autopilot`.
 - [Flight settings](../reference/flight-settings.md): `CommanderConfig`, `lost_limits` and manoeuvre settings.

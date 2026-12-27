@@ -93,4 +93,4 @@ a 32-bit microcontroller. Running on real hardware also requires checking step t
 
 - [Sensors and filters](sensors.md): filter a noisy gyro signal and raise an alarm when vibration grows too large.
 - [Block diagram reference](../../reference/diagrams.md): rate transitions (`sample`, `hold`, `keep`) and elementary blocks.
-- [Diagram](../../tool/diagram.md): check multi-rate wiring without compiling.
+- [Diagram](../../guides/cli/diagram.md): check multi-rate wiring without compiling.

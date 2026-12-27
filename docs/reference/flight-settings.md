@@ -1,8 +1,8 @@
 # Flight settings
 
 Lookup reference for the Rust-API settings in `brant-flight` and `strapdown` that are used across the Flight tutorials and
-not covered by CLI config files. For CLI config files, see [Fly](../tool/fly.md), [Drive](../tool/drive.md) and
-[Sail](../tool/sail.md).
+not covered by CLI config files. For CLI config files, see [Fly](../guides/cli/fly.md), [Drive](../guides/cli/drive.md) and
+[Sail](../guides/cli/sail.md).
 
 ## Entries
 
@@ -95,5 +95,5 @@ Three modules in `brant_flight` supply matched sets of settings that have been f
 
 - [Flight](../learn/flight/index.md): tutorial sequence for all vehicle types.
 - [Missions and failsafes](../concepts/missions.md): how `CommanderConfig` and `lost_limits` govern a flight.
-- [Fly](../tool/fly.md), [Drive](../tool/drive.md), [Sail](../tool/sail.md): CLI configuration files.
+- [Fly](../guides/cli/fly.md), [Drive](../guides/cli/drive.md), [Sail](../guides/cli/sail.md): CLI configuration files.
 - [Rust API source](https://github.com/jbrodovsky/brant/tree/main/crates/brant-flight/src): full struct definitions.

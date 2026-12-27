@@ -5,7 +5,7 @@ tuning on the exact same sensor data.
 
 ## Before you start
 
-Install `brant` by following [Getting started](../../getting-started.md#install) and have an `.mcap` log from
+Install `brant` by following [Getting started](../../learn/getting-started.md#install) and have an `.mcap` log from
 [`brant fly`](fly.md), [`brant sail`](sail.md), [`brant record`](record.md) or [`brant convert`](convert.md).
 
 ## Steps

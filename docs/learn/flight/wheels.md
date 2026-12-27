@@ -109,13 +109,13 @@ here, so the robot is beside its line by up to about that much.
   `PlanarConfig`). It may roll for as long before its first sensor event, so give it no leg or command until its sensors work.
 - **Lower `AutopilotConfig::outside` for motion capture.** The default takes no position for better than 0.5 m, which is
   right beside GNSS.
-- **It sees no obstacles.** With a lidar, a [`CollisionGuard`](../../rooms/guard.md) stops it before them. An aircraft
+- **It sees no obstacles.** With a lidar, a [`CollisionGuard`](../rooms/guard.md) stops it before them. An aircraft
   flies over a house, and the robot drives into it, so plan its mission for the ground, with fences.
 - **A mission doesn't use the wheel encoders.** It navigates with the IMU and GNSS as an aircraft does. `PlanarNavigator`
   cannot start a mission yet.
 - **The floor has to be level.**
 - **Motor drives must hold wheel speed.** A rover that takes a force or a torque instead needs a
-  [`Vehicle` of its own](../../extending/parts.md#vehicles-that-dont-fly), with `PidSteering`.
+  [`Vehicle` of its own](../../guides/extending/parts.md#vehicles-that-dont-fly), with `PidSteering`.
 
 ## Next
 

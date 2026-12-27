@@ -68,4 +68,4 @@ Cells have 5 cm. Every taken one lies less than that from a wall of the plan. Wh
 
 - [Mapping an unknown building](slam.md): build a map when nothing tells the robot where it is.
 - [Mapping and loop closure](../../concepts/mapping.md): how scan matching, loop closure and the local frame work.
-- [Drive](../../tool/drive.md): map and drive from the command line.
+- [Drive](../../guides/cli/drive.md): map and drive from the command line.

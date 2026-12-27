@@ -5,7 +5,7 @@ Run a simulated multirotor or fixed-wing aircraft with its sensors and autopilot
 
 ## Before you start
 
-Install `brant` by following [Getting started](../../getting-started.md#install). Start from one of the example configs in
+Install `brant` by following [Getting started](../../learn/getting-started.md#install). Start from one of the example configs in
 `examples/` or generate your own with [`brant setup`](setup.md):
 
 | File | What flies |

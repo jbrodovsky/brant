@@ -1,7 +1,7 @@
 # The command-line tool
 
 `brant` runs the autopilot in a simulator, records real sensors on Linux, inspects flight logs and checks block diagrams.
-Install it first by following [Getting started](../../getting-started.md#install).
+Install it first by following [Getting started](../../learn/getting-started.md#install).
 
 For every command's full arguments, options and defaults, see the [command-line reference](../../reference/cli.md), or run
 `brant COMMAND --help`.

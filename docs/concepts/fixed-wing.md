@@ -60,4 +60,4 @@ $$
 - [Missions and failsafes](missions.md): how lost height and lost navigation are handled.
 - [When a part fails](failures.md): how sensor and airspeed failures propagate through the autopilot step.
 - [Flight settings](../reference/flight-settings.md): `FixedWingProperties`, `FixedWingResponse` and `aerosonde`.
-- [Design decisions](../design.md): why airspeed takes priority over climb.
+- [Design decisions](design.md): why airspeed takes priority over climb.

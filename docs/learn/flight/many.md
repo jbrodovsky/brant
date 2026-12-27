@@ -96,5 +96,5 @@ that all reported outputs match to the last digit.
 ## Next
 
 - [Missions and failsafes](../../concepts/missions.md): mission lifecycle, requests and geofences.
-- [Firmware and messages](../../extending/firmware.md): sending missions and requests from a companion computer.
-- [Rooms](../../rooms/index.md): map, localize and drive a robot with a 2D lidar.
+- [Firmware and messages](../../guides/extending/firmware.md): sending missions and requests from a companion computer.
+- [Rooms](../rooms/index.md): map, localize and drive a robot with a 2D lidar.

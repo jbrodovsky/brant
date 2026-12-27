@@ -4,7 +4,7 @@ Fly a simulated x500 quadrotor through three lines and an orbit in gusts, and re
 
 ## Before you start
 
-Install `brant` (see [Getting started](../../getting-started.md)) and read [Path following](paths.md).
+Install `brant` (see [Getting started](../getting-started.md)) and read [Path following](paths.md).
 For how a multirotor turns position errors into rotor speeds and why it gives up heading first, see
 [How a multirotor flies](../../concepts/multirotor.md).
 
@@ -53,4 +53,4 @@ The largest distances from the leg happen at the corners, where the vehicle has 
 - [Fixed-wing](fixed-wing.md): fly a fixed-wing aircraft through a GNSS outage.
 - [How a multirotor flies](../../concepts/multirotor.md): control chain, saturation priority and landing detection.
 - [Missions and failsafes](../../concepts/missions.md): how a `Commander` runs a whole flight.
-- [Fly](../../tool/fly.md) and [Flight settings](../../reference/flight-settings.md): config options and Rust settings.
+- [Fly](../../guides/cli/fly.md) and [Flight settings](../../reference/flight-settings.md): config options and Rust settings.

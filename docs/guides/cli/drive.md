@@ -4,7 +4,7 @@ Map an unknown floor plan with a simulated lidar robot and drive to one or more 
 
 ## Before you start
 
-Install `brant` by following [Getting started](../../getting-started.md#install). No ROS installation is needed.
+Install `brant` by following [Getting started](../../learn/getting-started.md#install). No ROS installation is needed.
 
 ## Steps
 
@@ -50,7 +50,7 @@ speed_m_s = 0.2
 ```
 
 Closed zones appear in red on `track.svg` and slow zones in yellow. Zones apply during goal driving (not while mapping).
-See [closed and slow parts](../../rooms/driving.md#closed-parts-slow-parts-and-robots-that-arent-round) for details.
+See [closed and slow parts](../../learn/rooms/driving.md#closed-parts-slow-parts-and-robots-that-arent-round) for details.
 
 ### Change the sensors
 
@@ -99,7 +99,7 @@ Lead `way` into every room without crossing walls; nothing stops the robot durin
 
 ## Check the result
 
-`brant drive` prints goal accuracy, map error and [collision guard](../../rooms/guard.md) interventions (the guard line
+`brant drive` prints goal accuracy, map error and [collision guard](../../learn/rooms/guard.md) interventions (the guard line
 appears only when it stepped in):
 
 ```text
@@ -138,17 +138,17 @@ brant-view target/drive/drive.mcap
 ## Limits
 
 - **None of this has run on a real robot yet.** `Mapper` and `Guide` are hardware-agnostic and Brant has
-  [drivers](../../extending/drivers.md) for two lidars and one robot base, but all runs so far are simulated.
+  [drivers](../extending/drivers.md) for two lidars and one robot base, but all runs so far are simulated.
 - **`brant replay` cannot replay `drive.mcap`** because its filters are built around an IMU. To re-run mapping with other
-  [`Mapper`](../../rooms/slam.md) settings on the same scans, read them with `brant_cli::drive::ScanRecord`.
+  [`Mapper`](../../learn/rooms/slam.md) settings on the same scans, read them with `brant_cli::drive::ScanRecord`.
 - **An IMU alone is not enough to map.** At least one odometry source is required alongside the lidar.
 
 ## Next
 
 - Customize the lidar, collision guard, mapper or guidance law in Rust:
-  - [Rooms and a lidar](../../rooms/index.md)
-  - [Stopping before a collision](../../rooms/guard.md)
-  - [Mapping an unknown building](../../rooms/slam.md)
-  - [Driving to a goal](../../rooms/driving.md)
+  - [Rooms and a lidar](../../learn/rooms/index.md)
+  - [Stopping before a collision](../../learn/rooms/guard.md)
+  - [Mapping an unknown building](../../learn/rooms/slam.md)
+  - [Driving to a goal](../../learn/rooms/driving.md)
 - Look up CLI options in the [command-line reference](../../reference/cli.md#brant-drive) and config keys in the
   [`drive` config reference](../../reference/config-drive.md).

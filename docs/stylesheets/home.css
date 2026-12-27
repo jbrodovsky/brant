@@ -41,9 +41,17 @@
   font-weight: 600;
 }
 
-.brant-demo img {
+.brant-demo img,
+.demo-flight picture,
+.demo-flight img {
+  display: block;
   width: 100%;
   height: auto;
+}
+
+[data-md-color-scheme="default"] .demo-flight-dark,
+[data-md-color-scheme="slate"] .demo-flight-light {
+  display: none;
 }
 
 .brant-home a:focus-visible {

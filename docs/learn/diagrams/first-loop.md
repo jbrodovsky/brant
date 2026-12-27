@@ -6,7 +6,7 @@ matches a hand-written loop bit for bit.
 ## Before you start
 
 You need a source checkout of Brant with Rust installed to run the compiled example with Cargo.
-Optionally, install `brant` and use [`brant diagram --watch`](../../tool/diagram.md) to preview diagrams as you edit.
+Optionally, install `brant` and use [`brant diagram --watch`](../../guides/cli/diagram.md) to preview diagrams as you edit.
 
 ## Steps
 
@@ -120,4 +120,4 @@ dynamics, rudder actuators, water currents and sensor noise.
 
 - [Controllers](control.md): two rates, a PID controller with anti-windup, and a test bench.
 - [Block diagram reference](../../reference/diagrams.md): declarations, elementary blocks and compiler diagnostics.
-- [Diagram](../../tool/diagram.md): preview diagrams and catch wiring mistakes in the browser without compiling.
+- [Diagram](../../guides/cli/diagram.md): preview diagrams and catch wiring mistakes in the browser without compiling.

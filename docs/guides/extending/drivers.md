@@ -299,5 +299,5 @@ weak for the motor.
 
 - [When a part fails](../../concepts/failures.md): how the autopilot handles silent or faulty sensors.
 - [Sources of positions](outside.md): supply motion capture or other external positions to the autopilot.
-- [Record](../../tool/record.md): log a GNSS receiver and IMU on Linux with `brant record`.
+- [Record](../cli/record.md): log a GNSS receiver and IMU on Linux with `brant record`.
 - [Firmware and messages](firmware.md): connect drivers to `step` on a microcontroller.

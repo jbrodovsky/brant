@@ -4,7 +4,7 @@ Generate a flyable mission file to a goal and back around forbidden fences and o
 
 ## Before you start
 
-Install `brant` by following [Getting started](../../getting-started.md#install). Prepare a route TOML file describing the
+Install `brant` by following [Getting started](../../learn/getting-started.md#install). Prepare a route TOML file describing the
 vehicle, start, goal, fences and hills in metres from the start (use `examples/route.toml` or generate one with
 [`brant setup route --guided`](setup.md)):
 

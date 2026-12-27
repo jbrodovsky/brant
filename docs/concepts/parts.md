@@ -76,6 +76,6 @@ The 32 tested combinations establish that those parts fly together in simulation
 ## Related pages
 
 - [Getting started](../learn/getting-started.md): install Brant, fly the demo and swap one part.
-- [Flight](../flight/index.md): build an autopilot from its parts in Rust.
-- [Parts of your own](../extending/parts.md): implement a custom law or estimator behind one of these traits.
+- [Flight](../learn/flight/index.md): build an autopilot from its parts in Rust.
+- [Parts of your own](../guides/extending/parts.md): implement a custom law or estimator behind one of these traits.
 - [Design decisions](design.md): why the step is a plain function and why parts are type parameters.

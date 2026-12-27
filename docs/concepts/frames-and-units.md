@@ -58,6 +58,6 @@ A robot in a room has no place on the Earth. Its maps and goals are metres north
 
 - [How the parts fit](parts.md): where `FlightState` sits between the estimator and the controllers.
 - [From numbers to a board](../guides/vehicle/index.md): enter vehicle measurements in SI units.
-- [Plan](../tool/plan.md): mission files with places and heights relative to the start.
-- [QGroundControl](../tool/qgroundcontrol.md): height conventions when commanding Brant from a ground station.
+- [Plan](../guides/cli/plan.md): mission files with places and heights relative to the start.
+- [QGroundControl](../guides/cli/qgroundcontrol.md): height conventions when commanding Brant from a ground station.
 - [Scoreboard](../reference/scoreboard.md#what-a-flat-map-costs): measured flat-map error over distance on public flights.

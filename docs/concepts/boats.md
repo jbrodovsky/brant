@@ -48,6 +48,6 @@ A two-propeller boat cannot push sideways. To loiter or wait for mooring, it lie
 ## Related pages
 
 - [Boats](../learn/flight/boats.md): run the `boat_mission` example in Rust.
-- [Sail](../tool/sail.md): run a boat mission from a config file.
+- [Sail](../guides/cli/sail.md): run a boat mission from a config file.
 - [Missions and failsafes](missions.md): lifecycle, failsafes and geofences.
 - [Flight settings](../reference/flight-settings.md): `PropellerBoatProperties`, `PropellerBoatManoeuvres` and `otter`.

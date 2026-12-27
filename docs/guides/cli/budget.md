@@ -4,7 +4,7 @@ Measure which sensor error costs a simulated flight the most, so you know where 
 
 ## Before you start
 
-Install `brant` by following [Getting started](../../getting-started.md#install) and have a working flight config for
+Install `brant` by following [Getting started](../../learn/getting-started.md#install) and have a working flight config for
 [`brant fly`](fly.md) that uses legs or a mission file (not `[mavlink]`).
 
 ## Steps

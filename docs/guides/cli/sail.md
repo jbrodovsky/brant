@@ -5,7 +5,7 @@ file.
 
 ## Before you start
 
-Install `brant` by following [Getting started](../../getting-started.md#install). Use `examples/sail.toml` or generate a
+Install `brant` by following [Getting started](../../learn/getting-started.md#install). Use `examples/sail.toml` or generate a
 starter file with [`brant setup sail`](setup.md).
 
 ## Steps
@@ -23,8 +23,8 @@ starter file with [`brant setup sail`](setup.md).
    ```
 
 2. Edit the config to change sensors, estimator, guidance, current, waves or the mission file. A boat uses the same
-   [mission file format](../../flight/missions.md) as an aircraft, ignoring heights, holding position where an aircraft
-   loiters and mooring where an aircraft lands (see [Boats](../../flight/boats.md)).
+   [mission file format](../../concepts/missions.md) as an aircraft, ignoring heights, holding position where an aircraft
+   loiters and mooring where an aircraft lands (see [Boats](../../learn/flight/boats.md)).
 
 Override `--seed`, `--output` or `--json` on the command line; see the
 [command-line reference](../../reference/cli.md#brant-sail) for all CLI options and the
@@ -90,6 +90,6 @@ error: [source.current]: it flows at 1.6 m/s. The boat goes 2.8 m/s through the 
 
 - Inspect `sail.mcap` with [`brant-view`](view.md), [`brant doctor`](doctor.md), [`brant outage`](outage.md) or
   [`brant replay`](replay.md).
-- Read [Boats](../../flight/boats.md) to program boat missions in Rust.
+- Read [Boats](../../learn/flight/boats.md) to program boat missions in Rust.
 - Look up CLI options in the [command-line reference](../../reference/cli.md#brant-sail) and config keys in the
   [`sail` config reference](../../reference/config-sail.md).

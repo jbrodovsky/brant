@@ -5,7 +5,7 @@ another IMU takes over.
 
 ## Before you start
 
-Install `brant` by following [Getting started](../../getting-started.md#install) and have a mission config for
+Install `brant` by following [Getting started](../../learn/getting-started.md#install) and have a mission config for
 [`brant fly`](fly.md) (or use `examples/three-imus.toml`).
 
 ## Steps

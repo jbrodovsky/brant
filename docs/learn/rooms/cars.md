@@ -79,4 +79,4 @@ without touching either obstacle.
 
 - [Stopping before a collision](guard.md): place a last-line safety check between commands and motors.
 - [Car paths](../../concepts/car-paths.md): how hybrid A*, Dubins curves and path shortening work.
-- [Drive](../../tool/drive.md): run the command-line room simulator.
+- [Drive](../../guides/cli/drive.md): run the command-line room simulator.

@@ -60,7 +60,7 @@ Open `examples/demo/multirotor.toml`, change `kind = "ekf"` to `"ukf"`, and fly 
 brant fly examples/demo/multirotor.toml
 ```
 
-The navigation filter is now an unscented Kalman filter, and all else is as it was. [Fly](../tool/fly.md) lists the other choices.
+The navigation filter is now an unscented Kalman filter, and all else is as it was. [Fly](../guides/cli/fly.md) lists the other choices.
 
 ## Check the result
 
@@ -86,11 +86,11 @@ After swapping `ekf` to `ukf`, the command runs the same mission and prints upda
 
 ## Next
 
-- [Flight](../flight/index.md): build an autopilot in Rust and step through multirotor, fixed-wing, rover and boat tutorials.
+- [Flight](flight/index.md): build an autopilot in Rust and step through multirotor, fixed-wing, rover and boat tutorials.
 - [How the parts fit](../concepts/parts.md): understand the loop, interchangeable traits and crates.
 - [Examples](examples.md): browse the compiled Rust examples and CLI configs quoted in this guide.
-- [Set up](../tool/setup.md): generate a flight config of your own with `brant setup`.
-- [Drive](../tool/drive.md): map an unknown simulated office with a lidar and drive to goals with `brant drive`.
-- [Doctor](../tool/doctor.md): diagnose navigation faults in PX4, ArduPilot or Brant logs with `brant doctor`.
+- [Set up](../guides/cli/setup.md): generate a flight config of your own with `brant setup`.
+- [Drive](../guides/cli/drive.md): map an unknown simulated office with a lidar and drive to goals with `brant drive`.
+- [Doctor](../guides/cli/doctor.md): diagnose navigation faults in PX4, ArduPilot or Brant logs with `brant doctor`.
 - [From numbers to a board](../guides/vehicle/index.md): start a project for your own quadrotor.
 - [Reference](../reference/index.md): look up declarations, scoreboard results and how to build local rustdoc (`cargo doc --workspace --all-features --no-deps --open`).

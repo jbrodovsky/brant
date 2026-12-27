@@ -100,6 +100,6 @@ listed above are diagrams; navigation, missions, modes, failsafes and actuator m
 
 ## Next
 
-- [Parts of your own](../../extending/parts.md): implement custom guidance, attitude, vehicle or estimator traits.
+- [Parts of your own](../../guides/extending/parts.md): implement custom guidance, attitude, vehicle or estimator traits.
 - [Block diagram reference](../../reference/diagrams.md): declarations, elementary blocks and compiler diagnostics.
 - [When a part fails](../../concepts/failures.md): how `Autopilot` handles a part that refuses its input.

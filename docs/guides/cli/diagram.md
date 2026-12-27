@@ -5,7 +5,7 @@ script.
 
 ## Before you start
 
-Install `brant` by following [Getting started](../../getting-started.md#install) and have a Rust file containing one or
+Install `brant` by following [Getting started](../../learn/getting-started.md#install) and have a Rust file containing one or
 more [block diagrams](../../learn/diagrams/index.md).
 
 ## Steps

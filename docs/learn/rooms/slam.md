@@ -66,4 +66,4 @@ With loop closure, the map aligns with the floor walls and pose error stays with
 
 - [Finding itself on a saved map](localize.md): localize a robot on a map it already built.
 - [Mapping and loop closure](../../concepts/mapping.md): how scan matching, loop closure and local-frame steering work.
-- [Drive](../../tool/drive.md): map and drive in one command with `brant drive`.
+- [Drive](../../guides/cli/drive.md): map and drive in one command with `brant drive`.

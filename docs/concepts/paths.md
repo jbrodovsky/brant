@@ -46,4 +46,4 @@ course alone. A multirotor holds its leg with its position controller, so the ch
 - [Path following](../learn/flight/paths.md): follow lines and orbits with `PathFollower`.
 - [How a fixed-wing aircraft flies](fixed-wing.md): how course commands turn into bank angle.
 - [Flight settings](../reference/flight-settings.md): path-law and preset vehicle settings.
-- [Parts of your own](../extending/parts.md): implement a custom `CourseLaw`.
+- [Parts of your own](../guides/extending/parts.md): implement a custom `CourseLaw`.

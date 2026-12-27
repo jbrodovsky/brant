@@ -166,4 +166,4 @@ The examples above run in simulation only (`x500` and `Aerosonde`).
 
 - [Sources of positions](outside.md): supply whole positions or velocities from outside the estimator.
 - [How the parts fit](../../concepts/parts.md): understand the loop and crate boundaries.
-- [In the autopilot](../../diagrams/autopilot.md#fly-your-own): build a custom part as a block diagram.
+- [In the autopilot](../../learn/diagrams/autopilot.md#fly-your-own): build a custom part as a block diagram.

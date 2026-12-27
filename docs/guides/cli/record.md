@@ -9,7 +9,7 @@ replayable `.mcap` log.
 
 ## Before you start
 
-Install `brant` on Linux by following [Getting started](../../getting-started.md#install) and connect supported sensors:
+Install `brant` on Linux by following [Getting started](../../learn/getting-started.md#install) and connect supported sensors:
 
 | Sensor | Supported hardware | Connection |
 |---|---|---|

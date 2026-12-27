@@ -5,7 +5,7 @@ inertial navigation would have drifted over time.
 
 ## Before you start
 
-Install `brant` by following [Getting started](../../getting-started.md#install) and have a flight log (or generate the
+Install `brant` by following [Getting started](../../learn/getting-started.md#install) and have a flight log (or generate the
 demo multirotor log with [`brant fly`](fly.md)).
 
 ## Steps
