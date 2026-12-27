@@ -66,7 +66,7 @@ rustdoc:
 # The pages of the guide that a program writes, so that they can't differ from it. The guide itself needs no Rust:
 # commit what this changes. Add each generator as a dependency below.
 # Rewrite the generated pages of the guide.
-docs-gen: docs-gen-cli
+docs-gen: docs-gen-cli docs-gen-config
 
 # Rewrite the CLI reference from clap's command definitions.
 docs-gen-cli:
