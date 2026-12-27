@@ -17,6 +17,7 @@ validation:
 
 theme:
   name: material
+  custom_dir: overrides
   # The marks are copies from Brant's brand kit. Don't edit them here.
   logo: assets/brand/logo.svg
   favicon: assets/brand/favicon.svg
@@ -85,11 +86,17 @@ extra_css:
   - https://unpkg.com/katex@0/dist/katex.min.css
   - stylesheets/brand.css
   - stylesheets/layout.css
+  - stylesheets/home.css
 
 nav:
   - Home: index.md
   - Learn:
       - learn/index.md
+      - Choose a path:
+          - Try it in the simulator: learn/paths/try-it.md
+          - Build my own vehicle: learn/paths/build-a-vehicle.md
+          - Extend the crates: learn/paths/extend-the-crates.md
+          - Teach a course: learn/paths/teach-a-course.md
       - Getting started: getting-started.md
       - Flight:
           - flight/index.md

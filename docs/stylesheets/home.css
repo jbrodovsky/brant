@@ -1,0 +1,62 @@
+/* Landing layout. Colours remain in brand.css. */
+.brant-home {
+  max-width: 64rem;
+  margin-inline: auto;
+}
+
+.brant-home-intro {
+  max-width: 49rem;
+  margin-block-end: 2rem;
+}
+
+.brant-home-intro > p:first-child img {
+  max-width: 24rem;
+  width: 100%;
+}
+
+.brant-home .brant-home-intro h1 {
+  font-size: clamp(1.65rem, 4vw, 2.6rem);
+  line-height: 1.15;
+  margin-block: 1.5rem 1rem;
+}
+
+.brant-paths {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin-block: 1rem 2rem;
+}
+
+.brant-path {
+  border: 1px solid var(--brand-titanium);
+  border-block-start: 3px solid var(--brand-orange);
+  padding: 1.2rem;
+}
+
+.brant-path h3 {
+  margin-block-start: 0;
+}
+
+.brant-path a {
+  font-weight: 600;
+}
+
+.brant-demo img {
+  width: 100%;
+  height: auto;
+}
+
+.brant-home a:focus-visible {
+  outline: 2px solid var(--md-typeset-a-color);
+  outline-offset: 4px;
+}
+
+@media (max-width: 40rem) {
+  .brant-paths {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .brant-home-intro .md-button {
+    margin-block-end: 0.5rem;
+  }
+}
