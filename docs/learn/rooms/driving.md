@@ -1,28 +1,19 @@
 # Driving to a goal
 
 `brant-route` brings a robot to a place on a map. It finds the way, drives around things that aren't on the map, and says so when it
-can't get there.
+can't get there. In this exercise you drive a robot to six rooms on a map it just built, run a multi-stop `Job` that recovers when
+blocked, and add closed and slow zones for a box-shaped robot.
 
-```bash
-cargo run --release -p brant-examples --example driving
-```
+## Before you start
 
-```text
-mapped the office in 132 s
- 133 s: arrived, 4 cm from the goal, touched nothing
- 154 s: arrived, 4 cm from the goal, touched nothing
- 177 s: arrived, 3 cm from the goal, touched nothing
- 191 s: arrived, 6 cm from the goal, touched nothing
- 209 s: arrived, 5 cm from the goal, touched nothing
- 232 s: arrived, 5 cm from the goal, touched nothing
-```
+Use a source checkout of Brant with Rust and Cargo installed. Complete [Mapping an unknown building](slam.md) and
+[Finding itself on a saved map](localize.md) first.
 
-![A robot drives from room to room of the office, and around two boxes that were put there after it made its map.](../figures/driving.svg)
+## Steps
 
-First somebody steers the robot through the office once, and it [makes a map](slam.md). Then it drives to all six rooms by that map.
-Nothing tells it where it is but its wheels and its lidar.
+### A guide needs a map and a shape
 
-## A guide needs a map and a shape
+Create a `Guide` from the map and the robot's configuration:
 
 ```rust
 --8<-- "crates/brant-examples/examples/driving.rs:guide"
@@ -34,7 +25,7 @@ Tell it where to go with `go_to`, and ask it after each scan what the wheels sho
 --8<-- "crates/brant-examples/examples/driving.rs:drive"
 ```
 
-`eyes.see` gives what a sensor saw to the wheels' estimator or to the `Mapper`, as on [the page before](slam.md).
+`eyes.see` gives what a sensor saw to the wheels' estimator or to the `Mapper`, as in [Mapping an unknown building](slam.md).
 
 | `Progress` | What it means |
 |---|---|
@@ -46,7 +37,13 @@ Tell it where to go with `go_to`, and ask it after each scan what the wheels sho
 `GuideConfig` says what the robot is like: its speeds, how fast it can stop, and how much room it wants. **Measure `braking` on your
 floor.** The robot counts on it to stop in time.
 
-## Many places, and when it is stuck
+Run the `driving` example:
+
+```bash
+cargo run --release -p brant-examples --example driving
+```
+
+### Many places, and when it is stuck
 
 A `Job` sends the robot to many places, one after the other. It also tries to get the robot unstuck, where a `Guide` alone would give up:
 
@@ -60,7 +57,7 @@ Ask it after each scan, as a guide. At each stop it waits until you say `carry_o
 --8<-- "crates/brant-examples/examples/job.rs:step"
 ```
 
-Here a cart closes the corridor for a while, and the door of the second room stays shut:
+Run the `job` example, where a cart closes the corridor for a while and the door of the second room stays shut:
 
 ```bash
 cargo run --release -p brant-examples --example job
@@ -92,7 +89,7 @@ cargo run --release -p brant-examples --example job
  187 s: is done
 ```
 
-![A robot in the office. It waits until a cart in the corridor is gone, goes to two of its three stops, and leaves out the one behind a shut door](../figures/job.svg)
+![A robot in the office. It waits until a cart in the corridor is gone, goes to two of its three stops, and leaves out the one behind a shut door](../../figures/job.svg)
 
 After each attempt, it sets out for the same stop again. `with_attempts` says what it tries, and in which order:
 
@@ -106,7 +103,7 @@ After each attempt, it sets out for the same stop again. `with_attempts` says wh
 Each stop has all of them once. After the last, the job says `GaveUp` with the stop and the reason, and the robot stands still. You
 decide if it carries on with the next one.
 
-## Closed parts, slow parts, and robots that aren't round
+### Closed parts, slow parts, and robots that aren't round
 
 A `Zone` is a part of the floor with a rule: closed, or a speed that the robot keeps to there. A `RobotShape::Box` is a robot with corners,
 measured from the middle between its wheels:
@@ -114,6 +111,8 @@ measured from the middle between its wheels:
 ```rust
 --8<-- "crates/brant-examples/examples/zones.rs:guide"
 ```
+
+Run the `zones` example:
 
 ```bash
 cargo run --release -p brant-examples --example zones
@@ -130,7 +129,7 @@ fastest in the slow zone: 0.20 m/s
 fastest elsewhere: 0.50 m/s
 ```
 
-![A robot drives to six rooms. In the corridor it keeps out of a closed part, and passes through one where it has to be slow](../figures/zones.svg)
+![A robot drives to six rooms. In the corridor it keeps out of a closed part, and passes through one where it has to be slow](../../figures/zones.svg)
 
 The robot is 70 cm long, 40 cm wide, and drives through doors of 1 m. The circle around it would be 98 cm wide. The guide checks its corners
 wherever it drives, turns on the spot or backs up.
@@ -139,9 +138,29 @@ A zone is one kind of `Layer`. For a rule of your own, such as a door that is lo
 is `Free`, `Closed`, or `AtMost` some speed. Layers never change the map. The guide asks them again whenever it plans, twice a second, so
 a layer may change its mind. If the robot stands in a part that gets closed, it stays there and gives up with `NoWay`.
 
-[`brant drive`](../guides/cli/drive.md#close-a-part-of-the-floor) takes zones from its config file.
+[`brant drive`](../../guides/cli/drive.md#close-a-part-of-the-floor) takes zones from its config file.
 
-## What to look out for
+## Check the result
+
+The `driving` example maps the office, then arrives within 3 to 6 cm of all six goals without touching anything:
+
+```text
+mapped the office in 132 s
+ 133 s: arrived, 4 cm from the goal, touched nothing
+ 154 s: arrived, 4 cm from the goal, touched nothing
+ 177 s: arrived, 3 cm from the goal, touched nothing
+ 191 s: arrived, 6 cm from the goal, touched nothing
+ 209 s: arrived, 5 cm from the goal, touched nothing
+ 232 s: arrived, 5 cm from the goal, touched nothing
+```
+
+![A robot drives from room to room of the office, and around two boxes that were put there after it made its map.](../../figures/driving.svg)
+
+First somebody steers the robot through the office once, and it [makes a map](slam.md). Then it drives to all six rooms by that map.
+Nothing tells it where it is but its wheels and its lidar. In `job`, the robot clears a temporary cart and skips the unreachable stop
+behind a shut door; in `zones`, the 70 cm by 40 cm robot stays out of the closed region and holds 0.20 m/s in the slow zone.
+
+## Limits
 
 - **It isn't a safety device.** It knows what the lidar sees, at the height of the lidar: no table tops, stairs or glass.
   A [`CollisionGuard`](guard.md) checks its commands once more before they reach the motors.
@@ -152,12 +171,9 @@ a layer may change its mind. If the robot stands in a part that gets closed, it 
 - **A closed zone isn't a wall.** The robot plans around it, but nothing stops it if its place on the map is wrong.
 - **A step takes longer when it plans.** Twice a second, it looks at the whole map, which takes longer for a larger one.
 
-## How it works
+## Next
 
-The time to the goal spreads over the map like a wave that is slow where there is little room (the fast marching method,
-[Sethian, 1996](https://doi.org/10.1073/pnas.93.4.1591)). So the robot knows the fastest way from everywhere, and leaving the way costs
-nothing.
-
-For each scan, it tries some 150 short arcs that it can drive from its present speed. It leaves out those on which it couldn't stop
-before the next obstacle, and takes the one that ends nearest to the goal by that map of times (the dynamic window approach,
-[Fox and others, 1997](https://doi.org/10.1109/100.580977)). Nothing is random, so the same scans give the same drive.
+- [A path for a car](cars.md): plan forward-and-reverse paths for vehicles that cannot turn on the spot.
+- [Stopping before a collision](guard.md): add a last-line collision guard before the motors.
+- [Room routing](../../concepts/room-routing.md): how fast marching and dynamic window arc selection work.
+- [Drive](../../guides/cli/drive.md): run mapping, zones and goal-driving from the command line.

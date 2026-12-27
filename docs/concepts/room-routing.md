@@ -1,0 +1,38 @@
+# Room routing
+
+How `brant-route` plans a global route across a room map and chooses deterministic wheel speeds on every lidar scan.
+
+## Explanation
+
+### Global travel-time field
+
+The time to the goal spreads over the map like a wave that moves slowly where there is little room (the fast marching method,
+[Sethian, 1996](https://doi.org/10.1073/pnas.93.4.1591)). Because every free cell holds the travel time to the goal, the robot knows the
+fastest way from anywhere on the map, and leaving the previous path costs nothing.
+
+Optional `Layer` rules (closed or slow zones) adjust traversal speed or block cells whenever the guide replans, twice a second, without
+changing the underlying occupancy map.
+
+### Local arc selection
+
+For each scan, the guide tries some 150 short arcs that the robot can drive from its present speed. It discards those on which the robot
+could not stop before the next obstacle, and picks the one that ends nearest to the goal according to the travel-time map (the dynamic
+window approach, [Fox and others, 1997](https://doi.org/10.1109/100.580977)). Nothing is random, so the same scans give the same drive.
+
+## Limits
+
+- **Not a safety device.** Routing acts only on what the 2D lidar sees at lidar height (no table tops, stairs or glass). Put a
+  [`CollisionGuard`](../learn/rooms/guard.md) between the planner and the motors.
+- **Static obstacles only.** The guide stops for what is in front of it, not for something moving towards it.
+- **Differential-drive assumption.** `Guide` is for robots that can turn on the spot; see [Car paths](car-paths.md) for vehicles with a
+  minimum turning radius.
+- **Narrow-part global check.** For a rectangular (`RobotShape::Box`) robot, the global travel-time map checks whether its narrowest
+  dimension fits; corner clearance is checked over the next metre or so, so a long robot can get stuck where a round one does not.
+- **Whole-map replanning cost.** Twice a second the guide looks at the whole map, so planning time grows with map size.
+
+## Related pages
+
+- [Driving to a goal](../learn/rooms/driving.md): run `Guide`, `Job` and `Zone` layers in the simulated office.
+- [Stopping before a collision](../learn/rooms/guard.md): enforce stopping-distance safety before the motors.
+- [Drive](../tool/drive.md): configure goals and zones from the command line.
+- [Car paths](car-paths.md): planning for vehicles that cannot turn on the spot.

@@ -108,14 +108,14 @@ nav:
           - Missions and failsafes: flight/missions.md
           - Many vehicles: flight/many.md
       - Rooms:
-          - rooms/index.md
-          - Maps: rooms/maps.md
-          - Mapping an unknown building: rooms/slam.md
-          - Finding itself on a saved map: rooms/localize.md
-          - Driving to a goal: rooms/driving.md
-          - A path for a car: rooms/cars.md
-          - Stopping before a collision: rooms/guard.md
-          - Exercises for a course: rooms/course.md
+          - learn/rooms/index.md
+          - Maps: learn/rooms/maps.md
+          - Mapping an unknown building: learn/rooms/slam.md
+          - Finding itself on a saved map: learn/rooms/localize.md
+          - Driving to a goal: learn/rooms/driving.md
+          - A path for a car: learn/rooms/cars.md
+          - Stopping before a collision: learn/rooms/guard.md
+          - Exercises for a course: learn/rooms/course.md
       - Block diagrams:
           - learn/diagrams/index.md
           - A first loop: learn/diagrams/first-loop.md
@@ -174,4 +174,7 @@ nav:
       - How the parts fit: concepts/parts.md
       - Frames and units: concepts/frames-and-units.md
       - When a part fails: concepts/failures.md
+      - Mapping and loop closure: concepts/mapping.md
+      - Room routing: concepts/room-routing.md
+      - Car paths: concepts/car-paths.md
       - Design decisions: design.md
