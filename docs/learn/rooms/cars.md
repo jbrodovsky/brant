@@ -1,22 +1,15 @@
 # A path for a car
 
-A car can't turn on the spot. `CarPlanner` finds a path that it can drive, forward and in reverse, around everything on the map.
+A car can't turn on the spot. `CarPlanner` finds a path that it can drive, forward and in reverse, around everything on the map. In this
+exercise you plan a parallel-parking manoeuvre and follow its legs with `orientate`.
 
-```bash
-cargo run --release -p brant-examples --example parking
-```
+## Before you start
 
-```text
-2.69 m forward
-0.88 m in reverse
-0.18 m forward
-0.18 m in reverse
-parked 1 mm off, touched nothing
-```
+Use a source checkout of Brant with Rust and Cargo installed. Complete [Driving to a goal](driving.md) first.
 
-![A car drives past a gap between two parked cars, backs into it, and straightens up](../figures/parking.svg)
+## Steps
 
-## Plan
+### Plan
 
 A car is a shape around the middle of its rear axle, and the smallest circle that this middle can drive:
 
@@ -33,12 +26,12 @@ off the path. This one can turn at 80 cm, and plans with 90.
 | `NoWay` | It has looked at everything that it can reach |
 | `TooHard` | It has found nothing after `most_tries`. There may be a path, but it would take longer |
 
-`most_tries` sets how long an answer takes at most. In the office of [the page before](driving.md), the 100 000 of the default took 3 s on a
+`most_tries` sets how long an answer takes at most. In the office of [Driving to a goal](driving.md), the 100 000 of the default took 3 s on a
 2.1 GHz Xeon. The paths between its rooms took 2 s or less.
 
 `with_layers` keeps the car out of [closed parts, and makes slow ones less attractive](driving.md#closed-parts-slow-parts-and-robots-that-arent-round).
 
-## Follow
+### Follow
 
 A `CarPath` is plain data: legs, forward and in reverse by turns, and each a list of lines and arcs. Each of these is a `Path` for the laws of
 `orientate`:
@@ -49,7 +42,32 @@ A `CarPath` is plain data: legs, forward and in reverse by turns, and each a lis
 
 The same law works in reverse, because a path says which way the car moves and not where it points.
 
-## What to look out for
+### Run the example
+
+Run the `parking` example from the repository root:
+
+```bash
+cargo run --release -p brant-examples --example parking
+```
+
+## Check the result
+
+The example prints the length and direction of each leg and the final parking error:
+
+```text
+2.69 m forward
+0.88 m in reverse
+0.18 m forward
+0.18 m in reverse
+parked 1 mm off, touched nothing
+```
+
+![A car drives past a gap between two parked cars, backs into it, and straightens up](../../figures/parking.svg)
+
+The car drives past the gap between the two parked cars, backs into it, and makes two short adjustments to end 1 mm from the target pose
+without touching either obstacle.
+
+## Limits
 
 - **Nothing watches the way.** The planner knows the map alone. Keep something between the law and the wheels that stops for what the lidar
   sees.
@@ -57,10 +75,8 @@ The same law works in reverse, because a path says which way the car moves and n
 - **It never gets closer to anything than `room`, by the map.** If it starts closer than that, it may stay as close until it is away from there.
 - **It only plans.** There is no simulated car with a lidar yet, and none of this has run on a real one.
 
-## How it works
+## Next
 
-It tries short arcs and lines from place to place, those first that look the fastest, and from each place also the shortest curves to the
-goal (hybrid A*, [Dolgov and others, 2010](https://doi.org/10.1177/0278364909359210)). Those come from `orientate`'s Dubins paths. The search starts at the end
-with less room, since it is easier to get out of a tight place than to find into it. If it finds nothing, it starts again with smaller steps.
-
-At last it replaces parts of the path by shorter curves, but only where that brings the car no closer to anything.
+- [Stopping before a collision](guard.md): place a last-line safety check between commands and motors.
+- [Car paths](../../concepts/car-paths.md): how hybrid A*, Dubins curves and path shortening work.
+- [Drive](../../tool/drive.md): run the command-line room simulator.

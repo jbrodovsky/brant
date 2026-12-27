@@ -29,12 +29,12 @@ None needs hardware or data. With `-- --figure` at the end, a program also draws
 | `on_wheels` | one robot on one track, with five sets of sensors | [Robots on wheels](../flight/wheels.md#example) |
 | `rover_mission` | a whole mission round a house, and what the robot does when it loses GNSS | [Robots on wheels](../flight/wheels.md#whole-missions) |
 | `boat_mission` | the mission of a boat in a current, and what it does when it loses GNSS | [Boats](../flight/boats.md#example) |
-| `rooms` | simulated rooms and what a lidar sees in them | [Rooms and a lidar](../rooms/index.md#example) |
-| `mapping` | a map from scans whose places are known | [Maps](../rooms/maps.md) |
-| `slam` | a map of a building that the robot doesn't know | [Mapping an unknown building](../rooms/slam.md) |
-| `driving` | from room to room by that map, around boxes that weren't there before | [Driving to a goal](../rooms/driving.md) |
-| `job` | three places one after the other, with a cart in the corridor and a shut door | [Driving to a goal](../rooms/driving.md#many-places-and-when-it-is-stuck) |
-| `collision_guard` | a broken planner that drives at the walls, and a guard that stops the robot before each | [Stopping before a collision](../rooms/guard.md) |
+| `rooms` | simulated rooms and what a lidar sees in them | [Rooms and a lidar](../learn/rooms/index.md#run-the-example) |
+| `mapping` | a map from scans whose places are known | [Maps](../learn/rooms/maps.md) |
+| `slam` | a map of a building that the robot doesn't know | [Mapping an unknown building](../learn/rooms/slam.md) |
+| `driving` | from room to room by that map, around boxes that weren't there before | [Driving to a goal](../learn/rooms/driving.md) |
+| `job` | three places one after the other, with a cart in the corridor and a shut door | [Driving to a goal](../learn/rooms/driving.md#many-places-and-when-it-is-stuck) |
+| `collision_guard` | a broken planner that drives at the walls, and a guard that stops the robot before each | [Stopping before a collision](../learn/rooms/guard.md) |
 
 ## Block diagrams
 

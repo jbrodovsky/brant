@@ -27,7 +27,7 @@ The log and the plots are in target/drive.
 
 It needs no ROS. The times are those of the simulation. What the robot knows of its place comes from its
 wheels, which were measured a little wrong, and its lidar. "Off the goal" is where it truly was, and the second table compares its place on
-its own map with the true one. A [collision guard](../rooms/guard.md) checks each command of the planner before it reaches the wheels, and
+its own map with the true one. A [collision guard](../learn/rooms/guard.md) checks each command of the planner before it reaches the wheels, and
 the line about it is only there if it stepped in.
 
 The folder gets the plot above as `track.svg`, the map as `map.yaml` and `map.pgm`, and a log, `drive.mcap`.
@@ -69,7 +69,7 @@ speed_m_s = 0.2
 ```
 
 The plot shows the first in red and the second in yellow. They hold for the drive to the goals. Whoever steers the robot while it maps doesn't
-look at them. For more, see [closed and slow parts](../rooms/driving.md#closed-parts-slow-parts-and-robots-that-arent-round).
+look at them. For more, see [closed and slow parts](../learn/rooms/driving.md#closed-parts-slow-parts-and-robots-that-arent-round).
 
 ## Change the sensors
 
@@ -130,7 +130,7 @@ brant-view target/drive/drive.mcap
 ```
 
 The log has all that the robot was given: each reading of its wheels, or of what it has in their place, and each scan. So you can try other settings of the
-[`Mapper`](../rooms/slam.md) on the same drive. `brant_cli::drive::ScanRecord` reads the scans, and a mapper with the same settings
+[`Mapper`](../learn/rooms/slam.md) on the same drive. `brant_cli::drive::ScanRecord` reads the scans, and a mapper with the same settings
 makes the same map of them, bit for bit. `brant replay` can't replay it, because its filters are built around an IMU.
 
 ## Change the robot, or steer it yourself
@@ -139,10 +139,10 @@ The command is short, and made of parts that you can use without it:
 
 | To change | Look at |
 |---|---|
-| The lidar, beyond the two models of the config file: its noise, its range, how often it turns | [Rooms and a lidar](../rooms/index.md) |
-| When it stops before a wall | [Stopping before a collision](../rooms/guard.md) |
-| How it maps | [Mapping an unknown building](../rooms/slam.md) |
-| How fast it drives and how much room it wants | [Driving to a goal](../rooms/driving.md) |
+| The lidar, beyond the two models of the config file: its noise, its range, how often it turns | [Rooms and a lidar](../learn/rooms/index.md) |
+| When it stops before a wall | [Stopping before a collision](../learn/rooms/guard.md) |
+| How it maps | [Mapping an unknown building](../learn/rooms/slam.md) |
+| How fast it drives and how much room it wants | [Driving to a goal](../learn/rooms/driving.md) |
 
 The last page has the whole loop from a scan to the wheels. To steer with a law of your own, put it in place of the `Guide` there.
 

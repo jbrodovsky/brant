@@ -27,7 +27,7 @@ for seen in robot.drive_to(Vector2::new(5.5, 3.0))? {
 # Ok::<(), brant_world::WorldError>(())
 ```
 
-[The guide](../../docs/rooms/index.md) has more, with figures.
+[The guide](../../docs/learn/rooms/index.md) has more, with figures.
 
 ## License
 

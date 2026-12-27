@@ -54,9 +54,9 @@ These are for a computer with an operating system:
 | Crate | What it does |
 |---|---|
 | `brant-cli` | [the `brant` command](../tool/index.md) |
-| `brant-map` | [maps and SLAM](../rooms/maps.md) from the scans of a 2D lidar |
-| `brant-route` | [drives a robot](../rooms/driving.md) to a place on such a map |
-| `brant-world` | [simulated rooms](../rooms/index.md), with a lidar and a robot that carries it |
+| `brant-map` | [maps and SLAM](../learn/rooms/maps.md) from the scans of a 2D lidar |
+| `brant-route` | [drives a robot](../learn/rooms/driving.md) to a place on such a map |
+| `brant-world` | [simulated rooms](../learn/rooms/index.md), with a lidar and a robot that carries it |
 | `brant-devices` | simulated devices that send the same bytes as real ones, for testing drivers |
 | `brant-logs` | reads flight logs of PX4, ArduPilot and Brant |
 | `brant-doctor` | finds [what is wrong](../tool/doctor.md) with the navigation in such a log |

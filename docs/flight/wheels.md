@@ -123,7 +123,7 @@ beside its line by up to about that much.
   its sensors work.
 - **Lower `AutopilotConfig::outside` for motion capture.** The default takes no position for better than 0.5 m, which is right
   beside GNSS.
-- **It sees no obstacles.** With a lidar, a [`CollisionGuard`](../rooms/guard.md) stops it before them. An aircraft
+- **It sees no obstacles.** With a lidar, a [`CollisionGuard`](../learn/rooms/guard.md) stops it before them. An aircraft
   flies over a house, and the robot drives into it, so plan its mission for the ground, with fences.
 - **A mission doesn't use the wheel encoders.** It navigates with the IMU and GNSS as an aircraft does. The `PlanarNavigator` that uses
   encoders can't start a mission yet.
