@@ -54,7 +54,7 @@ before and once after the attitude law. A diagram would hide that rather than sh
 ### Any law in the same diagram
 
 A diagram can have type parameters. This one follows a leg with any path law, also with
-[one of your own](../../flight/paths.md):
+[one of your own](../flight/paths.md):
 
 ```rust
 --8<-- "crates/brant-flight/src/path.rs:diagram"

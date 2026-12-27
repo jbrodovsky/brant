@@ -1,0 +1,101 @@
+# Missions and failsafes
+
+An `Autopilot` follows one leg. A `Commander` wraps it to take a vehicle through a complete mission, from disarmed on the
+ground to disarmed on the ground, and decides what to do when a sensor, part or geofence check fails.
+
+## Explanation
+
+### The layers
+
+Each layer knows only the one below it:
+
+```text
+Request       arm, disarm, hold, continue, return, land
+   |
+Mode          take-off, mission, hold, return, land, descend
+   |
+Manoeuvre     wait, take off, line, loiter, climb, land, descend
+   |          the vehicle knows how to fly it
+Instruction   follow a leg, hold a command, set the actuators
+   |          the autopilot
+Actuators
+```
+
+A `Mission` says *what* to do and not *how*, so a multirotor, a fixed-wing aircraft, a rover and a boat can all run the
+same mission format. In a file:
+
+```toml
+--8<-- "examples/demo/mission.toml"
+```
+
+In Rust, `Commander::step` takes the same sensor events as an `Autopilot`, and `Commander::request` accepts a `Request`.
+
+### From arming to disarming
+
+1. **Disarmed.** An [alignment](https://github.com/jbrodovsky/strapdown-rs/blob/v2/docs/navigation/alignment.md) finds how
+   the vehicle stands. `Disarmed::ready` lists everything still preventing arming, and `Disarmed::noisy_imu` warns of an
+   IMU noisier than stated.
+2. **Armed.** `Request::Arm` starts the mission. The vehicle waits with its motors idle until it can trust its navigation
+   (about 2 to 3 s with 1 Hz fixes).
+3. **In the air.** The vehicle can be asked to hold, continue, return or land. Every request is answered immediately, and
+   a refusal carries a reason.
+4. **Down.** It disarms automatically and aligns again.
+
+**Loiter time only counts while the vehicle is at its place.** For a multirotor, that means within 5 m horizontally and in
+height. A larger vehicle in gusts, or one with noisier navigation, may stay farther out so the loiter takes longer—or never
+ends. Adjust `hover_reach` in `MultirotorManoeuvres` for your vehicle.
+
+!!! danger "Arming is the take-off"
+    There is no separate take-off request. The mission begins as soon as the navigation can be trusted.
+
+### Failsafes
+
+| What goes wrong | What the vehicle does |
+|---|---|
+| A part fails for 0.14 s (`LASTING_FAILURE`), so there is no state, no attitude or no actuator setting | Its actuators go off, wherever it is |
+| Navigation is lost: for some seconds, position is uncertain by 50 m, height by 20 m or tilt by 5° | It comes down level, until navigation can be trusted again |
+| It cannot follow its path | It comes down level |
+| It loses height and cannot get back to its leg | It comes down level |
+| It is on the wrong side of a fence | It returns |
+
+If several conditions trigger at once, the first row in the table wins. Everything not in the table changes nothing:
+
+- **Without GNSS, it flies on** until position uncertainty reaches 50 m. In the demo it flies for 30 s without GNSS,
+  drifts 32 m, and returns to its line. With [another source of positions](../extending/outside.md), it can finish its
+  mission.
+- **If the receiver knows position but not height, it flies on** and finishes its mission; the barometer holds height.
+- **If the companion computer falls silent, it flies on.** The mission is stored in the vehicle.
+
+A [robot on wheels](../learn/flight/wheels.md#whole-missions) stops instead of coming down and has no height to lose.
+A [boat](../learn/flight/boats.md) stops its propellers and drifts.
+
+### Geofences and origins
+
+Geofences are fixed to the Earth: corners are given in metres from an origin latitude and longitude. Mission waypoints are
+measured relative to where the vehicle is armed. If you arm elsewhere, the mission moves with the vehicle while the fences
+stay fixed. A vehicle more than 100 km from its fence origin refuses to arm.
+
+## Limits
+
+### What nothing notices
+
+- **A single IMU that is wrong but keeps running.** With [two or three IMUs](../tool/fly.md#several-imus), another takes
+  over.
+- **A heading wrong by more than the navigation reports**, such as near a magnet.
+- **An empty battery**, because no battery is modelled in the simulation yet.
+
+### How far this was tested
+
+In simulation only. In 20 flights with gusts, the simulated x500 landed within 3 m of its start at less than 1 m/s. The
+simulated Aerosonde touched down within 60 m along-track and 10 m cross-track, and about one landing in a hundred was
+harder than 1.5 m/s.
+
+## Related pages
+
+- [Multirotor](../learn/flight/multirotor.md) and [Fixed-wing](../learn/flight/fixed-wing.md): fly missions from the CLI.
+- [Robots on wheels](../learn/flight/wheels.md) and [Boats](../learn/flight/boats.md): ground and surface missions in Rust.
+- [Many vehicles](../learn/flight/many.md): run multiple `Commander` instances with shared geofences.
+- [Fly](../tool/fly.md): run missions from config files.
+- [Firmware and messages](../extending/firmware.md): link a companion computer to a `Commander`.
+- [When a part fails](failures.md): per-step fault handling inside `Autopilot`.
+- [Flight settings](../reference/flight-settings.md): `CommanderConfig`, `lost_limits` and manoeuvre settings.

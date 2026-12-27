@@ -15,20 +15,20 @@ None needs hardware or data. With `-- --figure` at the end, a program also draws
 
 | Program | What it shows | Page |
 |---|---|---|
-| `autopilot` | an autopilot from its parts, which flies a line and an orbit | [Flight](../flight/index.md#example) |
+| `autopilot` | an autopilot from its parts, which flies a line and an orbit | [Flight](../learn/flight/index.md#example) |
 | `own_path_law` | a path law of your own beside a usual one | [Parts of your own](../guides/extending/parts.md#example-a-path-law) |
 | `outside` | GNSS is lost, with and without another source of positions | [Sources of positions](../guides/extending/outside.md#example) |
 | `ranking` | GNSS is led astray, and the order of the sources decides what happens | [Position sources and ranking](../concepts/position-sources.md#which-source-goes-first) |
 | `without_gnss` | a whole mission without a GNSS receiver | [Sources of positions](../guides/extending/outside.md#arming-without-gnss) |
-| `many_vehicles` | two vehicles in one process, or as many as you like, and missions from outside of the autopilot | [Many vehicles](../flight/many.md) |
+| `many_vehicles` | two vehicles in one process, or as many as you like, and missions from outside of the autopilot | [Many vehicles](../learn/flight/many.md) |
 
 ## Robots on wheels and boats
 
 | Program | What it shows | Page |
 |---|---|---|
-| `on_wheels` | one robot on one track, with five sets of sensors | [Robots on wheels](../flight/wheels.md#example) |
-| `rover_mission` | a whole mission round a house, and what the robot does when it loses GNSS | [Robots on wheels](../flight/wheels.md#whole-missions) |
-| `boat_mission` | the mission of a boat in a current, and what it does when it loses GNSS | [Boats](../flight/boats.md#example) |
+| `on_wheels` | one robot on one track, with five sets of sensors | [Robots on wheels](../learn/flight/wheels.md#compare-five-sensor-sets-on-a-track) |
+| `rover_mission` | a whole mission round a house, and what the robot does when it loses GNSS | [Robots on wheels](../learn/flight/wheels.md#whole-missions) |
+| `boat_mission` | the mission of a boat in a current, and what it does when it loses GNSS | [Boats](../learn/flight/boats.md#steps) |
 | `rooms` | simulated rooms and what a lidar sees in them | [Rooms and a lidar](../learn/rooms/index.md#run-the-example) |
 | `mapping` | a map from scans whose places are known | [Maps](../learn/rooms/maps.md) |
 | `slam` | a map of a building that the robot doesn't know | [Mapping an unknown building](../learn/rooms/slam.md) |
