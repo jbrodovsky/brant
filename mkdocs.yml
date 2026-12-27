@@ -148,8 +148,8 @@ nav:
           - From Python: tool/python.md
           - QGroundControl: tool/qgroundcontrol.md
       - Your own vehicle:
-          - From numbers to a board: vehicle/index.md
-          - Builds: vehicle/builds.md
+          - From numbers to a board: guides/vehicle/index.md
+          - Builds: guides/vehicle/builds.md
       - Making it yours:
           - Parts of your own: extending/parts.md
           - Sources of positions: extending/outside.md

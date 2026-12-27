@@ -171,7 +171,7 @@ This is how the mission ends if the first IMU fails after 90 s, in two flights e
 
 If nothing fails, the largest error is 2.2 m, too.
 
-The three filters cost three times the time of one. [Builds](../vehicle/builds.md#several-imus) has what that means for a
+The three filters cost three times the time of one. [Builds](../guides/vehicle/builds.md#several-imus) has what that means for a
 microcontroller. A [replay](https://github.com/jbrodovsky/strapdown-rs/blob/v2/docs/tool/replay.md) of the log goes by the first
 IMU alone.
 

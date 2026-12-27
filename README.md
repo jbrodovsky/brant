@@ -39,7 +39,7 @@ brant fly examples/demo/fixed-wing.toml
 ```
 
 Nothing is on crates.io yet. Install from a clone, as here, and not with `cargo install --git`, which misses
-[a compiler flag](docs/vehicle/builds.md#the-flag-that-every-build-needs) that the failsafes need. `brant help` lists the commands.
+[a compiler flag](docs/guides/vehicle/builds.md#the-flag-that-every-build-needs) that the failsafes need. `brant help` lists the commands.
 
 Both vehicles fly [one mission](examples/demo/mission.toml): take off, go to a waypoint, loiter for 60 s, return and
 land. A wind of 6 m/s blows, and on the way to the waypoint there is no GNSS for 30 s. The autopilot gets nothing but
