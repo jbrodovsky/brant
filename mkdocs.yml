@@ -117,15 +117,15 @@ nav:
           - Stopping before a collision: rooms/guard.md
           - Exercises for a course: rooms/course.md
       - Block diagrams:
-          - diagrams/index.md
-          - A first loop: diagrams/first-loop.md
-          - Controllers: diagrams/control.md
-          - Sensors and filters: diagrams/sensors.md
-          - Models of the vehicle: diagrams/plants.md
-          - Estimation: diagrams/estimation.md
-          - Guidance: diagrams/guidance.md
-          - A whole vehicle: diagrams/whole-vehicle.md
-          - In the autopilot: diagrams/autopilot.md
+          - learn/diagrams/index.md
+          - A first loop: learn/diagrams/first-loop.md
+          - Controllers: learn/diagrams/control.md
+          - Sensors and filters: learn/diagrams/sensors.md
+          - Models of the vehicle: learn/diagrams/plants.md
+          - Estimation: learn/diagrams/estimation.md
+          - Guidance: learn/diagrams/guidance.md
+          - A whole vehicle: learn/diagrams/whole-vehicle.md
+          - In the autopilot: learn/diagrams/autopilot.md
       - Examples: examples/index.md
   - Guides:
       - guides/index.md
@@ -167,7 +167,7 @@ nav:
           - Drive: reference/config-drive.md
           - Sail: reference/config-sail.md
           - Plan: reference/config-plan.md
-      - Block diagrams: diagrams/reference.md
+      - Block diagrams: reference/diagrams.md
       - Scoreboard: scoreboard.md
   - Concepts:
       - concepts/index.md

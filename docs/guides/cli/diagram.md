@@ -6,7 +6,7 @@ script.
 ## Before you start
 
 Install `brant` by following [Getting started](../../getting-started.md#install) and have a Rust file containing one or
-more [block diagrams](../../diagrams/index.md).
+more [block diagrams](../../learn/diagrams/index.md).
 
 ## Steps
 
@@ -70,10 +70,10 @@ Checks include:
   and units.
 - **Custom block ports are not known.** Ports are known for functions, `brant-blocks` primitives and other diagrams in the
   same file, but not for custom blocks defined elsewhere.
-- **Does not execute the diagram.** To test dynamic response, [step it on a test bench](../../diagrams/control.md#a-test-bench).
+- **Does not execute the diagram.** To test dynamic response, [step it on a test bench](../../learn/diagrams/control.md#a-test-bench).
 
 ## Next
 
-- Learn the `diagram!` syntax in [Block diagrams](../../diagrams/index.md) or look up blocks and diagnostics in the
-  [Block diagram reference](../../diagrams/reference.md).
+- Learn the `diagram!` syntax in [Block diagrams](../../learn/diagrams/index.md) or look up blocks and diagnostics in the
+  [Block diagram reference](../../reference/diagrams.md).
 - Look up all `brant diagram` options in the [command-line reference](../../reference/cli.md#brant-diagram).

@@ -9,13 +9,15 @@ This is a whole autopilot for a boat. It finds its place, follows a line on the 
 --8<-- "docs/figures/diagram_whole_boat.mmd"
 ```
 
-That drawing comes from the code, so the two always agree. By the end of this section, you will have wired it together yourself.
+That drawing comes from the code, so the two always agree. By the end of this course, you will have wired it together yourself.
 
-[`brant diagram --watch`](../guides/cli/diagram.md) shows such a drawing in your browser while you write, and marks the mistakes in it.
+[`brant diagram --watch`](../../guides/cli/diagram.md) shows such a drawing in your browser while you write, and marks the mistakes in it.
 
 ## The way there
 
-You need little Rust for this. Each page has a diagram as code, its drawing, and a plot of what it does.
+You need little Rust for this. Follow the pages in order; each has a diagram as code, its drawing, and a plot of what it does.
+Start with [A first loop](first-loop.md), and keep the [Block diagram reference](../../reference/diagrams.md) handy for declarations,
+blocks and compiler errors.
 
 | Page | What you build | New on this page |
 |---|---|---|
@@ -26,8 +28,10 @@ You need little Rust for this. Each page has a diagram as code, its drawing, and
 | [**Estimation**](estimation.md) | the position and the current, also without GNSS | a Kalman filter, measurements that come now and then |
 | [**Guidance**](guidance.md) | a line on the map, with three laws | functions that can fail, type parameters |
 | [**A whole vehicle**](whole-vehicle.md) | all of it, at sea | from sensors to rudder, in one diagram |
-| [**In the autopilot**](autopilot.md) | | which parts of Brant are diagrams, and how to fly yours |
-| [**Reference**](reference.md) | | every declaration and block, and what each is in Simulink |
+| [**In the autopilot**](autopilot.md) | an attitude diagram in Brant's autopilot | which parts of Brant are diagrams, and how to fly yours |
+
+For a lookup of every declaration, elementary block, Simulink equivalent and compiler error, see the
+[Block diagram reference](../../reference/diagrams.md).
 
 ## In a project of your own
 
