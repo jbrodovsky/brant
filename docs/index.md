@@ -113,11 +113,11 @@ The guide has four kinds of page: [Learn](learn/index.md) for a first working re
 ## What it can't do yet
 
 - **Fly a real vehicle.** It has [drivers](extending/drivers.md) for lidars, a GNSS receiver, an IMU chip, motion capture and a robot base that no real
-  one has tried, and no board has run it. [`brant record`](tool/record.md) is the way to try the last two without flying.
+  one has tried, and no board has run it. [`brant record`](guides/cli/record.md) is the way to try the last two without flying.
 - **See obstacles in the air.** Only a robot on wheels maps rooms and drives around things. An aircraft plans around the
   areas and hills that you give it, and knows of nothing else. A boat sees nothing either.
 - **Do everything that a ground station offers.** QGroundControl can watch, plan and command, but
-  [some of its buttons](tool/qgroundcontrol.md#buttons-for-brant) need an autopilot that it knows.
+  [some of its buttons](guides/cli/qgroundcontrol.md#buttons-for-brant) need an autopilot that it knows.
 
 The [milestones](https://github.com/jbrodovsky/brant/milestones) say what comes next, without dates.
 

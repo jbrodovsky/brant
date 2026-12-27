@@ -52,10 +52,10 @@ what the simulated sensors measure.
 
 Each command prints how the flight went, and leaves this plot, one of the height and the airspeed, and a log in
 `target/demo`. `brant replay` can run the log through other filters, and `brant-view`
-[shows it in 3D](docs/tool/view.md), with what the autopilot did and what it could trust.
+[shows it in 3D](docs/guides/cli/view.md), with what the autopilot did and what it could trust.
 
 You can also plan the mission in QGroundControl and command the vehicle from there:
-[here is how](docs/tool/qgroundcontrol.md).
+[here is how](docs/guides/cli/qgroundcontrol.md).
 
 To swap a part, change a word in the config file:
 
@@ -75,7 +75,7 @@ brant drive --to 7.5,9.5 --to 3,13.5
 ```
 
 A small robot with a lidar maps an office that it doesn't know, and then drives where it is told by that map, without ROS.
-[The guide](docs/tool/drive.md) goes on from there.
+[The guide](docs/guides/cli/drive.md) goes on from there.
 
 <p>
   <img src="docs/figures/drive.svg" width="70%" alt="The map of an office from above, with the way of the robot through all rooms and then to two goals.">
@@ -90,8 +90,8 @@ could cause it and what to do:
 brant doctor flight.ulg --html report.html
 ```
 
-[The guide](docs/tool/doctor.md) says what it looks at. [`brant outage`](docs/tool/outage.md) says how far off the navigation in such a
-log would have been without GNSS. [`brant convert`](docs/tool/convert.md) turns such a log into one for
+[The guide](docs/guides/cli/doctor.md) says what it looks at. [`brant outage`](docs/guides/cli/outage.md) says how far off the navigation in such a
+log would have been without GNSS. [`brant convert`](docs/guides/cli/convert.md) turns such a log into one for
 `brant replay`, to try other filters on a flight that you already have, or into a table for pandas, polars or DuckDB.
 
 ## What it can't do yet
@@ -99,7 +99,7 @@ log would have been without GNSS. [`brant convert`](docs/tool/convert.md) turns 
 - **Fly a real vehicle.** It has [drivers](docs/extending/drivers.md) for lidars, a GNSS receiver, an IMU chip, motion capture and a robot base that no real one has tried, and no board has run it. CI only builds the flight code for a Cortex-M4F. If you
   want to fly today, use PX4 or ArduPilot.
 - **Do everything that a ground station offers.** QGroundControl can watch, plan and command, but
-  [some of its buttons](docs/tool/qgroundcontrol.md#buttons-for-brant) need an autopilot that it knows.
+  [some of its buttons](docs/guides/cli/qgroundcontrol.md#buttons-for-brant) need an autopilot that it knows.
 - **See obstacles in the air.** Only a robot on wheels maps rooms and drives around things. An aircraft plans around the areas
   and hills that you give it, and knows of nothing else.
 - **Stay the same.** Nothing is on crates.io, and any interface can still change.

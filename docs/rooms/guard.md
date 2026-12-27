@@ -46,7 +46,7 @@ And give the motors what it makes of each command, at least every tenth of a sec
 | `NotANumber` | It stops, because the planner asked for a speed that isn't a number |
 
 It is in `brant-flight`, needs no heap, and takes about the same time for each command, so it can run on the microcontroller.
-[`brant drive`](../tool/drive.md) has it between its own planner and the wheels, too.
+[`brant drive`](../guides/cli/drive.md) has it between its own planner and the wheels, too.
 
 ## Set it up for your robot
 

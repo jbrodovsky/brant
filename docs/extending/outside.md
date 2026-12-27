@@ -36,7 +36,7 @@ without it: at most 66.4 m from the line
 
 A velocity is a `SensorSample::Velocity`, and a heading a `SensorSample::Heading`. From a second computer, all of them come as an `OutsideFix` of `brant-msgs`, and
 `VehicleEnd::receive` makes the event of it. A program that speaks MAVLink can
-[send `ODOMETRY`](../tool/qgroundcontrol.md#positions-from-another-program).
+[send `ODOMETRY`](../guides/cli/qgroundcontrol.md#positions-from-another-program).
 
 ## What happens to a message
 

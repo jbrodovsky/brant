@@ -61,7 +61,7 @@ None needs hardware or data. With `-- --figure` at the end, a program also draws
 
 | Program | What it shows | Page |
 |---|---|---|
-| `log_with_fault` | writes a made-up PX4 log with a fault in it | [Doctor](../tool/doctor.md) |
+| `log_with_fault` | writes a made-up PX4 log with a fault in it | [Doctor](../guides/cli/doctor.md) |
 
 ## Configs for the command line
 
@@ -69,9 +69,9 @@ These need no code, only the [installed](../getting-started.md) `brant`:
 
 | File | What it is |
 |---|---|
-| `examples/demo/multirotor.toml`, `examples/demo/fixed-wing.toml` | [a whole mission](../tool/fly.md) from the ground to the ground, with a GNSS outage |
-| `examples/three-imus.toml` | the same mission with [three IMUs](../tool/fly.md#several-imus), of which one fails |
-| `examples/multirotor.toml`, `examples/fixed-wing.toml` | [legs](../tool/fly.md) in the air |
-| `examples/sensors.toml` | the [sensors](../tool/fly.md#sensors) of a vehicle, for a flight to name |
-| `examples/route.toml` | hills and fences to [plan](../tool/plan.md) around |
-| `examples/qgroundcontrol.toml` | a vehicle for [QGroundControl](../tool/qgroundcontrol.md) to command |
+| `examples/demo/multirotor.toml`, `examples/demo/fixed-wing.toml` | [a whole mission](../guides/cli/fly.md) from the ground to the ground, with a GNSS outage |
+| `examples/three-imus.toml` | the same mission with [three IMUs](../guides/cli/multiple-imus.md), of which one fails |
+| `examples/multirotor.toml`, `examples/fixed-wing.toml` | [legs](../guides/cli/fly.md) in the air |
+| `examples/sensors.toml` | the [sensors](../guides/cli/fly.md#configure-sensors) of a vehicle, for a flight to name |
+| `examples/route.toml` | hills and fences to [plan](../guides/cli/plan.md) around |
+| `examples/qgroundcontrol.toml` | a vehicle for [QGroundControl](../guides/cli/qgroundcontrol.md) to command |

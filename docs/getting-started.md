@@ -58,7 +58,7 @@ brant fly examples/demo/fixed-wing.toml
 ## Swap a part
 
 Open `examples/demo/multirotor.toml`, change `kind = "ekf"` to `"ukf"`, and fly again. The filter is another one now, and all else
-is as it was. [Fly](tool/fly.md) lists the other choices.
+is as it was. [Fly](guides/cli/fly.md) lists the other choices.
 
 ## Make a flight of your own
 
@@ -68,7 +68,7 @@ brant fly flight.toml
 ```
 
 `setup` prints a config that works as it is, with every other option in it as a comment. With `--guided`, it asks you what to fly.
-[Set up](tool/setup.md) has more.
+[Set up](guides/cli/setup.md) has more.
 
 ## Drive a robot through rooms
 
@@ -77,7 +77,7 @@ brant drive --to 7.5,9.5 --to 3,13.5
 ```
 
 A small robot with a lidar maps an office that it doesn't know, and then drives to the two places by that map.
-[Drive](tool/drive.md) goes on from there.
+[Drive](guides/cli/drive.md) goes on from there.
 
 ## Look into a log of your own
 
@@ -87,7 +87,7 @@ A small robot with a lidar maps an office that it doesn't know, and then drives 
 brant doctor flight.ulg --html report.html
 ```
 
-[Doctor](tool/doctor.md) has a made-up log to try it on.
+[Doctor](guides/cli/doctor.md) has a made-up log to try it on.
 
 ## Read the reference
 

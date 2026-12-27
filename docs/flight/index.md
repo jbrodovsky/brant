@@ -64,4 +64,4 @@ position. The modules `x500` and `aerosonde` have settings of every part that we
 ## Next
 
 - [Path following](paths.md).
-- [Fly](../tool/fly.md) does the same from a config file, without a program.
+- [Fly](../guides/cli/fly.md) does the same from a config file, without a program.

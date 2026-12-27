@@ -81,7 +81,7 @@ such fixes, and its barometer holds the height, but it can't start from them.
 !!! warning "Say what the estimator does with late fixes"
     A real fix comes some 50 to 200 ms after its moment, and a plain `Ins` doesn't use it. On a computer, make it with
     [`with_rollback`](https://github.com/jbrodovsky/strapdown-rs/blob/v2/crates/strapdown/src/ins.rs), and on a microcontroller
-    with `with_delayed_horizon`. [Fly](../tool/fly.md#late-gnss-fixes) shows what that does in a simulated flight. The starter project
+    with `with_delayed_horizon`. [Handle late GNSS fixes](../guides/cli/late-gnss.md) shows what that does in a simulated flight. The starter project
     does this already, and so does `brant fly`.
 
 ## An IMU chip
@@ -241,7 +241,7 @@ Motive streams no rigid body with this number.
 
 ## Both at once, on Linux
 
-[`brant record`](../tool/record.md) reads the receiver and the chip on a computer such as a Raspberry Pi, navigates with them and writes a
+[`brant record`](../guides/cli/record.md) reads the receiver and the chip on a computer such as a Raspberry Pi, navigates with them and writes a
 log. That needs no code.
 
 ## When a device fails

@@ -93,7 +93,7 @@ of your own.
 Units and frames are part of the check only where the signals have them in their types, such as those of `strapdown`. The
 controllers of regulate take plain numbers.
 
-[`brant diagram`](../tool/diagram.md) finds most of the last three without compiling.
+[`brant diagram`](../guides/cli/diagram.md) finds most of the last three without compiling.
 
 ## What to look out for
 

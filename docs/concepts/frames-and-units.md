@@ -26,8 +26,8 @@ So a `PathPoint` is north and east on the plane, and a height above the ellipsoi
 The two differ by up to about 100 m, depending on the place.
 
 !!! note "Where a height counts from the start"
-    In a mission file, as in one from [`brant plan`](../tool/plan.md), places and heights are in metres from the start. QGroundControl's
-    heights [have to be](../tool/qgroundcontrol.md#what-it-cant-do) relative to the start, too.
+    In a mission file, as in one from [`brant plan`](../guides/cli/plan.md), places and heights are in metres from the start. QGroundControl's
+    heights [have to be](../guides/cli/qgroundcontrol.md#limits) relative to the start, too.
 
 ## Units
 

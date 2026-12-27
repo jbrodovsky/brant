@@ -63,7 +63,7 @@ propellers and drifts.
 
 ## What nothing notices
 
-- an IMU that is wrong but goes on, if there is only one. With [two or three](../tool/fly.md#several-imus), another takes over
+- an IMU that is wrong but goes on, if there is only one. With [two or three](../guides/cli/multiple-imus.md), another takes over
 - a heading that is wrong by more than the navigation says, as beside a magnet
 - an empty battery, because there is none in the simulation yet
 
@@ -74,7 +74,7 @@ fences don't. A vehicle that is more than 100 km from the origin of its fences d
 ## In Brant
 
 `Commander::step` takes the same events as an autopilot, and `Commander::request` a `Request`. The link to a second computer
-is in [Firmware and messages](../extending/firmware.md). To fly a mission from files, see [Fly](../tool/fly.md).
+is in [Firmware and messages](../extending/firmware.md). To fly a mission from files, see [Fly](../guides/cli/fly.md).
 
 ## How far this was tested
 

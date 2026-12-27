@@ -1,7 +1,7 @@
 # Boats
 
 A boat with a propeller on each side turns because one pushes harder than the other. It goes through whole [missions](missions.md) with the
-same commander and navigation as an aircraft. [`brant sail`](../tool/sail.md) does that from a config file. This page is about doing it in
+same commander and navigation as an aircraft. [`brant sail`](../guides/cli/sail.md) does that from a config file. This page is about doing it in
 your own program.
 
 **It has only sailed in simulation.**

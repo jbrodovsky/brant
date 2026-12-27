@@ -4,8 +4,8 @@ The command-line tool of [Brant](../../README.md). The binary is `brant`. Its co
 file to start from, `fly` flies a multirotor or a fixed-wing aircraft in a simulator, `budget` says which error of a sensor costs such a flight the most, `plan` finds a route for one of them around forbidden areas and hills, `drive`
 lets a robot map simulated rooms and drive through them, `sail` takes a boat through a mission on simulated water, `tags` says where pictures were taken by the AprilTags in them, `doctor` says what is wrong with the navigation in a flight
 log, also in one of PX4 or ArduPilot, `outage` says how far off that navigation would have been without GNSS, `record` navigates with real sensors and logs what they measure, `convert` turns such a log into one for `replay`, or into
-a Parquet table for analysis, `replay` runs a log through other navigation filters, and `diagram` checks and shows the block diagrams in a Rust file. The guide has a page on [`budget`](../../docs/tool/budget.md), one on [`doctor`](../../docs/tool/doctor.md) and one on
-[`convert`](../../docs/tool/convert.md).
+a Parquet table for analysis, `replay` runs a log through other navigation filters, and `diagram` checks and shows the block diagrams in a Rust file. The guide has a page on [`budget`](../../docs/guides/cli/budget.md), one on [`doctor`](../../docs/guides/cli/doctor.md) and one on
+[`convert`](../../docs/guides/cli/convert.md).
 
 ## Installing
 
@@ -34,7 +34,7 @@ brant setup --guided
 ```
 
 This asks which vehicle flies, what, where, in which wind and with which parts, and writes the same file with your
-answers in it. A file that is there already is never replaced. [The guide](../../docs/tool/setup.md) has more. In code,
+answers in it. A file that is there already is never replaced. [The guide](../../docs/guides/cli/setup.md) has more. In code,
 `brant_cli::setup` does the same.
 
 ## Flying in the simulator
@@ -345,7 +345,7 @@ brant fly examples/qgroundcontrol.toml
 ```
 
 With a `[mavlink]` in place of legs and of a `[mission]`, the vehicle stands on the ground until a ground station such
-as QGroundControl sends it a mission and arms it. [The guide](../../docs/tool/qgroundcontrol.md) shows it step by step.
+as QGroundControl sends it a mission and arms it. [The guide](../../docs/guides/cli/qgroundcontrol.md) shows it step by step.
 It goes through [`brant-mavlink`](../brant-mavlink/).
 
 | Key in `[mavlink]` | Default | Meaning |
@@ -427,7 +427,7 @@ own, and another `--seed` gives other errors of the sensors. The command fails i
 A config file can say all of that too, as in `drive examples/drive.toml`, and the command line wins over it. In
 [`examples/drive.toml`](../../examples/drive.toml), there are the places to go to and the sensors. `[sensors]` is [that of a flight](#the-sensors), with
 `[[sensors.odometry]]`, `[sensors.imu]` and a `[sensors.lidar]`, whose `model` is `"small"` or `"ld19"`. The robot needs a lidar and at
-least one kind of odometry, and refuses other sensors. `solution_interval_s` of `[output]` is that of a flight, too. [The guide](../../docs/tool/drive.md) has more. In code, `brant_cli::drive::run`
+least one kind of odometry, and refuses other sensors. `solution_interval_s` of `[output]` is that of a flight, too. [The guide](../../docs/guides/cli/drive.md) has more. In code, `brant_cli::drive::run`
 does the same.
 
 ## Sailing a boat
@@ -448,7 +448,7 @@ flight, but for `[controller]` and `[[leg]]`, and these of its own:
 | `[vehicle]` | `kind` | `"two-propellers"`, the Otter | required |
 
 A current that the boat can't make way against is refused. The log is `sail.mcap`, with the propeller speeds in `/extra/actuators`.
-[The guide](../../docs/tool/sail.md) has more. In code, `brant_cli::sail::run` does the same.
+[The guide](../../docs/guides/cli/sail.md) has more. In code, `brant_cli::sail::run` does the same.
 
 ## Looking at block diagrams
 
@@ -458,7 +458,7 @@ brant diagram my_controller.rs --watch
 
 This shows each `diagram!` of a Rust file in your browser, again each time you save it, and marks the wires that are wrong. Nothing is
 compiled, so the types and units of the signals aren't checked. Without `--watch`, it prints the mistakes, and the exit code is 1 if
-there is one. [The guide](../../docs/tool/diagram.md) has more. In code, `brant_cli::diagram::Sheet` does the same.
+there is one. [The guide](../../docs/guides/cli/diagram.md) has more. In code, `brant_cli::diagram::Sheet` does the same.
 
 The drawings are made by [Mermaid](https://mermaid.js.org), which is in the program. Its [licenses](src/diagram/page/mermaid-licenses.txt)
 are also on the page.

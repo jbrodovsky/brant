@@ -139,7 +139,7 @@ A zone is one kind of `Layer`. For a rule of your own, such as a door that is lo
 is `Free`, `Closed`, or `AtMost` some speed. Layers never change the map. The guide asks them again whenever it plans, twice a second, so
 a layer may change its mind. If the robot stands in a part that gets closed, it stays there and gives up with `NoWay`.
 
-[`brant drive`](../tool/drive.md#close-a-part-of-the-floor) takes zones from its config file.
+[`brant drive`](../guides/cli/drive.md#close-a-part-of-the-floor) takes zones from its config file.
 
 ## What to look out for
 

@@ -3,7 +3,7 @@
 Finds what is wrong with the navigation in a flight log of PX4, ArduPilot or Brant, and says how it knows.
 
 This crate is part of [Brant](../../README.md), and doesn't depend on its autopilot. The command `brant doctor` is made of
-it: [the guide](../../docs/tool/doctor.md) shows what it finds and from which limits on.
+it: [the guide](../../docs/guides/cli/doctor.md) shows what it finds and from which limits on.
 
 ```rust,no_run
 let flight = brant_logs::read_flight("flight.ulg".as_ref())?;

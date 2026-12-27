@@ -3,6 +3,8 @@
 Look up a declaration or compare recorded results here. Reference pages give the details needed while working; the
 [Guides](../guides/index.md) explain how to perform a task, and [Learn](../learn/index.md) provides a first exercise.
 
+- [Command-line interface](cli.md): generated `--help` text for every `brant` subcommand.
+- Configuration files: [`fly`](config-fly.md), [`drive`](config-drive.md), [`sail`](config-sail.md) and [`plan`](config-plan.md) keys, units, defaults and JSON schemas.
 - [Block diagram reference](../diagrams/reference.md): declarations, elementary blocks and compiler diagnostics.
 - [Scoreboard](../scoreboard.md): navigation comparisons on public logs, with methodology and limits.
 - [Rust API source](https://github.com/jbrodovsky/brant/tree/main/crates): crate interfaces and their documentation.

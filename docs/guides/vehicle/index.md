@@ -52,7 +52,7 @@ the log and the plot are in target/flight
 ![Seen from above: a square of 30 m. The true track and the one of the navigation are less than a metre apart most of the time, and the fixes are scattered round them.](../../figures/starter.svg)
 
 These numbers are from the true state, which the autopilot never sees. The log is `flight.mcap`, and
-[`brant replay`](../../tool/replay.md) can run it
+[`brant replay`](../cli/replay.md) can run it
 through other filters.
 
 ### 2. Put in your numbers
@@ -65,7 +65,7 @@ late, as those of a real one can.
 
 If the real IMU turns out noisier than that, the vehicle measures it on the ground, and its navigation is told. `just fly`
 then ends with a warning. With more than five times the noise, it isn't armed: `MOST_IMU_NOISE` in `vehicle/src/autopilot.rs`
-is that limit. [A noisier IMU](../../tool/fly.md#a-noisier-imu-than-you-said) says what to do about it.
+is that limit. [A noisier IMU](../cli/noisy-imu.md) says what to do about it.
 
 ??? note "If you copied the starter before it measured the noise"
     Your copy goes on as it is, and refuses a noisier IMU. To let it measure the noise, change three things in

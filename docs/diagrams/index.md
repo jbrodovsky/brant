@@ -11,7 +11,7 @@ This is a whole autopilot for a boat. It finds its place, follows a line on the 
 
 That drawing comes from the code, so the two always agree. By the end of this section, you will have wired it together yourself.
 
-[`brant diagram --watch`](../tool/diagram.md) shows such a drawing in your browser while you write, and marks the mistakes in it.
+[`brant diagram --watch`](../guides/cli/diagram.md) shows such a drawing in your browser while you write, and marks the mistakes in it.
 
 ## The way there
 

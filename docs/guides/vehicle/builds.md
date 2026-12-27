@@ -68,7 +68,7 @@ so **measure it before you fly.**
 
 #### Several IMUs
 
-With an estimator for each of [several IMUs](../../tool/fly.md#several-imus), the same flight takes:
+With an estimator for each of [several IMUs](../cli/multiple-imus.md), the same flight takes:
 
 | | One IMU | Two | Three |
 |---|---|---|---|

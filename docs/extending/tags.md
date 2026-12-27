@@ -27,7 +27,7 @@ Calibrate at the size of picture that you will use.
 
 ## Look at some pictures first
 
-`brant tags` says where pictures were taken. [Carry the vehicle around](../tool/tags.md) and compare that with a tape measure before
+`brant tags` says where pictures were taken. [Carry the vehicle around](../guides/cli/tags.md) and compare that with a tape measure before
 anything flies by it.
 
 ## Fly by them

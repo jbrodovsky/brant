@@ -3,7 +3,7 @@
 #
 #     brant fly examples/qgroundcontrol.toml
 #
-# It ends some seconds after the landing, or with Ctrl-C. docs/tool/qgroundcontrol.md goes through it step by step.
+# It ends some seconds after the landing, or with Ctrl-C. docs/guides/cli/qgroundcontrol.md goes through it step by step.
 
 [source]
 kind = "simulator"

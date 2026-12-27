@@ -45,7 +45,7 @@ These can run on a microcontroller. They are `no_std` and never allocate:
 |---|---|
 | `brant-flight` | the autopilot: guidance, control, mixing, the mission and failsafes |
 | `brant-msgs` | [the messages](../extending/firmware.md#with-a-second-computer) between the microcontroller that flies and a computer that plans |
-| `brant-mavlink` | lets [QGroundControl](../tool/qgroundcontrol.md) and others who speak MAVLink watch, plan and command |
+| `brant-mavlink` | lets [QGroundControl](../guides/cli/qgroundcontrol.md) and others who speak MAVLink watch, plan and command |
 | `brant-drivers` | reads what [sensors](../extending/drivers.md) send |
 | `brant-blocks` | [block diagrams](../diagrams/index.md) as Rust code |
 
@@ -53,12 +53,12 @@ These are for a computer with an operating system:
 
 | Crate | What it does |
 |---|---|
-| `brant-cli` | [the `brant` command](../tool/index.md) |
+| `brant-cli` | [the `brant` command](../guides/cli/index.md) |
 | `brant-map` | [maps and SLAM](../rooms/maps.md) from the scans of a 2D lidar |
 | `brant-route` | [drives a robot](../rooms/driving.md) to a place on such a map |
 | `brant-world` | [simulated rooms](../rooms/index.md), with a lidar and a robot that carries it |
 | `brant-devices` | simulated devices that send the same bytes as real ones, for testing drivers |
 | `brant-logs` | reads flight logs of PX4, ArduPilot and Brant |
-| `brant-doctor` | finds [what is wrong](../tool/doctor.md) with the navigation in such a log |
+| `brant-doctor` | finds [what is wrong](../guides/cli/doctor.md) with the navigation in such a log |
 
 You don't need all of it. `brant-blocks`, `brant-map` and `brant-drivers` work without the autopilot, for example.
