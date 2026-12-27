@@ -19,7 +19,7 @@ To use an option, remove the `#` in front of it.
 |---|---|
 | `brant setup` | a [flight](fly.md) |
 | `brant setup route` | a goal and what is in the way, for [`brant plan`](plan.md) |
-| `brant setup mission` | a [mission](../flight/missions.md), which a flight can name |
+| `brant setup mission` | a [mission](../concepts/missions.md), which a flight can name |
 | `brant setup drive` | a robot in simulated rooms, for [`brant drive`](drive.md) |
 | `brant setup sail` | a boat on simulated water, for [`brant sail`](sail.md) |
 | `brant setup record` | the sensors of a Linux computer, for [`brant record`](record.md) |

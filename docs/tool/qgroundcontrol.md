@@ -34,7 +34,7 @@ and ArduPilot. For others they are grey, or say "Guided mode not supported by Ve
 2. Choose it in the settings of the *Fly View*, under *MAVLink Actions*, and restart QGroundControl.
 
 *Actions* on the left then has *Hold*, *Continue*, *Return* and *Land*. A return goes [back along the
-mission](../flight/missions.md), at 80 m or higher, and not straight home. QGroundControl calls that mode "Safe Recovery".
+mission](../concepts/missions.md), at 80 m or higher, and not straight home. QGroundControl calls that mode "Safe Recovery".
 
 ## What it can't do
 

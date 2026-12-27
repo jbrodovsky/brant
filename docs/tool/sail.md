@@ -62,8 +62,8 @@ other programs.
 
 ## The mission
 
-It is [the same kind of file](../flight/missions.md) as for an aircraft. A boat leaves out the heights, holds its place where an aircraft
-loiters, and is moored where an aircraft lands. [Boats](../flight/boats.md) has the details.
+It is [the same kind of file](../concepts/missions.md) as for an aircraft. A boat leaves out the heights, holds its place where an aircraft
+loiters, and is moored where an aircraft lands. [Boats](../learn/flight/boats.md) has the details.
 
 ## The current
 

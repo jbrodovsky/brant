@@ -99,14 +99,13 @@ nav:
           - Teach a course: learn/paths/teach-a-course.md
       - Getting started: getting-started.md
       - Flight:
-          - flight/index.md
-          - Path following: flight/paths.md
-          - Multirotor: flight/multirotor.md
-          - Fixed-wing: flight/fixed-wing.md
-          - Robots on wheels: flight/wheels.md
-          - Boats: flight/boats.md
-          - Missions and failsafes: flight/missions.md
-          - Many vehicles: flight/many.md
+          - learn/flight/index.md
+          - Path following: learn/flight/paths.md
+          - Multirotor: learn/flight/multirotor.md
+          - Fixed-wing: learn/flight/fixed-wing.md
+          - Robots on wheels: learn/flight/wheels.md
+          - Boats: learn/flight/boats.md
+          - Many vehicles: learn/flight/many.md
       - Rooms:
           - rooms/index.md
           - Maps: rooms/maps.md
@@ -158,6 +157,7 @@ nav:
           - Firmware and messages: extending/firmware.md
   - Reference:
       - reference/index.md
+      - Flight settings: reference/flight-settings.md
       - Block diagrams: diagrams/reference.md
       - Scoreboard: scoreboard.md
   - Concepts:
@@ -165,4 +165,10 @@ nav:
       - How the parts fit: concepts/parts.md
       - Frames and units: concepts/frames-and-units.md
       - When a part fails: concepts/failures.md
+      - Missions and failsafes: concepts/missions.md
+      - Path following: concepts/paths.md
+      - Multirotor flight: concepts/multirotor.md
+      - Fixed-wing flight: concepts/fixed-wing.md
+      - Robots on wheels: concepts/wheels.md
+      - Boats: concepts/boats.md
       - Design decisions: design.md

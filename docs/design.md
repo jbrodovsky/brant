@@ -14,8 +14,8 @@ because the autopilot was part of strapdown until December 2026.
 | **You rank the sources, not their stated accuracy** | a receiver that is being deceived also says that it is good |
 | **No estimator runs before arming** | one that stands for long grows sure of what nothing has measured |
 | **[The second computer asks, and the vehicle decides](extending/firmware.md#with-a-second-computer)** | the vehicle flies on if the other computer falls silent |
-| **[A multirotor gives up its heading first](flight/multirotor.md#theory)** | it flies well with its nose in any direction, but not upside down |
-| **[A fixed-wing keeps its airspeed first](flight/fixed-wing.md#theory)** | the wing carries it, and the surfaces turn it, only as long as it is fast enough |
+| **[A multirotor gives up its heading first](concepts/multirotor.md#saturation-and-heading-priority)** | it flies well with its nose in any direction, but not upside down |
+| **[A fixed-wing keeps its airspeed first](concepts/fixed-wing.md#height-and-airspeed-to-pitch-and-thrust)** | the wing carries it, and the surfaces turn it, only as long as it is fast enough |
 | **[A block diagram is the code](diagrams/index.md)** | nothing has to be generated, exported or integrated |
 | **General mathematics in other crates** | filters, controllers and guidance laws are of use without a vehicle |
 

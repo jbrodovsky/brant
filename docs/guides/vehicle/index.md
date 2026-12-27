@@ -32,7 +32,7 @@ of 5 m/s, and lands.
 | `board/` | the program for the microcontroller | STM32H7 |
 
 The starter is for quadrotors. For a robot on wheels or a fixed-wing, keep the project and put other parts into
-`vehicle/`: those of [`on_wheels`](../../flight/wheels.md) or of [Fixed-wing](../../flight/fixed-wing.md).
+`vehicle/`: those of [`on_wheels`](../../learn/flight/wheels.md) or of [Fixed-wing](../../learn/flight/fixed-wing.md).
 
 ### 1. Fly
 
@@ -152,4 +152,4 @@ your hardware before attempting flight, as the board step describes.
 ## Next
 
 - [Builds](builds.md): the settings behind these commands, and why.
-- [Missions and failsafes](../../flight/missions.md).
+- [Missions and failsafes](../../concepts/missions.md).

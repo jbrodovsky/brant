@@ -11,10 +11,10 @@ An aircraft needs its actuators set whatever happens. So `Autopilot::step` never
 | The path, or the vehicle with its command | the vehicle keeps the attitude and the thrust that it wanted last |
 | The attitude law, or the mixing | the actuators stay as they were set last |
 | There is no state for the present time | the last thrust, with no torque |
-| The airspeed, for a vehicle that needs it | everything, with [some care](../flight/fixed-wing.md#in-brant) |
+| The airspeed, for a vehicle that needs it | everything, with [some care](fixed-wing.md#flying-without-an-airspeed-sensor) |
 
 **This bridges a short failure.** After a longer one, something else has to act. In a whole mission, that is the `Commander` with
-its [failsafes](../flight/missions.md#failsafes). If you use an `Autopilot` alone, it is your program: look at `Status::state`.
+its [failsafes](missions.md#failsafes). If you use an `Autopilot` alone, it is your program: look at `Status::state`.
 
 ## Call `step` from a clock
 
@@ -52,9 +52,9 @@ also after the first IMU has failed. [`brant fly`](../tool/fly.md#several-imus) 
 ## Without an IMU
 
 A robot with wheel encoders or motion capture may have no IMU. Then the clock alone drives control. If nothing has shown the motion
-for a quarter of a second, there is no state, and [the robot stops](../flight/wheels.md#what-to-look-out-for).
+for a quarter of a second, there is no state, and [the robot stops](wheels.md#clock-driven-loop-and-sensor-silence).
 
 ## Next
 
-- [Missions and failsafes](../flight/missions.md): what a whole flight does about it, and what nothing notices.
+- [Missions and failsafes](missions.md): what a whole flight does about it, and what nothing notices.
 - [Sources of positions](../extending/outside.md): how a flight goes on without GNSS.

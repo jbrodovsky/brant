@@ -100,5 +100,5 @@ cargo doc --workspace --all-features --no-deps --open
 ## Next
 
 - [How the parts fit](concepts/parts.md): the crates and what is between them.
-- [Flight](flight/index.md): an autopilot in a program of your own.
+- [Flight](learn/flight/index.md): an autopilot in a program of your own.
 - [From numbers to a board](guides/vehicle/index.md): a project for your own quadrotor.

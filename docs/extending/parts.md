@@ -30,8 +30,8 @@ All else is the same `Autopilot`: the estimator, the path laws, and what happens
 kind doesn't compile. For a vehicle that fits none, implement `Motion` and `MotionLaw`.
 
 !!! note
-    There is a [robot with two driven wheels](../flight/wheels.md), and a [boat with two
-    propellers](../flight/boats.md). Both go through whole missions, and `brant sail` has the boat.
+    There is a [robot with two driven wheels](../learn/flight/wheels.md), and a [boat with two
+    propellers](../learn/flight/boats.md). Both go through whole missions, and `brant sail` has the boat.
 
 ## Example: a path law
 
@@ -78,7 +78,7 @@ a package of its own outside of Brant's workspace, as yours would be. The other 
 [`own_estimators.rs`](https://github.com/jbrodovsky/brant/blob/main/crates/brant-flight/tests/closed_loop/own_estimators.rs).
 
 The commander takes either in the same place. It makes a new estimator with every arming, from what the
-[alignment](../flight/missions.md) has found out on the ground:
+[alignment](../concepts/missions.md) has found out on the ground:
 
 ```rust
 --8<-- "examples/own-navigation/src/main.rs:swap"

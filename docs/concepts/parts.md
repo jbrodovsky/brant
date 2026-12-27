@@ -13,8 +13,8 @@ Plant ----------------> Estimator --------> control ---------------> Plant
   drivers of a real vehicle.
 - An **`Estimator`** says where the vehicle is and how it moves, and how sure that is.
 - An **`Autopilot`** has the estimator, a path follower, an attitude controller and a vehicle in it. Its `step` takes the sensor
-  events and returns settings for the actuators. [Flight](../flight/index.md) goes through it step by step.
-- A **`Commander`** around it takes a vehicle through [a whole mission](../flight/missions.md), from disarmed to disarmed.
+  events and returns settings for the actuators. [Flight](../learn/flight/index.md) goes through it step by step.
+- A **`Commander`** around it takes a vehicle through [a whole mission](missions.md), from disarmed to disarmed.
 
 `step` is a plain function without threads, a clock or I/O. Your program calls it, at a steady rate.
 
@@ -25,7 +25,7 @@ Every part is a type parameter, so a swap is a change of one line, and costs not
 | Part | Trait | What is there |
 |---|---|---|
 | Filter in the `Ins` | `InsFilter` | any Gaussian filter of [estimate](https://jbrodovsky.github.io/estimate/), such as `Ekf` and `Ukf` |
-| Estimator | `Estimator` | `Ins`, and `PlanarNavigator` for [flat ground](../flight/wheels.md) |
+| Estimator | `Estimator` | `Ins`, and `PlanarNavigator` for [flat ground](../learn/flight/wheels.md) |
 | Path law | `CourseLaw` | `LineOfSight`, `IntegralLineOfSight`, `VectorField`, `PurePursuit` of [orientate](https://jbrodovsky.github.io/orientate/) |
 | Attitude law | `AttitudeLaw` | `AttitudeController` of [regulate](https://jbrodovsky.github.io/regulate/), `PidAttitude` |
 | Law for a boat or a rover | `MotionLaw` | `PidSteering`, `TurnToHeading` |
