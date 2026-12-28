@@ -21,6 +21,32 @@ fn on_wheels_alone(there: [f64; 3]) -> Robot {
 const SQUARE: [[f64; 2]; 3] = [[9.0, 0.0], [9.0, 9.0], [0.0, 9.0]];
 
 #[test]
+fn a_robot_drives_a_mission_by_its_wheels_alone() {
+    // At the origin of the frame, and at a place in it that somebody has assigned.
+    for there in [[0.0, 0.0, 0.0], [3.0, -4.0, 120.0]] {
+        let mut robot = on_wheels_alone(there);
+        robot.arm(&mission(&SQUARE, &[MissionItem::Return, MissionItem::Land]));
+        let end = robot.finish();
+        assert_eq!((end.gave_up, end.failed), (None, None), "{there:?}");
+        assert_eq!(robot.modes(), [Mode::TakeOff, Mode::Mission, Mode::Return, Mode::Land]);
+        assert!(robot.last().time > 100.0, "{} s", robot.last().time);
+        for moment in &robot.moments {
+            assert_eq!(moment.armed.failsafe, None);
+            // Nothing measures its place, and it knows by itself how uncertain that is.
+            assert_eq!(moment.armed.doubts.iter().next(), None, "{} s", moment.time);
+        }
+        // The places count from where it was armed, along the axes of the frame. The wheels are off by 0.5 %.
+        let [north, east, _] = there;
+        for [x, y] in SQUARE {
+            let nearest = robot.nearest_to([north + x, east + y]);
+            assert!(nearest < 0.5, "{there:?}: {nearest} m from {x} {y}");
+        }
+        let off = (robot.last().place - Vector2::new(north, east)).norm();
+        assert!(off < 1.0, "{there:?}: {off} m");
+    }
+}
+
+#[test]
 fn what_it_says_of_itself_is_from_the_start_and_above_the_origin() {
     let assigned = LocalPose {
         position: strapdown::Vec3::north_east_down::<length::meter>(3.0, -4.0, 0.0),

@@ -4,7 +4,7 @@ use brant_flight::orientate::vehicle::path::LineOfSight;
 use brant_flight::{
     Armed, Commander, CommanderConfig, CommanderStatus, DifferentialRobot, DifferentialRobotManoeuvres,
     DifferentialRobotPilot, DifferentialRobotProperties, Disarmed, LocalAlignment, LocalAlignmentConfig, LocalPose,
-    Mission, MissionItem, NavigationFrame, OutsideLimits, PathFollower, Request, TurnToHeading, lost_limits,
+    Mission, MissionItem, Mode, NavigationFrame, OutsideLimits, PathFollower, Request, TurnToHeading, lost_limits,
 };
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, Time, Velocity};
@@ -288,5 +288,18 @@ impl Robot {
 
     pub(crate) fn last(&self) -> &Moment {
         self.moments.last().unwrap()
+    }
+
+    pub(crate) fn modes(&self) -> Vec<Mode> {
+        let mut modes: Vec<_> = self.moments.iter().map(|moment| moment.armed.stage.mode).collect();
+        modes.dedup();
+        modes
+    }
+
+    /// How close it came to this place, in metres north and east of the origin of the frame.
+    pub(crate) fn nearest_to(&self, [north, east]: [f64; 2]) -> f64 {
+        let place = Vector2::new(north, east);
+        let distances = self.moments.iter().map(|moment| (moment.place - place).norm());
+        distances.fold(f64::INFINITY, f64::min)
     }
 }
