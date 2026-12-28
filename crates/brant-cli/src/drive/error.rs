@@ -1,6 +1,6 @@
 //! What can go wrong with a drive.
 
-use brant_flight::ControlFault;
+use brant_flight::{ControlFault, Refusal};
 use brant_map::MapError;
 use brant_route::RouteError;
 use brant_world::WorldError;
@@ -51,6 +51,9 @@ pub enum DriveError {
         /// Which key, and why.
         problem: String,
     },
+    /// Where the robot starts on its map can't be used. Nothing has driven.
+    #[error("[map]: {0}")]
+    Start(&'static str),
     /// A setting of the output can't be used.
     #[error("[output]: {0}")]
     Output(&'static str),
@@ -69,9 +72,12 @@ pub enum DriveError {
     /// The robot can't be guided.
     #[error(transparent)]
     Route(#[from] RouteError),
-    /// The collision guard can't use a setting.
-    #[error("collision guard: {0}")]
-    Guard(#[from] ControlFault),
+    /// The collision guard or the autopilot can't use a setting.
+    #[error("control: {0}")]
+    Control(#[from] ControlFault),
+    /// The autopilot refuses to set out.
+    #[error("autopilot: {0}")]
+    Autopilot(#[from] Refusal),
     /// A number can't be used, or the simulation fails.
     #[error(transparent)]
     Number(#[from] NavError),

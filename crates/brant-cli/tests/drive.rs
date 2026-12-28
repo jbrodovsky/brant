@@ -3,20 +3,28 @@
 // Says that the helpers are test code too, so that Clippy lets them unwrap.
 #![cfg(test)]
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{self, Command};
 
 use brant_cli::config::{DriveFile, Output, PlaceConfig};
-use brant_cli::drive::{DriveConfig, DriveError, ScanRecord, run};
+use brant_cli::drive::{DriveConfig, DriveError, DriveStart, DriveSummary, ScanRecord, Stopped, run, run_with};
+use brant_devices::{PrintedTag, TagCamera, TagCameraConfig};
 use brant_map::{Mapper, MapperConfig, PoseHistory};
 use brant_route::Reason;
-use brant_world::{FloorPlan, LidarConfig, MotionSensors, navigator};
+use brant_tags::{Camera, DetectorConfig, Locator, LocatorConfig, Mounting, Picture, Tag, find_tags};
+use brant_world::{FloorPlan, LidarConfig, LidarRobot, MotionSensors, Seen, navigator, position};
 use strapdown::nalgebra::Vector2;
+use strapdown::uom::si::angle::degree;
+use strapdown::uom::si::f64::{Angle, Length};
 use strapdown::uom::si::length::{centimeter, meter};
-use strapdown::{Estimator, Micros, SensorSample, TangentPlane};
+use strapdown::{
+    Estimator, Ltp, Micros, Outcome, PlanarPose, Position, RollPitchHeading, SensorEvent, SensorSample, SourceId,
+    TangentPlane, Vec3,
+};
 use strapdown_cli::log::{LogItem, LogReader};
+use strapdown_physics::Seed;
 
 /// Two rooms of 4 by 4 m with a door between them, and in the second a closet that nobody can get into.
 const TWO_ROOMS: &str = r#"
@@ -43,6 +51,7 @@ fn folder(name: &str) -> PathBuf {
 fn drive(plan: &str, goals: &[[f64; 2]], output: &Path) -> DriveConfig {
     DriveConfig {
         plan: FloorPlan::from_toml(plan).unwrap(),
+        start: DriveStart::EmptyMap,
         goals: goals.iter().copied().map(Vector2::from).collect(),
         zones: Vec::new(),
         motion: MotionSensors::wheels(),
@@ -50,6 +59,11 @@ fn drive(plan: &str, goals: &[[f64; 2]], output: &Path) -> DriveConfig {
         seed: 1,
         output: Output::new(output.to_owned()),
     }
+}
+
+/// Whether this says where the robot is, and not how it moves.
+fn is_fix(sample: &SensorSample) -> bool {
+    matches!(sample, SensorSample::Position(_) | SensorSample::Heading(_))
 }
 
 #[test]
@@ -138,10 +152,13 @@ fn the_log_alone_gives_the_same_poses_again() {
                 assert_eq!(state.position, wheels.solution().position);
                 assert!((state.sigmas.position.get::<centimeter>() - 1.0).abs() < 1e-9);
             }
+            // The navigation of the autopilot has these too, and the mapper must not know them.
+            LogItem::Event(event) if is_fix(&event.sample) => {}
             LogItem::Event(event) => {
                 wheels.handle(&event, &mut |_| {}).unwrap();
                 history.push(event.available_at, wheels.pose()).unwrap();
             }
+            LogItem::Solution { name, .. } if name == "autopilot" => {}
             LogItem::Solution { name, solution } => {
                 assert_eq!((name.as_str(), solution), ("wheels", wheels.solution()));
                 solutions += 1;
@@ -418,8 +435,10 @@ fn sensors_in(log: &Path) -> (usize, bool) {
                     sources.insert(sample.source.0);
                 }
                 SensorSample::Imu(_) => has_imu = true,
+                sample if is_fix(&sample) => {}
                 other => panic!("{other:?}"),
             },
+            LogItem::Solution { name, .. } if name == "autopilot" => {}
             LogItem::Solution { name, solution } => {
                 assert_eq!(name, "motion");
                 last_solution = solution.time;
@@ -489,4 +508,391 @@ fn the_sensors_can_be_in_a_file_of_their_own() {
     assert_ne!(named, text);
     fs::write(&file, named).unwrap();
     assert_eq!(DriveFile::read(&file).unwrap(), inline);
+}
+
+/// The same two rooms, measured from where the robot stands.
+const ROOMS_AROUND_THE_ROBOT: &str = r#"
+name = "rooms around the robot"
+start = { north = 0.0, east = 0.0 }
+walls = [
+    [[-1.0, -1.0], [3.0, -1.0], [3.0, 7.0], [-1.0, 7.0], [-1.0, -1.0]],
+    [[-1.0, 3.0], [0.5, 3.0], [0.5, 3.1], [-1.0, 3.1]],
+    [[3.0, 3.0], [1.5, 3.0], [1.5, 3.1], [3.0, 3.1]],
+    [[-1.0, 5.4], [0.6, 5.4], [0.6, 7.0]],
+]
+way = [[1.0, 0.0], [1.0, 5.0], [2.0, 5.0]]
+"#;
+
+/// Its goals, one in each room. The second is where it stood at first.
+const GOALS: [[f64; 2]; 2] = [[2.0, 6.0], [0.0, 0.0]];
+/// The tags that its camera sees.
+const TAGS: SourceId = SourceId(20);
+/// From the exposure until the tags are found.
+const LATENCY: Micros = Micros(80_000);
+
+/// A camera that looks ahead, and tags on the outer walls, whose places are known to 1 cm.
+struct Eye {
+    camera: TagCamera,
+    printed: Vec<PrintedTag>,
+    locator: Locator,
+    coming: Vec<SensorEvent>,
+}
+
+impl Eye {
+    const LENS: TagCameraConfig = TagCameraConfig {
+        size: [480, 360],
+        focal_length: [300.0, 300.0],
+        middle: [241.0, 178.0],
+        distortion: [-0.25, 0.06, 0.0005, 0.0, 0.0],
+        blur: 0.7,
+        noise: 3.0,
+    };
+
+    /// 5 cm ahead of the middle of the robot, and 20 cm above the floor.
+    fn mounting() -> Mounting {
+        Mounting {
+            place: Vec3::forward_right_down::<meter>(0.05, 0.0, -0.2),
+            turn: RollPitchHeading::default(),
+        }
+    }
+
+    fn new() -> Self {
+        // Where each hangs, which way is right on it, and where it faces.
+        let walls = [
+            ([3.0, 1.0], [0.0, 1.0], 180.0),
+            ([3.0, 5.0], [0.0, 1.0], 180.0),
+            ([1.0, 7.0], [-1.0, 0.0], 270.0),
+            ([1.0, -1.0], [1.0, 0.0], 90.0),
+            ([-1.0, 1.0], [0.0, -1.0], 0.0),
+        ];
+        let (mut printed, mut known) = (Vec::new(), Vec::new());
+        for (number, ([north, east], [right_north, right_east], faces)) in (0_u16..).zip(walls) {
+            let place = |off: f64| {
+                Vec3::<Ltp, Position>::north_east_down::<meter>(
+                    north + right_north * off,
+                    east + right_east * off,
+                    -0.3,
+                )
+            };
+            let size = Length::new::<meter>(0.3);
+            known.push(Tag::on_wall(number, size, place(0.0), Angle::new::<degree>(faces)).unwrap());
+            printed.push(PrintedTag {
+                number,
+                size,
+                middle: place(0.01 * f64::from(number).sin()),
+                right: [right_north, right_east, 0.0],
+                down: [0.0, 0.0, 1.0],
+            });
+        }
+        let calibration = "image_width: 480\nimage_height: 360\ncamera_name: front\ncamera_matrix:\n  rows: 3\n  cols: 3\n  \
+                           data: [300.0, 0.0, 241.0, 0.0, 300.0, 178.0, 0.0, 0.0, 1.0]\ndistortion_model: plumb_bob\n\
+                           distortion_coefficients:\n  rows: 1\n  cols: 5\n  data: [-0.25, 0.06, 0.0005, 0.0, 0.0]\n";
+        let camera = Camera::from_calibration(calibration).unwrap();
+        Self {
+            camera: TagCamera::new(Self::LENS, Seed::single(1)),
+            printed,
+            locator: Locator::local(camera, Self::mounting(), known, LocatorConfig::new(TAGS)).unwrap(),
+            coming: Vec::new(),
+        }
+    }
+
+    /// Takes two pictures a second, and adds what the tags in them say once that is known.
+    fn look(&mut self, robot: &LidarRobot, mut seen: Vec<Seen>) -> Vec<Seen> {
+        let now = robot.now();
+        if now.0.is_multiple_of(500_000) {
+            let (state, room) = (robot.true_state_at(now), TangentPlane::local());
+            let attitude = room.axes().inverse() * state.attitude;
+            let lens = room.to_local(&state.position) + attitude * Self::mounting().place;
+            let pixels = self.camera.take(lens, attitude, &self.printed);
+            let tags = find_tags(&Picture::new(&pixels, 480, 360).unwrap(), &DetectorConfig::default());
+            if let Ok(location) = self.locator.locate(&tags) {
+                let available_at = Micros(now.0.saturating_add(LATENCY.0));
+                self.coming.extend(location.events(now, available_at));
+            }
+        }
+        let (come, coming) = self.coming.iter().partition(|event| event.available_at <= now);
+        self.coming = coming;
+        let come: Vec<SensorEvent> = come;
+        seen.extend(come.into_iter().map(Seen::Sensor));
+        seen
+    }
+}
+
+/// Wheels, a camera for the motion, an IMU and a lidar.
+fn with_every_sensor(start: DriveStart, output: &Path) -> DriveConfig {
+    let sensors = "[[sensors.odometry]]\nkind = 'wheels'\n[[sensors.odometry]]\nkind = 'visual'\n\
+                   [sensors.imu]\nmodel = 'icm42688p'\n[sensors.lidar]\n";
+    DriveConfig {
+        start,
+        motion: drive_with(sensors, output).unwrap().motion,
+        ..drive(ROOMS_AROUND_THE_ROBOT, &GOALS, output)
+    }
+}
+
+/// How often the navigation of the autopilot took each kind of measurement, and how often it refused it.
+fn taken_in(log: &Path) -> BTreeMap<String, [u32; 2]> {
+    let mut counts = BTreeMap::new();
+    for record in LogReader::open(log).unwrap() {
+        if let LogItem::Report { name, report } = record.unwrap().item
+            && name == "autopilot"
+        {
+            let [taken, refused] = counts.entry(format!("{:?}", report.kind)).or_insert([0; 2]);
+            let is_taken = matches!(report.outcome, Outcome::Accepted | Outcome::Forced);
+            let count: &mut u32 = if is_taken { taken } else { refused };
+            *count = count.saturating_add(1);
+        }
+    }
+    counts
+}
+
+/// Checks a drive with every sensor that there is, and that its navigation had them all.
+fn check_that_all_work_together(summary: &DriveSummary, folder: &Path) {
+    assert!(summary.is_success(), "{summary}");
+    assert_eq!(summary.goals.len(), 2);
+    for goal in &summary.goals {
+        assert!(goal.off.get::<centimeter>() < 10.0, "{summary}");
+    }
+    let counts = taken_in(&folder.join("drive.mcap"));
+    for (kind, least) in [
+        ("Odometry(SourceId(1))", 1000),
+        ("Odometry(SourceId(2))", 100),
+        ("Position(SourceId(10))", 30),
+        ("Heading(SourceId(10))", 30),
+        ("Heading(SourceId(20))", 10),
+    ] {
+        let [taken, refused] = counts.get(kind).copied().unwrap_or_default();
+        assert!(
+            taken >= least && refused.saturating_mul(50) <= taken,
+            "{kind}: {counts:?}"
+        );
+    }
+}
+
+/// The room is wherever the robot stands, and it knows nothing of it.
+#[test]
+fn a_robot_at_the_origin_maps_with_every_sensor_at_once() {
+    let folders = ["all-from-nothing", "all-from-nothing-again"].map(folder);
+    let summaries = folders.each_ref().map(|folder| {
+        let mut eye = Eye::new();
+        let config = with_every_sensor(DriveStart::EmptyMap, folder);
+        run_with(&config, |robot, seen| eye.look(robot, seen)).unwrap()
+    });
+    let summary = &summaries[0];
+    check_that_all_work_together(summary, &folders[0]);
+    let error = summary.navigation_position_error;
+    assert!(
+        error.rms.get::<centimeter>() < 3.0 && error.largest.get::<centimeter>() < 8.0,
+        "{error:?}"
+    );
+    assert!(!summary.had_map);
+
+    assert_eq!(summaries[0], summaries[1]);
+    let [once, twice] = folders.map(|folder| fs::read(folder.join("drive.mcap")).unwrap());
+    assert!(once == twice, "the same settings give the same log");
+}
+
+/// The map of an earlier drive, and a robot that is said to be this far to the north and to the east of where it is, and turned by so
+/// many degrees.
+fn on_the_map_of(earlier: &str, [north, east, heading]: [f64; 3]) -> DriveStart {
+    let folder = folder(earlier);
+    run(&drive(ROOMS_AROUND_THE_ROBOT, &GOALS[..1], &folder)).unwrap();
+    DriveStart::SavedMap {
+        map: folder.join("map.yaml"),
+        pose: PlanarPose {
+            north: Length::new::<meter>(north),
+            east: Length::new::<meter>(east),
+            heading: Angle::new::<degree>(heading),
+        },
+        position_sigma: Length::new::<meter>(0.15),
+        heading_sigma: Angle::new::<degree>(6.0),
+    }
+}
+
+#[test]
+fn a_robot_with_a_map_drives_from_where_it_is_told_to_be() {
+    // Somebody knows it exactly, or is off by 28 cm and 10 degrees.
+    for (name, off) in [("map-exact", [0.0; 3]), ("map-beside", [0.2, -0.2, 10.0])] {
+        let start = on_the_map_of(&format!("{name}-before"), off);
+        let folder = folder(name);
+        let mut eye = Eye::new();
+        let config = with_every_sensor(start, &folder);
+        let summary = run_with(&config, |robot, seen| eye.look(robot, seen)).unwrap();
+        check_that_all_work_together(&summary, &folder);
+        assert!(
+            summary.had_map && summary.to_string().contains("found itself in"),
+            "{summary}"
+        );
+        // It turns on the spot until it knows where it is.
+        assert!(summary.mapped < Micros(15_000_000), "{name}: {summary}");
+        assert!(!folder.join("map.yaml").exists(), "the map is the one that it had");
+    }
+}
+
+/// Without tags and an IMU, too. The lidar alone has to find the error of the start.
+#[test]
+fn wheels_and_a_lidar_are_enough_to_start_beside_the_assigned_pose() {
+    let start = on_the_map_of("map-plain-before", [-0.15, 0.2, -8.0]);
+    let config = DriveConfig {
+        start,
+        ..drive(ROOMS_AROUND_THE_ROBOT, &GOALS, &folder("map-plain"))
+    };
+    let summary = run(&config).unwrap();
+    assert!(summary.is_success(), "{summary}");
+    for goal in &summary.goals {
+        assert!(goal.off.get::<centimeter>() < 10.0, "{summary}");
+    }
+}
+
+/// It is in the other room, and doesn't drive anywhere with a pose that is wrong.
+#[test]
+fn a_robot_that_is_somewhere_else_on_the_map_does_not_set_out() {
+    let start = on_the_map_of("map-wrong-before", [1.0, 5.0, 0.0]);
+    let config = DriveConfig {
+        start,
+        ..drive(ROOMS_AROUND_THE_ROBOT, &GOALS, &folder("map-wrong"))
+    };
+    let mut places = Vec::new();
+    let summary = run_with(&config, |robot, seen| {
+        places.push(position(&robot.pose()));
+        seen
+    });
+    let summary = summary.unwrap();
+    assert_eq!(
+        (summary.stopped.clone(), summary.goals.len()),
+        (Some(Stopped::NotFound), 0)
+    );
+    assert!(!summary.is_success());
+    assert!(places.iter().all(|place| place.norm() < 0.05));
+}
+
+/// How far the robot was at each time, with a lidar that is silent while `is_silent`.
+fn drive_without_scans(name: &str, is_silent: impl Fn(f64) -> bool) -> (DriveSummary, Vec<(f64, Vector2<f64>)>) {
+    let mut places = Vec::new();
+    let config = drive(TWO_ROOMS, &[[1.0, 1.0], [3.0, 7.0]], &folder(name));
+    let summary = run_with(&config, |robot, mut seen| {
+        let now = robot.now().as_seconds();
+        places.push((now, position(&robot.pose())));
+        seen.retain(|seen| matches!(seen, Seen::Sensor(_)) || !is_silent(now));
+        seen
+    });
+    (summary.unwrap(), places)
+}
+
+/// How far the robot was from its place at `from`, at most until `to`.
+fn largest_way(places: &[(f64, Vector2<f64>)], from: f64, to: f64) -> f64 {
+    let mut within = places.iter().filter(|(time, _)| (from..to).contains(time));
+    let (_, first) = within.next().unwrap();
+    within.map(|(_, place)| (place - first).norm()).fold(0.0, f64::max)
+}
+
+#[test]
+fn a_robot_that_loses_its_lidar_stands_still_and_gives_up() {
+    // While somebody steers it, and on its way to the first goal.
+    for (name, lost_at) in [("blind-mapping", 6.0), ("blind-driving", 25.0)] {
+        let (summary, places) = drive_without_scans(name, |now| now > lost_at);
+        assert_eq!(summary.stopped, Some(Stopped::NoLidar), "{summary}");
+        assert!(!summary.is_success() && summary.goals.is_empty());
+        assert!(
+            summary
+                .to_string()
+                .contains("It stopped before it was at goal 1: its lidar was silent."),
+            "{summary}"
+        );
+        assert!(
+            largest_way(&places, lost_at - 1.0, lost_at) > 0.2,
+            "{name}: it was on its way"
+        );
+        // It takes 0.35 s to notice, and a moment to stop. It says so after 10 s.
+        assert!(largest_way(&places, lost_at + 0.8, f64::INFINITY) < 0.01, "{name}");
+        let end = summary.duration.as_seconds();
+        assert!((lost_at + 10.0..lost_at + 13.0).contains(&end), "{name}: {end} s");
+        assert!(folder_has_results(name));
+    }
+    // It has no map then, and not a single number in the plot is one of a map.
+    let (summary, _) = drive_without_scans("blind-from-the-start", |_| true);
+    assert_eq!(summary.stopped, Some(Stopped::NoLidar), "{summary}");
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("drive/blind-from-the-start");
+    let plot = fs::read_to_string(folder.join("track.svg")).unwrap();
+    assert!(!plot.contains("inf") && !plot.contains("NaN"));
+    assert!(!folder.join("map.yaml").exists());
+}
+
+fn folder_has_results(name: &str) -> bool {
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("drive").join(name);
+    ["drive.mcap", "track.svg", "map.yaml", "map.pgm"]
+        .iter()
+        .all(|file| folder.join(file).exists())
+}
+
+#[test]
+fn a_robot_whose_lidar_comes_back_goes_on() {
+    let (summary, places) = drive_without_scans("blind-for-a-while", |now| (25.0..30.0).contains(&now));
+    assert!(summary.is_success(), "{summary}");
+    assert!(largest_way(&places, 25.8, 30.0) < 0.01);
+}
+
+/// Nothing shows how it moves any more, so its commander has no state. That is a failure, and not only a doubt.
+#[test]
+fn a_robot_without_its_wheels_is_disarmed() {
+    let config = drive(TWO_ROOMS, &[[1.0, 1.0]], &folder("no-wheels"));
+    let summary = run_with(&config, |robot, mut seen| {
+        seen.retain(|seen| matches!(seen, Seen::Scan(_)) || robot.now() < Micros(25_000_000));
+        seen
+    });
+    let summary = summary.unwrap();
+    let Some(Stopped::Disarmed(why)) = &summary.stopped else {
+        panic!("{summary}")
+    };
+    assert!(why.starts_with("navigation: "), "{why}");
+    assert!(summary.duration < Micros(27_000_000), "{summary}");
+}
+
+#[test]
+fn a_config_file_names_the_map_and_where_the_robot_stands() {
+    let folder = folder("map-config");
+    fs::create_dir_all(&folder).unwrap();
+    let before = folder.join("before");
+    run(&drive(TWO_ROOMS, &[[3.0, 7.0]], &before)).unwrap();
+    let file = config_file(&folder);
+    let map = format!(
+        "[map]\nfile = {:?}\nnorth_m = 1.1\neast_m = 0.9\nheading_deg = 4\n",
+        before.join("map.yaml")
+    );
+    let text = fs::read_to_string(&file).unwrap() + &map;
+    fs::write(&file, &text).unwrap();
+    let done = brant_drive(&[file.to_str().unwrap(), "--to", "3,7"]);
+    let printed = String::from_utf8(done.stdout).unwrap();
+    assert!(done.status.success(), "{printed}");
+    assert!(
+        printed.contains("the robot found itself in \"two rooms\"."),
+        "{printed}"
+    );
+
+    for (from, to, expected) in [
+        (
+            "north_m = 1.1",
+            "north_m = nan",
+            "[map]: north_m, east_m and heading_deg have to be finite",
+        ),
+        (
+            "heading_deg = 4",
+            "heading_deg = 4\nposition_sigma_m = 0.5",
+            "[map]: position_sigma_m: it must be",
+        ),
+        (
+            "heading_deg = 4",
+            "heading_deg = 4\nheading_sigma_deg = 0",
+            "[map]: heading_sigma_deg: it must be",
+        ),
+        ("heading_deg = 4\n", "", "missing field `heading_deg`"),
+        ("map.yaml", "none.yaml", "none.yaml"),
+    ] {
+        let wrong = text.replace(from, to);
+        assert_ne!(wrong, text);
+        fs::write(&file, wrong).unwrap();
+        let done = brant_drive(&[file.to_str().unwrap()]);
+        let error = String::from_utf8(done.stderr).unwrap();
+        assert_eq!(done.status.code(), Some(1), "{error}");
+        assert!(error.contains(expected), "no {expected} in: {error}");
+    }
 }

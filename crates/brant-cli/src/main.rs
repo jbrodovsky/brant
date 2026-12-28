@@ -637,6 +637,9 @@ fn drive_as(config: &DriveConfig) -> Result<String, Box<dyn Error>> {
         return Ok(text);
     }
     print_to(io::stdout().lock(), &text)?;
+    if let Some(why) = &summary.stopped {
+        return Err(format!("the robot stopped before its last goal: {why}").into());
+    }
     Err("the robot gave a goal up or touched a wall".into())
 }
 

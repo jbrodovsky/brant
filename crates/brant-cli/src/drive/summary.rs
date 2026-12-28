@@ -53,6 +53,28 @@ impl GuardSummary {
     }
 }
 
+/// Why a drive was over before the robot had tried all of its goals.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Stopped {
+    /// The lidar said nothing for 10 s. The robot stood still by then.
+    NoLidar,
+    /// The robot had a map, and didn't find itself where it was told that it is.
+    NotFound,
+    /// The autopilot stopped the robot and disarmed it, for this reason.
+    Disarmed(String),
+}
+
+impl Display for Stopped {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoLidar => write!(f, "its lidar was silent"),
+            Self::NotFound => write!(f, "it didn't find itself on the map where it was told to be"),
+            Self::Disarmed(why) => write!(f, "{why}"),
+        }
+    }
+}
+
 /// How it all went. Its [`Display`] is what `brant drive` prints.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -61,14 +83,22 @@ pub struct DriveSummary {
     pub plan: String,
     /// How long the drive took, with the mapping.
     pub duration: Micros,
-    /// When the robot had seen the whole building, and began to drive by itself.
+    /// When the robot had seen the whole building, or had found itself on the map that it had, and began to drive to its goals.
     pub mapped: Micros,
-    /// One for each goal, in their order.
+    /// Whether it had a map from the start.
+    pub had_map: bool,
+    /// One for each goal, in their order. If the robot [stopped](Self::stopped), those that it hasn't come to are missing.
     pub goals: Vec<GoalSummary>,
+    /// Why the drive was over early, if it was.
+    pub stopped: Option<Stopped>,
     /// How far the robot was from where it took itself to be on its map, at the end of each scan.
     pub position_error: Size<Length>,
     /// How far it was turned from where it thought that it faced, at the end of each scan.
     pub heading_error: Size<Angle>,
+    /// How far the robot was from where its autopilot had it, at the end of each scan. That goes by everything that finds the robot.
+    pub navigation_position_error: Size<Length>,
+    /// How far it was turned from where its autopilot had it.
+    pub navigation_heading_error: Size<Angle>,
     /// The least distance from the side of the robot to a wall, from the start on. Negative if it touched one.
     pub nearest: Length,
     /// How often the collision guard had to step in while the robot drove by itself.
@@ -103,7 +133,8 @@ impl ErrorTotal {
 impl DriveSummary {
     /// Whether the robot came to every goal and touched nothing.
     pub fn is_success(&self) -> bool {
-        self.goals.iter().all(|goal| goal.gave_up.is_none()) && self.nearest > Length::default()
+        let has_arrived = self.goals.iter().all(|goal| goal.gave_up.is_none());
+        self.stopped.is_none() && has_arrived && self.nearest > Length::default()
     }
 
     fn goals_table(&self) -> String {
@@ -146,9 +177,10 @@ impl DriveSummary {
 impl Display for DriveSummary {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         let (duration, mapped) = (self.duration.as_seconds(), self.mapped.as_seconds());
+        let did = if self.had_map { "found itself in" } else { "mapped" };
         writeln!(
             f,
-            "The drive took {duration:.1} s. In the first {mapped:.1} s, the robot mapped \"{}\".\n",
+            "The drive took {duration:.1} s. In the first {mapped:.1} s, the robot {did} \"{}\".\n",
             self.plan
         )?;
         writeln!(f, "{}", self.goals_table())?;
@@ -159,6 +191,10 @@ impl Display for DriveSummary {
                 Some(Reason::NoWay) => writeln!(f, "It gave up goal {number}: there is no way.")?,
                 Some(Reason::Blocked) => writeln!(f, "It gave up goal {number}: something is in the way.")?,
             }
+        }
+        if let Some(stopped) = &self.stopped {
+            let next = self.goals.len().saturating_add(1);
+            writeln!(f, "It stopped before it was at goal {next}: {stopped}.")?;
         }
         if self.guard.slowed.max(self.guard.stopped) > 0 {
             let GuardSummary { slowed, stopped, .. } = self.guard;

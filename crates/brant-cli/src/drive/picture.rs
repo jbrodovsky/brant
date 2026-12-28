@@ -33,6 +33,13 @@ impl Frame {
         let (least, most) = seen.fold(nothing, |(least, most), (middle, _)| {
             (least.inf(&middle), most.sup(&middle))
         });
+        if least > most {
+            // It has seen nothing.
+            return Self {
+                south_west: Vector2::zeros(),
+                size: Vector2::zeros(),
+            };
+        }
         let half = Vector2::repeat(map.config().cell.get::<meter>() / 2.0);
         Self {
             south_west: least - half,

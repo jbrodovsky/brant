@@ -23,6 +23,9 @@ const WHEELS: &str = "wheels";
 /// What it calls one that has other sensors for the motion.
 const MOTION: &str = "motion";
 
+/// What it calls the navigation of the autopilot, which has all of the sensors.
+const AUTOPILOT: &str = "autopilot";
+
 /// Collects the log, and writes it and the plot to files with temporary names.
 ///
 /// The rooms are nowhere on the Earth, and the log says so. It has all that the robot was given, in its order, so the same
@@ -37,6 +40,8 @@ pub(super) struct Recorder {
     unfinished_plot: Unfinished,
     solution_interval: SolutionInterval,
     last: Option<(NavSolution, FlightTruth)>,
+    autopilot_interval: SolutionInterval,
+    last_of_autopilot: Option<NavSolution>,
 }
 
 impl Recorder {
@@ -64,10 +69,12 @@ impl Recorder {
             unfinished_plot,
             solution_interval: SolutionInterval::new(solution_interval),
             last: None,
+            autopilot_interval: SolutionInterval::new(solution_interval),
+            last_of_autopilot: None,
         })
     }
 
-    /// Records what a sensor of the motion measured, and what the estimator said to it.
+    /// Records what a sensor measured, and what the estimator of the motion said to it.
     pub(super) fn add_event(&mut self, event: &SensorEvent, reports: &[MeasurementReport]) -> Result<(), LogError> {
         self.log.write(ROBOT, &LogItem::Event(*event))?;
         for report in reports {
@@ -93,6 +100,29 @@ impl Recorder {
         Ok(())
     }
 
+    /// Records what the navigation of the autopilot said to its measurements, and where it has the robot if it is time for that. The
+    /// truth is beside the other solutions.
+    pub(super) fn add_autopilot(
+        &mut self,
+        solution: &NavSolution,
+        reports: &[MeasurementReport],
+    ) -> Result<(), LogError> {
+        for report in reports {
+            let (name, report) = (AUTOPILOT.to_owned(), *report);
+            self.log.write(ROBOT, &LogItem::Report { name, report })?;
+        }
+        self.last_of_autopilot = Some(*solution);
+        if self.autopilot_interval.is_due(solution) {
+            self.write_autopilot(solution)?;
+        }
+        Ok(())
+    }
+
+    fn write_autopilot(&mut self, solution: &NavSolution) -> Result<(), LogError> {
+        let (name, solution) = (AUTOPILOT.to_owned(), *solution);
+        self.log.write(ROBOT, &LogItem::Solution { name, solution })
+    }
+
     fn write_solution(&mut self, solution: &NavSolution, truth: &FlightTruth) -> Result<(), LogError> {
         let (name, solution) = (self.name.to_owned(), *solution);
         self.log.write(ROBOT, &LogItem::Solution { name, solution })?;
@@ -113,6 +143,10 @@ impl Recorder {
     pub(super) fn finish(mut self, plot: &str) -> Result<(), DriveError> {
         if let Some((solution, truth)) = self.last.filter(|(last, _)| self.solution_interval.lacks(last)) {
             self.write_solution(&solution, &truth)?;
+        }
+        let last = self.last_of_autopilot;
+        if let Some(solution) = last.filter(|last| self.autopilot_interval.lacks(last)) {
+            self.write_autopilot(&solution)?;
         }
         self.log.finish()?;
         self.plot_file

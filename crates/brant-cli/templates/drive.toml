@@ -62,6 +62,19 @@ kind = "wheels"
 # "small", the kind that small robots have, or "ld19".
 #model = "small"
 
+# A map that the robot has already, from the output folder of another drive. It
+# doesn't map the rooms then. Say where it stands on the map: how far north and east
+# of the origin, and where it points, from north towards east.
+#[map]
+#file = "map.yaml"
+#north_m = 5.5
+#east_m = 1.0
+#heading_deg = 90.0
+# How far that may be off, as standard deviations: at most 0.3 m and 10 degrees. The
+# robot turns on the spot until its lidar has found it.
+#position_sigma_m = 0.1
+#heading_sigma_deg = 5.0
+
 # Where to go, one section for each goal, in this order: how far north and east it
 # is on the floor plan.
 [[goal]]
