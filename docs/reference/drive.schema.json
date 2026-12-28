@@ -76,6 +76,67 @@
         }
       ]
     },
+    "DriveSource": {
+      "description": "Where a drive gets its measurements from: simulated rooms or a recorded log. In a config file, `kind` says which.",
+      "oneOf": [
+        {
+          "additionalProperties": {
+            "not": {}
+          },
+          "description": "The simulated rooms, with their random numbers.",
+          "properties": {
+            "kind": {
+              "enum": [
+                "simulator"
+              ],
+              "type": "string"
+            },
+            "rooms": {
+              "default": null,
+              "description": "The [floor plan](brant_world::FloorPlan) of the rooms. The path is relative to the folder in which the\nprogram runs. `None` is the [office](brant_world::FloorPlan::office) that comes with it.\nUnit: path. Default: omitted; see the description for its effect.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "seed": {
+              "description": "Which random numbers the sensors get. The same config with the same seed gives the same drive, bit for bit.\nUnit: none (dimensionless or a table). Default: required.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "seed"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": {
+            "not": {}
+          },
+          "description": "A recorded `.mcap` drive log (with odometry and lidar scans) to replay through the planar navigator and mapper.",
+          "properties": {
+            "kind": {
+              "enum": [
+                "recording"
+              ],
+              "type": "string"
+            },
+            "path": {
+              "description": "The recorded log file, relative to the folder in which the program runs.\nUnit: path. Default: required.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "path"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "GnssConfig": {
       "additionalProperties": {
         "not": {}
@@ -568,41 +629,6 @@
         }
       ]
     },
-    "RoomsSource": {
-      "additionalProperties": {
-        "not": {}
-      },
-      "description": "The simulated rooms, with their random numbers.",
-      "properties": {
-        "kind": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/SimulatorKind"
-            }
-          ],
-          "description": "What kind of source it is. A drive has only this one.\nUnit: none (dimensionless or a table). Default: required."
-        },
-        "rooms": {
-          "default": null,
-          "description": "The [floor plan](brant_world::FloorPlan) of the rooms. The path is relative to the folder in which the program runs.\n`None` is the [office](brant_world::FloorPlan::office) that comes with it.\nUnit: path. Default: omitted; see the description for its effect.",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "seed": {
-          "description": "Which random numbers the sensors get. The same config with the same seed gives the same drive, bit for bit.\nUnit: none (dimensionless or a table). Default: required.",
-          "format": "uint64",
-          "minimum": 0,
-          "type": "integer"
-        }
-      },
-      "required": [
-        "kind",
-        "seed"
-      ],
-      "type": "object"
-    },
     "SensorFile": {
       "additionalProperties": {
         "not": {}
@@ -744,18 +770,6 @@
       ],
       "description": "An inline sensor package or its external file."
     },
-    "SimulatorKind": {
-      "description": "The kind of a flight's source.",
-      "oneOf": [
-        {
-          "description": "The simulator.",
-          "enum": [
-            "simulator"
-          ],
-          "type": "string"
-        }
-      ]
-    },
     "ZoneConfig": {
       "additionalProperties": {
         "not": {}
@@ -824,18 +838,22 @@
     "source": {
       "allOf": [
         {
-          "$ref": "#/definitions/RoomsSource"
+          "$ref": "#/definitions/DriveSource"
         }
       ],
-      "description": "The simulated rooms.\nUnit: none (dimensionless or a table). Default: required."
+      "description": "The simulated rooms or a recorded drive log to replay.\nUnit: none (dimensionless or a table). Default: required."
     },
     "vehicle": {
-      "allOf": [
+      "anyOf": [
         {
           "$ref": "#/definitions/RobotConfig"
+        },
+        {
+          "type": "null"
         }
       ],
-      "description": "The robot.\nUnit: none (dimensionless or a table). Default: required."
+      "default": null,
+      "description": "The robot. Required when `[source]` is `\"simulator\"`; omitted when replaying a recording.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
     },
     "zone": {
       "default": [],
@@ -848,7 +866,6 @@
   },
   "required": [
     "source",
-    "vehicle",
     "output"
   ],
   "title": "DriveSections",

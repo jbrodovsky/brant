@@ -66,7 +66,10 @@ pub(super) fn generate() -> Result<()> {
                     code.push_str(&serializer(item)?);
                 }
             }
-            Item::Enum(item) => code.push_str(&enum_model(item)?),
+            Item::Enum(item) => {
+                code.push_str(&enum_model(item)?);
+                defaults.push_str(&enum_default_fields(item)?);
+            }
             _ => {}
         }
     }
@@ -220,6 +223,55 @@ fn default_fields(item: &syn::ItemStruct) -> Result<String> {
     }
     output.push_str("},");
     Ok(output)
+}
+
+/// Default values for defaulted fields inside tagged enum variants, keyed by `"EnumName::kind_tag"`.
+fn enum_default_fields(item: &syn::ItemEnum) -> Result<String> {
+    let name = item.ident.to_string();
+    let rename_all = setting(&item.attrs, "rename_all")?;
+    let mut output = String::new();
+    for variant in &item.variants {
+        let syn::Fields::Named(fields) = &variant.fields else {
+            continue;
+        };
+        let mut entries = String::new();
+        for field in &fields.named {
+            if setting(&field.attrs, "default")?.is_none() {
+                continue;
+            }
+            let ident = field.ident.as_ref().ok_or("unnamed field")?;
+            let key = ident.to_string();
+            let value = default_expression(&field.ty);
+            write!(entries, "{key:?}: {value},")?;
+        }
+        if !entries.is_empty() {
+            let tag = variant_tag(&variant.ident.to_string(), rename_all.as_deref());
+            write!(output, "{:?}: {{{entries}}},", format!("{name}::{tag}"))?;
+        }
+    }
+    Ok(output)
+}
+
+/// Serialized `kind` tag for `ident` under `rename_all`.
+fn variant_tag(ident: &str, rename_all: Option<&str>) -> String {
+    if rename_all.is_some_and(|rule| rule.contains("kebab-case")) {
+        let mut kebab = String::new();
+        for (index, ch) in ident.chars().enumerate() {
+            if ch.is_uppercase() {
+                if index > 0 {
+                    kebab.push('-');
+                }
+                kebab.extend(ch.to_lowercase());
+            } else {
+                kebab.push(ch);
+            }
+        }
+        kebab
+    } else if rename_all.is_some_and(|rule| rule.contains("lowercase")) {
+        ident.to_lowercase()
+    } else {
+        ident.to_owned()
+    }
 }
 
 /// Schema adapters for the hand-written TOML readers and external date/model types.

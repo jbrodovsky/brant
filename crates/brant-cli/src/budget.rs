@@ -16,7 +16,7 @@ use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length::meter;
 use strapdown_cli::table::table;
 
-use crate::config::{ConfigError, FlightConfig, SailConfig, SensorsConfig, is_sail_file};
+use crate::config::{ConfigError, FlightConfig, FlightSource, SailConfig, SailSource, SensorsConfig, is_sail_file};
 use crate::fly::{ErrorSource, FlightError, FlightSummary, Sources, boat, run_with};
 
 /// Why there is no budget.
@@ -25,6 +25,9 @@ pub enum BudgetError {
     /// There are no flights to compare.
     #[error("a budget needs at least one run")]
     NoRuns,
+    /// The config is for a recorded log rather than a simulation.
+    #[error("an error budget needs a simulated flight or boat trip, not a recording")]
+    NotSimulated,
     /// A ground station commands the vehicle, so no two flights are the same.
     #[error("a budget needs a flight that is the same each time: take `[mavlink]` out, and name a mission or legs")]
     GroundStation,
@@ -68,8 +71,8 @@ impl BudgetConfig {
     ///
     /// # Errors
     ///
-    /// Returns a [`ConfigError`] if the file cannot be read, is not TOML, lacks a key, has a key or a part that is not
-    /// known, or is for a replay.
+    /// Returns a [`ConfigError`] if the file cannot be read, is not TOML, lacks a key, or has a key or a part that is not
+    /// known.
     pub fn read(path: &Path) -> Result<Self, ConfigError> {
         if is_sail_file(path)? {
             Ok(Self::Sail(SailConfig::read(path)?))
@@ -240,15 +243,25 @@ pub fn run(config: &FlightConfig, runs: u32) -> Result<Budget, BudgetError> {
     if runs == 0 {
         return Err(BudgetError::NoRuns);
     }
+    let FlightSource::Simulator {
+        seed: first_seed,
+        gnss_outage,
+        ..
+    } = config.source
+    else {
+        return Err(BudgetError::NotSimulated);
+    };
     if config.mavlink.is_some() {
         return Err(BudgetError::GroundStation);
     }
     crate::fly::check(config).map_err(BudgetError::Unusable)?;
     let sources = sources_of(&config.sensors_on_board(), config.mission.is_some());
-    let measure = Measure::for_outage(config.source.gnss_outage.is_some());
-    compute(config.source.seed, runs, measure, sources, |sources, seed, folder| {
+    let measure = Measure::for_outage(gnss_outage.is_some());
+    compute(first_seed, runs, measure, sources, |sources, next_seed, folder| {
         let mut copy = config.clone();
-        copy.source.seed = seed;
+        if let FlightSource::Simulator { seed, .. } = &mut copy.source {
+            *seed = next_seed;
+        }
         folder.clone_into(&mut copy.output.folder);
         run_with(&copy, sources)
     })
@@ -261,18 +274,28 @@ pub fn run(config: &FlightConfig, runs: u32) -> Result<Budget, BudgetError> {
 ///
 /// # Errors
 ///
-/// Returns a [`BudgetError`] if there are no runs, if a trip can't be sailed to its end, or if one is over before its
-/// GNSS outage begins.
+/// Returns a [`BudgetError`] if there are no runs, if the config is not simulated, if a trip can't be sailed to its end,
+/// or if one is over before its GNSS outage begins.
 pub fn run_sail(config: &SailConfig, runs: u32) -> Result<Budget, BudgetError> {
     if runs == 0 {
         return Err(BudgetError::NoRuns);
     }
+    let SailSource::Simulator {
+        seed: first_seed,
+        gnss_outage,
+        ..
+    } = config.source
+    else {
+        return Err(BudgetError::NotSimulated);
+    };
     crate::sail::check(config).map_err(BudgetError::Unusable)?;
     let sources = sources_of(&config.sensors_on_board(), true);
-    let measure = Measure::for_outage(config.source.gnss_outage.is_some());
-    compute(config.source.seed, runs, measure, sources, |sources, seed, folder| {
+    let measure = Measure::for_outage(gnss_outage.is_some());
+    compute(first_seed, runs, measure, sources, |sources, next_seed, folder| {
         let mut copy = config.clone();
-        copy.source.seed = seed;
+        if let SailSource::Simulator { seed, .. } = &mut copy.source {
+            *seed = next_seed;
+        }
         folder.clone_into(&mut copy.output.folder);
         boat::run_with(&copy, sources)
     })

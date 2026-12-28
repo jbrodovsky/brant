@@ -1,6 +1,6 @@
 //! What a vehicle can just fly is flown well, and what it can't is refused.
 
-use brant_cli::config::{FlightConfig, LegConfig, OrbitDirection, VehicleKind, WindConfig};
+use brant_cli::config::{FlightConfig, FlightSource, LegConfig, OrbitDirection, VehicleKind, WindConfig};
 use brant_cli::fly::{self, FlightError, FlightSummary};
 use brant_flight::{FixedWing, Multirotor, Vehicle, aerosonde, x500};
 use strapdown::uom::si::f64::{Length, Velocity};
@@ -20,8 +20,11 @@ fn meters(number: f64) -> Length {
 fn line(vehicle: VehicleKind, start_height: f64, speed: f64, climb_rate: f64) -> FlightConfig {
     let name = format!("limits_{vehicle:?}_{start_height}_{speed:.3}_{climb_rate:.3}");
     let mut config = one_line(vehicle, SECONDS, &folder(&name));
-    config.source.start.height_m = start_height;
-    config.source.start.speed_m_s = Some(speed);
+    let FlightSource::Simulator { start, .. } = &mut config.source else {
+        panic!("expected simulator source");
+    };
+    start.height_m = start_height;
+    start.speed_m_s = Some(speed);
     config.leg = vec![LegConfig::Line {
         north_m: SECONDS * speed,
         east_m: 0.0,
@@ -109,7 +112,10 @@ fn a_vehicle_flies_as_fast_and_as_slowly_as_is_not_refused() {
 #[test]
 fn a_flight_against_the_wind_may_take_its_time() {
     let mut config = one_line(VehicleKind::FixedWing, 40.0, &folder("against_the_wind"));
-    config.source.wind = WindConfig::Steady {
+    let FlightSource::Simulator { wind, .. } = &mut config.source else {
+        panic!("expected simulator source");
+    };
+    *wind = WindConfig::Steady {
         to_north_m_s: -20.0,
         to_east_m_s: 0.0,
     };
@@ -165,7 +171,10 @@ fn orbit_and_line(center: [f64; 2], radius_m: f64, turns: f64, climb: f64, speed
 /// higher. After it comes a level line.
 fn orbit(name: &str, wind: f64, center: [f64; 2], radius_m: f64, turns: f64, climb: f64) -> FlightConfig {
     let mut config = one_line(VehicleKind::FixedWing, SECONDS, &folder(name));
-    config.source.wind = WindConfig::Steady {
+    let FlightSource::Simulator { wind: config_wind, .. } = &mut config.source else {
+        panic!("expected simulator source");
+    };
+    *config_wind = WindConfig::Steady {
         to_north_m_s: wind,
         to_east_m_s: 0.0,
     };
@@ -205,7 +214,10 @@ fn the_way_to_an_orbit_may_be_against_the_wind() {
     let summary = fly::run(&config).unwrap();
     assert!(summary.legs[1].height.rms < meters(2.0), "{summary}");
     // In still air it isn't.
-    config.source.wind = WindConfig::None {};
+    let FlightSource::Simulator { wind, .. } = &mut config.source else {
+        panic!("expected simulator source");
+    };
+    *wind = WindConfig::None {};
     assert_refused(&config, "height_m: ");
 }
 
@@ -271,7 +283,10 @@ fn a_limit_itself_is_not_refused() {
     }
     // The wind blows at 22.9 m/s, and the aircraft must be 1 m/s faster.
     let mut config = line(VehicleKind::FixedWing, 250.0, 23.9, 0.0);
-    config.source.wind = WindConfig::Steady {
+    let FlightSource::Simulator { wind, .. } = &mut config.source else {
+        panic!("expected simulator source");
+    };
+    *wind = WindConfig::Steady {
         to_north_m_s: 6.0,
         to_east_m_s: 22.1,
     };

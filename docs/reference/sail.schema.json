@@ -592,6 +592,7 @@
           "description": "Crosses towards the leg at an angle that gets smaller the closer the vehicle is.",
           "properties": {
             "approach_angle_deg": {
+              "default": null,
               "description": "The angle far from the leg, in degrees.\nUnit: degrees. Default: omitted; see the description for its effect.",
               "format": "double",
               "type": [
@@ -600,6 +601,7 @@
               ]
             },
             "gain_per_m": {
+              "default": null,
               "description": "How soon the angle gets smaller, per metre. At a distance of 1 over this, it is half of the largest.\nUnit: 1/m. Default: omitted; see the description for its effect.",
               "format": "double",
               "type": [
@@ -632,6 +634,7 @@
               "type": "string"
             },
             "lookahead_m": {
+              "default": null,
               "description": "How far ahead, in metres.\nUnit: metres. Default: omitted; see the description for its effect.",
               "format": "double",
               "type": [
@@ -652,6 +655,7 @@
           "description": "The same with an integral, which takes out a steady distance from the leg.",
           "properties": {
             "integral_gain_m_s": {
+              "default": null,
               "description": "How quickly the integral grows, in m/s.\nUnit: m/s. Default: omitted; see the description for its effect.",
               "format": "double",
               "type": [
@@ -666,6 +670,7 @@
               "type": "string"
             },
             "lookahead_m": {
+              "default": null,
               "description": "How far ahead, in metres.\nUnit: metres. Default: omitted; see the description for its effect.",
               "format": "double",
               "type": [
@@ -692,6 +697,7 @@
               "type": "string"
             },
             "lookahead_m": {
+              "default": null,
               "description": "How far away, in metres.\nUnit: metres. Default: omitted; see the description for its effect.",
               "format": "double",
               "type": [
@@ -1106,6 +1112,124 @@
       },
       "type": "object"
     },
+    "SailSource": {
+      "description": "Where a trip gets its measurements from: simulated water or a recorded log. In a config file, `kind` says which.",
+      "oneOf": [
+        {
+          "additionalProperties": {
+            "not": {}
+          },
+          "description": "The simulated water: its random numbers, its date, the start, how it moves and what goes wrong.",
+          "properties": {
+            "current": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/CurrentConfig"
+                }
+              ],
+              "default": {
+                "to_east_m_s": 0.0,
+                "to_north_m_s": 0.0
+              },
+              "description": "How the water flows. By default, it stands still.\nUnit: none (dimensionless or a table). Default: `{\"to_east_m_s\":0.0,\"to_north_m_s\":0.0}`."
+            },
+            "date": {
+              "description": "The day of the trip, for the [Earth's magnetic field](strapdown_cli::magnetic_field).\nUnit: calendar date. Default: required.",
+              "format": "date",
+              "type": "string"
+            },
+            "gnss_outage": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/OutageConfig"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "A time in which the GNSS receiver gives nothing.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+            },
+            "kind": {
+              "enum": [
+                "simulator"
+              ],
+              "type": "string"
+            },
+            "seed": {
+              "description": "Which random numbers the sensors and the waves get. The same config with the same seed gives the same trip,\nbit for bit.\nUnit: none (dimensionless or a table). Default: required.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "start": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/StartConfig"
+                }
+              ],
+              "description": "Where the boat is moored. Its height is that of the water, its course is where the nose points, and it has\nno speed.\nUnit: none (dimensionless or a table). Default: required."
+            },
+            "waves": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/WavesConfig"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "The waves. By default, there are none.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+            }
+          },
+          "required": [
+            "kind",
+            "seed",
+            "date",
+            "start"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": {
+            "not": {}
+          },
+          "description": "A recorded `.mcap` log to replay through the estimator.",
+          "properties": {
+            "align": {
+              "default": false,
+              "description": "Whether to align the estimator from stationary samples at the start of the recording instead of using its\nrecorded start state.\nUnit: none (dimensionless or a table). Default: `false`.",
+              "type": "boolean"
+            },
+            "date": {
+              "default": null,
+              "description": "The day of the trip, for the [Earth's magnetic field](strapdown_cli::magnetic_field), when the estimator uses\na magnetometer.\nUnit: calendar date. Default: omitted; see the description for its effect.",
+              "format": "date",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "enum": [
+                "recording"
+              ],
+              "type": "string"
+            },
+            "path": {
+              "description": "The recorded log file, relative to the folder in which the program runs.\nUnit: path. Default: required.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "path"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "SensorFile": {
       "additionalProperties": {
         "not": {}
@@ -1247,18 +1371,6 @@
       ],
       "description": "An inline sensor package or its external file."
     },
-    "SimulatorKind": {
-      "description": "The kind of a flight's source.",
-      "oneOf": [
-        {
-          "description": "The simulator.",
-          "enum": [
-            "simulator"
-          ],
-          "type": "string"
-        }
-      ]
-    },
     "StartConfig": {
       "additionalProperties": {
         "not": {}
@@ -1300,84 +1412,6 @@
         "longitude_deg",
         "height_m",
         "course_deg"
-      ],
-      "type": "object"
-    },
-    "WaterSource": {
-      "additionalProperties": {
-        "not": {}
-      },
-      "description": "The simulated water: its random numbers, its date, the start, how it moves and what goes wrong.",
-      "properties": {
-        "current": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/CurrentConfig"
-            }
-          ],
-          "default": {
-            "to_east_m_s": 0.0,
-            "to_north_m_s": 0.0
-          },
-          "description": "How the water flows. By default, it stands still.\nUnit: none (dimensionless or a table). Default: `{\"to_east_m_s\":0.0,\"to_north_m_s\":0.0}`."
-        },
-        "date": {
-          "description": "The day of the trip, for the [Earth's magnetic field](strapdown_cli::magnetic_field).\nUnit: calendar date. Default: required.",
-          "format": "date",
-          "type": "string"
-        },
-        "gnss_outage": {
-          "anyOf": [
-            {
-              "$ref": "#/definitions/OutageConfig"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "A time in which the GNSS receiver gives nothing.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
-        },
-        "kind": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/SimulatorKind"
-            }
-          ],
-          "description": "What kind of source it is. A trip has only this one.\nUnit: none (dimensionless or a table). Default: required."
-        },
-        "seed": {
-          "description": "Which random numbers the sensors and the waves get. The same config with the same seed gives the same trip, bit for bit.\nUnit: none (dimensionless or a table). Default: required.",
-          "format": "uint64",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "start": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/StartConfig"
-            }
-          ],
-          "description": "Where the boat is moored. Its height is that of the water, its course is where the nose points, and it has no speed.\nUnit: none (dimensionless or a table). Default: required."
-        },
-        "waves": {
-          "anyOf": [
-            {
-              "$ref": "#/definitions/WavesConfig"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "The waves. By default, there are none.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
-        }
-      },
-      "required": [
-        "kind",
-        "seed",
-        "date",
-        "start"
       ],
       "type": "object"
     },
@@ -1427,28 +1461,40 @@
       "description": "How well the boat has to know where it is before it is let go.\nUnit: none (dimensionless or a table). Default: `ArmingConfig::default()`."
     },
     "estimator": {
-      "allOf": [
+      "anyOf": [
         {
           "$ref": "#/definitions/EstimatorConfig"
+        },
+        {
+          "type": "null"
         }
       ],
-      "description": "The estimator with which the autopilot sails. Its defaults are those of a flight.\nUnit: none (dimensionless or a table). Default: required."
+      "default": null,
+      "description": "The estimator with which the autopilot sails, or that replays a recording. Its defaults are those of a flight.\nRequired when `[source]` is `\"simulator\"`; when replaying a recording, omitting it selects an EKF with rollback.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
     },
     "guidance": {
-      "allOf": [
+      "anyOf": [
         {
           "$ref": "#/definitions/GuidanceConfig"
+        },
+        {
+          "type": "null"
         }
       ],
-      "description": "The law that steers along a line.\nUnit: none (dimensionless or a table). Default: required."
+      "default": null,
+      "description": "The law that steers along a line. Required when `[source]` is `\"simulator\"`; omitted when replaying a recording.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
     },
     "mission": {
-      "allOf": [
+      "anyOf": [
         {
           "$ref": "#/definitions/MissionSource"
+        },
+        {
+          "type": "null"
         }
       ],
-      "description": "Where to go.\nUnit: none (dimensionless or a table). Default: required."
+      "default": null,
+      "description": "Where to go. Required when `[source]` is `\"simulator\"`; omitted when replaying a recording.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
     },
     "output": {
       "allOf": [
@@ -1473,26 +1519,26 @@
     "source": {
       "allOf": [
         {
-          "$ref": "#/definitions/WaterSource"
+          "$ref": "#/definitions/SailSource"
         }
       ],
-      "description": "The simulated water.\nUnit: none (dimensionless or a table). Default: required."
+      "description": "The simulated water or a recorded log to replay.\nUnit: none (dimensionless or a table). Default: required."
     },
     "vehicle": {
-      "allOf": [
+      "anyOf": [
         {
           "$ref": "#/definitions/BoatConfig"
+        },
+        {
+          "type": "null"
         }
       ],
-      "description": "The boat.\nUnit: none (dimensionless or a table). Default: required."
+      "default": null,
+      "description": "The boat. Required when `[source]` is `\"simulator\"`; omitted when replaying a recording.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
     }
   },
   "required": [
     "source",
-    "vehicle",
-    "estimator",
-    "guidance",
-    "mission",
     "output"
   ],
   "title": "SailFile",

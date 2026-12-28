@@ -8,6 +8,7 @@
 # its unit. An unknown key is an error. --to, --rooms, --seed and --output on the
 # command line win over this file.
 
+# "simulator" simulates rooms; "recording" replays an existing drive .mcap log.
 [source]
 kind = "simulator"
 # The same seed gives the same drive. Another one gives other errors of the
@@ -15,6 +16,8 @@ kind = "simulator"
 seed = 1
 # A floor plan of your own. Without one, it is an office of six rooms.
 #rooms = "my-rooms.toml"
+# Only with `kind = "recording"`: the recorded .mcap drive log to replay.
+#path = "drive.mcap"
 
 [vehicle]
 # A round robot on two driven wheels. There is no other one yet.

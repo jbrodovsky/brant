@@ -54,18 +54,28 @@ fn a_flight_its_drift_and_a_replay_are_written_as_json() {
 
     let config = "[source]\nkind = \"recording\"\npath = \"flight.mcap\"\n[[estimator]]\nkind = \"ekf\"\n[output]\nfolder = \"replay\"\n";
     fs::write(folder.join("replay.toml"), config).unwrap();
-    let (code, replay) = brant(&folder, &["replay", "replay.toml"]);
+    let (code, compared) = brant(&folder, &["doctor", "compare", "replay.toml"]);
     assert_eq!(code, Some(0));
-    let filters = &replay["filters"];
+    let filters = &compared["filters"];
     assert_eq!(filters[0]["name"], "ekf");
     assert!(filters[0]["accepted"].as_u64().unwrap() > 200);
     // Nothing was withheld.
     assert!(filters[0]["error_at_fixes_rms_m"].is_null());
     assert!(folder.join("replay/replay.mcap").is_file());
 
-    let (code, compared) = brant(&folder, &["doctor", "compare", "replay.toml"]);
+    let (code, single_replay) = brant(&folder, &["fly", "--replay", "flight.mcap", "-o", "fly-replay"]);
     assert_eq!(code, Some(0));
-    assert_eq!(compared, replay);
+    assert_eq!(single_replay["filters"][0]["name"], "ekf");
+    assert!(single_replay["filters"][0]["accepted"].as_u64().unwrap() > 200);
+    assert!(folder.join("fly-replay/replay.mcap").is_file());
+
+    // Top-level `brant replay` is removed.
+    let removed = Command::new(env!("CARGO_BIN_EXE_brant"))
+        .args(["replay", "replay.toml"])
+        .current_dir(&folder)
+        .output()
+        .unwrap();
+    assert_eq!(removed.status.code(), Some(2));
 
     let before = fs::read_to_string(folder.join("replay.toml")).unwrap();
     let refused = Command::new(env!("CARGO_BIN_EXE_brant"))
@@ -76,7 +86,7 @@ fn a_flight_its_drift_and_a_replay_are_written_as_json() {
     assert_eq!(refused.status.code(), Some(1));
     assert_eq!(fs::read_to_string(folder.join("replay.toml")).unwrap(), before);
 
-    for results in [&flight, &outage, &replay, &compared] {
+    for results in [&flight, &outage, &compared, &single_replay] {
         assert_eq!(results["format"], 1);
     }
 }

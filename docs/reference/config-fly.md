@@ -21,16 +21,16 @@ A flight as its file has it, before the estimator is told of the sensors.
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
 | `arming` | ArmingConfig | `{"height_m":5.0,"most_imu_noise":5.0,"position_m":3.0}` | none | How well the vehicle has to know where it is before it takes off. It isn't for legs, which begin in the air. Unit: none (dimensionless or a table). Default: `ArmingConfig::default()`. |
-| `controller` | ControllerConfig | `required` | none | What holds the attitude. Unit: none (dimensionless or a table). Default: required. |
-| `estimator` | EstimatorConfig | `required` | none | The one estimator that the autopilot flies with. To compare it with others, replay the flight's log.  In a file with `[sensors]`, what this leaves out about them is as they are: the noise of the IMU, the place of the antenna, and whether there is a barometer and a magnetometer.  In a file, `late_measurements` is `Rollback` by default, because the fixes of every real receiver come late. In code, `EstimatorConfig::new` doesn't use them. Unit: none (dimensionless or a table). Default: required. |
-| `guidance` | GuidanceConfig | `required` | none | The law that steers along a leg. Unit: none (dimensionless or a table). Default: required. |
+| `controller` | ControllerConfig or null | `null` | none | What holds the attitude. Required when `[source]` is `"simulator"`; omitted when replaying a recording. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `estimator` | EstimatorConfig or null | `null` | none | The one estimator that the autopilot flies with, or that replays a recording. To compare several filters, use `brant doctor compare`.  In a file with `[sensors]`, what this leaves out about them is as they are: the noise of the IMU, the place of the antenna, and whether there is a barometer and a magnetometer.  In a file, `late_measurements` is `Rollback` by default, because the fixes of every real receiver come late. In code, `EstimatorConfig::new` doesn't use them. Required when `[source]` is `"simulator"`; when replaying a recording, omitting it selects an EKF with rollback. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `guidance` | GuidanceConfig or null | `null` | none | The law that steers along a leg. Required when `[source]` is `"simulator"`; omitted when replaying a recording. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `leg` | array of LegConfig | `[]` | none | The legs, in the order in which they are flown. A flight has legs or a mission, and not both. Unit: none (dimensionless or a table). Default: empty list. |
 | `mavlink` | MavlinkConfig or null | `null` | none | Lets a ground station plan the mission and command the vehicle, in place of legs or a mission file. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `mission` | MissionSource or null | `null` | none | The mission to fly in place of legs, from the ground to the ground. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `output` | Output | `required` | none | Where the results go. Unit: none (dimensionless or a table). Default: required. |
 | `sensors` | SensorsSection or null | `null` | none | The sensors that the vehicle carries. `None` is the standard ones of the vehicle.  In a file, `[sensors]` describes them, or names a file that does: `file = "sensors.toml"`. That path is relative to the folder in which the program runs, and only `read` follows it. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
-| `source` | SimulatorSource | `required` | none | The simulated world. Unit: none (dimensionless or a table). Default: required. |
-| `vehicle` | VehicleConfig | `required` | none | The vehicle. Unit: none (dimensionless or a table). Default: required. |
+| `source` | FlightSource | `required` | none | The simulated world or a recorded log to replay. Unit: none (dimensionless or a table). Default: required. |
+| `vehicle` | VehicleConfig or null | `null` | none | The vehicle. Required when `[source]` is `"simulator"`; omitted when replaying a recording. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 
 ### AirspeedConfig
 
@@ -152,6 +152,36 @@ An unscented Kalman filter.
 
 ["ukf"]
 
+### FlightSource
+
+Where a flight gets its measurements from: the simulator or a recorded log. In a config file, `kind` says which.
+
+### FlightSource variant 1
+
+The simulated world: its random numbers, its date, the start, the wind and what goes wrong.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `date` | string | `required` | calendar date | The day of the flight, for the Earth's magnetic field. Unit: calendar date. Default: required. |
+| `gnss_outage` | OutageConfig or null | `null` | none | A time in which the GNSS receiver gives nothing. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `imu_failure` | array of ImuFailureConfig | `[]` | none | The failures of IMUs, each written `[[source.imu_failure]]`. Unit: none (dimensionless or a table). Default: `[]`. |
+| `kind` | ["simulator"] | `required` | none | Selects this variant. |
+| `mag_outage` | OutageConfig or null | `null` | none | The same for the magnetometer. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `seed` | integer | `required` | none | Which random numbers the sensors and the gusts get. The same config with the same seed gives the same flight, bit for bit. Unit: none (dimensionless or a table). Default: required. |
+| `start` | StartConfig | `required` | none | Where the flight starts, and how. Unit: none (dimensionless or a table). Default: required. |
+| `wind` | WindConfig | `{"kind":"none"}` | none | The wind. Unit: none (dimensionless or a table). Default: `{"kind":"none"}`. |
+
+### FlightSource variant 2
+
+A recorded `.mcap` log to replay through the estimator.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `align` | boolean | `false` | none | Whether to align the estimator from stationary samples at the start of the recording instead of using its recorded start state. Unit: none (dimensionless or a table). Default: `false`. |
+| `date` | ["string","null"] | `null` | calendar date | The day of the flight, for the Earth's magnetic field, when the estimator uses a magnetometer. Unit: calendar date. Default: omitted; see the description for its effect. |
+| `kind` | ["recording"] | `required` | none | Selects this variant. |
+| `path` | string | `required` | path | The recorded log file, relative to the folder in which the program runs. Unit: path. Default: required. |
+
 ### GnssConfig
 
 A GNSS receiver. Each number that is `None` is that of the model.
@@ -186,8 +216,8 @@ Crosses towards the leg at an angle that gets smaller the closer the vehicle is.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
-| `approach_angle_deg` | ["number","null"] | `omit; see description` | degrees | The angle far from the leg, in degrees. Unit: degrees. Default: omitted; see the description for its effect. |
-| `gain_per_m` | ["number","null"] | `omit; see description` | 1/m | How soon the angle gets smaller, per metre. At a distance of 1 over this, it is half of the largest. Unit: 1/m. Default: omitted; see the description for its effect. |
+| `approach_angle_deg` | ["number","null"] | `null` | degrees | The angle far from the leg, in degrees. Unit: degrees. Default: omitted; see the description for its effect. |
+| `gain_per_m` | ["number","null"] | `null` | 1/m | How soon the angle gets smaller, per metre. At a distance of 1 over this, it is half of the largest. Unit: 1/m. Default: omitted; see the description for its effect. |
 | `kind` | ["vector-field"] | `required` | none | Selects this variant. |
 
 ### GuidanceConfig variant 2
@@ -197,7 +227,7 @@ Aims at a point of the leg ahead of the vehicle.
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
 | `kind` | ["line-of-sight"] | `required` | none | Selects this variant. |
-| `lookahead_m` | ["number","null"] | `omit; see description` | m | How far ahead, in metres. Unit: metres. Default: omitted; see the description for its effect. |
+| `lookahead_m` | ["number","null"] | `null` | m | How far ahead, in metres. Unit: metres. Default: omitted; see the description for its effect. |
 
 ### GuidanceConfig variant 3
 
@@ -205,9 +235,9 @@ The same with an integral, which takes out a steady distance from the leg.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
-| `integral_gain_m_s` | ["number","null"] | `omit; see description` | m/s | How quickly the integral grows, in m/s. Unit: m/s. Default: omitted; see the description for its effect. |
+| `integral_gain_m_s` | ["number","null"] | `null` | m/s | How quickly the integral grows, in m/s. Unit: m/s. Default: omitted; see the description for its effect. |
 | `kind` | ["integral-line-of-sight"] | `required` | none | Selects this variant. |
-| `lookahead_m` | ["number","null"] | `omit; see description` | m | How far ahead, in metres. Unit: metres. Default: omitted; see the description for its effect. |
+| `lookahead_m` | ["number","null"] | `null` | m | How far ahead, in metres. Unit: metres. Default: omitted; see the description for its effect. |
 
 ### GuidanceConfig variant 4
 
@@ -216,7 +246,7 @@ Flies an arc to a point of the leg that is a fixed distance away.
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
 | `kind` | ["pure-pursuit"] | `required` | none | Selects this variant. |
-| `lookahead_m` | ["number","null"] | `omit; see description` | m | How far away, in metres. Unit: metres. Default: omitted; see the description for its effect. |
+| `lookahead_m` | ["number","null"] | `null` | m | How far away, in metres. Unit: metres. Default: omitted; see the description for its effect. |
 
 ### ImuConfig
 
@@ -523,31 +553,6 @@ SensorsConfig
 A package file.
 
 SensorFile
-
-### SimulatorKind
-
-The kind of a flight's source.
-
-### SimulatorKind variant 1
-
-The simulator.
-
-["simulator"]
-
-### SimulatorSource
-
-The simulated world: its random numbers, its date, the start, the wind and what goes wrong.
-
-| Key | Type / values | Default | Unit | Description |
-| --- | --- | --- | --- | --- |
-| `date` | string | `required` | calendar date | The day of the flight, for the Earth's magnetic field. Unit: calendar date. Default: required. |
-| `gnss_outage` | OutageConfig or null | `null` | none | A time in which the GNSS receiver gives nothing. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
-| `imu_failure` | array of ImuFailureConfig | `[]` | none | The failures of IMUs, each written `[[source.imu_failure]]`. Unit: none (dimensionless or a table). Default: `[]`. |
-| `kind` | SimulatorKind | `required` | none | What kind of source it is. A flight has only this one. Unit: none (dimensionless or a table). Default: required. |
-| `mag_outage` | OutageConfig or null | `null` | none | The same for the magnetometer. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
-| `seed` | integer | `required` | none | Which random numbers the sensors and the gusts get. The same config with the same seed gives the same flight, bit for bit. Unit: none (dimensionless or a table). Default: required. |
-| `start` | StartConfig | `required` | none | Where the flight starts, and how. Unit: none (dimensionless or a table). Default: required. |
-| `wind` | WindConfig | `{"kind":"none"}` | none | The wind. Unit: none (dimensionless or a table). Default: `{"kind":"none"}`. |
 
 ### StartConfig
 

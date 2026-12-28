@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 
 use brant_cli::config::{
     AirspeedConfig, ArmingConfig, BaroConfig, ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind,
-    FlightConfig, GnssConfig, GuidanceConfig, ImuConfig, LateMeasurements, LegConfig, MagConfig, OrbitDirection,
-    Output, SensorsConfig, SimulatorKind, SimulatorSource, StartConfig, VehicleConfig, VehicleKind, WindConfig,
+    FlightConfig, FlightSource, GnssConfig, GuidanceConfig, ImuConfig, LateMeasurements, LegConfig, MagConfig,
+    OrbitDirection, Output, SensorsConfig, StartConfig, VehicleConfig, VehicleKind, WindConfig,
 };
 use brant_cli::fly::FlightSummary;
 use strapdown::MeasurementKind;
@@ -126,8 +126,7 @@ pub(crate) fn in_code(vehicle: VehicleKind, output: &Path) -> FlightConfig {
         VehicleKind::FixedWing => (25.0, 120.0, 200.0),
     };
     FlightConfig {
-        source: SimulatorSource {
-            kind: SimulatorKind::Simulator,
+        source: FlightSource::Simulator {
             seed: 7,
             date: Date {
                 year: 2026,
@@ -248,8 +247,11 @@ pub(crate) fn one_line(vehicle: VehicleKind, seconds: f64, output: &Path) -> Fli
         VehicleKind::FixedWing => 25.0,
     };
     let mut config = in_code(vehicle, output);
-    config.source.start.course_deg = 0.0;
-    config.source.wind = WindConfig::None {};
+    let FlightSource::Simulator { start, wind, .. } = &mut config.source else {
+        panic!("expected simulator source");
+    };
+    start.course_deg = 0.0;
+    *wind = WindConfig::None {};
     config.sensors = None;
     config.estimator = EstimatorConfig {
         baro: true,

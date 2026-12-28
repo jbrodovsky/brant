@@ -96,6 +96,21 @@ fn enrich(schema: &mut Value, name: &str) {
     {
         object.remove("required");
     }
+    if let Some(variants) = schema.get_mut("oneOf").and_then(Value::as_array_mut) {
+        for variant in variants {
+            let tag = variant
+                .get("properties")
+                .and_then(|properties| properties.get("kind"))
+                .and_then(|kind| kind.get("enum"))
+                .and_then(Value::as_array)
+                .and_then(|values| values.first())
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            if let Some(tag) = tag {
+                enrich(variant, &format!("{name}::{tag}"));
+            }
+        }
+    }
 }
 
 fn reference(kind: &str, schema: &Value) -> Result<String, std::fmt::Error> {
@@ -224,7 +239,7 @@ fn clean(text: &str) -> String {
 }
 
 fn unit(key: &str) -> &'static str {
-    if matches!(key, "folder" | "file" | "rooms") {
+    if matches!(key, "folder" | "file" | "rooms" | "path") {
         return "path";
     }
     if key == "date" {
@@ -392,9 +407,10 @@ mod tests {
             let mut unknown = value.clone();
             unknown["unknown_setting"] = json!(1);
             assert!(!validator.is_valid(&unknown), "{kind}: unknown root key");
+            let required_key = if kind == "plan" { "vehicle" } else { "output" };
             let mut missing = value.clone();
-            missing.as_object_mut().ok_or("not an object")?.remove("vehicle");
-            assert!(!validator.is_valid(&missing), "{kind}: missing vehicle");
+            missing.as_object_mut().ok_or("not an object")?.remove(required_key);
+            assert!(!validator.is_valid(&missing), "{kind}: missing {required_key}");
             let mut wrong = value;
             wrong["vehicle"]["kind"] = json!(1);
             assert!(!validator.is_valid(&wrong), "{kind}: wrong selector type");
@@ -424,7 +440,13 @@ mod tests {
         let parsed: brant_cli::config::FlightConfig = document.clone().try_into()?;
         assert!(validator.is_valid(&toml_json(&document)));
         assert_eq!(parsed.arming, brant_cli::config::ArmingConfig::default());
-        assert_eq!(parsed.source.wind, brant_cli::config::WindConfig::None {});
+        assert!(matches!(
+            parsed.source,
+            brant_cli::config::FlightSource::Simulator {
+                wind: brant_cli::config::WindConfig::None {},
+                ..
+            }
+        ));
         assert_eq!(
             parsed.estimator.late_measurements,
             brant_cli::config::LateMeasurements::Rollback

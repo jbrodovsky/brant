@@ -13,14 +13,13 @@ Usage: brant <COMMAND>
 
 Commands:
   setup    Print a config file to start from, with every option, or make one from your answers
-  fly      Fly a multirotor or a fixed-wing in a simulator, as a config file says, and print how it went
+  fly      Fly a multirotor or a fixed-wing in a simulator, or replay a recorded flight log, and print how it went
   plan     Plan a mission to a goal and back, around fences and hills, and write it to a file
-  drive    Let a robot map simulated rooms, and then drive where you say by that map
-  sail     Sail a boat through a mission in a simulator, as a config file says, and print how it went
+  drive    Let a robot map simulated rooms and drive where you say, or replay a recorded drive log
+  sail     Sail a boat through a mission in a simulator, or replay a recorded log, and print how it went
   record   Read a GNSS receiver and an IMU on a Linux computer, navigate with them, and write a log that can be replayed
   doctor   Diagnose flight logs, GNSS outages, sensor error budgets and filter comparisons
-  convert  Turn a flight log into one that `strapdown replay` can run through other filters, or into a table for analysis
-  replay   Run a log through the navigation filters that a config file names, and print how they did
+  convert  Turn a flight log into one that `brant fly --replay` or `brant doctor compare` can run through filters, or into a table for analysis
   diagram  Check the block diagrams in a Rust file without compiling it, and show them in a browser while you write
   tags     Say where pictures were taken, by the AprilTags in them
   help     Print this message or the help of the given subcommand(s)
@@ -73,24 +72,27 @@ Options:
 ## `brant fly`
 
 ```text
-Fly a multirotor or a fixed-wing in a simulator, as a config file says, and print how it went.
+Fly a multirotor or a fixed-wing in a simulator, or replay a recorded flight log, and print how it went.
 
-The config names legs to fly in the air, or a mission file from `plan` to fly from the ground to the ground. Or it opens the vehicle to a ground station that speaks MAVLink, such as QGroundControl, which plans the mission.
+For a simulation, the config names legs to fly in the air, or a mission file from `plan` to fly from the ground to the ground, or opens the vehicle to a ground station that speaks MAVLink, such as QGroundControl. Once the flight is over, the output folder holds flight.mcap, a log with what the estimator was given, its solutions and reports, the truth and the actuators, and two plots, track.svg and height-airspeed.svg. A flight that ends badly leaves older ones as they were, and its log is failed-flight.mcap.
 
-The config also names a folder. Once the flight is over, it holds flight.mcap, a log with what the estimator was given, its solutions and reports, the truth and the actuators, and two plots, track.svg and height-airspeed.svg. The log can be replayed. A flight that ends badly leaves older ones as they were, and its log is failed-flight.mcap. It also prints how it went until then.
+With `--replay <FILE.mcap>` or `[source] kind = "recording"` in the config, the command runs the single estimator over that recording and writes replay.mcap and track.svg.
 
-Usage: brant fly [OPTIONS] <CONFIG>
+Usage: brant fly [OPTIONS] [CONFIG]
 
 Arguments:
-  <CONFIG>
+  [CONFIG]
           The TOML config file. Paths in it are relative to the folder in which this command runs
 
 Options:
+      --replay <FILE.mcap>
+          Replay this recorded log instead of simulating, with the config's estimator (or EKF by default)
+
       --seed <SEED>
           Which random numbers the sensors and the gusts get, instead of what the config says
 
   -o, --output <FOLDER>
-          The folder for the results, instead of the one in the config
+          The folder for the results, instead of the one in the config. Without a config, it is target/replay
 
       --json <FILE.json>
           Write how it went as JSON to this file, too. Also if the flight ends badly
@@ -123,9 +125,11 @@ Options:
 ## `brant drive`
 
 ```text
-Let a robot map simulated rooms, and then drive where you say by that map.
+Let a robot map simulated rooms and drive where you say, or replay a recorded drive log.
 
-It takes a config file with the same sections as that of `fly`, or just --to. The rooms are an office of six, unless there is a floor plan. The folder gets drive.mcap, a log with what the sensors measured, the poses that the robot made of it and the truth, a plot, track.svg, and the map. It is an error if the robot gives a goal up or touches a wall.
+For a simulation, it takes a config file with the same sections as that of `fly`, or just --to. The rooms are an office of six, unless there is a floor plan. The folder gets drive.mcap, a log with what the sensors measured, the poses that the robot made of it and the truth, a plot, track.svg, and the map. It is an error if the robot gives a goal up or touches a wall.
+
+With `--replay <FILE.mcap>` or `[source] kind = "recording"` in the config, the command replays the recorded drive log through the planar navigator and mapper, writing replay.mcap, map.yaml, map.pgm and track.svg.
 
 Usage: brant drive [OPTIONS] [CONFIG]
 
@@ -134,6 +138,9 @@ Arguments:
           The TOML config file. Paths in it are relative to the folder in which this command runs
 
 Options:
+      --replay <FILE.mcap>
+          Replay this recorded drive log instead of simulating
+
       --to <NORTH,EAST>
           Where to go, north and east in metres, such as 7.5,9.5. Give it again for the next goal. These take the place of all goals in the config
 
@@ -144,7 +151,7 @@ Options:
           Which random numbers the sensors get, instead of what the config says. Without a config, it is 1
 
   -o, --output <FOLDER>
-          The folder for the results, instead of the one in the config. Without a config, it is target/drive
+          The folder for the results, instead of the one in the config. Without a config, it is target/drive (or target/replay with --replay)
 
   -h, --help
           Print help (see a summary with '-h')
@@ -153,24 +160,27 @@ Options:
 ## `brant sail`
 
 ```text
-Sail a boat through a mission in a simulator, as a config file says, and print how it went.
+Sail a boat through a mission in a simulator, or replay a recorded log, and print how it went.
 
-The config has the same sections as that of `fly`, and names a mission file of the same kind. Its water can have a current and waves. The boat goes to the places of the mission, whatever their heights are, holds its place against the current, and comes back. If it loses its navigation, it stops its propellers.
+For a simulation, the config has the same sections as that of `fly`, and names a mission file of the same kind. Its water can have a current and waves. The boat goes to the places of the mission, whatever their heights are, holds its place against the current, and comes back. If it loses its navigation, it stops its propellers. The output folder gets sail.mcap, a log that can be replayed, and two plots, track.svg and speed-heading.svg. A trip that ends badly leaves older ones as they were, and its log is failed-sail.mcap.
 
-The folder that the config names gets sail.mcap, a log that can be replayed, and two plots, track.svg and speed-heading.svg. A trip that ends badly leaves older ones as they were, and its log is failed-sail.mcap.
+With `--replay <FILE.mcap>` or `[source] kind = "recording"` in the config, the command runs the single estimator over that recording and writes replay.mcap and track.svg.
 
-Usage: brant sail [OPTIONS] <CONFIG>
+Usage: brant sail [OPTIONS] [CONFIG]
 
 Arguments:
-  <CONFIG>
+  [CONFIG]
           The TOML config file. Paths in it are relative to the folder in which this command runs
 
 Options:
+      --replay <FILE.mcap>
+          Replay this recorded log instead of simulating, with the config's estimator (or EKF by default)
+
       --seed <SEED>
-          Which random numbers the sensors and the waves get, instead of what the config says
+          Which random numbers the sensors and the gusts get, instead of what the config says
 
   -o, --output <FOLDER>
-          The folder for the results, instead of the one in the config
+          The folder for the results, instead of the one in the config. Without a config, it is target/replay
 
       --json <FILE.json>
           Write how it went as JSON to this file, too. Also if the trip ends badly
@@ -422,7 +432,7 @@ Usage: brant doctor help help
 ## `brant convert`
 
 ```text
-Turn a flight log into one that `strapdown replay` can run through other filters, or into a table for analysis.
+Turn a flight log into one that `brant fly --replay` or `brant doctor compare` can run through filters, or into a table for analysis.
 
 The name of the output says which. A .mcap file has the data of the IMU and the fixes of the first GNSS receiver, from 2 s before the first take-off on, and is made from a log of PX4 or ArduPilot. A .parquet file has a row for each number that the log has on the navigation, also from a log of Brant.
 
@@ -440,27 +450,6 @@ Options:
 
       --gnss-delay-s <SECONDS>
           How long before the autopilot got a fix it was measured, in seconds, instead of what the log says. Only for a .mcap file: a table has the times at which the autopilot got them
-
-  -h, --help
-          Print help (see a summary with '-h')
-```
-
-## `brant replay`
-
-```text
-Run a log through the navigation filters that a config file names, and print how they did.
-
-This is `strapdown replay`. The log is one of `fly` or `record`, or a .mcap file of `convert`. The config also names a folder. Once the replay is complete, it holds replay.mcap, a log with the solutions of each filter, and track.svg.
-
-Usage: brant replay [OPTIONS] <CONFIG>
-
-Arguments:
-  <CONFIG>
-          The TOML config file. Paths in it are relative to the folder in which this command runs
-
-Options:
-      --json <FILE.json>
-          Write how the filters did as JSON to this file, too
 
   -h, --help
           Print help (see a summary with '-h')
@@ -529,14 +518,13 @@ Usage: brant help [COMMAND]
 
 Commands:
   setup    Print a config file to start from, with every option, or make one from your answers
-  fly      Fly a multirotor or a fixed-wing in a simulator, as a config file says, and print how it went
+  fly      Fly a multirotor or a fixed-wing in a simulator, or replay a recorded flight log, and print how it went
   plan     Plan a mission to a goal and back, around fences and hills, and write it to a file
-  drive    Let a robot map simulated rooms, and then drive where you say by that map
-  sail     Sail a boat through a mission in a simulator, as a config file says, and print how it went
+  drive    Let a robot map simulated rooms and drive where you say, or replay a recorded drive log
+  sail     Sail a boat through a mission in a simulator, or replay a recorded log, and print how it went
   record   Read a GNSS receiver and an IMU on a Linux computer, navigate with them, and write a log that can be replayed
   doctor   Diagnose flight logs, GNSS outages, sensor error budgets and filter comparisons
-  convert  Turn a flight log into one that `strapdown replay` can run through other filters, or into a table for analysis
-  replay   Run a log through the navigation filters that a config file names, and print how they did
+  convert  Turn a flight log into one that `brant fly --replay` or `brant doctor compare` can run through filters, or into a table for analysis
   diagram  Check the block diagrams in a Rust file without compiling it, and show them in a browser while you write
   tags     Say where pictures were taken, by the AprilTags in them
   help     Print this message or the help of the given subcommand(s)
@@ -553,7 +541,7 @@ Usage: brant help setup
 ## `brant help fly`
 
 ```text
-Fly a multirotor or a fixed-wing in a simulator, as a config file says, and print how it went
+Fly a multirotor or a fixed-wing in a simulator, or replay a recorded flight log, and print how it went
 
 Usage: brant help fly
 ```
@@ -569,7 +557,7 @@ Usage: brant help plan
 ## `brant help drive`
 
 ```text
-Let a robot map simulated rooms, and then drive where you say by that map
+Let a robot map simulated rooms and drive where you say, or replay a recorded drive log
 
 Usage: brant help drive
 ```
@@ -577,7 +565,7 @@ Usage: brant help drive
 ## `brant help sail`
 
 ```text
-Sail a boat through a mission in a simulator, as a config file says, and print how it went
+Sail a boat through a mission in a simulator, or replay a recorded log, and print how it went
 
 Usage: brant help sail
 ```
@@ -639,17 +627,9 @@ Usage: brant help doctor compare
 ## `brant help convert`
 
 ```text
-Turn a flight log into one that `strapdown replay` can run through other filters, or into a table for analysis
+Turn a flight log into one that `brant fly --replay` or `brant doctor compare` can run through filters, or into a table for analysis
 
 Usage: brant help convert
-```
-
-## `brant help replay`
-
-```text
-Run a log through the navigation filters that a config file names, and print how they did
-
-Usage: brant help replay
 ```
 
 ## `brant help diagram`

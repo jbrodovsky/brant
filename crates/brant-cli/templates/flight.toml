@@ -11,6 +11,7 @@
 
 # ------------------------------------------------------------------ The world
 
+# "simulator" simulates the world; "recording" replays an existing .mcap log.
 [source]
 kind = "simulator"
 # A whole number. Another one gives other errors of the sensors and other gusts.
@@ -22,6 +23,10 @@ date = 2026-06-21
 #gnss_outage = { begin_s = 30.0, duration_s = 20.0 }
 # The same for the magnetometer.
 #mag_outage = { begin_s = 30.0, duration_s = 20.0 }
+# Only with `kind = "recording"`: the recorded .mcap log to replay, and whether
+# to align from stationary samples at its start instead of its recorded start.
+#path = "flight.mcap"
+#align = false
 
 # Where the flight starts. With legs, the vehicle is in the air already. With a
 # mission or a ground station, it stands on the ground.

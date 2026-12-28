@@ -21,13 +21,13 @@ A trip as its file has it, before the estimator is told of the sensors.
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
 | `arming` | ArmingConfig | `{"height_m":5.0,"most_imu_noise":5.0,"position_m":3.0}` | none | How well the boat has to know where it is before it is let go. Unit: none (dimensionless or a table). Default: `ArmingConfig::default()`. |
-| `estimator` | EstimatorConfig | `required` | none | The estimator with which the autopilot sails. Its defaults are those of a flight. Unit: none (dimensionless or a table). Default: required. |
-| `guidance` | GuidanceConfig | `required` | none | The law that steers along a line. Unit: none (dimensionless or a table). Default: required. |
-| `mission` | MissionSource | `required` | none | Where to go. Unit: none (dimensionless or a table). Default: required. |
+| `estimator` | EstimatorConfig or null | `null` | none | The estimator with which the autopilot sails, or that replays a recording. Its defaults are those of a flight. Required when `[source]` is `"simulator"`; when replaying a recording, omitting it selects an EKF with rollback. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `guidance` | GuidanceConfig or null | `null` | none | The law that steers along a line. Required when `[source]` is `"simulator"`; omitted when replaying a recording. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `mission` | MissionSource or null | `null` | none | Where to go. Required when `[source]` is `"simulator"`; omitted when replaying a recording. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `output` | Output | `required` | none | Where the results go. Unit: none (dimensionless or a table). Default: required. |
 | `sensors` | SensorsSection or null | `null` | none | The sensors on board. `None` is the usual ones. In a file, `[sensors]` is as in that of a flight. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
-| `source` | WaterSource | `required` | none | The simulated water. Unit: none (dimensionless or a table). Default: required. |
-| `vehicle` | BoatConfig | `required` | none | The boat. Unit: none (dimensionless or a table). Default: required. |
+| `source` | SailSource | `required` | none | The simulated water or a recorded log to replay. Unit: none (dimensionless or a table). Default: required. |
+| `vehicle` | BoatConfig or null | `null` | none | The boat. Required when `[source]` is `"simulator"`; omitted when replaying a recording. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 
 ### AirspeedConfig
 
@@ -186,8 +186,8 @@ Crosses towards the leg at an angle that gets smaller the closer the vehicle is.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
-| `approach_angle_deg` | ["number","null"] | `omit; see description` | degrees | The angle far from the leg, in degrees. Unit: degrees. Default: omitted; see the description for its effect. |
-| `gain_per_m` | ["number","null"] | `omit; see description` | 1/m | How soon the angle gets smaller, per metre. At a distance of 1 over this, it is half of the largest. Unit: 1/m. Default: omitted; see the description for its effect. |
+| `approach_angle_deg` | ["number","null"] | `null` | degrees | The angle far from the leg, in degrees. Unit: degrees. Default: omitted; see the description for its effect. |
+| `gain_per_m` | ["number","null"] | `null` | 1/m | How soon the angle gets smaller, per metre. At a distance of 1 over this, it is half of the largest. Unit: 1/m. Default: omitted; see the description for its effect. |
 | `kind` | ["vector-field"] | `required` | none | Selects this variant. |
 
 ### GuidanceConfig variant 2
@@ -197,7 +197,7 @@ Aims at a point of the leg ahead of the vehicle.
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
 | `kind` | ["line-of-sight"] | `required` | none | Selects this variant. |
-| `lookahead_m` | ["number","null"] | `omit; see description` | m | How far ahead, in metres. Unit: metres. Default: omitted; see the description for its effect. |
+| `lookahead_m` | ["number","null"] | `null` | m | How far ahead, in metres. Unit: metres. Default: omitted; see the description for its effect. |
 
 ### GuidanceConfig variant 3
 
@@ -205,9 +205,9 @@ The same with an integral, which takes out a steady distance from the leg.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
-| `integral_gain_m_s` | ["number","null"] | `omit; see description` | m/s | How quickly the integral grows, in m/s. Unit: m/s. Default: omitted; see the description for its effect. |
+| `integral_gain_m_s` | ["number","null"] | `null` | m/s | How quickly the integral grows, in m/s. Unit: m/s. Default: omitted; see the description for its effect. |
 | `kind` | ["integral-line-of-sight"] | `required` | none | Selects this variant. |
-| `lookahead_m` | ["number","null"] | `omit; see description` | m | How far ahead, in metres. Unit: metres. Default: omitted; see the description for its effect. |
+| `lookahead_m` | ["number","null"] | `null` | m | How far ahead, in metres. Unit: metres. Default: omitted; see the description for its effect. |
 
 ### GuidanceConfig variant 4
 
@@ -216,7 +216,7 @@ Flies an arc to a point of the leg that is a fixed distance away.
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
 | `kind` | ["pure-pursuit"] | `required` | none | Selects this variant. |
-| `lookahead_m` | ["number","null"] | `omit; see description` | m | How far away, in metres. Unit: metres. Default: omitted; see the description for its effect. |
+| `lookahead_m` | ["number","null"] | `null` | m | How far away, in metres. Unit: metres. Default: omitted; see the description for its effect. |
 
 ### ImuConfig
 
@@ -373,6 +373,35 @@ A range finder that looks down.
 | `limit_m` | number | `40.0` | m | From how far away it sees the ground, in metres. Unit: metres. Default: `40.0`. |
 | `noise_m` | number | `0.03` | m | The standard deviation of the noise, in metres. Unit: metres. Default: `0.03`. |
 
+### SailSource
+
+Where a trip gets its measurements from: simulated water or a recorded log. In a config file, `kind` says which.
+
+### SailSource variant 1
+
+The simulated water: its random numbers, its date, the start, how it moves and what goes wrong.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `current` | CurrentConfig | `{"to_east_m_s":0.0,"to_north_m_s":0.0}` | none | How the water flows. By default, it stands still. Unit: none (dimensionless or a table). Default: `{"to_east_m_s":0.0,"to_north_m_s":0.0}`. |
+| `date` | string | `required` | calendar date | The day of the trip, for the Earth's magnetic field. Unit: calendar date. Default: required. |
+| `gnss_outage` | OutageConfig or null | `null` | none | A time in which the GNSS receiver gives nothing. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `kind` | ["simulator"] | `required` | none | Selects this variant. |
+| `seed` | integer | `required` | none | Which random numbers the sensors and the waves get. The same config with the same seed gives the same trip, bit for bit. Unit: none (dimensionless or a table). Default: required. |
+| `start` | StartConfig | `required` | none | Where the boat is moored. Its height is that of the water, its course is where the nose points, and it has no speed. Unit: none (dimensionless or a table). Default: required. |
+| `waves` | WavesConfig or null | `null` | none | The waves. By default, there are none. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+
+### SailSource variant 2
+
+A recorded `.mcap` log to replay through the estimator.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `align` | boolean | `false` | none | Whether to align the estimator from stationary samples at the start of the recording instead of using its recorded start state. Unit: none (dimensionless or a table). Default: `false`. |
+| `date` | ["string","null"] | `null` | calendar date | The day of the trip, for the Earth's magnetic field, when the estimator uses a magnetometer. Unit: calendar date. Default: omitted; see the description for its effect. |
+| `kind` | ["recording"] | `required` | none | Selects this variant. |
+| `path` | string | `required` | path | The recorded log file, relative to the folder in which the program runs. Unit: path. Default: required. |
+
 ### SensorFile
 
 An external sensor package.
@@ -412,16 +441,6 @@ A package file.
 
 SensorFile
 
-### SimulatorKind
-
-The kind of a flight's source.
-
-### SimulatorKind variant 1
-
-The simulator.
-
-["simulator"]
-
 ### StartConfig
 
 Where a flight starts, and how.  With legs, the vehicle is in the air already, in steady flight. With a mission, it stands on the ground: a multirotor on its feet, and a fixed-wing on a launcher.
@@ -433,20 +452,6 @@ Where a flight starts, and how.  With legs, the vehicle is in the air already, i
 | `latitude_deg` | number | `required` | degrees | The latitude, in degrees. Unit: degrees. Default: required. |
 | `longitude_deg` | number | `required` | degrees | The longitude, in degrees. Unit: degrees. Default: required. |
 | `speed_m_s` | ["number","null"] | `null` | m/s | The speed, in m/s: over the ground for a multirotor, and through the air for a fixed-wing. `None` is 0 for the first, and 25 for the second.  With a mission, it is how fast a fixed-wing leaves its launcher, over the ground, and `None` is 24. A multirotor has none then. Unit: m/s. Default: omitted; see the description for its effect. |
-
-### WaterSource
-
-The simulated water: its random numbers, its date, the start, how it moves and what goes wrong.
-
-| Key | Type / values | Default | Unit | Description |
-| --- | --- | --- | --- | --- |
-| `current` | CurrentConfig | `{"to_east_m_s":0.0,"to_north_m_s":0.0}` | none | How the water flows. By default, it stands still. Unit: none (dimensionless or a table). Default: `{"to_east_m_s":0.0,"to_north_m_s":0.0}`. |
-| `date` | string | `required` | calendar date | The day of the trip, for the Earth's magnetic field. Unit: calendar date. Default: required. |
-| `gnss_outage` | OutageConfig or null | `null` | none | A time in which the GNSS receiver gives nothing. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
-| `kind` | SimulatorKind | `required` | none | What kind of source it is. A trip has only this one. Unit: none (dimensionless or a table). Default: required. |
-| `seed` | integer | `required` | none | Which random numbers the sensors and the waves get. The same config with the same seed gives the same trip, bit for bit. Unit: none (dimensionless or a table). Default: required. |
-| `start` | StartConfig | `required` | none | Where the boat is moored. Its height is that of the water, its course is where the nose points, and it has no speed. Unit: none (dimensionless or a table). Default: required. |
-| `waves` | WavesConfig or null | `null` | none | The waves. By default, there are none. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 
 ### WavesConfig
 

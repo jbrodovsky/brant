@@ -24,7 +24,7 @@ Install `brant` by following [Getting started](../../learn/getting-started.md#in
    ```
 
 Pass `--json` to write machine-readable tables for scripts; see the
-[command-line reference](../../reference/cli.md#brant-replay) for CLI options and
+[command-line reference](../../reference/cli.md#brant-doctor-compare) for CLI options and
 [strapdown's guide](https://github.com/jbrodovsky/strapdown-rs/tree/v2/docs) for every replay config option.
 
 ## Check the result
@@ -59,4 +59,4 @@ The log and the plots are in target/demo/replay.
 
 - Inspect `replay.mcap` in 3D with [`brant-view`](view.md).
 - Run replays and get results as Polars data frames [from Python](python.md).
-- Look up CLI options in the [command-line reference](../../reference/cli.md#brant-replay).
+- Look up CLI options in the [command-line reference](../../reference/cli.md#brant-doctor-compare).

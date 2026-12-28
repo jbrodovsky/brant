@@ -32,7 +32,7 @@ def replay(
     """Run a `log` through these `estimators`, and put the results into the folder `output`.
 
     The `log` is one of `fly` or a ``.mcap`` file that `convert` made. The `estimators` and the other `sections`
-    are those of a config for ``brant replay``. This takes the fixes away for 30 s, again and again::
+    are those of a config for ``brant doctor compare``. This takes the fixes away for 30 s, again and again::
 
         brant.replay(log, "out", withhold={"kind": "outages", "on_s": 60.0, "off_s": 30.0})
     """
@@ -43,5 +43,5 @@ def replay(
         **sections,
     }
     with config_file(config) as path, results_file(".json") as results:
-        run("replay", path, "--json", results)
+        run("doctor", "compare", path, "--json", results)
         return Replay(table(read_json(results)["filters"], "name", "segments"), Path(output))

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use brant_cli::budget::{self, Budget, BudgetConfig, BudgetError, Measure, Part};
-use brant_cli::config::{ConfigError, FlightConfig, LegConfig, OutageConfig, SensorsConfig};
+use brant_cli::config::{FlightConfig, FlightSource, LegConfig, OutageConfig, SensorsConfig};
 use brant_cli::fly::ErrorSource;
 use serde_json::Value;
 use strapdown::uom::si::f64::Length;
@@ -25,7 +25,10 @@ fn flight() -> FlightConfig {
         height_m: 260.0,
         speed_m_s: 5.0,
     }];
-    config.source.gnss_outage = Some(OutageConfig {
+    let FlightSource::Simulator { gnss_outage, .. } = &mut config.source else {
+        panic!("expected simulator source");
+    };
+    *gnss_outage = Some(OutageConfig {
         begin_s: 20.0,
         duration_s: 15.0,
     });
@@ -87,7 +90,10 @@ fn what_can_not_be_compared_is_refused() {
     commanded.mavlink = Some(toml::from_str("").unwrap());
     assert!(matches!(budget::run(&commanded, 1), Err(BudgetError::GroundStation)));
     let mut unusable = config;
-    unusable.source.start.height_m = f64::NAN;
+    let FlightSource::Simulator { start, .. } = &mut unusable.source else {
+        panic!("expected simulator source");
+    };
+    start.height_m = f64::NAN;
     let error = budget::run(&unusable, 1).unwrap_err().to_string();
     assert!(error.contains("height_m"), "{error}");
 }
@@ -96,7 +102,10 @@ fn what_can_not_be_compared_is_refused() {
 #[test]
 fn a_flight_that_is_over_before_its_outage_is_refused() {
     let mut config = flight();
-    config.source.gnss_outage = Some(OutageConfig {
+    let FlightSource::Simulator { gnss_outage, .. } = &mut config.source else {
+        panic!("expected simulator source");
+    };
+    *gnss_outage = Some(OutageConfig {
         begin_s: 1_000.0,
         duration_s: 15.0,
     });
@@ -308,11 +317,13 @@ fn doctor_budget_runs_sail_config_and_writes_json() {
 fn budget_config_read_preserves_clear_errors() {
     let folder = new_folder("config-errors");
     let replay_path = folder.join("replay.toml");
-    fs::write(&replay_path, "[source]\nkind = \"recording\"\npath = \"flight.mcap\"\n").unwrap();
-    assert!(matches!(
-        BudgetConfig::read(&replay_path),
-        Err(ConfigError::IsAReplay { .. })
-    ));
+    fs::write(
+        &replay_path,
+        "[source]\nkind = \"recording\"\npath = \"flight.mcap\"\n[output]\nfolder = \"out\"\n",
+    )
+    .unwrap();
+    let recording = BudgetConfig::read(&replay_path).unwrap();
+    assert!(matches!(recording.run(1), Err(BudgetError::NotSimulated)));
 
     let bad_sail = folder.join("bad-sail.toml");
     fs::write(&bad_sail, SHORT_SAIL.replace("two-propellers", "submarine")).unwrap();

@@ -21,7 +21,7 @@ fn reference_matches_the_committed_page() {
     ] {
         assert!(generated.contains(expected), "missing {expected}");
     }
-    for removed in ["## `brant budget`", "## `brant outage`"] {
+    for removed in ["## `brant budget`", "## `brant outage`", "## `brant replay`"] {
         assert!(!generated.contains(removed), "unexpected {removed}");
     }
     assert_eq!(

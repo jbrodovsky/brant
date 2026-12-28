@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use brant_cli::config::{FlightConfig, ImuFailureConfig, ImuFailureKind, OutageConfig};
+use brant_cli::config::{FlightConfig, FlightSource, ImuFailureConfig, ImuFailureKind, OutageConfig};
 use strapdown::{Micros, SensorEvent, SensorSample};
 
 use crate::CompareError;
@@ -93,10 +93,18 @@ impl Degradation {
     /// autopilot, or if PX4 can't be told how late the fixes are.
     pub fn apply(&self, config: &FlightConfig) -> Result<FlightConfig, CompareError> {
         let mut config = config.clone();
-        if config.source.gnss_outage.is_some()
-            || config.source.mag_outage.is_some()
-            || !config.source.imu_failure.is_empty()
-        {
+        let FlightSource::Simulator {
+            gnss_outage,
+            mag_outage,
+            imu_failure,
+            ..
+        } = &config.source
+        else {
+            return Err(CompareError::Mission(
+                "comparison needs a simulated flight, not a recording",
+            ));
+        };
+        if gnss_outage.is_some() || mag_outage.is_some() || !imu_failure.is_empty() {
             return Err(CompareError::Mission(
                 "leave the outages and failures to this program, which counts from the lift-off of each autopilot",
             ));
@@ -148,9 +156,17 @@ impl Degradation {
     pub(crate) fn lose(&self, config: &mut FlightConfig, lift_off: Micros) {
         let begin_s = lift_off.as_seconds() + self.lost_after;
         let outage = |duration_s| OutageConfig { begin_s, duration_s };
-        config.source.gnss_outage = self.gnss_outage.map(outage);
-        config.source.mag_outage = self.no_mag.then(|| outage(TO_THE_END));
-        config.source.imu_failure = self.imu_failure.iter().map(|failure| failure.from(begin_s)).collect();
+        if let FlightSource::Simulator {
+            gnss_outage,
+            mag_outage,
+            imu_failure,
+            ..
+        } = &mut config.source
+        {
+            *gnss_outage = self.gnss_outage.map(outage);
+            *mag_outage = self.no_mag.then(|| outage(TO_THE_END));
+            *imu_failure = self.imu_failure.iter().map(|failure| failure.from(begin_s)).collect();
+        }
     }
 
     /// Whether `event` is lost in a flight that lifted off at `lift_off`. It is the same as what [`lose`](Self::lose)
@@ -269,8 +285,15 @@ mod tests {
         };
         let mut config = config();
         degradation.lose(&mut config, seconds(14.0));
-        let sensors = &config.source;
-        let (gnss, mag) = (sensors.gnss_outage.unwrap(), sensors.mag_outage.unwrap());
+        let FlightSource::Simulator {
+            gnss_outage,
+            mag_outage,
+            ..
+        } = &config.source
+        else {
+            panic!("expected simulator source");
+        };
+        let (gnss, mag) = (gnss_outage.unwrap(), mag_outage.unwrap());
         assert!((gnss.begin_s - 54.0).abs() < 1e-9 && (gnss.duration_s - 30.0).abs() < 1e-9);
         assert!((mag.begin_s - 54.0).abs() < 1e-9);
 
@@ -368,7 +391,10 @@ mod tests {
         let mut config = degradation.apply(&config()).unwrap();
         assert_eq!(config.sensors_on_board().imu.len(), 3);
         degradation.lose(&mut config, seconds(14.0));
-        let [failure] = config.source.imu_failure[..] else {
+        let FlightSource::Simulator { imu_failure, .. } = &config.source else {
+            panic!("expected simulator source");
+        };
+        let [failure] = imu_failure[..] else {
             panic!("there is one failure");
         };
         assert_eq!((failure.imu, failure.kind), (0, ImuFailureKind::Drifts));
@@ -392,10 +418,12 @@ mod tests {
         };
         assert!(too_late.apply(&config()).is_err());
         let mut with_an_outage = config();
-        with_an_outage.source.mag_outage = Some(OutageConfig {
-            begin_s: 60.0,
-            duration_s: 10.0,
-        });
+        if let FlightSource::Simulator { mag_outage, .. } = &mut with_an_outage.source {
+            *mag_outage = Some(OutageConfig {
+                begin_s: 60.0,
+                duration_s: 10.0,
+            });
+        }
         assert!(Degradation::default().apply(&with_an_outage).is_err());
     }
 }

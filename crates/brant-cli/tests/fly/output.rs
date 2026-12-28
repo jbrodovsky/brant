@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 use std::process::{Command, Output as Printed};
 
-use brant_cli::config::{FlightConfig, LegConfig, VehicleKind, WindConfig};
+use brant_cli::config::{FlightConfig, FlightSource, LegConfig, VehicleKind, WindConfig};
 use brant_cli::fly::{self, ActuatorSettings, BadEnd, FlightError, FlightPart, FlightRecord};
 use strapdown::uom::si::{length, velocity};
 use strapdown::{Geodetic, LatitudeLongitude, MeasurementKind, Micros, NavSolution, SensorSample, TangentPlane};
@@ -25,7 +25,10 @@ const STORM: WindConfig = WindConfig::Gusts {
 /// A flight that can't get to the end of its leg.
 fn blown_away(output: &Path) -> FlightConfig {
     let mut config = one_line(VehicleKind::Multirotor, 1.0, output);
-    config.source.wind = STORM;
+    let FlightSource::Simulator { wind, .. } = &mut config.source else {
+        panic!("expected simulator source");
+    };
+    *wind = STORM;
     config
 }
 
@@ -277,8 +280,11 @@ fn a_simulation_that_fails_is_a_bad_end_too() {
     let folder = folder("fallen");
     let mut config = one_line(VehicleKind::Multirotor, 200.0, &folder);
     without_measurements(&mut config);
-    config.source.seed = 3;
-    config.source.start.height_m = -890.0;
+    let FlightSource::Simulator { seed, start, .. } = &mut config.source else {
+        panic!("expected simulator source");
+    };
+    *seed = 3;
+    start.height_m = -890.0;
     let [LegConfig::Line { height_m, .. }] = &mut config.leg[..] else {
         panic!("{:?}", config.leg);
     };

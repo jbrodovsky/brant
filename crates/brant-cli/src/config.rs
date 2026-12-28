@@ -31,18 +31,18 @@ use serde::de::value::MapAccessDeserializer;
 use serde::de::{DeserializeOwned, DeserializeSeed, IntoDeserializer, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 
-pub use drive::{DriveFile, PlaceConfig, RobotConfig, RobotKind, RoomsSource, ZoneConfig};
+pub use drive::{DriveFile, DriveSource, PlaceConfig, RobotConfig, RobotKind, ZoneConfig};
 pub use flight::{
-    ArmingConfig, ControllerConfig, ControllerKind, FlightConfig, GuidanceConfig, ImuFailureConfig, ImuFailureKind,
-    LegConfig, MissionSource, OrbitDirection, OutageConfig, SimulatorKind, SimulatorSource, StartConfig, VehicleConfig,
-    VehicleKind, WindConfig,
+    ArmingConfig, ControllerConfig, ControllerKind, FlightConfig, FlightSource, GuidanceConfig, ImuFailureConfig,
+    ImuFailureKind, LegConfig, MissionSource, OrbitDirection, OutageConfig, StartConfig, VehicleConfig, VehicleKind,
+    WindConfig,
 };
 pub use mavlink::{MavlinkConfig, OdometryConfig};
 pub(crate) use mission::geofences;
 pub use mission::{FenceConfig, FenceError, FenceKind, ItemConfig, MissionConfig};
 pub use record::{ImuChipConfig, ReceiverConfig, RecordConfig, SensorAxis, StartHeadingConfig};
 pub use route::{GoalConfig, GroundConfig, HillConfig, RouteConfig, RouteStartConfig};
-pub use sail::{BoatConfig, BoatKind, CurrentConfig, SailConfig, WaterSource, WavesConfig};
+pub use sail::{BoatConfig, BoatKind, CurrentConfig, SailConfig, SailSource, WavesConfig};
 pub use sensors::{
     AirspeedConfig, BaroConfig, BaroModel, GnssConfig, GnssModel, ImuConfig, ImuKey, LastingErrorConfig, LidarModel,
     LidarSensorConfig, MagConfig, MagModel, OdometryKind, OdometrySensorConfig, RangeConfig, SensorsConfig,
@@ -72,19 +72,7 @@ pub enum ConfigError {
         /// Where it is wrong, and how.
         cause: toml::de::Error,
     },
-    /// The file is for a replay, which `strapdown replay` does.
-    #[error(
-        "{}: `kind = \"recording\"` in `[source]` is for a replay: use `strapdown replay`",
-        path.display()
-    )]
-    IsAReplay {
-        /// The config file.
-        path: PathBuf,
-    },
 }
-
-/// The kind of a replay's source, for which there is another program.
-const REPLAY: &str = "recording";
 
 /// Reads the TOML file at `path`.
 fn read_file<C: DeserializeOwned>(path: &Path) -> Result<C, ConfigError> {
@@ -106,28 +94,9 @@ fn from_toml<C: DeserializeOwned>(path: &Path, text: &str) -> Result<C, ConfigEr
     })
 }
 
-/// Reads the config file of a flight or a drive at `path`. If it is for a replay, the error says so.
-fn read_flight<C: DeserializeOwned>(path: &Path) -> Result<C, ConfigError> {
-    let text = text_of(path)?;
-    if source_kind(&text).as_deref() == Some(REPLAY) {
-        return Err(ConfigError::IsAReplay { path: path.to_owned() });
-    }
-    from_toml(path, &text)
-}
-
-/// The `kind` in the `[source]` of a config file, if the text has one.
-fn source_kind(text: &str) -> Option<String> {
-    let file: toml::Table = toml::from_str(text).ok()?;
-    Some(file.get("source")?.get("kind")?.as_str()?.to_owned())
-}
-
 /// Whether the TOML file at `path` looks like a boat trip (`SailConfig`) rather than an aircraft flight.
 pub(crate) fn is_sail_file(path: &Path) -> Result<bool, ConfigError> {
-    let text = text_of(path)?;
-    if source_kind(&text).as_deref() == Some(REPLAY) {
-        return Err(ConfigError::IsAReplay { path: path.to_owned() });
-    }
-    Ok(looks_like_sail(&text))
+    Ok(looks_like_sail(&text_of(path)?))
 }
 
 fn looks_like_sail(text: &str) -> bool {
@@ -159,6 +128,14 @@ struct EstimatorSection {
 }
 
 impl EstimatorSection {
+    /// The default EKF estimator used when a recording config omits `[estimator]`.
+    const fn default_ekf() -> Self {
+        Self {
+            config: EstimatorConfig::new(EstimatorKind::Ekf),
+            stated: Vec::new(),
+        }
+    }
+
     fn is_stated(&self, key: &str) -> bool {
         self.stated.iter().any(|stated| stated == key)
     }

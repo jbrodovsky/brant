@@ -21,8 +21,8 @@ A drive as its file has it, before the file of the sensors is read.
 | `goal` | array of PlaceConfig | `[]` | none | Where to go, one after the other. Unit: none (dimensionless or a table). Default: empty list. |
 | `output` | Output | `required` | none | Where the results go. Unit: none (dimensionless or a table). Default: required. |
 | `sensors` | SensorsSection or null | `null` | none | What the robot carries. `None` is the standard one. A file can name another file here, which `read` reads. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
-| `source` | RoomsSource | `required` | none | The simulated rooms. Unit: none (dimensionless or a table). Default: required. |
-| `vehicle` | RobotConfig | `required` | none | The robot. Unit: none (dimensionless or a table). Default: required. |
+| `source` | DriveSource | `required` | none | The simulated rooms or a recorded drive log to replay. Unit: none (dimensionless or a table). Default: required. |
+| `vehicle` | RobotConfig or null | `null` | none | The robot. Required when `[source]` is `"simulator"`; omitted when replaying a recording. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `zone` | array of ZoneConfig | `[]` | none | Parts of the floor that are closed, or where the robot has to be slow. They hold once it has mapped the rooms. Unit: none (dimensionless or a table). Default: empty list. |
 
 ### AirspeedConfig
@@ -53,6 +53,29 @@ The barometers to choose from.
 A Bosch BMP388, 50 times a second.
 
 ["bmp388"]
+
+### DriveSource
+
+Where a drive gets its measurements from: simulated rooms or a recorded log. In a config file, `kind` says which.
+
+### DriveSource variant 1
+
+The simulated rooms, with their random numbers.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `kind` | ["simulator"] | `required` | none | Selects this variant. |
+| `rooms` | ["string","null"] | `null` | path | The floor plan of the rooms. The path is relative to the folder in which the program runs. `None` is the office that comes with it. Unit: path. Default: omitted; see the description for its effect. |
+| `seed` | integer | `required` | none | Which random numbers the sensors get. The same config with the same seed gives the same drive, bit for bit. Unit: none (dimensionless or a table). Default: required. |
+
+### DriveSource variant 2
+
+A recorded `.mcap` drive log (with odometry and lidar scans) to replay through the planar navigator and mapper.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `kind` | ["recording"] | `required` | none | Selects this variant. |
+| `path` | string | `required` | path | The recorded log file, relative to the folder in which the program runs. Unit: path. Default: required. |
 
 ### GnssConfig
 
@@ -221,16 +244,6 @@ A small round robot with two driven wheels: a `LidarRobot`.
 
 ["differential-drive"]
 
-### RoomsSource
-
-The simulated rooms, with their random numbers.
-
-| Key | Type / values | Default | Unit | Description |
-| --- | --- | --- | --- | --- |
-| `kind` | SimulatorKind | `required` | none | What kind of source it is. A drive has only this one. Unit: none (dimensionless or a table). Default: required. |
-| `rooms` | ["string","null"] | `null` | path | The floor plan of the rooms. The path is relative to the folder in which the program runs. `None` is the office that comes with it. Unit: path. Default: omitted; see the description for its effect. |
-| `seed` | integer | `required` | none | Which random numbers the sensors get. The same config with the same seed gives the same drive, bit for bit. Unit: none (dimensionless or a table). Default: required. |
-
 ### SensorFile
 
 An external sensor package.
@@ -269,16 +282,6 @@ SensorsConfig
 A package file.
 
 SensorFile
-
-### SimulatorKind
-
-The kind of a flight's source.
-
-### SimulatorKind variant 1
-
-The simulator.
-
-["simulator"]
 
 ### ZoneConfig
 

@@ -1,11 +1,17 @@
 //! The sensors of a robot in rooms, from its config.
 
 use brant_world::{LidarConfig, MotionSensors};
+use strapdown_physics::ImuErrors;
 
 use super::DriveError;
 use crate::config::{LidarModel, SensorsConfig};
 use crate::fly::FlightError;
 use crate::fly::sensors::{both_odometry_errors, only_imu_errors};
+
+/// The single optional IMU of a drive replay, if `[sensors]` names one.
+pub(super) fn imu(config: &SensorsConfig) -> Result<Option<ImuErrors>, DriveError> {
+    only_imu_errors(&config.imu).map_err(refused)
+}
 
 /// What shows the robot how it moves.
 pub(super) fn motion(config: &SensorsConfig) -> Result<MotionSensors, DriveError> {

@@ -12,12 +12,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use brant_cli::budget;
 use brant_cli::config::{
-    DriveFile, FlightConfig, ItemConfig, MissionConfig, Output, PlaceConfig, RecordConfig, RouteConfig, SailConfig,
-    TagsConfig,
+    Date, DriveFile, DriveSource, EstimatorConfig, FlightConfig, FlightSource, ItemConfig, MissionConfig, Output,
+    PlaceConfig, RecordConfig, RouteConfig, SailConfig, SailSource, TagsConfig,
 };
 use brant_cli::diagram::{Sheet, Viewer};
 use brant_cli::doctor;
-use brant_cli::drive::{self, DriveConfig};
+use brant_cli::drive::{self, DriveConfig, DriveReplayConfig};
 use brant_cli::fly::{self, FlightError, FlightSummary};
 use brant_cli::outage::{self, OutageConfig};
 use brant_cli::plan::{plan_mission, write_mission};
@@ -29,7 +29,7 @@ use brant_cli::setup::{self, FileKind};
 use brant_cli::tags::{self, LOCATION_HEADS};
 use brant_doctor::{Severity, report};
 use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum};
-use strapdown_cli::config::ReplayConfig;
+use strapdown_cli::config::{ReplayConfig, Source};
 use strapdown_cli::replay::{self, Summary};
 
 /// Flights with the Brant autopilot in a simulator, routes for them, a robot that maps rooms and drives through them, a boat, and
@@ -62,22 +62,27 @@ enum Command {
         #[arg(short, long, value_name = "FILE.toml")]
         output: Option<PathBuf>,
     },
-    /// Fly a multirotor or a fixed-wing in a simulator, as a config file says, and print how it went.
+    /// Fly a multirotor or a fixed-wing in a simulator, or replay a recorded flight log, and print how it went.
     ///
-    /// The config names legs to fly in the air, or a mission file from `plan` to fly from the ground to the ground. Or it
-    /// opens the vehicle to a ground station that speaks MAVLink, such as QGroundControl, which plans the mission.
+    /// For a simulation, the config names legs to fly in the air, or a mission file from `plan` to fly from the ground to
+    /// the ground, or opens the vehicle to a ground station that speaks MAVLink, such as QGroundControl. Once the flight is
+    /// over, the output folder holds flight.mcap, a log with what the estimator was given, its solutions and reports, the
+    /// truth and the actuators, and two plots, track.svg and height-airspeed.svg. A flight that ends badly leaves older
+    /// ones as they were, and its log is failed-flight.mcap.
     ///
-    /// The config also names a folder. Once the flight is over, it holds flight.mcap, a log with what the estimator was
-    /// given, its solutions and reports, the truth and the actuators, and two plots, track.svg and height-airspeed.svg.
-    /// The log can be replayed. A flight that ends badly leaves older ones as they were, and its log is
-    /// failed-flight.mcap. It also prints how it went until then.
+    /// With `--replay <FILE.mcap>` or `[source] kind = "recording"` in the config, the command runs the single estimator
+    /// over that recording and writes replay.mcap and track.svg.
     Fly {
         /// The TOML config file. Paths in it are relative to the folder in which this command runs.
-        config: PathBuf,
+        #[arg(required_unless_present = "replay")]
+        config: Option<PathBuf>,
+        /// Replay this recorded log instead of simulating, with the config's estimator (or EKF by default).
+        #[arg(long, value_name = "FILE.mcap")]
+        replay: Option<PathBuf>,
         /// Which random numbers the sensors and the gusts get, instead of what the config says.
         #[arg(long)]
         seed: Option<u64>,
-        /// The folder for the results, instead of the one in the config.
+        /// The folder for the results, instead of the one in the config. Without a config, it is target/replay.
         #[arg(short, long, value_name = "FOLDER")]
         output: Option<PathBuf>,
         /// Write how it went as JSON to this file, too. Also if the flight ends badly.
@@ -95,18 +100,25 @@ enum Command {
         #[arg(short, long, value_name = "FILE.toml")]
         output: PathBuf,
     },
-    /// Let a robot map simulated rooms, and then drive where you say by that map.
+    /// Let a robot map simulated rooms and drive where you say, or replay a recorded drive log.
     ///
-    /// It takes a config file with the same sections as that of `fly`, or just --to. The rooms are an office of six, unless
-    /// there is a floor plan. The folder gets drive.mcap, a log with what the sensors measured, the
-    /// poses that the robot made of it and the truth, a plot, track.svg, and the map. It is an error if the robot gives a goal up or touches a wall.
+    /// For a simulation, it takes a config file with the same sections as that of `fly`, or just --to. The rooms are an
+    /// office of six, unless there is a floor plan. The folder gets drive.mcap, a log with what the sensors measured, the
+    /// poses that the robot made of it and the truth, a plot, track.svg, and the map. It is an error if the robot gives a
+    /// goal up or touches a wall.
+    ///
+    /// With `--replay <FILE.mcap>` or `[source] kind = "recording"` in the config, the command replays the recorded drive
+    /// log through the planar navigator and mapper, writing replay.mcap, map.yaml, map.pgm and track.svg.
     Drive {
         /// The TOML config file. Paths in it are relative to the folder in which this command runs.
+        #[arg(required_unless_present_any = ["to", "replay"])]
         config: Option<PathBuf>,
+        /// Replay this recorded drive log instead of simulating.
+        #[arg(long, value_name = "FILE.mcap")]
+        replay: Option<PathBuf>,
         /// Where to go, north and east in metres, such as 7.5,9.5. Give it again for the next goal. These take the place of
         /// all goals in the config.
-        #[arg(long, value_name = "NORTH,EAST", required_unless_present = "config", value_parser = place,
-            allow_hyphen_values = true)]
+        #[arg(long, value_name = "NORTH,EAST", value_parser = place, allow_hyphen_values = true)]
         to: Vec<PlaceConfig>,
         /// A TOML floor plan of your own, instead of the one in the config.
         #[arg(long, value_name = "FILE.toml")]
@@ -114,25 +126,32 @@ enum Command {
         /// Which random numbers the sensors get, instead of what the config says. Without a config, it is 1.
         #[arg(long)]
         seed: Option<u64>,
-        /// The folder for the results, instead of the one in the config. Without a config, it is target/drive.
+        /// The folder for the results, instead of the one in the config. Without a config, it is target/drive (or
+        /// target/replay with --replay).
         #[arg(short, long, value_name = "FOLDER")]
         output: Option<PathBuf>,
     },
-    /// Sail a boat through a mission in a simulator, as a config file says, and print how it went.
+    /// Sail a boat through a mission in a simulator, or replay a recorded log, and print how it went.
     ///
-    /// The config has the same sections as that of `fly`, and names a mission file of the same kind. Its water can have a current and
-    /// waves. The boat goes to the places of the mission, whatever their heights are, holds its place against the current, and comes
-    /// back. If it loses its navigation, it stops its propellers.
+    /// For a simulation, the config has the same sections as that of `fly`, and names a mission file of the same kind. Its
+    /// water can have a current and waves. The boat goes to the places of the mission, whatever their heights are, holds
+    /// its place against the current, and comes back. If it loses its navigation, it stops its propellers. The output
+    /// folder gets sail.mcap, a log that can be replayed, and two plots, track.svg and speed-heading.svg. A trip that ends
+    /// badly leaves older ones as they were, and its log is failed-sail.mcap.
     ///
-    /// The folder that the config names gets sail.mcap, a log that can be replayed, and two plots, track.svg and speed-heading.svg.
-    /// A trip that ends badly leaves older ones as they were, and its log is failed-sail.mcap.
+    /// With `--replay <FILE.mcap>` or `[source] kind = "recording"` in the config, the command runs the single estimator
+    /// over that recording and writes replay.mcap and track.svg.
     Sail {
         /// The TOML config file. Paths in it are relative to the folder in which this command runs.
-        config: PathBuf,
-        /// Which random numbers the sensors and the waves get, instead of what the config says.
+        #[arg(required_unless_present = "replay")]
+        config: Option<PathBuf>,
+        /// Replay this recorded log instead of simulating, with the config's estimator (or EKF by default).
+        #[arg(long, value_name = "FILE.mcap")]
+        replay: Option<PathBuf>,
+        /// Which random numbers the sensors and the gusts get, instead of what the config says.
         #[arg(long)]
         seed: Option<u64>,
-        /// The folder for the results, instead of the one in the config.
+        /// The folder for the results, instead of the one in the config. Without a config, it is target/replay.
         #[arg(short, long, value_name = "FOLDER")]
         output: Option<PathBuf>,
         /// Write how it went as JSON to this file, too. Also if the trip ends badly.
@@ -173,7 +192,8 @@ enum Command {
         #[command(flatten)]
         check: CheckOptions,
     },
-    /// Turn a flight log into one that `strapdown replay` can run through other filters, or into a table for analysis.
+    /// Turn a flight log into one that `brant fly --replay` or `brant doctor compare` can run through filters, or into a
+    /// table for analysis.
     ///
     /// The name of the output says which. A .mcap file has the data of the IMU and the fixes of the first GNSS receiver,
     /// from 2 s before the first take-off on, and is made from a log of PX4 or ArduPilot. A .parquet file has a row for
@@ -190,18 +210,6 @@ enum Command {
         /// Only for a .mcap file: a table has the times at which the autopilot got them.
         #[arg(long, value_name = "SECONDS")]
         gnss_delay_s: Option<f64>,
-    },
-    /// Run a log through the navigation filters that a config file names, and print how they did.
-    ///
-    /// This is `strapdown replay`. The log is one of `fly` or `record`, or a .mcap file of `convert`. The config also
-    /// names a folder. Once the replay is complete, it holds replay.mcap, a log with the solutions of each filter, and
-    /// track.svg.
-    Replay {
-        /// The TOML config file. Paths in it are relative to the folder in which this command runs.
-        config: PathBuf,
-        /// Write how the filters did as JSON to this file, too.
-        #[arg(long, value_name = "FILE.json")]
-        json: Option<PathBuf>,
     },
     /// Check the block diagrams in a Rust file without compiling it, and show them in a browser while you write.
     ///
@@ -397,15 +405,18 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
         Command::Setup { kind, guided, output } => set_up(*kind, *guided, output.as_deref())?.into(),
         Command::Fly {
             config,
+            replay,
             seed,
             output,
             json,
-        } => {
-            let mut config = FlightConfig::read(config)?;
-            replace(&mut config.source.seed, *seed);
-            replace(&mut config.output.folder, output.clone());
-            fly_as(&config, json.as_deref())?.into()
-        }
+        } => execute_fly(
+            config.as_deref(),
+            replay.as_deref(),
+            *seed,
+            output.as_deref(),
+            json.as_deref(),
+        )?
+        .into(),
         Command::Reference => reference::markdown(&Arguments::command()).into(),
         Command::Plan { route, output } => {
             let mission = plan_mission(&RouteConfig::read(route)?)?;
@@ -414,32 +425,34 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
         }
         Command::Drive {
             config,
+            replay,
             to,
             rooms,
             seed,
             output,
-        } => {
-            let mut config = match config {
-                Some(path) => DriveFile::read(path)?,
-                None => DriveFile::new("target/drive".into()),
-            };
-            replace(&mut config.goal, (!to.is_empty()).then(|| to.clone()));
-            replace(&mut config.source.seed, *seed);
-            replace(&mut config.output.folder, output.clone());
-            config.source.rooms = rooms.clone().or(config.source.rooms);
-            drive_as(&DriveConfig::try_from(&config)?)?.into()
-        }
+        } => execute_drive(
+            config.as_deref(),
+            replay.as_deref(),
+            to,
+            rooms.as_deref(),
+            *seed,
+            output.as_deref(),
+        )?
+        .into(),
         Command::Sail {
             config,
+            replay,
             seed,
             output,
             json,
-        } => {
-            let mut config = SailConfig::read(config)?;
-            replace(&mut config.source.seed, *seed);
-            replace(&mut config.output.folder, output.clone());
-            sail_as(&config, json.as_deref())?.into()
-        }
+        } => execute_sail(
+            config.as_deref(),
+            replay.as_deref(),
+            *seed,
+            output.as_deref(),
+            json.as_deref(),
+        )?
+        .into(),
         Command::Tags { config, pictures } => locate(&TagsConfig::read(config)?, pictures)?.into(),
         Command::Record { config, output } => record_to(&RecordConfig::read(config)?, output)?.into(),
         Command::Doctor {
@@ -461,12 +474,142 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
             output,
             gnss_delay_s,
         } => convert(log, output, *gnss_delay_s)?.into(),
-        Command::Replay { config, json } => replay(config, json.as_deref())?.into(),
         Command::Diagram { file, watch: false, .. } => check_diagrams(file)?,
         Command::Diagram {
             file, port, no_open, ..
         } => watch_diagrams(file, *port, !no_open)?,
     })
+}
+
+/// Runs `brant fly` for either a simulated flight or a single-estimator recording replay.
+fn execute_fly(
+    config: Option<&Path>,
+    replay: Option<&Path>,
+    seed: Option<u64>,
+    output: Option<&Path>,
+    json: Option<&Path>,
+) -> Result<String, Box<dyn Error>> {
+    let mut loaded = match (config, replay) {
+        (Some(path), _) => FlightConfig::read(path)?,
+        (None, Some(path)) => FlightConfig::recording(path.to_owned(), PathBuf::from("target/replay")),
+        (None, None) => return Err("give a config file or `--replay <FILE.mcap>`".into()),
+    };
+    if let Some(path) = replay {
+        let (date, align) = match loaded.source {
+            FlightSource::Simulator { date, .. } => (Some(date), false),
+            FlightSource::Recording { date, align, .. } => (date, align),
+        };
+        loaded.source = FlightSource::Recording {
+            path: path.to_owned(),
+            date,
+            align,
+        };
+    }
+    replace(&mut loaded.output.folder, output.map(Path::to_owned));
+    match &mut loaded.source {
+        FlightSource::Simulator { seed: config_seed, .. } => {
+            replace(config_seed, seed);
+            fly_as(&loaded, json)
+        }
+        FlightSource::Recording { path, date, align } => {
+            if seed.is_some() {
+                return Err("--seed is only for a simulated flight".into());
+            }
+            replay_one(path, *date, *align, loaded.estimator, loaded.output, config, json)
+        }
+    }
+}
+
+/// Runs `brant drive` for either simulated rooms or a recorded drive log replay.
+fn execute_drive(
+    config: Option<&Path>,
+    replay: Option<&Path>,
+    to: &[PlaceConfig],
+    rooms: Option<&Path>,
+    seed: Option<u64>,
+    output: Option<&Path>,
+) -> Result<String, Box<dyn Error>> {
+    let mut loaded = match (config, replay) {
+        (Some(path), _) => DriveFile::read(path)?,
+        (None, Some(path)) => DriveFile::recording(path.to_owned(), PathBuf::from("target/replay")),
+        (None, None) => DriveFile::new("target/drive".into()),
+    };
+    if let Some(path) = replay {
+        loaded.source = DriveSource::Recording { path: path.to_owned() };
+    }
+    replace(&mut loaded.output.folder, output.map(Path::to_owned));
+    match &mut loaded.source {
+        DriveSource::Simulator {
+            seed: config_seed,
+            rooms: config_rooms,
+        } => {
+            replace(&mut loaded.goal, (!to.is_empty()).then(|| to.to_vec()));
+            replace(config_seed, seed);
+            *config_rooms = rooms.map(Path::to_owned).or_else(|| config_rooms.take());
+            drive_as(&DriveConfig::try_from(&loaded)?)
+        }
+        DriveSource::Recording { .. } => {
+            if !to.is_empty() {
+                return Err("--to is only for a simulated drive".into());
+            }
+            if rooms.is_some() {
+                return Err("--rooms is only for a simulated drive".into());
+            }
+            if seed.is_some() {
+                return Err("--seed is only for a simulated drive".into());
+            }
+            let replay_config = DriveReplayConfig::try_from(&loaded)?;
+            let outputs: Vec<_> = ["replay.mcap", "track.svg", "map.yaml", "map.pgm"]
+                .map(|name| replay_config.output.folder.join(name))
+                .into_iter()
+                .collect();
+            let protected: Vec<_> = config.into_iter().collect();
+            for path in &outputs {
+                check_report_paths([Some(path.as_path())], &protected)?;
+            }
+            let summary = drive::replay::run(&replay_config)?;
+            Ok(with_folder(summary, &replay_config.output))
+        }
+    }
+}
+
+/// Runs `brant sail` for either a simulated boat trip or a single-estimator recording replay.
+fn execute_sail(
+    config: Option<&Path>,
+    replay: Option<&Path>,
+    seed: Option<u64>,
+    output: Option<&Path>,
+    json: Option<&Path>,
+) -> Result<String, Box<dyn Error>> {
+    let mut loaded = match (config, replay) {
+        (Some(path), _) => SailConfig::read(path)?,
+        (None, Some(path)) => SailConfig::recording(path.to_owned(), PathBuf::from("target/replay")),
+        (None, None) => return Err("give a config file or `--replay <FILE.mcap>`".into()),
+    };
+    if let Some(path) = replay {
+        let (date, align) = match loaded.source {
+            SailSource::Simulator { date, .. } => (Some(date), false),
+            SailSource::Recording { date, align, .. } => (date, align),
+        };
+        loaded.source = SailSource::Recording {
+            path: path.to_owned(),
+            date,
+            align,
+        };
+    }
+    replace(&mut loaded.output.folder, output.map(Path::to_owned));
+    match &mut loaded.source {
+        SailSource::Simulator { seed: config_seed, .. } => {
+            replace(config_seed, seed);
+            sail_as(&loaded, json)
+        }
+        SailSource::Recording { path, date, align } => {
+            if seed.is_some() {
+                return Err("--seed is only for a simulated trip".into());
+            }
+            replay_one(path, *date, *align, loaded.estimator, loaded.output, config, json)
+        }
+    }
 }
 
 /// Runs one of the `brant doctor` subcommands.
@@ -825,6 +968,38 @@ fn report(
         results::write(&results::flight(&summary, None), path)?;
     }
     Ok(with_folder(summary, output))
+}
+
+/// Runs a single estimator over a recorded log, as `fly` and `sail` do with a recording source.
+fn replay_one(
+    path: &Path,
+    date: Option<Date>,
+    align: bool,
+    estimator: EstimatorConfig,
+    output: Output,
+    config_path: Option<&Path>,
+    json: Option<&Path>,
+) -> Result<String, Box<dyn Error>> {
+    let config = ReplayConfig {
+        source: Source::Recording {
+            path: path.to_owned(),
+            date,
+            align,
+        },
+        withhold: None,
+        corrupt: None,
+        estimator: vec![estimator],
+        output,
+    };
+    check_replay_paths(path, config_path, &config.output, [json])?;
+    let summaries = replay::run(&config)?;
+    for warning in summaries.iter().filter_map(Summary::warning) {
+        print_to(io::stderr().lock(), &format!("warning: {warning}\n"))?;
+    }
+    if let Some(json_path) = json {
+        results::write_without_replacing(&results::replay(&summaries), path, json_path)?;
+    }
+    Ok(with_folder(replay::summary_table(&summaries), &config.output))
 }
 
 /// Runs a log through the filters that `config_path` names, and says how they did.

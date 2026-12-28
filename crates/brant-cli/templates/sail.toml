@@ -11,6 +11,7 @@
 
 # ------------------------------------------------------------------ The water
 
+# "simulator" simulates water; "recording" replays an existing .mcap log.
 [source]
 kind = "simulator"
 # A whole number. Another one gives other errors of the sensors and other waves.
@@ -20,6 +21,10 @@ date = 2026-06-21
 # A time without GNSS, from the start of the simulation on. By default, there is
 # none.
 #gnss_outage = { begin_s = 60.0, duration_s = 20.0 }
+# Only with `kind = "recording"`: the recorded .mcap log to replay, and whether
+# to align from stationary samples at its start instead of its recorded start.
+#path = "sail.mcap"
+#align = false
 
 # Where the boat is moored. It is let go when it knows where it is.
 [source.start]

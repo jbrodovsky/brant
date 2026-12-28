@@ -4,7 +4,8 @@ use std::fs;
 use std::path::Path;
 
 use brant_cli::config::{
-    ControllerKind, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig, LateMeasurements, Output, VehicleKind,
+    ControllerKind, EstimatorConfig, EstimatorKind, FlightConfig, FlightSource, GuidanceConfig, LateMeasurements,
+    Output, VehicleKind,
 };
 use brant_cli::fly;
 use strapdown::{MeasurementReport, Micros, NavSolution, SensorSample};
@@ -46,7 +47,10 @@ fn another_seed_gives_another_flight() {
     let folder = folder("seeds");
     let mut config = one_line(VehicleKind::Multirotor, 1.0, &folder.join("one"));
     fly::run(&config).unwrap();
-    config.source.seed = 8;
+    let FlightSource::Simulator { seed, .. } = &mut config.source else {
+        panic!("expected simulator source");
+    };
+    *seed = 8;
     config.output.folder = folder.join("other");
     fly::run(&config).unwrap();
     let log = |name: &str| fs::read(folder.join(name).join("flight.mcap")).unwrap();
@@ -71,12 +75,15 @@ fn check_replay(config: &FlightConfig, folder: &Path) {
     let summary = fly::run(config).unwrap();
     assert_all_kinds_accepted(config, &summary);
     let flown = config.output.folder.join("flight.mcap");
+    let FlightSource::Simulator { date, .. } = config.source else {
+        panic!("expected simulator source");
+    };
     let replayed = ReplayConfig {
         withhold: None,
         corrupt: None,
         source: Source::Recording {
             path: flown.clone(),
-            date: Some(config.source.date),
+            date: Some(date),
             align: false,
         },
         estimator: vec![config.estimator.clone()],
@@ -197,4 +204,107 @@ fn every_combination_of_parts_flies_its_first_second() {
     for (index, log) in flown.iter().enumerate() {
         assert!(flown.iter().skip(index + 1).all(|other| other != log), "number {index}");
     }
+}
+
+#[test]
+fn fly_cli_replays_a_recording_via_flag_and_config() {
+    let folder = folder("cli_replay");
+    let config_path = folder.join("flight.toml");
+    let flight_out = folder.join("flight");
+    fs::write(&config_path, file(VehicleKind::Multirotor, &flight_out)).unwrap();
+    let config = FlightConfig::read(&config_path).unwrap();
+    fly::run(&config).unwrap();
+    let flown = flight_out.join("flight.mcap");
+
+    let run_brant = |args: &[&str]| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_brant"))
+            .args(args)
+            .current_dir(&folder)
+            .output()
+            .unwrap()
+    };
+
+    // 1. `--replay` without a config file uses default EKF + rollback and writes `--json`.
+    let out_flag = folder.join("out-flag");
+    let json_flag = folder.join("flag.json");
+    let output = run_brant(&[
+        "fly",
+        "--replay",
+        flown.to_str().unwrap(),
+        "-o",
+        out_flag.to_str().unwrap(),
+        "--json",
+        json_flag.to_str().unwrap(),
+    ]);
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    assert!(out_flag.join("replay.mcap").is_file());
+    assert!(out_flag.join("track.svg").is_file());
+    let results: serde_json::Value = serde_json::from_str(&fs::read_to_string(&json_flag).unwrap()).unwrap();
+    assert_eq!(results["format"], 1);
+    assert_eq!(results["filters"][0]["name"], "ekf");
+    assert!(results["filters"][0]["accepted"].as_u64().unwrap() > 10);
+
+    // 2. `--replay` with the original simulator config preserves its estimator + date and matches bit-for-bit.
+    let out_override = folder.join("out-override");
+    let output = run_brant(&[
+        "fly",
+        config_path.to_str().unwrap(),
+        "--replay",
+        flown.to_str().unwrap(),
+        "-o",
+        out_override.to_str().unwrap(),
+    ]);
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let (solutions, reports) = navigation(&flown);
+    let (replayed_solutions, replayed_reports) = navigation(&out_override.join("replay.mcap"));
+    assert_eq!(format!("{solutions:?}"), format!("{replayed_solutions:?}"));
+    assert_eq!(format!("{reports:?}"), format!("{replayed_reports:?}"));
+
+    // 3. Minimal recording-only config omitting simulation-only sections and `[estimator]`.
+    let minimal_cfg = folder.join("minimal-replay.toml");
+    let out_minimal = folder.join("out-minimal");
+    fs::write(
+        &minimal_cfg,
+        format!("[source]\nkind = \"recording\"\npath = {flown:?}\n\n[output]\nfolder = {out_minimal:?}\n"),
+    )
+    .unwrap();
+    let output = run_brant(&["fly", minimal_cfg.to_str().unwrap()]);
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    assert!(out_minimal.join("replay.mcap").is_file());
+
+    // 4. Recording config with explicit `[estimator]` + `date`.
+    let ukf_cfg = folder.join("ukf-replay.toml");
+    let out_ukf = folder.join("out-ukf");
+    fs::write(
+        &ukf_cfg,
+        format!(
+            "[source]\nkind = \"recording\"\npath = {flown:?}\ndate = 2026-06-21\n\n[estimator]\nkind = \"ukf\"\nbaro = true\nmag = true\n\n[output]\nfolder = {out_ukf:?}\n"
+        ),
+    )
+    .unwrap();
+    let output = run_brant(&["fly", ukf_cfg.to_str().unwrap()]);
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    assert!(stdout.contains("ukf"), "{stdout}");
+    assert!(out_ukf.join("replay.mcap").is_file());
+
+    // 5. `--seed` is refused when replaying.
+    let refused_seed = run_brant(&["fly", "--replay", flown.to_str().unwrap(), "--seed", "2"]);
+    assert_eq!(refused_seed.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&refused_seed.stderr).contains("--seed"));
+
+    // 6. `--json` refuses to overwrite either the recording log or the config file.
+    let before = fs::read_to_string(&minimal_cfg).unwrap();
+    let refused_json = run_brant(&[
+        "fly",
+        minimal_cfg.to_str().unwrap(),
+        "--json",
+        minimal_cfg.to_str().unwrap(),
+    ]);
+    assert_eq!(refused_json.status.code(), Some(1));
+    assert_eq!(fs::read_to_string(&minimal_cfg).unwrap(), before);
+
+    // 7. Top-level `brant replay` is rejected by clap.
+    let removed = run_brant(&["replay", minimal_cfg.to_str().unwrap()]);
+    assert_eq!(removed.status.code(), Some(2));
 }

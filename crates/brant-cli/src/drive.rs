@@ -21,6 +21,7 @@ mod drive_record;
 mod error;
 mod picture;
 mod recorder;
+pub mod replay;
 mod sensors;
 mod summary;
 
@@ -37,10 +38,11 @@ use strapdown::uom::si::velocity::meter_per_second;
 use strapdown::{Estimator, Micros, NavError, PlanarNavigator, PlanarPose, SensorEvent, SensorSample};
 use strapdown_physics::Seed;
 
-use crate::config::{DriveFile, Output, ZoneConfig};
+use crate::config::{DriveFile, DriveSource, Output, ZoneConfig};
 
 pub use drive_record::ScanRecord;
 pub use error::DriveError;
+pub use replay::{DriveReplayConfig, DriveReplaySummary};
 pub use summary::{DriveSummary, GoalSummary, GuardSummary};
 
 use recorder::Recorder;
@@ -76,11 +78,13 @@ impl TryFrom<&DriveFile> for DriveConfig {
 
     /// Reads the floor plan that `file` names, and checks its zones and the sensors.
     fn try_from(file: &DriveFile) -> Result<Self, DriveError> {
-        let source = &file.source;
+        let DriveSource::Simulator { seed, rooms } = &file.source else {
+            return Err(DriveError::NotSimulated);
+        };
         let sensors = file.sensors_on_board();
         let goals = file.goal.iter().map(|goal| Vector2::new(goal.north_m, goal.east_m));
         Ok(Self {
-            plan: source.rooms.as_ref().map_or_else(FloorPlan::office, FloorPlan::load)?,
+            plan: rooms.as_ref().map_or_else(FloorPlan::office, FloorPlan::load)?,
             goals: goals.collect(),
             zones: (1..)
                 .zip(&file.zone)
@@ -88,7 +92,7 @@ impl TryFrom<&DriveFile> for DriveConfig {
                 .collect::<Result<_, _>>()?,
             motion: sensors::motion(&sensors)?,
             lidar: sensors::lidar(&sensors)?,
-            seed: source.seed,
+            seed: *seed,
             output: file.output.clone(),
         })
     }

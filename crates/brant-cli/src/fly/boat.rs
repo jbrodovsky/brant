@@ -21,8 +21,41 @@ use super::summary::FlightSummary;
 use super::vehicle::MissionStyle;
 use super::world::{Outages, Start};
 use super::{sensors, warning_for};
-use crate::config::{BoatKind, CurrentConfig, SailConfig, WaterSource, WavesConfig};
+use crate::config::{BoatKind, CurrentConfig, Date, OutageConfig, SailConfig, SailSource, StartConfig, WavesConfig};
 use strapdown_cli::magnetic_field::earth_magnetic_field;
+
+/// The fields of a simulated water source.
+struct WaterFields {
+    seed: u64,
+    date: Date,
+    start: StartConfig,
+    current: CurrentConfig,
+    waves: Option<WavesConfig>,
+    gnss_outage: Option<OutageConfig>,
+}
+
+fn water_source(source: &SailSource) -> Result<WaterFields, FlightError> {
+    match source {
+        SailSource::Simulator {
+            seed,
+            date,
+            start,
+            current,
+            waves,
+            gnss_outage,
+        } => Ok(WaterFields {
+            seed: *seed,
+            date: *date,
+            start: *start,
+            current: *current,
+            waves: *waves,
+            gnss_outage: *gnss_outage,
+        }),
+        SailSource::Recording { .. } => {
+            Err(Section::new("[source]").refuse("kind: a simulated trip needs `kind = \"simulator\"`"))
+        }
+    }
+}
 
 /// The fastest that the Otter can go through the water and still steer, in m/s.
 const FASTEST: f64 = 2.8;
@@ -99,9 +132,14 @@ pub(crate) fn check(config: &SailConfig) -> Result<(), FlightError> {
     }
 }
 
-/// How long the trip takes and how large its log gets, if it is a long one.
+/// How long the trip takes and how large its log gets, if it is a long one. Returns `Ok(None)` when `config` replays a
+/// recording.
 pub(crate) fn warning(config: &SailConfig) -> Result<Option<String>, FlightError> {
-    let start = Start::on_the_water(&config.source.start)?;
+    if matches!(config.source, SailSource::Recording { .. }) {
+        return Ok(None);
+    }
+    let source = water_source(&config.source)?;
+    let start = Start::on_the_water(&source.start)?;
     let still = Velocity::default();
     let expected: Time = match config.vehicle.kind {
         BoatKind::TwoPropellers => mission::expected::<Otter>(&start, still, Orders::File(&config.mission))?,
@@ -110,16 +148,17 @@ pub(crate) fn warning(config: &SailConfig) -> Result<Option<String>, FlightError
 }
 
 fn setup(config: &SailConfig, sources: Sources) -> Result<Setup<'_, Otter>, FlightError> {
-    let start = Start::on_the_water(&config.source.start)?;
-    let water = water(&config.source, &start)?;
+    let source_fields = water_source(&config.source)?;
+    let start = Start::on_the_water(&source_fields.start)?;
+    let water = water(&source_fields, &start)?;
     let current = water.current.norm();
     check_current(current)?;
     let on_board = config.sensors_on_board();
     sensors::check_for_mission(&on_board, false)?;
-    let suite = sensors::suite(&on_board, sources, config.source.seed)?;
+    let suite = sensors::suite(&on_board, sources, source_fields.seed)?;
     let source = Section::new("[source]");
     let magnetic_field =
-        earth_magnetic_field(&start.place.to_ecef(), config.source.date).map_err(|error| source.refuse(error))?;
+        earth_magnetic_field(&start.place.to_ecef(), source_fields.date).map_err(|error| source.refuse(error))?;
     let calm = Environment {
         earth: Earth::wgs84(),
         wind: Wind::Calm,
@@ -137,14 +176,14 @@ fn setup(config: &SailConfig, sources: Sources) -> Result<Setup<'_, Otter>, Flig
         world,
         law: otter::steering().map_err(|fault| Section::new("[vehicle]").refuse(fault))?,
         sources,
-        outages: Outages::new(config.source.gnss_outage, None)?,
+        outages: Outages::new(source_fields.gnss_outage, None)?,
         imu_failures: ImuFailures::default(),
         wind_speed: current,
         estimator: EstimatorSetup {
             config: &config.estimator,
             for_every_imu: &config.for_every_imu,
             sensors: on_board,
-            date: config.source.date,
+            date: source_fields.date,
         },
         arming: &config.arming,
         guidance: &config.guidance,
@@ -153,7 +192,7 @@ fn setup(config: &SailConfig, sources: Sources) -> Result<Setup<'_, Otter>, Flig
 }
 
 /// The sea at the height of the `start`.
-fn water(source: &WaterSource, start: &Start) -> Result<Water, FlightError> {
+fn water(source: &WaterFields, start: &Start) -> Result<Water, FlightError> {
     let CurrentConfig {
         to_north_m_s,
         to_east_m_s,
