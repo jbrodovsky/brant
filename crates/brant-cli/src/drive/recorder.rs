@@ -25,8 +25,8 @@ const MOTION: &str = "motion";
 
 /// Collects the log, and writes it and the plot to files with temporary names.
 ///
-/// The log has all that the robot was given, in its order, so the same estimator and the same mapper make the same of it,
-/// bit for bit.
+/// The rooms are nowhere on the Earth, and the log says so. It has all that the robot was given, in its order, so the same
+/// estimator and the same mapper make the same of it, bit for bit.
 pub(super) struct Recorder {
     log: LogWriter,
     /// What the log calls the estimator.
@@ -50,7 +50,7 @@ impl Recorder {
         fs::create_dir_all(folder).map_err(io_error(folder))?;
         let (unfinished_log, log_file) = Unfinished::create(&folder.join("drive.mcap"))?;
         let (unfinished_plot, plot_file) = Unfinished::create(&folder.join("track.svg"))?;
-        let mut log = LogWriter::start(unfinished_log.path(), log_file)?;
+        let mut log = LogWriter::start_local(unfinished_log.path(), log_file)?;
         log.write(ROBOT, &LogItem::Start(start_state(start)))?;
         Ok(Self {
             log,
