@@ -20,7 +20,7 @@ A trip as its file has it, before the estimator is told of the sensors.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
-| `arming` | ArmingConfig | `{"height_m":1.5,"most_imu_noise":5.0,"position_m":1.5}` | none | How well the boat has to know where it is before it is let go. Unit: none (dimensionless or a table). Default: `ArmingConfig::default()`. |
+| `arming` | ArmingConfig | `{"height_m":5.0,"most_imu_noise":5.0,"position_m":3.0}` | none | How well the boat has to know where it is before it is let go. Unit: none (dimensionless or a table). Default: `ArmingConfig::default()`. |
 | `estimator` | EstimatorConfig | `required` | none | The estimator with which the autopilot sails. Its defaults are those of a flight. Unit: none (dimensionless or a table). Default: required. |
 | `guidance` | GuidanceConfig | `required` | none | The law that steers along a line. Unit: none (dimensionless or a table). Default: required. |
 | `mission` | MissionSource | `required` | none | Where to go. Unit: none (dimensionless or a table). Default: required. |
@@ -40,13 +40,13 @@ An airspeed sensor, which measures the pressure of the air that comes from ahead
 
 ### ArmingConfig
 
-How well a vehicle on the ground has to know where it is, by its own account, before it takes off.  The defaults are those of `HealthLimits`, for a vehicle that is to stay and to land within 3 m. An ordinary receiver is off by more than that for minutes on end. An estimator that is told so, with its `gnss_lasting_error_ned_m`, states it, and then the vehicle only takes off if these numbers allow for it.  It also says how much noisier than stated the IMU may be.
+How well a vehicle on the ground has to know where it is, by its own account, before it takes off.  The defaults are those of `HealthLimits`, which an ordinary receiver meets. A worse one is off by more for minutes on end. The estimator states that, by its `gnss_lasting_error_ned_m`, and then the vehicle only takes off if these numbers allow for it.  It also says how much noisier than stated the IMU may be.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
-| `height_m` | number | `1.5` | m | The largest standard deviation of the height, in metres. Unit: metres. Default: `1.5`. |
+| `height_m` | number | `5.0` | m | The largest standard deviation of the height, in metres. Unit: metres. Default: from `HealthLimits::default()`. |
 | `most_imu_noise` | number | `5.0` | none | How many times the noise that `[estimator]` states each IMU may have, while the vehicle stands. The estimator is told the noise that was measured then, if that is more. With 1, no noise is measured, and an IMU that is clearly noisier keeps the vehicle on the ground. Unit: none (dimensionless or a table). Default: `5.0`. |
-| `position_m` | number | `1.5` | m | The largest standard deviation of the position on the level, to the north and to the east together, in metres. Unit: metres. Default: `1.5`. |
+| `position_m` | number | `3.0` | m | The largest standard deviation of the position on the level, to the north and to the east together, in metres. Unit: metres. Default: from `HealthLimits::default()`. |
 
 ### BaroConfig
 
@@ -110,24 +110,29 @@ The settings of one estimator. In a config file, everything but the kind has a d
 | `gate_forced_after` | ["integer","null"] | `null` | none | Which failure in a row the gate fuses all the same, as `GateConfig::forced_after` describes. 0 means never. `None` is the default of `GateConfig`, and the only choice without a gate. |
 | `gate_inflation` | ["number","null"] | `null` | none | What the gate multiplies the variance of what was measured by after each rejection: 1 or more. `None` is the default of `GateConfig`, and the only choice without a gate. |
 | `gate_probability` | ["number","null"] | `null` | none | The probability that the gate accepts a good measurement: more than 0 and less than 1. `None` is the default of `GateConfig`, and the only choice without a gate. |
-| `gnss_lasting_error_ned_m` | array of number | `[0.0,0.0,0.0]` | m | How far off the receiver is for longer than one fix, as standard deviations along north, east and down in metres. The estimator adds it to the uncertainty of the position that it states, and does nothing else with it. See `InsConfig::lasting_gnss_error`. |
+| `gnss_lasting_error_ned_m` | array of number | `null` | m | How far off the receiver is for longer than one fix, as standard deviations along north, east and down in metres. The estimator adds it to the uncertainty of the position that it states, and does nothing else with it. `None` is what the receiver states of its fixes, and zeros are right for a simulated receiver whose errors are new in every fix. |
 | `gnss_lever_arm_m` | array of number | `[0.0,0.0,0.0]` | m | From the point that the estimator navigates to the GNSS antenna, in metres along the axes of the log's IMU data. For a phone recording these are the phone's own, not the vehicle's. |
 | `gnss_scale` | number | `1.0` | none | What the standard deviations that the GNSS receiver states are multiplied by, for position and velocity. It must be positive. |
+| `gnss_timing_error_s` | number | `0.0` | s | How far the time of a fix may be off without the receiver saying so, as a standard deviation in seconds. See `InsConfig::gnss_timing_error`. |
+| `gnss_unmodeled_velocity_m_s` | number | `0.0` | m/s | How far the velocity of a fix is off along each axis for reasons that the receiver doesn't state, as a standard deviation in m/s. See `InsConfig::unmodeled_gnss_velocity`. |
 | `gyro_bias_walk_rad_s_per_sqrt_s` | ["number","null"] | `null` | rad/s/√s | The random walk of the gyroscope bias, in rad/s per square root of a second. `None` is that which suits `imu`, if it is a grade or its datasheet says how stable its bias is, and otherwise 1e-5. |
 | `gyro_noise_rad_s_per_sqrt_hz` | ["number","null"] | `null` | rad/s/√Hz | Gyroscope noise, in rad/s per square root of a hertz. `None` is that of `imu`, or 1e-3 without one. |
 | `heading_search` | boolean | `true` | none | Whether to try several headings at once if the start of a run states its heading to no better than 22.5 degrees. See `HeadingSearch`. |
 | `imu` | ["lsm6dso","icm20602","icm20649","icm20689","icm42688p","bmi055","bmi088","adis16448","adis16470","adis16495","consumer","industrial","tactical","navigation","strategic"] | `null` | none | Which IMU it is, for its noise: a part, or a typical one of a grade, such as `tactical`. In a config file, its name. |
+| `imu_calibration` | boolean | `false` | none | Whether the estimator also learns the scale errors and the misalignment of the IMU, from how the vehicle turns and accelerates while it has fixes. It starts from those that are usual for `imu`, or for a cheap one that nobody has calibrated. That makes 18 states more, and each step of the filter takes about nine times as long. |
 | `imu_noise_scale` | ["number","null"] | `null` | none | What the noise of `imu` is multiplied by, because the vehicle shakes it. It must be positive. `None` is 1, and the only choice without `imu`. |
 | `kind` | EstimatorKind | `required` | none | Which estimator it is. |
 | `late_measurements` | LateMeasurements | `"rollback"` | none | What becomes of measurements that come late. A step is as long as `InsConfig::filter_interval` at most, and each measurement splits one. |
 | `least_airspeed_m_s` | ["number","null"] | `null` | m/s | The airspeed in m/s from which on the sensor is used, as `InsConfig::least_airspeed` describes. `None` is the default there, and the only choice without `airspeed`. |
 | `mag` | boolean | `false` | none | Whether a magnetometer corrects the heading. The log's start must state how uncertain the bias is, and the source needs a date. |
 | `mag_bias_walk_ut_per_sqrt_h` | ["number","null"] | `null` | µT/√h | The random walk of the magnetometer's bias, in microteslas per square root of an hour. `None` is 0, for a bias that stays the same, and the only choice without `mag`. |
+| `moves_nose_first` | boolean | `false` | none | Whether the vehicle only moves along its nose, as a rover and most boats do. The estimator then learns how much it accelerates. It needs `unaided_acceleration_m_s2`. See `InsConfig::moves_nose_first`. |
 | `name` | ["string","null"] | `null` | none | What the output calls the estimator, or `None` for the name of its kind. |
 | `sideslip_deg` | ["number","null"] | `null` | degrees | For an **aircraft that flies on its wings**: how far its nose is off from where it flies to through the air, as a standard deviation in degrees. `None` makes no use of that, as it has to be for a multirotor, and is the only choice without `airspeed`. See `InsConfig::sideslip`. |
 | `standstill` | boolean | `false` | none | For a vehicle on the ground: whether to make use of it when it stands still. The noise at rest and the deviations of the biases at the start say what counts as standing. |
 | `standstill_accel_noise_m_s2_per_sqrt_hz` | ["number","null"] | `null` | m/s²/√Hz | Accelerometer noise while the vehicle stands with its engine running, in m/s^2 per square root of a hertz. `None` is 0.006, which suits a phone in a car, and the only choice without `standstill`. With too much, a car that creeps passes for one that stands. |
 | `standstill_gyro_noise_rad_s_per_sqrt_hz` | ["number","null"] | `null` | rad/s/√Hz | Gyroscope noise while the vehicle stands with its engine running, in rad/s per square root of a hertz. `None` is 2e-4, which suits a phone in a car, and the only choice without `standstill`. |
+| `unaided_acceleration_m_s2` | ["number","null"] | `omit; see description` | m/s² | For a vehicle that flies: how much it accelerates on average over a second, as a standard deviation in m/s^2. With it, the estimator levels itself on gravity while it has no fixes. See `InsConfig::unaided_acceleration`. |
 | `unmodeled_magnetic_field_ut` | ["number","null"] | `null` | µT | How far the field at the magnetometer may be from the one that the filter expects, for all reasons but noise, in microteslas. `None` is the default of `InsConfig::unmodeled_magnetic_field`, and the only choice without `mag`. |
 | `wind_walk_m_s_per_sqrt_s` | ["number","null"] | `null` | m/s/√s | The random walk of the wind along north and east, in m/s per square root of a second. `None` is `WindWalk::LIGHT_TURBULENCE`, and the only choice without `airspeed`. |
 
@@ -228,7 +233,7 @@ An IMU: its noise, and how its biases wander. The biases with which it starts ar
 
 ### LastingErrorConfig
 
-The part of a receiver's error that changes slowly, as from the ionosphere and from reflected signals.  It comes on top of the noise, and the fixes state both together. The estimator isn't told that this part lasts.
+The part of a receiver's error that changes slowly, as from the ionosphere and from reflected signals.  It comes on top of the noise, and the fixes state both together. The estimator is told that this part lasts, unless its `gnss_lasting_error_ned_m` says something else.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |

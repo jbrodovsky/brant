@@ -29,11 +29,11 @@
       "additionalProperties": {
         "not": {}
       },
-      "description": "How well a vehicle on the ground has to know where it is, by its own account, before it takes off.\n\nThe defaults are those of [`HealthLimits`], for a vehicle that is to stay and to land within 3 m. An ordinary receiver\nis off by more than that for minutes on end. An estimator that is told so, with its `gnss_lasting_error_ned_m`,\nstates it, and then the vehicle only takes off if these numbers allow for it.\n\nIt also says how much noisier than stated the IMU may be.",
+      "description": "How well a vehicle on the ground has to know where it is, by its own account, before it takes off.\n\nThe defaults are those of [`HealthLimits`], which an ordinary receiver meets. A worse one is off by more for minutes on\nend. The estimator states that, by its `gnss_lasting_error_ned_m`, and then the vehicle only takes off if these numbers\nallow for it.\n\nIt also says how much noisier than stated the IMU may be.",
       "properties": {
         "height_m": {
-          "default": 1.5,
-          "description": "The largest standard deviation of the height, in metres.\nUnit: metres. Default: `1.5`.",
+          "default": 5.0,
+          "description": "The largest standard deviation of the height, in metres.\nUnit: metres. Default: from `HealthLimits::default()`.",
           "format": "double",
           "type": "number"
         },
@@ -44,8 +44,8 @@
           "type": "number"
         },
         "position_m": {
-          "default": 1.5,
-          "description": "The largest standard deviation of the position on the level, to the north and to the east together, in metres.\nUnit: metres. Default: `1.5`.",
+          "default": 3.0,
+          "description": "The largest standard deviation of the position on the level, to the north and to the east together, in metres.\nUnit: metres. Default: from `HealthLimits::default()`.",
           "format": "double",
           "type": "number"
         }
@@ -235,19 +235,18 @@
           ]
         },
         "gnss_lasting_error_ned_m": {
-          "default": [
-            0.0,
-            0.0,
-            0.0
-          ],
-          "description": "How far off the receiver is for longer than one fix, as standard deviations along north, east and down in metres.\nThe estimator adds it to the uncertainty of the position that it states, and does nothing else with it. See\n[`InsConfig::lasting_gnss_error`].",
+          "default": null,
+          "description": "How far off the receiver is for longer than one fix, as standard deviations along north, east and down in metres.\nThe estimator adds it to the uncertainty of the position that it states, and does nothing else with it. `None` is what\nthe receiver [states of its fixes](LastingGnssError::AsStated), and zeros are right for a simulated receiver whose errors are\nnew in every fix.",
           "items": {
             "format": "double",
             "type": "number"
           },
           "maxItems": 3,
           "minItems": 3,
-          "type": "array"
+          "type": [
+            "array",
+            "null"
+          ]
         },
         "gnss_lever_arm_m": {
           "default": [
@@ -267,6 +266,18 @@
         "gnss_scale": {
           "default": 1.0,
           "description": "What the standard deviations that the GNSS receiver states are multiplied by, for position\nand velocity. It must be positive.",
+          "format": "double",
+          "type": "number"
+        },
+        "gnss_timing_error_s": {
+          "default": 0.0,
+          "description": "How far the time of a fix may be off without the receiver saying so, as a standard deviation in seconds. See\n[`InsConfig::gnss_timing_error`].",
+          "format": "double",
+          "type": "number"
+        },
+        "gnss_unmodeled_velocity_m_s": {
+          "default": 0.0,
+          "description": "How far the velocity of a fix is off along each axis for reasons that the receiver doesn't state, as a standard\ndeviation in m/s. See [`InsConfig::unmodeled_gnss_velocity`].",
           "format": "double",
           "type": "number"
         },
@@ -318,6 +329,11 @@
             "null"
           ]
         },
+        "imu_calibration": {
+          "default": false,
+          "description": "Whether the estimator also learns the [scale errors and the misalignment](strapdown::ImuCalibration) of the IMU,\nfrom how the vehicle turns and accelerates while it has fixes. It starts from those that are usual for\n[`imu`](Self::imu), or for a cheap one that nobody has calibrated. That makes 18 states more, and each step of the\nfilter takes about nine times as long.",
+          "type": "boolean"
+        },
         "imu_noise_scale": {
           "default": null,
           "description": "What the noise of [`imu`](Self::imu) is multiplied by, because the vehicle shakes it. It must be positive. `None`\nis 1, and the only choice without `imu`.",
@@ -367,6 +383,11 @@
             "null"
           ]
         },
+        "moves_nose_first": {
+          "default": false,
+          "description": "Whether the vehicle only moves along its nose, as a rover and most boats do. The estimator then learns how much it\naccelerates. It needs `unaided_acceleration_m_s2`. See [`InsConfig::moves_nose_first`].",
+          "type": "boolean"
+        },
         "name": {
           "default": null,
           "description": "What the output calls the estimator, or `None` for the name of its kind.",
@@ -401,6 +422,14 @@
         "standstill_gyro_noise_rad_s_per_sqrt_hz": {
           "default": null,
           "description": "Gyroscope noise while the vehicle stands with its engine running, in rad/s per square root of a hertz. `None` is\n2e-4, which suits a phone in a car, and the only choice without `standstill`.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "unaided_acceleration_m_s2": {
+          "description": "For a vehicle that flies: how much it accelerates on average over a second, as a standard deviation in m/s^2. With it, the\nestimator levels itself on gravity while it has no fixes. See [`InsConfig::unaided_acceleration`].",
           "format": "double",
           "type": [
             "number",
@@ -749,7 +778,7 @@
       "additionalProperties": {
         "not": {}
       },
-      "description": "The part of a receiver's error that changes slowly, as from the ionosphere and from reflected signals.\n\nIt comes on top of the noise, and the fixes state both together. The estimator isn't told that this part lasts.",
+      "description": "The part of a receiver's error that changes slowly, as from the ionosphere and from reflected signals.\n\nIt comes on top of the noise, and the fixes state both together. The estimator is told that this part lasts, unless its\n`gnss_lasting_error_ned_m` says something else.",
       "properties": {
         "position_ned_m": {
           "description": "The standard deviations to the north, to the east and down, in metres.\nUnit: metres. Default: required.",
@@ -1391,9 +1420,9 @@
         }
       ],
       "default": {
-        "height_m": 1.5,
+        "height_m": 5.0,
         "most_imu_noise": 5.0,
-        "position_m": 1.5
+        "position_m": 3.0
       },
       "description": "How well the boat has to know where it is before it is let go.\nUnit: none (dimensionless or a table). Default: `ArmingConfig::default()`."
     },

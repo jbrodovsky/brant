@@ -248,10 +248,10 @@ impl TryFrom<FlightFile> for FlightConfig {
 #[serde(default, deny_unknown_fields)]
 pub struct ArmingConfig {
     /// The largest standard deviation of the position on the level, to the north and to the east together, in metres.
-    /// Unit: metres. Default: `1.5`.
+    /// Unit: metres. Default: from `HealthLimits::default()`.
     pub position_m: f64,
     /// The largest standard deviation of the height, in metres.
-    /// Unit: metres. Default: `1.5`.
+    /// Unit: metres. Default: from `HealthLimits::default()`.
     pub height_m: f64,
     /// How many times the noise that `[estimator]` states each IMU may have, while the vehicle stands. The estimator is
     /// told the noise that was measured then, if that is more. With 1, no noise is measured, and an IMU that

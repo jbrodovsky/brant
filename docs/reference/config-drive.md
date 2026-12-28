@@ -93,7 +93,7 @@ An IMU: its noise, and how its biases wander. The biases with which it starts ar
 
 ### LastingErrorConfig
 
-The part of a receiver's error that changes slowly, as from the ionosphere and from reflected signals.  It comes on top of the noise, and the fixes state both together. The estimator isn't told that this part lasts.
+The part of a receiver's error that changes slowly, as from the ionosphere and from reflected signals.  It comes on top of the noise, and the fixes state both together. The estimator is told that this part lasts, unless its `gnss_lasting_error_ned_m` says something else.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
