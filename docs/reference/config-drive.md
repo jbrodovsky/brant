@@ -19,11 +19,12 @@ A drive as its file has it, before the file of the sensors is read.
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
 | `goal` | array of PlaceConfig | `[]` | none | Where to go, one after the other. Unit: none (dimensionless or a table). Default: empty list. |
+| `map` | MapConfig or null | `null` | none | A map of the rooms that the robot has already, and where it stands on it. `None` lets it map them first, from the start of the floor plan. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `output` | Output | `required` | none | Where the results go. Unit: none (dimensionless or a table). Default: required. |
 | `sensors` | SensorsSection or null | `null` | none | What the robot carries. `None` is the standard one. A file can name another file here, which `read` reads. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `source` | RoomsSource | `required` | none | The simulated rooms. Unit: none (dimensionless or a table). Default: required. |
 | `vehicle` | RobotConfig | `required` | none | The robot. Unit: none (dimensionless or a table). Default: required. |
-| `zone` | array of ZoneConfig | `[]` | none | Parts of the floor that are closed, or where the robot has to be slow. They hold once it has mapped the rooms. Unit: none (dimensionless or a table). Default: empty list. |
+| `zone` | array of ZoneConfig | `[]` | none | Parts of the floor that are closed, or where the robot has to be slow. They hold once it drives to its goals. Unit: none (dimensionless or a table). Default: empty list. |
 
 ### AirspeedConfig
 
@@ -143,6 +144,19 @@ The magnetometers to choose from.
 A PNI RM3100, 100 times a second.
 
 ["rm3100"]
+
+### MapConfig
+
+A map that a robot has before it sets out, and where it stands on it.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `east_m` | number | `required` | m | How far to the east of it, in metres. Unit: metres. Default: required. |
+| `file` | string | `required` | path | The `map.yaml` of another drive, or of a tool that writes the same format. The path is relative to the folder in which the program runs. Unit: path. Default: required. |
+| `heading_deg` | number | `required` | degrees | Where it points, from north towards east. Unit: degrees. Default: required. |
+| `heading_sigma_deg` | number | `5.0` | degrees | How far the heading may be off, as a standard deviation. At most 10. Unit: degrees. Default: `5.0`. |
+| `north_m` | number | `required` | m | How far to the north of the origin of the map the robot stands, in metres, as far as you know. Unit: metres. Default: required. |
+| `position_sigma_m` | number | `0.1` | m | How far the place may be off along each axis, as a standard deviation. At most 0.3. Unit: metres. Default: `0.1`. |
 
 ### OdometryKind
 

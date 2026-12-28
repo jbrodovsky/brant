@@ -362,6 +362,52 @@
         }
       ]
     },
+    "MapConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "A map that a robot has before it sets out, and where it stands on it.",
+      "properties": {
+        "east_m": {
+          "description": "How far to the east of it, in metres.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "file": {
+          "description": "The `map.yaml` of another drive, or of a tool that writes the same format. The path is relative to the folder in which the\nprogram runs.\nUnit: path. Default: required.",
+          "type": "string"
+        },
+        "heading_deg": {
+          "description": "Where it points, from north towards east.\nUnit: degrees. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "heading_sigma_deg": {
+          "default": 5.0,
+          "description": "How far the heading may be off, as a standard deviation. At most 10.\nUnit: degrees. Default: `5.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "north_m": {
+          "description": "How far to the north of the origin of the map the robot stands, in metres, as far as you know.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "position_sigma_m": {
+          "default": 0.1,
+          "description": "How far the place may be off along each axis, as a standard deviation. At most 0.3.\nUnit: metres. Default: `0.1`.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "file",
+        "north_m",
+        "east_m",
+        "heading_deg"
+      ],
+      "type": "object"
+    },
     "OdometryKind": {
       "description": "Where odometry is from.",
       "oneOf": [
@@ -801,6 +847,18 @@
       },
       "type": "array"
     },
+    "map": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/MapConfig"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "A map of the rooms that the robot has already, and where it stands on it. `None` lets it map them first, from the start of the\nfloor plan.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+    },
     "output": {
       "allOf": [
         {
@@ -839,7 +897,7 @@
     },
     "zone": {
       "default": [],
-      "description": "Parts of the floor that are closed, or where the robot has to be slow. They hold once it has mapped the rooms.\nUnit: none (dimensionless or a table). Default: empty list.",
+      "description": "Parts of the floor that are closed, or where the robot has to be slow. They hold once it drives to its goals.\nUnit: none (dimensionless or a table). Default: empty list.",
       "items": {
         "$ref": "#/definitions/ZoneConfig"
       },

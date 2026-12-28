@@ -18,7 +18,7 @@ For every command's full arguments, options and defaults, see the [command-line 
 | [Look at a flight](view.md) | inspect a flight, boat or drive log in 3D with Rerun |
 | [Budget](budget.md) | measure which sensor error costs a flight the most |
 | [Plan](plan.md) | plan a mission to a goal and back around fences and hills |
-| [Drive](drive.md) | let a robot map simulated rooms and drive to goals |
+| [Drive](drive.md) | let a robot map simulated rooms, or take a map, and drive to goals |
 | [Sail](sail.md) | run a boat through a mission on simulated water |
 | [Record](record.md) | read a GNSS receiver and an IMU on Linux, navigate and write a log |
 | [Tags](tags.md) | estimate camera poses from AprilTags in pictures |
