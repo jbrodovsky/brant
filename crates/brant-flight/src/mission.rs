@@ -49,7 +49,7 @@ pub enum MissionItem {
 }
 
 impl MissionItem {
-    /// The place that the vehicle has reached with this item, for a start at the height `start` above the ellipsoid.
+    /// The place that the vehicle has reached with this item, for a start at the height `start`, both as in a [`PathPoint`].
     /// `None` if the item doesn't lead to a new one.
     pub(crate) fn place(&self, start: Length) -> Option<PathPoint> {
         let zero = Length::new::<length::meter>(0.0);

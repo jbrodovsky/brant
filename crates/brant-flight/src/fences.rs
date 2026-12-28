@@ -43,8 +43,8 @@ impl Fences {
         Self::on(TangentPlane::new(origin), fences)
     }
 
-    /// These `fences`, whose corners are measured from the origin of a [local frame](NavigationFrame::Local), and not from where the
-    /// vehicle starts in it.
+    /// These `fences`, whose corners are measured from the origin of a [local frame](NavigationFrame::Local), and not from
+    /// where the vehicle starts in it.
     ///
     /// # Errors
     ///

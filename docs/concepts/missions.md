@@ -76,6 +76,9 @@ Geofences are fixed to the Earth: corners are given in metres from an origin lat
 measured relative to where the vehicle is armed. If you arm elsewhere, the mission moves with the vehicle while the fences
 stay fixed. A vehicle more than 100 km from its fence origin refuses to arm.
 
+In a [frame that is nowhere on the Earth](frames-and-units.md#rooms), the corners are given in metres from the origin of the frame,
+with `Fences::local`. A vehicle whose fences are in the other kind of frame refuses to arm.
+
 ## Limits
 
 ### What nothing notices

@@ -30,11 +30,13 @@ Three modules in `brant_flight` supply matched sets of settings that have been f
 
 | Struct / item | Field / value | Unit / type | Default / constraint |
 |---|---|---|---|
+| `AutopilotConfig` | `plane` | `TangentPlane` | Plane on which control works; a local one puts the autopilot in a local frame |
 | `AutopilotConfig` | `samples_per_command` | `u32` | Outer path/vehicle loops run every `samples_per_command` IMU samples |
 | `AutopilotConfig` | `outside` | `OutsideLimits` | Default assumes no outside position is better than 0.5 m (for GNSS); lower for motion capture |
+| `CommanderConfig<A>` | `frame` | `NavigationFrame` | `Geodetic` or `Local`; the alignment, the estimator and the fences have to be for the same one, or it doesn't arm |
 | `CommanderConfig<A>` | `actuators_off` | `A` | Actuator output while disarmed |
 | `CommanderConfig<A>` | `samples_per_command` | `u32` | Forwarded to `AutopilotConfig` |
-| `CommanderConfig<A>` | `health_limits` | `HealthLimits` | Threshold above which navigation is doubted (prevents take-off, does not abort flight) |
+| `CommanderConfig<A>` | `health_limits` | `HealthLimits` | Threshold above which navigation is doubted (prevents take-off, does not abort flight); its two silences don't count for a robot or boat that starts at an assigned pose |
 | `CommanderConfig<A>` | `lost_limits` | `HealthLimits` | Threshold above which navigation is lost (triggers `Descend`). Default via `lost_limits()` |
 | `CommanderConfig<A>` | `return_height` | `Length` | Minimum height above arming point during `Mode::Return` |
 | `CommanderConfig<A>` | `outside` | `OutsideLimits` | Minimum trusted uncertainty for outside position sources at start and in flight |
@@ -49,6 +51,8 @@ Three modules in `brant_flight` supply matched sets of settings that have been f
 | `LocalAlignmentConfig` | `imu` | `Option<LevelingConfig>` | `None` on a plane; otherwise noise, biases and what counts as standing |
 | `LocalPose` | `position`, `heading` | `Vec3<Ltp, Position>`, `Angle` | Origin, heading north |
 | `LocalPose` | `position_sigma`, `heading_sigma` | `Length`, `Angle` | 1 cm, 1°; more than zero |
+
+Set `CommanderConfig::frame` to `NavigationFrame::Local`, and make the fences with `Fences::local`.
 
 ### Failsafe defaults
 

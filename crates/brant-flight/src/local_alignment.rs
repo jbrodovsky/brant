@@ -12,8 +12,8 @@
 //! | Ready | after 12 s at rest | on a plane at once, otherwise after 12 s at rest |
 //! | For | an [`Ins`](strapdown::Ins) | a navigator in a local frame, such as a [`PlanarNavigator`](strapdown::PlanarNavigator) on a [local plane](strapdown::TangentPlane::local) |
 //!
-//! Both are an [`Aligner`], so a [`Commander`](crate::Commander) takes either, and says what a vehicle still lacks. **It can't arm
-//! one in a local frame yet**, because its flights still need a place on the Earth.
+//! Both are an [`Aligner`], so a [`Commander`](crate::Commander) takes either, and says what a vehicle still lacks. Its
+//! [`frame`](crate::CommanderConfig::frame) has to be the same.
 //!
 //! # On a plane
 //!
@@ -21,8 +21,9 @@
 //! it needs no IMU, and doesn't look at one. The vehicle is said to be level.
 //!
 //! **Nothing checks the pose.** If the vehicle isn't there when it is armed, its navigation is wrong by as much. After a run, it
-//! goes on from where the navigation has it by then, if [`start_over_after`](Aligner::start_over_after) says so. With
-//! [`start_over`](Aligner::start_over) alone, it is the same pose again. If somebody carries the vehicle in between, use a source.
+//! goes on from where the navigation has it by then, if [`start_over_after`](Aligner::start_over_after) says so, as a commander
+//! does. With [`start_over`](Aligner::start_over) alone, it is the same pose again. If somebody carries the
+//! vehicle in between, use a source.
 //!
 //! # In three dimensions
 //!
@@ -509,7 +510,8 @@ impl Aligner for LocalAlignment {
     }
 
     /// Where the position comes from at the moment. If it is assigned, this is [`PositionOrigin::Gnss`], because there is
-    /// no word for that. GNSS isn't asked all the same.
+    /// no word for that. GNSS isn't asked all the same. A commander says it with a [`starts_from`](crate::Disarmed::starts_from) of
+    /// `None`.
     fn position_from(&self) -> PositionOrigin {
         self.config
             .position_from

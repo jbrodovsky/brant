@@ -34,6 +34,38 @@
 //! The position comes from GNSS or from [outside](crate::outside), whichever is the best source in the
 //! [ranking](crate::ranking). A vehicle without GNSS needs one that also knows the height.
 //!
+//! # In a local frame
+//!
+//! With [`NavigationFrame::Local`] as its [`frame`](CommanderConfig::frame), a vehicle needs no place on the Earth, from arming to
+//! landing:
+//!
+//! - **It starts** from a [`LocalAlignment`](crate::LocalAlignment), at a pose that you assign or where a source sees it. An
+//!   assigned pose has no source, so [`Disarmed::starts_from`] is `None`.
+//! - **The places of the mission** count from where it is armed, as on the Earth, but along the axes of the frame: "north" is its
+//!   first axis. The [`Fences`] are [local](Fences::local), and count from the origin of the frame.
+//! - **GNSS is left out**, whatever the [ranking](crate::ranking) says.
+//! - **The next flight starts where the last one ended**, as far as nothing measures the pose. If the estimator had lost its way,
+//!   the pose is as uncertain as it said. To assign another one, make a new commander.
+//!
+//! **A robot or a boat with an assigned pose can go by its wheels or its log alone.** Nothing has measured that pose, so no
+//! measurement is too old: the [`silence`](HealthLimits::silence) and the
+//! [`attitude_silence`](HealthLimits::attitude_silence) of the [`health_limits`](CommanderConfig::health_limits) don't count for
+//! it. All limits on the uncertainty do. In two cases, the times count as well:
+//!
+//! - The start is from a source. If a robot sees a tag only now and then, make both times as long as its wheels are good enough.
+//! - The vehicle [can lose height](Manoeuvres::can_lose_height). It needs something that sees it.
+//!
+//! All parts have to be for the same frame. What doesn't fit is refused:
+//!
+//! | What is in the other frame | What says so |
+//! |---|---|
+//! | The fences | [`Obstacle::FencesInOtherFrame`] |
+//! | The start, which is local for a vehicle on the Earth | [`Obstacle::StartInOtherFrame`] |
+//! | The estimator, which begins more than 1 km from the start | a [`Setting`](ControlFault::Setting) when it is armed |
+//!
+//! **If the start and the estimator are both on the Earth, and only the `frame` is local, nothing can tell:** a map may have its
+//! origin far away. An alignment by GNSS hears nothing then, and never gets ready.
+//!
 //! # Armed
 //!
 //! [`Request::Arm`] makes an estimator from what the alignment has found, and puts the autopilot around it. Then the
@@ -421,8 +453,8 @@ where
         Ok(())
     }
 
-    /// Ends the flight. The alignment has heard nothing since its beginning, so it starts over. If nothing measures the pose, all that
-    /// is known of it is where the navigation has the vehicle now.
+    /// Ends the flight. The alignment has heard nothing since its beginning, so it starts over. If nothing measures the pose,
+    /// all that is known of it is where the navigation has the vehicle now.
     fn disarm(&mut self) {
         self.start_sources = StartSources::default();
         match self.flight.take() {

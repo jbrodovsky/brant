@@ -100,7 +100,8 @@ pub struct PathPoint {
     pub north: Length,
     /// How far east it is on the tangent plane.
     pub east: Length,
-    /// The height above the ellipsoid, as in [`FlightState::height`]. It isn't measured from the plane.
+    /// The height above the ellipsoid, or above the origin of a local frame, as in [`FlightState::height`]. It isn't measured
+    /// from the plane.
     pub height: Length,
 }
 
