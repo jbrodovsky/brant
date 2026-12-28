@@ -13,7 +13,7 @@
 //! Where pictures were taken, by the tags in them, says [`mod@tags`].
 //! What these found is written as JSON by [`results`].
 //! A config file to start from is made by [`setup`].
-//! The reference of the command line, from the definitions of its options, is written by [`reference`].
+//! The reference of the command line, from the definitions of its options, is written by [`mod@reference`].
 
 pub mod budget;
 pub mod config;

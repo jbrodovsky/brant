@@ -8,7 +8,7 @@
 //! together are the square of the whole. How far that is from true is in the budget as [`left_over`](Budget::left_over).
 
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::{env, fs, process, thread};
 
@@ -16,8 +16,8 @@ use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length::meter;
 use strapdown_cli::table::table;
 
-use crate::config::FlightConfig;
-use crate::fly::{ErrorSource, FlightError, FlightSummary, Sources, run_with};
+use crate::config::{ConfigError, FlightConfig, SailConfig, SensorsConfig, is_sail_file};
+use crate::fly::{ErrorSource, FlightError, FlightSummary, Sources, boat, run_with};
 
 /// Why there is no budget.
 #[derive(Debug, thiserror::Error)]
@@ -54,7 +54,45 @@ pub enum BudgetError {
     },
 }
 
-/// Which source of errors costs a flight how much. Its `Display` is what `brant budget` prints.
+/// A config file that an error budget can run on: a flight or a boat trip.
+#[derive(Clone, Debug, PartialEq)]
+pub enum BudgetConfig {
+    /// A multirotor or fixed-wing flight.
+    Flight(FlightConfig),
+    /// A boat trip on simulated water.
+    Sail(SailConfig),
+}
+
+impl BudgetConfig {
+    /// Reads a flight or sail config file at `path`.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ConfigError`] if the file cannot be read, is not TOML, lacks a key, has a key or a part that is not
+    /// known, or is for a replay.
+    pub fn read(path: &Path) -> Result<Self, ConfigError> {
+        if is_sail_file(path)? {
+            Ok(Self::Sail(SailConfig::read(path)?))
+        } else {
+            Ok(Self::Flight(FlightConfig::read(path)?))
+        }
+    }
+
+    /// Runs the error budget for this config with `runs` seeds.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`BudgetError`] if there are no runs, if a ground station is to command the vehicle, if a run cannot
+    /// finish, or if one is over before its GNSS outage begins.
+    pub fn run(&self, runs: u32) -> Result<Budget, BudgetError> {
+        match self {
+            Self::Flight(config) => run(config, runs),
+            Self::Sail(config) => run_sail(config, runs),
+        }
+    }
+}
+
+/// Which source of errors costs a flight or boat trip how much. Its `Display` is what `brant doctor budget` prints.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Budget {
     /// The seed of the first run. The next one has the next.
@@ -81,8 +119,8 @@ pub enum Measure {
 }
 
 impl Measure {
-    const fn of(config: &FlightConfig) -> Self {
-        if config.source.gnss_outage.is_some() {
+    const fn for_outage(has_outage: bool) -> Self {
+        if has_outage {
             Self::LargestInOutage
         } else {
             Self::OverFlight
@@ -206,12 +244,52 @@ pub fn run(config: &FlightConfig, runs: u32) -> Result<Budget, BudgetError> {
         return Err(BudgetError::GroundStation);
     }
     crate::fly::check(config).map_err(BudgetError::Unusable)?;
-    let sources = sources_of(config);
+    let sources = sources_of(&config.sensors_on_board(), config.mission.is_some());
+    let measure = Measure::for_outage(config.source.gnss_outage.is_some());
+    compute(config.source.seed, runs, measure, sources, |sources, seed, folder| {
+        let mut copy = config.clone();
+        copy.source.seed = seed;
+        folder.clone_into(&mut copy.output.folder);
+        run_with(&copy, sources)
+    })
+}
+
+/// Sails the trip of `config` with `runs` seeds, from that of the config on, and says what each source of errors costs.
+///
+/// It uses all cores of the computer, and the result is the same with any number of them. It leaves the output folder of
+/// the config alone.
+///
+/// # Errors
+///
+/// Returns a [`BudgetError`] if there are no runs, if a trip can't be sailed to its end, or if one is over before its
+/// GNSS outage begins.
+pub fn run_sail(config: &SailConfig, runs: u32) -> Result<Budget, BudgetError> {
+    if runs == 0 {
+        return Err(BudgetError::NoRuns);
+    }
+    crate::sail::check(config).map_err(BudgetError::Unusable)?;
+    let sources = sources_of(&config.sensors_on_board(), true);
+    let measure = Measure::for_outage(config.source.gnss_outage.is_some());
+    compute(config.source.seed, runs, measure, sources, |sources, seed, folder| {
+        let mut copy = config.clone();
+        copy.source.seed = seed;
+        folder.clone_into(&mut copy.output.folder);
+        boat::run_with(&copy, sources)
+    })
+}
+
+fn compute(
+    first_seed: u64,
+    runs: u32,
+    measure: Measure,
+    sources: Vec<ErrorSource>,
+    simulate: impl Fn(Sources, u64, &Path) -> Result<FlightSummary, FlightError> + Sync,
+) -> Result<Budget, BudgetError> {
     let sets: Vec<_> = [Sources::All, Sources::None]
         .into_iter()
         .chain(sources.iter().copied().map(Sources::Only))
         .collect();
-    let means = mean_squares(config, &sets, runs)?;
+    let means = mean_squares(first_seed, &sets, runs, measure, &simulate)?;
     let (whole, rest) = means
         .split_first()
         .map_or((0.0, &[][..]), |(whole, rest)| (*whole, rest));
@@ -228,19 +306,17 @@ pub fn run(config: &FlightConfig, runs: u32) -> Result<Budget, BudgetError> {
         .collect();
     parts.sort_by(|one, other| other.alone.value.total_cmp(&one.alone.value));
     Ok(Budget {
-        first_seed: config.source.seed,
+        first_seed,
         runs,
-        measure: Measure::of(config),
+        measure,
         whole: root(whole),
         without_any: root(none),
         parts,
     })
 }
 
-/// The sources of errors that the estimator of `config` can suffer from.
-fn sources_of(config: &FlightConfig) -> Vec<ErrorSource> {
-    let on_board = config.sensors_on_board();
-    let starts_on_the_ground = config.mission.is_some();
+/// The sources of errors that the estimator of a vehicle can suffer from.
+fn sources_of(on_board: &SensorsConfig, starts_on_the_ground: bool) -> Vec<ErrorSource> {
     ErrorSource::ALL
         .into_iter()
         .filter(|source| match source {
@@ -254,12 +330,18 @@ fn sources_of(config: &FlightConfig) -> Vec<ErrorSource> {
 }
 
 /// The mean over the runs of the squared error with each of the `sets` of sources, in square metres.
-fn mean_squares(config: &FlightConfig, sets: &[Sources], runs: u32) -> Result<Vec<f64>, BudgetError> {
+fn mean_squares(
+    first_seed: u64,
+    sets: &[Sources],
+    runs: u32,
+    measure: Measure,
+    simulate: &(impl Fn(Sources, u64, &Path) -> Result<FlightSummary, FlightError> + Sync),
+) -> Result<Vec<f64>, BudgetError> {
     let flights: Vec<_> = sets
         .iter()
-        .flat_map(|sources| (0..runs).map(|run| (*sources, config.source.seed.wrapping_add(u64::from(run)))))
+        .flat_map(|sources| (0..runs).map(|run| (*sources, first_seed.wrapping_add(u64::from(run)))))
         .collect();
-    let squares = fly_all(config, &flights)?;
+    let squares = run_all(&flights, measure, simulate)?;
     let per_set = usize::try_from(runs).unwrap_or(usize::MAX);
     Ok(squares
         .chunks(per_set)
@@ -267,9 +349,13 @@ fn mean_squares(config: &FlightConfig, sets: &[Sources], runs: u32) -> Result<Ve
         .collect())
 }
 
-/// Flies all `flights` on all cores. The squared errors are in the order of the flights. If some fail, the error is that of
+/// Runs all `flights` on all cores. The squared errors are in the order of the runs. If some fail, the error is that of
 /// the first of them.
-fn fly_all(config: &FlightConfig, flights: &[(Sources, u64)]) -> Result<Vec<f64>, BudgetError> {
+fn run_all(
+    flights: &[(Sources, u64)],
+    measure: Measure,
+    simulate: &(impl Fn(Sources, u64, &Path) -> Result<FlightSummary, FlightError> + Sync),
+) -> Result<Vec<f64>, BudgetError> {
     let next = AtomicUsize::new(0);
     let work = || {
         let mut done = Vec::new();
@@ -278,9 +364,9 @@ fn fly_all(config: &FlightConfig, flights: &[(Sources, u64)]) -> Result<Vec<f64>
             let Some((sources, seed)) = flights.get(index) else {
                 return done;
             };
-            let flown = squared_error(config, *sources, *seed);
+            let flown = squared_error(*sources, *seed, measure, simulate);
             if flown.is_err() {
-                // The flights before this one are under way already, and no later one matters.
+                // The runs before this one are under way already, and no later one matters.
                 next.store(flights.len(), Ordering::Relaxed);
             }
             done.push((index, flown));
@@ -300,23 +386,25 @@ fn fly_all(config: &FlightConfig, flights: &[(Sources, u64)]) -> Result<Vec<f64>
     done.into_iter().map(|(_, flown)| flown).collect()
 }
 
-/// The square of the error of one flight, in square metres.
-fn squared_error(config: &FlightConfig, sources: Sources, seed: u64) -> Result<f64, BudgetError> {
+/// The square of the error of one run, in square metres.
+fn squared_error(
+    sources: Sources,
+    seed: u64,
+    measure: Measure,
+    simulate: &(impl Fn(Sources, u64, &Path) -> Result<FlightSummary, FlightError> + Sync),
+) -> Result<f64, BudgetError> {
     let folder = OwnFolder::new();
-    let mut config = config.clone();
-    config.source.seed = seed;
-    config.output.folder.clone_from(&folder.0);
     let which = || match sources {
         Sources::All => "all errors".to_owned(),
         Sources::Only(source) => format!("only the errors of one source ({})", source.name()),
         Sources::None => "no errors".to_owned(),
     };
-    let summary = run_with(&config, sources).map_err(|cause| BudgetError::Flight {
+    let summary = simulate(sources, seed, &folder.0).map_err(|cause| BudgetError::Flight {
         which: which(),
         seed,
         cause,
     })?;
-    Measure::of(&config)
+    measure
         .error_of(&summary)
         .map(square)
         .ok_or_else(|| BudgetError::OutageNotReached { which: which(), seed })

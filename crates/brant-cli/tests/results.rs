@@ -47,7 +47,7 @@ fn a_flight_its_drift_and_a_replay_are_written_as_json() {
     assert!(flight["position_error_rms_m"].as_f64().unwrap() < 3.0);
     assert_eq!(flight["measurements"][0]["name"], "barometer");
 
-    let (code, outage) = brant(&folder, &["outage", "flight.mcap", "--length-s", "20"]);
+    let (code, outage) = brant(&folder, &["doctor", "outage", "flight.mcap", "--length-s", "20"]);
     assert_eq!(code, Some(0));
     let drift = outage["drift"].as_array().unwrap();
     assert_eq!((drift.len(), drift[19]["time_s"].as_f64()), (20, Some(20.0)));
@@ -62,7 +62,21 @@ fn a_flight_its_drift_and_a_replay_are_written_as_json() {
     // Nothing was withheld.
     assert!(filters[0]["error_at_fixes_rms_m"].is_null());
     assert!(folder.join("replay/replay.mcap").is_file());
-    for results in [&flight, &outage, &replay] {
+
+    let (code, compared) = brant(&folder, &["doctor", "compare", "replay.toml"]);
+    assert_eq!(code, Some(0));
+    assert_eq!(compared, replay);
+
+    let before = fs::read_to_string(folder.join("replay.toml")).unwrap();
+    let refused = Command::new(env!("CARGO_BIN_EXE_brant"))
+        .args(["doctor", "compare", "replay.toml", "--json", "replay.toml"])
+        .current_dir(&folder)
+        .output()
+        .unwrap();
+    assert_eq!(refused.status.code(), Some(1));
+    assert_eq!(fs::read_to_string(folder.join("replay.toml")).unwrap(), before);
+
+    for results in [&flight, &outage, &replay, &compared] {
         assert_eq!(results["format"], 1);
     }
 }

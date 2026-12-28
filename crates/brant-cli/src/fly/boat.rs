@@ -80,15 +80,22 @@ impl MissionVehicle for Otter {
 
 /// Sails as `config` says.
 pub(crate) fn run(config: &SailConfig) -> Result<FlightSummary, FlightError> {
+    run_with(config, Sources::All)
+}
+
+/// [`run`], with only these `sources` of errors.
+pub(crate) fn run_with(config: &SailConfig, sources: Sources) -> Result<FlightSummary, FlightError> {
     match config.vehicle.kind {
-        BoatKind::TwoPropellers => mission::fly::<Otter>(setup(config)?, Orders::File(&config.mission)),
+        BoatKind::TwoPropellers => mission::fly::<Otter>(setup(config, sources)?, Orders::File(&config.mission)),
     }
 }
 
 /// Refuses what [`run`] would refuse. Nothing is written.
 pub(crate) fn check(config: &SailConfig) -> Result<(), FlightError> {
     match config.vehicle.kind {
-        BoatKind::TwoPropellers => mission::check::<Otter>(&setup(config)?, Orders::File(&config.mission)),
+        BoatKind::TwoPropellers => {
+            mission::check::<Otter>(&setup(config, Sources::All)?, Orders::File(&config.mission))
+        }
     }
 }
 
@@ -102,14 +109,14 @@ pub(crate) fn warning(config: &SailConfig) -> Result<Option<String>, FlightError
     Ok(warning_for("trip", expected, &config.output))
 }
 
-fn setup(config: &SailConfig) -> Result<Setup<'_, Otter>, FlightError> {
+fn setup(config: &SailConfig, sources: Sources) -> Result<Setup<'_, Otter>, FlightError> {
     let start = Start::on_the_water(&config.source.start)?;
     let water = water(&config.source, &start)?;
     let current = water.current.norm();
     check_current(current)?;
     let on_board = config.sensors_on_board();
     sensors::check_for_mission(&on_board, false)?;
-    let suite = sensors::suite(&on_board, Sources::All, config.source.seed)?;
+    let suite = sensors::suite(&on_board, sources, config.source.seed)?;
     let source = Section::new("[source]");
     let magnetic_field =
         earth_magnetic_field(&start.place.to_ecef(), config.source.date).map_err(|error| source.refuse(error))?;
@@ -129,7 +136,7 @@ fn setup(config: &SailConfig) -> Result<Setup<'_, Otter>, FlightError> {
         start,
         world,
         law: otter::steering().map_err(|fault| Section::new("[vehicle]").refuse(fault))?,
-        sources: Sources::All,
+        sources,
         outages: Outages::new(config.source.gnss_outage, None)?,
         imu_failures: ImuFailures::default(),
         wind_speed: current,

@@ -28,7 +28,7 @@ use brant_cli::sail;
 use brant_cli::setup::{self, FileKind};
 use brant_cli::tags::{self, LOCATION_HEADS};
 use brant_doctor::{Severity, report};
-use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
+use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum};
 use strapdown_cli::config::ReplayConfig;
 use strapdown_cli::replay::{self, Summary};
 
@@ -83,20 +83,6 @@ enum Command {
         /// Write how it went as JSON to this file, too. Also if the flight ends badly.
         #[arg(long, value_name = "FILE.json")]
         json: Option<PathBuf>,
-    },
-    /// Say which error of a sensor costs a flight the most.
-    ///
-    /// It flies the config many times: with all errors, with each source of errors alone, and with none. The table has what
-    /// each one costs, and how large the whole error would be with half of it, as with a better sensor. With `gnss_outage`
-    /// in the config, that is the largest error of the position in the outage, and otherwise the RMS over the flight.
-    ///
-    /// It uses all cores of the computer, and writes no files.
-    Budget {
-        /// The TOML config file of the flight. Paths in it are relative to the folder in which this command runs.
-        config: PathBuf,
-        /// How many flights to fly with each set of errors. The first has the seed of the config, and the next one the next.
-        #[arg(long, default_value_t = 20)]
-        runs: u32,
     },
     /// Plan a mission to a goal and back, around fences and hills, and write it to a file.
     ///
@@ -166,25 +152,26 @@ enum Command {
         #[arg(short, long, value_name = "FILE.mcap")]
         output: PathBuf,
     },
-    /// Say what is wrong with the navigation in a flight log of PX4, ArduPilot or Brant, and how it shows.
+    /// Diagnose flight logs, GNSS outages, sensor error budgets and filter comparisons.
     ///
-    /// Twelve rules look at the log, and each finding comes with its evidence, likely causes and what to do. A rule that
-    /// lacks a signal says so. Nothing leaves this computer.
+    /// Giving a log directly (`brant doctor <LOG>`) is shorthand for `brant doctor check <LOG>`: twelve rules look at a
+    /// flight log of PX4, ArduPilot or Brant, and each finding comes with its evidence, likely causes and what to do.
     ///
-    /// The exit code is 0 if the log could be read, whatever is in it, and 1 if not. With `--fail-on`, it is 3 if there
-    /// is a finding that bad.
+    /// Subcommands also measure drift without GNSS (`outage`), find which sensor error costs a simulated flight or boat
+    /// trip the most (`budget`), and compare navigation filters on a recorded log (`compare`).
+    #[command(
+        args_conflicts_with_subcommands = true,
+        subcommand_negates_reqs = true,
+        arg_required_else_help = true
+    )]
     Doctor {
-        /// The log: ULog (.ulg), DataFlash (.bin) or MCAP (.mcap).
-        log: PathBuf,
-        /// Write the report as one HTML page with plots to this file, too.
-        #[arg(long, value_name = "FILE.html")]
-        html: Option<PathBuf>,
-        /// Write the report as JSON to this file, too.
-        #[arg(long, value_name = "FILE.json")]
-        json: Option<PathBuf>,
-        /// End with the exit code 3 if a finding is this bad, or worse.
-        #[arg(long, value_name = "SEVERITY")]
-        fail_on: Option<FailOn>,
+        #[command(subcommand)]
+        command: Option<DoctorCommand>,
+        /// The log: ULog (.ulg), DataFlash (.bin) or MCAP (.mcap). Shorthand for `brant doctor check <LOG>`.
+        #[arg(required = true)]
+        log: Option<PathBuf>,
+        #[command(flatten)]
+        check: CheckOptions,
     },
     /// Turn a flight log into one that `strapdown replay` can run through other filters, or into a table for analysis.
     ///
@@ -239,29 +226,6 @@ enum Command {
         #[arg(long, requires = "watch")]
         no_open: bool,
     },
-    /// Say how far off the navigation in a flight log would have been without GNSS.
-    ///
-    /// A filter runs through the log with all fixes. Every few seconds in the air, a copy of it goes on without any, and its
-    /// distance from the filter that still has them is how far off it is. It takes the same logs as `doctor`.
-    Outage {
-        /// The log: .ulg of PX4, .bin of ArduPilot, or .mcap of Brant.
-        log: PathBuf,
-        /// How long GNSS is lost each time, in whole seconds.
-        #[arg(long, value_name = "SECONDS", default_value_t = 60)]
-        length_s: u32,
-        /// The time from the beginning of one loss to that of the next, in whole seconds. They may overlap.
-        #[arg(long, value_name = "SECONDS", default_value_t = 10)]
-        every_s: u32,
-        /// Also draw the error over the time since the loss.
-        #[arg(long, value_name = "FILE.svg")]
-        plot: Option<PathBuf>,
-        /// Write the errors as JSON to this file, too, for each second since the loss.
-        #[arg(long, value_name = "FILE.json")]
-        json: Option<PathBuf>,
-        /// How many seconds a fix was on its way, instead of what the log says. Only for PX4 and ArduPilot.
-        #[arg(long, value_name = "SECONDS")]
-        gnss_delay_s: Option<f64>,
-    },
     /// Say where pictures were taken, by the AprilTags in them.
     ///
     /// The config file says where the tags hang, and how the camera sits on the vehicle: `brant setup tags` prints one. It names the
@@ -281,6 +245,90 @@ enum Command {
     /// docs/reference/cli.md.
     #[command(hide = true)]
     Reference,
+}
+
+/// Options shared by `brant doctor <LOG>` and `brant doctor check <LOG>`.
+#[derive(Debug, Args)]
+struct CheckOptions {
+    /// Write the report as one HTML page with plots to this file, too.
+    #[arg(long, value_name = "FILE.html")]
+    html: Option<PathBuf>,
+    /// Write the report as JSON to this file, too.
+    #[arg(long, value_name = "FILE.json")]
+    json: Option<PathBuf>,
+    /// End with the exit code 3 if a finding is this bad, or worse.
+    #[arg(long, value_name = "SEVERITY")]
+    fail_on: Option<FailOn>,
+}
+
+/// Subcommands of `brant doctor`.
+#[derive(Debug, Subcommand)]
+enum DoctorCommand {
+    /// Say what is wrong with the navigation in a flight log of PX4, ArduPilot or Brant, and how it shows.
+    ///
+    /// Twelve rules look at the log, and each finding comes with its evidence, likely causes and what to do. A rule that
+    /// lacks a signal says so. Nothing leaves this computer.
+    ///
+    /// The exit code is 0 if the log could be read, whatever is in it, and 1 if not. With `--fail-on`, it is 3 if there
+    /// is a finding that bad.
+    Check {
+        /// The log: ULog (.ulg), DataFlash (.bin) or MCAP (.mcap).
+        log: PathBuf,
+        #[command(flatten)]
+        options: CheckOptions,
+    },
+    /// Say how far off the navigation in a flight log would have been without GNSS.
+    ///
+    /// A filter runs through the log with all fixes. Every few seconds in the air, a copy of it goes on without any, and its
+    /// distance from the filter that still has them is how far off it is. It takes the same logs as `doctor check`.
+    Outage {
+        /// The log: .ulg of PX4, .bin of ArduPilot, or .mcap of Brant.
+        log: PathBuf,
+        /// How long GNSS is lost each time, in whole seconds.
+        #[arg(long, value_name = "SECONDS", default_value_t = 60)]
+        length_s: u32,
+        /// The time from the beginning of one loss to that of the next, in whole seconds. They may overlap.
+        #[arg(long, value_name = "SECONDS", default_value_t = 10)]
+        every_s: u32,
+        /// Also draw the error over the time since the loss.
+        #[arg(long, value_name = "FILE.svg")]
+        plot: Option<PathBuf>,
+        /// Write the errors as JSON to this file, too, for each second since the loss.
+        #[arg(long, value_name = "FILE.json")]
+        json: Option<PathBuf>,
+        /// How many seconds a fix was on its way, instead of what the log says. Only for PX4 and ArduPilot.
+        #[arg(long, value_name = "SECONDS")]
+        gnss_delay_s: Option<f64>,
+    },
+    /// Say which error of a sensor costs a simulated flight or boat trip the most.
+    ///
+    /// It runs the config many times: with all errors, with each source of errors alone, and with none. The table has what
+    /// each one costs, and how large the whole error would be with half of it, as with a better sensor. With `gnss_outage`
+    /// in the config, that is the largest error of the position in the outage, and otherwise the RMS over the run.
+    ///
+    /// It works on flight and sail configs, uses all cores of the computer, and writes no files unless `--json` is given.
+    Budget {
+        /// The TOML config file of the flight or boat trip. Paths in it are relative to the folder in which this command runs.
+        config: PathBuf,
+        /// How many runs to simulate with each set of errors. The first has the seed of the config, and the next one the next.
+        #[arg(long, default_value_t = 20)]
+        runs: u32,
+        /// Write the error budget as JSON to this file, too.
+        #[arg(long, value_name = "FILE.json")]
+        json: Option<PathBuf>,
+    },
+    /// Run a recorded log through the navigation filters that a config file names, and compare how they did.
+    ///
+    /// The config has `[[estimator]]` sections and names a log of `fly`, `sail`, `record` or `convert`, and an output
+    /// folder. Once the replay is complete, the folder holds replay.mcap, a log with the solutions of each filter, and
+    /// track.svg.
+    Compare {
+        /// The TOML config file. Paths in it are relative to the folder in which this command runs.
+        config: PathBuf,
+        /// Write how the filters did as JSON to this file, too.
+        #[arg(long, value_name = "FILE.json")]
+        json: Option<PathBuf>,
+    },
 }
 
 /// The config files that `setup` can make.
@@ -359,7 +407,6 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
             fly_as(&config, json.as_deref())?.into()
         }
         Command::Reference => reference::markdown(&Arguments::command()).into(),
-        Command::Budget { config, runs } => budget::run(&FlightConfig::read(config)?, *runs)?.to_string().into(),
         Command::Plan { route, output } => {
             let mission = plan_mission(&RouteConfig::read(route)?)?;
             write_mission(&mission, output)?;
@@ -396,17 +443,39 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
         Command::Tags { config, pictures } => locate(&TagsConfig::read(config)?, pictures)?.into(),
         Command::Record { config, output } => record_to(&RecordConfig::read(config)?, output)?.into(),
         Command::Doctor {
-            log,
-            html,
-            json,
-            fail_on,
-        } => examine(log, html.as_deref(), json.as_deref(), *fail_on)?,
+            command: Some(subcommand),
+            ..
+        } => execute_doctor(subcommand)?,
+        Command::Doctor {
+            command: None,
+            log: Some(log),
+            check,
+        } => examine(log, check.html.as_deref(), check.json.as_deref(), check.fail_on)?,
+        Command::Doctor {
+            command: None,
+            log: None,
+            ..
+        } => return Err("give a log file or a subcommand: run `brant doctor --help`".into()),
         Command::Convert {
             log,
             output,
             gnss_delay_s,
         } => convert(log, output, *gnss_delay_s)?.into(),
-        Command::Outage {
+        Command::Replay { config, json } => replay(config, json.as_deref())?.into(),
+        Command::Diagram { file, watch: false, .. } => check_diagrams(file)?,
+        Command::Diagram {
+            file, port, no_open, ..
+        } => watch_diagrams(file, *port, !no_open)?,
+    })
+}
+
+/// Runs one of the `brant doctor` subcommands.
+fn execute_doctor(command: &DoctorCommand) -> Result<Results, Box<dyn Error>> {
+    Ok(match command {
+        DoctorCommand::Check { log, options } => {
+            examine(log, options.html.as_deref(), options.json.as_deref(), options.fail_on)?
+        }
+        DoctorCommand::Outage {
             log,
             length_s,
             every_s,
@@ -423,16 +492,43 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
                 outage::write_plot(&outages, log, path)?;
             }
             if let Some(path) = json {
-                results::write(&results::outages(&outages), path)?;
+                results::write_without_replacing(&results::outages(&outages), log, path)?;
             }
             outages.to_string().into()
         }
-        Command::Replay { config, json } => replay(&ReplayConfig::read(config)?, json.as_deref())?.into(),
-        Command::Diagram { file, watch: false, .. } => check_diagrams(file)?,
-        Command::Diagram {
-            file, port, no_open, ..
-        } => watch_diagrams(file, *port, !no_open)?,
+        DoctorCommand::Budget { config, runs, json } => {
+            let loaded = budget::BudgetConfig::read(config)?;
+            let summary = loaded.run(*runs)?;
+            if let Some(path) = json {
+                results::write_without_replacing(&results::budget(&summary), config, path)?;
+            }
+            summary.to_string().into()
+        }
+        DoctorCommand::Compare { config, json } => replay(config, json.as_deref())?.into(),
     })
+}
+
+/// Checks that reports are separate files and cannot overwrite inputs or automatic outputs.
+fn check_report_paths<const COUNT: usize>(
+    reports: [Option<&Path>; COUNT],
+    protected: &[&Path],
+) -> Result<(), Box<dyn Error>> {
+    for (index, report) in reports.iter().enumerate() {
+        let Some(report) = report else { continue };
+        if protected
+            .iter()
+            .copied()
+            .chain(reports[..index].iter().copied().flatten())
+            .any(|path| results::is_same_file(report, path))
+        {
+            return Err(format!(
+                "{}: choose a separate path for each report, input and output file",
+                report.display()
+            )
+            .into());
+        }
+    }
+    Ok(())
 }
 
 /// Puts what somebody gave on the command line in the place of what a config says.
@@ -731,9 +827,12 @@ fn report(
     Ok(with_folder(summary, output))
 }
 
-/// Runs a log through the filters that `config` names, and says how they did.
-fn replay(config: &ReplayConfig, json: Option<&Path>) -> Result<String, Box<dyn Error>> {
-    let summaries = replay::run(config)?;
+/// Runs a log through the filters that `config_path` names, and says how they did.
+fn replay(config_path: &Path, json: Option<&Path>) -> Result<String, Box<dyn Error>> {
+    let config = ReplayConfig::read(config_path)?;
+    let strapdown_cli::config::Source::Recording { path: input, .. } = &config.source;
+    check_replay_paths(input, Some(config_path), &config.output, [json])?;
+    let summaries = replay::run(&config)?;
     // These are about recordings, and would say little about errors that were asked for.
     for warning in summaries
         .iter()
@@ -743,9 +842,23 @@ fn replay(config: &ReplayConfig, json: Option<&Path>) -> Result<String, Box<dyn 
         print_to(io::stderr().lock(), &format!("warning: {warning}\n"))?;
     }
     if let Some(path) = json {
-        results::write(&results::replay(&summaries), path)?;
+        results::write_without_replacing(&results::replay(&summaries), input, path)?;
     }
     Ok(with_folder(replay::summary_table(&summaries), &config.output))
+}
+
+fn check_replay_paths<const COUNT: usize>(
+    input: &Path,
+    config: Option<&Path>,
+    output: &Output,
+    reports: [Option<&Path>; COUNT],
+) -> Result<(), Box<dyn Error>> {
+    let log = output.folder.join("replay.mcap");
+    let plot = output.folder.join("track.svg");
+    let inputs: Vec<_> = config.into_iter().chain([input]).collect();
+    check_report_paths([Some(log.as_path()), Some(plot.as_path())], &inputs)?;
+    let protected: Vec<_> = inputs.into_iter().chain([log.as_path(), plot.as_path()]).collect();
+    check_report_paths(reports, &protected)
 }
 
 /// A `summary`, and where the rest of the results is.

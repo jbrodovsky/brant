@@ -22,7 +22,7 @@ every `--every-s` (default 10 s) for `--length-s` (default 60 s) and measures th
 filter. Only losses fully in the air count, and windows where the log itself lacked GNSS for more than 2 s are skipped.
 
 Use `--json` to write per-second errors for scripts, or `--gnss-delay-s` to override fix latency on PX4 or ArduPilot logs.
-See the [command-line reference](../../reference/cli.md#brant-outage) for all options and defaults.
+See the [command-line reference](../../reference/cli.md#brant-doctor-outage) for all options and defaults.
 
 ## Check the result
 
@@ -65,4 +65,4 @@ The same log produces identical numbers on every run; 10 minutes of flight at 25
 
 - [Diagnose the same log](doctor.md) with `brant doctor`.
 - [Convert](convert.md) and [replay](replay.md) the log to test different filters or noise settings.
-- Look up all `brant outage` options in the [command-line reference](../../reference/cli.md#brant-outage).
+- Look up all `brant outage` options in the [command-line reference](../../reference/cli.md#brant-doctor-outage).

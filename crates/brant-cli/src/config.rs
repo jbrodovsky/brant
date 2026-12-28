@@ -121,6 +121,30 @@ fn source_kind(text: &str) -> Option<String> {
     Some(file.get("source")?.get("kind")?.as_str()?.to_owned())
 }
 
+/// Whether the TOML file at `path` looks like a boat trip (`SailConfig`) rather than an aircraft flight.
+pub(crate) fn is_sail_file(path: &Path) -> Result<bool, ConfigError> {
+    let text = text_of(path)?;
+    if source_kind(&text).as_deref() == Some(REPLAY) {
+        return Err(ConfigError::IsAReplay { path: path.to_owned() });
+    }
+    Ok(looks_like_sail(&text))
+}
+
+fn looks_like_sail(text: &str) -> bool {
+    let Ok(file) = toml::from_str::<toml::Table>(text) else {
+        return false;
+    };
+    let vehicle_kind = file
+        .get("vehicle")
+        .and_then(|vehicle| vehicle.get("kind"))
+        .and_then(toml::Value::as_str);
+    if vehicle_kind == Some("two-propellers") {
+        return true;
+    }
+    let source = file.get("source");
+    source.and_then(|source| source.get("current")).is_some() || source.and_then(|source| source.get("waves")).is_some()
+}
+
 /// The key of the one setting of an estimator whose default is another one in a flight than in a replay.
 const LATE_MEASUREMENTS: &str = "late_measurements";
 /// What a flight does with late measurements if its file doesn't say. The fixes of every real receiver come late.

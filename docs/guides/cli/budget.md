@@ -17,7 +17,7 @@ brant budget flight.toml
 
 `budget` flies the config across multiple seeds with all errors enabled, with each error source alone and with no errors.
 It uses all CPU cores and writes no files. Pass `--runs N` to change the number of seeds; see the
-[command-line reference](../../reference/cli.md#brant-budget) for all options.
+[command-line reference](../../reference/cli.md#brant-doctor-budget) for all options.
 
 ## Check the result
 
@@ -65,4 +65,4 @@ Read the columns as follows:
 
 - Adjust sensor models in your flight config using the [`fly` config reference](../../reference/config-fly.md) and rerun
   [`brant fly`](fly.md).
-- Look up all `brant budget` options in the [command-line reference](../../reference/cli.md#brant-budget).
+- Look up all `brant budget` options in the [command-line reference](../../reference/cli.md#brant-doctor-budget).

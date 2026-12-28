@@ -36,17 +36,29 @@ fn brant(arguments: &[&str], folder: &Path) -> Output {
 #[test]
 fn findings_are_printed_and_written() {
     let (folder, _) = folder_with_log("written", Fault::GnssJump);
-    let output = brant(
+    let shorthand = brant(
         &["flight.ulg", "--html", "report.html", "--json", "report.json"],
         &folder,
     );
-    assert_eq!(output.status.code(), Some(0));
-    let text = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(shorthand.status.code(), Some(0));
+    let text = String::from_utf8(shorthand.stdout).unwrap();
     assert!(text.contains("SERIOUS [rule 4] The estimator refused the GNSS position"));
     let html = fs::read_to_string(folder.join("report.html")).unwrap();
     assert!(html.contains("<title>flight.ulg: brant doctor</title>"));
     let json: serde_json::Value = serde_json::from_slice(&fs::read(folder.join("report.json")).unwrap()).unwrap();
     assert_eq!(json["worst"], "serious");
+
+    let explicit = brant(
+        &["check", "flight.ulg", "--html", "check.html", "--json", "check.json"],
+        &folder,
+    );
+    assert_eq!(explicit.status.code(), Some(0));
+    assert_eq!(String::from_utf8(explicit.stdout).unwrap(), text);
+    assert_eq!(fs::read_to_string(folder.join("check.html")).unwrap(), html);
+    assert_eq!(
+        fs::read_to_string(folder.join("check.json")).unwrap(),
+        fs::read_to_string(folder.join("report.json")).unwrap()
+    );
 }
 
 #[test]
@@ -54,9 +66,14 @@ fn the_exit_code_says_how_bad_it_is() {
     // The heading that jumps is a warning.
     let (folder, _) = folder_with_log("code", Fault::HeadingReset);
     for (limit, code) in [("note", 3), ("warning", 3), ("serious", 0)] {
-        let output = brant(&["flight.ulg", "--fail-on", limit], &folder);
-        assert_eq!(output.status.code(), Some(code), "{limit}");
-        assert!(output.stdout.starts_with(b"PX4 1.16.0"));
+        for arguments in [
+            &["flight.ulg", "--fail-on", limit][..],
+            &["check", "flight.ulg", "--fail-on", limit],
+        ] {
+            let output = brant(arguments, &folder);
+            assert_eq!(output.status.code(), Some(code), "{limit} {arguments:?}");
+            assert!(output.stdout.starts_with(b"PX4 1.16.0"));
+        }
     }
     let (folder, _) = folder_with_log("good", Fault::None);
     let output = brant(&["flight.ulg", "--fail-on", "note"], &folder);
@@ -80,9 +97,44 @@ fn what_cannot_be_read_is_an_error() {
 fn the_log_is_never_replaced() {
     let (folder, log) = folder_with_log("replaced", Fault::None);
     let before = fs::read(&log).unwrap();
-    let output = brant(&["flight.ulg", "--html", "../replaced/flight.ulg"], &folder);
-    assert_eq!(output.status.code(), Some(1));
-    assert_eq!(fs::read(&log).unwrap(), before);
+    for arguments in [
+        &["flight.ulg", "--html", "../replaced/flight.ulg"][..],
+        &["check", "flight.ulg", "--json", "../replaced/flight.ulg"],
+    ] {
+        let output = brant(arguments, &folder);
+        assert_eq!(output.status.code(), Some(1));
+        assert_eq!(fs::read(&log).unwrap(), before);
+    }
+    #[cfg(unix)]
+    {
+        let alias = folder.join("hard-link.json");
+        fs::hard_link(&log, &alias).unwrap();
+        let output = brant(&["check", "flight.ulg", "--json", "hard-link.json"], &folder);
+        assert_eq!(output.status.code(), Some(1));
+        assert_eq!(fs::read(&log).unwrap(), before);
+    }
+}
+
+#[test]
+fn doctor_without_arguments_shows_help_and_top_level_budget_and_outage_are_gone() {
+    let (folder, _) = folder_with_log("cli-shape", Fault::None);
+    let help = brant(&[], &folder);
+    assert_eq!(help.status.code(), Some(2));
+    let stderr = String::from_utf8(help.stderr).unwrap();
+    for word in ["check", "outage", "budget", "compare"] {
+        assert!(stderr.contains(word), "missing {word} in: {stderr}");
+    }
+
+    for removed in ["budget", "outage"] {
+        let output = Command::new(env!("CARGO_BIN_EXE_brant"))
+            .arg(removed)
+            .current_dir(&folder)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2), "{removed}");
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert!(stderr.contains("unrecognized subcommand"), "{removed}: {stderr}");
+    }
 }
 
 #[test]

@@ -146,7 +146,7 @@ def outage(log: AnyPath, *, length_s: int = 60, every_s: int = 10, gnss_delay_s:
     """Take GNSS away from a `log` for `length_s`, again and again `every_s`, and say how far Brant's filter drifts."""
     with results_file(".json") as path:
         seconds = ["--length-s", str(length_s), "--every-s", str(every_s)]
-        run("outage", log, *seconds, "--json", path, *_delay(gnss_delay_s))
+        run("doctor", "outage", log, *seconds, "--json", path, *_delay(gnss_delay_s))
         results = read_json(path)
     return Outages(
         table(results["drift"], "time_s", "median_m", "nine_in_ten_m", "largest_m", "stated_m"),

@@ -64,8 +64,7 @@ pub fn write_json(diagnosis: &Diagnosis, log: &Path, path: &Path) -> Result<(), 
 
 /// Writes `text` to `path`, unless that is the `log`.
 pub(crate) fn write(log: &Path, path: &Path, text: &str) -> Result<(), DoctorError> {
-    let same = |path: &Path| path.canonicalize().ok();
-    if same(path).is_some_and(|path| Some(path) == same(log)) {
+    if crate::results::is_same_file(log, path) {
         return Err(DoctorError::IsTheLog(path.to_owned()));
     }
     fs::write(path, text).map_err(|cause| DoctorError::Write {

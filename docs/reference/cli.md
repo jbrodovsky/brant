@@ -14,16 +14,14 @@ Usage: brant <COMMAND>
 Commands:
   setup    Print a config file to start from, with every option, or make one from your answers
   fly      Fly a multirotor or a fixed-wing in a simulator, as a config file says, and print how it went
-  budget   Say which error of a sensor costs a flight the most
   plan     Plan a mission to a goal and back, around fences and hills, and write it to a file
   drive    Let a robot map simulated rooms, and then drive where you say by that map
   sail     Sail a boat through a mission in a simulator, as a config file says, and print how it went
   record   Read a GNSS receiver and an IMU on a Linux computer, navigate with them, and write a log that can be replayed
-  doctor   Say what is wrong with the navigation in a flight log of PX4, ArduPilot or Brant, and how it shows
+  doctor   Diagnose flight logs, GNSS outages, sensor error budgets and filter comparisons
   convert  Turn a flight log into one that `strapdown replay` can run through other filters, or into a table for analysis
   replay   Run a log through the navigation filters that a config file names, and print how they did
   diagram  Check the block diagrams in a Rust file without compiling it, and show them in a browser while you write
-  outage   Say how far off the navigation in a flight log would have been without GNSS
   tags     Say where pictures were taken, by the AprilTags in them
   help     Print this message or the help of the given subcommand(s)
 
@@ -96,31 +94,6 @@ Options:
 
       --json <FILE.json>
           Write how it went as JSON to this file, too. Also if the flight ends badly
-
-  -h, --help
-          Print help (see a summary with '-h')
-```
-
-## `brant budget`
-
-```text
-Say which error of a sensor costs a flight the most.
-
-It flies the config many times: with all errors, with each source of errors alone, and with none. The table has what each one costs, and how large the whole error would be with half of it, as with a better sensor. With `gnss_outage` in the config, that is the largest error of the position in the outage, and otherwise the RMS over the flight.
-
-It uses all cores of the computer, and writes no files.
-
-Usage: brant budget [OPTIONS] <CONFIG>
-
-Arguments:
-  <CONFIG>
-          The TOML config file of the flight. Paths in it are relative to the folder in which this command runs
-
-Options:
-      --runs <RUNS>
-          How many flights to fly with each set of errors. The first has the seed of the config, and the next one the next
-
-          [default: 20]
 
   -h, --help
           Print help (see a summary with '-h')
@@ -232,13 +205,55 @@ Options:
 ## `brant doctor`
 
 ```text
+Diagnose flight logs, GNSS outages, sensor error budgets and filter comparisons.
+
+Giving a log directly (`brant doctor <LOG>`) is shorthand for `brant doctor check <LOG>`: twelve rules look at a flight log of PX4, ArduPilot or Brant, and each finding comes with its evidence, likely causes and what to do.
+
+Subcommands also measure drift without GNSS (`outage`), find which sensor error costs a simulated flight or boat trip the most (`budget`), and compare navigation filters on a recorded log (`compare`).
+
+Usage: brant doctor [OPTIONS] <LOG>
+       brant doctor <COMMAND>
+
+Commands:
+  check    Say what is wrong with the navigation in a flight log of PX4, ArduPilot or Brant, and how it shows
+  outage   Say how far off the navigation in a flight log would have been without GNSS
+  budget   Say which error of a sensor costs a simulated flight or boat trip the most
+  compare  Run a recorded log through the navigation filters that a config file names, and compare how they did
+  help     Print this message or the help of the given subcommand(s)
+
+Arguments:
+  <LOG>
+          The log: ULog (.ulg), DataFlash (.bin) or MCAP (.mcap). Shorthand for `brant doctor check <LOG>`
+
+Options:
+      --html <FILE.html>
+          Write the report as one HTML page with plots to this file, too
+
+      --json <FILE.json>
+          Write the report as JSON to this file, too
+
+      --fail-on <SEVERITY>
+          End with the exit code 3 if a finding is this bad, or worse
+
+          Possible values:
+          - note:    Any finding
+          - warning: A warning, or something serious
+          - serious: Something serious
+
+  -h, --help
+          Print help (see a summary with '-h')
+```
+
+## `brant doctor check`
+
+```text
 Say what is wrong with the navigation in a flight log of PX4, ArduPilot or Brant, and how it shows.
 
 Twelve rules look at the log, and each finding comes with its evidence, likely causes and what to do. A rule that lacks a signal says so. Nothing leaves this computer.
 
 The exit code is 0 if the log could be read, whatever is in it, and 1 if not. With `--fail-on`, it is 3 if there is a finding that bad.
 
-Usage: brant doctor [OPTIONS] <LOG>
+Usage: brant doctor check [OPTIONS] <LOG>
 
 Arguments:
   <LOG>
@@ -261,6 +276,147 @@ Options:
 
   -h, --help
           Print help (see a summary with '-h')
+```
+
+## `brant doctor outage`
+
+```text
+Say how far off the navigation in a flight log would have been without GNSS.
+
+A filter runs through the log with all fixes. Every few seconds in the air, a copy of it goes on without any, and its distance from the filter that still has them is how far off it is. It takes the same logs as `doctor check`.
+
+Usage: brant doctor outage [OPTIONS] <LOG>
+
+Arguments:
+  <LOG>
+          The log: .ulg of PX4, .bin of ArduPilot, or .mcap of Brant
+
+Options:
+      --length-s <SECONDS>
+          How long GNSS is lost each time, in whole seconds
+
+          [default: 60]
+
+      --every-s <SECONDS>
+          The time from the beginning of one loss to that of the next, in whole seconds. They may overlap
+
+          [default: 10]
+
+      --plot <FILE.svg>
+          Also draw the error over the time since the loss
+
+      --json <FILE.json>
+          Write the errors as JSON to this file, too, for each second since the loss
+
+      --gnss-delay-s <SECONDS>
+          How many seconds a fix was on its way, instead of what the log says. Only for PX4 and ArduPilot
+
+  -h, --help
+          Print help (see a summary with '-h')
+```
+
+## `brant doctor budget`
+
+```text
+Say which error of a sensor costs a simulated flight or boat trip the most.
+
+It runs the config many times: with all errors, with each source of errors alone, and with none. The table has what each one costs, and how large the whole error would be with half of it, as with a better sensor. With `gnss_outage` in the config, that is the largest error of the position in the outage, and otherwise the RMS over the run.
+
+It works on flight and sail configs, uses all cores of the computer, and writes no files unless `--json` is given.
+
+Usage: brant doctor budget [OPTIONS] <CONFIG>
+
+Arguments:
+  <CONFIG>
+          The TOML config file of the flight or boat trip. Paths in it are relative to the folder in which this command runs
+
+Options:
+      --runs <RUNS>
+          How many runs to simulate with each set of errors. The first has the seed of the config, and the next one the next
+
+          [default: 20]
+
+      --json <FILE.json>
+          Write the error budget as JSON to this file, too
+
+  -h, --help
+          Print help (see a summary with '-h')
+```
+
+## `brant doctor compare`
+
+```text
+Run a recorded log through the navigation filters that a config file names, and compare how they did.
+
+The config has `[[estimator]]` sections and names a log of `fly`, `sail`, `record` or `convert`, and an output folder. Once the replay is complete, the folder holds replay.mcap, a log with the solutions of each filter, and track.svg.
+
+Usage: brant doctor compare [OPTIONS] <CONFIG>
+
+Arguments:
+  <CONFIG>
+          The TOML config file. Paths in it are relative to the folder in which this command runs
+
+Options:
+      --json <FILE.json>
+          Write how the filters did as JSON to this file, too
+
+  -h, --help
+          Print help (see a summary with '-h')
+```
+
+## `brant doctor help`
+
+```text
+Print this message or the help of the given subcommand(s)
+
+Usage: brant doctor help [COMMAND]
+
+Commands:
+  check    Say what is wrong with the navigation in a flight log of PX4, ArduPilot or Brant, and how it shows
+  outage   Say how far off the navigation in a flight log would have been without GNSS
+  budget   Say which error of a sensor costs a simulated flight or boat trip the most
+  compare  Run a recorded log through the navigation filters that a config file names, and compare how they did
+  help     Print this message or the help of the given subcommand(s)
+```
+
+## `brant doctor help check`
+
+```text
+Say what is wrong with the navigation in a flight log of PX4, ArduPilot or Brant, and how it shows
+
+Usage: brant doctor help check
+```
+
+## `brant doctor help outage`
+
+```text
+Say how far off the navigation in a flight log would have been without GNSS
+
+Usage: brant doctor help outage
+```
+
+## `brant doctor help budget`
+
+```text
+Say which error of a sensor costs a simulated flight or boat trip the most
+
+Usage: brant doctor help budget
+```
+
+## `brant doctor help compare`
+
+```text
+Run a recorded log through the navigation filters that a config file names, and compare how they did
+
+Usage: brant doctor help compare
+```
+
+## `brant doctor help help`
+
+```text
+Print this message or the help of the given subcommand(s)
+
+Usage: brant doctor help help
 ```
 
 ## `brant convert`
@@ -341,43 +497,6 @@ Options:
           Print help (see a summary with '-h')
 ```
 
-## `brant outage`
-
-```text
-Say how far off the navigation in a flight log would have been without GNSS.
-
-A filter runs through the log with all fixes. Every few seconds in the air, a copy of it goes on without any, and its distance from the filter that still has them is how far off it is. It takes the same logs as `doctor`.
-
-Usage: brant outage [OPTIONS] <LOG>
-
-Arguments:
-  <LOG>
-          The log: .ulg of PX4, .bin of ArduPilot, or .mcap of Brant
-
-Options:
-      --length-s <SECONDS>
-          How long GNSS is lost each time, in whole seconds
-
-          [default: 60]
-
-      --every-s <SECONDS>
-          The time from the beginning of one loss to that of the next, in whole seconds. They may overlap
-
-          [default: 10]
-
-      --plot <FILE.svg>
-          Also draw the error over the time since the loss
-
-      --json <FILE.json>
-          Write the errors as JSON to this file, too, for each second since the loss
-
-      --gnss-delay-s <SECONDS>
-          How many seconds a fix was on its way, instead of what the log says. Only for PX4 and ArduPilot
-
-  -h, --help
-          Print help (see a summary with '-h')
-```
-
 ## `brant tags`
 
 ```text
@@ -411,16 +530,14 @@ Usage: brant help [COMMAND]
 Commands:
   setup    Print a config file to start from, with every option, or make one from your answers
   fly      Fly a multirotor or a fixed-wing in a simulator, as a config file says, and print how it went
-  budget   Say which error of a sensor costs a flight the most
   plan     Plan a mission to a goal and back, around fences and hills, and write it to a file
   drive    Let a robot map simulated rooms, and then drive where you say by that map
   sail     Sail a boat through a mission in a simulator, as a config file says, and print how it went
   record   Read a GNSS receiver and an IMU on a Linux computer, navigate with them, and write a log that can be replayed
-  doctor   Say what is wrong with the navigation in a flight log of PX4, ArduPilot or Brant, and how it shows
+  doctor   Diagnose flight logs, GNSS outages, sensor error budgets and filter comparisons
   convert  Turn a flight log into one that `strapdown replay` can run through other filters, or into a table for analysis
   replay   Run a log through the navigation filters that a config file names, and print how they did
   diagram  Check the block diagrams in a Rust file without compiling it, and show them in a browser while you write
-  outage   Say how far off the navigation in a flight log would have been without GNSS
   tags     Say where pictures were taken, by the AprilTags in them
   help     Print this message or the help of the given subcommand(s)
 ```
@@ -439,14 +556,6 @@ Usage: brant help setup
 Fly a multirotor or a fixed-wing in a simulator, as a config file says, and print how it went
 
 Usage: brant help fly
-```
-
-## `brant help budget`
-
-```text
-Say which error of a sensor costs a flight the most
-
-Usage: brant help budget
 ```
 
 ## `brant help plan`
@@ -484,9 +593,47 @@ Usage: brant help record
 ## `brant help doctor`
 
 ```text
+Diagnose flight logs, GNSS outages, sensor error budgets and filter comparisons
+
+Usage: brant help doctor [COMMAND]
+
+Commands:
+  check    Say what is wrong with the navigation in a flight log of PX4, ArduPilot or Brant, and how it shows
+  outage   Say how far off the navigation in a flight log would have been without GNSS
+  budget   Say which error of a sensor costs a simulated flight or boat trip the most
+  compare  Run a recorded log through the navigation filters that a config file names, and compare how they did
+```
+
+## `brant help doctor check`
+
+```text
 Say what is wrong with the navigation in a flight log of PX4, ArduPilot or Brant, and how it shows
 
-Usage: brant help doctor
+Usage: brant help doctor check
+```
+
+## `brant help doctor outage`
+
+```text
+Say how far off the navigation in a flight log would have been without GNSS
+
+Usage: brant help doctor outage
+```
+
+## `brant help doctor budget`
+
+```text
+Say which error of a sensor costs a simulated flight or boat trip the most
+
+Usage: brant help doctor budget
+```
+
+## `brant help doctor compare`
+
+```text
+Run a recorded log through the navigation filters that a config file names, and compare how they did
+
+Usage: brant help doctor compare
 ```
 
 ## `brant help convert`
@@ -511,14 +658,6 @@ Usage: brant help replay
 Check the block diagrams in a Rust file without compiling it, and show them in a browser while you write
 
 Usage: brant help diagram
-```
-
-## `brant help outage`
-
-```text
-Say how far off the navigation in a flight log would have been without GNSS
-
-Usage: brant help outage
 ```
 
 ## `brant help tags`
