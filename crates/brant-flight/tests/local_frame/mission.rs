@@ -2,7 +2,7 @@
 
 use brant_flight::{
     Aid, CommanderConfig, ControlFault, Doubted, Failsafe, Fences, Geofence, LocalAlignmentConfig, LocalPose,
-    MissionItem, Mode, NotReady, Obstacle, Place, PositionSource, Request,
+    MissionItem, Mode, NotReady, Obstacle, OutsideTrouble, Place, PositionSource, Request,
 };
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::{angle, length};
@@ -182,6 +182,65 @@ fn motion_capture_takes_over_from_an_assigned_pose() {
     assert!(off < 0.12, "{off} m");
 }
 
+/// The robot stands 1 m beside the place that it was told, and motion capture says so all the time.
+#[test]
+fn a_source_that_is_never_believed_leaves_a_doubt() {
+    let capture = motion_capture(Micros(0));
+    let alignment = LocalAlignmentConfig::planar(LocalPose::default());
+    let mut robot = Robot::new([0.0, 1.0, 0.0], Some(capture), commander(alignment, config()));
+    robot.arm(&mission(&SQUARE, &[MissionItem::Land]));
+    robot.until(|now| now.time > 20.0);
+    let trouble = robot
+        .last()
+        .armed
+        .autopilot
+        .outside
+        .get(CAPTURE, Aid::Position)
+        .unwrap()
+        .trouble;
+    assert_eq!(trouble, Some(OutsideTrouble::Rejected));
+    let doubts: Vec<_> = robot.last().armed.doubts.iter().copied().collect();
+    let position = doubts.iter().find(|doubted| doubted.quantity == NavQuantity::Position);
+    let doubt = position.unwrap().doubt;
+    assert!(matches!(doubt, Doubt::NotMeasured { .. }), "{doubt:?}");
+
+    // Once it is silent, only the wheels say anything, as if it had never been there.
+    robot.is_lost = |event| matches!(event.sample, SensorSample::Position(_) | SensorSample::Heading(_));
+    let silent_from = robot.last().time;
+    robot.until(|now| now.time > silent_from + 5.0);
+    assert_eq!(robot.last().armed.doubts.iter().next(), None);
+}
+
+/// It sees something for a moment, long after the start, and has to find the rest of its way by its wheels.
+#[test]
+fn a_robot_that_passes_a_tag_goes_on_by_its_wheels() {
+    let capture = motion_capture(Micros(0));
+    let alignment = LocalAlignmentConfig::planar(LocalPose::default());
+    let mut robot = Robot::new([0.0; 3], Some(capture), commander(alignment, config()));
+    robot.is_lost = |event| matches!(event.sample, SensorSample::Position(_) | SensorSample::Heading(_));
+    robot.arm(&mission(&SQUARE, &[MissionItem::Return, MissionItem::Land]));
+    robot.until(|now| now.time > 50.0);
+    robot.is_lost = |_| false;
+    robot.until(|now| now.time > 51.0);
+    let aid = *robot
+        .last()
+        .armed
+        .autopilot
+        .outside
+        .get(CAPTURE, Aid::Position)
+        .unwrap();
+    assert!(aid.used_at.is_some(), "{aid}");
+    robot.is_lost = |event| matches!(event.sample, SensorSample::Position(_) | SensorSample::Heading(_));
+    let end = robot.finish();
+    assert_eq!((end.gave_up, end.failed), (None, None));
+    // Long after both of the times without a measurement.
+    assert!(robot.last().time > 51.0 + 60.0, "{} s", robot.last().time);
+    for moment in &robot.moments {
+        let doubted = moment.armed.doubts.iter().next();
+        assert_eq!(doubted, None, "{} s", moment.time);
+    }
+}
+
 #[test]
 fn a_robot_can_start_where_motion_capture_sees_it() {
     let alignment = LocalAlignmentConfig {
@@ -268,4 +327,28 @@ fn an_assigned_heading_is_where_the_robot_points() {
     let heading = start.sigmas.heading.get::<angle::degree>();
     assert!((heading - 1.0).abs() < 1e-9);
     assert!((start.attitude.raw().euler_angles().2.to_degrees() - 120.0).abs() < 1e-9);
+}
+
+/// Its first place was measured, so it can be too old, and nothing says that wheels are good enough.
+#[test]
+fn a_robot_that_started_from_a_source_misses_it() {
+    let alignment = LocalAlignmentConfig {
+        position_from: Some(CAPTURE),
+        heading_from: Some(CAPTURE),
+        ..LocalAlignmentConfig::planar(LocalPose::default())
+    };
+    let mut robot = Robot::new(
+        [0.0; 3],
+        Some(motion_capture(Micros(0))),
+        commander(alignment, config()),
+    );
+    robot.wait(7);
+    robot.arm(&mission(&SQUARE, &[MissionItem::Land]));
+    robot.until(|now| now.time > 12.0);
+    assert_eq!(robot.last().armed.doubts.iter().next(), None);
+    robot.is_lost = |event| matches!(event.sample, SensorSample::Position(_) | SensorSample::Heading(_));
+    robot.until(|now| now.time > 23.0);
+    let doubted = robot.last().armed.doubts.iter().next().copied().unwrap();
+    assert_eq!(doubted.quantity, NavQuantity::Position);
+    assert!(matches!(doubted.doubt, Doubt::NotMeasured { .. }), "{}", doubted);
 }

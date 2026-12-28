@@ -5,13 +5,14 @@ use core::mem;
 use strapdown::uom::si::f64::{Angle, Length, Velocity};
 use strapdown::uom::si::length;
 use strapdown::{
-    Body, Estimator, HealthLimits, Ltp, MeasurementReport, Micros, NavError, NavHealth, RangeSample, Rot, SensorEvent,
-    SensorSample, StartState,
+    Body, Estimator, Ltp, MeasurementReport, Micros, NavError, NavHealth, RangeSample, Rot, SensorEvent, SensorSample,
+    StartState,
 };
 
 use crate::failsafe::{self, Problems, Reaction};
 use crate::fences::FencesFromStart;
 use crate::ground_watch::GroundWatch;
+use crate::health_watch::HealthWatch;
 use crate::height_watch::HeightWatch;
 use crate::mode::Activity;
 use crate::pose_memory::PoseMemory;
@@ -94,7 +95,7 @@ struct Watch {
 /// An armed vehicle.
 pub(crate) struct Flight<E, L, A, V: Manoeuvres> {
     autopilot: Autopilot<E, L, A, V>,
-    health: NavHealth,
+    health: HealthWatch,
     doubts: Doubts,
     route: Route,
     stage: Stage,
@@ -171,8 +172,9 @@ where
     ) -> Result<Self, ControlFault> {
         let plane = config.frame.plane_at(&start.position)?;
         check_begins_at(start, &estimator)?;
-        let limits = limits_from(source, config.health_limits, parts.vehicle.can_lose_height());
-        let health = NavHealth::new(limits, &estimator.solution())?;
+        // Something always has to see a vehicle that can lose height, and one that has started from a source.
+        let goes_by_motion = source.is_none() && !parts.vehicle.can_lose_height();
+        let health = HealthWatch::new(config.health_limits, &estimator.solution(), goes_by_motion)?;
         let watch = Watch {
             health: NavHealth::new(config.lost_limits, &estimator.solution())?,
             lost: Doubts::default(),
@@ -182,7 +184,7 @@ where
             failsafe: None,
         };
         let mut doubts = Doubts::default();
-        doubts.update(&health, start.time);
+        doubts.update_by(start.time, |quantity| health.check(quantity, start.time));
         let start_attitude: Rot<Body, Ltp> = plane.axes().inverse() * start.attitude;
         let autopilot_config = AutopilotConfig {
             plane,
@@ -476,8 +478,8 @@ where
             report(measurement);
         });
         let solution = autopilot.estimator().solution();
-        health.add_solution(&solution);
-        self.doubts.update(&self.health, now);
+        health.add_solution(&solution, &status.outside);
+        self.doubts.update_by(now, |quantity| health.check(quantity, now));
         self.watch.health.add_solution(&solution);
         self.watch.lost.update(&self.watch.health, now);
         if let Some(state) = &state {
@@ -560,55 +562,4 @@ fn check_begins_at(start: &StartState, estimator: &impl Estimator) -> Result<(),
         return Err(ControlFault::Setting(why));
     }
     Ok(())
-}
-
-/// The `limits` for a vehicle whose start is from `source`.
-///
-/// If somebody has assigned the start, nothing ever has to measure the pose again, so there is no measurement that could be too
-/// old. The ground or the water carries most such vehicles, which go by their wheels or a log alone. For them, only the uncertainty
-/// that the navigation states counts. One that [can lose height](Manoeuvres::can_lose_height) has to be seen by something.
-const fn limits_from(source: Option<PositionSource>, limits: HealthLimits, can_lose_height: bool) -> HealthLimits {
-    if source.is_some() || can_lose_height {
-        return limits;
-    }
-    HealthLimits {
-        silence: Micros(u64::MAX),
-        attitude_silence: Micros(u64::MAX),
-        ..limits
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use strapdown::SourceId;
-
-    use super::*;
-
-    #[test]
-    fn only_a_carried_vehicle_with_an_assigned_start_needs_no_measurements() {
-        let limits = HealthLimits::default();
-        for source in [PositionSource::Gnss, PositionSource::Outside(SourceId(3))] {
-            for can_lose_height in [false, true] {
-                assert_eq!(limits_from(Some(source), limits, can_lose_height), limits);
-            }
-        }
-        assert_eq!(limits_from(None, limits, true), limits);
-        let carried = limits_from(None, limits, false);
-        assert_eq!(
-            (carried.silence, carried.attitude_silence),
-            (Micros(u64::MAX), Micros(u64::MAX))
-        );
-        // How uncertain it may be stays as it is.
-        let HealthLimits {
-            silence,
-            attitude_silence,
-            ..
-        } = limits;
-        let uncertainty = HealthLimits {
-            silence,
-            attitude_silence,
-            ..carried
-        };
-        assert_eq!(uncertainty, limits);
-    }
 }
