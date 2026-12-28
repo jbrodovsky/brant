@@ -2,10 +2,10 @@
 
 use brant_flight::strapdown::Micros;
 use brant_flight::strapdown::uom::si::length;
-use brant_flight::{CommanderStatus, Manoeuvre, Mode, Refusal, Request};
+use brant_flight::{CommanderStatus, ControlFault, Manoeuvre, Mode, Refusal, Request};
 
 use crate::bench::{Belief, Bench, SAMPLE, after, armed, demo_mission, disarmed, in_words};
-use crate::stand_in::Word;
+use crate::stand_in::{NONSENSE, Word};
 
 /// Two commanders get the same events. One of them is asked for all that it has to refuse, and gives the same output
 /// as the other in every step.
@@ -134,6 +134,49 @@ fn the_newest_command_counts_and_a_request_ends_all_steering() {
     bench.commander.steer(Word("left"), later).unwrap();
     bench.commander.request(Request::Land).unwrap();
     assert_eq!(acts(&mut bench), Word("land"));
+}
+
+/// Whoever wants the vehicle to stand must not wait until the last command is too old.
+#[test]
+fn a_request_to_hold_ends_the_steering_at_once() {
+    let mut bench = holding();
+    let held = armed(&bench.step().status).held;
+    assert_eq!(
+        bench.commander.request(Request::Hold),
+        Err(Refusal::Already(Mode::Hold)),
+        "nobody steers"
+    );
+    let later = after(bench.time, Micros(10_000_000));
+    bench.commander.steer(Word("left"), later).unwrap();
+    assert_eq!(acts(&mut bench), Word("left"));
+    bench.commander.request(Request::Hold).unwrap();
+    assert_eq!(acts(&mut bench), Word("stay"));
+    let output = bench.go_on(1.0);
+    assert_eq!(output.actuators, Word("stay"));
+    assert_eq!(in_words(&output.status), "Hold 2, loiter, in the air");
+    // What it goes on with is still its mission, and not the hold.
+    assert_eq!(armed(&output.status).held, held);
+    // The commander doesn't know who steers, so the next command counts again.
+    bench.commander.steer(Word("right"), later).unwrap();
+    assert_eq!(acts(&mut bench), Word("right"));
+    bench.commander.request(Request::Continue).unwrap();
+    assert_eq!(in_words(&bench.go_on(0.1).status), "Mission 2, line, in the air");
+}
+
+/// Otherwise it would fail for so long that the actuators go off, in the air.
+#[test]
+fn a_command_that_the_vehicle_cannot_use_is_refused() {
+    let mut bench = holding();
+    let later = after(bench.time, Micros(10_000_000));
+    bench.commander.steer(Word("left"), later).unwrap();
+    assert_eq!(
+        bench.commander.steer(NONSENSE, later),
+        Err(Refusal::Fault(ControlFault::Setting("nonsense")))
+    );
+    // It goes on with the command before.
+    let output = bench.go_on(1.0);
+    assert_eq!(output.actuators, Word("left"));
+    assert_eq!(armed(&output.status).failsafe, None);
 }
 
 /// It holds where it was steered to, and not where it held at first.

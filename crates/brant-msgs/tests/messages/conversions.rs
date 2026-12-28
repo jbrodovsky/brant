@@ -153,7 +153,7 @@ fn a_fence_reads_the_same_on_the_other_side() {
 fn a_fault_goes_as_its_kind() {
     let refusal = message::Refusal::from(Refusal::Fault(ControlFault::Setting("mass isn't a positive number")));
     assert_eq!(refusal, message::Refusal::Fault(message::Fault::Setting));
-    assert_eq!(refusal.to_string(), "the vehicle can't start: a setting can't work");
+    assert_eq!(refusal.to_string(), "the vehicle can't do that: a setting can't work");
     let faults = [
         (ControlFault::Path("there is no leg to follow"), message::Fault::Path),
         (NavError::NearEarthCentre.into(), message::Fault::Navigation),

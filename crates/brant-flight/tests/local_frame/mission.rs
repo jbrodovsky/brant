@@ -6,7 +6,7 @@ use brant_flight::{
 };
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::f64::{Angle, AngularVelocity, Velocity};
-use strapdown::uom::si::{angle, length, velocity};
+use strapdown::uom::si::{angle, angular_velocity, length, velocity};
 use strapdown::{Doubt, HealthLimits, Micros, NavError, NavQuantity, SensorSample, WheelRates};
 
 use crate::rover::{CAPTURE, Robot, commander, config, degrees, meters, mission, motion_capture, pose};
@@ -399,6 +399,30 @@ fn a_robot_that_nobody_steers_any_more_stands_still() {
     robot.commander.request(Request::Land).unwrap();
     let end = robot.finish();
     assert_eq!((end.gave_up, end.failed), (None, None));
+}
+
+/// A division by zero in the program that steers must not be the end of the drive.
+#[test]
+fn a_robot_is_not_steered_by_numbers_that_are_none() {
+    let mut robot = holding(config());
+    let until = Micros(robot.time().0.saturating_add(1_000_000));
+    for (heading, rate, speed) in [
+        (f64::NAN, 0.0, 0.4),
+        (0.0, f64::NAN, 0.4),
+        (0.0, 0.0, f64::NAN),
+        (0.0, 0.0, f64::INFINITY),
+    ] {
+        let command = HeadingSpeed {
+            heading: degrees(heading),
+            rate: AngularVelocity::new::<angular_velocity::radian_per_second>(rate),
+            speed: Velocity::new::<velocity::meter_per_second>(speed),
+        };
+        let refused = robot.commander.steer(command, until);
+        assert!(matches!(refused, Err(Refusal::Fault(_))), "{command:?}: {refused:?}");
+    }
+    robot.wait_armed(2);
+    assert_eq!(robot.last().armed.failsafe, None);
+    steered(&mut robot, 100);
 }
 
 /// The failsafes don't ask who steers.

@@ -30,7 +30,8 @@
 //!
 //! - **An IMU that is wrong,** but goes on. The estimator believes it.
 //! - **A heading that is wrong** by more than the estimator says, as beside a magnet.
-//! - **A loss of height while it holds a command,** such as in a take-off. Only a leg says how high it should be.
+//! - **A loss of height while it holds a command,** such as in a take-off or while another program
+//!   [steers](crate::Commander::steer) it. Only a leg says how high it should be.
 //! - **An empty battery.** There is none yet.
 
 use core::fmt;
@@ -126,8 +127,10 @@ impl Problems {
         if let Some(failure) = self.part {
             return Some((Failsafe::PartFails(failure), Reaction::SwitchOff));
         }
-        let Activity::InTheAir(mode) = activity else {
-            return None;
+        let mode = match activity {
+            Activity::InTheAir(mode) => mode,
+            Activity::Steered => Mode::Hold,
+            Activity::Disarmed | Activity::OnTheGround | Activity::Committed => return None,
         };
         if mode == Mode::Descend {
             return None;
@@ -255,6 +258,7 @@ mod tests {
             (in_the_air(Mode::TakeOff), [off, down, down, down, back]),
             (in_the_air(Mode::Mission), [off, down, down, down, back]),
             (in_the_air(Mode::Hold), [off, down, down, down, back]),
+            (Activity::Steered, [off, down, down, down, back]),
             (in_the_air(Mode::Return), [off, down, down, down, None]),
             (in_the_air(Mode::Land), [off, down, down, down, None]),
             (in_the_air(Mode::Descend), [off, None, None, None, None]),

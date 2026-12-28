@@ -1,6 +1,9 @@
 //! What is asked of the x500 while it takes off and while it lands.
 
-use brant_flight::Request;
+use brant_flight::{MultirotorCommand, Refusal, Request, TrajectoryPoint};
+use strapdown::Vec3;
+use strapdown::uom::si::f64::{Angle, Velocity};
+use strapdown::uom::si::{length, velocity};
 
 use super::{BOTH, Landing, Moment, SEEDS, Trip, for_seeds, up};
 
@@ -102,4 +105,45 @@ fn it_returns_at_any_moment() {
     for when in MOMENTS {
         check_that_it_lands_after(Request::Return, when);
     }
+}
+
+/// A program sends it 3 m to the north. Commands with a number that is none would switch its motors off after 140 ms, so it
+/// doesn't take them.
+#[test]
+fn it_is_steered_while_it_holds_but_not_by_numbers_that_are_none() {
+    let mut trip = Trip::armed(super::Knowledge::True, 1, &up(20.0));
+    trip.go_on_until(2, |moment| moment.place.z > 15.0);
+    trip.request(Request::Hold);
+    trip.go_on(5.0);
+    let before = trip.last().place;
+    let to = |north: f64| {
+        MultirotorCommand::Fly(TrajectoryPoint {
+            position: Vec3::north_east_down::<length::meter>(north, before.y, -before.z),
+            velocity: Vec3::zeros(),
+            acceleration: Vec3::zeros(),
+            heading: Angle::default(),
+        })
+    };
+    let sink = MultirotorCommand::Sink(Velocity::new::<velocity::meter_per_second>(f64::NAN));
+    for _ in 0..8 {
+        trip.steer(to(before.x + 3.0)).unwrap();
+        for command in [
+            to(f64::NAN),
+            to(f64::INFINITY),
+            sink,
+            MultirotorCommand::LetGo(f64::NAN),
+        ] {
+            let refused = trip.steer(command);
+            assert!(matches!(refused, Err(Refusal::Fault(_))), "{command:?}: {refused:?}");
+        }
+        trip.go_on(0.5);
+    }
+    // It has the way behind it, and then it holds there.
+    trip.request(Request::Hold);
+    trip.go_on(5.0);
+    let moved = trip.last().place - before;
+    assert!((1.5..4.5).contains(&moved.x), "{moved}");
+    assert!(moved.y.abs() < 1.5 && moved.z.abs() < 1.5, "{moved}");
+    trip.request(Request::Land);
+    trip.go_on_to_the_end().check("steered");
 }

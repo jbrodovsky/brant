@@ -146,6 +146,7 @@ impl<E, L, A, V: Manoeuvres> Flight<E, L, A, V> {
         match self.progress {
             Progress::OnTheGround if self.autopilot_status.state.is_none() => Activity::OnTheGround,
             Progress::OnTheGround | Progress::Committed => Activity::Committed,
+            Progress::InTheAir | Progress::Done if self.steered_until.is_some() => Activity::Steered,
             Progress::InTheAir | Progress::Done => Activity::InTheAir(self.stage.mode),
         }
     }
@@ -263,9 +264,24 @@ where
     }
 
     /// Does what another program commands until this time. The vehicle has to hold.
-    pub(crate) fn steer(&mut self, command: V::Command, until: Micros, now: Micros) {
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ControlFault`] if the vehicle can't use the command. It goes on with what it does.
+    pub(crate) fn steer(&mut self, command: V::Command, until: Micros, now: Micros) -> Result<(), ControlFault>
+    where
+        A: Clone,
+        V: Clone,
+    {
+        self.autopilot.check_command(&command)?;
         self.instruct(Instruction::Command(command), now);
         self.steered_until = Some(until);
+        Ok(())
+    }
+
+    /// Holds where the vehicle is now, instead of what another program commands. What is held stays.
+    pub(crate) fn end_steering(&mut self, now: Micros) {
+        self.begin(Route::hold(self.stage.item, self.place), now);
     }
 
     /// Whether another program steers now. Once its time is over, the vehicle holds where it is by then.
@@ -273,11 +289,10 @@ where
         let Some(until) = self.steered_until else {
             return false;
         };
-        let here = Route::hold(self.stage.item, self.place);
         if now < until {
-            self.stage = here;
+            self.stage = Route::hold(self.stage.item, self.place);
         } else {
-            self.begin(here, now);
+            self.end_steering(now);
         }
         now < until
     }

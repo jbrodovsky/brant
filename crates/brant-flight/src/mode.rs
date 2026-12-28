@@ -20,6 +20,7 @@
 //! | Armed, still or again on the ground | no | **Disarms** | no | no | no | no |
 //! | In the air: `TakeOff`, `Mission` | no | no | **Holds** | no | **Returns** | **Lands** |
 //! | In the air: `Hold` | no | no | no | **Goes on** where it was, but a landing begins anew | **Returns** | **Lands** |
+//! | In the air: `Hold`, while another program steers | no | no | **Ends the steering** and holds where it is | **Goes on**, as above | **Returns** | **Lands** |
 //! | In the air: `Return` | no | no | **Holds** | no | no | **Lands** |
 //! | In the air: `Land` | no | no | **Holds** | no | **Returns** | no |
 //! | In the air: `Descend` | no | no | no | no | no | no |
@@ -29,7 +30,7 @@
 //!
 //! **Another program can steer a vehicle that holds,** with [`Commander::steer`](crate::Commander::steer): one that knows the way
 //! through a room, or a person with a joystick. It gives a command, and the time until which that counts. Then the vehicle holds
-//! where it is. In every other mode, that is refused.
+//! where it is. In every other mode, that is refused. A request that isn't refused ends the steering at once.
 //!
 //! On the wrong side of a [fence](crate::Fences), a vehicle can't be asked to hold or to go on. When something goes
 //! wrong, the vehicle can change its mode by itself: [`failsafe`](crate::failsafe) has the table.
@@ -118,6 +119,8 @@ pub(crate) enum Activity {
     /// It is in the air, and can't break off what it does.
     Committed,
     InTheAir(Mode),
+    /// It is in the air and holds, and another program steers it.
+    Steered,
 }
 
 /// What follows from a [`Request`] that isn't refused.
@@ -127,6 +130,8 @@ pub(crate) enum Decision {
     Arm,
     Disarm,
     Hold,
+    /// Hold where it is, and go on later with what is held already.
+    EndSteering,
     /// Go on with what is held.
     GoOn,
     Return,
@@ -135,7 +140,7 @@ pub(crate) enum Decision {
 
 /// The answer to `request`. This is the table of the [module](self).
 pub(crate) const fn answer(activity: Activity, request: Request) -> Result<Decision, Refusal> {
-    use Activity::{Committed, Disarmed, InTheAir, OnTheGround};
+    use Activity::{Committed, Disarmed, InTheAir, OnTheGround, Steered};
     match (activity, request) {
         (Disarmed, Request::Arm) => Ok(Decision::Arm),
         (Disarmed, _) => Err(Refusal::Disarmed),
@@ -144,17 +149,18 @@ pub(crate) const fn answer(activity: Activity, request: Request) -> Result<Decis
         (OnTheGround, Request::Disarm) => Ok(Decision::Disarm),
         (OnTheGround, _) => Err(Refusal::OnTheGround),
         (Committed, _) => Err(Refusal::Committed),
-        (InTheAir(_), Request::Disarm) => Err(Refusal::InTheAir),
+        (InTheAir(_) | Steered, Request::Disarm) => Err(Refusal::InTheAir),
 
         (InTheAir(mode @ Mode::Descend), _)
         | (InTheAir(mode @ Mode::Hold), Request::Hold)
         | (InTheAir(mode @ Mode::Return), Request::Return)
         | (InTheAir(mode @ Mode::Land), Request::Land) => Err(Refusal::Already(mode)),
 
+        (Steered, Request::Hold) => Ok(Decision::EndSteering),
         (InTheAir(_), Request::Hold) => Ok(Decision::Hold),
-        (InTheAir(_), Request::Return) => Ok(Decision::Return),
-        (InTheAir(_), Request::Land) => Ok(Decision::Land),
-        (InTheAir(Mode::Hold), Request::Continue) => Ok(Decision::GoOn),
+        (InTheAir(_) | Steered, Request::Return) => Ok(Decision::Return),
+        (InTheAir(_) | Steered, Request::Land) => Ok(Decision::Land),
+        (InTheAir(Mode::Hold) | Steered, Request::Continue) => Ok(Decision::GoOn),
         (InTheAir(_), Request::Continue) => Err(Refusal::NothingHeld),
     }
 }
@@ -165,7 +171,7 @@ pub(crate) const fn check_steerable(activity: Activity) -> Result<(), Refusal> {
         Activity::Disarmed => Err(Refusal::Disarmed),
         Activity::OnTheGround => Err(Refusal::OnTheGround),
         Activity::Committed => Err(Refusal::Committed),
-        Activity::InTheAir(Mode::Hold) => Ok(()),
+        Activity::InTheAir(Mode::Hold) | Activity::Steered => Ok(()),
         Activity::InTheAir(Mode::Descend) => Err(Refusal::Already(Mode::Descend)),
         Activity::InTheAir(_) => Err(Refusal::NothingHeld),
     }
@@ -192,7 +198,8 @@ pub enum Refusal {
     Already(Mode),
     /// It can't be armed yet, for all these reasons.
     NotReady(NotReady),
-    /// Its estimator or its autopilot couldn't be made. A setting is wrong.
+    /// Its estimator or its autopilot couldn't be made, because a setting is wrong. Or it can't be
+    /// [steered](crate::Commander::steer) by this command.
     Fault(ControlFault),
 }
 
@@ -208,7 +215,7 @@ impl fmt::Display for Refusal {
             Self::OutsideFence => write!(f, "the vehicle is on the wrong side of a fence"),
             Self::Already(mode) => write!(f, "the vehicle is already {mode}"),
             Self::NotReady(reasons) => write!(f, "the vehicle isn't ready: {reasons}"),
-            Self::Fault(fault) => write!(f, "the vehicle can't start: {fault}"),
+            Self::Fault(fault) => write!(f, "the vehicle can't do that: {fault}"),
         }
     }
 }
@@ -232,6 +239,7 @@ mod tests {
         TakeOff   | armed | in air   | HOLDS           | nothing held    | RETURNS         | LANDS
         Mission   | armed | in air   | HOLDS           | nothing held    | RETURNS         | LANDS
         Hold      | armed | in air   | already Hold    | GOES ON         | RETURNS         | LANDS
+        steered   | armed | in air   | ENDS STEERING   | GOES ON         | RETURNS         | LANDS
         Return    | armed | in air   | HOLDS           | nothing held    | already Return  | LANDS
         Land      | armed | in air   | HOLDS           | nothing held    | RETURNS         | already Land
         Descend   | armed | in air   | already Descend | already Descend | already Descend | already Descend";
@@ -248,6 +256,7 @@ mod tests {
             Ok(Decision::Arm) => "ARMS".to_string(),
             Ok(Decision::Disarm) => "DISARMS".to_string(),
             Ok(Decision::Hold) => "HOLDS".to_string(),
+            Ok(Decision::EndSteering) => "ENDS STEERING".to_string(),
             Ok(Decision::GoOn) => "GOES ON".to_string(),
             Ok(Decision::Return) => "RETURNS".to_string(),
             Ok(Decision::Land) => "LANDS".to_string(),
@@ -286,6 +295,7 @@ mod tests {
             ("committed".to_string(), Activity::Committed),
         ];
         activities.extend(modes.map(|mode| (std::format!("{mode:?}"), Activity::InTheAir(mode))));
+        activities.insert(6, ("steered".to_string(), Activity::Steered));
 
         let names = requests.map(|request| std::format!("{request:?}"));
         let mut table: Vec<Vec<String>> = std::vec![once("when".to_string()).chain(names).collect()];
