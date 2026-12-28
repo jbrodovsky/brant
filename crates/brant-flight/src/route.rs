@@ -43,14 +43,15 @@ pub struct Stage {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Route {
     mission: Mission,
-    /// The height of the start above the ellipsoid.
+    /// The height of the start, as in [`FlightState::height`](crate::FlightState::height).
     start: Length,
-    /// The height above the ellipsoid from which on the way back is flown.
+    /// The height from which on the way back is flown, from the same zero.
     return_height: Length,
 }
 
 impl Route {
-    /// `start` is the height of the start above the ellipsoid, and `return_height` is above the start.
+    /// `start` is the height of the start, as in [`FlightState::height`](crate::FlightState::height), and `return_height` is
+    /// above the start.
     pub(crate) fn new(mission: &Mission, start: Length, return_height: Length) -> Self {
         Self {
             mission: *mission,

@@ -106,7 +106,7 @@ pub struct PathPoint {
 }
 
 impl PathPoint {
-    /// Where the plane touches the Earth, at this height above the ellipsoid.
+    /// The origin of the plane, at this height.
     pub(crate) fn start(height: Length) -> Self {
         let zero = Length::new::<length::meter>(0.0);
         Self {
@@ -200,7 +200,7 @@ pub struct LegDistance {
 }
 
 impl Leg {
-    /// How far a vehicle at `position` on the plane, and at `height` above the ellipsoid, is from this leg.
+    /// How far a vehicle at `position` on the plane, and at a `height` as in [`FlightState::height`], is from this leg.
     ///
     /// A [`PathFollower`] measures the same from the state that it is given. With this, a test or a simulator can
     /// measure it from the true position.
