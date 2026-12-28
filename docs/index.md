@@ -1,61 +1,104 @@
-# brant { .crate-title }
+---
+template: home.html
+hide:
+  - navigation
+  - toc
+---
 
-<div class="crate-hero" markdown>
+<div class="brant-home-intro crate-hero" markdown>
 
-![brant: Open-source autopilot in Rust. The same code in simulation and in flight.](assets/brand/banner-light.svg#only-light)
-![brant: Open-source autopilot in Rust. The same code in simulation and in flight.](assets/brand/banner-dark.svg#only-dark)
+![brant — open-source autopilot in Rust](assets/brand/banner-light.svg#only-light)
+![brant — open-source autopilot in Rust](assets/brand/banner-dark.svg#only-dark)
 
-[Get started](getting-started.md){ .md-button .md-button--primary }
-[Flight](flight/index.md){ .md-button }
-[The command-line tool](tool/index.md){ .md-button }
+# The code that flies in the simulator is the code on the microcontroller
+
+Brant is an autopilot in Rust for multirotors, fixed-wing aircraft, rovers and boats. Try a whole mission, change a part,
+and build the same flight code for a microcontroller. The flight loop is `no_std`, never allocates and never panics.
+
+[Try the simulator](learn/paths/try-it.md){ .md-button .md-button--primary }
+[Explore the guide](learn/index.md){ .md-button }
 [Source](https://github.com/jbrodovsky/brant){ .md-button }
 
 </div>
 
-An autopilot for multirotors, fixed-wing aircraft, small robots on wheels and boats, in Rust, made of parts that you can swap.
-
-It flies on the inertial navigation of [strapdown](https://github.com/jbrodovsky/strapdown-rs/tree/v2). The code that flies in the
-simulator is the code for the microcontroller: it is `no_std`, never allocates and never panics.
-
-!!! warning "Status: in development"
-    It has flown in simulation only, never on a real vehicle. Nothing is on crates.io yet, and any interface can still
+!!! warning "Simulation only · pre-release"
+    Brant has flown in simulation only, never on a real vehicle. Nothing is on crates.io yet, and interfaces can still
     change. If you want to fly today, use PX4 or ArduPilot.
 
-## What it does
+## Start where you are
 
-Several times a second, it turns what the sensors measured into settings for the motors and surfaces:
+<div class="brant-paths" markdown>
 
-```mermaid
-flowchart TB
-  plant["Plant<br>a simulator, or real drivers"] -- sensor events --> estimator[Estimator]
-  estimator -- solution --> control["Path, attitude and mixing"]
-  control -- actuators --> plant
-```
+<div class="brant-path" markdown>
 
-With the program [installed](getting-started.md), one command flies a whole mission:
+### Try it in the simulator
+
+Install Brant, fly a demo and inspect what happened. You need no vehicle to begin.
+
+[Fly your first mission →](learn/paths/try-it.md)
+
+</div>
+
+<div class="brant-path" markdown>
+
+### Build my own vehicle
+
+Put in your vehicle's numbers, test the result and work towards a board build.
+
+[Follow the vehicle path →](learn/paths/build-a-vehicle.md)
+
+</div>
+
+<div class="brant-path" markdown>
+
+### Extend the crates
+
+Replace a control law or estimator, connect a source of positions, or write a driver.
+
+[Make a part of your own →](learn/paths/extend-the-crates.md)
+
+</div>
+
+<div class="brant-path" markdown>
+
+### Teach a course
+
+Start with room-mapping exercises, then explore guidance and control through block diagrams.
+
+[Plan a practical course →](learn/paths/teach-a-course.md)
+
+</div>
+
+</div>
+
+## Watch a mission
+
+With Brant [installed](getting-started.md), one command flies a simulated quadrotor to a waypoint and home:
 
 ```bash
 brant fly examples/demo/multirotor.toml
 ```
 
-A simulated quadrotor takes off, flies to a waypoint, stays there for 60 s, returns and lands. A wind of 6 m/s blows,
-and for 30 s there is no GNSS, which is the kink in its line:
+A wind of 6 m/s blows. GNSS stops for 30 s, and the estimated position drifts by about 32 m before fixes return.
+This figure shows the demo from above.
 
-![Seen from above: a straight line there and back, with a kink of 32 m](figures/demo_multirotor.svg)
+<div class="brant-demo" markdown>
 
-## Where to go
+![The simulated demo track seen from above, with a kink of about 32 m during the GNSS outage](figures/demo_multirotor.svg)
 
-| | |
-|---|---|
-| [**Getting started**](getting-started.md) | install `brant`, fly the demo and swap a part |
-| [**Concepts**](concepts/parts.md) | how the parts fit together, frames and units, what happens when a part fails |
-| [**Flight**](flight/index.md) | from a line on the map to motor settings, for each kind of vehicle, and whole missions |
-| [**Rooms**](rooms/index.md) | a robot with a lidar that maps a building and drives through it |
-| [**The command-line tool**](tool/index.md) | fly, plan, drive and sail without writing code, and find what is wrong in a flight log |
-| [**Your own vehicle**](vehicle/index.md) | from the numbers of your quadrotor to a program for its microcontroller |
-| [**Block diagrams**](diagrams/index.md) | sensors, estimation, guidance and control wired up as in Simulink, and the diagram is the flight code |
-| [**Making it yours**](extending/parts.md) | laws, estimators, drivers and firmware of your own |
-| [**Examples**](examples/index.md) | every program that this guide quotes |
+</div>
+
+[Run and inspect the demo](getting-started.md#fly-the-demo) · [Understand the parts](concepts/parts.md)
+
+## Parts you can change
+
+The control laws, estimator and devices are interchangeable parts. Use the defaults to begin, then
+[replace one](extending/parts.md) without rewriting the rest of the vehicle. With
+[block diagrams](diagrams/index.md), the connections you draw are the code the vehicle runs.
+
+The guide has four kinds of page: [Learn](learn/index.md) for a first working result,
+[Guides](guides/index.md) for a task, [Reference](reference/index.md) for lookup, and
+[Concepts](concepts/index.md) for the reasoning behind the parts.
 
 ## Principles
 
