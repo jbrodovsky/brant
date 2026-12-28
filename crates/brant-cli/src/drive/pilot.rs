@@ -251,7 +251,8 @@ fn vehicle(wheels: DifferentialDrive) -> Result<DifferentialRobotPilot, ControlF
             line_speed: Velocity::new::<meter_per_second>(0.5),
             slowing_time: seconds(1.0),
             arrival_distance: Length::new::<centimeter>(10.0),
-            // By a camera alone, the velocity of a robot that stands is off by up to 12 cm/s.
+            // By a camera alone, the velocity of a robot that stands is off by up to 12 cm/s. A robot
+            // that rolls on more slowly than this counts as standing, but its wheels have been told to stand by then.
             still_speed: Velocity::new::<centimeter_per_second>(20.0),
             still_time: seconds(1.0),
             waiting_time: seconds(10.0),

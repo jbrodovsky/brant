@@ -430,6 +430,7 @@ where
     /// - if it doesn't hold, also if that is because a failsafe has ended it;
     /// - a [`Fault`](Refusal::Fault) if it can't use the command as it flies now, such as one with a number that isn't finite. The
     ///   command is tried on a copy of its controllers first. Otherwise, it would fail in flight, and the actuators would go off.
+    ///   A command that passes can still fail later, if the vehicle flies differently by then.
     pub fn steer(&mut self, command: V::Command, until: Micros) -> Result<(), Refusal> {
         let Some(flight) = &mut self.flight else {
             return Err(Refusal::Disarmed);
