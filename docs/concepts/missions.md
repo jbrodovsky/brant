@@ -34,7 +34,8 @@ In Rust, `Commander::step` takes the same sensor events as an `Autopilot`, and `
 
 1. **Disarmed.** An [alignment](https://github.com/jbrodovsky/strapdown-rs/blob/v2/docs/navigation/alignment.md) finds how
    the vehicle stands. `Disarmed::ready` lists everything still preventing arming, and `Disarmed::noisy_imu` warns of an
-   IMU noisier than stated.
+   IMU noisier than stated. Without a place on the Earth, a
+   [local start](../guides/extending/outside.md#start-without-a-place-on-the-earth) takes its place.
 2. **Armed.** `Request::Arm` starts the mission. The vehicle waits with its motors idle until it can trust its navigation
    (about 2 to 3 s with 1 Hz fixes).
 3. **In the air.** The vehicle can be asked to hold, continue, return or land. Every request is answered immediately, and

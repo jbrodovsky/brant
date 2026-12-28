@@ -125,6 +125,41 @@ An x500 flew 20 times through a simulated hall, 8 m there and back at a height o
 Motion capture was good to 2 mm and 0.2°, and the vehicle believed it to 1 cm. It strayed at most 11 cm to the side, and landed
 at most 2 cm from the start.
 
+### Start without a place on the Earth
+
+There are two ways to start, and the frame of your navigation decides which one you need:
+
+| | `Alignment` of strapdown | `LocalAlignment` of Brant |
+|---|---|---|
+| Positions are | on the Earth | metres north, east and down of a point that you choose |
+| Position from | GNSS, or a source that knows its place on the Earth | a pose that you assign, or a source such as motion capture or tags |
+| Heading from | magnetometer, source, or stated | that pose, or a source |
+| Ready | after about 12 s at rest | at once on a plane, and after about 12 s at rest with an IMU |
+
+A robot on a floor starts where you say, without an IMU:
+
+```rust
+use brant_flight::{LocalAlignment, LocalAlignmentConfig, LocalPose};
+
+let at_the_origin = LocalAlignment::new(LocalAlignmentConfig::planar(LocalPose::default()))?;
+```
+
+A multirotor needs its IMU, which shows how it leans and the bias of its gyroscope. Here, motion capture says the rest:
+
+```rust
+let config = LocalAlignmentConfig {
+    position_from: Some(SourceId(1)),
+    heading_from: Some(SourceId(1)),
+    ..LocalAlignmentConfig::spatial(LocalPose::default(), &noise, biases)
+};
+let in_a_hall = LocalAlignment::new(config)?;
+```
+
+**Nothing checks a pose that you assign,** and it is the same for every start. If the vehicle has moved since, put it back
+before you arm it again, or take the pose from a source. `LocalAlignment` never asks for GNSS, whatever the ranking says.
+
+A `Commander` takes either and says what is still missing. It can't arm a vehicle in a local frame yet.
+
 ### What to send
 
 - **When it was measured,** on the clock of the vehicle. Not when it was sent.
