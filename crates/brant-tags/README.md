@@ -35,7 +35,7 @@ fn locate(locator: &Locator, pixels: &[u8]) -> Result<Result<Location, NoLocatio
 }
 ```
 
-[The guide](../../docs/extending/tags.md) shows a flight by such tags, and says how to hang them. `brant tags` does the same with
+[The guide](../../docs/guides/extending/tags.md) shows a flight by such tags, and says how to hang them. `brant tags` does the same with
 picture files.
 
 ## What it doesn't do

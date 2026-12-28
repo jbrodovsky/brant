@@ -9,7 +9,7 @@ uv tool install ./viewer
 brant-view target/demo/multirotor/flight.mcap
 ```
 
-[uv](https://docs.astral.sh/uv/) installs what it needs, the viewer included. The guide has [a page about it](../docs/tool/view.md).
+[uv](https://docs.astral.sh/uv/) installs what it needs, the viewer included. The guide has [a page about it](../docs/guides/cli/view.md).
 
 This is a Python package beside the Rust crates, and no crate depends on it. It adds one tab to
 [strapdown's viewer](https://github.com/jbrodovsky/strapdown-rs/tree/v2/viewer), which has the options and shows the

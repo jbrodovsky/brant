@@ -32,7 +32,7 @@ of 5 m/s, and lands.
 | `board/` | the program for the microcontroller | STM32H7 |
 
 The starter is for quadrotors. For a robot on wheels or a fixed-wing, keep the project and put other parts into
-`vehicle/`: those of [`on_wheels`](../../flight/wheels.md) or of [Fixed-wing](../../flight/fixed-wing.md).
+`vehicle/`: those of [`on_wheels`](../../learn/flight/wheels.md) or of [Fixed-wing](../../learn/flight/fixed-wing.md).
 
 ### 1. Fly
 
@@ -52,7 +52,7 @@ the log and the plot are in target/flight
 ![Seen from above: a square of 30 m. The true track and the one of the navigation are less than a metre apart most of the time, and the fixes are scattered round them.](../../figures/starter.svg)
 
 These numbers are from the true state, which the autopilot never sees. The log is `flight.mcap`, and
-[`brant replay`](../../tool/replay.md) can run it
+[`brant replay`](../cli/replay.md) can run it
 through other filters.
 
 ### 2. Put in your numbers
@@ -65,7 +65,7 @@ late, as those of a real one can.
 
 If the real IMU turns out noisier than that, the vehicle measures it on the ground, and its navigation is told. `just fly`
 then ends with a warning. With more than five times the noise, it isn't armed: `MOST_IMU_NOISE` in `vehicle/src/autopilot.rs`
-is that limit. [A noisier IMU](../../tool/fly.md#a-noisier-imu-than-you-said) says what to do about it.
+is that limit. [A noisier IMU](../cli/noisy-imu.md) says what to do about it.
 
 ??? note "If you copied the starter before it measured the noise"
     Your copy goes on as it is, and refuses a noisier IMU. To let it measure the noise, change three things in
@@ -135,7 +135,7 @@ addresses. What is left for you, in this order:
 2. **Measure the longest step** at the clock and with the caches that you will fly with. A step has 4 ms. See
    [Builds](builds.md#the-stm32h7) for what to expect.
 3. **Put drivers in the place of the world.** They make `SensorEvent`s, a clock calls `step`, and the motors get what it
-   returns. [Firmware and messages](../../extending/firmware.md) has the rules.
+   returns. [Firmware and messages](../extending/firmware.md) has the rules.
 4. **Fly without propellers first.**
 
 ## Check the result
@@ -152,4 +152,4 @@ your hardware before attempting flight, as the board step describes.
 ## Next
 
 - [Builds](builds.md): the settings behind these commands, and why.
-- [Missions and failsafes](../../flight/missions.md).
+- [Missions and failsafes](../../concepts/missions.md).

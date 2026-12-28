@@ -97,72 +97,92 @@ nav:
           - Build my own vehicle: learn/paths/build-a-vehicle.md
           - Extend the crates: learn/paths/extend-the-crates.md
           - Teach a course: learn/paths/teach-a-course.md
-      - Getting started: getting-started.md
+      - Getting started: learn/getting-started.md
       - Flight:
-          - flight/index.md
-          - Path following: flight/paths.md
-          - Multirotor: flight/multirotor.md
-          - Fixed-wing: flight/fixed-wing.md
-          - Robots on wheels: flight/wheels.md
-          - Boats: flight/boats.md
-          - Missions and failsafes: flight/missions.md
-          - Many vehicles: flight/many.md
+          - learn/flight/index.md
+          - Path following: learn/flight/paths.md
+          - Multirotor: learn/flight/multirotor.md
+          - Fixed-wing: learn/flight/fixed-wing.md
+          - Robots on wheels: learn/flight/wheels.md
+          - Boats: learn/flight/boats.md
+          - Many vehicles: learn/flight/many.md
       - Rooms:
-          - rooms/index.md
-          - Maps: rooms/maps.md
-          - Mapping an unknown building: rooms/slam.md
-          - Finding itself on a saved map: rooms/localize.md
-          - Driving to a goal: rooms/driving.md
-          - A path for a car: rooms/cars.md
-          - Stopping before a collision: rooms/guard.md
-          - Exercises for a course: rooms/course.md
+          - learn/rooms/index.md
+          - Maps: learn/rooms/maps.md
+          - Mapping an unknown building: learn/rooms/slam.md
+          - Finding itself on a saved map: learn/rooms/localize.md
+          - Driving to a goal: learn/rooms/driving.md
+          - A path for a car: learn/rooms/cars.md
+          - Stopping before a collision: learn/rooms/guard.md
+          - Exercises for a course: learn/rooms/course.md
       - Block diagrams:
-          - diagrams/index.md
-          - A first loop: diagrams/first-loop.md
-          - Controllers: diagrams/control.md
-          - Sensors and filters: diagrams/sensors.md
-          - Models of the vehicle: diagrams/plants.md
-          - Estimation: diagrams/estimation.md
-          - Guidance: diagrams/guidance.md
-          - A whole vehicle: diagrams/whole-vehicle.md
-          - In the autopilot: diagrams/autopilot.md
-      - Examples: examples/index.md
+          - learn/diagrams/index.md
+          - A first loop: learn/diagrams/first-loop.md
+          - Controllers: learn/diagrams/control.md
+          - Sensors and filters: learn/diagrams/sensors.md
+          - Models of the vehicle: learn/diagrams/plants.md
+          - Estimation: learn/diagrams/estimation.md
+          - Guidance: learn/diagrams/guidance.md
+          - A whole vehicle: learn/diagrams/whole-vehicle.md
+          - In the autopilot: learn/diagrams/autopilot.md
+      - Examples: learn/examples.md
   - Guides:
       - guides/index.md
-      - The command-line tool:
-          - tool/index.md
-          - Set up: tool/setup.md
-          - Fly: tool/fly.md
-          - Look at a flight: tool/view.md
-          - Budget: tool/budget.md
-          - Plan: tool/plan.md
-          - Drive: tool/drive.md
-          - Sail: tool/sail.md
-          - Doctor: tool/doctor.md
-          - Outage: tool/outage.md
-          - Record: tool/record.md
-          - Tags: tool/tags.md
-          - Convert: tool/convert.md
-          - Replay: tool/replay.md
-          - Diagram: tool/diagram.md
-          - From Python: tool/python.md
-          - QGroundControl: tool/qgroundcontrol.md
+      - Command-line tool:
+          - guides/cli/index.md
+          - Set up: guides/cli/setup.md
+          - Fly: guides/cli/fly.md
+          - Handle a noisier IMU: guides/cli/noisy-imu.md
+          - Fly with several IMUs: guides/cli/multiple-imus.md
+          - Handle late GNSS fixes: guides/cli/late-gnss.md
+          - Look at a flight: guides/cli/view.md
+          - Budget: guides/cli/budget.md
+          - Plan: guides/cli/plan.md
+          - Drive: guides/cli/drive.md
+          - Sail: guides/cli/sail.md
+          - Doctor: guides/cli/doctor.md
+          - Outage: guides/cli/outage.md
+          - Record: guides/cli/record.md
+          - Tags: guides/cli/tags.md
+          - Convert: guides/cli/convert.md
+          - Replay: guides/cli/replay.md
+          - Diagram: guides/cli/diagram.md
+          - From Python: guides/cli/python.md
+          - QGroundControl: guides/cli/qgroundcontrol.md
       - Your own vehicle:
           - From numbers to a board: guides/vehicle/index.md
           - Builds: guides/vehicle/builds.md
       - Making it yours:
-          - Parts of your own: extending/parts.md
-          - Sources of positions: extending/outside.md
-          - Drivers: extending/drivers.md
-          - A camera and AprilTags: extending/tags.md
-          - Firmware and messages: extending/firmware.md
+          - Parts of your own: guides/extending/parts.md
+          - Sources of positions: guides/extending/outside.md
+          - Drivers: guides/extending/drivers.md
+          - Timing and driver failures: guides/extending/failures.md
+          - A camera and AprilTags: guides/extending/tags.md
+          - Firmware and messages: guides/extending/firmware.md
   - Reference:
       - reference/index.md
-      - Block diagrams: diagrams/reference.md
-      - Scoreboard: scoreboard.md
+      - Command-line interface: reference/cli.md
+      - Configuration files:
+          - Fly: reference/config-fly.md
+          - Drive: reference/config-drive.md
+          - Sail: reference/config-sail.md
+          - Plan: reference/config-plan.md
+      - Flight settings: reference/flight-settings.md
+      - Block diagrams: reference/diagrams.md
+      - Scoreboard: reference/scoreboard.md
   - Concepts:
       - concepts/index.md
       - How the parts fit: concepts/parts.md
       - Frames and units: concepts/frames-and-units.md
       - When a part fails: concepts/failures.md
-      - Design decisions: design.md
+      - Missions and failsafes: concepts/missions.md
+      - Path following: concepts/paths.md
+      - Multirotor flight: concepts/multirotor.md
+      - Fixed-wing flight: concepts/fixed-wing.md
+      - Robots on wheels: concepts/wheels.md
+      - Boats: concepts/boats.md
+      - Mapping and loop closure: concepts/mapping.md
+      - Room routing: concepts/room-routing.md
+      - Car paths: concepts/car-paths.md
+      - Position sources and ranking: concepts/position-sources.md
+      - Design decisions: concepts/design.md

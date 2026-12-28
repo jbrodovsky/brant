@@ -22,12 +22,13 @@ use brant_cli::fly::{self, FlightError, FlightSummary};
 use brant_cli::outage::{self, OutageConfig};
 use brant_cli::plan::{plan_mission, write_mission};
 use brant_cli::record;
+use brant_cli::reference;
 use brant_cli::results;
 use brant_cli::sail;
 use brant_cli::setup::{self, FileKind};
 use brant_cli::tags::{self, LOCATION_HEADS};
 use brant_doctor::{Severity, report};
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
 use strapdown_cli::config::ReplayConfig;
 use strapdown_cli::replay::{self, Summary};
 
@@ -274,6 +275,12 @@ enum Command {
         #[arg(required = true, value_name = "PICTURE")]
         pictures: Vec<PathBuf>,
     },
+    /// Print the reference of every command and option, as Markdown, for the user guide.
+    ///
+    /// It is made from the definitions of the options, so it can't differ from `--help`. `just docs-gen` writes it to
+    /// docs/reference/cli.md.
+    #[command(hide = true)]
+    Reference,
 }
 
 /// The config files that `setup` can make.
@@ -351,6 +358,7 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
             replace(&mut config.output.folder, output.clone());
             fly_as(&config, json.as_deref())?.into()
         }
+        Command::Reference => reference::markdown(&Arguments::command()).into(),
         Command::Budget { config, runs } => budget::run(&FlightConfig::read(config)?, *runs)?.to_string().into(),
         Command::Plan { route, output } => {
             let mission = plan_mission(&RouteConfig::read(route)?)?;

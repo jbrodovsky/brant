@@ -105,13 +105,16 @@ use super::{
 #[serde(try_from = "FlightFile")]
 pub struct FlightConfig {
     /// The simulated world.
+    /// Unit: none (dimensionless or a table). Default: required.
     pub source: SimulatorSource,
     /// The vehicle.
+    /// Unit: none (dimensionless or a table). Default: required.
     pub vehicle: VehicleConfig,
     /// The sensors that the vehicle carries. `None` is the [standard ones](SensorsConfig::standard) of the vehicle.
     ///
     /// In a file, `[sensors]` describes them, or names a [file](SensorsConfig::read) that does: `file = "sensors.toml"`.
     /// That path is relative to the folder in which the program runs, and only [`read`](Self::read) follows it.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub sensors: Option<SensorsConfig>,
     /// The one estimator that the autopilot flies with. To compare it with others, replay the flight's log.
     ///
@@ -120,25 +123,34 @@ pub struct FlightConfig {
     ///
     /// In a file, `late_measurements` is [`Rollback`](crate::config::LateMeasurements::Rollback) by default, because the
     /// fixes of every real receiver come late. In code, [`EstimatorConfig::new`] doesn't use them.
+    /// Unit: none (dimensionless or a table). Default: required.
     pub estimator: EstimatorConfig,
     /// What [`estimator`](Self::estimator) says about every IMU, if the vehicle has several. For the rest, the estimator of
     /// each spare one is told of its own IMU in [`sensors`](Self::sensors).
     ///
     /// In a file, these are the keys that `[estimator]` has.
+    /// Unit: none (dimensionless or a table). Default: empty list.
     pub for_every_imu: Vec<ImuKey>,
     /// The law that steers along a leg.
+    /// Unit: none (dimensionless or a table). Default: required.
     pub guidance: GuidanceConfig,
     /// What holds the attitude.
+    /// Unit: none (dimensionless or a table). Default: required.
     pub controller: ControllerConfig,
     /// The legs, in the order in which they are flown. A flight has legs or a mission, and not both.
+    /// Unit: none (dimensionless or a table). Default: empty list.
     pub leg: Vec<LegConfig>,
     /// The mission to fly in place of legs, from the ground to the ground.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub mission: Option<MissionSource>,
     /// Lets a ground station plan the mission and command the vehicle, in place of legs or a mission file.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub mavlink: Option<MavlinkConfig>,
     /// How well the vehicle has to know where it is before it takes off. It isn't for legs, which begin in the air.
+    /// Unit: none (dimensionless or a table). Default: `ArmingConfig::default()`.
     pub arming: ArmingConfig,
     /// Where the results go.
+    /// Unit: none (dimensionless or a table). Default: required.
     pub output: Output,
 }
 
@@ -167,21 +179,32 @@ impl FlightConfig {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct FlightFile {
+    /// Unit: none (dimensionless or a table). Default: required.
     source: SimulatorSource,
+    /// Unit: none (dimensionless or a table). Default: required.
     vehicle: VehicleConfig,
     #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     sensors: Option<SensorsSection>,
+    /// Unit: none (dimensionless or a table). Default: required.
     estimator: EstimatorSection,
+    /// Unit: none (dimensionless or a table). Default: required.
     guidance: GuidanceConfig,
+    /// Unit: none (dimensionless or a table). Default: required.
     controller: ControllerConfig,
     #[serde(default, deserialize_with = "leg_sections")]
+    /// Unit: none (dimensionless or a table). Default: `[]`.
     leg: Vec<LegConfig>,
     #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     mission: Option<MissionSource>,
     #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     mavlink: Option<MavlinkConfig>,
     #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: `{"height_m":1.5,"most_imu_noise":5.0,"position_m":1.5}`.
     arming: ArmingConfig,
+    /// Unit: none (dimensionless or a table). Default: required.
     output: Output,
 }
 
@@ -225,12 +248,15 @@ impl TryFrom<FlightFile> for FlightConfig {
 #[serde(default, deny_unknown_fields)]
 pub struct ArmingConfig {
     /// The largest standard deviation of the position on the level, to the north and to the east together, in metres.
+    /// Unit: metres. Default: from `HealthLimits::default()`.
     pub position_m: f64,
     /// The largest standard deviation of the height, in metres.
+    /// Unit: metres. Default: from `HealthLimits::default()`.
     pub height_m: f64,
     /// How many times the noise that `[estimator]` states each IMU may have, while the vehicle stands. The estimator is
     /// told the noise that was measured then, if that is more. With 1, no noise is measured, and an IMU that
     /// is clearly noisier keeps the vehicle on the ground.
+    /// Unit: none (dimensionless or a table). Default: `5.0`.
     pub most_imu_noise: f64,
 }
 
@@ -251,6 +277,7 @@ impl Default for ArmingConfig {
 pub struct MissionSource {
     /// The mission file, which [`MissionConfig`](super::MissionConfig) describes. The path is relative to the folder in
     /// which the program runs.
+    /// Unit: path. Default: required.
     pub file: PathBuf,
 }
 
@@ -263,25 +290,33 @@ fn leg_sections<'de, D: Deserializer<'de>>(sections: D) -> Result<Vec<LegConfig>
 #[serde(deny_unknown_fields)]
 pub struct SimulatorSource {
     /// What kind of source it is. A flight has only this one.
+    /// Unit: none (dimensionless or a table). Default: required.
     pub kind: SimulatorKind,
     /// Which random numbers the sensors and the gusts get. The same config with the same seed gives the same flight, bit
     /// for bit.
+    /// Unit: none (dimensionless or a table). Default: required.
     pub seed: u64,
     /// The day of the flight, for the [Earth's magnetic field](strapdown_cli::magnetic_field).
+    /// Unit: calendar date. Default: required.
     pub date: Date,
     /// Where the flight starts, and how.
+    /// Unit: none (dimensionless or a table). Default: required.
     pub start: StartConfig,
     /// The wind.
     #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: `{"kind":"none"}`.
     pub wind: WindConfig,
     /// A time in which the GNSS receiver gives nothing.
     #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub gnss_outage: Option<OutageConfig>,
     /// The same for the magnetometer.
     #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub mag_outage: Option<OutageConfig>,
     /// The failures of IMUs, each written `[[source.imu_failure]]`.
     #[serde(default, deserialize_with = "imu_failure_sections")]
+    /// Unit: none (dimensionless or a table). Default: `[]`.
     pub imu_failure: Vec<ImuFailureConfig>,
 }
 
@@ -305,13 +340,17 @@ pub enum SimulatorKind {
 #[serde(deny_unknown_fields)]
 pub struct StartConfig {
     /// The latitude, in degrees.
+    /// Unit: degrees. Default: required.
     pub latitude_deg: f64,
     /// The longitude, in degrees.
+    /// Unit: degrees. Default: required.
     pub longitude_deg: f64,
     /// The height above the ellipsoid, in metres. With a mission, it is that of the ground.
+    /// Unit: metres. Default: required.
     pub height_m: f64,
     /// The course over the ground, in degrees clockwise from north. The nose of a multirotor points there too, and so
     /// does the launcher of a fixed-wing.
+    /// Unit: degrees. Default: required.
     pub course_deg: f64,
     /// The speed, in m/s: over the ground for a multirotor, and through the air for a fixed-wing. `None` is 0 for the
     /// first, and 25 for the second.
@@ -319,6 +358,7 @@ pub struct StartConfig {
     /// With a mission, it is how fast a fixed-wing leaves its launcher, over the ground, and `None` is 24. A multirotor
     /// has none then.
     #[serde(default)]
+    /// Unit: m/s. Default: omitted; see the description for its effect.
     pub speed_m_s: Option<f64>,
 }
 
@@ -333,8 +373,10 @@ pub enum WindConfig {
     /// The same wind everywhere.
     Steady {
         /// How fast the air moves to the north, in m/s.
+        /// Unit: m/s. Default: required.
         to_north_m_s: f64,
         /// How fast it moves to the east, in m/s.
+        /// Unit: m/s. Default: required.
         to_east_m_s: f64,
     },
     /// A steady wind with [gusts](strapdown_physics::Gusts). They need one height above the ground and one airspeed for
@@ -345,16 +387,21 @@ pub enum WindConfig {
     /// change the gusts.
     Gusts {
         /// How fast the air moves to the north without the gusts, in m/s.
+        /// Unit: m/s. Default: required.
         to_north_m_s: f64,
         /// How fast it moves to the east, in m/s.
+        /// Unit: m/s. Default: required.
         to_east_m_s: f64,
         /// The wind speed at 20 feet above the ground, in m/s, which sets how strong the gusts are. They are light at 7.7,
         /// moderate at 15.4 and severe at 23.2.
+        /// Unit: m/s. Default: required.
         speed_at_20_feet_m_s: f64,
         /// The height of the flight above the ground, in metres: up to 304.8, which is 1000 feet.
+        /// Unit: metres. Default: required.
         height_above_ground_m: f64,
         /// How fast the vehicle flies through the air, in m/s. For a multirotor that hovers, that is the speed of the
         /// wind.
+        /// Unit: m/s. Default: required.
         airspeed_m_s: f64,
     },
 }
@@ -377,8 +424,10 @@ impl<'de> Deserialize<'de> for WindConfig {
 pub struct OutageConfig {
     /// When it begins, in seconds from the start of the simulation. A mission begins some time later than that, when the
     /// vehicle has found out how it stands.
+    /// Unit: seconds. Default: required.
     pub begin_s: f64,
     /// How long it is, in seconds.
+    /// Unit: seconds. Default: required.
     pub duration_s: f64,
 }
 
@@ -388,20 +437,26 @@ pub struct OutageConfig {
 pub struct ImuFailureConfig {
     /// Which IMU fails: 0 is the first of `[sensors]`, and 1 and 2 are the ones after it.
     #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: `0`.
     pub imu: u8,
     /// What it does from then on.
+    /// Unit: none (dimensionless or a table). Default: required.
     pub kind: ImuFailureKind,
     /// When it begins, in seconds from the start of the simulation, as in an [`OutageConfig`].
+    /// Unit: seconds. Default: required.
     pub begin_s: f64,
     /// How long it lasts, in seconds. `None` is to the end of the flight.
     #[serde(default)]
+    /// Unit: seconds. Default: omitted; see the description for its effect.
     pub duration_s: Option<f64>,
     /// How much its gyroscope is off, in rad/s forward, to the right and down. If it [drifts](ImuFailureKind::Drifts), that
     /// is after one second, and twice as much after two.
     #[serde(default)]
+    /// Unit: rad/s. Default: `[0.0,0.0,0.0]`.
     pub gyro_rad_s: [f64; 3],
     /// The same for its accelerometer, in m/s^2.
     #[serde(default)]
+    /// Unit: m/s². Default: `[0.0,0.0,0.0]`.
     pub accel_m_s2: [f64; 3],
 }
 
@@ -424,6 +479,7 @@ pub enum ImuFailureKind {
 #[serde(deny_unknown_fields)]
 pub struct VehicleConfig {
     /// Which one.
+    /// Unit: none (dimensionless or a table). Default: required.
     pub kind: VehicleKind,
 }
 
@@ -447,30 +503,36 @@ pub enum GuidanceConfig {
     VectorField {
         /// The angle far from the leg, in degrees.
         #[serde(default)]
+        /// Unit: degrees. Default: omitted; see the description for its effect.
         approach_angle_deg: Option<f64>,
         /// How soon the angle gets smaller, per metre. At a distance of 1 over this, it is half of the largest.
         #[serde(default)]
+        /// Unit: 1/m. Default: omitted; see the description for its effect.
         gain_per_m: Option<f64>,
     },
     /// Aims at a point of the leg ahead of the vehicle.
     LineOfSight {
         /// How far ahead, in metres.
         #[serde(default)]
+        /// Unit: metres. Default: omitted; see the description for its effect.
         lookahead_m: Option<f64>,
     },
     /// The same with an integral, which takes out a steady distance from the leg.
     IntegralLineOfSight {
         /// How far ahead, in metres.
         #[serde(default)]
+        /// Unit: metres. Default: omitted; see the description for its effect.
         lookahead_m: Option<f64>,
         /// How quickly the integral grows, in m/s.
         #[serde(default)]
+        /// Unit: m/s. Default: omitted; see the description for its effect.
         integral_gain_m_s: Option<f64>,
     },
     /// Flies an arc to a point of the leg that is a fixed distance away.
     PurePursuit {
         /// How far away, in metres.
         #[serde(default)]
+        /// Unit: metres. Default: omitted; see the description for its effect.
         lookahead_m: Option<f64>,
     },
 }
@@ -486,6 +548,7 @@ impl<'de> Deserialize<'de> for GuidanceConfig {
 #[serde(deny_unknown_fields)]
 pub struct ControllerConfig {
     /// Which controller.
+    /// Unit: none (dimensionless or a table). Default: required.
     pub kind: ControllerKind,
 }
 
@@ -509,29 +572,40 @@ pub enum LegConfig {
     /// Straight from the end of the last leg, or from the start, to a point. The height changes evenly on the way.
     Line {
         /// How far north the end is.
+        /// Unit: metres. Default: required.
         north_m: f64,
         /// How far east the end is.
+        /// Unit: metres. Default: required.
         east_m: f64,
         /// The height at the end.
+        /// Unit: metres. Default: required.
         height_m: f64,
         /// The speed, in m/s.
+        /// Unit: m/s. Default: required.
         speed_m_s: f64,
     },
     /// Round a centre, from the point of the circle that is closest to the end of the last leg.
     Orbit {
         /// How far north the centre is.
+        /// Unit: metres. Default: required.
         north_m: f64,
         /// How far east the centre is.
+        /// Unit: metres. Default: required.
         east_m: f64,
         /// The height of the whole orbit.
+        /// Unit: metres. Default: required.
         height_m: f64,
         /// The speed, in m/s.
+        /// Unit: m/s. Default: required.
         speed_m_s: f64,
         /// The distance from the centre, in metres.
+        /// Unit: metres. Default: required.
         radius_m: f64,
         /// Which way round.
+        /// Unit: none (dimensionless or a table). Default: required.
         direction: OrbitDirection,
         /// How often to go round. It need not be a whole number.
+        /// Unit: none (dimensionless or a table). Default: required.
         turns: f64,
     },
 }

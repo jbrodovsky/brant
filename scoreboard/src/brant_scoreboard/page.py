@@ -12,7 +12,7 @@ from brant_scoreboard.results import FlightScores
 from brant_scoreboard.scores import CONDITIONS, EVERY_FIX, OUTAGES, Score, better, tally
 from brant_scoreboard.survey import LONG_S, Survey
 
-PAGE = BRANT / "docs/scoreboard.md"
+PAGE = BRANT / "docs/reference/scoreboard.md"
 BEGIN = "<!-- {} begins: `just scoreboard` writes it -->"
 END = "<!-- {} ends -->"
 

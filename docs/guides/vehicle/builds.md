@@ -34,7 +34,7 @@ Rust 1.99 and later compile some comparisons of enums wrongly in optimised build
 **Cargo doesn't take over flags from a dependency, so your project needs it too.** Two things lose it without a word: a
 `RUSTFLAGS` environment variable, which replaces all flags of the file, and a `[target.…]` section, which replaces those
 under `[build]`. So the starter has it under `[target.'cfg(all())']`, which adds up with other targets, and its build stops if the flag
-is missing. So does that of [`brant` itself](../../getting-started.md#install).
+is missing. So does that of [`brant` itself](../../learn/getting-started.md#install).
 
 ### The STM32H7
 
@@ -68,7 +68,7 @@ so **measure it before you fly.**
 
 #### Several IMUs
 
-With an estimator for each of [several IMUs](../../tool/fly.md#several-imus), the same flight takes:
+With an estimator for each of [several IMUs](../cli/multiple-imus.md), the same flight takes:
 
 | | One IMU | Two | Three |
 |---|---|---|---|
@@ -115,4 +115,4 @@ exceed the stated STM32H743 limits; use a companion computer for those experimen
 ## Next
 
 Return to [From numbers to a board](index.md#6-build-for-the-board) for the checks before replacing the simulated world
-with [drivers and firmware](../../extending/firmware.md).
+with [drivers and firmware](../extending/firmware.md).

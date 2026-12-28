@@ -1,0 +1,384 @@
+//! Builds schema models from the current config structs and the pinned strapdown source.
+//!
+//! Only the reference example uses these models. Custom TOML readers have adapters below;
+//! all ordinary fields, variants, docs and serde names are copied directly from their source.
+//!
+//! `cargo metadata --locked --offline` resolves the same strapdown source Cargo is compiling, rather
+//! than finding an arbitrary checkout. Its config source is a tracked build input. Moving the pinned
+//! revision therefore updates the model as well. Neither the model nor schemars is in the `brant` binary.
+//!
+//! File wrappers replace the runtime `try_from` types; `remote = "Self"` enums use the `kind` selector
+//! of `part_section`; the example handles the single-or-list IMU reader. Numeric defaults are read
+//! from the real `Default` values and estimator/output constructors, rather than mirrored constants.
+
+use std::collections::BTreeMap;
+use std::error::Error;
+use std::fmt::Write as _;
+use std::fs;
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use quote::{ToTokens, quote};
+use syn::{Attribute, Item, Meta, Type};
+
+type Result<T> = std::result::Result<T, Box<dyn Error>>;
+
+pub(super) fn generate() -> Result<()> {
+    let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR")?);
+    let items = source_items(&manifest)?;
+    let mut code = String::from("use std::path::PathBuf;\n");
+    let mut defaults = String::from("fn defaults() -> serde_json::Value { serde_json::json!({");
+    for (name, item) in &items {
+        if [
+            "FlightConfig",
+            "DriveFile",
+            "SailConfig",
+            "SensorsSection",
+            "FenceError",
+        ]
+        .contains(&name.as_str())
+        {
+            continue;
+        }
+        match item {
+            Item::Struct(item) => {
+                code.push_str(&struct_model(item, &items)?);
+                defaults.push_str(&default_fields(item)?);
+                if [
+                    "ArmingConfig",
+                    "MavlinkConfig",
+                    "OdometryConfig",
+                    "SensorsConfig",
+                    "ImuConfig",
+                    "OdometrySensorConfig",
+                    "GnssConfig",
+                    "LastingErrorConfig",
+                    "BaroConfig",
+                    "MagConfig",
+                    "AirspeedConfig",
+                    "RangeConfig",
+                    "LidarSensorConfig",
+                    "CurrentConfig",
+                ]
+                .contains(&name.as_str())
+                {
+                    code.push_str(&serializer(item)?);
+                }
+            }
+            Item::Enum(item) => code.push_str(&enum_model(item)?),
+            _ => {}
+        }
+    }
+    defaults.push_str("}) }\n");
+    code.push_str(&defaults);
+    code.push_str(CUSTOM_READERS);
+    fs::write(
+        PathBuf::from(std::env::var("OUT_DIR")?).join("config_schema_model.rs"),
+        code,
+    )?;
+    Ok(())
+}
+
+fn dependency_config() -> Result<PathBuf> {
+    let output = Command::new(std::env::var("CARGO")?)
+        .args(["metadata", "--format-version", "1", "--locked", "--offline"])
+        .output()?;
+    if !output.status.success() {
+        return Err(String::from_utf8(output.stderr)?.into());
+    }
+    let metadata: serde_json::Value = serde_json::from_slice(&output.stdout)?;
+    let packages = metadata
+        .get("packages")
+        .and_then(serde_json::Value::as_array)
+        .ok_or("missing packages")?;
+    let dependency = packages
+        .iter()
+        .find(|package| package.get("name").and_then(serde_json::Value::as_str) == Some("strapdown-cli"))
+        .and_then(|package| package.get("manifest_path"))
+        .and_then(serde_json::Value::as_str)
+        .ok_or("missing strapdown-cli")?;
+    Ok(Path::new(dependency)
+        .parent()
+        .ok_or("missing dependency folder")?
+        .join("src/config.rs"))
+}
+
+fn source_items(manifest: &Path) -> Result<BTreeMap<String, Item>> {
+    let mut items = BTreeMap::new();
+    let external = dependency_config()?;
+    for path in ["flight", "drive", "sail", "route", "sensors", "mavlink", "mission"]
+        .map(|name| manifest.join(format!("src/config/{name}.rs")))
+        .into_iter()
+        .chain([external.clone()])
+    {
+        writeln!(std::io::stdout(), "cargo:rerun-if-changed={}", path.display())?;
+        for item in syn::parse_file(&fs::read_to_string(&path)?)?.items {
+            let name = match &item {
+                Item::Struct(item) => item.ident.to_string(),
+                Item::Enum(item) => item.ident.to_string(),
+                _ => continue,
+            };
+            if path == external
+                && !["EstimatorConfig", "EstimatorKind", "LateMeasurements", "Output"].contains(&name.as_str())
+            {
+                continue;
+            }
+            items.insert(name, item);
+        }
+    }
+    Ok(items)
+}
+
+fn struct_model(item: &syn::ItemStruct, items: &BTreeMap<String, Item>) -> Result<String> {
+    let mut mirror = item.clone();
+    mirror.attrs = model_attributes(&item.attrs)?;
+    mirror
+        .attrs
+        .insert(0, syn::parse_quote!(#[derive(Debug, schemars::JsonSchema)]));
+    mirror.vis = syn::parse_quote!(pub);
+    let name = item.ident.to_string();
+    let docs_from = match name.as_str() {
+        "FlightFile" => "FlightConfig",
+        "DriveSections" => "DriveFile",
+        "SailFile" => "SailConfig",
+        _ => &name,
+    };
+    for field in &mut mirror.fields {
+        field.vis = syn::parse_quote!(pub);
+        field.attrs = model_attributes(&field.attrs)?;
+        if docs_from != name
+            && let Some(Item::Struct(public)) = items.get(docs_from)
+            && let Some(source) = public.fields.iter().find(|source| source.ident == field.ident)
+        {
+            field.attrs.retain(|attr| !attr.path().is_ident("doc"));
+            field
+                .attrs
+                .extend(source.attrs.iter().filter(|attr| attr.path().is_ident("doc")).cloned());
+        }
+    }
+    Ok(mirror.to_token_stream().to_string())
+}
+
+fn enum_model(item: &syn::ItemEnum) -> Result<String> {
+    let mut mirror = item.clone();
+    mirror.attrs = model_attributes(&item.attrs)?;
+    mirror
+        .attrs
+        .insert(0, syn::parse_quote!(#[derive(Debug, schemars::JsonSchema)]));
+    if setting(&item.attrs, "remote")?.is_some() {
+        mirror.attrs.push(syn::parse_quote!(#[serde(tag = "kind")]));
+    }
+    for variant in &mut mirror.variants {
+        variant.attrs = model_attributes(&variant.attrs)?;
+        for field in &mut variant.fields {
+            field.attrs = model_attributes(&field.attrs)?;
+        }
+    }
+    Ok(mirror.to_token_stream().to_string())
+}
+
+fn default_fields(item: &syn::ItemStruct) -> Result<String> {
+    let name = item.ident.to_string();
+    let whole_default = setting(&item.attrs, "default")?.is_some();
+    let mut output = format!("{name:?}: {{");
+    if whole_default {
+        let borrow = if name == "LidarSensorConfig" { "" } else { "&" };
+        write!(
+            output,
+            "\"__whole\": json_{}({borrow}brant_cli::config::{name}::default()),",
+            name.to_lowercase()
+        )?;
+    }
+    for field in &item.fields {
+        let ident = field.ident.as_ref().ok_or("unnamed field")?;
+        let key = ident.to_string();
+        if !whole_default && setting(&field.attrs, "default")?.is_none() {
+            continue;
+        }
+        let value = if whole_default {
+            let name = &item.ident;
+            json_expression(&field.ty, &quote!(brant_cli::config::#name::default().#ident))
+        } else if name == "Output" {
+            json_expression(
+                &field.ty,
+                &quote!(brant_cli::config::Output::new(PathBuf::new()).#ident),
+            )
+        } else if name == "EstimatorConfig" {
+            if key == "late_measurements" {
+                "serde_json::json!(\"rollback\")".into()
+            } else {
+                json_expression(
+                    &field.ty,
+                    &quote!(brant_cli::config::EstimatorConfig::new(brant_cli::config::EstimatorKind::Ekf).#ident),
+                )
+            }
+        } else {
+            default_expression(&field.ty)
+        };
+        write!(output, "{key:?}: {value},")?;
+    }
+    output.push_str("},");
+    Ok(output)
+}
+
+/// Schema adapters for the hand-written TOML readers and external date/model types.
+const CUSTOM_READERS: &str = r"
+#[derive(Debug, schemars::JsonSchema)]
+#[serde(untagged)]
+/// An inline sensor package or its external file.
+pub enum SensorsSection {
+    /// An inline package.
+    Package(SensorsConfig),
+    /// A package file.
+    File(SensorFile)
+}
+#[derive(Debug, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+/// An external sensor package.
+pub struct SensorFile {
+    /// The sensor package file, relative to the working directory. Unit: path. Default: required.
+    pub file: PathBuf,
+}
+/// The estimator section.
+pub type EstimatorSection = EstimatorConfig;
+/// A TOML local date.
+pub type Date = String;
+/// An IMU model name.
+pub type ImuModel = String;
+";
+
+/// Keep schema-relevant serde attributes; the custom readers are represented by their file types.
+fn model_attributes(attributes: &[Attribute]) -> Result<Vec<Attribute>> {
+    let mut output = Vec::new();
+    for attribute in attributes {
+        if attribute.path().is_ident("doc") {
+            output.push(attribute.clone());
+        }
+        if !attribute.path().is_ident("serde") {
+            continue;
+        }
+        let settings =
+            attribute.parse_args_with(syn::punctuated::Punctuated::<Meta, syn::Token![,]>::parse_terminated)?;
+        let kept: Vec<_> = settings
+            .into_iter()
+            .filter(|meta| {
+                ["deny_unknown_fields", "rename_all", "rename", "tag", "untagged"]
+                    .iter()
+                    .any(|key| meta.path().is_ident(key))
+            })
+            .collect();
+        if !kept.is_empty() {
+            output.push(syn::parse_quote!(#[serde(#(#kept),*)]));
+        }
+    }
+    Ok(output)
+}
+
+fn setting(attributes: &[Attribute], key: &str) -> Result<Option<String>> {
+    for attribute in attributes.iter().filter(|attribute| attribute.path().is_ident("serde")) {
+        for setting in
+            attribute.parse_args_with(syn::punctuated::Punctuated::<Meta, syn::Token![,]>::parse_terminated)?
+        {
+            if setting.path().is_ident(key) {
+                return Ok(Some(setting.to_token_stream().to_string()));
+            }
+        }
+    }
+    Ok(None)
+}
+
+fn type_name(ty: &Type) -> String {
+    ty.to_token_stream().to_string()
+}
+
+fn inner_type(ty: &Type) -> Option<&Type> {
+    let Type::Path(path) = ty else {
+        return None;
+    };
+    let syn::PathArguments::AngleBracketed(arguments) = &path.path.segments.last()?.arguments else {
+        return None;
+    };
+    arguments.args.iter().find_map(|arg| {
+        if let syn::GenericArgument::Type(ty) = arg {
+            Some(ty)
+        } else {
+            None
+        }
+    })
+}
+
+fn json_expression(ty: &Type, value: &proc_macro2::TokenStream) -> String {
+    let name = type_name(ty);
+    if let Some(inner) = inner_type(ty) {
+        let converted = json_expression(inner, &quote!(item));
+        let inner_name = type_name(inner);
+        let converter = if inner_name == "LidarSensorConfig" {
+            "|item| json_lidarsensorconfig(*item)".to_owned()
+        } else if inner_name.ends_with("Config") {
+            format!("json_{}", inner_name.to_lowercase())
+        } else {
+            format!("|item| {converted}")
+        };
+        if name.starts_with("Option") {
+            return format!("({value}).as_ref().map_or(serde_json::Value::Null, {converter})");
+        }
+        if name.starts_with("Vec") {
+            return format!("serde_json::Value::Array(({value}).iter().map({converter}).collect())");
+        }
+    }
+    match name.as_str() {
+        "ImuModel" => format!("serde_json::json!(({value}).name())"),
+        "PathBuf" | "Date" => format!("serde_json::json!(({value}).to_string_lossy())").replace(
+            "to_string_lossy()",
+            if name == "Date" {
+                "to_string()"
+            } else {
+                "to_string_lossy()"
+            },
+        ),
+        "LateMeasurements" => format!(
+            "serde_json::json!(match {value} {{ brant_cli::config::LateMeasurements::Unused => \"unused\", brant_cli::config::LateMeasurements::Rollback => \"rollback\", brant_cli::config::LateMeasurements::DelayedHorizon => \"delayed_horizon\" }})"
+        ),
+        _ if name.ends_with("Config") => format!("json_{}(&({value}))", name.to_lowercase()),
+        _ if name.ends_with("Model") || name.ends_with("Kind") => {
+            if value.to_string() == "item" {
+                format!("serde_json::json!(format!(\"{{{value}:?}}\").to_lowercase())")
+            } else {
+                format!("serde_json::json!(format!(\"{{:?}}\", {value}).to_lowercase())")
+            }
+        }
+        _ => format!("serde_json::json!({value})"),
+    }
+}
+
+fn serializer(item: &syn::ItemStruct) -> Result<String> {
+    let name = &item.ident;
+    let borrow = if name == "LidarSensorConfig" { "" } else { "&" };
+    let mut code = format!(
+        "fn json_{}(value: {borrow}brant_cli::config::{name}) -> serde_json::Value {{ serde_json::json!({{",
+        name.to_string().to_lowercase()
+    );
+    for field in &item.fields {
+        let ident = field.ident.as_ref().ok_or("unnamed field")?;
+        let value = json_expression(&field.ty, &quote!(value.#ident));
+        write!(code, "{:?}: {value},", ident.to_string())?;
+    }
+    code.push_str("}) }\n");
+    Ok(code)
+}
+
+fn default_expression(ty: &Type) -> String {
+    let name = type_name(ty);
+    if name.starts_with("Option") {
+        "serde_json::Value::Null".into()
+    } else if name.starts_with("Vec") {
+        "serde_json::json!([])".into()
+    } else if name == "WindConfig" {
+        "serde_json::json!({\"kind\": \"none\"})".into()
+    } else if name.ends_with("Config") {
+        format!("json_{}(&brant_cli::config::{name}::default())", name.to_lowercase())
+    } else {
+        format!("serde_json::json!(<{name}>::default())")
+    }
+}

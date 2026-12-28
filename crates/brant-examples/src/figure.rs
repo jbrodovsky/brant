@@ -1,10 +1,11 @@
-//! SVG figures for the user guide, drawn in Rust with `plotters`.
+//! SVG figures for the user guide, drawn in Rust.
 //!
 //! An example builds a [`Figure`] from what it simulated and saves it when run with `--figure`.
 //! The SVG lands in `docs/figures/<name>.svg`, where the guide's pages embed it.
 //! [`save_panels`] stacks several figures in one file, such as a move's position, velocity and
 //! acceleration over the same time axis. Output is deterministic: the same data gives the same
-//! bytes.
+//! bytes. [`HeroFlight`] writes a CSS replay and a static reduced-motion state from the demo
+//! flight's truth log, in light and dark palettes.
 //!
 //! # Examples
 //!
@@ -18,6 +19,10 @@
 //! assert!(path.ends_with("segments.svg"));
 //! # Ok::<(), std::io::Error>(())
 //! ```
+
+mod hero;
+
+pub use hero::{FlightPoint, HeroFlight};
 
 use std::fmt;
 use std::fs;

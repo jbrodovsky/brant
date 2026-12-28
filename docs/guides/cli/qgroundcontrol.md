@@ -1,0 +1,93 @@
+# Fly from QGroundControl
+
+Connect a simulated Brant vehicle to [QGroundControl](https://qgroundcontrol.com) over MAVLink to watch it on the map,
+upload a mission, arm it and command holds or returns.
+
+## Before you start
+
+Install `brant` by following [Getting started](../../learn/getting-started.md#install) and install
+[QGroundControl](https://qgroundcontrol.com) on the same computer.
+
+## Steps
+
+### Fly a mission
+
+1. Start QGroundControl and `brant fly` on the same computer, in any order:
+
+   ```bash
+   brant fly examples/qgroundcontrol.toml
+   ```
+
+   For a fixed-wing aircraft, copy `[mavlink]` into `examples/demo/fixed-wing.toml` in place of its `[mission]`. See the
+   [`fly` config reference](../../reference/config-fly.md) for `[mavlink]` keys.
+
+2. In QGroundControl, open *Plan*, click on the vehicle to set home, add a take-off, waypoints and a return, then click
+   *Upload*.
+3. Return to the flight view, click *Ready* and hold *Arm*. A multirotor takes off immediately; a fixed-wing launches 1 s
+   after arming.
+
+### Buttons for Brant
+
+QGroundControl enables its built-in *Return*, *Pause* and *Start Mission* buttons only for PX4 and ArduPilot. To add
+Brant's own actions:
+
+1. Copy `examples/qgroundcontrol-actions.json` to `Documents/QGroundControl/MavlinkActions`.
+2. Select it under *Fly View* settings -> *MAVLink Actions* and restart QGroundControl.
+
+*Actions* on the left then provides *Hold*, *Continue*, *Return* (retracing the [mission](../../concepts/missions.md) at
+80 m or higher, shown as "Safe Recovery") and *Land*.
+
+### Positions from another program
+
+To feed visual odometry or motion capture over MAVLink `ODOMETRY` messages to the `listen` address, set the local origin
+in the config:
+
+```toml
+[mavlink.odometry]
+latitude_deg = 47.397742
+longitude_deg = 8.545594
+height_m = 488.0            # above the ellipsoid
+```
+
+Send `LOCAL_NED` positions, `BODY_FRD` or `LOCAL_NED` velocities, valid covariances (messages without covariances are
+refused; heading is used when its covariance is given, allowing a vehicle
+[without a magnetometer](../extending/outside.md#without-a-magnetometer) to start), timestamps synced via `TIMESYNC`
+and a component ID matching the source's [ranking](../../concepts/position-sources.md#which-source-goes-first).
+
+## Check the result
+
+After starting `brant fly`, the vehicle appears on QGroundControl's map as "Not Ready" until a mission is uploaded, then
+switches to "Ready" and flies the uploaded mission:
+
+![QGroundControl shows the x500 on its way round a square of 120 m](../../figures/qgroundcontrol.png)
+
+At the end of the return, the vehicle lands, disarms, exits 5 s later and writes `track.svg`, `height-airspeed.svg` and
+`flight.mcap` like any other [`brant fly`](fly.md#check-the-result) run.
+
+In a test where GNSS fails permanently at 60 s, a 10 Hz `ODOMETRY` source (0.1 m accuracy) keeps the estimated and true
+tracks aligned:
+
+![Seen from above. The estimated track and the true one lie on each other all the way](../../figures/odometry.svg)
+
+Without that source, the estimate drifts 331 m off before the vehicle detects lost navigation and lands in place:
+
+![The same mission without the source: the estimated track leaves the true one, by 331 m at the end](../../figures/without_odometry.svg)
+
+## Limits
+
+Brant refuses unsupported MAVLink commands with a reason shown in QGroundControl; nothing is silently ignored:
+
+- **Mission heights must be relative to start** (QGroundControl's default). On-the-spot loiters cannot change altitude.
+- **Supported mission items** are take-offs, waypoints, timed loiters, returns and landings (at most 32). Speed items,
+  camera triggers, surveys requiring them and QGroundControl's fixed-wing landing pattern are refused.
+- **No fences, rally points, manual control, "go to" commands or parameter editing.** Settings live in the config file.
+- **Position source priority cannot be changed over MAVLink** so a link peer cannot disable GNSS.
+- **MAVLink has no authentication.** Anyone who can reach `listen` can command the vehicle; the example binds only to
+  localhost.
+
+## Next
+
+- Use [`brant-mavlink`](https://github.com/jbrodovsky/brant/tree/main/crates/brant-mavlink) directly over a
+  [microcontroller link](../extending/firmware.md) (it has no sockets or clock of its own).
+- Read [Sources of positions](../extending/outside.md) for external position ranking.
+- Look up `[mavlink]` keys in the [`fly` config reference](../../reference/config-fly.md).

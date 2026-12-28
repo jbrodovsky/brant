@@ -1,0 +1,1955 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "additionalProperties": {
+    "not": {}
+  },
+  "definitions": {
+    "AirspeedConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "An airspeed sensor, which measures the pressure of the air that comes from ahead.",
+      "properties": {
+        "interval_s": {
+          "default": 0.02,
+          "description": "The time from one sample to the next, in seconds.\nUnit: seconds. Default: `3.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "noise_pa": {
+          "default": 3.0,
+          "description": "The standard deviation of the noise, in pascals. At 25 m/s, 3 Pa are 0.1 m/s.\nUnit: pascals. Default: `3.0`.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "ArmingConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "How well a vehicle on the ground has to know where it is, by its own account, before it takes off.\n\nThe defaults are those of [`HealthLimits`], which an ordinary receiver meets. A worse one is off by more for minutes on\nend. The estimator states that, by its `gnss_lasting_error_ned_m`, and then the vehicle only takes off if these numbers\nallow for it.\n\nIt also says how much noisier than stated the IMU may be.",
+      "properties": {
+        "height_m": {
+          "default": 5.0,
+          "description": "The largest standard deviation of the height, in metres.\nUnit: metres. Default: from `HealthLimits::default()`.",
+          "format": "double",
+          "type": "number"
+        },
+        "most_imu_noise": {
+          "default": 5.0,
+          "description": "How many times the noise that `[estimator]` states each IMU may have, while the vehicle stands. The estimator is\ntold the noise that was measured then, if that is more. With 1, no noise is measured, and an IMU that\nis clearly noisier keeps the vehicle on the ground.\nUnit: none (dimensionless or a table). Default: `5.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "position_m": {
+          "default": 3.0,
+          "description": "The largest standard deviation of the position on the level, to the north and to the east together, in metres.\nUnit: metres. Default: from `HealthLimits::default()`.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "BaroConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "A barometer. Each number that is `None` is that of the [model](Self::model).",
+      "properties": {
+        "interval_s": {
+          "default": null,
+          "description": "The time from one sample to the next, in seconds.\nUnit: seconds. Default: the type's `Default` value, listed in the generated reference.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "model": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/BaroModel"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Which one it is. `None` is one with a noise of 2 Pa, 25 times a second.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference."
+        },
+        "noise_pa": {
+          "default": null,
+          "description": "The standard deviation of the noise, in pascals. 1 Pa is 8 cm.\nUnit: pascals. Default: the type's `Default` value, listed in the generated reference.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "BaroModel": {
+      "description": "The barometers to choose from.",
+      "oneOf": [
+        {
+          "description": "A [Bosch BMP388](strapdown_physics::BaroErrors::bmp388), 50 times a second.",
+          "enum": [
+            "bmp388"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "ControllerConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "What holds the attitude.",
+      "properties": {
+        "kind": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/ControllerKind"
+            }
+          ],
+          "description": "Which controller.\nUnit: none (dimensionless or a table). Default: required."
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
+    },
+    "ControllerKind": {
+      "description": "The attitude controllers to choose from.",
+      "oneOf": [
+        {
+          "description": "The geometric controller, which knows the inertia and has no integral.",
+          "enum": [
+            "geometric"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "A PID for each axis.",
+          "enum": [
+            "pid"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "EstimatorConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "The settings of one estimator. In a config file, everything but the kind has a default, which is\nthat of [`new`](Self::new).",
+      "properties": {
+        "accel_bias_walk_m_s2_per_sqrt_s": {
+          "default": null,
+          "description": "The random walk of the accelerometer bias, in m/s^2 per square root of a second. `None` is that which suits\n[`imu`](Self::imu), if it is a grade or its datasheet says how stable its bias is, and otherwise 1e-3.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "accel_noise_m_s2_per_sqrt_hz": {
+          "default": null,
+          "description": "Accelerometer noise, in m/s^2 per square root of a hertz. `None` is that of [`imu`](Self::imu), or 0.05\nwithout one.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "airspeed": {
+          "default": false,
+          "description": "Whether an airspeed sensor is used. The estimator then also estimates the [wind](strapdown::NavState::wind).",
+          "type": "boolean"
+        },
+        "baro": {
+          "default": false,
+          "description": "Whether a barometer corrects the height. The log's start must state how uncertain the\n[bias](strapdown::StartSigmas::baro_bias) is.",
+          "type": "boolean"
+        },
+        "baro_bias_walk_m_per_sqrt_h": {
+          "default": null,
+          "description": "The random walk of the barometer's bias, in metres per square root of an hour. `None` is 6, as\n[`InsNoise::baro_bias`] suggests for the weather, and the only choice without `baro`.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "gate": {
+          "default": true,
+          "description": "Whether measurements that look wrong are rejected, as [`GateConfig`] describes.",
+          "type": "boolean"
+        },
+        "gate_forced_after": {
+          "default": null,
+          "description": "Which failure in a row the gate fuses all the same, as [`GateConfig::forced_after`] describes.\n0 means never. `None` is the default of [`GateConfig`], and the only choice without a gate.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "gate_inflation": {
+          "default": null,
+          "description": "What the gate multiplies the variance of what was measured by after each rejection: 1 or more.\n`None` is the default of [`GateConfig`], and the only choice without a gate.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "gate_probability": {
+          "default": null,
+          "description": "The probability that the gate accepts a good measurement: more than 0 and less than 1. `None`\nis the default of [`GateConfig`], and the only choice without a gate.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "gnss_lasting_error_ned_m": {
+          "default": null,
+          "description": "How far off the receiver is for longer than one fix, as standard deviations along north, east and down in metres.\nThe estimator adds it to the uncertainty of the position that it states, and does nothing else with it. `None` is what\nthe receiver [states of its fixes](LastingGnssError::AsStated), and zeros are right for a simulated receiver whose errors are\nnew in every fix.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "gnss_lever_arm_m": {
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "description": "From the point that the estimator navigates to the GNSS antenna, in metres along the axes of the\nlog's IMU data. For a phone recording these are the phone's own, not the vehicle's.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "gnss_scale": {
+          "default": 1.0,
+          "description": "What the standard deviations that the GNSS receiver states are multiplied by, for position\nand velocity. It must be positive.",
+          "format": "double",
+          "type": "number"
+        },
+        "gnss_timing_error_s": {
+          "default": 0.0,
+          "description": "How far the time of a fix may be off without the receiver saying so, as a standard deviation in seconds. See\n[`InsConfig::gnss_timing_error`].",
+          "format": "double",
+          "type": "number"
+        },
+        "gnss_unmodeled_velocity_m_s": {
+          "default": 0.0,
+          "description": "How far the velocity of a fix is off along each axis for reasons that the receiver doesn't state, as a standard\ndeviation in m/s. See [`InsConfig::unmodeled_gnss_velocity`].",
+          "format": "double",
+          "type": "number"
+        },
+        "gyro_bias_walk_rad_s_per_sqrt_s": {
+          "default": null,
+          "description": "The random walk of the gyroscope bias, in rad/s per square root of a second. `None` is that which suits\n[`imu`](Self::imu), if it is a grade or its datasheet says how stable its bias is, and otherwise 1e-5.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "gyro_noise_rad_s_per_sqrt_hz": {
+          "default": null,
+          "description": "Gyroscope noise, in rad/s per square root of a hertz. `None` is that of [`imu`](Self::imu), or 1e-3 without one.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "heading_search": {
+          "default": true,
+          "description": "Whether to try several headings at once if the start of a run states its heading to no better than 22.5 degrees.\nSee [`HeadingSearch`](strapdown::HeadingSearch).",
+          "type": "boolean"
+        },
+        "imu": {
+          "default": null,
+          "description": "Which IMU it is, for its noise: a part, or a typical one of a grade, such as `tactical`. In a config file, its [name](ImuModel::name).",
+          "enum": [
+            "lsm6dso",
+            "icm20602",
+            "icm20649",
+            "icm20689",
+            "icm42688p",
+            "bmi055",
+            "bmi088",
+            "adis16448",
+            "adis16470",
+            "adis16495",
+            "consumer",
+            "industrial",
+            "tactical",
+            "navigation",
+            "strategic"
+          ],
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "imu_calibration": {
+          "default": false,
+          "description": "Whether the estimator also learns the [scale errors and the misalignment](strapdown::ImuCalibration) of the IMU,\nfrom how the vehicle turns and accelerates while it has fixes. It starts from those that are usual for\n[`imu`](Self::imu), or for a cheap one that nobody has calibrated. That makes 18 states more, and each step of the\nfilter takes about nine times as long.",
+          "type": "boolean"
+        },
+        "imu_noise_scale": {
+          "default": null,
+          "description": "What the noise of [`imu`](Self::imu) is multiplied by, because the vehicle shakes it. It must be positive. `None`\nis 1, and the only choice without `imu`.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "kind": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/EstimatorKind"
+            }
+          ],
+          "description": "Which estimator it is."
+        },
+        "late_measurements": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/LateMeasurements"
+            }
+          ],
+          "default": "rollback",
+          "description": "What becomes of measurements that come late. A step is as long as [`InsConfig::filter_interval`] at most, and\neach measurement splits one."
+        },
+        "least_airspeed_m_s": {
+          "default": null,
+          "description": "The airspeed in m/s from which on the sensor is used, as [`InsConfig::least_airspeed`] describes. `None` is the\ndefault there, and the only choice without `airspeed`.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "mag": {
+          "default": false,
+          "description": "Whether a magnetometer corrects the heading. The log's start must state how uncertain the\n[bias](strapdown::StartSigmas::mag_bias) is, and the source needs a date.",
+          "type": "boolean"
+        },
+        "mag_bias_walk_ut_per_sqrt_h": {
+          "default": null,
+          "description": "The random walk of the magnetometer's bias, in microteslas per square root of an hour. `None` is 0, for a bias\nthat stays the same, and the only choice without `mag`.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "moves_nose_first": {
+          "default": false,
+          "description": "Whether the vehicle only moves along its nose, as a rover and most boats do. The estimator then learns how much it\naccelerates. It needs `unaided_acceleration_m_s2`. See [`InsConfig::moves_nose_first`].",
+          "type": "boolean"
+        },
+        "name": {
+          "default": null,
+          "description": "What the output calls the estimator, or `None` for the name of its kind.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sideslip_deg": {
+          "default": null,
+          "description": "For an **aircraft that flies on its wings**: how far its nose is off from where it flies to through the air, as a\nstandard deviation in degrees. `None` makes no use of that, as it has to be for a multirotor, and is the only choice\nwithout `airspeed`. See [`InsConfig::sideslip`].",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "standstill": {
+          "default": false,
+          "description": "For a vehicle on the ground: whether to make use of it when it [stands still](InsConfig::standstill). The noise at\nrest and the deviations of the biases at the start say what counts as standing.",
+          "type": "boolean"
+        },
+        "standstill_accel_noise_m_s2_per_sqrt_hz": {
+          "default": null,
+          "description": "Accelerometer noise while the vehicle stands with its engine running, in m/s^2 per square root of a hertz. `None` is\n0.006, which suits a phone in a car, and the only choice without `standstill`. With too much, a car that creeps\npasses for one that stands.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "standstill_gyro_noise_rad_s_per_sqrt_hz": {
+          "default": null,
+          "description": "Gyroscope noise while the vehicle stands with its engine running, in rad/s per square root of a hertz. `None` is\n2e-4, which suits a phone in a car, and the only choice without `standstill`.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "unaided_acceleration_m_s2": {
+          "description": "For a vehicle that flies: how much it accelerates on average over a second, as a standard deviation in m/s^2. With it, the\nestimator levels itself on gravity while it has no fixes. See [`InsConfig::unaided_acceleration`].",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "unmodeled_magnetic_field_ut": {
+          "default": null,
+          "description": "How far the field at the magnetometer may be from the one that the filter expects, for all reasons but noise, in\nmicroteslas. `None` is the default of [`InsConfig::unmodeled_magnetic_field`], and the only choice without `mag`.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "wind_walk_m_s_per_sqrt_s": {
+          "default": null,
+          "description": "The random walk of the wind along north and east, in m/s per square root of a second. `None` is\n[`WindWalk::LIGHT_TURBULENCE`], and the only choice without `airspeed`.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
+    },
+    "EstimatorKind": {
+      "description": "The estimator parts to choose from: an inertial navigation system with one of these filters.",
+      "oneOf": [
+        {
+          "description": "An extended Kalman filter.",
+          "enum": [
+            "ekf"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "An unscented Kalman filter.",
+          "enum": [
+            "ukf"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "GnssConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "A GNSS receiver. Each number that is `None` is that of the [model](Self::model).",
+      "properties": {
+        "delay_s": {
+          "default": 0.0,
+          "description": "How long the receiver calculates before a fix comes out, in seconds: 0.05 to 0.2 for a real one. What the\nestimator does about that is its `late_measurements`.\nUnit: seconds. Default: `0.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "interval_s": {
+          "default": null,
+          "description": "The time from one fix to the next, in seconds.\nUnit: seconds. Default: the type's `Default` value, listed in the generated reference.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "lasting": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/LastingErrorConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Errors that last from one fix to the next. `None` is a receiver whose fixes only have new errors each time.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference."
+        },
+        "lever_arm_m": {
+          "default": [
+            0.0,
+            0.0,
+            -0.1
+          ],
+          "description": "From the centre of mass to the antenna, in metres forward, to the right and down.\nUnit: metres. Default: `[0.0,0.0,-0.1]`.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/GnssModel"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Which one it is. `None` is a simple receiver: one fix a second, good to 1.5 m and 0.1 m/s along north and east, and\nto twice that down.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference."
+        },
+        "position_ned_m": {
+          "default": null,
+          "description": "The standard deviations of a fix's position to the north, to the east and down, in metres.\nUnit: metres. Default: the type's `Default` value, listed in the generated reference.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "velocity_ned_m_s": {
+          "default": null,
+          "description": "The standard deviations of its velocity, in m/s.\nUnit: m/s. Default: the type's `Default` value, listed in the generated reference.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "GnssModel": {
+      "description": "The GNSS receivers to choose from. In a config file, a model is its part number in small letters, without dashes.",
+      "oneOf": [
+        {
+          "description": "A u-blox ZED-F9P [with an RTK fix](strapdown_physics::GnssErrors::zed_f9p_rtk), 8 times a second. It is the best that\nthis receiver does, and it needs a base station.",
+          "enum": [
+            "zedf9p-rtk"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "GuidanceConfig": {
+      "description": "The law that steers along a leg. In a config file, `kind` says which.\n\nEach setting has a default that suits the vehicle at the speed of the fastest leg.",
+      "oneOf": [
+        {
+          "additionalProperties": {
+            "not": {}
+          },
+          "description": "Crosses towards the leg at an angle that gets smaller the closer the vehicle is.",
+          "properties": {
+            "approach_angle_deg": {
+              "description": "The angle far from the leg, in degrees.\nUnit: degrees. Default: omitted; see the description for its effect.",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "gain_per_m": {
+              "description": "How soon the angle gets smaller, per metre. At a distance of 1 over this, it is half of the largest.\nUnit: 1/m. Default: omitted; see the description for its effect.",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "kind": {
+              "enum": [
+                "vector-field"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": {
+            "not": {}
+          },
+          "description": "Aims at a point of the leg ahead of the vehicle.",
+          "properties": {
+            "kind": {
+              "enum": [
+                "line-of-sight"
+              ],
+              "type": "string"
+            },
+            "lookahead_m": {
+              "description": "How far ahead, in metres.\nUnit: metres. Default: omitted; see the description for its effect.",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": {
+            "not": {}
+          },
+          "description": "The same with an integral, which takes out a steady distance from the leg.",
+          "properties": {
+            "integral_gain_m_s": {
+              "description": "How quickly the integral grows, in m/s.\nUnit: m/s. Default: omitted; see the description for its effect.",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "kind": {
+              "enum": [
+                "integral-line-of-sight"
+              ],
+              "type": "string"
+            },
+            "lookahead_m": {
+              "description": "How far ahead, in metres.\nUnit: metres. Default: omitted; see the description for its effect.",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": {
+            "not": {}
+          },
+          "description": "Flies an arc to a point of the leg that is a fixed distance away.",
+          "properties": {
+            "kind": {
+              "enum": [
+                "pure-pursuit"
+              ],
+              "type": "string"
+            },
+            "lookahead_m": {
+              "description": "How far away, in metres.\nUnit: metres. Default: omitted; see the description for its effect.",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ImuConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "An IMU: its noise, and how its biases wander. The biases with which it starts are those that a calibration leaves.",
+      "properties": {
+        "accel_bias_walk_m_s2_per_sqrt_s": {
+          "default": 0.0001,
+          "description": "The random walk of the accelerometer bias, in m/s^2 per square root of a second.\nUnit: m/s² per square root of s. Default: `0.0001`.",
+          "format": "double",
+          "type": "number"
+        },
+        "accel_noise_m_s2_per_sqrt_hz": {
+          "default": null,
+          "description": "The noise of the accelerometer, in m/s^2 per square root of a hertz. `None` is that of the model, times\n[`noise_scale`](Self::noise_scale).\nUnit: m/s² per square root of Hz. Default: the type's `Default` value, listed in the generated reference.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "gyro_bias_walk_rad_s_per_sqrt_s": {
+          "default": 1e-6,
+          "description": "The random walk of the gyroscope bias, in rad/s per square root of a second.\nUnit: rad/s per square root of s. Default: `\"bmi088\"`.",
+          "format": "double",
+          "type": "number"
+        },
+        "gyro_noise_rad_s_per_sqrt_hz": {
+          "default": null,
+          "description": "The noise of the gyroscope, in rad/s per square root of a hertz. `None` is that of the model, times\n[`noise_scale`](Self::noise_scale).\nUnit: rad/s per square root of Hz. Default: the type's `Default` value, listed in the generated reference.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "model": {
+          "default": "bmi088",
+          "description": "Which one it is, for its noise. In a config file, its [name](ImuModel::name).\nUnit: none (dimensionless or a table). Default: `\"bmi088\"`.",
+          "enum": [
+            "lsm6dso",
+            "icm20602",
+            "icm20649",
+            "icm20689",
+            "icm42688p",
+            "bmi055",
+            "bmi088",
+            "adis16448",
+            "adis16470",
+            "adis16495",
+            "consumer",
+            "industrial",
+            "tactical",
+            "navigation",
+            "strategic"
+          ],
+          "type": "string"
+        },
+        "noise_scale": {
+          "default": 5.0,
+          "description": "What the noise of the model is multiplied by, because the vehicle shakes it. 1 is an IMU on a table.\nUnit: none (dimensionless or a table). Default: `5.0`.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "ImuFailureConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "A failure of one IMU. The others go on as they were.",
+      "properties": {
+        "accel_m_s2": {
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "description": "The same for its accelerometer, in m/s^2.\nUnit: m/s². Default: `[0.0,0.0,0.0]`.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "begin_s": {
+          "description": "When it begins, in seconds from the start of the simulation, as in an [`OutageConfig`].\nUnit: seconds. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "duration_s": {
+          "default": null,
+          "description": "How long it lasts, in seconds. `None` is to the end of the flight.\nUnit: seconds. Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "gyro_rad_s": {
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "description": "How much its gyroscope is off, in rad/s forward, to the right and down. If it [drifts](ImuFailureKind::Drifts), that\nis after one second, and twice as much after two.\nUnit: rad/s. Default: `[0.0,0.0,0.0]`.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "imu": {
+          "default": 0,
+          "description": "Which IMU fails: 0 is the first of `[sensors]`, and 1 and 2 are the ones after it.\nUnit: none (dimensionless or a table). Default: `0`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/ImuFailureKind"
+            }
+          ],
+          "description": "What it does from then on.\nUnit: none (dimensionless or a table). Default: required."
+        }
+      },
+      "required": [
+        "kind",
+        "begin_s"
+      ],
+      "type": "object"
+    },
+    "ImuFailureKind": {
+      "description": "What an IMU does that fails.",
+      "oneOf": [
+        {
+          "description": "It sends nothing any more.",
+          "enum": [
+            "stops"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "It sends its last sample again and again.",
+          "enum": [
+            "sticks"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "It is off by the same from one sample to the next.",
+          "enum": [
+            "jumps"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "It gets more and more wrong.",
+          "enum": [
+            "drifts"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "LastingErrorConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "The part of a receiver's error that changes slowly, as from the ionosphere and from reflected signals.\n\nIt comes on top of the noise, and the fixes state both together. The estimator is told that this part lasts, unless its\n`gnss_lasting_error_ned_m` says something else.",
+      "properties": {
+        "position_ned_m": {
+          "description": "The standard deviations to the north, to the east and down, in metres.\nUnit: metres. Default: required.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "time_constant_s": {
+          "description": "How long an error lasts, in seconds: after this time, all but 1/e of it is forgotten.\nUnit: seconds. Default: required.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "position_ned_m",
+        "time_constant_s"
+      ],
+      "type": "object"
+    },
+    "LateMeasurements": {
+      "description": "What an estimator does about a [measurement that comes late](strapdown::Ins#late-measurements): after IMU data that are from\nafter it.",
+      "oneOf": [
+        {
+          "description": "Reports it as unused.",
+          "enum": [
+            "unused"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "Goes back to its time and [calculates anew](strapdown::Ins::with_rollback) what came after it, from the last 64 steps.",
+          "enum": [
+            "rollback"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "Has a filter that [stays behind](strapdown::Ins::with_delayed_horizon) by 40 steps. Up to 32 measurements wait for it.",
+          "enum": [
+            "delayed_horizon"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "LegConfig": {
+      "description": "A part of the path. In a config file, `kind` says which.\n\nPlaces are in metres north and east of the start, and heights in metres above the ellipsoid. The speed is that over\nthe ground for a multirotor, and through the air for a fixed-wing.",
+      "oneOf": [
+        {
+          "additionalProperties": {
+            "not": {}
+          },
+          "description": "Straight from the end of the last leg, or from the start, to a point. The height changes evenly on the way.",
+          "properties": {
+            "east_m": {
+              "description": "How far east the end is.\nUnit: metres. Default: required.",
+              "format": "double",
+              "type": "number"
+            },
+            "height_m": {
+              "description": "The height at the end.\nUnit: metres. Default: required.",
+              "format": "double",
+              "type": "number"
+            },
+            "kind": {
+              "enum": [
+                "line"
+              ],
+              "type": "string"
+            },
+            "north_m": {
+              "description": "How far north the end is.\nUnit: metres. Default: required.",
+              "format": "double",
+              "type": "number"
+            },
+            "speed_m_s": {
+              "description": "The speed, in m/s.\nUnit: m/s. Default: required.",
+              "format": "double",
+              "type": "number"
+            }
+          },
+          "required": [
+            "kind",
+            "north_m",
+            "east_m",
+            "height_m",
+            "speed_m_s"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": {
+            "not": {}
+          },
+          "description": "Round a centre, from the point of the circle that is closest to the end of the last leg.",
+          "properties": {
+            "direction": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/OrbitDirection"
+                }
+              ],
+              "description": "Which way round.\nUnit: none (dimensionless or a table). Default: required."
+            },
+            "east_m": {
+              "description": "How far east the centre is.\nUnit: metres. Default: required.",
+              "format": "double",
+              "type": "number"
+            },
+            "height_m": {
+              "description": "The height of the whole orbit.\nUnit: metres. Default: required.",
+              "format": "double",
+              "type": "number"
+            },
+            "kind": {
+              "enum": [
+                "orbit"
+              ],
+              "type": "string"
+            },
+            "north_m": {
+              "description": "How far north the centre is.\nUnit: metres. Default: required.",
+              "format": "double",
+              "type": "number"
+            },
+            "radius_m": {
+              "description": "The distance from the centre, in metres.\nUnit: metres. Default: required.",
+              "format": "double",
+              "type": "number"
+            },
+            "speed_m_s": {
+              "description": "The speed, in m/s.\nUnit: m/s. Default: required.",
+              "format": "double",
+              "type": "number"
+            },
+            "turns": {
+              "description": "How often to go round. It need not be a whole number.\nUnit: none (dimensionless or a table). Default: required.",
+              "format": "double",
+              "type": "number"
+            }
+          },
+          "required": [
+            "kind",
+            "north_m",
+            "east_m",
+            "height_m",
+            "speed_m_s",
+            "radius_m",
+            "direction",
+            "turns"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "LidarModel": {
+      "description": "The lidars to choose from.",
+      "oneOf": [
+        {
+          "description": "The kind that small robots have: [`LidarConfig::small`](brant_world::LidarConfig::small).",
+          "enum": [
+            "small"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "About what an LD19 does: [`LidarConfig::ld19`](brant_world::LidarConfig::ld19).",
+          "enum": [
+            "ld19"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "LidarSensorConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "A lidar that turns level.",
+      "properties": {
+        "model": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/LidarModel"
+            }
+          ],
+          "default": "small",
+          "description": "Which one it is.\nUnit: none (dimensionless or a table). Default: `\"small\"`."
+        }
+      },
+      "type": "object"
+    },
+    "MagConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "A magnetometer. Each number that is `None` is that of the [model](Self::model).",
+      "properties": {
+        "interval_s": {
+          "default": null,
+          "description": "The time from one sample to the next, in seconds.\nUnit: seconds. Default: the type's `Default` value, listed in the generated reference.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "model": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/MagModel"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Which one it is. `None` is one with a noise of 0.5 microteslas, 10 times a second.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference."
+        },
+        "noise_ut": {
+          "default": null,
+          "description": "The standard deviation of the noise of each axis, in microteslas.\nUnit: microteslas. Default: the type's `Default` value, listed in the generated reference.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "MagModel": {
+      "description": "The magnetometers to choose from.",
+      "oneOf": [
+        {
+          "description": "A [PNI RM3100](strapdown_physics::MagErrors::rm3100), 100 times a second.",
+          "enum": [
+            "rm3100"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "MavlinkConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "Opens a flight to a ground station that speaks MAVLink, such as QGroundControl.\n\nThe vehicle then stands on the ground until somebody sends it a mission and arms it, and the simulated time passes as\nfast as the real one. So the same config doesn't give the same flight twice.\n\n**MAVLink has no passwords.** Whoever can send to [`listen`](Self::listen) can command the vehicle. By default, that\nis only this computer.\n\n# Examples\n\n```\nuse brant_cli::config::MavlinkConfig;\n\nlet config: MavlinkConfig = toml::from_str(r#\"address = \"192.168.1.20:14550\"\"#)?;\nassert_eq!(config, MavlinkConfig { address: \"192.168.1.20:14550\".to_owned(), ..MavlinkConfig::default() });\n# Ok::<(), toml::de::Error>(())\n```",
+      "properties": {
+        "address": {
+          "default": "127.0.0.1:14550",
+          "description": "Where the ground station listens, as a host and a UDP port. QGroundControl's port is 14550.\nUnit: none (dimensionless or a table). Default: `\"127.0.0.1:14550\"`.",
+          "type": "string"
+        },
+        "geoid_height_m": {
+          "default": 0.0,
+          "description": "How far mean sea level is above the ellipsoid, in metres. It only changes the heights that a ground station shows.\nUnit: metres. Default: `0.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "listen": {
+          "default": "127.0.0.1:14580",
+          "description": "The address and the UDP port that the vehicle listens at. Whoever sends something there hears the vehicle too.\nUnit: none (dimensionless or a table). Default: `\"127.0.0.1:14580\"`.",
+          "type": "string"
+        },
+        "loiter_radius_m": {
+          "default": 120.0,
+          "description": "The radius of the circles that a fixed-wing flies where the mission names none, in metres.\nUnit: metres. Default: `120.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "odometry": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/OdometryConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where the local frame of `ODOMETRY` messages has its origin. Without it, they are refused.\nUnit: none (dimensionless or a table). Default: `\"127.0.0.1:14550\"`."
+        },
+        "speed": {
+          "default": 1.0,
+          "description": "How many seconds of the flight pass in one real second.\nUnit: none (dimensionless or a table). Default: `1.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "system_id": {
+          "default": 1,
+          "description": "The vehicle's system id.\nUnit: none (dimensionless or a table). Default: `1`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "MissionSource": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "Where a flight has its mission from.",
+      "properties": {
+        "file": {
+          "description": "The mission file, which [`MissionConfig`](super::MissionConfig) describes. The path is relative to the folder in\nwhich the program runs.\nUnit: path. Default: required.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file"
+      ],
+      "type": "object"
+    },
+    "OdometryConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "The place from which `ODOMETRY` messages count, to the north, to the east and down.",
+      "properties": {
+        "height_m": {
+          "description": "The height above the ellipsoid, in metres.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "latitude_deg": {
+          "description": "The latitude, in degrees.\nUnit: degrees. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "longitude_deg": {
+          "description": "The longitude, in degrees.\nUnit: degrees. Default: required.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "latitude_deg",
+        "longitude_deg",
+        "height_m"
+      ],
+      "type": "object"
+    },
+    "OdometryKind": {
+      "description": "Where odometry is from.",
+      "oneOf": [
+        {
+          "description": "The encoders of small wheels that don't slide, 50 times a second.",
+          "enum": [
+            "wheels"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "A camera, with an IMU of its own or without, 20 times a second and 40 ms late.",
+          "enum": [
+            "visual"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "OdometrySensorConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "Something that shows how fast the vehicle moves over the ground, ahead and to the right, and how fast it turns.\n\nEach number that is `None` is that of its [kind](Self::kind).",
+      "properties": {
+        "delay_s": {
+          "default": null,
+          "description": "How long after it was measured a sample is available, in seconds.\nUnit: seconds. Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "forward_m_s": {
+          "default": null,
+          "description": "The standard deviation of the speed ahead, in m/s.\nUnit: m/s. Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "interval_s": {
+          "default": null,
+          "description": "The time from one sample to the next, in seconds.\nUnit: seconds. Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "kind": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/OdometryKind"
+            }
+          ],
+          "description": "What it is.\nUnit: none (dimensionless or a table). Default: required."
+        },
+        "right_m_s": {
+          "default": null,
+          "description": "The standard deviation of the speed to the right, in m/s.\nUnit: m/s. Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "speed_scale": {
+          "default": null,
+          "description": "The standard deviation of the scale of both speeds, which stays the same for a whole run: 0.01 is one percent.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "turn_rate_rad_s": {
+          "default": null,
+          "description": "The standard deviation of the turn rate, in rad/s.\nUnit: rad/s. Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "turn_scale": {
+          "default": null,
+          "description": "The same for the turn rate.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
+    },
+    "OrbitDirection": {
+      "description": "Which way an orbit is flown.",
+      "oneOf": [
+        {
+          "description": "To the right: clockwise, seen from above.",
+          "enum": [
+            "right"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "To the left: anticlockwise, seen from above.",
+          "enum": [
+            "left"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "OutageConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "A time in which a sensor gives nothing.",
+      "properties": {
+        "begin_s": {
+          "description": "When it begins, in seconds from the start of the simulation. A mission begins some time later than that, when the\nvehicle has found out how it stands.\nUnit: seconds. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "duration_s": {
+          "description": "How long it is, in seconds.\nUnit: seconds. Default: required.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "begin_s",
+        "duration_s"
+      ],
+      "type": "object"
+    },
+    "Output": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "Where the results go.",
+      "properties": {
+        "folder": {
+          "description": "The folder for the log and the plots. It is made if it does not exist.",
+          "type": "string"
+        },
+        "solution_interval_s": {
+          "default": 0.1,
+          "description": "The least time between two solutions in the log, in seconds, except that the last one of each\nrun is always written. 0 writes one after every IMU event. The scores, the summary and the\nplot do not depend on it.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "folder"
+      ],
+      "type": "object"
+    },
+    "RangeConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "A range finder that looks down.",
+      "properties": {
+        "interval_s": {
+          "default": 0.02,
+          "description": "The time from one sample to the next, in seconds.\nUnit: seconds. Default: `0.03`.",
+          "format": "double",
+          "type": "number"
+        },
+        "limit_m": {
+          "default": 40.0,
+          "description": "From how far away it sees the ground, in metres.\nUnit: metres. Default: `40.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "noise_m": {
+          "default": 0.03,
+          "description": "The standard deviation of the noise, in metres.\nUnit: metres. Default: `0.03`.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "SensorFile": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "An external sensor package.",
+      "properties": {
+        "file": {
+          "description": "The sensor package file, relative to the working directory. Unit: path. Default: required.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file"
+      ],
+      "type": "object"
+    },
+    "SensorsConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "The sensors that a vehicle carries. One that is `None` isn't there.\n\nSome of them are inputs: they show how the vehicle moves, and move the estimate on from one moment to the next. These\nare the [IMU](Self::imu) and [odometry](Self::odometry) from wheels or a camera, and a package needs one of them. The\nothers correct the estimate, or tell the autopilot something that the estimator doesn't use.\n\n**The autopilot of a flight moves on with an IMU, so [`run`](crate::fly::run) refuses a package without one.** It\nsimulates and logs odometry, and its estimator leaves that unused. The robot of a [drive](crate::drive::run) uses both,\nin any mix, and no sensor but these and the lidar.\n\nOne from the ground also needs the magnetometer and GNSS, to find its heading and its place before it takes off.\n\nIn a file, a section without keys is a sensor with the defaults below. A `model` puts the numbers of a datasheet in\ntheir place, and a number that is stated wins over both.\n\n# Examples\n\n```\nuse brant_cli::config::{BaroConfig, BaroModel, GnssConfig, ImuConfig, SensorsConfig};\n\nlet file = r#\"\n    [imu]\n    noise_scale = 3.0\n\n    [gnss]\n    lever_arm_m = [0.1, 0.0, -0.2]\n\n    [baro]\n    model = \"bmp388\"\n\"#;\nlet package = SensorsConfig {\n    imu: vec![ImuConfig { noise_scale: 3.0, ..ImuConfig::default() }],\n    gnss: Some(GnssConfig { lever_arm_m: [0.1, 0.0, -0.2], ..GnssConfig::default() }),\n    baro: Some(BaroConfig { model: Some(BaroModel::Bmp388), ..BaroConfig::default() }),\n    ..SensorsConfig::default()\n};\nassert_eq!(toml::from_str::<SensorsConfig>(file)?, package);\n# Ok::<(), toml::de::Error>(())\n```",
+      "properties": {
+        "airspeed": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/AirspeedConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The airspeed sensor. The fixed-wing holds its speed with it, and the estimator uses it only if its `airspeed` says so.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference."
+        },
+        "baro": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/BaroConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The barometer.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference."
+        },
+        "gnss": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/GnssConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The GNSS receiver.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference."
+        },
+        "imu": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ImuConfig"
+            },
+            {
+              "items": {
+                "$ref": "#/definitions/ImuConfig"
+              },
+              "type": "array"
+            }
+          ],
+          "default": [],
+          "description": "The IMUs, which measure 250 times a second: up to three, each written `[[imu]]`. A single one can be written\n`[imu]` too.\n\nWith several, a flight has an estimator for each, and [leaves](strapdown::RedundantIns) the one whose IMU fails.\nUnit: none (dimensionless or a table). Default: `[]`."
+        },
+        "lidar": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/LidarSensorConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The lidar that turns level, with which a robot maps rooms. A flight can't use one yet.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference."
+        },
+        "mag": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/MagConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The magnetometer.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference."
+        },
+        "odometry": {
+          "default": [],
+          "description": "What shows how the vehicle moves over the ground: up to two, each written `[[odometry]]`.\nUnit: none (dimensionless or a table). Default: `[]`.",
+          "items": {
+            "$ref": "#/definitions/OdometrySensorConfig"
+          },
+          "type": "array"
+        },
+        "range": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RangeConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The range finder that looks down, for a landing. The estimator doesn't use it.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference."
+        }
+      },
+      "type": "object"
+    },
+    "SensorsSection": {
+      "anyOf": [
+        {
+          "allOf": [
+            {
+              "$ref": "#/definitions/SensorsConfig"
+            }
+          ],
+          "description": "An inline package."
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/definitions/SensorFile"
+            }
+          ],
+          "description": "A package file."
+        }
+      ],
+      "description": "An inline sensor package or its external file."
+    },
+    "SimulatorKind": {
+      "description": "The kind of a flight's source.",
+      "oneOf": [
+        {
+          "description": "The simulator.",
+          "enum": [
+            "simulator"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "SimulatorSource": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "The simulated world: its random numbers, its date, the start, the wind and what goes wrong.",
+      "properties": {
+        "date": {
+          "description": "The day of the flight, for the [Earth's magnetic field](strapdown_cli::magnetic_field).\nUnit: calendar date. Default: required.",
+          "format": "date",
+          "type": "string"
+        },
+        "gnss_outage": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/OutageConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A time in which the GNSS receiver gives nothing.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+        },
+        "imu_failure": {
+          "default": [],
+          "description": "The failures of IMUs, each written `[[source.imu_failure]]`.\nUnit: none (dimensionless or a table). Default: `[]`.",
+          "items": {
+            "$ref": "#/definitions/ImuFailureConfig"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/SimulatorKind"
+            }
+          ],
+          "description": "What kind of source it is. A flight has only this one.\nUnit: none (dimensionless or a table). Default: required."
+        },
+        "mag_outage": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/OutageConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The same for the magnetometer.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+        },
+        "seed": {
+          "description": "Which random numbers the sensors and the gusts get. The same config with the same seed gives the same flight, bit\nfor bit.\nUnit: none (dimensionless or a table). Default: required.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "start": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/StartConfig"
+            }
+          ],
+          "description": "Where the flight starts, and how.\nUnit: none (dimensionless or a table). Default: required."
+        },
+        "wind": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/WindConfig"
+            }
+          ],
+          "default": {
+            "kind": "none"
+          },
+          "description": "The wind.\nUnit: none (dimensionless or a table). Default: `{\"kind\":\"none\"}`."
+        }
+      },
+      "required": [
+        "kind",
+        "seed",
+        "date",
+        "start"
+      ],
+      "type": "object"
+    },
+    "StartConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "Where a flight starts, and how.\n\nWith legs, the vehicle is in the air already, in steady flight. With a mission, it stands on the ground: a multirotor\non its feet, and a fixed-wing on a launcher.",
+      "properties": {
+        "course_deg": {
+          "description": "The course over the ground, in degrees clockwise from north. The nose of a multirotor points there too, and so\ndoes the launcher of a fixed-wing.\nUnit: degrees. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "height_m": {
+          "description": "The height above the ellipsoid, in metres. With a mission, it is that of the ground.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "latitude_deg": {
+          "description": "The latitude, in degrees.\nUnit: degrees. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "longitude_deg": {
+          "description": "The longitude, in degrees.\nUnit: degrees. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "speed_m_s": {
+          "default": null,
+          "description": "The speed, in m/s: over the ground for a multirotor, and through the air for a fixed-wing. `None` is 0 for the\nfirst, and 25 for the second.\n\nWith a mission, it is how fast a fixed-wing leaves its launcher, over the ground, and `None` is 24. A multirotor\nhas none then.\nUnit: m/s. Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "latitude_deg",
+        "longitude_deg",
+        "height_m",
+        "course_deg"
+      ],
+      "type": "object"
+    },
+    "VehicleConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "The vehicle that flies.",
+      "properties": {
+        "kind": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/VehicleKind"
+            }
+          ],
+          "description": "Which one.\nUnit: none (dimensionless or a table). Default: required."
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
+    },
+    "VehicleKind": {
+      "description": "The vehicles to choose from.",
+      "oneOf": [
+        {
+          "description": "PX4's x500, a quadrotor of 2 kg.",
+          "enum": [
+            "multirotor"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "The Aerosonde, a small aircraft with a wingspan of 2.9 m.",
+          "enum": [
+            "fixed-wing"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "WindConfig": {
+      "description": "The wind. In a config file, `kind` says which. It is given by where it blows to, so one that comes from the west has\n`to_east_m_s` above zero.",
+      "oneOf": [
+        {
+          "additionalProperties": {
+            "not": {}
+          },
+          "description": "Still air. It has no keys, and the braces are what refuses any.",
+          "properties": {
+            "kind": {
+              "enum": [
+                "none"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": {
+            "not": {}
+          },
+          "description": "The same wind everywhere.",
+          "properties": {
+            "kind": {
+              "enum": [
+                "steady"
+              ],
+              "type": "string"
+            },
+            "to_east_m_s": {
+              "description": "How fast it moves to the east, in m/s.\nUnit: m/s. Default: required.",
+              "format": "double",
+              "type": "number"
+            },
+            "to_north_m_s": {
+              "description": "How fast the air moves to the north, in m/s.\nUnit: m/s. Default: required.",
+              "format": "double",
+              "type": "number"
+            }
+          },
+          "required": [
+            "kind",
+            "to_north_m_s",
+            "to_east_m_s"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": {
+            "not": {}
+          },
+          "description": "A steady wind with [gusts](strapdown_physics::Gusts). They need one height above the ground and one airspeed for\nthe whole flight.\n\nBoth are stated here, and not taken from the start and the legs. A flight knows only its height above the\nellipsoid, and the airspeed of a multirotor depends on where it flies. It also means that another leg doesn't\nchange the gusts.",
+          "properties": {
+            "airspeed_m_s": {
+              "description": "How fast the vehicle flies through the air, in m/s. For a multirotor that hovers, that is the speed of the\nwind.\nUnit: m/s. Default: required.",
+              "format": "double",
+              "type": "number"
+            },
+            "height_above_ground_m": {
+              "description": "The height of the flight above the ground, in metres: up to 304.8, which is 1000 feet.\nUnit: metres. Default: required.",
+              "format": "double",
+              "type": "number"
+            },
+            "kind": {
+              "enum": [
+                "gusts"
+              ],
+              "type": "string"
+            },
+            "speed_at_20_feet_m_s": {
+              "description": "The wind speed at 20 feet above the ground, in m/s, which sets how strong the gusts are. They are light at 7.7,\nmoderate at 15.4 and severe at 23.2.\nUnit: m/s. Default: required.",
+              "format": "double",
+              "type": "number"
+            },
+            "to_east_m_s": {
+              "description": "How fast it moves to the east, in m/s.\nUnit: m/s. Default: required.",
+              "format": "double",
+              "type": "number"
+            },
+            "to_north_m_s": {
+              "description": "How fast the air moves to the north without the gusts, in m/s.\nUnit: m/s. Default: required.",
+              "format": "double",
+              "type": "number"
+            }
+          },
+          "required": [
+            "kind",
+            "to_north_m_s",
+            "to_east_m_s",
+            "speed_at_20_feet_m_s",
+            "height_above_ground_m",
+            "airspeed_m_s"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "description": "A flight as its file has it, before the estimator is told of the sensors.",
+  "properties": {
+    "arming": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/ArmingConfig"
+        }
+      ],
+      "default": {
+        "height_m": 5.0,
+        "most_imu_noise": 5.0,
+        "position_m": 3.0
+      },
+      "description": "How well the vehicle has to know where it is before it takes off. It isn't for legs, which begin in the air.\nUnit: none (dimensionless or a table). Default: `ArmingConfig::default()`."
+    },
+    "controller": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/ControllerConfig"
+        }
+      ],
+      "description": "What holds the attitude.\nUnit: none (dimensionless or a table). Default: required."
+    },
+    "estimator": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/EstimatorConfig"
+        }
+      ],
+      "description": "The one estimator that the autopilot flies with. To compare it with others, replay the flight's log.\n\nIn a file with `[sensors]`, what this leaves out about them is as they are: the noise of the IMU, the place of the\nantenna, and whether there is a barometer and a magnetometer.\n\nIn a file, `late_measurements` is [`Rollback`](crate::config::LateMeasurements::Rollback) by default, because the\nfixes of every real receiver come late. In code, [`EstimatorConfig::new`] doesn't use them.\nUnit: none (dimensionless or a table). Default: required."
+    },
+    "guidance": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/GuidanceConfig"
+        }
+      ],
+      "description": "The law that steers along a leg.\nUnit: none (dimensionless or a table). Default: required."
+    },
+    "leg": {
+      "default": [],
+      "description": "The legs, in the order in which they are flown. A flight has legs or a mission, and not both.\nUnit: none (dimensionless or a table). Default: empty list.",
+      "items": {
+        "$ref": "#/definitions/LegConfig"
+      },
+      "type": "array"
+    },
+    "mavlink": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/MavlinkConfig"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Lets a ground station plan the mission and command the vehicle, in place of legs or a mission file.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+    },
+    "mission": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/MissionSource"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The mission to fly in place of legs, from the ground to the ground.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+    },
+    "output": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/Output"
+        }
+      ],
+      "description": "Where the results go.\nUnit: none (dimensionless or a table). Default: required."
+    },
+    "sensors": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/SensorsSection"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The sensors that the vehicle carries. `None` is the [standard ones](SensorsConfig::standard) of the vehicle.\n\nIn a file, `[sensors]` describes them, or names a [file](SensorsConfig::read) that does: `file = \"sensors.toml\"`.\nThat path is relative to the folder in which the program runs, and only [`read`](Self::read) follows it.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+    },
+    "source": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/SimulatorSource"
+        }
+      ],
+      "description": "The simulated world.\nUnit: none (dimensionless or a table). Default: required."
+    },
+    "vehicle": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/VehicleConfig"
+        }
+      ],
+      "description": "The vehicle.\nUnit: none (dimensionless or a table). Default: required."
+    }
+  },
+  "required": [
+    "source",
+    "vehicle",
+    "estimator",
+    "guidance",
+    "controller",
+    "output"
+  ],
+  "title": "FlightFile",
+  "type": "object"
+}
