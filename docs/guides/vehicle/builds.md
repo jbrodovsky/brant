@@ -1,7 +1,18 @@
-# Builds
+# Build for a target
 
-There is one build for each place where Brant runs. `just new` puts the settings for all three into your project, and every
-change to Brant is tested with them.
+Choose the target where your vehicle program will run, then build and check it with the starter's settings.
+
+## Before you start
+
+Create a project with [From numbers to a board](index.md). Run the commands below in that project. Install Rust 1.100,
+the `thumbv7em-none-eabihf` target for a board build, and `aarch64-unknown-linux-musl` for the ARM Linux companion.
+Install QEMU to run the emulated-chip check.
+
+## Steps
+
+### Choose a build
+
+`just new` puts settings for the desktop, companion computer and board into your project:
 
 | Where | Command | Target | Profile |
 |---|---|---|---|
@@ -11,7 +22,7 @@ change to Brant is tested with them.
 
 Rust is pinned to 1.100 for all of them.
 
-## The flag that every build needs
+### The flag that every build needs
 
 ```toml
 --8<-- "starter/.cargo/config.toml:6:7"
@@ -23,9 +34,9 @@ Rust 1.99 and later compile some comparisons of enums wrongly in optimised build
 **Cargo doesn't take over flags from a dependency, so your project needs it too.** Two things lose it without a word: a
 `RUSTFLAGS` environment variable, which replaces all flags of the file, and a `[target.…]` section, which replaces those
 under `[build]`. So the starter has it under `[target.'cfg(all())']`, which adds up with other targets, and its build stops if the flag
-is missing. So does that of [`brant` itself](../getting-started.md#install).
+is missing. So does that of [`brant` itself](../../getting-started.md#install).
 
-## The STM32H7
+### The STM32H7
 
 ```toml
 --8<-- "starter/.cargo/config.toml:11:12"
@@ -55,9 +66,9 @@ The instructions are those of `Commander::step` over the first 24 s, on the grou
 instruction per cycle, the longest step would take 3.1 ms of the 4 ms that it has. A real chip can be slower than that,
 so **measure it before you fly.**
 
-### Several IMUs
+#### Several IMUs
 
-With an estimator for each of [several IMUs](../tool/fly.md#several-imus), the same flight takes:
+With an estimator for each of [several IMUs](../../tool/fly.md#several-imus), the same flight takes:
 
 | | One IMU | Two | Three |
 |---|---|---|---|
@@ -70,7 +81,7 @@ With an estimator for each of [several IMUs](../tool/fly.md#several-imus), the s
 GNSS fix, and that costs every filter more than ten times as much as another step, all of them at once. The stack of three is
 larger than the AXI SRAM. So for now, run several on a companion computer.
 
-## The companion computer
+### The companion computer
 
 ```toml
 --8<-- "starter/.cargo/config.toml:16:17"
@@ -83,7 +94,25 @@ because Rust brings its own. For one with an Intel or AMD processor, build as fo
 `brant` itself builds the same way: add `-p brant-cli` and this target in a clone of Brant, with the two lines above in
 its `.cargo/config.toml`.
 
-## Tests
+## Check the result
+
+Run `just test` in your starter project. Use `just emulate` to compare the board-target flight with the desktop flight,
+then `just board` or `just companion` for the chosen target. A failed numerical comparison or a flight outside its limits
+needs resolving before using that build.
+
+### Overflow checks
 
 `just test` optimises, since whole flights take minutes without that, and stops at a number that overflows. In the
 `release` and `firmware` profiles, such a number wraps around, because a program that stops in the air is worse.
+
+
+## Limits
+
+The memory and instruction counts above are measurements of the simulated starter flight on QEMU. They are not
+execution times on a real chip, and they do not establish hardware readiness. The current multi-IMU configurations
+exceed the stated STM32H743 limits; use a companion computer for those experiments.
+
+## Next
+
+Return to [From numbers to a board](index.md#6-build-for-the-board) for the checks before replacing the simulated world
+with [drivers and firmware](../../extending/firmware.md).

@@ -22,7 +22,7 @@ brant --help
 If the shell doesn't find it, add `~/.cargo/bin` to your `PATH`. To get a newer version, run `git pull` and install it again.
 
 !!! warning "Install it from a clone, not with `--git`"
-    The build needs [a compiler flag](vehicle/builds.md#the-flag-that-every-build-needs) that is in the repository, and
+    The build needs [a compiler flag](guides/vehicle/builds.md#the-flag-that-every-build-needs) that is in the repository, and
     `cargo install --git` doesn't read it. Without the flag, a failsafe can go wrong. So the build stops if it is missing. A
     `RUSTFLAGS` environment variable also replaces it.
 
@@ -101,4 +101,4 @@ cargo doc --workspace --all-features --no-deps --open
 
 - [How the parts fit](concepts/parts.md): the crates and what is between them.
 - [Flight](flight/index.md): an autopilot in a program of your own.
-- [From numbers to a board](vehicle/index.md): a project for your own quadrotor.
+- [From numbers to a board](guides/vehicle/index.md): a project for your own quadrotor.

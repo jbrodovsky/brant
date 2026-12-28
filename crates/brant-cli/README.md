@@ -15,7 +15,7 @@ It isn't on crates.io yet. In a clone of the repository, this installs the comma
 cargo install --locked --path crates/brant-cli
 ```
 
-`cargo install --git` doesn't work: it misses [a compiler flag](../../docs/vehicle/builds.md#the-flag-that-every-build-needs) of the
+`cargo install --git` doesn't work: it misses [a compiler flag](../../docs/guides/vehicle/builds.md#the-flag-that-every-build-needs) of the
 repository that the failsafes need, so the build stops. The commands below are for the root of the clone, where the examples are.
 
 ## Making a config file

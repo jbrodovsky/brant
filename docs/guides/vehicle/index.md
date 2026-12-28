@@ -6,7 +6,14 @@ command, and the same code goes through all of them.
 !!! warning "The last step is yours"
     All steps up to an emulated chip are tested with every change. Nobody has run Brant on a real board yet.
 
-## Start
+## Before you start
+
+Use a source checkout of Brant with Rust and `just` installed. Create the project from that checkout;
+run the remaining commands in the new starter project. You need QEMU for the emulated-chip step and the Rust targets listed in [Builds](builds.md).
+
+## Steps
+
+### Create a project
 
 You need [Rust](https://rustup.rs) and [just](https://github.com/casey/just). In a clone of Brant:
 
@@ -25,9 +32,9 @@ of 5 m/s, and lands.
 | `board/` | the program for the microcontroller | STM32H7 |
 
 The starter is for quadrotors. For a robot on wheels or a fixed-wing, keep the project and put other parts into
-`vehicle/`: those of [`on_wheels`](../flight/wheels.md) or of [Fixed-wing](../flight/fixed-wing.md).
+`vehicle/`: those of [`on_wheels`](../../flight/wheels.md) or of [Fixed-wing](../../flight/fixed-wing.md).
 
-## 1. Fly
+### 1. Fly
 
 ```bash
 just fly
@@ -42,13 +49,13 @@ with a motor at its limit 3.1 % of the time
 the log and the plot are in target/flight
 ```
 
-![Seen from above: a square of 30 m. The true track and the one of the navigation are less than a metre apart most of the time, and the fixes are scattered round them.](../figures/starter.svg)
+![Seen from above: a square of 30 m. The true track and the one of the navigation are less than a metre apart most of the time, and the fixes are scattered round them.](../../figures/starter.svg)
 
 These numbers are from the true state, which the autopilot never sees. The log is `flight.mcap`, and
-[`brant replay`](../tool/replay.md) can run it
+[`brant replay`](../../tool/replay.md) can run it
 through other filters.
 
-## 2. Put in your numbers
+### 2. Put in your numbers
 
 They are all in `vehicle/src/numbers.rs`, each with where to get it. The simulator and the autopilot both read them there, so
 they can't disagree. If a number can't be, `just fly` says which one.
@@ -58,7 +65,7 @@ late, as those of a real one can.
 
 If the real IMU turns out noisier than that, the vehicle measures it on the ground, and its navigation is told. `just fly`
 then ends with a warning. With more than five times the noise, it isn't armed: `MOST_IMU_NOISE` in `vehicle/src/autopilot.rs`
-is that limit. [A noisier IMU](../tool/fly.md#a-noisier-imu-than-you-said) says what to do about it.
+is that limit. [A noisier IMU](../../tool/fly.md#a-noisier-imu-than-you-said) says what to do about it.
 
 ??? note "If you copied the starter before it measured the noise"
     Your copy goes on as it is, and refuses a noisier IMU. To let it measure the noise, change three things in
@@ -71,7 +78,7 @@ is that limit. [A noisier IMU](../tool/fly.md#a-noisier-imu-than-you-said) says 
     Whatever else makes a navigation, as in `vehicle/src/flight.rs`, gets a `&MeasuredStart`, too. Don't do only the first: the
     vehicle would fly with a noisy IMU, and its navigation wouldn't know.
 
-## 3. Tune
+### 3. Tune
 
 ```bash
 just tune
@@ -93,7 +100,7 @@ velocity time   landed   off the lines   touchdown   motor at its limit
 
 **Take the shortest time that leaves the motors room**, which is 0.3 s here. A shorter one hardly flies better. If your real vehicle swings, take a longer one first.
 
-## 4. Test
+### 4. Test
 
 ```bash
 just test
@@ -102,7 +109,7 @@ just test
 This flies with eight different sets of sensor errors, and fails if one flight breaks a limit in
 `desktop/tests/flights.rs`. Set the limits to what you need, and run it after every change.
 
-## 5. Fly on an emulated chip
+### 5. Fly on an emulated chip
 
 ```bash
 just emulate
@@ -114,7 +121,7 @@ vehicle is with every digit. The command fails if one digit differs from the sam
 It shows that the program fits into the memory, and that it calculates the same. **It says nothing about time**, because QEMU
 doesn't emulate how long an instruction takes.
 
-## 6. Build for the board
+### 6. Build for the board
 
 ```bash
 just board
@@ -128,10 +135,21 @@ addresses. What is left for you, in this order:
 2. **Measure the longest step** at the clock and with the caches that you will fly with. A step has 4 ms. See
    [Builds](builds.md#the-stm32h7) for what to expect.
 3. **Put drivers in the place of the world.** They make `SensorEvent`s, a clock calls `step`, and the motors get what it
-   returns. [Firmware and messages](../extending/firmware.md) has the rules.
+   returns. [Firmware and messages](../../extending/firmware.md) has the rules.
 4. **Fly without propellers first.**
+
+## Check the result
+
+`just test` must finish without a failed flight, `just emulate` must match the desktop output digit for digit, and
+`just board` must produce the firmware file named above. A successful build is not a hardware flight test.
+
+## Limits
+
+The starter is a quadrotor example. Its emulated flight checks memory fit and numerical agreement, not real-time
+execution, sensor wiring or motor output. Brant has not run on a real board. Measure step time and check drivers on
+your hardware before attempting flight, as the board step describes.
 
 ## Next
 
 - [Builds](builds.md): the settings behind these commands, and why.
-- [Missions and failsafes](../flight/missions.md).
+- [Missions and failsafes](../../flight/missions.md).
