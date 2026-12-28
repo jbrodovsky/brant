@@ -1,12 +1,12 @@
 //! From arming to disarming. Nothing in here knows of the Earth.
 
 use brant_flight::{
-    Aid, CommanderConfig, Doubted, Failsafe, Fences, Geofence, LocalAlignmentConfig, LocalPose, MissionItem, Mode,
-    NotReady, Obstacle, Place, PositionSource, Request,
+    Aid, CommanderConfig, ControlFault, Doubted, Failsafe, Fences, Geofence, LocalAlignmentConfig, LocalPose,
+    MissionItem, Mode, NotReady, Obstacle, Place, PositionSource, Request,
 };
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::{angle, length};
-use strapdown::{Doubt, HealthLimits, Micros, NavQuantity, SensorSample};
+use strapdown::{Doubt, HealthLimits, Micros, NavError, NavQuantity, SensorSample};
 
 use crate::rover::{CAPTURE, Robot, commander, config, degrees, meters, mission, motion_capture, pose};
 
@@ -36,6 +36,50 @@ fn what_it_says_of_itself_is_from_the_start_and_above_the_origin() {
     let state = robot.last().armed.state.unwrap();
     assert!(state.position.si().norm() < 1e-3, "{:?}", state.position);
     assert_eq!(state.height, meters(0.0));
+}
+
+/// Without a source, only the end of the last drive says where the robot is.
+#[test]
+fn the_next_mission_starts_where_the_last_one_ended() {
+    let there = [3.0, -4.0, 0.0];
+    let mut robot = on_wheels_alone(there);
+    let ahead = mission(&[[5.0, 0.0], [5.0, 3.0]], &[MissionItem::Land]);
+    robot.arm(&ahead);
+    let end = robot.finish();
+    assert_eq!(end.ready, Ok(()));
+    let start = robot.commander.start_state().unwrap();
+    let error = (start.position.si().xy() - robot.place()).norm();
+    assert!(error < 0.2, "{error} m");
+    // It knows its place less well than when it was told.
+    let sigma = start.sigmas.position.get::<length::meter>();
+    assert!((0.02..0.5).contains(&sigma), "{sigma} m");
+    let heading = start.attitude.raw().euler_angles().2.to_degrees();
+    assert!((heading - 90.0).abs() < 15.0, "{heading}");
+
+    robot.arm(&ahead);
+    robot.finish();
+    let off = (robot.last().place - Vector2::new(3.0 + 10.0, -4.0 + 6.0)).norm();
+    assert!(off < 0.6, "{off} m");
+}
+
+/// However a drive ends, the pose goes on from there, and not from the one that was assigned.
+#[test]
+fn a_robot_that_was_stopped_starts_from_where_it_stopped() {
+    // Its encoders fail in the middle of a line.
+    let mut robot = on_wheels_alone([3.0, -4.0, 0.0]);
+    robot.arm(&mission(&[[5.0, 0.0]], &[MissionItem::Land]));
+    robot.until(|now| now.place.x > 5.0);
+    robot.is_lost = |event| matches!(event.sample, SensorSample::Odometry(_));
+    let end = robot.finish();
+    let fault = end.failed.unwrap().fault;
+    assert!(
+        matches!(fault, ControlFault::Navigation(NavError::NoMotion { .. })),
+        "{fault:?}"
+    );
+    let start = robot.commander.start_state().unwrap();
+    let error = (start.position.si().xy() - robot.place()).norm();
+    // It rolled on for a moment that nothing has measured.
+    assert!(start.position.si().x > 4.9 && error < 0.2, "{error} m");
 }
 
 /// The time without a measurement says nothing, but the stated deviation does.

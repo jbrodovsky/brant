@@ -421,11 +421,14 @@ where
         Ok(())
     }
 
-    /// Ends the flight. The alignment has heard nothing since its beginning, so it starts over.
+    /// Ends the flight. The alignment has heard nothing since its beginning, so it starts over. If nothing measures the pose, all that
+    /// is known of it is where the navigation has the vehicle now.
     fn disarm(&mut self) {
-        self.flight = None;
         self.start_sources = StartSources::default();
-        self.alignment.start_over();
+        match self.flight.take() {
+            Some(flight) => self.alignment.start_over_after(&flight.estimator().solution()),
+            None => self.alignment.start_over(),
+        }
     }
 
     /// The alignment takes in `events`, also those after one that it refuses.
