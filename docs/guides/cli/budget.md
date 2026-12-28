@@ -36,8 +36,8 @@ accelerometer noise       5.52          3                     33.16
 magnetometer              0.85          0                     33.49
 start in the air          0.68          0                     33.49
 gyroscope bias            0.59          0                     33.50
-none of these             0.01          0                          
-left over                              15                          
+none of these             0.01          0
+left over                              15
 ```
 
 Read the columns as follows:
