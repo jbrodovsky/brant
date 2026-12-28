@@ -82,8 +82,8 @@ Some things are left out on purpose:
 - MAVLink says where a waypoint is on the Earth, and Brant wants to know how far that is from its start. The adapter works
   that out with the place where the vehicle stands, and again if it is moved. So a vehicle takes no mission before it
   knows where it is.
-- **A vehicle in a local frame, such as in a room, can be watched but gets no mission.** MAVLink says where a waypoint is on the Earth,
-  and this vehicle is nowhere on it. So it can't be armed over MAVLink either: bring its mission and the request over the line of
+- **A vehicle in a local frame, such as in a room, can be watched but gets no mission.** The adapter takes
+  only missions with latitudes and longitudes, and this vehicle has none. So it can't be armed over MAVLink either: bring its mission and the request over the line of
   `brant-msgs`. It appears with `LOCAL_POSITION_NED`, without a home, and without a height above the sea in `VFR_HUD`.
 - `ODOMETRY` counts from an origin that only the settings give: a place on the Earth, or `OdometryOrigin::Local` for the origin of a
   vehicle's own local frame. Its times have to be on the vehicle's clock, and the

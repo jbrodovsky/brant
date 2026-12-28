@@ -94,7 +94,8 @@ fn only_what_there_is_can_be_asked_for() {
 /// The items of a ground station have latitudes and longitudes. The vehicle has no way to fly to those.
 #[test]
 fn it_takes_no_mission_and_is_not_armed_for_one() {
-    const REASON: &str = "the vehicle is nowhere on the Earth, and the places of a MAVLink mission are on it";
+    const REASON: &str =
+        "the vehicle is nowhere on the Earth, and only missions with latitudes and longitudes are supported";
     let mut peer = peer();
     peer.forget();
     peer.announce(4);
@@ -106,7 +107,13 @@ fn it_takes_no_mission_and_is_not_armed_for_one() {
         MavCmd::MAV_CMD_COMPONENT_ARM_DISARM,
         [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
     );
-    assert_eq!(peer.texts(), [format!("Refused: {REASON}")]);
+    let said = peer.at_the_ground();
+    let answer = said.iter().find_map(|message| match message {
+        MavMessage::COMMAND_ACK(answer) => Some(answer.result),
+        _ => None,
+    });
+    assert_eq!(answer, Some(MavResult::MAV_RESULT_DENIED));
+    assert_eq!(texts_in(&said), [format!("Refused: {REASON}")]);
     assert_eq!(peer.at_the_vehicle(), []);
 
     peer.wait(1.0, &disarmed(None));

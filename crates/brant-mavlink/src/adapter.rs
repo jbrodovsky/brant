@@ -27,7 +27,8 @@ const HEARTBEAT_INTERVAL: Micros = Micros(1_000_000);
 /// How long the vehicle has for its answer to a request.
 const PATIENCE: Micros = Micros(1_000_000);
 /// Why a vehicle in a local frame gets no mission.
-const NO_PLACE: &str = "the vehicle is nowhere on the Earth, and the places of a MAVLink mission are on it";
+const NO_PLACE: &str =
+    "the vehicle is nowhere on the Earth, and only missions with latitudes and longitudes are supported";
 
 /// A request of a ground station that the vehicle hasn't answered yet.
 #[derive(Debug, Clone, Copy)]
@@ -414,7 +415,12 @@ impl Adapter {
             return;
         }
         if let Some(reason) = self.why_not_now(now, asked.request) {
-            let result = MavResult::MAV_RESULT_TEMPORARILY_REJECTED;
+            // Waiting doesn't bring a vehicle in a local frame onto the Earth.
+            let result = if reason == NO_PLACE {
+                MavResult::MAV_RESULT_DENIED
+            } else {
+                MavResult::MAV_RESULT_TEMPORARILY_REJECTED
+            };
             return self.refuse(asked.command, result, asked.by, &reason, out);
         }
         if let Some(reasons) = self.vehicle.not_ready().filter(|_| asked.request == Request::Arm) {
