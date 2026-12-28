@@ -26,6 +26,8 @@
 //! The actuators are off. The events go to an [`Alignment`], which finds out where the vehicle is and how it stands. On a
 //! vehicle with several IMUs, that is a [`RedundantAlignment`](strapdown::RedundantAlignment). It gives a start to the
 //! estimator of each, and none as long as an IMU is silent or contradicts the others.
+//! In a frame that is nowhere on the Earth, it is a [`LocalAlignment`](crate::LocalAlignment): the module
+//! [`local_alignment`](crate::local_alignment) compares the two.
 //! There is no estimator yet: one that stands for long grows sure of what nothing has measured. With every step,
 //! [`Disarmed::ready`] says all that still keeps the vehicle from being armed.
 //!
@@ -177,7 +179,8 @@ struct FenceCheck {
 /// Commands a vehicle through whole flights, from disarmed to disarmed. The [module](self) says how.
 ///
 /// `E`, `L`, `A` and `V` are the parts of an [`Autopilot`](crate::Autopilot), and `F` makes the estimator for each
-/// flight. `G` finds the start: an [`Alignment`], or a [`RedundantAlignment`](strapdown::RedundantAlignment) for several IMUs.
+/// flight. `G` finds the start: an [`Alignment`], a [`RedundantAlignment`](strapdown::RedundantAlignment) for several IMUs, or a
+/// [`LocalAlignment`](crate::LocalAlignment).
 pub struct Commander<E, L, A, V: Manoeuvres, F, G = Alignment> {
     alignment: G,
     make_estimator: F,
