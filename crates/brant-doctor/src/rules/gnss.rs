@@ -3,7 +3,7 @@
 use brant_logs::{Flight, GnssFix, Series, Span, Threat, is_within};
 
 use super::timestamps::is_loggers;
-use super::{Verdict, clock, counted, in_the_air, outcome, owned};
+use super::{Verdict, clock, counted, in_the_air, on_the_earth, outcome, owned};
 use crate::chart::Chart;
 use crate::diagnosis::{Finding, Severity};
 use crate::statistics::percentile;
@@ -20,6 +20,7 @@ const SURE: f64 = 7.0;
 
 /// Rule 12.
 pub(super) fn check(flight: &Flight) -> Verdict {
+    on_the_earth(flight)?;
     let flown = in_the_air(flight)?;
     if flight.gnss.iter().all(Vec::is_empty) {
         return Err("the log has no GNSS fixes".to_owned());

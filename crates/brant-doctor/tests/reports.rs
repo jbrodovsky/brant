@@ -47,6 +47,7 @@ fn json_has_every_rule_and_the_worst_severity() {
     let json: serde_json::Value = serde_json::from_str(&text).unwrap();
     assert_eq!(json["format"], 1);
     assert_eq!(json["worst"], "serious");
+    assert_eq!(json["is_local"], false);
     let checks = json["checks"].as_array().unwrap();
     assert_eq!(checks.len(), 12);
     assert_eq!(checks[11]["rule"], 12);

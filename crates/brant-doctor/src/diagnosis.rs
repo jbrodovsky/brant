@@ -93,6 +93,8 @@ pub struct Diagnosis {
     pub version: Option<String>,
     /// The board, if the log says it.
     pub board: Option<String>,
+    /// Whether the log is in a local frame, such as that of a room, and so nowhere on the Earth.
+    pub is_local: bool,
     /// How long the log is, in seconds.
     pub logged: f64,
     /// How long the vehicle was in the air, in seconds. `None` if the log doesn't say.
@@ -143,6 +145,7 @@ pub fn diagnose(flight: &Flight) -> Diagnosis {
         autopilot: flight.autopilot.to_string(),
         version: flight.version.clone(),
         board: flight.board.clone(),
+        is_local: flight.is_local,
         logged: flight.logged.duration(),
         in_the_air: flight
             .airborne

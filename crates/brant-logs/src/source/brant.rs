@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use strapdown::nalgebra::UnitQuaternion;
 use strapdown::uom::si::f64::Velocity;
 use strapdown::uom::si::{length, magnetic_flux_density, velocity};
 use strapdown::{
@@ -34,6 +35,8 @@ struct Reports {
 /// What is collected while the log is read.
 #[derive(Debug, Default)]
 struct Collected {
+    /// Whether the log is in a local frame, so that it has no place on the Earth.
+    is_local: bool,
     /// The estimator whose solutions are used, which is the first one in the log.
     estimator: Option<String>,
     span: Option<Span>,
@@ -41,7 +44,7 @@ struct Collected {
     /// The biases of the gyroscope and then those of the accelerometer.
     biases: [Points; 6],
     velocity: [Points; 3],
-    /// The height above the ellipsoid.
+    /// The height above the ellipsoid, or above the origin of the local frame.
     height: Points,
     magnetic_strength: Points,
     throttle: Points,
@@ -51,8 +54,12 @@ struct Collected {
 
 /// What the log at `path` says about the navigation, or `None` if it holds nothing.
 pub(crate) fn flight(path: &Path) -> Result<Option<Flight>, LogError> {
-    let mut collected = Collected::default();
-    for record in LogReader::open(path)? {
+    let log = LogReader::open(path)?;
+    let mut collected = Collected {
+        is_local: log.is_local(),
+        ..Collected::default()
+    };
+    for record in log {
         collected.add(record?.item);
     }
     Ok(collected.finish())
@@ -114,7 +121,8 @@ impl Collected {
                 let field = sample.field.get::<magnetic_flux_density::tesla>();
                 self.magnetic_strength.push((time, field.norm() * GAUSS));
             }
-            SensorSample::Gnss(fix) => {
+            // Nobody has a fix in a local frame. One that is there all the same has no place on the Earth.
+            SensorSample::Gnss(fix) if !self.is_local => {
                 if let Some(fix) = gnss_fix(time, fix) {
                     self.fixes.push(fix);
                 }
@@ -131,13 +139,26 @@ impl Collected {
         for (points, bias) in self.biases.iter_mut().zip(gyro.into_iter().chain(accelerometer)) {
             points.push((time, bias));
         }
-        let Some((place, turn)) = place(&solution.position) else {
+        let Some((height, turn)) = self.height_and_axes(&solution.position) else {
             return;
         };
-        self.height.push((time, place.height().get::<length::meter>()));
+        self.height.push((time, height));
         for (points, speed) in self.velocity.iter_mut().zip(along_ned(&turn, solution.velocity)) {
             points.push((time, speed));
         }
+    }
+
+    /// The height of `position` in metres, and the turn from the axes of the log to north, east and down there.
+    fn height_and_axes(&self, position: &Vec3<Ecef, Position>) -> Option<(f64, Rot<Ecef, Ned>)> {
+        if self.is_local {
+            // The axes of the log are north, east and down.
+            return Some((
+                -position.get::<length::meter>().z,
+                Rot::from_raw(UnitQuaternion::identity()),
+            ));
+        }
+        let (place, turn) = place(position)?;
+        Some((place.height().get::<length::meter>(), turn))
     }
 
     fn add_report(&mut self, report: &MeasurementReport) {
@@ -171,6 +192,7 @@ impl Collected {
     /// What was collected as a flight.
     fn finish(self) -> Option<Flight> {
         let mut flight = Flight::unknown(Autopilot::Brant, self.span?);
+        flight.is_local = self.is_local;
         let [north, east, down] = self.velocity;
         flight.airborne = on_its_way(&north, &east);
         flight.velocity = [north, east, down].map(|points| points.into_iter().collect());

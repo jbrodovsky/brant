@@ -100,7 +100,7 @@ class Diagnosis:
     """What is wrong with the navigation in a log."""
 
     report: dict[str, Any]
-    """All that ``brant doctor --json`` says."""
+    """All that ``brant doctor --json`` says. ``is_local`` is true for a log that is nowhere on the Earth."""
 
     text: str
     """The report to read."""

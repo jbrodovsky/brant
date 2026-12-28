@@ -37,7 +37,12 @@ fn subject(diagnosis: &Diagnosis) -> String {
         Some(0.0) => "It wasn't in the air".to_owned(),
         Some(seconds) => format!("It was in the air for {seconds:.0} s"),
     };
-    format!("{words}, {:.0} s of log. {flown}.", diagnosis.logged)
+    let frame = if diagnosis.is_local {
+        " in a local frame, nowhere on the Earth"
+    } else {
+        ""
+    };
+    format!("{words}, {:.0} s of log{frame}. {flown}.", diagnosis.logged)
 }
 
 /// A sentence on what could not be read, if there is something.

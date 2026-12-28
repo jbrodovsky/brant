@@ -114,6 +114,7 @@ than ranking filters.
   `SDLOG_PROFILE` for full-rate logs.
 - **No GNSS antenna lever arm is written.** Set `gnss_lever_arm_m` on the estimator if the antenna is offset.
 - **Logs without GNSS cannot initialize replay** (50 of 243 public logs had no fix).
+- **A [`drive`](drive.md) log becomes only a table.** It is nowhere on the Earth, where the filters of `replay` need a place.
 - **Parquet tables omit non-numeric events** (resets, faults: use `brant doctor --json`) and Brant logs omit `imu` and
   `attitude` in Parquet export. Tables are uncompressed (median 0.57× original log size across 269 real logs) and contain
   raw GNSS coordinates, so check before sharing.

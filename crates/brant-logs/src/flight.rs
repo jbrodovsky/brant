@@ -293,6 +293,9 @@ pub struct Flight {
     pub version: Option<String>,
     /// The board, if the log says it.
     pub board: Option<String>,
+    /// Whether the vehicle navigated in a local frame, such as that of a room, and so nowhere on the Earth. Only the logs of Brant and
+    /// strapdown say so. North and up are those of that frame then, and there is no GNSS.
+    pub is_local: bool,
     /// From the first to the last data of the log.
     pub logged: Span,
     /// When the vehicle was in the air. `None` if the log doesn't say.
@@ -361,6 +364,7 @@ impl Flight {
             autopilot,
             version: None,
             board: None,
+            is_local: false,
             logged,
             airborne: None,
             innovations: Vec::new(),

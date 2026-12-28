@@ -29,6 +29,12 @@ pub enum ConvertError {
     /// The log is one of Brant or strapdown.
     #[error("{}: `strapdown replay` can read this log as it is", .0.display())]
     IsConverted(PathBuf),
+    /// The log is one of Brant or strapdown whose vehicle was nowhere on the Earth.
+    #[error(
+        "{}: this log is in a local frame, nowhere on the Earth, and the filters of `strapdown replay` need a place on it",
+        .0.display()
+    )]
+    LocalLog(PathBuf),
     /// The log lacks the data of the IMU.
     #[error("{}: the log has no data of the IMU, or not both its rates and its forces", .0.display())]
     NoImu(PathBuf),
@@ -146,7 +152,15 @@ impl fmt::Display for Conversion {
 /// ```
 pub fn convert(log: &Path, output: &Path, gnss_delay: Option<f64>) -> Result<Conversion, ConvertError> {
     check(gnss_delay)?;
-    let recording = crate::read_recording(log)?.ok_or_else(|| ConvertError::IsConverted(log.to_owned()))?;
+    let Some(recording) = crate::read_recording(log)? else {
+        let is_local = LogReader::open(log).map_err(ReadError::from)?.is_local();
+        let why = if is_local {
+            ConvertError::LocalLog
+        } else {
+            ConvertError::IsConverted
+        };
+        return Err(why(log.to_owned()));
+    };
     let (converted, set) = converted(log, &recording, gnss_delay)?;
     let summary = import::to_file(log, output, |writer| {
         for item in &converted.items {
@@ -169,6 +183,8 @@ pub fn convert(log: &Path, output: &Path, gnss_delay: Option<f64>) -> Result<Con
 /// A stretch of a log on which a filter runs without a new start.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Run {
+    /// Whether its positions are north, east and down of the origin of a local frame. If not, they are on the Earth.
+    pub is_local: bool,
     /// Where a filter starts.
     pub start: StartState,
     /// What the sensors measured from there on.
@@ -177,6 +193,8 @@ pub struct Run {
 
 /// Reads what a filter needs of the `log`, without writing it to a file. A log of PX4 or ArduPilot gives the same as with
 /// [`convert`]. One of Brant or strapdown has it as it is.
+///
+/// Such a log may be nowhere on the Earth, and then [`Run::is_local`] says so.
 ///
 /// # Errors
 ///
@@ -187,16 +205,17 @@ pub fn read_runs(log: &Path, gnss_delay: Option<f64>) -> Result<Vec<Run>, Conver
     let mut runs = Vec::new();
     if let Some(recording) = crate::read_recording(log)? {
         for item in converted(log, &recording, gnss_delay)?.0.items {
-            add(&mut runs, item);
+            add(&mut runs, false, item);
         }
     } else if gnss_delay.is_some() {
         return Err(ConvertError::KnowsDelay(log.to_owned()));
     } else {
         let mut reader = LogReader::open(log).map_err(ReadError::from)?;
+        let is_local = reader.is_local();
         while let Some((start, mut events)) = reader.next_segment().map_err(ReadError::from)? {
-            add(&mut runs, LogItem::Start(start));
+            add(&mut runs, is_local, LogItem::Start(start));
             while let Some(event) = events.next().map_err(ReadError::from)? {
-                add(&mut runs, LogItem::Event(event));
+                add(&mut runs, is_local, LogItem::Event(event));
             }
         }
     }
@@ -206,9 +225,10 @@ pub fn read_runs(log: &Path, gnss_delay: Option<f64>) -> Result<Vec<Run>, Conver
     Ok(runs)
 }
 
-fn add(runs: &mut Vec<Run>, item: LogItem) {
+fn add(runs: &mut Vec<Run>, is_local: bool, item: LogItem) {
     match (item, runs.last_mut()) {
         (LogItem::Start(start), _) => runs.push(Run {
+            is_local,
             start,
             events: Vec::new(),
         }),
