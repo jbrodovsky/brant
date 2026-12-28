@@ -26,7 +26,9 @@
 //! # Missions
 //!
 //! A [`DifferentialRobotPilot`](pilot::DifferentialRobotPilot) drives the robot through a whole [`Mission`](crate::Mission). A
-//! [`Commander`](crate::Commander) starts it with an INS, so this needs an IMU and GNSS or another source of positions.
+//! [`Commander`](crate::Commander) arms it. On the Earth, that starts an INS, so it needs an IMU and GNSS or another source of positions.
+//! In a [local frame](crate::commander#in-a-local-frame), its wheels are enough. A program that finds the way as it goes
+//! [steers](crate::Commander::steer) it.
 
 pub mod pilot;
 

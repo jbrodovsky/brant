@@ -260,6 +260,14 @@ impl Robot {
         }
     }
 
+    /// Goes on for so many seconds, armed.
+    pub(crate) fn wait_armed(&mut self, seconds: u32) {
+        for _ in 0..seconds.saturating_mul(100) {
+            let status = self.step_with(&[]);
+            assert!(matches!(status, CommanderStatus::Armed(_)), "{status:?}");
+        }
+    }
+
     /// Loads `mission`, and arms the robot for it.
     pub(crate) fn arm(&mut self, mission: &Mission) {
         self.commander.load(*mission).unwrap();

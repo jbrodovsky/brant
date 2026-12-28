@@ -39,7 +39,8 @@ In Rust, `Commander::step` takes the same sensor events as an `Autopilot`, and `
 2. **Armed.** `Request::Arm` starts the mission. The vehicle waits with its motors idle until it can trust its navigation
    (about 2 to 3 s with 1 Hz fixes).
 3. **In the air.** The vehicle can be asked to hold, continue, return or land. Every request is answered immediately, and
-   a refusal carries a reason.
+   a refusal carries a reason. While it holds, another program can steer it with `Commander::steer`, such as one that finds
+   the way through [rooms](../learn/rooms/driving.md). If that program falls silent, the vehicle holds where it is.
 4. **Down.** It disarms automatically and aligns again.
 
 **Loiter time only counts while the vehicle is at its place.** For a multirotor, that means within 5 m horizontally and in

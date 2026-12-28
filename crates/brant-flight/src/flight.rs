@@ -106,6 +106,8 @@ pub(crate) struct Flight<E, L, A, V: Manoeuvres> {
     leg: Option<(Leg, Velocity)>,
     /// Why the autopilot refused that leg, if it did.
     refused_leg: Option<Failure>,
+    /// While another program steers the vehicle, which holds then: until when its last command counts.
+    steered_until: Option<Micros>,
     /// While the vehicle holds: what it goes on with.
     held: Option<Held<V::Memory>>,
     /// While the vehicle comes down because its navigation is lost, and until it is high enough again: what it goes on
@@ -212,6 +214,7 @@ where
             memory: V::Memory::default(),
             leg: None,
             refused_leg: None,
+            steered_until: None,
             held: None,
             interrupted: None,
             is_low: false,
@@ -257,6 +260,26 @@ where
         let held = self.interrupted.take().unwrap_or_else(|| self.interrupt(now));
         self.held = Some(held);
         self.begin(Route::hold(self.stage.item, self.place), now);
+    }
+
+    /// Does what another program commands until this time. The vehicle has to hold.
+    pub(crate) fn steer(&mut self, command: V::Command, until: Micros, now: Micros) {
+        self.instruct(Instruction::Command(command), now);
+        self.steered_until = Some(until);
+    }
+
+    /// Whether another program steers now. Once its time is over, the vehicle holds where it is by then.
+    fn is_steered(&mut self, now: Micros) -> bool {
+        let Some(until) = self.steered_until else {
+            return false;
+        };
+        let here = Route::hold(self.stage.item, self.place);
+        if now < until {
+            self.stage = here;
+        } else {
+            self.begin(here, now);
+        }
+        now < until
     }
 
     /// Goes on with what is held. If the vehicle is low after a descent, it climbs first.
@@ -379,6 +402,7 @@ where
         self.memory = V::Memory::default();
         self.leg = None;
         self.refused_leg = None;
+        self.steered_until = None;
         self.watch.height = HeightWatch::default();
     }
 
@@ -423,6 +447,9 @@ where
 
     /// Asks the vehicle how to fly the present manoeuvre, and tells the autopilot.
     fn fly(&mut self, state: FlightState, now: Micros) -> Progress {
+        if self.is_steered(now) {
+            return Progress::InTheAir;
+        }
         // If there is no leg, or a refused one, the autopilot's setpoint is still that of a leg before.
         let follows_leg = self.leg.is_some() && self.refused_leg.is_none();
         let deviations = self.estimator().solution().position_covariance;

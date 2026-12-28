@@ -27,6 +27,10 @@
 //!
 //! Each "no" is a [`Refusal`] with the reason, and changes nothing.
 //!
+//! **Another program can steer a vehicle that holds,** with [`Commander::steer`](crate::Commander::steer): one that knows the way
+//! through a room, or a person with a joystick. It gives a command, and the time until which that counts. Then the vehicle holds
+//! where it is. In every other mode, that is refused.
+//!
 //! On the wrong side of a [fence](crate::Fences), a vehicle can't be asked to hold or to go on. When something goes
 //! wrong, the vehicle can change its mode by itself: [`failsafe`](crate::failsafe) has the table.
 //!
@@ -155,6 +159,18 @@ pub(crate) const fn answer(activity: Activity, request: Request) -> Result<Decis
     }
 }
 
+/// Whether another program can steer a vehicle that is doing this.
+pub(crate) const fn check_steerable(activity: Activity) -> Result<(), Refusal> {
+    match activity {
+        Activity::Disarmed => Err(Refusal::Disarmed),
+        Activity::OnTheGround => Err(Refusal::OnTheGround),
+        Activity::Committed => Err(Refusal::Committed),
+        Activity::InTheAir(Mode::Hold) => Ok(()),
+        Activity::InTheAir(Mode::Descend) => Err(Refusal::Already(Mode::Descend)),
+        Activity::InTheAir(_) => Err(Refusal::NothingHeld),
+    }
+}
+
 /// Why a vehicle doesn't do what it was asked to do. It goes on as if nothing had been asked.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Refusal {
@@ -168,7 +184,7 @@ pub enum Refusal {
     InTheAir,
     /// It is in the air, and can't break off what it does now. A little later, it may do what it was asked.
     Committed,
-    /// It doesn't hold, so there is nothing to go on with.
+    /// It doesn't hold, so there is nothing to go on with, and nobody can [steer](crate::Commander::steer) it.
     NothingHeld,
     /// It is where a fence forbids it to be, so it can't stay there.
     OutsideFence,
