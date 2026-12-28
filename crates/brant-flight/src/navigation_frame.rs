@@ -38,6 +38,16 @@ pub enum NavigationFrame {
 }
 
 impl NavigationFrame {
+    /// The frame that `plane` is in.
+    pub const fn of(plane: &TangentPlane) -> Self {
+        if plane.is_local() { Self::Local } else { Self::Geodetic }
+    }
+
+    /// Whether GNSS says anything about a place in it.
+    pub(crate) const fn has_gnss(self) -> bool {
+        matches!(self, Self::Geodetic)
+    }
+
     /// The plane with its origin at `position`, whose axes are north, east and down there.
     ///
     /// # Errors

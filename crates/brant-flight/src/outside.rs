@@ -45,13 +45,12 @@ use strapdown::nalgebra::{Matrix3, UnitQuaternion, Vector3};
 use strapdown::uom::si::f64::{Length, Velocity};
 use strapdown::uom::si::{length, velocity};
 use strapdown::{
-    Covariance, Ecef, Geodetic, GnssFix, LinearVelocity, MeasurementKind, MeasurementReport, Micros, NavError,
-    NavSolution, Ned, Outcome, Position, PositionFix, Quantity, Rot, SensorEvent, SensorSample, SourceId, Vec3,
-    VelocityFix,
+    Covariance, Ecef, GnssFix, LinearVelocity, MeasurementKind, MeasurementReport, Micros, NavError, NavSolution, Ned,
+    Outcome, Position, PositionFix, Quantity, Rot, SensorEvent, SensorSample, SourceId, Vec3, VelocityFix,
 };
 
-use crate::ControlFault;
 use crate::ranking::{PositionSource, SourceRanking, Standings};
+use crate::{ControlFault, NavigationFrame};
 
 /// How late a message may be. The autopilot remembers for this long how the vehicle has moved.
 pub const OLDEST_FIX: Micros = Micros(1_000_000);
@@ -285,7 +284,8 @@ pub enum GnssUse {
     /// It was only compared with the solution, and doesn't fit. It contradicts a [better source](crate::ranking), or has
     /// done so and hasn't fitted since.
     Doubted,
-    /// The [ranking](crate::SourceRanking::only) leaves GNSS out.
+    /// The [ranking](crate::SourceRanking::only) leaves GNSS out, as it always does in a
+    /// [local frame](crate::ranking#in-a-local-frame).
     LeftOut,
 }
 
@@ -395,6 +395,8 @@ impl Memory {
 /// Listens to all sources: looks at each message before the estimator gets it, and at what becomes of it.
 #[derive(Debug, Clone)]
 pub(crate) struct Listener {
+    /// The one of the solutions and of the messages.
+    frame: NavigationFrame,
     aids: OutsideAids,
     limits: OutsideLimits,
     memory: Memory,
@@ -403,15 +405,24 @@ pub(crate) struct Listener {
 }
 
 impl Listener {
-    /// One that hasn't heard anything yet, beside an estimator that starts with `solution`. With
-    /// `uses_sources_at_once`, sources don't have to wait until GNSS has been silent for
+    /// One that hasn't heard anything yet, beside an estimator that starts with `solution` in `frame`. With
+    /// `uses_sources_at_once`, or in a frame without GNSS, sources don't have to wait until GNSS has been silent for
     /// [`LONGEST_WITHOUT_LEADER`](crate::ranking::LONGEST_WITHOUT_LEADER).
-    pub(crate) fn new(solution: &NavSolution, limits: OutsideLimits, uses_sources_at_once: bool) -> Self {
+    pub(crate) fn new(
+        solution: &NavSolution,
+        limits: OutsideLimits,
+        frame: NavigationFrame,
+        uses_sources_at_once: bool,
+    ) -> Self {
+        let had_gnss = frame.has_gnss() && !uses_sources_at_once;
+        let mut standings = Standings::new(solution.time, had_gnss);
+        standings.rank(SourceRanking::default().in_frame(frame));
         Self {
+            frame,
             aids: OutsideAids::default(),
             limits,
             memory: Memory::new(solution),
-            standings: Standings::new(solution.time, !uses_sources_at_once),
+            standings,
             gnss: None,
         }
     }
@@ -435,7 +446,7 @@ impl Listener {
     }
 
     pub(crate) fn rank_sources(&mut self, ranking: SourceRanking) {
-        self.standings.rank(ranking);
+        self.standings.rank(ranking.in_frame(self.frame));
     }
 
     /// Remembers the motion up to `solution`, and finds the sources that are silent `now`.
@@ -513,8 +524,8 @@ impl Listener {
             available_at: now,
             sample: SensorSample::Position(position),
         };
-        let moved = self.memory.bring_forward(&event, solution, &self.limits)?;
-        Ok(Difference::between(&moved.sample, solution)?.distance)
+        let moved = self.memory.bring_forward(&event, solution, &self.limits, self.frame)?;
+        Ok(Difference::between(&moved.sample, solution, self.frame)?.distance)
     }
 
     /// Looks at a message that comes `now`, and gives what the estimator should get, whose present solution is
@@ -545,7 +556,7 @@ impl Listener {
         }
         let usable = entry
             .check_time(now, event.measured_at)
-            .and_then(|()| self.memory.bring_forward(event, solution, &self.limits));
+            .and_then(|()| self.memory.bring_forward(event, solution, &self.limits, self.frame));
         let checked = usable.and_then(|event| {
             if let SensorSample::Position(fix) = &event.sample {
                 self.standings
@@ -556,7 +567,7 @@ impl Listener {
             if aid == Aid::Velocity && !entry.is_in_reserve {
                 return Ok(Some(event));
             }
-            let difference = Difference::between(&event.sample, solution)?;
+            let difference = Difference::between(&event.sample, solution, self.frame)?;
             if aid == Aid::Position {
                 self.standings
                     .note_comparison(now, ranked, difference.distance, is_after_better);
@@ -685,8 +696,9 @@ struct Difference {
 }
 
 impl Difference {
-    fn between(sample: &SensorSample, solution: &NavSolution) -> Result<Self, OutsideTrouble> {
-        let to_ned = Geodetic::from_ecef(&solution.position).map(|place| place.ned_to_ecef().inverse());
+    /// Both are in `frame`.
+    fn between(sample: &SensorSample, solution: &NavSolution, frame: NavigationFrame) -> Result<Self, OutsideTrouble> {
+        let to_ned = frame.ned_to_ecef(&solution.position).map(Rot::inverse);
         let to_ned = to_ned.map_err(OutsideTrouble::Refused)?;
         let (vector, uncertainty, known) = match sample {
             SensorSample::Position(fix) => {
@@ -735,6 +747,7 @@ impl Memory {
         event: &SensorEvent,
         solution: &NavSolution,
         limits: &OutsideLimits,
+        frame: NavigationFrame,
     ) -> Result<SensorEvent, OutsideTrouble> {
         check_covariance(&event.sample)?;
         let late_by = solution.time.since(event.measured_at).filter(|age| *age > Micros(0));
@@ -750,7 +763,7 @@ impl Memory {
                 })
             }
             SensorSample::Velocity(fix) => {
-                let fix = late.map_or(Ok(fix), |(_, then)| self.move_velocity(fix, &then, solution));
+                let fix = late.map_or(Ok(fix), |(_, then)| self.move_velocity(fix, &then, solution, frame));
                 let fix = fix.map_err(OutsideTrouble::Refused)?;
                 SensorSample::Velocity(VelocityFix {
                     covariance: at_least(fix.covariance, limits.velocity.get::<velocity::meter_per_second>()),
@@ -780,8 +793,14 @@ impl Memory {
     }
 
     /// Adds what the velocity has changed since `then`.
-    fn move_velocity(&self, fix: VelocityFix, then: &Moment, solution: &NavSolution) -> Result<VelocityFix, NavError> {
-        let to_ned = Geodetic::from_ecef(&solution.position)?.ned_to_ecef().inverse();
+    fn move_velocity(
+        &self,
+        fix: VelocityFix,
+        then: &Moment,
+        solution: &NavSolution,
+        frame: NavigationFrame,
+    ) -> Result<VelocityFix, NavError> {
+        let to_ned = frame.ned_to_ecef(&solution.position)?.inverse();
         Ok(VelocityFix {
             velocity: fix.velocity + to_ned * (self.newest.velocity - then.velocity),
             ..fix
@@ -804,7 +823,7 @@ mod tests {
     use strapdown::nalgebra::Vector3;
     use strapdown::uom::si::f64::{Angle, Length};
     use strapdown::uom::si::{angle, velocity};
-    use strapdown::{FixVelocity, LatitudeLongitude, RollPitchHeading};
+    use strapdown::{Body, FixVelocity, Geodetic, LatitudeLongitude, RollPitchHeading};
 
     use super::*;
 
@@ -864,7 +883,12 @@ mod tests {
 
     /// One that has listened from the start to 5 s, without GNSS.
     fn listener() -> Listener {
-        let mut listener = Listener::new(&solution(0.0), OutsideLimits::default(), false);
+        let mut listener = Listener::new(
+            &solution(0.0),
+            OutsideLimits::default(),
+            NavigationFrame::Geodetic,
+            false,
+        );
         for step in 1..=1_250 {
             let solution = solution(f64::from(step) * 0.004);
             listener.go_on(solution.time, &solution);
@@ -936,7 +960,12 @@ mod tests {
 
     #[test]
     fn a_late_velocity_gets_what_the_vehicle_has_gained() {
-        let mut listener = Listener::new(&solution(0.0), OutsideLimits::default(), false);
+        let mut listener = Listener::new(
+            &solution(0.0),
+            OutsideLimits::default(),
+            NavigationFrame::Geodetic,
+            false,
+        );
         let accelerating = |seconds: f64| {
             let mut solution = solution(seconds);
             solution.velocity = solution.velocity * seconds;
@@ -1137,5 +1166,90 @@ mod tests {
         };
         assert!(!is_used(8.0));
         assert!(is_used(8.1));
+    }
+
+    /// The same vehicle as that of [`solution`], in a room. It starts at a place that somebody has assigned, 3 m north and 4 m
+    /// west of the corner.
+    fn in_a_room(seconds: f64) -> NavSolution {
+        let heading = Angle::new::<angle::degree>(90.0 * seconds);
+        let attitude = RollPitchHeading {
+            heading,
+            ..RollPitchHeading::default()
+        };
+        NavSolution {
+            position: Vec3::from_si(Vector3::new(3.0 + 10.0 * seconds, -4.0, 0.0)),
+            velocity: Vec3::from_si(Vector3::new(10.0, 0.0, 0.0)),
+            attitude: Rot::from_raw(*Rot::<Body, Ned>::from_roll_pitch_heading(attitude).raw()),
+            ..solution(seconds)
+        }
+    }
+
+    fn listener_in_a_room() -> Listener {
+        let mut listener = Listener::new(&in_a_room(0.0), OutsideLimits::default(), NavigationFrame::Local, false);
+        for step in 1..=1_250 {
+            let solution = in_a_room(f64::from(step) * 0.004);
+            listener.go_on(solution.time, &solution);
+        }
+        listener
+    }
+
+    #[test]
+    fn late_messages_are_moved_on_in_a_local_frame_too() {
+        let mut listener = listener_in_a_room();
+        let now = in_a_room(5.0);
+        let mut heard = |sample| {
+            let late = event(Micros(4_500_000), sample);
+            listener.hear(now.time, &late, &now).unwrap().unwrap().sample
+        };
+        let SensorSample::Position(fix) = heard(position(&in_a_room(4.5), 1.0).sample) else {
+            panic!("another sample came back");
+        };
+        assert!((fix.position - now.position).si().norm() < 1e-9, "{:?}", fix.position);
+        let velocity = VelocityFix {
+            source: SOURCE,
+            velocity: Vec3::north_east_down::<velocity::meter_per_second>(9.0, 1.0, 0.0),
+            covariance: Covariance::from_standard_deviations::<velocity::meter_per_second>([0.3; 3]),
+            lever_arm: Vec3::zeros(),
+        };
+        let SensorSample::Velocity(fix) = heard(SensorSample::Velocity(velocity)) else {
+            panic!("another sample came back");
+        };
+        assert!((fix.velocity - velocity.velocity).si().norm() < 1e-9);
+    }
+
+    /// Nobody waits for GNSS there, and no source counts as good because the vehicle started somewhere.
+    #[test]
+    fn in_a_local_frame_the_first_source_that_fits_leads() {
+        let kind = MeasurementKind::Position(SOURCE);
+        let now = in_a_room(5.0);
+        let mut listener = listener_in_a_room();
+        assert_eq!(listener.leader(now.time), None);
+        // 20 m off, and both together are good to 1.4 m.
+        let mut wrong = position(&in_a_room(3.0), 1.0);
+        wrong.measured_at = Micros(4_900_000);
+        assert_eq!(listener.hear(now.time, &wrong, &now), Ok(None));
+        assert_eq!(trouble(&listener), Some(OutsideTrouble::Rejected));
+        assert!(listener.hear(now.time, &position(&now, 1.0), &now).unwrap().is_some());
+        listener.note_report(now.time, &report(kind, Outcome::Accepted));
+        assert_eq!(listener.leader(now.time), Some(PositionSource::Outside(SOURCE)));
+    }
+
+    #[test]
+    fn in_a_local_frame_no_ranking_brings_gnss_back() {
+        let now = in_a_room(5.0);
+        let fix = GnssFix {
+            position: now.position,
+            position_covariance: Covariance::from_standard_deviations::<length::meter>([3.0; 3]),
+            has_height: true,
+            velocity: FixVelocity::None,
+        };
+        let gnss_first = SourceRanking::new(&[PositionSource::Gnss, PositionSource::Outside(SOURCE)]).unwrap();
+        for ranking in [SourceRanking::default(), gnss_first] {
+            let mut listener = listener_in_a_room();
+            listener.rank_sources(ranking);
+            assert!(!listener.hear_gnss(now.time, now.time, &fix, &now));
+            assert_eq!(listener.gnss(), Some(GnssUse::LeftOut));
+            assert_eq!(listener.leader(now.time), None);
+        }
     }
 }
