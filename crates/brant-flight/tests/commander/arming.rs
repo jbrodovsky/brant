@@ -2,7 +2,8 @@
 
 use brant_flight::orientate::vehicle::path::LineOfSight;
 use brant_flight::{
-    Commander, CommanderConfig, ControlFault, Mission, MissionItem, OutsideLimits, PathFollower, Refusal, Request,
+    Commander, CommanderConfig, ControlFault, Fences, Geofence, Mission, MissionItem, Obstacle, OutsideLimits,
+    PathFollower, Place, Refusal, Request,
 };
 use strapdown::{HealthLimits, Micros, NavError};
 
@@ -186,4 +187,24 @@ fn settings_that_cannot_work_are_refused() {
         );
         assert_eq!(refused.err(), Some(fault));
     }
+}
+
+/// The other way round than in `local_frame`: this vehicle is on the Earth, and its fences aren't.
+#[test]
+fn local_fences_keep_a_vehicle_on_the_earth_from_arming() {
+    let mut bench = Bench::ready();
+    let corners = [[5000.0, 0.0], [5100.0, 0.0], [5100.0, 100.0]].map(|[north, east]| Place {
+        north: meters(north),
+        east: meters(east),
+    });
+    let fence = Geofence::keep_out(&corners).unwrap();
+    bench.commander.set_fences(Fences::local(&[fence]).unwrap()).unwrap();
+    let not_ready = disarmed(&bench.step().status).ready.unwrap_err();
+    assert_eq!(not_ready.reasons().collect::<Vec<_>>(), [Obstacle::FencesInOtherFrame]);
+    assert_eq!(
+        not_ready.to_string(),
+        "the fences are in another navigation frame than the vehicle"
+    );
+    bench.commander.set_fences(Fences::default()).unwrap();
+    assert_eq!(disarmed(&bench.step().status).ready, Ok(()));
 }

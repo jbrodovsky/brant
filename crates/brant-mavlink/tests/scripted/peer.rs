@@ -315,7 +315,7 @@ pub(crate) fn disarmed(obstacle: Option<Obstacle>) -> FromVehicle {
             ready: obstacle.map_or(Ok(()), |obstacle| {
                 Err(NotReady([Some(obstacle), None, None, None, None]))
             }),
-            starts_from: PositionSource::Gnss,
+            starts_from: Some(PositionSource::Gnss),
             noisy_imu: None,
             gave_up: None,
             failed: None,

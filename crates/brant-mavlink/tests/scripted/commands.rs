@@ -127,6 +127,11 @@ fn it_is_armed_only_for_the_mission_that_the_ground_station_shows() {
     assert_eq!((request, result), (None, LATER));
     assert_eq!(texts, [format!("Refused: the vehicle isn't ready: {problem}")]);
 
+    // Its fences are for another vehicle.
+    let mut peer = Peer::beside_a_ready_vehicle();
+    peer.say(&disarmed(Some(Obstacle::FencesInOtherFrame)));
+    assert_eq!(peer.texts(), [format!("Not ready: {}", Obstacle::FencesInOtherFrame)]);
+
     // It doesn't know any more where it is.
     let mut peer = Peer::beside_a_ready_vehicle();
     peer.wait(1.0, &disarmed(None));

@@ -78,8 +78,8 @@ use crate::outside::as_believed;
 use crate::route::Route;
 use crate::start_source::StartSources;
 use crate::{
-    Armed, ControlFault, CourseLaw, Doubts, Failure, Fences, FromPath, Manoeuvres, Mission, MotionLaw, NotReady,
-    Obstacle, OutsideLimits, PathFollower, PositionSource, Refusal, Request, SourceRanking, arming,
+    Armed, ControlFault, CourseLaw, Doubts, Failure, Fences, FromPath, Manoeuvres, Mission, MotionLaw, NavigationFrame,
+    NotReady, Obstacle, OutsideLimits, PathFollower, PositionSource, Refusal, Request, SourceRanking, arming,
 };
 
 /// How far a vehicle may be from where its fences were checked, in metres, until that is done again before it is armed.
@@ -88,6 +88,9 @@ const BESIDE: f64 = 1.0;
 /// The settings of a [`Commander`]. `A` is what the vehicle's actuators are set to.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CommanderConfig<A> {
+    /// Which frame the vehicle navigates in. The alignment, the estimator that is made from its start, and the [`Fences`] have to
+    /// be for the same one. **[Below](self#in-a-local-frame) is what is refused if they aren't.**
+    pub frame: NavigationFrame,
     /// What the actuators are set to while the vehicle is disarmed.
     pub actuators_off: A,
     /// The one of the autopilot: [`AutopilotConfig::samples_per_command`](crate::AutopilotConfig::samples_per_command).
@@ -129,8 +132,9 @@ pub struct Disarmed {
     /// Whether it can be armed now, or all that keeps it from that.
     pub ready: Result<(), NotReady>,
     /// The source of positions that it would start from now. If none is heard, that is the first one of the
-    /// [ranking](crate::ranking).
-    pub starts_from: PositionSource,
+    /// [ranking](crate::ranking). `None` if it starts at a pose that somebody has
+    /// [assigned](crate::LocalAlignmentConfig::position_from), which is only possible in a local frame.
+    pub starts_from: Option<PositionSource>,
     /// The first event of this step that the alignment refused. After an IMU sample that it refuses, it starts over.
     pub event: Option<NavError>,
     /// If an IMU is noisier than stated, which one and by how much. Of several, it is the noisiest. **Warn whoever flies the
@@ -264,7 +268,7 @@ where
             mission: None,
             fences: Fences::default(),
             fence_check: None,
-            ranking: SourceRanking::default(),
+            ranking: SourceRanking::default().in_frame(config.frame),
             start_sources: StartSources::default(),
             flight: None,
             gave_up: None,
@@ -292,7 +296,8 @@ where
     /// Takes `fences` in the place of those before. The vehicle then refuses to arm for a mission that leads across one,
     /// and returns if it gets to the wrong side of one.
     ///
-    /// They stay for the flights after that, and [in their place on the Earth](Fences), wherever the vehicle is armed.
+    /// They stay for the flights after that, and [in their place](Fences), wherever the vehicle is armed. If they are in another
+    /// [frame](CommanderConfig::frame) than the vehicle, it can't be armed.
     ///
     /// # Errors
     ///
@@ -315,7 +320,7 @@ where
     /// **It also says where the vehicle starts from.** While it is disarmed, the [`Alignment`] takes the position from the
     /// best source that has been heard for 5 s. If that changes, the vehicle can be armed again after about 6 s.
     pub fn rank_sources(&mut self, ranking: SourceRanking) {
-        self.ranking = ranking;
+        self.ranking = ranking.in_frame(self.config.frame);
         if let Some(flight) = &mut self.flight {
             flight.rank_sources(ranking);
         }
@@ -406,9 +411,9 @@ where
         self.fence_check = None;
         let (start, route) = self.check_ready().map_err(Refusal::NotReady)?;
         let estimator = (self.make_estimator)(&start).map_err(|error| Refusal::Fault(error.into()))?;
-        let flight = Flight::new(estimator, self.parts.clone(), &self.config, start.as_ref(), &route);
+        let (parts, source) = (self.parts.clone(), self.starts_from());
+        let flight = Flight::new(estimator, parts, &self.config, start.as_ref(), source, &route);
         let mut flight = flight.map_err(Refusal::Fault)?;
-        flight.start_from(self.alignment.position_from().into());
         flight.rank_sources(self.ranking);
         self.flight = Some(flight);
         self.gave_up = None;
@@ -430,7 +435,7 @@ where
         let event = handled.fold(None, |first, handled| first.or_else(|| handled.err()));
         Disarmed {
             ready: self.check_ready().map(drop),
-            starts_from: self.alignment.position_from().into(),
+            starts_from: self.starts_from(),
             event,
             noisy_imu: self.alignment.excess_noise().map(NoisyImu::from),
             gave_up: self.gave_up,
@@ -465,20 +470,36 @@ where
 
     /// Has the alignment take the position from the best source, and says whether that is another one than before.
     fn choose_start_source(&mut self) -> bool {
-        let best = self.start_sources.best(self.now, &self.ranking).into();
-        let is_new = self.alignment.position_from() != best;
-        self.alignment.take_positions_from(best);
-        is_new
+        let Some(best) = self.start_sources.best(self.now, &self.ranking) else {
+            return false;
+        };
+        let before = self.alignment.position_from();
+        self.alignment.take_positions_from(best.into());
+        // An alignment whose position is assigned doesn't change to any.
+        self.alignment.position_from() != before
+    }
+
+    /// The source of the position that the alignment starts from. In a local frame, it names GNSS if there is none.
+    fn starts_from(&self) -> Option<PositionSource> {
+        let source = PositionSource::from(self.alignment.position_from());
+        (source != PositionSource::Gnss || self.config.frame.has_gnss()).then_some(source)
     }
 
     fn check_ready(&mut self) -> Result<(G::Start, Route), NotReady> {
+        let CommanderConfig {
+            frame, return_height, ..
+        } = self.config;
         let aligned = self.alignment.start(self.now);
-        if let Ok(start) = &aligned {
-            self.check_fences(&start.as_ref().position);
-        }
+        let obstructing_fence = if self.fences.fit(frame) {
+            if let Ok(start) = &aligned {
+                self.check_fences(&start.as_ref().position);
+            }
+            self.fence_check.and_then(|check| check.crossed)
+        } else {
+            Some(Obstacle::FencesInOtherFrame)
+        };
         let (mission, vehicle) = (self.mission.as_ref(), &self.parts.vehicle);
-        let crossed_fence = self.fence_check.and_then(|check| check.crossed);
-        arming::check(aligned, mission, crossed_fence, self.config.return_height, vehicle)
+        arming::check(aligned, frame, mission, obstructing_fence, return_height, vehicle)
     }
 
     /// Looks where the fences are from `start`, and whether the mission crosses one. This takes long for many fences, so a

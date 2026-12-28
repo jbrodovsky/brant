@@ -241,9 +241,9 @@ impl SourceRanking {
         self.allows_others.then_some((MOST_RANKED, among_others))
     }
 
-    /// The source that is trusted most.
-    pub(crate) fn first(&self) -> PositionSource {
-        self.named.first().copied().flatten().unwrap_or(PositionSource::Gnss)
+    /// The source that is trusted most. `None` if it names none that counts, as the default does in a local frame.
+    pub(crate) fn first(&self) -> Option<PositionSource> {
+        self.named.iter().copied().flatten().find(|source| self.allows(*source))
     }
 
     /// Whether anything from `source` may be used.

@@ -85,6 +85,8 @@ impl fmt::Display for Obstacle {
                 let (item, fence) = (usize::from(*item), usize::from(*fence));
                 write!(f, "{}", autopilot::Obstacle::CrossesFence { item, fence })
             }
+            Self::FencesInOtherFrame => write!(f, "{}", autopilot::Obstacle::FencesInOtherFrame),
+            Self::StartInOtherFrame => write!(f, "{}", autopilot::Obstacle::StartInOtherFrame),
         }
     }
 }

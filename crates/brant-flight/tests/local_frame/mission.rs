@@ -1,0 +1,201 @@
+//! From arming to disarming. Nothing in here knows of the Earth.
+
+use brant_flight::{
+    Aid, CommanderConfig, Doubted, Failsafe, Fences, Geofence, LocalAlignmentConfig, LocalPose, MissionItem, Mode,
+    NotReady, Obstacle, Place, PositionSource, Request,
+};
+use strapdown::nalgebra::Vector2;
+use strapdown::uom::si::{angle, length};
+use strapdown::{Doubt, HealthLimits, Micros, NavQuantity, SensorSample};
+
+use crate::rover::{CAPTURE, Robot, commander, config, degrees, meters, mission, motion_capture, pose};
+
+/// A robot that is where it was told, with nothing but its wheels to go by.
+fn on_wheels_alone(there: [f64; 3]) -> Robot {
+    let alignment = LocalAlignmentConfig::planar(pose(there));
+    Robot::new(there, None, commander(alignment, config()))
+}
+
+/// Three sides of a square. With the way back, that is about two minutes at 0.5 m/s, so longer than the 10 s and the 60 s after
+/// which a [`HealthLimits`] doubts what nothing has measured.
+const SQUARE: [[f64; 2]; 3] = [[9.0, 0.0], [9.0, 9.0], [0.0, 9.0]];
+
+#[test]
+fn what_it_says_of_itself_is_from_the_start_and_above_the_origin() {
+    let assigned = LocalPose {
+        position: strapdown::Vec3::north_east_down::<length::meter>(3.0, -4.0, 0.0),
+        ..LocalPose::default()
+    };
+    let mut robot = Robot::new(
+        [3.0, -4.0, 0.0],
+        None,
+        commander(LocalAlignmentConfig::planar(assigned), config()),
+    );
+    robot.arm(&mission(&[[2.0, 0.0]], &[MissionItem::Land]));
+    robot.until(|_| true);
+    let state = robot.last().armed.state.unwrap();
+    assert!(state.position.si().norm() < 1e-3, "{:?}", state.position);
+    assert_eq!(state.height, meters(0.0));
+}
+
+/// The time without a measurement says nothing, but the stated deviation does.
+#[test]
+fn a_robot_that_knows_its_place_too_badly_gives_up() {
+    let alignment = LocalAlignmentConfig::planar(LocalPose {
+        position_sigma: meters(4.0),
+        ..LocalPose::default()
+    });
+    let mut robot = Robot::new([0.0; 3], None, commander(alignment, config()));
+    robot.arm(&mission(&SQUARE, &[MissionItem::Land]));
+    let end = robot.finish();
+    let doubts: Vec<_> = end.gave_up.unwrap().iter().copied().collect();
+    let [Doubted { quantity, doubt, .. }] = doubts[..] else {
+        panic!("{doubts:?}")
+    };
+    assert_eq!((quantity, doubt), (NavQuantity::Position, Doubt::TooUncertain));
+    assert!(robot.place().norm() < 1e-6, "{}", robot.place());
+}
+
+#[test]
+fn a_robot_that_loses_its_place_on_the_way_stops() {
+    let config = CommanderConfig {
+        lost_limits: HealthLimits {
+            position: meters(0.15),
+            ..config().lost_limits
+        },
+        ..config()
+    };
+    let alignment = LocalAlignmentConfig::planar(LocalPose::default());
+    let mut robot = Robot::new([0.0; 3], None, commander(alignment, config));
+    robot.arm(&mission(&SQUARE, &[MissionItem::Land]));
+    assert!(robot.until(|now| now.armed.failsafe.is_some()).is_none());
+    let Some(Failsafe::NavigationLost(doubted)) = robot.last().armed.failsafe else {
+        panic!("{:?}", robot.last().armed.failsafe)
+    };
+    assert_eq!(
+        (doubted.quantity, doubted.doubt),
+        (NavQuantity::Position, Doubt::TooUncertain)
+    );
+    assert!(robot.place().norm() > 3.0);
+    let stopped = robot.last().time;
+    robot.until(|now| now.time > stopped + 2.0);
+    let place = robot.place();
+    robot.finish();
+    assert!((robot.place() - place).norm() < 1e-3);
+}
+
+/// No source has given the assigned pose, and none is named for it.
+#[test]
+fn motion_capture_takes_over_from_an_assigned_pose() {
+    let capture = motion_capture(Micros(10_000_000));
+    // The robot is 6 cm beside the place that it was told, and points 3 degrees off.
+    let alignment = LocalAlignmentConfig::planar(LocalPose {
+        position_sigma: meters(0.05),
+        heading_sigma: degrees(3.0),
+        ..pose([3.0, -4.0, 0.0])
+    });
+    let mut robot = Robot::new([3.0, -3.94, 3.0], Some(capture), commander(alignment, config()));
+    assert_eq!(robot.wait(1).starts_from, None);
+    robot.arm(&mission(&SQUARE, &[MissionItem::Land]));
+    robot.until(|now| now.time > 9.0);
+    let status = robot.last().armed.autopilot;
+    assert_eq!((status.position_source, status.gnss), (None, None));
+    assert_eq!(status.outside.iter().next(), None);
+    robot.finish();
+    let status = robot.last().armed.autopilot;
+    assert_eq!(status.position_source, Some(PositionSource::Outside(CAPTURE)));
+    let aid = status.outside.get(CAPTURE, Aid::Position).unwrap();
+    assert_eq!((aid.trouble, aid.is_in_reserve), (None, false));
+    assert!(robot.moments.iter().all(|now| now.armed.doubts.iter().next().is_none()));
+    // From where it was told that it was, and as exactly as motion capture sees it.
+    let off = (robot.last().place - Vector2::new(3.0, 5.0)).norm();
+    assert!(off < 0.12, "{off} m");
+}
+
+#[test]
+fn a_robot_can_start_where_motion_capture_sees_it() {
+    let alignment = LocalAlignmentConfig {
+        position_from: Some(CAPTURE),
+        heading_from: Some(CAPTURE),
+        ..LocalAlignmentConfig::planar(LocalPose::default())
+    };
+    let there = [3.0, -4.0, 120.0];
+    let mut robot = Robot::new(there, Some(motion_capture(Micros(0))), commander(alignment, config()));
+    let waiting = robot.wait(1);
+    let reasons = waiting.ready.unwrap_err();
+    assert!(
+        reasons.reasons().any(|reason| matches!(reason, Obstacle::Alignment(_))),
+        "{reasons}"
+    );
+    assert_eq!(robot.wait(6).starts_from, Some(PositionSource::Outside(CAPTURE)));
+    robot.arm(&mission(&[[2.0, 0.0]], &[MissionItem::Land]));
+    robot.until(|_| true);
+    let leader = robot.last().armed.autopilot.position_source;
+    assert_eq!(leader, Some(PositionSource::Outside(CAPTURE)));
+    robot.finish();
+    let off = (robot.last().place - Vector2::new(5.0, -4.0)).norm();
+    assert!(off < 0.12, "{off} m");
+}
+
+fn square(north: f64, east: f64) -> [Place; 4] {
+    [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]].map(|[x, y]| Place {
+        north: meters(north + x),
+        east: meters(east + y),
+    })
+}
+
+/// The corners count from the origin of the frame, and the places of the mission from where the robot is.
+#[test]
+fn fences_stand_in_the_frame_wherever_the_robot_starts() {
+    let ahead = mission(&[[6.0, 0.0]], &[MissionItem::Land]);
+    let fences = Fences::local(&[Geofence::keep_out(&square(7.0, 0.0)).unwrap()]).unwrap();
+    for (there, expected) in [
+        // The fence is from 6 to 8 m north, and from 1 m west to 1 m east.
+        ([3.0, 0.0, 0.0], Err(Obstacle::CrossesFence { item: 2, fence: 1 })),
+        ([3.0, 2.0, 0.0], Ok(())),
+        ([-1.0, 0.0, 0.0], Ok(())),
+        ([7.0, 0.5, 0.0], Err(Obstacle::CrossesFence { item: 1, fence: 1 })),
+    ] {
+        let mut robot = on_wheels_alone(there);
+        robot.commander.load(ahead).unwrap();
+        robot.commander.set_fences(fences).unwrap();
+        let ready = robot.wait(1).ready;
+        let reasons: Vec<_> = ready.err().iter().flat_map(NotReady::reasons).collect();
+        assert_eq!(reasons, expected.err().into_iter().collect::<Vec<_>>(), "{there:?}");
+        assert_eq!(robot.commander.request(Request::Arm).is_ok(), expected.is_ok());
+    }
+}
+
+/// Motion capture shows that the robot was somewhere else than it was told, and there it is where it mustn't be.
+#[test]
+fn a_robot_that_gets_behind_a_fence_turns_back() {
+    let alignment = LocalAlignmentConfig::planar(LocalPose {
+        position_sigma: meters(1.0),
+        ..LocalPose::default()
+    });
+    let capture = motion_capture(Micros(0));
+    let mut robot = Robot::new([0.0, 1.5, 0.0], Some(capture), commander(alignment, config()));
+    robot.is_lost = |event| matches!(event.sample, SensorSample::Position(_) | SensorSample::Heading(_));
+    let fence = Geofence::keep_out(&square(3.0, 2.0)).unwrap();
+    robot.commander.set_fences(Fences::local(&[fence]).unwrap()).unwrap();
+    robot.arm(&mission(&[[6.0, 0.0]], &[MissionItem::Land]));
+    robot.until(|now| now.place.x > 2.5);
+    assert_eq!(robot.last().armed.failsafe, None);
+    robot.is_lost = |_| false;
+    assert!(robot.until(|now| now.armed.failsafe.is_some()).is_none());
+    assert_eq!(robot.last().armed.failsafe, Some(Failsafe::OutsideFence { fence: 1 }));
+    assert_eq!(robot.last().armed.stage.mode, Mode::Return);
+    robot.finish();
+    assert!(robot.place().norm() < 0.15, "{}", robot.place());
+}
+
+/// The heading that is assigned is that of the frame, whatever "north" is there.
+#[test]
+fn an_assigned_heading_is_where_the_robot_points() {
+    let mut robot = on_wheels_alone([0.0, 0.0, 120.0]);
+    robot.wait(1);
+    let start = robot.commander.start_state().unwrap();
+    let heading = start.sigmas.heading.get::<angle::degree>();
+    assert!((heading - 1.0).abs() < 1e-9);
+    assert!((start.attitude.raw().euler_angles().2.to_degrees() - 120.0).abs() < 1e-9);
+}

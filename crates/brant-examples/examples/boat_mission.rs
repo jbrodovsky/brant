@@ -10,8 +10,8 @@ use brant_examples::x500::{Navigation, magnetic_field, navigation_config, naviga
 use brant_examples::{ExampleResult, wants_figure};
 use brant_flight::orientate::vehicle::path::IntegralLineOfSight;
 use brant_flight::{
-    Armed, Commander, CommanderConfig, CommanderStatus, Disarmed, Mission, MissionItem, OutsideLimits, PathFollower,
-    PidSteering, PropellerBoat, PropellerBoatPilot, PropellerSpeeds, Request, otter,
+    Armed, Commander, CommanderConfig, CommanderStatus, Disarmed, Mission, MissionItem, NavigationFrame, OutsideLimits,
+    PathFollower, PidSteering, PropellerBoat, PropellerBoatPilot, PropellerSpeeds, Request, otter,
 };
 use strapdown::nalgebra::SVector;
 use strapdown::uom::si::f64::{Angle, Time};
@@ -54,6 +54,7 @@ fn alignment() -> Result<Alignment, NavError> {
 /// Everything but the mission.
 fn commander() -> Result<BoatCommander, Box<dyn Error>> {
     let config = CommanderConfig {
+        frame: NavigationFrame::Geodetic,
         actuators_off: PropellerSpeeds::default(),
         samples_per_command: 5,
         health_limits: HealthLimits::default(),

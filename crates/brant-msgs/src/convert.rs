@@ -181,7 +181,7 @@ impl From<&autopilot::Disarmed> for Disarmed {
     fn from(disarmed: &autopilot::Disarmed) -> Self {
         Self {
             ready: disarmed.ready.map_err(NotReady::from),
-            starts_from: disarmed.starts_from.into(),
+            starts_from: disarmed.starts_from.map(PositionSource::from),
             noisy_imu: disarmed.noisy_imu.map(NoisyImu::from),
             gave_up: disarmed.gave_up.map(Doubts::from),
             failed: disarmed.failed.map(Failure::from),
@@ -403,6 +403,8 @@ impl From<autopilot::Obstacle> for Obstacle {
                 item: item_number(item),
                 fence: item_number(fence),
             },
+            autopilot::Obstacle::FencesInOtherFrame => Self::FencesInOtherFrame,
+            autopilot::Obstacle::StartInOtherFrame => Self::StartInOtherFrame,
         }
     }
 }

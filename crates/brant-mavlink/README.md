@@ -28,7 +28,7 @@ let status = Status {
     time_us: 5_000_000,
     commander: CommanderStatus::Disarmed(Disarmed {
         ready: Err(NotReady([Some(Obstacle::NoMission), None, None, None, None])),
-        starts_from: PositionSource::Gnss,
+        starts_from: Some(PositionSource::Gnss),
         noisy_imu: None,
         gave_up: None,
         failed: None,

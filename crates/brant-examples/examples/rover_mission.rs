@@ -12,7 +12,7 @@ use brant_flight::orientate::vehicle::path::LineOfSight;
 use brant_flight::{
     Armed, Commander, CommanderConfig, CommanderStatus, DifferentialRobot, DifferentialRobotManoeuvres,
     DifferentialRobotPilot, DifferentialRobotProperties, Disarmed, Fences, Geofence, Mission, MissionItem,
-    OutsideLimits, PathFollower, Place, Request, TurnToHeading, lost_limits,
+    NavigationFrame, OutsideLimits, PathFollower, Place, Request, TurnToHeading, lost_limits,
 };
 use strapdown::uom::si::f64::{AngularVelocity, Time};
 use strapdown::uom::si::{angular_velocity, length, time};
@@ -60,6 +60,7 @@ fn alignment() -> Result<Alignment, NavError> {
 /// Everything but the mission and the fence.
 fn commander(drive: DifferentialDrive) -> Result<RobotCommander, Box<dyn Error>> {
     let config = CommanderConfig {
+        frame: NavigationFrame::Geodetic,
         actuators_off: WheelRates::default(),
         samples_per_command: 5,
         health_limits: HealthLimits::default(),

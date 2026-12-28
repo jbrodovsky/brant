@@ -4,9 +4,6 @@ use std::io::{BufRead, Write};
 use std::path::PathBuf;
 
 use brant_flight::{Fences, MOST_FENCES, MOST_ITEMS, Obstacle};
-use strapdown::Geodetic;
-use strapdown::LatitudeLongitude;
-use strapdown::uom::si::f64::{Angle, Length};
 
 use super::SetupError;
 use super::console::{Choice, Console};
@@ -138,13 +135,8 @@ fn conflict(mission: &MissionConfig) -> Option<(String, Option<usize>)> {
         Ok(fences) => fences,
         Err(error) => return Some((error.to_string(), None)),
     };
-    // Both are measured from the start, so any place on the Earth does.
-    let equator = LatitudeLongitude {
-        latitude: Angle::default(),
-        longitude: Angle::default(),
-    };
-    let start = Geodetic::new(equator, Length::default()).ok()?;
-    let checked = match Fences::new(start, &fences) {
+    // Both are measured from the start, wherever on the Earth that will be. So it is the origin here.
+    let checked = match Fences::local(&fences) {
         Ok(fences) => fences.check(&items),
         Err(error) => return Some((error.to_string(), None)),
     };

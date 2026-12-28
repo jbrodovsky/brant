@@ -4,7 +4,7 @@ use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length;
 use strapdown::{Ecef, Geodetic, Position, TangentPlane, Vec3};
 
-use crate::{Geofence, GeofenceError, Mission, MissionItem, Obstacle, Place};
+use crate::{Geofence, GeofenceError, Mission, MissionItem, NavigationFrame, Obstacle, Place};
 
 /// How many [`Fences`] a vehicle can have.
 pub const MOST_FENCES: usize = 8;
@@ -14,19 +14,23 @@ const FURTHEST_START: f64 = 100_000.0;
 
 /// All areas that a vehicle has to stay inside of, or outside of. With none, it may fly anywhere.
 ///
-/// **They are fixed to the Earth.** Their corners are in metres from an origin, on the plane that touches the Earth there.
+/// **They are fixed to the Earth, or in a [local frame](NavigationFrame::Local).** With [`new`](Self::new), their corners are in
+/// metres from an origin, on the plane that touches the Earth there. With [`local`](Self::local), they are in metres from the
+/// origin of the frame, as on a map of a room, and no place on the Earth is needed.
+///
 /// They stay where they are if the vehicle is armed for another flight somewhere else, unlike the places of a [`Mission`],
 /// which are measured from where it is armed. So the vehicle sees its fences as exactly as it knows where it started.
 ///
 /// **More than 100 km from their origin, they forbid every place.** A vehicle with fences doesn't arm there: a fence that
 /// far away can't be meant, and one that must not be entered would keep nobody out.
 ///
-/// Give them to a [`Commander`](crate::Commander) with [`set_fences`](crate::Commander::set_fences).
+/// Give them to a [`Commander`](crate::Commander) with [`set_fences`](crate::Commander::set_fences). It has to navigate in the same
+/// frame, or its vehicle [can't be armed](Obstacle::FencesInOtherFrame).
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Fences {
     fences: [Option<Geofence>; MOST_FENCES],
-    /// `None` only if there are no fences.
-    origin: Option<Geodetic>,
+    /// Where they are measured from. `None` only if there are no fences.
+    plane: Option<TangentPlane>,
 }
 
 impl Fences {
@@ -36,6 +40,20 @@ impl Fences {
     ///
     /// Returns [`GeofenceError::TooManyFences`] if there are more than [`MOST_FENCES`].
     pub fn new(origin: Geodetic, fences: &[Geofence]) -> Result<Self, GeofenceError> {
+        Self::on(TangentPlane::new(origin), fences)
+    }
+
+    /// These `fences`, whose corners are measured from the origin of a [local frame](NavigationFrame::Local), and not from where the
+    /// vehicle starts in it.
+    ///
+    /// # Errors
+    ///
+    /// That of [`new`](Self::new).
+    pub fn local(fences: &[Geofence]) -> Result<Self, GeofenceError> {
+        Self::on(TangentPlane::local(), fences)
+    }
+
+    fn on(plane: TangentPlane, fences: &[Geofence]) -> Result<Self, GeofenceError> {
         let mut places = [None; MOST_FENCES];
         let used = places.get_mut(..fences.len()).ok_or(GeofenceError::TooManyFences)?;
         for (place, fence) in used.iter_mut().zip(fences) {
@@ -43,8 +61,13 @@ impl Fences {
         }
         Ok(Self {
             fences: places,
-            origin: (!fences.is_empty()).then_some(origin),
+            plane: (!fences.is_empty()).then_some(plane),
         })
+    }
+
+    /// Whether they are for a vehicle that navigates in `frame`. No fences are for any.
+    pub(crate) fn fit(&self, frame: NavigationFrame) -> bool {
+        self.plane.is_none_or(|plane| NavigationFrame::of(&plane) == frame)
     }
 
     /// Checks that a vehicle that is armed at their origin could fly `mission`. A [`Commander`](crate::Commander) does the same
@@ -54,26 +77,25 @@ impl Fences {
     ///
     /// Returns an [`Obstacle::CrossesFence`] with the first item that leads across a fence.
     pub fn check(&self, mission: &Mission) -> Result<(), Obstacle> {
-        self.origin
-            .map_or(Ok(()), |origin| self.seen_from(&origin.to_ecef()).check(mission))
+        self.plane.map_or(Ok(()), |plane| {
+            self.seen_from(&plane.to_ecef(&Vec3::zeros())).check(mission)
+        })
     }
 
-    /// Where they are for a vehicle that is armed at `start`.
+    /// Where they are for a vehicle that is armed at `start`, in their own frame.
     pub(crate) fn seen_from(&self, start: &Vec3<Ecef, Position>) -> FencesFromStart {
-        let Some(origin) = self.origin else {
+        let Some(from_origin) = self.plane else {
             return FencesFromStart::default();
         };
-        let from_origin = TangentPlane::new(origin);
         let is_near = from_origin.to_local(start).norm() <= Length::new::<length::meter>(FURTHEST_START);
         // A place without a latitude isn't near either, and one that isn't a number is no place.
-        let place = Geodetic::from_ecef(start).ok().filter(|_| is_near);
-        let Some(place) = place else {
+        let plane = NavigationFrame::of(&from_origin).plane_at(start);
+        let Some(from_start) = plane.ok().filter(|_| is_near) else {
             return FencesFromStart {
                 fences: self.fences,
                 are_too_far: true,
             };
         };
-        let from_start = TangentPlane::new(place);
         let moved = |corner: Place| {
             let [north, east] = [corner.north, corner.east].map(|side| side.get::<length::meter>());
             let corner = Vec3::north_east_down::<length::meter>(north, east, 0.0);
@@ -154,7 +176,7 @@ impl FencesFromStart {
 mod tests {
     use super::{Fences, FencesFromStart, MOST_FENCES};
     use crate::testing::{demo_mission, meters};
-    use crate::{Geofence, GeofenceError, Mission, Obstacle, Place};
+    use crate::{Geofence, GeofenceError, Mission, NavigationFrame, Obstacle, Place};
     use std::vec;
     use strapdown::uom::si::angle;
     use strapdown::uom::si::f64::Angle;
@@ -285,5 +307,47 @@ mod tests {
             let from_there = none.seen_from(&on_earth(-45.0, -170.0).to_ecef());
             assert_eq!(from_there.forbidding(place(0.0, 0.0)), None);
         }
+    }
+
+    /// On a map, a vehicle that starts 30 m north and 40 m east of the origin sees them as much further south and west. Its height
+    /// makes no difference.
+    #[test]
+    fn local_fences_are_measured_from_the_origin_of_the_frame() {
+        let fences = Fences::local(&[Geofence::keep_out(&square(200.0, 0.0)).unwrap()]).unwrap();
+        let from = |north, east| fences.seen_from(&Vec3::from_si([north, east, -7.0].into()));
+        assert_eq!(from(0.0, 0.0).forbidding(place(200.0, 0.0)), Some(1));
+        assert_eq!(from(30.0, 40.0).forbidding(place(170.0, -40.0)), Some(1));
+        for (north, is_forbidden) in [(119.9, false), (120.1, true), (219.9, true), (220.1, false)] {
+            let found = from(30.0, 40.0).forbidding(place(north, -40.0));
+            assert_eq!(found.is_some(), is_forbidden, "{north}");
+        }
+        assert_eq!(from(150.1, 0.0).forbidding(place(0.0, 0.0)), Some(1));
+        assert_eq!(from(101_000.0, 0.0).forbidding(place(0.0, 0.0)), Some(1));
+        assert_eq!(from(f64::NAN, 0.0).forbidding(place(0.0, 0.0)), Some(1));
+        let mission = Mission::new(&demo_mission()).unwrap();
+        let across = Fences::local(&[Geofence::keep_out(&square(400.0, 150.0)).unwrap()]).unwrap();
+        assert_eq!(
+            across.check(&mission),
+            Err(Obstacle::CrossesFence { item: 2, fence: 1 })
+        );
+    }
+
+    #[test]
+    fn fences_know_which_frame_they_are_for() {
+        let fence = [Geofence::keep_out(&square(200.0, 0.0)).unwrap()];
+        let geodetic = Fences::new(on_earth(45.0, 10.0), &fence).unwrap();
+        let local = Fences::local(&fence).unwrap();
+        for (fences, frames) in [
+            (geodetic, [true, false]),
+            (local, [false, true]),
+            // Where there is nothing, there is no mistake.
+            (Fences::default(), [true, true]),
+            (Fences::local(&[]).unwrap(), [true, true]),
+        ] {
+            let fits = [NavigationFrame::Geodetic, NavigationFrame::Local].map(|frame| fences.fit(frame));
+            assert_eq!(fits, frames);
+        }
+        let too_many = Fences::local(&vec![fence[0]; MOST_FENCES + 1]);
+        assert_eq!(too_many, Err(GeofenceError::TooManyFences));
     }
 }

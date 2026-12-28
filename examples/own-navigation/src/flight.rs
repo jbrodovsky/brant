@@ -12,7 +12,7 @@ use brant_flight::strapdown::{
     SensorSample, SensorSource, StartState, Vec3,
 };
 use brant_flight::{
-    Commander, CommanderConfig, CommanderStatus, Disarmed, Failsafe, Mission, MissionItem, Mode, Multirotor,
+    NavigationFrame, Commander, CommanderConfig, CommanderStatus, Disarmed, Failsafe, Mission, MissionItem, Mode, Multirotor,
     MultirotorPilot, OutsideLimits, PathFollower, Request, lost_limits, x500,
 };
 use rand_chacha::ChaCha12Rng;
@@ -182,6 +182,7 @@ fn alignment() -> Result<Alignment, NavError> {
 
 fn config() -> CommanderConfig<[AngularVelocity; 4]> {
     CommanderConfig {
+        frame: NavigationFrame::Geodetic,
         actuators_off: [AngularVelocity::default(); 4],
         samples_per_command: 5,
         health_limits: HealthLimits::default(),

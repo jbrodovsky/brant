@@ -76,8 +76,8 @@ impl StartSources {
     }
 
     /// The source to align with `now`. If none is heard, that is the first of the `ranking`, so that the vehicle says
-    /// what it waits for.
-    pub(crate) fn best(&self, now: Micros, ranking: &SourceRanking) -> PositionSource {
+    /// what it waits for. `None` if that names none either: then the alignment knows best what it needs.
+    pub(crate) fn best(&self, now: Micros, ranking: &SourceRanking) -> Option<PositionSource> {
         let order = |heard: &Heard| -> Option<(bool, bool, Rank)> {
             let rank = ranking.rank(heard.source)?;
             Some((!heard.states_good, !heard.is_steady(), rank))
@@ -86,7 +86,7 @@ impl StartSources {
         recent
             .filter_map(|heard| Some((order(heard)?, heard.source)))
             .min_by_key(|(order, _)| *order)
-            .map_or_else(|| ranking.first(), |(_, source)| source)
+            .map_or_else(|| ranking.first(), |(_, source)| Some(source))
     }
 }
 
@@ -114,6 +114,7 @@ mod tests {
     use strapdown::{Covariance, FixVelocity, GnssFix, PositionFix, SourceId, Vec3};
 
     use super::*;
+    use crate::NavigationFrame;
 
     const FIRST: PositionSource = PositionSource::Outside(SourceId(1));
     const SECOND: PositionSource = PositionSource::Outside(SourceId(2));
@@ -150,21 +151,31 @@ mod tests {
     #[test]
     fn if_none_is_heard_it_waits_for_the_first() {
         let sources = StartSources::default();
-        assert_eq!(sources.best(seconds(1.0), &ranking()), FIRST);
+        assert_eq!(sources.best(seconds(1.0), &ranking()), Some(FIRST));
         assert_eq!(
             sources.best(seconds(1.0), &SourceRanking::default()),
-            PositionSource::Gnss
+            Some(PositionSource::Gnss)
         );
+    }
+
+    /// Without GNSS, the default ranking names no source to wait for.
+    #[test]
+    fn in_a_local_frame_it_waits_for_no_gnss() {
+        let sources = StartSources::default();
+        let local = |ranking: SourceRanking| ranking.in_frame(NavigationFrame::Local);
+        assert_eq!(sources.best(seconds(1.0), &local(SourceRanking::default())), None);
+        let ranking = SourceRanking::new(&[PositionSource::Gnss, SECOND]).unwrap();
+        assert_eq!(sources.best(seconds(1.0), &local(ranking)), Some(SECOND));
     }
 
     #[test]
     fn the_best_one_that_is_heard_counts() {
         let mut sources = StartSources::default();
         hear(&mut sources, SECOND, 0..=1);
-        assert_eq!(sources.best(seconds(1.0), &ranking()), SECOND);
+        assert_eq!(sources.best(seconds(1.0), &ranking()), Some(SECOND));
         // Neither has been heard for long.
         hear(&mut sources, FIRST, 2..=2);
-        assert_eq!(sources.best(seconds(2.0), &ranking()), FIRST);
+        assert_eq!(sources.best(seconds(2.0), &ranking()), Some(FIRST));
     }
 
     #[test]
@@ -172,9 +183,9 @@ mod tests {
         let mut sources = StartSources::default();
         hear(&mut sources, SECOND, 0..=20);
         hear(&mut sources, FIRST, 16..=20);
-        assert_eq!(sources.best(seconds(20.0), &ranking()), SECOND);
+        assert_eq!(sources.best(seconds(20.0), &ranking()), Some(SECOND));
         hear(&mut sources, FIRST, 21..=21);
-        assert_eq!(sources.best(seconds(21.0), &ranking()), FIRST);
+        assert_eq!(sources.best(seconds(21.0), &ranking()), Some(FIRST));
     }
 
     #[test]
@@ -186,7 +197,11 @@ mod tests {
                 hear(&mut sources, FIRST, second..=second);
             }
             if second >= 5 {
-                assert_eq!(sources.best(seconds(second.into()), &ranking()), SECOND, "{second}");
+                assert_eq!(
+                    sources.best(seconds(second.into()), &ranking()),
+                    Some(SECOND),
+                    "{second}"
+                );
             }
         }
     }
@@ -196,8 +211,8 @@ mod tests {
         let mut sources = StartSources::default();
         hear(&mut sources, FIRST, 0..=10);
         hear(&mut sources, SECOND, 0..=20);
-        assert_eq!(sources.best(seconds(15.0), &ranking()), FIRST);
-        assert_eq!(sources.best(seconds(16.0), &ranking()), SECOND);
+        assert_eq!(sources.best(seconds(15.0), &ranking()), Some(FIRST));
+        assert_eq!(sources.best(seconds(16.0), &ranking()), Some(SECOND));
     }
 
     /// Nothing can start from it, so a better rank doesn't help it.
@@ -216,7 +231,7 @@ mod tests {
                 };
                 sources.hear(seconds(second.into()), &SensorSample::Gnss(fix));
             }
-            assert_eq!(sources.best(seconds(10.0), &ranking), expected);
+            assert_eq!(sources.best(seconds(10.0), &ranking), Some(expected));
         }
     }
 
@@ -227,10 +242,10 @@ mod tests {
         for second in 0..=10 {
             sources.hear(seconds(second.into()), &position(FIRST, 11.0));
         }
-        assert_eq!(sources.best(seconds(10.0), &ranking()), SECOND);
+        assert_eq!(sources.best(seconds(10.0), &ranking()), Some(SECOND));
         assert_eq!(
             sources.best(seconds(10.0), &SourceRanking::only(&[FIRST]).unwrap()),
-            FIRST
+            Some(FIRST)
         );
     }
 
@@ -244,7 +259,7 @@ mod tests {
         let newest = PositionSource::Outside(SourceId(u8::MAX));
         assert_eq!(
             sources.best(seconds(255.0), &SourceRanking::only(&[newest]).unwrap()),
-            newest
+            Some(newest)
         );
     }
 }

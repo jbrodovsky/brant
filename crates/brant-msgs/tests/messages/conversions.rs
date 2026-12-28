@@ -135,8 +135,13 @@ fn a_refusal_reads_the_same_on_the_other_side() {
 
 #[test]
 fn a_fence_reads_the_same_on_the_other_side() {
-    let obstacle = Obstacle::CrossesFence { item: 3, fence: 2 };
-    assert_eq!(message::Obstacle::from(obstacle).to_string(), obstacle.to_string());
+    for obstacle in [
+        Obstacle::CrossesFence { item: 3, fence: 2 },
+        Obstacle::FencesInOtherFrame,
+        Obstacle::StartInOtherFrame,
+    ] {
+        assert_eq!(message::Obstacle::from(obstacle).to_string(), obstacle.to_string());
+    }
     for failsafe in [Failsafe::OutsideFence { fence: 2 }, Failsafe::LosesHeight] {
         assert_eq!(message::Failsafe::from(failsafe).to_string(), failsafe.to_string());
     }
