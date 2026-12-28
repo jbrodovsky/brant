@@ -87,6 +87,7 @@ pub mod mission;
 pub mod mode;
 pub mod motion;
 pub mod multirotor;
+pub mod navigation_frame;
 pub mod otter;
 pub mod outside;
 pub mod path;
@@ -128,6 +129,7 @@ pub use multirotor::{
     Multirotor, MultirotorCommand, MultirotorManoeuvres, MultirotorMemory, MultirotorPilot, MultirotorProperties,
     MultirotorResponse, TrajectoryPoint,
 };
+pub use navigation_frame::NavigationFrame;
 pub use orientate;
 pub use outside::{Aid, GnssUse, OutsideAid, OutsideAids, OutsideLimits, OutsideTrouble};
 pub use path::{CourseLaw, FromPath, Leg, LegDistance, PathFollower, PathLaws, PathPoint, PathSetpoint, Turn};
