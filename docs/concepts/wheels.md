@@ -49,7 +49,7 @@ suffices).
 
 When navigation is lost, the robot stops (`descend` mode) and waits up to `waiting_time` for navigation to recover before
 disarming. Because a robot can safely stop, give it a tighter `lost_limits` threshold than an aircraft's 50 m.
-`brant drive` stops at 0.5 m: beyond that, the robot could be on the other side of a wall, or miss a door that is 1 m wide.
+`brant drive` stops at about 0.5 m: beyond that, the robot could be on the other side of a wall, or miss a door that is 1 m wide.
 
 ## Limits
 

@@ -102,7 +102,7 @@ combinations because the lidar does most of the work indoors:
 | Sensors | Position | Heading |
 |---|---|---|
 | wheels | 0.7 to 1.9 cm | 0.12 to 0.16° |
-| a camera | 0.6 to 1.3 cm | 0.13 to 0.14° |
+| a camera | 0.6 to 1.3 cm | 0.14 to 0.15° |
 | wheels and a camera | 0.5 to 1.7 cm | 0.10 to 0.13° |
 | wheels and an IMU | 1.1 to 2.0 cm | 0.14 to 0.22° |
 | wheels, a camera and an IMU | 0.7 to 1.2 cm | 0.08 to 0.09° |
@@ -147,7 +147,8 @@ The log and the plots are in target/drive.
 
 ![The map of the office from above. A grey line goes into every room, and a blue one goes to the two goals](../../figures/drive.svg)
 
-The output folder contains `track.svg`, `map.yaml`, `map.pgm` and `drive.mcap`. **The same command produces the same
+The output folder contains `track.svg`, `drive.mcap` and the map that the robot made, `map.yaml` and `map.pgm`. A robot that
+[has a map](#start-on-a-map-of-an-earlier-drive) makes none. **The same command produces the same
 files, bit for bit, on the same machine.**
 
 Goals where the 24 cm-wide robot does not fit are refused:
@@ -162,7 +163,7 @@ A robot that loses its lidar stands still after 0.35 s, and goes on if the scans
 error: the robot stopped before its last goal: its lidar was silent
 ```
 
-If its wheels fall silent, or it doesn't know its place to half a metre any more, its autopilot stops it, too, and says why.
+If its wheels fall silent, or it doesn't know its place to about half a metre any more, its autopilot stops it, too, and says why.
 
 Inspect `drive.mcap` in 3D with [`brant-view`](view.md):
 
