@@ -56,8 +56,8 @@
 //! - **Set the [`lost_limits`](CommanderConfig::lost_limits), which decide when it stops.** Those of
 //!   [`lost_limits()`](crate::lost_limits) are for aircraft: a robot in a room would drive on until its position is uncertain by
 //!   50 m.
-//! - If all that a source says is rejected, the position is [doubted](Armed::doubts) after the `silence`. **That stops
-//!   nothing.** The vehicle may have been somewhere else than you said, so look at the doubts and at
+//! - If all that a source says is rejected, the position is [doubted](Armed::doubts) after the `silence`. If the
+//!   source comes and goes, so does the doubt. **That stops nothing.** The vehicle may have been somewhere else than you said, so look at the doubts and at
 //!   [`Status::outside`](crate::Status::outside).
 //! - A vehicle that started from a source is doubted whenever the source is silent for too long. If a robot starts at a tag
 //!   and sees the next one much later, make both times as long as its wheels are good enough.

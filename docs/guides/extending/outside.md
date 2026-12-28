@@ -175,7 +175,7 @@ is `None`. The next mission starts where the last one ended. An aircraft needs a
 longer than the `silence` of its `health_limits`.
 
 **Watch `Status::outside` if there is a source, too.** If the robot stood somewhere else than you said, all that the source says is rejected.
-Then the position is doubted after the `silence`, but that doesn't stop the robot.
+Then the position is doubted after the `silence`, but that doesn't stop the robot. If the source comes and goes, so does the doubt.
 
 ### What to send
 
