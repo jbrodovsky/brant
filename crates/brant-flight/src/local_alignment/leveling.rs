@@ -10,7 +10,7 @@ use strapdown::{
 };
 
 use super::agreement::beyond_doubt;
-use super::check_deviation;
+use super::{check_deviation, check_more_than_zero};
 
 /// How old the newest IMU data may be, so that the vehicle is still said to stand.
 const IMU_SILENCE: Micros = Micros(500_000);
@@ -23,7 +23,8 @@ const HALF: usize = 5;
 /// What an IMU at rest is told for [`LocalAlignmentConfig::imu`](super::LocalAlignmentConfig::imu).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LevelingConfig {
-    /// The noise of the IMU, as the estimator is told.
+    /// The noise of the IMU, as the estimator is told. That of the accelerometer has to be more than zero: without any,
+    /// every reading would show a tilt.
     pub noise: InsNoise,
     /// How large the biases of the sensors can be. The start has them as its uncertainty, but for that of the gyroscope,
     /// which is measured.
@@ -46,8 +47,8 @@ impl LevelingConfig {
     /// Checks all but the limits, which [`Standstill::new`] checks.
     fn check(&self) -> Result<(), NavError> {
         let Self { noise, biases, .. } = self;
+        check_more_than_zero(noise.accel.si(), "accelerometer noise")?;
         let named = [
-            (noise.accel.si(), "accelerometer noise"),
             (noise.gyro.si(), "gyroscope noise"),
             (noise.accel_bias.si(), "accelerometer bias walk"),
             (noise.gyro_bias.si(), "gyroscope bias walk"),

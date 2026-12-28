@@ -762,6 +762,13 @@ fn settings_that_cannot_be_are_refused_by_name() {
     let what = "gyroscope noise";
     let config = LocalAlignmentConfig::spatial(pose, &noisy, biases());
     assert_eq!(refused(config), NavError::NonFinite { what });
+    let ideal = InsNoise {
+        accel: AccelNoise::from_si(0.0),
+        ..noise()
+    };
+    let what = "accelerometer noise";
+    let config = LocalAlignmentConfig::spatial(pose, &ideal, biases());
+    assert_eq!(refused(config), NavError::Invalid { what });
 }
 
 /// Sensors with noise, for 10 minutes each: the vehicle has a start for nearly all the time, and none is further off than

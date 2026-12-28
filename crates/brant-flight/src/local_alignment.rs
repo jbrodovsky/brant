@@ -36,7 +36,8 @@
 //!
 //! **A slow turn is taken for a bias of the gyroscope.** With an assigned heading, nothing finds it. A source of headings does
 //! after a while, and the alignment starts over. In simulation, with ten headings a second, vehicles that turned for five minutes
-//! still had a start for this much of the time, with a bias that is wrong by the rate of the turn:
+//! still had a start for this much of the time. Its bias is then wrong by the rate of the turn, which is many times the stated
+//! uncertainty:
 //!
 //! | Headings good to | 0.1 degrees per second | 0.2 | 0.3 |
 //! |---|---|---|---|
@@ -479,7 +480,7 @@ impl Aligner for LocalAlignment {
     /// stays as it was assigned. All that a source says is measured anew.
     ///
     /// If the solution isn't a number, nobody knows where the vehicle is. The uncertainty is infinite then, which a navigator
-    /// refuses.
+    /// refuses. [`start_over`](Aligner::start_over) doesn't change that: make a new alignment, with the pose that the vehicle has.
     fn start_over_after(&mut self, end: &NavSolution) {
         self.start_over();
         let is_planar = self.leveling.is_none();
