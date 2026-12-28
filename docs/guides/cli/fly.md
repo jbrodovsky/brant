@@ -67,6 +67,29 @@ Swap the filter in `[estimator]`, the path law in `[guidance]` or the attitude l
 [`fly` config reference](../../reference/config-fly.md) for all keys, choices, units and defaults. Anything the vehicle
 cannot fly is refused before start with a message stating what is possible.
 
+### Plan a route around hills and fences
+
+In a simulation config, use `[route]` in place of `[mission]`, `[[leg]]` or `[mavlink]`. Brant plans an outbound route
+and a return to the take-off point, then flies the resulting mission. Run the fixed-wing route example from the
+repository checkout:
+
+```bash
+brant fly examples/planned-flight.toml
+```
+
+The flight config names a separate route file:
+
+```toml
+[route]
+file = "examples/route.toml"
+```
+
+Use the same vehicle and ground height in the route and flight configs. For an inline route, set `clearance_m` and
+`take_off_height_m` under `[route]`, set north, east and height in `[route.goal]`, and give planning bounds in
+`[route.ground]`. Add `[[route.hill]]` and `[[route.fence]]` entries where needed. Heights in the goal and hills are
+relative to the start. See the [flight config reference](../../reference/config-fly.md) for inline route settings and
+the [route file reference](../../reference/config-plan.md) for a separate file.
+
 ### Configure sensors
 
 Add `[sensors]` sections to specify what the vehicle carries. Both the simulator and the estimator read the same numbers:
@@ -111,6 +134,40 @@ To test estimator mismatch, repeat a sensor key under `[estimator]`: the estimat
 sensor keeps the value under `[sensors]`. See the [`fly` config reference](../../reference/config-fly.md) for all sensor
 models and keys.
 
+To locate pictures against a surveyed AprilTag map, add [`[sensors.tags]`](../extending/tags.md#locate-pictures-from-a-vehicle-config).
+
+### Replay a flight
+
+Rerun a recorded flight through one estimator. From the repository checkout, generate the demo flight and replay it
+with the default EKF:
+
+```bash
+brant fly examples/demo/multirotor.toml
+brant fly --replay target/demo/multirotor/flight.mcap --output target/replay
+```
+
+To keep the input and estimator settings together, save a replay config and pass it to `brant fly`:
+
+```toml
+[source]
+kind = "recording"
+path = "target/demo/multirotor/flight.mcap"
+
+[estimator]
+kind = "ukf"
+
+[output]
+folder = "target/replay"
+```
+
+`--replay` can override the input path when running with a config. The summary shows how the estimator handled
+measurements, and the output folder holds `replay.mcap` and `track.svg`. To compare several estimators on one
+recording or withhold fixes, use [`brant doctor compare`](doctor.md#compare-filters-on-a-recording).
+
+### Record hardware sensors
+
+Use [`[source] kind = "hardware"`](../vehicle/hardware.md) to record a connected GNSS receiver and IMU on Linux.
+
 ## Check the result
 
 `brant fly` prints a summary table and writes three files to the configured output folder: `track.svg`,
@@ -129,19 +186,23 @@ well-calibrated. Much larger values mean the filter is overconfident and its noi
 If a flight ends badly, older outputs in the folder are left untouched and the failed log is written to
 `failed-flight.mcap`.
 
+For a planned flight, the output folder also contains `mission.toml`. If the route is infeasible, `brant fly`
+reports what blocked it before the simulation starts.
+
 ## Limits
 
 - **A flight from the ground needs `mag` and `gnss`** to establish heading and position before take-off, and is refused
   without them.
 - **Odometry is not used in flight yet.** `[[sensors.odometry]]` (up to two, such as wheels and a camera) is simulated and
   logged, but the flight estimator propagates with an IMU and refuses a flight without one.
-- **The simulator ground is flat** and results are simulated; do not treat them as hardware flight tests.
+- **The simulator ground is flat.** Hills constrain route planning. The resulting flight runs over flat terrain.
+- **Flight replay uses IMU 0.** See [late GNSS fixes](late-gnss.md) to configure handling of delayed measurements.
 
 ## Next
 
 - Configure [a noisier IMU](noisy-imu.md), [several IMUs](multiple-imus.md) or [late GNSS fixes](late-gnss.md).
 - [Look at the flight](view.md) in 3D, including while it runs.
-- [Plan a mission](plan.md) around fences and hills, [fly from QGroundControl](qgroundcontrol.md) or
-  [replay the log](replay.md) with another filter.
+- [Fly from QGroundControl](qgroundcontrol.md) or [compare filters](doctor.md#compare-filters-on-a-recording) on a
+  recording.
 - Look up every CLI option in the [command-line reference](../../reference/cli.md#brant-fly) and every config key in the
   [`fly` config reference](../../reference/config-fly.md).

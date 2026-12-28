@@ -49,14 +49,23 @@ Available functions map directly to CLI commands:
 | Function | Returns | Equivalent command |
 |---|---|---|
 | `read(log)` | log signals as data frames | [`convert`](convert.md#as-a-table) |
-| `diagnose(log)` | `findings` table, text report and dictionary | [`doctor`](doctor.md) |
-| `outage(log, length_s=60)` | `drift` over time since GNSS loss | [`outage`](outage.md) |
+| `diagnose(log)` | `findings` table, text report and dictionary | [`doctor check`](doctor.md#check-a-flight-log) |
+| `outage(log, length_s=60)` | `drift` over time since GNSS loss | [`doctor outage`](doctor.md#measure-drift-without-gnss) |
+| `budget(config, runs=20)` | sensor contributions in `parts`, and run totals in `summary` | [`doctor budget`](doctor.md#find-the-biggest-sensor-error) |
 | `convert(log, "flight.mcap")` | replayable `.mcap` recording | [`convert`](convert.md) |
-| `replay(log, folder, estimators)` | one row per filter with fix counts | [`replay`](replay.md) |
+| `compare(log, folder, estimators)` | one row per filter with fix counts | [`doctor compare`](doctor.md#compare-filters-on-a-recording) |
 | `fly(config, folder, seed=1)` | errors, legs, measurements and log | [`fly`](fly.md) |
 | `fly_many(config, seeds)` | one row per seed in parallel | [`fly`](fly.md) |
 | `sail(config, folder, seed=1)` | boat mission results and log | [`sail`](sail.md) |
-| `run("plan", "route.toml", …)` | stdout of any subcommand | [all commands](index.md) |
+| `drive(config, folder, replay=log)` | text summary and map files | [`drive`](drive.md#replay-a-drive) |
+| `run("doctor", "check", "flight.ulg")` | stdout of any command | [all commands](index.md) |
+
+Pass `replay=log` to `fly` or `sail` to run one estimator from the config on a recording. Pass `None` as the config
+to use the default EKF, as in `brant.fly(None, "target/replay", replay="flight.mcap")`. The result has a `filters`
+table and an output `folder`. `brant.replay` is an alias for `brant.compare`.
+
+When `fly` or `sail` runs a [hardware configuration](../vehicle/hardware.md), it returns a `Recording`. Use its
+`path` to find the MCAP file and `log()` to read it.
 
 You can also run the end-to-end notebook `python/examples/drift.ipynb`, which downloads a public PX4 flight, diagnoses it
 and plots GNSS-loss drift in under a minute.

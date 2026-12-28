@@ -74,5 +74,5 @@ These need no code, only the [installed](getting-started.md) `brant`:
 | `examples/three-imus.toml` | the same mission with [three IMUs](../guides/cli/multiple-imus.md), of which one fails |
 | `examples/multirotor.toml`, `examples/fixed-wing.toml` | [legs](../guides/cli/fly.md) in the air |
 | `examples/sensors.toml` | the [sensors](../guides/cli/fly.md#configure-sensors) of a vehicle, for a flight to name |
-| `examples/route.toml` | hills and fences to [plan](../guides/cli/plan.md) around |
+| `examples/planned-flight.toml`, `examples/route.toml` | hills and fences to [plan around with `brant fly`](../guides/cli/fly.md#plan-a-route-around-hills-and-fences) |
 | `examples/qgroundcontrol.toml` | a vehicle for [QGroundControl](../guides/cli/qgroundcontrol.md) to command |

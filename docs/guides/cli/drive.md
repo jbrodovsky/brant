@@ -52,6 +52,19 @@ speed_m_s = 0.2
 Closed zones appear in red on `track.svg` and slow zones in yellow. Zones apply during goal driving (not while mapping).
 See [closed and slow parts](../../learn/rooms/driving.md#closed-parts-slow-parts-and-robots-that-arent-round) for details.
 
+### Set route preferences
+
+The robot plans a route to each `[[goal]]` after mapping. Add `[route]` to set clearance from walls and closed zones,
+how much room the guide prefers, a speed limit or how long the guide will keep trying without progress:
+
+```toml
+[route]
+clearance_m = 0.05
+margin_m = 0.25
+speed_m_s = 0.4
+patience_s = 10.0
+```
+
 ### Change the sensors
 
 Configure `[sensors]` inline or in a separate file (using the same sensor sections as [`brant fly`](fly.md) plus
@@ -86,6 +99,9 @@ combinations because the lidar does most of the work indoors:
 | wheels, a camera and an IMU | 0.8 to 1.1 cm | 0.08 to 0.11° |
 | a camera and an IMU | 0.7 to 1.6 cm | 0.09 to 0.14° |
 
+Use [`[sensors.tags]`](../extending/tags.md#locate-pictures-from-a-vehicle-config) to locate pictures against a surveyed
+AprilTag map.
+
 ### Change the rooms
 
 Copy the built-in office plan, edit walls (`[north, east]` polylines) and the mapping `way`, and pass `--rooms`:
@@ -96,6 +112,33 @@ brant drive --rooms my-rooms.toml --to 7.5,9.5
 ```
 
 Lead `way` into every room without crossing walls; nothing stops the robot during the mapping pass.
+
+### Replay a drive
+
+Feed the recorded odometry and lidar scans back through planar navigation and mapping:
+
+```bash
+brant drive --replay target/drive/drive.mcap --output target/drive-replay
+```
+
+For a repeatable run, name the input and output folders in a config and pass it to `brant drive`:
+
+```toml
+[source]
+kind = "recording"
+path = "target/drive/drive.mcap"
+
+[output]
+folder = "target/drive-replay"
+```
+
+The output folder holds `replay.mcap`, `track.svg`, `map.yaml` and `map.pgm`. Replay follows recorded motion, so goals
+and simulated rooms are unnecessary.
+
+### Record hardware sensors
+
+Use [`[source] kind = "hardware"`](../vehicle/hardware.md) to capture a GNSS receiver and IMU on Linux. The resulting
+geodetic recording can be replayed with `brant fly` or `brant sail`.
 
 ## Check the result
 
@@ -139,8 +182,6 @@ brant-view target/drive/drive.mcap
 
 - **None of this has run on a real robot yet.** `Mapper` and `Guide` are hardware-agnostic and Brant has
   [drivers](../extending/drivers.md) for two lidars and one robot base, but all runs so far are simulated.
-- **`brant replay` cannot replay `drive.mcap`** because its filters are built around an IMU. To re-run mapping with other
-  [`Mapper`](../../learn/rooms/slam.md) settings on the same scans, read them with `brant_cli::drive::ScanRecord`.
 - **An IMU alone is not enough to map.** At least one odometry source is required alongside the lidar.
 
 ## Next

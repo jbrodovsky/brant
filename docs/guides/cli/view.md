@@ -72,4 +72,4 @@ its tracks. The remaining tabs are described in
 ## Next
 
 - [Diagnose a log](doctor.md) with `brant doctor`.
-- [Replay a log](replay.md) through another filter and inspect `replay.mcap` in `brant-view`.
+- [Replay a flight](fly.md#replay-a-flight) or [a drive](drive.md#replay-a-drive) and inspect `replay.mcap` in `brant-view`.

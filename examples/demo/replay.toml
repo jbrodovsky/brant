@@ -1,7 +1,7 @@
 # Compares two filters on the flight of the demo, without GNSS for 20 s of every minute.
 #
 #     brant fly examples/demo/multirotor.toml
-#     brant replay examples/demo/replay.toml
+#     brant doctor compare examples/demo/replay.toml
 
 [source]
 kind = "recording"

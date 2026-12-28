@@ -250,7 +250,7 @@ Motive streams no rigid body with this number.
 
 ### Both at once, on Linux
 
-[`brant record`](../cli/record.md) reads the receiver and the chip on a computer such as a Raspberry Pi, navigates with them and writes a
+[Hardware mode](../vehicle/hardware.md) reads the receiver and the chip on a computer such as a Raspberry Pi, navigates with them and writes a
 log. That needs no code.
 
 ### When a device fails
@@ -299,5 +299,5 @@ weak for the motor.
 
 - [When a part fails](../../concepts/failures.md): how the autopilot handles silent or faulty sensors.
 - [Sources of positions](outside.md): supply motion capture or other external positions to the autopilot.
-- [Record](../cli/record.md): log a GNSS receiver and IMU on Linux with `brant record`.
+- [Record real sensors on Linux](../vehicle/hardware.md): log a GNSS receiver and IMU using a vehicle config.
 - [Firmware and messages](firmware.md): connect drivers to `step` on a microcontroller.

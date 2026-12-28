@@ -1,11 +1,11 @@
-"""What is in a flight log, what is wrong in it, and what it would have been like without GNSS."""
+"""Flight logs, diagnoses, GNSS outage analysis and sensor error budgets."""
 
 from dataclasses import dataclass
 from typing import Any
 
 import polars as pl
 
-from brant.program import AnyPath, read_json, results_file, run, table
+from brant.program import AnyPath, Config, config_file, read_json, results_file, run, table
 
 
 @dataclass(frozen=True)
@@ -73,7 +73,7 @@ def read(log: AnyPath) -> Log:
 
 
 def convert(log: AnyPath, output: AnyPath, *, gnss_delay_s: float | None = None) -> None:
-    """Turn a `log` of PX4 or ArduPilot into an `output` for `replay`, whose name ends in ``.mcap``.
+    """Turn a `log` of PX4 or ArduPilot into an ``.mcap`` file for `fly`, `sail` or `compare`.
 
     A name that ends in ``.parquet`` makes it a table. `gnss_delay_s` is how long a fix was on its way, if the log
     doesn't say it right.
@@ -100,7 +100,7 @@ class Diagnosis:
     """What is wrong with the navigation in a log."""
 
     report: dict[str, Any]
-    """All that ``brant doctor --json`` says."""
+    """All that ``brant doctor check --json`` says."""
 
     text: str
     """The report to read."""
@@ -123,7 +123,7 @@ class Diagnosis:
 def diagnose(log: AnyPath) -> Diagnosis:
     """Say what is wrong with the navigation in a `log` of PX4, ArduPilot or Brant."""
     with results_file(".json") as path:
-        text = run("doctor", log, "--json", path)
+        text = run("doctor", "check", log, "--json", path)
         return Diagnosis(read_json(path), text)
 
 
@@ -153,3 +153,23 @@ def outage(log: AnyPath, *, length_s: int = 60, every_s: int = 10, gnss_delay_s:
         results["count"],
         results["reference_m"],
     )
+
+
+@dataclass(frozen=True)
+class Budget:
+    """How much each source of sensor error costs a simulated flight or boat trip."""
+
+    summary: dict[str, Any]
+    """The run count, seed, error measure and totals."""
+
+    parts: pl.DataFrame
+    """A row for each source of error, its error alone, its share and the total error with half of it."""
+
+
+def budget(config: Config, *, runs: int = 20) -> Budget:
+    """Measure the sources of error in a simulated flight or boat trip using `runs` seeds for each set of errors."""
+    with config_file(config) as path, results_file(".json") as output:
+        run("doctor", "budget", path, "--runs", str(runs), "--json", output)
+        results = read_json(output)
+    parts = table(results.pop("parts"), "source", "alone_m", "share", "whole_with_half_m")
+    return Budget(results, parts)
