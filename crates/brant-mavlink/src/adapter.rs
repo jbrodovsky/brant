@@ -18,7 +18,7 @@ use crate::modes::{listed, mode_of};
 use crate::news;
 use crate::odometry::fixes;
 use crate::reader::{Content, Heard, Peer};
-use crate::settings::{Settings, SettingsError};
+use crate::settings::{OdometryOrigin, Settings, SettingsError};
 use crate::vehicle::{Vehicle, version};
 use crate::voice::{AUTOPILOT, Lately, Output, Voice};
 
@@ -26,6 +26,8 @@ use crate::voice::{AUTOPILOT, Lately, Output, Voice};
 const HEARTBEAT_INTERVAL: Micros = Micros(1_000_000);
 /// How long the vehicle has for its answer to a request.
 const PATIENCE: Micros = Micros(1_000_000);
+/// Why a vehicle in a local frame gets no mission.
+const NO_PLACE: &str = "the vehicle is nowhere on the Earth, and the places of a MAVLink mission are on it";
 
 /// A request of a ground station that the vehicle hasn't answered yet.
 #[derive(Debug, Clone, Copy)]
@@ -69,10 +71,10 @@ impl Adapter {
     /// Returns a [`SettingsError`] if one of the `settings` can't be used.
     pub fn new(settings: Settings) -> Result<Self, SettingsError> {
         settings.check()?;
-        let origin = settings.odometry_origin.map(crate::Origin::to_geodetic).transpose();
+        let plane = settings.odometry_origin.map(OdometryOrigin::to_plane).transpose();
         Ok(Self {
             settings,
-            odometry_plane: origin.map_err(SettingsError::OdometryOrigin)?.map(TangentPlane::new),
+            odometry_plane: plane.map_err(SettingsError::OdometryOrigin)?,
             voice: Voice::new(settings.system_id),
             lately: Lately::default(),
             vehicle: Vehicle::default(),
@@ -266,6 +268,7 @@ impl Adapter {
         }
         let messages = [
             self.vehicle.position(&self.settings),
+            self.vehicle.local_position(),
             self.vehicle.attitude(),
             self.vehicle.instruments(&self.settings),
         ];
@@ -443,6 +446,9 @@ impl Adapter {
         if self.transfer.is_some() {
             return Some("another mission is just coming");
         }
+        if self.vehicle.is_local() {
+            return Some(NO_PLACE);
+        }
         if let Some(reason) = self.hangar.why_not_ready() {
             return Some(reason);
         }
@@ -473,6 +479,7 @@ impl Adapter {
         use mavlink::MessageData;
         use mavlink::dialects::common as is;
         let settings = &self.settings;
+        let is_local = self.vehicle.is_local();
         let message = match number {
             is::AVAILABLE_MODES_DATA::ID => {
                 let mut result = MavResult::MAV_RESULT_DENIED;
@@ -488,6 +495,11 @@ impl Adapter {
             is::EXTENDED_SYS_STATE_DATA::ID => Some(self.vehicle.whereabouts()),
             is::CURRENT_MODE_DATA::ID => Some(self.vehicle.current_mode()),
             is::MISSION_CURRENT_DATA::ID => Some(self.mission_state()),
+            is::LOCAL_POSITION_NED_DATA::ID if is_local => self.vehicle.local_position(),
+            // It will never have these.
+            is::HOME_POSITION_DATA::ID | is::GLOBAL_POSITION_INT_DATA::ID if is_local => {
+                return MavResult::MAV_RESULT_UNSUPPORTED;
+            }
             is::HOME_POSITION_DATA::ID => self.vehicle.home(settings),
             is::ESTIMATOR_STATUS_DATA::ID => self.vehicle.certainty(),
             is::GLOBAL_POSITION_INT_DATA::ID => self.vehicle.position(settings),
@@ -572,6 +584,9 @@ impl Adapter {
         }
         if self.vehicle.armed().is_some() {
             return refused("it is armed, and takes a mission only when it is disarmed");
+        }
+        if self.vehicle.is_local() {
+            return refused(NO_PLACE);
         }
         if !self.vehicle.has_fresh_start(now) {
             return refused("the vehicle doesn't know yet where it is, and measures its mission from there");

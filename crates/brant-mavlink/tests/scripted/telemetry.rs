@@ -4,7 +4,7 @@ use brant_mavlink::mavlink::dialects::common::{
     MavState, MavSysStatusSensor, MavType, TIMESYNC_DATA,
 };
 use brant_mavlink::mavlink::{MAVLinkV1MessageRaw, MavHeader, MessageData as _};
-use brant_mavlink::{Origin, Settings, SettingsError, VehicleKind};
+use brant_mavlink::{OdometryOrigin, Origin, Settings, SettingsError, VehicleKind};
 use brant_msgs::FromVehicle;
 use brant_msgs::message::{
     Aid, CommanderStatus, Failsafe, Mode, NoisyImu, OutsideAid, OutsideStatus, OutsideTrouble, PositionSource, Status,
@@ -398,7 +398,7 @@ fn settings_that_cannot_work_are_refused() {
         }),
         SettingsError::LoiterRadius
     );
-    let odometry_origin = Some(nowhere);
+    let odometry_origin = Some(OdometryOrigin::Geodetic(nowhere));
     let error = refuse(Settings {
         odometry_origin,
         ..good

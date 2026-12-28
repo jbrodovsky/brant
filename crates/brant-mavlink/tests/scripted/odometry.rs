@@ -1,5 +1,5 @@
 use brant_mavlink::mavlink::dialects::common::{MavFrame, MavMessage, ODOMETRY_DATA};
-use brant_mavlink::{Origin, Settings, VehicleKind};
+use brant_mavlink::{OdometryOrigin, Origin, Settings, VehicleKind};
 use brant_msgs::ToVehicle;
 use brant_msgs::message::{OutsideFix, OutsideMeasurement};
 
@@ -10,11 +10,15 @@ const NAN: f32 = f32::NAN;
 
 /// A flying vehicle that takes `ODOMETRY` from an origin at its start, from component 197 of its own system.
 fn peer() -> Peer {
-    let origin = Origin {
+    peer_from(OdometryOrigin::Geodetic(Origin {
         latitude_deg: PLACE.0,
         longitude_deg: PLACE.1,
         height_m: f64::from(PLACE.2),
-    };
+    }))
+}
+
+/// The same with another origin.
+fn peer_from(origin: OdometryOrigin) -> Peer {
     let mut peer = Peer::new(Settings {
         odometry_origin: Some(origin),
         ..Settings::new(VehicleKind::Multirotor)
@@ -119,6 +123,33 @@ fn position_and_velocity_go_to_the_vehicle_with_their_uncertainty() {
     // Forward is east now. The attitude is 0.02 rad off, and at 2 m/s that is 0.04 m/s.
     let with_attitude = |sigma: f32| sigma.hypot(0.04);
     assert_close(sigma_ned_m_s, [0.2, 0.1, 0.3].map(with_attitude));
+}
+
+/// In a hall that is nowhere on the Earth, the numbers are already those that the vehicle wants.
+#[test]
+fn a_vehicle_in_a_local_frame_gets_the_position_as_it_came() {
+    let mut peer = peer_from(OdometryOrigin::Local);
+    let mut message = odometry(&peer);
+    let (fixes, texts) = sent(&mut peer, &message);
+    assert_eq!(texts, Vec::<String>::new());
+    let OutsideMeasurement::LocalPosition {
+        position_ned_m,
+        sigma_ned_m,
+    } = fixes[0].measured
+    else {
+        panic!("{fixes:?}");
+    };
+    assert_eq!(position_ned_m, [100.0, 0.0, -5.0]);
+    assert_close(sigma_ned_m, [0.2, 0.3, 0.5]);
+    assert!(matches!(fixes[1].measured, OutsideMeasurement::Velocity { .. }));
+
+    message.y = f32::INFINITY;
+    let (fixes, texts) = sent(&mut peer, &message);
+    assert_eq!(fixes.len(), 1);
+    assert_eq!(
+        texts,
+        ["A part of ODOMETRY from 197 isn't used: its position is no place"]
+    );
 }
 
 #[test]

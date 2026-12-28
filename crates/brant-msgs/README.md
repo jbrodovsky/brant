@@ -18,14 +18,14 @@ before there is a board.
 | Heartbeat | It notes the time, as with every message |
 | Request: arm, disarm, hold, continue, return or land | It answers `Ok`, or why not |
 | Mission item, with its number and the checksum of the mission | It answers once all items are there |
-| Outside fix: a position, a velocity or a heading, with its source, its time and how uncertain it is | It checks it, and keeps it in reserve or uses it. A heading only counts before the flight |
+| Outside fix: a position on the Earth or in a local frame, a velocity or a heading, with its source, its time and how uncertain it is | It checks it, and keeps it in reserve or uses it. A heading only counts before the flight |
 
 | The vehicle sends | With |
 |---|---|
 | Answer to a request | `Ok`, or the reason with its numbers |
 | Answer to a mission | `Ok`, or the item that is wrong |
 | Status | Mode, item, what is doubted and since when, what keeps it from arming, what fails, and what it does about that |
-| Solution | Position, velocity, attitude, and how uncertain each is. While disarmed, where it would start from |
+| Solution | Position on the Earth or in a local frame, velocity, attitude, and how uncertain each is. While disarmed, where it would start from |
 | Outside status | Which source of positions leads, whether GNSS is used, and for each source of outside fixes it is used or in reserve, or what is wrong with it, and since when |
 
 - **There is no request to take off.** Arming starts the mission.
@@ -75,7 +75,7 @@ proposals: this crate sends nothing by itself.
 | Answer to a request | 12 | 108 | now and then | |
 | Answer to a mission | 16 | 113 | now and then | |
 | Status | 36 | 244 | 2 times a second | 1.2 % |
-| Solution | 95 | 100 | 5 times a second | 8.2 % |
+| Solution | 96 | 101 | 5 times a second | 8.3 % |
 | Outside status | 39 | 182 | once a second | 0.7 % |
 
 A frame has at most 256 bytes. The longest mission has 32 items, which take a quarter of a second.

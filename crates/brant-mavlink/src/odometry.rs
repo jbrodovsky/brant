@@ -114,6 +114,16 @@ fn measured_position(
 ) -> Result<OutsideMeasurement, Useless> {
     let sigma_ned_m = standard_deviations(&block(&odometry.pose_covariance)).ok_or(Useless::PositionUncertainty)?;
     let local = Vec3::from_si(Vector3::from(place.map(f64::from)));
+    if plane.is_local() {
+        // These are the axes and the origin of the vehicle's own frame.
+        let is_place = place.iter().all(|number| number.is_finite());
+        return is_place
+            .then_some(OutsideMeasurement::LocalPosition {
+                position_ned_m: place,
+                sigma_ned_m,
+            })
+            .ok_or(Useless::Position);
+    }
     let place = Geodetic::from_ecef(&plane.to_ecef(&local)).map_err(|_| Useless::Position)?;
     Ok(OutsideMeasurement::Position {
         latitude_deg: place.latitude().get::<angle::degree>(),
