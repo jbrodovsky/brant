@@ -8,8 +8,10 @@ import rerun as rr
 from rerun.chunk import RrdReader
 from strapdown_viewer import run
 from strapdown_viewer.command import show
+from strapdown_viewer.geometry import Plane
 
 from brant_viewer.command import DASHBOARD
+from brant_viewer.flight import add_path
 
 DEMO = Path(__file__).parents[2] / "target/demo"
 
@@ -92,6 +94,29 @@ def test_the_speed_is_compared_with_the_one_that_was_asked_for(vehicle, speed, t
     shown = show_flight(vehicle, tmp_path / "flight.rrd")
     times, asked = shown.plot("flight/asked/speed")
     assert np.median(np.abs(asked[:, 0] - shown.between(f"truth/{speed}", times))) < 1.0
+
+
+class Sheet:
+    """Takes the place of a vehicle in the viewer, and keeps the path that it is to show."""
+
+    def __init__(self, plane: Plane) -> None:
+        self.plane = plane
+        self.path = np.empty((0, 3))
+
+    def scalars(self, *_) -> None:
+        """The plots aren't looked at here."""
+
+    def track(self, _name, _times, positions, _colour, longest_step) -> None:
+        self.path = positions
+
+
+def test_a_path_in_a_local_frame_is_flat():
+    sheet = Sheet(Plane.local_at(np.array([5.0, 1.0, -2.0])))
+    asked = dict.fromkeys(["course_rad", "speed_m_s", "climb_rate_m_s", "cross_track_m"], 0.0)
+    far = {"closest_north_m": 3000.0, "closest_east_m": 4000.0, "closest_height_m": 12.0}
+    add_path(sheet, [{"time_us": 0.0} | asked | far])
+    # 5 km from the origin, the Earth would be 2 m lower.
+    assert np.allclose(sheet.path, [[3000.0, 4000.0, -10.0]])
 
 
 def test_a_file_that_is_no_log_is_an_error(tmp_path, capsys):
