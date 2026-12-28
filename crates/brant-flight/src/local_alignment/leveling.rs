@@ -263,6 +263,11 @@ impl Leveling {
         self.start_over_because(Missing::ImuData);
     }
 
+    /// Ends the rest because the vehicle moves in a way that the IMU doesn't show.
+    pub(super) fn start_over_after(&mut self, movement: HiddenMovement) {
+        self.start_over_because(Missing::HiddenMovement(movement));
+    }
+
     fn start_over_because(&mut self, reason: Missing) {
         self.standstill.start_over();
         self.standing = Err(reason);
@@ -275,7 +280,7 @@ impl Leveling {
 
     /// Whether the vehicle stood at this time, and has ever since.
     pub(super) fn stood_at(&self, time: Micros) -> bool {
-        self.standing.is_ok_and(|rest| rest.since <= time)
+        self.standing.as_ref().is_ok_and(|rest| rest.since <= time)
     }
 
     /// Looks whether the vehicle stands, and adds the increment to what was measured at rest if it does. After an error,
@@ -299,27 +304,28 @@ impl Leveling {
     }
 
     fn rest_on(&mut self, end: Micros, increment: &ImuIncrement) {
-        let mut rest = self.standing.unwrap_or_else(|reason| {
+        if let Err(reason) = self.standing {
             let after = match reason {
                 Missing::HiddenMovement(movement) => Some(movement),
                 _ => None,
             };
-            Rest::since(Micros(end.0.saturating_sub(increment.interval.0)), after)
-        });
-        let moved = rest.add(increment, &self.config.noise);
-        self.standing = Ok(rest);
-        if let Some(moved) = moved {
-            self.start_over_because(Missing::HiddenMovement(moved));
+            let since = Micros(end.0.saturating_sub(increment.interval.0));
+            self.standing = Ok(Rest::since(since, after));
+        }
+        let rest = self.standing.as_mut().ok();
+        if let Some(moved) = rest.and_then(|rest| rest.add(increment, &self.config.noise)) {
+            self.start_over_after(moved);
         }
     }
 
     /// What was measured since the vehicle stands, or why it isn't said to stand `now`.
-    pub(super) fn rest(&self, now: Micros) -> Result<Rest, Missing> {
-        let is_silent = |since: &Micros| now.since(*since).is_some_and(|silence| silence > IMU_SILENCE);
+    pub(super) fn rest(&self, now: Micros) -> Result<&Rest, Missing> {
+        // If the data are from much later than `now`, the clock has gone back.
+        let is_silent = |since: &Micros| now.0.abs_diff(since.0) > IMU_SILENCE.0;
         if let Some(since) = self.time.filter(is_silent) {
             return Err(Missing::ImuSilent { since });
         }
-        self.standing
+        self.standing.as_ref().map_err(|reason| *reason)
     }
 
     /// Levels the vehicle with the mean specific force, which points up at rest.

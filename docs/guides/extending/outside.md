@@ -155,8 +155,12 @@ let config = LocalAlignmentConfig {
 let in_a_hall = LocalAlignment::new(config)?;
 ```
 
-**Nothing checks a pose that you assign,** and it is the same for every start. If the vehicle has moved since, put it back
-before you arm it again, or take the pose from a source. `LocalAlignment` never asks for GNSS, whatever the ranking says.
+**Nothing checks a pose that you assign.** If the vehicle can be carried between two starts, take the pose from a source.
+**With `position_from` alone, the heading is still the one that you assign,** and north by default. `LocalAlignment` never asks for
+GNSS, whatever the ranking says.
+
+**Let the vehicle stand still.** A turn of 0.1° per second looks like a bias of the gyroscope. Without a source of headings, nothing
+finds it, and with one it takes a while.
 
 A `Commander` takes either and says what is still missing. It can't arm a vehicle in a local frame yet.
 

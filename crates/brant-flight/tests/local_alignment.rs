@@ -22,8 +22,8 @@ use strapdown::{
     AccelBiasWalk, AccelNoise, Aligner, Alignment, AlignmentConfig, BaroBiasWalk, BiasSigmas, Body, Covariance,
     DifferentialDrive, Estimator, FixVelocity, Geodetic, GnssFix, GyroBiasWalk, GyroNoise, HeadingFix, HeadingOrigin,
     HiddenMovement, ImuIncrement, InsConfig, InsNoise, LatitudeLongitude, Ltp, MagBiasWalk, Micros, Missing, NavError,
-    PlanarConfig, PlanarNavigator, PlanarPose, PlanarStart, PositionFix, PositionOrigin, RollPitchHeading, Rot,
-    SensorEvent, SensorProblem, SensorSample, SourceId, StartState, StatedHeading, TangentPlane, Vec3, WheelRates,
+    NavSolution, PlanarConfig, PlanarNavigator, PlanarPose, PlanarStart, PositionFix, PositionOrigin, RollPitchHeading,
+    Rot, SensorEvent, SensorProblem, SensorSample, SourceId, StartState, StatedHeading, TangentPlane, Vec3, WheelRates,
     WindWalk, earth_rate, gravity,
 };
 
@@ -644,8 +644,12 @@ fn an_event_that_comes_twice_or_out_of_order_changes_nothing() {
     bench.wait(6.0, &samples);
     let before = bench.start();
     let far = position(CAPTURE, [50.0, 0.0, 0.0], 0.01);
-    for time in [bench.now, at(3.0)] {
-        bench.alignment.handle(&event(time, far)).unwrap();
+    for measured_at in [bench.now, at(3.0)] {
+        let late = SensorEvent {
+            available_at: bench.now,
+            ..event(measured_at, far)
+        };
+        bench.alignment.handle(&late).unwrap();
     }
     assert_eq!(bench.start(), before);
 }
@@ -674,7 +678,16 @@ fn a_bad_measurement_is_refused_and_the_next_one_counts() {
     let what = "position fix";
     let covariance = "position fix covariance";
     let sigma = "heading fix sigma";
+    let SensorSample::Position(good) = position(CAPTURE, [1.0, 0.0, 0.0], 0.01) else {
+        panic!("it isn't a position")
+    };
+    let no_arm = SensorSample::Position(PositionFix {
+        lever_arm: Vec3::from_si(Vector3::new(0.0, f64::NAN, 0.0)),
+        ..good
+    });
+    let lever_arm = "position fix lever arm";
     for (bad, error) in [
+        (no_arm, NavError::NonFinite { what: lever_arm }),
         (
             position(CAPTURE, [f64::NAN, 0.0, 0.0], 0.01),
             NavError::NonFinite { what },
@@ -719,6 +732,15 @@ fn settings_that_cannot_be_are_refused_by_name() {
     let what = "start position sigma";
     assert_eq!(
         refused(LocalAlignmentConfig::planar(less_than_sure)),
+        NavError::Invalid { what }
+    );
+    let too_sure = LocalPose {
+        heading_sigma: Angle::default(),
+        ..pose
+    };
+    let what = "start heading sigma";
+    assert_eq!(
+        refused(LocalAlignmentConfig::planar(too_sure)),
         NavError::Invalid { what }
     );
     let what = "start heading";
@@ -789,6 +811,237 @@ fn with_noise_the_start_is_there_and_as_good_as_it_says() {
         f64::from(without) < 0.01 * f64::from(asked),
         "{without} of {asked} without a start"
     );
+}
+
+/// What five minutes of a steady turn give, with an IMU with noise and ten headings a second that are good to `sigma`.
+struct Turned {
+    /// For how much of the time there was a start.
+    share: f64,
+    /// The largest error of the gyroscope's bias in it, over its stated deviation.
+    worst: f64,
+    found_a_turn: bool,
+}
+
+/// A vehicle that turns at `rate`. Both in degrees.
+fn turn_steadily(rate: f64, sigma: f64, seed: u64) -> Turned {
+    let mut random = ChaCha8Rng::seed_from_u64(seed);
+    let mut normal = move || -> f64 { StandardNormal.sample(&mut random) };
+    let mut bench = with_capture(LocalAlignmentConfig::spatial(LocalPose::default(), &noise(), biases()));
+    let mut starts = 0.0;
+    let mut worst: f64 = 0.0;
+    let mut found_a_turn = false;
+    for tenth in 1..=3_000 {
+        let facing = heading(CAPTURE, 0.1 * rate * f64::from(tenth) + sigma * normal(), sigma);
+        for _ in 0..10 {
+            let turning = Reading {
+                force: Vector3::new(0.0, 0.0, -G) + Vector3::from_fn(|_, _| 0.1 * normal()),
+                rate: Vector3::new(0.0, 0.0, rate.to_radians()) + Vector3::from_fn(|_, _| 0.01 * normal()),
+            };
+            bench.hold(turning, 0.01, &[position(CAPTURE, [0.0; 3], 0.01), facing]);
+        }
+        match bench.alignment.start(bench.now) {
+            Ok(start) => {
+                starts += 1.0;
+                worst = worst.max(start.biases.gyro.si().z.abs() / start.sigmas.gyro_bias.value);
+            }
+            Err(missing) => {
+                let is_turn = |reason| matches!(reason, Missing::HiddenMovement(HiddenMovement::Turn(_)));
+                found_a_turn |= missing.reasons().any(is_turn);
+            }
+        }
+    }
+    Turned {
+        share: starts / 3_000.0,
+        worst,
+        found_a_turn,
+    }
+}
+
+/// The IMU takes it for the bias of its gyroscope, so what the headings show has to end the rest of the IMU, too.
+#[test]
+fn a_steady_turn_is_found_by_the_headings() {
+    for (rate, sigma, most) in [
+        (0.1, 0.5, 0.2),
+        (0.2, 0.5, 0.05),
+        (0.1, 1.0, 0.45),
+        (0.2, 1.0, 0.15),
+        (0.3, 1.0, 0.05),
+    ] {
+        for seed in 0..5 {
+            let turned = turn_steadily(rate, sigma, seed);
+            let Turned { share, worst, .. } = turned;
+            println!("{rate} deg/s, good to {sigma}: a start for {share:.3} of the time, {worst:.1} deviations off");
+            assert!(turned.found_a_turn, "{rate} deg/s, good to {sigma}");
+            assert!(share < most, "{rate} deg/s, good to {sigma}: {share}");
+        }
+    }
+    // One that doesn't turn has a start for all but the first 12 s.
+    let still = turn_steadily(0.0, 1.0, 9);
+    assert!(still.share > 0.95 && !still.found_a_turn, "{}", still.share);
+}
+
+/// Neither does the IMU show a drift at a constant speed, here of 1 cm a second.
+#[test]
+fn a_steady_drift_is_found_by_the_positions() {
+    let mut bench = with_capture(LocalAlignmentConfig::spatial(LocalPose::default(), &noise(), biases()));
+    let mut times_found = 0;
+    let mut stood = true;
+    for tenth in 0..600 {
+        let north = 0.001 * f64::from(tenth);
+        let samples = [position(CAPTURE, [north, 0.0, 0.0], 0.01), heading(CAPTURE, 0.0, 1.0)];
+        bench.hold(leaning(0.0, 0.0), 0.1, &samples);
+        let missing = bench.alignment.start(bench.now).err();
+        let reason = missing.and_then(|missing| missing.reasons().next());
+        let moves = matches!(reason, Some(Missing::HiddenMovement(HiddenMovement::Distance(_))));
+        if moves && stood {
+            times_found += 1;
+        }
+        stood = !moves;
+    }
+    assert!(times_found >= 2, "{times_found}");
+}
+
+/// Its measurements are 4.9 s apart, so that most seconds have none.
+#[test]
+fn a_source_that_is_seldom_heard_is_enough() {
+    let mut alignment = with_capture(LocalAlignmentConfig::planar(LocalPose::default())).alignment;
+    for number in 0..50 {
+        let now = at(0.7 + 4.9 * f64::from(number));
+        for sample in [position(CAPTURE, [1.0, 0.0, 0.0], 0.01), heading(CAPTURE, 0.0, 1.0)] {
+            alignment.handle(&event(now, sample)).unwrap();
+        }
+        assert_eq!(alignment.start(now).is_ok(), number >= 2, "{number}");
+    }
+}
+
+/// The clock of the vehicle is set anew, and begins at zero.
+#[test]
+fn if_the_clock_goes_back_the_old_pose_is_gone() {
+    let there = [position(CAPTURE, [1.0, 0.0, 0.0], 0.01), heading(CAPTURE, 0.0, 1.0)];
+    let mut bench = with_capture(LocalAlignmentConfig::planar(LocalPose::default()));
+    bench.wait(8.0, &there);
+    bench.start();
+    bench.now = Micros(0);
+    assert!(bench.says().starts_with("nothing from position source 3"));
+    let elsewhere = [position(CAPTURE, [2.0, 0.0, 0.0], 0.01), heading(CAPTURE, 90.0, 1.0)];
+    bench.wait(4.0, &elsewhere);
+    assert!(bench.says().contains("has been heard for only 3 s"), "{}", bench.says());
+    bench.wait(2.0, &elsewhere);
+    assert_near([bench.start().position.si().x], [2.0], 1e-9);
+
+    let mut bench = Bench::new(spatial(assigned()));
+    bench.hold(leaning(0.0, 0.0), 13.0, &[]);
+    bench.start();
+    bench.now = Micros(0);
+    assert!(bench.says().starts_with("no IMU data since"), "{}", bench.says());
+}
+
+/// A number so large that its square is none.
+#[test]
+fn an_absurd_position_contradicts_the_others() {
+    let mut bench = with_capture(LocalAlignmentConfig::planar(LocalPose::default()));
+    let facing = heading(CAPTURE, 0.0, 1.0);
+    let here = position(CAPTURE, [1.0, 0.0, 0.0], 0.01);
+    bench.wait(8.0, &[here, facing]);
+    bench.start();
+    bench.wait(0.1, &[position(CAPTURE, [1e200, 0.0, 0.0], 0.01), facing]);
+    assert!(
+        bench.says().starts_with("position source 3 disagrees"),
+        "{}",
+        bench.says()
+    );
+    bench.wait(0.1, &[here, facing]);
+    assert!(
+        bench.says().starts_with("position source 3 disagrees"),
+        "{}",
+        bench.says()
+    );
+    bench.wait(6.0, &[here, facing]);
+    assert_near([bench.start().position.si().x], [1.0], 1e-9);
+}
+
+/// The end of a run in a local frame.
+fn end_at(place: [f64; 3], heading: f64) -> NavSolution {
+    let attitude = Rot::<Body, Ltp>::from_roll_pitch_heading(RollPitchHeading {
+        roll: degrees(2.0),
+        pitch: degrees(-3.0),
+        heading: degrees(heading),
+    });
+    NavSolution {
+        time: at(100.0),
+        position: Vec3::from_si(Vector3::from(place)),
+        velocity: Vec3::zeros(),
+        attitude: TangentPlane::local().axes() * attitude,
+        accel_bias: Vec3::zeros(),
+        gyro_bias: Vec3::zeros(),
+        position_covariance: Covariance::from_standard_deviations::<length::meter>([0.2, 0.3, 0.7]),
+        velocity_covariance: Covariance::from_standard_deviations::<velocity::meter_per_second>([0.1; 3]),
+        attitude_covariance: Covariance::from_standard_deviations::<angle::degree>([0.1, 0.1, 4.0]),
+    }
+}
+
+#[test]
+fn an_assigned_pose_goes_on_from_where_the_last_run_ended() {
+    let end = end_at([7.0, 8.0, -0.5], -60.0);
+    let mut alignment = planar(assigned());
+    alignment.start_over_after(&end);
+    let start = alignment.start(at(101.0)).unwrap();
+    // The height of the floor stays as it was assigned.
+    assert_near(start.position.si().iter().copied(), [7.0, 8.0, -1.5], 1e-12);
+    assert_near(angles(&start), [0.0, 0.0, -60.0], 1e-9);
+    assert_near([start.sigmas.position.value], [0.3], 1e-9);
+    assert_near([start.sigmas.heading.get::<angle::degree>()], [4.0], 1e-9);
+    // Starting over once more, without a run, doesn't take it back.
+    alignment.start_over();
+    assert_near([alignment.start(at(102.0)).unwrap().position.si().x], [7.0], 1e-12);
+
+    let mut bench = Bench::new(spatial(assigned()));
+    bench.hold(leaning(0.0, 0.0), 13.0, &[]);
+    bench.alignment.start_over_after(&end);
+    assert_eq!(bench.missing(), [Missing::ImuData]);
+    bench.now = at(100.0);
+    bench.hold(leaning(1.0, 0.0), 13.0, &[]);
+    let start = bench.start();
+    assert_near(start.position.si().iter().copied(), [7.0, 8.0, -0.5], 1e-12);
+    assert_near(angles(&start), [1.0, 0.0, -60.0], 1e-9);
+    assert_near([start.sigmas.position.value], [0.7], 1e-9);
+}
+
+/// Each part by itself: what a source says doesn't come from the last run.
+#[test]
+fn what_a_source_says_is_measured_anew_after_a_run() {
+    let config = LocalAlignmentConfig {
+        position_from: Some(CAPTURE),
+        ..LocalAlignmentConfig::planar(assigned())
+    };
+    let mut bench = Bench::new(LocalAlignment::new(config).unwrap());
+    let there = [position(CAPTURE, [1.0, 2.0, 0.0], 0.01)];
+    bench.wait(6.0, &there);
+    bench.alignment.start_over_after(&end_at([7.0, 8.0, 0.0], -60.0));
+    let problem = SensorProblem::Silent;
+    assert_eq!(
+        bench.missing(),
+        [Missing::Positions {
+            source: CAPTURE,
+            problem
+        }]
+    );
+    bench.wait(6.0, &there);
+    let start = bench.start();
+    assert_near(start.position.si().iter().copied(), [1.0, 2.0, -1.5], 1e-9);
+    assert_near(angles(&start), [0.0, 0.0, -60.0], 1e-9);
+}
+
+/// Nobody knows where the vehicle is then, so no navigator can be made from it, and the old pose isn't used as if it were good.
+#[test]
+fn after_a_run_that_ended_nowhere_no_navigator_starts() {
+    for end in [end_at([f64::NAN, 0.0, 0.0], 0.0), end_at([0.0; 3], f64::NAN)] {
+        let mut alignment = planar(assigned());
+        alignment.start_over_after(&end);
+        let start = alignment.start(at(101.0)).unwrap();
+        assert!(start.position.si().iter().all(|number| number.is_finite()));
+        assert!(matches!(navigator(&start), Err(NavError::NonFinite { .. })));
+    }
 }
 
 fn place() -> Geodetic {

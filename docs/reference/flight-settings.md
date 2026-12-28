@@ -45,10 +45,10 @@ Three modules in `brant_flight` supply matched sets of settings that have been f
 |---|---|---|---|
 | `LocalAlignmentConfig` | `pose` | `LocalPose` | Where the vehicle starts, as far as no source is to say so |
 | `LocalAlignmentConfig` | `position_from` | `Option<SourceId>` | `None` takes the pose; a source has to be heard for 5 s |
-| `LocalAlignmentConfig` | `heading_from` | `Option<SourceId>` | The same for the heading; worse than 30° counts as none |
+| `LocalAlignmentConfig` | `heading_from` | `Option<SourceId>` | `None` takes that of the pose, also with a `position_from`; worse than 30° counts as none |
 | `LocalAlignmentConfig` | `imu` | `Option<LevelingConfig>` | `None` on a plane; otherwise noise, biases and what counts as standing |
 | `LocalPose` | `position`, `heading` | `Vec3<Ltp, Position>`, `Angle` | Origin, heading north |
-| `LocalPose` | `position_sigma`, `heading_sigma` | `Length`, `Angle` | 1 cm, 1° |
+| `LocalPose` | `position_sigma`, `heading_sigma` | `Length`, `Angle` | 1 cm, 1°; more than zero |
 
 ### Failsafe defaults
 

@@ -20,8 +20,9 @@
 //! [`LocalAlignmentConfig::planar`] is for a robot, a car or a boat. Its pose is assigned, so there is nothing to wait for:
 //! it needs no IMU, and doesn't look at one. The vehicle is said to be level.
 //!
-//! **Nothing checks the pose.** If the vehicle isn't there when it is armed, its navigation is wrong by as much. The pose is also
-//! that of every later flight. So put the vehicle back before you arm it again, or use a source.
+//! **Nothing checks the pose.** If the vehicle isn't there when it is armed, its navigation is wrong by as much. After a run, it
+//! goes on from where the navigation has it by then, if [`start_over_after`](Aligner::start_over_after) says so. With
+//! [`start_over`](Aligner::start_over) alone, it is the same pose again. If somebody carries the vehicle in between, use a source.
 //!
 //! # In three dimensions
 //!
@@ -30,7 +31,19 @@
 //! over. Nothing at rest shows the heading, so that is assigned or from a source. The nose must not point straight up or down.
 //!
 //! The biases of the accelerometer, the barometer and the magnetometer can't be seen, so they are zero, with the uncertainty
-//! that you state. **A slow turn is taken for a bias of the gyroscope** unless the heading is from a source.
+//! that you state. The bias of the gyroscope has the Earth's rate in it, up to 0.004 degrees per second. That is right for a
+//! navigator that knows nothing of the Earth, but only for the heading at the start.
+//!
+//! **A slow turn is taken for a bias of the gyroscope.** With an assigned heading, nothing finds it. A source of headings does
+//! after a while, and the alignment starts over. In simulation, with ten headings a second, vehicles that turned for five minutes
+//! still had a start for this much of the time, with a bias that is wrong by the rate of the turn:
+//!
+//! | Headings good to | 0.1 degrees per second | 0.2 | 0.3 |
+//! |---|---|---|---|
+//! | 0.5 degrees | 9 % | none | |
+//! | 1 degree | 36 % | 9 % | 1 % |
+//!
+//! So make sure that the vehicle stands.
 //!
 //! # From a source
 //!
@@ -41,7 +54,11 @@
 //! the assigned pose.
 //!
 //! **If a measurement contradicts those before, the 5 s begin again,** whether the source is wrong or somebody carries the
-//! vehicle. The same happens once the vehicle has crept away by more than the errors explain.
+//! vehicle. The same happens once the newest 5 s contradict the first: then the vehicle turns or drifts slowly, and the rest of its
+//! IMU begins again, too. For a turn, each heading counts as if it had an error of its own, so state a larger deviation for a
+//! source whose error wanders.
+//!
+//! **With a source for the position only, the heading is what the pose assumes:** north by default.
 //!
 //! **GNSS is never asked,** even if the [ranking](crate::ranking) of a commander has it first: it says nothing about a place in a
 //! local frame.
@@ -57,12 +74,12 @@ use strapdown::uom::si::f64::{Angle, Length, Velocity};
 use strapdown::uom::si::length::meter;
 use strapdown::uom::si::velocity::meter_per_second;
 use strapdown::{
-    Aligner, BiasSigmas, Body, ExcessNoise, HeadingFix, ImuId, InsNoise, Ltp, Micros, Missing, NavError, NotAligned,
-    Position, PositionFix, PositionOrigin, RollPitchHeading, Rot, SensorEvent, SensorProblem, SensorSample, SourceId,
-    StartBiases, StartSigmas, StartState, TangentPlane, Vec3,
+    Aligner, BiasSigmas, Body, ExcessNoise, HeadingFix, HiddenMovement, ImuId, InsNoise, Ltp, Micros, Missing,
+    NavError, NavSolution, NotAligned, Position, PositionFix, PositionOrigin, RollPitchHeading, Rot, SensorEvent,
+    SensorProblem, SensorSample, SourceId, StartBiases, StartSigmas, StartState, TangentPlane, Vec3,
 };
 
-use agreement::{Agreement, Disbelief, HEARD_ENOUGH};
+use agreement::{Agreement, Disbelief, Errors, HEARD_ENOUGH, News, Stamps};
 use leveling::{Level, Leveling, Rest};
 
 pub use leveling::LevelingConfig;
@@ -77,16 +94,17 @@ const ROUNDING: f64 = 1e-9;
 /// A pose in a local frame that somebody knows, and how well.
 ///
 /// The default is the origin, level and heading north, good to 1 cm and 1 degree. If the frame is wherever the vehicle starts,
-/// there is no error in that. But an unscented filter can't start from a deviation of zero.
+/// there is no error in that. But a [`PlanarNavigator`](strapdown::PlanarNavigator) and an unscented filter can't start from a
+/// deviation of zero, so that is refused.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LocalPose {
     /// Where the vehicle is, from the origin of the frame along its axes. Down is positive, so 2 m above the origin are -2 m.
     pub position: Vec3<Ltp, Position>,
     /// Where its forward axis points, from the first axis of the frame ("north") towards the second.
     pub heading: Angle,
-    /// The standard deviation of the position along each axis.
+    /// The standard deviation of the position along each axis. More than zero.
     pub position_sigma: Length,
-    /// The standard deviation of the heading.
+    /// The standard deviation of the heading. More than zero.
     pub heading_sigma: Angle,
 }
 
@@ -109,8 +127,37 @@ impl LocalPose {
         if !self.heading.is_finite() {
             return Err(NavError::NonFinite { what: "start heading" });
         }
-        check_deviation(self.position_sigma.value, "start position sigma")?;
-        check_deviation(self.heading_sigma.value, "start heading sigma")
+        check_more_than_zero(self.position_sigma.value, "start position sigma")?;
+        check_more_than_zero(self.heading_sigma.value, "start heading sigma")
+    }
+
+    /// Takes the position of `end`, but for the height if it `is_planar`.
+    fn go_on_from_position(&mut self, end: &NavSolution, is_planar: bool) {
+        let mut position = *TangentPlane::local().to_local(&end.position).si();
+        let mut variances = end.position_covariance.si().diagonal();
+        if is_planar {
+            position.z = self.position.si().z;
+            variances.z = 0.0;
+        }
+        if is_finite(&position) && is_finite(&variances) {
+            self.position = Vec3::from_si(position);
+            self.position_sigma = Length::new::<meter>(libm::sqrt(variances.max()));
+        } else {
+            self.position_sigma = Length::new::<meter>(f64::INFINITY);
+        }
+    }
+
+    /// Takes the heading of `end`.
+    fn go_on_from_heading(&mut self, end: &NavSolution) {
+        let to_plane = TangentPlane::local().axes().inverse();
+        let heading = (to_plane * end.attitude).roll_pitch_heading().heading;
+        let variance = end.attitude_covariance.si().m33;
+        if heading.is_finite() && variance.is_finite() {
+            self.heading = heading;
+            self.heading_sigma = Angle::new::<radian>(libm::sqrt(variance));
+        } else {
+            self.heading_sigma = Angle::new::<radian>(f64::INFINITY);
+        }
     }
 }
 
@@ -121,7 +168,8 @@ pub struct LocalAlignmentConfig {
     pub pose: LocalPose,
     /// Which source says where the vehicle is, by each [`SensorSample::Position`]. `None` takes the `pose`.
     pub position_from: Option<SourceId>,
-    /// Which source says where it points, by each [`SensorSample::Heading`]. `None` takes the `pose`.
+    /// Which source says where it points, by each [`SensorSample::Heading`]. `None` takes the `pose`, also if a
+    /// source gives the position: the vehicle then has to point where the pose says.
     pub heading_from: Option<SourceId>,
     /// The IMU that shows how the vehicle leans, in three dimensions. `None` if it moves on a plane.
     pub imu: Option<LevelingConfig>,
@@ -211,13 +259,21 @@ impl LocalAlignment {
         Ok(Self {
             leveling: config.imu.map(Leveling::new).transpose()?,
             config,
-            positions: Agreement::default(),
+            positions: Agreement::new(Errors::Lasting),
             lever_arm: Vec3::zeros(),
-            headings: Agreement::default(),
+            headings: Agreement::new(Errors::Independent),
         })
     }
 
-    fn forget_sources(&mut self) {
+    /// Starts over because a source shows that the vehicle moves. On a plane, only that source does.
+    fn start_over_after_moving(&mut self, movement: HiddenMovement) {
+        if let Some(leveling) = &mut self.leveling {
+            leveling.start_over_after(movement);
+            self.forget_sources();
+        }
+    }
+
+    const fn forget_sources(&mut self) {
         self.positions.forget();
         self.headings.forget();
     }
@@ -229,10 +285,10 @@ impl LocalAlignment {
             .is_none_or(|leveling| leveling.stood_at(measured_at))
     }
 
-    fn hear_position(&mut self, measured_at: Micros, fix: &PositionFix) -> Result<(), NavError> {
+    fn hear_position(&mut self, stamps: Stamps, fix: &PositionFix) -> Result<(), NavError> {
+        check_position(fix)?;
         let covariance = *fix.covariance.si();
-        check_position(fix.position.si(), &covariance)?;
-        if self.config.position_from != Some(fix.source) || !self.counts(measured_at) {
+        if self.config.position_from != Some(fix.source) || !self.counts(stamps.measured_at) {
             return Ok(());
         }
         let (position, covariance) = if self.leveling.is_some() {
@@ -240,21 +296,27 @@ impl LocalAlignment {
         } else {
             along_ground(fix.position.si(), &covariance)
         };
-        if self.positions.hear(measured_at, |from| position - from, &covariance) {
+        let news = self.positions.hear(stamps, |from| position - from, &covariance);
+        if news != News::Old {
             self.lever_arm = fix.lever_arm;
+        }
+        if let News::Moved(distance) = news {
+            self.start_over_after_moving(HiddenMovement::Distance(Length::new::<meter>(distance)));
         }
         Ok(())
     }
 
-    fn hear_heading(&mut self, measured_at: Micros, fix: &HeadingFix) -> Result<(), NavError> {
+    fn hear_heading(&mut self, stamps: Stamps, fix: &HeadingFix) -> Result<(), NavError> {
         check_heading(fix)?;
-        if self.config.heading_from == Some(fix.source) && self.counts(measured_at) {
+        if self.config.heading_from == Some(fix.source) && self.counts(stamps.measured_at) {
             let offset_from =
                 |from: &Vector3<f64>| Vector3::new(half_turn_at_most(fix.heading.value - from.x), 0.0, 0.0);
             let variance = fix.sigma.value * fix.sigma.value;
             // The other two numbers are always zero, whatever their variance is.
             let covariance = Matrix3::from_diagonal(&Vector3::new(variance, 1.0, 1.0));
-            self.headings.hear(measured_at, offset_from, &covariance);
+            if let News::Moved(angle) = self.headings.hear(stamps, offset_from, &covariance) {
+                self.start_over_after_moving(HiddenMovement::Turn(Angle::new::<radian>(angle)));
+            }
         }
         Ok(())
     }
@@ -362,11 +424,9 @@ impl Aligner for LocalAlignment {
     ///
     /// On a plane, no IMU sample gives an error. In three dimensions, a bad one makes the alignment start over.
     fn handle(&mut self, event: &SensorEvent) -> Result<(), NavError> {
-        // A clock that is ahead must not make all that follows look old.
-        let measured_at = event.measured_at.min(event.available_at);
         let handled = match (&event.sample, &mut self.leveling) {
-            (SensorSample::Position(fix), _) => return self.hear_position(measured_at, fix),
-            (SensorSample::Heading(fix), _) => return self.hear_heading(measured_at, fix),
+            (SensorSample::Position(fix), _) => return self.hear_position(event.into(), fix),
+            (SensorSample::Heading(fix), _) => return self.hear_heading(event.into(), fix),
             (SensorSample::Imu(increment), Some(leveling)) => leveling.handle(event.measured_at, increment),
             (SensorSample::ImuGap { .. }, Some(leveling)) => {
                 leveling.start_over();
@@ -389,7 +449,7 @@ impl Aligner for LocalAlignment {
     fn start(&self, now: Micros) -> Result<StartState, NotAligned> {
         let rest = self.leveling.as_ref().map(|leveling| leveling.rest(now)).transpose();
         let rest = rest.map_err(NotAligned::because)?;
-        let too_short = rest.as_ref().and_then(Rest::too_short);
+        let too_short = rest.and_then(Rest::too_short);
         if let Some(time) = too_short.filter(|_| rest.is_some_and(|rest| rest.stood() < HEARD_ENOUGH)) {
             // The sources haven't had the time to be heard.
             return Err(NotAligned::because(time));
@@ -400,7 +460,7 @@ impl Aligner for LocalAlignment {
         }
         let marker = marker.map_err(NotAligned::because)?;
         let heading = heading.map_err(NotAligned::because)?;
-        let level = match (&self.leveling, &rest) {
+        let level = match (&self.leveling, rest) {
             (Some(leveling), Some(rest)) => leveling.level(rest),
             _ => Level::on_a_plane(now),
         };
@@ -412,6 +472,24 @@ impl Aligner for LocalAlignment {
             leveling.start_over();
         }
         self.forget_sources();
+    }
+
+    /// Starts over after a run that ended with the solution `end`. What is assigned goes on from there, with the uncertainty
+    /// that the solution states: the position if no source is asked for it, and the heading likewise. On a plane, the height
+    /// stays as it was assigned. All that a source says is measured anew.
+    ///
+    /// If the solution isn't a number, nobody knows where the vehicle is. The uncertainty is infinite then, which a navigator
+    /// refuses.
+    fn start_over_after(&mut self, end: &NavSolution) {
+        self.start_over();
+        let is_planar = self.leveling.is_none();
+        let pose = &mut self.config.pose;
+        if self.config.position_from.is_none() {
+            pose.go_on_from_position(end, is_planar);
+        }
+        if self.config.heading_from.is_none() {
+            pose.go_on_from_heading(end);
+        }
     }
 
     /// Takes the position from `origin` from now on. **[`PositionOrigin::Gnss`] changes nothing,** and neither does any origin
@@ -483,11 +561,26 @@ fn check_deviation(number: f64, what: &'static str) -> Result<(), NavError> {
     Ok(())
 }
 
-/// Checks what strapdown checks of a [`PositionFix`] on a local plane, and gives the same errors.
-fn check_position(position: &Vector3<f64>, covariance: &Matrix3<f64>) -> Result<(), NavError> {
-    if !is_finite(position) {
-        return Err(NavError::NonFinite { what: "position fix" });
+/// The same for one that has to be more than zero.
+fn check_more_than_zero(number: f64, what: &'static str) -> Result<(), NavError> {
+    check_deviation(number, what)?;
+    if number <= 0.0 {
+        return Err(NavError::Invalid { what });
     }
+    Ok(())
+}
+
+/// Checks that all numbers of a fix are some, and that its covariance can be one.
+fn check_position(fix: &PositionFix) -> Result<(), NavError> {
+    for (vector, what) in [
+        (fix.position.si(), "position fix"),
+        (fix.lever_arm.si(), "position fix lever arm"),
+    ] {
+        if !is_finite(vector) {
+            return Err(NavError::NonFinite { what });
+        }
+    }
+    let covariance = fix.covariance.si();
     let what = "position fix covariance";
     if !covariance.iter().all(|number| number.is_finite()) {
         return Err(NavError::NonFinite { what });
@@ -504,10 +597,5 @@ fn check_heading(fix: &HeadingFix) -> Result<(), NavError> {
     if !fix.heading.is_finite() {
         return Err(NavError::NonFinite { what: "heading fix" });
     }
-    let what = "heading fix sigma";
-    check_deviation(fix.sigma.value, what)?;
-    if fix.sigma <= Angle::default() {
-        return Err(NavError::Invalid { what });
-    }
-    Ok(())
+    check_more_than_zero(fix.sigma.value, "heading fix sigma")
 }
