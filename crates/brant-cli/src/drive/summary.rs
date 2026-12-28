@@ -53,7 +53,7 @@ impl GuardSummary {
     }
 }
 
-/// Why a drive was over before the robot had tried all of its goals.
+/// Why a drive was over before the robot had tried all of its goals, or didn't end as it should.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Stopped {
@@ -63,6 +63,8 @@ pub enum Stopped {
     NotFound,
     /// The autopilot stopped the robot and disarmed it, for this reason.
     Disarmed(String),
+    /// The robot was at its last goal or had given it up, but didn't come to rest within 30 s after that. So it was never disarmed.
+    StillArmed,
 }
 
 impl Display for Stopped {
@@ -71,6 +73,7 @@ impl Display for Stopped {
             Self::NoLidar => write!(f, "its lidar was silent"),
             Self::NotFound => write!(f, "it didn't find itself on the map where it was told to be"),
             Self::Disarmed(why) => write!(f, "{why}"),
+            Self::StillArmed => write!(f, "it didn't come to rest, so it is still armed"),
         }
     }
 }
@@ -83,13 +86,16 @@ pub struct DriveSummary {
     pub plan: String,
     /// How long the drive took, with the mapping.
     pub duration: Micros,
-    /// When the robot had seen the whole building, or had found itself on the map that it had, and began to drive to its goals.
+    /// When the robot had seen the whole building, or had found itself on the map that it had, and began to drive to its goals. If it
+    /// [stopped](Self::stopped) before that, this is when it did.
     pub mapped: Micros,
+    /// Whether the robot came as far as that.
+    pub knows_rooms: bool,
     /// Whether it had a map from the start.
     pub had_map: bool,
     /// One for each goal, in their order. If the robot [stopped](Self::stopped), those that it hasn't come to are missing.
     pub goals: Vec<GoalSummary>,
-    /// Why the drive was over early, if it was.
+    /// Why the drive was over early or didn't end as it should, if that is so.
     pub stopped: Option<Stopped>,
     /// How far the robot was from where it took itself to be on its map, at the end of each scan.
     pub position_error: Size<Length>,
@@ -177,7 +183,12 @@ impl DriveSummary {
 impl Display for DriveSummary {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         let (duration, mapped) = (self.duration.as_seconds(), self.mapped.as_seconds());
-        let did = if self.had_map { "found itself in" } else { "mapped" };
+        let did = match (self.knows_rooms, self.had_map) {
+            (true, true) => "found itself in",
+            (true, false) => "mapped",
+            (false, true) => "didn't find itself in",
+            (false, false) => "mapped only a part of",
+        };
         writeln!(
             f,
             "The drive took {duration:.1} s. In the first {mapped:.1} s, the robot {did} \"{}\".\n",
@@ -192,9 +203,13 @@ impl Display for DriveSummary {
                 Some(Reason::Blocked) => writeln!(f, "It gave up goal {number}: something is in the way.")?,
             }
         }
-        if let Some(stopped) = &self.stopped {
-            let next = self.goals.len().saturating_add(1);
-            writeln!(f, "It stopped before it was at goal {next}: {stopped}.")?;
+        match &self.stopped {
+            None => {}
+            Some(stopped @ Stopped::StillArmed) => writeln!(f, "The drive has no end: {stopped}.")?,
+            Some(stopped) => {
+                let next = self.goals.len().saturating_add(1);
+                writeln!(f, "It stopped before it was at goal {next}: {stopped}.")?;
+            }
         }
         if self.guard.slowed.max(self.guard.stopped) > 0 {
             let GuardSummary { slowed, stopped, .. } = self.guard;

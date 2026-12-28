@@ -53,7 +53,7 @@ pub enum DriveError {
     },
     /// Where the robot starts on its map can't be used. Nothing has driven.
     #[error("[map]: {0}")]
-    Start(&'static str),
+    Start(String),
     /// A setting of the output can't be used.
     #[error("[output]: {0}")]
     Output(&'static str),

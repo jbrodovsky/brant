@@ -33,6 +33,7 @@
 //! - **On a map that it has, it turns on the spot until it knows where it is.** If that takes longer than 30 s, the drive is over:
 //!   [`Stopped::NotFound`].
 //! - If its navigation or a part of the commander fails, it stands still and is disarmed: [`Stopped::Disarmed`].
+//! - If it doesn't come to rest within 30 s in the end, it stays armed: [`Stopped::StillArmed`].
 //!
 //! # What it leaves behind
 //!
@@ -138,9 +139,11 @@ pub enum DriveStart {
         map: PathBuf,
         /// Where it stands on that map, as far as anybody knows.
         pose: PlanarPose,
-        /// How far that may be off along each axis, as a standard deviation. 30 cm at most.
+        /// How far that may be off along each axis, as a standard deviation. At most
+        /// [`LARGEST_POSITION_SIGMA_M`](MapConfig::LARGEST_POSITION_SIGMA_M).
         position_sigma: Length,
-        /// How far the heading may be off, as a standard deviation. 10 degrees at most.
+        /// How far the heading may be off, as a standard deviation. At most
+        /// [`LARGEST_HEADING_SIGMA_DEG`](MapConfig::LARGEST_HEADING_SIGMA_DEG).
         heading_sigma: Angle,
     },
 }
@@ -157,22 +160,21 @@ impl DriveStart {
         else {
             return Ok(pilot::exactly_at(plan.start()));
         };
-        let is_within = |sigma: f64, most: f64| sigma > 0.0 && sigma <= most;
-        if !is_within(position_sigma.get::<meter>(), 0.3) {
-            return Err(DriveError::Start(
-                "position_sigma_m: it must be more than zero, and at most 0.3",
-            ));
+        let largest = MapConfig::LARGEST_POSITION_SIGMA_M;
+        if !(*position_sigma > Length::default() && *position_sigma <= Length::new::<meter>(largest)) {
+            return Err(sigma_error("position_sigma_m", largest));
         }
-        if !is_within(heading_sigma.get::<degree>(), 10.0) {
-            return Err(DriveError::Start(
-                "heading_sigma_deg: it must be more than zero, and at most 10",
-            ));
+        let largest = MapConfig::LARGEST_HEADING_SIGMA_DEG;
+        if !(*heading_sigma > Angle::default() && *heading_sigma <= Angle::new::<degree>(largest)) {
+            return Err(sigma_error("heading_sigma_deg", largest));
         }
         if ![pose.north.value, pose.east.value, pose.heading.value]
             .iter()
             .all(|number| number.is_finite())
         {
-            return Err(DriveError::Start("north_m, east_m and heading_deg have to be finite"));
+            return Err(DriveError::Start(
+                "north_m, east_m and heading_deg have to be finite".to_owned(),
+            ));
         }
         Ok(PlanarStart {
             time: Micros(0),
@@ -239,6 +241,11 @@ fn guard(lidar: &LidarConfig) -> Result<CollisionGuard, ControlFault> {
             radius: LidarRobot::radius(),
         })
     })
+}
+
+/// What is wrong with this key of `[map]`.
+fn sigma_error(key: &str, largest: f64) -> DriveError {
+    DriveError::Start(format!("{key}: it must be more than zero, and at most {largest}"))
 }
 
 /// How the robot rolls, if that is what the sensor saw: its wheels or a camera.
@@ -556,7 +563,7 @@ impl<'a> Drive<'a> {
         Ok(reached)
     }
 
-    /// Has the robot come to rest, and disarms it.
+    /// Has the robot come to rest, and disarms it. If it doesn't within 30 s, that is why the drive has failed.
     fn land(&mut self) -> Result<(), DriveError> {
         let stopped = self.stopped.take();
         self.pilot.land();
@@ -566,8 +573,8 @@ impl<'a> Drive<'a> {
             }
             self.go_on()?;
         }
-        // Whatever happens now is no reason any more.
-        self.stopped = stopped;
+        // What stopped the drive before counts first. Only a robot that is still armed has failed now.
+        self.stopped = stopped.or_else(|| self.pilot.end().is_none().then_some(Stopped::StillArmed));
         Ok(())
     }
 
@@ -642,7 +649,7 @@ pub fn run_with(
         drive.is_guarded = true;
         drive.find_itself()?;
     }
-    let mapped = drive.robot.now();
+    let (mapped, knows_rooms) = (drive.robot.now(), drive.stopped.is_none());
     let places_before = drive.robot.way().count();
     let goals = drive.go_to_all(&config.goals, &config.zones)?;
     drive.land()?;
@@ -660,6 +667,7 @@ pub fn run_with(
         plan: config.plan.name().to_owned(),
         duration: drive.robot.now(),
         mapped,
+        knows_rooms,
         had_map: !is_mapping,
         goals,
         stopped: drive.stopped,
@@ -689,21 +697,22 @@ fn check(config: &DriveConfig) -> Result<(), DriveError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Drive, DriveConfig, DriveStart, SpeedTurn};
+    use super::{Drive, DriveConfig, DriveStart, SpeedTurn, Stopped};
     use crate::config::Output;
-    use brant_world::{FloorPlan, LidarConfig, LidarRobot, MotionSensors, position};
+    use brant_world::{FloorPlan, LidarConfig, LidarRobot, MotionSensors, Seen, position};
+    use std::cell::Cell;
     use std::fs;
+    use strapdown::SensorSample;
     use strapdown::uom::si::f64::{AngularVelocity, Velocity};
     use strapdown::uom::si::length::centimeter;
     use strapdown::uom::si::velocity::meter_per_second;
 
-    /// Whoever steers sees nothing and wants straight on, and the commander does as it is told. A wall is 2 m ahead.
-    #[test]
-    fn a_stop_by_the_guard_reaches_the_wheels_whatever_the_autopilot_wants() {
+    /// A robot in a cell, 1 m from the walls beside it and 2 m from the one ahead.
+    fn in_a_cell(name: &str) -> DriveConfig {
         let plan = "name = \"cell\"\nstart = { north = 1.0, east = 1.0 }\n\
                     walls = [[[0.0, 0.0], [3.0, 0.0], [3.0, 2.0], [0.0, 2.0], [0.0, 0.0]]]";
-        let folder = std::env::temp_dir().join(format!("brant_guarded_drive_{}", std::process::id()));
-        let config = DriveConfig {
+        let folder = std::env::temp_dir().join(format!("brant_{name}_{}", std::process::id()));
+        DriveConfig {
             plan: FloorPlan::from_toml(plan).unwrap(),
             start: DriveStart::EmptyMap,
             goals: Vec::new(),
@@ -711,8 +720,14 @@ mod tests {
             motion: MotionSensors::wheels(),
             lidar: LidarConfig::small(),
             seed: 1,
-            output: Output::new(folder.clone()),
-        };
+            output: Output::new(folder),
+        }
+    }
+
+    /// Whoever steers sees nothing and wants straight on, and the commander does as it is told. A wall is 2 m ahead.
+    #[test]
+    fn a_stop_by_the_guard_reaches_the_wheels_whatever_the_autopilot_wants() {
+        let config = in_a_cell("guarded_drive");
         let ahead = SpeedTurn {
             speed: Velocity::new::<meter_per_second>(0.5),
             turn_rate: AngularVelocity::default(),
@@ -740,6 +755,43 @@ mod tests {
             drive.guarded
         );
         drop(drive);
-        fs::remove_dir_all(folder).unwrap();
+        fs::remove_dir_all(&config.output.folder).unwrap();
+    }
+
+    /// Its wheels say that it still rolls, so its commander never disarms it.
+    #[test]
+    fn a_robot_that_does_not_come_to_rest_has_not_ended_its_drive() {
+        let config = in_a_cell("restless_drive");
+        let rolls = Cell::new(false);
+        let mut restless = |_: &LidarRobot, mut seen: Vec<Seen>| {
+            for seen in &mut seen {
+                if let Seen::Sensor(event) = seen
+                    && let SensorSample::Odometry(odometry) = &mut event.sample
+                    && let Some(forward) = &mut odometry.forward
+                    && rolls.get()
+                {
+                    // To and fro, so that it doesn't get far.
+                    let direction = if event.measured_at.0 / 500_000 % 2 == 0 {
+                        0.3
+                    } else {
+                        -0.3
+                    };
+                    forward.value = Velocity::new::<meter_per_second>(direction);
+                }
+            }
+            seen
+        };
+        let mut drive = Drive::new(&config, &mut restless).unwrap();
+        drive.stand().unwrap();
+        rolls.set(true);
+        drive.land().unwrap();
+        assert_eq!(drive.stopped, Some(Stopped::StillArmed));
+        // Once it stands, all is well.
+        rolls.set(false);
+        drive.stopped = None;
+        drive.land().unwrap();
+        assert_eq!(drive.stopped, None);
+        drop(drive);
+        fs::remove_dir_all(&config.output.folder).unwrap();
     }
 }

@@ -8,7 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{self, Command};
 
-use brant_cli::config::{DriveFile, Output, PlaceConfig};
+use brant_cli::config::{DriveFile, MapConfig, Output, PlaceConfig};
 use brant_cli::drive::{DriveConfig, DriveError, DriveStart, DriveSummary, ScanRecord, Stopped, run, run_with};
 use brant_devices::{PrintedTag, TagCamera, TagCameraConfig};
 use brant_map::{Mapper, MapperConfig, PoseHistory};
@@ -743,6 +743,50 @@ fn wheels_and_a_lidar_are_enough_to_start_beside_the_assigned_pose() {
     }
 }
 
+/// Whatever the config accepts has to work, with every kind of odometry that finds how the robot turns.
+#[test]
+fn a_robot_that_knows_as_little_as_it_may_still_sets_out() {
+    let start = on_the_map_of("map-vague-before", [0.2, -0.2, 10.0]);
+    let DriveStart::SavedMap { map, pose, .. } = start else {
+        panic!("{start:?}")
+    };
+    let sigmas = [
+        (MapConfig::LARGEST_POSITION_SIGMA_M, 5.0),
+        (0.1, MapConfig::LARGEST_HEADING_SIGMA_DEG),
+        (
+            MapConfig::LARGEST_POSITION_SIGMA_M,
+            MapConfig::LARGEST_HEADING_SIGMA_DEG,
+        ),
+    ];
+    for (position_sigma, heading_sigma) in sigmas {
+        for sensors in [
+            "[[sensors.odometry]]\nkind = 'wheels'\n",
+            "[[sensors.odometry]]\nkind = 'visual'\n",
+            "[[sensors.odometry]]\nkind = 'wheels'\n[sensors.imu]\nmodel = 'icm42688p'\n",
+        ] {
+            let folder = folder("map-vague");
+            let start = DriveStart::SavedMap {
+                map: map.clone(),
+                pose,
+                position_sigma: Length::new::<meter>(position_sigma),
+                heading_sigma: Angle::new::<degree>(heading_sigma),
+            };
+            let config = DriveConfig {
+                start,
+                motion: drive_with(&format!("{sensors}[sensors.lidar]\n"), &folder)
+                    .unwrap()
+                    .motion,
+                ..drive(ROOMS_AROUND_THE_ROBOT, &GOALS, &folder)
+            };
+            let summary = run(&config).unwrap();
+            assert!(
+                summary.is_success(),
+                "{position_sigma} m, {heading_sigma} degrees, {sensors}: {summary}"
+            );
+        }
+    }
+}
+
 /// It is in the other room, and doesn't drive anywhere with a pose that is wrong.
 #[test]
 fn a_robot_that_is_somewhere_else_on_the_map_does_not_set_out() {
@@ -762,6 +806,10 @@ fn a_robot_that_is_somewhere_else_on_the_map_does_not_set_out() {
         (Some(Stopped::NotFound), 0)
     );
     assert!(!summary.is_success());
+    assert!(
+        summary.to_string().contains("the robot didn't find itself in"),
+        "{summary}"
+    );
     assert!(places.iter().all(|place| place.norm() < 0.05));
 }
 

@@ -237,6 +237,11 @@ pub struct MapConfig {
 }
 
 impl MapConfig {
+    /// The largest [`position_sigma_m`](Self::position_sigma_m), in metres. When the robot trusts its navigation follows from it.
+    pub const LARGEST_POSITION_SIGMA_M: f64 = 0.3;
+    /// The largest [`heading_sigma_deg`](Self::heading_sigma_deg), in degrees.
+    pub const LARGEST_HEADING_SIGMA_DEG: f64 = 10.0;
+
     /// How far off a place is that somebody has marked on the floor, or read from the map, in metres.
     #[must_use]
     pub const fn default_position_sigma_m() -> f64 {

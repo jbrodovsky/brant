@@ -17,7 +17,7 @@ use brant_cli::config::{
 };
 use brant_cli::diagram::{Sheet, Viewer};
 use brant_cli::doctor;
-use brant_cli::drive::{self, DriveConfig};
+use brant_cli::drive::{self, DriveConfig, Stopped};
 use brant_cli::fly::{self, FlightError, FlightSummary};
 use brant_cli::outage::{self, OutageConfig};
 use brant_cli::plan::{plan_mission, write_mission};
@@ -109,11 +109,16 @@ enum Command {
         #[arg(short, long, value_name = "FILE.toml")]
         output: PathBuf,
     },
-    /// Let a robot map simulated rooms, and then drive where you say by that map.
+    /// Let a robot map simulated rooms, or give it a map of them, and have it drive where you say by that map.
     ///
     /// It takes a config file with the same sections as that of `fly`, or just --to. The rooms are an office of six, unless
-    /// there is a floor plan. The folder gets drive.mcap, a log with what the sensors measured, the
-    /// poses that the robot made of it and the truth, a plot, track.svg, and the map. It is an error if the robot gives a goal up or touches a wall.
+    /// there is a floor plan. With the map of an earlier drive in the [map] section of its config, the robot doesn't map them again, but
+    /// finds itself on it.
+    ///
+    /// The folder gets drive.mcap, a log with what the sensors measured, the poses that the robot made of it and the truth, and a plot,
+    /// track.svg. If the robot has made a map, that is there, too. It is an error if the robot gives a goal up, touches a wall, or stops
+    /// before its last goal: because its lidar falls silent, it doesn't find itself on its map, or its autopilot gives up. Nor may it
+    /// fail to come to rest in the end.
     Drive {
         /// The TOML config file. Paths in it are relative to the folder in which this command runs.
         config: Option<PathBuf>,
@@ -637,10 +642,12 @@ fn drive_as(config: &DriveConfig) -> Result<String, Box<dyn Error>> {
         return Ok(text);
     }
     print_to(io::stdout().lock(), &text)?;
-    if let Some(why) = &summary.stopped {
-        return Err(format!("the robot stopped before its last goal: {why}").into());
+    Err(match &summary.stopped {
+        Some(why @ Stopped::StillArmed) => format!("the drive has no end: {why}"),
+        Some(why) => format!("the robot stopped before its last goal: {why}"),
+        None => "the robot gave a goal up or touched a wall".to_owned(),
     }
-    Err("the robot gave a goal up or touched a wall".into())
+    .into())
 }
 
 /// Says where each picture was taken, one line for each.

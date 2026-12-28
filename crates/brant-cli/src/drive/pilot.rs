@@ -1,5 +1,7 @@
 //! The autopilot of the robot: a commander on the navigation of a room, which is nowhere on the Earth.
 
+use std::f64::consts::SQRT_2;
+
 use brant_flight::orientate::vehicle::path::LineOfSight;
 use brant_flight::{
     Armed, Commander, CommanderConfig, CommanderStatus, ControlFault, DifferentialRobot, DifferentialRobotManoeuvres,
@@ -21,6 +23,7 @@ use strapdown::{
 
 use super::DriveError;
 use super::finder::MAP;
+use crate::config::MapConfig;
 
 /// Makes the navigation from where the robot is armed.
 type MakeNavigator = Box<dyn Fn(&StartState) -> Result<PlanarNavigator, NavError>>;
@@ -165,23 +168,35 @@ pub(super) fn exactly_at(pose: PlanarPose) -> PlanarStart {
     }
 }
 
-/// From when on the robot isn't sure where it is: it doesn't set out then. What nothing has measured for a while is still good, because
-/// its wheels know how far they have rolled.
-pub(super) fn health_limits() -> HealthLimits {
+/// The largest uncertainty that a robot may start with on its map. The config says it for each axis, and the limits are for north and
+/// east together.
+fn largest_at_start() -> (Length, Angle) {
+    let along_each_axis = Length::new::<meter>(MapConfig::LARGEST_POSITION_SIGMA_M);
+    (
+        along_each_axis * SQRT_2,
+        Angle::new::<degree>(MapConfig::LARGEST_HEADING_SIGMA_DEG),
+    )
+}
+
+/// From when on the robot isn't sure where it is: it doesn't set out then. That is a little more than it may start with. What nothing
+/// has measured for a while is still good, because its wheels know how far they have rolled.
+fn health_limits() -> HealthLimits {
+    let (position, heading) = largest_at_start();
     HealthLimits {
-        position: Length::new::<centimeter>(40.0),
-        heading: Angle::new::<degree>(15.0),
+        position: 1.1 * position,
+        heading: 1.5 * heading,
         ..HealthLimits::default()
     }
 }
 
-/// From when on it stops where it is, until something finds it. The limits for aircraft are 50 m and 45 degrees. A robot that doesn't know
-/// its place to half a metre could be on the other side of a wall, or miss a door that is 1 m wide.
+/// From when on it stops where it is, until something finds it: 51 cm and 20 degrees. The limits for aircraft are 50 m and 45 degrees. A
+/// robot that doesn't know its place to half a metre could be on the other side of a wall, or miss a door that is 1 m wide.
 fn limits_to_stop() -> HealthLimits {
+    let (position, heading) = largest_at_start();
     HealthLimits {
-        position: Length::new::<centimeter>(50.0),
+        position: 1.2 * position,
         velocity: Velocity::new::<meter_per_second>(1.0),
-        heading: Angle::new::<degree>(20.0),
+        heading: 2.0 * heading,
         ..lost_limits()
     }
 }
@@ -236,7 +251,8 @@ fn vehicle(wheels: DifferentialDrive) -> Result<DifferentialRobotPilot, ControlF
             line_speed: Velocity::new::<meter_per_second>(0.5),
             slowing_time: seconds(1.0),
             arrival_distance: Length::new::<centimeter>(10.0),
-            still_speed: Velocity::new::<centimeter_per_second>(5.0),
+            // By a camera alone, the velocity of a robot that stands is off by up to 12 cm/s.
+            still_speed: Velocity::new::<centimeter_per_second>(20.0),
             still_time: seconds(1.0),
             waiting_time: seconds(10.0),
         },
