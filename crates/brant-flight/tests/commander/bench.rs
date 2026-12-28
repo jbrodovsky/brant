@@ -15,10 +15,10 @@ use strapdown::nalgebra::Vector3;
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Time};
 use strapdown::uom::si::{acceleration, angle, angular_velocity, length, magnetic_flux_density, time, velocity};
 use strapdown::{
-    AccelBiasWalk, AccelNoise, Alignment, AlignmentConfig, BaroBiasWalk, BiasSigmas, Covariance, Estimator,
-    FixVelocity, Geodetic, GnssFix, GyroBiasWalk, GyroNoise, HeadingOrigin, HealthLimits, ImuIncrement, InsConfig,
-    InsNoise, LatitudeLongitude, MagBiasWalk, MeasurementKind, MeasurementReport, Micros, NavError, NavSolution,
-    Outcome, SensorEvent, SensorSample, StartState, StatedHeading, Vec3, WindWalk,
+    AccelBiasWalk, AccelNoise, Aligner, Alignment, AlignmentConfig, BaroBiasWalk, BiasSigmas, Covariance, Ecef,
+    Estimator, FixVelocity, Geodetic, GnssFix, GyroBiasWalk, GyroNoise, HeadingOrigin, HealthLimits, ImuIncrement,
+    InsConfig, InsNoise, LatitudeLongitude, MagBiasWalk, MeasurementKind, MeasurementReport, Micros, NavError,
+    NavSolution, Ned, Outcome, Position, Rot, SensorEvent, SensorSample, StartState, StatedHeading, Vec3, WindWalk,
 };
 
 use crate::stand_in::{StandIn, Word};
@@ -82,11 +82,17 @@ pub(crate) struct Certain {
     /// From when on it is sure of its position.
     sure_from: Micros,
     belief: Rc<Cell<Belief>>,
+    /// Where the belief counts from, and along which axes.
+    origin: (Vec3<Ecef, Position>, Rot<Ned, Ecef>),
 }
 
 impl Certain {
     /// `sure_after` is the time that it takes to be sure.
-    fn new(start: &StartState, sure_after: Micros, belief: Rc<Cell<Belief>>) -> Self {
+    fn new(start: &StartState, sure_after: Micros, belief: Rc<Cell<Belief>>, frame: NavigationFrame) -> Self {
+        let origin = match frame {
+            NavigationFrame::Geodetic => place().to_ecef(),
+            NavigationFrame::Local => Vec3::zeros(),
+        };
         let sigma = if sure_after == Micros(0) { 0.1 } else { 10.0 };
         Self {
             solution: NavSolution {
@@ -102,6 +108,7 @@ impl Certain {
             },
             sure_from: after(start.time, sure_after),
             belief,
+            origin: (origin, frame.ned_to_ecef(&origin).unwrap()),
         }
     }
 }
@@ -113,9 +120,9 @@ impl Estimator for Certain {
                 self.solution.time = event.measured_at;
                 if event.measured_at >= self.sure_from {
                     let Belief { north, up, sigma } = self.belief.get();
-                    let place = place();
+                    let (origin, axes) = self.origin;
                     let offset = Vec3::north_east_down::<length::meter>(north, 0.0, -up);
-                    self.solution.position = place.to_ecef() + place.ned_to_ecef() * offset;
+                    self.solution.position = origin + axes * offset;
                     self.solution.position_covariance =
                         Covariance::from_standard_deviations::<length::meter>([sigma; 3]);
                 }
@@ -165,8 +172,8 @@ impl AttitudeLaw for NoTorque {}
 pub(crate) type MakeEstimator = Box<dyn Fn(&StartState) -> Result<Certain, NavError>>;
 
 /// A commander, and the sensors that it hears.
-pub(crate) struct Bench<V: Manoeuvres = StandIn> {
-    pub(crate) commander: Commander<Certain, LineOfSight<f64>, NoTorque, V, MakeEstimator>,
+pub(crate) struct Bench<V: Manoeuvres = StandIn, G = Alignment> {
+    pub(crate) commander: Commander<Certain, LineOfSight<f64>, NoTorque, V, MakeEstimator, G>,
     pub(crate) time: Micros,
     /// Where GNSS says that the vehicle is.
     pub(crate) place: Geodetic,
@@ -199,6 +206,17 @@ where
 {
     /// The estimator is sure of its position after `sure_after`.
     pub(crate) fn with(vehicle: V, sure_after: Micros) -> Self {
+        Self::on(vehicle, sure_after, alignment(), NavigationFrame::Geodetic)
+    }
+}
+
+impl<V, G> Bench<V, G>
+where
+    V: Vehicle<Command = Word, Motion = AttitudeThrust, Actuators = Word> + Manoeuvres + Clone,
+    G: Aligner<Start = StartState>,
+{
+    /// The same with another alignment, and for a vehicle that is said to navigate in `frame`.
+    pub(crate) fn on(vehicle: V, sure_after: Micros, alignment: G, frame: NavigationFrame) -> Self {
         let belief = Rc::new(Cell::new(Belief {
             north: 0.0,
             up: 0.0,
@@ -206,10 +224,11 @@ where
         }));
         let believed = Rc::clone(&belief);
         let make_estimator: MakeEstimator =
-            Box::new(move |start| Ok(Certain::new(start, sure_after, Rc::clone(&believed))));
+            Box::new(move |start| Ok(Certain::new(start, sure_after, Rc::clone(&believed), frame)));
         let follower = PathFollower::new(LineOfSight::new(20.0).unwrap());
+        let config = CommanderConfig { frame, ..config() };
         Self {
-            commander: Commander::new(alignment(), make_estimator, follower, NoTorque, vehicle, config()).unwrap(),
+            commander: Commander::new(alignment, make_estimator, follower, NoTorque, vehicle, config).unwrap(),
             time: Micros(0),
             place: place(),
             without_gnss: Micros(0)..Micros(0),

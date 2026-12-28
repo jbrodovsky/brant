@@ -44,27 +44,35 @@
 //! - **The places of the mission** count from where it is armed, as on the Earth, but along the axes of the frame: "north" is its
 //!   first axis. The [`Fences`] are [local](Fences::local), and count from the origin of the frame.
 //! - **GNSS is left out**, whatever the [ranking](crate::ranking) says.
-//! - **The next flight starts where the last one ended**, as far as nothing measures the pose. If the estimator had lost its way,
-//!   the pose is as uncertain as it said. To assign another one, make a new commander.
+//! - **The next flight starts where the last one ended**, as far as nothing measures the pose, and as uncertain as the estimator
+//!   was. If that had no solution any more, the vehicle can't be armed again ([`Obstacle::StartUnknown`]). To assign another
+//!   pose, make a new commander.
 //!
 //! **A robot or a boat with an assigned pose can go by its wheels or its log alone.** Nothing has measured that pose, so no
-//! measurement is too old: the [`silence`](HealthLimits::silence) and the
-//! [`attitude_silence`](HealthLimits::attitude_silence) of the [`health_limits`](CommanderConfig::health_limits) don't count for
-//! it. All limits on the uncertainty do. In two cases, the times count as well:
+//! measurement can be missing. The [`silence`](HealthLimits::silence) and the
+//! [`attitude_silence`](HealthLimits::attitude_silence) of the [`health_limits`](CommanderConfig::health_limits) only count while
+//! it hears a source, so it can pass a tag and go on by its wheels. The limits on the uncertainty count all the time.
 //!
-//! - The start is from a source. If a robot sees a tag only now and then, make both times as long as its wheels are good enough.
-//! - The vehicle [can lose height](Manoeuvres::can_lose_height). It needs something that sees it.
+//! - **Set the [`lost_limits`](CommanderConfig::lost_limits), which decide when it stops.** Those of
+//!   [`lost_limits()`](crate::lost_limits) are for aircraft: a robot in a room would drive on until its position is uncertain by
+//!   50 m.
+//! - If all that a source says is rejected, the position is [doubted](Armed::doubts) after the `silence`. **That stops
+//!   nothing.** The vehicle may have been somewhere else than you said, so look at the doubts and at
+//!   [`Status::outside`](crate::Status::outside).
+//! - A vehicle that started from a source is doubted whenever the source is silent for too long. If a robot starts at a tag
+//!   and sees the next one much later, make both times as long as its wheels are good enough.
+//! - One that [can lose height](Manoeuvres::can_lose_height) always needs something that sees it.
 //!
 //! All parts have to be for the same frame. What doesn't fit is refused:
 //!
 //! | What is in the other frame | What says so |
 //! |---|---|
 //! | The fences | [`Obstacle::FencesInOtherFrame`] |
-//! | The start, which is local for a vehicle on the Earth | [`Obstacle::StartInOtherFrame`] |
+//! | The start: more than 100 km from the origin of a local frame, or less than that from the centre of the Earth | [`Obstacle::StartInOtherFrame`] |
 //! | The estimator, which begins more than 1 km from the start | a [`Setting`](ControlFault::Setting) when it is armed |
 //!
-//! **If the start and the estimator are both on the Earth, and only the `frame` is local, nothing can tell:** a map may have its
-//! origin far away. An alignment by GNSS hears nothing then, and never gets ready.
+//! So the coordinates of a national grid or of UTM need [an origin of their own](crate::navigation_frame). An estimator on
+//! another local plane that is less than 1 km off isn't noticed.
 //!
 //! # Armed
 //!

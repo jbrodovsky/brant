@@ -4,13 +4,11 @@ use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length;
 use strapdown::{Ecef, Geodetic, Position, TangentPlane, Vec3};
 
+use crate::navigation_frame::FURTHEST_START;
 use crate::{Geofence, GeofenceError, Mission, MissionItem, NavigationFrame, Obstacle, Place};
 
 /// How many [`Fences`] a vehicle can have.
 pub const MOST_FENCES: usize = 8;
-
-/// How far from the origin of its fences a vehicle may be armed, in metres. Further away, that origin is a mistake.
-const FURTHEST_START: f64 = 100_000.0;
 
 /// All areas that a vehicle has to stay inside of, or outside of. With none, it may fly anywhere.
 ///

@@ -354,8 +354,10 @@ pub enum Obstacle {
     },
     /// Its fences are in another navigation frame than the vehicle: one is on the Earth, and the other is local.
     FencesInOtherFrame,
-    /// The place of its start is none in its navigation frame.
+    /// Its start is no place in its navigation frame.
     StartInOtherFrame,
+    /// Nobody knows where it is since its last flight.
+    StartUnknown,
 }
 
 /// One thing that the alignment of a vehicle lacks. `strapdown::Missing` explains each of them.

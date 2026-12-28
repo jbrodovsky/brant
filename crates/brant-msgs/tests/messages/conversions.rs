@@ -139,6 +139,7 @@ fn a_fence_reads_the_same_on_the_other_side() {
         Obstacle::CrossesFence { item: 3, fence: 2 },
         Obstacle::FencesInOtherFrame,
         Obstacle::StartInOtherFrame,
+        Obstacle::StartUnknown,
     ] {
         assert_eq!(message::Obstacle::from(obstacle).to_string(), obstacle.to_string());
     }

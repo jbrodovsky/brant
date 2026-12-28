@@ -2,14 +2,15 @@
 
 use brant_flight::orientate::vehicle::path::LineOfSight;
 use brant_flight::{
-    Commander, CommanderConfig, ControlFault, Fences, Geofence, Mission, MissionItem, Obstacle, OutsideLimits,
-    PathFollower, Place, Refusal, Request,
+    Commander, CommanderConfig, ControlFault, Fences, Geofence, LocalAlignment, LocalAlignmentConfig, LocalPose,
+    Mission, MissionItem, NavigationFrame, Obstacle, OutsideLimits, PathFollower, Place, Refusal, Request,
 };
-use strapdown::{HealthLimits, Micros, NavError};
+use strapdown::uom::si::length;
+use strapdown::{Covariance, Doubt, HealthLimits, Micros, NavError, PositionFix, SensorSample, SourceId, Vec3};
 
 use crate::bench::{
-    Bench, MakeEstimator, NoTorque, after, alignment, config, demo_mission, demo_mission_with_radius, disarmed, meters,
-    place, waypoint,
+    Belief, Bench, MakeEstimator, NoTorque, after, alignment, armed, config, demo_mission, demo_mission_with_radius,
+    disarmed, is_disarmed, meters, place, waypoint,
 };
 use crate::stand_in::StandIn;
 
@@ -207,4 +208,65 @@ fn local_fences_keep_a_vehicle_on_the_earth_from_arming() {
     );
     bench.commander.set_fences(Fences::default()).unwrap();
     assert_eq!(disarmed(&bench.step().status).ready, Ok(()));
+}
+
+/// A position from outside is fixed to the Earth for an [`Alignment`](strapdown::Alignment). In a local frame, its numbers would
+/// put the vehicle thousands of kilometres from the origin.
+#[test]
+fn a_start_on_the_earth_is_none_in_a_local_frame() {
+    let mut bench = Bench::on(StandIn::default(), Micros(500_000), alignment(), NavigationFrame::Local);
+    bench.commander.load(demo_mission()).unwrap();
+    let fix = PositionFix {
+        source: SourceId(1),
+        position: place().to_ecef(),
+        covariance: Covariance::from_standard_deviations::<length::meter>([1.0; 3]),
+        lever_arm: Vec3::zeros(),
+        is_reference: false,
+    };
+    for _ in 0..40 {
+        bench.late.push((SensorSample::Position(fix), Micros(0)));
+        bench.go_on(0.5);
+    }
+    let start = bench.commander.start_state().unwrap();
+    assert!((start.position - place().to_ecef()).norm() < meters(1.0));
+    let not_ready = disarmed(&bench.step().status).ready.unwrap_err();
+    assert_eq!(not_ready.reasons().collect::<Vec<_>>(), [Obstacle::StartInOtherFrame]);
+    assert_eq!(bench.commander.request(Request::Arm), Err(Refusal::NotReady(not_ready)));
+}
+
+/// An assigned pose goes on from where the last flight ended, and this one ended nowhere.
+#[test]
+fn after_a_flight_that_ended_nowhere_it_is_not_ready() {
+    let alignment = LocalAlignment::new(LocalAlignmentConfig::planar(LocalPose::default())).unwrap();
+    let mut bench = Bench::on(StandIn::default(), Micros(500_000), alignment, NavigationFrame::Local);
+    bench.commander.load(demo_mission()).unwrap();
+    bench.get_ready();
+    bench.belief.set(Belief {
+        north: f64::NAN,
+        up: 0.0,
+        sigma: 0.1,
+    });
+    bench.commander.request(Request::Arm).unwrap();
+    let output = bench.go_on_until(is_disarmed);
+    let status = disarmed(&output.status);
+    assert!(status.failed.is_some());
+    let not_ready = status.ready.unwrap_err();
+    assert_eq!(not_ready.reasons().collect::<Vec<_>>(), [Obstacle::StartUnknown]);
+    assert_eq!(bench.commander.request(Request::Arm), Err(Refusal::NotReady(not_ready)));
+}
+
+/// Unlike a robot, a vehicle that could fall isn't trusted without anything that sees it.
+#[test]
+fn a_flying_vehicle_at_an_assigned_pose_needs_measurements() {
+    let alignment = LocalAlignment::new(LocalAlignmentConfig::planar(LocalPose::default())).unwrap();
+    let mut bench = Bench::on(StandIn::default(), Micros(0), alignment, NavigationFrame::Local);
+    bench.commander.load(demo_mission()).unwrap();
+    bench.get_ready();
+    bench.commander.request(Request::Arm).unwrap();
+    bench.go_on(3.0);
+    bench.commander.request(Request::Hold).unwrap();
+    assert_eq!(armed(&bench.go_on(6.0).status).doubts.iter().next(), None);
+    let doubts = armed(&bench.go_on(2.0).status).doubts;
+    let doubted = doubts.iter().next().unwrap();
+    assert!(matches!(doubted.doubt, Doubt::NotMeasured { .. }), "{doubted}");
 }

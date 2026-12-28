@@ -87,6 +87,7 @@ impl fmt::Display for Obstacle {
             }
             Self::FencesInOtherFrame => write!(f, "{}", autopilot::Obstacle::FencesInOtherFrame),
             Self::StartInOtherFrame => write!(f, "{}", autopilot::Obstacle::StartInOtherFrame),
+            Self::StartUnknown => write!(f, "{}", autopilot::Obstacle::StartUnknown),
         }
     }
 }

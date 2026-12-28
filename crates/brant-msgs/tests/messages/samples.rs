@@ -397,6 +397,7 @@ fn failsafes() -> Vec<Message> {
         failed: None,
     })));
     all.push(disarmed(Err(not_ready(Obstacle::StartInOtherFrame)), None));
+    all.push(disarmed(Err(not_ready(Obstacle::StartUnknown)), None));
     all
 }
 

@@ -186,7 +186,8 @@ impl Adapter {
                 Obstacle::Alignment(_)
                 | Obstacle::NoMission
                 | Obstacle::FencesInOtherFrame
-                | Obstacle::StartInOtherFrame => {}
+                | Obstacle::StartInOtherFrame
+                | Obstacle::StartUnknown => {}
             }
         }
     }

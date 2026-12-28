@@ -166,9 +166,16 @@ A `Commander` takes either and says what is still missing. Its `frame` has to be
 `LocalAlignment`. If the fences, the start or the estimator are for the other frame, the vehicle can't be armed, and the commander
 says which of them is wrong.
 
-**A robot at an assigned pose can drive by its wheels alone,** for as long as its position is certain enough. Its
-`Disarmed::starts_from` is `None`. The next mission starts where the last one ended. An aircraft needs a source all the same: without
-one, it isn't trusted for longer than the `silence` of its `health_limits`.
+**The start has to be within 100 km of the origin of a local frame.** Further away, it is taken for a place on the Earth, and refused. So
+subtract an origin from the coordinates of a national grid or of UTM first.
+
+**A robot at an assigned pose can drive by its wheels alone,** for as long as its position is certain enough. Set the `lost_limits`,
+which decide when it stops: the defaults are for aircraft, and let the position get uncertain by 50 m. Its `Disarmed::starts_from`
+is `None`. The next mission starts where the last one ended. An aircraft needs a source all the same: without one, it isn't trusted for
+longer than the `silence` of its `health_limits`.
+
+**Watch `Status::outside` if there is a source, too.** If the robot stood somewhere else than you said, all that the source says is rejected.
+Then the position is doubted after the `silence`, but that doesn't stop the robot.
 
 ### What to send
 
