@@ -25,8 +25,8 @@ pub enum BudgetError {
     /// There are no flights to compare.
     #[error("a budget needs at least one run")]
     NoRuns,
-    /// The config is for a recorded log rather than a simulation.
-    #[error("an error budget needs a simulated flight or boat trip, not a recording")]
+    /// The config is for a recorded log or hardware source rather than a simulation.
+    #[error("an error budget needs a simulated flight or boat trip, not a recording or hardware source")]
     NotSimulated,
     /// A ground station commands the vehicle, so no two flights are the same.
     #[error("a budget needs a flight that is the same each time: take `[mavlink]` out, and name a mission or legs")]
@@ -255,7 +255,10 @@ pub fn run(config: &FlightConfig, runs: u32) -> Result<Budget, BudgetError> {
         return Err(BudgetError::GroundStation);
     }
     crate::fly::check(config).map_err(BudgetError::Unusable)?;
-    let sources = sources_of(&config.sensors_on_board(), config.mission.is_some());
+    let sources = sources_of(
+        &config.sensors_on_board(),
+        config.mission.is_some() || config.route.is_some(),
+    );
     let measure = Measure::for_outage(gnss_outage.is_some());
     compute(first_seed, runs, measure, sources, |sources, next_seed, folder| {
         let mut copy = config.clone();

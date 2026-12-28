@@ -4,11 +4,11 @@
 
 ## Purpose
 
-Every key accepted by `brant plan` is listed below. This describes simulation configuration; Brant is simulation only.
+This is the flight route file that `brant fly` can load from `[route].file`.
 
 ## Format
 
-The input is TOML. Paths are relative to the working directory. Unknown keys are errors. A required key has no default; `null` means omit the key (TOML has no null). Defaults that depend on a vehicle, sensor model or other setting are explained in the description. Schemas check the file shape; the command checks physical limits and relationships between settings.
+The input is TOML. Paths are relative to the working directory. Unknown keys are errors. A required key has no default; `null` means omit the key (TOML has no null). Defaults that depend on a vehicle, sensor model or other setting are explained in the description. Schemas check the file shape and the command checks relationships between settings.
 
 ## Keys
 

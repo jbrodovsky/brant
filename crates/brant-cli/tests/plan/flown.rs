@@ -31,6 +31,7 @@ fn flight(map: &Map, route: &[[f64; 3]], bearing: f64, guidance: GuidanceConfig,
         speed_m_s: map.speed,
     };
     FlightConfig {
+        route: None,
         source: FlightSource::Simulator {
             seed: 11,
             date: Date {

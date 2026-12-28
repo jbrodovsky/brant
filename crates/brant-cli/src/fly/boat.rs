@@ -22,6 +22,7 @@ use super::vehicle::MissionStyle;
 use super::world::{Outages, Start};
 use super::{sensors, warning_for};
 use crate::config::{BoatKind, CurrentConfig, Date, OutageConfig, SailConfig, SailSource, StartConfig, WavesConfig};
+use crate::plan::{PlanError, plan_sail_mission};
 use strapdown_cli::magnetic_field::earth_magnetic_field;
 
 /// The fields of a simulated water source.
@@ -51,7 +52,7 @@ fn water_source(source: &SailSource) -> Result<WaterFields, FlightError> {
             waves: *waves,
             gnss_outage: *gnss_outage,
         }),
-        SailSource::Recording { .. } => {
+        SailSource::Recording { .. } | SailSource::Hardware { .. } => {
             Err(Section::new("[source]").refuse("kind: a simulated trip needs `kind = \"simulator\"`"))
         }
     }
@@ -111,6 +112,25 @@ impl MissionVehicle for Otter {
     }
 }
 
+/// Where the boat has its mission from: a mission file or a planned `[route]`.
+fn orders_of(config: &SailConfig) -> Result<Orders<'_>, FlightError> {
+    match (&config.mission, &config.route) {
+        (Some(_), Some(_)) => {
+            Err(Section::new("[route]").refuse("there is a `[mission]` too, and a trip has one or the other"))
+        }
+        (Some(mission), None) => Ok(Orders::File(mission)),
+        (None, Some(route)) => {
+            let planned = plan_sail_mission(route).map_err(|error| match error {
+                PlanError::Config(config_error) => FlightError::Config(config_error),
+                PlanError::File(file_error) => FlightError::File(file_error),
+                other => Section::new("[route]").refuse(other),
+            })?;
+            Ok(Orders::Planned(Box::new(planned)))
+        }
+        (None, None) => Err(Section::new("[mission]").refuse("a simulated trip needs `[mission]` or `[route]`")),
+    }
+}
+
 /// Sails as `config` says.
 pub(crate) fn run(config: &SailConfig) -> Result<FlightSummary, FlightError> {
     run_with(config, Sources::All)
@@ -118,31 +138,37 @@ pub(crate) fn run(config: &SailConfig) -> Result<FlightSummary, FlightError> {
 
 /// [`run`], with only these `sources` of errors.
 pub(crate) fn run_with(config: &SailConfig, sources: Sources) -> Result<FlightSummary, FlightError> {
+    let setup = setup(config, sources)?;
+    let orders = orders_of(config)?;
     match config.vehicle.kind {
-        BoatKind::TwoPropellers => mission::fly::<Otter>(setup(config, sources)?, Orders::File(&config.mission)),
+        BoatKind::TwoPropellers => mission::fly::<Otter>(setup, orders),
     }
 }
 
 /// Refuses what [`run`] would refuse. Nothing is written.
 pub(crate) fn check(config: &SailConfig) -> Result<(), FlightError> {
+    let setup = setup(config, Sources::All)?;
+    let orders = orders_of(config)?;
     match config.vehicle.kind {
-        BoatKind::TwoPropellers => {
-            mission::check::<Otter>(&setup(config, Sources::All)?, Orders::File(&config.mission))
-        }
+        BoatKind::TwoPropellers => mission::check::<Otter>(&setup, orders),
     }
 }
 
 /// How long the trip takes and how large its log gets, if it is a long one. Returns `Ok(None)` when `config` replays a
-/// recording.
+/// recording or records hardware.
 pub(crate) fn warning(config: &SailConfig) -> Result<Option<String>, FlightError> {
-    if matches!(config.source, SailSource::Recording { .. }) {
+    if matches!(
+        config.source,
+        SailSource::Recording { .. } | SailSource::Hardware { .. }
+    ) {
         return Ok(None);
     }
     let source = water_source(&config.source)?;
     let start = Start::on_the_water(&source.start)?;
     let still = Velocity::default();
+    let orders = orders_of(config)?;
     let expected: Time = match config.vehicle.kind {
-        BoatKind::TwoPropellers => mission::expected::<Otter>(&start, still, Orders::File(&config.mission))?,
+        BoatKind::TwoPropellers => mission::expected::<Otter>(&start, still, orders)?,
     };
     Ok(warning_for("trip", expected, &config.output))
 }

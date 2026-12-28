@@ -21,7 +21,14 @@ fn reference_matches_the_committed_page() {
     ] {
         assert!(generated.contains(expected), "missing {expected}");
     }
-    for removed in ["## `brant budget`", "## `brant outage`", "## `brant replay`"] {
+    for removed in [
+        "## `brant budget`",
+        "## `brant outage`",
+        "## `brant replay`",
+        "## `brant plan`",
+        "## `brant tags`",
+        "## `brant record`",
+    ] {
         assert!(!generated.contains(removed), "unexpected {removed}");
     }
     assert_eq!(
@@ -33,7 +40,7 @@ fn reference_matches_the_committed_page() {
 
 #[test]
 fn generator_stays_out_of_help_and_the_reference() {
-    for arguments in [vec!["--help"], vec!["help"], vec!["reference"]] {
+    for arguments in [vec!["--help"], vec!["reference"]] {
         let output = Command::new(env!("CARGO_BIN_EXE_brant"))
             .args(arguments)
             .output()

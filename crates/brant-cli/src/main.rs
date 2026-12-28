@@ -2,7 +2,7 @@
 
 use std::error::Error;
 use std::ffi::OsStr;
-use std::fmt::Display;
+use std::fmt::{Display, Write as _};
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -12,15 +12,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use brant_cli::budget;
 use brant_cli::config::{
-    Date, DriveFile, DriveSource, EstimatorConfig, FlightConfig, FlightSource, ItemConfig, MissionConfig, Output,
-    PlaceConfig, RecordConfig, RouteConfig, SailConfig, SailSource, TagsConfig,
+    Date, DriveFile, DriveSource, EstimatorConfig, FlightConfig, FlightSource, Output, PlaceConfig, RecordConfig,
+    SailConfig, SailSource, SensorsConfig,
 };
 use brant_cli::diagram::{Sheet, Viewer};
 use brant_cli::doctor;
 use brant_cli::drive::{self, DriveConfig, DriveReplayConfig};
 use brant_cli::fly::{self, FlightError, FlightSummary};
 use brant_cli::outage::{self, OutageConfig};
-use brant_cli::plan::{plan_mission, write_mission};
 use brant_cli::record;
 use brant_cli::reference;
 use brant_cli::results;
@@ -36,7 +35,12 @@ use strapdown_cli::replay::{self, Summary};
 /// what is wrong in a flight log or a block diagram, and what a flight would have been like without GNSS. On Linux, it also
 /// records real sensors. `brant setup` makes a config file to start from.
 #[derive(Debug, Parser)]
-#[command(name = "brant", version, arg_required_else_help = true)]
+#[command(
+    name = "brant",
+    version,
+    arg_required_else_help = true,
+    disable_help_subcommand = true
+)]
 struct Arguments {
     #[command(subcommand)]
     command: Command,
@@ -49,13 +53,13 @@ enum Command {
     /// The file works as it is. What isn't needed is commented out, with its default and what it does.
     ///
     /// With --guided, it asks which vehicle flies, what, where, in which wind and with which parts, and writes the file
-    /// with your answers in it. It has all other options too. For a route and a mission, it asks where to go, and what is in
-    /// the way. A file that is there already is never replaced.
+    /// with your answers in it. It has all other options too. For a mission, it asks where to go and what is in the way.
+    /// A file that is there already is never replaced.
     Setup {
         /// What the file is for.
         #[arg(value_enum, default_value_t = SetupKind::Flight)]
         kind: SetupKind,
-        /// Ask for the settings one by one. Not for a drive or a recording.
+        /// Ask for the settings one by one, for a flight or a mission.
         #[arg(long)]
         guided: bool,
         /// Write to this new file. Without it, the file is printed, or --guided asks for a name.
@@ -64,7 +68,7 @@ enum Command {
     },
     /// Fly a multirotor or a fixed-wing in a simulator, or replay a recorded flight log, and print how it went.
     ///
-    /// For a simulation, the config names legs to fly in the air, or a mission file from `plan` to fly from the ground to
+    /// For a simulation, the config names legs to fly in the air, or a mission or planned route to fly from the ground to
     /// the ground, or opens the vehicle to a ground station that speaks MAVLink, such as QGroundControl. Once the flight is
     /// over, the output folder holds flight.mcap, a log with what the estimator was given, its solutions and reports, the
     /// truth and the actuators, and two plots, track.svg and height-airspeed.svg. A flight that ends badly leaves older
@@ -72,6 +76,7 @@ enum Command {
     ///
     /// With `--replay <FILE.mcap>` or `[source] kind = "recording"` in the config, the command runs the single estimator
     /// over that recording and writes replay.mcap and track.svg.
+    /// With `[source] kind = "hardware"`, it reads Linux devices until Ctrl-C and writes a new MCAP log.
     Fly {
         /// The TOML config file. Paths in it are relative to the folder in which this command runs.
         #[arg(required_unless_present = "replay")]
@@ -89,17 +94,6 @@ enum Command {
         #[arg(long, value_name = "FILE.json")]
         json: Option<PathBuf>,
     },
-    /// Plan a mission to a goal and back, around fences and hills, and write it to a file.
-    ///
-    /// The route file names the vehicle, the goal, the hills and the fences. If there is no way, the error says what is
-    /// in it. The mission file appears once it is complete: a failed plan leaves an older one as it was.
-    Plan {
-        /// The TOML route file.
-        route: PathBuf,
-        /// The mission file to write, replacing any file there.
-        #[arg(short, long, value_name = "FILE.toml")]
-        output: PathBuf,
-    },
     /// Let a robot map simulated rooms and drive where you say, or replay a recorded drive log.
     ///
     /// For a simulation, it takes a config file with the same sections as that of `fly`, or just --to. The rooms are an
@@ -109,6 +103,7 @@ enum Command {
     ///
     /// With `--replay <FILE.mcap>` or `[source] kind = "recording"` in the config, the command replays the recorded drive
     /// log through the planar navigator and mapper, writing replay.mcap, map.yaml, map.pgm and track.svg.
+    /// With `[source] kind = "hardware"`, it reads Linux devices until Ctrl-C and writes a new MCAP log.
     Drive {
         /// The TOML config file. Paths in it are relative to the folder in which this command runs.
         #[arg(required_unless_present_any = ["to", "replay"])]
@@ -141,6 +136,7 @@ enum Command {
     ///
     /// With `--replay <FILE.mcap>` or `[source] kind = "recording"` in the config, the command runs the single estimator
     /// over that recording and writes replay.mcap and track.svg.
+    /// With `[source] kind = "hardware"`, it reads Linux devices until Ctrl-C and writes a new MCAP log.
     Sail {
         /// The TOML config file. Paths in it are relative to the folder in which this command runs.
         #[arg(required_unless_present = "replay")]
@@ -157,19 +153,6 @@ enum Command {
         /// Write how it went as JSON to this file, too. Also if the trip ends badly.
         #[arg(long, value_name = "FILE.json")]
         json: Option<PathBuf>,
-    },
-    /// Read a GNSS receiver and an IMU on a Linux computer, navigate with them, and write a log that can be replayed.
-    ///
-    /// The config file says how they are connected: `brant setup record` prints one. The vehicle has to stand for 10 s at first.
-    /// Then the log begins. It has all that the sensors measured and where the vehicle was by that. Ctrl-C ends it.
-    ///
-    /// No device ends the recording by falling silent. No driver has read a real device yet.
-    Record {
-        /// The TOML config file.
-        config: PathBuf,
-        /// The log to write. It has to be a new file.
-        #[arg(short, long, value_name = "FILE.mcap")]
-        output: PathBuf,
     },
     /// Diagnose flight logs, GNSS outages, sensor error budgets and filter comparisons.
     ///
@@ -234,19 +217,6 @@ enum Command {
         #[arg(long, requires = "watch")]
         no_open: bool,
     },
-    /// Say where pictures were taken, by the AprilTags in them.
-    ///
-    /// The config file says where the tags hang, and how the camera sits on the vehicle: `brant setup tags` prints one. It names the
-    /// calibration file of the camera, from ROS or OpenCV. Only the family tag36h11 is read.
-    ///
-    /// A picture that doesn't say where it was taken gets a line with the reason.
-    Tags {
-        /// The TOML config file. Paths in it are relative to the folder in which this command runs.
-        config: PathBuf,
-        /// The pictures, PNG or JPEG, as the camera has taken them.
-        #[arg(required = true, value_name = "PICTURE")]
-        pictures: Vec<PathBuf>,
-    },
     /// Print the reference of every command and option, as Markdown, for the user guide.
     ///
     /// It is made from the definitions of the options, so it can't differ from `--help`. `just docs-gen` writes it to
@@ -301,6 +271,9 @@ enum DoctorCommand {
         /// Also draw the error over the time since the loss.
         #[arg(long, value_name = "FILE.svg")]
         plot: Option<PathBuf>,
+        /// Write the summary as an HTML page.
+        #[arg(long, value_name = "FILE.html")]
+        html: Option<PathBuf>,
         /// Write the errors as JSON to this file, too, for each second since the loss.
         #[arg(long, value_name = "FILE.json")]
         json: Option<PathBuf>,
@@ -314,25 +287,31 @@ enum DoctorCommand {
     /// each one costs, and how large the whole error would be with half of it, as with a better sensor. With `gnss_outage`
     /// in the config, that is the largest error of the position in the outage, and otherwise the RMS over the run.
     ///
-    /// It works on flight and sail configs, uses all cores of the computer, and writes no files unless `--json` is given.
+    /// It works on flight and sail configs, uses all cores of the computer, and writes reports when `--html` or `--json` is given.
     Budget {
         /// The TOML config file of the flight or boat trip. Paths in it are relative to the folder in which this command runs.
         config: PathBuf,
         /// How many runs to simulate with each set of errors. The first has the seed of the config, and the next one the next.
         #[arg(long, default_value_t = 20)]
         runs: u32,
+        /// Write the summary as an HTML page.
+        #[arg(long, value_name = "FILE.html")]
+        html: Option<PathBuf>,
         /// Write the error budget as JSON to this file, too.
         #[arg(long, value_name = "FILE.json")]
         json: Option<PathBuf>,
     },
     /// Run a recorded log through the navigation filters that a config file names, and compare how they did.
     ///
-    /// The config has `[[estimator]]` sections and names a log of `fly`, `sail`, `record` or `convert`, and an output
+    /// The config has `[[estimator]]` sections and names a log of `fly`, `sail` or `convert`, and an output
     /// folder. Once the replay is complete, the folder holds replay.mcap, a log with the solutions of each filter, and
     /// track.svg.
     Compare {
         /// The TOML config file. Paths in it are relative to the folder in which this command runs.
         config: PathBuf,
+        /// Write the summary as an HTML page.
+        #[arg(long, value_name = "FILE.html")]
+        html: Option<PathBuf>,
         /// Write how the filters did as JSON to this file, too.
         #[arg(long, value_name = "FILE.json")]
         json: Option<PathBuf>,
@@ -344,18 +323,12 @@ enum DoctorCommand {
 enum SetupKind {
     /// A flight, for `brant fly`.
     Flight,
-    /// A goal with what is in the way, for `brant plan`.
-    Route,
     /// A mission file, which a flight can name.
     Mission,
     /// A drive through simulated rooms, for `brant drive`.
     Drive,
     /// A trip of a boat, for `brant sail`.
     Sail,
-    /// The sensors of a Linux computer, for `brant record`.
-    Record,
-    /// A camera and where AprilTags hang, for `brant tags`.
-    Tags,
 }
 
 /// The severity of a finding from which on the command fails.
@@ -418,11 +391,6 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
         )?
         .into(),
         Command::Reference => reference::markdown(&Arguments::command()).into(),
-        Command::Plan { route, output } => {
-            let mission = plan_mission(&RouteConfig::read(route)?)?;
-            write_mission(&mission, output)?;
-            format!("{}: {}\n", output.display(), describe(&mission)).into()
-        }
         Command::Drive {
             config,
             replay,
@@ -453,8 +421,6 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
             json.as_deref(),
         )?
         .into(),
-        Command::Tags { config, pictures } => locate(&TagsConfig::read(config)?, pictures)?.into(),
-        Command::Record { config, output } => record_to(&RecordConfig::read(config)?, output)?.into(),
         Command::Doctor {
             command: Some(subcommand),
             ..
@@ -498,6 +464,7 @@ fn execute_fly(
         let (date, align) = match loaded.source {
             FlightSource::Simulator { date, .. } => (Some(date), false),
             FlightSource::Recording { date, align, .. } => (date, align),
+            FlightSource::Hardware { .. } => (None, false),
         };
         loaded.source = FlightSource::Recording {
             path: path.to_owned(),
@@ -506,9 +473,23 @@ fn execute_fly(
         };
     }
     replace(&mut loaded.output.folder, output.map(Path::to_owned));
-    match &mut loaded.source {
+    if let Some(brant_cli::config::RoutePlanConfig::File(path)) = &loaded.route {
+        check_report_paths([json], &[path])?;
+    }
+    let tag_report = prepare_tags(
+        loaded.sensors.as_ref(),
+        &loaded.output,
+        config,
+        json,
+        match &loaded.source {
+            FlightSource::Recording { path, .. } => Some(path.as_path()),
+            _ => None,
+        },
+    )?;
+    let result = match &mut loaded.source {
         FlightSource::Simulator { seed: config_seed, .. } => {
             replace(config_seed, seed);
+            check_mission_path(loaded.route.is_some(), &loaded.output, config, json)?;
             fly_as(&loaded, json)
         }
         FlightSource::Recording { path, date, align } => {
@@ -517,7 +498,26 @@ fn execute_fly(
             }
             replay_one(path, *date, *align, loaded.estimator, loaded.output, config, json)
         }
-    }
+        FlightSource::Hardware {
+            gnss,
+            imu,
+            start,
+            mocap,
+        } => {
+            if seed.is_some() {
+                return Err("--seed is only for a simulated flight".into());
+            }
+            let devices = RecordConfig {
+                gnss: gnss.clone(),
+                imu: imu.clone(),
+                start: *start,
+                mocap: *mocap,
+                estimator: loaded.estimator,
+            };
+            record_vehicle(&devices, &loaded.output, "flight.mcap", config, json)
+        }
+    };
+    finish_vehicle(result, tag_report)
 }
 
 /// Runs `brant drive` for either simulated rooms or a recorded drive log replay.
@@ -538,7 +538,17 @@ fn execute_drive(
         loaded.source = DriveSource::Recording { path: path.to_owned() };
     }
     replace(&mut loaded.output.folder, output.map(Path::to_owned));
-    match &mut loaded.source {
+    let tag_report = prepare_tags(
+        loaded.sensors.as_ref(),
+        &loaded.output,
+        config,
+        None,
+        match &loaded.source {
+            DriveSource::Recording { path } => Some(path.as_path()),
+            _ => None,
+        },
+    )?;
+    let result = match &mut loaded.source {
         DriveSource::Simulator {
             seed: config_seed,
             rooms: config_rooms,
@@ -570,7 +580,26 @@ fn execute_drive(
             let summary = drive::replay::run(&replay_config)?;
             Ok(with_folder(summary, &replay_config.output))
         }
-    }
+        DriveSource::Hardware {
+            gnss,
+            imu,
+            start,
+            mocap,
+        } => {
+            if !to.is_empty() || rooms.is_some() || seed.is_some() {
+                return Err("--to, --rooms and --seed are only for a simulated drive".into());
+            }
+            let devices = RecordConfig {
+                gnss: gnss.clone(),
+                imu: imu.clone(),
+                start: *start,
+                mocap: *mocap,
+                estimator: loaded.estimator.ok_or("hardware drive needs an estimator")?,
+            };
+            record_vehicle(&devices, &loaded.output, "drive.mcap", config, None)
+        }
+    };
+    finish_vehicle(result, tag_report)
 }
 
 /// Runs `brant sail` for either a simulated boat trip or a single-estimator recording replay.
@@ -590,6 +619,7 @@ fn execute_sail(
         let (date, align) = match loaded.source {
             SailSource::Simulator { date, .. } => (Some(date), false),
             SailSource::Recording { date, align, .. } => (date, align),
+            SailSource::Hardware { .. } => (None, false),
         };
         loaded.source = SailSource::Recording {
             path: path.to_owned(),
@@ -598,9 +628,20 @@ fn execute_sail(
         };
     }
     replace(&mut loaded.output.folder, output.map(Path::to_owned));
-    match &mut loaded.source {
+    let tag_report = prepare_tags(
+        loaded.sensors.as_ref(),
+        &loaded.output,
+        config,
+        json,
+        match &loaded.source {
+            SailSource::Recording { path, .. } => Some(path.as_path()),
+            _ => None,
+        },
+    )?;
+    let result = match &mut loaded.source {
         SailSource::Simulator { seed: config_seed, .. } => {
             replace(config_seed, seed);
+            check_mission_path(loaded.route.is_some(), &loaded.output, config, json)?;
             sail_as(&loaded, json)
         }
         SailSource::Recording { path, date, align } => {
@@ -609,7 +650,26 @@ fn execute_sail(
             }
             replay_one(path, *date, *align, loaded.estimator, loaded.output, config, json)
         }
-    }
+        SailSource::Hardware {
+            gnss,
+            imu,
+            start,
+            mocap,
+        } => {
+            if seed.is_some() {
+                return Err("--seed is only for a simulated trip".into());
+            }
+            let devices = RecordConfig {
+                gnss: gnss.clone(),
+                imu: imu.clone(),
+                start: *start,
+                mocap: *mocap,
+                estimator: loaded.estimator,
+            };
+            record_vehicle(&devices, &loaded.output, "sail.mcap", config, json)
+        }
+    };
+    finish_vehicle(result, tag_report)
 }
 
 /// Runs one of the `brant doctor` subcommands.
@@ -623,31 +683,47 @@ fn execute_doctor(command: &DoctorCommand) -> Result<Results, Box<dyn Error>> {
             length_s,
             every_s,
             plot,
+            html,
             json,
             gnss_delay_s,
         } => {
+            check_report_paths([plot.as_deref(), html.as_deref(), json.as_deref()], &[log])?;
             let config = OutageConfig {
                 length_s: *length_s,
                 every_s: *every_s,
             };
             let outages = outage::examine(log, config, *gnss_delay_s)?;
+            let text = outages.to_string();
             if let Some(path) = plot {
                 outage::write_plot(&outages, log, path)?;
+            }
+            if let Some(path) = html {
+                doctor::write_summary_html("GNSS outage drift", &text, log, path)?;
             }
             if let Some(path) = json {
                 results::write_without_replacing(&results::outages(&outages), log, path)?;
             }
-            outages.to_string().into()
+            text.into()
         }
-        DoctorCommand::Budget { config, runs, json } => {
+        DoctorCommand::Budget {
+            config,
+            runs,
+            html,
+            json,
+        } => {
+            check_report_paths([html.as_deref(), json.as_deref()], &[config])?;
             let loaded = budget::BudgetConfig::read(config)?;
             let summary = loaded.run(*runs)?;
+            let text = summary.to_string();
+            if let Some(path) = html {
+                doctor::write_summary_html("Sensor error budget", &text, config, path)?;
+            }
             if let Some(path) = json {
                 results::write_without_replacing(&results::budget(&summary), config, path)?;
             }
-            summary.to_string().into()
+            text.into()
         }
-        DoctorCommand::Compare { config, json } => replay(config, json.as_deref())?.into(),
+        DoctorCommand::Compare { config, html, json } => replay(config, html.as_deref(), json.as_deref())?.into(),
     })
 }
 
@@ -670,6 +746,21 @@ fn check_report_paths<const COUNT: usize>(
             )
             .into());
         }
+    }
+    Ok(())
+}
+
+/// Keeps a generated mission file separate from the vehicle config and JSON summary.
+fn check_mission_path(
+    planned: bool,
+    output: &Output,
+    config: Option<&Path>,
+    json: Option<&Path>,
+) -> Result<(), Box<dyn Error>> {
+    if planned {
+        let mission = output.folder.join("mission.toml");
+        let inputs: Vec<_> = config.into_iter().collect();
+        check_report_paths([Some(&mission), json], &inputs)?;
     }
     Ok(())
 }
@@ -751,25 +842,19 @@ fn set_up(kind: SetupKind, guided: bool, output: Option<&Path>) -> Result<String
     if guided {
         return match kind {
             SetupKind::Flight => guide(output),
-            SetupKind::Route => guide_route(output),
             SetupKind::Mission => {
                 let path = setup::guide_mission(io::stdin().lock(), io::stdout().lock(), output.map(Path::to_owned))?;
                 Ok(format!("\n{}", mission_is_ready(&path)))
             }
             SetupKind::Drive => Err(no_questions("a drive")),
             SetupKind::Sail => Err(no_questions("a trip of a boat")),
-            SetupKind::Record => Err(no_questions("a recording")),
-            SetupKind::Tags => Err(no_questions("tags")),
         };
     }
     let file = match kind {
         SetupKind::Flight => FileKind::Flight,
-        SetupKind::Route => FileKind::Route,
         SetupKind::Mission => FileKind::Mission,
         SetupKind::Drive => FileKind::Drive,
         SetupKind::Sail => FileKind::Sail,
-        SetupKind::Record => FileKind::Record,
-        SetupKind::Tags => FileKind::Tags,
     };
     let Some(output) = output else {
         return Ok(file.template().to_owned());
@@ -778,16 +863,11 @@ fn set_up(kind: SetupKind, guided: bool, output: Option<&Path>) -> Result<String
     let path = output.display();
     Ok(match kind {
         SetupKind::Flight => format!("{path} is ready. Fly it with: brant fly {path}\n"),
-        SetupKind::Route => format!("{path} is ready. Plan it with: brant plan {path} -o mission.toml\n"),
         SetupKind::Mission => mission_is_ready(output),
         SetupKind::Drive => format!("{path} is ready. Drive it with: brant drive {path}\n"),
         SetupKind::Sail => format!(
             "{path} is ready. Make its mission with: brant setup mission -o mission.toml\nThen sail it with: brant sail {path}\n"
         ),
-        SetupKind::Record => {
-            format!("Say in {path} how your sensors are connected. Then: brant record {path} -o drive.mcap\n")
-        }
-        SetupKind::Tags => format!("Say in {path} where your tags hang. Then: brant tags {path} picture.png\n"),
     })
 }
 
@@ -798,17 +878,6 @@ fn no_questions(about: &str) -> Box<dyn Error> {
 fn mission_is_ready(path: &Path) -> String {
     let path = path.display();
     format!("{path} is ready. Name it under [mission] in the config of a flight.\n")
-}
-
-/// Asks for a route, and writes it. Says what to do next, or what is in the way.
-fn guide_route(output: Option<&Path>) -> Result<String, Box<dyn Error>> {
-    let path = setup::guide_route(io::stdin().lock(), io::stdout().lock(), output.map(Path::to_owned))?;
-    let config = RouteConfig::read(&path)?;
-    let path = path.display();
-    Ok(match plan_mission(&config) {
-        Ok(_) => format!("\n{path} is ready. Plan it with: brant plan {path} -o mission.toml\n"),
-        Err(error) => format!("\n{path} is written, but there is no way like that: {error}\n"),
-    })
 }
 
 /// Asks for the settings of a flight, and writes them. Says what to do next, or why the flight can't be flown like that.
@@ -845,6 +914,7 @@ fn examine(
     json: Option<&Path>,
     fail_on: Option<FailOn>,
 ) -> Result<Results, Box<dyn Error>> {
+    check_report_paths([html, json], &[log])?;
     let diagnosis = doctor::examine(log)?;
     if let Some(path) = html {
         doctor::write_html(&diagnosis, log, path)?;
@@ -879,19 +949,64 @@ fn drive_as(config: &DriveConfig) -> Result<String, Box<dyn Error>> {
     Err("the robot gave a goal up or touched a wall".into())
 }
 
-/// Says where each picture was taken, one line for each.
-fn locate(config: &TagsConfig, pictures: &[PathBuf]) -> Result<String, Box<dyn Error>> {
+/// Locates the vehicle in each configured picture before running the vehicle command.
+fn prepare_tags(
+    sensors: Option<&SensorsConfig>,
+    output: &Output,
+    config_path: Option<&Path>,
+    json: Option<&Path>,
+    recording: Option<&Path>,
+) -> Result<Option<(String, PathBuf)>, Box<dyn Error>> {
+    let Some(config) = sensors.and_then(|sensors| sensors.tags.as_ref()) else {
+        return Ok(None);
+    };
     let locator = tags::tag_locator(config)?;
+    if config.pictures.is_empty() {
+        return Ok(None);
+    }
     let mut lines = vec![LOCATION_HEADS.to_owned()];
-    for picture in pictures {
+    let path = output.folder.join("tags.txt");
+    let mut protected: Vec<&Path> = config.pictures.iter().map(PathBuf::as_path).collect();
+    protected.extend(config_path);
+    protected.extend(recording);
+    protected.push(&config.calibration);
+    check_report_paths([Some(&path), json], &protected)?;
+    for picture in &config.pictures {
         let location = tags::locate_picture(&locator, picture)?;
         lines.push(tags::location_line(picture, &location));
     }
-    Ok(format!("{}\n", lines.join("\n")))
+    Ok(Some((format!("{}\n", lines.join("\n")), path)))
 }
 
-/// Records until Ctrl-C, and says meanwhile how it goes. Returns what is in the log.
-fn record_to(config: &RecordConfig, output: &Path) -> Result<String, Box<dyn Error>> {
+/// Publishes the optional AprilTag report with a successful vehicle result.
+fn finish_vehicle(
+    result: Result<String, Box<dyn Error>>,
+    tags: Option<(String, PathBuf)>,
+) -> Result<String, Box<dyn Error>> {
+    let mut text = result?;
+    if let Some((report, path)) = tags {
+        use strapdown_cli::files::Unfinished;
+        let (unfinished, mut file) = Unfinished::create(&path)?;
+        file.write_all(report.as_bytes())?;
+        drop(file);
+        unfinished.put_in_place()?;
+        writeln!(text, "AprilTag locations are in {}.", path.display())?;
+    }
+    Ok(text)
+}
+
+/// Records live measurements until Ctrl-C, and says meanwhile how it goes.
+fn record_vehicle(
+    config: &RecordConfig,
+    output: &Output,
+    log_name: &str,
+    config_path: Option<&Path>,
+    json: Option<&Path>,
+) -> Result<String, Box<dyn Error>> {
+    let path = output.folder.join(log_name);
+    let protected: Vec<_> = config_path.into_iter().chain([path.as_path()]).collect();
+    check_report_paths([json], &protected)?;
+    fs::create_dir_all(&output.folder)?;
     let is_over = Arc::new(AtomicBool::new(false));
     for signal in [signal_hook::consts::SIGINT, signal_hook::consts::SIGTERM] {
         signal_hook::flag::register(signal, Arc::clone(&is_over))?;
@@ -902,30 +1017,15 @@ fn record_to(config: &RecordConfig, output: &Path) -> Result<String, Box<dyn Err
     )?;
     let summary = record::record(
         config,
-        output,
+        &path,
         || is_over.load(Ordering::Relaxed),
         // That nobody can read this is no reason to lose the recording.
         |line| print_to(io::stderr().lock(), &format!("{line}\n")).unwrap_or(()),
     )?;
-    Ok(format!("{summary}\n"))
-}
-
-/// The way to the goal of `mission` in a few words.
-fn describe(mission: &MissionConfig) -> String {
-    let places = mission.item.iter().filter_map(|item| match *item {
-        ItemConfig::Waypoint { north_m, east_m, .. } => Some([north_m, east_m]),
-        _ => None,
-    });
-    let mut last = [0.0; 2];
-    let mut length = 0.0;
-    let mut count = 0_u32;
-    for [north, east] in places {
-        length += libm::hypot(north - last[0], east - last[1]);
-        last = [north, east];
-        count = count.saturating_add(1);
+    if let Some(json) = json {
+        results::write_without_replacing(&results::recording(&summary), &path, json)?;
     }
-    let waypoints = if count == 1 { "waypoint" } else { "waypoints" };
-    format!("{count} {waypoints}, {:.2} km to the goal", length / 1e3)
+    Ok(format!("{summary}\n"))
 }
 
 /// Flies as `config` says. If that takes long, it says so first. Returns the summary, or prints how
@@ -1003,10 +1103,10 @@ fn replay_one(
 }
 
 /// Runs a log through the filters that `config_path` names, and says how they did.
-fn replay(config_path: &Path, json: Option<&Path>) -> Result<String, Box<dyn Error>> {
+fn replay(config_path: &Path, html: Option<&Path>, json: Option<&Path>) -> Result<String, Box<dyn Error>> {
     let config = ReplayConfig::read(config_path)?;
-    let strapdown_cli::config::Source::Recording { path: input, .. } = &config.source;
-    check_replay_paths(input, Some(config_path), &config.output, [json])?;
+    let Source::Recording { path: input, .. } = &config.source;
+    check_replay_paths(input, Some(config_path), &config.output, [html, json])?;
     let summaries = replay::run(&config)?;
     // These are about recordings, and would say little about errors that were asked for.
     for warning in summaries
@@ -1016,10 +1116,14 @@ fn replay(config_path: &Path, json: Option<&Path>) -> Result<String, Box<dyn Err
     {
         print_to(io::stderr().lock(), &format!("warning: {warning}\n"))?;
     }
+    let text = replay::summary_table(&summaries);
+    if let Some(path) = html {
+        doctor::write_summary_html("Navigation filter comparison", &text, input, path)?;
+    }
     if let Some(path) = json {
         results::write_without_replacing(&results::replay(&summaries), input, path)?;
     }
-    Ok(with_folder(replay::summary_table(&summaries), &config.output))
+    Ok(with_folder(text, &config.output))
 }
 
 fn check_replay_paths<const COUNT: usize>(

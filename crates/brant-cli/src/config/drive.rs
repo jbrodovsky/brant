@@ -1,4 +1,4 @@
-//! What a drive does: the simulated rooms or recorded log, the robot, and the places to go to.
+//! What a drive does: the simulated rooms, recorded log or hardware source, the robot, and the places to go to.
 
 use std::path::{Path, PathBuf};
 
@@ -7,14 +7,17 @@ use serde::{Deserialize, Deserializer};
 
 use super::sections::{numbered_sections, part_section};
 use super::sensors::SensorsSection;
-use super::{ConfigError, Output, SensorsConfig, read_file};
+use super::{
+    ConfigError, EstimatorConfig, EstimatorSection, ImuChipConfig, MocapConfig, Output, ReceiverConfig, SensorsConfig,
+    StartHeadingConfig, read_file,
+};
 
-/// The settings of a drive through simulated rooms, or of a replay of a recorded drive log. The sections have the names
-/// of those of a [`FlightConfig`](super::FlightConfig).
+/// The settings of a drive through simulated rooms, a replay of a recorded drive log, or hardware recording on Linux.
+/// The sections have the names of those of a [`FlightConfig`](super::FlightConfig).
 ///
 /// [`DriveConfig`](crate::drive::DriveConfig) is what [`run`](crate::drive::run) takes, and this can be turned into it
-/// when `[source]` is simulated. When `[source]` has `kind = "recording"`, simulation-only sections (`[vehicle]`,
-/// `[[goal]]`, `[[zone]]`) may be omitted.
+/// when `[source]` is simulated. When `[source]` has `kind = "recording"` or `kind = "hardware"`, simulation-only
+/// sections (`[vehicle]`, `[[goal]]`, `[[zone]]`, `[route]`) may be omitted.
 ///
 /// # Examples
 ///
@@ -71,12 +74,19 @@ pub struct DriveFile {
     /// here, which [`read`](Self::read) reads.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub sensors: Option<SensorsConfig>,
+    /// The estimator used when recording real hardware (`[source] kind = "hardware"`). Omitted for simulated drives and
+    /// replays; when recording hardware without it, defaults to an EKF with the ICM-42688-P noise model and rollback.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub estimator: Option<EstimatorConfig>,
     /// Where to go, one after the other.
     /// Unit: none (dimensionless or a table). Default: empty list.
     pub goal: Vec<PlaceConfig>,
     /// Parts of the floor that are closed, or where the robot has to be slow. They hold once it has mapped the rooms.
     /// Unit: none (dimensionless or a table). Default: empty list.
     pub zone: Vec<ZoneConfig>,
+    /// Route planning preferences for driving on the map.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub route: Option<DriveRouteConfig>,
     /// Where the results go.
     /// Unit: none (dimensionless or a table). Default: required.
     pub output: Output,
@@ -91,8 +101,10 @@ impl DriveFile {
                 kind: RobotKind::DifferentialDrive,
             },
             sensors: None,
+            estimator: None,
             goal: Vec::new(),
             zone: Vec::new(),
+            route: None,
             output: Output::new(folder),
         }
     }
@@ -105,8 +117,10 @@ impl DriveFile {
                 kind: RobotKind::DifferentialDrive,
             },
             sensors: None,
+            estimator: None,
             goal: Vec::new(),
             zone: Vec::new(),
+            route: None,
             output: Output::new(folder),
         }
     }
@@ -144,30 +158,50 @@ struct DriveSections {
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     sensors: Option<SensorsSection>,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    estimator: Option<EstimatorSection>,
     #[serde(default, deserialize_with = "goal_sections")]
     /// Unit: none (dimensionless or a table). Default: `[]`.
     goal: Vec<PlaceConfig>,
     #[serde(default, deserialize_with = "zone_sections")]
     /// Unit: none (dimensionless or a table). Default: `[]`.
     zone: Vec<ZoneConfig>,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    route: Option<DriveRouteConfig>,
     /// Unit: none (dimensionless or a table). Default: required.
     output: Output,
 }
 
 impl DriveSections {
     fn into_config(self, sensors: Option<SensorsConfig>) -> Result<DriveFile, String> {
-        let vehicle = match &self.source {
-            DriveSource::Simulator { .. } => self.vehicle.ok_or_else(|| "missing field `vehicle`".to_owned())?,
-            DriveSource::Recording { .. } => self.vehicle.unwrap_or(RobotConfig {
-                kind: RobotKind::DifferentialDrive,
-            }),
+        let (vehicle, estimator) = match &self.source {
+            DriveSource::Simulator { .. } => (
+                self.vehicle.ok_or_else(|| "missing field `vehicle`".to_owned())?,
+                self.estimator.map(|section| section.for_flight(sensors.as_ref())),
+            ),
+            DriveSource::Recording { .. } => (
+                self.vehicle.unwrap_or(RobotConfig {
+                    kind: RobotKind::DifferentialDrive,
+                }),
+                self.estimator.map(|section| section.for_flight(sensors.as_ref())),
+            ),
+            DriveSource::Hardware { .. } => (
+                self.vehicle.unwrap_or(RobotConfig {
+                    kind: RobotKind::DifferentialDrive,
+                }),
+                Some(EstimatorSection::for_hardware(self.estimator)),
+            ),
         };
         Ok(DriveFile {
             source: self.source,
             vehicle,
             sensors,
+            estimator,
             goal: self.goal,
             zone: self.zone,
+            route: self.route,
             output: self.output,
         })
     }
@@ -191,8 +225,9 @@ fn zone_sections<'de, D: Deserializer<'de>>(sections: D) -> Result<Vec<ZoneConfi
     numbered_sections(sections, "zone")
 }
 
-/// Where a drive gets its measurements from: simulated rooms or a recorded log. In a config file, `kind` says which.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+/// Where a drive gets its measurements from: simulated rooms, a recorded log or real hardware on Linux. In a config
+/// file, `kind` says which.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(remote = "Self", rename_all = "lowercase", deny_unknown_fields)]
 pub enum DriveSource {
     /// The simulated rooms, with their random numbers.
@@ -212,6 +247,44 @@ pub enum DriveSource {
         /// Unit: path. Default: required.
         path: PathBuf,
     },
+    /// Real sensors connected to a Linux computer, recorded to a `.mcap` log while navigating live.
+    Hardware {
+        /// The GNSS receiver.
+        /// Unit: none (dimensionless or a table). Default: required.
+        gnss: ReceiverConfig,
+        /// The IMU.
+        /// Unit: none (dimensionless or a table). Default: required.
+        imu: ImuChipConfig,
+        /// Which way the robot points at the start. `None` if nobody knows: the estimator then finds it once the robot
+        /// moves.
+        #[serde(default)]
+        /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+        start: Option<StartHeadingConfig>,
+        /// Optional OptiTrack motion capture in a surveyed hall.
+        #[serde(default)]
+        /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+        mocap: Option<MocapConfig>,
+    },
+}
+
+/// Route planning preferences for driving on the map.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct DriveRouteConfig {
+    /// How close the robot may come to walls and closed zones, in metres. `None` uses the guide's default (0.05 m).
+    /// Unit: metres. Default: omitted; see the description for its effect.
+    pub clearance_m: Option<f64>,
+    /// How much room to each side the robot prefers when choosing a way, in metres. `None` uses the guide's default
+    /// (0.25 m).
+    /// Unit: metres. Default: omitted; see the description for its effect.
+    pub margin_m: Option<f64>,
+    /// How fast the robot drives at most, in m/s. `None` uses the guide's default (0.5 m/s).
+    /// Unit: m/s. Default: omitted; see the description for its effect.
+    pub speed_m_s: Option<f64>,
+    /// How long the robot tries without getting nearer to a goal before giving it up, in seconds. `None` uses the
+    /// guide's default (10.0 s).
+    /// Unit: seconds. Default: omitted; see the description for its effect.
+    pub patience_s: Option<f64>,
 }
 
 impl<'de> Deserialize<'de> for DriveSource {

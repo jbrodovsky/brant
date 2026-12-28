@@ -7,7 +7,11 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use strapdown::nalgebra::SMatrix;
-use strapdown::{Covariance, FixVelocity, GnssFix, ImuIncrement, Micros, SensorEvent, SensorSample, Vec3};
+use strapdown::uom::si::{angle::radian, f64::Angle};
+use strapdown::{
+    Covariance, FixVelocity, GnssFix, HeadingFix, ImuIncrement, Micros, PositionFix, SensorEvent, SensorSample,
+    SourceId, Vec3,
+};
 use strapdown_cli::log::{LogItem, LogReader};
 
 use crate::ReadError;
@@ -42,13 +46,25 @@ enum Sample {
         velocity_ecef_m_s: Option<[f64; 3]>,
         velocity_covariance_ned_m2_s2: Option<Rows>,
     },
+    Position {
+        source: u8,
+        position_ecef_m: [f64; 3],
+        covariance_ned_m2: Rows,
+        lever_arm_body_m: [f64; 3],
+        is_reference: bool,
+    },
+    Heading {
+        source: u8,
+        heading_rad: f64,
+        sigma_rad: f64,
+    },
 }
 
 /// A covariance. It is symmetric, so rows and columns are the same.
 type Rows = [[f64; 3]; 3];
 
-/// The item of a log that keeps `event`, which no estimator got. There is one for the data of an IMU and their gaps, and for fixes
-/// of GNSS whose velocity, if any, has all three axes.
+/// The item of a log that keeps `event`, which no estimator got. There is one for IMU data and gaps, GNSS fixes whose
+/// velocity, if any, has all three axes, and separate position and heading fixes.
 pub fn raw_item(event: &SensorEvent) -> Option<LogItem> {
     let raw = Raw {
         available_at_us: event.available_at.0,
@@ -133,6 +149,18 @@ impl Sample {
                     velocity_covariance_ned_m2_s2: covariance,
                 }
             }
+            SensorSample::Position(fix) => Self::Position {
+                source: fix.source.0,
+                position_ecef_m: (*fix.position.si()).into(),
+                covariance_ned_m2: (*fix.covariance.si()).into(),
+                lever_arm_body_m: (*fix.lever_arm.si()).into(),
+                is_reference: fix.is_reference,
+            },
+            SensorSample::Heading(fix) => Self::Heading {
+                source: fix.source.0,
+                heading_rad: fix.heading.get::<radian>(),
+                sigma_rad: fix.sigma.get::<radian>(),
+            },
             _ => return None,
         })
     }
@@ -171,6 +199,28 @@ impl From<Sample> for SensorSample {
                     },
                 ),
             }),
+            Sample::Position {
+                source,
+                position_ecef_m,
+                covariance_ned_m2,
+                lever_arm_body_m,
+                is_reference,
+            } => Self::Position(PositionFix {
+                source: SourceId(source),
+                position: Vec3::from_si(position_ecef_m.into()),
+                covariance: Covariance::from_si(SMatrix::from(covariance_ned_m2)),
+                lever_arm: Vec3::from_si(lever_arm_body_m.into()),
+                is_reference,
+            }),
+            Sample::Heading {
+                source,
+                heading_rad,
+                sigma_rad,
+            } => Self::Heading(HeadingFix {
+                source: SourceId(source),
+                heading: Angle::new::<radian>(heading_rad),
+                sigma: Angle::new::<radian>(sigma_rad),
+            }),
         }
     }
 }
@@ -178,9 +228,14 @@ impl From<Sample> for SensorSample {
 #[cfg(test)]
 mod tests {
     use super::{event_of, raw_item};
+    use strapdown::uom::si::angle::radian;
+    use strapdown::uom::si::f64::Angle;
     use strapdown::uom::si::length::meter;
     use strapdown::uom::si::velocity::meter_per_second;
-    use strapdown::{Covariance, FixVelocity, GnssFix, ImuIncrement, Micros, SensorEvent, SensorSample, Vec3};
+    use strapdown::{
+        Covariance, FixVelocity, GnssFix, HeadingFix, ImuIncrement, Micros, PositionFix, SensorEvent, SensorSample,
+        SourceId, Vec3,
+    };
     use strapdown_cli::log::LogItem;
 
     #[test]
@@ -204,6 +259,18 @@ mod tests {
             fix(FixVelocity::Full {
                 velocity: Vec3::from_si([0.1, 0.7, 1.0 / 3.0].into()),
                 covariance: Covariance::from_standard_deviations::<meter_per_second>([0.1, 0.2, 0.3]),
+            }),
+            SensorSample::Position(PositionFix {
+                source: SourceId(7),
+                position: Vec3::from_si([4_449_536.1, 784_573.2, 4_487_348.7].into()),
+                covariance: Covariance::from_standard_deviations::<meter>([0.01, 0.02, 0.03]),
+                lever_arm: Vec3::from_si([0.1, -0.2, 0.3].into()),
+                is_reference: true,
+            }),
+            SensorSample::Heading(HeadingFix {
+                source: SourceId(7),
+                heading: Angle::new::<radian>(-0.3),
+                sigma: Angle::new::<radian>(0.01),
             }),
         ];
         for sample in samples {

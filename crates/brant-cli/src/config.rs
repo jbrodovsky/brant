@@ -1,8 +1,10 @@
-//! What a flight does: the world that it is in, the autopilot's parts, the mission and where its output goes. What a
-//! mission is planned for. And which devices a recording reads, and where tags hang.
+//! What a flight, drive or boat trip does: the world, recording or hardware source, the autopilot's parts, the mission
+//! or route, and where its output goes.
 //!
-//! `brant fly` takes a [`FlightConfig`], `brant drive` a [`DriveFile`], `brant sail` a [`SailConfig`], `brant plan` a [`RouteConfig`], `brant record` a
-//! [`RecordConfig`], and `brant tags` a [`TagsConfig`]. Each is made in code or read from a TOML file, with the same result.
+//! `brant fly` takes a [`FlightConfig`], `brant drive` a [`DriveFile`], and `brant sail` a [`SailConfig`]. Standalone
+//! route, recording and tag configs ([`RouteConfig`], [`RecordConfig`], [`TagsConfig`]) are also available in Rust and
+//! embedded under `[route]`, `[source] kind = "hardware"` and `[sensors.tags]`. Each is made in code or read from a
+//! TOML file, with the same result.
 //!
 //! **A path in a config is relative to the folder in which the program runs**, not to that of the
 //! config file. An unknown key or part is an error.
@@ -30,8 +32,9 @@ use std::path::{Path, PathBuf};
 use serde::de::value::MapAccessDeserializer;
 use serde::de::{DeserializeOwned, DeserializeSeed, IntoDeserializer, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
+use strapdown_physics::sensors::ImuModel;
 
-pub use drive::{DriveFile, DriveSource, PlaceConfig, RobotConfig, RobotKind, ZoneConfig};
+pub use drive::{DriveFile, DriveRouteConfig, DriveSource, PlaceConfig, RobotConfig, RobotKind, ZoneConfig};
 pub use flight::{
     ArmingConfig, ControllerConfig, ControllerKind, FlightConfig, FlightSource, GuidanceConfig, ImuFailureConfig,
     ImuFailureKind, LegConfig, MissionSource, OrbitDirection, OutageConfig, StartConfig, VehicleConfig, VehicleKind,
@@ -40,9 +43,13 @@ pub use flight::{
 pub use mavlink::{MavlinkConfig, OdometryConfig};
 pub(crate) use mission::geofences;
 pub use mission::{FenceConfig, FenceError, FenceKind, ItemConfig, MissionConfig};
-pub use record::{ImuChipConfig, ReceiverConfig, RecordConfig, SensorAxis, StartHeadingConfig};
-pub use route::{GoalConfig, GroundConfig, HillConfig, RouteConfig, RouteStartConfig};
-pub use sail::{BoatConfig, BoatKind, CurrentConfig, SailConfig, SailSource, WavesConfig};
+pub use record::{ImuChipConfig, MocapConfig, MocapUp, ReceiverConfig, RecordConfig, SensorAxis, StartHeadingConfig};
+pub use route::{
+    GoalConfig, GroundConfig, HillConfig, InlineRouteConfig, RouteConfig, RoutePlanConfig, RouteStartConfig,
+};
+pub use sail::{
+    BoatConfig, BoatKind, CurrentConfig, SailConfig, SailGoalConfig, SailRouteConfig, SailSource, WavesConfig,
+};
 pub use sensors::{
     AirspeedConfig, BaroConfig, BaroModel, GnssConfig, GnssModel, ImuConfig, ImuKey, LastingErrorConfig, LidarModel,
     LidarSensorConfig, MagConfig, MagModel, OdometryKind, OdometrySensorConfig, RangeConfig, SensorsConfig,
@@ -127,6 +134,17 @@ struct EstimatorSection {
     stated: Vec<String>,
 }
 
+/// The keys that say how the IMU measures. If a hardware recording omits all of them, it uses the ICM-42688-P model.
+const HARDWARE_NOISE_KEYS: [&str; 3] = ["imu", "accel_noise_m_s2_per_sqrt_hz", "gyro_noise_rad_s_per_sqrt_hz"];
+
+/// Default estimator for hardware recording: an EKF with the ICM-42688-P noise model and rollback for late fixes.
+pub(crate) const fn default_hardware_estimator() -> EstimatorConfig {
+    let mut config = EstimatorConfig::new(EstimatorKind::Ekf);
+    config.imu = Some(ImuModel::Icm42688p);
+    config.late_measurements = LATE_BY_DEFAULT;
+    config
+}
+
 impl EstimatorSection {
     /// The default EKF estimator used when a recording config omits `[estimator]`.
     const fn default_ekf() -> Self {
@@ -134,6 +152,18 @@ impl EstimatorSection {
             config: EstimatorConfig::new(EstimatorKind::Ekf),
             stated: Vec::new(),
         }
+    }
+
+    /// Estimator settings for a `[source] kind = "hardware"` recording, matching [`RecordConfig`].
+    pub(super) fn for_hardware(section: Option<Self>) -> EstimatorConfig {
+        section.map_or_else(default_hardware_estimator, |section| {
+            let says_noise = HARDWARE_NOISE_KEYS.iter().any(|key| section.is_stated(key));
+            let mut config = section.for_flight(None);
+            if !says_noise {
+                config.imu = Some(ImuModel::Icm42688p);
+            }
+            config
+        })
     }
 
     fn is_stated(&self, key: &str) -> bool {

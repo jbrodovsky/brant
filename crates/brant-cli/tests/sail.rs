@@ -269,7 +269,7 @@ fn what_it_cannot_do_is_refused() {
     );
     assert_refused(
         "mission",
-        |config| config.mission.file = PathBuf::from("no/such/mission.toml"),
+        |config| config.mission.as_mut().unwrap().file = PathBuf::from("no/such/mission.toml"),
         &["no/such/mission.toml"],
     );
 }

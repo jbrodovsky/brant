@@ -62,6 +62,21 @@ pub fn write_json(diagnosis: &Diagnosis, log: &Path, path: &Path) -> Result<(), 
     write(log, path, &text)
 }
 
+/// Writes a plain-text summary as a standalone HTML report.
+///
+/// # Errors
+///
+/// Returns [`DoctorError::Write`] if the file can't be written, or [`DoctorError::IsTheLog`] if it is the input.
+pub fn write_summary_html(title: &str, summary: &str, input: &Path, path: &Path) -> Result<(), DoctorError> {
+    let escape = |text: &str| text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    let title = escape(title);
+    let summary = escape(summary);
+    let page = format!(
+        "<!doctype html>\n<html lang=\"en\"><meta charset=\"utf-8\">\n<title>{title}</title>\n<h1>{title}</h1>\n<pre>{summary}</pre>\n</html>\n"
+    );
+    write(input, path, &page)
+}
+
 /// Writes `text` to `path`, unless that is the `log`.
 pub(crate) fn write(log: &Path, path: &Path, text: &str) -> Result<(), DoctorError> {
     if crate::results::is_same_file(log, path) {

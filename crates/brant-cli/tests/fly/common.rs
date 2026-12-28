@@ -126,6 +126,7 @@ pub(crate) fn in_code(vehicle: VehicleKind, output: &Path) -> FlightConfig {
         VehicleKind::FixedWing => (25.0, 120.0, 200.0),
     };
     FlightConfig {
+        route: None,
         source: FlightSource::Simulator {
             seed: 7,
             date: Date {

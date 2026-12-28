@@ -256,8 +256,20 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
         }))
     };
     let config = DriveConfig::try_from(&read::<DriveFile>(template)).unwrap();
-    let options =
-        with(&|section, key| !["sensors", "sensors.imu"].contains(&section) && key != "rooms" && key != "path");
+    let options = with(&|section, key| {
+        ![
+            "sensors",
+            "sensors.imu",
+            "source.gnss",
+            "source.imu",
+            "source.start",
+            "source.mocap",
+        ]
+        .contains(&section)
+            && !section.starts_with("sensors.tags")
+            && key != "rooms"
+            && key != "path"
+    });
     let options = DriveConfig::try_from(&options).unwrap();
     assert_eq!((options.motion, options.lidar), (config.motion, config.lidar));
     assert_eq!(options.output, config.output);
@@ -349,7 +361,7 @@ fn the_template_of_a_trip_sails() {
     )
     .unwrap();
     let mut config: SailConfig = read(FileKind::Sail.template());
-    config.mission.file = mission;
+    config.mission.as_mut().unwrap().file = mission;
     config.output.folder = folder.join("out");
     let summary = sail::run(&config).unwrap();
     assert!(summary.failures.is_empty(), "{summary}");
@@ -363,6 +375,7 @@ fn the_template_of_a_recording_has_every_key_and_the_true_defaults() {
         ("gnss", keys::<ReceiverConfig>()),
         ("imu", keys::<ImuChipConfig>()),
         ("start", keys::<StartHeadingConfig>()),
+        ("mocap", keys::<brant_cli::config::MocapConfig>()),
         ("estimator", keys::<EstimatorConfig>()),
     ] {
         // No recording has these sensors.
@@ -388,8 +401,9 @@ fn the_template_of_a_recording_has_every_key_and_the_true_defaults() {
         );
     }
     let config: RecordConfig = read(template);
+    let sections = with_sections(template);
     let everything: RecordConfig = read(&with_options(template, |number| {
-        let line = template.lines().nth(number).unwrap();
+        let (section, line) = &sections[number];
         // The noise is that of the chip to two digits, and the rate is only for a serial port.
         let is_default =
             |key: &str| !key.ends_with("noise_m_s2_per_sqrt_hz") && !key.ends_with("noise_rad_s_per_sqrt_hz");
@@ -397,10 +411,16 @@ fn the_template_of_a_recording_has_every_key_and_the_true_defaults() {
         let has_none = |key: &str| ["gnss_lasting_error_ned_m", "unaided_acceleration_m_s2"].contains(&key);
         let is_default = |key: &str| is_default(key) && !has_none(key);
         let is_default = |key: &str| is_default(key) && !key.starts_with("standstill_") && key != "baud_rate";
-        line == "#[start]" || line.starts_with('#') && key_of(line).is_some_and(is_default)
+        section != "mocap" && (*line == "#[start]" || line.starts_with('#') && key_of(line).is_some_and(is_default))
     }));
     assert_eq!((&everything.gnss, &everything.imu), (&config.gnss, &config.imu));
     assert!(everything.start.is_some() && config.start.is_none());
+    assert!(everything.mocap.is_none());
+    let with_mocap: RecordConfig = read(&with_options(template, |number| {
+        let (section, line) = &sections[number];
+        section == "mocap" && (*line == "#[mocap]" || key_of(line).is_some())
+    }));
+    assert!(with_mocap.mocap.is_some());
     let settings = |config: &RecordConfig| format!("{:?}", config.estimator.ins_config().unwrap());
     assert_eq!(settings(&everything), settings(&config));
     assert_eq!(
@@ -467,7 +487,12 @@ fn each_option_that_is_commented_out_has_its_default() {
             "sensors.odometry",
             "source.imu_failure",
         ];
-        if is_another_part.contains(&section.as_str()) || is_of_another_kind(&section, key) {
+        if is_another_part.contains(&section.as_str())
+            || is_of_another_kind(&section, key)
+            || ["route", "sensors.tags", "source.gnss", "source.imu", "source.mocap"]
+                .iter()
+                .any(|prefix| section.starts_with(prefix))
+        {
             continue;
         }
         let mut changed: FlightConfig = toml::from_str(&with_options(template, |line| line == number)).unwrap();
@@ -849,34 +874,66 @@ fn the_command_prints_a_template_or_writes_a_new_file() {
     for (arguments, kind) in [
         (&["setup"][..], FileKind::Flight),
         (&["setup", "flight"], FileKind::Flight),
-        (&["setup", "route"], FileKind::Route),
         (&["setup", "mission"], FileKind::Mission),
         (&["setup", "drive"], FileKind::Drive),
         (&["setup", "sail"], FileKind::Sail),
-        (&["setup", "record"], FileKind::Record),
-        (&["setup", "tags"], FileKind::Tags),
     ] {
         let done = brant(&folder, arguments, "");
         assert!(done.status.success());
         assert_eq!(text(done.stdout), kind.template());
         assert_eq!(text(done.stderr), "");
     }
-    let write = ["setup", "route", "-o", "route.toml"];
+    let write = ["setup", "flight", "-o", "flight.toml"];
     let done = brant(&folder, &write, "");
-    let printed = text(done.stdout);
+    assert!(done.status.success());
     assert_eq!(
-        printed,
-        "route.toml is ready. Plan it with: brant plan route.toml -o mission.toml\n"
+        text(done.stdout),
+        "flight.toml is ready. Fly it with: brant fly flight.toml\n"
     );
     assert_eq!(
-        fs::read_to_string(folder.join("route.toml")).unwrap(),
-        FileKind::Route.template()
+        fs::read_to_string(folder.join("flight.toml")).unwrap(),
+        FileKind::Flight.template()
     );
-    let planned = brant(&folder, &["plan", "route.toml", "-o", "mission.toml"], "");
-    assert!(planned.status.success(), "{}", text(planned.stderr));
+    for kind in ["route", "record", "tags"] {
+        assert_eq!(brant(&folder, &["setup", kind], "").status.code(), Some(2));
+    }
     let again = brant(&folder, &write, "");
     assert_eq!(again.status.code(), Some(1));
-    assert!(text(again.stderr).starts_with("error: route.toml is there already"));
+    assert!(text(again.stderr).starts_with("error: flight.toml is there already"));
+}
+
+#[test]
+fn hardware_sources_use_the_recorder_in_each_vehicle_command() {
+    let folder = folder("hardware-source");
+    fs::write(
+        folder.join("hardware.toml"),
+        r#"
+[source]
+kind = "hardware"
+[source.gnss]
+port = "no-gnss"
+[source.imu]
+bus = "no-spi"
+x_axis = "forward"
+y_axis = "left"
+[output]
+folder = "out"
+"#,
+    )
+    .unwrap();
+    for command in ["fly", "drive", "sail"] {
+        let done = brant(&folder, &[command, "hardware.toml"], "");
+        let error = text(done.stderr);
+        assert_eq!(done.status.code(), Some(1), "{command}: {error}");
+        if cfg!(target_os = "linux") {
+            assert!(error.contains("[imu]: no-spi"), "{command}: {error}");
+        } else {
+            assert!(error.contains("only a Linux computer can record"), "{command}: {error}");
+        }
+        for file in ["flight.mcap", "drive.mcap", "sail.mcap"] {
+            assert!(!folder.join("out").join(file).exists());
+        }
+    }
 }
 
 #[test]
@@ -1113,25 +1170,8 @@ fn a_route_and_a_mission_write_nothing_if_the_answers_end_too_early() {
 }
 
 #[test]
-fn the_guided_route_says_what_is_in_the_way() {
-    let folder = folder("in-the-way");
-    let route = |file: &str, answers: &str| {
-        let done = brant(&folder, &["setup", "route", "--guided", "-o", file], answers);
-        assert!(done.status.success());
-        text(done.stdout)
-    };
-    let said = route("free.toml", &"\n".repeat(13));
-    assert!(
-        said.ends_with("free.toml is ready. Plan it with: brant plan free.toml -o mission.toml\n"),
-        "{said}"
-    );
-    // A fence across the whole ground.
-    let fence = "yes\nkeep-out\n1500\n2000\n-5000\n5000\n\n";
-    let said = route("closed.toml", &format!("{}{fence}", "\n".repeat(12)));
-    assert!(
-        said.contains("there is no way like that") && said.contains("fence"),
-        "{said}"
-    );
+fn the_guided_mission_says_what_to_do_next() {
+    let folder = folder("guided-mission-command");
     let done = brant(
         &folder,
         &["setup", "mission", "--guided", "-o", "m.toml"],

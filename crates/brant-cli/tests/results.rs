@@ -1,4 +1,4 @@
-//! The results that commands write as JSON, and `brant replay`.
+//! The reports issued by the vehicle and doctor commands.
 
 // Says that the helpers are test code too, so that Clippy lets them unwrap.
 #![cfg(test)]
@@ -54,7 +54,7 @@ fn a_flight_its_drift_and_a_replay_are_written_as_json() {
 
     let config = "[source]\nkind = \"recording\"\npath = \"flight.mcap\"\n[[estimator]]\nkind = \"ekf\"\n[output]\nfolder = \"replay\"\n";
     fs::write(folder.join("replay.toml"), config).unwrap();
-    let (code, compared) = brant(&folder, &["doctor", "compare", "replay.toml"]);
+    let (code, compared) = brant(&folder, &["doctor", "compare", "replay.toml", "--html", "compare.html"]);
     assert_eq!(code, Some(0));
     let filters = &compared["filters"];
     assert_eq!(filters[0]["name"], "ekf");
@@ -62,6 +62,11 @@ fn a_flight_its_drift_and_a_replay_are_written_as_json() {
     // Nothing was withheld.
     assert!(filters[0]["error_at_fixes_rms_m"].is_null());
     assert!(folder.join("replay/replay.mcap").is_file());
+    let page = fs::read_to_string(folder.join("compare.html")).unwrap();
+    assert!(
+        page.contains("Navigation filter comparison") && page.contains("ekf"),
+        "{page}"
+    );
 
     let (code, single_replay) = brant(&folder, &["fly", "--replay", "flight.mcap", "-o", "fly-replay"]);
     assert_eq!(code, Some(0));
@@ -85,6 +90,17 @@ fn a_flight_its_drift_and_a_replay_are_written_as_json() {
         .unwrap();
     assert_eq!(refused.status.code(), Some(1));
     assert_eq!(fs::read_to_string(folder.join("replay.toml")).unwrap(), before);
+
+    let mcap = fs::read(folder.join("flight.mcap")).unwrap();
+    for path in ["flight.mcap", "replay/replay.mcap", "replay/track.svg"] {
+        let refused = Command::new(env!("CARGO_BIN_EXE_brant"))
+            .args(["doctor", "compare", "replay.toml", "--json", path])
+            .current_dir(&folder)
+            .output()
+            .unwrap();
+        assert_eq!(refused.status.code(), Some(1), "{path}");
+    }
+    assert_eq!(fs::read(folder.join("flight.mcap")).unwrap(), mcap);
 
     for results in [&flight, &outage, &compared, &single_replay] {
         assert_eq!(results["format"], 1);

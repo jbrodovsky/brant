@@ -1,0 +1,47 @@
+# A simulated mission planned around the hills and fences in examples/route.toml.
+#     brant fly examples/planned-flight.toml
+#:schema ../docs/reference/fly.schema.json
+
+[source]
+kind = "simulator"
+seed = 1
+date = 2026-06-21
+
+[source.start]
+latitude_deg = 45.0
+longitude_deg = 10.0
+height_m = 250.0
+course_deg = 0.0
+speed_m_s = 24.0
+
+[source.wind]
+kind = "steady"
+to_north_m_s = -5.0
+to_east_m_s = 3.75
+
+[vehicle]
+kind = "fixed-wing"
+
+[estimator]
+kind = "ekf"
+accel_noise_m_s2_per_sqrt_hz = 8.6e-3
+gyro_noise_rad_s_per_sqrt_hz = 1.2e-3
+accel_bias_walk_m_s2_per_sqrt_s = 1e-4
+gyro_bias_walk_rad_s_per_sqrt_s = 1e-6
+gnss_lever_arm_m = [0.0, 0.0, -0.1]
+gnss_lasting_error_ned_m = [0.0, 0.0, 0.0]
+baro = true
+baro_bias_walk_m_per_sqrt_h = 12.0
+mag = true
+
+[guidance]
+kind = "vector-field"
+
+[controller]
+kind = "geometric"
+
+[route]
+file = "examples/route.toml"
+
+[output]
+folder = "target/planned-flight"

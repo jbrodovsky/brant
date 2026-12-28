@@ -25,6 +25,9 @@ pub(super) fn suite(config: &SensorsConfig, sources: Sources, seed: u64) -> Resu
     if config.lidar.is_some() {
         return Err(section.refuse("lidar: a flight can't use one yet"));
     }
+    if let Some(tags) = &config.tags {
+        crate::tags::tag_locator(tags).map_err(|error| Section::new("[sensors.tags]").refuse(error))?;
+    }
     let gnss_delay = config.gnss.as_ref().map_or(Ok(Micros(0)), gnss_delay)?;
     let errors = SensorErrors {
         gnss: config.gnss.as_ref().map(gnss_errors).transpose()?,

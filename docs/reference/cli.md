@@ -14,15 +14,11 @@ Usage: brant <COMMAND>
 Commands:
   setup    Print a config file to start from, with every option, or make one from your answers
   fly      Fly a multirotor or a fixed-wing in a simulator, or replay a recorded flight log, and print how it went
-  plan     Plan a mission to a goal and back, around fences and hills, and write it to a file
   drive    Let a robot map simulated rooms and drive where you say, or replay a recorded drive log
   sail     Sail a boat through a mission in a simulator, or replay a recorded log, and print how it went
-  record   Read a GNSS receiver and an IMU on a Linux computer, navigate with them, and write a log that can be replayed
   doctor   Diagnose flight logs, GNSS outages, sensor error budgets and filter comparisons
   convert  Turn a flight log into one that `brant fly --replay` or `brant doctor compare` can run through filters, or into a table for analysis
   diagram  Check the block diagrams in a Rust file without compiling it, and show them in a browser while you write
-  tags     Say where pictures were taken, by the AprilTags in them
-  help     Print this message or the help of the given subcommand(s)
 
 Options:
   -h, --help
@@ -39,7 +35,7 @@ Print a config file to start from, with every option, or make one from your answ
 
 The file works as it is. What isn't needed is commented out, with its default and what it does.
 
-With --guided, it asks which vehicle flies, what, where, in which wind and with which parts, and writes the file with your answers in it. It has all other options too. For a route and a mission, it asks where to go, and what is in the way. A file that is there already is never replaced.
+With --guided, it asks which vehicle flies, what, where, in which wind and with which parts, and writes the file with your answers in it. It has all other options too. For a mission, it asks where to go and what is in the way. A file that is there already is never replaced.
 
 Usage: brant setup [OPTIONS] [KIND]
 
@@ -49,18 +45,15 @@ Arguments:
 
           Possible values:
           - flight:  A flight, for `brant fly`
-          - route:   A goal with what is in the way, for `brant plan`
           - mission: A mission file, which a flight can name
           - drive:   A drive through simulated rooms, for `brant drive`
           - sail:    A trip of a boat, for `brant sail`
-          - record:  The sensors of a Linux computer, for `brant record`
-          - tags:    A camera and where AprilTags hang, for `brant tags`
 
           [default: flight]
 
 Options:
       --guided
-          Ask for the settings one by one. Not for a drive or a recording
+          Ask for the settings one by one, for a flight or a mission
 
   -o, --output <FILE.toml>
           Write to this new file. Without it, the file is printed, or --guided asks for a name
@@ -74,9 +67,9 @@ Options:
 ```text
 Fly a multirotor or a fixed-wing in a simulator, or replay a recorded flight log, and print how it went.
 
-For a simulation, the config names legs to fly in the air, or a mission file from `plan` to fly from the ground to the ground, or opens the vehicle to a ground station that speaks MAVLink, such as QGroundControl. Once the flight is over, the output folder holds flight.mcap, a log with what the estimator was given, its solutions and reports, the truth and the actuators, and two plots, track.svg and height-airspeed.svg. A flight that ends badly leaves older ones as they were, and its log is failed-flight.mcap.
+For a simulation, the config names legs to fly in the air, or a mission or planned route to fly from the ground to the ground, or opens the vehicle to a ground station that speaks MAVLink, such as QGroundControl. Once the flight is over, the output folder holds flight.mcap, a log with what the estimator was given, its solutions and reports, the truth and the actuators, and two plots, track.svg and height-airspeed.svg. A flight that ends badly leaves older ones as they were, and its log is failed-flight.mcap.
 
-With `--replay <FILE.mcap>` or `[source] kind = "recording"` in the config, the command runs the single estimator over that recording and writes replay.mcap and track.svg.
+With `--replay <FILE.mcap>` or `[source] kind = "recording"` in the config, the command runs the single estimator over that recording and writes replay.mcap and track.svg. With `[source] kind = "hardware"`, it reads Linux devices until Ctrl-C and writes a new MCAP log.
 
 Usage: brant fly [OPTIONS] [CONFIG]
 
@@ -101,27 +94,6 @@ Options:
           Print help (see a summary with '-h')
 ```
 
-## `brant plan`
-
-```text
-Plan a mission to a goal and back, around fences and hills, and write it to a file.
-
-The route file names the vehicle, the goal, the hills and the fences. If there is no way, the error says what is in it. The mission file appears once it is complete: a failed plan leaves an older one as it was.
-
-Usage: brant plan --output <FILE.toml> <ROUTE>
-
-Arguments:
-  <ROUTE>
-          The TOML route file
-
-Options:
-  -o, --output <FILE.toml>
-          The mission file to write, replacing any file there
-
-  -h, --help
-          Print help (see a summary with '-h')
-```
-
 ## `brant drive`
 
 ```text
@@ -129,7 +101,7 @@ Let a robot map simulated rooms and drive where you say, or replay a recorded dr
 
 For a simulation, it takes a config file with the same sections as that of `fly`, or just --to. The rooms are an office of six, unless there is a floor plan. The folder gets drive.mcap, a log with what the sensors measured, the poses that the robot made of it and the truth, a plot, track.svg, and the map. It is an error if the robot gives a goal up or touches a wall.
 
-With `--replay <FILE.mcap>` or `[source] kind = "recording"` in the config, the command replays the recorded drive log through the planar navigator and mapper, writing replay.mcap, map.yaml, map.pgm and track.svg.
+With `--replay <FILE.mcap>` or `[source] kind = "recording"` in the config, the command replays the recorded drive log through the planar navigator and mapper, writing replay.mcap, map.yaml, map.pgm and track.svg. With `[source] kind = "hardware"`, it reads Linux devices until Ctrl-C and writes a new MCAP log.
 
 Usage: brant drive [OPTIONS] [CONFIG]
 
@@ -164,7 +136,7 @@ Sail a boat through a mission in a simulator, or replay a recorded log, and prin
 
 For a simulation, the config has the same sections as that of `fly`, and names a mission file of the same kind. Its water can have a current and waves. The boat goes to the places of the mission, whatever their heights are, holds its place against the current, and comes back. If it loses its navigation, it stops its propellers. The output folder gets sail.mcap, a log that can be replayed, and two plots, track.svg and speed-heading.svg. A trip that ends badly leaves older ones as they were, and its log is failed-sail.mcap.
 
-With `--replay <FILE.mcap>` or `[source] kind = "recording"` in the config, the command runs the single estimator over that recording and writes replay.mcap and track.svg.
+With `--replay <FILE.mcap>` or `[source] kind = "recording"` in the config, the command runs the single estimator over that recording and writes replay.mcap and track.svg. With `[source] kind = "hardware"`, it reads Linux devices until Ctrl-C and writes a new MCAP log.
 
 Usage: brant sail [OPTIONS] [CONFIG]
 
@@ -189,29 +161,6 @@ Options:
           Print help (see a summary with '-h')
 ```
 
-## `brant record`
-
-```text
-Read a GNSS receiver and an IMU on a Linux computer, navigate with them, and write a log that can be replayed.
-
-The config file says how they are connected: `brant setup record` prints one. The vehicle has to stand for 10 s at first. Then the log begins. It has all that the sensors measured and where the vehicle was by that. Ctrl-C ends it.
-
-No device ends the recording by falling silent. No driver has read a real device yet.
-
-Usage: brant record --output <FILE.mcap> <CONFIG>
-
-Arguments:
-  <CONFIG>
-          The TOML config file
-
-Options:
-  -o, --output <FILE.mcap>
-          The log to write. It has to be a new file
-
-  -h, --help
-          Print help (see a summary with '-h')
-```
-
 ## `brant doctor`
 
 ```text
@@ -229,7 +178,6 @@ Commands:
   outage   Say how far off the navigation in a flight log would have been without GNSS
   budget   Say which error of a sensor costs a simulated flight or boat trip the most
   compare  Run a recorded log through the navigation filters that a config file names, and compare how they did
-  help     Print this message or the help of the given subcommand(s)
 
 Arguments:
   <LOG>
@@ -315,6 +263,9 @@ Options:
       --plot <FILE.svg>
           Also draw the error over the time since the loss
 
+      --html <FILE.html>
+          Write the summary as an HTML page
+
       --json <FILE.json>
           Write the errors as JSON to this file, too, for each second since the loss
 
@@ -332,7 +283,7 @@ Say which error of a sensor costs a simulated flight or boat trip the most.
 
 It runs the config many times: with all errors, with each source of errors alone, and with none. The table has what each one costs, and how large the whole error would be with half of it, as with a better sensor. With `gnss_outage` in the config, that is the largest error of the position in the outage, and otherwise the RMS over the run.
 
-It works on flight and sail configs, uses all cores of the computer, and writes no files unless `--json` is given.
+It works on flight and sail configs, uses all cores of the computer, and writes reports when `--html` or `--json` is given.
 
 Usage: brant doctor budget [OPTIONS] <CONFIG>
 
@@ -346,6 +297,9 @@ Options:
 
           [default: 20]
 
+      --html <FILE.html>
+          Write the summary as an HTML page
+
       --json <FILE.json>
           Write the error budget as JSON to this file, too
 
@@ -358,7 +312,7 @@ Options:
 ```text
 Run a recorded log through the navigation filters that a config file names, and compare how they did.
 
-The config has `[[estimator]]` sections and names a log of `fly`, `sail`, `record` or `convert`, and an output folder. Once the replay is complete, the folder holds replay.mcap, a log with the solutions of each filter, and track.svg.
+The config has `[[estimator]]` sections and names a log of `fly`, `sail` or `convert`, and an output folder. Once the replay is complete, the folder holds replay.mcap, a log with the solutions of each filter, and track.svg.
 
 Usage: brant doctor compare [OPTIONS] <CONFIG>
 
@@ -367,66 +321,14 @@ Arguments:
           The TOML config file. Paths in it are relative to the folder in which this command runs
 
 Options:
+      --html <FILE.html>
+          Write the summary as an HTML page
+
       --json <FILE.json>
           Write how the filters did as JSON to this file, too
 
   -h, --help
           Print help (see a summary with '-h')
-```
-
-## `brant doctor help`
-
-```text
-Print this message or the help of the given subcommand(s)
-
-Usage: brant doctor help [COMMAND]
-
-Commands:
-  check    Say what is wrong with the navigation in a flight log of PX4, ArduPilot or Brant, and how it shows
-  outage   Say how far off the navigation in a flight log would have been without GNSS
-  budget   Say which error of a sensor costs a simulated flight or boat trip the most
-  compare  Run a recorded log through the navigation filters that a config file names, and compare how they did
-  help     Print this message or the help of the given subcommand(s)
-```
-
-## `brant doctor help check`
-
-```text
-Say what is wrong with the navigation in a flight log of PX4, ArduPilot or Brant, and how it shows
-
-Usage: brant doctor help check
-```
-
-## `brant doctor help outage`
-
-```text
-Say how far off the navigation in a flight log would have been without GNSS
-
-Usage: brant doctor help outage
-```
-
-## `brant doctor help budget`
-
-```text
-Say which error of a sensor costs a simulated flight or boat trip the most
-
-Usage: brant doctor help budget
-```
-
-## `brant doctor help compare`
-
-```text
-Run a recorded log through the navigation filters that a config file names, and compare how they did
-
-Usage: brant doctor help compare
-```
-
-## `brant doctor help help`
-
-```text
-Print this message or the help of the given subcommand(s)
-
-Usage: brant doctor help help
 ```
 
 ## `brant convert`
@@ -484,174 +386,4 @@ Options:
 
   -h, --help
           Print help (see a summary with '-h')
-```
-
-## `brant tags`
-
-```text
-Say where pictures were taken, by the AprilTags in them.
-
-The config file says where the tags hang, and how the camera sits on the vehicle: `brant setup tags` prints one. It names the calibration file of the camera, from ROS or OpenCV. Only the family tag36h11 is read.
-
-A picture that doesn't say where it was taken gets a line with the reason.
-
-Usage: brant tags <CONFIG> <PICTURE>...
-
-Arguments:
-  <CONFIG>
-          The TOML config file. Paths in it are relative to the folder in which this command runs
-
-  <PICTURE>...
-          The pictures, PNG or JPEG, as the camera has taken them
-
-Options:
-  -h, --help
-          Print help (see a summary with '-h')
-```
-
-## `brant help`
-
-```text
-Print this message or the help of the given subcommand(s)
-
-Usage: brant help [COMMAND]
-
-Commands:
-  setup    Print a config file to start from, with every option, or make one from your answers
-  fly      Fly a multirotor or a fixed-wing in a simulator, or replay a recorded flight log, and print how it went
-  plan     Plan a mission to a goal and back, around fences and hills, and write it to a file
-  drive    Let a robot map simulated rooms and drive where you say, or replay a recorded drive log
-  sail     Sail a boat through a mission in a simulator, or replay a recorded log, and print how it went
-  record   Read a GNSS receiver and an IMU on a Linux computer, navigate with them, and write a log that can be replayed
-  doctor   Diagnose flight logs, GNSS outages, sensor error budgets and filter comparisons
-  convert  Turn a flight log into one that `brant fly --replay` or `brant doctor compare` can run through filters, or into a table for analysis
-  diagram  Check the block diagrams in a Rust file without compiling it, and show them in a browser while you write
-  tags     Say where pictures were taken, by the AprilTags in them
-  help     Print this message or the help of the given subcommand(s)
-```
-
-## `brant help setup`
-
-```text
-Print a config file to start from, with every option, or make one from your answers
-
-Usage: brant help setup
-```
-
-## `brant help fly`
-
-```text
-Fly a multirotor or a fixed-wing in a simulator, or replay a recorded flight log, and print how it went
-
-Usage: brant help fly
-```
-
-## `brant help plan`
-
-```text
-Plan a mission to a goal and back, around fences and hills, and write it to a file
-
-Usage: brant help plan
-```
-
-## `brant help drive`
-
-```text
-Let a robot map simulated rooms and drive where you say, or replay a recorded drive log
-
-Usage: brant help drive
-```
-
-## `brant help sail`
-
-```text
-Sail a boat through a mission in a simulator, or replay a recorded log, and print how it went
-
-Usage: brant help sail
-```
-
-## `brant help record`
-
-```text
-Read a GNSS receiver and an IMU on a Linux computer, navigate with them, and write a log that can be replayed
-
-Usage: brant help record
-```
-
-## `brant help doctor`
-
-```text
-Diagnose flight logs, GNSS outages, sensor error budgets and filter comparisons
-
-Usage: brant help doctor [COMMAND]
-
-Commands:
-  check    Say what is wrong with the navigation in a flight log of PX4, ArduPilot or Brant, and how it shows
-  outage   Say how far off the navigation in a flight log would have been without GNSS
-  budget   Say which error of a sensor costs a simulated flight or boat trip the most
-  compare  Run a recorded log through the navigation filters that a config file names, and compare how they did
-```
-
-## `brant help doctor check`
-
-```text
-Say what is wrong with the navigation in a flight log of PX4, ArduPilot or Brant, and how it shows
-
-Usage: brant help doctor check
-```
-
-## `brant help doctor outage`
-
-```text
-Say how far off the navigation in a flight log would have been without GNSS
-
-Usage: brant help doctor outage
-```
-
-## `brant help doctor budget`
-
-```text
-Say which error of a sensor costs a simulated flight or boat trip the most
-
-Usage: brant help doctor budget
-```
-
-## `brant help doctor compare`
-
-```text
-Run a recorded log through the navigation filters that a config file names, and compare how they did
-
-Usage: brant help doctor compare
-```
-
-## `brant help convert`
-
-```text
-Turn a flight log into one that `brant fly --replay` or `brant doctor compare` can run through filters, or into a table for analysis
-
-Usage: brant help convert
-```
-
-## `brant help diagram`
-
-```text
-Check the block diagrams in a Rust file without compiling it, and show them in a browser while you write
-
-Usage: brant help diagram
-```
-
-## `brant help tags`
-
-```text
-Say where pictures were taken, by the AprilTags in them
-
-Usage: brant help tags
-```
-
-## `brant help help`
-
-```text
-Print this message or the help of the given subcommand(s)
-
-Usage: brant help help
 ```

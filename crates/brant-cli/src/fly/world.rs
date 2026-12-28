@@ -51,7 +51,7 @@ pub(super) fn simulator_source(source: &FlightSource) -> Result<SimulatorFields<
             mag_outage: *mag_outage,
             imu_failure,
         }),
-        FlightSource::Recording { .. } => {
+        FlightSource::Recording { .. } | FlightSource::Hardware { .. } => {
             Err(Section::new("[source]").refuse("kind: a simulated flight needs `kind = \"simulator\"`"))
         }
     }

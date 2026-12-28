@@ -1,4 +1,4 @@
-# A route for `brant plan`, which makes a mission of it: to a goal and back, around
+# A route for `brant fly`, loaded from `[route].file`: to a goal and back, around
 # hills and forbidden areas.
 #
 # It can be planned as it is. What is optional is commented out: remove the # in

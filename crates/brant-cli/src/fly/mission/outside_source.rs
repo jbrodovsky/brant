@@ -211,7 +211,9 @@ fn fly_through_an_outage(name: &str, has_source: bool) -> Flown {
             });
             *start
         }
-        crate::config::FlightSource::Recording { .. } => panic!("example is simulated"),
+        crate::config::FlightSource::Recording { .. } | crate::config::FlightSource::Hardware { .. } => {
+            panic!("example is simulated")
+        }
     };
     let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
     socket.set_nonblocking(true).unwrap();

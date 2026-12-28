@@ -11,15 +11,17 @@ use strapdown::uom::si::length;
 use super::sections::{numbered_sections, part_section};
 use super::sensors::SensorsSection;
 use super::{
-    ConfigError, Date, EstimatorConfig, EstimatorKind, EstimatorSection, ImuKey, LATE_BY_DEFAULT, MavlinkConfig,
-    Output, SensorsConfig, read_file,
+    ConfigError, Date, EstimatorConfig, EstimatorKind, EstimatorSection, ImuChipConfig, ImuKey, LATE_BY_DEFAULT,
+    MavlinkConfig, MocapConfig, Output, ReceiverConfig, RoutePlanConfig, SensorsConfig, StartHeadingConfig, read_file,
 };
 
-/// The settings of a flight in the simulator, or of a single-estimator replay of a recorded log.
+/// The settings of a flight in the simulator, a single-estimator replay of a recorded log, or hardware recording on
+/// Linux.
 ///
 /// The parts that a file leaves out, and their settings, are those with which the autopilot is tested. When `[source]`
-/// has `kind = "recording"`, simulation-only sections (`[vehicle]`, `[guidance]`, `[controller]`) and `[estimator]` may
-/// be omitted; `[estimator]` then defaults to an EKF with rollback for late measurements.
+/// has `kind = "recording"` or `kind = "hardware"`, simulation-only sections (`[vehicle]`, `[guidance]`, `[controller]`)
+/// and `[estimator]` may be omitted; `[estimator]` then defaults to an EKF with rollback for late measurements (and
+/// the ICM-42688-P noise model for hardware).
 ///
 /// # Examples
 ///
@@ -59,6 +61,7 @@ use super::{
 ///     controller: ControllerConfig { kind: ControllerKind::Geometric },
 ///     leg: vec![LegConfig::Line { north_m: 200.0, east_m: 0.0, height_m: 260.0, speed_m_s: 5.0 }],
 ///     mission: None,
+///     route: None,
 ///     mavlink: None,
 ///     arming: ArmingConfig::default(),
 ///     output: Output::new(PathBuf::from("target/flight")),
@@ -149,7 +152,10 @@ pub struct FlightConfig {
     /// The mission to fly in place of legs, from the ground to the ground.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub mission: Option<MissionSource>,
-    /// Lets a ground station plan the mission and command the vehicle, in place of legs or a mission file.
+    /// A route to plan automatically into a mission, in place of legs, `[mission]` or `[mavlink]`.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub route: Option<RoutePlanConfig>,
+    /// Lets a ground station plan the mission and command the vehicle, in place of legs, `[mission]` or `[route]`.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub mavlink: Option<MavlinkConfig>,
     /// How well the vehicle has to know where it is before it takes off. It isn't for legs, which begin in the air.
@@ -184,6 +190,7 @@ impl FlightConfig {
             },
             leg: Vec::new(),
             mission: None,
+            route: None,
             mavlink: None,
             arming: ArmingConfig::default(),
             output: Output::new(folder),
@@ -207,7 +214,7 @@ impl FlightConfig {
 
     /// The sensors that the vehicle carries, also if the config doesn't say.
     pub fn sensors_on_board(&self) -> SensorsConfig {
-        let starts_on_the_ground = self.mission.is_some() || self.mavlink.is_some();
+        let starts_on_the_ground = self.mission.is_some() || self.route.is_some() || self.mavlink.is_some();
         let standard = || SensorsConfig::standard(self.vehicle.kind, starts_on_the_ground);
         self.sensors.clone().unwrap_or_else(standard)
     }
@@ -242,6 +249,9 @@ struct FlightFile {
     mission: Option<MissionSource>,
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    route: Option<RoutePlanConfig>,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     mavlink: Option<MavlinkConfig>,
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: `{"height_m":1.5,"most_imu_noise":5.0,"position_m":1.5}`.
@@ -252,35 +262,62 @@ struct FlightFile {
 
 impl FlightFile {
     fn into_config(self, sensors: Option<SensorsConfig>) -> Result<FlightConfig, String> {
-        let (vehicle, estimator, guidance, controller) = match &self.source {
-            FlightSource::Simulator { .. } => (
-                self.vehicle.ok_or_else(|| "missing field `vehicle`".to_owned())?,
-                self.estimator.ok_or_else(|| "missing field `estimator`".to_owned())?,
-                self.guidance.ok_or_else(|| "missing field `guidance`".to_owned())?,
-                self.controller.ok_or_else(|| "missing field `controller`".to_owned())?,
-            ),
-            FlightSource::Recording { .. } => (
-                self.vehicle.unwrap_or(VehicleConfig {
-                    kind: VehicleKind::Multirotor,
-                }),
-                self.estimator.unwrap_or_else(EstimatorSection::default_ekf),
-                self.guidance
-                    .unwrap_or(GuidanceConfig::LineOfSight { lookahead_m: None }),
-                self.controller.unwrap_or(ControllerConfig {
-                    kind: ControllerKind::Geometric,
-                }),
-            ),
+        let (vehicle, for_every_imu, estimator, guidance, controller) = match &self.source {
+            FlightSource::Simulator { .. } => {
+                let estimator = self.estimator.ok_or_else(|| "missing field `estimator`".to_owned())?;
+                (
+                    self.vehicle.ok_or_else(|| "missing field `vehicle`".to_owned())?,
+                    estimator.about_every_imu(),
+                    estimator.for_flight(sensors.as_ref()),
+                    self.guidance.ok_or_else(|| "missing field `guidance`".to_owned())?,
+                    self.controller.ok_or_else(|| "missing field `controller`".to_owned())?,
+                )
+            }
+            FlightSource::Recording { .. } => {
+                let estimator = self.estimator.unwrap_or_else(EstimatorSection::default_ekf);
+                (
+                    self.vehicle.unwrap_or(VehicleConfig {
+                        kind: VehicleKind::Multirotor,
+                    }),
+                    estimator.about_every_imu(),
+                    estimator.for_flight(sensors.as_ref()),
+                    self.guidance
+                        .unwrap_or(GuidanceConfig::LineOfSight { lookahead_m: None }),
+                    self.controller.unwrap_or(ControllerConfig {
+                        kind: ControllerKind::Geometric,
+                    }),
+                )
+            }
+            FlightSource::Hardware { .. } => {
+                let for_every_imu = self
+                    .estimator
+                    .as_ref()
+                    .map_or_else(Vec::new, EstimatorSection::about_every_imu);
+                (
+                    self.vehicle.unwrap_or(VehicleConfig {
+                        kind: VehicleKind::Multirotor,
+                    }),
+                    for_every_imu,
+                    EstimatorSection::for_hardware(self.estimator),
+                    self.guidance
+                        .unwrap_or(GuidanceConfig::LineOfSight { lookahead_m: None }),
+                    self.controller.unwrap_or(ControllerConfig {
+                        kind: ControllerKind::Geometric,
+                    }),
+                )
+            }
         };
         Ok(FlightConfig {
             source: self.source,
             vehicle,
-            for_every_imu: estimator.about_every_imu(),
-            estimator: estimator.for_flight(sensors.as_ref()),
+            for_every_imu,
+            estimator,
             sensors,
             guidance,
             controller,
             leg: self.leg,
             mission: self.mission,
+            route: self.route,
             mavlink: self.mavlink,
             arming: self.arming,
             output: self.output,
@@ -346,7 +383,8 @@ fn leg_sections<'de, D: Deserializer<'de>>(sections: D) -> Result<Vec<LegConfig>
     numbered_sections(sections, "leg")
 }
 
-/// Where a flight gets its measurements from: the simulator or a recorded log. In a config file, `kind` says which.
+/// Where a flight gets its measurements from: the simulator, a recorded log or real hardware on Linux. In a config
+/// file, `kind` says which.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(remote = "Self", rename_all = "lowercase", deny_unknown_fields)]
 pub enum FlightSource {
@@ -394,6 +432,24 @@ pub enum FlightSource {
         #[serde(default)]
         /// Unit: none (dimensionless or a table). Default: `false`.
         align: bool,
+    },
+    /// Real sensors connected to a Linux computer, recorded to a `.mcap` log while navigating live.
+    Hardware {
+        /// The GNSS receiver.
+        /// Unit: none (dimensionless or a table). Default: required.
+        gnss: ReceiverConfig,
+        /// The IMU.
+        /// Unit: none (dimensionless or a table). Default: required.
+        imu: ImuChipConfig,
+        /// Which way the vehicle points at the start. `None` if nobody knows: the estimator then finds it once the
+        /// vehicle moves.
+        #[serde(default)]
+        /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+        start: Option<StartHeadingConfig>,
+        /// Optional OptiTrack motion capture in a surveyed hall.
+        #[serde(default)]
+        /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+        mocap: Option<MocapConfig>,
     },
 }
 

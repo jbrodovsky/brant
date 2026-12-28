@@ -11,7 +11,7 @@ use strapdown::{AccelBiasWalk, GyroBiasWalk};
 use strapdown_physics::{ImuErrors, ImuModel};
 
 use super::sections::one_or_more_sections;
-use super::{ConfigError, EstimatorConfig, VehicleKind, read_file};
+use super::{ConfigError, EstimatorConfig, TagsConfig, VehicleKind, read_file};
 
 /// The sensors that a vehicle carries. One that is `None` isn't there.
 ///
@@ -83,6 +83,9 @@ pub struct SensorsConfig {
     /// The lidar that turns level, with which a robot maps rooms. A flight can't use one yet.
     /// Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference.
     pub lidar: Option<LidarSensorConfig>,
+    /// A camera, AprilTags of known places, and optional images to locate in the tag map.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub tags: Option<TagsConfig>,
 }
 
 impl SensorsConfig {
@@ -108,6 +111,7 @@ impl SensorsConfig {
             airspeed: (vehicle == VehicleKind::FixedWing).then(AirspeedConfig::default),
             range: starts_on_the_ground.then(RangeConfig::default),
             lidar: None,
+            tags: None,
         }
     }
 

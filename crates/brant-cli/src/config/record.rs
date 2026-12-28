@@ -1,14 +1,12 @@
-//! What `brant record` reads: a GNSS receiver and an IMU on a Linux computer.
+//! Real sensors on a Linux computer: a GNSS receiver, an IMU, and optional OptiTrack motion capture. They are used
+//! under `[source] kind = "hardware"` and by [`record`](crate::record).
 
+use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
-use strapdown_physics::sensors::ImuModel;
 
-use super::{ConfigError, EstimatorConfig, EstimatorKind, EstimatorSection, LATE_BY_DEFAULT, read_file};
-
-/// The keys that say how the IMU measures. If a file has none of them, it is taken for a good one of its kind.
-const NOISE_KEYS: [&str; 3] = ["imu", "accel_noise_m_s2_per_sqrt_hz", "gyro_noise_rad_s_per_sqrt_hz"];
+use super::{ConfigError, EstimatorConfig, EstimatorSection, read_file};
 
 /// The devices of a recording, and the estimator that navigates with them.
 ///
@@ -39,6 +37,8 @@ pub struct RecordConfig {
     pub gnss: ReceiverConfig,
     /// The IMU.
     pub imu: ImuChipConfig,
+    /// An optional OptiTrack camera system.
+    pub mocap: Option<MocapConfig>,
     /// Which way the vehicle points at the start. `None` if nobody knows: the estimator then finds it once the vehicle moves.
     pub start: Option<StartHeadingConfig>,
     /// The filter that navigates while the recording runs.
@@ -51,34 +51,21 @@ pub struct RecordConfig {
 struct RecordFile {
     gnss: ReceiverConfig,
     imu: ImuChipConfig,
+    mocap: Option<MocapConfig>,
     start: Option<StartHeadingConfig>,
     estimator: Option<EstimatorSection>,
 }
 
 impl From<RecordFile> for RecordConfig {
     fn from(file: RecordFile) -> Self {
-        let estimator = file.estimator.map_or_else(default_estimator, |section| {
-            let says_noise = NOISE_KEYS.iter().any(|key| section.is_stated(key));
-            let mut config = section.for_flight(None);
-            if !says_noise {
-                config.imu = Some(ImuModel::Icm42688p);
-            }
-            config
-        });
         Self {
             gnss: file.gnss,
             imu: file.imu,
+            mocap: file.mocap,
             start: file.start,
-            estimator,
+            estimator: EstimatorSection::for_hardware(file.estimator),
         }
     }
-}
-
-const fn default_estimator() -> EstimatorConfig {
-    let mut config = EstimatorConfig::new(EstimatorKind::Ekf);
-    config.imu = Some(ImuModel::Icm42688p);
-    config.late_measurements = LATE_BY_DEFAULT;
-    config
 }
 
 impl RecordConfig {
@@ -97,24 +84,32 @@ impl RecordConfig {
 #[serde(deny_unknown_fields)]
 pub struct ReceiverConfig {
     /// The device, such as one in `/dev/serial/by-id`.
+    /// Unit: path. Default: required.
     pub port: PathBuf,
     /// The bits per second of its serial port, as the receiver is set. `None` if it is connected with its own USB port.
     #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub baud_rate: Option<u32>,
     /// The time from one fix to the next, in seconds.
-    #[serde(default = "default_interval")]
+    #[serde(default = "ReceiverConfig::default_interval_s")]
+    /// Unit: seconds. Default: `0.2`.
     pub interval_s: f64,
     /// How long the receiver calculates before it sends a fix, in seconds.
-    #[serde(default = "default_latency")]
+    #[serde(default = "ReceiverConfig::default_latency_s")]
+    /// Unit: seconds. Default: `0.05`.
     pub latency_s: f64,
 }
 
-const fn default_interval() -> f64 {
-    0.2
-}
+impl ReceiverConfig {
+    /// Default time from one fix to the next, in seconds.
+    pub const fn default_interval_s() -> f64 {
+        0.2
+    }
 
-const fn default_latency() -> f64 {
-    0.05
+    /// Default receiver processing latency, in seconds.
+    pub const fn default_latency_s() -> f64 {
+        0.05
+    }
 }
 
 /// An ICM-42688-P on an SPI bus.
@@ -122,25 +117,109 @@ const fn default_latency() -> f64 {
 #[serde(deny_unknown_fields)]
 pub struct ImuChipConfig {
     /// The device, such as `/dev/spidev0.0`.
+    /// Unit: path. Default: required.
     pub bus: PathBuf,
     /// The bits per second on the bus. The chip takes 24 million at most.
-    #[serde(default = "default_bus_speed")]
+    #[serde(default = "ImuChipConfig::default_bus_speed_hz")]
+    /// Unit: Hz. Default: `8000000`.
     pub bus_speed_hz: u32,
     /// How many samples it takes in a second: 500, 1000, 2000 or 4000.
-    #[serde(default = "default_rate")]
+    #[serde(default = "ImuChipConfig::default_rate_hz")]
+    /// Unit: Hz. Default: `1000`.
     pub rate_hz: u32,
     /// Where the x-axis that is printed on the chip points.
+    /// Unit: none (dimensionless or a table). Default: required.
     pub x_axis: SensorAxis,
     /// Where its y-axis points.
+    /// Unit: none (dimensionless or a table). Default: required.
     pub y_axis: SensorAxis,
 }
 
-const fn default_bus_speed() -> u32 {
-    8_000_000
+impl ImuChipConfig {
+    /// Default SPI bus clock frequency, in Hz.
+    pub const fn default_bus_speed_hz() -> u32 {
+        8_000_000
+    }
+
+    /// Default IMU sample rate, in Hz.
+    pub const fn default_rate_hz() -> u32 {
+        1_000
+    }
 }
 
-const fn default_rate() -> u32 {
-    1_000
+/// OptiTrack motion capture over NatNet, with the origin and axes of the hall on Earth.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MocapConfig {
+    /// The IPv4 address of this computer on the network connected to Motive.
+    /// Unit: IPv4 address. Default: required.
+    pub interface: Ipv4Addr,
+    /// The IPv4 address of the computer that runs Motive.
+    /// Unit: IPv4 address. Default: required.
+    pub motive: Ipv4Addr,
+    /// The UDP port on which Motive accepts commands.
+    #[serde(default = "MocapConfig::default_motive_port")]
+    /// Unit: none (dimensionless or a table). Default: `1510`.
+    pub motive_port: u16,
+    /// The Streaming ID of the vehicle's rigid body in Motive.
+    /// Unit: none (dimensionless or a table). Default: required.
+    pub rigid_body: i32,
+    /// The latitude of the hall origin, north positive.
+    /// Unit: degrees. Default: required.
+    pub latitude_deg: f64,
+    /// The longitude of the hall origin, east positive.
+    /// Unit: degrees. Default: required.
+    pub longitude_deg: f64,
+    /// The height of the hall origin above the ellipsoid.
+    /// Unit: metres. Default: required.
+    pub height_m: f64,
+    /// The heading of Motive's x-axis, clockwise from north.
+    /// Unit: degrees. Default: required.
+    pub x_axis_deg: f64,
+    /// Which of Motive's axes points up.
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: `"y"`.
+    pub up: MocapUp,
+    /// From the IMU to the rigid-body pivot, along forward, right and down.
+    #[serde(default)]
+    /// Unit: metres. Default: `[0.0, 0.0, 0.0]`.
+    pub lever_arm_m: [f64; 3],
+    /// The position standard deviation on each axis. A larger marker error reported by Motive takes precedence.
+    #[serde(default = "MocapConfig::default_position_sigma_m")]
+    /// Unit: metres. Default: `0.005`.
+    pub position_sigma_m: f64,
+    /// The heading standard deviation, including uncertainty in the rigid body's alignment.
+    #[serde(default = "MocapConfig::default_heading_sigma_deg")]
+    /// Unit: degrees. Default: `1.0`.
+    pub heading_sigma_deg: f64,
+}
+
+impl MocapConfig {
+    /// The usual Motive command port.
+    pub const fn default_motive_port() -> u16 {
+        1510
+    }
+
+    /// The default position standard deviation, in metres.
+    pub const fn default_position_sigma_m() -> f64 {
+        0.005
+    }
+
+    /// The default heading standard deviation, in degrees.
+    pub const fn default_heading_sigma_deg() -> f64 {
+        1.0
+    }
+}
+
+/// Which axis points up in Motive's streaming settings.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MocapUp {
+    /// The y-axis, as in Motive's default.
+    #[default]
+    Y,
+    /// The z-axis.
+    Z,
 }
 
 /// A direction of the vehicle.
@@ -166,7 +245,9 @@ pub enum SensorAxis {
 #[serde(deny_unknown_fields)]
 pub struct StartHeadingConfig {
     /// The heading in degrees, clockwise from north.
+    /// Unit: degrees. Default: required.
     pub heading_deg: f64,
     /// How far off that may be, as a standard deviation in degrees.
+    /// Unit: degrees. Default: required.
     pub heading_sigma_deg: f64,
 }

@@ -19,6 +19,7 @@ use crate::fly::{
     BadEnd, FlightSummary, LegSummary, Medium, MissionSummary, StageSummary, TouchdownSummary, kind_name, what_it_does,
 };
 use crate::outage::Outages;
+use crate::record::RecordSummary;
 use crate::size::Size;
 
 /// The results are there, but couldn't be written.
@@ -159,6 +160,21 @@ pub fn flight(summary: &FlightSummary, bad_end: Option<&BadEnd>) -> Value {
                 "last_cause": failure.fault.to_string(),
             }))
             .collect::<Vec<_>>(),
+    })
+}
+
+/// The contents of a live hardware recording.
+pub fn recording(summary: &RecordSummary) -> Value {
+    json!({
+        "format": FORMAT,
+        "path": summary.path,
+        "runs": summary.runs,
+        "recorded_s": summary.recorded.as_seconds(),
+        "imu_samples": summary.imu_samples,
+        "imu_gaps": summary.imu_gaps,
+        "gnss_fixes": summary.gnss_fixes,
+        "raw_measurements": summary.raw_measurements,
+        "unused_measurements": summary.unused_measurements,
     })
 }
 

@@ -322,6 +322,7 @@ fn all_32_combinations_fly_the_demo_within_the_limits() {
 /// The demo of the multirotor, made in code.
 fn in_code(output: &Path) -> FlightConfig {
     FlightConfig {
+        route: None,
         source: FlightSource::Simulator {
             seed: 1,
             date: Date {

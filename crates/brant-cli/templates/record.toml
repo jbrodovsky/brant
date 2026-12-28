@@ -1,4 +1,4 @@
-# The sensors of a Linux computer, for `brant record`: it navigates with them and
+# The sensors of a Linux computer, for hardware recording: it navigates with them and
 # writes a log that can be replayed.
 #
 # Say how your devices are connected and how the IMU sits in the vehicle. What is
@@ -38,6 +38,21 @@ y_axis = "left"
 #[start]
 #heading_deg = 90.0
 #heading_sigma_deg = 5.0
+
+# Optional OptiTrack motion capture, with the hall surveyed in WGS84.
+#[mocap]
+#interface = "192.168.1.20"
+#motive = "192.168.1.10"
+#motive_port = 1510
+#rigid_body = 1
+#latitude_deg = 45.0
+#longitude_deg = 10.0
+#height_m = 250.0
+#x_axis_deg = 0.0
+#up = "y"
+#lever_arm_m = [0.0, 0.0, 0.0]
+#position_sigma_m = 0.005
+#heading_sigma_deg = 1.0
 
 [estimator]
 # "ekf" or "ukf".

@@ -55,7 +55,11 @@ use strapdown::{
 };
 use strapdown_physics::{Multirotor, Simulator};
 
-use crate::config::{ArmingConfig, FlightConfig, FlightSource, Output as OutputConfig, VehicleKind};
+use crate::config::{
+    ArmingConfig, FlightConfig, FlightSource, Output as OutputConfig, RouteConfig, RoutePlanConfig, RouteStartConfig,
+    VehicleKind,
+};
+use crate::plan::{PlanError, plan_mission};
 use strapdown_cli::log::FlightTruth;
 
 pub use crate::size::Size;
@@ -149,13 +153,16 @@ pub fn multirotor_on_the_ground(config: &FlightConfig) -> Result<Simulator<Multi
 
 /// How long the flight of `config` will be and how large its log gets, if it takes more than an hour of simulated time.
 ///
-/// Nothing flies, and nothing is written. Returns `Ok(None)` when `config` replays a recording.
+/// Nothing flies, and nothing is written. Returns `Ok(None)` when `config` replays a recording or records hardware.
 ///
 /// # Errors
 ///
 /// Returns a [`FlightError`] if a setting of the start, the wind, the legs or the guidance can't be used.
 pub fn warning(config: &FlightConfig) -> Result<Option<String>, FlightError> {
-    if matches!(config.source, FlightSource::Recording { .. }) {
+    if matches!(
+        config.source,
+        FlightSource::Recording { .. } | FlightSource::Hardware { .. }
+    ) {
         return Ok(None);
     }
     let expected = match config.vehicle.kind {
@@ -194,7 +201,7 @@ pub fn check(config: &FlightConfig) -> Result<(), FlightError> {
 
 fn check_for<V: SimulatedVehicle>(config: &FlightConfig) -> Result<(), FlightError> {
     let source = simulator_source(&config.source)?;
-    if let Some(orders) = orders_of(config)? {
+    if let Some(orders) = orders_of(config, &source)? {
         let setup = mission_setup::<V>(config, &source, Sources::All)?;
         check_wind::<V>(&source, &setup.start)?;
         return mission::check(&setup, orders);
@@ -216,7 +223,7 @@ fn check_for<V: SimulatedVehicle>(config: &FlightConfig) -> Result<(), FlightErr
 /// How long the flight of `config` should take.
 fn expected<V: SimulatedVehicle>(config: &FlightConfig) -> Result<Time, FlightError> {
     let source = simulator_source(&config.source)?;
-    match orders_of(config)? {
+    match orders_of(config, &source)? {
         Some(orders) => {
             let start = Start::on_the_ground::<V>(&source.start)?;
             mission::expected::<V>(&start, world::mean_wind(&source.wind)?.norm(), orders)
@@ -226,10 +233,23 @@ fn expected<V: SimulatedVehicle>(config: &FlightConfig) -> Result<Time, FlightEr
 }
 
 /// Where the vehicle has its mission from, if it flies no legs.
-fn orders_of(config: &FlightConfig) -> Result<Option<Orders<'_>>, FlightError> {
+fn orders_of<'a>(config: &'a FlightConfig, source: &SimulatorFields<'_>) -> Result<Option<Orders<'a>>, FlightError> {
     let either = "and a flight has one or the other";
     if config.mission.is_some() && !config.leg.is_empty() {
         return Err(Section::new("[mission]").refuse(format!("there is a `[[leg]]` too, {either}")));
+    }
+    if let Some(route) = &config.route {
+        let section = Section::new("[route]");
+        if !config.leg.is_empty() {
+            return Err(section.refuse(format!("there is a `[[leg]]` too, {either}")));
+        }
+        if config.mission.is_some() {
+            return Err(section.refuse(format!("there is a `[mission]` too, {either}")));
+        }
+        if config.mavlink.is_some() {
+            return Err(Section::new("[mavlink]").refuse(format!("there is a `[route]` too, {either}")));
+        }
+        return Ok(Some(Orders::Planned(Box::new(plan_for(config, source, route)?))));
     }
     let Some(mavlink) = &config.mavlink else {
         if config.mission.is_none() && config.arming != ArmingConfig::default() {
@@ -247,6 +267,56 @@ fn orders_of(config: &FlightConfig) -> Result<Option<Orders<'_>>, FlightError> {
         return Err(section.refuse(format!("there is a `[[leg]]` too, {either}")));
     }
     Ok(Some(Orders::GroundStation(mavlink, config.vehicle.kind)))
+}
+
+/// Plans a mission from `[route]`, deriving `vehicle`, `height_above_ellipsoid_m` and default `wind_m_s` for inline
+/// routes.
+fn plan_for(
+    config: &FlightConfig,
+    source: &SimulatorFields<'_>,
+    route: &RoutePlanConfig,
+) -> Result<crate::config::MissionConfig, FlightError> {
+    let route_config = match route {
+        RoutePlanConfig::File(path) => {
+            if crate::results::is_same_file(path, &config.output.folder.join("mission.toml")) {
+                return Err(Section::new("[route]").refuse("mission.toml would replace the route file"));
+            }
+            let route = RouteConfig::read(path)?;
+            if route.vehicle.kind != config.vehicle.kind {
+                return Err(Section::new("[route]").refuse("the route file plans for a different vehicle"));
+            }
+            if (route.start.height_above_ellipsoid_m - source.start.height_m).abs() > 0.001 {
+                return Err(Section::new("[route]").refuse("the route file plans for a different start height"));
+            }
+            route
+        }
+        RoutePlanConfig::Inline(inline) => {
+            let wind_m_s = match inline.wind_m_s {
+                Some(speed) => speed,
+                None => world::mean_wind(&source.wind)?
+                    .norm()
+                    .get::<velocity::meter_per_second>(),
+            };
+            RouteConfig {
+                clearance_m: inline.clearance_m,
+                wind_m_s,
+                vehicle: config.vehicle,
+                start: RouteStartConfig {
+                    height_above_ellipsoid_m: source.start.height_m,
+                    take_off_height_m: inline.take_off_height_m,
+                },
+                goal: inline.goal,
+                ground: inline.ground,
+                hill: inline.hill.clone(),
+                fence: inline.fence.clone(),
+            }
+        }
+    };
+    plan_mission(&route_config).map_err(|error| match error {
+        PlanError::Config(config_error) => FlightError::Config(config_error),
+        PlanError::File(file_error) => FlightError::File(file_error),
+        other => Section::new("[route]").refuse(other),
+    })
 }
 
 /// What a mission needs of `config`.
@@ -301,7 +371,7 @@ type AnyAutopilot<V> = Autopilot<Navigation, AnyCourseLaw, AnyAttitudeLaw, <V as
 
 fn fly<V: SimulatedVehicle>(config: &FlightConfig, sources: Sources) -> Result<FlightSummary, FlightError> {
     let source = simulator_source(&config.source)?;
-    if let Some(orders) = orders_of(config)? {
+    if let Some(orders) = orders_of(config, &source)? {
         return mission::fly(mission_setup::<V>(config, &source, sources)?, orders);
     }
     let plan = Plan::<V>::new(config, &source)?;

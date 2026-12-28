@@ -8,7 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{self, Command};
 
-use brant_cli::config::{DriveFile, Output, PlaceConfig};
+use brant_cli::config::{DriveFile, DriveRouteConfig, Output, PlaceConfig};
 use brant_cli::drive::{DriveConfig, DriveError, ScanRecord, run};
 use brant_map::{Mapper, MapperConfig, PoseHistory};
 use brant_route::Reason;
@@ -42,6 +42,7 @@ fn folder(name: &str) -> PathBuf {
 
 fn drive(plan: &str, goals: &[[f64; 2]], output: &Path) -> DriveConfig {
     DriveConfig {
+        route: DriveRouteConfig::default(),
         plan: FloorPlan::from_toml(plan).unwrap(),
         goals: goals.iter().copied().map(Vector2::from).collect(),
         zones: Vec::new(),
@@ -378,6 +379,7 @@ fn drive_with(sensors: &str, output: &Path) -> Result<DriveConfig, DriveError> {
     );
     let by_file = DriveConfig::try_from(&toml::from_str::<DriveFile>(&text).unwrap())?;
     Ok(DriveConfig {
+        route: DriveRouteConfig::default(),
         motion: by_file.motion,
         lidar: by_file.lidar,
         ..drive(TWO_ROOMS, &[[3.0, 7.0]], output)
