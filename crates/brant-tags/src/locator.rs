@@ -87,7 +87,8 @@ pub struct Pose {
 pub struct Location {
     /// Where the vehicle is and how it is turned.
     pub pose: Pose,
-    /// The place of the camera, as an estimator takes it.
+    /// The place of the camera, as an estimator takes it: on the Earth, or [north, east and down](Locator::local) of the origin of
+    /// the map.
     pub position: PositionFix,
     /// Where the vehicle points, as an estimator takes it. `None` while it points nearly straight up or down.
     pub heading: Option<HeadingFix>,
@@ -147,7 +148,7 @@ pub struct Locator {
 }
 
 impl Locator {
-    /// The places of the tags count from `origin`.
+    /// For a vehicle that navigates on the Earth. The places of the tags count from `origin`.
     ///
     /// # Errors
     ///
@@ -156,6 +157,31 @@ impl Locator {
         camera: Camera,
         mounting: Mounting,
         origin: Geodetic,
+        tags: impl IntoIterator<Item = Tag>,
+        config: LocatorConfig,
+    ) -> Result<Self, TagError> {
+        Self::on_plane(camera, mounting, TangentPlane::new(origin), tags, config)
+    }
+
+    /// For a vehicle that navigates in a frame that is nowhere on the Earth, such as that of a room. The places of the tags count
+    /// from its origin, and so do those that come out.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`new`](Self::new).
+    pub fn local(
+        camera: Camera,
+        mounting: Mounting,
+        tags: impl IntoIterator<Item = Tag>,
+        config: LocatorConfig,
+    ) -> Result<Self, TagError> {
+        Self::on_plane(camera, mounting, TangentPlane::local(), tags, config)
+    }
+
+    fn on_plane(
+        camera: Camera,
+        mounting: Mounting,
+        plane: TangentPlane,
         tags: impl IntoIterator<Item = Tag>,
         config: LocatorConfig,
     ) -> Result<Self, TagError> {
@@ -175,7 +201,7 @@ impl Locator {
             camera,
             lever_arm: mounting.place,
             camera_to_body: *turn.raw() * ahead,
-            plane: TangentPlane::new(origin),
+            plane,
             tags,
             config,
         })

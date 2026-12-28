@@ -202,7 +202,8 @@ Motive doesn't know where north is, nor which end of your vehicle is the front.
 2. **Copy its *Streaming ID*** into `rigid_body`.
 3. **Say how the axes lie,** with `Hall::new`: where the origin is on the Earth, where the x-axis points, and which axis is up. That is *Up
    Axis* in Motive's streaming settings, and the y-axis unless somebody changed it. In a hall without a magnetometer, you can call any
-   direction north.
+   direction north. If the vehicle [navigates in a local frame](../../concepts/frames-and-units.md), use `Hall::local`, without a place on
+   the Earth.
 4. **Carry the vehicle through the hall, with its motors off,** and print what the driver says:
 
     ```rust

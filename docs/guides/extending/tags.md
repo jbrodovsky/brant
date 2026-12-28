@@ -64,6 +64,9 @@ This puts the camera and the tags together:
 --8<-- "crates/brant-examples/examples/tags.rs:locator"
 ```
 
+If the vehicle [navigates in a local frame](../../concepts/frames-and-units.md), use `Locator::local`. It needs no place on the Earth, and
+its positions count from the origin of the map.
+
 And this makes events for the autopilot of a picture:
 
 ```rust

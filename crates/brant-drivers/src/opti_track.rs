@@ -8,7 +8,8 @@
 //!
 //! Motive doesn't know where north is, nor which way your vehicle points. Two things are up to you:
 //!
-//! 1. **The hall.** [`Hall`] says where the origin of Motive's axes is on the Earth, where its x-axis points, and which axis is up.
+//! 1. **The hall.** [`Hall`] says where the origin of Motive's axes is on the Earth, if [anywhere](Hall::local), where its x-axis
+//!    points, and which axis is up.
 //! 2. **The vehicle.** When you make the rigid body in Motive, let the vehicle stand level and point along Motive's x-axis. Motive
 //!    takes the pose of that moment for "not turned".
 //!
@@ -84,7 +85,7 @@ pub struct Pose {
     pub attitude: Rot<Body, Ltp>,
     /// How far the markers are from where they should be, on average, as Motive says it.
     pub marker_error: Length,
-    /// The place on the Earth, as an estimator takes it.
+    /// The place as an estimator takes it: on the Earth, or in a [local frame](Hall::local).
     pub position: PositionFix,
     /// Where the vehicle points, as an estimator takes it. `None` while it points nearly straight up or down.
     pub heading: Option<HeadingFix>,
@@ -345,7 +346,7 @@ impl Config {
             marker_error: Length::new::<meter>(marker_error),
             position: PositionFix {
                 source: self.source,
-                position: self.hall.on_earth(&place),
+                position: self.hall.for_estimator(&place),
                 covariance: Covariance::from_standard_deviations::<meter>([deviation; 3]),
                 lever_arm: self.lever_arm,
                 is_reference: false,
