@@ -6,8 +6,9 @@ pub use brant_flight::MeasuredStart;
 use brant_flight::orientate::vehicle::path::LineOfSight;
 use brant_flight::regulate::geometric::{AttitudeController, AttitudeGains};
 use brant_flight::{
-    NavigationFrame, Commander, CommanderConfig, ControlFault, MeasuredAlignment, Multirotor, MultirotorManoeuvres, MultirotorPilot,
-    MultirotorProperties, MultirotorResponse, OutsideLimits, PathFollower, lost_limits, torque_limits, x500,
+    Commander, CommanderConfig, ControlFault, MeasuredAlignment, Multirotor, MultirotorManoeuvres, MultirotorPilot,
+    MultirotorProperties, MultirotorResponse, NavigationFrame, OutsideLimits, PathFollower, lost_limits, torque_limits,
+    x500,
 };
 use strapdown::estimate::covariance::Dense;
 use strapdown::estimate::gaussian::Ekf;

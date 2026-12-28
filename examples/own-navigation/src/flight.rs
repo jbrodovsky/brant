@@ -12,8 +12,8 @@ use brant_flight::strapdown::{
     SensorSample, SensorSource, StartState, Vec3,
 };
 use brant_flight::{
-    NavigationFrame, Commander, CommanderConfig, CommanderStatus, Disarmed, Failsafe, Mission, MissionItem, Mode, Multirotor,
-    MultirotorPilot, OutsideLimits, PathFollower, Request, lost_limits, x500,
+    Commander, CommanderConfig, CommanderStatus, Disarmed, Failsafe, Mission, MissionItem, Mode, Multirotor,
+    MultirotorPilot, NavigationFrame, OutsideLimits, PathFollower, Request, lost_limits, x500,
 };
 use rand_chacha::ChaCha12Rng;
 use rand_core::SeedableRng;
