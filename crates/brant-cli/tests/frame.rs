@@ -453,6 +453,42 @@ fn a_drive_has_no_use_for_what_shows_others_their_place() {
     }
 }
 
+/// Without a start on the Earth, another frame is only an answer for what can move in it.
+#[test]
+fn a_local_frame_is_only_suggested_where_it_works() {
+    let folder = folder("suggested");
+    let path = folder.join("config.toml");
+    fs::write(folder.join("mission.toml"), HALL).unwrap();
+    let mission = format!("[mission]\nfile = \"{}/mission.toml\"\n", folder.display());
+    let leg = "[[leg]]\nkind = \"line\"\nnorth_m = 9.0\neast_m = 0.0\nheight_m = 9.0\nspeed_m_s = 1.0\n";
+    let flight = Fly.file(&folder, "date = 2026-06-21\n", "");
+    let trip = Sail.file(&folder, "date = 2026-06-21\n", "");
+    let gnss = "[sensors.imu]\n[sensors.gnss]\n";
+    for (command, file, is_suggested) in [
+        ("fly", flight.clone(), true),
+        ("sail", trip.clone(), true),
+        ("budget", flight.clone(), false),
+        ("fly", flight.replace("\"multirotor\"", "\"fixed-wing\""), false),
+        ("fly", flight.replace(&mission, leg), false),
+        ("fly", flight.replace(&mission, "[mavlink]\n"), false),
+        ("fly", format!("{flight}{gnss}"), false),
+        ("sail", format!("{trip}{gnss}"), false),
+        ("fly", format!("{flight}[arming]\nmost_imu_noise = 5.0\n"), false),
+    ] {
+        fs::write(&path, &file).unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_brant"))
+            .args([command.as_ref(), path.as_os_str()])
+            .output();
+        let error = String::from_utf8(output.unwrap().stderr).unwrap();
+        assert!(
+            error.contains("[source.start]") && error.contains("latitude_deg"),
+            "{error}"
+        );
+        assert_eq!(error.contains("--planar"), is_suggested, "{command}: {error}\n{file}");
+        assert_eq!(error.contains("frame = \"local\""), is_suggested, "{error}");
+    }
+}
+
 /// The map says where the robot stands on it, so the start can't be somewhere else.
 #[test]
 fn a_robot_has_one_start() {

@@ -70,6 +70,16 @@ pub(super) fn height_warning(config: &FlightConfig, frame: &LocalFrameConfig) ->
     Some(format!("{what}. docs/guides/extending/outside.md says more"))
 }
 
+/// Whether a flight could be in a room, as far as its `config` for the Earth says. It would still need `[navigation.pose]`.
+pub(super) fn would_do_for(config: &FlightConfig) -> bool {
+    let outages = [
+        ("gnss_outage", config.source.gnss_outage),
+        ("mag_outage", config.source.mag_outage),
+    ];
+    orders_of(config).is_ok()
+        && LocalFrame::would_take(&config.estimator, &config.arming, config.sensors.as_ref(), &outages)
+}
+
 /// The mission file. There is nothing else that a flight in a room can go by.
 fn orders_of(config: &FlightConfig) -> Result<Orders<'_>, FlightError> {
     if config.vehicle.kind != VehicleKind::Multirotor {

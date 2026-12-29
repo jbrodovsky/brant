@@ -22,9 +22,9 @@ use super::navigation::EstimatorSetup;
 use super::sources::Sources;
 use super::summary::FlightSummary;
 use super::vehicle::MissionStyle;
-use super::world::{Outages, Start, date};
+use super::world::{Outages, Start, date, stated};
 use super::{sensors, warning_for};
-use crate::config::{BoatKind, CurrentConfig, SailConfig, SensorsConfig, WaterSource, WavesConfig};
+use crate::config::{BoatKind, CurrentConfig, SailConfig, SensorsConfig, StartConfig, WaterSource, WavesConfig};
 use strapdown_cli::magnetic_field::earth_magnetic_field;
 
 /// The fastest that the Otter can go through the water and still steer, in m/s.
@@ -101,7 +101,7 @@ pub(crate) fn warning(config: &SailConfig) -> Result<Option<String>, FlightError
     let (origin, speed) = if config.local_frame.is_some() {
         (FenceOrigin::OfTheFrame, otter::harbour_manoeuvres().line_speed)
     } else {
-        let start = Start::on_the_water(config.source.start)?;
+        let start = Start::on_the_water(&start_of(config)?)?;
         (FenceOrigin::At(start.place), Otter::mission_style().speed)
     };
     let expected: Time = match config.vehicle.kind {
@@ -110,11 +110,19 @@ pub(crate) fn warning(config: &SailConfig) -> Result<Option<String>, FlightError
     Ok(warning_for("trip", expected, &config.output))
 }
 
+/// Where the boat is moored on the Earth.
+fn start_of(config: &SailConfig) -> Result<StartConfig, FlightError> {
+    let outages = [("gnss_outage", config.source.gnss_outage)];
+    stated(config.source.start, || {
+        LocalFrame::would_take(&config.estimator, &config.arming, config.sensors.as_ref(), &outages)
+    })
+}
+
 fn setup(config: &SailConfig) -> Result<Setup<'_, Otter>, FlightError> {
     if let Some(frame) = &config.local_frame {
         return setup_in_a_harbour(config, &LocalFrame::new(frame)?);
     }
-    let start = Start::on_the_water(config.source.start)?;
+    let start = Start::on_the_water(&start_of(config)?)?;
     let water = water(&config.source, start.plane, &Water::sea(start.place.height()))?;
     let current = water.current.norm();
     check_current(current, Otter::mission_style().speed)?;

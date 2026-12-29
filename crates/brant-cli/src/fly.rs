@@ -57,7 +57,7 @@ use strapdown::{
 };
 use strapdown_physics::{Multirotor, Simulator};
 
-use crate::config::{FlightConfig, Output as OutputConfig, VehicleKind};
+use crate::config::{FlightConfig, Output as OutputConfig, StartConfig, VehicleKind};
 use strapdown_cli::log::FlightTruth;
 
 pub use crate::size::Size;
@@ -150,7 +150,7 @@ pub fn multirotor_on_the_ground(config: &FlightConfig) -> Result<Simulator<Multi
     if config.local_frame.is_some() {
         return Err(Section::new("[navigation]").refuse("this flight has to be on the Earth"));
     }
-    let start = Start::on_the_ground::<X500>(config.source.start)?;
+    let start = Start::on_the_ground::<X500>(&world::stated(config.source.start, || false)?)?;
     world::simulator_at_rest::<X500>(config, &start, Sources::All)
 }
 
@@ -209,10 +209,23 @@ pub fn check(config: &FlightConfig) -> Result<(), FlightError> {
     }
 }
 
+/// Where the flight of `config` starts on the Earth.
+fn start_of(config: &FlightConfig) -> Result<StartConfig, FlightError> {
+    world::stated(config.source.start, || room::would_do_for(config))
+}
+
+/// Refuses a flight on the Earth without a start, for what a local frame doesn't have. So the error doesn't suggest one.
+pub(crate) fn check_start_on_the_earth(config: &FlightConfig) -> Result<(), FlightError> {
+    if config.local_frame.is_none() {
+        world::stated(config.source.start, || false)?;
+    }
+    Ok(())
+}
+
 fn check_for<V: SimulatedVehicle>(config: &FlightConfig) -> Result<(), FlightError> {
     if let Some(orders) = orders_of(config)? {
         let setup = mission_setup::<V>(config, Sources::All)?;
-        let start = Start::on_the_ground::<V>(config.source.start)?;
+        let start = Start::on_the_ground::<V>(&start_of(config)?)?;
         check_wind::<V>(config, start.place.height(), V::mission_style().speed)?;
         return mission::check(&setup, orders);
     }
@@ -230,7 +243,7 @@ fn check_for<V: SimulatedVehicle>(config: &FlightConfig) -> Result<(), FlightErr
 fn expected<V: SimulatedVehicle>(config: &FlightConfig) -> Result<Time, FlightError> {
     match orders_of(config)? {
         Some(orders) => {
-            let start = Start::on_the_ground::<V>(config.source.start)?;
+            let start = Start::on_the_ground::<V>(&start_of(config)?)?;
             let (origin, speed) = (FenceOrigin::At(start.place), V::mission_style().speed);
             mission::expected::<V>(origin, speed, world::mean_wind(&config.source.wind)?.norm(), orders)
         }
@@ -264,7 +277,7 @@ fn orders_of(config: &FlightConfig) -> Result<Option<Orders<'_>>, FlightError> {
 
 /// What a mission needs of `config`.
 fn mission_setup<V: SimulatedVehicle>(config: &FlightConfig, sources: Sources) -> Result<Setup<'_, V>, FlightError> {
-    let start = Start::on_the_ground::<V>(config.source.start)?;
+    let start = Start::on_the_ground::<V>(&start_of(config)?)?;
     Ok(Setup {
         world: world::simulator_at_rest::<V>(config, &start, sources)?,
         site: Site::OnTheEarth(start),
@@ -328,7 +341,7 @@ struct Plan<V: SimulatedVehicle> {
 
 impl<V: SimulatedVehicle> Plan<V> {
     fn new(config: &FlightConfig) -> Result<Self, FlightError> {
-        let start = Start::in_the_air::<V>(config.source.start)?;
+        let start = Start::in_the_air::<V>(&start_of(config)?)?;
         let wind = world::mean_wind(&config.source.wind)?;
         let control = V::control().map_err(|fault| Section::new("[vehicle]").refuse(fault))?;
         let section = Section::new("[source.start]");
@@ -563,7 +576,7 @@ mod tests {
     fn sensors_without_errors_state_the_noise_that_they_would_have() {
         let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/multirotor.toml");
         let config = FlightConfig::read(&example).unwrap();
-        let start = world::Start::on_the_ground::<X500>(config.source.start).unwrap();
+        let start = world::Start::on_the_ground::<X500>(&config.source.start.unwrap()).unwrap();
         let events = |sources| {
             let mut world = world::simulator_at_rest::<X500>(&config, &start, sources).unwrap();
             let mut imu_failures = ImuFailures::new(&config).unwrap();

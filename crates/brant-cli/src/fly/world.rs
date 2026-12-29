@@ -31,39 +31,26 @@ pub(super) struct Start {
 
 impl Start {
     /// The start in the air that `config` asks for, for the vehicle `V`. Whether it can fly at this speed isn't checked.
-    pub(super) fn in_the_air<V: SimulatedVehicle>(config: Option<StartConfig>) -> Result<Self, FlightError> {
-        Self::new(&Self::stated(config)?, V::START_SPEED)
+    pub(super) fn in_the_air<V: SimulatedVehicle>(config: &StartConfig) -> Result<Self, FlightError> {
+        Self::new(config, V::START_SPEED)
     }
 
     /// The start on the ground that `config` asks for. The speed is the one at the end of the launcher.
-    pub(super) fn on_the_ground<V: SimulatedVehicle>(config: Option<StartConfig>) -> Result<Self, FlightError> {
-        let config = Self::stated(config)?;
+    pub(super) fn on_the_ground<V: SimulatedVehicle>(config: &StartConfig) -> Result<Self, FlightError> {
         if V::LAUNCH_SPEED.is_none() && config.speed_m_s.is_some_and(|speed| speed != 0.0) {
             let section = Section::new("[source.start]");
             return Err(section.refuse("speed_m_s: a multirotor begins its mission at rest"));
         }
-        Self::new(&config, V::LAUNCH_SPEED.unwrap_or_default())
+        Self::new(config, V::LAUNCH_SPEED.unwrap_or_default())
     }
 
     /// The start of a boat that is moored where `config` says.
-    pub(super) fn on_the_water(config: Option<StartConfig>) -> Result<Self, FlightError> {
-        let config = Self::stated(config)?;
+    pub(super) fn on_the_water(config: &StartConfig) -> Result<Self, FlightError> {
         if config.speed_m_s.is_some_and(|speed| speed != 0.0) {
             let section = Section::new("[source.start]");
             return Err(section.refuse("speed_m_s: a boat begins its mission at rest"));
         }
-        Self::new(&config, 0.0)
-    }
-
-    /// Refuses a config without a start, which only a vehicle in a local frame can do without.
-    fn stated(config: Option<StartConfig>) -> Result<StartConfig, FlightError> {
-        config.ok_or_else(|| {
-            Section::new("[source.start]").refuse(
-                "it is missing. On the Earth, the start needs `latitude_deg`, `longitude_deg`, `height_m` and `course_deg`. \
-                 A vehicle in a room or a harbour without GNSS has none: use `--planar`, or `frame = \"local\"` in \
-                 `[navigation]`",
-            )
-        })
+        Self::new(config, 0.0)
     }
 
     fn new(config: &StartConfig, default_speed: f64) -> Result<Self, FlightError> {
@@ -108,6 +95,20 @@ impl Start {
             height: self.place.height(),
         }
     }
+}
+
+/// The start on the Earth that a config has. Without one, the error also suggests a local frame if that `would_do` for the config.
+pub(super) fn stated(config: Option<StartConfig>, would_do: impl FnOnce() -> bool) -> Result<StartConfig, FlightError> {
+    config.ok_or_else(|| {
+        let missing = "it is missing. On the Earth, the start needs `latitude_deg`, `longitude_deg`, `height_m` and `course_deg`";
+        let other_way = if would_do() {
+            ". A vehicle in a room or a harbour without GNSS has none: use `--planar`, or `frame = \"local\"` in `[navigation]`, \
+             and `[navigation.pose]`"
+        } else {
+            ""
+        };
+        Section::new("[source.start]").refuse(format!("{missing}{other_way}"))
+    })
 }
 
 /// The day of a flight on the Earth, from its `config`.

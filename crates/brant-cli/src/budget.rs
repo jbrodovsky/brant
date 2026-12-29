@@ -205,6 +205,7 @@ pub fn run(config: &FlightConfig, runs: u32) -> Result<Budget, BudgetError> {
     if config.mavlink.is_some() {
         return Err(BudgetError::GroundStation);
     }
+    crate::fly::check_start_on_the_earth(config).map_err(BudgetError::Unusable)?;
     crate::fly::check(config).map_err(BudgetError::Unusable)?;
     let sources = sources_of(config);
     let sets: Vec<_> = [Sources::All, Sources::None]

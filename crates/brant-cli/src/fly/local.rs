@@ -13,8 +13,8 @@ use super::error::{FlightError, Section};
 use super::sensors;
 use super::world::{Outages, start_sigmas};
 use crate::config::{
-    EstimatorConfig, EstimatorKind, LocalFrameConfig, NavigationStartConfig, OutageConfig, PoseSensorConfig,
-    SensorsConfig,
+    ArmingConfig, EstimatorConfig, EstimatorKind, LocalFrameConfig, NavigationStartConfig, OutageConfig,
+    PoseSensorConfig, SensorsConfig,
 };
 
 /// What the fixes of the [`PoseSensorConfig`] say that they are from. The odometry has 1 and 2.
@@ -103,6 +103,20 @@ impl LocalFrame {
             return Err(section.refuse("imu: a vehicle in a local frame can't use more than one yet"));
         }
         Ok(())
+    }
+
+    /// Whether a local frame would take what a config for the Earth has beside its vehicle and its mission. A source of poses, which it
+    /// then needs, isn't asked for.
+    pub(super) fn would_take(
+        estimator: &EstimatorConfig,
+        arming: &ArmingConfig,
+        sensors: Option<&SensorsConfig>,
+        outages: &[(&str, Option<OutageConfig>)],
+    ) -> bool {
+        LocalNavigation::noise(estimator).is_ok()
+            && arming.most_imu_noise.is_none()
+            && sensors.is_none_or(|sensors| Self::check_sensors(sensors).is_ok())
+            && Self::check_outages(outages).is_ok()
     }
 
     /// Refuses a vehicle in the air that nothing shows its height or its place. It would never take off.
