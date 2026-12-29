@@ -400,7 +400,7 @@ fn what_a_flight_in_a_room_cant_use_is_refused() {
     let seen = LocalFrameConfig::seen_by(PoseSensorConfig::flat_lidar());
     let good = in_a_room("refused", seen);
     fly::check(&good).unwrap();
-    let cases: [(&str, Change); 14] = [
+    let cases: [(&str, Change); 15] = [
         ("`local_frame`: pose", |config| {
             config.local_frame = Some(LocalFrameConfig::default());
         }),
@@ -443,6 +443,7 @@ fn what_a_flight_in_a_room_cant_use_is_refused() {
                 duration_s: 1.0,
             });
         }),
+        ("[arming]: most_imu_noise", |config| config.arming.most_imu_noise = 10.0),
         ("[estimator]: kind", |config| {
             config.estimator = EstimatorConfig::new(EstimatorKind::Ukf);
         }),
@@ -480,4 +481,12 @@ fn a_boat_with_only_an_imu_is_refused() {
     let config = in_a_harbour("only_imu", LocalFrameConfig::assigned(LocalStartConfig::default()));
     let refused = refusal(sail::check(&config));
     assert!(refused.starts_with("[sensors]: odometry"), "{refused}");
+}
+
+#[test]
+fn a_boat_in_a_harbour_doesnt_measure_the_noise_of_its_imu_either() {
+    let mut config = in_a_harbour("noise", LocalFrameConfig::seen_by(PoseSensorConfig::motion_capture()));
+    config.arming.most_imu_noise = 1.0;
+    let refused = refusal(sail::check(&config));
+    assert!(refused.starts_with("[arming]: most_imu_noise"), "{refused}");
 }

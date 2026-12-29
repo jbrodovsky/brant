@@ -696,6 +696,16 @@ fn parts_on_the_earth<V: MissionVehicle>(
 }
 
 fn parts_in_a_local_frame<V: MissionVehicle>(
+/// The alignment in a local frame doesn't measure the noise of the IMU, so the limit of it can't do what somebody wants who sets it.
+fn check_noise_is_stated(config: &ArmingConfig) -> Result<(), FlightError> {
+    if config.most_imu_noise.to_bits() == ArmingConfig::default().most_imu_noise.to_bits() {
+        return Ok(());
+    }
+    let problem =
+        "most_imu_noise: a vehicle in a local frame doesn't measure the noise of its IMU, so state it in `[estimator]`";
+    Err(Section::new("[arming]").refuse(problem))
+}
+
     setup: &Setup<'_, V>,
     site: &LocalSite<V::Pilot>,
     estimator_start: Rc<Cell<Option<StartState>>>,
@@ -718,6 +728,7 @@ fn parts_in_a_local_frame<V: MissionVehicle>(
         Ok(navigation)
     });
     let asked = health_limits(setup.arming)?;
+    check_noise_is_stated(setup.arming)?;
     Ok(FrameParts {
         pilot: style.pilot.clone(),
         alignment: AnyAligner::Local(Box::new(alignment)),

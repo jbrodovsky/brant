@@ -15,7 +15,8 @@ use super::OutageConfig;
 /// - Of `[estimator]`, a multirotor uses the name and the noise of the IMU and the barometer, and a boat the name. Both have one
 ///   estimator without GNSS, so the kind stays `ekf`.
 /// - The limits of `[arming]` only count where they are stricter than those of the vehicle
-///   [in a room](brant_flight::failsafe#in-a-room-or-a-harbour).
+///   [in a room](brant_flight::failsafe#in-a-room-or-a-harbour). Its `most_imu_noise` keeps its default, because no vehicle measures
+///   the noise of its IMU there.
 /// - A flight has a mission file. Its vehicle is the multirotor.
 ///
 /// **A config file has no key for it yet:** what `brant fly` and `brant sail` read is on the Earth.
