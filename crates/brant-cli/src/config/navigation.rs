@@ -118,8 +118,13 @@ impl NavigationStartConfig {
         if north.hypot(east).hypot(up) <= furthest {
             return Ok(());
         }
+        let keys = if up == 0.0 {
+            "north_m and east_m"
+        } else {
+            "north_m, east_m and ground_m"
+        };
         Err(format!(
-            "north_m and east_m: together, they must not lead further than {furthest} m away from the origin"
+            "{keys}: together, they must not lead further than {furthest} m away from the origin"
         ))
     }
 }
