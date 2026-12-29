@@ -15,6 +15,7 @@ Install `brant` by following [Getting started](../../learn/getting-started.md#in
 | `examples/three-imus.toml` | the x500 through the same mission with [three IMUs](multiple-imus.md), of which one fails |
 | `examples/multirotor.toml` | the x500 along three lines and an orbit, from the air, in gusts |
 | `examples/fixed-wing.toml` | the Aerosonde along two lines and one and a half circles |
+| `examples/room.toml` | the x500 round a square in a [room](navigation-frame.md), without GNSS |
 
 ## Steps
 
@@ -111,6 +112,11 @@ To test estimator mismatch, repeat a sensor key under `[estimator]`: the estimat
 sensor keeps the value under `[sensors]`. See the [`fly` config reference](../../reference/config-fly.md) for all sensor
 models and keys.
 
+### Fly in a room
+
+Add `[navigation]` with `frame = "local"`, or pass `--planar`, to fly without GNSS and without a place on the Earth, as
+`examples/room.toml` does. [Choose the frame](navigation-frame.md) says what the flight needs then.
+
 ## Check the result
 
 `brant fly` prints a summary table and writes three files to the configured output folder: `track.svg`,
@@ -131,7 +137,7 @@ If a flight ends badly, older outputs in the folder are left untouched and the f
 
 ## Limits
 
-- **A flight from the ground needs `mag` and `gnss`** to establish heading and position before take-off, and is refused
+- **On the Earth, a flight from the ground needs `mag` and `gnss`** to establish heading and position before take-off, and is refused
   without them.
 - **Odometry is not used in flight yet.** `[[sensors.odometry]]` (up to two, such as wheels and a camera) is simulated and
   logged, but the flight estimator propagates with an IMU and refuses a flight without one.

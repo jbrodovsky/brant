@@ -54,7 +54,7 @@ def _origin(vehicle: Vehicle, first: geometry.Array) -> geometry.Array:
     if vehicle.plane.is_local:
         # The map has the origin of the local frame.
         return vehicle.plane.positions(np.zeros((1, 3)))[0]
-    # A log from before there were local frames doesn't say where on the Earth its map is. But the first scan is over
+    # A log on the Earth doesn't say where the origin of its map is. But the first scan is over
     # while the robot still stands at its start, which is the origin of the view.
     return -first
 

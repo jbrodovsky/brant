@@ -73,7 +73,8 @@ A [boat](../learn/flight/boats.md) stops its propellers and drifts.
 
 ### In a room or a harbour
 
-The table is the same in a [local frame](frames-and-units.md#rooms), but 50 m would be far too much. With `indoor_lost_limits`, the
+The table is the same in a [local frame](frames-and-units.md#rooms), which
+[`[navigation]`](../guides/cli/navigation-frame.md) chooses in a config file, but 50 m would be far too much. With `indoor_lost_limits`, the
 navigation of a multirotor is lost once its position is uncertain by 15 cm or its height by 25 cm. With `otter::harbour_lost`, that of the
 boat is lost at 2 m. Both act when that has lasted for a second, and not for 5 s as outdoors.
 

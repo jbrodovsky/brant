@@ -44,6 +44,9 @@ for kind in ["ekf", "ukf"]:
     print(kind, brant.fly_many(config, range(20))["position_error_rms_m"].mean())
 ```
 
+A dictionary has the section `[navigation]` as a file does, so `config["navigation"] = {"frame": "local", …}`
+[chooses the frame](navigation-frame.md).
+
 Available functions map directly to CLI commands:
 
 | Function | Returns | Equivalent command |

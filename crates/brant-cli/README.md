@@ -186,17 +186,18 @@ through the air for the aircraft.
 |---|---|---|---|
 | `[mission]` | `file` | the mission file, in place of every `[[leg]]` | no mission |
 | `[arming]` | `position_m`, `height_m` | how well the vehicle has to know its position and its height before it takes off from the ground, as standard deviations; that of the position is for north and east together. An ordinary receiver is good enough for the defaults. If the estimator's `gnss_lasting_error_ned_m` makes the deviations larger, the vehicle stays on the ground | 3 and 5 |
-| | `most_imu_noise` | how many times the noise that `[estimator]` states an IMU may have at rest. The estimator is told what was measured then, and the summary has a warning. With 1, no noise is measured, and an IMU that is clearly noisier keeps the vehicle on the ground | 5 |
+| | `most_imu_noise` | how many times the noise that `[estimator]` states an IMU may have at rest. The estimator is told what was measured then, and the summary has a warning. With 1, no noise is measured, and an IMU that is clearly noisier keeps the vehicle on the ground. It is refused in a local frame | 5 |
+| `[navigation]` | | whether the vehicle is on the Earth or in a room, and what shows it where it is: see [Choose the frame](../../docs/guides/cli/navigation-frame.md). `brant drive` and `brant sail` have it, too | on the Earth |
 | `[source]` | `kind` | `"simulator"` | required |
 | | `seed` | a whole number, which sets the errors of the sensors and the gusts | required |
-| | `date` | the day of the flight, without quotes, for the Earth's magnetic field; it must be in 2020 to 2029 | required |
+| | `date` | the day of the flight, without quotes, for the Earth's magnetic field; it must be in 2020 to 2029 | required on the Earth |
 | | `gnss_outage` | a time without fixes, such as `{ begin_s = 100, duration_s = 30 }`, from when the simulation begins | none |
 | | `mag_outage` | the same for the magnetometer | none |
 | `[[source.imu_failure]]` | `imu` | which IMU fails: 0 is the first | 0 |
 | | `kind` | `"stops"`: it sends nothing; `"sticks"`: its last sample again and again; `"jumps"`: it is off by the same all the time; `"drifts"`: it is off by more and more | required |
 | | `begin_s`, `duration_s` | when it begins, as for `gnss_outage`, and how long it lasts | required, to the end |
 | | `gyro_rad_s`, `accel_m_s2` | only with `"jumps"` and `"drifts"`, which need one of them: how far off it is, forward, to the right and down. If it drifts, that is after one second | `[0, 0, 0]` |
-| `[source.start]` | `latitude_deg`, `longitude_deg` | where the flight starts | required |
+| `[source.start]` | `latitude_deg`, `longitude_deg` | where the flight starts; the section isn't used in a local frame | required on the Earth |
 | | `height_m` | the height there, from -900 to 19900 | required |
 | | `course_deg` | the course over the ground, clockwise from north; with a mission, where the nose or the launcher points | required |
 | | `speed_m_s` | the speed; with a mission, that at which the launcher throws the aircraft, over the ground | 0 for the multirotor, 25 for the aircraft |

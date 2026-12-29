@@ -183,6 +183,8 @@ Then the position is doubted after the `silence`, but that doesn't stop the robo
 
 ### Fly in a room
 
+This is for code of your own. `brant fly` does it [from a config file](../cli/navigation-frame.md).
+
 A multirotor navigates in a room with strapdown's `LocalNavigator`. It goes by the IMU, by something that sees where the vehicle is, and by
 something that shows the height:
 
@@ -281,6 +283,8 @@ without the lidar from 25 s on:
 [Missions and failsafes](../../concepts/missions.md#in-a-room-or-a-harbour) says what happens when a sensor stops, and how much room that takes.
 
 ### Sail without GNSS
+
+`brant sail` does this [from a config file](../cli/navigation-frame.md), too.
 
 A boat in a basin or a harbour navigates on a plane, with a `PlanarNavigator` and `otter::planar_config`. It starts at the origin or at a
 pose that you assign, without waiting, and it needs no height. Give it the manoeuvres of `otter::harbour_manoeuvres` and the limits of
