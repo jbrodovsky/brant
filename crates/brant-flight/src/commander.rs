@@ -55,7 +55,7 @@
 //!
 //! - **Set the [`lost_limits`](CommanderConfig::lost_limits), which decide when it stops.** Those of
 //!   [`lost_limits()`](crate::lost_limits) are for aircraft: a robot in a room would drive on until its position is uncertain by
-//!   50 m.
+//!   50 m. A vehicle goes on for the time [`lasting`](crate::LostLimits::lasting) after that.
 //! - If all that a source says is rejected, the position is [doubted](Armed::doubts) after the `silence`. If the
 //!   source comes and goes, so does the doubt. **That stops nothing.** The vehicle may have been somewhere else than you said, so look at the doubts and at
 //!   [`Status::outside`](crate::Status::outside).
@@ -74,8 +74,10 @@
 //!   20 cm in a minute are usual. With a barometer alone, a simulated x500 lost its height after two and a half minutes.
 //! - **A range finder needs a level floor, and a barometer beside it.** It takes the floor to be where the
 //!   [`LocalConfig`](strapdown::LocalConfig::floor) has it. Over a table, the navigation first rejects its readings, and then takes the
-//!   table for the floor: the vehicle climbs, and seldom does a failsafe notice. Over a table 12 m long and 0.7 m high, a simulated x500 with
-//!   a range finder alone was up to 1.4 m too high, and 15 cm with a barometer too. Where there is furniture or are stairs, set
+//!   table for the floor: the vehicle climbs, and often no failsafe notices. Over a table 12 m long and 0.7 m high, a simulated x500 with
+//!   a range finder alone was up to 1.4 m too high, and 15 cm with a barometer too. **That is no upper limit:** the descent of a
+//!   failsafe goes by the same navigation, and after such a table a few simulated vehicles climbed on and on. So never fly by a
+//!   range finder alone where the floor isn't level. Where there is furniture or are stairs, set
 //!   `floor` to `None` and use another source of the height. The range finder then only finds the ground for the landing.
 //! - The point that is navigated is above the floor while the vehicle stands. If the origin of the frame is where that point
 //!   starts, the floor is lower than the origin by as much: -0.22 m for an x500.

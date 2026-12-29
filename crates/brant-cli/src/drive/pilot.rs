@@ -192,7 +192,7 @@ fn health_limits() -> HealthLimits {
     }
 }
 
-/// From when on it stops where it is, until something finds it: 51 cm and 20 degrees. The limits for aircraft are 50 m and 45 degrees. A
+/// It stops where it is once it has been this uncertain for 5 s, until something finds it: 51 cm and 20 degrees. The limits for aircraft are 50 m and 45 degrees. A
 /// robot that doesn't know its place to half a metre could be on the other side of a wall, or miss a door that is 1 m wide.
 fn limits_to_stop() -> LostLimits {
     let (position, heading) = largest_at_start();

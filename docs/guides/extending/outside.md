@@ -173,7 +173,8 @@ says which of them is wrong.
 subtract an origin from the coordinates of a national grid or of UTM first.
 
 **A robot at an assigned pose can drive by its wheels alone,** for as long as its position is certain enough. Set the `lost_limits`,
-which decide when it stops: the defaults are for aircraft, and let the position get uncertain by 50 m. Its `Disarmed::starts_from`
+which decide when it stops: the defaults are for aircraft, and let the position get uncertain by 50 m. It
+goes on for the time `lasting` after that, which is 5 s unless you say less. Its `Disarmed::starts_from`
 is `None`. The next mission starts where the last one ended. An aircraft needs a source all the same: without one, it isn't trusted for
 longer than the `silence` of its `health_limits`.
 
@@ -210,14 +211,18 @@ height as it is. If the origin is where the middle of the standing vehicle is, t
 The weather changes the pressure as well, often by as much as 20 cm of height in a minute. With a barometer alone, a simulated x500 lost its
 height after two and a half minutes.
 
-!!! warning "A range finder alone can make the vehicle climb"
+!!! danger "Never fly by a range finder alone where the floor isn't level"
 
     A range finder measures to whatever is below. Over a table, the navigation first rejects its readings, and then takes the table for the
-    floor. The vehicle climbs by itself, and seldom does a failsafe notice. Commanded to 1.5 m, a simulated x500 was up to 1.4 m too high over
+    floor. The vehicle climbs by itself, and often no failsafe notices. Commanded to 1.5 m, a simulated x500 was up to 1.4 m too high over
     a table 12 m long and 0.7 m high, and up to 2.3 m behind it.
 
-    - Over a level floor, have a barometer beside the range finder: the x500 was at most 15 cm off over the
-      same table, and some 35 cm with one that is 0.3 m high.
+    **That is no upper limit, and the failsafe may not save it.** The descent goes by the same navigation. In 4 of 32 simulated flights over tables, the
+    vehicle didn't notice that it had landed or never came down. Three of them took off again, and were some 100 m up when the
+    simulation was stopped.
+
+    - Always have a barometer beside the range finder: the x500 was at most 15 cm off over the same table, and some 35 cm with one that is
+      0.3 m high. All of 32 flights over tables landed.
     - Where there is furniture or are stairs, set `floor` of the `LocalConfig` to `None`. The range finder then only finds the ground for the
       landing. The height needs another source, best motion capture or tags: the x500 was 1 cm off with those.
 

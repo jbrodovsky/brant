@@ -55,7 +55,7 @@
 //! minutes and gets lost slowly: in waves it was up to 14 m beside its line by then.
 //!
 //! **A short gap changes nothing.** An x500 with a flat lidar flew on through gaps of 2 s in its fixes, and so did the Otter. With gaps
-//! of 3 s they stop, and go on when they see their place again. So give a multirotor at least two fixes per second.
+//! of 3 s they may stop, and go on when they see their place again. So give a multirotor at least two fixes per second.
 //!
 //! **A fence holds for as long as the navigation says where the vehicle is,** and that is until it is lost. In those seconds, it is
 //! as exact as the navigation, which gets worse. Once the vehicle comes down or drifts, no fence turns it back.
@@ -109,7 +109,7 @@ pub struct LostLimits {
     /// For how long it has to be that uncertain, without a break: more than zero.
     ///
     /// The vehicle still goes on with its mission meanwhile. In a room, a second is a metre nearer to the wall. But a gap in the
-    /// fixes that is over soon shouldn't bring it down.
+    /// fixes that is over soon shouldn't bring it down. A very long time means that a lost navigation never stops the vehicle.
     pub lasting: Micros,
 }
 
