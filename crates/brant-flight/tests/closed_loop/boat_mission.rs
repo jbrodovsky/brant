@@ -3,8 +3,9 @@
 use brant_flight::orientate::vehicle::path::IntegralLineOfSight;
 use brant_flight::strapdown::uom::si::{angle, length, velocity};
 use brant_flight::{
-    Armed, Commander, CommanderConfig, CommanderStatus, Failsafe, Manoeuvre, Mission, MissionItem, Mode, OutsideLimits,
-    PathFollower, PidSteering, PropellerBoat, PropellerBoatPilot, PropellerSpeeds, Request, otter,
+    Armed, Commander, CommanderConfig, CommanderStatus, Failsafe, Manoeuvre, Mission, MissionItem, Mode,
+    NavigationFrame, OutsideLimits, PathFollower, PidSteering, PropellerBoat, PropellerBoatPilot, PropellerSpeeds,
+    Request, otter,
 };
 use strapdown::estimate::gaussian::Ekf;
 use strapdown::nalgebra::{SVector, Vector2};
@@ -199,6 +200,7 @@ fn commander() -> BoatCommander {
     };
     let ins = ins_config();
     let config = CommanderConfig {
+        frame: NavigationFrame::Geodetic,
         actuators_off: PropellerSpeeds::default(),
         samples_per_command: 5,
         health_limits: health_limits(),

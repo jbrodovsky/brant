@@ -74,9 +74,14 @@ impl Doubts {
 
     /// Asks `health` what it doubts `now`. What was doubted before keeps its time.
     pub(crate) fn update(&mut self, health: &NavHealth, now: Micros) {
+        self.update_by(now, |quantity| health.check(quantity, now));
+    }
+
+    /// The same with any `check` of a quantity.
+    pub(crate) fn update_by(&mut self, now: Micros, check: impl Fn(NavQuantity) -> Result<(), Doubt>) {
         for (doubted, quantity) in self.0.iter_mut().zip(QUANTITIES) {
             let since = doubted.map_or(now, |doubted| doubted.since);
-            let doubt = health.check(quantity, now).err();
+            let doubt = check(quantity).err();
             *doubted = doubt.map(|doubt| Doubted { quantity, doubt, since });
         }
     }

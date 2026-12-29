@@ -192,10 +192,12 @@ pub struct TrajectoryPoint {
     /// Where to be, on the tangent plane of [`FlightState::position`].
     ///
     /// The third number says how far **below the plane, and that is not a height**: the plane is flat and the Earth
-    /// is round, so 10 km from the origin, a height above the ellipsoid and this number are 8 m apart. The vehicle
-    /// follows the plane because position, velocity and acceleration are then one motion along the same axes.
+    /// is round, so 10 km from the origin, a height above the ellipsoid and this number are 8 m apart. In a
+    /// [local frame](crate::NavigationFrame::Local), nothing is round, but this still counts from the origin of the plane,
+    /// and a height from that of the frame. The vehicle follows the plane because position, velocity and acceleration are
+    /// then one motion along the same axes.
     ///
-    /// To go to a `height` above the ellipsoid, such as that of a path, go down by the difference to the present one:
+    /// To go to a `height` as in [`FlightState::height`], such as that of a path, go down by the difference to the present one:
     /// `now.position.z + (now.height - height)`. That the plane is flat makes no difference over so short a way.
     pub position: Vec3<Ltp, Position>,
     /// The velocity relative to the Earth.
@@ -220,7 +222,7 @@ impl FromPath for TrajectoryPoint {
     /// an x500 swung across its leg by more than 1 m.
     fn from_path(setpoint: &PathSetpoint, now: &FlightState) -> Self {
         let PathPoint { north, east, height } = setpoint.closest;
-        // From a height above the ellipsoid to a place below the plane, as the docs of `position` say.
+        // From a height to a place below the plane, as the docs of `position` say.
         let down = now.position.si().z + (now.height - height).value;
         let speed = setpoint.speed.value;
         let along_the_leg = direction(setpoint.leg_course.value) * speed;

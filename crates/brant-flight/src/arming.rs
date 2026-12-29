@@ -3,10 +3,10 @@
 use core::fmt;
 
 use strapdown::uom::si::f64::Length;
-use strapdown::{Geodetic, Missing, NotAligned, StartState};
+use strapdown::{Missing, NotAligned, StartState};
 
 use crate::route::Route;
-use crate::{ControlFault, Manoeuvres, Mission, Mode, Stage};
+use crate::{ControlFault, Manoeuvres, Mission, Mode, NavigationFrame, Stage};
 
 /// One thing that keeps a vehicle from being armed. It prints as a sentence for whoever waits for it.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -29,6 +29,17 @@ pub enum Obstacle {
         /// The number of the fence.
         fence: usize,
     },
+    /// The fences are in another [frame](NavigationFrame) than the one that the vehicle navigates in: one is on the Earth, and the
+    /// other is local. So nobody knows where they are.
+    FencesInOtherFrame,
+    /// The start is no place in the [frame](NavigationFrame) that the vehicle navigates in. It is more than 100 km from the
+    /// origin of a local frame, or less than that from the centre of the Earth, or not a number. The
+    /// [`Aligner`](strapdown::Aligner) may be for the other frame, or [the origin is far from the map](crate::navigation_frame).
+    StartInOtherFrame,
+    /// Nobody knows where the vehicle is or where it points: the start states no finite uncertainty. A
+    /// [`LocalAlignment`](crate::LocalAlignment) with an assigned pose says so after a flight that ended without a solution. Make a
+    /// new one, with the pose that the vehicle has.
+    StartUnknown,
 }
 
 impl fmt::Display for Obstacle {
@@ -49,6 +60,14 @@ impl fmt::Display for Obstacle {
                 )
             }
             Self::CrossesFence { item, fence } => write!(f, "item {item} of the mission leads across fence {fence}"),
+            Self::FencesInOtherFrame => {
+                write!(f, "the fences are in another navigation frame than the vehicle")
+            }
+            Self::StartInOtherFrame => write!(
+                f,
+                "the start is no place in the navigation frame of the vehicle (in a local frame, within 100 km of the origin)"
+            ),
+            Self::StartUnknown => write!(f, "nobody knows where the vehicle is since its last flight"),
         }
     }
 }
@@ -81,24 +100,26 @@ impl fmt::Display for NotReady {
 impl core::error::Error for NotReady {}
 
 /// What `vehicle` starts from and what it flies, or all that keeps it from that. `return_height` is above the start, and
-/// `crossed_fence` is what the fences say to the mission.
+/// `obstructing_fence` is what the fences have against the mission.
 ///
-/// While the height of the start isn't known, the mission is checked as if that was on the ellipsoid.
+/// While the start isn't known, the mission is checked as if its height was zero in `frame`.
 pub(crate) fn check<S: AsRef<StartState>>(
     aligned: Result<S, NotAligned>,
+    frame: NavigationFrame,
     mission: Option<&Mission>,
-    crossed_fence: Option<Obstacle>,
+    obstructing_fence: Option<Obstacle>,
     return_height: Length,
     vehicle: &impl Manoeuvres,
 ) -> Result<(S, Route), NotReady> {
-    let position = aligned.as_ref().ok().map(|start| start.as_ref().position);
-    let place = position.and_then(|position| Geodetic::from_ecef(&position).ok());
-    let height = place.map_or_else(Length::default, |place| place.height());
-    let route = mission.ok_or(Obstacle::NoMission).and_then(|mission| {
-        let route = Route::new(mission, height, return_height);
+    let height = aligned.as_ref().map_or_else(
+        |_| Ok(Length::default()),
+        |start| height_of_start(start.as_ref(), frame),
+    );
+    let route = height.and_then(|height| {
+        let route = Route::new(mission.ok_or(Obstacle::NoMission)?, height, return_height);
         let cannot_fly = |(stage, fault)| Obstacle::CannotFly { stage, fault };
         route.check(vehicle).map_err(cannot_fly)?;
-        crossed_fence.map_or(Ok(route), Err)
+        obstructing_fence.map_or(Ok(route), Err)
     });
     match (aligned, route) {
         (Ok(start), Ok(route)) => Ok((start, route)),
@@ -107,4 +128,16 @@ pub(crate) fn check<S: AsRef<StartState>>(
             mission: route.err(),
         }),
     }
+}
+
+/// How high the vehicle starts, if it can start there.
+fn height_of_start(start: &StartState, frame: NavigationFrame) -> Result<Length, Obstacle> {
+    let StartState { position, sigmas, .. } = start;
+    if !(sigmas.position.is_finite() && sigmas.heading.is_finite()) {
+        return Err(Obstacle::StartUnknown);
+    }
+    let height = frame.height_of(position).ok();
+    height
+        .filter(|_| frame.can_start_at(position))
+        .ok_or(Obstacle::StartInOtherFrame)
 }

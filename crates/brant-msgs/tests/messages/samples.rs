@@ -143,7 +143,7 @@ const NOISY_IMU: NoisyImu = NoisyImu {
 const fn disarmed(ready: Result<(), NotReady>, gave_up: Option<Doubts>) -> Message {
     status(&CommanderStatus::Disarmed(Disarmed {
         ready,
-        starts_from: PositionSource::Outside(u8::MAX),
+        starts_from: Some(PositionSource::Outside(u8::MAX)),
         noisy_imu: Some(NOISY_IMU),
         gave_up,
         failed: None,
@@ -383,11 +383,21 @@ fn failsafes() -> Vec<Message> {
         .to_vec();
     all.push(status(&CommanderStatus::Disarmed(Disarmed {
         ready: Err(not_ready(Obstacle::CrossesFence { item: 3, fence: 2 })),
-        starts_from: PositionSource::Gnss,
+        starts_from: Some(PositionSource::Gnss),
         noisy_imu: None,
         gave_up: None,
         failed: Some(LONGEST_FAILURE),
     })));
+    // At a pose that somebody has assigned.
+    all.push(status(&CommanderStatus::Disarmed(Disarmed {
+        ready: Err(not_ready(Obstacle::FencesInOtherFrame)),
+        starts_from: None,
+        noisy_imu: None,
+        gave_up: None,
+        failed: None,
+    })));
+    all.push(disarmed(Err(not_ready(Obstacle::StartInOtherFrame)), None));
+    all.push(disarmed(Err(not_ready(Obstacle::StartUnknown)), None));
     all
 }
 

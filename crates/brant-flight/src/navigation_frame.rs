@@ -3,12 +3,21 @@
 //! strapdown gives every position the type [`Ecef`]. In a [`Local`](NavigationFrame::Local) frame, its three numbers are
 //! north, east and down of a point that somebody has chosen, such as a corner of a room. The numbers can't tell which of the
 //! two is meant, so ask the [`NavigationFrame`], and never guess from them.
+//!
+//! **A vehicle starts within 100 km of the origin of a local frame,** or a [`Commander`](crate::Commander) refuses to arm it. Every
+//! place on the surface of the Earth is more than 6,300 km from its centre, so a start that is meant for the other frame is found.
+//! The price is that the coordinates of a map in a national grid or in UTM, with their millions of metres, can't be taken as they
+//! are: subtract those of a point on the map, and make that the origin.
 
 use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length;
 use strapdown::{
     AngularRate, Ecef, Geodetic, NavError, Ned, Position, Rot, TangentPlane, Vec3, earth_rate as rate_of_the_earth,
 };
+
+/// How far from an origin a vehicle may be armed, in metres: from that of its local frame, and from that of its
+/// fences. Further away, that origin is a mistake.
+pub(crate) const FURTHEST_START: f64 = 100_000.0;
 
 /// The frame that the positions of a vehicle are in.
 ///
@@ -38,6 +47,27 @@ pub enum NavigationFrame {
 }
 
 impl NavigationFrame {
+    /// The frame that `plane` is in.
+    pub const fn of(plane: &TangentPlane) -> Self {
+        if plane.is_local() { Self::Local } else { Self::Geodetic }
+    }
+
+    /// Whether GNSS says anything about a place in it.
+    pub(crate) const fn has_gnss(self) -> bool {
+        matches!(self, Self::Geodetic)
+    }
+
+    /// Whether a vehicle can be armed at `position`: within [`FURTHEST_START`] of the origin of a local frame, and further
+    /// than that from the centre of the Earth. A place that isn't a number is neither.
+    pub(crate) fn can_start_at(self, position: &Vec3<Ecef, Position>) -> bool {
+        let distance = position.norm().get::<length::meter>();
+        distance.is_finite()
+            && match self {
+                Self::Geodetic => distance > FURTHEST_START,
+                Self::Local => distance <= FURTHEST_START,
+            }
+    }
+
     /// The plane with its origin at `position`, whose axes are north, east and down there.
     ///
     /// # Errors
@@ -93,5 +123,31 @@ fn finite(position: &Vec3<Ecef, Position>) -> Result<Vec3<Ecef, Position>, NavEr
         Ok(*position)
     } else {
         Err(NavError::NonFinite { what: "position" })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::NavigationFrame::{Geodetic, Local};
+    use strapdown::Vec3;
+    use strapdown::uom::si::length;
+
+    #[test]
+    fn no_start_is_good_in_both_frames() {
+        for (distance, expected) in [
+            (0.0, [false, true]),
+            (100_000.0, [false, true]),
+            (100_001.0, [true, false]),
+            // The pole, the lowest place on the surface.
+            (6_356_752.0, [true, false]),
+            (f64::NAN, [false, false]),
+        ] {
+            let start = Vec3::earth_fixed::<length::meter>(0.0, 0.0, distance);
+            assert_eq!(
+                [Geodetic, Local].map(|frame| frame.can_start_at(&start)),
+                expected,
+                "{distance}"
+            );
+        }
     }
 }

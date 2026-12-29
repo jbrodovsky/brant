@@ -80,6 +80,7 @@ pub mod fixed_wing;
 mod flight;
 pub mod geofence;
 mod ground_watch;
+mod health_watch;
 mod height_watch;
 pub mod local_alignment;
 pub mod manoeuvre;

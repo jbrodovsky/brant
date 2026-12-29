@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use brant_flight::{
     Armed, Commander, CommanderConfig, CommanderStatus, CourseLaw, Disarmed, Fences, FromPath, Manoeuvre, Manoeuvres,
-    Mission, MissionItem, Mode, MotionLaw, OutsideLimits, PathFollower, Stage,
+    Mission, MissionItem, Mode, MotionLaw, NavigationFrame, OutsideLimits, PathFollower, Stage,
 };
 use brant_msgs::message::{OutsideStatus, Solution, Status};
 use strapdown::nalgebra::Vector2;
@@ -587,6 +587,7 @@ fn commander<V: MissionVehicle>(
         Ok(estimator)
     });
     let settings = CommanderConfig {
+        frame: NavigationFrame::Geodetic,
         actuators_off: V::actuators_off(),
         samples_per_command: SAMPLES_PER_COMMAND,
         health_limits: health_limits(setup.arming)?,

@@ -76,3 +76,14 @@ fn a_position_that_is_no_number_is_refused_in_both() {
         assert_eq!(frame.ned_to_ecef(&nowhere), Err(error));
     }
 }
+
+#[test]
+fn a_plane_says_which_frame_it_is_in() {
+    let on_the_earth = TangentPlane::new(place());
+    assert_eq!(NavigationFrame::of(&on_the_earth), NavigationFrame::Geodetic);
+    // Its origin is the same, and only the plane knows that it is nowhere.
+    let same_numbers = TangentPlane::local_at(place().to_ecef()).unwrap();
+    for local in [TangentPlane::local(), same_numbers] {
+        assert_eq!(NavigationFrame::of(&local), NavigationFrame::Local);
+    }
+}

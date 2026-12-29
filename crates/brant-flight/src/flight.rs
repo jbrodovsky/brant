@@ -5,13 +5,14 @@ use core::mem;
 use strapdown::uom::si::f64::{Angle, Length, Velocity};
 use strapdown::uom::si::length;
 use strapdown::{
-    Body, Estimator, Geodetic, Ltp, MeasurementReport, Micros, NavError, NavHealth, RangeSample, Rot, SensorEvent,
-    SensorSample, StartState, TangentPlane,
+    Body, Estimator, Ltp, MeasurementReport, Micros, NavError, NavHealth, RangeSample, Rot, SensorEvent, SensorSample,
+    StartState,
 };
 
 use crate::failsafe::{self, Problems, Reaction};
 use crate::fences::FencesFromStart;
 use crate::ground_watch::GroundWatch;
+use crate::health_watch::HealthWatch;
 use crate::height_watch::HeightWatch;
 use crate::mode::Activity;
 use crate::pose_memory::PoseMemory;
@@ -21,6 +22,9 @@ use crate::{
     FromPath, Instruction, Leg, Manoeuvre, Manoeuvres, Mode, MotionLaw, Output, PathFollower, PathPoint,
     PositionSource, Progress, Situation, SourceRanking, Stage, Status,
 };
+
+/// How far from its start an estimator may begin, in metres. The height and a lever arm can make a small difference.
+const LARGEST_OFFSET: f64 = 1_000.0;
 
 /// What an armed vehicle is doing, and how it is getting on.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -91,7 +95,7 @@ struct Watch {
 /// An armed vehicle.
 pub(crate) struct Flight<E, L, A, V: Manoeuvres> {
     autopilot: Autopilot<E, L, A, V>,
-    health: NavHealth,
+    health: HealthWatch,
     doubts: Doubts,
     route: Route,
     stage: Stage,
@@ -153,7 +157,7 @@ where
     V: Manoeuvres,
     V::Command: FromPath,
 {
-    /// Arms a vehicle at `start` to fly `route`.
+    /// Arms a vehicle at `start` to fly `route`. The position of the start is from `source`, or from none if it was assigned.
     ///
     /// # Errors
     ///
@@ -163,10 +167,14 @@ where
         parts: Parts<L, A, V>,
         config: &CommanderConfig<V::Actuators>,
         start: &StartState,
+        source: Option<PositionSource>,
         route: &Route,
     ) -> Result<Self, ControlFault> {
-        let origin = Geodetic::from_ecef(&start.position)?;
-        let health = NavHealth::new(config.health_limits, &estimator.solution())?;
+        let plane = config.frame.plane_at(&start.position)?;
+        check_begins_at(start, &estimator)?;
+        // Something always has to see a vehicle that can lose height, and one that has started from a source.
+        let goes_by_motion = source.is_none() && !parts.vehicle.can_lose_height();
+        let health = HealthWatch::new(config.health_limits, &estimator.solution(), goes_by_motion)?;
         let watch = Watch {
             health: NavHealth::new(config.lost_limits, &estimator.solution())?,
             lost: Doubts::default(),
@@ -176,8 +184,7 @@ where
             failsafe: None,
         };
         let mut doubts = Doubts::default();
-        doubts.update(&health, start.time);
-        let plane = TangentPlane::new(origin);
+        doubts.update_by(start.time, |quantity| health.check(quantity, start.time));
         let start_attitude: Rot<Body, Ltp> = plane.axes().inverse() * start.attitude;
         let autopilot_config = AutopilotConfig {
             plane,
@@ -190,9 +197,13 @@ where
             motion_law,
             vehicle,
         } = parts;
-        let start_place = PathPoint::start(origin.height());
+        let start_place = PathPoint::start(config.frame.height_of(&start.position)?);
+        let mut autopilot = Autopilot::new(estimator, follower, motion_law, vehicle, autopilot_config)?;
+        if let Some(source) = source {
+            autopilot.start_from(source);
+        }
         Ok(Self {
-            autopilot: Autopilot::new(estimator, follower, motion_law, vehicle, autopilot_config)?,
+            autopilot,
             health,
             doubts,
             stage: route.first(),
@@ -215,10 +226,6 @@ where
             state: None,
             autopilot_status: Status::default(),
         })
-    }
-
-    pub(crate) fn start_from(&mut self, source: PositionSource) {
-        self.autopilot.start_from(source);
     }
 
     pub(crate) fn rank_sources(&mut self, ranking: SourceRanking) {
@@ -471,8 +478,8 @@ where
             report(measurement);
         });
         let solution = autopilot.estimator().solution();
-        health.add_solution(&solution);
-        self.doubts.update(&self.health, now);
+        health.add_solution(&solution, &status.outside);
+        self.doubts.update_by(now, |quantity| health.check(quantity, now));
         self.watch.health.add_solution(&solution);
         self.watch.lost.update(&self.watch.health, now);
         if let Some(state) = &state {
@@ -545,4 +552,14 @@ where
             }
         }
     }
+}
+
+/// Refuses an `estimator` that doesn't begin at the `start` that it was made from. That happens if it navigates in another frame.
+fn check_begins_at(start: &StartState, estimator: &impl Estimator) -> Result<(), ControlFault> {
+    let offset = (estimator.solution().position - start.position).norm();
+    if !offset.is_finite() || offset > Length::new::<length::meter>(LARGEST_OFFSET) {
+        let why = "the estimator doesn't begin at the start of the vehicle: is it in the same navigation frame?";
+        return Err(ControlFault::Setting(why));
+    }
+    Ok(())
 }

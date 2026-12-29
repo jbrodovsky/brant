@@ -10,8 +10,8 @@ use brant_examples::setup::{degrees, meters, meters_per_second, place, start_sig
 use brant_examples::x500::{SAMPLE, World, navigation_config, navigation_from, plane, standing_in_a_hall};
 use brant_examples::{ExampleResult, wants_figure};
 use brant_flight::{
-    Commander, CommanderConfig, CommanderStatus, Disarmed, Mission, MissionItem, MultirotorPilot, OutsideLimits,
-    PathFollower, PositionSource, Request, SourceRanking, lost_limits, x500,
+    Commander, CommanderConfig, CommanderStatus, Disarmed, Mission, MissionItem, MultirotorPilot, NavigationFrame,
+    OutsideLimits, PathFollower, PositionSource, Request, SourceRanking, lost_limits, x500,
 };
 use strapdown::uom::si::angle::degree;
 use strapdown::uom::si::f64::{Angle, AngularVelocity};
@@ -215,6 +215,7 @@ fn fly(knows_its_time: bool) -> Result<Flight, Box<dyn Error>> {
     let mut world = standing_in_a_hall(SEED, Angle::default())?;
     let mut motion_capture = MotionCapture::new(knows_its_time)?;
     let config = CommanderConfig {
+        frame: NavigationFrame::Geodetic,
         actuators_off: [AngularVelocity::default(); 4],
         samples_per_command: 5,
         health_limits: HealthLimits::default(),

@@ -334,7 +334,7 @@ mod tests {
         let mut events = Vec::new();
         let ready = CommanderStatus::Disarmed(Disarmed {
             ready: Ok(()),
-            starts_from: PositionSource::Gnss,
+            starts_from: Some(PositionSource::Gnss),
             event: None,
             noisy_imu: None,
             gave_up: None,
@@ -379,7 +379,7 @@ mod tests {
             time_us: 0,
             commander: message::CommanderStatus::Disarmed(message::Disarmed {
                 ready,
-                starts_from: message::PositionSource::Gnss,
+                starts_from: Some(message::PositionSource::Gnss),
                 noisy_imu: None,
                 gave_up: None,
                 failed: None,

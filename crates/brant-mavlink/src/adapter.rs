@@ -183,7 +183,11 @@ impl Adapter {
             match reason {
                 Obstacle::CannotFly { stage, .. } => stage.item = self.hangar.number_of(stage.item),
                 Obstacle::CrossesFence { item, .. } => *item = self.hangar.number_of(*item),
-                Obstacle::Alignment(_) | Obstacle::NoMission => {}
+                Obstacle::Alignment(_)
+                | Obstacle::NoMission
+                | Obstacle::FencesInOtherFrame
+                | Obstacle::StartInOtherFrame
+                | Obstacle::StartUnknown => {}
             }
         }
     }

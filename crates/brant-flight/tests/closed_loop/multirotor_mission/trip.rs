@@ -8,8 +8,8 @@ use brant_flight::regulate::geometric::AttitudeController;
 use brant_flight::{
     Allocated, Armed, AttitudeThrust, Commander, CommanderConfig, CommanderStatus, ControlFault, Disarmed, Failsafe,
     Fences, FlightState, Geofence, GnssUse, Instruction, Manoeuvre, Manoeuvres, Mission, MissionItem, Mode,
-    MultirotorCommand, MultirotorMemory, MultirotorPilot, OutsideAids, OutsideLimits, PathFollower, PositionSource,
-    Progress, Request, Situation, SourceRanking, Status, TorqueThrust, Vehicle, lost_limits, x500,
+    MultirotorCommand, MultirotorMemory, MultirotorPilot, NavigationFrame, OutsideAids, OutsideLimits, PathFollower,
+    PositionSource, Progress, Request, Situation, SourceRanking, Status, TorqueThrust, Vehicle, lost_limits, x500,
 };
 use strapdown::estimate::gaussian::Ekf;
 use strapdown::nalgebra::{SVector, Vector3};
@@ -446,6 +446,7 @@ fn commander(
         descends,
     };
     let config = CommanderConfig {
+        frame: NavigationFrame::Geodetic,
         actuators_off: off(),
         samples_per_command: 5,
         health_limits: health_limits(),
@@ -579,7 +580,7 @@ impl Trip {
                 ..
             }) = status
             {
-                self.started_from = Some(starts_from);
+                self.started_from = starts_from;
                 break;
             }
             assert!(self.moments.len() < 60 * SAMPLES_PER_SECOND, "{status:?}");

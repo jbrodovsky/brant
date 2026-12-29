@@ -10,7 +10,7 @@ use brant_flight::orientate::vehicle::path::LineOfSight;
 use brant_flight::{
     Commander, CommanderConfig, CommanderStatus, DifferentialRobot, DifferentialRobotManoeuvres,
     DifferentialRobotPilot, DifferentialRobotProperties, Disarmed, LocalAlignment, LocalAlignmentConfig, LocalPose,
-    OutsideLimits, PathFollower, PositionSource, SourceRanking, TurnToHeading, lost_limits,
+    NavigationFrame, OutsideLimits, PathFollower, PositionSource, SourceRanking, TurnToHeading, lost_limits,
 };
 use rand_chacha::ChaCha8Rng;
 use rand_core::SeedableRng;
@@ -1176,6 +1176,7 @@ fn commander(alignment: LocalAlignment) -> RobotCommander {
         TurnToHeading::new(seconds(0.4), max_turn_rate).unwrap(),
         DifferentialRobotPilot::new(robot.unwrap(), numbers).unwrap(),
         CommanderConfig {
+            frame: NavigationFrame::Local,
             actuators_off: WheelRates::default(),
             samples_per_command: 1,
             health_limits: lost_limits(),
@@ -1219,7 +1220,7 @@ fn a_commander_takes_it_and_says_what_is_missing() {
     for tenth in 2..=60 {
         let status = disarmed(&mut from_capture, 0.1 * f64::from(tenth), &samples);
         assert_eq!(status.event, None);
-        assert_eq!(status.starts_from, PositionSource::Outside(CAPTURE));
+        assert_eq!(status.starts_from, Some(PositionSource::Outside(CAPTURE)));
     }
     let start = from_capture.start_state().unwrap();
     assert_near(start.position.si().iter().copied(), [1.0, 2.0, 0.0], 1e-9);

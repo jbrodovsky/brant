@@ -45,7 +45,8 @@ A robot in a room has no place on the Earth. Its maps and goals are metres north
 
 In code, `NavigationFrame` says which of the two a position is in. In the `Local` frame, the three numbers of an `Ecef` position are north,
 east and down of your point, a height is above that point, and nothing turns with the Earth. The numbers alone can't tell the
-two apart. How a vehicle [starts there](../guides/extending/outside.md#start-without-a-place-on-the-earth) is different, too.
+two apart, so a `CommanderConfig` names the frame. Missions are the same in both: their places count from where the vehicle is
+armed, along the axes of its frame. How a vehicle [starts there](../guides/extending/outside.md#start-without-a-place-on-the-earth) is different, too.
 
 ## Limits
 

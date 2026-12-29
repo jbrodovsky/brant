@@ -8,7 +8,7 @@ use strapdown::uom::si::f64::{Angle, Length, Time, Velocity};
 
 use crate::{ControlFault, FlightState, Leg, PathPoint, PathSetpoint, Vehicle};
 
-/// One part of a flight, such as a climb or a line. Heights are above the ellipsoid, as those of every [`PathPoint`].
+/// One part of a flight, such as a climb or a line. Heights are those of a [`PathPoint`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Manoeuvre {
     /// Stand on the ground, armed and ready to take off. The motors are idle or off, and the vehicle doesn't move.

@@ -55,8 +55,8 @@ disarming. Because a robot can safely stop, give it a tighter `lost_limits` thre
 - **Drift without fixes.** Without external fixes (motion capture, known tags or GNSS), dead-reckoning drift goes unnoticed.
 - **No obstacle avoidance.** The autopilot sees no obstacles; pair it with a [`CollisionGuard`](../learn/rooms/guard.md) and
   plan outdoor missions with geofences.
-- **Outdoor missions do not use wheel encoders yet.** `Commander` navigates with IMU and GNSS; `PlanarNavigator` cannot
-  start a mission yet.
+- **Outdoor missions do not use wheel encoders yet.** The outdoor example navigates with IMU and GNSS. With a `PlanarNavigator`, a
+  `Commander` runs missions [in a local frame](../guides/extending/outside.md#start-without-a-place-on-the-earth).
 - **Level floor assumed.** All results are from simulation; nothing here has driven a real robot yet.
 
 ## Related pages

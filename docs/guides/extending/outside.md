@@ -73,7 +73,7 @@ are different then:
   [name another source](#without-a-magnetometer).
 
 While something is missing, `Disarmed::ready` says so, for instance "nothing from position source 1 in the last 5 s". `Disarmed::starts_from` is the source that it would start
-from now. **Look at it before you arm:** if the best source is silent, that is the next one.
+from now, or `None` at a [pose that you assign](#start-without-a-place-on-the-earth). **Look at it before you arm:** if the best source is silent, that is the next one.
 
 In this example, an x500 has no receiver. A source that is good to 1 m along each axis tells it where it is, twice a second:
 
@@ -162,7 +162,20 @@ GNSS, whatever the ranking says.
 **Let the vehicle stand still.** A turn of 0.1° per second looks like a bias of the gyroscope. Without a source of headings, nothing
 finds it, and with one it takes a while.
 
-A `Commander` takes either and says what is still missing. It can't arm a vehicle in a local frame yet.
+A `Commander` takes either and says what is still missing. Its `frame` has to be the same: `NavigationFrame::Local` for a
+`LocalAlignment`. If the fences, the start or the estimator are for the other frame, the vehicle can't be armed, and the commander
+says which of them is wrong.
+
+**The start has to be within 100 km of the origin of a local frame.** Further away, it is taken for a place on the Earth, and refused. So
+subtract an origin from the coordinates of a national grid or of UTM first.
+
+**A robot at an assigned pose can drive by its wheels alone,** for as long as its position is certain enough. Set the `lost_limits`,
+which decide when it stops: the defaults are for aircraft, and let the position get uncertain by 50 m. Its `Disarmed::starts_from`
+is `None`. The next mission starts where the last one ended. An aircraft needs a source all the same: without one, it isn't trusted for
+longer than the `silence` of its `health_limits`.
+
+**Watch `Status::outside` if there is a source, too.** If the robot stood somewhere else than you said, all that the source says is rejected.
+Then the position is doubted after the `silence`, but that doesn't stop the robot. If the source comes and goes, so does the doubt.
 
 ### What to send
 

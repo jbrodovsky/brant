@@ -7,7 +7,8 @@ use brant_flight::orientate::vehicle::path::LineOfSight;
 use brant_flight::regulate::geometric::{AttitudeController, AttitudeGains};
 use brant_flight::{
     Commander, CommanderConfig, ControlFault, MeasuredAlignment, Multirotor, MultirotorManoeuvres, MultirotorPilot,
-    MultirotorProperties, MultirotorResponse, OutsideLimits, PathFollower, lost_limits, torque_limits, x500,
+    MultirotorProperties, MultirotorResponse, NavigationFrame, OutsideLimits, PathFollower, lost_limits, torque_limits,
+    x500,
 };
 use strapdown::estimate::covariance::Dense;
 use strapdown::estimate::gaussian::Ekf;
@@ -53,6 +54,7 @@ where
         ..AlignmentConfig::new(&ins.noise, world::bias_sigmas())
     };
     let config = CommanderConfig {
+        frame: NavigationFrame::Geodetic,
         actuators_off: [AngularVelocity::default(); 4],
         samples_per_command: 5,
         health_limits: HealthLimits::default(),

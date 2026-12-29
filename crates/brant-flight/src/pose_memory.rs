@@ -16,7 +16,7 @@ const LENGTH: usize = 17;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Pose {
     time: Micros,
-    /// Above the ellipsoid.
+    /// As in [`FlightState::height`](crate::FlightState::height).
     pub(crate) height: Length,
     /// How far the body's down axis points down: 1 if the vehicle is level, and below zero if it is upside down.
     cosine_of_tilt: f64,

@@ -215,8 +215,8 @@ pub enum CommanderStatus {
 pub struct Disarmed {
     /// Whether it can be armed now, or all that keeps it from that.
     pub ready: Result<(), NotReady>,
-    /// The source of positions that it would start from now.
-    pub starts_from: PositionSource,
+    /// The source of positions that it would start from now. `None` if it starts at a pose that somebody has assigned.
+    pub starts_from: Option<PositionSource>,
     /// If an IMU is noisier than stated, which one and by how much. It can be armed all the same.
     pub noisy_imu: Option<NoisyImu>,
     /// If it gave up its last take-off, what it couldn't trust.
@@ -352,6 +352,12 @@ pub enum Obstacle {
         /// The number of the fence.
         fence: u8,
     },
+    /// Its fences are in another navigation frame than the vehicle: one is on the Earth, and the other is local.
+    FencesInOtherFrame,
+    /// Its start is no place in its navigation frame.
+    StartInOtherFrame,
+    /// Nobody knows where it is since its last flight.
+    StartUnknown,
 }
 
 /// One thing that the alignment of a vehicle lacks. `strapdown::Missing` explains each of them.

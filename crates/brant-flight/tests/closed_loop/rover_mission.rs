@@ -5,7 +5,7 @@ use brant_flight::strapdown::uom::si::{angular_velocity, length, velocity};
 use brant_flight::{
     Armed, Commander, CommanderConfig, CommanderStatus, DifferentialRobot, DifferentialRobotManoeuvres,
     DifferentialRobotPilot, DifferentialRobotProperties, Failsafe, Fences, Geofence, Manoeuvre, Mission, MissionItem,
-    Mode, NotReady, OutsideLimits, PathFollower, Place, Request, TurnToHeading, lost_limits,
+    Mode, NavigationFrame, NotReady, OutsideLimits, PathFollower, Place, Request, TurnToHeading, lost_limits,
 };
 use strapdown::estimate::gaussian::Ekf;
 use strapdown::nalgebra::Vector2;
@@ -167,6 +167,7 @@ fn commander(drive: DifferentialDrive) -> RobotCommander {
     };
     let ins = ins_config();
     let config = CommanderConfig {
+        frame: NavigationFrame::Geodetic,
         actuators_off: WheelRates::default(),
         samples_per_command: 5,
         health_limits: health_limits(),
