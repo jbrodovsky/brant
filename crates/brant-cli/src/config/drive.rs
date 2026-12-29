@@ -7,7 +7,9 @@ use serde::{Deserialize, Deserializer};
 use super::navigation::not_on_the_earth;
 use super::sections::numbered_sections;
 use super::sensors::SensorsSection;
-use super::{ConfigError, FrameKind, NavigationConfig, Output, Read, SensorsConfig, SimulatorKind, read_flight};
+use super::{
+    ConfigError, FrameKind, MavlinkConfig, NavigationConfig, Output, Read, SensorsConfig, SimulatorKind, read_flight,
+};
 
 /// The settings of a drive through simulated rooms, as a file has them. The sections have the names of those of a
 /// [`FlightConfig`](super::FlightConfig).
@@ -80,6 +82,9 @@ pub struct DriveFile {
     /// Parts of the floor that are closed, or where the robot has to be slow. They hold once it drives to its goals.
     /// Unit: none (dimensionless or a table). Default: empty list.
     pub zone: Vec<ZoneConfig>,
+    /// The ground station that plans a mission or steers the robot, in place of the goals.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub mavlink: Option<MavlinkConfig>,
     /// Where the results go.
     /// Unit: none (dimensionless or a table). Default: required.
     pub output: Output,
@@ -110,6 +115,7 @@ impl DriveFile {
             map: None,
             goal: Vec::new(),
             zone: Vec::new(),
+            mavlink: None,
             output: Output::new(folder),
         }
     }
@@ -170,6 +176,9 @@ struct DriveSections {
     #[serde(default, deserialize_with = "zone_sections")]
     /// Unit: none (dimensionless or a table). Default: `[]`.
     zone: Vec<ZoneConfig>,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    mavlink: Option<MavlinkConfig>,
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     output: Output,
 }
@@ -184,6 +193,7 @@ impl DriveSections {
             map: self.map,
             goal: self.goal,
             zone: self.zone,
+            mavlink: self.mavlink,
             output: self.output,
         }
     }

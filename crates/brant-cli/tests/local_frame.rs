@@ -433,7 +433,7 @@ fn what_a_flight_in_a_room_cant_use_is_refused() {
         }),
         ("[vehicle]: kind", |config| config.vehicle.kind = VehicleKind::FixedWing),
         ("[mission]", |config| config.mission = None),
-        ("[mission]", |config| {
+        ("[[leg]]", |config| {
             config.leg.push(LegConfig::Line {
                 north_m: 1.0,
                 east_m: 0.0,

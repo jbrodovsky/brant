@@ -7,8 +7,8 @@ use serde::Deserialize;
 use super::sensors::SensorsSection;
 use super::{
     ArmingConfig, ConfigError, Date, EstimatorConfig, EstimatorSection, FrameKind, GuidanceConfig, ImuKey,
-    LocalFrameConfig, MissionSource, NavigationConfig, OutageConfig, Output, Read, SensorsConfig, SimulatorKind,
-    StartConfig, read_flight,
+    LocalFrameConfig, MavlinkConfig, MissionSource, NavigationConfig, OutageConfig, Output, Read, SensorsConfig,
+    SimulatorKind, StartConfig, read_flight,
 };
 
 /// The settings of a trip on simulated water. The sections have the names of those of a [`FlightConfig`](super::FlightConfig), and
@@ -99,9 +99,12 @@ pub struct SailConfig {
     /// The law that steers along a line.
     /// Unit: none (dimensionless or a table). Default: required.
     pub guidance: GuidanceConfig,
-    /// Where to go.
-    /// Unit: none (dimensionless or a table). Default: required.
-    pub mission: MissionSource,
+    /// Where to go. A trip has this or [`mavlink`](Self::mavlink).
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub mission: Option<MissionSource>,
+    /// The ground station that plans the mission instead, and commands the boat.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub mavlink: Option<MavlinkConfig>,
     /// A harbour in place of the Earth, for a trip without GNSS. In a file, that is [`[navigation]`](NavigationConfig) with
     /// `frame = "local"`.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
@@ -152,7 +155,8 @@ impl SailConfig {
                 lookahead_m: None,
                 integral_gain_m_s: None,
             },
-            mission: MissionSource { file: mission },
+            mission: Some(MissionSource { file: mission }),
+            mavlink: None,
             local_frame: None,
             output: Output::new(folder),
         }
@@ -217,8 +221,12 @@ struct SailFile {
     arming: ArmingConfig,
     /// Unit: none (dimensionless or a table). Default: required.
     guidance: GuidanceConfig,
+    #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
-    mission: MissionSource,
+    mission: Option<MissionSource>,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    mavlink: Option<MavlinkConfig>,
     /// Unit: none (dimensionless or a table). Default: required.
     output: Output,
 }
@@ -246,6 +254,7 @@ impl SailFile {
             arming: self.arming,
             guidance: self.guidance,
             mission: self.mission,
+            mavlink: self.mavlink,
             local_frame,
             output: self.output,
         };

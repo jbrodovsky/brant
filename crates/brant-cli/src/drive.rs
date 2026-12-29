@@ -87,7 +87,7 @@ use strapdown::{
 use strapdown_physics::Seed;
 
 use crate::around;
-use crate::config::{DriveFile, MapConfig, Output, ZoneConfig};
+use crate::config::{DriveFile, MapConfig, MavlinkConfig, Output, ZoneConfig};
 
 pub use drive_record::ScanRecord;
 pub use error::DriveError;
@@ -113,6 +113,8 @@ const LONGEST_SEARCH: Micros = Micros(30_000_000);
 const SEARCH_TURN: f64 = 0.8;
 /// In the end, it is disarmed after about a second. If it doesn't come to rest in so many steps, nobody waits any more.
 const STEPS_TO_LAND: u32 = 3_000;
+/// So many steps longer a ground station sees how the drive has ended.
+const STEPS_OF_GOODBYE: u32 = 500;
 /// The longest time for the mapping, in seconds, without the way.
 const TIME_TO_MAP: f64 = 60.0;
 /// So much more for each place on the way, to turn there. A half turn takes a few seconds.
@@ -139,6 +141,9 @@ pub struct DriveConfig {
     /// Parts of the floor that are closed, or where the robot has to be slow. Whoever steers it while it maps doesn't look at
     /// them.
     pub zones: Vec<Zone>,
+    /// The ground station that commands the robot, in place of the goals. It then waits at its start until somebody there arms it, and
+    /// drives on a mission or as a joystick says, with its collision guard on. It maps what it sees on the way.
+    pub mavlink: Option<MavlinkConfig>,
     /// What shows the robot how it moves.
     pub motion: MotionSensors,
     /// What lidar the robot has.
@@ -247,6 +252,7 @@ impl TryFrom<&DriveFile> for DriveConfig {
                 .zip(&file.zone)
                 .map(|(number, config)| zone(config).map_err(|source| DriveError::Zone { number, source }))
                 .collect::<Result<_, _>>()?,
+            mavlink: file.mavlink.clone(),
             motion: sensors::motion(&sensors)?,
             lidar: sensors::lidar(&sensors)?,
             seed: source.seed,
@@ -373,8 +379,12 @@ impl<'a> Drive<'a> {
         let motion = config.motion.navigator_on(plane, start)?;
         let mut robot = LidarRobot::on_plane(plan.clone(), plane, config.lidar, &config.motion, seed)?;
         robot.put_among(&config.surroundings);
+        let pilot = match &config.mavlink {
+            Some(mavlink) => Pilot::wait_for(mavlink, robot.wheels(), &config.motion, plane, &start)?,
+            None => Pilot::arm(robot.wheels(), &config.motion, plane, &start)?,
+        };
         Ok(Self {
-            pilot: Pilot::arm(robot.wheels(), &config.motion, plane, &start)?,
+            pilot,
             robot,
             between,
             history: PoseHistory::new(HISTORY),
@@ -384,7 +394,8 @@ impl<'a> Drive<'a> {
             is_guarded: false,
             guarded: GuardSummary::default(),
             scanned_at: Micros(0),
-            map_until: (config.start == DriveStart::EmptyMap).then(|| longest_mapping(plan)),
+            map_until: (config.start == DriveStart::EmptyMap && config.mavlink.is_none())
+                .then(|| longest_mapping(plan)),
             stopped: None,
             recorder: Recorder::create(&config.output, &config.motion, &plane, &motion.solution())?,
             errors: ErrorTotal::default(),
@@ -621,6 +632,25 @@ impl<'a> Drive<'a> {
         Ok(reached)
     }
 
+    /// Goes on as somebody at the ground station wants, until the robot is disarmed again.
+    fn obey(&mut self) -> Result<(), DriveError> {
+        self.is_guarded = true;
+        while self.stopped.is_none() {
+            self.go_on()?;
+        }
+        if self.pilot.has_ended_well() {
+            self.stopped = None;
+        }
+        self.pilot.say_goodbye();
+        for _ in 0..STEPS_OF_GOODBYE {
+            self.go_on()?;
+        }
+        if self.pilot.has_ended_well() {
+            self.stopped = None;
+        }
+        Ok(())
+    }
+
     /// Has the robot come to rest, and disarms it. If it doesn't within 30 s, that is why the drive has failed.
     fn land(&mut self) -> Result<(), DriveError> {
         let stopped = self.stopped.take();
@@ -687,6 +717,7 @@ impl<'a> Drive<'a> {
 ///     start: DriveStart::EmptyMap,
 ///     goals: vec![Vector2::new(7.5, 9.5)],
 ///     zones: Vec::new(),
+///     mavlink: None,
 ///     motion: MotionSensors::wheels(),
 ///     lidar: LidarConfig::small(),
 ///     seed: 1,
@@ -716,6 +747,10 @@ pub fn run_with(
 ) -> Result<DriveSummary, DriveError> {
     check(config)?;
     let mut drive = Drive::new(config, &mut between)?;
+    if config.mavlink.is_some() {
+        drive.obey()?;
+        return drive.finish(config, Way::default());
+    }
     drive.stand()?;
     let is_mapping = config.start == DriveStart::EmptyMap;
     if is_mapping {
@@ -728,37 +763,67 @@ pub fn run_with(
     let places_before = drive.robot.way().count();
     let goals = drive.go_to_all(&config.goals, &config.zones)?;
     drive.land()?;
-
-    let nearest = drive.nearest(config);
-    let touched = drive.touched(&config.surroundings);
-    let map = drive.finder.map()?;
-    // A robot whose lidar never said anything has nothing to save.
-    if is_mapping && map.cells().next().is_some() {
-        map.save(config.output.folder.join("map.yaml"))?;
-    }
-    let way: Vec<_> = drive.robot.way().collect();
-    let picture = picture::svg(map, way.split_at(places_before.min(way.len())), config);
-    drive.recorder.finish(&picture)?;
-    Ok(DriveSummary {
-        plan: config.plan.name().to_owned(),
-        duration: drive.robot.now(),
+    let way = Way {
         mapped,
         knows_rooms,
-        had_map: !is_mapping,
+        places_before,
         goals,
-        stopped: drive.stopped,
-        position_error: drive.errors.position(),
-        heading_error: drive.errors.heading(),
-        navigation_position_error: drive.navigation_errors.position(),
-        navigation_heading_error: drive.navigation_errors.heading(),
-        guard: drive.guarded,
-        nearest,
-        touched,
-    })
+    };
+    drive.finish(config, way)
+}
+
+/// How far the robot came with its goals.
+#[derive(Default)]
+struct Way {
+    mapped: Micros,
+    knows_rooms: bool,
+    /// How many places it had been at when it set out for the first goal.
+    places_before: usize,
+    goals: Vec<GoalSummary>,
+}
+
+impl Drive<'_> {
+    /// Writes the results.
+    fn finish(mut self, config: &DriveConfig, way: Way) -> Result<DriveSummary, DriveError> {
+        let is_mapping = config.start == DriveStart::EmptyMap;
+        let nearest = self.nearest(config);
+        let touched = self.touched(&config.surroundings);
+        let map = self.finder.map()?;
+        // A robot whose lidar never said anything has nothing to save.
+        if is_mapping && map.cells().next().is_some() {
+            map.save(config.output.folder.join("map.yaml"))?;
+        }
+        let places: Vec<_> = self.robot.way().collect();
+        let picture = picture::svg(map, places.split_at(way.places_before.min(places.len())), config);
+        self.recorder.finish(&picture)?;
+        Ok(DriveSummary {
+            plan: config.plan.name().to_owned(),
+            duration: self.robot.now(),
+            mapped: way.mapped,
+            knows_rooms: way.knows_rooms,
+            is_commanded: config.mavlink.is_some(),
+            had_map: !is_mapping,
+            goals: way.goals,
+            stopped: self.stopped,
+            position_error: self.errors.position(),
+            heading_error: self.errors.heading(),
+            navigation_position_error: self.navigation_errors.position(),
+            navigation_heading_error: self.navigation_errors.heading(),
+            guard: self.guarded,
+            nearest,
+            touched,
+        })
+    }
 }
 
 /// What can be said to be wrong before anything drives.
 fn check(config: &DriveConfig) -> Result<(), DriveError> {
+    if let Some(mavlink) = &config.mavlink {
+        if !config.goals.is_empty() {
+            return Err(DriveError::GoalsAndGroundStation);
+        }
+        return pilot::check_ground_station(mavlink, &config.plane());
+    }
     if config.start == DriveStart::EmptyMap && config.plan.way().is_empty() {
         return Err(DriveError::NoWay);
     }
@@ -774,8 +839,12 @@ fn check(config: &DriveConfig) -> Result<(), DriveError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Drive, DriveConfig, DriveStart, LONGEST_MAPPING, SpeedTurn, Stopped, longest_mapping};
-    use crate::config::Output;
+    use super::{
+        Drive, DriveConfig, DriveError, DriveStart, LONGEST_MAPPING, SpeedTurn, Stopped, longest_mapping, run, run_with,
+    };
+    use crate::config::{MavlinkConfig, Output};
+    use crate::person::{Person, stay};
+    use brant_mavlink::mavlink::dialects::common::{MavCmd, MavFrame};
     use brant_world::{FloorPlan, LidarConfig, LidarRobot, MotionSensors, Seen, Surroundings, position};
     use std::cell::Cell;
     use std::fs;
@@ -796,6 +865,7 @@ mod tests {
             start: DriveStart::EmptyMap,
             goals: Vec::new(),
             zones: Vec::new(),
+            mavlink: None,
             motion: MotionSensors::wheels(),
             lidar: LidarConfig::small(),
             seed: 1,
@@ -896,5 +966,65 @@ mod tests {
         assert_eq!(drive.stopped, None);
         drop(drive);
         fs::remove_dir_all(&config.output.folder).unwrap();
+    }
+
+    /// A person arms the robot, rolls ahead until its collision guard stops it before the wall, and lets go. In the end it goes back to its
+    /// start by itself.
+    #[test]
+    fn a_joystick_drives_the_robot_and_not_into_a_wall() {
+        let mut config = in_a_cell("drive_by_hand");
+        let (mut person, mavlink) = Person::new(stay(MavFrame::MAV_FRAME_LOCAL_NED), &MavlinkConfig::default());
+        config.mavlink = Some(mavlink);
+        let mut at_the_wall = 0.0;
+        let mut let_go = 0.0;
+        let mut end = 0.0;
+        let summary = run_with(&config, |robot, seen| {
+            person.answer();
+            let now = robot.now();
+            let place = position(&robot.pose());
+            end = place.x;
+            if !now.0.is_multiple_of(100_000) {
+                return seen;
+            }
+            match now.0 / 100_000 {
+                10 => person.command(MavCmd::MAV_CMD_COMPONENT_ARM_DISARM, 1.0),
+                30 => person.command(MavCmd::MAV_CMD_DO_PAUSE_CONTINUE, 0.0),
+                40..140 => person.hold_sticks([1_000, 0, 500, 0]),
+                140 => at_the_wall = place.x,
+                180 => let_go = place.x,
+                181 => person.command(MavCmd::MAV_CMD_NAV_RETURN_TO_LAUNCH, 0.0),
+                _ => {}
+            }
+            seen
+        })
+        .unwrap();
+        fs::remove_dir_all(&config.output.folder).unwrap();
+        assert!(
+            summary.is_success() && summary.is_commanded,
+            "{summary} {:?}",
+            person.texts
+        );
+        assert!((2.6..2.9).contains(&at_the_wall), "{at_the_wall}, {:?}", person.texts);
+        assert!((let_go - at_the_wall).abs() < 0.05, "{at_the_wall} {let_go}");
+        assert!((end - 1.0).abs() < 0.2, "{end}, {:?}", person.texts);
+        assert!(
+            summary.guard.stopped > 0 && summary.to_string().contains("A ground station"),
+            "{summary}"
+        );
+    }
+
+    #[test]
+    fn a_ground_station_and_goals_do_not_go_together() {
+        let mut config = in_a_cell("two_masters");
+        config.mavlink = Some(MavlinkConfig::default());
+        config.goals = vec![[1.0, 1.0].into()];
+        assert!(matches!(run(&config), Err(DriveError::GoalsAndGroundStation)));
+        config.goals.clear();
+        config.mavlink = Some(MavlinkConfig {
+            speed: 0.0,
+            ..MavlinkConfig::default()
+        });
+        let error = run(&config).unwrap_err().to_string();
+        assert!(error.starts_with("[mavlink]: speed"), "{error}");
     }
 }

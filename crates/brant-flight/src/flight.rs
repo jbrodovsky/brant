@@ -122,6 +122,8 @@ pub(crate) struct Flight<E, L, A, V: Manoeuvres> {
     steered_until: Option<Micros>,
     /// While a person flies the vehicle by hand, which is a way to steer it.
     by_hand: Option<ByHand>,
+    /// Whether somebody has steered the vehicle since it was armed, so that it can be anywhere.
+    was_steered: bool,
     /// Whether steering expired while there was no state, so the hold should move to the recovered place.
     rehold_on_recovery: bool,
     actuators_off: V::Actuators,
@@ -239,6 +241,7 @@ where
             refused_leg: None,
             steered_until: None,
             by_hand: None,
+            was_steered: false,
             rehold_on_recovery: false,
             actuators_off: config.actuators_off,
             held: None,
@@ -301,6 +304,7 @@ where
         self.autopilot.check_command(&command)?;
         self.instruct(Instruction::Command(command), now);
         self.steered_until = Some(until);
+        self.was_steered = true;
         self.by_hand = None;
         Ok(())
     }
@@ -331,6 +335,7 @@ where
         }
         self.by_hand = Some(by_hand);
         self.steered_until = Some(until);
+        self.was_steered = true;
         Ok(())
     }
 
@@ -388,7 +393,13 @@ where
     /// Flies back to the start from where the vehicle is.
     pub(crate) fn turn_back(&mut self, now: Micros) {
         self.forget();
-        self.begin(self.route.turn_back(self.stage.item, self.place), now);
+        let (item, here) = (self.stage.item, self.place);
+        let stage = if self.was_steered {
+            self.route.turn_back_from_elsewhere(item, here)
+        } else {
+            self.route.turn_back(item, here)
+        };
+        self.begin(stage, now);
     }
 
     /// Lands where the vehicle is.

@@ -18,8 +18,10 @@ Install `brant` by following [Getting started](../../learn/getting-started.md#in
    brant fly examples/qgroundcontrol.toml
    ```
 
-   For a fixed-wing aircraft, copy `[mavlink]` into `examples/demo/fixed-wing.toml` in place of its `[mission]`. See the
-   [`fly` config reference](../../reference/config-fly.md) for `[mavlink]` keys.
+   For a fixed-wing aircraft, copy `[mavlink]` into `examples/demo/fixed-wing.toml` in place of its `[mission]`. A boat
+   takes it the same way in `examples/sail.toml`, with `brant sail`, and a robot in place of its goals in
+   `examples/drive.toml`, with `brant drive`. See the [`fly` config reference](../../reference/config-fly.md) for
+   `[mavlink]` keys.
 
 2. In QGroundControl, open *Plan*, click on the vehicle to set home, add a take-off, waypoints and a return, then click
    *Upload*.
@@ -44,7 +46,8 @@ Brant's own actions:
 2. Upload a mission and arm. The shortest that leaves time is a take-off and a loiter of ten minutes.
 3. Choose *Hold*, then move the sticks.
 
-A stick is a speed over the ground: 5 m/s and 2 m/s up or down for a multirotor with the stick all the way over. In the
+A stick is a speed over the ground: 5 m/s and 2 m/s up or down for a multirotor with the stick all the way over, 1.5 m/s
+for a boat and 0.5 m/s for a robot, which its collision guard still stops before a wall. In the
 middle, the vehicle holds its place. **If the link is lost, it brakes after half a second and holds.** *Continue* goes on
 with the mission, and *Return* and *Land* work at any time.
 
@@ -91,12 +94,15 @@ Brant refuses unsupported MAVLink commands with a reason shown in QGroundControl
 - **Mission heights must be relative to start** (QGroundControl's default). On-the-spot loiters cannot change altitude.
 - **Supported mission items** are take-offs, waypoints, timed loiters, returns and landings (at most 32). Speed items,
   camera triggers, surveys requiring them and QGroundControl's fixed-wing landing pattern are refused.
-- **No fences, rally points, "go to" commands or parameter editing.** Settings live in the config file.
+- **No fences over MAVLink.** Name a mission file with `[[fence]]` or `[heights]` as `fences` in `[mavlink]`: those hold,
+  and its items aren't flown.
+- **No rally points, "go to" commands or parameter editing.** Settings live in the config file.
 - **Position source priority cannot be changed over MAVLink** so a link peer cannot disable GNSS.
 - **MAVLink has no authentication.** Anyone who can reach `listen` can command the vehicle; the example binds only to
   localhost.
-- **Missions need a vehicle on the Earth.** Over `brant-mavlink`, one that navigates in a
-  [local frame](../../concepts/frames-and-units.md#rooms) appears with `LOCAL_POSITION_NED`, and takes neither a mission nor arming.
+- **QGroundControl plans only on the Earth.** A vehicle in a [local frame](../../concepts/frames-and-units.md#rooms), such as
+  in a room, takes missions in `MAV_FRAME_LOCAL_NED`, which another program has to write. A robot in `brant drive` can be
+  on the Earth with `[navigation.origin]`.
 
 ## Next
 

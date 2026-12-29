@@ -470,7 +470,7 @@ fn a_local_frame_is_only_suggested_where_it_works() {
         ("budget", flight.clone(), false),
         ("fly", flight.replace("\"multirotor\"", "\"fixed-wing\""), false),
         ("fly", flight.replace(&mission, leg), false),
-        ("fly", flight.replace(&mission, "[mavlink]\n"), false),
+        ("fly", flight.replace(&mission, "[mavlink]\n"), true),
         ("fly", format!("{flight}{gnss}"), false),
         ("sail", format!("{trip}{gnss}"), false),
         ("fly", format!("{flight}[arming]\nmost_imu_noise = 5.0\n"), false),
@@ -583,16 +583,25 @@ fn a_flight_in_a_local_frame_refuses_what_is_only_on_the_earth() {
             good.replace("\"multirotor\"", "\"fixed-wing\""),
             ["[vehicle]", "multirotor"],
         ),
-        ("fly", good.replace(&mission, leg), ["[mission]", "mission file"]),
+        ("fly", good.replace(&mission, leg), ["[[leg]]", "local frame"]),
         (
             "fly",
-            good.replace(&mission, "[mavlink]\n"),
-            ["[mavlink]", "ground station"],
+            good.replace(
+                &mission,
+                "[mavlink.odometry]\nlatitude_deg = 45.0\nlongitude_deg = 10.0\nheight_m = 0.0\n",
+            ),
+            ["[mavlink.odometry]", "local frame"],
         ),
         (
             "fly",
             good.replace("\"simulator\"", "\"recording\""),
             ["recording", "strapdown replay"],
+        ),
+        ("fly", good.replace(&mission, ""), ["[mission]", "[mavlink]"]),
+        (
+            "fly",
+            good.replace(&mission, &format!("{mission}[mavlink]\n")),
+            ["[mavlink]", "one or the other"],
         ),
         ("budget", good, ["[navigation]", "budget"]),
     ] {

@@ -260,6 +260,7 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
         ("map", keys::<MapConfig>()),
         ("goal", keys::<PlaceConfig>()),
         ("zone", keys::<ZoneConfig>()),
+        ("mavlink", keys::<MavlinkConfig>()),
         ("output", keys::<brant_cli::config::Output>()),
     ] {
         assert_has_keys(template, section, &keys);
@@ -325,6 +326,7 @@ fn the_template_of_a_trip_has_every_key_and_the_true_defaults() {
         ("estimator", keys_of_an_estimator()),
         ("arming", keys::<ArmingConfig>()),
         ("mission", keys::<MissionSource>()),
+        ("mavlink", keys::<MavlinkConfig>()),
         ("output", keys::<brant_cli::config::Output>()),
     ] {
         assert_has_keys(template, section, &keys);
@@ -386,7 +388,7 @@ fn the_template_of_a_trip_sails() {
     )
     .unwrap();
     let mut config: SailConfig = read(FileKind::Sail.template());
-    config.mission.file = mission;
+    config.mission.as_mut().unwrap().file = mission;
     config.output.folder = folder.join("out");
     let summary = sail::run(&config).unwrap();
     assert!(summary.failures.is_empty(), "{summary}");
@@ -618,9 +620,16 @@ fn what_belongs_to_another_choice_can_be_used_as_it_is() {
     for (kind, keys) in kinds::<GuidanceConfig>() {
         read::<GuidanceConfig>(&section_with(template, "guidance", Some((&kind, &keys))));
     }
-    let mavlink: MavlinkConfig = read(&section_with(template, "mavlink", None));
-    assert_eq!(mavlink, MavlinkConfig::default());
-    read::<OdometryConfig>(&section_with(template, "mavlink.odometry", None));
+    for template in [template, FileKind::Sail.template(), FileKind::Drive.template()] {
+        let mavlink: MavlinkConfig = read(&section_with(template, "mavlink", None));
+        assert!(mavlink.fences.is_some());
+        let without_fences = MavlinkConfig {
+            fences: None,
+            ..mavlink
+        };
+        assert_eq!(without_fences, MavlinkConfig::default());
+        read::<OdometryConfig>(&section_with(template, "mavlink.odometry", None));
+    }
     read::<MissionSource>(&section_with(template, "mission", None));
     let visual: OdometrySensorConfig = read(&section_with(template, "sensors.odometry", None));
     assert_eq!(visual.kind, OdometryKind::Visual);

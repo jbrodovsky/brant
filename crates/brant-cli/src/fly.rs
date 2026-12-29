@@ -75,9 +75,13 @@ pub use summary::{
     FlightSummary, ImuSwitch, LegSummary, MeasurementSummary, NavigationError, OutageSummary, PartFailure,
 };
 
+pub(crate) use ground_station::{GroundStation, Pace};
+pub(crate) use link::Link;
+pub(crate) use mission::{FenceOrigin, check_in_a_local_frame, fences_for};
+
 use error::Section;
 use legs::PlannedLeg;
-use mission::{FenceOrigin, Orders, Setup, Site};
+use mission::{Orders, Setup, Site};
 use navigation::{EstimatorSetup, Navigation};
 use parts::{AnyAttitudeLaw, AnyCourseLaw};
 use recorder::{Moment, Recorder};
@@ -277,7 +281,11 @@ fn orders_of(config: &FlightConfig) -> Result<Option<Orders<'_>>, FlightError> {
     if !config.leg.is_empty() {
         return Err(section.refuse(format!("there is a `[[leg]]` too, {either}")));
     }
-    Ok(Some(Orders::GroundStation(mavlink, config.vehicle.kind)))
+    let kind = match config.vehicle.kind {
+        VehicleKind::Multirotor => brant_mavlink::VehicleKind::Multirotor,
+        VehicleKind::FixedWing => brant_mavlink::VehicleKind::FixedWing,
+    };
+    Ok(Some(Orders::GroundStation(mavlink, kind)))
 }
 
 /// What a mission needs of `config`.

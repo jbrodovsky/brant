@@ -53,7 +53,7 @@ for heard in &heard {
 
 | From the ground station | What becomes of it |
 |---|---|
-| A mission of take-offs, waypoints, loiters with a time, returns and landings, with heights above the start | The vehicle gets it, and the ground station hears whether it has it |
+| A mission of take-offs, waypoints, loiters with a time, returns and landings, with heights above the start, or in the vehicle's local frame | The vehicle gets it, and the ground station hears whether it has it |
 | Arm, disarm, return, land here, pause and continue, start of the mission, a change to Mission, Hold, Return or Land | The vehicle is asked, and its answer goes back |
 | `REQUEST_MESSAGE` for what the adapter sends | It is sent |
 | `TIMESYNC` | It gets the time of the vehicle's clock |
@@ -81,12 +81,12 @@ Some things are left out on purpose:
 - The vehicle appears as a generic autopilot (`MAV_AUTOPILOT_GENERIC`). A ground station then leaves out the buttons that
   it has for certain autopilots only.
 - Heights above the sea are those above the ellipsoid, unless `Settings::geoid_height_m` says how far the two are apart.
-- MAVLink says where a waypoint is on the Earth, and Brant wants to know how far that is from its start. The adapter works
+- MAVLink says where a waypoint is on the Earth or in the local frame, and Brant wants to know how far that is from its start. The adapter works
   that out with the place where the vehicle stands, and again if it is moved. So a vehicle takes no mission before it
   knows where it is.
-- **A vehicle in a local frame, such as in a room, can be watched but gets no mission.** The adapter takes
-  only missions with latitudes and longitudes, and this vehicle has none. So it can't be armed over MAVLink either: bring its mission and the request over the line of
-  `brant-msgs`. It appears with `LOCAL_POSITION_NED`, without a home, and without a height above the sea in `VFR_HUD`.
+- **A vehicle in a local frame, such as in a room, takes missions only in `MAV_FRAME_LOCAL_NED`:** in metres from the origin of its frame,
+  with `z` down. A ground station that plans on a map of the Earth, such as QGroundControl, can't write these, but it can still steer the
+  vehicle. The vehicle appears with `LOCAL_POSITION_NED`, without a home, and without a height above the sea in `VFR_HUD`.
 - **By hand, the vehicle still flies itself.** A stick is a speed over the ground, and not a thrust or a tilt. It holds its height and its
   place while the stick is in the middle, and its failsafes go on. It has to be in Hold first.
 - **A joystick has to be heard all the time.** The vehicle holds its place half a second after the last message, so a program has to send

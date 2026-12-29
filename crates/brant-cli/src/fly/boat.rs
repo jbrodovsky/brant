@@ -3,6 +3,7 @@
 use brant_flight::{
     ControlFault, LostLimits, PathLaws, PidSteering, PropellerBoat, PropellerBoatPilot, PropellerSpeeds, otter,
 };
+use brant_mavlink::VehicleKind;
 use brant_world::{Body, Current, Footprint, MovingWater, Surroundings, WavesTowards};
 use strapdown::nalgebra::SVector;
 use strapdown::uom::si::f64::{Angle, Length, Time, Velocity};
@@ -34,7 +35,7 @@ const FASTEST: f64 = 2.8;
 
 /// The boat of Maritime Robotics.
 #[derive(Debug)]
-struct Otter;
+pub(super) struct Otter;
 
 impl MissionVehicle for Otter {
     type World = Simulator<Boat, 2>;
@@ -99,14 +100,14 @@ impl MissionVehicle for Otter {
 /// Sails as `config` says.
 pub(crate) fn run(config: &SailConfig) -> Result<FlightSummary, FlightError> {
     match config.vehicle.kind {
-        BoatKind::TwoPropellers => mission::fly::<Otter>(setup(config)?, Orders::File(&config.mission)),
+        BoatKind::TwoPropellers => mission::fly::<Otter>(setup(config)?, orders(config)?),
     }
 }
 
 /// Refuses what [`run`] would refuse. Nothing is written.
 pub(crate) fn check(config: &SailConfig) -> Result<(), FlightError> {
     match config.vehicle.kind {
-        BoatKind::TwoPropellers => mission::check::<Otter>(&setup(config)?, Orders::File(&config.mission)),
+        BoatKind::TwoPropellers => mission::check::<Otter>(&setup(config)?, orders(config)?),
     }
 }
 
@@ -120,9 +121,20 @@ pub(crate) fn warning(config: &SailConfig) -> Result<Option<String>, FlightError
         (FenceOrigin::At(start.place), Otter::mission_style().speed)
     };
     let expected: Time = match config.vehicle.kind {
-        BoatKind::TwoPropellers => mission::expected::<Otter>(origin, speed, still, Orders::File(&config.mission))?,
+        BoatKind::TwoPropellers => mission::expected::<Otter>(origin, speed, still, orders(config)?)?,
     };
     Ok(warning_for("trip", expected, &config.output))
+}
+
+/// The mission file, or the ground station.
+pub(super) fn orders(config: &SailConfig) -> Result<Orders<'_>, FlightError> {
+    let is_local = config.local_frame.is_some();
+    mission::orders(
+        config.mission.as_ref(),
+        config.mavlink.as_ref(),
+        is_local,
+        VehicleKind::Boat,
+    )
 }
 
 /// Where the boat is moored on the Earth.
@@ -133,7 +145,7 @@ fn start_of(config: &SailConfig) -> Result<StartConfig, FlightError> {
     })
 }
 
-fn setup(config: &SailConfig) -> Result<Setup<'_, Otter>, FlightError> {
+pub(super) fn setup(config: &SailConfig) -> Result<Setup<'_, Otter>, FlightError> {
     if let Some(frame) = &config.local_frame {
         return setup_in_a_harbour(config, &LocalFrame::new(frame)?);
     }

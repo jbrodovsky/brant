@@ -1,144 +1,16 @@
 //! Trips on which a person at a ground station steers the vehicle with a joystick, over MAVLink and in real sockets.
 
-use std::net::{SocketAddr, UdpSocket};
 use std::path::Path;
 
-use brant_mavlink::mavlink::dialects::common::{
-    COMMAND_LONG_DATA, MANUAL_CONTROL_DATA, MISSION_COUNT_DATA, MISSION_ITEM_INT_DATA, MavCmd, MavFrame, MavMessage,
-    MavMissionResult, MavMissionType,
-};
-use brant_mavlink::mavlink::{MAVLinkV2MessageRaw, MavHeader, MavlinkVersion, Message as _};
-use num_traits::AsPrimitive;
+use brant_mavlink::mavlink::dialects::common::{MavCmd, MavFrame};
 use strapdown::uom::si::velocity::meter_per_second;
 
 use super::*;
-use crate::config::FlightConfig;
+use crate::config::{FlightConfig, SailConfig};
 use crate::fly::made_up::scratch;
 use crate::fly::mission_setup;
 use crate::fly::vehicle::X500;
-
-/// A ground station with a joystick.
-struct Person {
-    socket: UdpSocket,
-    vehicle: SocketAddr,
-    items: Vec<MISSION_ITEM_INT_DATA>,
-    has_planned: bool,
-    is_accepted: bool,
-    texts: Vec<String>,
-}
-
-impl Person {
-    /// One who plans these `items`, and the settings of the vehicle that they talk to.
-    fn new(items: Vec<MISSION_ITEM_INT_DATA>, config: &MavlinkConfig) -> (Self, MavlinkConfig) {
-        let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
-        socket.set_nonblocking(true).unwrap();
-        let vehicle = UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
-        let config = MavlinkConfig {
-            address: socket.local_addr().unwrap().to_string(),
-            listen: vehicle.to_string(),
-            speed: 1e6,
-            ..config.clone()
-        };
-        let person = Self {
-            socket,
-            vehicle,
-            items,
-            has_planned: false,
-            is_accepted: false,
-            texts: Vec::new(),
-        };
-        (person, config)
-    }
-
-    fn send(&self, message: &MavMessage) {
-        let mut frame = MAVLinkV2MessageRaw::new();
-        let header = MavHeader {
-            system_id: 255,
-            component_id: 190,
-            sequence: 0,
-        };
-        frame.serialize_message(header, message);
-        self.socket.send_to(frame.raw_bytes(), self.vehicle).unwrap();
-    }
-
-    fn command(&self, command: MavCmd, first: f32) {
-        self.send(&MavMessage::COMMAND_LONG(COMMAND_LONG_DATA {
-            command,
-            param1: first,
-            target_system: 1,
-            target_component: 1,
-            ..COMMAND_LONG_DATA::default()
-        }));
-    }
-
-    /// Holds the joystick like this: forward, right, thrust and yaw, from -1000 to 1000. In the middle, the thrust is 500.
-    fn hold_sticks(&self, [x, y, z, r]: [i16; 4]) {
-        self.send(&MavMessage::MANUAL_CONTROL(MANUAL_CONTROL_DATA {
-            x,
-            y,
-            z,
-            r,
-            target: 1,
-            ..MANUAL_CONTROL_DATA::default()
-        }));
-    }
-
-    /// Hears what the vehicle has said, and sends the mission once it says where it is.
-    fn answer(&mut self) {
-        let mut frame = MAVLinkV2MessageRaw::new();
-        while self.socket.recv(frame.as_mut_slice()).is_ok() {
-            match MavMessage::parse(MavlinkVersion::V2, frame.message_id(), frame.payload()).unwrap() {
-                MavMessage::STATUSTEXT(text) => self.texts.push(text.text.to_str().unwrap().to_owned()),
-                MavMessage::GLOBAL_POSITION_INT(_) | MavMessage::LOCAL_POSITION_NED(_) if !self.has_planned => {
-                    self.has_planned = true;
-                    self.send(&MavMessage::MISSION_COUNT(MISSION_COUNT_DATA {
-                        count: self.items.len().as_(),
-                        target_system: 1,
-                        target_component: 1,
-                        ..MISSION_COUNT_DATA::default()
-                    }));
-                }
-                MavMessage::MISSION_REQUEST_INT(request) => {
-                    self.send(&MavMessage::MISSION_ITEM_INT(
-                        self.items[usize::from(request.seq)].clone(),
-                    ));
-                }
-                MavMessage::MISSION_ACK(answer) => {
-                    self.is_accepted = answer.mavtype == MavMissionResult::MAV_MISSION_ACCEPTED;
-                }
-                _ => {}
-            }
-        }
-    }
-}
-
-/// A mission that waits where the vehicle is armed, or above it: a take-off, ten minutes there, and a landing.
-fn stay(frame: MavFrame) -> Vec<MISSION_ITEM_INT_DATA> {
-    let item = |(seq, (command, param1)): (u16, (MavCmd, f32))| MISSION_ITEM_INT_DATA {
-        param1,
-        x: i32::MAX,
-        y: i32::MAX,
-        z: if frame == MavFrame::MAV_FRAME_LOCAL_NED {
-            -1.5
-        } else {
-            15.0
-        },
-        seq,
-        command,
-        target_system: 1,
-        target_component: 1,
-        frame,
-        autocontinue: 1,
-        mission_type: MavMissionType::MAV_MISSION_TYPE_MISSION,
-        ..MISSION_ITEM_INT_DATA::default()
-    };
-    let items = [
-        (MavCmd::MAV_CMD_NAV_TAKEOFF, 0.0),
-        (MavCmd::MAV_CMD_NAV_LOITER_TIME, 600.0),
-        (MavCmd::MAV_CMD_NAV_LAND, 0.0),
-    ];
-    (0..).zip(items).map(item).collect()
-}
+use crate::person::{Person, stay};
 
 /// Where the vehicle truly was, on the plane of its start, and how fast it went.
 #[derive(Clone, Copy, Debug, Default)]
@@ -171,7 +43,12 @@ impl<V: MissionVehicle> Trip<V> {
 
     /// Goes on for this time. The person does something ten times a second.
     fn go_on(&mut self, seconds: f64, does: impl Fn(&Person)) -> Seen {
-        let end = self.flight.world.time().0 + Micros::from_seconds(seconds).unwrap().0;
+        let end = self
+            .flight
+            .world
+            .time()
+            .0
+            .saturating_add(Micros::from_seconds(seconds).unwrap().0);
         while self.flight.world.time().0 < end {
             if self.flight.world.time().0.is_multiple_of(100_000) {
                 does(&self.person);
@@ -250,7 +127,7 @@ fn a_joystick_flies_a_multirotor_and_a_lost_link_stops_it() {
     let items = stay(MavFrame::MAV_FRAME_GLOBAL_RELATIVE_ALT);
     let (person, mavlink) = Person::new(items, config.mavlink.as_ref().unwrap());
     let setup = mission_setup::<X500>(&config, Sources::All).unwrap();
-    let mut trip = Trip::new(setup, Orders::GroundStation(&mavlink, config.vehicle.kind), person);
+    let mut trip = Trip::new(setup, Orders::GroundStation(&mavlink, VehicleKind::Multirotor), person);
     trip.arm_and_hold();
     let start = trip.go_on(5.0, |person| person.hold_sticks([0, 0, 500, 0]));
 
@@ -269,4 +146,71 @@ fn a_joystick_flies_a_multirotor_and_a_lost_link_stops_it() {
     assert!(later.speed < 1.0 && later.from(&stopped) < 2.0, "{stopped:?} {later:?}");
     trip.come_back();
     assert!(trip.seen().from(&Seen::default()) < 3.0, "{:?}", trip.seen());
+}
+
+/// In the room of `examples/room.toml`, there is no GNSS, and the mission is in metres from its origin.
+#[test]
+fn a_joystick_flies_a_multirotor_through_a_room() {
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/room.toml");
+    let mut config = FlightConfig::read(&example).unwrap();
+    config.output.folder = scratch("by_hand_in_a_room");
+    config.source.surroundings = Some(example.with_file_name("hall.toml"));
+    let (person, mavlink) = Person::new(stay(MavFrame::MAV_FRAME_LOCAL_NED), &MavlinkConfig::default());
+    config.mission = None;
+    config.mavlink = Some(mavlink);
+    crate::fly::room::check(&config, &config.local_frame.unwrap()).unwrap();
+    let setup = crate::fly::room::setup(&config, &config.local_frame.unwrap()).unwrap();
+    let orders = crate::fly::room::orders_of(&config).unwrap();
+    let mut trip = Trip::new(setup, orders, person);
+    trip.arm_and_hold();
+    let start = trip.go_on(3.0, |_| {});
+    let forward = trip.go_on(1.5, |person| person.hold_sticks([300, 0, 500, 0]));
+    assert!(forward.from(&start) > 0.5, "{start:?} {forward:?}");
+    let stopped = trip.go_on(4.0, |_| {});
+    let later = trip.go_on(4.0, |_| {});
+    assert!(later.from(&stopped) < 0.3 && later.up > 0.5, "{stopped:?} {later:?}");
+    trip.come_back();
+    assert!(trip.seen().from(&Seen::default()) < 0.5, "{:?}", trip.seen());
+}
+
+/// Lets a person sail the boat of this example for a while, and come back.
+fn sail(example: &str, folder: &str, frame: MavFrame) {
+    let example = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples")
+        .join(example);
+    let mut config = SailConfig::read(&example).unwrap();
+    config.output.folder = scratch(folder);
+    let (person, mavlink) = Person::new(stay(frame), &MavlinkConfig::default());
+    config.mission = None;
+    config.mavlink = Some(mavlink);
+    crate::fly::boat::check(&config).unwrap();
+    let setup = crate::fly::boat::setup(&config).unwrap();
+    let mut trip = Trip::new(setup, crate::fly::boat::orders(&config).unwrap(), person);
+    trip.arm_and_hold();
+    let start = trip.go_on(5.0, |_| {});
+    let ahead = trip.go_on(15.0, |person| person.hold_sticks([1_000, 0, 500, 0]));
+    assert!(ahead.from(&start) > 5.0, "{start:?} {ahead:?}");
+    let turned = trip.go_on(10.0, |person| person.hold_sticks([700, 0, 500, 1_000]));
+    assert!(turned.from(&ahead) > 2.0, "{ahead:?} {turned:?}");
+    // The current carries it, but it goes back to its place.
+    let stopped = trip.go_on(30.0, |_| {});
+    let later = trip.go_on(30.0, |_| {});
+    assert_eq!(trip.mode(), Some(Mode::Hold));
+    assert!(later.from(&stopped) < 8.0, "{stopped:?} {later:?}");
+    trip.come_back();
+    assert!(trip.seen().from(&Seen::default()) < 5.0, "{:?}", trip.seen());
+}
+
+#[test]
+fn a_joystick_sails_a_boat_on_a_lake() {
+    sail(
+        "sail.toml",
+        "by_hand_on_a_lake",
+        MavFrame::MAV_FRAME_GLOBAL_RELATIVE_ALT,
+    );
+}
+
+#[test]
+fn a_joystick_sails_a_boat_in_a_harbour() {
+    sail("harbour.toml", "by_hand_in_a_harbour", MavFrame::MAV_FRAME_LOCAL_NED);
 }

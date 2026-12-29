@@ -24,7 +24,7 @@ const SOLUTION_INTERVAL: Micros = Micros(100_000);
 const OUTSIDE_INTERVAL: Micros = Micros(1_000_000);
 
 /// A commander that also says where its vehicle is.
-pub(super) trait Locates: Decides {
+pub(crate) trait Locates: Decides {
     /// Where it is, or would start from. `None` if it doesn't know.
     fn solution(&self) -> Option<Solution>;
 }
@@ -52,7 +52,7 @@ enum LinuxEnd {
 
 /// Both ends of the line, and the bytes on their way.
 #[derive(Debug)]
-pub(super) struct Link {
+pub(crate) struct Link {
     vehicle: VehicleEnd,
     linux: LinuxEnd,
     /// Finds the messages among the bytes to Linux.
@@ -67,12 +67,12 @@ pub(super) struct Link {
 
 impl Link {
     /// A line to a companion that wants `mission` flown.
-    pub(super) fn new(mission: &Mission) -> Self {
+    pub(crate) fn new(mission: &Mission) -> Self {
         Self::to(LinuxEnd::Companion(Companion::new(mission)))
     }
 
     /// A line to a program that does what a ground station wants.
-    pub(super) fn to_ground_station(ground_station: GroundStation) -> Self {
+    pub(crate) fn to_ground_station(ground_station: GroundStation) -> Self {
         Self::to(LinuxEnd::GroundStation(Box::new(ground_station)))
     }
 
@@ -91,18 +91,18 @@ impl Link {
     }
 
     /// What is known of the vehicle at the other end.
-    pub(super) const fn watch(&self) -> &Watch {
+    pub(crate) const fn watch(&self) -> &Watch {
         &self.watch
     }
 
     /// From now on, the vehicle only speaks.
-    pub(super) const fn close(&mut self) {
+    pub(crate) const fn close(&mut self) {
         self.is_closed = true;
     }
 
     /// Brings to the other end what each side has to say at the time `now`, after the commander's step. Returns what is
     /// for its next step.
-    pub(super) fn exchange(
+    pub(crate) fn exchange(
         &mut self,
         now: Micros,
         status: &CommanderStatus,
@@ -172,19 +172,19 @@ fn send(message: &Message, line: &mut Vec<u8>) -> Result<(), BadEnd> {
 
 /// What somebody beside the vehicle knows of it, by its last status.
 #[derive(Debug, Default)]
-pub(super) struct Watch {
+pub(crate) struct Watch {
     not_ready: Option<message::NotReady>,
     taking_off_since: Option<Micros>,
 }
 
 impl Watch {
     /// What keeps the vehicle from being armed.
-    pub(super) const fn not_ready(&self) -> Option<message::NotReady> {
+    pub(crate) const fn not_ready(&self) -> Option<message::NotReady> {
         self.not_ready
     }
 
     /// For how long the vehicle has said that it can leave the ground and doubts nothing, at the time `now`.
-    pub(super) fn takes_off_for(&self, now: Micros) -> Option<Micros> {
+    pub(crate) fn takes_off_for(&self, now: Micros) -> Option<Micros> {
         now.since(self.taking_off_since?)
     }
 

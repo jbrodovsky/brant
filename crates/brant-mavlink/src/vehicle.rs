@@ -12,6 +12,7 @@ use mavlink::dialects::common::{
 use num_traits::ToPrimitive as _;
 use strapdown::Micros;
 
+use crate::mission::StartPlace;
 use crate::modes::{mode_of, number_of, standard_of};
 use crate::settings::{Origin, Settings, VehicleKind};
 
@@ -157,8 +158,13 @@ impl Vehicle {
         mode_of(&self.status.as_ref()?.0.commander)
     }
 
-    /// Where the flight has started, or would start. `None` if that isn't known, or nowhere on the Earth.
-    pub(crate) fn start(&self) -> Option<Origin> {
+    /// Where the flight has started, or would start. `None` if that isn't known.
+    pub(crate) fn start(&self) -> Option<StartPlace> {
+        self.start.map(|(start, _)| StartPlace::from(&start))
+    }
+
+    /// The same, if that is on the Earth.
+    fn start_on_the_earth(&self) -> Option<Origin> {
         self.start.and_then(|(start, _)| on_the_earth(&start))
     }
 
@@ -287,7 +293,7 @@ impl Vehicle {
 
     /// The place where the vehicle starts, if that is known.
     pub(crate) fn home(&self, settings: &Settings) -> Option<MavMessage> {
-        let start = self.start()?;
+        let start = self.start_on_the_earth()?;
         Some(MavMessage::HOME_POSITION(HOME_POSITION_DATA {
             latitude: whole(start.latitude_deg * 1e7)?,
             longitude: whole(start.longitude_deg * 1e7)?,
@@ -303,7 +309,9 @@ impl Vehicle {
         let solution = self.solution.as_ref()?;
         let place = on_the_earth(&solution.place)?;
         let height = place.height_m;
-        let start = self.start().map_or(settings.geoid_height_m, |start| start.height_m);
+        let start = self
+            .start_on_the_earth()
+            .map_or(settings.geoid_height_m, |start| start.height_m);
         let [north, east, down] = solution
             .velocity_ned_m_s
             .map(|speed| whole_or_zero(f64::from(speed) * 100.0));

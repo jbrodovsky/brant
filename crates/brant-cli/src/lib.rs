@@ -23,6 +23,8 @@ pub mod doctor;
 pub mod drive;
 pub mod fly;
 pub mod outage;
+#[cfg(test)]
+mod person;
 pub mod plan;
 mod planar;
 pub mod record;

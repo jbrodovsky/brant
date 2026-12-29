@@ -4,9 +4,8 @@ use brant_msgs::message::MissionAnswer;
 use brant_msgs::{mission_checksum, upload};
 use strapdown::Micros;
 
-use crate::mission::{Flyable, Items, Refused, convert, has_moved};
+use crate::mission::{Flyable, Items, Refused, StartPlace, convert, has_moved};
 use crate::reader::Peer;
-use crate::settings::Origin;
 use crate::voice::Output;
 
 /// How long the vehicle has for its answer, and how often it gets the mission before that is given up.
@@ -36,7 +35,7 @@ pub(crate) enum Loading {
 
 /// Keeps the mission, and brings it to the vehicle.
 ///
-/// MAVLink gives places on the Earth, and Brant wants them from its start. So a vehicle that has been moved gets its
+/// MAVLink gives places on the Earth or in the vehicle's local frame, and Brant wants them from its start. So a vehicle that has been moved gets its
 /// mission again, with other numbers.
 #[derive(Debug, Clone)]
 pub(crate) struct Hangar {
@@ -91,7 +90,7 @@ impl Hangar {
         now: Micros,
         by: Peer,
         items: &Items,
-        start: Origin,
+        start: StartPlace,
         out: &mut impl FnMut(Output),
     ) -> Result<(), Refused> {
         let flyable = convert(items, start, self.loiter_radius_m)?;
@@ -110,7 +109,12 @@ impl Hangar {
     }
 
     /// Sends the mission again if the vehicle has been moved to another `start`.
-    pub(crate) fn follow(&mut self, now: Micros, start: Origin, out: &mut impl FnMut(Output)) -> Result<(), Refused> {
+    pub(crate) fn follow(
+        &mut self,
+        now: Micros,
+        start: StartPlace,
+        out: &mut impl FnMut(Output),
+    ) -> Result<(), Refused> {
         let Some(loaded) = self.loaded.filter(|_| self.load.is_none()) else {
             return Ok(());
         };

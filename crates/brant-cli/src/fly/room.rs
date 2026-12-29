@@ -82,25 +82,21 @@ pub(super) fn would_do_for(config: &FlightConfig) -> bool {
         && LocalFrame::would_take(&config.estimator, &config.arming, config.sensors.as_ref(), &outages)
 }
 
-/// The mission file. There is nothing else that a flight in a room can go by.
-fn orders_of(config: &FlightConfig) -> Result<Orders<'_>, FlightError> {
+/// What a ground station calls the only vehicle that flies in a room.
+const KIND: brant_mavlink::VehicleKind = brant_mavlink::VehicleKind::Multirotor;
+
+/// The mission file, or the ground station.
+pub(super) fn orders_of(config: &FlightConfig) -> Result<Orders<'_>, FlightError> {
     if config.vehicle.kind != VehicleKind::Multirotor {
         return Err(Section::new("[vehicle]").refuse("kind: only the multirotor flies in a local frame"));
     }
-    if config.mavlink.is_some() {
-        let problem = "a ground station needs latitudes, and a local frame has none";
-        return Err(Section::new("[mavlink]").refuse(problem));
+    if !config.leg.is_empty() {
+        return Err(Section::new("[[leg]]").refuse("a flight in a local frame has none"));
     }
-    match &config.mission {
-        Some(mission) if config.leg.is_empty() => Ok(Orders::File(mission)),
-        _ => {
-            Err(Section::new("[mission]")
-                .refuse("a flight in a local frame needs a mission file, and has no `[[leg]]`"))
-        }
-    }
+    mission::orders(config.mission.as_ref(), config.mavlink.as_ref(), true, KIND)
 }
 
-fn setup<'a>(config: &'a FlightConfig, frame: &LocalFrameConfig) -> Result<Setup<'a, X500>, FlightError> {
+pub(super) fn setup<'a>(config: &'a FlightConfig, frame: &LocalFrameConfig) -> Result<Setup<'a, X500>, FlightError> {
     LocalFrame::check_outages(&[
         ("gnss_outage", config.source.gnss_outage),
         ("mag_outage", config.source.mag_outage),

@@ -99,6 +99,8 @@ pub struct DriveSummary {
     pub mapped: Micros,
     /// Whether the robot came as far as that.
     pub knows_rooms: bool,
+    /// Whether a ground station commanded the robot, so that it had no goals.
+    pub is_commanded: bool,
     /// Whether it had a map from the start.
     pub had_map: bool,
     /// One for each goal, in their order. If the robot [stopped](Self::stopped), those that it hasn't come to are missing.
@@ -194,6 +196,15 @@ impl DriveSummary {
 impl Display for DriveSummary {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         let (duration, mapped) = (self.duration.as_seconds(), self.mapped.as_seconds());
+        if self.is_commanded {
+            writeln!(
+                f,
+                "The drive took {duration:.1} s. A ground station commanded the robot in \"{}\".\n",
+                self.plan
+            )?;
+            writeln!(f, "{}", self.errors_table())?;
+            return self.write_end(f);
+        }
         let did = match (self.knows_rooms, self.had_map) {
             (true, true) => "found itself in",
             (true, false) => "mapped",
@@ -214,9 +225,17 @@ impl Display for DriveSummary {
                 Some(Reason::Blocked) => writeln!(f, "It gave up goal {number}: something is in the way.")?,
             }
         }
+        self.write_end(f)
+    }
+}
+
+impl DriveSummary {
+    /// Why it was over, and how near it came to anything.
+    fn write_end(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match &self.stopped {
             None => {}
             Some(stopped @ Stopped::StillArmed) => writeln!(f, "The drive has no end: {stopped}.")?,
+            Some(stopped) if self.is_commanded => writeln!(f, "It stopped: {stopped}.")?,
             Some(stopped) => {
                 let next = self.goals.len().saturating_add(1);
                 writeln!(f, "It stopped before it was at goal {next}: {stopped}.")?;

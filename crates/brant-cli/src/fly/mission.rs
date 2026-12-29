@@ -5,6 +5,7 @@
 
 use std::cell::Cell;
 use std::mem;
+use std::path::Path;
 use std::rc::Rc;
 
 use brant_flight::{
@@ -12,6 +13,7 @@ use brant_flight::{
     LostLimits, Manoeuvre, Manoeuvres, Mission, MissionItem, Mode, MotionLaw, NavigationFrame, OutsideLimits,
     PathFollower, Stage,
 };
+use brant_mavlink::VehicleKind;
 use brant_msgs::message::{OutsideStatus, Solution, Status};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::f64::{Length, Time, Velocity};
@@ -38,7 +40,7 @@ use super::world::{Outages, Start};
 use super::{EXTRA_TIME, SAMPLE, SAMPLES_PER_COMMAND, TIME_FACTOR, events_up_to_sample, world};
 use crate::around::Around;
 use crate::config::{
-    ArmingConfig, EstimatorConfig, GuidanceConfig, MavlinkConfig, MissionConfig, MissionSource, Output, VehicleKind,
+    ArmingConfig, EstimatorConfig, GuidanceConfig, MavlinkConfig, MissionConfig, MissionSource, Output,
 };
 use strapdown_cli::log::FlightTruth;
 use strapdown_cli::magnetic_field::earth_magnetic_field;
@@ -79,6 +81,39 @@ pub(super) enum Orders<'a> {
     GroundStation(&'a MavlinkConfig, VehicleKind),
 }
 
+/// What a vehicle goes by that needs a `[mission]` or a `[mavlink]`, and hasn't both.
+pub(super) fn orders<'a>(
+    mission: Option<&'a MissionSource>,
+    mavlink: Option<&'a MavlinkConfig>,
+    is_local: bool,
+    kind: VehicleKind,
+) -> Result<Orders<'a>, FlightError> {
+    match (mission, mavlink) {
+        (Some(mission), None) => Ok(Orders::File(mission)),
+        (None, Some(mavlink)) => {
+            if is_local {
+                check_in_a_local_frame(mavlink)?;
+            }
+            Ok(Orders::GroundStation(mavlink, kind))
+        }
+        (Some(_), Some(_)) => {
+            Err(Section::new("[mavlink]").refuse("there is a `[mission]` too, and it can have only one or the other"))
+        }
+        (None, None) => {
+            Err(Section::new("[mission]").refuse("name a mission file, or a ground station with `[mavlink]`"))
+        }
+    }
+}
+
+/// Refuses what a ground station can't be for a vehicle that is nowhere on the Earth.
+pub(crate) fn check_in_a_local_frame(mavlink: &MavlinkConfig) -> Result<(), FlightError> {
+    if mavlink.odometry.is_some() {
+        let problem = "it is a place on the Earth, and a vehicle in a local frame is nowhere there";
+        return Err(Section::new("[mavlink.odometry]").refuse(problem));
+    }
+    Ok(())
+}
+
 /// Where a vehicle waits for its mission.
 pub(super) enum Site<P> {
     OnTheEarth(Start),
@@ -112,7 +147,7 @@ impl<P> Site<P> {
 
 /// What the corners of the fences in a mission file are measured from.
 #[derive(Clone, Copy, Debug)]
-pub(super) enum FenceOrigin {
+pub(crate) enum FenceOrigin {
     /// The place where the vehicle starts on the Earth.
     At(Geodetic),
     /// The origin of its local frame.
@@ -174,6 +209,7 @@ pub(super) fn check<V: MissionVehicle>(setup: &Setup<'_, V>, orders: Orders<'_>)
         }
         Orders::GroundStation(mavlink, _) => {
             Pace::new(mavlink.speed)?;
+            fences_for(mavlink, setup.site.origin(), V::mission_style().medium == Medium::Air)?;
         }
     }
     setup.check_room()?;
@@ -218,19 +254,39 @@ impl<V: MissionVehicle> Setup<'_, V> {
 /// The mission in the file of `source`, with its fences. Their corners and their heights are measured from `origin`.
 fn read<V: MissionVehicle>(source: &MissionSource, origin: FenceOrigin) -> Result<(Mission, Fences), FlightError> {
     let file = MissionConfig::read(&source.file)?;
-    let refuse = |problem: String| Section::new(&source.file.display().to_string()).refuse(problem);
-    let mission = file.mission().map_err(|error| refuse(error.to_string()))?;
+    let mission = file
+        .mission()
+        .map_err(|error| Section::new(&source.file.display().to_string()).refuse(error))?;
+    Ok((
+        mission,
+        fences_of(&file, &source.file, origin, V::mission_style().medium == Medium::Air)?,
+    ))
+}
+
+/// The fences and the height limits that the config of a ground station names, if it does.
+pub(crate) fn fences_for(mavlink: &MavlinkConfig, origin: FenceOrigin, flies: bool) -> Result<Fences, FlightError> {
+    mavlink.fences.as_ref().map_or_else(
+        || Ok(Fences::default()),
+        |path| fences_of(&MissionConfig::read(path)?, path, origin, flies),
+    )
+}
+
+/// The fences and the height limits in the `file` at `path`.
+fn fences_of(file: &MissionConfig, path: &Path, origin: FenceOrigin, flies: bool) -> Result<Fences, FlightError> {
+    let refuse = |problem: String| Section::new(&path.display().to_string()).refuse(problem);
     let fences = file.geofences().map_err(|error| refuse(error.to_string()))?;
     let fences = origin
         .fences(&fences)
         .map_err(|error| refuse(format!("`[[fence]]`: {error}")))?;
-    if file.heights.is_some() && V::mission_style().medium == Medium::Water {
-        return Err(refuse("`[heights]`: a boat has no height to limit".into()));
+    if file.heights.is_some() && !flies {
+        return Err(refuse(
+            "`[heights]`: only a vehicle that flies has a height to limit".into(),
+        ));
     }
     let heights = file
         .height_limits()
         .map_err(|error| refuse(format!("`[heights]`: {error}")))?;
-    Ok((mission, fences.with_height_limits(heights)))
+    Ok(fences.with_height_limits(heights))
 }
 
 /// How long `mission` takes at this `speed`, as if the wind were always against the vehicle.
@@ -306,7 +362,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
                 let ground_station = GroundStation::open(mavlink, kind)?;
                 (
                     Link::to_ground_station(ground_station),
-                    Fences::default(),
+                    fences_for(mavlink, setup.site.origin(), V::mission_style().medium == Medium::Air)?,
                     Some(pace),
                     None,
                 )

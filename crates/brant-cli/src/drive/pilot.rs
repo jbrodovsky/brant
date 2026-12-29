@@ -1,6 +1,7 @@
 //! The autopilot of the robot: a commander on the navigation of a floor, which is nowhere on the Earth or at a place there.
 
 use std::f64::consts::SQRT_2;
+use std::mem;
 
 use brant_flight::orientate::vehicle::path::LineOfSight;
 use brant_flight::{
@@ -9,6 +10,7 @@ use brant_flight::{
     LostLimits, Mission, MissionItem, Mode, NavigationFrame, OutsideLimits, PathFollower, PositionSource, Refusal,
     Request, SourceRanking, SpeedTurn, TurnToHeading, lost_limits,
 };
+use brant_mavlink::VehicleKind;
 use brant_world::MotionSensors;
 use strapdown::uom::si::angle::degree;
 use strapdown::uom::si::angular_velocity::radian_per_second;
@@ -17,14 +19,15 @@ use strapdown::uom::si::length::{centimeter, meter};
 use strapdown::uom::si::time::second;
 use strapdown::uom::si::velocity::{centimeter_per_second, meter_per_second};
 use strapdown::{
-    DifferentialDrive, Estimator, HealthLimits, MeasurementReport, Micros, NavError, NavSolution, PlanarNavigator,
-    PlanarPose, PlanarStart, SensorEvent, StartState, TangentPlane, Vec3, WheelRates,
+    DifferentialDrive, Estimator, Geodetic, HealthLimits, MeasurementReport, Micros, NavError, NavSolution,
+    PlanarNavigator, PlanarPose, PlanarStart, SensorEvent, StartState, TangentPlane, Vec3, WheelRates,
 };
 
 use super::DriveError;
 use super::finder::MAP;
 use super::place::FloorAlignment;
-use crate::config::MapConfig;
+use crate::config::{MapConfig, MavlinkConfig};
+use crate::fly::{FenceOrigin, FlightError, GroundStation, Link, Pace, check_in_a_local_frame, fences_for};
 use crate::planar::start_on;
 
 /// Makes the navigation from where the robot is armed.
@@ -35,12 +38,42 @@ type RobotCommander =
 /// The robot never turns faster than this, in rad/s. That is twice what its guide asks for.
 const FASTEST_TURN: f64 = 2.0;
 
+/// The program beside the robot that speaks to a ground station.
+struct GroundLink {
+    link: Link,
+    /// Makes the simulated time pass as the real one.
+    pace: Pace,
+    /// What has come over the line for the next step.
+    from_outside: Vec<SensorEvent>,
+}
+
+impl GroundLink {
+    fn open(config: &MavlinkConfig) -> Result<Self, FlightError> {
+        let ground_station = GroundStation::open(config, VehicleKind::Rover)?;
+        Ok(Self {
+            link: Link::to_ground_station(ground_station),
+            pace: Pace::new(config.speed)?,
+            from_outside: Vec::new(),
+        })
+    }
+}
+
+/// Refuses a ground station that a robot on this `plane` can't have.
+pub(super) fn check_ground_station(config: &MavlinkConfig, plane: &TangentPlane) -> Result<(), DriveError> {
+    let refused = |error| DriveError::GroundStation(Box::new(error));
+    if plane.is_local() {
+        check_in_a_local_frame(config).map_err(refused)?;
+    }
+    Pace::new(config.speed).map(drop).map_err(refused)
+}
+
 /// Drives the robot as its guide says, with a [`Commander`]: the same one that flies aircraft, with all its failsafes.
 ///
-/// The robot is armed at its start. Its mission only has a place to stay, because nobody knows the way before the robot has seen the
+/// With a ground station, whoever is there arms the robot, and has it go on a mission or steers it. Otherwise,
+/// the robot is armed at its start. Its mission only has a place to stay, because nobody knows the way before the robot has seen the
 /// rooms. So the commander holds, and whoever knows the way [steers](Commander::steer) it.
 pub(super) struct Pilot {
-    commander: RobotCommander,
+    commander: Box<RobotCommander>,
     wheels: DifferentialDrive,
     /// What the commander wants the wheels to do.
     rates: WheelRates,
@@ -56,8 +89,17 @@ pub(super) struct Pilot {
     now: Micros,
     is_holding: bool,
     failsafe: Option<Failsafe>,
-    /// Why it was disarmed, once it is.
-    end: Option<String>,
+    was_armed: bool,
+    /// How it was disarmed, once it is.
+    end: Option<End>,
+    ground: Option<GroundLink>,
+}
+
+/// How a robot was disarmed.
+struct End {
+    why: String,
+    /// Whether that was meant to be: it was told to stop, or its mission was over.
+    is_good: bool,
 }
 
 impl Pilot {
@@ -74,6 +116,39 @@ impl Pilot {
         commander.rank_sources(SourceRanking::new(&[PositionSource::Outside(MAP)])?);
         commander.load(stay()?)?;
         commander.request(Request::Arm)?;
+        Self::with(commander, None, wheels, sensors, plane, start)
+    }
+
+    /// Lets the ground station of the `config` arm and command the robot.
+    pub(super) fn wait_for(
+        config: &MavlinkConfig,
+        wheels: DifferentialDrive,
+        sensors: &MotionSensors,
+        plane: TangentPlane,
+        start: &PlanarStart,
+    ) -> Result<Self, DriveError> {
+        let refused = |error| DriveError::GroundStation(Box::new(error));
+        let origin = if plane.is_local() {
+            FenceOrigin::OfTheFrame
+        } else {
+            FenceOrigin::At(Geodetic::from_ecef(&plane.to_ecef(&Vec3::zeros()))?)
+        };
+        let fences = fences_for(config, origin, false).map_err(refused)?;
+        let mut commander = commander(wheels, sensors, plane, start)?;
+        commander.rank_sources(SourceRanking::new(&[PositionSource::Outside(MAP)])?);
+        commander.set_fences(fences)?;
+        let ground = GroundLink::open(config).map_err(refused)?;
+        Self::with(commander, Some(ground), wheels, sensors, plane, start)
+    }
+
+    fn with(
+        commander: Box<RobotCommander>,
+        ground: Option<GroundLink>,
+        wheels: DifferentialDrive,
+        sensors: &MotionSensors,
+        plane: TangentPlane,
+        start: &PlanarStart,
+    ) -> Result<Self, DriveError> {
         let navigator = sensors.navigator_on(plane, *start)?;
         Ok(Self {
             commander,
@@ -87,7 +162,9 @@ impl Pilot {
             now: start.time,
             is_holding: false,
             failsafe: None,
+            was_armed: false,
             end: None,
+            ground,
         })
     }
 
@@ -114,29 +191,48 @@ impl Pilot {
     ) -> Result<(), DriveError> {
         self.step = now.since(self.now).unwrap_or_default();
         self.now = now;
-        let output = self.commander.step(now, events, report);
+        let output = match &mut self.ground {
+            Some(ground) => {
+                ground.pace.wait_until(now);
+                let mut all = mem::take(&mut ground.from_outside);
+                all.extend_from_slice(events);
+                self.commander.step(now, &all, report)
+            }
+            None => self.commander.step(now, events, report),
+        };
         self.rates = output.actuators;
         if let Some(navigator) = self.commander.estimator() {
             (self.solution, self.pose) = (navigator.solution(), navigator.pose());
         }
         match output.status {
             CommanderStatus::Armed(armed) => self.go_on(&armed)?,
-            CommanderStatus::Disarmed(disarmed) => {
+            CommanderStatus::Disarmed(disarmed) if self.was_armed => {
                 self.is_holding = false;
                 let failsafe = self.failsafe;
-                self.end.get_or_insert_with(|| why(&disarmed, failsafe));
+                self.end.get_or_insert_with(|| End {
+                    why: why(&disarmed, failsafe),
+                    is_good: disarmed.failed.is_none() && disarmed.gave_up.is_none() && failsafe.is_none(),
+                });
             }
+            CommanderStatus::Disarmed(_) => {}
+        }
+        if let Some(ground) = &mut self.ground {
+            ground.from_outside = ground
+                .link
+                .exchange(now, &output.status, self.commander.as_mut())
+                .map_err(|error| DriveError::Line(Box::new(error)))?;
         }
         Ok(())
     }
 
     fn go_on(&mut self, armed: &Armed) -> Result<(), DriveError> {
+        self.was_armed = true;
         self.failsafe = armed.failsafe;
         self.is_holding = armed.stage.mode == Mode::Hold;
         if let Some(state) = armed.state.filter(|_| !self.is_local) {
             self.north = state.attitude.roll_pitch_heading().heading - self.pose.heading;
         }
-        if armed.stage.mode == Mode::Mission {
+        if armed.stage.mode == Mode::Mission && self.ground.is_none() {
             self.commander.request(Request::Hold)?;
         }
         Ok(())
@@ -170,7 +266,19 @@ impl Pilot {
 
     /// Why the robot was disarmed, once it is.
     pub(super) fn end(&self) -> Option<&str> {
-        self.end.as_deref()
+        self.end.as_ref().map(|end| end.why.as_str())
+    }
+
+    /// Whether it was disarmed as somebody wanted.
+    pub(super) fn has_ended_well(&self) -> bool {
+        self.end.as_ref().is_some_and(|end| end.is_good)
+    }
+
+    /// From now on, the ground station can only watch.
+    pub(super) const fn say_goodbye(&mut self) {
+        if let Some(ground) = &mut self.ground {
+            ground.link.close();
+        }
     }
 }
 
@@ -222,7 +330,7 @@ fn commander(
     sensors: &MotionSensors,
     plane: TangentPlane,
     start: &PlanarStart,
-) -> Result<RobotCommander, DriveError> {
+) -> Result<Box<RobotCommander>, DriveError> {
     let assigned = LocalPose {
         position: Vec3::north_east_down::<meter>(start.pose.north.get::<meter>(), start.pose.east.get::<meter>(), 0.0),
         heading: start.pose.heading,
@@ -245,14 +353,15 @@ fn commander(
     };
     let time_constant = Time::new::<second>(0.4);
     let fastest_turn = AngularVelocity::new::<radian_per_second>(FASTEST_TURN);
-    Ok(Commander::new(
+    let commander = Commander::new(
         FloorAlignment::new(plane, assigned)?,
         make_navigator,
         PathFollower::new(LineOfSight::new(0.25).map_err(ControlFault::from)?),
         TurnToHeading::new(time_constant, fastest_turn).map_err(ControlFault::from)?,
         vehicle(wheels)?,
         config,
-    )?)
+    )?;
+    Ok(Box::new(commander))
 }
 
 fn vehicle(wheels: DifferentialDrive) -> Result<DifferentialRobotPilot, ControlFault> {

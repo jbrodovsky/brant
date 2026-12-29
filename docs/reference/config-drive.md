@@ -20,6 +20,7 @@ A drive as its file has it, before the file of the sensors is read.
 | --- | --- | --- | --- | --- |
 | `goal` | array of PlaceConfig | `[]` | none | Where to go, one after the other. Unit: none (dimensionless or a table). Default: empty list. |
 | `map` | MapConfig or null | `null` | none | A map of the rooms that the robot has already, and where it stands on it. `None` lets it map them first, from the start of the floor plan. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `mavlink` | MavlinkConfig or null | `null` | none | The ground station that plans a mission or steers the robot, in place of the goals. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `navigation` | NavigationConfig or null | `null` | none | In which frame the robot navigates. By default, that is the one of its floor plan, which is nowhere on the Earth. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `output` | Output | `required` | none | Where the results go. Unit: none (dimensionless or a table). Default: required. |
 | `sensors` | SensorsSection or null | `null` | none | What the robot carries. `None` is the standard one. A file can name another file here, which `read` reads. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
@@ -175,6 +176,21 @@ A map that a robot has before it sets out, and where it stands on it.
 | `north_m` | number | `required` | m | How far to the north of the origin of the map the robot stands, in metres, as far as you know. Unit: metres. Default: required. |
 | `position_sigma_m` | number | `0.1` | m | How far the place may be off along each axis, as a standard deviation. At most 0.3. Unit: metres. Default: `0.1`. |
 
+### MavlinkConfig
+
+Opens a flight, a trip or a drive to a ground station that speaks MAVLink, such as QGroundControl.  The vehicle then stands still until somebody sends it a mission and arms it, and the simulated time passes as fast as the real one. So the same config doesn't give the same flight twice.  **MAVLink has no passwords.** Whoever can send to `listen` can command the vehicle. By default, that is only this computer.  # Examples  ``` use brant_cli::config::MavlinkConfig;  let config: MavlinkConfig = toml::from_str(r#"address = "192.168.1.20:14550""#)?; assert_eq!(config, MavlinkConfig { address: "192.168.1.20:14550".to_owned(), ..MavlinkConfig::default() }); # Ok::<(), toml::de::Error>(()) ```
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `address` | string | `"127.0.0.1:14550"` | none | Where the ground station listens, as a host and a UDP port. QGroundControl's port is 14550. Unit: none (dimensionless or a table). Default: `"127.0.0.1:14550"`. |
+| `fences` | ["string","null"] | `null` | none | A mission file whose fences and height limits hold for whatever the ground station wants. Its items aren't flown. Over MAVLink itself, no fence can be set. The path is relative to the folder in which the program runs. Unit: path. Default: omitted; see the description for its effect. |
+| `geoid_height_m` | number | `0.0` | m | How far mean sea level is above the ellipsoid, in metres. It only changes the heights that a ground station shows. Unit: metres. Default: `0.0`. |
+| `listen` | string | `"127.0.0.1:14580"` | none | The address and the UDP port that the vehicle listens at. Whoever sends something there hears the vehicle too. Unit: none (dimensionless or a table). Default: `"127.0.0.1:14580"`. |
+| `loiter_radius_m` | number | `120.0` | m | The radius of the circles that a fixed-wing flies where the mission names none, in metres. Unit: metres. Default: `120.0`. |
+| `odometry` | OdometryConfig or null | `null` | none | Where the local frame of `ODOMETRY` messages has its origin, for a vehicle on the Earth. Without it, they are refused. Unit: none (dimensionless or a table). Default: `"127.0.0.1:14550"`. |
+| `speed` | number | `1.0` | none | How many seconds of the flight pass in one real second. Unit: none (dimensionless or a table). Default: `1.0`. |
+| `system_id` | integer | `1` | none | The vehicle's system id. Unit: none (dimensionless or a table). Default: `1`. |
+
 ### NavigationConfig
 
 Whether a vehicle navigates on the Earth or in a frame of its own, and what it needs there.  `frame` chooses. Without it, a flight and a trip are on the Earth, and a drive is in a local frame. On the command line, `--planar` and `--geodetic` win over it.  - In a **local frame**, positions are north, east and up of an origin that somebody has chosen, such as a corner of the room. There   is no GNSS, no magnetic field and no Earth rate. `start`, `pose` and the two outages are for it. - On the **Earth**, a flight and a trip have their place in `[source.start]`, and a drive the one of its floor plan in   `origin`.  What is only for a local frame is an error in a file that navigates on the Earth. If the flag has chosen that, it is left out, with a warning. A place on the Earth isn't used in a local frame, with a warning too. So one file can be for both frames, unless it has something that a local frame refuses: `[sensors.gnss]`, `[sensors.mag]`, `[sensors.airspeed]`, an outage of GNSS or the magnetometer in `[source]`, or `most_imu_noise` in `[arming]`.  # Examples  ``` use brant_cli::config::{FrameKind, NavigationConfig, PoseConfig, PoseKind};  let section = r#"     frame = "local"     pose = { kind = "motion-capture" } "#; let config = NavigationConfig {     frame: Some(FrameKind::Local),     pose: Some(PoseConfig::new(PoseKind::MotionCapture)),     ..NavigationConfig::default() }; assert_eq!(toml::from_str::<NavigationConfig>(section)?, config); # Ok::<(), toml::de::Error>(()) ```
@@ -199,6 +215,16 @@ Where a vehicle in a local frame is before it sets out, from the origin of the f
 | `ground_m` | number | `0.0` | m | How high the floor or the water is above the origin. A drive has its floor at 0. Unit: metres. Default: `0.0`. |
 | `heading_deg` | number | `required` | degrees | Where the nose points, clockwise from north. From -360 to 360. Unit: degrees. Default: required. |
 | `north_m` | number | `required` | m | How far to the north, in metres. The start is at most 100 km from the origin. Unit: metres. Default: required. |
+
+### OdometryConfig
+
+The place from which `ODOMETRY` messages count, to the north, to the east and down.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `height_m` | number | `required` | m | The height above the ellipsoid, in metres. Unit: metres. Default: required. |
+| `latitude_deg` | number | `required` | degrees | The latitude, in degrees. Unit: degrees. Default: required. |
+| `longitude_deg` | number | `required` | degrees | The longitude, in degrees. Unit: degrees. Default: required. |
 
 ### OdometryKind
 

@@ -11,7 +11,7 @@ use strapdown::Micros;
 
 use super::FlightError;
 use super::error::Section;
-use crate::config::{self, MavlinkConfig};
+use crate::config::MavlinkConfig;
 
 /// How many others can listen, besides the one whose address is in the config.
 const MOST_LISTENERS: usize = 8;
@@ -29,7 +29,7 @@ struct Listener {
 
 /// Brings the messages of the vehicle to everybody who listens, and theirs to it.
 #[derive(Debug)]
-pub(super) struct GroundStation {
+pub(crate) struct GroundStation {
     adapter: Adapter,
     reader: Reader,
     socket: UdpSocket,
@@ -41,7 +41,7 @@ pub(super) struct GroundStation {
 
 impl GroundStation {
     /// Opens the socket. The vehicle is of this `kind`.
-    pub(super) fn open(config: &MavlinkConfig, kind: config::VehicleKind) -> Result<Self, FlightError> {
+    pub(crate) fn open(config: &MavlinkConfig, kind: VehicleKind) -> Result<Self, FlightError> {
         let section = Section::new("[mavlink]");
         let refuse = |key: &str, cause: &dyn Display| section.refuse(format!("{key}: {cause}"));
         let settings = Settings {
@@ -55,10 +55,7 @@ impl GroundStation {
                     height_m: origin.height_m,
                 })
             }),
-            ..Settings::new(match kind {
-                config::VehicleKind::Multirotor => VehicleKind::Multirotor,
-                config::VehicleKind::FixedWing => VehicleKind::FixedWing,
-            })
+            ..Settings::new(kind)
         };
         let adapter = Adapter::new(settings).map_err(|error| section.refuse(error))?;
         let socket = UdpSocket::bind(&config.listen).map_err(|cause| refuse("listen", &cause))?;
@@ -84,7 +81,7 @@ impl GroundStation {
     }
 
     /// Takes in what the vehicle and everybody else has said, and returns what the vehicle is to hear.
-    pub(super) fn exchange(&mut self, now: Micros, messages: &[FromVehicle]) -> Vec<ToVehicle> {
+    pub(crate) fn exchange(&mut self, now: Micros, messages: &[FromVehicle]) -> Vec<ToVehicle> {
         let (mut to_vehicle, mut to_ground) = (Vec::new(), Vec::new());
         let mut out = |output| match output {
             Output::Vehicle(message) => to_vehicle.push(message),
@@ -130,20 +127,20 @@ fn listen_to(listeners: &mut Vec<Listener>, from: SocketAddr, known: SocketAddr)
 
 /// Lets the simulated time pass as fast as the real one, or by a factor faster.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Pace {
+pub(crate) struct Pace {
     speed: f64,
     /// A moment in both times.
     anchor: Option<(Instant, Micros)>,
 }
 
 impl Pace {
-    pub(super) fn new(speed: f64) -> Result<Self, FlightError> {
+    pub(crate) fn new(speed: f64) -> Result<Self, FlightError> {
         let speed = Section::new("[mavlink]").more_than_zero("speed", speed)?;
         Ok(Self { speed, anchor: None })
     }
 
     /// Waits until it is `now` in the simulated time.
-    pub(super) fn wait_until(&mut self, now: Micros) {
+    pub(crate) fn wait_until(&mut self, now: Micros) {
         /// If the computer is slower than this, the lost time isn't caught up.
         const LONGEST_DELAY: Duration = Duration::from_millis(100);
         let (instant, time) = *self.anchor.get_or_insert_with(|| (Instant::now(), now));

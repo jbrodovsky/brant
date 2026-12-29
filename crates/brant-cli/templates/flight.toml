@@ -364,6 +364,9 @@ speed_m_s = 5.0
 #geoid_height_m = 0.0
 # The circles of a fixed-wing, where the mission names none.
 #loiter_radius_m = 120.0
+# A mission file whose fences and heights hold, whatever the ground station wants.
+# Its items aren't flown.
+#fences = "mission.toml"
 
 # Where ODOMETRY messages count from. By default, they are refused.
 #[mavlink.odometry]

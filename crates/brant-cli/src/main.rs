@@ -12,8 +12,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use brant_cli::budget;
 use brant_cli::config::{
-    DriveFile, FlightConfig, FrameKind, ItemConfig, MissionConfig, Output, PlaceConfig, RecordConfig, RouteConfig,
-    SailConfig, TagsConfig,
+    DriveFile, FlightConfig, FrameKind, ItemConfig, MavlinkConfig, MissionConfig, Output, PlaceConfig, RecordConfig,
+    RouteConfig, SailConfig, TagsConfig,
 };
 use brant_cli::diagram::{Sheet, Viewer};
 use brant_cli::doctor;
@@ -693,6 +693,7 @@ fn examine(
 
 /// Drives as `config` says. Returns the summary, or prints it if the robot didn't get everywhere without touching a wall.
 fn drive_as(config: &DriveConfig) -> Result<String, Box<dyn Error>> {
+    tell_of(config.mavlink.as_ref())?;
     let summary = drive::run(config)?;
     let text = with_folder(&summary, &config.output);
     if summary.is_success() {
@@ -760,17 +761,23 @@ fn describe(mission: &MissionConfig) -> String {
 /// it went so far if the flight ends badly.
 fn fly_as(config: &FlightConfig, json: Option<&Path>) -> Result<String, Box<dyn Error>> {
     warn_of(fly::warning(config)?.as_deref())?;
-    if let Some(mavlink) = &config.mavlink {
-        let (address, listen) = (&mavlink.address, &mavlink.listen);
+    tell_of(config.mavlink.as_ref())?;
+    report(fly::run(config), json, &config.output)
+}
+
+/// Says where a ground station finds the vehicle, if one commands it.
+fn tell_of(mavlink: Option<&MavlinkConfig>) -> Result<(), Box<dyn Error>> {
+    if let Some(MavlinkConfig { address, listen, .. }) = mavlink {
         let words = format!("The vehicle speaks MAVLink to {address} and listens at {listen}. Ctrl-C ends it.\n");
         print_to(io::stderr().lock(), &words)?;
     }
-    report(fly::run(config), json, &config.output)
+    Ok(())
 }
 
 /// Sails as `config` says, and reports as [`fly_as`] does.
 fn sail_as(config: &SailConfig, json: Option<&Path>) -> Result<String, Box<dyn Error>> {
     warn_of(sail::warning(config)?.as_deref())?;
+    tell_of(config.mavlink.as_ref())?;
     report(sail::run(config), json, &config.output)
 }
 

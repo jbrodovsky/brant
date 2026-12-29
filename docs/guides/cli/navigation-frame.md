@@ -66,7 +66,7 @@ It is told this. With `assigned = false`, it isn't, and has to find out by `[nav
 `[source.start]` and `date` can go, because they are about the Earth. So can `[sensors]`: a multirotor then has an IMU, a barometer and a
 range finder, and a boat an IMU. GNSS and a magnetometer are refused.
 
-- **A multirotor needs `[navigation.pose]`,** and a `[mission]`. A fixed-wing, legs, `[mavlink]`, more than one IMU and
+- **A multirotor needs `[navigation.pose]`,** and a `[mission]` or a `[mavlink]`. A fixed-wing, legs, more than one IMU and
   [`brant budget`](budget.md) need the Earth.
 - **A boat can go without it,** with an assigned start and `[[sensors.odometry]]`. Its position then gets worse all the time.
 

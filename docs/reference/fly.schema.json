@@ -1142,12 +1142,20 @@
       "additionalProperties": {
         "not": {}
       },
-      "description": "Opens a flight to a ground station that speaks MAVLink, such as QGroundControl.\n\nThe vehicle then stands on the ground until somebody sends it a mission and arms it, and the simulated time passes as\nfast as the real one. So the same config doesn't give the same flight twice.\n\n**MAVLink has no passwords.** Whoever can send to [`listen`](Self::listen) can command the vehicle. By default, that\nis only this computer.\n\n# Examples\n\n```\nuse brant_cli::config::MavlinkConfig;\n\nlet config: MavlinkConfig = toml::from_str(r#\"address = \"192.168.1.20:14550\"\"#)?;\nassert_eq!(config, MavlinkConfig { address: \"192.168.1.20:14550\".to_owned(), ..MavlinkConfig::default() });\n# Ok::<(), toml::de::Error>(())\n```",
+      "description": "Opens a flight, a trip or a drive to a ground station that speaks MAVLink, such as QGroundControl.\n\nThe vehicle then stands still until somebody sends it a mission and arms it, and the simulated time passes as\nfast as the real one. So the same config doesn't give the same flight twice.\n\n**MAVLink has no passwords.** Whoever can send to [`listen`](Self::listen) can command the vehicle. By default, that\nis only this computer.\n\n# Examples\n\n```\nuse brant_cli::config::MavlinkConfig;\n\nlet config: MavlinkConfig = toml::from_str(r#\"address = \"192.168.1.20:14550\"\"#)?;\nassert_eq!(config, MavlinkConfig { address: \"192.168.1.20:14550\".to_owned(), ..MavlinkConfig::default() });\n# Ok::<(), toml::de::Error>(())\n```",
       "properties": {
         "address": {
           "default": "127.0.0.1:14550",
           "description": "Where the ground station listens, as a host and a UDP port. QGroundControl's port is 14550.\nUnit: none (dimensionless or a table). Default: `\"127.0.0.1:14550\"`.",
           "type": "string"
+        },
+        "fences": {
+          "default": null,
+          "description": "A mission file whose fences and height limits hold for whatever the ground station wants. Its items aren't flown. Over MAVLink\nitself, no fence can be set. The path is relative to the folder in which the program runs.\nUnit: path. Default: omitted; see the description for its effect.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "geoid_height_m": {
           "default": 0.0,
@@ -1176,7 +1184,7 @@
             }
           ],
           "default": null,
-          "description": "Where the local frame of `ODOMETRY` messages has its origin. Without it, they are refused.\nUnit: none (dimensionless or a table). Default: `\"127.0.0.1:14550\"`."
+          "description": "Where the local frame of `ODOMETRY` messages has its origin, for a vehicle on the Earth. Without it, they are refused.\nUnit: none (dimensionless or a table). Default: `\"127.0.0.1:14550\"`."
         },
         "speed": {
           "default": 1.0,

@@ -9,6 +9,8 @@ use strapdown::nalgebra::Vector2;
 use strapdown_cli::files::FileError;
 use strapdown_cli::log::LogError;
 
+use crate::fly::{BadEnd, FlightError};
+
 /// Why a robot can't drive, or its results can't be written.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
@@ -59,6 +61,15 @@ pub enum DriveError {
         /// Which key, and why.
         problem: String,
     },
+    /// The ground station can't be spoken to as the config says. Nothing has driven.
+    #[error(transparent)]
+    GroundStation(Box<FlightError>),
+    /// A program for a ground station has goals, too.
+    #[error("[mavlink]: there are goals too, and a drive has one or the other")]
+    GoalsAndGroundStation,
+    /// The line between the robot and what speaks to the ground station fails.
+    #[error("the line to the ground station: {0}")]
+    Line(Box<BadEnd>),
     /// Where the robot starts on its map can't be used. Nothing has driven.
     #[error("[map]: {0}")]
     Start(String),

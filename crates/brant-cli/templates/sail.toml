@@ -265,6 +265,31 @@ kind = "integral-line-of-sight"
 [mission]
 file = "mission.toml"
 
+# In place of a mission file: a ground station that speaks MAVLink, such as
+# QGroundControl. It plans the mission, and a joystick there can steer the boat.
+# MAVLink has no passwords: whoever can send something to `listen` can command it.
+#[mavlink]
+# Where the ground station listens, and where the vehicle does.
+#address = "127.0.0.1:14550"
+#listen = "127.0.0.1:14580"
+#system_id = 1
+# How many seconds pass in the simulation in one real second.
+#speed = 1.0
+# How far the sea is above the ellipsoid here, for the heights that are shown.
+#geoid_height_m = 0.0
+# Only for an aircraft.
+#loiter_radius_m = 120.0
+# A mission file whose fences and heights hold, whatever the ground station wants.
+# Its items aren't flown.
+#fences = "mission.toml"
+
+# Where ODOMETRY messages count from, for a vehicle on the Earth. By default, they
+# are refused.
+#[mavlink.odometry]
+#latitude_deg = 45.0
+#longitude_deg = 10.0
+#height_m = 250.0
+
 # How well the boat has to know where it is before it is let go, as standard
 # deviations; that of the position is for north and east together. An ordinary
 # receiver is good enough for these. For a worse one, allow for it here.
