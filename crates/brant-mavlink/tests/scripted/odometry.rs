@@ -152,6 +152,37 @@ fn a_vehicle_in_a_local_frame_gets_the_position_as_it_came() {
     );
 }
 
+/// A lidar that scans level doesn't know it.
+#[test]
+fn a_position_in_a_local_frame_can_be_without_a_height() {
+    let without_height = |peer: &Peer| {
+        let mut message = odometry(peer);
+        message.pose_covariance[2] = NAN;
+        message.pose_covariance[11] = f32::INFINITY;
+        message
+    };
+    let mut peer = peer_from(OdometryOrigin::Local);
+    let message = without_height(&peer);
+    let (fixes, texts) = sent(&mut peer, &message);
+    assert_eq!(texts, Vec::<String>::new());
+    let OutsideMeasurement::LocalPosition { sigma_ned_m, .. } = fixes[0].measured else {
+        panic!("{fixes:?}");
+    };
+    assert_close([sigma_ned_m[0], sigma_ned_m[1], 0.0], [0.2, 0.3, 0.0]);
+    assert_eq!(sigma_ned_m[2], f32::INFINITY);
+
+    // It still has to say how uncertain the rest is, and on the Earth, the vehicle needs the height.
+    let mut unknown = message.clone();
+    unknown.pose_covariance[6] = f32::INFINITY;
+    let refused = ["A part of ODOMETRY from 197 isn't used: it doesn't say how uncertain its position is"];
+    let (fixes, texts) = sent(&mut peer, &unknown);
+    assert_eq!((fixes.len(), texts), (1, refused.map(String::from).to_vec()));
+    let mut peer = self::peer();
+    let message = without_height(&peer);
+    let (fixes, texts) = sent(&mut peer, &message);
+    assert_eq!((fixes.len(), texts), (1, refused.map(String::from).to_vec()));
+}
+
 #[test]
 fn the_heading_goes_to_the_vehicle_if_it_says_how_uncertain_it_is() {
     let mut peer = peer();

@@ -123,7 +123,15 @@ fn measured_position(
     place: [f32; 3],
     plane: &TangentPlane,
 ) -> Result<OutsideMeasurement, Useless> {
-    let sigma_ned_m = standard_deviations(&block(&odometry.pose_covariance)).ok_or(Useless::PositionUncertainty)?;
+    let covariance = block(&odometry.pose_covariance);
+    // Only in its own frame can the vehicle do without the height.
+    let has_no_height = plane.is_local() && covariance.m33 == f64::INFINITY;
+    let sigma_ned_m = if has_no_height {
+        deviations_without_height(covariance)
+    } else {
+        standard_deviations(&covariance)
+    };
+    let sigma_ned_m = sigma_ned_m.ok_or(Useless::PositionUncertainty)?;
     let local = Vec3::from_si(Vector3::from(place.map(f64::from)));
     if plane.is_local() {
         // These are the axes and the origin of the vehicle's own frame.
@@ -236,4 +244,12 @@ fn standard_deviations(covariance: &Matrix3<f64>) -> Option<[f32; 3]> {
         sums.map(|variance| strapdown::nalgebra::convert(libm::sqrt(variance)))
             .into()
     })
+}
+
+/// The same for a position without a height, whose third deviation is infinite. How its error depends on the others means nothing.
+fn deviations_without_height(mut covariance: Matrix3<f64>) -> Option<[f32; 3]> {
+    covariance.fill_row(2, 0.0);
+    covariance.fill_column(2, 0.0);
+    covariance.m33 = 1.0;
+    standard_deviations(&covariance).map(|[north, east, _]| [north, east, f32::INFINITY])
 }

@@ -88,6 +88,8 @@ Some things are left out on purpose:
 - `ODOMETRY` counts from an origin that only the settings give: a place on the Earth, or `OdometryOrigin::Local` for the origin of a
   vehicle's own local frame. Its times have to be on the vehicle's clock, and the
   number of the source is the sender's component id.
+- A source that knows no height, such as a lidar that scans level, says so with an infinite variance along down. That works only from
+  the origin of a local frame. The vehicle then needs another sensor for its height, or it doesn't take off.
 
 The message definitions are those of the [`mavlink`](https://crates.io/crates/mavlink) crate, which is under MIT or
 Apache-2.0. MAVLink itself lets everybody use what is generated from its definitions under the MIT license.
