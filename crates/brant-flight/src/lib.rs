@@ -100,6 +100,7 @@ pub mod route;
 mod start_source;
 pub mod state;
 pub mod steering;
+pub mod stick;
 #[cfg(test)]
 mod testing;
 pub mod vehicle;
@@ -143,6 +144,7 @@ pub use regulate;
 pub use route::Stage;
 pub use state::FlightState;
 pub use steering::{HeadingSpeed, PidSteering, YawThrust};
+pub use stick::{MovingPoint, PointLimits, StickInput};
 pub use strapdown;
 pub use vehicle::{Allocated, AttitudeThrust, TorqueThrust, Vehicle};
 pub use wheels::pilot::{DifferentialRobotManoeuvres, DifferentialRobotMemory, DifferentialRobotPilot};

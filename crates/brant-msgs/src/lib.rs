@@ -12,6 +12,8 @@
 //! Linux can also send positions and velocities that it has worked out, as an [`OutsideFix`](message::OutsideFix). Those
 //! go to the vehicle's estimator as one more sensor, which the vehicle can do without.
 //!
+//! A person can fly a vehicle that holds, with a [`Stick`](message::Stick). It holds again as soon as nobody says how to move any more.
+//!
 //! In 2.0, both sides run in one desktop program, and every message still goes through its bytes.
 //!
 //! # Examples
@@ -20,7 +22,7 @@
 //!
 //! ```
 //! use strapdown::Micros;
-//! use brant_flight::{Mission, NavigationFrame, Refusal, Request};
+//! use brant_flight::{Mission, NavigationFrame, Refusal, Request, StickInput};
 //! use brant_msgs::vehicle_end::Decides;
 //! use brant_msgs::{LONGEST_FRAME, Message, Received, ToVehicle, VehicleEnd, message, write};
 //!
@@ -38,6 +40,10 @@
 //!
 //!     fn load(&mut self, _: Mission) -> Result<(), Refusal> {
 //!         Ok(())
+//!     }
+//!
+//!     fn fly_by_stick(&mut self, _: StickInput, _: Micros) -> Result<(), Refusal> {
+//!         Err(Refusal::Disarmed)
 //!     }
 //! }
 //!
@@ -72,4 +78,4 @@ pub use brant_flight;
 pub use frame::{FrameError, LONGEST_FRAME, Reader, TooLong, VERSION, write};
 pub use message::{FromVehicle, Message, ToVehicle};
 pub use upload::{Upload, mission_checksum, upload};
-pub use vehicle_end::{Received, VehicleEnd};
+pub use vehicle_end::{Received, STICK_LASTS, VehicleEnd};

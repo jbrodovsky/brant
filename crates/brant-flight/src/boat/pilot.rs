@@ -28,14 +28,18 @@
 //! **It sees nothing.** An aircraft flies over an island, and the boat runs aground. So plan its mission for the water, with
 //! [`Fences`](crate::Fences) around what it has to keep away from.
 
-use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, Time, Velocity};
-use strapdown::uom::si::{angle, length};
+use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, Time, Velocity};
+use strapdown::uom::si::{acceleration, angle, length};
 
 use super::{PropellerBoat, PropellerSpeeds};
+use crate::stick::{at_most, turning_at_most};
 use crate::{
-    Allocated, ControlFault, FlightState, HeadingSpeed, Instruction, Leg, Manoeuvre, Manoeuvres, PathPoint, Progress,
-    Situation, Vehicle, YawThrust,
+    Allocated, ControlFault, FlightState, HeadingSpeed, Instruction, Leg, Manoeuvre, Manoeuvres, MovingPoint,
+    PathPoint, PointLimits, Progress, Situation, StickInput, Vehicle, YawThrust,
 };
+
+/// How fast its speed changes at most while a person steers it by hand, in m/s².
+const ACCELERATION_BY_HAND: f64 = 0.5;
 
 /// The numbers with which a boat sails its manoeuvres.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -221,6 +225,35 @@ impl Manoeuvres for PropellerBoatPilot {
     fn can_lose_height(&self) -> bool {
         false
     }
+
+    /// It turns and goes ahead or backwards, as far as its missions let it. With the stick in the middle, it drifts with the water.
+    fn follow_stick(
+        &self,
+        stick: &StickInput,
+        now: &Situation,
+        point: &mut MovingPoint,
+        elapsed: Time,
+    ) -> Option<HeadingSpeed> {
+        let most = self.numbers.line_speed;
+        let fastest_turn = self.max_course_rate(most, now.state.height).ok()?;
+        let stick = StickInput {
+            ahead: at_most(stick.ahead, most),
+            turn_rate: turning_at_most(stick.turn_rate, fastest_turn),
+            ..StickInput::default()
+        };
+        let nose = now.state.attitude.roll_pitch_heading().heading;
+        let limits = PointLimits {
+            acceleration: Acceleration::new::<acceleration::meter_per_second_squared>(ACCELERATION_BY_HAND),
+            longest_lead: Length::default(),
+        };
+        point.step(&stick, &limits, &now.state, nose, elapsed);
+        let (sine, cosine) = libm::sincos(point.heading.get::<angle::radian>());
+        Some(HeadingSpeed {
+            heading: point.heading,
+            rate: point.turn_rate,
+            speed: point.to_north * cosine + point.to_east * sine,
+        })
+    }
 }
 
 #[cfg(test)]
@@ -230,6 +263,7 @@ mod tests {
 
     use super::*;
     use crate::otter;
+    use crate::testing::stick;
 
     fn meters(number: f64) -> Length {
         Length::new::<length::meter>(number)
@@ -400,5 +434,28 @@ mod tests {
         assert_eq!((command(&order)[1], progress), (0.0, Progress::InTheAir));
         assert_eq!(pilot.fly(&end, &at(0.0, 0.0, 0.0, 10.0), &mut memory).1, Progress::Done);
         assert!(!pilot.can_lose_height());
+    }
+
+    #[test]
+    fn by_hand_it_sails_no_faster_than_on_a_mission_and_turns_from_where_its_nose_points() {
+        let pilot = pilot(numbers()).unwrap();
+        let now = at(0.0, 0.0, 90.0, 0.0);
+        let told = |ahead: f64, turn_rate: f64, steps: u32| {
+            let mut point = pilot.begin_stick(&now.state);
+            let mut told = None;
+            for _ in 0..steps {
+                told = pilot.follow_stick(&stick(ahead, 5.0, turn_rate), &now, &mut point, seconds(0.01));
+            }
+            told.unwrap()
+        };
+        let near = |found: f64, expected: f64| assert!((found - expected).abs() < 1e-9, "{found} and not {expected}");
+        near(told(9.0, 0.0, 1_000).speed.value, 1.5);
+        near(told(-0.5, 0.0, 1_000).speed.value, -0.5);
+        near(told(0.0, 0.0, 1_000).speed.value, 0.0);
+        let turning = told(0.0, -0.1, 100);
+        near(turning.heading.value, std::f64::consts::FRAC_PI_2 - 0.1);
+        near(turning.rate.value, -0.1);
+        let fastest = pilot.max_course_rate(numbers().line_speed, meters(0.0)).unwrap();
+        near(told(0.0, 9.0, 100).rate.value, fastest.value);
     }
 }

@@ -6,6 +6,8 @@ use strapdown::uom::si::f64::{Angle, Length};
 use strapdown::uom::si::{angle, length};
 use strapdown::{Geodetic, LatitudeLongitude, NavError, TangentPlane};
 
+use crate::by_hand::FullStick;
+
 /// How a vehicle appears on the MAVLink side.
 ///
 /// None of it can be changed over the link.
@@ -24,6 +26,8 @@ pub struct Settings {
     pub loiter_radius_m: f64,
     /// Where the local frame of the `ODOMETRY` messages has its origin. With `None`, those are refused.
     pub odometry_origin: Option<OdometryOrigin>,
+    /// How fast the vehicle goes if a person at a ground station moves a joystick all the way over.
+    pub full_stick: FullStick,
 }
 
 impl Settings {
@@ -35,6 +39,7 @@ impl Settings {
             geoid_height_m: 0.0,
             loiter_radius_m: 120.0,
             odometry_origin: None,
+            full_stick: FullStick::new(vehicle),
         }
     }
 
@@ -48,6 +53,9 @@ impl Settings {
         if !(self.loiter_radius_m.is_finite() && self.loiter_radius_m > 0.0) {
             return Err(SettingsError::LoiterRadius);
         }
+        if !self.full_stick.is_finite() {
+            return Err(SettingsError::FullStick);
+        }
         Ok(())
     }
 }
@@ -59,6 +67,10 @@ pub enum VehicleKind {
     Multirotor,
     /// An aircraft with wings.
     FixedWing,
+    /// Something that sails on the water.
+    Boat,
+    /// A robot on wheels.
+    Rover,
 }
 
 /// Where the local frame of the `ODOMETRY` messages has its origin. It has to fit the frame that the vehicle navigates in, or the
@@ -111,6 +123,8 @@ pub enum SettingsError {
     GeoidHeight,
     /// The radius isn't above zero, or not finite.
     LoiterRadius,
+    /// A speed of the full stick isn't finite.
+    FullStick,
     /// The origin for `ODOMETRY` is no place on the Earth.
     OdometryOrigin(NavError),
 }
@@ -121,6 +135,7 @@ impl fmt::Display for SettingsError {
             Self::SystemId => write!(f, "the system id must be from 1 to 255"),
             Self::GeoidHeight => write!(f, "the height of the sea above the ellipsoid must be finite"),
             Self::LoiterRadius => write!(f, "the radius of a loiter must be finite and more than zero"),
+            Self::FullStick => write!(f, "the speeds of the full stick must be finite"),
             Self::OdometryOrigin(error) => write!(f, "the origin of the odometry is no place: {error}"),
         }
     }

@@ -288,7 +288,7 @@ fn waits_for_its_launch(armed: &message::Armed) -> bool {
 #[cfg(test)]
 mod tests {
     use brant_flight::{
-        Disarmed, MissionItem, NavigationFrame, PositionSource, Refusal as Refused, Request as Requested,
+        Disarmed, MissionItem, NavigationFrame, PositionSource, Refusal as Refused, Request as Requested, StickInput,
     };
     use brant_msgs::message::{MissionAnswer, Obstacle};
     use strapdown::uom::si::f64::Length;
@@ -321,6 +321,10 @@ mod tests {
             } else {
                 Err(Refused::Armed)
             }
+        }
+
+        fn fly_by_stick(&mut self, _: StickInput, _: Micros) -> Result<(), Refused> {
+            Err(Refused::Disarmed)
         }
     }
 

@@ -5,7 +5,7 @@ use brant_flight::strapdown::uom::si::{angular_velocity, length, time, velocity}
 use brant_flight::strapdown::{Rot, Vec3};
 use brant_flight::{
     Allocated, AttitudeThrust, ControlFault, FlightState, FromPath, Instruction, Leg, Manoeuvre, Manoeuvres,
-    PathSetpoint, Progress, Situation, TorqueThrust, Vehicle,
+    MovingPoint, PathSetpoint, Progress, Situation, StickInput, TorqueThrust, Vehicle,
 };
 
 /// Its actuators say what it was told to do last.
@@ -89,6 +89,15 @@ impl Manoeuvres for StandIn {
             }
             _ => Ok(()),
         }
+    }
+
+    /// It says which way the stick is.
+    fn follow_stick(&self, stick: &StickInput, _: &Situation, _: &mut MovingPoint, _: Time) -> Option<Word> {
+        Some(if stick.ahead > Velocity::default() {
+            Word("by hand, ahead")
+        } else {
+            Word("by hand")
+        })
     }
 }
 

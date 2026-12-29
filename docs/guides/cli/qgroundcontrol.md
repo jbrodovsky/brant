@@ -37,6 +37,17 @@ Brant's own actions:
 *Actions* on the left then provides *Hold*, *Continue*, *Return* (retracing the [mission](../../concepts/missions.md) at
 80 m or higher, shown as "Safe Recovery") and *Land*.
 
+### Fly with a joystick
+
+1. In QGroundControl, enable a joystick, or the virtual joystick in the application settings. For its throttle, choose
+   *Full down stick is zero throttle*, so that the middle means neither up nor down.
+2. Upload a mission and arm. The shortest that leaves time is a take-off and a loiter of ten minutes.
+3. Choose *Hold*, then move the sticks.
+
+A stick is a speed over the ground: 5 m/s and 2 m/s up or down for a multirotor with the stick all the way over. In the
+middle, the vehicle holds its place. **If the link is lost, it brakes after half a second and holds.** *Continue* goes on
+with the mission, and *Return* and *Land* work at any time.
+
 ### Positions from another program
 
 To feed visual odometry or motion capture over MAVLink `ODOMETRY` messages to the `listen` address, set the local origin
@@ -80,7 +91,7 @@ Brant refuses unsupported MAVLink commands with a reason shown in QGroundControl
 - **Mission heights must be relative to start** (QGroundControl's default). On-the-spot loiters cannot change altitude.
 - **Supported mission items** are take-offs, waypoints, timed loiters, returns and landings (at most 32). Speed items,
   camera triggers, surveys requiring them and QGroundControl's fixed-wing landing pattern are refused.
-- **No fences, rally points, manual control, "go to" commands or parameter editing.** Settings live in the config file.
+- **No fences, rally points, "go to" commands or parameter editing.** Settings live in the config file.
 - **Position source priority cannot be changed over MAVLink** so a link peer cannot disable GNSS.
 - **MAVLink has no authentication.** Anyone who can reach `listen` can command the vehicle; the example binds only to
   localhost.

@@ -148,7 +148,7 @@ use crate::start_source::StartSources;
 use crate::{
     Armed, ControlFault, CourseLaw, Doubts, Failure, Fences, FromPath, LostLimits, Manoeuvres, Mission, MotionLaw,
     NavigationFrame, NotReady, Obstacle, OutsideLimits, PathFollower, PositionSource, Refusal, Request, SourceRanking,
-    arming,
+    StickInput, arming,
 };
 
 /// How far a vehicle may be from where its fences were checked, in metres, until that is done again before it is armed.
@@ -462,6 +462,27 @@ where
         };
         check_steerable(flight.activity())?;
         flight.steer(command, until, self.now).map_err(Refusal::Fault)
+    }
+
+    /// Lets a person fly a vehicle that [holds](crate::Mode::Hold), from the next step on until the time `until`: it moves as fast
+    /// as `stick` says, and stays where it is while that is zero.
+    ///
+    /// This is [`steer`](Self::steer) without a command of the vehicle's own kind, so that one program can serve all of them. All
+    /// that is said there holds here, too. Above all, **the vehicle holds once the time is over**, so a lost radio link stops it: call this again
+    /// and again, and keep `until` short.
+    ///
+    /// The vehicle does only what it can. It flies no faster than on its missions, and a multirotor doesn't sink to the ground: that is
+    /// what a [landing](Request::Land) is for.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`steer`](Self::steer), and a [`Fault`](Refusal::Fault) if a number isn't finite or the vehicle can't be flown like that.
+    pub fn fly_by_stick(&mut self, stick: StickInput, until: Micros) -> Result<(), Refusal> {
+        let Some(flight) = &mut self.flight else {
+            return Err(Refusal::Disarmed);
+        };
+        check_steerable(flight.activity())?;
+        flight.fly_by_stick(stick, until, self.now).map_err(Refusal::Fault)
     }
 
     /// The estimator with the solution that the last step worked with. `None` while the vehicle is disarmed.

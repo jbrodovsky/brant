@@ -780,4 +780,6 @@ fn parts_in_a_local_frame<V: MissionVehicle>(
 }
 
 #[cfg(test)]
+mod by_hand;
+#[cfg(test)]
 mod outside_source;

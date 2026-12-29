@@ -18,16 +18,23 @@
 //! its navigation, it doesn't look for a launch, and its motor stays off.
 
 use orientate::vehicle::wrap_angle;
-use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, Time, Velocity};
-use strapdown::uom::si::time;
+use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, Time, Velocity};
+use strapdown::uom::si::{acceleration, angle, length, time};
 
 use super::landing::{Landing, Touchdown};
 use super::wind::Wind;
 use super::{FixedWing, FixedWingActuators, FixedWingCommand, FixedWingProcedures};
+use crate::stick::turning_at_most;
 use crate::{
-    Allocated, AttitudeThrust, ControlFault, FlightState, Instruction, Leg, Manoeuvre, Manoeuvres, PathPoint,
-    PathSetpoint, Progress, Situation, TorqueThrust, Turn, Vehicle,
+    Allocated, AttitudeThrust, ControlFault, CourseSpeedHeight, FlightState, Instruction, Leg, Manoeuvre, Manoeuvres,
+    MovingPoint, PathPoint, PathSetpoint, PointLimits, Progress, Situation, StickInput, TorqueThrust, Turn, Vehicle,
 };
+
+/// How a person can fly it by hand: with this part of what it could climb, sink and turn, with this change of its climb rate in m/s²,
+/// and with the height that it should have at most so many metres from the one that it has.
+const PART_BY_HAND: f64 = 0.7;
+const ACCELERATION_BY_HAND: f64 = 2.0;
+const LEAD_BY_HAND: f64 = 15.0;
 
 /// A [`FixedWing`] that can fly whole missions, from its launcher to a landing on its belly.
 ///
@@ -234,6 +241,12 @@ impl FixedWingPilot {
     }
 }
 
+/// Where it flies to over the ground.
+fn course_of(now: &FlightState) -> Angle {
+    let velocity = now.velocity.si();
+    Angle::new::<angle::radian>(libm::atan2(velocity.y, velocity.x))
+}
+
 const fn over_or_not(is_over: bool) -> Progress {
     if is_over { Progress::Done } else { Progress::InTheAir }
 }
@@ -286,6 +299,56 @@ impl Manoeuvres for FixedWingPilot {
             Manoeuvre::Land { place } => self.check_landing(place),
         }
     }
+
+    /// Its course, and not that of its nose: in wind, they aren't the same.
+    fn begin_stick(&self, now: &FlightState) -> MovingPoint {
+        MovingPoint::at(now, course_of(now))
+    }
+
+    /// It turns, climbs and flies faster or slower. With the stick in the middle, it flies straight on. Below the turning height, it
+    /// neither turns nor sinks.
+    fn follow_stick(
+        &self,
+        stick: &StickInput,
+        now: &Situation,
+        point: &mut MovingPoint,
+        elapsed: Time,
+    ) -> Option<FixedWingCommand> {
+        let height = now.state.height;
+        let airspeed = if stick.ahead > Velocity::default() {
+            let slowest = self.aircraft.min_airspeed(height).ok()?;
+            stick.ahead.max(slowest).min(self.aircraft.max_airspeed(height).ok()?)
+        } else {
+            self.procedures.airspeed
+        };
+        let climb = self.aircraft.max_climb_rate(airspeed, height).ok()? * PART_BY_HAND;
+        let descent = self.aircraft.max_descent_rate(airspeed, height).ok()? * PART_BY_HAND;
+        let turn = self.aircraft.max_course_rate(airspeed, height).ok()? * PART_BY_HAND;
+        let is_high_enough = self.is_high_enough_to_turn(height - now.start.height, now.height_above_ground);
+        let (descent, turn) = if is_high_enough {
+            (descent, turn)
+        } else {
+            (Velocity::default(), AngularVelocity::default())
+        };
+        let stick = StickInput {
+            ahead: airspeed,
+            right: Velocity::default(),
+            up: stick.up.max(-descent).min(climb),
+            turn_rate: turning_at_most(stick.turn_rate, turn),
+        };
+        let limits = PointLimits {
+            acceleration: Acceleration::new::<acceleration::meter_per_second_squared>(ACCELERATION_BY_HAND),
+            longest_lead: Length::new::<length::meter>(LEAD_BY_HAND),
+        };
+        point.step(&stick, &limits, &now.state, course_of(&now.state), elapsed);
+        Some(FixedWingCommand::Steer(CourseSpeedHeight {
+            course: point.heading,
+            course_rate: point.turn_rate,
+            airspeed,
+            height: point.place.height,
+            climb_rate: point.climb_rate,
+        }))
+    }
 }
 
 impl Vehicle for FixedWingPilot {
@@ -326,10 +389,10 @@ impl Vehicle for FixedWingPilot {
 #[cfg(test)]
 mod tests {
     use super::{FixedWingMemory, FixedWingPilot};
-    use crate::testing::{meters, seconds};
+    use crate::testing::{meters, seconds, stick};
     use crate::{
-        ControlFault, FixedWing, FixedWingCommand, FixedWingProcedures, FlightState, Instruction, Leg, Manoeuvre,
-        Manoeuvres, PathPoint, PathSetpoint, Progress, Situation, Vehicle, aerosonde,
+        ControlFault, CourseSpeedHeight, FixedWing, FixedWingCommand, FixedWingProcedures, FlightState, Instruction,
+        Leg, Manoeuvre, Manoeuvres, PathPoint, PathSetpoint, Progress, Situation, StickInput, Vehicle, aerosonde,
     };
     use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, Pressure, Velocity};
     use strapdown::uom::si::{angle, pressure, velocity};
@@ -620,5 +683,54 @@ mod tests {
         assert!(refused(|numbers| numbers.room_to_circle = 0.9).contains("room_to_circle"));
         assert!(refused(|numbers| numbers.airspeed *= 0.8).contains("stall speed"));
         assert!(refused(|numbers| numbers.landing.circle_height = meters(15.0)).contains("circle_height"));
+    }
+
+    /// What it is told by hand after 5 s with this stick, at 25 m/s and this height above the start.
+    fn by_hand(stick: &StickInput, height: f64) -> CourseSpeedHeight {
+        let (pilot, now) = (pilot(), at(height, 25.0, 0.0));
+        let mut point = pilot.begin_stick(&now.state);
+        let mut told = None;
+        for _ in 0..500 {
+            told = pilot.follow_stick(stick, &now, &mut point, seconds(0.01));
+        }
+        let Some(FixedWingCommand::Steer(told)) = told else {
+            panic!("{told:?}")
+        };
+        told
+    }
+
+    #[test]
+    fn by_hand_it_flies_straight_on_if_nobody_touches_the_stick() {
+        let told = by_hand(&stick(0.0, 0.0, 0.0), 100.0);
+        assert_eq!(told.course.value, 0.0);
+        assert_eq!(told.climb_rate.value, 0.0);
+        assert!((told.height - point(0.0, 0.0, 100.0).height).abs() < meters(1e-9));
+        assert_eq!(told.airspeed, aerosonde::procedures().airspeed);
+    }
+
+    #[test]
+    fn by_hand_it_neither_stalls_nor_asks_for_more_than_it_can() {
+        let (slow, fast) = (
+            by_hand(&stick(1.0, -90.0, -9.0), 100.0),
+            by_hand(&stick(500.0, 90.0, 9.0), 100.0),
+        );
+        let aircraft = FixedWing::new(&aerosonde::properties(), &aerosonde::response()).unwrap();
+        let height = point(0.0, 0.0, 100.0).height;
+        assert_eq!(slow.airspeed, aircraft.min_airspeed(height).unwrap());
+        assert_eq!(fast.airspeed, aircraft.max_airspeed(height).unwrap());
+        assert!(
+            slow.climb_rate.value < -0.5
+                && -slow.climb_rate < aircraft.max_descent_rate(slow.airspeed, height).unwrap()
+        );
+        assert!(fast.climb_rate <= aircraft.max_climb_rate(fast.airspeed, height).unwrap());
+        assert!(slow.course.value < 0.0 && fast.course.value > 0.0);
+    }
+
+    #[test]
+    fn by_hand_it_neither_turns_nor_sinks_near_the_ground() {
+        let near = 0.5 * aerosonde::procedures().turning_height.value;
+        let told = by_hand(&stick(0.0, -1.0, 0.2), near);
+        assert_eq!((told.course.value, told.climb_rate.value), (0.0, 0.0));
+        assert!(by_hand(&stick(0.0, 1.0, 0.0), near).climb_rate.value > 0.5);
     }
 }

@@ -19,8 +19,8 @@ use crate::pose_memory::PoseMemory;
 use crate::route::Route;
 use crate::{
     Autopilot, AutopilotConfig, CommanderConfig, ControlFault, CourseLaw, Doubts, Failsafe, Failure, FlightState,
-    FromPath, Instruction, LASTING_DOUBT, Leg, Manoeuvre, Manoeuvres, Mode, MotionLaw, NavigationFrame, Output,
-    PathFollower, PathPoint, PositionSource, Progress, Situation, SourceRanking, Stage, Status,
+    FromPath, Instruction, LASTING_DOUBT, Leg, Manoeuvre, Manoeuvres, Mode, MotionLaw, MovingPoint, NavigationFrame,
+    Output, PathFollower, PathPoint, PositionSource, Progress, Situation, SourceRanking, Stage, Status, StickInput,
 };
 
 /// How far from its start an estimator may begin, in metres. The height and a lever arm can make a small difference.
@@ -94,6 +94,16 @@ struct Watch {
     failsafe: Option<Failsafe>,
 }
 
+/// What a person wants a vehicle to do that they fly by hand.
+#[derive(Debug, Clone, Copy)]
+struct ByHand {
+    stick: StickInput,
+    /// What the vehicle follows. `None` until its next step.
+    point: Option<MovingPoint>,
+    /// The time of the step before.
+    at: Micros,
+}
+
 /// An armed vehicle.
 pub(crate) struct Flight<E, L, A, V: Manoeuvres> {
     autopilot: Autopilot<E, L, A, V>,
@@ -110,6 +120,8 @@ pub(crate) struct Flight<E, L, A, V: Manoeuvres> {
     refused_leg: Option<Failure>,
     /// While another program steers the vehicle, which holds then: until when its last command counts.
     steered_until: Option<Micros>,
+    /// While a person flies the vehicle by hand, which is a way to steer it.
+    by_hand: Option<ByHand>,
     /// Whether steering expired while there was no state, so the hold should move to the recovered place.
     rehold_on_recovery: bool,
     actuators_off: V::Actuators,
@@ -226,6 +238,7 @@ where
             leg: None,
             refused_leg: None,
             steered_until: None,
+            by_hand: None,
             rehold_on_recovery: false,
             actuators_off: config.actuators_off,
             held: None,
@@ -288,7 +301,46 @@ where
         self.autopilot.check_command(&command)?;
         self.instruct(Instruction::Command(command), now);
         self.steered_until = Some(until);
+        self.by_hand = None;
         Ok(())
+    }
+
+    /// Moves as `stick` says until this time. The vehicle has to hold.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ControlFault`] if a number isn't finite, or if the vehicle can't be flown by hand. It goes on with what it does.
+    pub(crate) fn fly_by_stick(&mut self, stick: StickInput, until: Micros, now: Micros) -> Result<(), ControlFault>
+    where
+        A: Clone,
+        V: Clone,
+    {
+        if !stick.is_finite() {
+            return Err(ControlFault::Setting("a number of the stick isn't finite"));
+        }
+        let before = self.by_hand;
+        let by_hand = ByHand {
+            stick,
+            point: before.and_then(|before| before.point),
+            at: before.map_or(now, |before| before.at),
+        };
+        if let Some(state) = self.state {
+            let command = self.command_by_hand(&mut { by_hand }, state, now);
+            let command = command.ok_or(ControlFault::Setting("this vehicle can't be flown by hand"))?;
+            self.autopilot.check_command(&command)?;
+        }
+        self.by_hand = Some(by_hand);
+        self.steered_until = Some(until);
+        Ok(())
+    }
+
+    /// The next command of a vehicle that somebody flies `by_hand`.
+    fn command_by_hand(&self, by_hand: &mut ByHand, state: FlightState, now: Micros) -> Option<V::Command> {
+        let vehicle = self.autopilot.vehicle();
+        let point = by_hand.point.get_or_insert_with(|| vehicle.begin_stick(&state));
+        let elapsed = now.since(by_hand.at).unwrap_or_default().as_time();
+        by_hand.at = now;
+        vehicle.follow_stick(&by_hand.stick, &self.situation(state, now), point, elapsed)
     }
 
     /// Holds where the vehicle is now, instead of what another program commands. What is held stays.
@@ -443,6 +495,7 @@ where
         self.leg = None;
         self.refused_leg = None;
         self.steered_until = None;
+        self.by_hand = None;
         self.rehold_on_recovery = false;
         self.watch.height = HeightWatch::default();
     }
@@ -507,13 +560,28 @@ where
     /// Asks the vehicle how to fly the present manoeuvre, and tells the autopilot.
     fn fly(&mut self, state: FlightState, now: Micros) -> Progress {
         if self.is_steered(now) {
+            if let Some(mut by_hand) = self.by_hand {
+                if let Some(command) = self.command_by_hand(&mut by_hand, state, now) {
+                    self.instruct(Instruction::Command(command), now);
+                }
+                self.by_hand = Some(by_hand);
+            }
             return Progress::InTheAir;
         }
+        let situation = self.situation(state, now);
+        let vehicle = self.autopilot.vehicle();
+        let (instruction, progress) = vehicle.fly(&self.stage.manoeuvre, &situation, &mut self.memory);
+        self.instruct(instruction, now);
+        progress
+    }
+
+    /// All that the vehicle needs to know to decide what to do.
+    fn situation(&self, state: FlightState, now: Micros) -> Situation {
         // If there is no leg, or a refused one, the autopilot's setpoint is still that of a leg before.
         let follows_leg = self.leg.is_some() && self.refused_leg.is_none();
         let deviations = self.estimator().solution().position_covariance;
         let [_, _, height_deviation] = deviations.standard_deviations::<length::meter>();
-        let situation = Situation {
+        Situation {
             state,
             setpoint: self.autopilot_status.setpoint.filter(|_| follows_leg),
             height_deviation: Length::new::<length::meter>(height_deviation),
@@ -521,11 +589,7 @@ where
             start: self.start,
             start_heading: self.start_heading,
             elapsed: self.elapsed(now).as_time(),
-        };
-        let vehicle = self.autopilot.vehicle();
-        let (instruction, progress) = vehicle.fly(&self.stage.manoeuvre, &situation, &mut self.memory);
-        self.instruct(instruction, now);
-        progress
+        }
     }
 
     fn instruct(&mut self, instruction: Instruction<V::Command, V::Actuators>, now: Micros) {

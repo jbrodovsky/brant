@@ -224,6 +224,8 @@ impl Vehicle {
             mavtype: match settings.vehicle {
                 VehicleKind::Multirotor => MavType::MAV_TYPE_QUADROTOR,
                 VehicleKind::FixedWing => MavType::MAV_TYPE_FIXED_WING,
+                VehicleKind::Boat => MavType::MAV_TYPE_SURFACE_BOAT,
+                VehicleKind::Rover => MavType::MAV_TYPE_GROUND_ROVER,
             },
             autopilot: MavAutopilot::MAV_AUTOPILOT_GENERIC,
             base_mode,
@@ -425,7 +427,8 @@ pub(crate) fn version() -> MavMessage {
     MavMessage::AUTOPILOT_VERSION(AUTOPILOT_VERSION_DATA {
         capabilities: MavProtocolCapability::MAV_PROTOCOL_CAPABILITY_MISSION_INT
             | MavProtocolCapability::MAV_PROTOCOL_CAPABILITY_COMMAND_INT
-            | MavProtocolCapability::MAV_PROTOCOL_CAPABILITY_MAVLINK2,
+            | MavProtocolCapability::MAV_PROTOCOL_CAPABILITY_MAVLINK2
+            | MavProtocolCapability::MAV_PROTOCOL_CAPABILITY_SET_POSITION_TARGET_LOCAL_NED,
         flight_sw_version,
         ..AUTOPILOT_VERSION_DATA::default()
     })

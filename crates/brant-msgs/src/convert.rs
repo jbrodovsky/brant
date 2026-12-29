@@ -16,7 +16,7 @@ use crate::message::{
     Aid, Armed, CommanderStatus, Disarmed, Doubt, Doubted, Doubts, Failsafe, Failure, Failures, Fault, GnssUse,
     HiddenMovement, MOST_AIDS, MOST_OBSTACLES, Manoeuvre, Missing, MissionItem, MissionRefusal, Mode, NoisyImu,
     NotReady, Obstacle, OutsideAid, OutsideFix, OutsideMeasurement, OutsideStatus, OutsideTrouble, Place,
-    PositionSource, Refusal, Request, SensorProblem, Solution, Stage, Status,
+    PositionSource, Refusal, Request, SensorProblem, Solution, Stage, Status, Stick,
 };
 
 /// Seven digits are enough for all numbers but a latitude, a longitude and those of a mission.
@@ -725,6 +725,18 @@ fn local_deviations([north, east, down]: [f32; 3]) -> [f64; 3] {
 /// A position that an autopilot refuses.
 fn nowhere() -> Vec3<Ecef, Position> {
     Vec3::earth_fixed::<length::meter>(f64::NAN, f64::NAN, f64::NAN)
+}
+
+impl From<Stick> for autopilot::StickInput {
+    fn from(stick: Stick) -> Self {
+        let speed = |number: f32| Velocity::new::<velocity::meter_per_second>(f64::from(number));
+        Self {
+            ahead: speed(stick.ahead_m_s),
+            right: speed(stick.right_m_s),
+            up: speed(stick.up_m_s),
+            turn_rate: AngularVelocity::new::<angular_velocity::radian_per_second>(f64::from(stick.turn_rate_rad_s)),
+        }
+    }
 }
 
 impl OutsideFix {
