@@ -556,7 +556,6 @@ mod tests {
         }
     }
 
-    /// Adds `count` measurements of `kind` with this `outcome`.
     /// An estimator on a plane is 5 m wrong to the north, with a deviation of 5 m to the north and to the east. It says nothing of the
     /// height, which is 1 km off.
     #[test]
@@ -569,6 +568,7 @@ mod tests {
         assert!((summary.standard_deviations - 0.5_f64.sqrt()).abs() < 1e-12);
     }
 
+    /// Adds `count` measurements of `kind` with this `outcome`.
     fn add_reports(total: &mut FlightTotal, kind: MeasurementKind, outcome: Outcome, count: usize) {
         for _ in 0..count {
             total.add_report(&MeasurementReport {
