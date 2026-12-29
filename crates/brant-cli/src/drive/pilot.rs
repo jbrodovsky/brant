@@ -25,6 +25,7 @@ use super::DriveError;
 use super::finder::MAP;
 use super::place::FloorAlignment;
 use crate::config::MapConfig;
+use crate::planar::start_on;
 
 /// Makes the navigation from where the robot is armed.
 type MakeNavigator = Box<dyn Fn(&StartState) -> Result<PlanarNavigator, NavError>>;
@@ -229,7 +230,7 @@ fn commander(
         heading_sigma: start.heading_sigma,
     };
     let sensors = *sensors;
-    let make_navigator: MakeNavigator = Box::new(move |start| sensors.navigator_on(plane, on_the_floor(&plane, start)));
+    let make_navigator: MakeNavigator = Box::new(move |start| sensors.navigator_on(plane, start_on(&plane, start)));
     let config = CommanderConfig {
         frame: NavigationFrame::of(&plane),
         actuators_off: WheelRates::default(),
@@ -274,23 +275,6 @@ fn vehicle(wheels: DifferentialDrive) -> Result<DifferentialRobotPilot, ControlF
             waiting_time: seconds(10.0),
         },
     )
-}
-
-/// The start of the navigation on the `floor` of the room.
-fn on_the_floor(floor: &TangentPlane, start: &StartState) -> PlanarStart {
-    let place = floor.to_local(&start.position);
-    let attitude = floor.axes().inverse() * start.attitude;
-    let [north, east, _] = place.get::<meter>().into();
-    PlanarStart {
-        time: start.time,
-        pose: PlanarPose {
-            north: Length::new::<meter>(north),
-            east: Length::new::<meter>(east),
-            heading: attitude.roll_pitch_heading().heading,
-        },
-        position_sigma: start.sigmas.position,
-        heading_sigma: start.sigmas.heading,
-    }
 }
 
 /// A mission that goes nowhere. The height is one of an aircraft, which means nothing to a robot.

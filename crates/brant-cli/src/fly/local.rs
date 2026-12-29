@@ -4,8 +4,8 @@ use brant_flight::{LocalAlignment, LocalAlignmentConfig, LocalPose, LostLimits};
 use strapdown::uom::si::f64::{Angle, Length, Velocity};
 use strapdown::uom::si::{angle, length};
 use strapdown::{
-    BiasSigmas, Covariance, HealthLimits, InsNoise, LocalConfig, LocalNavigator, Ltp, NavError, PlanarNavigator,
-    PlanarPose, PlanarStart, Position, SensorEvent, SensorSample, SourceId, StartState, TangentPlane, Vec3,
+    BiasSigmas, Covariance, HealthLimits, InsNoise, LocalConfig, LocalNavigator, NavError, PlanarNavigator,
+    SensorEvent, SensorSample, SourceId, StartState, TangentPlane,
 };
 use strapdown_physics::{BodyState, PoseErrors, SensorSuite, StartPlace};
 
@@ -16,6 +16,7 @@ use crate::config::{
     ArmingConfig, EstimatorConfig, EstimatorKind, LocalFrameConfig, NavigationStartConfig, OutageConfig,
     PoseSensorConfig, SensorsConfig,
 };
+use crate::planar::start_on;
 
 /// What the fixes of the [`PoseSensorConfig`] say that they are from. The odometry has 1 and 2.
 pub(super) const POSE: SourceId = SourceId(3);
@@ -239,20 +240,7 @@ impl LocalNavigation {
     /// The navigation of a vehicle on the water, from `start`.
     pub(super) fn on_water(start: &StartState) -> Result<PlanarNavigator, NavError> {
         let plane = TangentPlane::local();
-        let place: Vec3<Ltp, Position> = plane.to_local(&start.position);
-        let [north, east, _] = place.get::<length::meter>().into();
-        let attitude = plane.axes().inverse() * start.attitude;
-        let start = PlanarStart {
-            time: start.time,
-            pose: PlanarPose {
-                north: Length::new::<length::meter>(north),
-                east: Length::new::<length::meter>(east),
-                heading: attitude.roll_pitch_heading().heading,
-            },
-            position_sigma: start.sigmas.position,
-            heading_sigma: start.sigmas.heading,
-        };
-        PlanarNavigator::new(brant_flight::otter::planar_config(plane), start)
+        PlanarNavigator::new(brant_flight::otter::planar_config(plane), start_on(&plane, start))
     }
 
     /// The same of one in the air, whose IMU has this `noise`.
