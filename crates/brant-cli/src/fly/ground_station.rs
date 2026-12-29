@@ -11,7 +11,7 @@ use strapdown::Micros;
 
 use super::FlightError;
 use super::error::Section;
-use crate::config::MavlinkConfig;
+use crate::config::{MavlinkConfig, PaceControl};
 
 /// How many others can listen, besides the one whose address is in the config.
 const MOST_LISTENERS: usize = 8;
@@ -126,23 +126,28 @@ fn listen_to(listeners: &mut Vec<Listener>, from: SocketAddr, known: SocketAddr)
 }
 
 /// Lets the simulated time pass as fast as the real one, or by a factor faster.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Pace {
     speed: f64,
+    control: PaceControl,
     /// A moment in both times.
     anchor: Option<(Instant, Micros)>,
 }
 
 impl Pace {
-    pub(crate) fn new(speed: f64) -> Result<Self, FlightError> {
-        let speed = Section::new("[mavlink]").more_than_zero("speed", speed)?;
-        Ok(Self { speed, anchor: None })
+    pub(crate) fn new(config: &MavlinkConfig) -> Result<Self, FlightError> {
+        Ok(Self {
+            speed: Section::new("[mavlink]").more_than_zero("speed", config.speed)?,
+            control: config.pace.clone(),
+            anchor: None,
+        })
     }
 
     /// Waits until it is `now` in the simulated time.
     pub(crate) fn wait_until(&mut self, now: Micros) {
         /// If the computer is slower than this, the lost time isn't caught up.
         const LONGEST_DELAY: Duration = Duration::from_millis(100);
+        self.obey();
         let (instant, time) = *self.anchor.get_or_insert_with(|| (Instant::now(), now));
         let seconds = now.since(time).unwrap_or(Micros(0)).as_seconds() / self.speed;
         let due = Duration::try_from_secs_f64(seconds).unwrap_or(Duration::MAX);
@@ -152,5 +157,54 @@ impl Pace {
         } else if passed.saturating_sub(due) > LONGEST_DELAY {
             self.anchor = None;
         }
+    }
+
+    /// Waits while the time is held, and takes a new speed.
+    fn obey(&mut self) {
+        /// How often to look whether it goes on.
+        const LOOK_AGAIN: Duration = Duration::from_millis(10);
+        while self.control.is_paused() {
+            self.anchor = None;
+            thread::sleep(LOOK_AGAIN);
+        }
+        if let Some(speed) = self
+            .control
+            .speed()
+            .filter(|speed| speed.total_cmp(&self.speed).is_ne())
+        {
+            self.speed = speed;
+            self.anchor = None;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The real time until a vehicle has passed one second of its own, from its first moment.
+    fn time_for_a_second(pace: &mut Pace) -> Duration {
+        let begun = Instant::now();
+        pace.wait_until(Micros(0));
+        pace.wait_until(Micros(1_000_000));
+        begun.elapsed()
+    }
+
+    #[test]
+    fn the_time_can_be_held_and_can_pass_faster() {
+        let config = MavlinkConfig {
+            speed: 20.0,
+            ..MavlinkConfig::default()
+        };
+        let mut pace = Pace::new(&config).unwrap();
+        assert!(time_for_a_second(&mut pace) >= Duration::from_millis(50));
+
+        config.pace.obey("pause").unwrap();
+        config.pace.obey("speed 1000").unwrap();
+        let waits = thread::spawn(move || time_for_a_second(&mut pace));
+        thread::sleep(Duration::from_millis(200));
+        assert!(!waits.is_finished());
+        config.pace.obey("go on").unwrap();
+        assert!(waits.join().unwrap() >= Duration::from_millis(200));
     }
 }

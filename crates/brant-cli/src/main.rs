@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::{self, ExitCode, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread;
 
 use brant_cli::budget;
 use brant_cli::config::{
@@ -92,6 +93,10 @@ enum Command {
         /// Write how it went as JSON to this file, too. Also if the flight ends badly.
         #[arg(long, value_name = "FILE.json")]
         json: Option<PathBuf>,
+        /// Obey lines on the standard input while it runs: `pause`, `go on`, and `speed 4` for four seconds in one. It is for a
+        /// program that starts this one, and needs `[mavlink]` in the config.
+        #[arg(long)]
+        pace_from_stdin: bool,
     },
     /// Say which error of a sensor costs a flight the most.
     ///
@@ -152,6 +157,10 @@ enum Command {
         /// The folder for the results, instead of the one in the config. Without a config, it is target/drive.
         #[arg(short, long, value_name = "FOLDER")]
         output: Option<PathBuf>,
+        /// Obey lines on the standard input while it runs: `pause`, `go on`, and `speed 4` for four seconds in one. It is for a
+        /// program that starts this one, and needs `[mavlink]` in the config.
+        #[arg(long)]
+        pace_from_stdin: bool,
     },
     /// Sail a boat through a mission in a simulator, as a config file says, and print how it went.
     ///
@@ -180,6 +189,10 @@ enum Command {
         /// Write how it went as JSON to this file, too. Also if the trip ends badly.
         #[arg(long, value_name = "FILE.json")]
         json: Option<PathBuf>,
+        /// Obey lines on the standard input while it runs: `pause`, `go on`, and `speed 4` for four seconds in one. It is for a
+        /// program that starts this one, and needs `[mavlink]` in the config.
+        #[arg(long)]
+        pace_from_stdin: bool,
     },
     /// Read a GNSS receiver and an IMU on a Linux computer, navigate with them, and write a log that can be replayed.
     ///
@@ -382,11 +395,13 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
             seed,
             output,
             json,
+            pace_from_stdin,
         } => {
             let (mut config, unused) = FlightConfig::read_in(config, asked_frame(*planar, *geodetic))?;
             warn_of(unused.as_deref())?;
             replace(&mut config.source.seed, *seed);
             replace(&mut config.output.folder, output.clone());
+            obey_stdin(*pace_from_stdin, config.mavlink.as_ref())?;
             fly_as(&config, json.as_deref())?.into()
         }
         Command::Reference => reference::markdown(&Arguments::command()).into(),
@@ -404,12 +419,14 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
             rooms,
             seed,
             output,
+            pace_from_stdin,
         } => {
             let mut config = drive_file(config.as_deref(), asked_frame(*planar, *geodetic))?;
             replace(&mut config.goal, (!to.is_empty()).then(|| to.clone()));
             replace(&mut config.source.seed, *seed);
             replace(&mut config.output.folder, output.clone());
             config.source.rooms = rooms.clone().or(config.source.rooms);
+            obey_stdin(*pace_from_stdin, config.mavlink.as_ref())?;
             drive_as(&DriveConfig::try_from(&config)?)?.into()
         }
         Command::Sail {
@@ -419,11 +436,13 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
             seed,
             output,
             json,
+            pace_from_stdin,
         } => {
             let (mut config, unused) = SailConfig::read_in(config, asked_frame(*planar, *geodetic))?;
             warn_of(unused.as_deref())?;
             replace(&mut config.source.seed, *seed);
             replace(&mut config.output.folder, output.clone());
+            obey_stdin(*pace_from_stdin, config.mavlink.as_ref())?;
             sail_as(&config, json.as_deref())?.into()
         }
         Command::Tags { config, pictures } => locate(&TagsConfig::read(config)?, pictures)?.into(),
@@ -549,6 +568,31 @@ fn watch_diagrams(file: &Path, port: Option<u16>, open: bool) -> Result<Results,
         )
     });
     match ended? {}
+}
+
+/// Lets whoever started this program say how fast the time of the vehicle passes, until the standard input ends. That is, if it
+/// `is_asked` for.
+fn obey_stdin(is_asked: bool, mavlink: Option<&MavlinkConfig>) -> Result<(), Box<dyn Error>> {
+    if !is_asked {
+        return Ok(());
+    }
+    let Some(mavlink) = mavlink else {
+        return Err(
+            "--pace-from-stdin: there is no [mavlink] in the config, and only then a run takes as long as it says"
+                .into(),
+        );
+    };
+    let pace = mavlink.pace.clone();
+    let obey = move || {
+        for line in io::stdin().lines().map_while(Result::ok) {
+            if let Err(error) = pace.obey(&line) {
+                // Nobody may be there to read it.
+                writeln!(io::stderr(), "{error}").ok();
+            }
+        }
+    };
+    thread::Builder::new().name("pace".to_owned()).spawn(obey)?;
+    Ok(())
 }
 
 /// Opens the page in the browser. If there is none, the address is in the terminal.

@@ -105,6 +105,9 @@ Options:
       --json <FILE.json>
           Write how it went as JSON to this file, too. Also if the flight ends badly
 
+      --pace-from-stdin
+          Obey lines on the standard input while it runs: `pause`, `go on`, and `speed 4` for four seconds in one. It is for a program that starts this one, and needs `[mavlink]` in the config
+
   -h, --help
           Print help (see a summary with '-h')
 ```
@@ -189,6 +192,9 @@ Options:
   -o, --output <FOLDER>
           The folder for the results, instead of the one in the config. Without a config, it is target/drive
 
+      --pace-from-stdin
+          Obey lines on the standard input while it runs: `pause`, `go on`, and `speed 4` for four seconds in one. It is for a program that starts this one, and needs `[mavlink]` in the config
+
   -h, --help
           Print help (see a summary with '-h')
 ```
@@ -223,6 +229,9 @@ Options:
 
       --json <FILE.json>
           Write how it went as JSON to this file, too. Also if the trip ends badly
+
+      --pace-from-stdin
+          Obey lines on the standard input while it runs: `pause`, `go on`, and `speed 4` for four seconds in one. It is for a program that starts this one, and needs `[mavlink]` in the config
 
   -h, --help
           Print help (see a summary with '-h')

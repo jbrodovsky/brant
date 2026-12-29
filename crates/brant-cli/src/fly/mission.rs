@@ -209,7 +209,7 @@ pub(super) fn check<V: MissionVehicle>(setup: &Setup<'_, V>, orders: Orders<'_>)
             read::<V>(source, setup.site.origin())?;
         }
         Orders::GroundStation(mavlink, _) => {
-            Pace::new(mavlink.speed)?;
+            Pace::new(mavlink)?;
             fences_for(mavlink, setup.site.origin(), V::mission_style().medium == Medium::Air)?;
         }
     }
@@ -364,7 +364,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
                 (Link::new(&mission), fences, None, Some(expected))
             }
             Orders::GroundStation(mavlink, kind) => {
-                let pace = Pace::new(mavlink.speed)?;
+                let pace = Pace::new(mavlink)?;
                 let ground_station = GroundStation::open(mavlink, kind)?;
                 (
                     Link::to_ground_station(ground_station),

@@ -4,6 +4,8 @@ use std::path::PathBuf;
 
 use serde::Deserialize;
 
+use super::PaceControl;
+
 /// Opens a flight, a trip or a drive to a ground station that speaks MAVLink, such as QGroundControl.
 ///
 /// The vehicle then stands still until somebody sends it a mission and arms it, and the simulated time passes as
@@ -49,6 +51,10 @@ pub struct MavlinkConfig {
     /// itself, no fence can be set. The path is relative to the folder in which the program runs.
     /// Unit: path. Default: omitted; see the description for its effect.
     pub fences: Option<PathBuf>,
+    /// Pauses the vehicle's time, or changes its speed, while it runs. No file can say this: a program that starts a vehicle keeps a
+    /// copy of it.
+    #[serde(skip)]
+    pub pace: PaceControl,
 }
 
 impl Default for MavlinkConfig {
@@ -62,6 +68,7 @@ impl Default for MavlinkConfig {
             loiter_radius_m: 120.0,
             odometry: None,
             fences: None,
+            pace: PaceControl::default(),
         }
     }
 }
