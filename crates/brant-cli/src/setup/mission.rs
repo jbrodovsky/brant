@@ -94,7 +94,7 @@ pub(super) fn ask_mission<R: BufRead, W: Write>(console: &mut Console<R, W>) -> 
     let height_m = console.number("How high it climbs first", 60.0, LOW..=HIGH)?;
     let mut mission = MissionConfig {
         item: vec![ItemConfig::TakeOff { height_m }],
-        fence: Vec::new(),
+        ..MissionConfig::default()
     };
     let mut suggested = [800.0, 300.0, 100.0];
     loop {

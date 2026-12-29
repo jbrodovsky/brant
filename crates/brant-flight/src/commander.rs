@@ -365,7 +365,7 @@ where
     }
 
     /// Takes `fences` in the place of those before. The vehicle then refuses to arm for a mission that leads across one,
-    /// and returns if it gets to the wrong side of one.
+    /// and returns if it gets to the wrong side of one. The same goes for their [`HeightLimits`](crate::HeightLimits).
     ///
     /// They stay for the flights after that, and [in their place](Fences), wherever the vehicle is armed. If they are in another
     /// [frame](CommanderConfig::frame) than the vehicle, it can't be armed.
@@ -624,11 +624,20 @@ where
         if self.fence_check.as_ref().is_some_and(is_beside) {
             return;
         }
-        let fences = self.fences.seen_from(start);
+        let has_height = self.parts.vehicle.can_lose_height();
+        let fences = if has_height {
+            self.fences
+        } else {
+            self.fences.without_height_limits()
+        };
+        let fences = fences.seen_from(start);
+        let return_height = Some(self.config.return_height);
         self.fence_check = Some(FenceCheck {
             start: *start,
             fences,
-            crossed: self.mission.and_then(|mission| fences.check(&mission).err()),
+            crossed: self
+                .mission
+                .and_then(|mission| fences.check(&mission, return_height).err()),
         });
     }
 }

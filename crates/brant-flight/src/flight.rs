@@ -10,7 +10,7 @@ use strapdown::{
 };
 
 use crate::failsafe::{self, Problems, Reaction};
-use crate::fences::FencesFromStart;
+use crate::fences::{Breach, FencesFromStart};
 use crate::ground_watch::GroundWatch;
 use crate::health_watch::{GoesBy, HealthWatch};
 use crate::height_watch::HeightWatch;
@@ -89,7 +89,7 @@ struct Watch {
     lasting: Micros,
     height: HeightWatch,
     loses_height: bool,
-    /// Whether a fence forbids the place where the vehicle was in the last step.
+    /// Whether a fence, the floor or the ceiling forbids the place where the vehicle was in the last step.
     is_outside: bool,
     failsafe: Option<Failsafe>,
 }
@@ -252,7 +252,7 @@ where
         self.autopilot.estimator()
     }
 
-    /// Whether the vehicle was on the wrong side of a fence in the last step.
+    /// Whether the vehicle was on the wrong side of a fence, or too high or too low, in the last step.
     pub(crate) const fn is_outside_fence(&self) -> bool {
         self.watch.is_outside
     }
@@ -393,21 +393,31 @@ where
             && !self.doubts.concern(interrupted.stage.mode.needs())
     }
 
-    fn problems(&self, now: Micros, fences: &FencesFromStart) -> Problems {
+    /// Whether the vehicle is on its way up from the ground, or back up after a descent. The floor doesn't hold there.
+    const fn climbs(&self) -> bool {
+        matches!(
+            self.stage.manoeuvre,
+            Manoeuvre::Wait | Manoeuvre::TakeOff { .. } | Manoeuvre::Climb { .. }
+        )
+    }
+
+    fn problems(&self, now: Micros, breach: Option<Breach>) -> Problems {
         let path = self.refused_leg.or(self.autopilot_status.path);
         Problems {
             part: failsafe::lasting_failure(&self.autopilot_status, now),
             navigation: self.watch.lost.first_lasting(self.watch.lasting, now),
             path: path.filter(|failure| failsafe::has_lasted(failure, now)),
             loses_height: self.watch.loses_height,
-            fence: fences.forbidding(self.place.into()),
+            breach: breach.filter(|breach| !(self.climbs() && *breach == Breach::Floor)),
         }
     }
 
     /// Does what the table of [`failsafe`] says. This returns the end of the flight, if that is it.
     fn react(&mut self, now: Micros, fences: &FencesFromStart) -> Option<End> {
-        let problems = self.problems(now, fences);
-        self.watch.is_outside = problems.fence.is_some();
+        let breach = fences.breached_at(self.place.into(), self.place.height - self.start.height);
+        // Also below the floor in a climb: the vehicle can't stay there.
+        self.watch.is_outside = breach.is_some();
+        let problems = self.problems(now, breach);
         let Some((failsafe, reaction)) = problems.reaction(self.activity()) else {
             if self.has_found_back() {
                 self.climb_back(now);

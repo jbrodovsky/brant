@@ -58,7 +58,7 @@ ends. Adjust `hover_reach` in `MultirotorManoeuvres` for your vehicle.
 | Navigation is lost: for some seconds, position is uncertain by 50 m, height by 20 m or tilt by 5° | It comes down level, until navigation can be trusted again |
 | It cannot follow its path | It comes down level |
 | It loses height and cannot get back to its leg | It comes down level |
-| It is on the wrong side of a fence | It returns |
+| It is on the wrong side of a fence, above its ceiling or below its floor | It returns |
 
 If several conditions trigger at once, the first row in the table wins. Everything not in the table changes nothing:
 
@@ -113,6 +113,23 @@ Mission waypoints are measured relative to where the vehicle is armed, in both f
 while the fences stay fixed.
 
 A vehicle refuses to arm more than 100 km from the origin of its fences or of its local frame, and if its fences are for the other kind of frame.
+
+#### Floor and ceiling
+
+`HeightLimits` say how low and how high a vehicle may fly. They belong to its `Fences`, and count from the same origin:
+
+```toml
+# In a mission file, in metres.
+[heights]
+floor_m = 20
+ceiling_m = 120
+```
+
+The vehicle isn't armed for a mission that leads out of them, or if it would return above its ceiling. `brant fly` returns 80 m
+high outdoors, and 1.5 m high in a room. In flight, the limits have no margin, as a fence has none: leave as much room as the
+vehicle may be off its height. The floor doesn't hold while it takes off, climbs back, returns or lands.
+
+A robot on wheels and a boat have no height, so the limits mean nothing to them.
 
 ## Limits
 

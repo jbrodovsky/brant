@@ -296,6 +296,23 @@ fn a_fence_stays_where_the_frame_has_it() {
     assert!(refused.contains("fence"), "{refused}");
 }
 
+/// The vehicle flies 1.5 m above a floor that is 2 m below the origin.
+#[test]
+fn a_ceiling_is_measured_from_the_origin_of_the_frame() {
+    let ceiling = |height: f64| format!("{ROOM}\n[heights]\nceiling_m = {height}\n");
+    let frame = LocalFrameConfig {
+        start: IN_THE_ROOM,
+        ..LocalFrameConfig::seen_by(PoseSensorConfig::motion_capture())
+    };
+    let config = in_a_room("ceiling", frame);
+    let mission = &config.mission.as_ref().unwrap().file;
+    fs::write(mission, ceiling(0.5)).unwrap();
+    assert_went_well(&fly::run(&config).unwrap());
+    fs::write(mission, ceiling(-0.8)).unwrap();
+    let refused = fly::run(&config).unwrap_err().to_string();
+    assert!(refused.contains("ceiling"), "{refused}");
+}
+
 #[test]
 fn a_boat_sails_a_mission_in_a_harbour() {
     let start = LocalStartConfig {

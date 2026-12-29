@@ -29,6 +29,19 @@ pub enum Obstacle {
         /// The number of the fence.
         fence: usize,
     },
+    /// The mission leads to a height that isn't above the [floor](crate::HeightLimits).
+    BelowFloor {
+        /// The number of the item that does.
+        item: usize,
+    },
+    /// The mission leads to a height that isn't below the [ceiling](crate::HeightLimits).
+    AboveCeiling {
+        /// The number of the item that does.
+        item: usize,
+    },
+    /// The [`return_height`](crate::CommanderConfig::return_height) isn't below the [ceiling](crate::HeightLimits). The vehicle
+    /// would climb there if something went wrong after its first waypoint.
+    ReturnsAboveCeiling,
     /// The fences are in another [frame](NavigationFrame) than the one that the vehicle navigates in: one is on the Earth, and the
     /// other is local. So nobody knows where they are.
     FencesInOtherFrame,
@@ -60,6 +73,9 @@ impl fmt::Display for Obstacle {
                 )
             }
             Self::CrossesFence { item, fence } => write!(f, "item {item} of the mission leads across fence {fence}"),
+            Self::BelowFloor { item } => write!(f, "item {item} of the mission isn't above the floor"),
+            Self::AboveCeiling { item } => write!(f, "item {item} of the mission isn't below the ceiling"),
+            Self::ReturnsAboveCeiling => write!(f, "the height of the way back isn't below the ceiling"),
             Self::FencesInOtherFrame => {
                 write!(f, "the fences are in another navigation frame than the vehicle")
             }

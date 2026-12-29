@@ -312,12 +312,14 @@ const FAULTS: [Fault; 7] = [
     Fault::AirspeedNotBelieved,
 ];
 
-const FAILSAFES: [Failsafe; 5] = [
+const FAILSAFES: [Failsafe; 7] = [
     Failsafe::PartFails(LONGEST_FAILURE),
     Failsafe::NavigationLost,
     Failsafe::CannotFollow(LONGEST_FAILURE),
     Failsafe::LosesHeight,
     Failsafe::OutsideFence { fence: 8 },
+    Failsafe::AboveCeiling,
+    Failsafe::BelowFloor,
 ];
 
 const DOUBTS: [Doubt; 4] = [
@@ -410,6 +412,19 @@ fn failsafes() -> Vec<Message> {
         gave_up: None,
         failed: Some(LONGEST_FAILURE),
     })));
+    for obstacle in [
+        Obstacle::BelowFloor { item: 1 },
+        Obstacle::AboveCeiling { item: 3 },
+        Obstacle::ReturnsAboveCeiling,
+    ] {
+        all.push(status(&CommanderStatus::Disarmed(Disarmed {
+            ready: Err(not_ready(obstacle)),
+            starts_from: None,
+            noisy_imu: None,
+            gave_up: None,
+            failed: None,
+        })));
+    }
     // At a pose that somebody has assigned.
     all.push(status(&CommanderStatus::Disarmed(Disarmed {
         ready: Err(not_ready(Obstacle::FencesInOtherFrame)),

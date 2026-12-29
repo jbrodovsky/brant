@@ -11,13 +11,14 @@ use std::process::{Command, Output, Stdio};
 
 use brant_cli::config::{
     AirspeedConfig, ArmingConfig, BaroConfig, BoatConfig, ControllerConfig, CurrentConfig, DriveFile, EstimatorConfig,
-    FenceConfig, FlightConfig, GnssConfig, GoalConfig, GroundConfig, GuidanceConfig, HillConfig, ImuChipConfig,
-    ImuConfig, ImuFailureConfig, ImuFailureKind, ItemConfig, LegConfig, LidarSensorConfig, LocalFrameConfig, MagConfig,
-    MapConfig, MavlinkConfig, MissionConfig, MissionSource, MountingConfig, NavigationConfig, NavigationStartConfig,
-    OdometryConfig, OdometryKind, OdometrySensorConfig, OriginConfig, OutageConfig, PlaceConfig, PoseConfig,
-    PoseSensorConfig, RangeConfig, ReceiverConfig, RecordConfig, RobotConfig, RoomsSource, RouteConfig,
-    RouteStartConfig, SailConfig, SensorsConfig, SimulatorSource, StartConfig, StartHeadingConfig, TagConfig,
-    TagUncertaintyConfig, TagsConfig, VehicleConfig, WaterSource, WavesConfig, WindConfig, ZoneConfig,
+    FenceConfig, FlightConfig, GnssConfig, GoalConfig, GroundConfig, GuidanceConfig, HeightsConfig, HillConfig,
+    ImuChipConfig, ImuConfig, ImuFailureConfig, ImuFailureKind, ItemConfig, LegConfig, LidarSensorConfig,
+    LocalFrameConfig, MagConfig, MapConfig, MavlinkConfig, MissionConfig, MissionSource, MountingConfig,
+    NavigationConfig, NavigationStartConfig, OdometryConfig, OdometryKind, OdometrySensorConfig, OriginConfig,
+    OutageConfig, PlaceConfig, PoseConfig, PoseSensorConfig, RangeConfig, ReceiverConfig, RecordConfig, RobotConfig,
+    RoomsSource, RouteConfig, RouteStartConfig, SailConfig, SensorsConfig, SimulatorSource, StartConfig,
+    StartHeadingConfig, TagConfig, TagUncertaintyConfig, TagsConfig, VehicleConfig, WaterSource, WavesConfig,
+    WindConfig, ZoneConfig,
 };
 use brant_cli::drive::{self, DriveConfig};
 use brant_cli::fly;
@@ -235,6 +236,7 @@ fn the_templates_of_a_route_and_a_mission_have_every_key_and_every_choice() {
     let mission = FileKind::Mission.template();
     assert_has_keys(mission, "", &keys::<MissionConfig>());
     assert_has_keys(mission, "fence", &keys::<FenceConfig>());
+    assert_has_keys(mission, "heights", &keys::<HeightsConfig>());
     assert_has_kinds(mission, "item", &kinds::<ItemConfig>());
     for template in [route, mission] {
         for kind in possible::<FenceConfig>("kind = 'no_such_kind'") {
@@ -627,6 +629,7 @@ fn what_belongs_to_another_choice_can_be_used_as_it_is() {
     for template in [route, FileKind::Mission.template()] {
         read::<FenceConfig>(&section_with(template, "fence", None));
     }
+    read::<HeightsConfig>(&section_with(FileKind::Mission.template(), "heights", None));
 }
 
 /// All options of a template, also those that are commented out.

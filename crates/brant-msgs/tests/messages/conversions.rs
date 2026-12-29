@@ -140,10 +140,18 @@ fn a_fence_reads_the_same_on_the_other_side() {
         Obstacle::FencesInOtherFrame,
         Obstacle::StartInOtherFrame,
         Obstacle::StartUnknown,
+        Obstacle::BelowFloor { item: 3 },
+        Obstacle::AboveCeiling { item: 3 },
+        Obstacle::ReturnsAboveCeiling,
     ] {
         assert_eq!(message::Obstacle::from(obstacle).to_string(), obstacle.to_string());
     }
-    for failsafe in [Failsafe::OutsideFence { fence: 2 }, Failsafe::LosesHeight] {
+    for failsafe in [
+        Failsafe::OutsideFence { fence: 2 },
+        Failsafe::LosesHeight,
+        Failsafe::AboveCeiling,
+        Failsafe::BelowFloor,
+    ] {
         assert_eq!(message::Failsafe::from(failsafe).to_string(), failsafe.to_string());
     }
 }

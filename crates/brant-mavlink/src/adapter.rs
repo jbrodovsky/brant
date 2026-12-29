@@ -185,12 +185,15 @@ impl Adapter {
         for reason in reasons.0.iter_mut().flatten() {
             match reason {
                 Obstacle::CannotFly { stage, .. } => stage.item = self.hangar.number_of(stage.item),
-                Obstacle::CrossesFence { item, .. } => *item = self.hangar.number_of(*item),
+                Obstacle::CrossesFence { item, .. }
+                | Obstacle::BelowFloor { item }
+                | Obstacle::AboveCeiling { item } => *item = self.hangar.number_of(*item),
                 Obstacle::Alignment(_)
                 | Obstacle::NoMission
                 | Obstacle::FencesInOtherFrame
                 | Obstacle::StartInOtherFrame
-                | Obstacle::StartUnknown => {}
+                | Obstacle::StartUnknown
+                | Obstacle::ReturnsAboveCeiling => {}
             }
         }
     }

@@ -63,6 +63,7 @@ pub fn plan_mission(config: &RouteConfig) -> Result<MissionConfig, PlanError> {
         MissionConfig {
             item: iter::once(take_off).chain(waypoints).chain(way_back).collect(),
             fence: config.fence.clone(),
+            heights: None,
         }
     };
     // This checks the numbers before anything is planned with them.

@@ -242,6 +242,8 @@ impl From<autopilot::Failsafe> for Failsafe {
             autopilot::Failsafe::OutsideFence { fence } => Self::OutsideFence {
                 fence: item_number(fence),
             },
+            autopilot::Failsafe::AboveCeiling => Self::AboveCeiling,
+            autopilot::Failsafe::BelowFloor => Self::BelowFloor,
         }
     }
 }
@@ -407,6 +409,13 @@ impl From<autopilot::Obstacle> for Obstacle {
             autopilot::Obstacle::FencesInOtherFrame => Self::FencesInOtherFrame,
             autopilot::Obstacle::StartInOtherFrame => Self::StartInOtherFrame,
             autopilot::Obstacle::StartUnknown => Self::StartUnknown,
+            autopilot::Obstacle::BelowFloor { item } => Self::BelowFloor {
+                item: item_number(item),
+            },
+            autopilot::Obstacle::AboveCeiling { item } => Self::AboveCeiling {
+                item: item_number(item),
+            },
+            autopilot::Obstacle::ReturnsAboveCeiling => Self::ReturnsAboveCeiling,
         }
     }
 }

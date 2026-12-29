@@ -520,6 +520,11 @@ fn an_item_or_a_fence_that_cannot_be_is_named() {
     for (from, to, parts) in [
         ("height_m = 60", "height_m = -60", ["mission.toml", "item 1"]),
         ("[[-1500, -1500], ", "[", ["mission.toml", "[[fence]]"]),
+        (
+            "[[fence]]",
+            "[heights]\nfloor_m = 90\nceiling_m = 80\n[[fence]]",
+            ["mission.toml", "[heights]"],
+        ),
     ] {
         let path = folder.join("mission.toml");
         let bad = good.replacen(from, to, 1);

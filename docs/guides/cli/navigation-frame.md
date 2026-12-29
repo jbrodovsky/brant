@@ -95,6 +95,7 @@ The two kinds of places in a [mission file](plan.md) count from different points
 |---|---|---|
 | waypoints and heights | where the vehicle is armed | where the vehicle is armed |
 | corners of a `[[fence]]` | `[source.start]` | **the origin of the frame** |
+| `floor_m` and `ceiling_m` of `[heights]` | `[source.start]` | **the origin of the frame** |
 
 So a fence stays at the same walls wherever the vehicle starts. With the start above, 2 m north and 2 m east of the origin, a waypoint with
 `north_m = 3.0` and `east_m = 0.0` is at `[5.0, 2.0]` for a fence. `brant fly` and `brant sail` refuse a mission that leads across one.

@@ -81,6 +81,7 @@ mod flight;
 pub mod geofence;
 mod ground_watch;
 mod health_watch;
+pub mod height_limits;
 mod height_watch;
 pub mod local_alignment;
 pub mod manoeuvre;
@@ -122,6 +123,7 @@ pub use fixed_wing::{
 };
 pub use flight::Armed;
 pub use geofence::{Geofence, GeofenceError, MOST_CORNERS, Place};
+pub use height_limits::{HeightLimits, HeightLimitsError};
 pub use local_alignment::{LevelingConfig, LocalAlignment, LocalAlignmentConfig, LocalPose};
 pub use manoeuvre::{Instruction, Manoeuvre, Manoeuvres, Progress, Situation};
 pub use measured_start::{MeasuredAlignment, MeasuredStart};

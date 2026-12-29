@@ -5,12 +5,13 @@ use strapdown::uom::si::length;
 use strapdown::{Ecef, Geodetic, Position, TangentPlane, Vec3};
 
 use crate::navigation_frame::FURTHEST_START;
-use crate::{Geofence, GeofenceError, Mission, MissionItem, NavigationFrame, Obstacle, Place};
+use crate::{Geofence, GeofenceError, HeightLimits, Mission, MissionItem, NavigationFrame, Obstacle, Place};
 
 /// How many [`Fences`] a vehicle can have.
 pub const MOST_FENCES: usize = 8;
 
-/// All areas that a vehicle has to stay inside of, or outside of. With none, it may fly anywhere.
+/// All areas that a vehicle has to stay inside of, or outside of, and [how low and how high](Self::with_height_limits) it may
+/// fly. With none of them, it may fly anywhere.
 ///
 /// **They are fixed to the Earth, or in a [local frame](NavigationFrame::Local).** With [`new`](Self::new), their corners are in
 /// metres from an origin, on the plane that touches the Earth there. With [`local`](Self::local), they are in metres from the
@@ -27,7 +28,8 @@ pub const MOST_FENCES: usize = 8;
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Fences {
     fences: [Option<Geofence>; MOST_FENCES],
-    /// Where they are measured from. `None` only if there are no fences.
+    heights: HeightLimits,
+    /// Where they are measured from. `None` is where the vehicle is armed, for heights without fences.
     plane: Option<TangentPlane>,
 }
 
@@ -59,38 +61,64 @@ impl Fences {
         }
         Ok(Self {
             fences: places,
-            plane: (!fences.is_empty()).then_some(plane),
+            heights: HeightLimits::default(),
+            plane: Some(plane),
         })
+    }
+
+    /// The same fences for a vehicle that also has to stay between these `heights`, in the place of those before.
+    ///
+    /// They are measured from the origin of the fences, as their corners are: that of [`new`](Self::new) has a height, and that of
+    /// a [local frame](Self::local) is its zero. [`Fences::default`] has no origin, so its heights are measured from where the
+    /// vehicle is armed.
+    #[must_use]
+    pub const fn with_height_limits(mut self, heights: HeightLimits) -> Self {
+        self.heights = heights;
+        self
+    }
+
+    /// The same without heights, for a vehicle that has none of its own.
+    pub(crate) fn without_height_limits(self) -> Self {
+        self.with_height_limits(HeightLimits::default())
+    }
+
+    fn are_none(&self) -> bool {
+        self.fences.iter().all(Option::is_none) && self.heights == HeightLimits::default()
     }
 
     /// Whether they are for a vehicle that navigates in `frame`. No fences are for any.
     pub(crate) fn fit(&self, frame: NavigationFrame) -> bool {
-        self.plane.is_none_or(|plane| NavigationFrame::of(&plane) == frame)
+        self.are_none() || self.plane.is_none_or(|plane| NavigationFrame::of(&plane) == frame)
     }
 
     /// Checks that a vehicle that is armed at their origin could fly `mission`. A [`Commander`](crate::Commander) does the same
-    /// for the place where its vehicle stands.
+    /// for the place where its vehicle stands, and also checks its [`return_height`](crate::CommanderConfig::return_height).
     ///
     /// # Errors
     ///
-    /// Returns an [`Obstacle::CrossesFence`] with the first item that leads across a fence.
+    /// Returns the first item that leads across a fence, as an [`Obstacle::CrossesFence`], or to a height that isn't between
+    /// the limits, as an [`Obstacle::BelowFloor`] or an [`Obstacle::AboveCeiling`].
     pub fn check(&self, mission: &Mission) -> Result<(), Obstacle> {
-        self.plane.map_or(Ok(()), |plane| {
-            self.seen_from(&plane.to_ecef(&Vec3::zeros())).check(mission)
-        })
+        let start = self.plane.unwrap_or_else(TangentPlane::local).to_ecef(&Vec3::zeros());
+        self.seen_from(&start).check(mission, None)
     }
 
     /// Where they are for a vehicle that is armed at `start`, in their own frame.
     pub(crate) fn seen_from(&self, start: &Vec3<Ecef, Position>) -> FencesFromStart {
         let Some(from_origin) = self.plane else {
-            return FencesFromStart::default();
+            return FencesFromStart {
+                heights: self.heights,
+                ..FencesFromStart::default()
+            };
         };
+        let heights = self.heights.raised_by(height_above(start, &from_origin));
         let is_near = from_origin.to_local(start).norm() <= Length::new::<length::meter>(FURTHEST_START);
         // A place without a latitude isn't near either, and one that isn't a number is no place.
         let plane = NavigationFrame::of(&from_origin).plane_at(start);
         let Some(from_start) = plane.ok().filter(|_| is_near) else {
             return FencesFromStart {
                 fences: self.fences,
+                heights,
                 are_too_far: true,
             };
         };
@@ -107,16 +135,39 @@ impl Fences {
         };
         FencesFromStart {
             fences: self.fences.map(|fence| fence.map(|fence| fence.with_corners(moved))),
+            heights,
             are_too_far: false,
         }
     }
+}
+
+/// How much higher the origin of `plane` is than `start`. Not a number if one of them has no height.
+fn height_above(start: &Vec3<Ecef, Position>, plane: &TangentPlane) -> Length {
+    let frame = NavigationFrame::of(plane);
+    let [origin, start] = [plane.to_ecef(&Vec3::zeros()), *start].map(|place| {
+        frame
+            .height_of(&place)
+            .unwrap_or_else(|_| Length::new::<length::meter>(f64::NAN))
+    });
+    origin - start
+}
+
+/// What forbids a vehicle to be where it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Breach {
+    /// The fence with this number.
+    Fence(usize),
+    Floor,
+    Ceiling,
 }
 
 /// [`Fences`] in metres from where the vehicle is armed, as the places of its mission are.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub(crate) struct FencesFromStart {
     fences: [Option<Geofence>; MOST_FENCES],
-    /// They then forbid every place.
+    /// Above the start.
+    heights: HeightLimits,
+    /// The fences then forbid every place.
     are_too_far: bool,
 }
 
@@ -127,15 +178,27 @@ impl FencesFromStart {
             .find_map(|(number, fence)| (self.are_too_far || !fence.allows(place)).then_some(number))
     }
 
-    /// Checks that no part of `mission` is forbidden. A return follows the same lines backwards.
+    /// What forbids a vehicle to be at `place`, so high above the start. If several things do, it is the first fence, then the
+    /// ceiling and then the floor.
+    pub(crate) fn breached_at(&self, place: Place, height: Length) -> Option<Breach> {
+        let by_height = if self.heights.is_too_high(height) {
+            Some(Breach::Ceiling)
+        } else {
+            self.heights.is_too_low(height).then_some(Breach::Floor)
+        };
+        self.forbidding(place).map(Breach::Fence).or(by_height)
+    }
+
+    /// Checks that no part of `mission` is forbidden. A return follows the same lines backwards, no lower than `return_height`
+    /// above the start, if that is known.
     ///
     /// A circle of a loiter isn't checked, because not every vehicle circles. A line may come as close to a fence as it
     /// likes.
     ///
     /// # Errors
     ///
-    /// Returns the first item that leads across a fence.
-    pub(crate) fn check(&self, mission: &Mission) -> Result<(), Obstacle> {
+    /// Returns the first item that leads across a fence or to a forbidden height, or that the vehicle would return too high.
+    pub(crate) fn check(&self, mission: &Mission, return_height: Option<Length>) -> Result<(), Obstacle> {
         let start = Place {
             north: Length::default(),
             east: Length::default(),
@@ -145,14 +208,40 @@ impl FencesFromStart {
         }
         let mut from = start;
         for (item, content) in (1..).zip(mission.items()) {
-            let MissionItem::Waypoint { north, east, .. } = *content else {
-                continue;
+            let (to, height) = match *content {
+                MissionItem::TakeOff { height } => (start, height),
+                MissionItem::Waypoint { north, east, height } => (Place { north, east }, height),
+                MissionItem::Loiter { .. } | MissionItem::Return | MissionItem::Land => continue,
             };
-            let to = Place { north, east };
             if let Some(fence) = self.crossed_by(from, to) {
                 return Err(Obstacle::CrossesFence { item, fence });
             }
+            self.check_height(item, height)?;
             from = to;
+        }
+        self.check_return(mission, return_height)
+    }
+
+    /// The height changes evenly between two items, so it is allowed on the way if it is at both.
+    fn check_height(&self, item: usize, height: Length) -> Result<(), Obstacle> {
+        if self.heights.is_too_high(height) {
+            Err(Obstacle::AboveCeiling { item })
+        } else if self.heights.is_too_low(height) {
+            Err(Obstacle::BelowFloor { item })
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Whatever the mission says, something can go wrong after its first waypoint, and then the vehicle returns.
+    fn check_return(&self, mission: &Mission, return_height: Option<Length>) -> Result<(), Obstacle> {
+        let has_way_back = mission
+            .items()
+            .iter()
+            .any(|item| matches!(item, MissionItem::Waypoint { .. }));
+        let is_too_high = return_height.is_some_and(|height| self.heights.is_too_high(height));
+        if has_way_back && is_too_high {
+            return Err(Obstacle::ReturnsAboveCeiling);
         }
         Ok(())
     }
@@ -172,9 +261,9 @@ impl FencesFromStart {
 
 #[cfg(test)]
 mod tests {
-    use super::{Fences, FencesFromStart, MOST_FENCES};
+    use super::{Breach, Fences, FencesFromStart, MOST_FENCES};
     use crate::testing::{demo_mission, meters};
-    use crate::{Geofence, GeofenceError, Mission, NavigationFrame, Obstacle, Place};
+    use crate::{Geofence, GeofenceError, HeightLimits, Mission, MissionItem, NavigationFrame, Obstacle, Place};
     use std::vec;
     use strapdown::uom::si::angle;
     use strapdown::uom::si::f64::Angle;
@@ -227,7 +316,7 @@ mod tests {
     #[test]
     fn a_mission_may_not_lead_across_a_fence() {
         let mission = Mission::new(&demo_mission()).unwrap();
-        let check = |fence: Geofence| from_origin(&[fence]).check(&mission);
+        let check = |fence: Geofence| from_origin(&[fence]).check(&mission, None);
         let crossed = |item| Err(Obstacle::CrossesFence { item, fence: 1 });
         assert_eq!(check(Geofence::keep_out(&square(400.0, 0.0)).unwrap()), Ok(()));
         // In the middle of the line, at its end and at the start.
@@ -301,7 +390,6 @@ mod tests {
             assert_eq!(from_there.forbidding(place(0.0, 0.0)), Some(1), "{nowhere:?}");
         }
         for none in [Fences::default(), Fences::new(origin, &[]).unwrap()] {
-            assert_eq!(none, Fences::default());
             let from_there = none.seen_from(&on_earth(-45.0, -170.0).to_ecef());
             assert_eq!(from_there.forbidding(place(0.0, 0.0)), None);
         }
@@ -328,6 +416,102 @@ mod tests {
             across.check(&mission),
             Err(Obstacle::CrossesFence { item: 2, fence: 1 })
         );
+    }
+
+    fn heights(floor: Option<f64>, ceiling: Option<f64>) -> HeightLimits {
+        HeightLimits::new(floor.map(meters), ceiling.map(meters)).unwrap()
+    }
+
+    /// The demo mission climbs to 60 m, and flies to its waypoint at 100 m.
+    #[test]
+    fn a_mission_has_to_stay_between_the_heights() {
+        let mission = Mission::new(&demo_mission()).unwrap();
+        let origin = on_earth(45.0, 10.0);
+        for (floor, ceiling, expected) in [
+            (Some(50.0), Some(120.0), Ok(())),
+            (Some(60.1), None, Err(Obstacle::BelowFloor { item: 1 })),
+            (None, Some(90.0), Err(Obstacle::AboveCeiling { item: 2 })),
+            (None, Some(50.0), Err(Obstacle::AboveCeiling { item: 1 })),
+        ] {
+            let heights = heights(floor, ceiling);
+            for fences in [
+                Fences::default(),
+                Fences::new(origin, &[]).unwrap(),
+                Fences::local(&[]).unwrap(),
+            ] {
+                assert_eq!(fences.with_height_limits(heights).check(&mission), expected);
+            }
+        }
+        let across = Fences::new(origin, &[Geofence::keep_out(&square(400.0, 150.0)).unwrap()]).unwrap();
+        let both = across.with_height_limits(heights(None, Some(90.0)));
+        assert_eq!(both.check(&mission), Err(Obstacle::CrossesFence { item: 2, fence: 1 }));
+    }
+
+    #[test]
+    fn a_vehicle_that_could_return_has_to_return_below_the_ceiling() {
+        let below = Fences::default().with_height_limits(heights(None, Some(120.0)));
+        let from_start = below.seen_from(&on_earth(45.0, 10.0).to_ecef());
+        let check =
+            |items: &[MissionItem], height| from_start.check(&Mission::new(items).unwrap(), Some(meters(height)));
+        assert_eq!(check(&demo_mission(), 119.0), Ok(()));
+        assert_eq!(check(&demo_mission(), 120.0), Err(Obstacle::ReturnsAboveCeiling));
+        // Without a waypoint, it lands where it is.
+        let up_and_down = [MissionItem::TakeOff { height: meters(60.0) }, MissionItem::Land];
+        assert_eq!(check(&up_and_down, 120.0), Ok(()));
+    }
+
+    #[test]
+    fn a_fence_counts_before_the_heights() {
+        let fences = Fences::local(&[Geofence::keep_out(&square(200.0, 0.0)).unwrap()]).unwrap();
+        let fences = fences.with_height_limits(heights(Some(1.0), Some(5.0)));
+        let from_start = fences.seen_from(&Vec3::zeros());
+        for (north, height, expected) in [
+            (0.0, 3.0, None),
+            (0.0, 0.5, Some(Breach::Floor)),
+            (0.0, 5.5, Some(Breach::Ceiling)),
+            (200.0, 3.0, Some(Breach::Fence(1))),
+            (200.0, 5.5, Some(Breach::Fence(1))),
+        ] {
+            assert_eq!(from_start.breached_at(place(north, 0.0), meters(height)), expected);
+        }
+    }
+
+    /// The ceiling is 120 m above the origin. From a hill of 30 m, that is 90 m higher.
+    #[test]
+    fn heights_are_measured_from_the_origin_and_not_from_the_start() {
+        let limits = heights(None, Some(120.0));
+        let origin = on_earth(45.0, 10.0);
+        let hill = Geodetic::from_ecef(&TangentPlane::new(origin).to_ecef(&Vec3::from_si([0.0, 0.0, -30.0].into())));
+        let on_earth = Fences::new(origin, &[]).unwrap().with_height_limits(limits);
+        let local = Fences::local(&[]).unwrap().with_height_limits(limits);
+        for from_start in [
+            on_earth.seen_from(&hill.unwrap().to_ecef()),
+            local.seen_from(&Vec3::from_si([4.0, 5.0, -30.0].into())),
+        ] {
+            let breached_at = |height| from_start.breached_at(place(0.0, 0.0), meters(height));
+            assert_eq!(breached_at(89.9), None);
+            assert_eq!(breached_at(90.1), Some(Breach::Ceiling));
+        }
+        let from_nowhere = local.seen_from(&Vec3::from_si([f64::NAN; 3].into()));
+        assert_eq!(
+            from_nowhere.breached_at(place(0.0, 0.0), meters(1.0)),
+            Some(Breach::Ceiling)
+        );
+    }
+
+    #[test]
+    fn heights_know_which_frame_they_are_for() {
+        let limits = heights(None, Some(120.0));
+        for (fences, frames) in [
+            (Fences::new(on_earth(45.0, 10.0), &[]).unwrap(), [true, false]),
+            (Fences::local(&[]).unwrap(), [false, true]),
+            (Fences::default(), [true, true]),
+        ] {
+            let fences = fences.with_height_limits(limits);
+            let fits = [NavigationFrame::Geodetic, NavigationFrame::Local].map(|frame| fences.fit(frame));
+            assert_eq!(fits, frames);
+            assert!(fences.without_height_limits().fit(NavigationFrame::Local));
+        }
     }
 
     #[test]

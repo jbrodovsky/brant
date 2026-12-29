@@ -27,7 +27,7 @@ use super::ground_station::{GroundStation, Pace};
 use super::imu_failure::ImuFailures;
 use super::link::{Link, Locates};
 use super::local::{LocalNavigation, LocalSite, bias_sigmas, hide_height};
-use super::mission_total::MissionTotal;
+use super::mission_total::{Medium, MissionTotal};
 use super::mission_vehicle::{Hold, MissionVehicle, PilotActuators, World};
 use super::navigation::{AnyAligner, EstimatorSetup, Navigation, Starts};
 use super::parts::AnyCourseLaw;
@@ -161,14 +161,14 @@ pub(super) fn expected<V: MissionVehicle>(
     let Orders::File(source) = orders else {
         return Ok(Time::default());
     };
-    Ok(duration::<V>(&read(source, origin)?.0, speed, wind_speed))
+    Ok(duration::<V>(&read::<V>(source, origin)?.0, speed, wind_speed))
 }
 
 /// Refuses what [`fly`] would refuse. Nothing is opened or written.
 pub(super) fn check<V: MissionVehicle>(setup: &Setup<'_, V>, orders: Orders<'_>) -> Result<(), FlightError> {
     match orders {
         Orders::File(source) => {
-            read(source, setup.site.origin())?;
+            read::<V>(source, setup.site.origin())?;
         }
         Orders::GroundStation(mavlink, _) => {
             Pace::new(mavlink.speed)?;
@@ -198,8 +198,8 @@ impl<V: MissionVehicle> Setup<'_, V> {
     }
 }
 
-/// The mission in the file of `source`, with its fences. Their corners are measured from `origin`.
-fn read(source: &MissionSource, origin: FenceOrigin) -> Result<(Mission, Fences), FlightError> {
+/// The mission in the file of `source`, with its fences. Their corners and their heights are measured from `origin`.
+fn read<V: MissionVehicle>(source: &MissionSource, origin: FenceOrigin) -> Result<(Mission, Fences), FlightError> {
     let file = MissionConfig::read(&source.file)?;
     let refuse = |problem: String| Section::new(&source.file.display().to_string()).refuse(problem);
     let mission = file.mission().map_err(|error| refuse(error.to_string()))?;
@@ -207,7 +207,13 @@ fn read(source: &MissionSource, origin: FenceOrigin) -> Result<(Mission, Fences)
     let fences = origin
         .fences(&fences)
         .map_err(|error| refuse(format!("`[[fence]]`: {error}")))?;
-    Ok((mission, fences))
+    if file.heights.is_some() && V::mission_style().medium == Medium::Water {
+        return Err(refuse("`[heights]`: a boat has no height to limit".into()));
+    }
+    let heights = file
+        .height_limits()
+        .map_err(|error| refuse(format!("`[heights]`: {error}")))?;
+    Ok((mission, fences.with_height_limits(heights)))
 }
 
 /// How long `mission` takes at this `speed`, as if the wind were always against the vehicle.
@@ -273,7 +279,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
     fn prepare(setup: Setup<'_, V>, orders: Orders<'_>) -> Result<Self, FlightError> {
         let (link, fences, pace, expected) = match orders {
             Orders::File(source) => {
-                let (mission, fences) = read(source, setup.site.origin())?;
+                let (mission, fences) = read::<V>(source, setup.site.origin())?;
                 let expected = duration::<V>(&mission, setup.speed(), setup.wind_speed);
                 (Link::new(&mission), fences, None, Some(expected))
             }

@@ -274,6 +274,10 @@ pub enum Failsafe {
         /// The number of the fence. The first one is number 1.
         fence: u8,
     },
+    /// It isn't below its ceiling. It returns.
+    AboveCeiling,
+    /// It isn't above its floor. It returns.
+    BelowFloor,
 }
 
 /// How far a flight is. The mission says where that is, so the places aren't sent.
@@ -358,6 +362,18 @@ pub enum Obstacle {
     StartInOtherFrame,
     /// Nobody knows where it is since its last flight.
     StartUnknown,
+    /// Its mission leads to a height that isn't above its floor.
+    BelowFloor {
+        /// The number of the item that does.
+        item: u8,
+    },
+    /// Its mission leads to a height that isn't below its ceiling.
+    AboveCeiling {
+        /// The number of the item that does.
+        item: u8,
+    },
+    /// It would return at a height that isn't below its ceiling.
+    ReturnsAboveCeiling,
 }
 
 /// One thing that the alignment of a vehicle lacks. `strapdown::Missing` explains each of them.
