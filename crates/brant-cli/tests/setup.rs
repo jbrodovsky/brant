@@ -282,8 +282,10 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
     };
     let config = DriveConfig::try_from(&read::<DriveFile>(template)).unwrap();
     // With `[map]`, the robot has its start from there.
-    let options =
-        with(&|section, key| !["sensors", "sensors.imu", "navigation.start"].contains(&section) && key != "rooms");
+    let options = with(&|section, key| {
+        let has_no_file = ["rooms", "surroundings"].contains(&key);
+        !["sensors", "sensors.imu", "navigation.start"].contains(&section) && !has_no_file
+    });
     assert!(
         with(&|section, _| section == "navigation.start")
             .navigation

@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use brant_flight::{ControlFault, Failure};
 use brant_msgs::message::{Missing, Obstacle};
 use brant_msgs::{FrameError, TooLong, message};
+use brant_world::Touched;
 use strapdown::uom::si::f64::{Length, Time, Velocity};
 use strapdown::uom::si::{length, time, velocity};
 use strapdown::{Micros, NavError};
@@ -137,6 +138,9 @@ pub enum BadEnd {
         /// How fast it was, in any direction.
         speed: Velocity,
     },
+    /// The vehicle touched something of its surroundings.
+    #[error("the vehicle ran into {0}")]
+    RanInto(Touched),
     /// A part of the autopilot has failed for so long that the commander switched the vehicle off.
     #[error("the vehicle was switched off, because a part had failed since {:.3} s: {}",
         .0.since.as_seconds(), .0.fault)]

@@ -7,9 +7,11 @@ Simulated rooms for ground robots: floor plans, a 2D lidar that sees them, and a
 - `Scene`: says how far something is, and whether a robot touches a wall.
 - `Lidar`: turns while the robot moves, so its scans are smeared as real ones are. It has noise, missing returns, a smallest and
   a largest range, and a delay. The same seed gives the same scans.
+- `Surroundings`: walls, pillars, buildings and hills with their heights, and moving water. One file is for whatever flies, drives or
+  sails, and says what a vehicle touches.
 - `LidarRobot`: a small robot on two wheels, with encoders and such a lidar.
 
-Everything is seen from above: the walls reach up to any height. For a multirotor, `Lidar::observe_leaning` tilts the beams, so that they
+Floor plans are seen from above: their walls reach up to any height. For a multirotor, `Lidar::observe_leaning` tilts the beams, so that they
 see the walls too far away, and the floor. The crate allocates and reads files, so it is for simulations on a desktop
 computer and not for a microcontroller.
 

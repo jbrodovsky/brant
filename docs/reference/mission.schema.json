@@ -1,0 +1,265 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "additionalProperties": {
+    "not": {}
+  },
+  "definitions": {
+    "FenceConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "A [`Geofence`].",
+      "properties": {
+        "bottom_m": {
+          "description": "Where a \"keep-out\" begins, for a volume that the vehicle may fly under. Without it, that is on the ground.\nUnit: metres. Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "corners_m": {
+          "description": "Its corners, one after the other: how far north each one is, and how far east.\nUnit: metres. Default: required.",
+          "items": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/FenceKind"
+            }
+          ],
+          "description": "On which side of it the vehicle has to be.\nUnit: none (dimensionless or a table). Default: required."
+        },
+        "top_m": {
+          "description": "Where a \"keep-out\" ends, for a volume that the vehicle may fly over. Without it, it reaches to the sky.\n\n`brant plan` never flies over a fence or under one, whatever its heights are.\nUnit: metres. Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "corners_m"
+      ],
+      "type": "object"
+    },
+    "FenceKind": {
+      "description": "On which side of a fence the vehicle has to be.",
+      "oneOf": [
+        {
+          "description": "Inside.",
+          "enum": [
+            "keep-in"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "Outside.",
+          "enum": [
+            "keep-out"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "HeightsConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "[`HeightLimits`], from the same zero as the corners of a fence: the start, or the origin of a local frame.\n\nA mission that leads out of them isn't flown, and a vehicle that gets out of them returns. A boat has no height, so its\nmission can't have any limits.",
+      "properties": {
+        "ceiling_m": {
+          "description": "The vehicle has to stay below this height.\nUnit: metres. Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "floor_m": {
+          "description": "The vehicle has to stay above this height, but for its take-off, its return and its landing.\nUnit: metres. Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "ItemConfig": {
+      "description": "One part of a mission, as [`MissionItem`] describes it. In a file, `kind` says which.",
+      "oneOf": [
+        {
+          "additionalProperties": {
+            "not": {}
+          },
+          "description": "Take off.",
+          "properties": {
+            "height_m": {
+              "description": "How high to climb.\nUnit: metres. Default: required.",
+              "format": "double",
+              "type": "number"
+            },
+            "kind": {
+              "enum": [
+                "take-off"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "height_m"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": {
+            "not": {}
+          },
+          "description": "Fly straight to a place.",
+          "properties": {
+            "east_m": {
+              "description": "How far east it is.\nUnit: metres. Default: required.",
+              "format": "double",
+              "type": "number"
+            },
+            "height_m": {
+              "description": "How high it is.\nUnit: metres. Default: required.",
+              "format": "double",
+              "type": "number"
+            },
+            "kind": {
+              "enum": [
+                "waypoint"
+              ],
+              "type": "string"
+            },
+            "north_m": {
+              "description": "How far north it is.\nUnit: metres. Default: required.",
+              "format": "double",
+              "type": "number"
+            }
+          },
+          "required": [
+            "kind",
+            "north_m",
+            "east_m",
+            "height_m"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": {
+            "not": {}
+          },
+          "description": "Stay at the last place.",
+          "properties": {
+            "kind": {
+              "enum": [
+                "loiter"
+              ],
+              "type": "string"
+            },
+            "radius_m": {
+              "description": "The radius of the circle that a fixed-wing flies.\nUnit: metres. Default: required.",
+              "format": "double",
+              "type": "number"
+            },
+            "seconds": {
+              "description": "For how long.\nUnit: seconds. Default: required.",
+              "format": "double",
+              "type": "number"
+            }
+          },
+          "required": [
+            "kind",
+            "seconds",
+            "radius_m"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": {
+            "not": {}
+          },
+          "description": "Fly back to the start along the waypoints. It has no keys, and the braces are what refuses any.",
+          "properties": {
+            "kind": {
+              "enum": [
+                "return"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": {
+            "not": {}
+          },
+          "description": "Land at the last place. It has no keys either.",
+          "properties": {
+            "kind": {
+              "enum": [
+                "land"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "description": "A mission as a file has it: its items, and the fences around it.\n\nAll places and heights are from the start, which is where the vehicle stands when it is armed. Both vehicles can fly\nthe same file, and `brant plan` writes one. Its text as TOML is what [`Display`](fmt::Display) prints.\n\n# Examples\n\n```\nuse brant_cli::config::MissionConfig;\n\nlet file = r#\"\n    [[item]]\n    kind = \"take-off\"\n    height_m = 60\n\n    [[item]]\n    kind = \"waypoint\"\n    north_m = 800\n    east_m = 300\n    height_m = 100\n\n    [[item]]\n    kind = \"loiter\"\n    seconds = 60\n    radius_m = 200\n\n    [[item]]\n    kind = \"return\"\n\n    [[item]]\n    kind = \"land\"\n\n    [[fence]]\n    kind = \"keep-in\"\n    corners_m = [[-1500, -1500], [2500, -1500], [2500, 1500], [-1500, 1500]]\n\n    [heights]\n    ceiling_m = 120\n\"#;\nlet config: MissionConfig = toml::from_str(file)?;\nassert_eq!(config.mission()?.items().len(), 5);\nassert_eq!(config.geofences()?.len(), 1);\nassert_eq!(toml::from_str::<MissionConfig>(&config.to_string())?, config);\n# Ok::<(), Box<dyn std::error::Error>>(())\n```",
+  "properties": {
+    "fence": {
+      "default": [],
+      "description": "Where the vehicle may be. There can be none.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect.",
+      "items": {
+        "$ref": "#/definitions/FenceConfig"
+      },
+      "type": "array"
+    },
+    "heights": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/HeightsConfig"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "How low and how high it may fly. Without it, that is anywhere.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+    },
+    "item": {
+      "default": [],
+      "description": "What to do, one after the other. The rules are those of [`Mission`].\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect.",
+      "items": {
+        "$ref": "#/definitions/ItemConfig"
+      },
+      "type": "array"
+    }
+  },
+  "title": "MissionConfig",
+  "type": "object"
+}

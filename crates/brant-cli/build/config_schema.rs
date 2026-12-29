@@ -108,6 +108,7 @@ fn dependency_config() -> Result<PathBuf> {
 fn source_items(manifest: &Path) -> Result<BTreeMap<String, Item>> {
     let mut items = BTreeMap::new();
     let external = dependency_config()?;
+    let surroundings = manifest.join("../brant-world/src/surroundings.rs");
     for path in [
         "flight",
         "drive",
@@ -120,7 +121,7 @@ fn source_items(manifest: &Path) -> Result<BTreeMap<String, Item>> {
     ]
     .map(|name| manifest.join(format!("src/config/{name}.rs")))
     .into_iter()
-    .chain([external.clone()])
+    .chain([external.clone(), surroundings.clone()])
     {
         writeln!(std::io::stdout(), "cargo:rerun-if-changed={}", path.display())?;
         for item in syn::parse_file(&fs::read_to_string(&path)?)?.items {
@@ -134,10 +135,22 @@ fn source_items(manifest: &Path) -> Result<BTreeMap<String, Item>> {
             {
                 continue;
             }
+            if path == surroundings && !is_read_from_a_file(&item) {
+                continue;
+            }
             items.insert(name, item);
         }
     }
     Ok(items)
+}
+
+/// Whether it derives `Deserialize`.
+fn is_read_from_a_file(item: &Item) -> bool {
+    let (Item::Struct(syn::ItemStruct { attrs, .. }) | Item::Enum(syn::ItemEnum { attrs, .. })) = item else {
+        return false;
+    };
+    let mut derives = attrs.iter().filter(|attribute| attribute.path().is_ident("derive"));
+    derives.any(|attribute| attribute.to_token_stream().to_string().contains("Deserialize"))
 }
 
 fn struct_model(item: &syn::ItemStruct, items: &BTreeMap<String, Item>) -> Result<String> {
@@ -398,6 +411,8 @@ fn default_expression(ty: &Type) -> String {
         "serde_json::json!([])".into()
     } else if name == "WindConfig" {
         "serde_json::json!({\"kind\": \"none\"})".into()
+    } else if name == "Current" {
+        "serde_json::json!(brant_world::Current::default())".into()
     } else if name.ends_with("Config") {
         format!("json_{}(&brant_cli::config::{name}::default())", name.to_lowercase())
     } else {

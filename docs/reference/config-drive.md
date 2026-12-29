@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Every key accepted by `brant drive` is listed below. This describes simulation configuration; Brant is simulation only.
+Every key accepted by the command of the same name is listed below. This describes simulation configuration; Brant is simulation only.
 
 ## Format
 
@@ -340,6 +340,7 @@ The simulated rooms, with their random numbers.
 | `kind` | SimulatorKind | `required` | none | What kind of source it is. A drive has only this one. Unit: none (dimensionless or a table). Default: required. |
 | `rooms` | ["string","null"] | `null` | path | The floor plan of the rooms. The path is relative to the folder in which the program runs. `None` is the office that comes with it. Unit: path. Default: omitted; see the description for its effect. |
 | `seed` | integer | `required` | none | Which random numbers the sensors get. The same config with the same seed gives the same drive, bit for bit. Unit: none (dimensionless or a table). Default: required. |
+| `surroundings` | ["string","null"] | `null` | path | A file that says what is around the vehicle: walls, pillars, buildings and hills, and how the water moves. It is a `Surroundings`. The path is relative to the folder in which the program runs.  Places are measured from the origin of the floor plan, and heights from the floor. The lidar sees what is at its height, 17 cm, and the robot touches all that is lower than 19 cm. The hills and the water mean nothing here. Unit: path. Default: omitted; see the description for its effect. |
 
 ### SensorFile
 

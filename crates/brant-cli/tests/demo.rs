@@ -334,6 +334,7 @@ fn in_code(output: &Path) -> FlightConfig {
                 course_deg: 0.0,
                 speed_m_s: None,
             }),
+            surroundings: None,
             wind: WindConfig::Steady {
                 to_north_m_s: -5.0,
                 to_east_m_s: 3.75,

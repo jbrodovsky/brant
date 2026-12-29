@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Every key accepted by `brant sail` is listed below. This describes simulation configuration; Brant is simulation only.
+Every key accepted by the command of the same name is listed below. This describes simulation configuration; Brant is simulation only.
 
 ## Format
 
@@ -533,6 +533,7 @@ The simulated water: its random numbers, its date, the start, how it moves and w
 | `kind` | SimulatorKind | `required` | none | What kind of source it is. A trip has only this one. Unit: none (dimensionless or a table). Default: required. |
 | `seed` | integer | `required` | none | Which random numbers the sensors and the waves get. The same config with the same seed gives the same trip, bit for bit. Unit: none (dimensionless or a table). Default: required. |
 | `start` | StartConfig or null | `null` | none | Where the boat is moored. Its height is that of the water, its course is where the nose points, and it has no speed. A trip on the Earth needs it, and one in a local frame doesn't use it. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `surroundings` | ["string","null"] | `null` | path | A file that says what is around the vehicle: walls, pillars, buildings and hills, and how the water moves. It is a `Surroundings`. The path is relative to the folder in which the program runs.  The trip ends badly if the boat touches something of that. It doesn't see any of it: the fences of its mission are what it knows. Places and heights are measured from where the boat is moored, or in a local frame from its origin. If the file has a `[water]`, leave out `current` and `waves` here. Unit: path. Default: omitted; see the description for its effect. |
 | `waves` | WavesConfig or null | `null` | none | The waves. By default, there are none. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 
 ### WavesConfig

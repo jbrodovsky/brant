@@ -57,6 +57,7 @@ use strapdown::{
 };
 use strapdown_physics::{Multirotor, Simulator};
 
+use crate::around::Around;
 use crate::config::{FlightConfig, Output as OutputConfig, StartConfig, VehicleKind};
 use strapdown_cli::log::FlightTruth;
 
@@ -263,6 +264,10 @@ fn orders_of(config: &FlightConfig) -> Result<Option<Orders<'_>>, FlightError> {
                 Section::new("[arming]").refuse("it is for a flight from the ground, and legs begin in the air")
             );
         }
+        if config.mission.is_none() && config.source.surroundings.is_some() {
+            let problem = "surroundings: heights are measured from the ground at the start, and legs begin in the air";
+            return Err(Section::new("[source]").refuse(problem));
+        }
         return Ok(config.mission.as_ref().map(Orders::File));
     };
     let section = Section::new("[mavlink]");
@@ -280,6 +285,12 @@ fn mission_setup<V: SimulatedVehicle>(config: &FlightConfig, sources: Sources) -
     let start = Start::on_the_ground::<V>(&start_of(config)?)?;
     Ok(Setup {
         world: world::simulator_at_rest::<V>(config, &start, sources)?,
+        around: Around {
+            surroundings: world::surroundings(config)?,
+            plane: start.plane,
+            ground: start.place.height(),
+            body: <V as SimulatedVehicle>::body(),
+        },
         site: Site::OnTheEarth(start),
         law: V::attitude_law(config.controller.kind).map_err(|fault| Section::new("[controller]").refuse(fault))?,
         sources,

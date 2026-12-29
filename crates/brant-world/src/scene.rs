@@ -5,9 +5,9 @@ use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length::meter;
 use strapdown::{NavError, PlanarPose};
 
-use crate::FloorPlan;
 use crate::error::check_positive;
-use crate::geometry::Place;
+use crate::geometry::{Place, Wall, goes_through};
+use crate::{FloorPlan, Surroundings};
 
 /// The room that a robot is in. The robot's sensors look at it, and it says when the robot touches something.
 ///
@@ -35,32 +35,33 @@ use crate::geometry::Place;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Scene {
     plan: FloorPlan,
-}
-
-/// Whether a line touches the box between two corners. Each pair of its sides leaves only a part of the line.
-fn goes_through(from: Vector2<f64>, to: Vector2<f64>, low: Vector2<f64>, high: Vector2<f64>) -> bool {
-    let (mut begin, mut end) = (0.0_f64, 1.0_f64);
-    let axes = [(from.x, to.x, low.x, high.x), (from.y, to.y, low.y, high.y)];
-    for (from, to, low, high) in axes {
-        let along = to - from;
-        let (one, other) = (low - from, high - from);
-        if along == 0.0 {
-            if one > 0.0 || other < 0.0 {
-                return false;
-            }
-            continue;
-        }
-        let (one, other) = (one / along, other / along);
-        begin = begin.max(one.min(other));
-        end = end.min(one.max(other));
-    }
-    begin <= end
+    /// What else the lidar sees.
+    seen: Vec<Wall>,
+    /// What else the robot can touch.
+    solid: Vec<Wall>,
 }
 
 impl Scene {
     /// This building.
     pub const fn new(plan: FloorPlan) -> Self {
-        Self { plan }
+        Self {
+            plan,
+            seen: Vec::new(),
+            solid: Vec::new(),
+        }
+    }
+
+    /// This building with what is in `surroundings`, whose origin is that of the plan, on the floor. Their hills and their water
+    /// mean nothing here.
+    ///
+    /// The lidar only sees what is at its height, `lidar_height`. The robot touches all that is lower than its top, at `robot_height`. So
+    /// it can hit something low that it has never seen, and it passes under a table.
+    pub fn among(plan: FloorPlan, surroundings: &Surroundings, lidar_height: Length, robot_height: Length) -> Self {
+        Self {
+            plan,
+            seen: surroundings.walls_between(lidar_height, lidar_height),
+            solid: surroundings.walls_between(Length::default(), robot_height),
+        }
     }
 
     /// The building.
@@ -84,7 +85,7 @@ impl Scene {
 
     /// The same in metres, along a unit vector.
     pub(crate) fn cast(&self, origin: Vector2<f64>, direction: Vector2<f64>, reach: f64) -> Option<f64> {
-        let walls = self.plan.walls().iter();
+        let walls = self.plan.walls().iter().chain(&self.seen);
         walls
             .filter_map(|wall| wall.distance_along(origin, direction))
             .reduce(f64::min)
@@ -95,7 +96,7 @@ impl Scene {
     /// number if the position isn't one.
     pub fn clearance(&self, pose: &PlanarPose) -> Length {
         let position = Place::new(pose).position;
-        let walls = self.plan.walls().iter();
+        let walls = self.plan.walls().iter().chain(&self.solid);
         let nearest = walls
             .map(|wall| (wall.nearest(position) - position).norm())
             .reduce(f64::min);
@@ -143,7 +144,7 @@ impl Scene {
         let turned = Rotation2::new(-place.heading);
         let seen = |point: Vector2<f64>| turned * (point - place.position);
         let (low, high) = (Vector2::new(-rear, -side), Vector2::new(front, side));
-        let mut walls = self.plan.walls().iter();
+        let mut walls = self.plan.walls().iter().chain(&self.solid);
         Ok(walls.any(|wall| goes_through(seen(wall.from), seen(wall.to), low, high)))
     }
 }

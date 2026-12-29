@@ -93,6 +93,7 @@ impl DriveFile {
                 kind: SimulatorKind::Simulator,
                 seed: 1,
                 rooms: None,
+                surroundings: None,
             },
             navigation: NavigationConfig {
                 frame: None,
@@ -221,6 +222,14 @@ pub struct RoomsSource {
     #[serde(default)]
     /// Unit: path. Default: omitted; see the description for its effect.
     pub rooms: Option<PathBuf>,
+    /// A file that says what is around the vehicle: walls, pillars, buildings and hills, and how the water moves. It is a
+    /// [`Surroundings`](brant_world::Surroundings). The path is relative to the folder in which the program runs.
+    ///
+    /// Places are measured from the origin of the floor plan, and heights from the floor. The lidar sees what is at its height, 17 cm, and the
+    /// robot touches all that is lower than 19 cm. The hills and the water mean nothing here.
+    #[serde(default)]
+    /// Unit: path. Default: omitted; see the description for its effect.
+    pub surroundings: Option<PathBuf>,
 }
 
 /// The robot of a drive.

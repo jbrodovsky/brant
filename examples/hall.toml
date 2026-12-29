@@ -1,0 +1,33 @@
+# A hall of 8 by 8 m, with what stands in it. Whatever flies, drives or sails can have such a file, as `surroundings` in `[source]`.
+#
+# Places are metres north and east of the origin of the hall, and heights are metres above it. Without a `bottom_m`, a thing begins below
+# everything, and without a `top_m`, it ends above everything.
+name = "a hall"
+
+[[wall]]
+name = "outer wall"
+corners_m = [[0.0, 0.0], [8.0, 0.0], [8.0, 8.0], [0.0, 8.0], [0.0, 0.0]]
+
+[[pillar]]
+north_m = 4.0
+east_m = 4.0
+radius_m = 0.2
+
+# A table: the robot on wheels passes under it, and the multirotor over it.
+[[block]]
+name = "table"
+corners_m = [[6.2, 1.0], [7.8, 1.0], [7.8, 3.0], [6.2, 3.0]]
+bottom_m = 0.7
+top_m = 0.75
+
+# Outdoors, there can be hills, such as this one, and water that moves:
+#
+#     [[hill]]
+#     north_m = 500.0
+#     east_m = 200.0
+#     height_m = 80.0
+#     width_m = 600.0
+#
+#     [water]
+#     current = { to_north_m_s = 0.2, to_east_m_s = 0.0 }
+#     waves = { height_m = 0.3, period_s = 3.0, towards_deg = 90.0 }

@@ -14,7 +14,7 @@ use brant_devices::{PrintedTag, TagCamera, TagCameraConfig};
 use brant_map::{Mapper, MapperConfig, PoseHistory};
 use brant_route::Reason;
 use brant_tags::{Camera, DetectorConfig, Locator, LocatorConfig, Mounting, Picture, Tag, find_tags};
-use brant_world::{FloorPlan, LidarConfig, LidarRobot, MotionSensors, Seen, navigator, position};
+use brant_world::{FloorPlan, LidarConfig, LidarRobot, MotionSensors, Seen, Surroundings, navigator, position};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::angle::degree;
 use strapdown::uom::si::f64::{Angle, Length};
@@ -51,6 +51,7 @@ fn folder(name: &str) -> PathBuf {
 fn drive(plan: &str, goals: &[[f64; 2]], output: &Path) -> DriveConfig {
     DriveConfig {
         plan: FloorPlan::from_toml(plan).unwrap(),
+        surroundings: Surroundings::default(),
         origin: None,
         start: DriveStart::EmptyMap,
         goals: goals.iter().copied().map(Vector2::from).collect(),

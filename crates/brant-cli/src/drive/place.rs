@@ -2,7 +2,7 @@
 
 use brant_flight::strapdown::Aligner;
 use brant_flight::{LocalAlignment, LocalAlignmentConfig, LocalPose};
-use brant_world::{FloorPlan, LidarRobot, Scene};
+use brant_world::{FloorPlan, LidarRobot, Surroundings};
 use strapdown::uom::si::angle::degree;
 use strapdown::uom::si::f64::{Angle, Length};
 use strapdown::uom::si::length::meter;
@@ -86,7 +86,11 @@ pub(super) fn check(navigation: &NavigationConfig) -> Result<(), DriveError> {
 }
 
 /// The floor `plan` with the robot where `[navigation.start]` of `file` says.
-pub(super) fn with_start(plan: FloorPlan, file: &DriveFile) -> Result<FloorPlan, DriveError> {
+pub(super) fn with_start(
+    plan: FloorPlan,
+    surroundings: &Surroundings,
+    file: &DriveFile,
+) -> Result<FloorPlan, DriveError> {
     let Some(start) = &file.navigation.start else {
         return Ok(plan);
     };
@@ -98,8 +102,8 @@ pub(super) fn with_start(plan: FloorPlan, file: &DriveFile) -> Result<FloorPlan,
     }
     let start = pose(start).map_err(|problem| refuse(section, problem))?;
     let plan = plan.with_start(start)?;
-    if Scene::new(plan.clone()).is_touched_by(LidarRobot::radius(), &start)? {
-        return Err(refuse(section, "the robot would touch a wall there"));
+    if LidarRobot::scene_among(plan.clone(), surroundings).is_touched_by(LidarRobot::radius(), &start)? {
+        return Err(refuse(section, "the robot would touch a wall or something else there"));
     }
     Ok(plan)
 }

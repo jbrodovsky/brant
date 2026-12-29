@@ -15,6 +15,8 @@ kind = "simulator"
 seed = 1
 # A floor plan of your own. Without one, it is an office of six rooms.
 #rooms = "my-rooms.toml"
+# What else stands in the rooms, in a file of its own.
+#surroundings = "my-surroundings.toml"
 
 # The frame in which the robot navigates. "local" is that of the floor plan, which
 # is nowhere on the Earth. "geodetic" is the Earth: the log then has places there,

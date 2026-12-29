@@ -103,6 +103,7 @@ fn in_a_room(name: &str, frame: LocalFrameConfig) -> FlightConfig {
                 course_deg: f64::NAN,
                 speed_m_s: None,
             }),
+            surroundings: None,
             wind: WindConfig::None {},
             gnss_outage: None,
             mag_outage: None,

@@ -6,6 +6,7 @@ use brant_flight::{
     AttitudeThrust, ControlFault, FixedWing, FixedWingActuators, FixedWingPilot, FromPath, Manoeuvres, Multirotor,
     MultirotorPilot, PathLaws, Vehicle, aerosonde, x500,
 };
+use brant_world::Footprint;
 use strapdown::nalgebra::{SVector, Vector3};
 use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, Velocity};
 use strapdown::uom::si::{angle, angular_velocity, length, velocity};
@@ -44,6 +45,9 @@ pub(super) trait SimulatedVehicle {
 
     /// How it flies missions.
     fn mission_style() -> MissionStyle;
+
+    /// The room that it takes up around its center of mass.
+    fn body() -> brant_world::Body;
 
     fn control() -> Result<Self::Control, ControlFault>;
 
@@ -155,6 +159,16 @@ impl SimulatedVehicle for X500 {
         }
     }
 
+    /// Up to the tips of its rotors, which have a diameter of 25 cm and are 25 cm from its middle.
+    fn body() -> brant_world::Body {
+        let metres = Length::new::<length::meter>;
+        brant_world::Body {
+            footprint: Footprint::Round(metres(0.38)),
+            below: metres(0.15),
+            above: metres(0.1),
+        }
+    }
+
     fn control() -> Result<Multirotor, ControlFault> {
         Multirotor::new(&x500::properties(), &x500::response())
     }
@@ -258,6 +272,19 @@ impl SimulatedVehicle for Aerosonde {
             landing_area: procedures.landing_area(),
             circles: true,
             medium: Medium::Air,
+        }
+    }
+
+    /// Its wing has a span of 2.9 m. It counts as level, also in a turn.
+    fn body() -> brant_world::Body {
+        let metres = Length::new::<length::meter>;
+        brant_world::Body {
+            footprint: Footprint::Box {
+                ahead: metres(0.85),
+                aside: metres(1.45),
+            },
+            below: metres(0.15),
+            above: metres(0.3),
         }
     }
 

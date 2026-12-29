@@ -4,7 +4,7 @@ use std::fmt::{self, Display, Formatter};
 
 use brant_flight::GuardReason;
 use brant_route::Reason;
-use brant_world::position;
+use brant_world::{Touched, position};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::angle::{self, radian};
 use strapdown::uom::si::f64::{Angle, Length};
@@ -113,8 +113,11 @@ pub struct DriveSummary {
     pub navigation_position_error: Size<Length>,
     /// How far it was turned from where its autopilot had it.
     pub navigation_heading_error: Size<Angle>,
-    /// The least distance from the side of the robot to a wall, from the start on. Negative if it touched one.
+    /// The least distance from the side of the robot to a wall, or to something else that it could touch, from the start on. Negative
+    /// if it touched that.
     pub nearest: Length,
+    /// What of the [surroundings](super::DriveConfig::surroundings) it touched first. `None` if it only touched a wall of the floor plan.
+    pub touched: Option<Touched>,
     /// How often the collision guard had to step in while the robot drove by itself.
     pub guard: GuardSummary,
 }
@@ -148,7 +151,7 @@ impl DriveSummary {
     /// Whether the robot came to every goal and touched nothing.
     pub fn is_success(&self) -> bool {
         let has_arrived = self.goals.iter().all(|goal| goal.gave_up.is_none());
-        self.stopped.is_none() && has_arrived && self.nearest > Length::default()
+        self.stopped.is_none() && has_arrived && self.touched.is_none() && self.nearest > Length::default()
     }
 
     fn goals_table(&self) -> String {
@@ -227,7 +230,9 @@ impl Display for DriveSummary {
             )?;
         }
         let nearest = self.nearest.get::<centimeter>();
-        if nearest <= 0.0 {
+        if let Some(touched) = &self.touched {
+            write!(f, "It touched {touched}.")
+        } else if nearest <= 0.0 {
             write!(f, "It touched a wall.")
         } else if nearest < 1.0 {
             write!(f, "It touched nothing, but came nearer than 1 cm to a wall.")

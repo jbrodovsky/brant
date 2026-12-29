@@ -46,6 +46,7 @@ fn flight(map: &Map, route: &[[f64; 3]], bearing: f64, guidance: GuidanceConfig,
                 course_deg: first_leg[1].atan2(first_leg[0]).to_degrees(),
                 speed_m_s: Some(map.speed),
             }),
+            surroundings: None,
             wind: WindConfig::Steady {
                 to_north_m_s: map.wind * bearing.cos(),
                 to_east_m_s: map.wind * bearing.sin(),

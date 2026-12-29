@@ -71,7 +71,9 @@ use std::sync::Arc;
 use brant_flight::{CollisionGuard, CollisionGuardConfig, ControlFault, Echo, RobotShape, SpeedTurn};
 use brant_map::{OccupancyGrid, PoseHistory, ScanPoints};
 use brant_route::{Guide, GuideConfig, Layer, Progress, Rule, Speeds, Zone};
-use brant_world::{FloorPlan, LidarConfig, LidarRobot, MotionSensors, Scan, Seen, position, seen_from};
+use brant_world::{
+    FloorPlan, LidarConfig, LidarRobot, MotionSensors, Scan, Seen, Surroundings, Touched, position, seen_from,
+};
 use strapdown::nalgebra::{Rotation2, Vector2};
 use strapdown::uom::si::angle::{degree, radian};
 use strapdown::uom::si::angular_velocity::radian_per_second;
@@ -84,6 +86,7 @@ use strapdown::{
 };
 use strapdown_physics::Seed;
 
+use crate::around;
 use crate::config::{DriveFile, MapConfig, Output, ZoneConfig};
 
 pub use drive_record::ScanRecord;
@@ -124,6 +127,8 @@ const LONGEST_MAPPING: Micros = Micros(86_400_000_000);
 pub struct DriveConfig {
     /// The building. It needs a [`way`](FloorPlan::way), along which the robot is steered while it maps.
     pub plan: FloorPlan,
+    /// What else is in the rooms, such as furniture. Its places are those of the plan, and its heights are above the floor.
+    pub surroundings: Surroundings,
     /// Where the origin of the floor plan is on the Earth. Its north is that of the Earth, and its floor is level there. `None` is
     /// nowhere: the robot navigates in a local frame.
     pub origin: Option<Geodetic>,
@@ -230,10 +235,12 @@ impl TryFrom<&DriveFile> for DriveConfig {
         place::check(&file.navigation)?;
         let sensors = file.sensors_on_board();
         let plan = source.rooms.as_ref().map_or_else(FloorPlan::office, FloorPlan::load)?;
+        let surroundings = around::read(source.surroundings.as_deref())?;
         let goals = file.goal.iter().map(|goal| Vector2::new(goal.north_m, goal.east_m));
         Ok(Self {
             origin: place::origin(file)?,
-            plan: place::with_start(plan, file)?,
+            plan: place::with_start(plan, &surroundings, file)?,
+            surroundings,
             start: file.map.as_ref().map_or_default(DriveStart::from),
             goals: goals.collect(),
             zones: (1..)
@@ -364,7 +371,8 @@ impl<'a> Drive<'a> {
             DriveStart::SavedMap { map, .. } => Finder::on_a_map(OccupancyGrid::load(map)?, &start)?,
         };
         let motion = config.motion.navigator_on(plane, start)?;
-        let robot = LidarRobot::on_plane(plan.clone(), plane, config.lidar, &config.motion, seed)?;
+        let mut robot = LidarRobot::on_plane(plan.clone(), plane, config.lidar, &config.motion, seed)?;
+        robot.put_among(&config.surroundings);
         Ok(Self {
             pilot: Pilot::arm(robot.wheels(), &config.motion, plane, &start)?,
             robot,
@@ -628,14 +636,28 @@ impl<'a> Drive<'a> {
         Ok(())
     }
 
-    /// The least distance from the side of the robot to a wall of `plan` on its whole way.
-    fn nearest(&self, plan: &FloorPlan) -> Length {
+    /// The least distance from the side of the robot to a wall, or to something else that it could touch, on its whole way.
+    fn nearest(&self, config: &DriveConfig) -> Length {
+        let others = config
+            .surroundings
+            .walls_between(Length::default(), LidarRobot::height());
         let distances = self.robot.way().flat_map(|place| {
-            plan.walls()
-                .iter()
-                .map(move |wall| (wall.nearest(place) - place).norm())
+            let walls = config.plan.walls().iter().chain(&others);
+            walls.map(move |wall| (wall.nearest(place) - place).norm())
         });
         Length::new::<meter>(distances.fold(f64::INFINITY, f64::min)) - LidarRobot::radius()
+    }
+
+    /// What of the `surroundings` the robot touched first on its whole way.
+    fn touched(&self, surroundings: &Surroundings) -> Option<Touched> {
+        self.robot.way().find_map(|place| {
+            let pose = PlanarPose {
+                north: Length::new::<meter>(place.x),
+                east: Length::new::<meter>(place.y),
+                heading: Angle::default(),
+            };
+            surroundings.touched_by(&LidarRobot::body(), &pose, Length::default())
+        })
     }
 }
 
@@ -655,11 +677,12 @@ impl<'a> Drive<'a> {
 /// ```no_run
 /// use brant_cli::config::Output;
 /// use brant_cli::drive::{DriveConfig, DriveError, DriveStart, run};
-/// use brant_world::{FloorPlan, LidarConfig, MotionSensors};
+/// use brant_world::{FloorPlan, LidarConfig, MotionSensors, Surroundings};
 /// use strapdown::nalgebra::Vector2;
 ///
 /// let summary = run(&DriveConfig {
 ///     plan: FloorPlan::office()?,
+///     surroundings: Surroundings::default(),
 ///     origin: None,
 ///     start: DriveStart::EmptyMap,
 ///     goals: vec![Vector2::new(7.5, 9.5)],
@@ -706,7 +729,8 @@ pub fn run_with(
     let goals = drive.go_to_all(&config.goals, &config.zones)?;
     drive.land()?;
 
-    let nearest = drive.nearest(&config.plan);
+    let nearest = drive.nearest(config);
+    let touched = drive.touched(&config.surroundings);
     let map = drive.finder.map()?;
     // A robot whose lidar never said anything has nothing to save.
     if is_mapping && map.cells().next().is_some() {
@@ -729,6 +753,7 @@ pub fn run_with(
         navigation_heading_error: drive.navigation_errors.heading(),
         guard: drive.guarded,
         nearest,
+        touched,
     })
 }
 
@@ -751,7 +776,7 @@ fn check(config: &DriveConfig) -> Result<(), DriveError> {
 mod tests {
     use super::{Drive, DriveConfig, DriveStart, LONGEST_MAPPING, SpeedTurn, Stopped, longest_mapping};
     use crate::config::Output;
-    use brant_world::{FloorPlan, LidarConfig, LidarRobot, MotionSensors, Seen, position};
+    use brant_world::{FloorPlan, LidarConfig, LidarRobot, MotionSensors, Seen, Surroundings, position};
     use std::cell::Cell;
     use std::fs;
     use strapdown::SensorSample;
@@ -766,6 +791,7 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("brant_{name}_{}", std::process::id()));
         DriveConfig {
             plan: FloorPlan::from_toml(plan).unwrap(),
+            surroundings: Surroundings::default(),
             origin: None,
             start: DriveStart::EmptyMap,
             goals: Vec::new(),
@@ -824,7 +850,7 @@ mod tests {
         drive.steer(&ahead).unwrap();
         assert_eq!(position(&drive.robot.pose()), place);
         assert!(drive.robot.wheel_rates().left.value.abs() < 1e-9);
-        let left = drive.nearest(&config.plan).get::<centimeter>();
+        let left = drive.nearest(&config).get::<centimeter>();
         assert!((3.0..15.0).contains(&left), "{left} cm");
         assert!(
             drive.guarded.stopped > 0 && place.x > 2.6,

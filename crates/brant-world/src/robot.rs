@@ -16,7 +16,7 @@ use strapdown_physics::{
 };
 
 use crate::geometry::Place;
-use crate::{FloorPlan, Lidar, LidarConfig, Scan, Scene};
+use crate::{Body, FloorPlan, Footprint, Lidar, LidarConfig, Scan, Scene, Surroundings};
 
 /// How often the simulation looks at the robot.
 const TICK: Micros = Micros(10_000);
@@ -305,7 +305,17 @@ impl LidarRobot {
         })
     }
 
-    /// Puts it into another building at the same place, such as one in which somebody has moved a box.
+    /// Puts what is in `surroundings` around it in its building. See [`Scene::among`].
+    pub fn put_among(&mut self, surroundings: &Surroundings) {
+        self.scene = Self::scene_among(self.scene.plan().clone(), surroundings);
+    }
+
+    /// What such a robot would see and touch in this building with what is in `surroundings`. See [`Scene::among`].
+    pub fn scene_among(plan: FloorPlan, surroundings: &Surroundings) -> Scene {
+        Scene::among(plan, surroundings, Self::lidar_height(), Self::height())
+    }
+
+    /// Puts it into another building at the same place, such as one in which somebody has moved a box. Nothing but its walls is there.
     pub fn change_plan(&mut self, plan: FloorPlan) {
         self.scene = Scene::new(plan);
     }
@@ -421,6 +431,25 @@ impl LidarRobot {
     /// How fast its wheels turn now. They reach what they were told after some tenths of a second.
     pub const fn wheel_rates(&self) -> WheelRates {
         self.rover.wheel_rates()
+    }
+
+    /// How high it is.
+    pub fn height() -> Length {
+        Length::new::<meter>(0.19)
+    }
+
+    /// How high above the floor its lidar is.
+    pub fn lidar_height() -> Length {
+        Length::new::<meter>(0.17)
+    }
+
+    /// The room that it takes up above the floor under it.
+    pub fn body() -> Body {
+        Body {
+            footprint: Footprint::Round(Self::radius()),
+            below: Length::default(),
+            above: Self::height(),
+        }
     }
 
     /// Its radius.

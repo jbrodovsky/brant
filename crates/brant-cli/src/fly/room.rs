@@ -4,7 +4,7 @@ use brant_flight::{ControlFault, MultirotorPilot, indoor_health_limits, indoor_l
 use strapdown::nalgebra::SVector;
 use strapdown::uom::si::f64::{Length, Time};
 use strapdown::uom::si::length;
-use strapdown::{Micros, Vec3};
+use strapdown::{Micros, TangentPlane, Vec3};
 use strapdown_physics::{Earth, Environment, FlightDynamics, Ground, Multirotor, Simulator, SimulatorConfig};
 
 use super::error::{FlightError, Section};
@@ -16,6 +16,7 @@ use super::sources::Sources;
 use super::summary::FlightSummary;
 use super::vehicle::{SimulatedVehicle, X500};
 use super::{check_wind, world};
+use crate::around::Around;
 use crate::config::{FlightConfig, LocalFrameConfig, SensorsConfig, VehicleKind};
 
 /// How high above the start a return is flown at least, in metres. It has to be below the ceiling.
@@ -114,6 +115,12 @@ fn setup<'a>(config: &'a FlightConfig, frame: &LocalFrameConfig) -> Result<Setup
     Ok(Setup {
         site: Site::Local(Box::new(site)),
         world,
+        around: Around {
+            surroundings: world::surroundings(config)?,
+            plane: TangentPlane::local(),
+            ground: Length::default(),
+            body: X500::body(),
+        },
         law: X500::attitude_law(config.controller.kind).map_err(|fault| Section::new("[controller]").refuse(fault))?,
         sources: Sources::All,
         outages: frame.outages(),

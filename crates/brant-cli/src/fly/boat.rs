@@ -3,6 +3,7 @@
 use brant_flight::{
     ControlFault, LostLimits, PathLaws, PidSteering, PropellerBoat, PropellerBoatPilot, PropellerSpeeds, otter,
 };
+use brant_world::{Body, Current, Footprint, MovingWater, Surroundings, WavesTowards};
 use strapdown::nalgebra::SVector;
 use strapdown::uom::si::f64::{Angle, Length, Time, Velocity};
 use strapdown::uom::si::{angle, length, time, velocity};
@@ -24,6 +25,7 @@ use super::summary::FlightSummary;
 use super::vehicle::MissionStyle;
 use super::world::{Outages, Start, date, stated};
 use super::{sensors, warning_for};
+use crate::around::{self, Around};
 use crate::config::{BoatKind, CurrentConfig, SailConfig, SensorsConfig, StartConfig, WaterSource, WavesConfig};
 use strapdown_cli::magnetic_field::earth_magnetic_field;
 
@@ -47,6 +49,19 @@ impl MissionVehicle for Otter {
             landing_area: Length::default(),
             circles: false,
             medium: Medium::Water,
+        }
+    }
+
+    /// It is 2 m long and 1.08 m wide.
+    fn body() -> Body {
+        let metres = Length::new::<length::meter>;
+        Body {
+            footprint: Footprint::Box {
+                ahead: metres(1.0),
+                aside: metres(0.54),
+            },
+            below: metres(0.3),
+            above: metres(0.8),
         }
     }
 
@@ -123,7 +138,13 @@ fn setup(config: &SailConfig) -> Result<Setup<'_, Otter>, FlightError> {
         return setup_in_a_harbour(config, &LocalFrame::new(frame)?);
     }
     let start = Start::on_the_water(&start_of(config)?)?;
-    let water = water(&config.source, start.plane, &Water::sea(start.place.height()))?;
+    let surroundings = surroundings(&config.source)?;
+    let water = water(
+        &surroundings,
+        config.source.seed,
+        start.plane,
+        &Water::sea(start.place.height()),
+    )?;
     let current = water.current.norm();
     check_current(current, Otter::mission_style().speed)?;
     let on_board = config.sensors_on_board();
@@ -144,9 +165,16 @@ fn setup(config: &SailConfig) -> Result<Setup<'_, Otter>, FlightError> {
         .moored();
     let world = Simulator::new(moored, suite, BoatActuators::default(), SimulatorConfig::default())
         .map_err(|error| source.refuse(error))?;
+    let around = Around {
+        surroundings,
+        plane: start.plane,
+        ground: start.place.height(),
+        body: Otter::body(),
+    };
     Ok(Setup {
         site: Site::OnTheEarth(start),
         world,
+        around,
         law: otter::steering().map_err(|fault| Section::new("[vehicle]").refuse(fault))?,
         sources: Sources::All,
         outages: Outages::new(config.source.gnss_outage, None)?,
@@ -165,7 +193,13 @@ fn setup_in_a_harbour<'a>(config: &'a SailConfig, frame: &LocalFrame) -> Result<
     let vehicle = Section::new("[vehicle]");
     let on_board = config.sensors_on_board();
     frame.check_afloat(&on_board)?;
-    let water = water(&config.source, TangentPlane::local(), &Water::fresh(frame.ground))?;
+    let surroundings = surroundings(&config.source)?;
+    let water = water(
+        &surroundings,
+        config.source.seed,
+        TangentPlane::local(),
+        &Water::fresh(frame.ground),
+    )?;
     let current = water.current.norm();
     let style = harbour_style().map_err(|fault| vehicle.refuse(fault))?;
     check_current(current, style.speed)?;
@@ -187,6 +221,12 @@ fn setup_in_a_harbour<'a>(config: &'a SailConfig, frame: &LocalFrame) -> Result<
     Ok(Setup {
         site: Site::Local(Box::new(site)),
         world,
+        around: Around {
+            surroundings,
+            plane: TangentPlane::local(),
+            ground: Length::default(),
+            body: Otter::body(),
+        },
         law: otter::steering().map_err(|fault| vehicle.refuse(fault))?,
         sources: Sources::All,
         outages: frame.outages(),
@@ -221,22 +261,54 @@ fn harbour_style() -> Result<LocalStyle<PropellerBoatPilot>, ControlFault> {
     })
 }
 
-/// This `water` with the current and the waves of the `source`, which begin at the origin of the `plane`.
-fn water(source: &WaterSource, plane: TangentPlane, water: &Water) -> Result<Water, FlightError> {
+/// What is around the boat, with the current and the waves of the `source`, whichever file says them.
+fn surroundings(source: &WaterSource) -> Result<Surroundings, FlightError> {
+    let section = Section::new("[source]");
+    let mut surroundings = around::read(source.surroundings.as_deref())
+        .map_err(|error| section.refuse(format!("surroundings: {error}")))?;
+    let is_stated = source.waves.is_some() || source.current != CurrentConfig::default();
+    if surroundings.water.is_some() && is_stated {
+        let problem = "surroundings: the file has a `[water]` too, so leave out `current` and `waves` here";
+        return Err(section.refuse(problem));
+    }
+    surroundings.water.get_or_insert_with(|| water_of(source));
+    Ok(surroundings)
+}
+
+fn water_of(source: &WaterSource) -> MovingWater {
     let CurrentConfig {
         to_north_m_s,
         to_east_m_s,
     } = source.current;
+    MovingWater {
+        current: Current {
+            to_north_m_s,
+            to_east_m_s,
+        },
+        waves: source.waves.map(
+            |WavesConfig {
+                 height_m,
+                 period_s,
+                 towards_deg,
+             }| WavesTowards {
+                height_m,
+                period_s,
+                towards_deg,
+            },
+        ),
+    }
+}
+
+/// This `water` with the current and the waves of the `surroundings`, which begin at the origin of the `plane`.
+fn water(surroundings: &Surroundings, seed: u64, plane: TangentPlane, water: &Water) -> Result<Water, FlightError> {
+    let MovingWater { current, waves } = surroundings.water.unwrap_or_default();
     let section = Section::new("[source.current]");
     let current: Vec3<Ned, LinearVelocity> = Vec3::north_east_down::<velocity::meter_per_second>(
-        section.finite("to_north_m_s", to_north_m_s)?,
-        section.finite("to_east_m_s", to_east_m_s)?,
+        section.finite("to_north_m_s", current.to_north_m_s)?,
+        section.finite("to_east_m_s", current.to_east_m_s)?,
         0.0,
     );
-    let waves = source
-        .waves
-        .map(|config| waves(config, plane, source.seed))
-        .transpose()?;
+    let waves = waves.map(|config| self::waves(config, plane, seed)).transpose()?;
     Ok(Water {
         current,
         waves,
@@ -244,9 +316,9 @@ fn water(source: &WaterSource, plane: TangentPlane, water: &Water) -> Result<Wat
     })
 }
 
-fn waves(config: WavesConfig, plane: TangentPlane, seed: u64) -> Result<Waves, FlightError> {
+fn waves(config: WavesTowards, plane: TangentPlane, seed: u64) -> Result<Waves, FlightError> {
     let section = Section::new("[source.waves]");
-    let WavesConfig {
+    let WavesTowards {
         height_m,
         period_s,
         towards_deg,

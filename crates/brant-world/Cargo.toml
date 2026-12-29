@@ -22,7 +22,7 @@ serde = { workspace = true, features = ["std"] }
 strapdown.workspace = true
 strapdown-physics.workspace = true
 thiserror.workspace = true
-toml.workspace = true
+toml = { workspace = true, features = ["display"] }
 
 [lints]
 workspace = true

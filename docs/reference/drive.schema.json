@@ -923,6 +923,14 @@
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
+        },
+        "surroundings": {
+          "default": null,
+          "description": "A file that says what is around the vehicle: walls, pillars, buildings and hills, and how the water moves. It is a\n[`Surroundings`](brant_world::Surroundings). The path is relative to the folder in which the program runs.\n\nPlaces are measured from the origin of the floor plan, and heights from the floor. The lidar sees what is at its height, 17 cm, and the\nrobot touches all that is lower than 19 cm. The hills and the water mean nothing here.\nUnit: path. Default: omitted; see the description for its effect.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [

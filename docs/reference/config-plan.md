@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Every key accepted by `brant plan` is listed below. This describes simulation configuration; Brant is simulation only.
+Every key accepted by the command of the same name is listed below. This describes simulation configuration; Brant is simulation only.
 
 ## Format
 

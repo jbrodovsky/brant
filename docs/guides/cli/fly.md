@@ -145,6 +145,7 @@ If a flight ends badly, older outputs in the folder are left untouched and the f
 
 ## Next
 
+- [Put walls, buildings and hills](surroundings.md) around the vehicle.
 - Configure [a noisier IMU](noisy-imu.md), [several IMUs](multiple-imus.md) or [late GNSS fixes](late-gnss.md).
 - [Look at the flight](view.md) in 3D, including while it runs.
 - [Plan a mission](plan.md) around fences and hills, [fly from QGroundControl](qgroundcontrol.md) or

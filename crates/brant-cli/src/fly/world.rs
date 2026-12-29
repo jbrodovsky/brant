@@ -1,6 +1,7 @@
 //! The simulated world of a flight: the wind, the sensors, and the vehicle in steady flight.
 
 use brant_flight::PathPoint;
+use brant_world::Surroundings;
 use strapdown::nalgebra::{UnitQuaternion, Vector3};
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Velocity};
 use strapdown::uom::si::magnetic_flux_density::microtesla;
@@ -17,6 +18,7 @@ use super::error::{FlightError, Section};
 use super::sensors;
 use super::sources::{ErrorSource, Sources};
 use super::vehicle::{SimulatedVehicle, SteadyFlight};
+use crate::around;
 use crate::config::{Date, FlightConfig, OutageConfig, SimulatorSource, StartConfig, WindConfig};
 use strapdown_cli::magnetic_field::earth_magnetic_field;
 
@@ -248,7 +250,7 @@ impl Outages {
     }
 }
 
-/// What is around the vehicle that starts at `start`.
+/// The air, the Earth and its field around the vehicle that starts at `start`.
 fn environment(config: &SimulatorSource, start: &Start) -> Result<Environment, FlightError> {
     let magnetic_field = earth_magnetic_field(&start.place.to_ecef(), date(config.date)?)
         .map_err(|error| Section::new("[source]").refuse(error))?;
@@ -257,6 +259,12 @@ fn environment(config: &SimulatorSource, start: &Start) -> Result<Environment, F
         wind: wind(&config.wind, config.seed)?,
         magnetic_field,
     })
+}
+
+/// What the vehicle can run into.
+pub(super) fn surroundings(config: &FlightConfig) -> Result<Surroundings, FlightError> {
+    around::read(config.source.surroundings.as_deref())
+        .map_err(|error| Section::new("[source]").refuse(format!("surroundings: {error}")))
 }
 
 /// The vehicle at rest at `start` before its mission, with everything around it. It is refused if it lacks a sensor without

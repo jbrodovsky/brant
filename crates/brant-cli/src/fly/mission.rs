@@ -36,6 +36,7 @@ use super::sources::Sources;
 use super::summary::{FlightSummary, FlightTotal};
 use super::world::{Outages, Start};
 use super::{EXTRA_TIME, SAMPLE, SAMPLES_PER_COMMAND, TIME_FACTOR, events_up_to_sample, world};
+use crate::around::Around;
 use crate::config::{
     ArmingConfig, EstimatorConfig, GuidanceConfig, MavlinkConfig, MissionConfig, MissionSource, Output, VehicleKind,
 };
@@ -133,6 +134,7 @@ pub(super) struct Setup<'a, V: MissionVehicle> {
     pub(super) site: Site<V::Pilot>,
     /// The vehicle there, at rest.
     pub(super) world: V::World,
+    pub(super) around: Around,
     pub(super) law: V::Law,
     /// Which errors the sensors have.
     pub(super) sources: Sources,
@@ -174,12 +176,27 @@ pub(super) fn check<V: MissionVehicle>(setup: &Setup<'_, V>, orders: Orders<'_>)
             Pace::new(mavlink.speed)?;
         }
     }
+    setup.check_room()?;
     setup.check_estimator()?;
     commander(setup, Rc::new(Cell::new(None)))?;
     Ok(())
 }
 
 impl<V: MissionVehicle> Setup<'_, V> {
+    /// Refuses surroundings that leave no room for the vehicle where it waits.
+    fn check_room(&self) -> Result<(), FlightError> {
+        let refuse = |problem| Section::new("[source]").refuse(format!("surroundings: {problem}"));
+        let state = self.world.state();
+        let height = self
+            .site
+            .frame()
+            .height_of(&state.position)
+            .map_err(|error| refuse(error.to_string()))?;
+        self.around.touched_by(state, height).map_or(Ok(()), |touched| {
+            Err(refuse(format!("the vehicle would touch {touched} at its start")))
+        })
+    }
+
     /// Refuses the settings of an estimator that can't be made. In a local frame, the [`commander`] finds the rest of them.
     fn check_estimator(&self) -> Result<(), FlightError> {
         let Site::OnTheEarth(start) = &self.site else {
@@ -245,6 +262,7 @@ fn duration<V: MissionVehicle>(mission: &Mission, speed: Velocity, wind_speed: V
 /// A mission that is under way.
 struct MissionFlight<V: MissionVehicle> {
     world: V::World,
+    around: Around,
     commander: AnyCommander<V>,
     link: Link,
     /// What has come over the line for the next step.
@@ -294,6 +312,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
                 )
             }
         };
+        setup.check_room()?;
         setup.check_estimator()?;
         let estimator_start = Rc::new(Cell::new(None));
         let mut commander = commander(&setup, Rc::clone(&estimator_start))?;
@@ -304,6 +323,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
         let Setup {
             site,
             world,
+            around,
             sources,
             outages,
             imu_failures,
@@ -313,6 +333,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
         let blind = outages.gnss.or(outages.pose);
         Ok(Self {
             world,
+            around,
             commander,
             link,
             from_outside: Vec::new(),
@@ -519,6 +540,9 @@ impl<V: MissionVehicle> MissionFlight<V> {
             airspeed: self.world.air()?.velocity.norm(),
         };
         let height = self.frame.height_of(&state.position)?;
+        if let Some(touched) = self.around.touched_by(&state, height) {
+            return Err(BadEnd::RanInto(touched));
+        }
         self.mission
             .add(&self.plane, armed, &truth, height)
             .map_err(BadEnd::Leg)?;

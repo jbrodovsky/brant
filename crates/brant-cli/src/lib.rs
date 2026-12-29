@@ -15,6 +15,7 @@
 //! A config file to start from is made by [`setup`].
 //! The reference of the command line, from the definitions of its options, is written by [`mod@reference`].
 
+mod around;
 pub mod budget;
 pub mod config;
 pub mod diagram;
