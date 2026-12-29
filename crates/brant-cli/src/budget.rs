@@ -31,7 +31,9 @@ pub enum BudgetError {
     #[error("a budget needs at least one run")]
     NoRuns,
     /// The config is for a recorded log or hardware source rather than a simulation.
-    #[error("an error budget needs a simulated flight or boat trip, not a recording or hardware source")]
+    #[error(
+        "an error budget needs a simulated flight or boat trip, not a recording or hardware source or hardware source"
+    )]
     NotSimulated,
     /// A ground station commands the vehicle, so no two flights are the same.
     #[error("a budget needs a flight that is the same each time: take `[mavlink]` out, and name a mission or legs")]
@@ -76,7 +78,7 @@ impl BudgetConfig {
     ///
     /// # Errors
     ///
-    /// Returns [`BudgetError::Config`] for an unreadable or invalid config, or [`BudgetError::NotSimulated`] for a recording.
+    /// Returns [`BudgetError::Config`] for an unreadable or invalid config, or [`BudgetError::NotSimulated`] for a recording or hardware source.
     pub fn read(path: &Path) -> Result<Self, BudgetError> {
         let text = text_of(path)?;
         let file: toml::Table = from_toml(path, &text)?;
@@ -84,7 +86,7 @@ impl BudgetConfig {
             .get("source")
             .and_then(|source| source.get("kind"))
             .and_then(toml::Value::as_str);
-        if kind == Some("recording") {
+        if matches!(kind, Some("recording" | "hardware")) {
             return Err(BudgetError::NotSimulated);
         }
         if looks_like_sail(&file) {
@@ -98,7 +100,18 @@ impl BudgetConfig {
     pub fn mission_file(&self) -> Option<&Path> {
         match self {
             Self::Flight(config) => config.mission.as_ref().map(|mission| mission.file.as_path()),
-            Self::Sail(config) => Some(&config.mission.file),
+            Self::Sail(config) => config.mission.as_ref().map(|mission| mission.file.as_path()),
+        }
+    }
+
+    /// The separate route file, if the vehicle plans from one.
+    pub fn route_file(&self) -> Option<&Path> {
+        match self {
+            Self::Flight(config) => match &config.route {
+                Some(crate::config::RoutePlanConfig::File(path)) => Some(path),
+                _ => None,
+            },
+            Self::Sail(_) => None,
         }
     }
 
@@ -275,7 +288,8 @@ pub fn run(config: &FlightConfig, runs: u32) -> Result<Budget, BudgetError> {
     if config.mavlink.is_some() {
         return Err(BudgetError::GroundStation);
     }
-    crate::fly::check(config).map_err(BudgetError::Unusable)?;
+    let orders = crate::fly::orders_of(config).map_err(BudgetError::Unusable)?;
+    crate::fly::check_with(config, orders.clone()).map_err(BudgetError::Unusable)?;
     let sources = sources_of(
         &config.sensors_on_board(),
         config.mission.is_some() || config.route.is_some(),
@@ -287,7 +301,7 @@ pub fn run(config: &FlightConfig, runs: u32) -> Result<Budget, BudgetError> {
             *seed = next_seed;
         }
         folder.clone_into(&mut copy.output.folder);
-        run_with(&copy, sources)
+        run_with(&copy, sources, orders.clone())
     })
 }
 
@@ -312,7 +326,8 @@ pub fn run_sail(config: &SailConfig, runs: u32) -> Result<Budget, BudgetError> {
     else {
         return Err(BudgetError::NotSimulated);
     };
-    crate::sail::check(config).map_err(BudgetError::Unusable)?;
+    let orders = boat::orders_of(config).map_err(BudgetError::Unusable)?;
+    boat::check_with(config, orders.clone()).map_err(BudgetError::Unusable)?;
     let sources = sources_of(&config.sensors_on_board(), true);
     let measure = Measure::for_outage(gnss_outage.is_some());
     compute(first_seed, runs, measure, sources, |sources, next_seed, folder| {
@@ -321,7 +336,7 @@ pub fn run_sail(config: &SailConfig, runs: u32) -> Result<Budget, BudgetError> {
             *seed = next_seed;
         }
         folder.clone_into(&mut copy.output.folder);
-        boat::run_with(&copy, sources)
+        boat::run_with(&copy, sources, orders.clone())
     })
 }
 

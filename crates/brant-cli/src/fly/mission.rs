@@ -71,11 +71,11 @@ type AnyCommander<V> = Commander<
 
 /// Where a vehicle has its mission from, and who arms it.
 #[derive(Clone, Debug)]
-pub(super) enum Orders<'a> {
+pub(crate) enum Orders<'a> {
     /// A mission file, which is flown as soon as the vehicle is ready.
     File(&'a MissionSource),
     /// A mission planned automatically from `[route]`, written to `mission.toml` in the output folder.
-    Planned(Box<MissionConfig>),
+    Planned(std::sync::Arc<MissionConfig>),
     /// Somebody at a ground station, who is told which kind of vehicle it is.
     GroundStation(&'a MavlinkConfig, VehicleKind),
 }
@@ -213,7 +213,7 @@ struct MissionFlight<V: MissionVehicle> {
     expected: Option<Time>,
     part: FlightPart,
     /// When the mission was planned from `[route]`, written to `mission.toml` in `output_folder` on completion.
-    planned_mission: Option<Box<MissionConfig>>,
+    planned_mission: Option<std::sync::Arc<MissionConfig>>,
     output_folder: PathBuf,
 }
 

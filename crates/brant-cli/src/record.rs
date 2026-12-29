@@ -51,6 +51,11 @@ pub fn record(
     is_over: impl Fn() -> bool,
     tell: impl FnMut(&str),
 ) -> Result<RecordSummary, RecordError> {
+    if output.symlink_metadata().is_ok() {
+        return Err(RecordError::Exists {
+            path: output.to_owned(),
+        });
+    }
     let clock = Clock::start();
     let devices = devices::open(config)?;
     run(config, output, devices, || clock.now(), is_over, tell)
@@ -83,6 +88,7 @@ fn run<L: Line, S: Sensor>(
     devices.set_up(now())?;
     devices.open_mocap(config.mocap.as_ref())?;
     let mut navigator = Navigator::new(config, output)?;
+    tell("Let the vehicle stand. Ctrl-C ends the recording.");
     let mut notes = Notes::default();
     while !is_over() {
         for event in devices.read(&now) {
