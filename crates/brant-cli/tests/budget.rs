@@ -322,8 +322,16 @@ fn budget_config_read_preserves_clear_errors() {
         "[source]\nkind = \"recording\"\npath = \"flight.mcap\"\n[output]\nfolder = \"out\"\n",
     )
     .unwrap();
-    let recording = BudgetConfig::read(&replay_path).unwrap();
-    assert!(matches!(recording.run(1), Err(BudgetError::NotSimulated)));
+    assert!(matches!(
+        BudgetConfig::read(&replay_path),
+        Err(BudgetError::NotSimulated)
+    ));
+    let compare = fs::read_to_string(&replay_path).unwrap() + "\n[[estimator]]\nkind = \"ekf\"\n";
+    fs::write(&replay_path, compare).unwrap();
+    assert!(matches!(
+        BudgetConfig::read(&replay_path),
+        Err(BudgetError::NotSimulated)
+    ));
 
     let bad_sail = folder.join("bad-sail.toml");
     fs::write(&bad_sail, SHORT_SAIL.replace("two-propellers", "submarine")).unwrap();

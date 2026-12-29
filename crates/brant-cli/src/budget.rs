@@ -16,12 +16,17 @@ use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length::meter;
 use strapdown_cli::table::table;
 
-use crate::config::{ConfigError, FlightConfig, FlightSource, SailConfig, SailSource, SensorsConfig, is_sail_file};
+use crate::config::{
+    ConfigError, FlightConfig, FlightSource, SailConfig, SailSource, SensorsConfig, from_toml, looks_like_sail, text_of,
+};
 use crate::fly::{ErrorSource, FlightError, FlightSummary, Sources, boat, run_with};
 
 /// Why there is no budget.
 #[derive(Debug, thiserror::Error)]
 pub enum BudgetError {
+    /// The budget config could not be read.
+    #[error(transparent)]
+    Config(#[from] ConfigError),
     /// There are no flights to compare.
     #[error("a budget needs at least one run")]
     NoRuns,
@@ -71,13 +76,21 @@ impl BudgetConfig {
     ///
     /// # Errors
     ///
-    /// Returns a [`ConfigError`] if the file cannot be read, is not TOML, lacks a key, or has a key or a part that is not
-    /// known.
-    pub fn read(path: &Path) -> Result<Self, ConfigError> {
-        if is_sail_file(path)? {
-            Ok(Self::Sail(SailConfig::read(path)?))
+    /// Returns [`BudgetError::Config`] for an unreadable or invalid config, or [`BudgetError::NotSimulated`] for a recording.
+    pub fn read(path: &Path) -> Result<Self, BudgetError> {
+        let text = text_of(path)?;
+        let file: toml::Table = from_toml(path, &text)?;
+        let kind = file
+            .get("source")
+            .and_then(|source| source.get("kind"))
+            .and_then(toml::Value::as_str);
+        if kind == Some("recording") {
+            return Err(BudgetError::NotSimulated);
+        }
+        if looks_like_sail(&file) {
+            Ok(Self::Sail(from_toml(path, &text)?))
         } else {
-            Ok(Self::Flight(FlightConfig::read(path)?))
+            Ok(Self::Flight(from_toml(path, &text)?))
         }
     }
 
