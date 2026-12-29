@@ -636,12 +636,13 @@ pub(crate) fn deviation_along_ground(covariance: &Covariance<Ned, Position>) -> 
     north.max(east)
 }
 
-/// The covariance of a place whose height is only a stand-in, as a [`PositionFix`] [says so](PositionFix::has_height).
+/// The covariance of a fix of GNSS whose height is only a stand-in: so uncertain that it says nothing in a comparison.
 fn without_height(covariance: &Covariance<Ned, Position>) -> Covariance<Ned, Position> {
     let mut matrix = *covariance.si();
     matrix.fill_row(2, 0.0);
     matrix.fill_column(2, 0.0);
-    matrix.m33 = f64::INFINITY;
+    // 1000 km, which is far more than any stand-in is off.
+    matrix.m33 = 1e12;
     Covariance::from_si(matrix)
 }
 
@@ -739,7 +740,9 @@ impl Difference {
             }
             _ => return Err(OutsideTrouble::Unused),
         };
-        // An estimator on a plane takes its height for known, and doesn't look at that of a measurement.
+        // An estimator on a plane takes its height for given, and doesn't look at that of a measurement. An `Estimator` can't be asked
+        // whether it does. But it states a variance of exactly zero for a height that it takes for given, as `strapdown::health`
+        // says, and one that estimates its height never does.
         let is_on_a_plane = frame == NavigationFrame::Local && known.m33 == 0.0;
         let has_height = has_height(sample) && !is_on_a_plane;
         let distance = squared_distance(&vector, &(uncertainty + known), has_height);
