@@ -8,7 +8,7 @@ import subprocess
 import sysconfig
 import tempfile
 from collections.abc import Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any
 
@@ -73,10 +73,8 @@ def run(*arguments: AnyPath) -> str:
             previous = signal.signal(signal.SIGINT, signal.SIG_IGN)
             try:
                 if os.name != "nt":
-                    try:
+                    with suppress(ProcessLookupError):
                         process.send_signal(signal.SIGINT)
-                    except ProcessLookupError:
-                        pass
                 stdout, stderr = process.communicate()
                 if process.returncode != 0:
                     raise
