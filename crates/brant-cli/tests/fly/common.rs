@@ -129,18 +129,18 @@ pub(crate) fn in_code(vehicle: VehicleKind, output: &Path) -> FlightConfig {
         source: SimulatorSource {
             kind: SimulatorKind::Simulator,
             seed: 7,
-            date: Date {
+            date: Some(Date {
                 year: 2026,
                 month: 6,
                 day: 21,
-            },
-            start: StartConfig {
+            }),
+            start: Some(StartConfig {
                 latitude_deg: 45.0,
                 longitude_deg: 10.0,
                 height_m: 250.0,
                 course_deg: 10.5,
                 speed_m_s: None,
-            },
+            }),
             wind: WindConfig::Gusts {
                 to_north_m_s: 1.5,
                 to_east_m_s: -2.0,
@@ -249,7 +249,7 @@ pub(crate) fn one_line(vehicle: VehicleKind, seconds: f64, output: &Path) -> Fli
         VehicleKind::FixedWing => 25.0,
     };
     let mut config = in_code(vehicle, output);
-    config.source.start.course_deg = 0.0;
+    config.source.start.as_mut().unwrap().course_deg = 0.0;
     config.source.wind = WindConfig::None {};
     config.sensors = None;
     config.estimator = EstimatorConfig {

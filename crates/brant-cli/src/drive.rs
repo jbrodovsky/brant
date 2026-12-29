@@ -8,7 +8,9 @@
 //! # What drives it
 //!
 //! The same [`Commander`](brant_flight::Commander) as in an aircraft, in a [local frame](brant_flight::NavigationFrame::Local): that
-//! of the floor plan. Every 10 ms, this happens:
+//! of the floor plan. If the config says where the [origin](DriveConfig::origin) of that is on the Earth, the commander, the log and the
+//! simulation are there, on a level plane through that point. The map, the guide and the goals stay in the
+//! frame of the plan. Every 10 ms, this happens:
 //!
 //! ```text
 //! wheels, camera, IMU ---------------------------> navigation --> Commander --> CollisionGuard --> wheels
@@ -56,6 +58,7 @@ mod error;
 mod finder;
 mod picture;
 mod pilot;
+mod place;
 mod recorder;
 mod sensors;
 mod summary;
@@ -73,7 +76,10 @@ use strapdown::uom::si::angular_velocity::radian_per_second;
 use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, Velocity};
 use strapdown::uom::si::length::{centimeter, meter};
 use strapdown::uom::si::velocity::meter_per_second;
-use strapdown::{Estimator, Micros, NavError, PlanarNavigator, PlanarPose, PlanarStart, SensorEvent, SensorSample};
+use strapdown::{
+    Estimator, Geodetic, Micros, NavError, PlanarNavigator, PlanarPose, PlanarStart, SensorEvent, SensorSample,
+    TangentPlane,
+};
 use strapdown_physics::Seed;
 
 use crate::config::{DriveFile, MapConfig, Output, ZoneConfig};
@@ -108,6 +114,9 @@ const STEPS_TO_LAND: u32 = 3_000;
 pub struct DriveConfig {
     /// The building. It needs a [`way`](FloorPlan::way), along which the robot is steered while it maps.
     pub plan: FloorPlan,
+    /// Where the origin of the floor plan is on the Earth. Its north is that of the Earth, and its floor is level there. `None` is
+    /// nowhere: the robot navigates in a local frame.
+    pub origin: Option<Geodetic>,
     /// What the robot knows of the building before it sets out.
     pub start: DriveStart,
     /// Where to go, one after the other: north and east in metres, on the floor plan.
@@ -203,13 +212,15 @@ impl From<&MapConfig> for DriveStart {
 impl TryFrom<&DriveFile> for DriveConfig {
     type Error = DriveError;
 
-    /// Reads the floor plan that `file` names, and checks its zones and the sensors.
+    /// Reads the floor plan that `file` names, and checks its zones, the frame and the sensors.
     fn try_from(file: &DriveFile) -> Result<Self, DriveError> {
         let source = &file.source;
         let sensors = file.sensors_on_board();
+        let plan = source.rooms.as_ref().map_or_else(FloorPlan::office, FloorPlan::load)?;
         let goals = file.goal.iter().map(|goal| Vector2::new(goal.north_m, goal.east_m));
         Ok(Self {
-            plan: source.rooms.as_ref().map_or_else(FloorPlan::office, FloorPlan::load)?,
+            origin: place::origin(file)?,
+            plan: place::with_start(plan, file)?,
             start: file.map.as_ref().map_or_default(DriveStart::from),
             goals: goals.collect(),
             zones: (1..)
@@ -221,6 +232,13 @@ impl TryFrom<&DriveFile> for DriveConfig {
             seed: source.seed,
             output: file.output.clone(),
         })
+    }
+}
+
+impl DriveConfig {
+    /// The floor, whose origin and axes are those of the floor plan.
+    fn plane(&self) -> TangentPlane {
+        self.origin.map_or_else(TangentPlane::local, TangentPlane::new)
     }
 }
 
@@ -313,27 +331,27 @@ struct Drive<'a> {
 
 impl<'a> Drive<'a> {
     fn new(config: &DriveConfig, between: &'a mut Between<'a>) -> Result<Self, DriveError> {
-        let (plan, seed) = (&config.plan, Seed::single(config.seed));
+        let (plan, plane, seed) = (&config.plan, config.plane(), Seed::single(config.seed));
         let start = config.start.pose(plan)?;
         let finder = match &config.start {
             DriveStart::EmptyMap => Finder::mapping(&start)?,
             DriveStart::SavedMap { map, .. } => Finder::on_a_map(OccupancyGrid::load(map)?, &start)?,
         };
-        let motion = config.motion.navigator_from(start)?;
-        let robot = LidarRobot::with_sensors(plan.clone(), config.lidar, &config.motion, seed)?;
+        let motion = config.motion.navigator_on(plane, start)?;
+        let robot = LidarRobot::on_plane(plan.clone(), plane, config.lidar, &config.motion, seed)?;
         Ok(Self {
-            pilot: Pilot::arm(robot.wheels(), &config.motion, &start)?,
+            pilot: Pilot::arm(robot.wheels(), &config.motion, plane, &start)?,
             robot,
             between,
             history: PoseHistory::new(HISTORY),
             finder,
-            fixes: Fixes::default(),
+            fixes: Fixes::new(plane),
             guard: guard(&config.lidar)?,
             is_guarded: false,
             guarded: GuardSummary::default(),
             scanned_at: Micros(0),
             stopped: None,
-            recorder: Recorder::create(&config.output, &config.motion, &motion.solution())?,
+            recorder: Recorder::create(&config.output, &config.motion, &plane, &motion.solution())?,
             errors: ErrorTotal::default(),
             navigation_errors: ErrorTotal::default(),
             motion,
@@ -612,6 +630,7 @@ impl<'a> Drive<'a> {
 ///
 /// let summary = run(&DriveConfig {
 ///     plan: FloorPlan::office()?,
+///     origin: None,
 ///     start: DriveStart::EmptyMap,
 ///     goals: vec![Vector2::new(7.5, 9.5)],
 ///     zones: Vec::new(),
@@ -631,7 +650,8 @@ pub fn run(config: &DriveConfig) -> Result<DriveSummary, DriveError> {
 ///
 /// It is called every 10 ms with the robot and what its sensors saw in that time, and what it returns takes the place of that. So it
 /// can add something else that finds the robot: a [position](SensorSample::Position) and a [heading](SensorSample::Heading) in the
-/// frame of the floor plan, such as those of a [`Locator::local`](brant_tags::Locator::local), from any source but [`MAP`]. The
+/// frame of the floor plan, such as those of a [`Locator::local`](brant_tags::Locator::local), from any source but [`MAP`]. If the plan
+/// has an [origin](DriveConfig::origin) on the Earth, positions have to be on the Earth as well. The
 /// navigation takes them in. It can also leave something out, to try what the robot does without its lidar.
 ///
 /// # Errors
@@ -716,6 +736,7 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("brant_{name}_{}", std::process::id()));
         DriveConfig {
             plan: FloorPlan::from_toml(plan).unwrap(),
+            origin: None,
             start: DriveStart::EmptyMap,
             goals: Vec::new(),
             zones: Vec::new(),

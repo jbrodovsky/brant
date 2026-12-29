@@ -28,7 +28,9 @@ pub(super) fn fly(
     sources: Sources,
 ) -> Result<FlightSummary, FlightError> {
     if sources != Sources::All {
-        return Err(Section::new("`local_frame`").refuse("a budget needs a flight on the Earth"));
+        return Err(
+            Section::new("[navigation]").refuse("a budget needs a flight on the Earth, and not in a local frame")
+        );
     }
     let orders = orders_of(config)?;
     mission::fly(setup(config, frame)?, orders)
@@ -46,6 +48,26 @@ pub(super) fn expected(config: &FlightConfig) -> Result<Time, FlightError> {
     let wind_speed = world::mean_wind(&config.source.wind)?.norm();
     let speed = x500::indoor_manoeuvres().line_speed;
     mission::expected::<X500>(FenceOrigin::OfTheFrame, speed, wind_speed, orders_of(config)?)
+}
+
+/// What to say if a single sensor shows the height that is wrong over furniture or in other weather.
+pub(super) fn height_warning(config: &FlightConfig, frame: &LocalFrameConfig) -> Option<String> {
+    let sensors = config.sensors_on_board();
+    if frame.pose.is_none_or(|pose| pose.shows_height) {
+        return None;
+    }
+    let what = match (&sensors.range, &sensors.baro) {
+        (Some(_), None) => {
+            "only `[sensors.range]` shows the height, and it measures to whatever is below. Over a table, the vehicle climbs, and \
+             often no failsafe notices. Add `[sensors.baro]`, or take a pose with a height"
+        }
+        (None, Some(_)) => {
+            "only `[sensors.baro]` shows the height, and it changes with the weather, by as much as 20 cm in a minute. Add \
+             `[sensors.range]`, or take a pose with a height"
+        }
+        _ => return None,
+    };
+    Some(format!("{what}. docs/guides/extending/outside.md says more"))
 }
 
 /// The mission file. There is nothing else that a flight in a room can go by.
@@ -99,7 +121,7 @@ fn at_rest(
     frame: &LocalFrame,
     sensors: &SensorsConfig,
 ) -> Result<Simulator<Multirotor, 4>, FlightError> {
-    let section = Section::new("`local_frame`");
+    let section = Section::new("[navigation]");
     let room = Environment {
         earth: Earth::local(),
         wind: world::wind(&config.source.wind, config.source.seed)?,

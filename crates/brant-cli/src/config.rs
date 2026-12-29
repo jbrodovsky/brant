@@ -17,6 +17,7 @@ mod flight;
 mod local;
 mod mavlink;
 mod mission;
+mod navigation;
 mod record;
 mod route;
 mod sail;
@@ -42,6 +43,7 @@ pub use local::{LocalFrameConfig, LocalStartConfig, PoseSensorConfig};
 pub use mavlink::{MavlinkConfig, OdometryConfig};
 pub(crate) use mission::geofences;
 pub use mission::{FenceConfig, FenceError, FenceKind, ItemConfig, MissionConfig};
+pub use navigation::{FrameKind, NavigationConfig, NavigationStartConfig, OriginConfig, PoseConfig, PoseKind};
 pub use record::{ImuChipConfig, ReceiverConfig, RecordConfig, SensorAxis, StartHeadingConfig};
 pub use route::{GoalConfig, GroundConfig, HillConfig, RouteConfig, RouteStartConfig};
 pub use sail::{BoatConfig, BoatKind, CurrentConfig, SailConfig, WaterSource, WavesConfig};
@@ -83,7 +85,18 @@ pub enum ConfigError {
         /// The config file.
         path: PathBuf,
     },
+    /// The section `[navigation]` can't be used as it is.
+    #[error("{}: {problem}", path.display())]
+    Navigation {
+        /// The config file.
+        path: PathBuf,
+        /// Which setting, and what to do.
+        problem: String,
+    },
 }
+
+/// What a config file says, and a warning about what of it isn't used.
+type Read<C> = Result<(C, Option<String>), ConfigError>;
 
 /// The kind of a replay's source, for which there is another program.
 const REPLAY: &str = "recording";

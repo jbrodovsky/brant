@@ -8,7 +8,7 @@ use strapdown::uom::si::angle::radian;
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Velocity};
 use strapdown::uom::si::length::meter;
 use strapdown::uom::si::velocity::meter_per_second;
-use strapdown::{MeasurementReport, NavSolution, SensorEvent, StartBiases, StartSigmas, StartState};
+use strapdown::{MeasurementReport, NavSolution, SensorEvent, StartBiases, StartSigmas, StartState, TangentPlane};
 use strapdown_cli::files::{Unfinished, io_error};
 use strapdown_cli::log::{FlightTruth, LogError, LogItem, LogWriter, SolutionInterval};
 use strapdown_physics::{BodyState, VehicleId};
@@ -28,8 +28,8 @@ const AUTOPILOT: &str = "autopilot";
 
 /// Collects the log, and writes it and the plot to files with temporary names.
 ///
-/// The rooms are nowhere on the Earth, and the log says so. It has all that the robot was given, in its order, so the same
-/// estimator and the same mapper make the same of it, bit for bit.
+/// The log says whether the rooms are nowhere on the Earth or at a place there. It has all that the robot was given, in its
+/// order, so the same estimator and the same mapper make the same of it, bit for bit.
 pub(super) struct Recorder {
     log: LogWriter,
     /// What the log calls the estimator.
@@ -45,9 +45,14 @@ pub(super) struct Recorder {
 }
 
 impl Recorder {
-    /// Makes the files in the folder of `output`, and the folder if there is none. The estimator has these `sensors`, and
-    /// starts with this solution.
-    pub(super) fn create(output: &Output, sensors: &MotionSensors, start: &NavSolution) -> Result<Self, DriveError> {
+    /// Makes the files in the folder of `output`, and the folder if there is none. The estimator has these `sensors`, is
+    /// on this `plane`, and starts with this solution.
+    pub(super) fn create(
+        output: &Output,
+        sensors: &MotionSensors,
+        plane: &TangentPlane,
+        start: &NavSolution,
+    ) -> Result<Self, DriveError> {
         let solution_interval = output.solution_interval().ok_or(DriveError::Output(
             "solution_interval_s: it must be zero or more seconds",
         ))?;
@@ -55,7 +60,11 @@ impl Recorder {
         fs::create_dir_all(folder).map_err(io_error(folder))?;
         let (unfinished_log, log_file) = Unfinished::create(&folder.join("drive.mcap"))?;
         let (unfinished_plot, plot_file) = Unfinished::create(&folder.join("track.svg"))?;
-        let mut log = LogWriter::start_local(unfinished_log.path(), log_file)?;
+        let mut log = if plane.is_local() {
+            LogWriter::start_local(unfinished_log.path(), log_file)?
+        } else {
+            LogWriter::start(unfinished_log.path(), log_file)?
+        };
         log.write(ROBOT, &LogItem::Start(start_state(start)))?;
         Ok(Self {
             log,

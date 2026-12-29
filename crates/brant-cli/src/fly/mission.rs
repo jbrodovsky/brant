@@ -607,7 +607,7 @@ fn health_limits(config: &ArmingConfig) -> Result<HealthLimits, FlightError> {
 /// Refuses a limit below the stated noise, which would keep every vehicle on the ground.
 fn check_most_imu_noise(config: &ArmingConfig) -> Result<(), FlightError> {
     let section = Section::new("[arming]");
-    if section.finite("most_imu_noise", config.most_imu_noise)? < 1.0 {
+    if section.finite("most_imu_noise", config.most_noise())? < 1.0 {
         return Err(section.refuse("most_imu_noise: it is below 1, and 1 allows no more than the stated noise"));
     }
     Ok(())
@@ -660,7 +660,7 @@ fn parts_on_the_earth<V: MissionVehicle>(
     check_most_imu_noise(setup.arming)?;
     let section = Section::new("[estimator]");
     // The alignment finds the heading with it, also for an estimator that doesn't use the magnetometer in flight.
-    let field = earth_magnetic_field(&start.place.to_ecef(), setup.estimator.date);
+    let field = earth_magnetic_field(&start.place.to_ecef(), world::date(setup.estimator.date)?);
     let field = field.map_err(|error| Section::new("[source]").refuse(error))?;
     let settings = setup.estimator.settings();
     let align = |settings: &EstimatorConfig| {
@@ -670,7 +670,7 @@ fn parts_on_the_earth<V: MissionVehicle>(
         };
         let alignment = AlignmentConfig {
             needs_barometer: settings.baro,
-            most_noise: setup.arming.most_imu_noise,
+            most_noise: setup.arming.most_noise(),
             ..AlignmentConfig::new(&ins.noise, bias_sigmas())
         };
         Alignment::new(ins, alignment)
@@ -698,11 +698,11 @@ fn parts_on_the_earth<V: MissionVehicle>(
 
 /// The alignment in a local frame doesn't measure the noise of the IMU, so the limit of it can't do what somebody wants who sets it.
 fn check_noise_is_stated(config: &ArmingConfig) -> Result<(), FlightError> {
-    if config.most_imu_noise.to_bits() == ArmingConfig::default().most_imu_noise.to_bits() {
+    if config.most_imu_noise.is_none() {
         return Ok(());
     }
-    let problem =
-        "most_imu_noise: a vehicle in a local frame doesn't measure the noise of its IMU, so state it in `[estimator]`";
+    let problem = "most_imu_noise: a vehicle in a local frame doesn't measure the noise of its IMU. Remove this, and state the \
+                   noise in `[estimator]`";
     Err(Section::new("[arming]").refuse(problem))
 }
 

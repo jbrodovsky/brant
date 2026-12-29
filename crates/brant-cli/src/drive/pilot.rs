@@ -1,13 +1,13 @@
-//! The autopilot of the robot: a commander on the navigation of a room, which is nowhere on the Earth.
+//! The autopilot of the robot: a commander on the navigation of a floor, which is nowhere on the Earth or at a place there.
 
 use std::f64::consts::SQRT_2;
 
 use brant_flight::orientate::vehicle::path::LineOfSight;
 use brant_flight::{
     Armed, Commander, CommanderConfig, CommanderStatus, ControlFault, DifferentialRobot, DifferentialRobotManoeuvres,
-    DifferentialRobotPilot, DifferentialRobotProperties, Disarmed, Doubts, Failsafe, HeadingSpeed, LocalAlignment,
-    LocalAlignmentConfig, LocalPose, LostLimits, Mission, MissionItem, Mode, NavigationFrame, OutsideLimits,
-    PathFollower, PositionSource, Refusal, Request, SourceRanking, SpeedTurn, TurnToHeading, lost_limits,
+    DifferentialRobotPilot, DifferentialRobotProperties, Disarmed, Doubts, Failsafe, HeadingSpeed, LocalPose,
+    LostLimits, Mission, MissionItem, Mode, NavigationFrame, OutsideLimits, PathFollower, PositionSource, Refusal,
+    Request, SourceRanking, SpeedTurn, TurnToHeading, lost_limits,
 };
 use brant_world::MotionSensors;
 use strapdown::uom::si::angle::degree;
@@ -23,12 +23,13 @@ use strapdown::{
 
 use super::DriveError;
 use super::finder::MAP;
+use super::place::FloorAlignment;
 use crate::config::MapConfig;
 
 /// Makes the navigation from where the robot is armed.
 type MakeNavigator = Box<dyn Fn(&StartState) -> Result<PlanarNavigator, NavError>>;
 type RobotCommander =
-    Commander<PlanarNavigator, LineOfSight<f64>, TurnToHeading, DifferentialRobotPilot, MakeNavigator, LocalAlignment>;
+    Commander<PlanarNavigator, LineOfSight<f64>, TurnToHeading, DifferentialRobotPilot, MakeNavigator, FloorAlignment>;
 
 /// The robot never turns faster than this, in rad/s. That is twice what its guide asks for.
 const FASTEST_TURN: f64 = 2.0;
@@ -54,19 +55,20 @@ pub(super) struct Pilot {
 }
 
 impl Pilot {
-    /// Arms the robot on these `wheels` at the `start`, which nothing has measured. What its motion `sensors` are like, its
-    /// navigation is told.
+    /// Arms the robot on these `wheels` at the `start` on the floor `plane`, which nothing has measured. What its motion
+    /// `sensors` are like, its navigation is told.
     pub(super) fn arm(
         wheels: DifferentialDrive,
         sensors: &MotionSensors,
+        plane: TangentPlane,
         start: &PlanarStart,
     ) -> Result<Self, DriveError> {
-        let mut commander = commander(wheels, sensors, start)?;
+        let mut commander = commander(wheels, sensors, plane, start)?;
         // Goals are places on the map, so that is what the navigation has to fit first. Tags and all else are in reserve.
         commander.rank_sources(SourceRanking::new(&[PositionSource::Outside(MAP)])?);
         commander.load(stay()?)?;
         commander.request(Request::Arm)?;
-        let navigator = sensors.navigator_from(*start)?;
+        let navigator = sensors.navigator_on(plane, *start)?;
         Ok(Self {
             commander,
             wheels,
@@ -207,6 +209,7 @@ fn limits_to_stop() -> LostLimits {
 fn commander(
     wheels: DifferentialDrive,
     sensors: &MotionSensors,
+    plane: TangentPlane,
     start: &PlanarStart,
 ) -> Result<RobotCommander, DriveError> {
     let assigned = LocalPose {
@@ -216,9 +219,9 @@ fn commander(
         heading_sigma: start.heading_sigma,
     };
     let sensors = *sensors;
-    let make_navigator: MakeNavigator = Box::new(move |start| sensors.navigator_from(on_the_floor(start)));
+    let make_navigator: MakeNavigator = Box::new(move |start| sensors.navigator_on(plane, on_the_floor(&plane, start)));
     let config = CommanderConfig {
-        frame: NavigationFrame::Local,
+        frame: NavigationFrame::of(&plane),
         actuators_off: WheelRates::default(),
         samples_per_command: 1,
         health_limits: health_limits(),
@@ -232,7 +235,7 @@ fn commander(
     let time_constant = Time::new::<second>(0.4);
     let fastest_turn = AngularVelocity::new::<radian_per_second>(FASTEST_TURN);
     Ok(Commander::new(
-        LocalAlignment::new(LocalAlignmentConfig::planar(assigned))?,
+        FloorAlignment::new(plane, assigned)?,
         make_navigator,
         PathFollower::new(LineOfSight::new(0.25).map_err(ControlFault::from)?),
         TurnToHeading::new(time_constant, fastest_turn).map_err(ControlFault::from)?,
@@ -263,9 +266,8 @@ fn vehicle(wheels: DifferentialDrive) -> Result<DifferentialRobotPilot, ControlF
     )
 }
 
-/// The start of the navigation on the floor of the room.
-fn on_the_floor(start: &StartState) -> PlanarStart {
-    let floor = TangentPlane::local();
+/// The start of the navigation on the `floor` of the room.
+fn on_the_floor(floor: &TangentPlane, start: &StartState) -> PlanarStart {
     let place = floor.to_local(&start.position);
     let attitude = floor.axes().inverse() * start.attitude;
     let [north, east, _] = place.get::<meter>().into();

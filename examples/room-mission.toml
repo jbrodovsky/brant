@@ -1,0 +1,29 @@
+# Round a square of 4 m, 1.5 m high. Places are metres north and east of where the vehicle is armed.
+
+[[item]]
+kind = "take-off"
+height_m = 1.5
+
+[[item]]
+kind = "waypoint"
+north_m = 4.0
+east_m = 0.0
+height_m = 1.5
+
+[[item]]
+kind = "waypoint"
+north_m = 4.0
+east_m = 4.0
+height_m = 1.5
+
+[[item]]
+kind = "waypoint"
+north_m = 0.0
+east_m = 4.0
+height_m = 1.5
+
+[[item]]
+kind = "return"
+
+[[item]]
+kind = "land"

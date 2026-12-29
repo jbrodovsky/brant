@@ -20,8 +20,9 @@ fn meters(number: f64) -> Length {
 fn line(vehicle: VehicleKind, start_height: f64, speed: f64, climb_rate: f64) -> FlightConfig {
     let name = format!("limits_{vehicle:?}_{start_height}_{speed:.3}_{climb_rate:.3}");
     let mut config = one_line(vehicle, SECONDS, &folder(&name));
-    config.source.start.height_m = start_height;
-    config.source.start.speed_m_s = Some(speed);
+    let start = config.source.start.as_mut().unwrap();
+    start.height_m = start_height;
+    start.speed_m_s = Some(speed);
     config.leg = vec![LegConfig::Line {
         north_m: SECONDS * speed,
         east_m: 0.0,

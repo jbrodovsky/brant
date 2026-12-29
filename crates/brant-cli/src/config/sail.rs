@@ -6,8 +6,9 @@ use serde::Deserialize;
 
 use super::sensors::SensorsSection;
 use super::{
-    ArmingConfig, ConfigError, Date, EstimatorConfig, EstimatorSection, GuidanceConfig, ImuKey, LocalFrameConfig,
-    MissionSource, OutageConfig, Output, SensorsConfig, SimulatorKind, StartConfig, read_flight,
+    ArmingConfig, ConfigError, Date, EstimatorConfig, EstimatorSection, FrameKind, GuidanceConfig, ImuKey,
+    LocalFrameConfig, MissionSource, NavigationConfig, OutageConfig, Output, Read, SensorsConfig, SimulatorKind,
+    StartConfig, read_flight,
 };
 
 /// The settings of a trip on simulated water. The sections have the names of those of a [`FlightConfig`](super::FlightConfig), and
@@ -21,13 +22,17 @@ use super::{
 /// ```
 /// use std::path::PathBuf;
 ///
-/// use brant_cli::config::{CurrentConfig, Date, SailConfig, WavesConfig};
+/// use brant_cli::config::{CurrentConfig, SailConfig, StartConfig, WavesConfig};
 ///
 /// let mut config = SailConfig::new(PathBuf::from("mission.toml"), PathBuf::from("target/sail"));
 /// config.source.seed = 7;
-/// config.source.start.latitude_deg = 45.6;
-/// config.source.start.longitude_deg = 10.6;
-/// config.source.start.height_m = 113.0;
+/// config.source.start = Some(StartConfig {
+///     latitude_deg: 45.6,
+///     longitude_deg: 10.6,
+///     height_m: 113.0,
+///     course_deg: 0.0,
+///     speed_m_s: None,
+/// });
 /// config.source.current = CurrentConfig { to_north_m_s: 0.0, to_east_m_s: 0.5 };
 /// config.source.waves = Some(WavesConfig { height_m: 0.2, period_s: 2.5, towards_deg: 90.0 });
 /// let file = r#"
@@ -97,7 +102,8 @@ pub struct SailConfig {
     /// Where to go.
     /// Unit: none (dimensionless or a table). Default: required.
     pub mission: MissionSource,
-    /// A harbour in place of the Earth, for a trip without GNSS. A file has no key for it yet.
+    /// A harbour in place of the Earth, for a trip without GNSS. In a file, that is [`[navigation]`](NavigationConfig) with
+    /// `frame = "local"`.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub local_frame: Option<LocalFrameConfig>,
     /// Where the results go.
@@ -112,18 +118,18 @@ impl SailConfig {
             source: WaterSource {
                 kind: SimulatorKind::Simulator,
                 seed: 1,
-                date: Date {
+                date: Some(Date {
                     year: 2026,
                     month: 6,
                     day: 21,
-                },
-                start: StartConfig {
+                }),
+                start: Some(StartConfig {
                     latitude_deg: 45.0,
                     longitude_deg: 10.0,
                     height_m: 0.0,
                     course_deg: 0.0,
                     speed_m_s: None,
-                },
+                }),
                 current: CurrentConfig {
                     to_north_m_s: 0.0,
                     to_east_m_s: 0.0,
@@ -156,11 +162,26 @@ impl SailConfig {
     /// # Errors
     ///
     /// Returns a [`ConfigError`] if a file cannot be read, is not TOML, lacks a key, has a key or a part that is not
-    /// known, or is for a replay. [`run`](crate::sail::run) checks the values.
+    /// known, is for a replay, or has settings in `[navigation]` that its frame doesn't have. [`run`](crate::sail::run) checks the
+    /// values.
     pub fn read(path: &Path) -> Result<Self, ConfigError> {
+        Self::read_in(path, None).map(|(config, _)| config)
+    }
+
+    /// Reads the config file at `path` as [`read`](Self::read) does, for the frame that somebody `asked` for, whatever its `[navigation]`
+    /// says. Also returns a warning if the file has settings that mean nothing in that frame.
+    ///
+    /// # Errors
+    ///
+    /// As [`read`](Self::read).
+    pub fn read_in(path: &Path, asked: Option<FrameKind>) -> Read<Self> {
         let mut file: SailFile = read_flight(path)?;
         let sensors = file.sensors.take().map(SensorsSection::read).transpose()?;
-        Ok(file.with_sensors(sensors))
+        file.with_sensors(sensors, asked)
+            .map_err(|problem| ConfigError::Navigation {
+                path: path.to_owned(),
+                problem,
+            })
     }
 
     /// The sensors on board, also if the config doesn't say.
@@ -179,6 +200,10 @@ impl SailConfig {
 struct SailFile {
     /// Unit: none (dimensionless or a table). Default: required.
     source: WaterSource,
+    /// In which frame the boat navigates.
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    navigation: Option<NavigationConfig>,
     /// Unit: none (dimensionless or a table). Default: required.
     vehicle: BoatConfig,
     #[serde(default)]
@@ -187,7 +212,7 @@ struct SailFile {
     /// Unit: none (dimensionless or a table). Default: required.
     estimator: EstimatorSection,
     #[serde(default)]
-    /// Unit: none (dimensionless or a table). Default: `{"height_m":1.5,"most_imu_noise":5.0,"position_m":1.5}`.
+    /// Unit: none (dimensionless or a table). Default: `{"height_m":1.5,"most_imu_noise":null,"position_m":1.5}`.
     arming: ArmingConfig,
     /// Unit: none (dimensionless or a table). Default: required.
     guidance: GuidanceConfig,
@@ -198,8 +223,20 @@ struct SailFile {
 }
 
 impl SailFile {
-    fn with_sensors(self, sensors: Option<SensorsConfig>) -> SailConfig {
-        SailConfig {
+    /// Also returns what to say about settings that aren't used.
+    fn with_sensors(
+        self,
+        sensors: Option<SensorsConfig>,
+        asked: Option<FrameKind>,
+    ) -> Result<(SailConfig, Option<String>), String> {
+        let (local_frame, unused) = self.navigation.unwrap_or_default().frame_of_a_mission(
+            asked,
+            &[
+                ("`[source.start]`", self.source.start.is_some()),
+                ("`date` in `[source]`", self.source.date.is_some()),
+            ],
+        )?;
+        let config = SailConfig {
             source: self.source,
             vehicle: self.vehicle,
             for_every_imu: self.estimator.about_every_imu(),
@@ -208,9 +245,10 @@ impl SailFile {
             arming: self.arming,
             guidance: self.guidance,
             mission: self.mission,
-            local_frame: None,
+            local_frame,
             output: self.output,
-        }
+        };
+        Ok((config, unused))
     }
 }
 
@@ -220,7 +258,7 @@ impl TryFrom<SailFile> for SailConfig {
     fn try_from(mut file: SailFile) -> Result<Self, String> {
         let sensors = file.sensors.take();
         let sensors = sensors.map(|sensors| sensors.inline("SailConfig::read"));
-        Ok(file.with_sensors(sensors.transpose()?))
+        file.with_sensors(sensors.transpose()?, None).map(|(config, _)| config)
     }
 }
 
@@ -234,12 +272,16 @@ pub struct WaterSource {
     /// Which random numbers the sensors and the waves get. The same config with the same seed gives the same trip, bit for bit.
     /// Unit: none (dimensionless or a table). Default: required.
     pub seed: u64,
-    /// The day of the trip, for the [Earth's magnetic field](strapdown_cli::magnetic_field).
-    /// Unit: calendar date. Default: required.
-    pub date: Date,
-    /// Where the boat is moored. Its height is that of the water, its course is where the nose points, and it has no speed.
-    /// Unit: none (dimensionless or a table). Default: required.
-    pub start: StartConfig,
+    /// The day of the trip, for the [Earth's magnetic field](strapdown_cli::magnetic_field). A trip on the Earth needs it, and one in a
+    /// local frame doesn't use it.
+    #[serde(default)]
+    /// Unit: calendar date. Default: omitted; see the description for its effect.
+    pub date: Option<Date>,
+    /// Where the boat is moored. Its height is that of the water, its course is where the nose points, and it has no speed. A trip on
+    /// the Earth needs it, and one in a local frame doesn't use it.
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub start: Option<StartConfig>,
     /// How the water flows. By default, it stands still.
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: `{"to_east_m_s":0.0,"to_north_m_s":0.0}`.

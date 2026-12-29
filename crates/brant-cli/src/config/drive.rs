@@ -4,9 +4,10 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Deserializer};
 
+use super::navigation::not_on_the_earth;
 use super::sections::numbered_sections;
 use super::sensors::SensorsSection;
-use super::{ConfigError, Output, SensorsConfig, SimulatorKind, read_flight};
+use super::{ConfigError, FrameKind, NavigationConfig, Output, Read, SensorsConfig, SimulatorKind, read_flight};
 
 /// The settings of a drive through simulated rooms, as a file has them. The sections have the names of those of a
 /// [`FlightConfig`](super::FlightConfig).
@@ -59,6 +60,9 @@ pub struct DriveFile {
     /// The simulated rooms.
     /// Unit: none (dimensionless or a table). Default: required.
     pub source: RoomsSource,
+    /// In which frame the robot navigates. By default, that is the one of its floor plan, which is nowhere on the Earth.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub navigation: NavigationConfig,
     /// The robot.
     /// Unit: none (dimensionless or a table). Default: required.
     pub vehicle: RobotConfig,
@@ -90,6 +94,14 @@ impl DriveFile {
                 seed: 1,
                 rooms: None,
             },
+            navigation: NavigationConfig {
+                frame: None,
+                start: None,
+                origin: None,
+                pose: None,
+                pose_outage: None,
+                height_outage: None,
+            },
             vehicle: RobotConfig {
                 kind: RobotKind::DifferentialDrive,
             },
@@ -108,9 +120,24 @@ impl DriveFile {
     /// Returns a [`ConfigError`] if a file cannot be read, is not TOML, lacks a key, has a key or a part that is not
     /// known, or is for a replay. [`run`](crate::drive::run) checks the values.
     pub fn read(path: &Path) -> Result<Self, ConfigError> {
+        Self::read_in(path, None).map(|(file, _)| file)
+    }
+
+    /// Reads the config file at `path` as [`read`](Self::read) does, for the frame that somebody `asked` for, whatever its `[navigation]`
+    /// says. Also returns a warning if the file has settings that mean nothing in that frame.
+    ///
+    /// # Errors
+    ///
+    /// As [`read`](Self::read).
+    pub fn read_in(path: &Path, asked: Option<FrameKind>) -> Read<Self> {
         let mut file: DriveSections = read_flight(path)?;
         let sensors = file.sensors.take().map(SensorsSection::read).transpose()?;
-        Ok(file.with_sensors(sensors))
+        let mut file = file.with_sensors(sensors);
+        let left_out = file.navigation.ask(asked);
+        let place = [("`[navigation.origin]`", file.navigation.origin.is_some())];
+        let is_local = file.navigation.is_local(FrameKind::Local);
+        let unused = if is_local { not_on_the_earth(&place) } else { left_out };
+        Ok((file, unused))
     }
 
     /// The sensors that the robot carries, also if the file doesn't say.
@@ -125,6 +152,9 @@ impl DriveFile {
 struct DriveSections {
     /// Unit: none (dimensionless or a table). Default: required.
     source: RoomsSource,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    navigation: Option<NavigationConfig>,
     /// Unit: none (dimensionless or a table). Default: required.
     vehicle: RobotConfig,
     #[serde(default)]
@@ -147,6 +177,7 @@ impl DriveSections {
     fn with_sensors(self, sensors: Option<SensorsConfig>) -> DriveFile {
         DriveFile {
             source: self.source,
+            navigation: self.navigation.unwrap_or_default(),
             vehicle: self.vehicle,
             sensors,
             map: self.map,

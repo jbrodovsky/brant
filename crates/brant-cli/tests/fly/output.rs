@@ -278,7 +278,7 @@ fn a_simulation_that_fails_is_a_bad_end_too() {
     let mut config = one_line(VehicleKind::Multirotor, 200.0, &folder);
     without_measurements(&mut config);
     config.source.seed = 3;
-    config.source.start.height_m = -890.0;
+    config.source.start.as_mut().unwrap().height_m = -890.0;
     let [LegConfig::Line { height_m, .. }] = &mut config.leg[..] else {
         panic!("{:?}", config.leg);
     };

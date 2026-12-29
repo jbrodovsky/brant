@@ -51,6 +51,7 @@ fn folder(name: &str) -> PathBuf {
 fn drive(plan: &str, goals: &[[f64; 2]], output: &Path) -> DriveConfig {
     DriveConfig {
         plan: FloorPlan::from_toml(plan).unwrap(),
+        origin: None,
         start: DriveStart::EmptyMap,
         goals: goals.iter().copied().map(Vector2::from).collect(),
         zones: Vec::new(),

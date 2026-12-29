@@ -4,22 +4,21 @@ use super::OutageConfig;
 
 /// A room or a harbour in place of the Earth, for a vehicle without GNSS.
 ///
-/// A [`FlightConfig`](super::FlightConfig) and a [`SailConfig`](super::SailConfig) have this as `local_frame`. All positions are then
+/// A [`FlightConfig`](super::FlightConfig) and a [`SailConfig`](super::SailConfig) have this as `local_frame`. In their files, it is the
+/// section [`[navigation]`](super::NavigationConfig) with `frame = "local"`. All positions are then
 /// north, east and up of the origin of a frame that somebody has chosen, such as a corner of the room. "North" is where the first
 /// axis of that frame points. The simulated world has no latitude, no Earth rate and no magnetic field either.
 ///
 /// - The places of the mission are measured from where the vehicle is armed, as in every flight, but its fences from the origin.
-/// - `[source.start]` and the date mean nothing, because they are of the Earth.
+/// - `[source.start]` and the date mean nothing, because they are of the Earth. They can be left out.
 /// - `[sensors]` has neither GNSS nor a magnetometer nor an airspeed sensor, and only one IMU. A multirotor has a barometer and a
 ///   range finder if the config names no sensors, and a boat only its IMU.
 /// - Of `[estimator]`, a multirotor uses the name and the noise of the IMU and the barometer, and a boat the name. Both have one
 ///   estimator without GNSS, so the kind stays `ekf`.
 /// - The limits of `[arming]` only count where they are stricter than those of the vehicle
-///   [in a room](brant_flight::failsafe#in-a-room-or-a-harbour). Its `most_imu_noise` keeps its default, because no vehicle measures
-///   the noise of its IMU there.
+///   [in a room](brant_flight::failsafe#in-a-room-or-a-harbour). Its `most_imu_noise` can't be set, because no vehicle measures the
+///   noise of its IMU there.
 /// - A flight has a mission file. Its vehicle is the multirotor.
-///
-/// **A config file has no key for it yet:** what `brant fly` and `brant sail` read is on the Earth.
 ///
 /// # Examples
 ///

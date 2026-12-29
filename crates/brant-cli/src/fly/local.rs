@@ -35,20 +35,17 @@ pub(super) struct LocalFrame {
 
 impl LocalFrame {
     pub(super) fn new(config: &LocalFrameConfig) -> Result<Self, FlightError> {
-        let section = Section::new("`local_frame`");
-        if !config.is_assigned && config.pose.is_none() {
-            return Err(section.refuse("pose: without it, the vehicle has to be told its start with `is_assigned`"));
-        }
+        let section = Section::new("[navigation.start]");
         let start = &config.start;
         let meters = |key, number| {
             let number = section.within(key, number, &(-FURTHEST..=FURTHEST))?;
             Ok::<_, FlightError>(Length::new::<length::meter>(number))
         };
-        let heading = section.within("start.heading_deg", start.heading_deg, &(-360.0..=360.0))?;
+        let heading = section.within("heading_deg", start.heading_deg, &(-360.0..=360.0))?;
         Ok(Self {
-            north: meters("start.north_m", start.north_m)?,
-            east: meters("start.east_m", start.east_m)?,
-            ground: meters("start.ground_m", start.ground_m)?,
+            north: meters("north_m", start.north_m)?,
+            east: meters("east_m", start.east_m)?,
+            ground: meters("ground_m", start.ground_m)?,
             heading: Angle::new::<angle::degree>(heading),
             is_assigned: config.is_assigned,
             pose: config.pose.as_ref().map(sensors::pose_errors).transpose()?,
@@ -72,7 +69,7 @@ impl LocalFrame {
     pub(super) fn check_outages(outages: &[(&str, Option<OutageConfig>)]) -> Result<(), FlightError> {
         for (key, outage) in outages {
             if outage.is_some() {
-                let problem = format!("{key}: a vehicle in a local frame has no such sensor");
+                let problem = format!("{key}: a vehicle in a local frame has no such sensor. Remove it");
                 return Err(Section::new("[source]").refuse(problem));
             }
         }
@@ -88,7 +85,9 @@ impl LocalFrame {
             ("airspeed", config.airspeed.is_some()),
         ] {
             if exists {
-                return Err(section.refuse(format!("{key}: a vehicle in a local frame has no use for it")));
+                return Err(section.refuse(format!(
+                    "{key}: a vehicle in a local frame has no use for it. Remove it, or all of `[sensors]` for the usual ones"
+                )));
             }
         }
         if config.imu.len() > 1 {
@@ -100,8 +99,9 @@ impl LocalFrame {
     /// Refuses a vehicle in the air that nothing shows its height or its place. It would never take off.
     pub(super) fn check_in_the_air(&self, sensors: &SensorsConfig) -> Result<(), FlightError> {
         if self.pose.is_none() {
-            let problem = "pose: a multirotor needs something that shows its position all the time";
-            return Err(Section::new("`local_frame`").refuse(problem));
+            let problem = "it is missing. In a local frame, a multirotor needs something that shows its position all the time. \
+                           Its `kind` is `motion-capture`, `tags` or `flat-lidar`";
+            return Err(Section::new("[navigation.pose]").refuse(problem));
         }
         if !self.shows_height && sensors.range.is_none() && sensors.baro.is_none() {
             let problem = "range: nothing shows the height. Add `[sensors.range]` or `[sensors.baro]`";
@@ -110,11 +110,17 @@ impl LocalFrame {
         Ok(())
     }
 
-    /// Refuses a boat that only has its IMU.
+    /// Refuses a boat that can't find its start, or that only has its IMU.
     pub(super) fn check_afloat(&self, sensors: &SensorsConfig) -> Result<(), FlightError> {
+        if self.pose.is_none() && !self.is_assigned {
+            let problem = "it is missing. In a local frame, a boat finds its start with it: its `kind` is `motion-capture`, `tags` \
+                           or `flat-lidar`. Or tell the boat its start in `[navigation.start]`, with `assigned = true`, and add \
+                           `[[sensors.odometry]]`";
+            return Err(Section::new("[navigation.pose]").refuse(problem));
+        }
         if self.pose.is_none() && sensors.odometry.is_empty() {
-            let problem = "odometry: with an IMU alone, the boat is lost within seconds. Add `[[sensors.odometry]]`, or \
-                           a `pose` to `local_frame`";
+            let problem = "odometry: with an IMU alone, the boat is lost within seconds. Add `[[sensors.odometry]]` \
+                           or `[navigation.pose]`";
             return Err(Section::new("[sensors]").refuse(problem));
         }
         Ok(())

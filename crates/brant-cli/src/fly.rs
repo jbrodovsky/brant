@@ -50,14 +50,14 @@ use std::mem;
 use brant_flight::{Autopilot, AutopilotConfig, NavigationFrame, Output, OutsideLimits, PathFollower};
 use brant_msgs::message::OutsideStatus;
 use strapdown::uom::si::f64::{Length, Time, Velocity};
-use strapdown::uom::si::{length, time, velocity};
+use strapdown::uom::si::{time, velocity};
 use strapdown::{
     Estimator, Geodetic, LinearVelocity, MeasurementReport, Micros, NavError, Ned, Plant, SensorEvent, SensorSample,
     SensorSource, TangentPlane, Vec3,
 };
 use strapdown_physics::{Multirotor, Simulator};
 
-use crate::config::{ArmingConfig, FlightConfig, Output as OutputConfig, VehicleKind};
+use crate::config::{FlightConfig, Output as OutputConfig, VehicleKind};
 use strapdown_cli::log::FlightTruth;
 
 pub use crate::size::Size;
@@ -148,14 +148,16 @@ pub fn multirotor_on_the_ground(config: &FlightConfig) -> Result<Simulator<Multi
         return Err(Section::new("[vehicle]").refuse("kind: it has to be the multirotor"));
     }
     if config.local_frame.is_some() {
-        return Err(Section::new("`local_frame`").refuse("this flight has to be on the Earth"));
+        return Err(Section::new("[navigation]").refuse("this flight has to be on the Earth"));
     }
-    let start = Start::on_the_ground::<X500>(&config.source.start)?;
+    let start = Start::on_the_ground::<X500>(config.source.start)?;
     world::simulator_at_rest::<X500>(config, &start, Sources::All)
 }
 
-/// How long the flight of `config` will be and how large its log gets, if it takes more than an hour of simulated time.
-/// Nothing flies, and nothing is written.
+/// What to say before the flight of `config`, if there is anything. Nothing flies, and nothing is written.
+///
+/// That is how long it will be and how large its log gets, if it takes more than an hour of simulated time. In a room, it is also that
+/// a range finder or a barometer alone shows the height, because either can be wrong by a lot.
 ///
 /// # Errors
 ///
@@ -166,7 +168,15 @@ pub fn warning(config: &FlightConfig) -> Result<Option<String>, FlightError> {
         (VehicleKind::Multirotor, None) => expected::<X500>(config)?,
         (VehicleKind::FixedWing, None) => expected::<Aerosonde>(config)?,
     };
-    Ok(warning_for("flight", expected, &config.output))
+    let warnings = [
+        config
+            .local_frame
+            .as_ref()
+            .and_then(|frame| room::height_warning(config, frame)),
+        warning_for("flight", expected, &config.output),
+    ];
+    let warnings: Vec<_> = warnings.into_iter().flatten().collect();
+    Ok((!warnings.is_empty()).then(|| warnings.join(". Also, ")))
 }
 
 /// What to say of something that takes `expected`, if that is long. `what` is its name.
@@ -202,11 +212,8 @@ pub fn check(config: &FlightConfig) -> Result<(), FlightError> {
 fn check_for<V: SimulatedVehicle>(config: &FlightConfig) -> Result<(), FlightError> {
     if let Some(orders) = orders_of(config)? {
         let setup = mission_setup::<V>(config, Sources::All)?;
-        check_wind::<V>(
-            config,
-            Length::new::<length::meter>(config.source.start.height_m),
-            V::mission_style().speed,
-        )?;
+        let start = Start::on_the_ground::<V>(config.source.start)?;
+        check_wind::<V>(config, start.place.height(), V::mission_style().speed)?;
         return mission::check(&setup, orders);
     }
     let plan = Plan::<V>::new(config)?;
@@ -223,7 +230,7 @@ fn check_for<V: SimulatedVehicle>(config: &FlightConfig) -> Result<(), FlightErr
 fn expected<V: SimulatedVehicle>(config: &FlightConfig) -> Result<Time, FlightError> {
     match orders_of(config)? {
         Some(orders) => {
-            let start = Start::on_the_ground::<V>(&config.source.start)?;
+            let start = Start::on_the_ground::<V>(config.source.start)?;
             let (origin, speed) = (FenceOrigin::At(start.place), V::mission_style().speed);
             mission::expected::<V>(origin, speed, world::mean_wind(&config.source.wind)?.norm(), orders)
         }
@@ -238,7 +245,7 @@ fn orders_of(config: &FlightConfig) -> Result<Option<Orders<'_>>, FlightError> {
         return Err(Section::new("[mission]").refuse(format!("there is a `[[leg]]` too, {either}")));
     }
     let Some(mavlink) = &config.mavlink else {
-        if config.mission.is_none() && config.arming != ArmingConfig::default() {
+        if config.mission.is_none() && !config.arming.is_usual() {
             return Err(
                 Section::new("[arming]").refuse("it is for a flight from the ground, and legs begin in the air")
             );
@@ -257,7 +264,7 @@ fn orders_of(config: &FlightConfig) -> Result<Option<Orders<'_>>, FlightError> {
 
 /// What a mission needs of `config`.
 fn mission_setup<V: SimulatedVehicle>(config: &FlightConfig, sources: Sources) -> Result<Setup<'_, V>, FlightError> {
-    let start = Start::on_the_ground::<V>(&config.source.start)?;
+    let start = Start::on_the_ground::<V>(config.source.start)?;
     Ok(Setup {
         world: world::simulator_at_rest::<V>(config, &start, sources)?,
         site: Site::OnTheEarth(start),
@@ -321,7 +328,7 @@ struct Plan<V: SimulatedVehicle> {
 
 impl<V: SimulatedVehicle> Plan<V> {
     fn new(config: &FlightConfig) -> Result<Self, FlightError> {
-        let start = Start::in_the_air::<V>(&config.source.start)?;
+        let start = Start::in_the_air::<V>(config.source.start)?;
         let wind = world::mean_wind(&config.source.wind)?;
         let control = V::control().map_err(|fault| Section::new("[vehicle]").refuse(fault))?;
         let section = Section::new("[source.start]");
@@ -556,7 +563,7 @@ mod tests {
     fn sensors_without_errors_state_the_noise_that_they_would_have() {
         let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/multirotor.toml");
         let config = FlightConfig::read(&example).unwrap();
-        let start = world::Start::on_the_ground::<X500>(&config.source.start).unwrap();
+        let start = world::Start::on_the_ground::<X500>(config.source.start).unwrap();
         let events = |sources| {
             let mut world = world::simulator_at_rest::<X500>(&config, &start, sources).unwrap();
             let mut imu_failures = ImuFailures::new(&config).unwrap();

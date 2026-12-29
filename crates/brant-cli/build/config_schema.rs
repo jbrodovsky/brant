@@ -107,10 +107,19 @@ fn dependency_config() -> Result<PathBuf> {
 fn source_items(manifest: &Path) -> Result<BTreeMap<String, Item>> {
     let mut items = BTreeMap::new();
     let external = dependency_config()?;
-    for path in ["flight", "drive", "sail", "route", "sensors", "mavlink", "mission"]
-        .map(|name| manifest.join(format!("src/config/{name}.rs")))
-        .into_iter()
-        .chain([external.clone()])
+    for path in [
+        "flight",
+        "drive",
+        "sail",
+        "route",
+        "sensors",
+        "mavlink",
+        "mission",
+        "navigation",
+    ]
+    .map(|name| manifest.join(format!("src/config/{name}.rs")))
+    .into_iter()
+    .chain([external.clone()])
     {
         writeln!(std::io::stdout(), "cargo:rerun-if-changed={}", path.display())?;
         for item in syn::parse_file(&fs::read_to_string(&path)?)?.items {

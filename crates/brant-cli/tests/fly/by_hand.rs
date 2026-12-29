@@ -316,7 +316,7 @@ fn a_multirotor() {
     let plane = plane(250.0);
     let by_hand = ByHand {
         seed: config.source.seed,
-        date: config.source.date,
+        date: config.source.date.unwrap(),
         plane,
         wind: Wind::Calm,
         airframe: physics::Multirotor::x500().unwrap(),
@@ -370,7 +370,7 @@ fn a_fixed_wing() {
     let to_the_north = Vec3::north_east_down::<meter_per_second>(25.0, 0.0, 0.0);
     let by_hand = ByHand {
         seed: config.source.seed,
-        date: config.source.date,
+        date: config.source.date.unwrap(),
         plane,
         wind: Wind::Calm,
         airframe: Aerosonde::new().unwrap(),

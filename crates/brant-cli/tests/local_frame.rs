@@ -91,18 +91,18 @@ fn in_a_room(name: &str, frame: LocalFrameConfig) -> FlightConfig {
         source: SimulatorSource {
             kind: SimulatorKind::Simulator,
             seed: 1,
-            date: Date {
+            date: Some(Date {
                 year: 2026,
                 month: 6,
                 day: 21,
-            },
-            start: StartConfig {
+            }),
+            start: Some(StartConfig {
                 latitude_deg: f64::NAN,
                 longitude_deg: f64::NAN,
                 height_m: f64::NAN,
                 course_deg: f64::NAN,
                 speed_m_s: None,
-            },
+            }),
             wind: WindConfig::None {},
             gnss_outage: None,
             mag_outage: None,
@@ -133,7 +133,7 @@ fn in_a_harbour(name: &str, frame: LocalFrameConfig) -> SailConfig {
     let mission = folder.join("mission.toml");
     fs::write(&mission, HARBOUR).unwrap();
     let mut config = SailConfig::new(mission, folder.join("out"));
-    config.source.start.latitude_deg = f64::NAN;
+    config.source.start.as_mut().unwrap().latitude_deg = f64::NAN;
     config.local_frame = Some(frame);
     config
 }
@@ -401,16 +401,16 @@ fn what_a_flight_in_a_room_cant_use_is_refused() {
     let good = in_a_room("refused", seen);
     fly::check(&good).unwrap();
     let cases: [(&str, Change); 15] = [
-        ("`local_frame`: pose", |config| {
+        ("[navigation.pose]", |config| {
             config.local_frame = Some(LocalFrameConfig::default());
         }),
-        ("`local_frame`: pose", |config| {
+        ("[navigation.pose]", |config| {
             config.local_frame = Some(LocalFrameConfig::assigned(LocalStartConfig::default()));
         }),
-        ("`local_frame`: start.north_m", |config| {
+        ("[navigation.start]: north_m", |config| {
             config.local_frame.as_mut().unwrap().start.north_m = 6e6;
         }),
-        ("`local_frame.pose`: position_m", |config| {
+        ("[navigation.pose]: position_m", |config| {
             config.local_frame.as_mut().unwrap().pose.as_mut().unwrap().position_m = 0.0;
         }),
         ("[vehicle]: kind", |config| config.vehicle.kind = VehicleKind::FixedWing),
@@ -443,7 +443,9 @@ fn what_a_flight_in_a_room_cant_use_is_refused() {
                 duration_s: 1.0,
             });
         }),
-        ("[arming]: most_imu_noise", |config| config.arming.most_imu_noise = 10.0),
+        ("[arming]: most_imu_noise", |config| {
+            config.arming.most_imu_noise = Some(10.0);
+        }),
         ("[estimator]: kind", |config| {
             config.estimator = EstimatorConfig::new(EstimatorKind::Ukf);
         }),
@@ -486,7 +488,7 @@ fn a_boat_with_only_an_imu_is_refused() {
 #[test]
 fn a_boat_in_a_harbour_doesnt_measure_the_noise_of_its_imu_either() {
     let mut config = in_a_harbour("noise", LocalFrameConfig::seen_by(PoseSensorConfig::motion_capture()));
-    config.arming.most_imu_noise = 1.0;
+    config.arming.most_imu_noise = Some(1.0);
     let refused = refusal(sail::check(&config));
     assert!(refused.starts_with("[arming]: most_imu_noise"), "{refused}");
 }
