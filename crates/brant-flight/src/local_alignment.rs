@@ -52,8 +52,9 @@
 //! [`LocalAlignmentConfig::position_from`] and [`heading_from`](LocalAlignmentConfig::heading_from) name one, which then has
 //! to have been heard for 5 s, at least once every 5 s. In three dimensions, this only counts while the vehicle
 //! stands. The start has the mean of about the last 5 s, and the uncertainty of a single measurement, because the errors
-//! of a source can last. In three dimensions, the source has to know the height as well. On a plane, the height is that of
-//! the assigned pose.
+//! of a source can last. On a plane, the height is that of the assigned pose. In three dimensions, it is that of the source,
+//! unless its positions [have none](PositionFix::has_height), as those of a lidar that scans level: then it is that of the
+//! assigned pose, too.
 //!
 //! **If a measurement contradicts those before, the 5 s begin again,** whether the source is wrong or somebody carries the
 //! vehicle. The same happens once the newest 5 s contradict the first: then the vehicle turns or drifts slowly, and the rest of its
@@ -248,6 +249,8 @@ pub struct LocalAlignment {
     positions: Agreement,
     /// From the point that is navigated to the one that the newest position is of.
     lever_arm: Vec3<Body, Position>,
+    /// Whether the positions say how high that is.
+    has_height: bool,
     /// The headings, each as the first of three numbers.
     headings: Agreement,
 }
@@ -265,6 +268,7 @@ impl LocalAlignment {
             config,
             positions: Agreement::new(Errors::Lasting),
             lever_arm: Vec3::zeros(),
+            has_height: false,
             headings: Agreement::new(Errors::Independent),
         })
     }
@@ -291,14 +295,19 @@ impl LocalAlignment {
 
     fn hear_position(&mut self, stamps: Stamps, fix: &PositionFix) -> Result<(), NavError> {
         check_position(fix)?;
-        let covariance = *fix.covariance.si();
         if self.config.position_from != Some(fix.source) || !self.counts(stamps.measured_at) {
             return Ok(());
         }
-        let (position, covariance) = if self.leveling.is_some() {
-            (*fix.position.si(), covariance)
+        let has_height = self.leveling.is_some() && fix.has_height();
+        if has_height != self.has_height {
+            self.positions.forget();
+            self.has_height = has_height;
+        }
+        let covariance = fix.covariance.si();
+        let (position, covariance) = if has_height {
+            (*fix.position.si(), *covariance)
         } else {
-            along_ground(fix.position.si(), &covariance)
+            along_ground(fix.position.si(), covariance)
         };
         let news = self.positions.hear(stamps, |from| position - from, &covariance);
         if news != News::Old {
@@ -357,16 +366,19 @@ impl LocalAlignment {
             source,
             problem: problem(reason, off_by),
         })?;
-        let variance = if self.leveling.is_some() {
-            // One number holds for every axis, so it has to cover the worst one.
-            covariance.diagonal().max()
-        } else {
-            covariance.m11.max(covariance.m22)
-        };
+        // One number holds for every axis, so it has to cover the worst one.
+        let along_ground = covariance.m11.max(covariance.m22);
+        let sigma = |variance| Length::new::<meter>(libm::sqrt(variance));
         Ok(Marker {
             position: Vec3::from_si(mean),
             lever_arm: self.lever_arm,
-            sigma: Length::new::<meter>(libm::sqrt(variance)),
+            sigma: if self.has_height {
+                sigma(along_ground.max(covariance.m33))
+            } else if self.leveling.is_some() {
+                sigma(along_ground).max(pose.position_sigma)
+            } else {
+                sigma(along_ground)
+            },
         })
     }
 
@@ -379,7 +391,7 @@ impl LocalAlignment {
         });
         let offset = *(attitude * marker.lever_arm).si();
         let mut position = *marker.position.si() - offset;
-        if self.leveling.is_none() {
+        if self.config.position_from.is_some() && !self.has_height {
             position.z = self.config.pose.position.si().z;
         }
         let position_sigma = position_sigma_with_lever_arm(marker.sigma, &offset, level.tilt_sigma, heading_sigma);
@@ -604,7 +616,11 @@ fn check_position(fix: &PositionFix) -> Result<(), NavError> {
             return Err(NavError::NonFinite { what });
         }
     }
-    let covariance = fix.covariance.si();
+    let covariance = if fix.has_height() {
+        *fix.covariance.si()
+    } else {
+        along_ground(fix.position.si(), fix.covariance.si()).1
+    };
     let what = "position fix covariance";
     if !covariance.iter().all(|number| number.is_finite()) {
         return Err(NavError::NonFinite { what });

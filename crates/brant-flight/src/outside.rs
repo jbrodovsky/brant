@@ -13,6 +13,8 @@
 //!    last one of its kind from this source.
 //! 2. **Its uncertainty.** Nobody is believed to be better than the [`OutsideLimits`] say. A source that claims more counts
 //!    as this good. Lower them for a vehicle that has motion capture and no GNSS.
+//!    A position whose deviation along down is infinite [has no height](PositionFix::has_height), as from a lidar that scans
+//!    level. It is judged by its place alone.
 //! 3. **Its way to the present.** It takes a while to work out a position and to send it. Meanwhile the vehicle moves on,
 //!    so the message is moved on as well, by what the estimator says of the motion since then. This makes a position more
 //!    uncertain by the deviation of the estimator's velocity, for each second that it is late.
@@ -634,14 +636,30 @@ pub(crate) fn deviation_along_ground(covariance: &Covariance<Ned, Position>) -> 
     north.max(east)
 }
 
-/// The covariance of a place whose height is only a stand-in: so uncertain that it says nothing in a comparison.
+/// The covariance of a place whose height is only a stand-in, as a [`PositionFix`] [says so](PositionFix::has_height).
 fn without_height(covariance: &Covariance<Ned, Position>) -> Covariance<Ned, Position> {
     let mut matrix = *covariance.si();
     matrix.fill_row(2, 0.0);
     matrix.fill_column(2, 0.0);
-    // 1000 km, which is far more than any stand-in is off.
-    matrix.m33 = 1e12;
+    matrix.m33 = f64::INFINITY;
     Covariance::from_si(matrix)
+}
+
+/// The square of a difference over its `uncertainty`. Without a height, only the first two numbers of both count. `None` if the
+/// uncertainty can't be one.
+fn squared_distance(difference: &Vector3<f64>, uncertainty: &Matrix3<f64>, has_height: bool) -> Option<f64> {
+    if has_height {
+        let factors = uncertainty.cholesky()?;
+        return Some(difference.dot(&factors.solve(difference)));
+    }
+    let along_ground = difference.xy();
+    let factors = uncertainty.fixed_view::<2, 2>(0, 0).into_owned().cholesky()?;
+    Some(along_ground.dot(&factors.solve(&along_ground)))
+}
+
+/// Whether a message from outside has all three numbers.
+fn has_height(sample: &SensorSample) -> bool {
+    !matches!(sample, SensorSample::Position(fix) if !fix.has_height())
 }
 
 /// A position with or without the right to correct an estimator that disagrees. Anything else stays as it is.
@@ -680,7 +698,7 @@ fn check_covariance(sample: &SensorSample) -> Result<(), OutsideTrouble> {
         SensorSample::Velocity(fix) => *fix.covariance.si(),
         _ => return Ok(()),
     };
-    if covariance.cholesky().is_some() {
+    if squared_distance(&Vector3::zeros(), &covariance, has_height(sample)).is_some() {
         return Ok(());
     }
     Err(OutsideTrouble::Refused(NavError::Invalid {
@@ -721,8 +739,11 @@ impl Difference {
             }
             _ => return Err(OutsideTrouble::Unused),
         };
-        let both = (uncertainty + known).cholesky().ok_or(OutsideTrouble::Rejected)?;
-        let distance = vector.dot(&both.solve(&vector));
+        // An estimator on a plane takes its height for known, and doesn't look at that of a measurement.
+        let is_on_a_plane = frame == NavigationFrame::Local && known.m33 == 0.0;
+        let has_height = has_height(sample) && !is_on_a_plane;
+        let distance = squared_distance(&vector, &(uncertainty + known), has_height);
+        let distance = distance.ok_or(OutsideTrouble::Rejected)?;
         if !distance.is_finite() {
             return Err(OutsideTrouble::Refused(NavError::NonFinite {
                 what: "outside message",
@@ -1171,6 +1192,96 @@ mod tests {
         assert!(distance(fix(now.position + up, true)) > LARGEST_DISTANCE);
         assert!(distance(fix(now.position + up, false)) < 0.1);
         assert!(distance(fix(solution(105.0).position + up, false)) > LARGEST_DISTANCE);
+    }
+
+    /// A lidar that scans level says nothing about the height. The vehicle has climbed to 1000 m meanwhile.
+    fn flat_position(at: &NavSolution, deviation: f64) -> SensorEvent {
+        let mut event = position(at, deviation);
+        if let SensorSample::Position(fix) = &mut event.sample {
+            fix.position = fix.position + Vec3::from_si(Vector3::z() * 1_000.0);
+            fix.covariance =
+                Covariance::from_standard_deviations::<length::meter>([deviation, deviation, f64::INFINITY]);
+        }
+        event
+    }
+
+    #[test]
+    fn a_position_without_a_height_is_judged_by_its_place() {
+        let mut listener = listener_in_a_room();
+        let now = in_a_room(5.0);
+        // It is also moved on, and nobody believes that it is perfect.
+        let SensorSample::Position(fix) = (listener.hear(now.time, &flat_position(&in_a_room(4.5), 1e-3), &now))
+            .unwrap()
+            .unwrap()
+            .sample
+        else {
+            panic!("another sample came back");
+        };
+        assert!(!fix.has_height());
+        assert!(
+            (fix.position - now.position).si().xy().norm() < 1e-9,
+            "{:?}",
+            fix.position
+        );
+        // 2 m/s for half a second.
+        let [north, east, _] = fix.covariance.standard_deviations::<length::meter>();
+        assert!(
+            (north - 1.0).abs() < 1e-3 && (east - 1.0).abs() < 1e-3,
+            "{north} {east}"
+        );
+
+        // 20 m off, and both together are good to 1.4 m.
+        let mut listener = listener_in_a_room();
+        let mut wrong = flat_position(&in_a_room(3.0), 1.0);
+        wrong.measured_at = Micros(4_900_000);
+        assert_eq!(listener.hear(now.time, &wrong, &now), Ok(None));
+        assert_eq!(trouble(&listener), Some(OutsideTrouble::Rejected));
+    }
+
+    /// A boat lies deeper than the plane of its navigation, and goes up and down with the waves. That is no reason to doubt motion
+    /// capture.
+    #[test]
+    fn a_vehicle_on_a_plane_is_only_compared_along_it() {
+        let mut now = in_a_room(5.0);
+        let mut covariance = *now.position_covariance.si();
+        covariance.m33 = 0.0;
+        now.position_covariance = Covariance::from_si(covariance);
+        let heard = |frame, north: f64| {
+            let mut listener = Listener::new(&now, OutsideLimits::default(), frame, false);
+            let mut fix = position(&now, 1e-3);
+            if let SensorSample::Position(fix) = &mut fix.sample {
+                fix.position = fix.position + Vec3::from_si(Vector3::new(north, 0.0, 5.0));
+            }
+            listener.hear(now.time, &fix, &now).unwrap().is_some()
+        };
+        assert!(heard(NavigationFrame::Local, 0.0));
+        assert!(!heard(NavigationFrame::Local, 20.0));
+        // It isn't on a plane if it isn't sure of its height.
+        now.position_covariance = Covariance::from_standard_deviations::<length::meter>([1.0, 1.0, 0.1]);
+        let mut listener = Listener::new(&now, OutsideLimits::default(), NavigationFrame::Local, false);
+        let mut fix = position(&now, 1e-3);
+        if let SensorSample::Position(fix) = &mut fix.sample {
+            fix.position = fix.position + Vec3::from_si(Vector3::z() * 5.0);
+        }
+        assert_eq!(listener.hear(now.time, &fix, &now), Ok(None));
+    }
+
+    #[test]
+    fn a_position_without_a_height_needs_a_covariance_along_the_ground() {
+        let now = in_a_room(5.0);
+        let mut impossible = flat_position(&now, 1.0);
+        if let SensorSample::Position(fix) = &mut impossible.sample {
+            let mut covariance = *fix.covariance.si();
+            covariance.m11 = -1.0;
+            fix.covariance = Covariance::from_si(covariance);
+        }
+        let mut listener = listener_in_a_room();
+        assert_eq!(listener.hear(now.time, &impossible, &now), Ok(None));
+        let found = trouble(&listener);
+        assert!(
+            matches!(found, Some(OutsideTrouble::Refused(NavError::Invalid { .. }))),
+            "{found:?}"
+        );
     }
 
     #[test]
