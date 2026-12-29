@@ -84,11 +84,17 @@ impl Located {
     /// that estimator, with its origin and north where the map has them: [`TangentPlane::local`] in a room, or one on the Earth.
     ///
     /// The errors of two scans one after the other are nearly the same, but an estimator takes them for independent. So don't give it
-    /// one of each scan, but one every second or so. The map doesn't know the height, so its deviation is 1 km.
+    /// one of each scan, but one every second or so. A multirotor soon loses its place without them, so give it two per second. The map doesn't
+    /// know the height. In a room, the position says so and [has none](PositionFix::has_height). An estimator on the Earth may refuse that, so there its deviation is 1 km.
     pub fn samples(&self, plane: &TangentPlane, source: SourceId) -> [SensorSample; 2] {
         let place = Place::new(&self.pose);
         let flat = Vec3::<Ltp, Position>::from_si(Vector3::new(place.position.x, place.position.y, 0.0));
-        let mut covariance = Matrix3::from_diagonal(&Vector3::repeat(HEIGHT * HEIGHT));
+        let mut covariance = Matrix3::zeros();
+        covariance.m33 = if plane.is_local() {
+            f64::INFINITY
+        } else {
+            HEIGHT * HEIGHT
+        };
         let horizontal = self.covariance.fixed_view::<2, 2>(0, 0);
         covariance.fixed_view_mut::<2, 2>(0, 0).copy_from(&horizontal);
         [
@@ -129,7 +135,7 @@ impl Whereabouts {
     }
 }
 
-/// The deviation of a height of which nothing is known, in metres.
+/// The deviation of a height of which nothing is known, in metres, on the Earth.
 const HEIGHT: f64 = 1000.0;
 /// A wall this far away, in metres, is off by as much as the map if the heading is.
 const FAR: f64 = 5.0;

@@ -6,8 +6,8 @@ use serde::Deserialize;
 
 use super::sensors::SensorsSection;
 use super::{
-    ArmingConfig, ConfigError, Date, EstimatorConfig, EstimatorSection, GuidanceConfig, ImuKey, MissionSource,
-    OutageConfig, Output, SensorsConfig, SimulatorKind, StartConfig, read_flight,
+    ArmingConfig, ConfigError, Date, EstimatorConfig, EstimatorSection, GuidanceConfig, ImuKey, LocalFrameConfig,
+    MissionSource, OutageConfig, Output, SensorsConfig, SimulatorKind, StartConfig, read_flight,
 };
 
 /// The settings of a trip on simulated water. The sections have the names of those of a [`FlightConfig`](super::FlightConfig), and
@@ -97,6 +97,9 @@ pub struct SailConfig {
     /// Where to go.
     /// Unit: none (dimensionless or a table). Default: required.
     pub mission: MissionSource,
+    /// A harbour in place of the Earth, for a trip without GNSS. A file has no key for it yet.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub local_frame: Option<LocalFrameConfig>,
     /// Where the results go.
     /// Unit: none (dimensionless or a table). Default: required.
     pub output: Output,
@@ -143,6 +146,7 @@ impl SailConfig {
                 integral_gain_m_s: None,
             },
             mission: MissionSource { file: mission },
+            local_frame: None,
             output: Output::new(folder),
         }
     }
@@ -161,7 +165,11 @@ impl SailConfig {
 
     /// The sensors on board, also if the config doesn't say.
     pub fn sensors_on_board(&self) -> SensorsConfig {
-        self.sensors.clone().unwrap_or_else(SensorsConfig::afloat)
+        let usual = || match self.local_frame {
+            Some(_) => SensorsConfig::only_imu(),
+            None => SensorsConfig::afloat(),
+        };
+        self.sensors.clone().unwrap_or_else(usual)
     }
 }
 
@@ -200,6 +208,7 @@ impl SailFile {
             arming: self.arming,
             guidance: self.guidance,
             mission: self.mission,
+            local_frame: None,
             output: self.output,
         }
     }

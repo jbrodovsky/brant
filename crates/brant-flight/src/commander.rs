@@ -55,13 +55,35 @@
 //!
 //! - **Set the [`lost_limits`](CommanderConfig::lost_limits), which decide when it stops.** Those of
 //!   [`lost_limits()`](crate::lost_limits) are for aircraft: a robot in a room would drive on until its position is uncertain by
-//!   50 m.
+//!   50 m. A vehicle goes on for the time [`lasting`](crate::LostLimits::lasting) after that.
 //! - If all that a source says is rejected, the position is [doubted](Armed::doubts) after the `silence`. If the
 //!   source comes and goes, so does the doubt. **That stops nothing.** The vehicle may have been somewhere else than you said, so look at the doubts and at
 //!   [`Status::outside`](crate::Status::outside).
 //! - A vehicle that started from a source is doubted whenever the source is silent for too long. If a robot starts at a tag
 //!   and sees the next one much later, make both times as long as its wheels are good enough.
-//! - One that [can lose height](Manoeuvres::can_lose_height) always needs something that sees it.
+//!
+//! **A multirotor always needs something that sees it,** as every vehicle that [can lose height](Manoeuvres::can_lose_height).
+//! A [`LocalNavigator`](strapdown::LocalNavigator) goes by its IMU, which loses the position within seconds:
+//!
+//! - It doesn't take off before a source has shown its position and something has shown its height, also from an assigned
+//!   pose. After [`LASTING_DOUBT`](crate::LASTING_DOUBT) without that, it gives up.
+//! - A position [without a height](strapdown::PositionFix::has_height), as from a lidar that scans level, needs a range finder
+//!   or a barometer beside it. Motion capture and tags show the height themselves.
+//! - **Heights count from the start, and a barometer only shows how they change.** Its first reading after the vehicle was armed
+//!   counts as the height of the start, whatever the pressure is. What the weather changes from then on looks like a climb: some
+//!   20 cm in a minute are usual. With a barometer alone, a simulated x500 lost its height after two and a half minutes.
+//! - **A range finder needs a level floor, and a barometer beside it.** It takes the floor to be where the
+//!   [`LocalConfig`](strapdown::LocalConfig::floor) has it. Over a table, the navigation first rejects its readings, and then takes the
+//!   table for the floor: the vehicle climbs, and often no failsafe notices. Over a table 12 m long and 0.7 m high, a simulated x500 with
+//!   a range finder alone was up to 1.4 m too high, and 15 cm with a barometer too. **That is no upper limit:** the descent of a
+//!   failsafe goes by the same navigation, and after such a table a few simulated vehicles climbed on and on. So never fly by a
+//!   range finder alone where the floor isn't level. Where there is furniture or are stairs, set
+//!   `floor` to `None` and use another source of the height. The range finder then only finds the ground for the landing.
+//! - The point that is navigated is above the floor while the vehicle stands. If the origin of the frame is where that point
+//!   starts, the floor is lower than the origin by as much: -0.22 m for an x500.
+//! - Use [`indoor_lost_limits`](crate::indoor_lost_limits) and [`indoor_health_limits`](crate::indoor_health_limits), and a
+//!   [`return_height`](CommanderConfig::return_height) below the ceiling. [What happens when a sensor is
+//!   lost](crate::failsafe#in-a-room-or-a-harbour) depends on them.
 //!
 //! All parts have to be for the same frame. What doesn't fit is refused:
 //!
@@ -124,8 +146,9 @@ use crate::outside::as_believed;
 use crate::route::Route;
 use crate::start_source::StartSources;
 use crate::{
-    Armed, ControlFault, CourseLaw, Doubts, Failure, Fences, FromPath, Manoeuvres, Mission, MotionLaw, NavigationFrame,
-    NotReady, Obstacle, OutsideLimits, PathFollower, PositionSource, Refusal, Request, SourceRanking, arming,
+    Armed, ControlFault, CourseLaw, Doubts, Failure, Fences, FromPath, LostLimits, Manoeuvres, Mission, MotionLaw,
+    NavigationFrame, NotReady, Obstacle, OutsideLimits, PathFollower, PositionSource, Refusal, Request, SourceRanking,
+    arming,
 };
 
 /// How far a vehicle may be from where its fences were checked, in metres, until that is done again before it is armed.
@@ -141,11 +164,13 @@ pub struct CommanderConfig<A> {
     pub actuators_off: A,
     /// The one of the autopilot: [`AutopilotConfig::samples_per_command`](crate::AutopilotConfig::samples_per_command).
     pub samples_per_command: u32,
-    /// From when on the navigation isn't trusted.
+    /// From when on the navigation isn't trusted, so that the vehicle doesn't take off. The default of [`HealthLimits`] is for GNSS,
+    /// and [`indoor_health_limits`](crate::indoor_health_limits) are for a multirotor in a room.
     pub health_limits: HealthLimits,
-    /// From when on it is lost, and the vehicle comes down: [`lost_limits`](crate::lost_limits). In between, the vehicle
-    /// doesn't take off, but flies on.
-    pub lost_limits: HealthLimits,
+    /// From when on it is lost, and the vehicle comes down. In between, it flies on. [`lost_limits`](crate::lost_limits) are for
+    /// aircraft outdoors, [`indoor_lost_limits`](crate::indoor_lost_limits) for a multirotor in a room, and
+    /// [`otter::harbour_lost`](crate::otter::harbour_lost) for a boat in a harbour.
+    pub lost_limits: LostLimits,
     /// How high above the start a [return](crate::Mode::Return) is flown at least.
     pub return_height: Length,
     /// How exact a source [from outside](crate::outside) can be at best, for the start and in flight. The default is right
@@ -282,9 +307,9 @@ where
     ///
     /// Returns a [`ControlFault`] if a setting can't work:
     ///
-    /// - a [`Setting`](ControlFault::Setting) if `samples_per_command` is zero, or if `return_height` isn't a number of
-    ///   zero or more;
-    /// - a [`Navigation`](ControlFault::Navigation) if one of the `health_limits` isn't a number above zero.
+    /// - a [`Setting`](ControlFault::Setting) if `samples_per_command` is zero, if `return_height` isn't a number of
+    ///   zero or more, or if `lasting` of the `lost_limits` is zero;
+    /// - a [`Navigation`](ControlFault::Navigation) if one of the `health_limits` or the `lost_limits` isn't a number above zero.
     pub fn new(
         alignment: G,
         make_estimator: F,

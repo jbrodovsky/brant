@@ -217,6 +217,12 @@ where
 {
     /// The same with another alignment, and for a vehicle that is said to navigate in `frame`.
     pub(crate) fn on(vehicle: V, sure_after: Micros, alignment: G, frame: NavigationFrame) -> Self {
+        Self::by(vehicle, sure_after, alignment, CommanderConfig { frame, ..config() })
+    }
+
+    /// The same with other settings.
+    pub(crate) fn by(vehicle: V, sure_after: Micros, alignment: G, config: CommanderConfig<Word>) -> Self {
+        let frame = config.frame;
         let belief = Rc::new(Cell::new(Belief {
             north: 0.0,
             up: 0.0,
@@ -226,7 +232,6 @@ where
         let make_estimator: MakeEstimator =
             Box::new(move |start| Ok(Certain::new(start, sure_after, Rc::clone(&believed), frame)));
         let follower = PathFollower::new(LineOfSight::new(20.0).unwrap());
-        let config = CommanderConfig { frame, ..config() };
         Self {
             commander: Commander::new(alignment, make_estimator, follower, NoTorque, vehicle, config).unwrap(),
             time: Micros(0),

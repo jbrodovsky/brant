@@ -1526,7 +1526,7 @@
             }
           ],
           "default": null,
-          "description": "The range finder that looks down, for a landing. The estimator doesn't use it.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference."
+          "description": "The range finder that looks down, for a landing. The estimator only uses it in a local frame.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference."
         }
       },
       "type": "object"

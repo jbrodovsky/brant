@@ -4,13 +4,11 @@ use std::fs::{self, File};
 use std::io::Write as _;
 use std::path::PathBuf;
 
-use brant_flight::PathSetpoint;
+use brant_flight::{NavigationFrame, PathSetpoint};
 use brant_msgs::message::{OutsideStatus, Status};
 use strapdown::uom::si::f64::{Angle, Length, Velocity};
 use strapdown::uom::si::{angle, length, velocity};
-use strapdown::{
-    Ecef, Geodetic, MeasurementReport, Micros, NavSolution, Position, SensorEvent, SensorSample, StartState, Vec3,
-};
+use strapdown::{Ecef, MeasurementReport, Micros, NavSolution, Position, SensorEvent, SensorSample, StartState, Vec3};
 use strapdown_physics::VehicleId;
 
 use super::error::{FlightError, Section};
@@ -55,7 +53,7 @@ const fn file_names(medium: Medium) -> [&'static str; 3] {
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Moment {
     pub(super) truth: FlightTruth,
-    /// The true height above the ellipsoid.
+    /// The true height above the ellipsoid, or in a local frame, above its origin.
     pub(super) height: Length,
     pub(super) solution: NavSolution,
     pub(super) actuators: ActuatorSettings,
@@ -91,6 +89,7 @@ pub(super) struct Recorder {
     track: GroundTrack,
     over_time: TimePlot,
     medium: Medium,
+    frame: NavigationFrame,
     /// The last heading of each line, so that it goes on beyond a half turn.
     headings: [Option<f64>; 3],
     /// What the log calls the estimator.
@@ -105,8 +104,13 @@ pub(super) struct Recorder {
 
 impl Recorder {
     /// Makes the files in the folder of `output`, and the folder if there is none. `name` is what the output calls the
-    /// estimator, and `medium` says what is plotted over time.
-    pub(super) fn create(output: &Output, name: &str, medium: Medium) -> Result<Self, FlightError> {
+    /// estimator, and `medium` says what is plotted over time. All positions are in this `frame`.
+    pub(super) fn create(
+        output: &Output,
+        name: &str,
+        medium: Medium,
+        frame: NavigationFrame,
+    ) -> Result<Self, FlightError> {
         let solution_interval = output
             .solution_interval()
             .ok_or_else(|| Section::new("[output]").refuse("solution_interval_s: it must be zero or more seconds"))?;
@@ -122,17 +126,31 @@ impl Recorder {
         let (over_time, over_time_file) = Unfinished::create(&folder.join(plot_name))?;
         let [truth, legs] = OTHER_LINES;
         let names = [truth, legs, name];
+        let track_plot = GroundTrack::new(names.into_iter(), PLOT_SPACING);
+        let (log, track_plot, heights) = match frame {
+            NavigationFrame::Geodetic => (
+                LogWriter::start(unfinished_log.path(), log_file)?,
+                track_plot,
+                "Height above the ellipsoid (m)",
+            ),
+            NavigationFrame::Local => (
+                LogWriter::start_local(unfinished_log.path(), log_file)?,
+                track_plot.on_local_plane(),
+                "Height above the origin (m)",
+            ),
+        };
         Ok(Self {
-            log: LogWriter::start(unfinished_log.path(), log_file)?,
+            log,
             plot_files: [track_file, over_time_file],
             unfinished_log,
             unfinished_plots: [track, over_time],
             failed_log,
-            track: GroundTrack::new(names.into_iter(), PLOT_SPACING),
+            track: track_plot,
             medium,
+            frame,
             over_time: match medium {
                 Medium::Air => TimePlot::new("Height and airspeed")
-                    .with_panel("Height above the ellipsoid (m)", &names, PLOT_SPACING)
+                    .with_panel(heights, &names, PLOT_SPACING)
                     .with_panel("Airspeed (m/s)", &[truth], PLOT_SPACING),
                 Medium::Water => TimePlot::new("Speed and heading")
                     .with_panel("Speed over the ground (m/s)", &names, PLOT_SPACING)
@@ -228,8 +246,8 @@ impl Recorder {
             self.over_time.add(HEIGHT, PATH, time, meters(setpoint.closest.height));
         }
         self.over_time.add(HEIGHT, TRUTH, time, meters(moment.height));
-        if let Ok(place) = Geodetic::from_ecef(&moment.solution.position) {
-            self.over_time.add(HEIGHT, ESTIMATE, time, meters(place.height()));
+        if let Ok(height) = self.frame.height_of(&moment.solution.position) {
+            self.over_time.add(HEIGHT, ESTIMATE, time, meters(height));
         }
         let airspeed = moment.truth.airspeed.get::<velocity::meter_per_second>();
         self.over_time.add(AIRSPEED, TRUTH, time, airspeed);
@@ -237,10 +255,10 @@ impl Recorder {
 
     fn plot_heading(&mut self, moment: &Moment) {
         let (time, state, solution) = (moment.truth.time, &moment.truth.state, &moment.solution);
-        let Ok(place) = Geodetic::from_ecef(&state.position) else {
+        let Ok(from_ned) = self.frame.ned_to_ecef(&state.position) else {
             return;
         };
-        let to_ned = place.ned_to_ecef().inverse();
+        let to_ned = from_ned.inverse();
         for (line, velocity, attitude) in [
             (TRUTH, state.velocity, state.attitude),
             (ESTIMATE, solution.velocity, solution.attitude),
@@ -425,7 +443,13 @@ mod tests {
     #[test]
     fn the_paths_of_a_mission_are_lines_of_their_own() {
         let folder = scratch("mission_paths");
-        let mut recorder = Recorder::create(&Output::new(folder.clone()), "ekf", Medium::Air).unwrap();
+        let mut recorder = Recorder::create(
+            &Output::new(folder.clone()),
+            "ekf",
+            Medium::Air,
+            NavigationFrame::Geodetic,
+        )
+        .unwrap();
         recorder.start(&start_state(), &place(0.0, 0.0, 0.0), &[]).unwrap();
         for number in 0..7_u32 {
             let mut moment = distinct_moment(number);
@@ -472,7 +496,7 @@ mod tests {
             solution_interval_s: 4.0,
             ..Output::new(folder.clone())
         };
-        let mut recorder = Recorder::create(&output, "ekf", Medium::Air).unwrap();
+        let mut recorder = Recorder::create(&output, "ekf", Medium::Air, NavigationFrame::Geodetic).unwrap();
         recorder.start(&start_state(), &place(0.0, 0.0, 0.0), &[]).unwrap();
         for (seconds, mode) in (0..).zip(modes) {
             let mut moment = distinct_moment(seconds);
@@ -517,7 +541,13 @@ mod tests {
     #[test]
     fn a_trip_has_its_speed_and_heading_drawn() {
         let folder = scratch("trip");
-        let mut recorder = Recorder::create(&Output::new(folder.clone()), "ekf", Medium::Water).unwrap();
+        let mut recorder = Recorder::create(
+            &Output::new(folder.clone()),
+            "ekf",
+            Medium::Water,
+            NavigationFrame::Geodetic,
+        )
+        .unwrap();
         recorder.start(&start_state(), &place(0.0, 0.0, 0.0), &[]).unwrap();
         for number in 0..=5_u32 {
             let mut moment = distinct_moment(number);
@@ -576,7 +606,7 @@ mod tests {
             height: meters(250.0),
         };
 
-        let mut recorder = Recorder::create(&output, "mine", Medium::Air).unwrap();
+        let mut recorder = Recorder::create(&output, "mine", Medium::Air, NavigationFrame::Geodetic).unwrap();
         let legs = legs::plan(&[leg], begin).unwrap();
         recorder.start(&start, &place(0.0, 0.0, 0.0), &legs).unwrap();
         recorder.add_events(&[fix], &[]).unwrap();

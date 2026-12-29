@@ -14,6 +14,7 @@
 
 mod drive;
 mod flight;
+mod local;
 mod mavlink;
 mod mission;
 mod record;
@@ -37,6 +38,7 @@ pub use flight::{
     LegConfig, MissionSource, OrbitDirection, OutageConfig, SimulatorKind, SimulatorSource, StartConfig, VehicleConfig,
     VehicleKind, WindConfig,
 };
+pub use local::{LocalFrameConfig, LocalStartConfig, PoseSensorConfig};
 pub use mavlink::{MavlinkConfig, OdometryConfig};
 pub(crate) use mission::geofences;
 pub use mission::{FenceConfig, FenceError, FenceKind, ItemConfig, MissionConfig};

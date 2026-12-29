@@ -3,7 +3,7 @@
 //! | What goes wrong | What the vehicle does | Until |
 //! |---|---|---|
 //! | [A part fails](Failsafe::PartFails) for [`LASTING_FAILURE`]: there is no state, no attitude or no actuator setting | Its actuators go off, wherever it is | It is disarmed |
-//! | [The navigation is lost](Failsafe::NavigationLost): for [`LASTING_DOUBT`](crate::LASTING_DOUBT) it has been more uncertain than the [`lost_limits`] | It comes down level | It can be trusted again, or it is on the ground |
+//! | [The navigation is lost](Failsafe::NavigationLost): for the [`lasting`](LostLimits::lasting) time of the [`lost_limits`] it has been more uncertain than they allow | It comes down level | It can be trusted again, or it is on the ground |
 //! | [It can't follow its path](Failsafe::CannotFollow) for [`LASTING_FAILURE`] | It comes down level | It is on the ground |
 //! | [It loses height](Failsafe::LosesHeight) and can't get back to its leg | It comes down level | It is on the ground |
 //! | [It is on the wrong side of a fence](Failsafe::OutsideFence) | It returns | It is asked for something else |
@@ -26,12 +26,47 @@
 //! the height of what it goes on with or to that of a return, whichever is higher. From there it goes straight to its
 //! line. **Nobody has checked that way:** it isn't one of the mission. The fences still hold.
 //!
+//! # In a room or a harbour
+//!
+//! In a [local frame](crate::NavigationFrame::Local), the table is the same. How soon the navigation is lost depends on the
+//! `lost_limits`, and those for aircraft are far too wide for walls that are 3 m away. These times are from simulated vehicles with a
+//! cheap IMU, without wind: an x500 that flies at 1 m/s and 1.5 m high with [`indoor_lost_limits`], and an Otter with
+//! [`otter::harbour_lost`](crate::otter::harbour_lost). Both act once the navigation has been lost for [a second](LostLimits::lasting).
+//!
+//! | What is lost | x500 | Otter |
+//! |---|---|---|
+//! | The position and the heading | It comes down after 3 to 4 s, and stands after 6 to 8 s. | It stops its propellers after 2.5 s, or after 2 minutes with a log for its speed and its turns. |
+//! | The height, beside a flat lidar | It comes down after 9 to 10 s, and stands after 12 to 14 s. | It needs none. |
+//! | One of two sensors for the height | It flies on. | |
+//! | All but the IMU | As for the position. | It stops its propellers after 3 s. |
+//! | The IMU | Its motors go off after 0.14 s. | It sails on while cameras show its position and its heading. |
+//! | Everything | The same. | Its propellers stop after 0.4 s. |
+//!
+//! **A vehicle needs room ahead of it and beside it.** It goes on with its mission until its navigation is lost, and is still
+//! moving when it stops trying. Without a position, it doesn't know that it drifts either. This is how far away from the place of the
+//! loss, along its line and across it, they came to a stop:
+//!
+//! | What is lost | x500 ahead | beside | Otter ahead | beside |
+//! |---|---|---|---|---|
+//! | The position and the heading | 7 m | 1.5 m | 4.5 m, in waves of 30 cm 6 m | 0.5 m, in waves 4 m |
+//! | The height, beside a flat lidar | 13 m | 1 m | | |
+//!
+//! Without its height, the x500 still sees its place, so it follows its mission for those 9 s. With a log, the Otter goes on for 2
+//! minutes and gets lost slowly: in waves it was up to 14 m beside its line by then.
+//!
+//! **A short gap changes nothing.** An x500 with a flat lidar flew on through gaps of 2 s in its fixes, and so did the Otter. With gaps
+//! of 3 s they may stop, and go on when they see their place again. So give a multirotor at least two fixes per second.
+//!
+//! **A fence holds for as long as the navigation says where the vehicle is,** and that is until it is lost. In those seconds, it is
+//! as exact as the navigation, which gets worse. Once the vehicle comes down or drifts, no fence turns it back.
+//!
 //! # What it doesn't notice
 //!
 //! - **An IMU that is wrong,** but goes on. The estimator believes it.
 //! - **A heading that is wrong** by more than the estimator says, as beside a magnet.
 //! - **A loss of height while it holds a command,** such as in a take-off or while another program
-//!   [steers](crate::Commander::steer) it. Only a leg says how high it should be.
+//!   [steers](crate::Commander::steer) it. Only a leg says how high it should be. In a room it notices none at all, because
+//!   it looks for 20 m.
 //! - **An empty battery.** There is none yet.
 
 use core::fmt;
@@ -41,7 +76,7 @@ use strapdown::uom::si::{angle, length, velocity};
 use strapdown::{HealthLimits, Micros};
 
 use crate::mode::Activity;
-use crate::{Doubted, Failure, Mode, Status};
+use crate::{ControlFault, Doubted, Failure, LASTING_DOUBT, Mode, Status};
 
 /// For how long a part may fail before a vehicle acts on it.
 ///
@@ -49,16 +84,73 @@ use crate::{Doubted, Failure, Mode, Status};
 /// just after a corner caught itself in each of 300 flights.
 pub const LASTING_FAILURE: Micros = Micros(140_000);
 
-/// From which uncertainty on the navigation is lost, for
-/// [`CommanderConfig::lost_limits`](crate::CommanderConfig::lost_limits).
+/// When the navigation of a vehicle is lost, for [`CommanderConfig::lost_limits`](crate::CommanderConfig::lost_limits).
+///
+/// There are numbers for [aircraft](lost_limits), for a [multirotor in a room](indoor_lost_limits), and for a boat on [open
+/// water](crate::otter::lost) and [in a harbour](crate::otter::harbour_lost). For others, change the uncertainty of one of them. A
+/// [`From`] adds the time of [`LASTING_DOUBT`]:
+///
+/// ```
+/// use brant_flight::strapdown::HealthLimits;
+/// use brant_flight::strapdown::uom::si::f64::Length;
+/// use brant_flight::strapdown::uom::si::length::meter;
+/// use brant_flight::{LASTING_DOUBT, LostLimits, lost_limits};
+///
+/// let of_a_robot = LostLimits::from(HealthLimits {
+///     position: Length::new::<meter>(5.0),
+///     ..lost_limits().uncertainty
+/// });
+/// assert_eq!(of_a_robot.lasting, LASTING_DOUBT);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LostLimits {
+    /// How uncertain it is at least then. The times without a measurement in here count for nothing.
+    pub uncertainty: HealthLimits,
+    /// For how long it has to be that uncertain, without a break: more than zero.
+    ///
+    /// The vehicle still goes on with its mission meanwhile. In a room, a second is a metre nearer to the wall. But a gap in the
+    /// fixes that is over soon shouldn't bring it down. A very long time means that a lost navigation never stops the vehicle.
+    pub lasting: Micros,
+}
+
+impl LostLimits {
+    /// Checks that every number can be used.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`Navigation`](ControlFault::Navigation) if a limit of the `uncertainty` isn't a number above zero, and a
+    /// [`Setting`](ControlFault::Setting) if `lasting` is zero.
+    pub fn check(&self) -> Result<(), ControlFault> {
+        self.uncertainty.check()?;
+        if self.lasting == Micros(0) {
+            return Err(ControlFault::Setting("lost_limits: lasting is zero"));
+        }
+        Ok(())
+    }
+}
+
+impl From<HealthLimits> for LostLimits {
+    /// It is lost after [`LASTING_DOUBT`].
+    fn from(uncertainty: HealthLimits) -> Self {
+        Self {
+            uncertainty,
+            lasting: LASTING_DOUBT,
+        }
+    }
+}
+
+/// When the navigation of an aircraft outdoors is lost.
 ///
 /// The position may be off by 50 m, the height by 20 m, the velocity by 5 m/s, the tilt by 5 degrees and the heading by
-/// 45 degrees (RMS). After a gap of the IMU data in a hard turn, the tilt can be uncertain by more than that. Then it
-/// isn't sure that the estimator finds back.
+/// 45 degrees (RMS), and for [`LASTING_DOUBT`] also by more. After a gap of the IMU data in a hard turn, the tilt can be uncertain
+/// by more than that. Then it isn't sure that the estimator finds back.
 ///
 /// The times without a measurement have no limit. What counts is how uncertain that has made the navigation.
-pub fn lost_limits() -> HealthLimits {
-    HealthLimits {
+///
+/// **This is far too much for a room or a harbour.** [`indoor_lost_limits`] and [`otter::harbour_lost`](crate::otter::harbour_lost)
+/// are for those.
+pub fn lost_limits() -> LostLimits {
+    LostLimits::from(HealthLimits {
         position: Length::new::<length::meter>(50.0),
         height: Length::new::<length::meter>(20.0),
         velocity: Velocity::new::<velocity::meter_per_second>(5.0),
@@ -66,6 +158,43 @@ pub fn lost_limits() -> HealthLimits {
         heading: Angle::new::<angle::degree>(45.0),
         silence: Micros(u64::MAX),
         attitude_silence: Micros(u64::MAX),
+    })
+}
+
+/// The [`lost_limits`] of a multirotor in a room, where walls are a few metres away and a source shows its place to centimetres.
+///
+/// The position may be off by 15 cm, the height by 25 cm, the velocity by 0.5 m/s, the tilt by 5 degrees and the heading by 20
+/// degrees (RMS), and by more for a second. The limits for the outdoors would let it fly on for half a minute without its source, and
+/// by then it is far beyond the walls. [`indoor_health_limits`] go with these.
+///
+/// They are for a source that shows the place at least twice per second. With one fix per second, 2 of 30 simulated flights by a flat
+/// lidar came down for nothing. How much room a loss takes is [above](self#in-a-room-or-a-harbour).
+pub fn indoor_lost_limits() -> LostLimits {
+    LostLimits {
+        uncertainty: HealthLimits {
+            position: Length::new::<length::meter>(0.15),
+            height: Length::new::<length::meter>(0.25),
+            velocity: Velocity::new::<velocity::meter_per_second>(0.5),
+            heading: Angle::new::<angle::degree>(20.0),
+            ..lost_limits().uncertainty
+        },
+        lasting: Micros(1_000_000),
+    }
+}
+
+/// From when on the navigation of a multirotor in a room isn't trusted, for
+/// [`CommanderConfig::health_limits`](crate::CommanderConfig::health_limits): so that it doesn't take off.
+///
+/// The position may be off by 10 cm, the height by 15 cm, the velocity by 0.2 m/s, the tilt by 2 degrees and the heading by 10 degrees
+/// (RMS). It needs a measurement of each every 2 s, but for the tilt and the heading, which are good for a minute.
+pub fn indoor_health_limits() -> HealthLimits {
+    HealthLimits {
+        position: Length::new::<length::meter>(0.1),
+        height: Length::new::<length::meter>(0.15),
+        velocity: Velocity::new::<velocity::meter_per_second>(0.2),
+        heading: Angle::new::<angle::degree>(10.0),
+        silence: Micros(2_000_000),
+        ..HealthLimits::default()
     }
 }
 

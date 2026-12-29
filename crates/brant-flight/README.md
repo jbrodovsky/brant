@@ -19,7 +19,8 @@ This crate is the core of [Brant](../../README.md). It has:
   vehicle flies the same without any, and the status says of each source whether it is of use;
 - a start in a frame that is nowhere on the Earth (`LocalAlignment`), such as that of a room: at once on a plane, and with an
   IMU at rest in three dimensions. `NavigationFrame` says what a position means there, and a commander with it flies whole
-  missions without a place on the Earth. A robot can do so by its wheels alone;
+  missions without a place on the Earth. A robot can do so by its wheels alone. `indoor_lost_limits` and
+  `x500::indoor_manoeuvres` suit a room, and `otter::harbour_lost` a harbour;
 - a ranking of the sources of positions, GNSS among them (`SourceRanking`): the best one that works leads, and the others
   are only compared with the navigation;
 - the state that control works on, relative to a local tangent plane (`FlightState`), made from a
@@ -98,6 +99,11 @@ estimates from an IMU and GNSS. In five runs it comes within 3 m of each place a
 
 **So does a [boat](tests/closed_loop/boat_mission.rs)** with two propellers, in a current of 0.5 m/s and in waves of 30 cm. It passes
 each place and holds the last one within 8 m. Without GNSS, it stops its propellers and drifts until it knows its place again.
+
+**In a [local frame](tests/local_frame/), neither needs GNSS nor a place on the Earth.** The x500 flies a mission in a room by motion capture,
+tags or a flat lidar, with a range finder or a barometer where they don't show the height. The boat sails by cameras or by its log. If they stop,
+the x500 comes down and the boat stops its propellers. There, their sensors have a stated noise and nothing else. The
+[guide](../../docs/guides/extending/outside.md#fly-in-a-room) has a flight by simulated scans and pictures.
 
 What the commander itself does is [tested](tests/commander/) with a vehicle that only pretends to fly.
 

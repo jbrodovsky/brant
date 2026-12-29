@@ -44,7 +44,7 @@ A robot in a room has no place on the Earth. Its maps and goals are metres north
 `--to 7.5,9.5` is 7.5 m north and 9.5 m east. North is up on the map.
 
 In code, `NavigationFrame` says which of the two a position is in. In the `Local` frame, the three numbers of an `Ecef` position are north,
-east and down of your point, a height is above that point, and nothing turns with the Earth. The numbers alone can't tell the
+east and down of your point, a height is above that point (minus the down coordinate), and nothing turns with the Earth. The numbers alone can't tell the
 two apart, so a `CommanderConfig` names the frame. Missions are the same in both: their places count from where the vehicle is
 armed, along the axes of its frame. How a vehicle [starts there](../guides/extending/outside.md#start-without-a-place-on-the-earth) is different, too.
 
@@ -61,7 +61,7 @@ well.
 - Mission files and QGroundControl expect heights relative to the start rather than the WGS84 ellipsoid.
 - The controllers of `regulate` and the laws of `orientate` accept plain numbers without compile-time unit checks; Brant
   converts to metres, seconds and radians at the boundary.
-- Room coordinates have no geographic origin on the Earth.
+- Room coordinates have no geographic origin on the Earth. A barometer shows only changes of the height there, counted from the start.
 
 ## Related pages
 

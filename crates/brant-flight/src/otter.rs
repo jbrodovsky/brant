@@ -6,11 +6,14 @@
 
 use regulate::OutputLimits;
 use regulate::pid::{Gains, Pid};
-use strapdown::HealthLimits;
-use strapdown::uom::si::f64::{AngularVelocity, Length, Time, Velocity};
-use strapdown::uom::si::{angular_velocity, length, time, velocity};
+use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, Time, Velocity};
+use strapdown::uom::si::{acceleration, angle, angular_velocity, length, time, velocity};
+use strapdown::{AccelNoise, HealthLimits, Micros, PlanarConfig, TangentPlane};
 
-use crate::{ControlFault, PathLaws, PidSteering, PropellerBoatManoeuvres, PropellerBoatProperties, lost_limits, x500};
+use crate::{
+    ControlFault, LostLimits, PathLaws, PidSteering, PropellerBoatManoeuvres, PropellerBoatProperties, lost_limits,
+    x500,
+};
 
 /// What its two propellers can give together, in N.
 const MOST_THRUST: f64 = 239.0;
@@ -85,12 +88,61 @@ pub fn manoeuvres() -> PropellerBoatManoeuvres {
     }
 }
 
+/// How it sails a mission in a basin or a harbour, where it knows its place to centimetres: at 1 m/s, and as [`manoeuvres`]
+/// otherwise.
+///
+/// The distances are half as long as the boat, and too short for GNSS.
+pub fn harbour_manoeuvres() -> PropellerBoatManoeuvres {
+    let meters = Length::new::<length::meter>;
+    PropellerBoatManoeuvres {
+        line_speed: Velocity::new::<velocity::meter_per_second>(1.0),
+        arrival_distance: meters(1.0),
+        hold_distance: meters(1.5),
+        ..manoeuvres()
+    }
+}
+
+/// When it counts as lost in a basin or a harbour: if its position is more uncertain than its length of 2 m, its velocity than 0.5
+/// m/s, or its heading than 20 degrees (RMS). It then stops its propellers.
+///
+/// **How soon that is depends on what is left.** With a log that shows its speed and its turns, it goes on by its motion for about a
+/// hundred metres. With an IMU alone, it is that uncertain after some 1.5 s. It stops if that lasts for another second, so gaps of 2 s
+/// in the fixes don't matter. If they are longer, it goes on when they are over.
+pub fn harbour_lost() -> LostLimits {
+    LostLimits {
+        uncertainty: HealthLimits {
+            position: Length::new::<length::meter>(2.0),
+            velocity: Velocity::new::<velocity::meter_per_second>(0.5),
+            heading: Angle::new::<angle::degree>(20.0),
+            ..lost_limits().uncertainty
+        },
+        lasting: Micros(1_000_000),
+    }
+}
+
+/// How the planar navigation expects it to move on this `plane`, for a boat without GNSS: slowly, and sideways as well.
+///
+/// The boat rolls and pitches in waves, and the navigation takes it for level. So its accelerometer shows a part of gravity as if
+/// the boat sped up. The noise here is large enough for that, in waves of up to 30 cm. The drifts are for a log that is good to 1 %
+/// of the way, with a gyroscope.
+pub fn planar_config(plane: TangentPlane) -> PlanarConfig {
+    PlanarConfig {
+        acceleration: Acceleration::new::<acceleration::meter_per_second_squared>(0.5),
+        acceleration_time: Time::new::<time::second>(1.0),
+        turn_rate_change: AngularVelocity::new::<angular_velocity::radian_per_second>(0.5),
+        position_drift: Length::new::<length::meter>(0.05),
+        heading_drift: Angle::new::<angle::degree>(0.05),
+        accel_noise: AccelNoise::per_root_hertz::<acceleration::meter_per_second_squared>(0.3),
+        ..PlanarConfig::new(plane)
+    }
+}
+
 /// When it counts as lost: if its position is more uncertain than 10 m, or as for any vehicle.
 ///
 /// An aircraft goes on until 50 m, because it can't just stop.
-pub fn lost() -> HealthLimits {
-    HealthLimits {
+pub fn lost() -> LostLimits {
+    LostLimits::from(HealthLimits {
         position: Length::new::<length::meter>(10.0),
-        ..lost_limits()
-    }
+        ..lost_limits().uncertainty
+    })
 }

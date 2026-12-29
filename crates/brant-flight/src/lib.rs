@@ -113,7 +113,7 @@ pub use boat::{PropellerBoat, PropellerBoatProperties, PropellerSpeeds};
 pub use collision_guard::{CollisionGuard, CollisionGuardConfig, Echo, GuardReason, Guarded, RobotShape};
 pub use commander::{Commander, CommanderConfig, CommanderOutput, CommanderStatus, Disarmed, NoisyImu};
 pub use doubts::{Doubted, Doubts, LASTING_DOUBT};
-pub use failsafe::{Failsafe, LASTING_FAILURE, lost_limits};
+pub use failsafe::{Failsafe, LASTING_FAILURE, LostLimits, indoor_health_limits, indoor_lost_limits, lost_limits};
 pub use fault::ControlFault;
 pub use fences::{Fences, MOST_FENCES};
 pub use fixed_wing::{

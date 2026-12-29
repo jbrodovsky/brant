@@ -2,11 +2,11 @@
 
 use std::fmt;
 
-use brant_flight::{ControlFault, Failure, LegDistance, NoisyImu, Status};
+use brant_flight::{ControlFault, Failure, LegDistance, NavigationFrame, NoisyImu, Status};
 use strapdown::nalgebra::{Matrix3, Vector3};
 use strapdown::uom::si::f64::{Angle, Length, Velocity};
 use strapdown::uom::si::{angle, length, velocity};
-use strapdown::{Geodetic, ImuId, ImuTrouble, MeasurementKind, MeasurementReport, Micros, NavError};
+use strapdown::{ImuId, ImuTrouble, MeasurementKind, MeasurementReport, Micros, NavError};
 
 use super::mission_total::{Medium, MissionSummary};
 use super::navigation::Navigation;
@@ -57,6 +57,8 @@ pub struct LegSummary {
 }
 
 /// How far an estimate was from the truth.
+///
+/// Without GNSS, a boat navigates on a plane. Its height and how it rolls and pitches aren't estimated then, and don't count.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct NavigationError<Q> {
     /// The length of the error in all three directions together.
@@ -134,11 +136,20 @@ struct ErrorTotal {
 impl ErrorTotal {
     /// Adds an `error` that the estimator took to have this `covariance`, both in SI units.
     fn add(&mut self, error: &Vector3<f64>, covariance: &Matrix3<f64>) {
+        // An estimator on a plane states a variance of zero in the directions that it doesn't estimate. They don't count.
+        let ignored = covariance.diagonal().map(|variance| f64::from(variance == 0.0));
+        let error = error.component_mul(&ignored.map(|ignored| 1.0 - ignored));
+        let covariance = covariance + Matrix3::from_diagonal(&ignored);
+        let directions = 3.0 - ignored.sum();
         self.size.add(error.norm());
-        // The square of a normalised error averages 1 for each of the three directions.
-        let normalized = covariance
-            .try_inverse()
-            .map_or(f64::NAN, |inverse| (error.dot(&(inverse * error)) / 3.0).sqrt());
+        // The square of a normalised error averages 1 for each of the directions.
+        let normalized = if directions > 0.0 {
+            covariance
+                .try_inverse()
+                .map_or(f64::NAN, |inverse| (error.dot(&(inverse * error)) / directions).sqrt())
+        } else {
+            0.0
+        };
         self.normalized.add(normalized);
     }
 
@@ -183,6 +194,7 @@ impl OutageTotal {
 /// Adds up everything that a [`FlightSummary`] says, step by step.
 #[derive(Clone, Debug, Default)]
 pub(super) struct FlightTotal {
+    frame: NavigationFrame,
     begin: Micros,
     end: Micros,
     outage: Option<OutageTotal>,
@@ -201,8 +213,10 @@ pub(super) struct FlightTotal {
 }
 
 impl FlightTotal {
-    pub(super) fn new(outage: Option<Outage>) -> Self {
+    /// Of a flight in this `frame`. The `outage` is that of GNSS.
+    pub(super) fn new(frame: NavigationFrame, outage: Option<Outage>) -> Self {
         Self {
+            frame,
             outage: outage.map(|outage| OutageTotal { outage, largest: None }),
             ..Self::default()
         }
@@ -228,7 +242,7 @@ impl FlightTotal {
     pub(super) fn add_moment(&mut self, moment: &Moment) -> Result<(), NavError> {
         self.end = moment.truth.time;
         let (truth, solution) = (&moment.truth.state, &moment.solution);
-        let to_ned = Geodetic::from_ecef(&truth.position)?.ned_to_ecef().inverse();
+        let to_ned = self.frame.ned_to_ecef(&truth.position)?.inverse();
         let position = to_ned * (solution.position - truth.position);
         let velocity = to_ned * (solution.velocity - truth.velocity);
         let turned = solution.attitude.raw() * truth.attitude.raw().inverse();
@@ -521,6 +535,11 @@ pub(crate) const fn kind_name(kind: MeasurementKind) -> &'static str {
         MeasurementKind::Airspeed => "airspeed",
         MeasurementKind::Sideslip => "sideslip",
         MeasurementKind::Gravity => "gravity",
+        MeasurementKind::Range => "range finder",
+        MeasurementKind::Position(_) => "position",
+        MeasurementKind::Heading(_) => "heading",
+        MeasurementKind::Velocity(_) => "velocity",
+        MeasurementKind::Odometry(_) => "odometry",
         _ => "other",
     }
 }
@@ -539,6 +558,18 @@ mod tests {
             cross_track: Length::new::<length::meter>(right),
             above: Length::new::<length::meter>(above),
         }
+    }
+
+    /// An estimator on a plane is 5 m wrong to the north, with a deviation of 5 m to the north and to the east. It says nothing of the
+    /// height, which is 1 km off.
+    #[test]
+    fn what_a_plane_leaves_out_is_no_error() {
+        let mut total = ErrorTotal::default();
+        let covariance = Matrix3::from_diagonal(&Vector3::new(25.0, 25.0, 0.0));
+        total.add(&Vector3::new(5.0, 0.0, 1000.0), &covariance);
+        let summary = total.summary(|size| size);
+        assert!((summary.size.largest - 5.0).abs() < 1e-12);
+        assert!((summary.standard_deviations - 0.5_f64.sqrt()).abs() < 1e-12);
     }
 
     /// Adds `count` measurements of `kind` with this `outcome`.
@@ -629,7 +660,7 @@ No part of the autopilot failed.";
             begin: Micros(2_000_000),
             end: Micros(4_000_000),
         };
-        let mut total = FlightTotal::new(Some(outage));
+        let mut total = FlightTotal::new(NavigationFrame::Geodetic, Some(outage));
         for seconds in 0..=5_u32 {
             if seconds == 2 {
                 assert_eq!(total.summary(None).outage, None);

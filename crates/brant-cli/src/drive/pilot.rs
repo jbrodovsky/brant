@@ -6,8 +6,8 @@ use brant_flight::orientate::vehicle::path::LineOfSight;
 use brant_flight::{
     Armed, Commander, CommanderConfig, CommanderStatus, ControlFault, DifferentialRobot, DifferentialRobotManoeuvres,
     DifferentialRobotPilot, DifferentialRobotProperties, Disarmed, Doubts, Failsafe, HeadingSpeed, LocalAlignment,
-    LocalAlignmentConfig, LocalPose, Mission, MissionItem, Mode, NavigationFrame, OutsideLimits, PathFollower,
-    PositionSource, Refusal, Request, SourceRanking, SpeedTurn, TurnToHeading, lost_limits,
+    LocalAlignmentConfig, LocalPose, LostLimits, Mission, MissionItem, Mode, NavigationFrame, OutsideLimits,
+    PathFollower, PositionSource, Refusal, Request, SourceRanking, SpeedTurn, TurnToHeading, lost_limits,
 };
 use brant_world::MotionSensors;
 use strapdown::uom::si::angle::degree;
@@ -192,16 +192,16 @@ fn health_limits() -> HealthLimits {
     }
 }
 
-/// From when on it stops where it is, until something finds it: 51 cm and 20 degrees. The limits for aircraft are 50 m and 45 degrees. A
+/// It stops where it is once it has been this uncertain for 5 s, until something finds it: 51 cm and 20 degrees. The limits for aircraft are 50 m and 45 degrees. A
 /// robot that doesn't know its place to half a metre could be on the other side of a wall, or miss a door that is 1 m wide.
-fn limits_to_stop() -> HealthLimits {
+fn limits_to_stop() -> LostLimits {
     let (position, heading) = largest_at_start();
-    HealthLimits {
+    LostLimits::from(HealthLimits {
         position: 1.2 * position,
         velocity: Velocity::new::<meter_per_second>(1.0),
         heading: 2.0 * heading,
-        ..lost_limits()
-    }
+        ..lost_limits().uncertainty
+    })
 }
 
 fn commander(

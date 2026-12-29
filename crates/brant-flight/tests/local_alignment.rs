@@ -543,6 +543,34 @@ fn a_heading_that_is_too_uncertain_is_none() {
     );
 }
 
+/// A place from a source that finds no height, such as a lidar that scans level. Its third number means nothing.
+fn flat_position(place: [f64; 3], sigma: f64) -> SensorSample {
+    let SensorSample::Position(fix) = position(CAPTURE, place, sigma) else {
+        panic!("it isn't a position")
+    };
+    let covariance = Covariance::from_standard_deviations::<length::meter>([sigma, sigma, f64::INFINITY]);
+    SensorSample::Position(PositionFix { covariance, ..fix })
+}
+
+/// The height is then that of the assigned pose, and no worse known than that.
+#[test]
+fn in_three_dimensions_a_source_without_a_height_leaves_that_to_the_pose() {
+    let mut bench = with_capture(LocalAlignmentConfig::spatial(assigned(), &noise(), biases()));
+    let mut samples = [flat_position([1.0, 2.0, 700.0], 0.02), heading(CAPTURE, 40.0, 1.0)];
+    bench.hold(leaning(0.0, 0.0), 13.0, &samples);
+    let start = bench.start();
+    assert_near(start.position.si().iter().copied(), [1.0, 2.0, -1.5], 1e-9);
+    // One deviation is for all three axes, so it is the larger one of the source and the pose.
+    assert_near([start.sigmas.position.value], [0.05], 1e-9);
+
+    // As soon as the source knows the height, it is asked for it, and all begins again.
+    samples[0] = position(CAPTURE, [1.0, 2.0, -0.7], 0.02);
+    bench.hold(leaning(0.0, 0.0), 1.0, &samples);
+    assert!(bench.says().contains("position source 3"), "{}", bench.says());
+    bench.hold(leaning(0.0, 0.0), 5.0, &samples);
+    assert_near(bench.start().position.si().iter().copied(), [1.0, 2.0, -0.7], 1e-9);
+}
+
 /// What a source says while the vehicle is carried is of no use.
 #[test]
 fn in_three_dimensions_a_source_counts_only_at_rest() {
@@ -654,6 +682,24 @@ fn an_event_that_comes_twice_or_out_of_order_changes_nothing() {
     assert_eq!(bench.start(), before);
 }
 
+#[test]
+fn an_old_horizontal_fix_does_not_clear_a_ready_spatial_alignment() {
+    let mut bench = with_capture(LocalAlignmentConfig::spatial(LocalPose::default(), &noise(), biases()));
+    let samples = [position(CAPTURE, [1.0, 2.0, -3.0], 0.01), heading(CAPTURE, 0.0, 1.0)];
+    bench.hold(leaning(0.0, 0.0), 13.0, &samples);
+    let before = bench.start();
+    let SensorSample::Position(mut horizontal) = position(CAPTURE, [1.0, 2.0, 0.0], 0.01) else {
+        panic!("expected a position");
+    };
+    horizontal.covariance = Covariance::from_standard_deviations::<length::meter>([0.01, 0.01, f64::INFINITY]);
+    let old = SensorEvent {
+        available_at: bench.now,
+        ..event(Micros(bench.now.0 - 200_000), SensorSample::Position(horizontal))
+    };
+    bench.alignment.handle(&old).unwrap();
+    assert_eq!(bench.start(), before);
+}
+
 /// Otherwise, all that comes after it would look old.
 #[test]
 fn a_stamp_from_the_future_does_not_shut_a_source_out() {
@@ -697,6 +743,7 @@ fn a_bad_measurement_is_refused_and_the_next_one_counts() {
             NavError::NonFinite { what: covariance },
         ),
         (position(CAPTURE, [0.0; 3], 0.0), NavError::Invalid { what: covariance }),
+        (flat_position([0.0; 3], 0.0), NavError::Invalid { what: covariance }),
         (
             heading(CAPTURE, f64::NAN, 1.0),
             NavError::NonFinite { what: "heading fix" },
@@ -1179,7 +1226,7 @@ fn commander(alignment: LocalAlignment) -> RobotCommander {
             frame: NavigationFrame::Local,
             actuators_off: WheelRates::default(),
             samples_per_command: 1,
-            health_limits: lost_limits(),
+            health_limits: lost_limits().uncertainty,
             lost_limits: lost_limits(),
             return_height: Length::default(),
             outside: OutsideLimits::default(),
