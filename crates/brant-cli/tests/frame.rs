@@ -521,6 +521,11 @@ fn a_value_that_cant_be_is_refused() {
         ("north_m = nan, east_m = 3.0, heading_deg = 0.0", "north_m|100000"),
         ("north_m = 200000, east_m = 3.0, heading_deg = 0.0", "north_m|100000"),
         ("north_m = 1.0, east_m = -1e300, heading_deg = 0.0", "east_m|100000"),
+        // Each is within the limit, and both together are 113 km away.
+        (
+            "north_m = 80000, east_m = -80000, heading_deg = 0.0",
+            "north_m|east_m|100000",
+        ),
         ("north_m = 1.0, east_m = 3.0, heading_deg = 1e18", "heading_deg|360"),
     ] {
         let words = format!("[navigation.start]|{words}");

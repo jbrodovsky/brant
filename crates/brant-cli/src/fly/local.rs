@@ -43,12 +43,19 @@ impl LocalFrame {
             let number = section.within(key, number, &(-furthest..=furthest))?;
             Ok::<_, FlightError>(Length::new::<length::meter>(number))
         };
+        let [north, east, ground] = [
+            meters("north_m", start.north_m)?,
+            meters("east_m", start.east_m)?,
+            meters("ground_m", start.ground_m)?,
+        ];
+        NavigationStartConfig::check_distance([start.north_m, start.east_m, start.ground_m])
+            .map_err(|problem| section.refuse(problem))?;
         let largest = NavigationStartConfig::LARGEST_HEADING_DEG;
         let heading = section.within("heading_deg", start.heading_deg, &(-largest..=largest))?;
         Ok(Self {
-            north: meters("north_m", start.north_m)?,
-            east: meters("east_m", start.east_m)?,
-            ground: meters("ground_m", start.ground_m)?,
+            north,
+            east,
+            ground,
             heading: Angle::new::<angle::degree>(heading),
             is_assigned: config.is_assigned,
             pose: config.pose.as_ref().map(sensors::pose_errors).transpose()?,

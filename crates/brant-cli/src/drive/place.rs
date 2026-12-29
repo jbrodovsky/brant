@@ -67,6 +67,7 @@ pub(super) fn check_pose(pose: &PlanarPose) -> Result<(), String> {
     let turned = (pose.heading.get::<degree>() * 1e9).round() / 1e9;
     within("north_m", pose.north.get::<meter>(), [-furthest, furthest])?;
     within("east_m", pose.east.get::<meter>(), [-furthest, furthest])?;
+    NavigationStartConfig::check_distance([pose.north.get::<meter>(), pose.east.get::<meter>(), 0.0])?;
     within("heading_deg", turned, [-largest, largest]).map(drop)
 }
 

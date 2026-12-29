@@ -1304,7 +1304,7 @@
           "type": "boolean"
         },
         "east_m": {
-          "description": "How far to the east, in metres. At most 100 km.\nUnit: metres. Default: required.",
+          "description": "How far to the east, in metres.\nUnit: metres. Default: required.",
           "format": "double",
           "type": "number"
         },
@@ -1320,7 +1320,7 @@
           "type": "number"
         },
         "north_m": {
-          "description": "How far to the north, in metres. At most 100 km.\nUnit: metres. Default: required.",
+          "description": "How far to the north, in metres. The start is at most 100 km from the origin.\nUnit: metres. Default: required.",
           "format": "double",
           "type": "number"
         }

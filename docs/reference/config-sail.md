@@ -351,10 +351,10 @@ Where a vehicle in a local frame is before it sets out, from the origin of the f
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
 | `assigned` | boolean | `true` | none | Whether the autopilot is told that it starts there. With `false`, the vehicle is there, but has to find that out with `[navigation.pose]`. A drive is always told. Unit: none (dimensionless or a table). Default: `true`. |
-| `east_m` | number | `required` | m | How far to the east, in metres. At most 100 km. Unit: metres. Default: required. |
+| `east_m` | number | `required` | m | How far to the east, in metres. Unit: metres. Default: required. |
 | `ground_m` | number | `0.0` | m | How high the floor or the water is above the origin. A drive has its floor at 0. Unit: metres. Default: `0.0`. |
 | `heading_deg` | number | `required` | degrees | Where the nose points, clockwise from north. From -360 to 360. Unit: degrees. Default: required. |
-| `north_m` | number | `required` | m | How far to the north, in metres. At most 100 km. Unit: metres. Default: required. |
+| `north_m` | number | `required` | m | How far to the north, in metres. The start is at most 100 km from the origin. Unit: metres. Default: required. |
 
 ### OdometryKind
 

@@ -80,10 +80,10 @@ pub enum FrameKind {
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NavigationStartConfig {
-    /// How far to the north, in metres. At most 100 km.
+    /// How far to the north, in metres. The start is at most 100 km from the origin.
     /// Unit: metres. Default: required.
     pub north_m: f64,
-    /// How far to the east, in metres. At most 100 km.
+    /// How far to the east, in metres.
     /// Unit: metres. Default: required.
     pub east_m: f64,
     /// Where the nose points, clockwise from north. From -360 to 360.
@@ -101,7 +101,7 @@ pub struct NavigationStartConfig {
 }
 
 impl NavigationStartConfig {
-    /// The furthest that a start may be from the origin along each axis, in metres. The autopilot refuses one that is further away.
+    /// The furthest that a start may be from the origin, in metres. The autopilot refuses one that is further away.
     pub const FURTHEST_M: f64 = 100_000.0;
     /// The largest heading, in degrees, clockwise and anticlockwise.
     pub const LARGEST_HEADING_DEG: f64 = 360.0;
@@ -110,6 +110,17 @@ impl NavigationStartConfig {
     #[must_use]
     pub const fn default_assigned() -> bool {
         true
+    }
+
+    /// Checks that a place, which is this far north, east and up of the origin, is near enough for the autopilot.
+    pub(crate) fn check_distance([north, east, up]: [f64; 3]) -> Result<(), String> {
+        let furthest = Self::FURTHEST_M;
+        if north.hypot(east).hypot(up) <= furthest {
+            return Ok(());
+        }
+        Err(format!(
+            "north_m and east_m: together, they must not lead further than {furthest} m away from the origin"
+        ))
     }
 }
 
