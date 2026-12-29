@@ -765,7 +765,13 @@ impl Adapter {
             return;
         };
         let source = from.component;
-        let fixes = fixes(odometry, source, clock, self.odometry_plane.as_ref());
+        let fixes = fixes(
+            odometry,
+            source,
+            clock,
+            self.odometry_plane.as_ref(),
+            self.vehicle.known_local(),
+        );
         for fix in [fixes.position, fixes.velocity, fixes.heading].into_iter().flatten() {
             out(Output::Vehicle(ToVehicle::Outside(fix)));
         }

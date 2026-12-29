@@ -356,3 +356,28 @@ fn without_an_origin_nothing_is_used() {
     assert_eq!(fixes, []);
     assert_eq!(texts, ["ODOMETRY from 197 isn't used: no origin is set for it"]);
 }
+
+#[test]
+fn odometry_in_another_frame_is_refused() {
+    let mut local_vehicle = peer();
+    local_vehicle.say_local_place([0.0; 3]);
+    local_vehicle.forget();
+    let message = odometry(&local_vehicle);
+    let (fixes, texts) = sent(&mut local_vehicle, &message);
+    assert_eq!(fixes, []);
+    assert_eq!(
+        texts,
+        ["ODOMETRY from 197 isn't used: its origin isn't in the vehicle's frame"]
+    );
+
+    let mut on_earth = peer_from(OdometryOrigin::Local);
+    on_earth.say_place(PLACE);
+    on_earth.forget();
+    let message = odometry(&on_earth);
+    let (fixes, texts) = sent(&mut on_earth, &message);
+    assert_eq!(fixes, []);
+    assert_eq!(
+        texts,
+        ["ODOMETRY from 197 isn't used: its origin isn't in the vehicle's frame"]
+    );
+}

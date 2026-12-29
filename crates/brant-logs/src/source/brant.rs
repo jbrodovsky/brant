@@ -151,11 +151,12 @@ impl Collected {
     /// The height of `position` in metres, and the turn from the axes of the log to north, east and down there.
     fn height_and_axes(&self, position: &Vec3<Ecef, Position>) -> Option<(f64, Rot<Ecef, Ned>)> {
         if self.is_local {
+            let ned = position.get::<length::meter>();
+            if !ned.iter().all(|component| component.is_finite()) {
+                return None;
+            }
             // The axes of the log are north, east and down.
-            return Some((
-                -position.get::<length::meter>().z,
-                Rot::from_raw(UnitQuaternion::identity()),
-            ));
+            return Some((0.0 - ned.z, Rot::from_raw(UnitQuaternion::identity())));
         }
         let (place, turn) = place(position)?;
         Some((place.height().get::<length::meter>(), turn))

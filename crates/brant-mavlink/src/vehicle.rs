@@ -164,8 +164,13 @@ impl Vehicle {
 
     /// Whether the vehicle has said that it navigates in a local frame, nowhere on the Earth.
     pub(crate) fn is_local(&self) -> bool {
+        self.known_local().unwrap_or(false)
+    }
+
+    /// Whether the vehicle navigates in a local frame, once it has said where it is.
+    pub(crate) fn known_local(&self) -> Option<bool> {
         self.solution
-            .is_some_and(|solution| matches!(solution.place, Place::Local { .. }))
+            .map(|solution| matches!(solution.place, Place::Local { .. }))
     }
 
     /// Whether the start is that of just now. A vehicle that has been moved says for some seconds that it knows none.
