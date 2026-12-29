@@ -5,8 +5,12 @@ use brant_flight::{
     Commander, CommanderConfig, ControlFault, Fences, Geofence, LocalAlignment, LocalAlignmentConfig, LocalPose,
     Mission, MissionItem, NavigationFrame, Obstacle, OutsideLimits, PathFollower, Place, Refusal, Request,
 };
-use strapdown::uom::si::length;
-use strapdown::{Covariance, Doubt, HealthLimits, Micros, NavError, PositionFix, SensorSample, SourceId, Vec3};
+use strapdown::nalgebra::Vector3;
+use strapdown::uom::si::{angle, length, velocity};
+use strapdown::{
+    Covariance, Doubt, Estimator, HealthLimits, MeasurementReport, Micros, NavError, NavSolution, PositionFix,
+    SensorEvent, SensorSample, SourceId, StartState, Vec3,
+};
 
 use crate::bench::{
     Belief, Bench, MakeEstimator, NoTorque, after, alignment, armed, config, demo_mission, demo_mission_with_radius,
@@ -128,6 +132,43 @@ fn without_an_estimator_it_stays_disarmed() {
         "the vehicle can't start: navigation: invalid start"
     );
     assert_eq!(disarmed(&bench.step().status).ready, Ok(()));
+}
+
+#[test]
+fn an_estimator_that_starts_nowhere_is_refused() {
+    struct NanEstimator(NavSolution);
+    impl Estimator for NanEstimator {
+        fn handle(&mut self, _: &SensorEvent, _: &mut dyn FnMut(MeasurementReport)) -> Result<(), NavError> {
+            Ok(())
+        }
+        fn solution(&self) -> NavSolution {
+            self.0
+        }
+    }
+    let make_estimator = |start: &StartState| {
+        Ok(NanEstimator(NavSolution {
+            time: start.time,
+            position: Vec3::from_si(Vector3::repeat(f64::NAN)),
+            velocity: start.velocity,
+            attitude: start.attitude,
+            accel_bias: Vec3::zeros(),
+            gyro_bias: Vec3::zeros(),
+            position_covariance: Covariance::from_standard_deviations::<length::meter>([0.1; 3]),
+            velocity_covariance: Covariance::from_standard_deviations::<velocity::meter_per_second>([0.1; 3]),
+            attitude_covariance: Covariance::from_standard_deviations::<angle::degree>([0.1; 3]),
+        }))
+    };
+    let alignment = LocalAlignment::new(LocalAlignmentConfig::planar(LocalPose::default())).unwrap();
+    let follower = PathFollower::new(LineOfSight::new(20.0).unwrap());
+    let local = CommanderConfig {
+        frame: NavigationFrame::Local,
+        ..config()
+    };
+    let mut commander =
+        Commander::new(alignment, make_estimator, follower, NoTorque, StandIn::default(), local).unwrap();
+    commander.load(demo_mission()).unwrap();
+    let refusal = commander.request(Request::Arm).unwrap_err();
+    assert!(matches!(refusal, Refusal::Fault(ControlFault::Setting(_))), "{refusal}");
 }
 
 #[test]

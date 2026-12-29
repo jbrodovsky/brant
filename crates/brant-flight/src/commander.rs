@@ -362,7 +362,7 @@ where
     pub fn rank_sources(&mut self, ranking: SourceRanking) {
         self.ranking = ranking.in_frame(self.config.frame);
         if let Some(flight) = &mut self.flight {
-            flight.rank_sources(ranking);
+            flight.rank_sources(self.ranking);
         }
     }
 

@@ -61,10 +61,11 @@ impl NavigationFrame {
     /// than that from the centre of the Earth. A place that isn't a number is neither.
     pub(crate) fn can_start_at(self, position: &Vec3<Ecef, Position>) -> bool {
         let distance = position.norm().get::<length::meter>();
-        match self {
-            Self::Geodetic => distance > FURTHEST_START,
-            Self::Local => distance <= FURTHEST_START,
-        }
+        distance.is_finite()
+            && match self {
+                Self::Geodetic => distance > FURTHEST_START,
+                Self::Local => distance <= FURTHEST_START,
+            }
     }
 
     /// The plane with its origin at `position`, whose axes are north, east and down there.

@@ -557,7 +557,7 @@ where
 /// Refuses an `estimator` that doesn't begin at the `start` that it was made from. That happens if it navigates in another frame.
 fn check_begins_at(start: &StartState, estimator: &impl Estimator) -> Result<(), ControlFault> {
     let offset = (estimator.solution().position - start.position).norm();
-    if offset > Length::new::<length::meter>(LARGEST_OFFSET) {
+    if !offset.is_finite() || offset > Length::new::<length::meter>(LARGEST_OFFSET) {
         let why = "the estimator doesn't begin at the start of the vehicle: is it in the same navigation frame?";
         return Err(ControlFault::Setting(why));
     }
