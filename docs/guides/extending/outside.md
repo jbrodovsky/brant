@@ -189,7 +189,7 @@ something that shows the height:
 |---|---|---|---|
 | [Motion capture](drivers.md#motion-capture) | yes | yes | yes |
 | [Tags on the walls](tags.md) | yes | yes | yes |
-| A flat lidar and [a map](../../learn/rooms/localize.md) | yes | yes | no: add a range finder or a barometer |
+| A flat lidar and [a map](../../learn/rooms/localize.md) | yes | yes | no: add a range finder and a barometer |
 
 A `Commander` takes it with limits that suit a room. Those for aircraft would let it fly on until its position is uncertain by 50 m:
 
@@ -207,7 +207,19 @@ It starts where a source sees it, or at a pose that you assign, and the navigati
 height as it is. If the origin is where the middle of the standing vehicle is, tell the `LocalConfig` that its `floor` is lower.
 
 **A barometer has no floor.** Its first reading after the arming counts as the height of the start, and the later ones show only changes.
-The weather changes the pressure as well, often by as much as 20 cm of height in a minute. So prefer a range finder.
+The weather changes the pressure as well, often by as much as 20 cm of height in a minute. With a barometer alone, a simulated x500 lost its
+height after two and a half minutes.
+
+!!! warning "A range finder alone can make the vehicle climb"
+
+    A range finder measures to whatever is below. Over a table, the navigation first rejects its readings, and then takes the table for the
+    floor. The vehicle climbs by itself, and seldom does a failsafe notice. Commanded to 1.5 m, a simulated x500 was up to 1.4 m too high over
+    a table 12 m long and 0.7 m high, and up to 2.3 m behind it.
+
+    - Over a level floor, have a barometer beside the range finder: the x500 was at most 15 cm off over the
+      same table, and some 35 cm with one that is 0.3 m high.
+    - Where there is furniture or are stairs, set `floor` of the `LocalConfig` to `None`. The range finder then only finds the ground for the
+      landing. The height needs another source, best motion capture or tags: the x500 was 1 cm off with those.
 
 #### By a lidar
 
@@ -255,8 +267,8 @@ how far off, in centimetres:   mean  worst  landing
   by a lidar and a map          2.9    8.1      3.6
   by tags                       2.0   10.6      1.7
 without the lidar from 25 s on:
-  after 8.0 s: the navigation is lost: the position is too uncertain, so it comes down
-  after 10.6 s: it stands on the floor
+  after 3.1 s: the navigation is lost: the position is too uncertain, so it comes down
+  after 6.4 s: it stands on the floor
 ```
 
 ![How far off the position was over the time, by a lidar and by tags. Both stay below 11 cm, and are worst at the corners.](../../figures/indoors.svg)
@@ -308,7 +320,8 @@ nothing from GNSS, or GNSS that is 1 km off from the start on. All 20 flights fi
 average and 3.8 m at most.
 
 **In a room, only simulated vehicles have flown.** The simulated lidar leans with the vehicle: a wall then seems further away than it is, and a
-beam may end on the floor. The walls reach up to any height and the floor is level, so nothing was tried with tables, low walls or stairs. In
+beam may end on the floor. The walls reach up to any height, so nothing was tried with low walls or stairs, and [a table](#fly-in-a-room) only
+below a range finder. In
 the flight above, the vehicle leaned by up to 20° at the corners, and single positions of the lidar were up to 22 cm off then, although the `Localizer`
 said 2 cm. Fly gently, or a lidar isn't good for more than that. Several IMUs aren't supported there, and nothing maps a room in
 three dimensions.
