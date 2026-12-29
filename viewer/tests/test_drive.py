@@ -1,12 +1,11 @@
 """Shows the log of a drive through the office. `just viewer` drives there, so a change of the log fails here."""
 
-from types import SimpleNamespace
-
 import numpy as np
 import pytest
 import rerun as rr
 from rerun.chunk import RrdReader
 from strapdown_viewer.command import show
+from strapdown_viewer.geometry import Plane
 from test_flight import DEMO
 
 from brant_viewer.command import DASHBOARD
@@ -58,15 +57,46 @@ def test_the_way_on_the_map_is_the_true_one(shown):
 class Sheet:
     """Takes the place of a vehicle in the viewer, and keeps the points that it is to show."""
 
-    def __init__(self) -> None:
-        self.plane = SimpleNamespace(positions=np.zeros_like)
+    def __init__(self, plane: Plane | None = None) -> None:
+        self.plane = plane or Plane.local_at(np.zeros(3))
         self.seen: list[np.ndarray] = []
+        self.way: list[np.ndarray] = []
 
-    def track(self, *_) -> None:
-        """The track isn't looked at here."""
+    def track(self, _name, _times, positions, _colour) -> None:
+        self.way.append(positions)
 
     def points(self, _name, times, positions, _colour) -> None:
         self.seen.append(np.column_stack([times, positions]))
+
+
+def scan(end: float, north: float, east: float) -> dict:
+    """One without points, which put the robot there on its map."""
+    return {
+        "time_us": 1e6 * end,
+        "started_at_us": 1e6 * (end - 0.1),
+        "duration_us": 1e5,
+        "north_m": north,
+        "east_m": east,
+        "heading_rad": 0.0,
+        "first_angle_rad": 0.0,
+        "angle_step_rad": 0.5,
+        "ranges_m": [None],
+    }
+
+
+def test_the_map_has_the_origin_of_the_local_frame():
+    sheet = Sheet(Plane.local_at(np.array([5.5, 1.0, 0.0])))
+    add_scans(sheet, [scan(0.1, 6.0, 1.0), scan(0.2, 7.5, 3.0)])
+    add_scans(sheet, [scan(0.3, 5.5, 1.0)])
+    assert np.allclose(np.concatenate(sheet.way), [[0.5, 0.0, 0.0], [2.0, 2.0, 0.0], [0.0, 0.0, 0.0]])
+
+
+def test_the_map_of_an_older_log_begins_where_the_robot_does():
+    # Older logs of a drive were on the Earth, and said nowhere where the map was on it.
+    sheet = Sheet(Plane.at(np.array([4.2e6, 7.0e5, 4.7e6])))
+    add_scans(sheet, [scan(0.1, 6.0, 1.0), scan(0.2, 7.5, 3.0)])
+    add_scans(sheet, [scan(0.3, 5.5, 1.0)])
+    assert np.allclose(np.concatenate(sheet.way), [[0.0, 0.0, 0.0], [1.5, 2.0, 0.0], [-0.5, 0.0, 0.0]])
 
 
 @pytest.mark.parametrize("length", [1, 3, 7])

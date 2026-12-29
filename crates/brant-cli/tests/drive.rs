@@ -12,10 +12,10 @@ use brant_cli::config::{DriveFile, Output, PlaceConfig};
 use brant_cli::drive::{DriveConfig, DriveError, ScanRecord, run};
 use brant_map::{Mapper, MapperConfig, PoseHistory};
 use brant_route::Reason;
-use brant_world::{FloorPlan, LidarConfig, MotionSensors, navigator, plane};
+use brant_world::{FloorPlan, LidarConfig, MotionSensors, navigator};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::length::{centimeter, meter};
-use strapdown::{Estimator, Micros, SensorSample};
+use strapdown::{Estimator, Micros, SensorSample, TangentPlane};
 use strapdown_cli::log::{LogItem, LogReader};
 
 /// Two rooms of 4 by 4 m with a door between them, and in the second a closet that nobody can get into.
@@ -130,7 +130,9 @@ fn the_log_alone_gives_the_same_poses_again() {
     let mut mapper = Mapper::new(&start, MapperConfig::default()).unwrap();
     let [mut scans, mut solutions, mut truths] = [0; 3];
     let mut last_truth = None;
-    for record in LogReader::open(&folder.join("drive.mcap")).unwrap() {
+    let log = LogReader::open(&folder.join("drive.mcap")).unwrap();
+    assert!(log.is_local(), "a room is nowhere on the Earth");
+    for record in log {
         match record.unwrap().item {
             LogItem::Start(state) => {
                 assert_eq!(state.position, wheels.solution().position);
@@ -145,7 +147,7 @@ fn the_log_alone_gives_the_same_poses_again() {
                 solutions += 1;
             }
             LogItem::Truth(truth) => {
-                last_truth = Some(plane().unwrap().to_local(&truth.state.position));
+                last_truth = Some(TangentPlane::local().to_local(&truth.state.position));
                 truths += 1;
             }
             item => {

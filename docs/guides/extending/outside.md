@@ -41,7 +41,8 @@ without it: at most 66.4 m from the line
 ```
 
 A velocity is a `SensorSample::Velocity`, and a heading a `SensorSample::Heading`. From a second computer, all of them come as an `OutsideFix` of `brant-msgs`, and
-`VehicleEnd::receive` makes the event of it. A program that speaks MAVLink can
+`VehicleEnd::receive` makes the event of it. Such a fix has a `Position` on the Earth or a `LocalPosition` in the
+[vehicle's own frame](#start-without-a-place-on-the-earth), and one for the other frame is refused. A program that speaks MAVLink can
 [send `ODOMETRY`](../cli/qgroundcontrol.md#positions-from-another-program).
 
 ### Set the source ranking
@@ -68,7 +69,8 @@ A disarmed vehicle finds out where it stands from the best source that it has he
 are different then:
 
 - **The source has to know the height too.** The vehicle starts from its position in all three directions.
-- **It has to say where it is on the Earth.** A place in a hall has to be turned into latitude, longitude and height once.
+- **It has to say where it is in the frame of the vehicle.** For one that navigates on the Earth, a place in a hall has to be turned
+  into latitude, longitude and height once. One [in a local frame](#start-without-a-place-on-the-earth) takes it as it is.
 - **The vehicle still needs a heading.** That comes from its magnetometer, unless you
   [name another source](#without-a-magnetometer).
 

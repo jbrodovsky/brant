@@ -5,7 +5,7 @@
 
 use brant_logs::{Flight, GnssFix, Series, SetDelay, Span, is_within};
 
-use super::{Verdict, outcome, owned, well_in_the_air};
+use super::{Verdict, on_the_earth, outcome, owned, well_in_the_air};
 use crate::chart::{Chart, Marks};
 use crate::diagnosis::{Finding, Severity};
 use crate::statistics::deviation;
@@ -25,6 +25,7 @@ const WRONG: f64 = 0.06;
 
 /// Rule 10.
 pub(super) fn check(flight: &Flight) -> Verdict {
+    on_the_earth(flight)?;
     let flown = well_in_the_air(flight)?;
     let fixes: Vec<(f64, [f64; 2])> = flight
         .gnss

@@ -1,6 +1,6 @@
 //! Where the vehicle is by its pictures, and how uncertain.
 
-use crate::scene::{LENS, SMALL, Scene, Truth, ahead, degrees, on_the_floor, on_the_wall, turn};
+use crate::scene::{Frame, LENS, SMALL, Scene, Truth, ahead, degrees, on_the_floor, on_the_wall, origin, turn};
 use brant_tags::{Location, Mounting, NoLocation};
 use strapdown::nalgebra::Vector3;
 use strapdown::uom::si::angle::radian;
@@ -179,6 +179,33 @@ fn an_estimator_gets_a_position_and_a_heading() {
     assert!((heading.heading.get::<radian>() - forward.y.atan2(forward.x)).abs() < 0.02);
     // The position is that of the lens.
     let lens = truth.place + truth.attitude * ahead().place;
-    let off = TangentPlane::new(crate::scene::origin()).to_local(&position.position) - lens;
+    let off = TangentPlane::new(origin()).to_local(&position.position) - lens;
     assert!(off.get::<meter>().norm() < 0.02);
+}
+
+/// A room that is nowhere on the Earth, with the same picture.
+#[test]
+fn in_a_local_frame_positions_count_from_the_origin_of_the_map() {
+    let tags = [on_the_wall(3, 0.2, [0.0; 3])];
+    let mut on_earth = Scene::new(SMALL, ahead(), &tags, 0);
+    let truth = Truth::looking_north(2.0, degrees(40.0), turn(1.0, 2.0, 3.0));
+    let seen = on_earth.look(truth);
+    let on_earth = on_earth.locate(&seen).unwrap();
+    let local = Scene::new_in(Frame::Local, SMALL, ahead(), &tags, 0)
+        .locate(&seen)
+        .unwrap();
+    // The numbers are north, east and down, as those of the pose, of which the lever arm is a part.
+    let lens = local.pose.place + local.pose.attitude * ahead().place;
+    assert!((local.position.position.si() - lens.si()).norm() < 1e-12);
+    // All else is the same as on the Earth.
+    let same_place = Location {
+        position: strapdown::PositionFix {
+            position: on_earth.position.position,
+            ..local.position
+        },
+        ..local
+    };
+    assert_eq!(same_place, on_earth);
+    let back = TangentPlane::new(origin()).to_local(&on_earth.position.position);
+    assert!((back.si() - local.position.position.si()).norm() < 1e-8);
 }

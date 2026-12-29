@@ -287,7 +287,9 @@ fn waits_for_its_launch(armed: &message::Armed) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use brant_flight::{Disarmed, MissionItem, PositionSource, Refusal as Refused, Request as Requested};
+    use brant_flight::{
+        Disarmed, MissionItem, NavigationFrame, PositionSource, Refusal as Refused, Request as Requested,
+    };
     use brant_msgs::message::{MissionAnswer, Obstacle};
     use strapdown::uom::si::f64::Length;
     use strapdown::uom::si::length;
@@ -303,6 +305,10 @@ mod tests {
     }
 
     impl Decides for Desk {
+        fn frame(&self) -> NavigationFrame {
+            NavigationFrame::Geodetic
+        }
+
         fn request(&mut self, request: Requested) -> Result<(), Refused> {
             self.requests.push(request);
             Ok(())

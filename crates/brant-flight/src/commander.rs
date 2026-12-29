@@ -351,6 +351,11 @@ where
         Ok(())
     }
 
+    /// The [frame](CommanderConfig::frame) that the vehicle navigates in.
+    pub const fn frame(&self) -> NavigationFrame {
+        self.config.frame
+    }
+
     /// Trusts the sources of positions in this order from now on, for this flight and those after it. The module
     /// [`ranking`](crate::ranking) says what follows from it. Without this call, GNSS is first.
     ///

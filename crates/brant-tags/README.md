@@ -35,6 +35,9 @@ fn locate(locator: &Locator, pixels: &[u8]) -> Result<Result<Location, NoLocatio
 }
 ```
 
+For a robot or a drone whose estimator works in a room, and not on the Earth, `Locator::local` leaves `origin` out. The places then are
+north, east and down of the origin of the map.
+
 [The guide](../../docs/guides/extending/tags.md) shows a flight by such tags, and says how to hang them. `brant tags` does the same with
 picture files.
 

@@ -182,6 +182,8 @@ loop {
 }
 ```
 
+For a vehicle that navigates in the hall, and not on the Earth, `Hall::local` leaves the origin out.
+
 [The guide](../../docs/guides/extending/drivers.md) shows how to make a map with it, and how to write another driver.
 
 ## License

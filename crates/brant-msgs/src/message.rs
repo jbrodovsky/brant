@@ -605,12 +605,8 @@ pub enum Fault {
 pub struct Solution {
     /// The time for which this holds.
     pub time_us: u64,
-    /// The latitude.
-    pub latitude_deg: f64,
-    /// The longitude.
-    pub longitude_deg: f64,
-    /// The height above the ellipsoid.
-    pub height_m: f32,
+    /// Where it is.
+    pub place: Place,
     /// The velocity to the north, to the east and down.
     pub velocity_ned_m_s: [f32; 3],
     /// The roll angle.
@@ -625,6 +621,25 @@ pub struct Solution {
     pub velocity_sigma_ned_m_s: [f32; 3],
     /// How uncertain the attitude is about north, east and down. The third is that of the heading.
     pub attitude_sigma_ned_deg: [f32; 3],
+}
+
+/// Where a vehicle is, in the frame that it navigates in.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub enum Place {
+    /// On the Earth.
+    Geodetic {
+        /// The latitude (WGS 84).
+        latitude_deg: f64,
+        /// The longitude.
+        longitude_deg: f64,
+        /// The height above the ellipsoid.
+        height_m: f32,
+    },
+    /// In a frame that is nowhere on the Earth, such as that of a room.
+    Local {
+        /// How far it is north, east and down of the origin of that frame.
+        position_ned_m: [f32; 3],
+    },
 }
 
 // ---- From outside ----
@@ -650,7 +665,7 @@ pub struct OutsideFix {
 /// message to the next.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum OutsideMeasurement {
-    /// Where the sensor is.
+    /// Where the sensor is on the Earth. A vehicle that navigates in a local frame can't use it.
     Position {
         /// The latitude (WGS 84).
         latitude_deg: f64,
@@ -676,6 +691,14 @@ pub enum OutsideMeasurement {
         heading_deg: f32,
         /// How uncertain that is.
         sigma_deg: f32,
+    },
+    /// Where the sensor is in the local frame of the vehicle, such as that of a room. A vehicle that navigates on the Earth can't use
+    /// it.
+    LocalPosition {
+        /// How far it is north, east and down of the origin of that frame.
+        position_ned_m: [f32; 3],
+        /// How uncertain that is. For a source that knows no height, let the third be large, such as 1000 m.
+        sigma_ned_m: [f32; 3],
     },
 }
 

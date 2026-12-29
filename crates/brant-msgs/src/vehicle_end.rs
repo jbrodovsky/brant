@@ -1,6 +1,8 @@
 //! What the vehicle does with the bytes from Linux.
 
-use brant_flight::{self as autopilot, Commander, CourseLaw, FromPath, Manoeuvres, Mission, MotionLaw};
+use brant_flight::{
+    self as autopilot, Commander, CourseLaw, FromPath, Manoeuvres, Mission, MotionLaw, NavigationFrame,
+};
 use strapdown::{Aligner, Estimator, Micros, NavError, SensorEvent};
 
 use crate::message::{MissionAnswer, NumberedItem, Request, RequestAnswer};
@@ -11,6 +13,10 @@ use crate::{FrameError, FromVehicle, Message, Reader, ToVehicle, Upload};
 /// **Fences can't be sent.** The firmware has to give them to [`Commander::set_fences`] itself, before the vehicle is
 /// armed.
 pub trait Decides {
+    /// The frame that the vehicle navigates in: that of its [`CommanderConfig`](autopilot::CommanderConfig). A position from outside
+    /// has to be in the same one.
+    fn frame(&self) -> NavigationFrame;
+
     /// Does what is asked, or says why not.
     ///
     /// # Errors
@@ -36,6 +42,10 @@ where
     F: Fn(&G::Start) -> Result<E, NavError>,
     G: Aligner,
 {
+    fn frame(&self) -> NavigationFrame {
+        Self::frame(self)
+    }
+
     fn request(&mut self, request: autopilot::Request) -> Result<(), autopilot::Refusal> {
         Self::request(self, request)
     }
@@ -98,7 +108,7 @@ impl VehicleEnd {
             ToVehicle::Heartbeat => None,
             ToVehicle::Request(request) => Some(Received::Answer(ask(commander, request))),
             ToVehicle::MissionItem(item) => self.add(&item, commander).map(Received::Answer),
-            ToVehicle::Outside(fix) => Some(Received::Outside(fix.to_event(now))),
+            ToVehicle::Outside(fix) => Some(Received::Outside(fix.to_event(now, commander.frame()))),
         })
     }
 

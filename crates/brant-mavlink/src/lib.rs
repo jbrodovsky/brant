@@ -19,5 +19,5 @@ mod voice;
 pub use adapter::Adapter;
 pub use mavlink;
 pub use reader::{Heard, Peer, Reader};
-pub use settings::{Origin, Settings, SettingsError, VehicleKind};
+pub use settings::{OdometryOrigin, Origin, Settings, SettingsError, VehicleKind};
 pub use voice::{Frame, Output};

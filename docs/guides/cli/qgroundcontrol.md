@@ -84,6 +84,8 @@ Brant refuses unsupported MAVLink commands with a reason shown in QGroundControl
 - **Position source priority cannot be changed over MAVLink** so a link peer cannot disable GNSS.
 - **MAVLink has no authentication.** Anyone who can reach `listen` can command the vehicle; the example binds only to
   localhost.
+- **Missions need a vehicle on the Earth.** Over `brant-mavlink`, one that navigates in a
+  [local frame](../../concepts/frames-and-units.md#rooms) appears with `LOCAL_POSITION_NED`, and takes neither a mission nor arming.
 
 ## Next
 

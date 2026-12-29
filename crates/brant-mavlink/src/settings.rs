@@ -4,7 +4,7 @@ use core::fmt;
 
 use strapdown::uom::si::f64::{Angle, Length};
 use strapdown::uom::si::{angle, length};
-use strapdown::{Geodetic, LatitudeLongitude, NavError};
+use strapdown::{Geodetic, LatitudeLongitude, NavError, TangentPlane};
 
 /// How a vehicle appears on the MAVLink side.
 ///
@@ -23,7 +23,7 @@ pub struct Settings {
     /// The radius of the circle that a fixed-wing flies where an item of a mission names none, in metres.
     pub loiter_radius_m: f64,
     /// Where the local frame of the `ODOMETRY` messages has its origin. With `None`, those are refused.
-    pub odometry_origin: Option<Origin>,
+    pub odometry_origin: Option<OdometryOrigin>,
 }
 
 impl Settings {
@@ -59,6 +59,26 @@ pub enum VehicleKind {
     Multirotor,
     /// An aircraft with wings.
     FixedWing,
+}
+
+/// Where the local frame of the `ODOMETRY` messages has its origin. It has to fit the frame that the vehicle navigates in, or the
+/// vehicle refuses the positions.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum OdometryOrigin {
+    /// At this place on the Earth, for a vehicle that navigates on it.
+    Geodetic(Origin),
+    /// At the origin of the vehicle's own frame, for one that is nowhere on the Earth, such as in a room.
+    Local,
+}
+
+impl OdometryOrigin {
+    /// The frame of the messages.
+    pub(crate) fn to_plane(self) -> Result<TangentPlane, NavError> {
+        match self {
+            Self::Geodetic(origin) => origin.to_geodetic().map(TangentPlane::new),
+            Self::Local => Ok(TangentPlane::local()),
+        }
+    }
 }
 
 /// A place on the Earth where a local frame has its origin.

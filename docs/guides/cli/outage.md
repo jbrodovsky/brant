@@ -56,6 +56,7 @@ The same log produces identical numbers on every run; 10 minutes of flight at 25
 - **Measures Brant's default EKF, not the onboard autopilot's filter.** PX4 and ArduPilot logs do not contain what their
   own estimators would have done without GNSS.
 - **IMU-only during each simulated outage.** A barometer, magnetometer or airspeed sensor would reduce drift.
+- **A log from a room is refused.** There is no GNSS to lose in a [local frame](../../concepts/frames-and-units.md#rooms).
 - **Baseline with all fixes is not ground truth.** It carries receiver error (stated on the last line), which matters in
   the first few seconds after loss.
 - **Overlapping outages are not statistically independent.** With 28 overlapping windows in one flight, `9 in 10` is

@@ -5,6 +5,7 @@
 #![cfg(test)]
 
 mod commands;
+mod local;
 mod missions;
 mod odometry;
 mod peer;

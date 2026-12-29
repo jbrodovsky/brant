@@ -6,12 +6,12 @@ use std::path::Path;
 use brant_examples::figure::{Color, Corner, Figure, save_panels};
 use brant_examples::{ExampleResult, wants_figure};
 use brant_map::{Cell, Localizer, LocalizerConfig, Mapper, MapperConfig, OccupancyGrid, PoseHistory};
-use brant_world::{FloorPlan, LidarConfig, LidarRobot, Seen, navigator, plane, position, seen_from};
+use brant_world::{FloorPlan, LidarConfig, LidarRobot, Seen, navigator, position, seen_from};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::angle::degree;
 use strapdown::uom::si::f64::{Angle, Length};
 use strapdown::uom::si::length::meter;
-use strapdown::{Estimator, Micros, PlanarPose, SourceId};
+use strapdown::{Estimator, Micros, PlanarPose, SourceId, TangentPlane};
 use strapdown_physics::Seed;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -90,7 +90,7 @@ fn drive(plan: &FloorPlan, path: &Path) -> Result<Vec<Step>> {
                 let whereabouts = localizer.step(&scan.view(), pose_at)?;
                 if let Some(located) = whereabouts.located() {
                     // For an autopilot. Once a second is enough.
-                    let [_position, _heading] = located.samples(&plane()?, SourceId(1));
+                    let [_position, _heading] = located.samples(&TangentPlane::local(), SourceId(1));
                 }
                 // --8<-- [end:localize]
                 let end = scan.view().beams().last().ok_or("an empty scan")?.time;

@@ -57,7 +57,7 @@ for heard in &heard {
 | Arm, disarm, return, land here, pause and continue, start of the mission, a change to Mission, Hold, Return or Land | The vehicle is asked, and its answer goes back |
 | `REQUEST_MESSAGE` for what the adapter sends | It is sent |
 | `TIMESYNC` | It gets the time of the vehicle's clock |
-| `ODOMETRY`, if an origin is set | The position, the velocity and the heading go to the vehicle, with their uncertainty |
+| `ODOMETRY`, if `Settings::odometry_origin` is set | The position, the velocity and the heading go to the vehicle, with their uncertainty |
 
 **What isn't supported is refused, and never ignored.** A command gets `UNSUPPORTED`, a mission an answer with the item
 that is wrong, a parameter `PARAM_ERROR`, and any other wish a text that a ground station shows. Each refusal that needs
@@ -82,7 +82,11 @@ Some things are left out on purpose:
 - MAVLink says where a waypoint is on the Earth, and Brant wants to know how far that is from its start. The adapter works
   that out with the place where the vehicle stands, and again if it is moved. So a vehicle takes no mission before it
   knows where it is.
-- `ODOMETRY` counts from an origin that only the settings give. Its times have to be on the vehicle's clock, and the
+- **A vehicle in a local frame, such as in a room, can be watched but gets no mission.** The adapter takes
+  only missions with latitudes and longitudes, and this vehicle has none. So it can't be armed over MAVLink either: bring its mission and the request over the line of
+  `brant-msgs`. It appears with `LOCAL_POSITION_NED`, without a home, and without a height above the sea in `VFR_HUD`.
+- `ODOMETRY` counts from an origin that only the settings give: a place on the Earth, or `OdometryOrigin::Local` for the origin of a
+  vehicle's own local frame. Its times have to be on the vehicle's clock, and the
   number of the source is the sender's component id.
 
 The message definitions are those of the [`mavlink`](https://crates.io/crates/mavlink) crate, which is under MIT or

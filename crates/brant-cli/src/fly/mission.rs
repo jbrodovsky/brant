@@ -502,8 +502,8 @@ where
     fn solution(&self) -> Option<Solution> {
         // One that makes no sense can't be sent, and the status says what is wrong.
         match self.estimator() {
-            Some(estimator) => Solution::try_from(&estimator.solution()).ok(),
-            None => Solution::try_from(&self.start_state()?).ok(),
+            Some(estimator) => Solution::new(&estimator.solution(), self.frame()).ok(),
+            None => Solution::at_start(&self.start_state()?, self.frame()).ok(),
         }
     }
 }

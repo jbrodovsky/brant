@@ -5,14 +5,14 @@
 
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
-use brant_world::{FloorPlan, Lidar, LidarConfig, LidarRobot, Scan, Scene, Seen, Wall, WorldError, plane, position};
+use brant_world::{FloorPlan, Lidar, LidarConfig, LidarRobot, Scan, Scene, Seen, Wall, WorldError, position};
 use strapdown::nalgebra::{Vector2, Vector3};
 use strapdown::uom::si::angle::{degree, radian};
 use strapdown::uom::si::angular_velocity::radian_per_second;
 use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, Velocity};
 use strapdown::uom::si::length::meter;
 use strapdown::uom::si::velocity::meter_per_second;
-use strapdown::{Body, Estimator, LinearVelocity, Micros, NavError, PlanarPose, Vec3};
+use strapdown::{Body, Estimator, LinearVelocity, Micros, NavError, PlanarPose, TangentPlane, Vec3};
 use strapdown_physics::Seed;
 
 const TICK: u64 = 10_000;
@@ -457,7 +457,7 @@ fn the_true_state_of_a_time_is_where_the_robot_was_then() {
         );
         robot.go(speed, turn_rate).unwrap();
     }
-    let plane = plane().unwrap();
+    let plane = TangentPlane::local();
     for time in [0, 10_000, 334_000, 773_333, 1_000_000].map(Micros) {
         let (state, pose) = (robot.true_state_at(time), robot.pose_at(time));
         let off = plane.to_local(&state.position).get::<meter>().xy() - position(&pose);

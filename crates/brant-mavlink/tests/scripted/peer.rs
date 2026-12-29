@@ -7,7 +7,7 @@ use brant_mavlink::mavlink::dialects::common::{
 use brant_mavlink::mavlink::{MAVLinkV2MessageRaw, MavHeader, MavlinkVersion, Message as _};
 use brant_mavlink::{Adapter, Output, Reader, Settings, VehicleKind};
 use brant_msgs::message::{
-    Armed, CommanderStatus, Disarmed, Doubts, Failures, Manoeuvre, MissionAnswer, Mode, NotReady, Obstacle,
+    Armed, CommanderStatus, Disarmed, Doubts, Failures, Manoeuvre, MissionAnswer, Mode, NotReady, Obstacle, Place,
     PositionSource, Refusal, Request, RequestAnswer, Solution, Stage, Status,
 };
 use brant_msgs::{FromVehicle, ToVehicle};
@@ -94,6 +94,16 @@ impl Peer {
         let solution = Solution {
             time_us: self.now.0.saturating_add(AHEAD),
             ..solution(place)
+        };
+        self.say(&FromVehicle::Solution(solution));
+    }
+
+    /// The vehicle is so far north, east and down of the origin of its frame, which is nowhere on the Earth.
+    pub(crate) fn say_local_place(&mut self, position_ned_m: [f32; 3]) {
+        let solution = Solution {
+            time_us: self.now.0.saturating_add(AHEAD),
+            place: Place::Local { position_ned_m },
+            ..solution(PLACE)
         };
         self.say(&FromVehicle::Solution(solution));
     }
@@ -286,7 +296,7 @@ pub(crate) fn read(mut bytes: &[u8]) -> Vec<MavMessage> {
     messages
 }
 
-fn texts_in(messages: &[MavMessage]) -> Vec<String> {
+pub(crate) fn texts_in(messages: &[MavMessage]) -> Vec<String> {
     let mut texts: Vec<String> = Vec::new();
     for message in messages {
         let MavMessage::STATUSTEXT(text) = message else {
@@ -358,9 +368,11 @@ pub(crate) fn but(mut status: FromVehicle, change: impl FnOnce(&mut Armed)) -> F
 pub(crate) const fn solution((latitude_deg, longitude_deg, height_m): (f64, f64, f32)) -> Solution {
     Solution {
         time_us: 0,
-        latitude_deg,
-        longitude_deg,
-        height_m,
+        place: Place::Geodetic {
+            latitude_deg,
+            longitude_deg,
+            height_m,
+        },
         velocity_ned_m_s: [3.0, -4.0, -1.5],
         roll_deg: 10.0,
         pitch_deg: -5.0,

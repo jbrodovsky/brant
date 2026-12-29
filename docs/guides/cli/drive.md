@@ -135,12 +135,16 @@ Inspect `drive.mcap` in 3D with [`brant-view`](view.md):
 brant-view target/drive/drive.mcap
 ```
 
+The log says that it is in a [local frame](../../concepts/frames-and-units.md#rooms): its positions are metres north, east and down of the
+origin of the floor plan, and nowhere on the Earth.
+
 ## Limits
 
 - **None of this has run on a real robot yet.** `Mapper` and `Guide` are hardware-agnostic and Brant has
   [drivers](../extending/drivers.md) for two lidars and one robot base, but all runs so far are simulated.
-- **`brant replay` cannot replay `drive.mcap`** because its filters are built around an IMU. To re-run mapping with other
-  [`Mapper`](../../learn/rooms/slam.md) settings on the same scans, read them with `brant_cli::drive::ScanRecord`.
+- **`brant replay` cannot replay `drive.mcap`** because its filters are built around an IMU and a place on the Earth. To
+  re-run mapping with other [`Mapper`](../../learn/rooms/slam.md) settings on the same scans, read them with
+  `brant_cli::drive::ScanRecord`.
 - **An IMU alone is not enough to map.** At least one odometry source is required alongside the lidar.
 
 ## Next

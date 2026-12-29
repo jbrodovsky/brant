@@ -48,6 +48,10 @@ east and down of your point, a height is above that point, and nothing turns wit
 two apart, so a `CommanderConfig` names the frame. Missions are the same in both: their places count from where the vehicle is
 armed, along the axes of its frame. How a vehicle [starts there](../guides/extending/outside.md#start-without-a-place-on-the-earth) is different, too.
 
+**A log names its frame.** That of [`brant drive`](../guides/cli/drive.md) is local, so `brant-view` and
+[`brant doctor`](../guides/cli/doctor.md) don't take its positions for places on the Earth. The messages of `brant-msgs` name it as
+well.
+
 ## Limits
 
 - Ellipsoidal height (WGS84) differs from height above mean sea level by up to about 100 m depending on location; do not

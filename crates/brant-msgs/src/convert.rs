@@ -3,19 +3,20 @@
 //! What only the vehicle sends goes one way, but for what the other side needs to [print](crate::display) it.
 
 use brant_flight as autopilot;
+use brant_flight::NavigationFrame;
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Time, Velocity};
 use strapdown::uom::si::{acceleration, angle, angular_velocity, length, magnetic_flux_density, time, velocity};
 use strapdown::{
-    Body, Covariance, ExcessNoise, Geodetic, HeadingFix, ImuId, ImuTrouble, LatitudeLongitude, Micros, Movement,
-    NavError, NavQuantity, NavSolution, Ned, PositionFix, RollPitchHeading, Rot, SensorEvent, SensorSample, SourceId,
-    StartState, Vec3, VelocityFix,
+    Body, Covariance, Ecef, ExcessNoise, Geodetic, HeadingFix, ImuId, ImuTrouble, LatitudeLongitude, Micros, Movement,
+    NavError, NavQuantity, NavSolution, Ned, Position, PositionFix, RollPitchHeading, Rot, SensorEvent, SensorSample,
+    SourceId, StartState, TangentPlane, Vec3, VelocityFix,
 };
 
 use crate::message::{
     Aid, Armed, CommanderStatus, Disarmed, Doubt, Doubted, Doubts, Failsafe, Failure, Failures, Fault, GnssUse,
     HiddenMovement, MOST_AIDS, MOST_OBSTACLES, Manoeuvre, Missing, MissionItem, MissionRefusal, Mode, NoisyImu,
-    NotReady, Obstacle, OutsideAid, OutsideFix, OutsideMeasurement, OutsideStatus, OutsideTrouble, PositionSource,
-    Refusal, Request, SensorProblem, Solution, Stage, Status,
+    NotReady, Obstacle, OutsideAid, OutsideFix, OutsideMeasurement, OutsideStatus, OutsideTrouble, Place,
+    PositionSource, Refusal, Request, SensorProblem, Solution, Stage, Status,
 };
 
 /// Seven digits are enough for all numbers but a latitude, a longitude and those of a mission.
@@ -610,13 +611,42 @@ impl From<SensorProblem> for strapdown::SensorProblem {
 
 // ---- Solution ----
 
-impl TryFrom<&NavSolution> for Solution {
-    type Error = NavError;
+impl Place {
+    /// Where `position` is, which is in this `frame`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the position isn't finite, or has no latitude on the Earth because it is near its centre.
+    pub fn new(position: &Vec3<Ecef, Position>, frame: NavigationFrame) -> Result<Self, NavError> {
+        Ok(match frame {
+            NavigationFrame::Geodetic => {
+                let place = Geodetic::from_ecef(position)?;
+                Self::Geodetic {
+                    latitude_deg: place.latitude().get::<angle::degree>(),
+                    longitude_deg: place.longitude().get::<angle::degree>(),
+                    height_m: meters(place.height()),
+                }
+            }
+            NavigationFrame::Local => {
+                // This says whether the position is finite.
+                frame.height_of(position)?;
+                let place = TangentPlane::local().to_local(position);
+                Self::Local {
+                    position_ned_m: <[f64; 3]>::from(place.get::<length::meter>()).map(single),
+                }
+            }
+        })
+    }
+}
 
-    /// Fails if the position has no latitude, because it isn't finite or is near the centre of the Earth.
-    fn try_from(solution: &NavSolution) -> Result<Self, NavError> {
-        let place = Geodetic::from_ecef(&solution.position)?;
-        let to_ned = place.ned_to_ecef().inverse();
+impl Solution {
+    /// What to send of the `solution` of an estimator that navigates in this `frame`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the position isn't finite, or has no latitude on the Earth because it is near its centre.
+    pub fn new(solution: &NavSolution, frame: NavigationFrame) -> Result<Self, NavError> {
+        let to_ned = frame.ned_to_ecef(&solution.position)?.inverse();
         let velocity = to_ned * solution.velocity;
         let attitude: Rot<Body, Ned> = to_ned * solution.attitude;
         let RollPitchHeading { roll, pitch, heading } = attitude.roll_pitch_heading();
@@ -627,9 +657,7 @@ impl TryFrom<&NavSolution> for Solution {
         let attitude_sigma = solution.attitude_covariance.standard_deviations::<angle::degree>();
         Ok(Self {
             time_us: solution.time.0,
-            latitude_deg: place.latitude().get::<angle::degree>(),
-            longitude_deg: place.longitude().get::<angle::degree>(),
-            height_m: meters(place.height()),
+            place: Place::new(&solution.position, frame)?,
             velocity_ned_m_s: <[f64; 3]>::from(velocity.get::<velocity::meter_per_second>()).map(single),
             roll_deg: degrees(roll),
             pitch_deg: degrees(pitch),
@@ -639,15 +667,15 @@ impl TryFrom<&NavSolution> for Solution {
             attitude_sigma_ned_deg: attitude_sigma.map(single),
         })
     }
-}
 
-impl TryFrom<&StartState> for Solution {
-    type Error = NavError;
-
-    /// Fails as the conversion of a [`NavSolution`] does.
-    fn try_from(start: &StartState) -> Result<Self, NavError> {
+    /// What to send of a vehicle on the ground that would start here, in this `frame`.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`new`](Self::new).
+    pub fn at_start(start: &StartState, frame: NavigationFrame) -> Result<Self, NavError> {
         let sigmas = &start.sigmas;
-        Self::try_from(&NavSolution {
+        let solution = NavSolution {
             time: start.time,
             position: start.position,
             velocity: start.velocity,
@@ -663,18 +691,24 @@ impl TryFrom<&StartState> for Solution {
             attitude_covariance: Covariance::from_standard_deviations::<angle::radian>(
                 [sigmas.tilt, sigmas.tilt, sigmas.heading].map(|sigma| sigma.get::<angle::radian>()),
             ),
-        })
+        };
+        Self::new(&solution, frame)
     }
 }
 
 // ---- From outside ----
 
+/// A position that an autopilot refuses.
+fn nowhere() -> Vec3<Ecef, Position> {
+    Vec3::earth_fixed::<length::meter>(f64::NAN, f64::NAN, f64::NAN)
+}
+
 impl OutsideFix {
-    /// The event for the autopilot, if this has come `now`.
+    /// The event for an autopilot that navigates in this `frame`, if this has come `now`.
     ///
-    /// It is made of any numbers, however wrong they are. A place that doesn't exist becomes one that isn't a number. The
-    /// autopilot refuses that, and says so in the status of the source.
-    pub fn to_event(&self, now: Micros) -> SensorEvent {
+    /// It is made of any numbers, however wrong they are. A place that doesn't exist becomes one that isn't a number, and so does
+    /// one in another frame. The autopilot refuses that, and says so in the status of the source.
+    pub fn to_event(&self, now: Micros, frame: NavigationFrame) -> SensorEvent {
         let source = SourceId(self.source);
         let [forward, right, down] = self.lever_arm_frd_m.map(f64::from);
         let lever_arm = Vec3::forward_right_down::<length::meter>(forward, right, down);
@@ -689,14 +723,32 @@ impl OutsideFix {
                     latitude: Angle::new::<angle::degree>(latitude_deg),
                     longitude: Angle::new::<angle::degree>(longitude_deg),
                 };
-                let place = Geodetic::new(place, Length::new::<length::meter>(height_m.into()));
-                let nowhere = || Vec3::earth_fixed::<length::meter>(f64::NAN, f64::NAN, f64::NAN);
+                let place = Geodetic::new(place, Length::new::<length::meter>(height_m.into())).ok();
+                let place = place.filter(|_| frame == NavigationFrame::Geodetic);
                 SensorSample::Position(PositionFix {
                     source,
-                    position: place.map_or_else(|_| nowhere(), |place| place.to_ecef()),
+                    position: place.map_or_else(nowhere, |place| place.to_ecef()),
                     covariance: Covariance::from_standard_deviations::<length::meter>(sigma_ned_m.map(f64::from)),
                     lever_arm,
                     // Which source goes first is for the vehicle to say.
+                    is_reference: false,
+                })
+            }
+            OutsideMeasurement::LocalPosition {
+                position_ned_m,
+                sigma_ned_m,
+            } => {
+                let [north, east, down] = position_ned_m.map(f64::from);
+                let place = TangentPlane::local().to_ecef(&Vec3::north_east_down::<length::meter>(north, east, down));
+                SensorSample::Position(PositionFix {
+                    source,
+                    position: if frame == NavigationFrame::Local {
+                        place
+                    } else {
+                        nowhere()
+                    },
+                    covariance: Covariance::from_standard_deviations::<length::meter>(sigma_ned_m.map(f64::from)),
+                    lever_arm,
                     is_reference: false,
                 })
             }

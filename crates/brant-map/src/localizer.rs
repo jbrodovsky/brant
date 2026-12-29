@@ -80,8 +80,8 @@ pub struct Located {
 }
 
 impl Located {
-    /// The same as a position and a heading for an autopilot or another estimator, from this source. `plane` is where the axes of the
-    /// map are on the Earth.
+    /// The same as a position and a heading for an autopilot or another estimator, from this source. `plane` is the frame of
+    /// that estimator, with its origin and north where the map has them: [`TangentPlane::local`] in a room, or one on the Earth.
     ///
     /// The errors of two scans one after the other are nearly the same, but an estimator takes them for independent. So don't give it
     /// one of each scan, but one every second or so. The map doesn't know the height, so its deviation is 1 km.

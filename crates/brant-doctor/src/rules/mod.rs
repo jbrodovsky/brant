@@ -53,6 +53,14 @@ fn in_the_air(flight: &Flight) -> Result<Vec<Span>, String> {
     long_enough(spans.clone())
 }
 
+/// Says why there is nothing to check on GNSS if the log is nowhere on the Earth.
+fn on_the_earth(flight: &Flight) -> Result<(), String> {
+    if flight.is_local {
+        return Err("there is no GNSS in a local frame".to_owned());
+    }
+    Ok(())
+}
+
 /// When the vehicle was in the air, without the moments after a take-off and before a landing.
 fn well_in_the_air(flight: &Flight) -> Result<Vec<Span>, String> {
     let shorter = in_the_air(flight)?.into_iter().map(|span| Span {

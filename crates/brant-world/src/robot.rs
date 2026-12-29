@@ -7,8 +7,8 @@ use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, Velocity};
 use strapdown::uom::si::length::meter;
 use strapdown::uom::si::velocity::meter_per_second;
 use strapdown::{
-    DifferentialDrive, Geodetic, LatitudeLongitude, Micros, NavError, PlanarConfig, PlanarNavigator, PlanarPose,
-    PlanarStart, Plant, Rot, SensorEvent, SensorSource, SourceId, TangentPlane, WheelRates,
+    DifferentialDrive, Micros, NavError, PlanarConfig, PlanarNavigator, PlanarPose, PlanarStart, Plant, Rot,
+    SensorEvent, SensorSource, SourceId, TangentPlane, WheelRates,
 };
 use strapdown_physics::{
     BodyState, DifferentialRover, ImuErrors, OdometryErrors, RoverConfig, Seed, SensorErrors, SensorSuite,
@@ -93,7 +93,7 @@ impl MotionSensors {
             position_sigma: Length::new::<meter>(0.01),
             heading_sigma: Angle::new::<degree>(0.5),
         };
-        let config = PlanarConfig::new(plane()?);
+        let config = PlanarConfig::new(TangentPlane::local());
         let config = self.imu.map_or(config, |imu| PlanarConfig {
             accel_noise: imu.accel_noise,
             gyro_noise: imu.gyro_noise,
@@ -181,21 +181,8 @@ pub struct LidarRobot {
     lidar: Lidar,
     /// Where it truly was after each tick.
     poses: Vec<PlanarPose>,
-    /// The same along the axes of the Earth, and how it moved.
+    /// The same north, east and down of the origin of the floor plan, and how it moved.
     states: Vec<BodyState>,
-}
-
-/// The plane on which the rooms are. Where on Earth it is doesn't matter to anything here.
-///
-/// # Errors
-///
-/// Never, but its parts can fail for other places.
-pub fn plane() -> Result<TangentPlane, NavError> {
-    let origin = LatitudeLongitude {
-        latitude: Angle::default(),
-        longitude: Angle::default(),
-    };
-    Ok(TangentPlane::new(Geodetic::new(origin, Length::new::<meter>(0.0))?))
 }
 
 impl LidarRobot {
@@ -248,7 +235,7 @@ impl LidarRobot {
     ) -> Result<Self, NavError> {
         let config = RoverConfig {
             imu_interval: sensors.imu.map(|_| IMU_INTERVAL),
-            ..RoverConfig::new(plane()?, wheels)
+            ..RoverConfig::new(TangentPlane::local(), wheels)
         };
         let sensors = sensors.suite(seed)?;
         let start = plan.start();
@@ -390,10 +377,9 @@ impl LidarRobot {
         self.rover.pose()
     }
 
-    /// Where it truly was at a time, along the axes of the Earth, and how it moved, on a straight line between two ticks. After
-    /// the last tick, it is taken to stay as it is. Its place on the [plane] is that on the floor plan.
-    ///
-    /// [plane]: crate::plane
+    /// Where it truly was at a time, and how it moved, on a straight line between two ticks. After the last tick, it is taken to
+    /// stay as it is. The rooms are nowhere on the Earth: this is a state in a [local frame](TangentPlane::local), whose origin and
+    /// axes are those of the floor plan.
     pub fn true_state_at(&self, time: Micros) -> BodyState {
         let (tick, part) = ticks_until(time);
         let state = |tick: usize| {

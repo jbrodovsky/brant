@@ -76,9 +76,11 @@ def add_path(vehicle: Vehicle, rows: list[Row]) -> None:
         vehicle.scalars(f"flight/asked/{quantity}", times, values[:, None], ["asked for"], [style.WANTED])
     vehicle.scalars("flight/cross_track", times, column(rows, "cross_track_m")[:, None], ["to the right (m)"])
     ground = np.stack([column(rows, "closest_north_m"), column(rows, "closest_east_m")], axis=1)
-    [origin_height] = geometry.geodetic(vehicle.plane.origin[None])[2]
-    # A line at one height goes down from the plane as the Earth is round.
-    down = origin_height - height + np.sum(ground**2, axis=1) / (2.0 * EARTH_RADIUS)
+    [origin_height] = vehicle.plane.heights(vehicle.plane.origin[None])
+    down = origin_height - height
+    if not vehicle.plane.is_local:
+        # A line at one height goes down from the plane as the Earth is round.
+        down += np.sum(ground**2, axis=1) / (2.0 * EARTH_RADIUS)
     positions = np.column_stack([ground, down])
     vehicle.track(f"{WORLD}/path_track", times, positions, style.WANTED, longest_step=JUMP)
 
