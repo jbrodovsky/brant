@@ -88,9 +88,9 @@ impl BudgetConfig {
             return Err(BudgetError::NotSimulated);
         }
         if looks_like_sail(&file) {
-            Ok(Self::Sail(from_toml(path, &text)?))
+            Ok(Self::Sail(SailConfig::read(path)?))
         } else {
-            Ok(Self::Flight(from_toml(path, &text)?))
+            Ok(Self::Flight(FlightConfig::read(path)?))
         }
     }
 
