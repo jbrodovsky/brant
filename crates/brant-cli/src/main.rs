@@ -483,6 +483,7 @@ fn execute_doctor(command: &DoctorCommand) -> Result<Results, Box<dyn Error>> {
             json,
             gnss_delay_s,
         } => {
+            check_report_paths([plot.as_deref(), json.as_deref()], &[log])?;
             let config = OutageConfig {
                 length_s: *length_s,
                 every_s: *every_s,
@@ -497,7 +498,11 @@ fn execute_doctor(command: &DoctorCommand) -> Result<Results, Box<dyn Error>> {
             outages.to_string().into()
         }
         DoctorCommand::Budget { config, runs, json } => {
+            check_report_paths([json.as_deref()], &[config])?;
             let loaded = budget::BudgetConfig::read(config)?;
+            if let Some(mission) = loaded.mission_file() {
+                check_report_paths([json.as_deref()], &[mission])?;
+            }
             let summary = loaded.run(*runs)?;
             if let Some(path) = json {
                 results::write_without_replacing(&results::budget(&summary), config, path)?;
@@ -702,6 +707,7 @@ fn examine(
     json: Option<&Path>,
     fail_on: Option<FailOn>,
 ) -> Result<Results, Box<dyn Error>> {
+    check_report_paths([html, json], &[log])?;
     let diagnosis = doctor::examine(log)?;
     if let Some(path) = html {
         doctor::write_html(&diagnosis, log, path)?;

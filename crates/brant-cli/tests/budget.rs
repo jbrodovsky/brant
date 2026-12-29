@@ -346,3 +346,27 @@ fn it_says_what_is_missing() {
         assert!(text.contains(words), "no {words} in: {text}");
     }
 }
+
+#[test]
+fn budget_refuses_report_that_aliases_the_mission_before_running() {
+    let folder = new_folder("cli-protect-mission");
+    let mission = folder.join("sail-mission.toml");
+    fs::write(&mission, SHORT_SAIL_MISSION).unwrap();
+    fs::write(folder.join("sail.toml"), SHORT_SAIL).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_brant"))
+        .args([
+            "doctor",
+            "budget",
+            "sail.toml",
+            "--runs",
+            "0",
+            "--json",
+            "./sail-mission.toml",
+        ])
+        .current_dir(&folder)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("choose a separate path"));
+    assert_eq!(fs::read_to_string(mission).unwrap(), SHORT_SAIL_MISSION);
+}
