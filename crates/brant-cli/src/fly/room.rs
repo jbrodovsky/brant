@@ -68,7 +68,7 @@ pub(super) fn height_warning(config: &FlightConfig, frame: &LocalFrameConfig) ->
         }
         _ => return None,
     };
-    Some(format!("{what}. docs/guides/extending/outside.md says more"))
+    Some(format!("{what}. See \"Sources of positions\" in the guide for details"))
 }
 
 /// Whether a flight could be in a room, as far as its `config` for the Earth says. It would still need `[navigation.pose]`.

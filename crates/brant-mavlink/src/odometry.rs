@@ -135,10 +135,18 @@ fn measured_position(
     let local = Vec3::from_si(Vector3::from(place.map(f64::from)));
     if plane.is_local() {
         // These are the axes and the origin of the vehicle's own frame.
-        let is_place = place.iter().all(|number| number.is_finite());
+        let (position_ned_m, is_place) = if has_no_height {
+            let down = if place[2].is_nan() { 0.0 } else { place[2] };
+            (
+                [place[0], place[1], down],
+                place[0].is_finite() && place[1].is_finite() && down.is_finite(),
+            )
+        } else {
+            (place, place.iter().all(|number| number.is_finite()))
+        };
         return is_place
             .then_some(OutsideMeasurement::LocalPosition {
-                position_ned_m: place,
+                position_ned_m,
                 sigma_ned_m,
             })
             .ok_or(Useless::Position);

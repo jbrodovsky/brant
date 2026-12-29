@@ -162,12 +162,18 @@ fn a_position_in_a_local_frame_can_be_without_a_height() {
         message
     };
     let mut peer = peer_from(OdometryOrigin::Local);
-    let message = without_height(&peer);
+    let mut message = without_height(&peer);
+    message.z = NAN;
     let (fixes, texts) = sent(&mut peer, &message);
     assert_eq!(texts, Vec::<String>::new());
-    let OutsideMeasurement::LocalPosition { sigma_ned_m, .. } = fixes[0].measured else {
+    let OutsideMeasurement::LocalPosition {
+        position_ned_m,
+        sigma_ned_m,
+    } = fixes[0].measured
+    else {
         panic!("{fixes:?}");
     };
+    assert_eq!(position_ned_m, [100.0, 0.0, 0.0]);
     assert_close([sigma_ned_m[0], sigma_ned_m[1], 0.0], [0.2, 0.3, 0.0]);
     assert_eq!(sigma_ned_m[2], f32::INFINITY);
 

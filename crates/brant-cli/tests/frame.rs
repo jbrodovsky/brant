@@ -729,7 +729,7 @@ fn a_height_from_one_sensor_alone_brings_a_warning() {
             Some(word) => assert!(
                 done.error.starts_with("warning: ")
                     && done.error.contains(word)
-                    && done.error.contains("guides/extending/outside"),
+                    && done.error.contains("Sources of positions"),
                 "{name}: {}",
                 done.error
             ),

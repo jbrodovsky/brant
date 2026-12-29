@@ -9,7 +9,7 @@ from strapdown_viewer.geometry import Plane
 from test_flight import DEMO
 
 from brant_viewer.command import DASHBOARD
-from brant_viewer.drive import add_scans
+from brant_viewer.drive import add_map_frame, add_scans
 
 LOG = DEMO / "drive" / "drive.mcap"
 START = np.array([5.5, 1.0])
@@ -97,6 +97,29 @@ def test_the_map_of_an_older_log_begins_where_the_robot_does():
     add_scans(sheet, [scan(0.1, 6.0, 1.0), scan(0.2, 7.5, 3.0)])
     add_scans(sheet, [scan(0.3, 5.5, 1.0)])
     assert np.allclose(np.concatenate(sheet.way), [[0.0, 0.0, 0.0], [1.5, 2.0, 0.0], [-0.5, 0.0, 0.0]])
+
+
+def test_a_recorded_map_frame_turns_both_track_and_beams():
+    # A 90° clockwise turn of the floor plan's axes relative to the viewer's plane, plus an offset origin.
+    sheet = Sheet(Plane.local_at(np.array([5.5, 1.0, 0.0])))
+    half = np.pi / 4.0
+    add_map_frame(
+        sheet,
+        [
+            {
+                "time_us": 0.0,
+                "origin_ecef_m": [0.0, 0.0, 0.0],
+                "axes_map_to_ecef_wxyz": [float(np.cos(half)), 0.0, 0.0, float(np.sin(half))],
+            }
+        ],
+    )
+    row = scan(0.1, 2.0, 1.0)
+    row["ranges_m"] = [3.0]
+    add_scans(sheet, [row])
+    # Map (2, 1, 0) rotated 90° CW -> (-1, 2, 0), minus view origin (5.5, 1.0, 0.0) -> (-6.5, 1.0, 0.0).
+    assert np.allclose(np.concatenate(sheet.way), [[-6.5, 1.0, 0.0]])
+    # Beam 3 m along map north -> map (5, 1, 0) -> rotated (-1, 5, 0) -> view (-6.5, 4.0, 0.0).
+    assert np.allclose(np.concatenate(sheet.seen)[:, 1:], [[-6.5, 4.0, 0.0]])
 
 
 @pytest.mark.parametrize("length", [1, 3, 7])

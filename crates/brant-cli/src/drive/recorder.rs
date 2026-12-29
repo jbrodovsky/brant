@@ -8,7 +8,9 @@ use strapdown::uom::si::angle::radian;
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Velocity};
 use strapdown::uom::si::length::meter;
 use strapdown::uom::si::velocity::meter_per_second;
-use strapdown::{MeasurementReport, NavSolution, SensorEvent, StartBiases, StartSigmas, StartState, TangentPlane};
+use strapdown::{
+    MeasurementReport, Micros, NavSolution, SensorEvent, StartBiases, StartSigmas, StartState, TangentPlane, Vec3,
+};
 use strapdown_cli::files::{Unfinished, io_error};
 use strapdown_cli::log::{FlightTruth, LogError, LogItem, LogWriter, SolutionInterval};
 use strapdown_physics::{BodyState, VehicleId};
@@ -66,6 +68,14 @@ impl Recorder {
             LogWriter::start(unfinished_log.path(), log_file)?
         };
         log.write(ROBOT, &LogItem::Start(start_state(start)))?;
+        if !plane.is_local() {
+            let item = map_frame_item(start.time, plane).map_err(|cause| LogError::Encode {
+                path: unfinished_log.path().to_owned(),
+                channel: "/extra/map_frame".to_owned(),
+                cause,
+            })?;
+            log.write(ROBOT, &item)?;
+        }
         Ok(Self {
             log,
             name: if *sensors == MotionSensors::wheels() {
@@ -165,6 +175,23 @@ impl Recorder {
         self.unfinished_log.put_in_place()?;
         Ok(self.unfinished_plot.put_in_place()?)
     }
+}
+
+/// The frame of the floor plan on the Earth, so the viewer can project scans in its axes even near a pole.
+fn map_frame_item(time: Micros, plane: &TangentPlane) -> Result<LogItem, serde_json::Error> {
+    let origin = plane.to_ecef(&Vec3::zeros()).get::<meter>();
+    let rotation = plane.axes();
+    let axes = rotation.raw().quaternion();
+    let value = serde_json::json!({
+        "origin_ecef_m": [origin.x, origin.y, origin.z],
+        "axes_map_to_ecef_wxyz": [axes.w, axes.i, axes.j, axes.k],
+    });
+    let fields = serde_json::from_value(value)?;
+    Ok(LogItem::Extra {
+        name: "map_frame".to_owned(),
+        time,
+        fields,
+    })
 }
 
 /// The start of an estimator whose first solution is `start`. It takes what isn't on the floor for known.
