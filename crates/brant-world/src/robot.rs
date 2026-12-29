@@ -101,7 +101,16 @@ impl MotionSensors {
     ///
     /// Returns an error if a number of the start can't be used or the IMU has no noise.
     pub fn navigator_from(&self, start: PlanarStart) -> Result<PlanarNavigator, NavError> {
-        let config = PlanarConfig::new(TangentPlane::local());
+        self.navigator_on(TangentPlane::local(), start)
+    }
+
+    /// The same for a floor on this `plane`, which can be one on the Earth. The start is north and east of its origin.
+    ///
+    /// # Errors
+    ///
+    /// As for [`navigator_from`](Self::navigator_from).
+    pub fn navigator_on(&self, plane: TangentPlane, start: PlanarStart) -> Result<PlanarNavigator, NavError> {
+        let config = PlanarConfig::new(plane);
         let config = self.imu.map_or(config, |imu| PlanarConfig {
             accel_noise: imu.accel_noise,
             gyro_noise: imu.gyro_noise,
@@ -173,6 +182,11 @@ fn encoders() -> OdometryErrors {
     }
 }
 
+/// The wheels of the small robot.
+fn small_wheels() -> Result<DifferentialDrive, NavError> {
+    DifferentialDrive::new(Length::new::<meter>(0.033), Length::new::<meter>(0.16))
+}
+
 /// A small round robot on two wheels with encoders and a lidar, in a building.
 ///
 /// It drives as it is told, also through a wall. [`is_at_a_wall`](Self::is_at_a_wall) says whether it touches one.
@@ -199,7 +213,7 @@ pub struct LidarRobot {
     lidar: Lidar,
     /// Where it truly was after each tick.
     poses: Vec<PlanarPose>,
-    /// The same north, east and down of the origin of the floor plan, and how it moved.
+    /// The same in the frame of its plane, and how it moved.
     states: Vec<BodyState>,
 }
 
@@ -224,8 +238,23 @@ impl LidarRobot {
         sensors: &MotionSensors,
         seed: Seed,
     ) -> Result<Self, NavError> {
-        let wheels = DifferentialDrive::new(Length::new::<meter>(0.033), Length::new::<meter>(0.16))?;
-        Self::with_base(plan, wheels, lidar, sensors, seed)
+        Self::on_plane(plan, TangentPlane::local(), lidar, sensors, seed)
+    }
+
+    /// The same as [`with_sensors`](Self::with_sensors) in a building whose floor is on this `plane`. On the Earth, the sensors feel how
+    /// it turns.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the simulator refuses a setting.
+    pub fn on_plane(
+        plan: FloorPlan,
+        plane: TangentPlane,
+        lidar: LidarConfig,
+        sensors: &MotionSensors,
+        seed: Seed,
+    ) -> Result<Self, NavError> {
+        Self::with_base(plan, plane, small_wheels()?, lidar, sensors, seed)
     }
 
     /// The same as [`new`](Self::new) with other wheels, such as those of a robot base that you have.
@@ -241,11 +270,19 @@ impl LidarRobot {
         lidar: LidarConfig,
         seed: Seed,
     ) -> Result<Self, NavError> {
-        Self::with_base(plan, wheels, lidar, &MotionSensors::wheels(), seed)
+        Self::with_base(
+            plan,
+            TangentPlane::local(),
+            wheels,
+            lidar,
+            &MotionSensors::wheels(),
+            seed,
+        )
     }
 
     fn with_base(
         plan: FloorPlan,
+        plane: TangentPlane,
         wheels: DifferentialDrive,
         lidar: LidarConfig,
         sensors: &MotionSensors,
@@ -253,7 +290,7 @@ impl LidarRobot {
     ) -> Result<Self, NavError> {
         let config = RoverConfig {
             imu_interval: sensors.imu.map(|_| IMU_INTERVAL),
-            ..RoverConfig::new(TangentPlane::local(), wheels)
+            ..RoverConfig::new(plane, wheels)
         };
         let sensors = sensors.suite(seed)?;
         let start = plan.start();
@@ -411,8 +448,8 @@ impl LidarRobot {
     }
 
     /// Where it truly was at a time, and how it moved, on a straight line between two ticks. After the last tick, it is taken to
-    /// stay as it is. The rooms are nowhere on the Earth: this is a state in a [local frame](TangentPlane::local), whose origin and
-    /// axes are those of the floor plan.
+    /// stay as it is. This is a state in a [local frame](TangentPlane::local), whose origin and axes are those of the floor plan, or one on
+    /// the Earth if the robot is [there](Self::on_plane).
     pub fn true_state_at(&self, time: Micros) -> BodyState {
         let (tick, part) = ticks_until(time);
         let state = |tick: usize| {
