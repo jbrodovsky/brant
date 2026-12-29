@@ -117,6 +117,9 @@ A file can have what each frame needs, and the flag then chooses. Say `frame = "
 warning: not used, because this navigates in a local frame, which is nowhere on the Earth: `[source.start]`, `date` in `[source]`
 ```
 
+That doesn't work for a file with `[sensors.gnss]`, `[sensors.mag]`, `[sensors.airspeed]`, `gnss_outage`, `mag_outage` or `most_imu_noise`:
+a local frame refuses these, with `--planar` too. Leave out `[sensors]`, and each frame has its usual sensors, or keep two files.
+
 Without a flag, a file that is for the Earth and has `[navigation.pose]`, a start or an outage in `[navigation]` is refused, because it
 says two things.
 
@@ -137,7 +140,7 @@ It has positions, and no GNSS. [`brant doctor`](doctor.md) says of its log that 
 If the frame lacks something, the error names it. `brant fly examples/room.toml --geodetic` ends with this:
 
 ```text
-error: [source.start]: it is missing. On the Earth, the start needs `latitude_deg`, `longitude_deg`, `height_m` and `course_deg`. A vehicle in a room or a harbour without GNSS has none: use `--planar`, or `frame = "local"` in `[navigation]`
+error: [source.start]: it is missing. On the Earth, the start needs `latitude_deg`, `longitude_deg`, `height_m` and `course_deg`. A vehicle in a room or a harbour without GNSS has none: use `--planar`, or `frame = "local"` in `[navigation]`, and `[navigation.pose]`
 ```
 
 ## Limits
