@@ -59,7 +59,8 @@ pub(super) fn height_warning(config: &FlightConfig, frame: &LocalFrameConfig) ->
     let what = match (&sensors.range, &sensors.baro) {
         (Some(_), None) => {
             "only `[sensors.range]` shows the height, and it measures to whatever is below. Over a table, the vehicle climbs, and \
-             often no failsafe notices. Add `[sensors.baro]`, or take a pose with a height"
+             often no failsafe notices. If one does, its descent can miss the landing, and the vehicle can climb again. Add \
+             `[sensors.baro]`, or take a pose with a height"
         }
         (None, Some(_)) => {
             "only `[sensors.baro]` shows the height, and it changes with the weather, by as much as 20 cm in a minute. Add \
