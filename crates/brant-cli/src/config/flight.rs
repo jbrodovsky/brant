@@ -10,7 +10,8 @@ use strapdown::uom::si::length;
 use super::sections::{numbered_sections, part_section};
 use super::sensors::SensorsSection;
 use super::{
-    ConfigError, Date, EstimatorConfig, EstimatorSection, ImuKey, MavlinkConfig, Output, SensorsConfig, read_flight,
+    ConfigError, Date, EstimatorConfig, EstimatorSection, ImuKey, LocalFrameConfig, MavlinkConfig, Output,
+    SensorsConfig, read_flight,
 };
 
 /// The settings of a flight in the simulator.
@@ -56,6 +57,7 @@ use super::{
 ///     leg: vec![LegConfig::Line { north_m: 200.0, east_m: 0.0, height_m: 260.0, speed_m_s: 5.0 }],
 ///     mission: None,
 ///     mavlink: None,
+///     local_frame: None,
 ///     arming: ArmingConfig::default(),
 ///     output: Output::new(PathBuf::from("target/flight")),
 /// };
@@ -149,6 +151,9 @@ pub struct FlightConfig {
     /// How well the vehicle has to know where it is before it takes off. It isn't for legs, which begin in the air.
     /// Unit: none (dimensionless or a table). Default: `ArmingConfig::default()`.
     pub arming: ArmingConfig,
+    /// A room in place of the Earth, for a flight without GNSS. A file has no key for it yet.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub local_frame: Option<LocalFrameConfig>,
     /// Where the results go.
     /// Unit: none (dimensionless or a table). Default: required.
     pub output: Output,
@@ -170,7 +175,10 @@ impl FlightConfig {
     /// The sensors that the vehicle carries, also if the config doesn't say.
     pub fn sensors_on_board(&self) -> SensorsConfig {
         let starts_on_the_ground = self.mission.is_some() || self.mavlink.is_some();
-        let standard = || SensorsConfig::standard(self.vehicle.kind, starts_on_the_ground);
+        let standard = || match self.local_frame {
+            Some(_) => SensorsConfig::indoors(),
+            None => SensorsConfig::standard(self.vehicle.kind, starts_on_the_ground),
+        };
         self.sensors.clone().unwrap_or_else(standard)
     }
 }
@@ -222,6 +230,7 @@ impl FlightFile {
             mission: self.mission,
             mavlink: self.mavlink,
             arming: self.arming,
+            local_frame: None,
             output: self.output,
         }
     }

@@ -120,7 +120,7 @@ pub(super) fn mean_wind(config: &WindConfig) -> Result<Vec3<Ned, LinearVelocity>
     }
 }
 
-fn wind(config: &WindConfig, seed: u64) -> Result<Wind, FlightError> {
+pub(super) fn wind(config: &WindConfig, seed: u64) -> Result<Wind, FlightError> {
     let mean = mean_wind(config)?;
     match *config {
         WindConfig::None {} => Ok(Wind::Calm),
@@ -183,6 +183,10 @@ impl Outage {
 pub(super) struct Outages {
     pub(super) gnss: Option<Outage>,
     pub(super) mag: Option<Outage>,
+    /// Of what shows the position and the heading in a local frame.
+    pub(super) pose: Option<Outage>,
+    /// Of the barometer and the range finder.
+    pub(super) height: Option<Outage>,
 }
 
 impl Outages {
@@ -192,6 +196,17 @@ impl Outages {
         Ok(Self {
             gnss: outage("gnss_outage", gnss)?,
             mag: outage("mag_outage", mag)?,
+            ..Self::default()
+        })
+    }
+
+    /// Those of a local frame, which has them as `pose_outage` and `height_outage`.
+    pub(super) fn without(pose: Option<OutageConfig>, height: Option<OutageConfig>) -> Result<Self, FlightError> {
+        let outage = |key, config: Option<OutageConfig>| config.map(|config| Outage::new(key, config)).transpose();
+        Ok(Self {
+            pose: outage("pose_outage", pose)?,
+            height: outage("height_outage", height)?,
+            ..Self::default()
         })
     }
 
@@ -200,6 +215,8 @@ impl Outages {
         let outage = match event.sample {
             SensorSample::Gnss(_) => self.gnss,
             SensorSample::Mag(_) => self.mag,
+            SensorSample::Position(_) | SensorSample::Heading(_) => self.pose,
+            SensorSample::Baro(_) | SensorSample::Range(_) => self.height,
             _ => None,
         };
         outage.is_some_and(|outage| outage.contains(event.measured_at))

@@ -77,7 +77,7 @@ pub struct SensorsConfig {
     /// The airspeed sensor. The fixed-wing holds its speed with it, and the estimator uses it only if its `airspeed` says so.
     /// Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference.
     pub airspeed: Option<AirspeedConfig>,
-    /// The range finder that looks down, for a landing. The estimator doesn't use it.
+    /// The range finder that looks down, for a landing. The estimator only uses it in a local frame.
     /// Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference.
     pub range: Option<RangeConfig>,
     /// The lidar that turns level, with which a robot maps rooms. A flight can't use one yet.
@@ -123,6 +123,24 @@ impl SensorsConfig {
     /// What a boat carries if its trip doesn't say: an IMU, GNSS, a barometer and a magnetometer.
     pub fn afloat() -> Self {
         Self::standard(VehicleKind::Multirotor, false)
+    }
+
+    /// What a multirotor carries [without GNSS](super::LocalFrameConfig) if its flight doesn't say, beside what shows its position:
+    /// an IMU, a barometer and a range finder.
+    pub fn indoors() -> Self {
+        Self {
+            baro: Some(BaroConfig::default()),
+            range: Some(RangeConfig::default()),
+            ..Self::only_imu()
+        }
+    }
+
+    /// The same for a boat, which needs no height: nothing but an IMU.
+    pub fn only_imu() -> Self {
+        Self {
+            imu: vec![ImuConfig::default()],
+            ..Self::default()
+        }
     }
 
     /// Tells an estimator of these sensors, but for the keys that its section has: `is_stated` says whether it has one.

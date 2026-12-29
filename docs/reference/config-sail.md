@@ -394,7 +394,7 @@ The sensors that a vehicle carries. One that is `None` isn't there.  Some of the
 | `lidar` | LidarSensorConfig or null | `null` | none | The lidar that turns level, with which a robot maps rooms. A flight can't use one yet. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |
 | `mag` | MagConfig or null | `null` | none | The magnetometer. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |
 | `odometry` | array of OdometrySensorConfig | `[]` | none | What shows how the vehicle moves over the ground: up to two, each written `[[odometry]]`. Unit: none (dimensionless or a table). Default: `[]`. |
-| `range` | RangeConfig or null | `null` | none | The range finder that looks down, for a landing. The estimator doesn't use it. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |
+| `range` | RangeConfig or null | `null` | none | The range finder that looks down, for a landing. The estimator only uses it in a local frame. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |
 
 ### SensorsSection
 

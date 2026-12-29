@@ -4,7 +4,7 @@ use brant_flight::{ControlFault, PathLaws, PidSteering, PropellerBoat, Propeller
 use strapdown::nalgebra::SVector;
 use strapdown::uom::si::f64::{Angle, Length, Time, Velocity};
 use strapdown::uom::si::{angle, length, time, velocity};
-use strapdown::{HealthLimits, LinearVelocity, Micros, Ned, Vec3};
+use strapdown::{HealthLimits, LinearVelocity, Micros, Ned, TangentPlane, Vec3};
 use strapdown_physics::{
     Boat, BoatActuators, Earth, Environment, FlightDynamics, Seed, Simulator, SimulatorConfig, Water, Waves, Wind,
 };
@@ -12,7 +12,8 @@ use strapdown_physics::{
 use super::error::{FlightError, Section};
 use super::flight_record::ActuatorSettings;
 use super::imu_failure::ImuFailures;
-use super::mission::{self, Orders, Setup};
+use super::local::{LocalFrame, LocalNavigation, LocalSite, LocalStyle};
+use super::mission::{self, FenceOrigin, Orders, Setup, Site};
 use super::mission_total::Medium;
 use super::mission_vehicle::{Hold, MissionVehicle};
 use super::navigation::EstimatorSetup;
@@ -21,7 +22,7 @@ use super::summary::FlightSummary;
 use super::vehicle::MissionStyle;
 use super::world::{Outages, Start};
 use super::{sensors, warning_for};
-use crate::config::{BoatKind, CurrentConfig, SailConfig, WaterSource, WavesConfig};
+use crate::config::{BoatKind, CurrentConfig, SailConfig, SensorsConfig, WaterSource, WavesConfig};
 use strapdown_cli::magnetic_field::earth_magnetic_field;
 
 /// The fastest that the Otter can go through the water and still steer, in m/s.
@@ -94,19 +95,27 @@ pub(crate) fn check(config: &SailConfig) -> Result<(), FlightError> {
 
 /// How long the trip takes and how large its log gets, if it is a long one.
 pub(crate) fn warning(config: &SailConfig) -> Result<Option<String>, FlightError> {
-    let start = Start::on_the_water(&config.source.start)?;
     let still = Velocity::default();
+    let (origin, speed) = if config.local_frame.is_some() {
+        (FenceOrigin::OfTheFrame, otter::harbour_manoeuvres().line_speed)
+    } else {
+        let start = Start::on_the_water(&config.source.start)?;
+        (FenceOrigin::At(start.place), Otter::mission_style().speed)
+    };
     let expected: Time = match config.vehicle.kind {
-        BoatKind::TwoPropellers => mission::expected::<Otter>(&start, still, Orders::File(&config.mission))?,
+        BoatKind::TwoPropellers => mission::expected::<Otter>(origin, speed, still, Orders::File(&config.mission))?,
     };
     Ok(warning_for("trip", expected, &config.output))
 }
 
 fn setup(config: &SailConfig) -> Result<Setup<'_, Otter>, FlightError> {
+    if let Some(frame) = &config.local_frame {
+        return setup_in_a_harbour(config, &LocalFrame::new(frame)?);
+    }
     let start = Start::on_the_water(&config.source.start)?;
-    let water = water(&config.source, &start)?;
+    let water = water(&config.source, start.plane, &Water::sea(start.place.height()))?;
     let current = water.current.norm();
-    check_current(current)?;
+    check_current(current, Otter::mission_style().speed)?;
     let on_board = config.sensors_on_board();
     sensors::check_for_mission(&on_board, false)?;
     let suite = sensors::suite(&on_board, Sources::All, config.source.seed)?;
@@ -126,27 +135,84 @@ fn setup(config: &SailConfig) -> Result<Setup<'_, Otter>, FlightError> {
     let world = Simulator::new(moored, suite, BoatActuators::default(), SimulatorConfig::default())
         .map_err(|error| source.refuse(error))?;
     Ok(Setup {
-        start,
+        site: Site::OnTheEarth(start),
         world,
         law: otter::steering().map_err(|fault| Section::new("[vehicle]").refuse(fault))?,
         sources: Sources::All,
         outages: Outages::new(config.source.gnss_outage, None)?,
         imu_failures: ImuFailures::default(),
         wind_speed: current,
-        estimator: EstimatorSetup {
-            config: &config.estimator,
-            for_every_imu: &config.for_every_imu,
-            sensors: on_board,
-            date: config.source.date,
-        },
+        estimator: estimator_setup(config, on_board),
         arming: &config.arming,
         guidance: &config.guidance,
         output: &config.output,
     })
 }
 
-/// The sea at the height of the `start`.
-fn water(source: &WaterSource, start: &Start) -> Result<Water, FlightError> {
+/// The same where there is no Earth.
+fn setup_in_a_harbour<'a>(config: &'a SailConfig, frame: &LocalFrame) -> Result<Setup<'a, Otter>, FlightError> {
+    LocalFrame::check_outages(&[("gnss_outage", config.source.gnss_outage)])?;
+    let vehicle = Section::new("[vehicle]");
+    let on_board = config.sensors_on_board();
+    frame.check_afloat(&on_board)?;
+    let water = water(&config.source, TangentPlane::local(), &Water::fresh(frame.ground))?;
+    let current = water.current.norm();
+    let style = harbour_style().map_err(|fault| vehicle.refuse(fault))?;
+    check_current(current, style.speed)?;
+    let calm = Environment {
+        earth: Earth::local(),
+        wind: Wind::Calm,
+        magnetic_field: Vec3::zeros(),
+    };
+    let section = Section::new("`local_frame`");
+    let boat = Boat::otter().map_err(|error| section.refuse(error))?;
+    let stopped = SVector::zeros();
+    let moored = FlightDynamics::afloat(boat, calm, water, frame.place(), frame.heading, stopped, Micros(0))
+        .map_err(|error| section.refuse(error))?
+        .moored();
+    let suite = frame.suite(&on_board, config.source.seed)?;
+    let world = Simulator::new(moored, suite, BoatActuators::default(), SimulatorConfig::default())
+        .map_err(|error| section.refuse(error))?;
+    let site = LocalSite::new(frame, world.state(), style).map_err(|error| section.refuse(error))?;
+    Ok(Setup {
+        site: Site::Local(Box::new(site)),
+        world,
+        law: otter::steering().map_err(|fault| vehicle.refuse(fault))?,
+        sources: Sources::All,
+        outages: frame.outages(),
+        imu_failures: ImuFailures::default(),
+        wind_speed: current,
+        estimator: estimator_setup(config, on_board),
+        arming: &config.arming,
+        guidance: &config.guidance,
+        output: &config.output,
+    })
+}
+
+fn estimator_setup(config: &SailConfig, sensors: SensorsConfig) -> EstimatorSetup<'_> {
+    EstimatorSetup {
+        config: &config.estimator,
+        for_every_imu: &config.for_every_imu,
+        sensors,
+        date: config.source.date,
+    }
+}
+
+fn harbour_style() -> Result<LocalStyle<PropellerBoatPilot>, ControlFault> {
+    let manoeuvres = otter::harbour_manoeuvres();
+    let boat = PropellerBoat::new(&otter::properties())?;
+    Ok(LocalStyle {
+        speed: manoeuvres.line_speed,
+        pilot: PropellerBoatPilot::new(boat, manoeuvres)?,
+        health: HealthLimits::default(),
+        lost: otter::harbour_lost(),
+        return_height: Length::default(),
+        navigation: LocalNavigation::OnWater,
+    })
+}
+
+/// This `water` with the current and the waves of the `source`, which begin at the origin of the `plane`.
+fn water(source: &WaterSource, plane: TangentPlane, water: &Water) -> Result<Water, FlightError> {
     let CurrentConfig {
         to_north_m_s,
         to_east_m_s,
@@ -159,16 +225,16 @@ fn water(source: &WaterSource, start: &Start) -> Result<Water, FlightError> {
     );
     let waves = source
         .waves
-        .map(|config| waves(config, start, source.seed))
+        .map(|config| waves(config, plane, source.seed))
         .transpose()?;
     Ok(Water {
         current,
         waves,
-        ..Water::sea(start.place.height())
+        ..water.clone()
     })
 }
 
-fn waves(config: WavesConfig, start: &Start, seed: u64) -> Result<Waves, FlightError> {
+fn waves(config: WavesConfig, plane: TangentPlane, seed: u64) -> Result<Waves, FlightError> {
     let section = Section::new("[source.waves]");
     let WavesConfig {
         height_m,
@@ -178,13 +244,13 @@ fn waves(config: WavesConfig, start: &Start, seed: u64) -> Result<Waves, FlightE
     let towards = Angle::new::<angle::degree>(section.within("towards_deg", towards_deg, &(-360.0..=360.0))?);
     let height = Length::new::<length::meter>(section.zero_or_more("height_m", height_m)?);
     let period = Time::new::<time::second>(section.more_than_zero("period_s", period_s)?);
-    Waves::new(start.place, towards, height, period, Seed::single(seed)).map_err(|error| section.refuse(error))
+    Waves::on_plane(plane, towards, height, period, Seed::single(seed)).map_err(|error| section.refuse(error))
 }
 
-/// Refuses a current against which the boat can't keep the speed of its missions.
-fn check_current(current: Velocity) -> Result<(), FlightError> {
+/// Refuses a current against which the boat can't keep the `speed` of its missions.
+fn check_current(current: Velocity, speed: Velocity) -> Result<(), FlightError> {
     let number = |speed: Velocity| speed.get::<velocity::meter_per_second>();
-    let (current, speed) = (number(current), number(Otter::mission_style().speed));
+    let (current, speed) = (number(current), number(speed));
     if current + speed <= FASTEST {
         return Ok(());
     }

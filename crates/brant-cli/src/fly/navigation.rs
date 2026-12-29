@@ -1,10 +1,11 @@
 //! The estimator of a flight: one for each IMU, and the choice between them if there are several.
 
+use brant_flight::LocalAlignment;
 use strapdown::uom::si::f64::Length;
 use strapdown::{
-    Aligner, Alignment, AngularRate, Body, Estimator, ExcessNoise, ImuId, ImuTrouble, InsNoise, MeasurementReport,
-    Micros, NavError, NavSolution, NotAligned, PositionOrigin, RedundancyConfig, RedundantAlignment, RedundantIns,
-    SensorEvent, StartState, Vec3,
+    Aligner, Alignment, AngularRate, Body, Estimator, ExcessNoise, ImuId, ImuTrouble, InsNoise, LocalNavigator,
+    MeasurementReport, Micros, NavError, NavSolution, NotAligned, PlanarNavigator, PositionOrigin, RedundancyConfig,
+    RedundantAlignment, RedundantIns, SensorEvent, StartState, Vec3,
 };
 use strapdown_cli::config::Date;
 use strapdown_cli::replay::AnyIns;
@@ -81,6 +82,8 @@ pub(super) enum AnyAligner {
     One(Box<Alignment>),
     Two(Box<RedundantAlignment<1>>),
     Three(Box<RedundantAlignment<2>>),
+    /// In a frame that is nowhere on the Earth.
+    Local(Box<LocalAlignment>),
 }
 
 impl AnyAligner {
@@ -112,6 +115,7 @@ impl Aligner for AnyAligner {
             Self::One(alignment) => alignment.handle(event),
             Self::Two(alignment) => alignment.handle(event),
             Self::Three(alignment) => alignment.handle(event),
+            Self::Local(alignment) => alignment.handle(event),
         }
     }
 
@@ -126,6 +130,7 @@ impl Aligner for AnyAligner {
             },
             Self::Two(alignment) => Starts::of_several(alignment, now)?,
             Self::Three(alignment) => Starts::of_several(alignment, now)?,
+            Self::Local(alignment) => Starts::alike(&alignment.start(now)?, 1),
         })
     }
 
@@ -134,6 +139,7 @@ impl Aligner for AnyAligner {
             Self::One(alignment) => alignment.start_over(),
             Self::Two(alignment) => alignment.start_over(),
             Self::Three(alignment) => alignment.start_over(),
+            Self::Local(alignment) => alignment.start_over(),
         }
     }
 
@@ -142,6 +148,7 @@ impl Aligner for AnyAligner {
             Self::One(alignment) => alignment.start_over_after(end),
             Self::Two(alignment) => alignment.start_over_after(end),
             Self::Three(alignment) => alignment.start_over_after(end),
+            Self::Local(alignment) => alignment.start_over_after(end),
         }
     }
 
@@ -150,6 +157,7 @@ impl Aligner for AnyAligner {
             Self::One(alignment) => alignment.take_positions_from(origin),
             Self::Two(alignment) => alignment.take_positions_from(origin),
             Self::Three(alignment) => alignment.take_positions_from(origin),
+            Self::Local(alignment) => alignment.take_positions_from(origin),
         }
     }
 
@@ -158,6 +166,7 @@ impl Aligner for AnyAligner {
             Self::One(alignment) => alignment.position_from(),
             Self::Two(alignment) => alignment.position_from(),
             Self::Three(alignment) => alignment.position_from(),
+            Self::Local(alignment) => alignment.position_from(),
         }
     }
 
@@ -166,6 +175,7 @@ impl Aligner for AnyAligner {
             Self::One(alignment) => Aligner::excess_noise(alignment.as_ref()),
             Self::Two(alignment) => alignment.excess_noise(),
             Self::Three(alignment) => alignment.excess_noise(),
+            Self::Local(alignment) => Aligner::excess_noise(alignment.as_ref()),
         }
     }
 }
@@ -177,6 +187,10 @@ pub(super) enum Navigation {
     One(Box<AnyIns>),
     Two(Box<RedundantIns<AnyIns, 1>>),
     Three(Box<RedundantIns<AnyIns, 2>>),
+    /// In three dimensions, nowhere on the Earth.
+    Local(Box<LocalNavigator>),
+    /// On a plane that is nowhere on the Earth.
+    Planar(Box<PlanarNavigator>),
 }
 
 impl Navigation {
@@ -209,7 +223,7 @@ impl Navigation {
     /// Which IMU the solution goes by.
     pub(super) fn selected(&self) -> ImuId {
         match self {
-            Self::One(_) => ImuId::FIRST,
+            Self::One(_) | Self::Local(_) | Self::Planar(_) => ImuId::FIRST,
             Self::Two(ins) => ins.selected(),
             Self::Three(ins) => ins.selected(),
         }
@@ -218,7 +232,7 @@ impl Navigation {
     /// What is wrong with an IMU, if it is known.
     pub(super) fn trouble(&self, imu: ImuId) -> Option<ImuTrouble> {
         match self {
-            Self::One(_) => None,
+            Self::One(_) | Self::Local(_) | Self::Planar(_) => None,
             Self::Two(ins) => ins.trouble(imu),
             Self::Three(ins) => ins.trouble(imu),
         }
@@ -229,6 +243,8 @@ impl Navigation {
             Self::One(ins) => ins.as_ref(),
             Self::Two(ins) => ins.as_ref(),
             Self::Three(ins) => ins.as_ref(),
+            Self::Local(navigator) => navigator.as_ref(),
+            Self::Planar(navigator) => navigator.as_ref(),
         }
     }
 
@@ -237,6 +253,8 @@ impl Navigation {
             Self::One(ins) => ins.as_mut(),
             Self::Two(ins) => ins.as_mut(),
             Self::Three(ins) => ins.as_mut(),
+            Self::Local(navigator) => navigator.as_mut(),
+            Self::Planar(navigator) => navigator.as_mut(),
         }
     }
 }
@@ -300,8 +318,8 @@ impl<'a> EstimatorSetup<'a> {
         self.sensors.estimators(self.config, self.for_every_imu)
     }
 
-    /// The estimators, which all begin at `start`.
-    pub(super) fn make(&self, start: &StartState) -> Result<Navigation, FlightError> {
+    /// Refuses a name that the plots can't show.
+    pub(super) fn check_name(&self) -> Result<(), FlightError> {
         let section = Section::new("[estimator]");
         let name = self.config.name();
         if name.trim().is_empty() {
@@ -310,6 +328,13 @@ impl<'a> EstimatorSetup<'a> {
         if recorder::OTHER_LINES.contains(&name) {
             return Err(section.refuse(format!("name: the plots have another line called `{name}`")));
         }
+        Ok(())
+    }
+
+    /// The estimators, which all begin at `start`.
+    pub(super) fn make(&self, start: &StartState) -> Result<Navigation, FlightError> {
+        self.check_name()?;
+        let section = Section::new("[estimator]");
         for (sensor, is_used, exists) in [
             ("baro", self.config.baro, self.sensors.baro.is_some()),
             ("mag", self.config.mag, self.sensors.mag.is_some()),

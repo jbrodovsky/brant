@@ -1,0 +1,250 @@
+//! A mission in a frame that is nowhere on the Earth: where the vehicle waits, how it navigates, and what it dares to do there.
+
+use brant_flight::{LocalAlignment, LocalAlignmentConfig, LocalPose};
+use strapdown::uom::si::f64::{Angle, Length, Velocity};
+use strapdown::uom::si::{angle, length};
+use strapdown::{
+    BiasSigmas, Covariance, HealthLimits, InsNoise, LocalConfig, LocalNavigator, Ltp, NavError, PlanarNavigator,
+    PlanarPose, PlanarStart, Position, SensorEvent, SensorSample, SourceId, StartState, TangentPlane, Vec3,
+};
+use strapdown_physics::{BodyState, PoseErrors, SensorSuite, StartPlace};
+
+use super::error::{FlightError, Section};
+use super::sensors;
+use super::world::{Outages, start_sigmas};
+use crate::config::{EstimatorConfig, EstimatorKind, LocalFrameConfig, OutageConfig, PoseSensorConfig, SensorsConfig};
+
+/// What the fixes of the [`PoseSensorConfig`] say that they are from. The odometry has 1 and 2.
+pub(super) const POSE: SourceId = SourceId(3);
+/// The furthest start from the origin, in metres. The autopilot refuses one that is further away.
+const FURTHEST: f64 = 100_000.0;
+
+/// The settings of a [`LocalFrameConfig`], checked.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct LocalFrame {
+    pub(super) north: Length,
+    pub(super) east: Length,
+    /// The height of the floor or the water.
+    pub(super) ground: Length,
+    pub(super) heading: Angle,
+    is_assigned: bool,
+    pose: Option<PoseErrors>,
+    shows_height: bool,
+    outages: Outages,
+}
+
+impl LocalFrame {
+    pub(super) fn new(config: &LocalFrameConfig) -> Result<Self, FlightError> {
+        let section = Section::new("`local_frame`");
+        if !config.is_assigned && config.pose.is_none() {
+            return Err(section.refuse("pose: without it, the vehicle has to be told its start with `is_assigned`"));
+        }
+        let start = &config.start;
+        let meters = |key, number| {
+            let number = section.within(key, number, &(-FURTHEST..=FURTHEST))?;
+            Ok::<_, FlightError>(Length::new::<length::meter>(number))
+        };
+        let heading = section.within("start.heading_deg", start.heading_deg, &(-360.0..=360.0))?;
+        Ok(Self {
+            north: meters("start.north_m", start.north_m)?,
+            east: meters("start.east_m", start.east_m)?,
+            ground: meters("start.ground_m", start.ground_m)?,
+            heading: Angle::new::<angle::degree>(heading),
+            is_assigned: config.is_assigned,
+            pose: config.pose.as_ref().map(sensors::pose_errors).transpose()?,
+            shows_height: config.pose.is_some_and(|pose: PoseSensorConfig| pose.shows_height),
+            outages: Outages::without(config.pose_outage, config.height_outage)?,
+        })
+    }
+
+    pub(super) const fn place(&self) -> StartPlace {
+        StartPlace::Local {
+            north: self.north,
+            east: self.east,
+        }
+    }
+
+    pub(super) const fn outages(&self) -> Outages {
+        self.outages
+    }
+
+    /// Refuses an outage of a sensor that only exists on the Earth.
+    pub(super) fn check_outages(outages: &[(&str, Option<OutageConfig>)]) -> Result<(), FlightError> {
+        for (key, outage) in outages {
+            if outage.is_some() {
+                let problem = format!("{key}: a vehicle in a local frame has no such sensor");
+                return Err(Section::new("[source]").refuse(problem));
+            }
+        }
+        Ok(())
+    }
+
+    /// The simulated sensors: those of `config`, and what shows the position.
+    pub(super) fn suite(&self, config: &SensorsConfig, seed: u64) -> Result<SensorSuite, FlightError> {
+        let section = Section::new("[sensors]");
+        for (key, exists) in [
+            ("gnss", config.gnss.is_some()),
+            ("mag", config.mag.is_some()),
+            ("airspeed", config.airspeed.is_some()),
+        ] {
+            if exists {
+                return Err(section.refuse(format!("{key}: a vehicle in a local frame has no use for it")));
+            }
+        }
+        if config.imu.len() > 1 {
+            return Err(section.refuse("imu: a vehicle in a local frame can't use more than one yet"));
+        }
+        sensors::suite_with(config, self.pose, seed)
+    }
+
+    /// Refuses a vehicle in the air that nothing shows its height or its place. It would never take off.
+    pub(super) fn check_in_the_air(&self, sensors: &SensorsConfig) -> Result<(), FlightError> {
+        if self.pose.is_none() {
+            let problem = "pose: a multirotor needs something that shows its position all the time";
+            return Err(Section::new("`local_frame`").refuse(problem));
+        }
+        if !self.shows_height && sensors.range.is_none() && sensors.baro.is_none() {
+            let problem = "range: nothing shows the height. Add `[sensors.range]` or `[sensors.baro]`";
+            return Err(Section::new("[sensors]").refuse(problem));
+        }
+        Ok(())
+    }
+
+    /// Refuses a boat that only has its IMU.
+    pub(super) fn check_afloat(&self, sensors: &SensorsConfig) -> Result<(), FlightError> {
+        if self.pose.is_none() && sensors.odometry.is_empty() {
+            let problem = "odometry: with an IMU alone, the boat is lost within seconds. Add `[[sensors.odometry]]`, or \
+                           a `pose` to `local_frame`";
+            return Err(Section::new("[sensors]").refuse(problem));
+        }
+        Ok(())
+    }
+}
+
+/// How a vehicle finds its way there.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum LocalNavigation {
+    /// In three dimensions, over a floor at this height.
+    AboveFloor(Length),
+    /// Along the water.
+    OnWater,
+}
+
+/// How a vehicle goes on missions where there is little room, and when it doesn't trust itself there.
+#[derive(Debug)]
+pub(super) struct LocalStyle<P> {
+    pub(super) pilot: P,
+    /// Of the missions.
+    pub(super) speed: Velocity,
+    /// `[arming]` can only make them stricter.
+    pub(super) health: HealthLimits,
+    pub(super) lost: HealthLimits,
+    /// How high above the start it returns at least.
+    pub(super) return_height: Length,
+    pub(super) navigation: LocalNavigation,
+}
+
+/// Where a vehicle waits for a mission in a local frame, and how it will go on it.
+#[derive(Debug)]
+pub(super) struct LocalSite<P> {
+    pub(super) style: LocalStyle<P>,
+    /// Has its origin where the vehicle truly is.
+    pub(super) plane: TangentPlane,
+    /// Where the vehicle truly is.
+    pose: LocalPose,
+    /// Which source shows the start, if the autopilot isn't told.
+    source: Option<SourceId>,
+    pub(super) hides_height: bool,
+}
+
+impl<P> LocalSite<P> {
+    /// That of a vehicle which is at `truth`.
+    pub(super) fn new(frame: &LocalFrame, truth: &BodyState, style: LocalStyle<P>) -> Result<Self, NavError> {
+        let plane = TangentPlane::local();
+        Ok(Self {
+            style,
+            plane: TangentPlane::local_at(truth.position)?,
+            pose: LocalPose {
+                position: plane.to_local(&truth.position),
+                heading: (plane.axes().inverse() * truth.attitude).roll_pitch_heading().heading,
+                ..LocalPose::default()
+            },
+            source: (!frame.is_assigned).then_some(POSE),
+            hides_height: !frame.shows_height,
+        })
+    }
+
+    pub(super) fn alignment(&self, noise: &InsNoise) -> Result<LocalAlignment, NavError> {
+        let assigned = match self.style.navigation {
+            LocalNavigation::AboveFloor(_) => LocalAlignmentConfig::spatial(self.pose, noise, bias_sigmas()),
+            LocalNavigation::OnWater => LocalAlignmentConfig::planar(self.pose),
+        };
+        LocalAlignment::new(LocalAlignmentConfig {
+            position_from: self.source,
+            heading_from: self.source,
+            ..assigned
+        })
+    }
+}
+
+impl LocalNavigation {
+    /// The noise of the sensors in the `settings`, if these are for it.
+    pub(super) fn noise(settings: &EstimatorConfig) -> Result<InsNoise, FlightError> {
+        let section = Section::new("[estimator]");
+        if settings.kind != EstimatorKind::Ekf {
+            return Err(section.refuse("kind: in a local frame, there is only `ekf`"));
+        }
+        settings
+            .ins_config()
+            .map(|config| config.noise)
+            .map_err(|error| section.refuse(error))
+    }
+
+    /// The navigation of a vehicle on the water, from `start`.
+    pub(super) fn on_water(start: &StartState) -> Result<PlanarNavigator, NavError> {
+        let plane = TangentPlane::local();
+        let place: Vec3<Ltp, Position> = plane.to_local(&start.position);
+        let [north, east, _] = place.get::<length::meter>().into();
+        let attitude = plane.axes().inverse() * start.attitude;
+        let start = PlanarStart {
+            time: start.time,
+            pose: PlanarPose {
+                north: Length::new::<length::meter>(north),
+                east: Length::new::<length::meter>(east),
+                heading: attitude.roll_pitch_heading().heading,
+            },
+            position_sigma: start.sigmas.position,
+            heading_sigma: start.sigmas.heading,
+        };
+        PlanarNavigator::new(brant_flight::otter::planar_config(plane), start)
+    }
+
+    /// The same of one in the air, whose IMU has this `noise`.
+    pub(super) fn above(floor: Length, noise: InsNoise, start: &StartState) -> Result<LocalNavigator, NavError> {
+        let config = LocalConfig {
+            floor: Some(floor),
+            ..LocalConfig::new(noise)
+        };
+        LocalNavigator::new(config, *start)
+    }
+}
+
+/// How large the biases of the sensors are at the start.
+pub(super) fn bias_sigmas() -> BiasSigmas {
+    let sigmas = start_sigmas();
+    BiasSigmas {
+        accel: sigmas.accel_bias,
+        gyro: sigmas.gyro_bias,
+        baro: sigmas.baro_bias,
+        mag: sigmas.mag_bias,
+    }
+}
+
+/// Makes `event` say that its source didn't see the height, if it is a position. The height in it then means nothing.
+pub(super) fn hide_height(event: &mut SensorEvent) {
+    if let SensorSample::Position(fix) = &mut event.sample {
+        let mut covariance = *fix.covariance.si();
+        covariance.m33 = f64::INFINITY;
+        fix.covariance = Covariance::from_si(covariance);
+    }
+}
