@@ -12,7 +12,7 @@ use strapdown::{
 };
 
 use super::DriveError;
-use crate::config::{DriveFile, FrameKind, NavigationStartConfig, OriginConfig};
+use crate::config::{DriveFile, FrameKind, NavigationConfig, NavigationStartConfig, OriginConfig};
 
 /// The heights at which there are floors, in metres above the ellipsoid.
 const HEIGHTS: [f64; 2] = [-900.0, 9_000.0];
@@ -38,41 +38,55 @@ pub(super) fn origin(file: &DriveFile) -> Result<Option<Geodetic>, DriveError> {
 }
 
 fn place(origin: &OriginConfig) -> Result<Geodetic, DriveError> {
-    let section = "[navigation.origin]";
-    let within = |key: &str, number: f64, [least, most]: [f64; 2]| {
-        if (least..=most).contains(&number) {
-            Ok(number)
-        } else {
-            Err(refuse(section, format!("{key}: it must be from {least} to {most}")))
-        }
-    };
+    let refuse = |problem| refuse("[navigation.origin]", problem);
+    let within = |key, number, range| within(key, number, range).map_err(refuse);
     let place = LatitudeLongitude {
         latitude: Angle::new::<degree>(within("latitude_deg", origin.latitude_deg, [-90.0, 90.0])?),
         longitude: Angle::new::<degree>(within("longitude_deg", origin.longitude_deg, [-180.0, 180.0])?),
     };
     let height = Length::new::<meter>(within("height_m", origin.height_m, HEIGHTS)?);
-    Geodetic::new(place, height).map_err(|error| refuse(section, error.to_string()))
+    Geodetic::new(place, height).map_err(|error| refuse(error.to_string()))
+}
+
+/// The `number` of this `key`, if it is in the range.
+fn within(key: &str, number: f64, [least, most]: [f64; 2]) -> Result<f64, String> {
+    if (least..=most).contains(&number) {
+        Ok(number)
+    } else {
+        Err(format!("{key}: it must be from {least} to {most}"))
+    }
+}
+
+/// Refuses a pose that is too far from the origin, or that turns more than once around. Its problem names the key of the config.
+pub(super) fn check_pose(pose: &PlanarPose) -> Result<(), String> {
+    let (furthest, largest) = (
+        NavigationStartConfig::FURTHEST_M,
+        NavigationStartConfig::LARGEST_HEADING_DEG,
+    );
+    // In degrees, 360 may come back from radians with an error in its last digit.
+    let turned = (pose.heading.get::<degree>() * 1e9).round() / 1e9;
+    within("north_m", pose.north.get::<meter>(), [-furthest, furthest])?;
+    within("east_m", pose.east.get::<meter>(), [-furthest, furthest])?;
+    within("heading_deg", turned, [-largest, largest]).map(drop)
+}
+
+/// Refuses what a robot has no use for in any frame.
+pub(super) fn check(navigation: &NavigationConfig) -> Result<(), DriveError> {
+    let has_no_use = [
+        ("[navigation.pose]", "", navigation.pose.is_some()),
+        ("[navigation]", "pose_outage: ", navigation.pose_outage.is_some()),
+        ("[navigation]", "height_outage: ", navigation.height_outage.is_some()),
+    ];
+    let Some((section, key, _)) = has_no_use.iter().find(|(_, _, is_there)| *is_there) else {
+        return Ok(());
+    };
+    let problem = format!("{key}a drive has no use for it, because the robot finds itself by its lidar. Remove it");
+    Err(refuse(section, problem))
 }
 
 /// The floor `plan` with the robot where `[navigation.start]` of `file` says.
 pub(super) fn with_start(plan: FloorPlan, file: &DriveFile) -> Result<FloorPlan, DriveError> {
-    let navigation = &file.navigation;
-    let has_no_use = [
-        ("pose", navigation.pose.is_some()),
-        ("pose_outage", navigation.pose_outage.is_some()),
-        ("height_outage", navigation.height_outage.is_some()),
-    ];
-    if let Some((key, _)) = has_no_use.iter().find(|(_, is_there)| *is_there) {
-        let section = if *key == "pose" {
-            "[navigation.pose]"
-        } else {
-            "[navigation]"
-        };
-        let problem =
-            format!("{key}: a drive has no use for it, because the robot finds itself by its lidar. Remove it");
-        return Err(refuse(section, problem));
-    }
-    let Some(start) = &navigation.start else {
+    let Some(start) = &file.navigation.start else {
         return Ok(plan);
     };
     let section = "[navigation.start]";
@@ -89,24 +103,19 @@ pub(super) fn with_start(plan: FloorPlan, file: &DriveFile) -> Result<FloorPlan,
     Ok(plan)
 }
 
-fn pose(start: &NavigationStartConfig) -> Result<PlanarPose, &'static str> {
+fn pose(start: &NavigationStartConfig) -> Result<PlanarPose, String> {
     if !start.assigned {
-        return Err("assigned: a robot is always told its start. Remove this");
+        return Err("assigned: a robot is always told its start. Remove this".to_owned());
     }
     if start.ground_m != 0.0 {
-        return Err("ground_m: a drive has its floor at 0. Remove this");
+        return Err("ground_m: a drive has its floor at 0. Remove this".to_owned());
     }
-    if ![start.north_m, start.east_m, start.heading_deg]
-        .iter()
-        .all(|number| number.is_finite())
-    {
-        return Err("north_m, east_m and heading_deg have to be finite");
-    }
-    Ok(PlanarPose {
+    let pose = PlanarPose {
         north: Length::new::<meter>(start.north_m),
         east: Length::new::<meter>(start.east_m),
         heading: Angle::new::<degree>(start.heading_deg),
-    })
+    };
+    check_pose(&pose).map(|()| pose)
 }
 
 fn refuse(section: &str, problem: impl Into<String>) -> DriveError {

@@ -397,7 +397,7 @@
           "type": "string"
         },
         "heading_deg": {
-          "description": "Where it points, from north towards east.\nUnit: degrees. Default: required.",
+          "description": "Where it points, from north towards east. From -360 to 360.\nUnit: degrees. Default: required.",
           "format": "double",
           "type": "number"
         },
@@ -431,7 +431,7 @@
       "additionalProperties": {
         "not": {}
       },
-      "description": "Whether a vehicle navigates on the Earth or in a frame of its own, and what it needs there.\n\n`frame` chooses. Without it, a flight and a trip are on the Earth, and a drive is in a local frame. On the command line, `--planar`\nand `--geodetic` win over it.\n\n- In a **local frame**, positions are north, east and up of an origin that somebody has chosen, such as a corner of the room. There\n  is no GNSS, no magnetic field and no Earth rate. [`start`](Self::start), [`pose`](Self::pose) and the two outages are for it.\n- On the **Earth**, a flight and a trip have their place in `[source.start]`, and a drive the one of its floor plan in\n  [`origin`](Self::origin).\n\nWhat is only for a local frame is an error in a file that navigates on the Earth. If the flag has chosen that, it is left out, with\na warning. A place on the Earth isn't used in a local frame, with a warning too. So one file can be for both frames.\n\n# Examples\n\n```\nuse brant_cli::config::{FrameKind, NavigationConfig, PoseConfig, PoseKind};\n\nlet section = r#\"\n    frame = \"local\"\n    pose = { kind = \"motion-capture\" }\n\"#;\nlet config = NavigationConfig {\n    frame: Some(FrameKind::Local),\n    pose: Some(PoseConfig::new(PoseKind::MotionCapture)),\n    ..NavigationConfig::default()\n};\nassert_eq!(toml::from_str::<NavigationConfig>(section)?, config);\n# Ok::<(), toml::de::Error>(())\n```",
+      "description": "Whether a vehicle navigates on the Earth or in a frame of its own, and what it needs there.\n\n`frame` chooses. Without it, a flight and a trip are on the Earth, and a drive is in a local frame. On the command line, `--planar`\nand `--geodetic` win over it.\n\n- In a **local frame**, positions are north, east and up of an origin that somebody has chosen, such as a corner of the room. There\n  is no GNSS, no magnetic field and no Earth rate. [`start`](Self::start), [`pose`](Self::pose) and the two outages are for it.\n- On the **Earth**, a flight and a trip have their place in `[source.start]`, and a drive the one of its floor plan in\n  [`origin`](Self::origin).\n\nWhat is only for a local frame is an error in a file that navigates on the Earth. If the flag has chosen that, it is left out, with\na warning. A place on the Earth isn't used in a local frame, with a warning too. So one file can be for both frames, unless it has\nsomething that a local frame refuses: `[sensors.gnss]`, `[sensors.mag]`, `[sensors.airspeed]`, an outage of GNSS or the\nmagnetometer in `[source]`, or `most_imu_noise` in `[arming]`.\n\n# Examples\n\n```\nuse brant_cli::config::{FrameKind, NavigationConfig, PoseConfig, PoseKind};\n\nlet section = r#\"\n    frame = \"local\"\n    pose = { kind = \"motion-capture\" }\n\"#;\nlet config = NavigationConfig {\n    frame: Some(FrameKind::Local),\n    pose: Some(PoseConfig::new(PoseKind::MotionCapture)),\n    ..NavigationConfig::default()\n};\nassert_eq!(toml::from_str::<NavigationConfig>(section)?, config);\n# Ok::<(), toml::de::Error>(())\n```",
       "properties": {
         "frame": {
           "anyOf": [
@@ -520,7 +520,7 @@
           "type": "boolean"
         },
         "east_m": {
-          "description": "How far to the east, in metres.\nUnit: metres. Default: required.",
+          "description": "How far to the east, in metres. At most 100 km.\nUnit: metres. Default: required.",
           "format": "double",
           "type": "number"
         },
@@ -531,12 +531,12 @@
           "type": "number"
         },
         "heading_deg": {
-          "description": "Where the nose points, clockwise from north.\nUnit: degrees. Default: required.",
+          "description": "Where the nose points, clockwise from north. From -360 to 360.\nUnit: degrees. Default: required.",
           "format": "double",
           "type": "number"
         },
         "north_m": {
-          "description": "How far to the north, in metres.\nUnit: metres. Default: required.",
+          "description": "How far to the north, in metres. At most 100 km.\nUnit: metres. Default: required.",
           "format": "double",
           "type": "number"
         }

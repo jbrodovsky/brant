@@ -419,10 +419,37 @@ fn what_only_the_other_frame_has_is_refused() {
     }
     let more = section(ON_EARTH, &format!("{FLOOR_PLAN}{ASSIGNED}"));
     assert_refused(Drive, "", &more, "", "`[navigation.start]`|frame = \"local\"");
-    assert_refused(Drive, "", &section("", SEEN), "", "[navigation.pose]|lidar");
-    for key in ["pose_outage", "height_outage"] {
-        let more = section("", &format!("{key} = {{ begin_s = 1.0, duration_s = 1.0 }}\n"));
-        assert_refused(Drive, "", &more, "", &format!("[navigation]|{key}|lidar"));
+}
+
+/// A robot has its lidar in both frames, so no other frame would help.
+#[test]
+fn a_drive_has_no_use_for_what_shows_others_their_place() {
+    let outage = |key| format!("{key} = {{ begin_s = 1.0, duration_s = 1.0 }}\n");
+    for (name, lines, words) in [
+        ("pose", SEEN.to_owned(), "[navigation.pose]|lidar|Remove it"),
+        (
+            "pose_outage",
+            outage("pose_outage"),
+            "[navigation]|pose_outage|lidar|Remove it",
+        ),
+        (
+            "height_outage",
+            outage("height_outage"),
+            "[navigation]|height_outage|lidar|Remove it",
+        ),
+    ] {
+        for (stated, flag) in [("", ""), (ON_EARTH, ""), ("", GEODETIC), (ON_EARTH, PLANAR)] {
+            let more = section(stated, &format!("{FLOOR_PLAN}{lines}"));
+            assert_refused(Drive, "", &more, flag, words);
+            let done = Drive.run(
+                &format!("no_use_{name}"),
+                "",
+                &more,
+                &[flag][usize::from(flag.is_empty())..],
+            );
+            assert!(!done.error.contains("only a local frame has"), "{}", done.error);
+            assert!(!done.error.contains("--planar"), "{}", done.error);
+        }
     }
 }
 
@@ -437,7 +464,7 @@ fn a_robot_has_one_start() {
 
 #[test]
 fn a_value_that_cant_be_is_refused() {
-    let refuse = |vehicle, lines: &str, words| assert_refused(vehicle, "", &section(LOCAL, lines), "", words);
+    let refuse = |vehicle, lines: &str, words: &str| assert_refused(vehicle, "", &section(LOCAL, lines), "", words);
     refuse(
         Drive,
         "start = { north_m = 4.0, east_m = 3.0, heading_deg = 0.0 }",
@@ -454,11 +481,18 @@ fn a_value_that_cant_be_is_refused() {
         &format!("{start}, assigned = false }}"),
         "[navigation.start]|assigned",
     );
-    refuse(
-        Drive,
-        "start = { north_m = nan, east_m = 3.0, heading_deg = 0.0 }",
-        "[navigation.start]|finite",
-    );
+    for (start, words) in [
+        ("north_m = nan, east_m = 3.0, heading_deg = 0.0", "north_m|100000"),
+        ("north_m = 200000, east_m = 3.0, heading_deg = 0.0", "north_m|100000"),
+        ("north_m = 1.0, east_m = -1e300, heading_deg = 0.0", "east_m|100000"),
+        ("north_m = 1.0, east_m = 3.0, heading_deg = 1e18", "heading_deg|360"),
+    ] {
+        let words = format!("[navigation.start]|{words}");
+        for vehicle in [Drive, Fly, Sail] {
+            let pose = vehicle.for_a_room()[1];
+            refuse(vehicle, &format!("{pose}start = {{ {start} }}"), &words);
+        }
+    }
     let start = format!("{SEEN}start = {{ north_m = nan, east_m = 0.0, heading_deg = 0.0 }}");
     let outage = format!("{SEEN}pose_outage = {{ begin_s = 1.0, duration_s = -1.0 }}");
     for vehicle in [Fly, Sail] {

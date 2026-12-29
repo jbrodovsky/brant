@@ -15,7 +15,9 @@ use super::{LocalFrameConfig, LocalStartConfig, OutageConfig, PoseSensorConfig};
 ///   [`origin`](Self::origin).
 ///
 /// What is only for a local frame is an error in a file that navigates on the Earth. If the flag has chosen that, it is left out, with
-/// a warning. A place on the Earth isn't used in a local frame, with a warning too. So one file can be for both frames.
+/// a warning. A place on the Earth isn't used in a local frame, with a warning too. So one file can be for both frames, unless it has
+/// something that a local frame refuses: `[sensors.gnss]`, `[sensors.mag]`, `[sensors.airspeed]`, an outage of GNSS or the
+/// magnetometer in `[source]`, or `most_imu_noise` in `[arming]`.
 ///
 /// # Examples
 ///
@@ -78,13 +80,13 @@ pub enum FrameKind {
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NavigationStartConfig {
-    /// How far to the north, in metres.
+    /// How far to the north, in metres. At most 100 km.
     /// Unit: metres. Default: required.
     pub north_m: f64,
-    /// How far to the east, in metres.
+    /// How far to the east, in metres. At most 100 km.
     /// Unit: metres. Default: required.
     pub east_m: f64,
-    /// Where the nose points, clockwise from north.
+    /// Where the nose points, clockwise from north. From -360 to 360.
     /// Unit: degrees. Default: required.
     pub heading_deg: f64,
     /// How high the floor or the water is above the origin. A drive has its floor at 0.
@@ -99,6 +101,11 @@ pub struct NavigationStartConfig {
 }
 
 impl NavigationStartConfig {
+    /// The furthest that a start may be from the origin along each axis, in metres. The autopilot refuses one that is further away.
+    pub const FURTHEST_M: f64 = 100_000.0;
+    /// The largest heading, in degrees, clockwise and anticlockwise.
+    pub const LARGEST_HEADING_DEG: f64 = 360.0;
+
     /// Somebody who writes a start down knows it.
     #[must_use]
     pub const fn default_assigned() -> bool {
@@ -213,6 +220,19 @@ impl NavigationConfig {
             ..Self::default()
         };
         (!unused.is_empty()).then(|| format!("not used, because only a local frame has it: {}", unused.join(", ")))
+    }
+
+    /// The same for a drive. What only a flight or a trip has stays, because a drive refuses that in every frame.
+    pub(super) fn ask_for_a_drive(&mut self, asked: Option<FrameKind>) -> Option<String> {
+        let mut own = Self {
+            pose: None,
+            pose_outage: None,
+            height_outage: None,
+            ..*self
+        };
+        let left_out = own.ask(asked);
+        (self.frame, self.start) = (own.frame, own.start);
+        left_out
     }
 
     /// The settings in here that only mean something in a local frame, as a message has them.

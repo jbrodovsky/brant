@@ -122,7 +122,8 @@ cp crates/brant-world/plans/office.toml my-rooms.toml
 brant drive --rooms my-rooms.toml --to 7.5,9.5
 ```
 
-Lead `way` into every room without crossing walls; nothing stops the robot during the mapping pass.
+Lead `way` into every room without crossing walls; nothing keeps the robot from a wall during the mapping pass. That pass has an end, though:
+after 60 s, with 30 s more for each place on the `way` and 10 s for each metre, the drive is over.
 
 ### Add tags or a sensor of your own
 

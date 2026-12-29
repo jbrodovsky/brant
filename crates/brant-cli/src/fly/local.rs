@@ -12,12 +12,13 @@ use strapdown_physics::{BodyState, PoseErrors, SensorSuite, StartPlace};
 use super::error::{FlightError, Section};
 use super::sensors;
 use super::world::{Outages, start_sigmas};
-use crate::config::{EstimatorConfig, EstimatorKind, LocalFrameConfig, OutageConfig, PoseSensorConfig, SensorsConfig};
+use crate::config::{
+    EstimatorConfig, EstimatorKind, LocalFrameConfig, NavigationStartConfig, OutageConfig, PoseSensorConfig,
+    SensorsConfig,
+};
 
 /// What the fixes of the [`PoseSensorConfig`] say that they are from. The odometry has 1 and 2.
 pub(super) const POSE: SourceId = SourceId(3);
-/// The furthest start from the origin, in metres. The autopilot refuses one that is further away.
-const FURTHEST: f64 = 100_000.0;
 
 /// The settings of a [`LocalFrameConfig`], checked.
 #[derive(Clone, Copy, Debug)]
@@ -38,10 +39,12 @@ impl LocalFrame {
         let section = Section::new("[navigation.start]");
         let start = &config.start;
         let meters = |key, number| {
-            let number = section.within(key, number, &(-FURTHEST..=FURTHEST))?;
+            let furthest = NavigationStartConfig::FURTHEST_M;
+            let number = section.within(key, number, &(-furthest..=furthest))?;
             Ok::<_, FlightError>(Length::new::<length::meter>(number))
         };
-        let heading = section.within("heading_deg", start.heading_deg, &(-360.0..=360.0))?;
+        let largest = NavigationStartConfig::LARGEST_HEADING_DEG;
+        let heading = section.within("heading_deg", start.heading_deg, &(-largest..=largest))?;
         Ok(Self {
             north: meters("north_m", start.north_m)?,
             east: meters("east_m", start.east_m)?,
@@ -78,6 +81,12 @@ impl LocalFrame {
 
     /// The simulated sensors: those of `config`, and what shows the position.
     pub(super) fn suite(&self, config: &SensorsConfig, seed: u64) -> Result<SensorSuite, FlightError> {
+        Self::check_sensors(config)?;
+        sensors::suite_with(config, self.pose, seed)
+    }
+
+    /// Refuses a sensor that only means something on the Earth, and more than one IMU.
+    pub(super) fn check_sensors(config: &SensorsConfig) -> Result<(), FlightError> {
         let section = Section::new("[sensors]");
         for (key, exists) in [
             ("gnss", config.gnss.is_some()),
@@ -93,7 +102,7 @@ impl LocalFrame {
         if config.imu.len() > 1 {
             return Err(section.refuse("imu: a vehicle in a local frame can't use more than one yet"));
         }
-        sensors::suite_with(config, self.pose, seed)
+        Ok(())
     }
 
     /// Refuses a vehicle in the air that nothing shows its height or its place. It would never take off.

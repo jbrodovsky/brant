@@ -170,14 +170,14 @@ A map that a robot has before it sets out, and where it stands on it.
 | --- | --- | --- | --- | --- |
 | `east_m` | number | `required` | m | How far to the east of it, in metres. Unit: metres. Default: required. |
 | `file` | string | `required` | path | The `map.yaml` of another drive, or of a tool that writes the same format. The path is relative to the folder in which the program runs. Unit: path. Default: required. |
-| `heading_deg` | number | `required` | degrees | Where it points, from north towards east. Unit: degrees. Default: required. |
+| `heading_deg` | number | `required` | degrees | Where it points, from north towards east. From -360 to 360. Unit: degrees. Default: required. |
 | `heading_sigma_deg` | number | `5.0` | degrees | How far the heading may be off, as a standard deviation. At most 10. Unit: degrees. Default: `5.0`. |
 | `north_m` | number | `required` | m | How far to the north of the origin of the map the robot stands, in metres, as far as you know. Unit: metres. Default: required. |
 | `position_sigma_m` | number | `0.1` | m | How far the place may be off along each axis, as a standard deviation. At most 0.3. Unit: metres. Default: `0.1`. |
 
 ### NavigationConfig
 
-Whether a vehicle navigates on the Earth or in a frame of its own, and what it needs there.  `frame` chooses. Without it, a flight and a trip are on the Earth, and a drive is in a local frame. On the command line, `--planar` and `--geodetic` win over it.  - In a **local frame**, positions are north, east and up of an origin that somebody has chosen, such as a corner of the room. There   is no GNSS, no magnetic field and no Earth rate. `start`, `pose` and the two outages are for it. - On the **Earth**, a flight and a trip have their place in `[source.start]`, and a drive the one of its floor plan in   `origin`.  What is only for a local frame is an error in a file that navigates on the Earth. If the flag has chosen that, it is left out, with a warning. A place on the Earth isn't used in a local frame, with a warning too. So one file can be for both frames.  # Examples  ``` use brant_cli::config::{FrameKind, NavigationConfig, PoseConfig, PoseKind};  let section = r#"     frame = "local"     pose = { kind = "motion-capture" } "#; let config = NavigationConfig {     frame: Some(FrameKind::Local),     pose: Some(PoseConfig::new(PoseKind::MotionCapture)),     ..NavigationConfig::default() }; assert_eq!(toml::from_str::<NavigationConfig>(section)?, config); # Ok::<(), toml::de::Error>(()) ```
+Whether a vehicle navigates on the Earth or in a frame of its own, and what it needs there.  `frame` chooses. Without it, a flight and a trip are on the Earth, and a drive is in a local frame. On the command line, `--planar` and `--geodetic` win over it.  - In a **local frame**, positions are north, east and up of an origin that somebody has chosen, such as a corner of the room. There   is no GNSS, no magnetic field and no Earth rate. `start`, `pose` and the two outages are for it. - On the **Earth**, a flight and a trip have their place in `[source.start]`, and a drive the one of its floor plan in   `origin`.  What is only for a local frame is an error in a file that navigates on the Earth. If the flag has chosen that, it is left out, with a warning. A place on the Earth isn't used in a local frame, with a warning too. So one file can be for both frames, unless it has something that a local frame refuses: `[sensors.gnss]`, `[sensors.mag]`, `[sensors.airspeed]`, an outage of GNSS or the magnetometer in `[source]`, or `most_imu_noise` in `[arming]`.  # Examples  ``` use brant_cli::config::{FrameKind, NavigationConfig, PoseConfig, PoseKind};  let section = r#"     frame = "local"     pose = { kind = "motion-capture" } "#; let config = NavigationConfig {     frame: Some(FrameKind::Local),     pose: Some(PoseConfig::new(PoseKind::MotionCapture)),     ..NavigationConfig::default() }; assert_eq!(toml::from_str::<NavigationConfig>(section)?, config); # Ok::<(), toml::de::Error>(()) ```
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
@@ -195,10 +195,10 @@ Where a vehicle in a local frame is before it sets out, from the origin of the f
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
 | `assigned` | boolean | `true` | none | Whether the autopilot is told that it starts there. With `false`, the vehicle is there, but has to find that out with `[navigation.pose]`. A drive is always told. Unit: none (dimensionless or a table). Default: `true`. |
-| `east_m` | number | `required` | m | How far to the east, in metres. Unit: metres. Default: required. |
+| `east_m` | number | `required` | m | How far to the east, in metres. At most 100 km. Unit: metres. Default: required. |
 | `ground_m` | number | `0.0` | m | How high the floor or the water is above the origin. A drive has its floor at 0. Unit: metres. Default: `0.0`. |
-| `heading_deg` | number | `required` | degrees | Where the nose points, clockwise from north. Unit: degrees. Default: required. |
-| `north_m` | number | `required` | m | How far to the north, in metres. Unit: metres. Default: required. |
+| `heading_deg` | number | `required` | degrees | Where the nose points, clockwise from north. From -360 to 360. Unit: degrees. Default: required. |
+| `north_m` | number | `required` | m | How far to the north, in metres. At most 100 km. Unit: metres. Default: required. |
 
 ### OdometryKind
 

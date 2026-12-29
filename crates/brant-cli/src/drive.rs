@@ -34,6 +34,8 @@
 //!   [`Stopped::NoLidar`].
 //! - **On a map that it has, it turns on the spot until it knows where it is.** If that takes longer than 30 s, the drive is over:
 //!   [`Stopped::NotFound`].
+//! - **Mapping has an end, too.** The drive is over after a minute, with 30 s more for each place on the `way` of the floor plan and
+//!   10 s for each metre of it, but after a day at most: [`Stopped::StillMapping`]. A robot that gets there takes a fraction of that.
 //! - If its navigation or a part of the commander fails, it stands still and is disarmed: [`Stopped::Disarmed`].
 //! - If it doesn't come to rest within 30 s in the end, it stays armed: [`Stopped::StillArmed`].
 //!
@@ -108,6 +110,14 @@ const LONGEST_SEARCH: Micros = Micros(30_000_000);
 const SEARCH_TURN: f64 = 0.8;
 /// In the end, it is disarmed after about a second. If it doesn't come to rest in so many steps, nobody waits any more.
 const STEPS_TO_LAND: u32 = 3_000;
+/// The longest time for the mapping, in seconds, without the way.
+const TIME_TO_MAP: f64 = 60.0;
+/// So much more for each place on the way, to turn there. A half turn takes a few seconds.
+const TIME_PER_PLACE: f64 = 30.0;
+/// And so much for each metre, at a fifth of the speed of the robot.
+const TIME_PER_METER: f64 = 10.0;
+/// No way is so long that the robot may map for longer than a day.
+const LONGEST_MAPPING: Micros = Micros(86_400_000_000);
 
 /// What to drive through, and where to.
 #[derive(Debug, Clone)]
@@ -146,7 +156,8 @@ pub enum DriveStart {
     SavedMap {
         /// The `map.yaml` of the map.
         map: PathBuf,
-        /// Where it stands on that map, as far as anybody knows.
+        /// Where it stands on that map, as far as anybody knows: at most 100 km from the origin along each axis, and with a heading of at
+        /// most 360 degrees either way.
         pose: PlanarPose,
         /// How far that may be off along each axis, as a standard deviation. At most
         /// [`LARGEST_POSITION_SIGMA_M`](MapConfig::LARGEST_POSITION_SIGMA_M).
@@ -185,6 +196,7 @@ impl DriveStart {
                 "north_m, east_m and heading_deg have to be finite".to_owned(),
             ));
         }
+        place::check_pose(pose).map_err(DriveError::Start)?;
         Ok(PlanarStart {
             time: Micros(0),
             pose: *pose,
@@ -215,6 +227,7 @@ impl TryFrom<&DriveFile> for DriveConfig {
     /// Reads the floor plan that `file` names, and checks its zones, the frame and the sensors.
     fn try_from(file: &DriveFile) -> Result<Self, DriveError> {
         let source = &file.source;
+        place::check(&file.navigation)?;
         let sensors = file.sensors_on_board();
         let plan = source.rooms.as_ref().map_or_else(FloorPlan::office, FloorPlan::load)?;
         let goals = file.goal.iter().map(|goal| Vector2::new(goal.north_m, goal.east_m));
@@ -294,6 +307,17 @@ fn agree(one: &PlanarPose, other: &PlanarPose) -> bool {
         && turned.cos() > Angle::new::<degree>(5.0).get::<radian>().cos()
 }
 
+/// When the mapping of `plan` has taken so long that the robot will never come to the end of the way.
+fn longest_mapping(plan: &FloorPlan) -> Micros {
+    let start = position(&plan.start());
+    let places = std::iter::once(&start).chain(plan.way());
+    let seconds: f64 = places
+        .zip(plan.way())
+        .map(|(from, to)| TIME_PER_PLACE + TIME_PER_METER * (to - from).norm())
+        .sum();
+    Micros::from_seconds(TIME_TO_MAP + seconds).map_or(LONGEST_MAPPING, |time| time.min(LONGEST_MAPPING))
+}
+
 /// Stands between the sensors of the robot and all else, with what they saw in the last 10 ms.
 type Between<'a> = dyn FnMut(&LidarRobot, Vec<Seen>) -> Vec<Seen> + 'a;
 
@@ -321,6 +345,8 @@ struct Drive<'a> {
     guarded: GuardSummary,
     /// When the last scan came.
     scanned_at: Micros,
+    /// While the robot maps: when the drive is over if it still does.
+    map_until: Option<Micros>,
     stopped: Option<Stopped>,
     recorder: Recorder,
     /// How far the robot was wrong about its place on the map.
@@ -350,6 +376,7 @@ impl<'a> Drive<'a> {
             is_guarded: false,
             guarded: GuardSummary::default(),
             scanned_at: Micros(0),
+            map_until: (config.start == DriveStart::EmptyMap).then(|| longest_mapping(plan)),
             stopped: None,
             recorder: Recorder::create(&config.output, &config.motion, &plane, &motion.solution())?,
             errors: ErrorTotal::default(),
@@ -464,7 +491,7 @@ impl<'a> Drive<'a> {
         }
     }
 
-    /// Ends the drive if no scan comes any more, or if the robot was disarmed.
+    /// Ends the drive if no scan comes any more, if the robot was disarmed, or if it has mapped for too long.
     fn notice_silence(&mut self) {
         let silence = self.robot.now().since(self.scanned_at).unwrap_or_default();
         if self.stopped.is_some() {
@@ -474,6 +501,8 @@ impl<'a> Drive<'a> {
             self.stopped = Some(Stopped::Disarmed(why.to_owned()));
         } else if silence > PATIENCE {
             self.stopped = Some(Stopped::NoLidar);
+        } else if let Some(limit) = self.map_until.filter(|limit| self.robot.now() > *limit) {
+            self.stopped = Some(Stopped::StillMapping(limit));
         }
     }
 
@@ -504,6 +533,7 @@ impl<'a> Drive<'a> {
                 self.steer(&SpeedTurn { speed, turn_rate })?;
             }
         }
+        self.map_until = None;
         Ok(())
     }
 
@@ -719,7 +749,7 @@ fn check(config: &DriveConfig) -> Result<(), DriveError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Drive, DriveConfig, DriveStart, SpeedTurn, Stopped};
+    use super::{Drive, DriveConfig, DriveStart, LONGEST_MAPPING, SpeedTurn, Stopped, longest_mapping};
     use crate::config::Output;
     use brant_world::{FloorPlan, LidarConfig, LidarRobot, MotionSensors, Seen, position};
     use std::cell::Cell;
@@ -744,6 +774,30 @@ mod tests {
             lidar: LidarConfig::small(),
             seed: 1,
             output: Output::new(folder),
+        }
+    }
+
+    /// At 0.5 m/s, and with some seconds for each turn, a robot needs less than a quarter of it.
+    #[test]
+    fn the_time_to_map_is_generous_and_has_an_end() {
+        for plan in [
+            FloorPlan::office(),
+            FloorPlan::corridor(),
+            FloorPlan::ring(),
+            FloorPlan::floor(),
+        ] {
+            let plan = plan.unwrap();
+            let (mut place, mut seconds) = (position(&plan.start()), 0.0);
+            for next in plan.way() {
+                seconds += (next - place).norm() / 0.5 + 5.0;
+                place = *next;
+            }
+            let longest = longest_mapping(&plan).as_seconds();
+            assert!(longest > 4.0 * seconds, "{}: {longest} s, {seconds} s", plan.name());
+        }
+        for far in [1e6, 1e300] {
+            let plan = FloorPlan::office().unwrap().with_way(vec![[far, 0.0].into()]).unwrap();
+            assert_eq!(longest_mapping(&plan), LONGEST_MAPPING);
         }
     }
 

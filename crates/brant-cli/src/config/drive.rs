@@ -133,7 +133,7 @@ impl DriveFile {
         let mut file: DriveSections = read_flight(path)?;
         let sensors = file.sensors.take().map(SensorsSection::read).transpose()?;
         let mut file = file.with_sensors(sensors);
-        let left_out = file.navigation.ask(asked);
+        let left_out = file.navigation.ask_for_a_drive(asked);
         let place = [("`[navigation.origin]`", file.navigation.origin.is_some())];
         let is_local = file.navigation.is_local(FrameKind::Local);
         let unused = if is_local { not_on_the_earth(&place) } else { left_out };
@@ -254,7 +254,7 @@ pub struct MapConfig {
     /// How far to the east of it, in metres.
     /// Unit: metres. Default: required.
     pub east_m: f64,
-    /// Where it points, from north towards east.
+    /// Where it points, from north towards east. From -360 to 360.
     /// Unit: degrees. Default: required.
     pub heading_deg: f64,
     /// How far the place may be off along each axis, as a standard deviation. At most 0.3.
