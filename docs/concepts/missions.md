@@ -114,6 +114,22 @@ while the fences stay fixed.
 
 A vehicle refuses to arm more than 100 km from the origin of its fences or of its local frame, and if its fences are for the other kind of frame.
 
+#### Volumes
+
+A `keep-out` can have a `bottom_m` and a `top_m`, or in Rust be a `Geofence::keep_out_volume`. A vehicle may fly over it and under it:
+
+```toml
+# In a mission file: a house of 30 m.
+[[fence]]
+kind = "keep-out"
+corners_m = [[300, 0], [340, 0], [340, 40], [300, 40]]
+top_m = 30
+```
+
+The way back counts, too. A vehicle can turn back from anywhere, and climbs to its return height there. So it isn't armed for a mission
+that passes below a volume if the return height is in it or above it. A robot on wheels or a boat passes below whatever begins above its
+start. [`brant plan`](../guides/cli/plan.md) finds a way around a volume, and never one over it or under it.
+
 #### Floor and ceiling
 
 `HeightLimits` say how low and how high a vehicle may fly. They belong to its `Fences`, and count from the same origin:

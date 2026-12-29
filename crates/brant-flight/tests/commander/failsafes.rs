@@ -385,6 +385,37 @@ fn a_descent_that_drifts_across_a_fence_ends_in_a_return() {
     );
 }
 
+/// The mission leads over a house, and the vehicle sinks into it.
+#[test]
+fn over_a_house_it_flies_and_in_it_it_turns_back() {
+    let (mut bench, script) = listen();
+    bench.commander.request(Request::Disarm).unwrap();
+    let corners = [[100.0, -500.0], [200.0, -500.0], [200.0, 500.0], [100.0, 500.0]].map(|[north, east]| Place {
+        north: meters(north),
+        east: meters(east),
+    });
+    let house = Geofence::keep_out_volume(&corners, None, Some(meters(50.0))).unwrap();
+    bench
+        .commander
+        .set_fences(Fences::new(place(), &[house]).unwrap())
+        .unwrap();
+    bench.get_ready();
+    bench.commander.request(Request::Arm).unwrap();
+    bench.go_on_until(|status| in_words(status) == "Mission 2, line, in the air");
+    script.progress.set(Some(Progress::InTheAir));
+    believe(&bench, |belief| {
+        belief.north = 150.0;
+        belief.up = 65.0;
+    });
+    assert_eq!(armed(&bench.go_on(1.0).status).failsafe, None);
+    believe(&bench, |belief| belief.up = 49.0);
+    let output = bench.go_on_until(|status| armed(status).stage.mode == Mode::Return);
+    assert_eq!(
+        armed(&output.status).failsafe,
+        Some(Failsafe::OutsideFence { fence: 1 })
+    );
+}
+
 /// A bench whose vehicle has to stay between these heights, and has begun its flight.
 fn between(
     floor: Option<f64>,

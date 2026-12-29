@@ -416,6 +416,10 @@ impl From<autopilot::Obstacle> for Obstacle {
                 item: item_number(item),
             },
             autopilot::Obstacle::ReturnsAboveCeiling => Self::ReturnsAboveCeiling,
+            autopilot::Obstacle::ReturnsAcrossFence { item, fence } => Self::ReturnsAcrossFence {
+                item: item_number(item),
+                fence: item_number(fence),
+            },
         }
     }
 }

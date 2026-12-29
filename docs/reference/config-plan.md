@@ -33,8 +33,10 @@ A `Geofence`.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
+| `bottom_m` | ["number","null"] | `omit; see description` | m | Where a "keep-out" begins, for a volume that the vehicle may fly under. Without it, that is on the ground. Unit: metres. Default: omitted; see the description for its effect. |
 | `corners_m` | array of array of number | `required` | m | Its corners, one after the other: how far north each one is, and how far east. Unit: metres. Default: required. |
 | `kind` | FenceKind | `required` | none | On which side of it the vehicle has to be. Unit: none (dimensionless or a table). Default: required. |
+| `top_m` | ["number","null"] | `omit; see description` | m | Where a "keep-out" ends, for a volume that the vehicle may fly over. Without it, it reaches to the sky.  `brant plan` never flies over a fence or under one, whatever its heights are. Unit: metres. Default: omitted; see the description for its effect. |
 
 ### FenceKind
 

@@ -624,13 +624,10 @@ where
         if self.fence_check.as_ref().is_some_and(is_beside) {
             return;
         }
-        let has_height = self.parts.vehicle.can_lose_height();
-        let fences = if has_height {
-            self.fences
-        } else {
-            self.fences.without_height_limits()
-        };
-        let fences = fences.seen_from(start);
+        let mut fences = self.fences.seen_from(start);
+        if !self.parts.vehicle.can_lose_height() {
+            fences = fences.for_one_that_stays_down();
+        }
         let return_height = Some(self.config.return_height);
         self.fence_check = Some(FenceCheck {
             start: *start,

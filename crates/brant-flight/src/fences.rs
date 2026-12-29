@@ -5,7 +5,7 @@ use strapdown::uom::si::length;
 use strapdown::{Ecef, Geodetic, Position, TangentPlane, Vec3};
 
 use crate::navigation_frame::FURTHEST_START;
-use crate::{Geofence, GeofenceError, HeightLimits, Mission, MissionItem, NavigationFrame, Obstacle, Place};
+use crate::{Geofence, GeofenceError, HeightLimits, Mission, MissionItem, NavigationFrame, Obstacle, PathPoint, Place};
 
 /// How many [`Fences`] a vehicle can have.
 pub const MOST_FENCES: usize = 8;
@@ -77,11 +77,6 @@ impl Fences {
         self
     }
 
-    /// The same without heights, for a vehicle that has none of its own.
-    pub(crate) fn without_height_limits(self) -> Self {
-        self.with_height_limits(HeightLimits::default())
-    }
-
     fn are_none(&self) -> bool {
         self.fences.iter().all(Option::is_none) && self.heights == HeightLimits::default()
     }
@@ -111,7 +106,8 @@ impl Fences {
                 ..FencesFromStart::default()
             };
         };
-        let heights = self.heights.raised_by(height_above(start, &from_origin));
+        let shift = height_above(start, &from_origin);
+        let heights = self.heights.raised_by(shift);
         let is_near = from_origin.to_local(start).norm() <= Length::new::<length::meter>(FURTHEST_START);
         // A place without a latitude isn't near either, and one that isn't a number is no place.
         let plane = NavigationFrame::of(&from_origin).plane_at(start);
@@ -120,6 +116,7 @@ impl Fences {
                 fences: self.fences,
                 heights,
                 are_too_far: true,
+                stays_down: false,
             };
         };
         let moved = |corner: Place| {
@@ -134,9 +131,12 @@ impl Fences {
             }
         };
         FencesFromStart {
-            fences: self.fences.map(|fence| fence.map(|fence| fence.with_corners(moved))),
+            fences: self
+                .fences
+                .map(|fence| fence.map(|fence| fence.with_corners(moved).raised_by(shift))),
             heights,
             are_too_far: false,
+            stays_down: false,
         }
     }
 }
@@ -169,57 +169,85 @@ pub(crate) struct FencesFromStart {
     heights: HeightLimits,
     /// The fences then forbid every place.
     are_too_far: bool,
+    /// Whether they are for a vehicle that has no height of its own. Then it is always at that of its start.
+    stays_down: bool,
 }
 
 impl FencesFromStart {
-    /// The number of the first fence that forbids `place`. The first of all is number 1.
-    pub(crate) fn forbidding(&self, place: Place) -> Option<usize> {
-        self.numbered()
-            .find_map(|(number, fence)| (self.are_too_far || !fence.allows(place)).then_some(number))
+    /// The same for a vehicle on the ground or on the water. Its height is that of its start, whatever its navigation or its mission
+    /// says, and it has no [`HeightLimits`].
+    pub(crate) fn for_one_that_stays_down(self) -> Self {
+        Self {
+            heights: HeightLimits::default(),
+            stays_down: true,
+            ..self
+        }
     }
 
-    /// What forbids a vehicle to be at `place`, so high above the start. If several things do, it is the first fence, then the
+    /// What forbids a vehicle to be at `point`. Its height is above the start. If several things do, it is the first fence, then the
     /// ceiling and then the floor.
-    pub(crate) fn breached_at(&self, place: Place, height: Length) -> Option<Breach> {
-        let by_height = if self.heights.is_too_high(height) {
+    pub(crate) fn breached_at(&self, point: PathPoint) -> Option<Breach> {
+        let point = self.as_flown(point);
+        let by_height = if self.heights.is_too_high(point.height) {
             Some(Breach::Ceiling)
         } else {
-            self.heights.is_too_low(height).then_some(Breach::Floor)
+            self.heights.is_too_low(point.height).then_some(Breach::Floor)
         };
-        self.forbidding(place).map(Breach::Fence).or(by_height)
+        self.first_fence(|fence| !fence.allows_at(&point))
+            .map(Breach::Fence)
+            .or(by_height)
     }
 
-    /// Checks that no part of `mission` is forbidden. A return follows the same lines backwards, no lower than `return_height`
-    /// above the start, if that is known.
+    /// Checks that no part of `mission` is forbidden. If something goes wrong after its first waypoint, a vehicle climbs to
+    /// `return_height` above the start, wherever it is by then, and follows the same lines backwards. So that is checked too, if it
+    /// is known.
     ///
     /// A circle of a loiter isn't checked, because not every vehicle circles. A line may come as close to a fence as it
     /// likes.
     ///
     /// # Errors
     ///
-    /// Returns the first item that leads across a fence or to a forbidden height, or that the vehicle would return too high.
+    /// Returns the first item that leads across a fence or to a forbidden height, or from which the way back does.
     pub(crate) fn check(&self, mission: &Mission, return_height: Option<Length>) -> Result<(), Obstacle> {
-        let start = Place {
-            north: Length::default(),
-            east: Length::default(),
-        };
-        if let Some(fence) = self.forbidding(start) {
+        let start = PathPoint::start(Length::default());
+        if let Some(fence) = self.first_fence(|fence| !fence.allows_at(&start)) {
             return Err(Obstacle::CrossesFence { item: 1, fence });
         }
         let mut from = start;
         for (item, content) in (1..).zip(mission.items()) {
-            let (to, height) = match *content {
-                MissionItem::TakeOff { height } => (start, height),
-                MissionItem::Waypoint { north, east, height } => (Place { north, east }, height),
-                MissionItem::Loiter { .. } | MissionItem::Return | MissionItem::Land => continue,
+            let to = match content {
+                MissionItem::Loiter { .. } => continue,
+                // What comes after it is on the way back.
+                MissionItem::Return => break,
+                MissionItem::Land => PathPoint {
+                    height: start.height,
+                    ..from
+                },
+                MissionItem::TakeOff { .. } | MissionItem::Waypoint { .. } => {
+                    self.as_flown(content.place(start.height).unwrap_or(from))
+                }
             };
-            if let Some(fence) = self.crossed_by(from, to) {
+            if let Some(fence) = self.first_fence(|fence| fence.is_crossed_by(&from, &to)) {
                 return Err(Obstacle::CrossesFence { item, fence });
             }
-            self.check_height(item, height)?;
+            if *content != MissionItem::Land {
+                self.check_height(item, to.height)?;
+            }
             from = to;
         }
-        self.check_return(mission, return_height)
+        return_height
+            .filter(|_| !self.stays_down)
+            .map_or(Ok(()), |height| self.check_return(mission, height))
+    }
+
+    /// `point` as a vehicle that stays down gets there.
+    fn as_flown(&self, point: PathPoint) -> PathPoint {
+        let height = if self.stays_down {
+            Length::default()
+        } else {
+            point.height
+        };
+        PathPoint { height, ..point }
     }
 
     /// The height changes evenly between two items, so it is allowed on the way if it is at both.
@@ -233,25 +261,34 @@ impl FencesFromStart {
         }
     }
 
-    /// Whatever the mission says, something can go wrong after its first waypoint, and then the vehicle returns.
-    fn check_return(&self, mission: &Mission, return_height: Option<Length>) -> Result<(), Obstacle> {
-        let has_way_back = mission
-            .items()
-            .iter()
-            .any(|item| matches!(item, MissionItem::Waypoint { .. }));
-        let is_too_high = return_height.is_some_and(|height| self.heights.is_too_high(height));
-        if has_way_back && is_too_high {
+    /// Checks the way back from anywhere on `mission`, also if that ends with a landing somewhere else: a failsafe may need it.
+    /// Before the first waypoint, the vehicle just lands.
+    fn check_return(&self, mission: &Mission, return_height: Length) -> Result<(), Obstacle> {
+        let is_waypoint = |item: &MissionItem| matches!(item, MissionItem::Waypoint { .. });
+        if !mission.items().iter().any(is_waypoint) {
+            return Ok(());
+        }
+        if self.heights.is_too_high(return_height) {
             return Err(Obstacle::ReturnsAboveCeiling);
+        }
+        let mut from = PathPoint::start(Length::default());
+        for (item, content) in (1..).zip(mission.items()) {
+            let Some(to) = content.place(Length::default()) else {
+                continue;
+            };
+            let is_crossed = |fence: &Geofence| fence.is_crossed_in_climbs(&from, &to, return_height);
+            if let Some(fence) = self.first_fence(is_crossed) {
+                return Err(Obstacle::ReturnsAcrossFence { item, fence });
+            }
+            from = to;
         }
         Ok(())
     }
 
-    /// The number of the first fence whose border is on the way between two places.
-    fn crossed_by(&self, from: Place, to: Place) -> Option<usize> {
-        self.numbered().find_map(|(number, fence)| {
-            let is_crossed = fence.distance_from_border(from, to) <= Length::default();
-            is_crossed.then_some(number)
-        })
+    /// The number of the first fence of which this is true. The first of all is number 1.
+    fn first_fence(&self, is_in_the_way: impl Fn(&Geofence) -> bool) -> Option<usize> {
+        self.numbered()
+            .find_map(|(number, fence)| (self.are_too_far || is_in_the_way(fence)).then_some(number))
     }
 
     fn numbered(&self) -> impl Iterator<Item = (usize, &Geofence)> {
@@ -263,7 +300,9 @@ impl FencesFromStart {
 mod tests {
     use super::{Breach, Fences, FencesFromStart, MOST_FENCES};
     use crate::testing::{demo_mission, meters};
-    use crate::{Geofence, GeofenceError, HeightLimits, Mission, MissionItem, NavigationFrame, Obstacle, Place};
+    use crate::{
+        Geofence, GeofenceError, HeightLimits, Mission, MissionItem, NavigationFrame, Obstacle, PathPoint, Place,
+    };
     use std::vec;
     use strapdown::uom::si::angle;
     use strapdown::uom::si::f64::Angle;
@@ -273,6 +312,24 @@ mod tests {
         Place {
             north: meters(north),
             east: meters(east),
+        }
+    }
+
+    impl FencesFromStart {
+        /// The number of the first fence that forbids `place` at the height of the start.
+        fn forbidding(&self, place: Place) -> Option<usize> {
+            match self.breached_at(at(place, 0.0)) {
+                Some(Breach::Fence(number)) => Some(number),
+                _ => None,
+            }
+        }
+    }
+
+    fn at(Place { north, east }: Place, height: f64) -> PathPoint {
+        PathPoint {
+            north,
+            east,
+            height: meters(height),
         }
     }
 
@@ -472,7 +529,7 @@ mod tests {
             (200.0, 3.0, Some(Breach::Fence(1))),
             (200.0, 5.5, Some(Breach::Fence(1))),
         ] {
-            assert_eq!(from_start.breached_at(place(north, 0.0), meters(height)), expected);
+            assert_eq!(from_start.breached_at(at(place(north, 0.0), height)), expected);
         }
     }
 
@@ -488,15 +545,89 @@ mod tests {
             on_earth.seen_from(&hill.unwrap().to_ecef()),
             local.seen_from(&Vec3::from_si([4.0, 5.0, -30.0].into())),
         ] {
-            let breached_at = |height| from_start.breached_at(place(0.0, 0.0), meters(height));
+            let breached_at = |height| from_start.breached_at(at(place(0.0, 0.0), height));
             assert_eq!(breached_at(89.9), None);
             assert_eq!(breached_at(90.1), Some(Breach::Ceiling));
         }
         let from_nowhere = local.seen_from(&Vec3::from_si([f64::NAN; 3].into()));
         assert_eq!(
-            from_nowhere.breached_at(place(0.0, 0.0), meters(1.0)),
+            from_nowhere.breached_at(at(place(0.0, 0.0), 1.0)),
             Some(Breach::Ceiling)
         );
+    }
+
+    /// The demo mission climbs to 60 m at the start, and on its line to 100 m.
+    #[test]
+    fn a_mission_may_lead_over_and_under_a_volume() {
+        let mission = Mission::new(&demo_mission()).unwrap();
+        let check = |[north, east]: [f64; 2], bottom: Option<f64>, top: Option<f64>, return_height: f64| {
+            let corners = square(north, east);
+            let volume = Geofence::keep_out_volume(&corners, bottom.map(meters), top.map(meters)).unwrap();
+            from_origin(&[volume]).check(&mission, Some(meters(return_height)))
+        };
+        let (at_the_start, on_the_way) = ([0.0, 0.0], [400.0, 150.0]);
+        // The vehicle is 77 to 83 m high there.
+        assert_eq!(check(on_the_way, None, Some(75.0), 80.0), Ok(()));
+        assert_eq!(check(on_the_way, Some(85.0), None, 80.0), Ok(()));
+        let crossed = |item| Err(Obstacle::CrossesFence { item, fence: 1 });
+        assert_eq!(check(on_the_way, None, Some(78.0), 80.0), crossed(2));
+        assert_eq!(check(on_the_way, Some(82.0), None, 80.0), crossed(2));
+        // It could be asked to return from right below it.
+        let returns_across = |item| Err(Obstacle::ReturnsAcrossFence { item, fence: 1 });
+        assert_eq!(check(on_the_way, Some(85.0), Some(95.0), 90.0), returns_across(2));
+        assert_eq!(check(at_the_start, Some(20.0), Some(30.0), 80.0), crossed(1));
+        assert_eq!(check(at_the_start, Some(70.0), Some(75.0), 80.0), returns_across(1));
+        assert_eq!(check(at_the_start, Some(85.0), None, 80.0), Ok(()));
+    }
+
+    /// It lands on its last place, and there is something.
+    #[test]
+    fn a_mission_may_not_land_on_a_volume() {
+        let items = [
+            MissionItem::TakeOff { height: meters(60.0) },
+            demo_mission()[1],
+            MissionItem::Land,
+        ];
+        let house = Geofence::keep_out_volume(&square(800.0, 300.0), None, Some(meters(20.0))).unwrap();
+        assert_eq!(
+            from_origin(&[house]).check(&Mission::new(&items).unwrap(), None),
+            Err(Obstacle::CrossesFence { item: 3, fence: 1 })
+        );
+    }
+
+    /// Its mission says 60 to 100 m, which means nothing to a robot on wheels.
+    #[test]
+    fn what_stays_down_passes_below_a_volume_and_has_no_limits() {
+        let mission = Mission::new(&demo_mission()).unwrap();
+        let bridge = Geofence::keep_out_volume(&square(400.0, 150.0), Some(meters(5.0)), None).unwrap();
+        let house = Geofence::keep_out_volume(&square(400.0, 150.0), None, Some(meters(5.0))).unwrap();
+        let limits = heights(Some(10.0), Some(20.0));
+        for (volume, crossed) in [(bridge, false), (house, true)] {
+            let origin = on_earth(45.0, 10.0);
+            let fences = Fences::new(origin, &[volume]).unwrap().with_height_limits(limits);
+            let from_start = fences.seen_from(&origin.to_ecef()).for_one_that_stays_down();
+            assert_eq!(from_start.check(&mission, Some(meters(80.0))).is_err(), crossed);
+            let breach = crossed.then_some(Breach::Fence(1));
+            assert_eq!(from_start.breached_at(at(place(400.0, 150.0), 50.0)), breach);
+        }
+    }
+
+    /// The volume is from 100 to 120 m above the origin, which is 30 m below the start.
+    #[test]
+    fn a_volume_is_as_high_as_its_origin_says() {
+        let volume = Geofence::keep_out_volume(&square(0.0, 0.0), Some(meters(100.0)), Some(meters(120.0))).unwrap();
+        let from_start = Fences::local(&[volume])
+            .unwrap()
+            .seen_from(&Vec3::from_si([0.0, 0.0, -30.0].into()));
+        for (height, breach) in [
+            (69.9, None),
+            (70.0, Some(Breach::Fence(1))),
+            (90.0, Some(Breach::Fence(1))),
+            (90.1, None),
+            (f64::NAN, Some(Breach::Fence(1))),
+        ] {
+            assert_eq!(from_start.breached_at(at(place(0.0, 0.0), height)), breach, "{height}");
+        }
     }
 
     #[test]
@@ -510,7 +641,6 @@ mod tests {
             let fences = fences.with_height_limits(limits);
             let fits = [NavigationFrame::Geodetic, NavigationFrame::Local].map(|frame| fences.fit(frame));
             assert_eq!(fits, frames);
-            assert!(fences.without_height_limits().fit(NavigationFrame::Local));
         }
     }
 

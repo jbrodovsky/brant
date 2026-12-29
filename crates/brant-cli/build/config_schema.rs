@@ -36,6 +36,7 @@ pub(super) fn generate() -> Result<()> {
             "SailConfig",
             "SensorsSection",
             "FenceError",
+            "FenceProblem",
         ]
         .contains(&name.as_str())
         {

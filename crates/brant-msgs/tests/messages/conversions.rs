@@ -143,6 +143,7 @@ fn a_fence_reads_the_same_on_the_other_side() {
         Obstacle::BelowFloor { item: 3 },
         Obstacle::AboveCeiling { item: 3 },
         Obstacle::ReturnsAboveCeiling,
+        Obstacle::ReturnsAcrossFence { item: 3, fence: 2 },
     ] {
         assert_eq!(message::Obstacle::from(obstacle).to_string(), obstacle.to_string());
     }

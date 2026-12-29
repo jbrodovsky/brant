@@ -416,6 +416,7 @@ fn failsafes() -> Vec<Message> {
         Obstacle::BelowFloor { item: 1 },
         Obstacle::AboveCeiling { item: 3 },
         Obstacle::ReturnsAboveCeiling,
+        Obstacle::ReturnsAcrossFence { item: 3, fence: 2 },
     ] {
         all.push(status(&CommanderStatus::Disarmed(Disarmed {
             ready: Err(not_ready(obstacle)),

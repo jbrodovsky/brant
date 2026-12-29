@@ -187,7 +187,8 @@ impl Adapter {
                 Obstacle::CannotFly { stage, .. } => stage.item = self.hangar.number_of(stage.item),
                 Obstacle::CrossesFence { item, .. }
                 | Obstacle::BelowFloor { item }
-                | Obstacle::AboveCeiling { item } => *item = self.hangar.number_of(*item),
+                | Obstacle::AboveCeiling { item }
+                | Obstacle::ReturnsAcrossFence { item, .. } => *item = self.hangar.number_of(*item),
                 Obstacle::Alignment(_)
                 | Obstacle::NoMission
                 | Obstacle::FencesInOtherFrame

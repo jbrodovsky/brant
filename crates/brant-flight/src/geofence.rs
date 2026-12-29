@@ -1,8 +1,8 @@
 //! Areas that a vehicle has to stay inside of, or outside of.
 //!
-//! A [`Geofence`] is a polygon, seen from above. It reaches from the ground to the sky, so it has no heights. It says
-//! whether a place is allowed, and how far a straight leg stays from its border. A route is planned with the same two
-//! answers that are checked in flight.
+//! A [`Geofence`] is a polygon, seen from above. It reaches from the ground to the sky, unless it is a
+//! [volume](Geofence::keep_out_volume), which a vehicle may fly over or under. It says whether a place is allowed, and how far a
+//! straight leg stays from its border. A route is planned with the same two answers that are checked in flight.
 
 use core::fmt;
 
@@ -78,6 +78,9 @@ pub struct Geofence {
     count: usize,
     /// Whether the vehicle has to stay inside.
     is_keep_in: bool,
+    /// The heights that it forbids, in metres: from the ground to the sky, but for a volume.
+    bottom: f64,
+    top: f64,
 }
 
 impl Geofence {
@@ -106,6 +109,34 @@ impl Geofence {
         Self::new(corners, false)
     }
 
+    /// The volume over the area with these `corners` from the height `bottom` to the height `top`, which the vehicle must not enter:
+    /// a building, a crane, or the air near an airport. Without a `bottom` it begins on the ground, and without a `top` it reaches
+    /// to the sky.
+    ///
+    /// The heights are from the same zero as the corners, as [`Fences`](crate::Fences) say. The bottom and the top are
+    /// forbidden, as the border is.
+    ///
+    /// A vehicle that stays on the ground is at the height of its start for this, so it can pass below a volume.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`keep_in`](Self::keep_in), and a [`GeofenceError::NoHeight`] if the bottom isn't below the top, or if one of them
+    /// isn't finite.
+    pub fn keep_out_volume(
+        corners: &[Place],
+        bottom: Option<Length>,
+        top: Option<Length>,
+    ) -> Result<Self, GeofenceError> {
+        let are_finite = [bottom, top].iter().flatten().all(|height| height.is_finite());
+        let fence = Self::keep_out(corners)?;
+        let [bottom, top] = [bottom, top].map(|height| height.map(|height| height.get::<length::meter>()));
+        let (bottom, top) = (bottom.unwrap_or(fence.bottom), top.unwrap_or(fence.top));
+        if !(are_finite && bottom < top) {
+            return Err(GeofenceError::NoHeight);
+        }
+        Ok(Self { bottom, top, ..fence })
+    }
+
     fn new(corners: &[Place], is_keep_in: bool) -> Result<Self, GeofenceError> {
         if corners.len() < 3 {
             return Err(GeofenceError::TooFewCorners);
@@ -124,6 +155,8 @@ impl Geofence {
             corners: kept,
             count: corners.len(),
             is_keep_in,
+            bottom: f64::NEG_INFINITY,
+            top: f64::INFINITY,
         };
         fence.check_corners()?;
         fence.check_sides()?;
@@ -142,10 +175,57 @@ impl Geofence {
         self
     }
 
-    /// Whether a vehicle may be at `place`. It may not be at one that isn't finite.
+    /// The same with its heights measured from a zero that is lower by `shift`. If that isn't a number, it forbids every height.
+    pub(crate) fn raised_by(self, shift: Length) -> Self {
+        let shift = shift.get::<length::meter>();
+        Self {
+            bottom: self.bottom + shift,
+            top: self.top + shift,
+            ..self
+        }
+    }
+
+    /// Whether a vehicle may be at `place` in every height. It may not be at one that isn't finite.
     pub fn allows(&self, place: Place) -> bool {
         let is_on_the_border = self.distance_from_border(place, place) <= Length::default();
         !is_on_the_border && self.surrounds(&place.meters()) == self.is_keep_in
+    }
+
+    /// Whether a vehicle may be at `point`, whose height has the same zero as the fence.
+    pub fn allows_at(&self, point: &PathPoint) -> bool {
+        let height = point.height.get::<length::meter>();
+        // A height that isn't a number is in no volume, and forbidden.
+        let is_beside = height < self.bottom || height > self.top;
+        is_beside || self.allows(Place::from(*point))
+    }
+
+    /// Whether a vehicle that flies straight from one point to another gets to where it may not be. A line that touches the fence does.
+    pub fn is_crossed_by(&self, from: &PathPoint, to: &PathPoint) -> bool {
+        self.is_crossed_from(self.bottom, from, to)
+    }
+
+    /// Whether it would get there if it could also climb anywhere on the line, up to `ceiling`.
+    pub(crate) fn is_crossed_in_climbs(&self, from: &PathPoint, to: &PathPoint, ceiling: Length) -> bool {
+        let reaches_it = ceiling.get::<length::meter>() >= self.bottom;
+        // Then every place below the volume is as bad as one in it.
+        let bottom = if reaches_it { f64::NEG_INFINITY } else { self.bottom };
+        self.is_crossed_from(bottom, from, to)
+    }
+
+    fn is_crossed_from(&self, bottom: f64, from: &PathPoint, to: &PathPoint) -> bool {
+        let heights = [from, to].map(|point| point.height.get::<length::meter>());
+        let Some([begin, end]) = part_between(heights, [bottom, self.top]) else {
+            return false;
+        };
+        let [first, last] = [from, to].map(|point| Place::from(*point).meters());
+        let [from, to] = [begin, end].map(|part| {
+            let place = first + (last - first) * part;
+            Place {
+                north: Length::new::<length::meter>(place.x),
+                east: Length::new::<length::meter>(place.y),
+            }
+        });
+        self.distance_from_border(from, to) <= Length::default() || !self.allows(from)
     }
 
     /// How far a vehicle that flies straight from one place to another stays from the border. For a vehicle that stays
@@ -217,6 +297,23 @@ impl Geofence {
     }
 }
 
+/// Which part of a line whose ends are in these heights is between two others: where it begins and ends, from 0 to 1. `None` if no
+/// part is. All of it if a number isn't one.
+fn part_between([from, to]: [f64; 2], [bottom, top]: [f64; 2]) -> Option<[f64; 2]> {
+    if [from, to, bottom, top].iter().any(|height| height.is_nan()) {
+        return Some([0.0, 1.0]);
+    }
+    if from.max(to) < bottom || from.min(to) > top {
+        return None;
+    }
+    let climb = to - from;
+    if climb == 0.0 {
+        return Some([0.0, 1.0]);
+    }
+    let [one, other] = [bottom, top].map(|height| (height - from) / climb);
+    Some([one.min(other).max(0.0), one.max(other).min(1.0)])
+}
+
 /// How close two straight lines come to each other, each given by its ends. Zero if they cross or touch.
 fn distance_between(one: &[Vector2<f64>; 2], other: &[Vector2<f64>; 2]) -> f64 {
     if separates(one, other) && separates(other, one) {
@@ -260,6 +357,8 @@ pub enum GeofenceError {
         /// Which one.
         corner: usize,
     },
+    /// The bottom of a volume isn't below its top, or one of them is a NaN or an infinity.
+    NoHeight,
     /// Two corners are the same place.
     SameCorner {
         /// One of them.
@@ -283,6 +382,7 @@ impl fmt::Display for GeofenceError {
             Self::TooManyCorners => write!(f, "it has more than {MOST_CORNERS} corners"),
             Self::TooManyFences => write!(f, "there are more than {MOST_FENCES} fences"),
             Self::NotFinite { corner } => write!(f, "corner {corner} isn't at a finite place"),
+            Self::NoHeight => write!(f, "its bottom isn't below its top"),
             Self::SameCorner { first, second } => write!(f, "corners {first} and {second} are the same place"),
             Self::SidesMeet { first, second } => {
                 write!(f, "the sides after corners {first} and {second} cross or touch")

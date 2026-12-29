@@ -142,7 +142,7 @@ fn conflict(mission: &MissionConfig) -> Option<(String, Option<usize>)> {
     };
     let obstacle = checked.err()?;
     let item = match obstacle {
-        Obstacle::CrossesFence { item, .. } => Some(item),
+        Obstacle::CrossesFence { item, .. } | Obstacle::ReturnsAcrossFence { item, .. } => Some(item),
         _ => None,
     };
     Some((obstacle.to_string(), item))
@@ -263,6 +263,8 @@ pub(super) fn ask_fences<R: BufRead, W: Write>(console: &mut Console<R, W>) -> R
         fences.push(FenceConfig {
             kind,
             corners_m: vec![[south, west], [north, west], [north, east], [south, east]],
+            bottom_m: None,
+            top_m: None,
         });
         console.say("")?;
     }

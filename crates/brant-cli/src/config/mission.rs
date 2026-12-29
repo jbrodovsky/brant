@@ -127,6 +127,14 @@ pub struct FenceConfig {
     /// Its corners, one after the other: how far north each one is, and how far east.
     /// Unit: metres. Default: required.
     pub corners_m: Vec<[f64; 2]>,
+    /// Where a "keep-out" begins, for a volume that the vehicle may fly under. Without it, that is on the ground.
+    /// Unit: metres. Default: omitted; see the description for its effect.
+    pub bottom_m: Option<f64>,
+    /// Where a "keep-out" ends, for a volume that the vehicle may fly over. Without it, it reaches to the sky.
+    ///
+    /// `brant plan` never flies over a fence or under one, whatever its heights are.
+    /// Unit: metres. Default: omitted; see the description for its effect.
+    pub top_m: Option<f64>,
 }
 
 /// [`HeightLimits`], from the same zero as the corners of a fence: the start, or the origin of a local frame.
@@ -163,7 +171,18 @@ pub struct FenceError {
     pub number: usize,
     /// What is wrong with it.
     /// Unit: none (dimensionless or a table). Default: required.
-    pub cause: GeofenceError,
+    pub cause: FenceProblem,
+}
+
+/// Why a section can't be a fence.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum FenceProblem {
+    /// It can't be one.
+    #[error(transparent)]
+    Geofence(#[from] GeofenceError),
+    /// It has a bottom or a top, and the vehicle has to stay inside.
+    #[error("only a \"keep-out\" can have a bottom_m or a top_m, and `[heights]` is what limits the height")]
+    HeightsOfKeepIn,
 }
 
 fn item_sections<'de, D: Deserializer<'de>>(sections: D) -> Result<Vec<ItemConfig>, D::Error> {
@@ -219,9 +238,11 @@ impl MissionConfig {
 pub(crate) fn geofences(configs: &[FenceConfig]) -> Result<Vec<Geofence>, FenceError> {
     let fence = |(number, config): (usize, &FenceConfig)| {
         let corners: Vec<_> = config.corners_m.iter().map(|corner| place(*corner)).collect();
+        let [bottom, top] = [config.bottom_m, config.top_m].map(|height| height.map(meters));
         let fence = match config.kind {
-            FenceKind::KeepIn => Geofence::keep_in(&corners),
-            FenceKind::KeepOut => Geofence::keep_out(&corners),
+            FenceKind::KeepIn if bottom.or(top).is_some() => Err(FenceProblem::HeightsOfKeepIn),
+            FenceKind::KeepIn => Geofence::keep_in(&corners).map_err(FenceProblem::from),
+            FenceKind::KeepOut => Geofence::keep_out_volume(&corners, bottom, top).map_err(FenceProblem::from),
         };
         fence.map_err(|cause| FenceError { number, cause })
     };
@@ -316,9 +337,16 @@ impl fmt::Display for ItemConfig {
 /// Its keys, one in each line.
 impl fmt::Display for HeightsConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let mut keys = [("floor_m", self.floor_m), ("ceiling_m", self.ceiling_m)].into_iter();
-        keys.try_for_each(|(key, number)| number.map_or(Ok(()), |number| writeln!(f, "{key} = {number:?}")))
+        write_optional(f, &[("floor_m", self.floor_m), ("ceiling_m", self.ceiling_m)])
     }
+}
+
+/// The keys that have a number, one in each line.
+fn write_optional(f: &mut fmt::Formatter<'_>, keys: &[(&str, Option<f64>)]) -> fmt::Result {
+    let mut given = keys
+        .iter()
+        .filter_map(|(key, number)| number.map(|number| (key, number)));
+    given.try_for_each(|(key, number)| writeln!(f, "{key} = {number:?}"))
 }
 
 /// Its keys, one in each line.
@@ -329,7 +357,8 @@ impl fmt::Display for FenceConfig {
             FenceKind::KeepOut => "keep-out",
         };
         writeln!(f, "kind = \"{kind}\"")?;
-        writeln!(f, "corners_m = {:?}", self.corners_m)
+        writeln!(f, "corners_m = {:?}", self.corners_m)?;
+        write_optional(f, &[("bottom_m", self.bottom_m), ("top_m", self.top_m)])
     }
 }
 
@@ -361,6 +390,8 @@ mod tests {
             fence: vec![FenceConfig {
                 kind: FenceKind::KeepOut,
                 corners_m: vec![[0.0, 1.5], [-2.0, 1e-9], [3.0, 7.0]],
+                bottom_m: Some(0.1 + 0.2),
+                top_m: None,
             }],
             heights: Some(HeightsConfig {
                 floor_m: Some(0.1 + 0.2),

@@ -96,6 +96,10 @@ impl fmt::Display for Obstacle {
                 let item = usize::from(*item);
                 write!(f, "{}", autopilot::Obstacle::AboveCeiling { item })
             }
+            Self::ReturnsAcrossFence { item, fence } => {
+                let (item, fence) = (usize::from(*item), usize::from(*fence));
+                write!(f, "{}", autopilot::Obstacle::ReturnsAcrossFence { item, fence })
+            }
             Self::ReturnsAboveCeiling => write!(f, "{}", autopilot::Obstacle::ReturnsAboveCeiling),
         }
     }

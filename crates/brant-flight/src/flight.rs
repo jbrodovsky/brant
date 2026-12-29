@@ -414,7 +414,10 @@ where
 
     /// Does what the table of [`failsafe`] says. This returns the end of the flight, if that is it.
     fn react(&mut self, now: Micros, fences: &FencesFromStart) -> Option<End> {
-        let breach = fences.breached_at(self.place.into(), self.place.height - self.start.height);
+        let breach = fences.breached_at(PathPoint {
+            height: self.place.height - self.start.height,
+            ..self.place
+        });
         // Also below the floor in a climb: the vehicle can't stay there.
         self.watch.is_outside = breach.is_some();
         let problems = self.problems(now, breach);

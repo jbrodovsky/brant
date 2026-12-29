@@ -136,6 +136,8 @@ fn square(center: [f64; 2], half: f64) -> FenceConfig {
         corners_m: corners
             .map(|corner| [0, 1].map(|axis| center[axis] + half * corner[axis]))
             .to_vec(),
+        bottom_m: None,
+        top_m: None,
     }
 }
 

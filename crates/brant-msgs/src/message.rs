@@ -374,6 +374,13 @@ pub enum Obstacle {
     },
     /// It would return at a height that isn't below its ceiling.
     ReturnsAboveCeiling,
+    /// The way back from an item leads across a fence.
+    ReturnsAcrossFence {
+        /// The number of the item.
+        item: u8,
+        /// The number of the fence.
+        fence: u8,
+    },
 }
 
 /// One thing that the alignment of a vehicle lacks. `strapdown::Missing` explains each of them.

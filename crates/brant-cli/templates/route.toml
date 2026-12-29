@@ -51,3 +51,7 @@ east_m = 3000.0
 #[[fence]]
 #kind = "keep-out"
 #corners_m = [[1400.0, -300.0], [2000.0, -300.0], [2000.0, 900.0], [1400.0, 900.0]]
+# A "keep-out" can begin above the ground and end below the sky. The way still leads
+# around it, but a flight may get above and below.
+#bottom_m = 50.0
+#top_m = 300.0
