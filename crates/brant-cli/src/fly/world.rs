@@ -23,8 +23,8 @@ use strapdown_cli::magnetic_field::earth_magnetic_field;
 /// The fields of a simulated flight source.
 pub(super) struct SimulatorFields<'a> {
     pub(super) seed: u64,
-    pub(super) date: Date,
-    pub(super) start: StartConfig,
+    pub(super) date: Option<Date>,
+    pub(super) start: Option<StartConfig>,
     pub(super) wind: WindConfig,
     pub(super) gnss_outage: Option<OutageConfig>,
     pub(super) mag_outage: Option<OutageConfig>,
@@ -134,6 +134,28 @@ impl Start {
     }
 }
 
+/// The start on the Earth that a config has. Without one, the error also suggests a local frame if that `would_do` for the config.
+pub(super) fn stated(config: Option<StartConfig>, would_do: impl FnOnce() -> bool) -> Result<StartConfig, FlightError> {
+    config.ok_or_else(|| {
+        let missing = "it is missing. On the Earth, the start needs `latitude_deg`, `longitude_deg`, `height_m` and `course_deg`";
+        let other_way = if would_do() {
+            ". A vehicle in a room or a harbour without GNSS has none: use `--planar`, or `frame = \"local\"` in `[navigation]`, \
+             and `[navigation.pose]`"
+        } else {
+            ""
+        };
+        Section::new("[source.start]").refuse(format!("{missing}{other_way}"))
+    })
+}
+
+/// The day of a flight on the Earth, from its `config`.
+pub(super) fn date(config: Option<Date>) -> Result<Date, FlightError> {
+    config.ok_or_else(|| {
+        let problem = "missing field `date`. On the Earth, the magnetic field depends on the day, such as 2026-06-21";
+        Section::new("[source]").refuse(problem)
+    })
+}
+
 /// The wind without its gusts.
 pub(super) fn mean_wind(config: &WindConfig) -> Result<Vec3<Ned, LinearVelocity>, FlightError> {
     match *config {
@@ -157,7 +179,7 @@ pub(super) fn mean_wind(config: &WindConfig) -> Result<Vec3<Ned, LinearVelocity>
     }
 }
 
-fn wind(config: &WindConfig, seed: u64) -> Result<Wind, FlightError> {
+pub(super) fn wind(config: &WindConfig, seed: u64) -> Result<Wind, FlightError> {
     let mean = mean_wind(config)?;
     match *config {
         WindConfig::None {} => Ok(Wind::Calm),
@@ -195,9 +217,8 @@ pub(super) struct Outage {
 }
 
 impl Outage {
-    /// The one of `config`, which is under `key`.
-    fn new(key: &str, config: OutageConfig) -> Result<Self, FlightError> {
-        let section = Section::new("[source]");
+    /// The one of `config`, which is under `key` in the `section`.
+    fn new(section: &Section, key: &str, config: OutageConfig) -> Result<Self, FlightError> {
         let begin = section.zero_or_more(&format!("{key}.begin_s"), config.begin_s)?;
         let duration = section.more_than_zero(&format!("{key}.duration_s"), config.duration_s)?;
         let micros = |seconds| {
@@ -220,15 +241,34 @@ impl Outage {
 pub(super) struct Outages {
     pub(super) gnss: Option<Outage>,
     pub(super) mag: Option<Outage>,
+    /// Of what shows the position and the heading in a local frame.
+    pub(super) pose: Option<Outage>,
+    /// Of the barometer and the range finder.
+    pub(super) height: Option<Outage>,
 }
 
 impl Outages {
     /// Those of a config, which has them as `gnss_outage` and `mag_outage`.
     pub(super) fn new(gnss: Option<OutageConfig>, mag: Option<OutageConfig>) -> Result<Self, FlightError> {
-        let outage = |key, config: Option<OutageConfig>| config.map(|config| Outage::new(key, config)).transpose();
+        let section = Section::new("[source]");
+        let outage =
+            |key, config: Option<OutageConfig>| config.map(|config| Outage::new(&section, key, config)).transpose();
         Ok(Self {
             gnss: outage("gnss_outage", gnss)?,
             mag: outage("mag_outage", mag)?,
+            ..Self::default()
+        })
+    }
+
+    /// Those of a local frame, which has them as `pose_outage` and `height_outage`.
+    pub(super) fn without(pose: Option<OutageConfig>, height: Option<OutageConfig>) -> Result<Self, FlightError> {
+        let section = Section::new("[navigation]");
+        let outage =
+            |key, config: Option<OutageConfig>| config.map(|config| Outage::new(&section, key, config)).transpose();
+        Ok(Self {
+            pose: outage("pose_outage", pose)?,
+            height: outage("height_outage", height)?,
+            ..Self::default()
         })
     }
 
@@ -237,6 +277,8 @@ impl Outages {
         let outage = match event.sample {
             SensorSample::Gnss(_) => self.gnss,
             SensorSample::Mag(_) => self.mag,
+            SensorSample::Position(_) | SensorSample::Heading(_) => self.pose,
+            SensorSample::Baro(_) | SensorSample::Range(_) => self.height,
             _ => None,
         };
         outage.is_some_and(|outage| outage.contains(event.measured_at))
@@ -245,7 +287,7 @@ impl Outages {
 
 /// What is around the vehicle that starts at `start`.
 fn environment(source: &SimulatorFields<'_>, start: &Start) -> Result<Environment, FlightError> {
-    let magnetic_field = earth_magnetic_field(&start.place.to_ecef(), source.date)
+    let magnetic_field = earth_magnetic_field(&start.place.to_ecef(), date(source.date)?)
         .map_err(|error| Section::new("[source]").refuse(error))?;
     Ok(Environment {
         earth: Earth::wgs84(),

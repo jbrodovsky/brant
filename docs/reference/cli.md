@@ -14,7 +14,7 @@ Usage: brant <COMMAND>
 Commands:
   setup    Print a config file to start from, with every option, or make one from your answers
   fly      Fly a multirotor or a fixed-wing in a simulator, or replay a recorded flight log, and print how it went
-  drive    Let a robot map simulated rooms and drive where you say, or replay a recorded drive log
+  drive    Let a robot map simulated rooms, or give it a map of them, and have it drive where you say by that map
   sail     Sail a boat through a mission in a simulator, or replay a recorded log, and print how it went
   doctor   Diagnose flight logs, GNSS outages, sensor error budgets and filter comparisons
   convert  Turn a flight log into one that `brant fly --replay` or `brant doctor compare` can run through filters, or into a table for analysis
@@ -81,6 +81,12 @@ Options:
       --replay <FILE.mcap>
           Replay this recorded log instead of simulating, with the config's estimator (or EKF by default)
 
+      --planar
+          Simulate in a local frame, overriding the config's frame
+
+      --geodetic
+          Simulate in a geodetic frame, overriding the config's frame
+
       --seed <SEED>
           Which random numbers the sensors and the gusts get, instead of what the config says
 
@@ -97,11 +103,11 @@ Options:
 ## `brant drive`
 
 ```text
-Let a robot map simulated rooms and drive where you say, or replay a recorded drive log.
+Let a robot map simulated rooms, or give it a map of them, and have it drive where you say by that map.
 
-For a simulation, it takes a config file with the same sections as that of `fly`, or just --to. The rooms are an office of six, unless there is a floor plan. The folder gets drive.mcap, a log with what the sensors measured, the poses that the robot made of it and the truth, a plot, track.svg, and the map. It is an error if the robot gives a goal up or touches a wall.
+It takes a config file with the same sections as that of `fly`, or just --to. The rooms are an office of six, unless there is a floor plan. With the map of an earlier drive in the [map] section of its config, the robot doesn't map them again, but finds itself on it.
 
-With `--replay <FILE.mcap>` or `[source] kind = "recording"` in the config, the command replays the recorded drive log through the planar navigator and mapper, writing replay.mcap, map.yaml, map.pgm and track.svg. With `[source] kind = "hardware"`, it reads Linux devices until Ctrl-C and writes a new MCAP log.
+The folder gets drive.mcap, a log with what the sensors measured, the poses that the robot made of it and the truth, and a plot, track.svg. If the robot has made a map, that is there, too. It is an error if the robot gives a goal up, touches a wall, or stops before its last goal: because its lidar falls silent, it doesn't find itself on its map, or its autopilot gives up. Nor may it fail to come to rest in the end. With `--replay <FILE.mcap>` or `[source] kind = "recording"` in the config, the command replays the recorded drive log through the planar navigator and mapper, writing replay.mcap, map.yaml, map.pgm and track.svg. With `[source] kind = "hardware"`, it reads Linux devices until Ctrl-C and writes a new MCAP log.
 
 Usage: brant drive [OPTIONS] [CONFIG]
 
@@ -115,6 +121,12 @@ Options:
 
       --to <NORTH,EAST>
           Where to go, north and east in metres, such as 7.5,9.5. Give it again for the next goal. These take the place of all goals in the config
+
+      --planar
+          Navigate in the frame of the floor plan, which is nowhere on the Earth, whatever the config says. This is the default
+
+      --geodetic
+          Navigate on the Earth, whatever the config says. It needs a config with `[navigation.origin]`: where the origin of the floor plan is. The log then has places on the Earth, and the map, the goals and `[map]` stay in metres on the plan
 
       --rooms <FILE.toml>
           A TOML floor plan of your own, instead of the one in the config
@@ -147,6 +159,12 @@ Arguments:
 Options:
       --replay <FILE.mcap>
           Replay this recorded log instead of simulating, with the config's estimator (or EKF by default)
+
+      --planar
+          Simulate in a local frame, overriding the config's frame
+
+      --geodetic
+          Simulate in a geodetic frame, overriding the config's frame
 
       --seed <SEED>
           Which random numbers the sensors and the waves get, instead of what the config says

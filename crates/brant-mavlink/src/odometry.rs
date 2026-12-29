@@ -20,6 +20,7 @@ const LONGEST_GAP: u64 = 10_000_000;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Useless {
     NoOrigin,
+    OtherFrame,
     Frame,
     Failed,
     Clock,
@@ -35,6 +36,7 @@ impl fmt::Display for Useless {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::NoOrigin => "no origin is set for it",
+            Self::OtherFrame => "its origin isn't in the vehicle's frame",
             Self::Frame => "its frame has to be LOCAL_NED",
             Self::Failed => "it says that it has failed",
             Self::Clock => "its time isn't on the vehicle's clock, which TIMESYNC tells",
@@ -68,10 +70,19 @@ impl Fixes {
 }
 
 /// Turns the message of `source` into fixes. The `clock` is that of the vehicle, in microseconds.
-pub(crate) fn fixes(odometry: &ODOMETRY_DATA, source: u8, clock: u64, plane: Option<&TangentPlane>) -> Fixes {
+pub(crate) fn fixes(
+    odometry: &ODOMETRY_DATA,
+    source: u8,
+    clock: u64,
+    plane: Option<&TangentPlane>,
+    vehicle_is_local: Option<bool>,
+) -> Fixes {
     let Some(plane) = plane else {
         return Fixes::none(Useless::NoOrigin);
     };
+    if vehicle_is_local.is_some_and(|is_local| is_local != plane.is_local()) {
+        return Fixes::none(Useless::OtherFrame);
+    }
     if odometry.frame_id != MavFrame::MAV_FRAME_LOCAL_NED {
         return Fixes::none(Useless::Frame);
     }
@@ -112,8 +123,34 @@ fn measured_position(
     place: [f32; 3],
     plane: &TangentPlane,
 ) -> Result<OutsideMeasurement, Useless> {
-    let sigma_ned_m = standard_deviations(&block(&odometry.pose_covariance)).ok_or(Useless::PositionUncertainty)?;
+    let covariance = block(&odometry.pose_covariance);
+    // Only in its own frame can the vehicle do without the height.
+    let has_no_height = plane.is_local() && covariance.m33 == f64::INFINITY;
+    let sigma_ned_m = if has_no_height {
+        deviations_without_height(covariance)
+    } else {
+        standard_deviations(&covariance)
+    };
+    let sigma_ned_m = sigma_ned_m.ok_or(Useless::PositionUncertainty)?;
     let local = Vec3::from_si(Vector3::from(place.map(f64::from)));
+    if plane.is_local() {
+        // These are the axes and the origin of the vehicle's own frame.
+        let (position_ned_m, is_place) = if has_no_height {
+            let down = if place[2].is_nan() { 0.0 } else { place[2] };
+            (
+                [place[0], place[1], down],
+                place[0].is_finite() && place[1].is_finite() && down.is_finite(),
+            )
+        } else {
+            (place, place.iter().all(|number| number.is_finite()))
+        };
+        return is_place
+            .then_some(OutsideMeasurement::LocalPosition {
+                position_ned_m,
+                sigma_ned_m,
+            })
+            .ok_or(Useless::Position);
+    }
     let place = Geodetic::from_ecef(&plane.to_ecef(&local)).map_err(|_| Useless::Position)?;
     Ok(OutsideMeasurement::Position {
         latitude_deg: place.latitude().get::<angle::degree>(),
@@ -215,4 +252,12 @@ fn standard_deviations(covariance: &Matrix3<f64>) -> Option<[f32; 3]> {
         sums.map(|variance| strapdown::nalgebra::convert(libm::sqrt(variance)))
             .into()
     })
+}
+
+/// The same for a position without a height, whose third deviation is infinite. How its error depends on the others means nothing.
+fn deviations_without_height(mut covariance: Matrix3<f64>) -> Option<[f32; 3]> {
+    covariance.fill_row(2, 0.0);
+    covariance.fill_column(2, 0.0);
+    covariance.m33 = 1.0;
+    standard_deviations(&covariance).map(|[north, east, _]| [north, east, f32::INFINITY])
 }

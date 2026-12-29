@@ -19,7 +19,8 @@ const ENOUGH: u32 = 3;
 /// Where the ground is, and where it may be instead.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct GroundWatch {
-    /// The newest reading that is believed: when it was measured, and how high above the ellipsoid the ground is by it.
+    /// The newest reading that is believed: when it was measured, and how high the ground is by it,
+    /// as in [`FlightState::height`](crate::FlightState::height).
     believed: Option<(Micros, Length)>,
     /// Readings that don't agree with it, but with each other.
     others: Option<Others>,
@@ -35,7 +36,7 @@ struct Others {
 
 impl GroundWatch {
     /// Takes in a reading of the time `measured_at`. By that, the vehicle was `above` the ground, and by its navigation
-    /// at this `height` above the ellipsoid, both at that time.
+    /// at this `height`, both at that time.
     ///
     /// **One that is zero or less isn't a distance.** Many range finders say zero if they see nothing.
     pub(crate) fn add(&mut self, measured_at: Micros, above: Length, height: Length) {
@@ -69,7 +70,7 @@ impl GroundWatch {
         others.count >= ENOUGH && lasted >= LONG_ENOUGH
     }
 
-    /// How high a vehicle at this `height` above the ellipsoid is above the ground, if a reading that is believed is new
+    /// How high a vehicle at this `height` is above the ground, if a reading that is believed is new
     /// enough. The vehicle may have climbed or sunk since that reading.
     pub(crate) fn above(&self, now: Micros, height: Length) -> Option<Length> {
         let (measured_at, ground) = self.believed?;

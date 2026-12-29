@@ -1,13 +1,13 @@
 //! From the types of `strapdown` and `brant-flight` to those of the line, and back.
 
-use brant_flight::{ControlFault, Failsafe, GnssUse, Mode, Obstacle, PositionSource, Refusal, Status};
+use brant_flight::{ControlFault, Failsafe, GnssUse, Mode, NavigationFrame, Obstacle, PositionSource, Refusal, Status};
 use brant_msgs::message;
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Velocity};
 use strapdown::uom::si::{acceleration, angle, angular_velocity, length, magnetic_flux_density, velocity};
 use strapdown::{
     Covariance, ExcessNoise, Geodetic, HeadingFix, HiddenMovement, ImuId, ImuTrouble, LatitudeLongitude, Micros,
     Missing, Movement, NavError, NavSolution, PositionFix, RollPitchHeading, Rot, SensorEvent, SensorProblem,
-    SensorSample, SourceId, StartBiases, StartSigmas, StartState, Vec3, VelocityFix,
+    SensorSample, SourceId, StartBiases, StartSigmas, StartState, TangentPlane, Vec3, VelocityFix,
 };
 
 use crate::samples;
@@ -135,8 +135,14 @@ fn a_refusal_reads_the_same_on_the_other_side() {
 
 #[test]
 fn a_fence_reads_the_same_on_the_other_side() {
-    let obstacle = Obstacle::CrossesFence { item: 3, fence: 2 };
-    assert_eq!(message::Obstacle::from(obstacle).to_string(), obstacle.to_string());
+    for obstacle in [
+        Obstacle::CrossesFence { item: 3, fence: 2 },
+        Obstacle::FencesInOtherFrame,
+        Obstacle::StartInOtherFrame,
+        Obstacle::StartUnknown,
+    ] {
+        assert_eq!(message::Obstacle::from(obstacle).to_string(), obstacle.to_string());
+    }
     for failsafe in [Failsafe::OutsideFence { fence: 2 }, Failsafe::LosesHeight] {
         assert_eq!(message::Failsafe::from(failsafe).to_string(), failsafe.to_string());
     }
@@ -147,7 +153,7 @@ fn a_fence_reads_the_same_on_the_other_side() {
 fn a_fault_goes_as_its_kind() {
     let refusal = message::Refusal::from(Refusal::Fault(ControlFault::Setting("mass isn't a positive number")));
     assert_eq!(refusal, message::Refusal::Fault(message::Fault::Setting));
-    assert_eq!(refusal.to_string(), "the vehicle can't start: a setting can't work");
+    assert_eq!(refusal.to_string(), "the vehicle can't do that: a setting can't work");
     let faults = [
         (ControlFault::Path("there is no leg to follow"), message::Fault::Path),
         (NavError::NearEarthCentre.into(), message::Fault::Navigation),
@@ -197,12 +203,20 @@ fn a_solution_is_along_north_east_and_down() {
         velocity_covariance: Covariance::from_standard_deviations::<velocity::meter_per_second>([0.1, 0.2, 0.3]),
         attitude_covariance: Covariance::from_standard_deviations::<angle::degree>([0.4, 0.5, 6.0]),
     };
-    let sent = message::Solution::try_from(&solution).unwrap();
+    let sent = message::Solution::new(&solution, NavigationFrame::Geodetic).unwrap();
+    let message::Place::Geodetic {
+        latitude_deg,
+        longitude_deg,
+        height_m,
+    } = sent.place
+    else {
+        panic!("{sent:?}");
+    };
     // 1e-9 degrees are 0.1 mm.
-    assert!((sent.latitude_deg - 40.0).abs() < 1e-9);
-    assert!((sent.longitude_deg + 75.0).abs() < 1e-9);
+    assert!((latitude_deg - 40.0).abs() < 1e-9);
+    assert!((longitude_deg + 75.0).abs() < 1e-9);
     let numbers = [
-        [sent.height_m, sent.roll_deg, sent.pitch_deg],
+        [height_m, sent.roll_deg, sent.pitch_deg],
         [sent.heading_deg, 0.0, 0.0],
         sent.velocity_ned_m_s,
         sent.position_sigma_ned_m,
@@ -226,8 +240,52 @@ fn a_solution_is_along_north_east_and_down() {
         position: Vec3::earth_fixed::<length::meter>(f64::NAN, 0.0, 0.0),
         ..solution
     };
-    let refused = message::Solution::try_from(&nowhere);
-    assert_eq!(refused, Err(NavError::NonFinite { what: "position" }));
+    for frame in [NavigationFrame::Geodetic, NavigationFrame::Local] {
+        let refused = message::Solution::new(&nowhere, frame);
+        assert_eq!(refused, Err(NavError::NonFinite { what: "position" }));
+    }
+}
+
+/// A place in a room has no latitude, so the message says how far it is from the origin of the room.
+#[test]
+fn a_solution_in_a_local_frame_is_along_its_axes() {
+    let facing = RollPitchHeading {
+        roll: degrees(1.0),
+        pitch: degrees(-2.0),
+        heading: degrees(130.0),
+    };
+    let start = StartState {
+        time: Micros(42),
+        position: TangentPlane::local().to_ecef(&Vec3::north_east_down::<length::meter>(7.5, -9.5, -1.25)),
+        velocity: TangentPlane::local().axes() * Vec3::north_east_down::<velocity::meter_per_second>(3.0, -4.0, 0.5),
+        attitude: TangentPlane::local().axes() * Rot::from_roll_pitch_heading(facing),
+        biases: StartBiases::default(),
+        sigmas: sigmas(),
+    };
+    let sent = message::Solution::at_start(&start, NavigationFrame::Local).unwrap();
+    let place = message::Place::Local {
+        position_ned_m: [7.5, -9.5, -1.25],
+    };
+    assert_eq!((sent.place, sent.time_us), (place, 42));
+    assert_eq!(sent.velocity_ned_m_s, [3.0, -4.0, 0.5]);
+    for (number, expected) in [(sent.roll_deg, 1.0), (sent.pitch_deg, -2.0), (sent.heading_deg, 130.0)] {
+        assert!((number - expected).abs() < 2e-5_f32, "{sent:?}");
+    }
+    assert_eq!(sent.position_sigma_ned_m, [1.5; 3]);
+}
+
+/// How uncertain a vehicle on the ground is.
+fn sigmas() -> StartSigmas {
+    StartSigmas {
+        position: meters(1.5),
+        velocity: Velocity::new::<velocity::meter_per_second>(0.25),
+        tilt: degrees(0.5),
+        heading: degrees(6.0),
+        accel_bias: Acceleration::new::<acceleration::meter_per_second_squared>(0.1),
+        gyro_bias: AngularVelocity::new::<angular_velocity::degree_per_second>(0.1),
+        baro_bias: meters(1.0),
+        mag_bias: MagneticFluxDensity::new::<magnetic_flux_density::microtesla>(1.0),
+    }
 }
 
 #[test]
@@ -248,21 +306,15 @@ fn a_vehicle_on_the_ground_says_where_it_would_start_from() {
         velocity: Vec3::zeros(),
         attitude: place.ned_to_ecef() * Rot::from_roll_pitch_heading(facing),
         biases: StartBiases::default(),
-        sigmas: StartSigmas {
-            position: meters(1.5),
-            velocity: Velocity::new::<velocity::meter_per_second>(0.25),
-            tilt: degrees(0.5),
-            heading: degrees(6.0),
-            accel_bias: Acceleration::new::<acceleration::meter_per_second_squared>(0.1),
-            gyro_bias: AngularVelocity::new::<angular_velocity::degree_per_second>(0.1),
-            baro_bias: meters(1.0),
-            mag_bias: MagneticFluxDensity::new::<magnetic_flux_density::microtesla>(1.0),
-        },
+        sigmas: sigmas(),
     };
-    let sent = message::Solution::try_from(&start).unwrap();
+    let sent = message::Solution::at_start(&start, NavigationFrame::Geodetic).unwrap();
     assert_eq!(sent.time_us, 42);
+    let message::Place::Geodetic { height_m, .. } = sent.place else {
+        panic!("{sent:?}");
+    };
     let numbers = [
-        [sent.height_m, sent.roll_deg, sent.pitch_deg],
+        [height_m, sent.roll_deg, sent.pitch_deg],
         [sent.heading_deg, 0.0, 0.0],
         sent.velocity_ned_m_s,
         sent.position_sigma_ned_m,
@@ -311,7 +363,71 @@ fn a_position_from_outside_becomes_an_event() {
             is_reference: false,
         }),
     };
-    assert_eq!(FIX.to_event(Micros(1_500)), expected);
+    assert_eq!(FIX.to_event(Micros(1_500), NavigationFrame::Geodetic), expected);
+}
+
+/// As from motion capture in a hall that is nowhere on the Earth.
+#[test]
+fn a_local_position_from_outside_keeps_its_numbers() {
+    let fix = message::OutsideFix {
+        measured: message::OutsideMeasurement::LocalPosition {
+            position_ned_m: [7.5, -9.5, -1.25],
+            sigma_ned_m: [0.25, 0.5, 1.0],
+        },
+        ..FIX
+    };
+    let expected = PositionFix {
+        source: SourceId(3),
+        position: TangentPlane::local().to_ecef(&Vec3::north_east_down::<length::meter>(7.5, -9.5, -1.25)),
+        covariance: Covariance::from_standard_deviations::<length::meter>([0.25, 0.5, 1.0]),
+        lever_arm: Vec3::forward_right_down::<length::meter>(0.5, -0.25, 0.125),
+        is_reference: false,
+    };
+    assert_eq!(
+        fix.to_event(Micros(1_500), NavigationFrame::Local).sample,
+        SensorSample::Position(expected)
+    );
+}
+
+/// The height of a lidar that scans level. A sender may also say 1 km, as on the Earth.
+#[test]
+fn a_local_position_with_a_senseless_height_has_none() {
+    let deviation_down = |sigma_down_m, measured: fn([f32; 3]) -> message::OutsideMeasurement, frame| {
+        let measured = measured([0.25, 0.5, sigma_down_m]);
+        let SensorSample::Position(fix) = message::OutsideFix { measured, ..FIX }
+            .to_event(Micros(1_500), frame)
+            .sample
+        else {
+            panic!("another sample");
+        };
+        let [north, east, down] = fix.covariance.standard_deviations::<length::meter>();
+        assert_eq!([north, east], [0.25, 0.5]);
+        assert_eq!(fix.has_height(), down != f64::INFINITY);
+        down
+    };
+    let local = |sigma_ned_m| message::OutsideMeasurement::LocalPosition {
+        position_ned_m: [7.5, -9.5, -1.25],
+        sigma_ned_m,
+    };
+    for (stated, expected) in [
+        (16.0, 16.0),
+        (100.0, f64::INFINITY),
+        (1_000.0, f64::INFINITY),
+        (f32::INFINITY, f64::INFINITY),
+    ] {
+        assert_eq!(deviation_down(stated, local, NavigationFrame::Local), expected);
+    }
+    // What isn't a deviation stays none, so that it is refused.
+    assert!(deviation_down(f32::NAN, local, NavigationFrame::Local).is_nan());
+
+    let on_the_earth = |sigma_ned_m| message::OutsideMeasurement::Position {
+        latitude_deg: 40.0,
+        longitude_deg: -75.0,
+        height_m: 123.5,
+        sigma_ned_m,
+    };
+    let stated = deviation_down(1_000.0, on_the_earth, NavigationFrame::Geodetic);
+    assert_eq!(stated, 1_000.0);
 }
 
 #[test]
@@ -329,7 +445,10 @@ fn a_velocity_from_outside_becomes_an_event() {
         covariance: Covariance::from_standard_deviations::<velocity::meter_per_second>([0.25, 0.5, 1.0]),
         lever_arm: Vec3::forward_right_down::<length::meter>(0.5, -0.25, 0.125),
     };
-    assert_eq!(fix.to_event(Micros(1_500)).sample, SensorSample::Velocity(expected));
+    assert_eq!(
+        fix.to_event(Micros(1_500), NavigationFrame::Geodetic).sample,
+        SensorSample::Velocity(expected)
+    );
 }
 
 #[test]
@@ -346,7 +465,10 @@ fn a_heading_from_outside_becomes_an_event() {
         heading: degrees(-90.0),
         sigma: degrees(0.5),
     };
-    assert_eq!(fix.to_event(Micros(1_500)).sample, SensorSample::Heading(expected));
+    assert_eq!(
+        fix.to_event(Micros(1_500), NavigationFrame::Geodetic).sample,
+        SensorSample::Heading(expected)
+    );
 }
 
 /// The autopilot then refuses it, and says so in the status of its source.
@@ -362,7 +484,25 @@ fn a_place_that_does_not_exist_is_no_number() {
             },
             ..FIX
         };
-        let SensorSample::Position(position) = fix.to_event(Micros(1_500)).sample else {
+        let SensorSample::Position(position) = fix.to_event(Micros(1_500), NavigationFrame::Geodetic).sample else {
+            panic!("another sample");
+        };
+        assert!(position.position.si().iter().all(|number| number.is_nan()));
+    }
+}
+
+/// Its numbers mean something else to this vehicle, so they are never used.
+#[test]
+fn a_place_in_the_other_frame_is_no_number() {
+    let in_a_room = message::OutsideFix {
+        measured: message::OutsideMeasurement::LocalPosition {
+            position_ned_m: [7.5, -9.5, -1.25],
+            sigma_ned_m: [1.0; 3],
+        },
+        ..FIX
+    };
+    for (fix, frame) in [(FIX, NavigationFrame::Local), (in_a_room, NavigationFrame::Geodetic)] {
+        let SensorSample::Position(position) = fix.to_event(Micros(1_500), frame).sample else {
             panic!("another sample");
         };
         assert!(position.position.si().iter().all(|number| number.is_nan()));

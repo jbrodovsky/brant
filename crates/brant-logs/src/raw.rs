@@ -100,6 +100,8 @@ pub(crate) fn event_of(item: LogItem) -> Option<SensorEvent> {
 ///
 /// `strapdown replay` begins where the estimator did. With this, you can find another start, or see why there was none.
 ///
+/// The events don't say whether their positions are on the Earth. [`Flight::is_local`](crate::Flight::is_local) does.
+///
 /// # Errors
 ///
 /// Returns a [`ReadError`] if the log can't be read.

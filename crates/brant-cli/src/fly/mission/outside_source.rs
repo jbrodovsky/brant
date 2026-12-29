@@ -209,7 +209,7 @@ fn fly_through_an_outage(name: &str, has_source: bool) -> Flown {
                 begin_s: 60.0,
                 duration_s: 3_000.0,
             });
-            *start
+            start.unwrap()
         }
         crate::config::FlightSource::Recording { .. } | crate::config::FlightSource::Hardware { .. } => {
             panic!("example is simulated")

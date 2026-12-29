@@ -4,8 +4,9 @@ use brant_flight::orientate::vehicle::path::LineOfSight;
 use brant_flight::strapdown::uom::si::{angular_velocity, length, velocity};
 use brant_flight::{
     Armed, Commander, CommanderConfig, CommanderStatus, DifferentialRobot, DifferentialRobotManoeuvres,
-    DifferentialRobotPilot, DifferentialRobotProperties, Failsafe, Fences, Geofence, Manoeuvre, Mission, MissionItem,
-    Mode, NotReady, OutsideLimits, PathFollower, Place, Request, TurnToHeading, lost_limits,
+    DifferentialRobotPilot, DifferentialRobotProperties, Failsafe, Fences, Geofence, LostLimits, Manoeuvre, Mission,
+    MissionItem, Mode, NavigationFrame, NotReady, OutsideLimits, PathFollower, Place, Request, TurnToHeading,
+    lost_limits,
 };
 use strapdown::estimate::gaussian::Ekf;
 use strapdown::nalgebra::Vector2;
@@ -167,14 +168,15 @@ fn commander(drive: DifferentialDrive) -> RobotCommander {
     };
     let ins = ins_config();
     let config = CommanderConfig {
+        frame: NavigationFrame::Geodetic,
         actuators_off: WheelRates::default(),
         samples_per_command: 5,
         health_limits: health_limits(),
         // An aircraft goes on until 50 m, because it can't just stop.
-        lost_limits: HealthLimits {
+        lost_limits: LostLimits::from(HealthLimits {
             position: meters(3.0),
-            ..lost_limits()
-        },
+            ..lost_limits().uncertainty
+        }),
         return_height: meters(40.0),
         outside: OutsideLimits::default(),
     };

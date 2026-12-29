@@ -204,7 +204,7 @@ fn both_vehicles_fly_a_planned_mission_round_a_forbidden_area() {
         let FlightSource::Simulator { start, .. } = &config.source else {
             panic!("expected simulator source");
         };
-        assert_eq!(route.start.height_above_ellipsoid_m, start.height_m);
+        assert_eq!(route.start.height_above_ellipsoid_m, start.unwrap().height_m);
         let planned = plan_mission(&route).unwrap();
         let path = folder.join("mission.toml");
         fs::write(&path, planned.to_string()).unwrap();
@@ -325,18 +325,18 @@ fn in_code(output: &Path) -> FlightConfig {
         route: None,
         source: FlightSource::Simulator {
             seed: 1,
-            date: Date {
+            date: Some(Date {
                 year: 2026,
                 month: 6,
                 day: 21,
-            },
-            start: StartConfig {
+            }),
+            start: Some(StartConfig {
                 latitude_deg: 45.0,
                 longitude_deg: 10.0,
                 height_m: 250.0,
                 course_deg: 0.0,
                 speed_m_s: None,
-            },
+            }),
             wind: WindConfig::Steady {
                 to_north_m_s: -5.0,
                 to_east_m_s: 3.75,
@@ -384,6 +384,7 @@ fn in_code(output: &Path) -> FlightConfig {
         }),
         mavlink: None,
         arming: ArmingConfig::default(),
+        local_frame: None,
         output: Output::new(output.to_owned()),
     }
 }
@@ -412,7 +413,7 @@ fn code_and_file_give_the_same_bytes_and_so_does_a_replay() {
         corrupt: None,
         source: Source::Recording {
             path: flown.clone(),
-            date: Some(date),
+            date,
             align: false,
         },
         estimator: vec![config.estimator],
@@ -488,11 +489,11 @@ fn what_cannot_be_flown_is_refused_before_anything_is_written() {
     refused(nowhere, &["no.toml"]);
     refused(|config| config.arming.height_m = 0.0, &["[arming]", "height_m"]);
     refused(
-        |config| config.arming.most_imu_noise = 0.5,
+        |config| config.arming.most_imu_noise = Some(0.5),
         &["[arming]", "most_imu_noise"],
     );
     refused(
-        |config| config.arming.most_imu_noise = f64::NAN,
+        |config| config.arming.most_imu_noise = Some(f64::NAN),
         &["[arming]", "most_imu_noise"],
     );
     let legs = |config: &mut FlightConfig| {
@@ -505,7 +506,7 @@ fn what_cannot_be_flown_is_refused_before_anything_is_written() {
             let FlightSource::Simulator { start, .. } = &mut config.source else {
                 panic!("expected simulator source");
             };
-            start.speed_m_s = Some(5.0);
+            start.as_mut().unwrap().speed_m_s = Some(5.0);
         },
         &["speed_m_s", "at rest"],
     );
@@ -612,7 +613,7 @@ fn a_vehicle_with_an_imu_that_is_noisier_than_stated_flies_with_a_warning() {
 fn an_imu_that_is_noisier_than_allowed_stays_on_the_ground_and_is_named_as_the_reason() {
     let much_too_noisy = with_noisy_imu(8.0, "much_too_noisy_imu");
     let mut strict = with_noisy_imu(4.0, "strict_about_noise");
-    strict.arming.most_imu_noise = 1.0;
+    strict.arming.most_imu_noise = Some(1.0);
     for config in [much_too_noisy, strict] {
         let message = fly::run(&config).unwrap_err().to_string();
         for part in [
@@ -630,7 +631,7 @@ fn an_imu_that_is_noisier_than_allowed_stays_on_the_ground_and_is_named_as_the_r
 fn an_imu_that_is_as_good_as_stated_takes_off_however_strict_the_limit_is() {
     for seed in 0..3 {
         let mut config = with_noisy_imu(1.0, "as_good_as_stated");
-        config.arming.most_imu_noise = 1.0;
+        config.arming.most_imu_noise = Some(1.0);
         let FlightSource::Simulator { seed: config_seed, .. } = &mut config.source else {
             panic!("expected simulator source");
         };

@@ -8,8 +8,8 @@ use std::thread;
 use brant_flight::orientate::vehicle::path::LineOfSight;
 use brant_flight::regulate::geometric::AttitudeController;
 use brant_flight::{
-    Commander, CommanderConfig, CommanderStatus, Disarmed, Fences, Mission, Multirotor, MultirotorPilot, OutsideLimits,
-    PathFollower, PathPoint, Refusal, Request, lost_limits, x500,
+    Commander, CommanderConfig, CommanderStatus, Disarmed, Fences, Mission, Multirotor, MultirotorPilot,
+    NavigationFrame, OutsideLimits, PathFollower, PathPoint, Refusal, Request, lost_limits, x500,
 };
 use strapdown::uom::si::f64::AngularVelocity;
 use strapdown::{
@@ -168,6 +168,7 @@ fn commander() -> Result<Pilot, FleetError> {
         mag: sigmas.mag_bias,
     };
     let config = CommanderConfig {
+        frame: NavigationFrame::Geodetic,
         actuators_off: [AngularVelocity::default(); 4],
         samples_per_command: 5,
         health_limits: HealthLimits::default(),

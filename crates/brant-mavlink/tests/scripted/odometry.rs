@@ -1,5 +1,5 @@
 use brant_mavlink::mavlink::dialects::common::{MavFrame, MavMessage, ODOMETRY_DATA};
-use brant_mavlink::{Origin, Settings, VehicleKind};
+use brant_mavlink::{OdometryOrigin, Origin, Settings, VehicleKind};
 use brant_msgs::ToVehicle;
 use brant_msgs::message::{OutsideFix, OutsideMeasurement};
 
@@ -10,11 +10,15 @@ const NAN: f32 = f32::NAN;
 
 /// A flying vehicle that takes `ODOMETRY` from an origin at its start, from component 197 of its own system.
 fn peer() -> Peer {
-    let origin = Origin {
+    peer_from(OdometryOrigin::Geodetic(Origin {
         latitude_deg: PLACE.0,
         longitude_deg: PLACE.1,
         height_m: f64::from(PLACE.2),
-    };
+    }))
+}
+
+/// The same with another origin.
+fn peer_from(origin: OdometryOrigin) -> Peer {
     let mut peer = Peer::new(Settings {
         odometry_origin: Some(origin),
         ..Settings::new(VehicleKind::Multirotor)
@@ -119,6 +123,70 @@ fn position_and_velocity_go_to_the_vehicle_with_their_uncertainty() {
     // Forward is east now. The attitude is 0.02 rad off, and at 2 m/s that is 0.04 m/s.
     let with_attitude = |sigma: f32| sigma.hypot(0.04);
     assert_close(sigma_ned_m_s, [0.2, 0.1, 0.3].map(with_attitude));
+}
+
+/// In a hall that is nowhere on the Earth, the numbers are already those that the vehicle wants.
+#[test]
+fn a_vehicle_in_a_local_frame_gets_the_position_as_it_came() {
+    let mut peer = peer_from(OdometryOrigin::Local);
+    let mut message = odometry(&peer);
+    let (fixes, texts) = sent(&mut peer, &message);
+    assert_eq!(texts, Vec::<String>::new());
+    let OutsideMeasurement::LocalPosition {
+        position_ned_m,
+        sigma_ned_m,
+    } = fixes[0].measured
+    else {
+        panic!("{fixes:?}");
+    };
+    assert_eq!(position_ned_m, [100.0, 0.0, -5.0]);
+    assert_close(sigma_ned_m, [0.2, 0.3, 0.5]);
+    assert!(matches!(fixes[1].measured, OutsideMeasurement::Velocity { .. }));
+
+    message.y = f32::INFINITY;
+    let (fixes, texts) = sent(&mut peer, &message);
+    assert_eq!(fixes.len(), 1);
+    assert_eq!(
+        texts,
+        ["A part of ODOMETRY from 197 isn't used: its position is no place"]
+    );
+}
+
+/// A lidar that scans level doesn't know it.
+#[test]
+fn a_position_in_a_local_frame_can_be_without_a_height() {
+    let without_height = |peer: &Peer| {
+        let mut message = odometry(peer);
+        message.pose_covariance[2] = NAN;
+        message.pose_covariance[11] = f32::INFINITY;
+        message
+    };
+    let mut peer = peer_from(OdometryOrigin::Local);
+    let mut message = without_height(&peer);
+    message.z = NAN;
+    let (fixes, texts) = sent(&mut peer, &message);
+    assert_eq!(texts, Vec::<String>::new());
+    let OutsideMeasurement::LocalPosition {
+        position_ned_m,
+        sigma_ned_m,
+    } = fixes[0].measured
+    else {
+        panic!("{fixes:?}");
+    };
+    assert_eq!(position_ned_m, [100.0, 0.0, 0.0]);
+    assert_close([sigma_ned_m[0], sigma_ned_m[1], 0.0], [0.2, 0.3, 0.0]);
+    assert_eq!(sigma_ned_m[2], f32::INFINITY);
+
+    // It still has to say how uncertain the rest is, and on the Earth, the vehicle needs the height.
+    let mut unknown = message.clone();
+    unknown.pose_covariance[6] = f32::INFINITY;
+    let refused = ["A part of ODOMETRY from 197 isn't used: it doesn't say how uncertain its position is"];
+    let (fixes, texts) = sent(&mut peer, &unknown);
+    assert_eq!((fixes.len(), texts), (1, refused.map(String::from).to_vec()));
+    let mut peer = self::peer();
+    let message = without_height(&peer);
+    let (fixes, texts) = sent(&mut peer, &message);
+    assert_eq!((fixes.len(), texts), (1, refused.map(String::from).to_vec()));
 }
 
 #[test]
@@ -324,4 +392,29 @@ fn without_an_origin_nothing_is_used() {
     let (fixes, texts) = sent(&mut peer, &message);
     assert_eq!(fixes, []);
     assert_eq!(texts, ["ODOMETRY from 197 isn't used: no origin is set for it"]);
+}
+
+#[test]
+fn odometry_in_another_frame_is_refused() {
+    let mut local_vehicle = peer();
+    local_vehicle.say_local_place([0.0; 3]);
+    local_vehicle.forget();
+    let message = odometry(&local_vehicle);
+    let (fixes, texts) = sent(&mut local_vehicle, &message);
+    assert_eq!(fixes, []);
+    assert_eq!(
+        texts,
+        ["ODOMETRY from 197 isn't used: its origin isn't in the vehicle's frame"]
+    );
+
+    let mut on_earth = peer_from(OdometryOrigin::Local);
+    on_earth.say_place(PLACE);
+    on_earth.forget();
+    let message = odometry(&on_earth);
+    let (fixes, texts) = sent(&mut on_earth, &message);
+    assert_eq!(fixes, []);
+    assert_eq!(
+        texts,
+        ["ODOMETRY from 197 isn't used: its origin isn't in the vehicle's frame"]
+    );
 }

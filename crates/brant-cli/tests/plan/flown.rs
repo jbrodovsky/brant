@@ -34,18 +34,18 @@ fn flight(map: &Map, route: &[[f64; 3]], bearing: f64, guidance: GuidanceConfig,
         route: None,
         source: FlightSource::Simulator {
             seed: 11,
-            date: Date {
+            date: Some(Date {
                 year: 2026,
                 month: 6,
                 day: 21,
-            },
-            start: StartConfig {
+            }),
+            start: Some(StartConfig {
                 latitude_deg: LATITUDE,
                 longitude_deg: LONGITUDE,
                 height_m: map.start[2],
                 course_deg: first_leg[1].atan2(first_leg[0]).to_degrees(),
                 speed_m_s: Some(map.speed),
-            },
+            }),
             wind: WindConfig::Steady {
                 to_north_m_s: map.wind * bearing.cos(),
                 to_east_m_s: map.wind * bearing.sin(),
@@ -70,6 +70,7 @@ fn flight(map: &Map, route: &[[f64; 3]], bearing: f64, guidance: GuidanceConfig,
         mission: None,
         mavlink: None,
         arming: ArmingConfig::default(),
+        local_frame: None,
         output: Output::new(folder.to_owned()),
     }
 }
@@ -86,7 +87,7 @@ fn true_track(map: &Map, config: &FlightConfig) -> Vec<[f64; 3]> {
     else {
         panic!("expected simulator source");
     };
-    let height = Length::new::<length::meter>(start_config.height_m);
+    let height = Length::new::<length::meter>(start_config.unwrap().height_m);
     let plane = TangentPlane::new(Geodetic::new(start, height).unwrap());
     let log = LogReader::open(&config.output.folder.join("flight.mcap")).unwrap();
     log.filter_map(|record| match record.unwrap().item {

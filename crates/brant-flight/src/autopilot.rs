@@ -141,6 +141,7 @@
 //! that the path fails, since there is nothing to follow.
 
 use strapdown::uom::si::f64::{Pressure, Time, Velocity};
+use strapdown::uom::si::time;
 use strapdown::{
     AngularRate, Body, Estimator, ImuIncrement, MeasurementReport, Micros, NavError, NavSolution, SensorEvent,
     SensorSample, TangentPlane, Vec3,
@@ -148,8 +149,8 @@ use strapdown::{
 
 use crate::outside::Listener;
 use crate::{
-    ControlFault, CourseLaw, FlightState, FromPath, GnssUse, Leg, Motion, MotionLaw, OutsideAids, OutsideLimits,
-    PathFollower, PathSetpoint, PositionSource, SourceRanking, Vehicle,
+    ControlFault, CourseLaw, FlightState, FromPath, GnssUse, Leg, Motion, MotionLaw, NavigationFrame, OutsideAids,
+    OutsideLimits, PathFollower, PathSetpoint, PositionSource, SourceRanking, Vehicle,
 };
 
 /// How old a reading of the airspeed may be. An older one counts as none.
@@ -161,10 +162,17 @@ use crate::{
 /// lose two.
 const OLDEST_AIRSPEED: Micros = Micros(300_000);
 
+/// The time from one command to the next at which the vehicles of this crate are tested, in seconds.
+const USUAL_COMMAND_TIME: f64 = 0.02;
+
 /// The settings of an [`Autopilot`]. `A` is what the vehicle's actuators are set to.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AutopilotConfig<A> {
-    /// The plane on which control works, and on which the legs are given.
+    /// The plane on which control works, and on which the legs are given. **It says which [frame](NavigationFrame) the estimator
+    /// navigates in:** with a [local plane](TangentPlane::local), nothing is on the Earth, and GNSS isn't used.
+    ///
+    /// The estimator can't be asked for its frame. If that is another one, there is [no state](Status::state) on a plane that touches
+    /// the Earth, and a senseless one on a local plane.
     pub plane: TangentPlane,
     /// What the actuators are set to until the first leg or command.
     pub start_actuators: A,
@@ -404,10 +412,11 @@ where
         // Where an estimator got its start from isn't known here. One that goes by an IMU usually has it from GNSS, so
         // that gets time to come back. One that needs no IMU may be indoors, and can't wait for its first fix.
         let uses_sources_at_once = !estimator.goes_by_imu();
+        let frame = NavigationFrame::of(&config.plane);
         Ok(Self {
             imu_data_end: start.time,
             stepped_at: start.time,
-            listener: Listener::new(&start, config.outside, uses_sources_at_once),
+            listener: Listener::new(&start, config.outside, frame, uses_sources_at_once),
             estimator,
             follower,
             motion_law,
@@ -429,7 +438,7 @@ where
     }
 
     /// Says that the estimator started with a position from `source`, which then leads from the first moment on. Without
-    /// this call, that is GNSS. Call it before the first step.
+    /// this call, that is GNSS, or none in a [local frame](NavigationFrame::Local). Call it before the first step.
     pub fn start_from(&mut self, source: PositionSource) {
         self.listener.start_from(self.imu_data_end, source);
     }
@@ -472,6 +481,32 @@ where
     pub fn command(&mut self, command: V::Command) {
         self.stop_following();
         self.task = Task::HoldCommand(command);
+    }
+
+    /// Whether the vehicle could follow this `command` in the state that it was in last. It is tried on copies of the parts, so
+    /// nothing changes. Before there is any state, nobody can tell, and the command passes.
+    ///
+    /// # Errors
+    ///
+    /// Returns the [`ControlFault`] of the part that can't use it, such as for a number that isn't finite.
+    pub(crate) fn check_command(&self, command: &V::Command) -> Result<(), ControlFault>
+    where
+        A: Clone,
+        V: Clone,
+    {
+        let Some(state) = &self.last_state else {
+            return Ok(());
+        };
+        let elapsed = Time::new::<time::second>(USUAL_COMMAND_TIME);
+        let (mut vehicle, mut motion_law) = (self.vehicle.clone(), self.motion_law.clone());
+        let wanted = vehicle.motion(command, state, elapsed)?;
+        let demand = motion_law.demand(&wanted, state, elapsed)?;
+        vehicle.allocate(&demand, state).map(drop)
+    }
+
+    /// Where the vehicle was in the last step that had a state.
+    pub(crate) const fn last_state(&self) -> Option<FlightState> {
+        self.last_state
     }
 
     /// Sets the actuators to this from now on, with no control at all. The estimator goes on, and so does the status.

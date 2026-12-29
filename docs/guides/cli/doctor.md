@@ -218,6 +218,7 @@ The log and the plots are in target/demo/replay.
 
 - **Evidence is measured; causes are general guesses** ordered by overall likelihood, not specific to your airframe.
 - **No finding does not prove the flight was healthy.** Always check the list of skipped rules at the end of the report.
+- **A log in a [local frame](navigation-frame.md), as of [`drive`](drive.md), is nowhere on the Earth.** The report says so (`is_local` in the JSON), and the rules on GNSS are skipped.
 - **Rule 10 underestimates delay error** because estimator velocity partly tracks GNSS.
 - **Thresholds for rules 1–3 and 7–12 are Brant's own**, calibrated on 243 public real PX4 logs (releases 1.5–1.18,
   CC BY 4.0 from [Flight Review](https://logs.px4.io/browse); 242 readable). Expect slightly lower separation on unseen

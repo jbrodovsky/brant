@@ -53,4 +53,5 @@ The largest distances from the leg happen at the corners, where the vehicle has 
 - [Fixed-wing](fixed-wing.md): fly a fixed-wing aircraft through a GNSS outage.
 - [How a multirotor flies](../../concepts/multirotor.md): control chain, saturation priority and landing detection.
 - [Missions and failsafes](../../concepts/missions.md): how a `Commander` runs a whole flight.
+- [Fly in a room](../../guides/extending/outside.md#fly-in-a-room): navigate by a lidar or by tags, without GNSS.
 - [Fly](../../guides/cli/fly.md) and [Flight settings](../../reference/flight-settings.md): config options and Rust settings.

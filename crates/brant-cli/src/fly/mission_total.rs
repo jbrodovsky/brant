@@ -44,9 +44,9 @@ pub struct MissionSummary {
 
 /// One part of a mission.
 ///
-/// **The distances leave out the time without GNSS,** because there the vehicle can't know better. They are from the
-/// place where it believes that it started, as its whole mission is. So an error of the start counts as one of the
-/// landing only.
+/// **The distances leave out the time without GNSS,** or in a local frame without what shows the position, because there the vehicle
+/// can't know better. They are from the place where it believes that it started, as its whole mission is. So an error of the start
+/// counts as one of the landing only.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StageSummary {
     /// What the vehicle did, and for which item.

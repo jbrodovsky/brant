@@ -30,14 +30,30 @@ Three modules in `brant_flight` supply matched sets of settings that have been f
 
 | Struct / item | Field / value | Unit / type | Default / constraint |
 |---|---|---|---|
+| `AutopilotConfig` | `plane` | `TangentPlane` | Plane on which control works; a local one puts the autopilot in a local frame |
 | `AutopilotConfig` | `samples_per_command` | `u32` | Outer path/vehicle loops run every `samples_per_command` IMU samples |
-| `AutopilotConfig` | `outside` | `OutsideLimits` | Default assumes no outside position is better than 0.5 m (for GNSS); lower for motion capture |
+| `AutopilotConfig` | `outside` | `OutsideLimits` | Default assumes no outside position is better than 0.5 m (for GNSS); lower for motion capture, tags or a lidar |
+| `CommanderConfig<A>` | `frame` | `NavigationFrame` | `Geodetic` or `Local`; the alignment, the estimator and the fences have to be for the same one, or it doesn't arm |
 | `CommanderConfig<A>` | `actuators_off` | `A` | Actuator output while disarmed |
 | `CommanderConfig<A>` | `samples_per_command` | `u32` | Forwarded to `AutopilotConfig` |
-| `CommanderConfig<A>` | `health_limits` | `HealthLimits` | Threshold above which navigation is doubted (prevents take-off, does not abort flight) |
-| `CommanderConfig<A>` | `lost_limits` | `HealthLimits` | Threshold above which navigation is lost (triggers `Descend`). Default via `lost_limits()` |
+| `CommanderConfig<A>` | `health_limits` | `HealthLimits` | Threshold above which navigation is doubted (prevents take-off, does not abort flight); for a robot or boat that starts at an assigned pose, its two silences only count while a source is heard |
+| `CommanderConfig<A>` | `lost_limits` | `LostLimits` | Threshold above which navigation is lost (triggers `Descend`), and for how long it has to be. Default via `lost_limits()`, for aircraft |
 | `CommanderConfig<A>` | `return_height` | `Length` | Minimum height above arming point during `Mode::Return` |
 | `CommanderConfig<A>` | `outside` | `OutsideLimits` | Minimum trusted uncertainty for outside position sources at start and in flight |
+
+### Start in a local frame
+
+| Struct | Field | Type | Default / constraint |
+|---|---|---|---|
+| `LocalAlignmentConfig` | `pose` | `LocalPose` | Where the vehicle starts, as far as no source is to say so |
+| `LocalAlignmentConfig` | `position_from` | `Option<SourceId>` | `None` takes the pose; a source has to be heard for 5 s |
+| `LocalAlignmentConfig` | `heading_from` | `Option<SourceId>` | `None` takes that of the pose, also with a `position_from`; worse than 30° counts as none |
+| `LocalAlignmentConfig` | `imu` | `Option<LevelingConfig>` | `None` on a plane; otherwise noise, biases and what counts as standing |
+| `LocalPose` | `position`, `heading` | `Vec3<Ltp, Position>`, `Angle` | Origin, heading north |
+| `LocalPose` | `position_sigma`, `heading_sigma` | `Length`, `Angle` | 1 cm, 1°; more than zero |
+
+Set `CommanderConfig::frame` to `NavigationFrame::Local`, and make the fences with `Fences::local`. The vehicle has to
+start within 100 km of the origin.
 
 ### Failsafe defaults
 
@@ -49,6 +65,10 @@ Three modules in `brant_flight` supply matched sets of settings that have been f
 | `lost_limits()` | `velocity` | 5 m/s (RMS) | Velocity uncertainty |
 | `lost_limits()` | `tilt` | 5° (RMS) | Roll/pitch uncertainty |
 | `lost_limits()` | `heading` | 45° (RMS) | Heading uncertainty |
+| `lost_limits()` | `lasting` | 5 s | For how long one of them has to be exceeded |
+| `indoor_lost_limits()` | `position`, `height` | 0.15 m, 0.25 m (RMS) | The same for a multirotor in a room; also 0.5 m/s, 20° of heading and 1 s |
+| `indoor_health_limits()` | `position`, `height` | 0.1 m, 0.15 m (RMS) | When it doesn't take off in a room; also 0.2 m/s, 10° of heading and 2 s of silence |
+| `otter::harbour_lost()` | `position` | 2 m (RMS) | For the boat without GNSS; also 0.5 m/s, 20° of heading and 1 s |
 
 ### Multirotor
 

@@ -4,7 +4,7 @@ use core::fmt;
 
 use strapdown::{Doubt, Micros, NavHealth, NavQuantity};
 
-/// For how long a doubt has to last before a vehicle acts on it.
+/// For how long a doubt has to last before a vehicle acts on it, unless its [`LostLimits`](crate::LostLimits) say otherwise.
 ///
 /// [`NavHealth`] answers for the moment, and [now and then](strapdown::health#a-doubt-has-to-last) it doubts for no
 /// reason. Such a doubt is over with the next good fix, which is 1 s later with most receivers.
@@ -14,7 +14,7 @@ use strapdown::{Doubt, Micros, NavHealth, NavQuantity};
 /// its fixes can get lost.
 ///
 /// If one of these is doubted for this long before the vehicle has left the ground, it gives up its take-off. An
-/// aircraft that is ready on its launcher does so too.
+/// aircraft that is ready on its launcher does so too. This time is the same for all vehicles.
 pub const LASTING_DOUBT: Micros = Micros(5_000_000);
 
 const QUANTITIES: [NavQuantity; 5] = [
@@ -57,26 +57,32 @@ impl Doubts {
         self.iter().any(|doubted| quantities.contains(&doubted.quantity))
     }
 
-    /// Whether one of `quantities` has been doubted for [`LASTING_DOUBT`] by now.
-    pub(crate) fn have_lasted(&self, quantities: &[NavQuantity], now: Micros) -> bool {
-        self.lasting(now).any(|doubted| quantities.contains(&doubted.quantity))
+    /// Whether one of `quantities` has been doubted for `time` by now.
+    pub(crate) fn have_lasted(&self, quantities: &[NavQuantity], time: Micros, now: Micros) -> bool {
+        self.lasting(time, now)
+            .any(|doubted| quantities.contains(&doubted.quantity))
     }
 
-    /// The first quantity that has been doubted for [`LASTING_DOUBT`] by now.
-    pub(crate) fn first_lasting(&self, now: Micros) -> Option<Doubted> {
-        self.lasting(now).next().copied()
+    /// The first quantity that has been doubted for `time` by now.
+    pub(crate) fn first_lasting(&self, time: Micros, now: Micros) -> Option<Doubted> {
+        self.lasting(time, now).next().copied()
     }
 
-    fn lasting(&self, now: Micros) -> impl Iterator<Item = &Doubted> {
-        let has_lasted = move |doubted: &&Doubted| now.since(doubted.since).is_some_and(|time| time >= LASTING_DOUBT);
+    fn lasting(&self, time: Micros, now: Micros) -> impl Iterator<Item = &Doubted> {
+        let has_lasted = move |doubted: &&Doubted| now.since(doubted.since).is_some_and(|lasted| lasted >= time);
         self.iter().filter(has_lasted)
     }
 
     /// Asks `health` what it doubts `now`. What was doubted before keeps its time.
     pub(crate) fn update(&mut self, health: &NavHealth, now: Micros) {
+        self.update_by(now, |quantity| health.check(quantity, now));
+    }
+
+    /// The same with any `check` of a quantity.
+    pub(crate) fn update_by(&mut self, now: Micros, check: impl Fn(NavQuantity) -> Result<(), Doubt>) {
         for (doubted, quantity) in self.0.iter_mut().zip(QUANTITIES) {
             let since = doubted.map_or(now, |doubted| doubted.since);
-            let doubt = health.check(quantity, now).err();
+            let doubt = check(quantity).err();
             *doubted = doubt.map(|doubt| Doubted { quantity, doubt, since });
         }
     }

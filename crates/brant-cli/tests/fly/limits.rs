@@ -23,8 +23,8 @@ fn line(vehicle: VehicleKind, start_height: f64, speed: f64, climb_rate: f64) ->
     let FlightSource::Simulator { start, .. } = &mut config.source else {
         panic!("expected simulator source");
     };
-    start.height_m = start_height;
-    start.speed_m_s = Some(speed);
+    start.as_mut().unwrap().height_m = start_height;
+    start.as_mut().unwrap().speed_m_s = Some(speed);
     config.leg = vec![LegConfig::Line {
         north_m: SECONDS * speed,
         east_m: 0.0,

@@ -18,6 +18,9 @@ pub(crate) struct StandIn {
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub(crate) struct Word(pub(crate) &'static str);
 
+/// The one that it can't follow.
+pub(crate) const NONSENSE: Word = Word("nonsense");
+
 impl FromPath for Word {
     fn from_path(_: &PathSetpoint, _: &FlightState) -> Self {
         Self("follow a leg")
@@ -30,6 +33,9 @@ impl Vehicle for StandIn {
     type Actuators = Word;
 
     fn motion(&mut self, command: &Word, _: &FlightState, _: Time) -> Result<AttitudeThrust, ControlFault> {
+        if *command == NONSENSE {
+            return Err(ControlFault::Setting("nonsense"));
+        }
         self.command = *command;
         Ok(AttitudeThrust {
             attitude: Rot::level_north(),

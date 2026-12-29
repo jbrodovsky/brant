@@ -108,6 +108,8 @@ than ranking filters.
   `SDLOG_PROFILE` for full-rate logs.
 - **No GNSS antenna lever arm is written.** Set `gnss_lever_arm_m` on the estimator if the antenna is offset.
 - **Logs without GNSS cannot initialize replay** (50 of 243 public logs had no fix).
+- **Use Parquet to export a log in a [local frame](navigation-frame.md).** The filters of `brant doctor compare` use geodetic logs. That is the log of a [`drive`](drive.md) unless you chose `--geodetic`, and of `brant fly --planar` and `brant sail --planar`.
+- **Parquet tables omit non-numeric events** (resets, faults: use `brant doctor --json`) and Brant logs omit `imu` and
 - **Parquet tables omit non-numeric events** such as resets and faults. Use `brant doctor check LOG --json FILE` for
   those events. Brant logs omit `imu` and
   `attitude` in Parquet export. Tables are uncompressed (median 0.57× original log size across 269 real logs) and contain

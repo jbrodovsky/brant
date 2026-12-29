@@ -149,7 +149,7 @@ fn a_replay_gives_the_same_navigation() {
         corrupt: None,
         source: Source::Recording {
             path: sailed.clone(),
-            date: Some(date),
+            date,
             align: false,
         },
         estimator: vec![config.estimator],
@@ -263,7 +263,7 @@ fn what_it_cannot_do_is_refused() {
             let SailSource::Simulator { start, .. } = &mut config.source else {
                 panic!("expected simulator source");
             };
-            start.speed_m_s = Some(1.0);
+            start.as_mut().unwrap().speed_m_s = Some(1.0);
         },
         &["[source.start]", "speed_m_s"],
     );

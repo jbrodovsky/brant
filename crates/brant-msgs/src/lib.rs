@@ -20,7 +20,7 @@
 //!
 //! ```
 //! use strapdown::Micros;
-//! use brant_flight::{Mission, Refusal, Request};
+//! use brant_flight::{Mission, NavigationFrame, Refusal, Request};
 //! use brant_msgs::vehicle_end::Decides;
 //! use brant_msgs::{LONGEST_FRAME, Message, Received, ToVehicle, VehicleEnd, message, write};
 //!
@@ -28,6 +28,10 @@
 //! struct Parked;
 //!
 //! impl Decides for Parked {
+//!     fn frame(&self) -> NavigationFrame {
+//!         NavigationFrame::Geodetic
+//!     }
+//!
 //!     fn request(&mut self, _: Request) -> Result<(), Refusal> {
 //!         Err(Refusal::Disarmed)
 //!     }

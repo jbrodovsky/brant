@@ -132,6 +132,15 @@ impl Truth {
     }
 }
 
+/// What the places of the tags count from.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Frame {
+    /// [`origin`].
+    OnEarth,
+    /// A point that is nowhere on the Earth.
+    Local,
+}
+
 pub(crate) struct Scene {
     lens: TagCameraConfig,
     mounting: Mounting,
@@ -142,6 +151,16 @@ pub(crate) struct Scene {
 
 impl Scene {
     pub(crate) fn new(lens: TagCameraConfig, mounting: Mounting, tags: &[(PrintedTag, Tag)], seed: u64) -> Self {
+        Self::new_in(Frame::OnEarth, lens, mounting, tags, seed)
+    }
+
+    pub(crate) fn new_in(
+        frame: Frame,
+        lens: TagCameraConfig,
+        mounting: Mounting,
+        tags: &[(PrintedTag, Tag)],
+        seed: u64,
+    ) -> Self {
         let known = tags.iter().map(|(_, known)| *known);
         let mut config = LocatorConfig::new(SourceId(0));
         // The tags hang exactly where the map says.
@@ -149,12 +168,16 @@ impl Scene {
         config.turn_sigma = degrees(1e-2);
         // These pictures are sharp, and the lens is known exactly.
         config.corner_sigma = 0.1;
+        let locator = match frame {
+            Frame::OnEarth => Locator::new(camera(&lens), mounting, origin(), known, config),
+            Frame::Local => Locator::local(camera(&lens), mounting, known, config),
+        };
         Self {
             lens,
             mounting,
             camera: TagCamera::new(lens, Seed::single(seed)),
             printed: tags.iter().map(|(printed, _)| *printed).collect(),
-            locator: Locator::new(camera(&lens), mounting, origin(), known, config).unwrap(),
+            locator: locator.unwrap(),
         }
     }
 

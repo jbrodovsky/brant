@@ -1,8 +1,8 @@
 //! What a mission needs of a vehicle: one that flies as well as a boat.
 
-use brant_flight::{ControlFault, FromPath, Manoeuvres, MotionLaw, PathLaws, Vehicle, lost_limits};
+use brant_flight::{ControlFault, FromPath, LostLimits, Manoeuvres, MotionLaw, PathLaws, Vehicle, lost_limits};
 use strapdown::uom::si::f64::Velocity;
-use strapdown::{HealthLimits, Micros, NavError, Plant, SensorSource};
+use strapdown::{Micros, NavError, Plant, SensorSource};
 use strapdown_physics::{AirRelative, Airframe, BodyState, Simulator, Touchdown};
 
 use super::flight_record::ActuatorSettings;
@@ -35,7 +35,7 @@ pub(super) trait MissionVehicle {
     fn path_laws(speed: Velocity) -> Result<PathLaws, ControlFault>;
 
     /// When it counts as lost.
-    fn lost() -> HealthLimits;
+    fn lost() -> LostLimits;
 
     /// The speed over the ground on a line at `speed`, straight against a wind or a current of `headwind`.
     fn ground_speed(speed: Velocity, headwind: Velocity) -> Velocity;
@@ -124,7 +124,7 @@ impl<V: SimulatedVehicle> MissionVehicle for V {
         <V as SimulatedVehicle>::path_laws(speed)
     }
 
-    fn lost() -> HealthLimits {
+    fn lost() -> LostLimits {
         lost_limits()
     }
 

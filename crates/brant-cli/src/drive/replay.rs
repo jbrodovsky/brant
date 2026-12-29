@@ -18,14 +18,14 @@ use std::io::Write as _;
 use std::path::PathBuf;
 
 use brant_map::{Mapper, MapperConfig, PoseHistory};
-use brant_world::{plane, position};
+use brant_world::position;
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::angle::{self, radian};
 use strapdown::uom::si::f64::{Angle, Length};
 use strapdown::uom::si::length::meter;
 use strapdown::{
-    Body, Ecef, Estimator, Micros, NavSolution, PlanarConfig, PlanarNavigator, PlanarPose, PlanarStart, Position, Rot,
-    StartState, TangentPlane, Vec3,
+    Body, Ecef, Estimator, Geodetic, Micros, NavSolution, PlanarConfig, PlanarNavigator, PlanarPose, PlanarStart,
+    Position, Rot, SensorSample, StartState, TangentPlane, Vec3,
 };
 use strapdown_cli::files::{Unfinished, io_error};
 use strapdown_cli::log::{LogError, LogItem, LogReader, LogWriter, SolutionInterval};
@@ -115,6 +115,7 @@ impl Display for DriveReplaySummary {
 
 /// Active navigator and mapper initialized from the log's start state.
 struct ReplayState {
+    plane: TangentPlane,
     motion: PlanarNavigator,
     history: PoseHistory,
     mapper: Mapper,
@@ -138,6 +139,7 @@ impl ReplayState {
             ..config
         });
         Ok(Self {
+            plane,
             motion: PlanarNavigator::new(config, start)?,
             history: PoseHistory::new(HISTORY),
             mapper: Mapper::new(&pose, MapperConfig::default())?,
@@ -156,12 +158,16 @@ struct ReplayWriter {
 }
 
 impl ReplayWriter {
-    fn create(output: &Output, interval: Micros) -> Result<Self, DriveError> {
+    fn create(output: &Output, interval: Micros, is_local: bool) -> Result<Self, DriveError> {
         let folder = &output.folder;
         fs::create_dir_all(folder).map_err(io_error(folder))?;
         let (unfinished_log, log_file) = Unfinished::create(&folder.join("replay.mcap"))?;
         let (unfinished_plot, plot_file) = Unfinished::create(&folder.join("track.svg"))?;
-        let log = LogWriter::start(unfinished_log.path(), log_file)?;
+        let log = if is_local {
+            LogWriter::start_local(unfinished_log.path(), log_file)?
+        } else {
+            LogWriter::start(unfinished_log.path(), log_file)?
+        };
         Ok(Self {
             log,
             plot_file,
@@ -242,8 +248,8 @@ pub fn run(config: &DriveReplayConfig) -> Result<DriveReplaySummary, DriveError>
     }
 
     let reader = LogReader::open(&config.path)?;
-    let plane = plane()?;
-    let mut writer = ReplayWriter::create(&config.output, interval)?;
+    let is_local = reader.is_local();
+    let mut writer = ReplayWriter::create(&config.output, interval, is_local)?;
     let mut state: Option<ReplayState> = None;
     let mut duration = Micros(0);
     let mut way = Vec::new();
@@ -255,19 +261,27 @@ pub fn run(config: &DriveReplayConfig) -> Result<DriveReplaySummary, DriveError>
         let vehicle = record.vehicle;
         match record.item {
             LogItem::Start(start_state) => {
+                let plane = if is_local {
+                    TangentPlane::local()
+                } else {
+                    TangentPlane::new(Geodetic::from_ecef(&start_state.position)?)
+                };
                 let initialized = ReplayState::from_start(plane, &start_state, config.imu)?;
                 way.push(position(&initialized.motion.pose()));
                 writer.log.write(vehicle, &LogItem::Start(start_state))?;
                 state = Some(initialized);
             }
             LogItem::Event(event) => {
+                writer.log.write(vehicle, &LogItem::Event(event))?;
+                if !matches!(event.sample, SensorSample::Odometry(_) | SensorSample::Imu(_)) {
+                    continue;
+                }
                 let active = state.as_mut().ok_or_else(|| DriveError::NoStart(config.path.clone()))?;
                 let mut reports = Vec::new();
                 active.motion.handle(&event, &mut |report| reports.push(report))?;
                 let solution = active.motion.solution();
                 active.history.push(solution.time, active.motion.pose())?;
                 duration = duration.max(solution.time);
-                writer.log.write(vehicle, &LogItem::Event(event))?;
                 for report in reports {
                     writer.log.write(
                         vehicle,
@@ -281,10 +295,12 @@ pub fn run(config: &DriveReplayConfig) -> Result<DriveReplaySummary, DriveError>
             }
             LogItem::Truth(truth) => {
                 writer.log.write(vehicle, &LogItem::Truth(truth))?;
-                truths.push((
-                    truth.time,
-                    planar_pose(&plane, &truth.state.position, &truth.state.attitude),
-                ));
+                if let Some(active) = &state {
+                    truths.push((
+                        truth.time,
+                        planar_pose(&active.plane, &truth.state.position, &truth.state.attitude),
+                    ));
+                }
             }
             LogItem::Solution { .. } | LogItem::Report { .. } => {}
             item @ LogItem::Extra { .. } => {

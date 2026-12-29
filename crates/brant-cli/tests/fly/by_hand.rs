@@ -319,7 +319,7 @@ fn a_multirotor() {
     };
     let by_hand = ByHand {
         seed,
-        date,
+        date: date.unwrap(),
         plane,
         wind: Wind::Calm,
         airframe: physics::Multirotor::x500().unwrap(),
@@ -376,7 +376,7 @@ fn a_fixed_wing() {
     };
     let by_hand = ByHand {
         seed,
-        date,
+        date: date.unwrap(),
         plane,
         wind: Wind::Calm,
         airframe: Aerosonde::new().unwrap(),

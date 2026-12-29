@@ -35,13 +35,23 @@ impl Hall {
     /// If nothing in the hall depends on the true north, choose it as you like, and stay with it. A magnetometer does depend on it.
     /// The place on the Earth counts for gravity, so the nearest kilometre is good enough. Its height is that above the ellipsoid.
     pub fn new(origin: Geodetic, x_axis: Angle, up: Up) -> Self {
+        Self::on_plane(TangentPlane::new(origin), x_axis, up)
+    }
+
+    /// A hall that is nowhere on the Earth, for a vehicle that navigates in a local frame. Motive's origin is that of the frame, and
+    /// its x-axis points to `x_axis`, from the frame's north towards its east.
+    pub fn local(x_axis: Angle, up: Up) -> Self {
+        Self::on_plane(TangentPlane::local(), x_axis, up)
+    }
+
+    fn on_plane(plane: TangentPlane, x_axis: Angle, up: Up) -> Self {
         let level = match up {
             Up::Y => -FRAC_PI_2,
             Up::Z => PI,
         };
         let level = UnitQuaternion::from_axis_angle(&Vector3::x_axis(), level);
         Self {
-            plane: TangentPlane::new(origin),
+            plane,
             turn: UnitQuaternion::from_axis_angle(&Vector3::z_axis(), x_axis.get::<radian>()) * level,
             level,
         }
@@ -62,8 +72,8 @@ impl Hall {
         is_finite.then(|| Rot::from_raw(self.turn * turned * self.level.inverse()))
     }
 
-    /// The same place on the Earth.
-    pub(super) fn on_earth(&self, place: &Vec3<Ltp, Position>) -> Vec3<Ecef, Position> {
+    /// The same place as an estimator takes it: on the Earth, or in the local frame.
+    pub(super) fn for_estimator(&self, place: &Vec3<Ltp, Position>) -> Vec3<Ecef, Position> {
         self.plane.to_ecef(place)
     }
 }

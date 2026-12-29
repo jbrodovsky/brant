@@ -7,8 +7,8 @@ use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, Velocity};
 use strapdown::uom::si::length::meter;
 use strapdown::uom::si::velocity::meter_per_second;
 use strapdown::{
-    DifferentialDrive, Geodetic, LatitudeLongitude, Micros, NavError, PlanarConfig, PlanarNavigator, PlanarPose,
-    PlanarStart, Plant, Rot, SensorEvent, SensorSource, SourceId, TangentPlane, WheelRates,
+    DifferentialDrive, Micros, NavError, PlanarConfig, PlanarNavigator, PlanarPose, PlanarStart, Plant, Rot,
+    SensorEvent, SensorSource, SourceId, TangentPlane, WheelRates,
 };
 use strapdown_physics::{
     BodyState, DifferentialRover, ImuErrors, OdometryErrors, RoverConfig, Seed, SensorErrors, SensorSuite,
@@ -87,13 +87,30 @@ impl MotionSensors {
     ///
     /// Returns an error if the pose isn't finite or the IMU has no noise.
     pub fn navigator(&self, start: PlanarPose) -> Result<PlanarNavigator, NavError> {
-        let start = PlanarStart {
+        self.navigator_from(PlanarStart {
             time: Micros(0),
             pose: start,
             position_sigma: Length::new::<meter>(0.01),
             heading_sigma: Angle::new::<degree>(0.5),
-        };
-        let config = PlanarConfig::new(plane()?);
+        })
+    }
+
+    /// The same for a robot that knows as much of its start as `start` says.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if a number of the start can't be used or the IMU has no noise.
+    pub fn navigator_from(&self, start: PlanarStart) -> Result<PlanarNavigator, NavError> {
+        self.navigator_on(TangentPlane::local(), start)
+    }
+
+    /// The same for a floor on this `plane`, which can be one on the Earth. The start is north and east of its origin.
+    ///
+    /// # Errors
+    ///
+    /// As for [`navigator_from`](Self::navigator_from).
+    pub fn navigator_on(&self, plane: TangentPlane, start: PlanarStart) -> Result<PlanarNavigator, NavError> {
+        let config = PlanarConfig::new(plane);
         let config = self.imu.map_or(config, |imu| PlanarConfig {
             accel_noise: imu.accel_noise,
             gyro_noise: imu.gyro_noise,
@@ -131,6 +148,16 @@ pub fn seen_from(from: &PlanarPose, to: &PlanarPose) -> PlanarPose {
     }
 }
 
+/// How a robot at `pose` drives towards a place: at up to 0.5 m/s, and more slowly the more it has to turn.
+fn speeds(pose: &PlanarPose, place: Vector2<f64>) -> (Velocity, AngularVelocity) {
+    let way = Rotation2::new(-pose.heading.get::<radian>()) * (place - position(pose));
+    let angle = way.y.atan2(way.x);
+    (
+        Velocity::new::<meter_per_second>(0.5 * (1.0 - angle.abs()).max(0.0)),
+        AngularVelocity::new::<radian_per_second>((3.0 * angle).clamp(-1.0, 1.0)),
+    )
+}
+
 /// Something that a sensor of the robot saw.
 #[derive(Clone, Debug)]
 pub enum Seen {
@@ -153,6 +180,11 @@ fn encoders() -> OdometryErrors {
         first_at: Micros(0),
         delay: Micros(0),
     }
+}
+
+/// The wheels of the small robot.
+fn small_wheels() -> Result<DifferentialDrive, NavError> {
+    DifferentialDrive::new(Length::new::<meter>(0.033), Length::new::<meter>(0.16))
 }
 
 /// A small round robot on two wheels with encoders and a lidar, in a building.
@@ -181,21 +213,8 @@ pub struct LidarRobot {
     lidar: Lidar,
     /// Where it truly was after each tick.
     poses: Vec<PlanarPose>,
-    /// The same along the axes of the Earth, and how it moved.
+    /// The same in the frame of its plane, and how it moved.
     states: Vec<BodyState>,
-}
-
-/// The plane on which the rooms are. Where on Earth it is doesn't matter to anything here.
-///
-/// # Errors
-///
-/// Never, but its parts can fail for other places.
-pub fn plane() -> Result<TangentPlane, NavError> {
-    let origin = LatitudeLongitude {
-        latitude: Angle::default(),
-        longitude: Angle::default(),
-    };
-    Ok(TangentPlane::new(Geodetic::new(origin, Length::new::<meter>(0.0))?))
 }
 
 impl LidarRobot {
@@ -219,8 +238,23 @@ impl LidarRobot {
         sensors: &MotionSensors,
         seed: Seed,
     ) -> Result<Self, NavError> {
-        let wheels = DifferentialDrive::new(Length::new::<meter>(0.033), Length::new::<meter>(0.16))?;
-        Self::with_base(plan, wheels, lidar, sensors, seed)
+        Self::on_plane(plan, TangentPlane::local(), lidar, sensors, seed)
+    }
+
+    /// The same as [`with_sensors`](Self::with_sensors) in a building whose floor is on this `plane`. On the Earth, the sensors feel how
+    /// it turns.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the simulator refuses a setting.
+    pub fn on_plane(
+        plan: FloorPlan,
+        plane: TangentPlane,
+        lidar: LidarConfig,
+        sensors: &MotionSensors,
+        seed: Seed,
+    ) -> Result<Self, NavError> {
+        Self::with_base(plan, plane, small_wheels()?, lidar, sensors, seed)
     }
 
     /// The same as [`new`](Self::new) with other wheels, such as those of a robot base that you have.
@@ -236,11 +270,19 @@ impl LidarRobot {
         lidar: LidarConfig,
         seed: Seed,
     ) -> Result<Self, NavError> {
-        Self::with_base(plan, wheels, lidar, &MotionSensors::wheels(), seed)
+        Self::with_base(
+            plan,
+            TangentPlane::local(),
+            wheels,
+            lidar,
+            &MotionSensors::wheels(),
+            seed,
+        )
     }
 
     fn with_base(
         plan: FloorPlan,
+        plane: TangentPlane,
         wheels: DifferentialDrive,
         lidar: LidarConfig,
         sensors: &MotionSensors,
@@ -248,7 +290,7 @@ impl LidarRobot {
     ) -> Result<Self, NavError> {
         let config = RoverConfig {
             imu_interval: sensors.imu.map(|_| IMU_INTERVAL),
-            ..RoverConfig::new(plane()?, wheels)
+            ..RoverConfig::new(plane, wheels)
         };
         let sensors = sensors.suite(seed)?;
         let start = plan.start();
@@ -331,10 +373,23 @@ impl LidarRobot {
     ///
     /// As for [`drive_to`](Self::drive_to).
     pub fn tick_towards(&mut self, place: Vector2<f64>) -> Result<Option<Vec<Seen>>, NavError> {
+        let speeds = self.speeds_towards(place)?;
+        speeds
+            .map(|(forward, turn_rate)| self.go(forward, turn_rate))
+            .transpose()
+    }
+
+    /// The speed ahead and the turn rate with which [`drive_to`](Self::drive_to) goes on now, or `None` once it is there. This is for
+    /// whoever has the robot steered through something else, such as an autopilot.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NavError::NonFinite`] if the place isn't finite.
+    pub fn speeds_towards(&self, place: Vector2<f64>) -> Result<Option<(Velocity, AngularVelocity)>, NavError> {
         check_place(place)?;
         let pose = self.pose();
         let is_far = (place - position(&pose)).norm() > 0.1;
-        is_far.then(|| self.steer(&pose, place)).transpose()
+        Ok(is_far.then(|| speeds(&pose, place)))
     }
 
     /// Goes on for 10 ms towards a place, as if the robot were at `pose`, and hands over what its sensors saw. So it can steer by
@@ -348,11 +403,13 @@ impl LidarRobot {
         if !Place::new(pose).is_finite() {
             return Err(NavError::NonFinite { what: "robot pose" });
         }
-        let way = Rotation2::new(-pose.heading.get::<radian>()) * (place - position(pose));
-        let angle = way.y.atan2(way.x);
-        let speed = Velocity::new::<meter_per_second>(0.5 * (1.0 - angle.abs()).max(0.0));
-        let turn = AngularVelocity::new::<radian_per_second>((3.0 * angle).clamp(-1.0, 1.0));
-        self.go(speed, turn)
+        let (forward, turn_rate) = speeds(pose, place);
+        self.go(forward, turn_rate)
+    }
+
+    /// Its wheels, which make a speed and a turn rate of how fast each turns.
+    pub const fn wheels(&self) -> DifferentialDrive {
+        self.wheels
     }
 
     /// The time of the simulation.
@@ -390,10 +447,9 @@ impl LidarRobot {
         self.rover.pose()
     }
 
-    /// Where it truly was at a time, along the axes of the Earth, and how it moved, on a straight line between two ticks. After
-    /// the last tick, it is taken to stay as it is. Its place on the [plane] is that on the floor plan.
-    ///
-    /// [plane]: crate::plane
+    /// Where it truly was at a time, and how it moved, on a straight line between two ticks. After the last tick, it is taken to
+    /// stay as it is. This is a state in a [local frame](TangentPlane::local), whose origin and axes are those of the floor plan, or one on
+    /// the Earth if the robot is [there](Self::on_plane).
     pub fn true_state_at(&self, time: Micros) -> BodyState {
         let (tick, part) = ticks_until(time);
         let state = |tick: usize| {

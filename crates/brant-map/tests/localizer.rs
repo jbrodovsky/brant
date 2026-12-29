@@ -5,13 +5,14 @@
 use brant_map::{
     GridConfig, LaserScan, Localizer, LocalizerConfig, OccupancyGrid, PoseHistory, ScanPoints, Whereabouts,
 };
-use brant_world::{FloorPlan, LidarConfig, LidarRobot, Seen, Wall, navigator, plane, position, seen_from};
+use brant_world::{FloorPlan, LidarConfig, LidarRobot, Seen, Wall, navigator, position, seen_from};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::angle::degree;
 use strapdown::uom::si::f64::{Angle, Length};
 use strapdown::uom::si::length::meter;
 use strapdown::{
     Estimator, Micros, Outcome, PlanarConfig, PlanarNavigator, PlanarPose, PlanarStart, SensorEvent, SourceId,
+    TangentPlane,
 };
 use strapdown_physics::Seed;
 
@@ -363,7 +364,7 @@ fn an_estimator_gets_the_place_as_a_source() {
                             position_sigma: Length::new::<meter>(0.03),
                             heading_sigma: Angle::new::<degree>(1.0),
                         };
-                        fused = Some(PlanarNavigator::new(PlanarConfig::new(plane().unwrap()), start).unwrap());
+                        fused = Some(PlanarNavigator::new(PlanarConfig::new(TangentPlane::local()), start).unwrap());
                         last = now;
                         continue;
                     };
@@ -372,7 +373,7 @@ fn an_estimator_gets_the_place_as_a_source() {
                     }
                     last = now;
                     sent += 1;
-                    for sample in located.samples(&plane().unwrap(), SourceId(7)) {
+                    for sample in located.samples(&TangentPlane::local(), SourceId(7)) {
                         let event = SensorEvent {
                             measured_at: now,
                             available_at: now,

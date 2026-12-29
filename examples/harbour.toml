@@ -1,0 +1,46 @@
+# A small boat goes round a harbour basin without GNSS, by a camera on board that shows its speed and sees tags on the shore:
+#
+#     brant sail examples/harbour.toml
+#
+# Paths are relative to the folder in which the command runs. `--seed` and `--output` win over this file. `brant setup sail`
+# prints a file with every option.
+
+[source]
+kind = "simulator"
+seed = 1
+
+# The basin is nowhere on the Earth. Places are metres north and east of the origin, here the end of the pier.
+[navigation]
+frame = "local"
+
+# The boat is moored here, and is told so.
+[navigation.start]
+north_m = 3.0
+east_m = 0.0
+heading_deg = 90.0
+
+# What shows it where it is on its way.
+[navigation.pose]
+kind = "tags"
+
+[vehicle]
+kind = "two-propellers"
+
+[sensors.imu]
+
+# How fast it moves, by the same camera.
+[[sensors.odometry]]
+kind = "visual"
+
+[estimator]
+kind = "ekf"
+
+[guidance]
+kind = "integral-line-of-sight"
+
+[mission]
+file = "examples/harbour-mission.toml"
+
+[output]
+# It is made if there is none.
+folder = "target/harbour"

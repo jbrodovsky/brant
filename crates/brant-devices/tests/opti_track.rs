@@ -322,3 +322,22 @@ fn the_connection_finds_motive_and_finds_it_again() {
         thread::sleep(Duration::from_millis(600));
     }
 }
+
+#[test]
+fn a_hall_that_is_nowhere_on_the_earth_gives_places_from_its_origin() {
+    let settings = settings(UpAxis::Y, 30.0, (4, 1));
+    let mut bench = Bench::new(settings);
+    let on_earth = config(&settings);
+    bench.driver = OptiTrack::new(Config {
+        hall: Hall::local(settings.x_axis, Up::Y),
+        ..on_earth
+    });
+    let reports = bench.run(1, 100, |now| Some(truth(now)));
+    assert_eq!(reports.len(), 99);
+    for report in reports {
+        let pose = report.pose.unwrap();
+        assert_eq!(pose.position.position.si(), pose.place.si());
+        let (place, turn) = errors(&pose, &truth(report.measured_at));
+        assert!(place < 2e-5 && turn < 1e-3, "{place} m and {turn} degrees off");
+    }
+}

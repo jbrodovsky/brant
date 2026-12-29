@@ -164,6 +164,44 @@ fn a_flight_of_brant_is_read_too() {
     assert!(diagnosis.worst <= Some(Severity::Note), "{:?}", diagnosis.findings());
 }
 
+/// The drive of a robot through its rooms.
+#[test]
+fn a_log_that_is_nowhere_on_the_earth_is_read_as_far_as_that_goes() {
+    let (folder, _) = folder_with_log("local", Fault::None);
+    let run = |arguments: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_brant"))
+            .args(arguments)
+            .current_dir(&folder)
+            .output()
+            .unwrap();
+        let words = [output.stdout, output.stderr].concat();
+        (output.status.code(), String::from_utf8(words).unwrap())
+    };
+    let (code, words) = run(&["drive", "--to", "5.5,3", "-o", "."]);
+    assert_eq!(code, Some(0), "{words}");
+
+    let (code, words) = run(&["doctor", "drive.mcap", "--json", "report.json", "--html", "report.html"]);
+    assert_eq!(code, Some(0), "{words}");
+    assert!(words.contains("in a local frame, nowhere on the Earth"), "{words}");
+    for rule in ["10. Delay of the GNSS receiver: ", "12. GNSS quality and jumps: "] {
+        let line = words.lines().find(|line| line.contains(rule)).unwrap();
+        assert!(line.contains("there is no GNSS in a local frame"), "{line}");
+    }
+    let json: serde_json::Value = serde_json::from_slice(&fs::read(folder.join("report.json")).unwrap()).unwrap();
+    assert_eq!(json["is_local"], true);
+    let html = fs::read_to_string(folder.join("report.html")).unwrap();
+    assert!(html.contains("in a local frame, nowhere on the Earth"));
+
+    let (code, words) = run(&["doctor", "outage", "drive.mcap"]);
+    assert_eq!(code, Some(1));
+    assert!(words.contains("there is no GNSS to lose"), "{words}");
+    let (code, words) = run(&["convert", "drive.mcap", "-o", "again.mcap"]);
+    assert_eq!(code, Some(1));
+    assert!(words.contains("nowhere on the Earth"), "{words}");
+    let (code, words) = run(&["convert", "drive.mcap", "-o", "drive.parquet"]);
+    assert_eq!(code, Some(0), "{words}");
+}
+
 #[test]
 fn a_log_that_no_filter_can_start_on_is_not_converted() {
     let (folder, _) = folder_with_log("converted", Fault::None);

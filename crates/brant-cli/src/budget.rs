@@ -35,6 +35,9 @@ pub enum BudgetError {
         "an error budget needs a simulated flight or boat trip, not a recording or hardware source or hardware source"
     )]
     NotSimulated,
+    /// The budget needs a simulation on the Earth.
+    #[error("[navigation]: an error budget needs a geodetic simulation")]
+    LocalFrame,
     /// A ground station commands the vehicle, so no two flights are the same.
     #[error("a budget needs a flight that is the same each time: take `[mavlink]` out, and name a mission or legs")]
     GroundStation,
@@ -285,9 +288,13 @@ pub fn run(config: &FlightConfig, runs: u32) -> Result<Budget, BudgetError> {
     else {
         return Err(BudgetError::NotSimulated);
     };
+    if config.local_frame.is_some() {
+        return Err(BudgetError::LocalFrame);
+    }
     if config.mavlink.is_some() {
         return Err(BudgetError::GroundStation);
     }
+    crate::fly::check_start_on_the_earth(config).map_err(BudgetError::Unusable)?;
     let orders = crate::fly::orders_of(config).map_err(BudgetError::Unusable)?;
     crate::fly::check_with(config, orders.clone()).map_err(BudgetError::Unusable)?;
     let sources = sources_of(
@@ -326,6 +333,9 @@ pub fn run_sail(config: &SailConfig, runs: u32) -> Result<Budget, BudgetError> {
     else {
         return Err(BudgetError::NotSimulated);
     };
+    if config.local_frame.is_some() {
+        return Err(BudgetError::LocalFrame);
+    }
     let orders = boat::orders_of(config).map_err(BudgetError::Unusable)?;
     boat::check_with(config, orders.clone()).map_err(BudgetError::Unusable)?;
     let sources = sources_of(&config.sensors_on_board(), true);

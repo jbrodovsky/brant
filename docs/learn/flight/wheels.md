@@ -69,9 +69,9 @@ Largest distance from the track in centimetres:
                lap 1   lap 2   lap 3
       wheels     7.4    10.9    22.5
  visual odo.     3.3     6.3    13.0
- wheels+tags     5.6     4.1     5.3
-   IMU+mocap     0.6     0.6     0.6
-       mocap     0.6     0.6     0.7
+ wheels+tags     5.4     7.0     5.0
+   IMU+mocap     0.7     0.5     0.7
+       mocap     0.5     0.6     0.6
 ```
 
 ![Five robots on an oval track. With wheels or visual odometry alone, the laps drift off. With tags or motion capture, they stay on it.](../../figures/on_wheels.svg)

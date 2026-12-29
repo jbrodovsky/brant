@@ -93,7 +93,7 @@ fn what_can_not_be_compared_is_refused() {
     let FlightSource::Simulator { start, .. } = &mut unusable.source else {
         panic!("expected simulator source");
     };
-    start.height_m = f64::NAN;
+    start.as_mut().unwrap().height_m = f64::NAN;
     let error = budget::run(&unusable, 1).unwrap_err().to_string();
     assert!(error.contains("height_m"), "{error}");
 }

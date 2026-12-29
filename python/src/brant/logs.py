@@ -65,7 +65,8 @@ def _column(name: str, unit: str) -> str:
 def read(log: AnyPath) -> Log:
     """Read a `log` of PX4 (``.ulg``), ArduPilot (``.bin``) or Brant (``.mcap``).
 
-    It has where the vehicle flew, so think before you share it.
+    It has where the vehicle flew, so think before you share it. The table doesn't say whether that is on the Earth:
+    `diagnose` does.
     """
     with results_file(".parquet") as path:
         run("convert", log, "--output", path)
@@ -100,7 +101,7 @@ class Diagnosis:
     """What is wrong with the navigation in a log."""
 
     report: dict[str, Any]
-    """All that ``brant doctor check --json`` says."""
+    """All that ``brant doctor check --json`` says. ``is_local`` is true for a log that is nowhere on the Earth."""
 
     text: str
     """The report to read."""

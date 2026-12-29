@@ -10,13 +10,14 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use brant_cli::config::{
-    AirspeedConfig, ArmingConfig, BaroConfig, BoatConfig, ControllerConfig, CurrentConfig, DriveFile, DriveSource,
-    EstimatorConfig, FenceConfig, FlightConfig, FlightSource, GnssConfig, GoalConfig, GroundConfig, GuidanceConfig,
-    HillConfig, ImuChipConfig, ImuConfig, ImuFailureConfig, ImuFailureKind, ItemConfig, LegConfig, LidarSensorConfig,
-    MagConfig, MavlinkConfig, MissionConfig, MissionSource, MountingConfig, OdometryConfig, OdometryKind,
-    OdometrySensorConfig, OutageConfig, PlaceConfig, RangeConfig, ReceiverConfig, RecordConfig, RobotConfig,
-    RouteConfig, RouteStartConfig, SailConfig, SailSource, SensorsConfig, StartConfig, StartHeadingConfig, TagConfig,
-    TagUncertaintyConfig, TagsConfig, VehicleConfig, WavesConfig, WindConfig, ZoneConfig,
+    AirspeedConfig, ArmingConfig, BaroConfig, BoatConfig, ControllerConfig, CurrentConfig, DriveFile, DriveRouteConfig,
+    DriveSource, EstimatorConfig, FenceConfig, FlightConfig, FlightSource, GnssConfig, GoalConfig, GroundConfig,
+    GuidanceConfig, HillConfig, ImuChipConfig, ImuConfig, ImuFailureConfig, ImuFailureKind, ItemConfig, LegConfig,
+    LidarSensorConfig, LocalFrameConfig, MagConfig, MapConfig, MavlinkConfig, MissionConfig, MissionSource,
+    MountingConfig, NavigationConfig, NavigationStartConfig, OdometryConfig, OdometryKind, OdometrySensorConfig,
+    OriginConfig, OutageConfig, PlaceConfig, PoseConfig, PoseSensorConfig, RangeConfig, ReceiverConfig, RecordConfig,
+    RobotConfig, RouteConfig, RouteStartConfig, SailConfig, SailSource, SensorsConfig, StartConfig, StartHeadingConfig,
+    TagConfig, TagUncertaintyConfig, TagsConfig, VehicleConfig, WavesConfig, WindConfig, ZoneConfig,
 };
 use brant_cli::drive::{self, DriveConfig};
 use brant_cli::fly;
@@ -116,6 +117,20 @@ fn sensors_without_a_lidar() -> Vec<String> {
     sensors
 }
 
+/// The keys of `[navigation]` that a flight or a trip has a use for: a drive alone has an origin.
+fn navigation_of_a_mission() -> Vec<String> {
+    let mut keys = keys::<NavigationConfig>();
+    keys.retain(|key| key != "origin");
+    keys
+}
+
+/// Those that a drive has a use for.
+fn navigation_of_a_drive() -> Vec<String> {
+    let mut keys = keys::<NavigationConfig>();
+    keys.retain(|key| !key.contains("pose") && key != "height_outage");
+    keys
+}
+
 /// The keys of an estimator, but for those that only a vehicle on wheels has a use for.
 fn keys_of_an_estimator() -> Vec<String> {
     let (on_wheels, keys): (Vec<_>, Vec<_>) = keys::<EstimatorConfig>()
@@ -133,6 +148,9 @@ fn the_template_of_a_flight_has_every_key_and_every_choice() {
         ("source.start", keys::<StartConfig>()),
         ("sensors", sensors_without_a_lidar()),
         ("source.imu_failure", keys::<ImuFailureConfig>()),
+        ("navigation", navigation_of_a_mission()),
+        ("navigation.start", keys::<NavigationStartConfig>()),
+        ("navigation.pose", keys::<PoseConfig>()),
         ("sensors.imu", keys::<ImuConfig>()),
         ("sensors.odometry", keys::<OdometrySensorConfig>()),
         ("sensors.gnss", keys::<GnssConfig>()),
@@ -164,6 +182,8 @@ fn the_template_of_a_flight_has_every_key_and_every_choice() {
         possible::<OdometrySensorConfig>("kind = 'no_such_kind'"),
         possible::<ImuFailureConfig>("kind = 'no_such_kind'"),
         possible::<ControllerConfig>("kind = 'no_such_kind'"),
+        possible::<NavigationConfig>("frame = 'no_such_frame'"),
+        possible::<PoseConfig>("kind = 'no_such_kind'"),
         possible::<LegConfig>(
             "kind = 'orbit'\nnorth_m = 0\neast_m = 0\nheight_m = 0\nspeed_m_s = 1\nradius_m = 1\nturns = 1\n\
              direction = 'no_such_direction'",
@@ -232,6 +252,10 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
         ("sensors.odometry", keys::<OdometrySensorConfig>()),
         ("sensors.lidar", keys::<LidarSensorConfig>()),
         ("vehicle", keys::<RobotConfig>()),
+        ("navigation", navigation_of_a_drive()),
+        ("navigation.origin", keys::<OriginConfig>()),
+        ("map", keys::<MapConfig>()),
+        ("route", keys::<DriveRouteConfig>()),
         ("goal", keys::<PlaceConfig>()),
         ("zone", keys::<ZoneConfig>()),
         ("output", keys::<brant_cli::config::Output>()),
@@ -256,10 +280,12 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
         }))
     };
     let config = DriveConfig::try_from(&read::<DriveFile>(template)).unwrap();
+    // With `[map]`, the robot has its start from there.
     let options = with(&|section, key| {
         ![
             "sensors",
             "sensors.imu",
+            "navigation.start",
             "source.gnss",
             "source.imu",
             "source.start",
@@ -270,6 +296,12 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
             && key != "rooms"
             && key != "path"
     });
+    assert!(
+        with(&|section, _| section == "navigation.start")
+            .navigation
+            .start
+            .is_some()
+    );
     let options = DriveConfig::try_from(&options).unwrap();
     assert_eq!((options.motion, options.lidar), (config.motion, config.lidar));
     assert_eq!(options.output, config.output);
@@ -287,6 +319,9 @@ fn the_template_of_a_trip_has_every_key_and_the_true_defaults() {
         ("source.start", keys::<StartConfig>()),
         ("source.current", keys::<CurrentConfig>()),
         ("source.waves", keys::<WavesConfig>()),
+        ("navigation", navigation_of_a_mission()),
+        ("navigation.start", keys::<NavigationStartConfig>()),
+        ("navigation.pose", keys::<PoseConfig>()),
         ("sensors", sensors_without_a_lidar()),
         ("sensors.imu", keys::<ImuConfig>()),
         ("sensors.odometry", keys::<OdometrySensorConfig>()),
@@ -486,8 +521,12 @@ fn each_option_that_is_commented_out_has_its_default() {
             "sensors",
             "sensors.odometry",
             "source.imu_failure",
+            "navigation.start",
+            "navigation.pose",
         ];
-        if is_another_part.contains(&section.as_str())
+        let is_in_a_room = section == "navigation" && key.ends_with("_outage");
+        if is_in_a_room
+            || is_another_part.contains(&section.as_str())
             || is_of_another_kind(&section, key)
             || ["route", "sensors.tags", "source.gnss", "source.imu", "source.mocap"]
                 .iter()
@@ -509,6 +548,29 @@ fn each_option_that_is_commented_out_has_its_default() {
         count += 1;
     }
     assert!(count > 20, "only {count}");
+}
+
+/// Whoever takes the lines of a local frame in gets motion capture with its true numbers, and nothing of the start changes.
+#[test]
+fn the_defaults_of_a_local_frame_are_true() {
+    for kind in [FileKind::Flight, FileKind::Sail] {
+        let template = kind.template().replace("#frame = \"geodetic\"", "frame = \"local\"");
+        let sections = with_sections(&template);
+        let text = with_options(&template, |number| {
+            let (section, line) = &sections[number];
+            let is_option = key_of(line).is_some() || line.starts_with("#[");
+            ["navigation.start", "navigation.pose"].contains(&section.as_str()) && line.starts_with('#') && is_option
+        });
+        let frame = match kind {
+            FileKind::Flight => read::<FlightConfig>(&text).local_frame,
+            _ => read::<SailConfig>(&text).local_frame,
+        };
+        let expected = LocalFrameConfig {
+            is_assigned: true,
+            ..LocalFrameConfig::seen_by(PoseSensorConfig::motion_capture())
+        };
+        assert_eq!(frame, Some(expected));
+    }
 }
 
 #[test]

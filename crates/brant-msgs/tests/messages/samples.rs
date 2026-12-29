@@ -3,8 +3,8 @@
 use brant_msgs::message::{
     Aid, Armed, CommanderStatus, Disarmed, Doubt, Doubted, Doubts, Failsafe, Failure, Failures, Fault, GnssUse,
     HiddenMovement, Manoeuvre, Missing, MissionAnswer, MissionItem, MissionRefusal, Mode, NoisyImu, NotReady,
-    NumberedItem, Obstacle, OutsideAid, OutsideFix, OutsideMeasurement, OutsideStatus, OutsideTrouble, PositionSource,
-    Refusal, Request, RequestAnswer, SensorProblem, Solution, Stage, Status,
+    NumberedItem, Obstacle, OutsideAid, OutsideFix, OutsideMeasurement, OutsideStatus, OutsideTrouble, Place,
+    PositionSource, Refusal, Request, RequestAnswer, SensorProblem, Solution, Stage, Status,
 };
 use brant_msgs::{FromVehicle, Message, ToVehicle};
 
@@ -143,7 +143,7 @@ const NOISY_IMU: NoisyImu = NoisyImu {
 const fn disarmed(ready: Result<(), NotReady>, gave_up: Option<Doubts>) -> Message {
     status(&CommanderStatus::Disarmed(Disarmed {
         ready,
-        starts_from: PositionSource::Outside(u8::MAX),
+        starts_from: Some(PositionSource::Outside(u8::MAX)),
         noisy_imu: Some(NOISY_IMU),
         gave_up,
         failed: None,
@@ -153,9 +153,11 @@ const fn disarmed(ready: Result<(), NotReady>, gave_up: Option<Doubts>) -> Messa
 const fn solution(time_us: u64, number: f32) -> Message {
     Message::FromVehicle(FromVehicle::Solution(Solution {
         time_us,
-        latitude_deg: 45.123_456_789,
-        longitude_deg: -120.987_654_321,
-        height_m: number,
+        place: Place::Geodetic {
+            latitude_deg: 45.123_456_789,
+            longitude_deg: -120.987_654_321,
+            height_m: number,
+        },
         velocity_ned_m_s: [number, -number, 0.0],
         roll_deg: 10.0,
         pitch_deg: -5.0,
@@ -165,6 +167,26 @@ const fn solution(time_us: u64, number: f32) -> Message {
         attitude_sigma_ned_deg: [0.2, 0.2, number],
     }))
 }
+
+/// Where a vehicle is that is nowhere on the Earth.
+const IN_A_ROOM: Message = Message::FromVehicle(FromVehicle::Solution(Solution {
+    time_us: HOUR_US,
+    place: Place::Local {
+        position_ned_m: [7.5, 9.5, -1.25],
+    },
+    velocity_ned_m_s: [0.5, 0.0, 0.0],
+    roll_deg: 0.0,
+    pitch_deg: 0.0,
+    heading_deg: 90.0,
+    position_sigma_ned_m: [0.02; 3],
+    velocity_sigma_ned_m_s: [0.05; 3],
+    attitude_sigma_ned_deg: [0.2, 0.2, 1.0],
+}));
+
+const LOCAL_POSITION: OutsideMeasurement = OutsideMeasurement::LocalPosition {
+    position_ned_m: [7.5, 9.5, -1.25],
+    sigma_ned_m: [0.01, 0.01, 0.02],
+};
 
 const POSITION: OutsideMeasurement = OutsideMeasurement::Position {
     latitude_deg: 45.123_456_789,
@@ -383,11 +405,21 @@ fn failsafes() -> Vec<Message> {
         .to_vec();
     all.push(status(&CommanderStatus::Disarmed(Disarmed {
         ready: Err(not_ready(Obstacle::CrossesFence { item: 3, fence: 2 })),
-        starts_from: PositionSource::Gnss,
+        starts_from: Some(PositionSource::Gnss),
         noisy_imu: None,
         gave_up: None,
         failed: Some(LONGEST_FAILURE),
     })));
+    // At a pose that somebody has assigned.
+    all.push(status(&CommanderStatus::Disarmed(Disarmed {
+        ready: Err(not_ready(Obstacle::FencesInOtherFrame)),
+        starts_from: None,
+        noisy_imu: None,
+        gave_up: None,
+        failed: None,
+    })));
+    all.push(disarmed(Err(not_ready(Obstacle::StartInOtherFrame)), None));
+    all.push(disarmed(Err(not_ready(Obstacle::StartUnknown)), None));
     all
 }
 
@@ -419,6 +451,7 @@ fn from_outside() -> Vec<Message> {
     all.extend(without_aids);
     all.push(outside(HOUR_US, VELOCITY));
     all.push(outside(HOUR_US, HEADING));
+    all.push(outside(HOUR_US, LOCAL_POSITION));
     all
 }
 
@@ -482,6 +515,7 @@ pub(crate) fn all() -> Vec<Message> {
         all.push(armed(&Armed { doubts, ..FLYING }));
     }
     all.extend(failsafes());
+    all.push(IN_A_ROOM);
     all.extend(from_outside());
     // One at a time, here and below, so that no two of the fields can change places.
     all.push(armed(&Armed {

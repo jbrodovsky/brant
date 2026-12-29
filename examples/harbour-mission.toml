@@ -1,0 +1,23 @@
+# Round a corner of the basin and back. Places are metres north and east of where the boat is armed. A boat leaves the heights out.
+
+[[item]]
+kind = "take-off"
+height_m = 1.0
+
+[[item]]
+kind = "waypoint"
+north_m = 0.0
+east_m = 25.0
+height_m = 1.0
+
+[[item]]
+kind = "waypoint"
+north_m = 20.0
+east_m = 25.0
+height_m = 1.0
+
+[[item]]
+kind = "return"
+
+[[item]]
+kind = "land"

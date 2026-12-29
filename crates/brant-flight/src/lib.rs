@@ -80,13 +80,16 @@ pub mod fixed_wing;
 mod flight;
 pub mod geofence;
 mod ground_watch;
+mod health_watch;
 mod height_watch;
+pub mod local_alignment;
 pub mod manoeuvre;
 pub mod measured_start;
 pub mod mission;
 pub mod mode;
 pub mod motion;
 pub mod multirotor;
+pub mod navigation_frame;
 pub mod otter;
 pub mod outside;
 pub mod path;
@@ -110,7 +113,7 @@ pub use boat::{PropellerBoat, PropellerBoatProperties, PropellerSpeeds};
 pub use collision_guard::{CollisionGuard, CollisionGuardConfig, Echo, GuardReason, Guarded, RobotShape};
 pub use commander::{Commander, CommanderConfig, CommanderOutput, CommanderStatus, Disarmed, NoisyImu};
 pub use doubts::{Doubted, Doubts, LASTING_DOUBT};
-pub use failsafe::{Failsafe, LASTING_FAILURE, lost_limits};
+pub use failsafe::{Failsafe, LASTING_FAILURE, LostLimits, indoor_health_limits, indoor_lost_limits, lost_limits};
 pub use fault::ControlFault;
 pub use fences::{Fences, MOST_FENCES};
 pub use fixed_wing::{
@@ -119,6 +122,7 @@ pub use fixed_wing::{
 };
 pub use flight::Armed;
 pub use geofence::{Geofence, GeofenceError, MOST_CORNERS, Place};
+pub use local_alignment::{LevelingConfig, LocalAlignment, LocalAlignmentConfig, LocalPose};
 pub use manoeuvre::{Instruction, Manoeuvre, Manoeuvres, Progress, Situation};
 pub use measured_start::{MeasuredAlignment, MeasuredStart};
 pub use mission::{MOST_ITEMS, Mission, MissionError, MissionItem};
@@ -128,6 +132,7 @@ pub use multirotor::{
     Multirotor, MultirotorCommand, MultirotorManoeuvres, MultirotorMemory, MultirotorPilot, MultirotorProperties,
     MultirotorResponse, TrajectoryPoint,
 };
+pub use navigation_frame::NavigationFrame;
 pub use orientate;
 pub use outside::{Aid, GnssUse, OutsideAid, OutsideAids, OutsideLimits, OutsideTrouble};
 pub use path::{CourseLaw, FromPath, Leg, LegDistance, PathFollower, PathLaws, PathPoint, PathSetpoint, Turn};

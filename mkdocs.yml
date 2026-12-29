@@ -131,6 +131,7 @@ nav:
       - Command-line tool:
           - guides/cli/index.md
           - Set up: guides/cli/setup.md
+          - Choose the frame: guides/cli/navigation-frame.md
           - Fly: guides/cli/fly.md
           - Handle a noisier IMU: guides/cli/noisy-imu.md
           - Fly with several IMUs: guides/cli/multiple-imus.md

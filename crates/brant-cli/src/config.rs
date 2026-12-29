@@ -16,8 +16,10 @@
 
 mod drive;
 mod flight;
+mod local;
 mod mavlink;
 mod mission;
+mod navigation;
 mod record;
 mod route;
 mod sail;
@@ -34,15 +36,17 @@ use serde::de::{DeserializeOwned, DeserializeSeed, IntoDeserializer, MapAccess, 
 use serde::{Deserialize, Deserializer};
 use strapdown_physics::sensors::ImuModel;
 
-pub use drive::{DriveFile, DriveRouteConfig, DriveSource, PlaceConfig, RobotConfig, RobotKind, ZoneConfig};
+pub use drive::{DriveFile, DriveRouteConfig, DriveSource, MapConfig, PlaceConfig, RobotConfig, RobotKind, ZoneConfig};
 pub use flight::{
     ArmingConfig, ControllerConfig, ControllerKind, FlightConfig, FlightSource, GuidanceConfig, ImuFailureConfig,
     ImuFailureKind, LegConfig, MissionSource, OrbitDirection, OutageConfig, StartConfig, VehicleConfig, VehicleKind,
     WindConfig,
 };
+pub use local::{LocalFrameConfig, LocalStartConfig, PoseSensorConfig};
 pub use mavlink::{MavlinkConfig, OdometryConfig};
 pub(crate) use mission::geofences;
 pub use mission::{FenceConfig, FenceError, FenceKind, ItemConfig, MissionConfig};
+pub use navigation::{FrameKind, NavigationConfig, NavigationStartConfig, OriginConfig, PoseConfig, PoseKind};
 pub use record::{ImuChipConfig, MocapConfig, MocapUp, ReceiverConfig, RecordConfig, SensorAxis, StartHeadingConfig};
 pub use route::{
     GoalConfig, GroundConfig, HillConfig, InlineRouteConfig, RouteConfig, RoutePlanConfig, RouteStartConfig,
@@ -79,7 +83,18 @@ pub enum ConfigError {
         /// Where it is wrong, and how.
         cause: toml::de::Error,
     },
+    /// The section `[navigation]` can't be used as it is.
+    #[error("{}: {problem}", path.display())]
+    Navigation {
+        /// The config file.
+        path: PathBuf,
+        /// Which setting, and what to do.
+        problem: String,
+    },
 }
+
+/// What a config file says, and a warning about what of it isn't used.
+type Read<C> = Result<(C, Option<String>), ConfigError>;
 
 /// Reads the TOML file at `path`.
 fn read_file<C: DeserializeOwned>(path: &Path) -> Result<C, ConfigError> {

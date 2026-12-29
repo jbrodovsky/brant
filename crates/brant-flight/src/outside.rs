@@ -13,6 +13,8 @@
 //!    last one of its kind from this source.
 //! 2. **Its uncertainty.** Nobody is believed to be better than the [`OutsideLimits`] say. A source that claims more counts
 //!    as this good. Lower them for a vehicle that has motion capture and no GNSS.
+//!    A position whose deviation along down is infinite [has no height](PositionFix::has_height), as from a lidar that scans
+//!    level. It is judged by its place alone.
 //! 3. **Its way to the present.** It takes a while to work out a position and to send it. Meanwhile the vehicle moves on,
 //!    so the message is moved on as well, by what the estimator says of the motion since then. This makes a position more
 //!    uncertain by the deviation of the estimator's velocity, for each second that it is late.
@@ -45,13 +47,12 @@ use strapdown::nalgebra::{Matrix3, UnitQuaternion, Vector3};
 use strapdown::uom::si::f64::{Length, Velocity};
 use strapdown::uom::si::{length, velocity};
 use strapdown::{
-    Covariance, Ecef, Geodetic, GnssFix, LinearVelocity, MeasurementKind, MeasurementReport, Micros, NavError,
-    NavSolution, Ned, Outcome, Position, PositionFix, Quantity, Rot, SensorEvent, SensorSample, SourceId, Vec3,
-    VelocityFix,
+    Covariance, Ecef, GnssFix, LinearVelocity, MeasurementKind, MeasurementReport, Micros, NavError, NavSolution, Ned,
+    Outcome, Position, PositionFix, Quantity, Rot, SensorEvent, SensorSample, SourceId, Vec3, VelocityFix,
 };
 
-use crate::ControlFault;
 use crate::ranking::{PositionSource, SourceRanking, Standings};
+use crate::{ControlFault, NavigationFrame};
 
 /// How late a message may be. The autopilot remembers for this long how the vehicle has moved.
 pub const OLDEST_FIX: Micros = Micros(1_000_000);
@@ -285,7 +286,8 @@ pub enum GnssUse {
     /// It was only compared with the solution, and doesn't fit. It contradicts a [better source](crate::ranking), or has
     /// done so and hasn't fitted since.
     Doubted,
-    /// The [ranking](crate::SourceRanking::only) leaves GNSS out.
+    /// The [ranking](crate::SourceRanking::only) leaves GNSS out, as it always does in a
+    /// [local frame](crate::ranking#in-a-local-frame).
     LeftOut,
 }
 
@@ -395,6 +397,8 @@ impl Memory {
 /// Listens to all sources: looks at each message before the estimator gets it, and at what becomes of it.
 #[derive(Debug, Clone)]
 pub(crate) struct Listener {
+    /// The one of the solutions and of the messages.
+    frame: NavigationFrame,
     aids: OutsideAids,
     limits: OutsideLimits,
     memory: Memory,
@@ -403,15 +407,24 @@ pub(crate) struct Listener {
 }
 
 impl Listener {
-    /// One that hasn't heard anything yet, beside an estimator that starts with `solution`. With
-    /// `uses_sources_at_once`, sources don't have to wait until GNSS has been silent for
+    /// One that hasn't heard anything yet, beside an estimator that starts with `solution` in `frame`. With
+    /// `uses_sources_at_once`, or in a frame without GNSS, sources don't have to wait until GNSS has been silent for
     /// [`LONGEST_WITHOUT_LEADER`](crate::ranking::LONGEST_WITHOUT_LEADER).
-    pub(crate) fn new(solution: &NavSolution, limits: OutsideLimits, uses_sources_at_once: bool) -> Self {
+    pub(crate) fn new(
+        solution: &NavSolution,
+        limits: OutsideLimits,
+        frame: NavigationFrame,
+        uses_sources_at_once: bool,
+    ) -> Self {
+        let had_gnss = frame.has_gnss() && !uses_sources_at_once;
+        let mut standings = Standings::new(solution.time, had_gnss);
+        standings.rank(SourceRanking::default().in_frame(frame));
         Self {
+            frame,
             aids: OutsideAids::default(),
             limits,
             memory: Memory::new(solution),
-            standings: Standings::new(solution.time, !uses_sources_at_once),
+            standings,
             gnss: None,
         }
     }
@@ -435,7 +448,7 @@ impl Listener {
     }
 
     pub(crate) fn rank_sources(&mut self, ranking: SourceRanking) {
-        self.standings.rank(ranking);
+        self.standings.rank(ranking.in_frame(self.frame));
     }
 
     /// Remembers the motion up to `solution`, and finds the sources that are silent `now`.
@@ -513,8 +526,8 @@ impl Listener {
             available_at: now,
             sample: SensorSample::Position(position),
         };
-        let moved = self.memory.bring_forward(&event, solution, &self.limits)?;
-        Ok(Difference::between(&moved.sample, solution)?.distance)
+        let moved = self.memory.bring_forward(&event, solution, &self.limits, self.frame)?;
+        Ok(Difference::between(&moved.sample, solution, self.frame)?.distance)
     }
 
     /// Looks at a message that comes `now`, and gives what the estimator should get, whose present solution is
@@ -545,7 +558,7 @@ impl Listener {
         }
         let usable = entry
             .check_time(now, event.measured_at)
-            .and_then(|()| self.memory.bring_forward(event, solution, &self.limits));
+            .and_then(|()| self.memory.bring_forward(event, solution, &self.limits, self.frame));
         let checked = usable.and_then(|event| {
             if let SensorSample::Position(fix) = &event.sample {
                 self.standings
@@ -556,7 +569,7 @@ impl Listener {
             if aid == Aid::Velocity && !entry.is_in_reserve {
                 return Ok(Some(event));
             }
-            let difference = Difference::between(&event.sample, solution)?;
+            let difference = Difference::between(&event.sample, solution, self.frame)?;
             if aid == Aid::Position {
                 self.standings
                     .note_comparison(now, ranked, difference.distance, is_after_better);
@@ -623,7 +636,7 @@ pub(crate) fn deviation_along_ground(covariance: &Covariance<Ned, Position>) -> 
     north.max(east)
 }
 
-/// The covariance of a place whose height is only a stand-in: so uncertain that it says nothing in a comparison.
+/// The covariance of a fix of GNSS whose height is only a stand-in: so uncertain that it says nothing in a comparison.
 fn without_height(covariance: &Covariance<Ned, Position>) -> Covariance<Ned, Position> {
     let mut matrix = *covariance.si();
     matrix.fill_row(2, 0.0);
@@ -631,6 +644,23 @@ fn without_height(covariance: &Covariance<Ned, Position>) -> Covariance<Ned, Pos
     // 1000 km, which is far more than any stand-in is off.
     matrix.m33 = 1e12;
     Covariance::from_si(matrix)
+}
+
+/// The square of a difference over its `uncertainty`. Without a height, only the first two numbers of both count. `None` if the
+/// uncertainty can't be one.
+fn squared_distance(difference: &Vector3<f64>, uncertainty: &Matrix3<f64>, has_height: bool) -> Option<f64> {
+    if has_height {
+        let factors = uncertainty.cholesky()?;
+        return Some(difference.dot(&factors.solve(difference)));
+    }
+    let along_ground = difference.xy();
+    let factors = uncertainty.fixed_view::<2, 2>(0, 0).into_owned().cholesky()?;
+    Some(along_ground.dot(&factors.solve(&along_ground)))
+}
+
+/// Whether a message from outside has all three numbers.
+fn has_height(sample: &SensorSample) -> bool {
+    !matches!(sample, SensorSample::Position(fix) if !fix.has_height())
 }
 
 /// A position with or without the right to correct an estimator that disagrees. Anything else stays as it is.
@@ -669,7 +699,7 @@ fn check_covariance(sample: &SensorSample) -> Result<(), OutsideTrouble> {
         SensorSample::Velocity(fix) => *fix.covariance.si(),
         _ => return Ok(()),
     };
-    if covariance.cholesky().is_some() {
+    if squared_distance(&Vector3::zeros(), &covariance, has_height(sample)).is_some() {
         return Ok(());
     }
     Err(OutsideTrouble::Refused(NavError::Invalid {
@@ -685,8 +715,9 @@ struct Difference {
 }
 
 impl Difference {
-    fn between(sample: &SensorSample, solution: &NavSolution) -> Result<Self, OutsideTrouble> {
-        let to_ned = Geodetic::from_ecef(&solution.position).map(|place| place.ned_to_ecef().inverse());
+    /// Both are in `frame`.
+    fn between(sample: &SensorSample, solution: &NavSolution, frame: NavigationFrame) -> Result<Self, OutsideTrouble> {
+        let to_ned = frame.ned_to_ecef(&solution.position).map(Rot::inverse);
         let to_ned = to_ned.map_err(OutsideTrouble::Refused)?;
         let (vector, uncertainty, known) = match sample {
             SensorSample::Position(fix) => {
@@ -709,8 +740,13 @@ impl Difference {
             }
             _ => return Err(OutsideTrouble::Unused),
         };
-        let both = (uncertainty + known).cholesky().ok_or(OutsideTrouble::Rejected)?;
-        let distance = vector.dot(&both.solve(&vector));
+        // An estimator on a plane takes its height for given, and doesn't look at that of a measurement. An `Estimator` can't be asked
+        // whether it does. But it states a variance of exactly zero for a height that it takes for given, as `strapdown::health`
+        // says, and one that estimates its height never does.
+        let is_on_a_plane = frame == NavigationFrame::Local && known.m33 == 0.0;
+        let has_height = has_height(sample) && !is_on_a_plane;
+        let distance = squared_distance(&vector, &(uncertainty + known), has_height);
+        let distance = distance.ok_or(OutsideTrouble::Rejected)?;
         if !distance.is_finite() {
             return Err(OutsideTrouble::Refused(NavError::NonFinite {
                 what: "outside message",
@@ -735,6 +771,7 @@ impl Memory {
         event: &SensorEvent,
         solution: &NavSolution,
         limits: &OutsideLimits,
+        frame: NavigationFrame,
     ) -> Result<SensorEvent, OutsideTrouble> {
         check_covariance(&event.sample)?;
         let late_by = solution.time.since(event.measured_at).filter(|age| *age > Micros(0));
@@ -750,7 +787,7 @@ impl Memory {
                 })
             }
             SensorSample::Velocity(fix) => {
-                let fix = late.map_or(Ok(fix), |(_, then)| self.move_velocity(fix, &then, solution));
+                let fix = late.map_or(Ok(fix), |(_, then)| self.move_velocity(fix, &then, solution, frame));
                 let fix = fix.map_err(OutsideTrouble::Refused)?;
                 SensorSample::Velocity(VelocityFix {
                     covariance: at_least(fix.covariance, limits.velocity.get::<velocity::meter_per_second>()),
@@ -761,8 +798,8 @@ impl Memory {
         };
         Ok(SensorEvent {
             measured_at,
+            available_at: event.available_at.max(measured_at),
             sample,
-            ..*event
         })
     }
 
@@ -780,8 +817,14 @@ impl Memory {
     }
 
     /// Adds what the velocity has changed since `then`.
-    fn move_velocity(&self, fix: VelocityFix, then: &Moment, solution: &NavSolution) -> Result<VelocityFix, NavError> {
-        let to_ned = Geodetic::from_ecef(&solution.position)?.ned_to_ecef().inverse();
+    fn move_velocity(
+        &self,
+        fix: VelocityFix,
+        then: &Moment,
+        solution: &NavSolution,
+        frame: NavigationFrame,
+    ) -> Result<VelocityFix, NavError> {
+        let to_ned = frame.ned_to_ecef(&solution.position)?.inverse();
         Ok(VelocityFix {
             velocity: fix.velocity + to_ned * (self.newest.velocity - then.velocity),
             ..fix
@@ -804,7 +847,7 @@ mod tests {
     use strapdown::nalgebra::Vector3;
     use strapdown::uom::si::f64::{Angle, Length};
     use strapdown::uom::si::{angle, velocity};
-    use strapdown::{FixVelocity, LatitudeLongitude, RollPitchHeading};
+    use strapdown::{Body, FixVelocity, Geodetic, LatitudeLongitude, RollPitchHeading};
 
     use super::*;
 
@@ -864,7 +907,12 @@ mod tests {
 
     /// One that has listened from the start to 5 s, without GNSS.
     fn listener() -> Listener {
-        let mut listener = Listener::new(&solution(0.0), OutsideLimits::default(), false);
+        let mut listener = Listener::new(
+            &solution(0.0),
+            OutsideLimits::default(),
+            NavigationFrame::Geodetic,
+            false,
+        );
         for step in 1..=1_250 {
             let solution = solution(f64::from(step) * 0.004);
             listener.go_on(solution.time, &solution);
@@ -917,6 +965,23 @@ mod tests {
         }
     }
 
+    /// Whoever calls the step every 10 ms brings some messages a little after they came, and other sensors are newer by then. An
+    /// estimator refuses what is available before it was measured.
+    #[test]
+    fn a_message_that_waited_for_the_step_is_available_when_it_is_measured_for() {
+        let mut listener = listener();
+        let mut late = position(&solution(4.9), 3.0);
+        late.available_at = Micros(4_995_000);
+        let now = solution(5.0);
+        let moved_on = listener.hear(now.time, &late, &now).unwrap().unwrap();
+        assert_eq!((moved_on.measured_at, moved_on.available_at), (now.time, now.time));
+        // One that comes in time stays as it is.
+        let mut fresh = position(&now, 3.0);
+        fresh.available_at = Micros(5_100_000);
+        let kept = listener.hear(fresh.available_at, &fresh, &now).unwrap().unwrap();
+        assert_eq!((kept.measured_at, kept.available_at), (now.time, fresh.available_at));
+    }
+
     /// The sensor was in front of the vehicle, which pointed to the north-east then and points to the east now.
     #[test]
     fn a_late_position_turns_with_the_vehicle() {
@@ -936,7 +1001,12 @@ mod tests {
 
     #[test]
     fn a_late_velocity_gets_what_the_vehicle_has_gained() {
-        let mut listener = Listener::new(&solution(0.0), OutsideLimits::default(), false);
+        let mut listener = Listener::new(
+            &solution(0.0),
+            OutsideLimits::default(),
+            NavigationFrame::Geodetic,
+            false,
+        );
         let accelerating = |seconds: f64| {
             let mut solution = solution(seconds);
             solution.velocity = solution.velocity * seconds;
@@ -1127,6 +1197,96 @@ mod tests {
         assert!(distance(fix(solution(105.0).position + up, false)) > LARGEST_DISTANCE);
     }
 
+    /// A lidar that scans level says nothing about the height. The vehicle has climbed to 1000 m meanwhile.
+    fn flat_position(at: &NavSolution, deviation: f64) -> SensorEvent {
+        let mut event = position(at, deviation);
+        if let SensorSample::Position(fix) = &mut event.sample {
+            fix.position = fix.position + Vec3::from_si(Vector3::z() * 1_000.0);
+            fix.covariance =
+                Covariance::from_standard_deviations::<length::meter>([deviation, deviation, f64::INFINITY]);
+        }
+        event
+    }
+
+    #[test]
+    fn a_position_without_a_height_is_judged_by_its_place() {
+        let mut listener = listener_in_a_room();
+        let now = in_a_room(5.0);
+        // It is also moved on, and nobody believes that it is perfect.
+        let SensorSample::Position(fix) = (listener.hear(now.time, &flat_position(&in_a_room(4.5), 1e-3), &now))
+            .unwrap()
+            .unwrap()
+            .sample
+        else {
+            panic!("another sample came back");
+        };
+        assert!(!fix.has_height());
+        assert!(
+            (fix.position - now.position).si().xy().norm() < 1e-9,
+            "{:?}",
+            fix.position
+        );
+        // 2 m/s for half a second.
+        let [north, east, _] = fix.covariance.standard_deviations::<length::meter>();
+        assert!(
+            (north - 1.0).abs() < 1e-3 && (east - 1.0).abs() < 1e-3,
+            "{north} {east}"
+        );
+
+        // 20 m off, and both together are good to 1.4 m.
+        let mut listener = listener_in_a_room();
+        let mut wrong = flat_position(&in_a_room(3.0), 1.0);
+        wrong.measured_at = Micros(4_900_000);
+        assert_eq!(listener.hear(now.time, &wrong, &now), Ok(None));
+        assert_eq!(trouble(&listener), Some(OutsideTrouble::Rejected));
+    }
+
+    /// A boat lies deeper than the plane of its navigation, and goes up and down with the waves. That is no reason to doubt motion
+    /// capture.
+    #[test]
+    fn a_vehicle_on_a_plane_is_only_compared_along_it() {
+        let mut now = in_a_room(5.0);
+        let mut covariance = *now.position_covariance.si();
+        covariance.m33 = 0.0;
+        now.position_covariance = Covariance::from_si(covariance);
+        let heard = |frame, north: f64| {
+            let mut listener = Listener::new(&now, OutsideLimits::default(), frame, false);
+            let mut fix = position(&now, 1e-3);
+            if let SensorSample::Position(fix) = &mut fix.sample {
+                fix.position = fix.position + Vec3::from_si(Vector3::new(north, 0.0, 5.0));
+            }
+            listener.hear(now.time, &fix, &now).unwrap().is_some()
+        };
+        assert!(heard(NavigationFrame::Local, 0.0));
+        assert!(!heard(NavigationFrame::Local, 20.0));
+        // It isn't on a plane if it isn't sure of its height.
+        now.position_covariance = Covariance::from_standard_deviations::<length::meter>([1.0, 1.0, 0.1]);
+        let mut listener = Listener::new(&now, OutsideLimits::default(), NavigationFrame::Local, false);
+        let mut fix = position(&now, 1e-3);
+        if let SensorSample::Position(fix) = &mut fix.sample {
+            fix.position = fix.position + Vec3::from_si(Vector3::z() * 5.0);
+        }
+        assert_eq!(listener.hear(now.time, &fix, &now), Ok(None));
+    }
+
+    #[test]
+    fn a_position_without_a_height_needs_a_covariance_along_the_ground() {
+        let now = in_a_room(5.0);
+        let mut impossible = flat_position(&now, 1.0);
+        if let SensorSample::Position(fix) = &mut impossible.sample {
+            let mut covariance = *fix.covariance.si();
+            covariance.m11 = -1.0;
+            fix.covariance = Covariance::from_si(covariance);
+        }
+        let mut listener = listener_in_a_room();
+        assert_eq!(listener.hear(now.time, &impossible, &now), Ok(None));
+        let found = trouble(&listener);
+        assert!(
+            matches!(found, Some(OutsideTrouble::Refused(NavError::Invalid { .. }))),
+            "{found:?}"
+        );
+    }
+
     #[test]
     fn a_source_takes_over_when_gnss_has_been_silent() {
         let mut listener = listener();
@@ -1137,5 +1297,90 @@ mod tests {
         };
         assert!(!is_used(8.0));
         assert!(is_used(8.1));
+    }
+
+    /// The same vehicle as that of [`solution`], in a room. It starts at a place that somebody has assigned, 3 m north and 4 m
+    /// west of the corner.
+    fn in_a_room(seconds: f64) -> NavSolution {
+        let heading = Angle::new::<angle::degree>(90.0 * seconds);
+        let attitude = RollPitchHeading {
+            heading,
+            ..RollPitchHeading::default()
+        };
+        NavSolution {
+            position: Vec3::from_si(Vector3::new(3.0 + 10.0 * seconds, -4.0, 0.0)),
+            velocity: Vec3::from_si(Vector3::new(10.0, 0.0, 0.0)),
+            attitude: Rot::from_raw(*Rot::<Body, Ned>::from_roll_pitch_heading(attitude).raw()),
+            ..solution(seconds)
+        }
+    }
+
+    fn listener_in_a_room() -> Listener {
+        let mut listener = Listener::new(&in_a_room(0.0), OutsideLimits::default(), NavigationFrame::Local, false);
+        for step in 1..=1_250 {
+            let solution = in_a_room(f64::from(step) * 0.004);
+            listener.go_on(solution.time, &solution);
+        }
+        listener
+    }
+
+    #[test]
+    fn late_messages_are_moved_on_in_a_local_frame_too() {
+        let mut listener = listener_in_a_room();
+        let now = in_a_room(5.0);
+        let mut heard = |sample| {
+            let late = event(Micros(4_500_000), sample);
+            listener.hear(now.time, &late, &now).unwrap().unwrap().sample
+        };
+        let SensorSample::Position(fix) = heard(position(&in_a_room(4.5), 1.0).sample) else {
+            panic!("another sample came back");
+        };
+        assert!((fix.position - now.position).si().norm() < 1e-9, "{:?}", fix.position);
+        let velocity = VelocityFix {
+            source: SOURCE,
+            velocity: Vec3::north_east_down::<velocity::meter_per_second>(9.0, 1.0, 0.0),
+            covariance: Covariance::from_standard_deviations::<velocity::meter_per_second>([0.3; 3]),
+            lever_arm: Vec3::zeros(),
+        };
+        let SensorSample::Velocity(fix) = heard(SensorSample::Velocity(velocity)) else {
+            panic!("another sample came back");
+        };
+        assert!((fix.velocity - velocity.velocity).si().norm() < 1e-9);
+    }
+
+    /// Nobody waits for GNSS there, and no source counts as good because the vehicle started somewhere.
+    #[test]
+    fn in_a_local_frame_the_first_source_that_fits_leads() {
+        let kind = MeasurementKind::Position(SOURCE);
+        let now = in_a_room(5.0);
+        let mut listener = listener_in_a_room();
+        assert_eq!(listener.leader(now.time), None);
+        // 20 m off, and both together are good to 1.4 m.
+        let mut wrong = position(&in_a_room(3.0), 1.0);
+        wrong.measured_at = Micros(4_900_000);
+        assert_eq!(listener.hear(now.time, &wrong, &now), Ok(None));
+        assert_eq!(trouble(&listener), Some(OutsideTrouble::Rejected));
+        assert!(listener.hear(now.time, &position(&now, 1.0), &now).unwrap().is_some());
+        listener.note_report(now.time, &report(kind, Outcome::Accepted));
+        assert_eq!(listener.leader(now.time), Some(PositionSource::Outside(SOURCE)));
+    }
+
+    #[test]
+    fn in_a_local_frame_no_ranking_brings_gnss_back() {
+        let now = in_a_room(5.0);
+        let fix = GnssFix {
+            position: now.position,
+            position_covariance: Covariance::from_standard_deviations::<length::meter>([3.0; 3]),
+            has_height: true,
+            velocity: FixVelocity::None,
+        };
+        let gnss_first = SourceRanking::new(&[PositionSource::Gnss, PositionSource::Outside(SOURCE)]).unwrap();
+        for ranking in [SourceRanking::default(), gnss_first] {
+            let mut listener = listener_in_a_room();
+            listener.rank_sources(ranking);
+            assert!(!listener.hear_gnss(now.time, now.time, &fix, &now));
+            assert_eq!(listener.gnss(), Some(GnssUse::LeftOut));
+            assert_eq!(listener.leader(now.time), None);
+        }
     }
 }

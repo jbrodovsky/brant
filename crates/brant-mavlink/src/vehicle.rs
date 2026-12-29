@@ -1,13 +1,13 @@
 //! What is known of the vehicle, all of it from its own messages, and how MAVLink says that.
 
 use brant_msgs::message::{
-    Armed, CommanderStatus, Disarmed, Failsafe, Mode, NotReady, OutsideStatus, Solution, Status,
+    Armed, CommanderStatus, Disarmed, Failsafe, Mode, NotReady, OutsideStatus, Place, Solution, Status,
 };
 use mavlink::dialects::common::{
     ATTITUDE_DATA, AUTOPILOT_VERSION_DATA, CURRENT_MODE_DATA, ESTIMATOR_STATUS_DATA, EXTENDED_SYS_STATE_DATA,
-    EstimatorStatusFlags, GLOBAL_POSITION_INT_DATA, HEARTBEAT_DATA, HOME_POSITION_DATA, MavAutopilot, MavLandedState,
-    MavMessage, MavModeFlag, MavProtocolCapability, MavState, MavSysStatusSensor, MavType, MavVtolState,
-    SYS_STATUS_DATA, VFR_HUD_DATA,
+    EstimatorStatusFlags, GLOBAL_POSITION_INT_DATA, HEARTBEAT_DATA, HOME_POSITION_DATA, LOCAL_POSITION_NED_DATA,
+    MavAutopilot, MavLandedState, MavMessage, MavModeFlag, MavProtocolCapability, MavState, MavSysStatusSensor,
+    MavType, MavVtolState, SYS_STATUS_DATA, VFR_HUD_DATA,
 };
 use num_traits::ToPrimitive as _;
 use strapdown::Micros;
@@ -86,7 +86,7 @@ pub(crate) struct Vehicle {
     pub(crate) solution: Option<Solution>,
     pub(crate) outside: Option<OutsideStatus>,
     /// Where the vehicle starts, or has started, and when it said so last.
-    start: Option<(Origin, Micros)>,
+    start: Option<(Place, Micros)>,
 }
 
 impl Vehicle {
@@ -107,12 +107,7 @@ impl Vehicle {
     pub(crate) fn hear_solution(&mut self, now: Micros, solution: &Solution) {
         self.solution = Some(*solution);
         if self.armed().is_none() && self.status.is_some() {
-            let here = Origin {
-                latitude_deg: solution.latitude_deg,
-                longitude_deg: solution.longitude_deg,
-                height_m: f64::from(solution.height_m),
-            };
-            self.start = Some((here, now));
+            self.start = Some((solution.place, now));
         }
     }
 
@@ -162,15 +157,42 @@ impl Vehicle {
         mode_of(&self.status.as_ref()?.0.commander)
     }
 
-    /// Where the flight has started, or would start.
+    /// Where the flight has started, or would start. `None` if that isn't known, or nowhere on the Earth.
     pub(crate) fn start(&self) -> Option<Origin> {
-        self.start.map(|(start, _)| start)
+        self.start.and_then(|(start, _)| on_the_earth(&start))
+    }
+
+    /// Whether the vehicle has said that it navigates in a local frame, nowhere on the Earth.
+    pub(crate) fn is_local(&self) -> bool {
+        self.known_local().unwrap_or(false)
+    }
+
+    /// Whether the vehicle navigates in a local frame, once it has said where it is.
+    pub(crate) fn known_local(&self) -> Option<bool> {
+        self.solution
+            .map(|solution| matches!(solution.place, Place::Local { .. }))
     }
 
     /// Whether the start is that of just now. A vehicle that has been moved says for some seconds that it knows none.
     pub(crate) fn has_fresh_start(&self, now: Micros) -> bool {
         self.start
             .is_some_and(|(_, at)| now.since(at).is_none_or(|age| age < FRESH))
+    }
+}
+
+/// The `place`, if it is on the Earth.
+fn on_the_earth(place: &Place) -> Option<Origin> {
+    match *place {
+        Place::Geodetic {
+            latitude_deg,
+            longitude_deg,
+            height_m,
+        } => Some(Origin {
+            latitude_deg,
+            longitude_deg,
+            height_m: f64::from(height_m),
+        }),
+        Place::Local { .. } => None,
     }
 }
 
@@ -274,24 +296,46 @@ impl Vehicle {
         }))
     }
 
-    /// The position and the velocity, if the vehicle knows them.
+    /// The position and the velocity, if the vehicle knows them and is on the Earth.
     pub(crate) fn position(&self, settings: &Settings) -> Option<MavMessage> {
         let solution = self.solution.as_ref()?;
-        let height = f64::from(solution.height_m);
+        let place = on_the_earth(&solution.place)?;
+        let height = place.height_m;
         let start = self.start().map_or(settings.geoid_height_m, |start| start.height_m);
         let [north, east, down] = solution
             .velocity_ned_m_s
             .map(|speed| whole_or_zero(f64::from(speed) * 100.0));
         Some(MavMessage::GLOBAL_POSITION_INT(GLOBAL_POSITION_INT_DATA {
             time_boot_ms: milliseconds(solution.time_us),
-            lat: whole(solution.latitude_deg * 1e7)?,
-            lon: whole(solution.longitude_deg * 1e7)?,
+            lat: whole(place.latitude_deg * 1e7)?,
+            lon: whole(place.longitude_deg * 1e7)?,
             alt: whole((height - settings.geoid_height_m) * 1e3)?,
             relative_alt: whole((height - start) * 1e3)?,
             vx: north,
             vy: east,
             vz: down,
             hdg: whole_or_zero::<u16>(f64::from(heading_of(solution)) * 100.0) % 36_000,
+        }))
+    }
+
+    /// The same for a vehicle that is nowhere on the Earth. It counts from the origin of its frame.
+    pub(crate) fn local_position(&self) -> Option<MavMessage> {
+        let solution = self.solution.as_ref()?;
+        let Place::Local {
+            position_ned_m: [x, y, z],
+        } = solution.place
+        else {
+            return None;
+        };
+        let [vx, vy, vz] = solution.velocity_ned_m_s;
+        Some(MavMessage::LOCAL_POSITION_NED(LOCAL_POSITION_NED_DATA {
+            time_boot_ms: milliseconds(solution.time_us),
+            x,
+            y,
+            z,
+            vx,
+            vy,
+            vz,
         }))
     }
 
@@ -313,12 +357,14 @@ impl Vehicle {
     pub(crate) fn instruments(&self, settings: &Settings) -> Option<MavMessage> {
         let solution = self.solution.as_ref()?;
         let [north, east, down] = solution.velocity_ned_m_s;
+        // A place that is nowhere on the Earth isn't above the sea.
+        let height = on_the_earth(&solution.place).map(|place| single(place.height_m - settings.geoid_height_m));
         Some(MavMessage::VFR_HUD(VFR_HUD_DATA {
             // The vehicle doesn't say these two.
             airspeed: f32::NAN,
             throttle: 0,
             groundspeed: libm::hypotf(north, east),
-            alt: single(f64::from(solution.height_m) - settings.geoid_height_m),
+            alt: height.unwrap_or(f32::NAN),
             climb: -down,
             heading: whole_or_zero::<i16>(f64::from(heading_of(solution))) % 360,
         }))
@@ -336,9 +382,19 @@ impl Vehicle {
         );
         let velocity = EstimatorStatusFlags::ESTIMATOR_VELOCITY_HORIZ | EstimatorStatusFlags::ESTIMATOR_VELOCITY_VERT;
         flags.set(velocity, is_trusted(doubts.velocity));
-        let position = EstimatorStatusFlags::ESTIMATOR_POS_HORIZ_REL | EstimatorStatusFlags::ESTIMATOR_POS_HORIZ_ABS;
-        flags.set(position, is_trusted(doubts.position));
-        flags.set(EstimatorStatusFlags::ESTIMATOR_POS_VERT_ABS, is_trusted(doubts.height));
+        flags.set(
+            EstimatorStatusFlags::ESTIMATOR_POS_HORIZ_REL,
+            is_trusted(doubts.position),
+        );
+        let is_absolute = !self.is_local();
+        flags.set(
+            EstimatorStatusFlags::ESTIMATOR_POS_HORIZ_ABS,
+            is_absolute && is_trusted(doubts.position),
+        );
+        flags.set(
+            EstimatorStatusFlags::ESTIMATOR_POS_VERT_ABS,
+            is_absolute && is_trusted(doubts.height),
+        );
         let [north, east, down] = solution.position_sigma_ned_m;
         Some(MavMessage::ESTIMATOR_STATUS(ESTIMATOR_STATUS_DATA {
             time_usec: solution.time_us,

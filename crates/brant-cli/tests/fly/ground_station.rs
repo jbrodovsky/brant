@@ -265,6 +265,7 @@ fn a_fixed_wing_is_launched_once_a_ground_station_has_armed_it() {
         panic!("expected simulator source");
     };
     *gnss_outage = None;
+    let start = start.as_mut().unwrap();
     (start.latitude_deg, start.longitude_deg) = (f64::from(START.0) / 1e7, f64::from(START.1) / 1e7);
     let (flight, mut ground) = start_with(config, "ground_station_fixed_wing");
     let way = [

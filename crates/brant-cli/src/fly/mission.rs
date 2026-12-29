@@ -9,16 +9,17 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use brant_flight::{
-    Armed, Commander, CommanderConfig, CommanderStatus, CourseLaw, Disarmed, Fences, FromPath, Manoeuvre, Manoeuvres,
-    Mission, MissionItem, Mode, MotionLaw, OutsideLimits, PathFollower, Stage,
+    Armed, Commander, CommanderConfig, CommanderStatus, CourseLaw, Disarmed, Fences, FromPath, Geofence, GeofenceError,
+    LostLimits, Manoeuvre, Manoeuvres, Mission, MissionItem, Mode, MotionLaw, NavigationFrame, OutsideLimits,
+    PathFollower, Stage,
 };
 use brant_msgs::message::{OutsideStatus, Solution, Status};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::f64::{Length, Time, Velocity};
 use strapdown::uom::si::{length, time, velocity};
 use strapdown::{
-    Aligner, Alignment, AlignmentConfig, BiasSigmas, Estimator, Geodetic, HealthLimits, InsConfig, MeasurementReport,
-    Micros, NavError, Plant, SensorEvent, StartState, TangentPlane, Vec3,
+    Aligner, Alignment, AlignmentConfig, Estimator, Geodetic, HealthLimits, InsConfig, MeasurementReport, Micros,
+    NavError, Plant, SensorEvent, StartState, TangentPlane, Vec3,
 };
 use strapdown_physics::Touchdown;
 
@@ -26,6 +27,7 @@ use super::error::{BadEnd, FlightError, FlightPart, Section};
 use super::ground_station::{GroundStation, Pace};
 use super::imu_failure::ImuFailures;
 use super::link::{Link, Locates};
+use super::local::{LocalNavigation, LocalSite, bias_sigmas, hide_height};
 use super::mission_total::MissionTotal;
 use super::mission_vehicle::{Hold, MissionVehicle, PilotActuators, World};
 use super::navigation::{AnyAligner, EstimatorSetup, Navigation, Starts};
@@ -80,10 +82,59 @@ pub(crate) enum Orders<'a> {
     GroundStation(&'a MavlinkConfig, VehicleKind),
 }
 
+/// Where a vehicle waits for its mission.
+pub(super) enum Site<P> {
+    OnTheEarth(Start),
+    /// In a frame that is nowhere on the Earth. `P` is how the vehicle goes through a mission there.
+    Local(Box<LocalSite<P>>),
+}
+
+impl<P> Site<P> {
+    const fn frame(&self) -> NavigationFrame {
+        match self {
+            Self::OnTheEarth(_) => NavigationFrame::Geodetic,
+            Self::Local(_) => NavigationFrame::Local,
+        }
+    }
+
+    /// Has its origin where the vehicle truly starts.
+    const fn plane(&self) -> TangentPlane {
+        match self {
+            Self::OnTheEarth(start) => start.plane,
+            Self::Local(site) => site.plane,
+        }
+    }
+
+    const fn origin(&self) -> FenceOrigin {
+        match self {
+            Self::OnTheEarth(start) => FenceOrigin::At(start.place),
+            Self::Local(_) => FenceOrigin::OfTheFrame,
+        }
+    }
+}
+
+/// What the corners of the fences in a mission file are measured from.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum FenceOrigin {
+    /// The place where the vehicle starts on the Earth.
+    At(Geodetic),
+    /// The origin of its local frame.
+    OfTheFrame,
+}
+
+impl FenceOrigin {
+    fn fences(self, fences: &[Geofence]) -> Result<Fences, GeofenceError> {
+        match self {
+            Self::At(place) => Fences::new(place, fences),
+            Self::OfTheFrame => Fences::local(fences),
+        }
+    }
+}
+
 /// What a mission needs of its config, whichever command it is for.
 pub(super) struct Setup<'a, V: MissionVehicle> {
     /// Where the vehicle waits.
-    pub(super) start: Start,
+    pub(super) site: Site<V::Pilot>,
     /// The vehicle there, at rest.
     pub(super) world: V::World,
     pub(super) law: V::Law,
@@ -104,28 +155,29 @@ pub(super) fn fly<V: MissionVehicle>(setup: Setup<'_, V>, orders: Orders<'_>) ->
     MissionFlight::<V>::prepare(setup, orders)?.fly()
 }
 
-/// How long the mission from `start` should take. That of a ground station isn't known, and counts as none.
+/// How long the mission should take at this `speed`. That of a ground station isn't known, and counts as none.
 pub(super) fn expected<V: MissionVehicle>(
-    start: &Start,
+    origin: FenceOrigin,
+    speed: Velocity,
     wind_speed: Velocity,
     orders: Orders<'_>,
 ) -> Result<Time, FlightError> {
     let (mission, _) = match orders {
-        Orders::File(source) => read(source, start.place)?,
-        Orders::Planned(mission) => build("[route]", &mission, start.place)?,
+        Orders::File(source) => read(source, origin)?,
+        Orders::Planned(mission) => build("[route]", &mission, origin)?,
         Orders::GroundStation(_, _) => return Ok(Time::default()),
     };
-    Ok(duration::<V>(&mission, wind_speed))
+    Ok(duration::<V>(&mission, speed, wind_speed))
 }
 
 /// Refuses what [`fly`] would refuse. Nothing is opened or written.
 pub(super) fn check<V: MissionVehicle>(setup: &Setup<'_, V>, orders: Orders<'_>) -> Result<(), FlightError> {
     match orders {
         Orders::File(source) => {
-            read(source, setup.start.place)?;
+            read(source, setup.site.origin())?;
         }
         Orders::Planned(mission) => {
-            build("[route]", &mission, setup.start.place)?;
+            build("[route]", &mission, setup.site.origin())?;
         }
         Orders::GroundStation(mavlink, _) => {
             Pace::new(mavlink.speed)?;
@@ -137,30 +189,43 @@ pub(super) fn check<V: MissionVehicle>(setup: &Setup<'_, V>, orders: Orders<'_>)
 }
 
 impl<V: MissionVehicle> Setup<'_, V> {
-    /// Refuses the settings of an estimator that can't be made.
+    /// Refuses the settings of an estimator that can't be made. In a local frame, the [`commander`] finds the rest of them.
     fn check_estimator(&self) -> Result<(), FlightError> {
-        let start = world::estimator_start(self.world.state(), &self.start.plane, Sources::All);
+        let Site::OnTheEarth(start) = &self.site else {
+            return self.estimator.check_name();
+        };
+        let start = world::estimator_start(self.world.state(), &start.plane, Sources::All);
         self.estimator.make(&start).map(|_| ())
+    }
+
+    /// The speed of the missions.
+    fn speed(&self) -> Velocity {
+        match &self.site {
+            Site::OnTheEarth(_) => V::mission_style().speed,
+            Site::Local(site) => site.style.speed,
+        }
     }
 }
 
 /// The mission in the file of `source`, with its fences. Their corners are measured from `origin`.
-fn read(source: &MissionSource, origin: Geodetic) -> Result<(Mission, Fences), FlightError> {
+fn read(source: &MissionSource, origin: FenceOrigin) -> Result<(Mission, Fences), FlightError> {
     let file = MissionConfig::read(&source.file)?;
     build(&source.file.display().to_string(), &file, origin)
 }
 
 /// Converts `config` into a [`Mission`] and [`Fences`] measured from `origin`, naming `section` in errors.
-fn build(section: &str, config: &MissionConfig, origin: Geodetic) -> Result<(Mission, Fences), FlightError> {
+fn build(section: &str, config: &MissionConfig, origin: FenceOrigin) -> Result<(Mission, Fences), FlightError> {
     let refuse = |problem: String| Section::new(section).refuse(problem);
     let mission = config.mission().map_err(|error| refuse(error.to_string()))?;
     let fences = config.geofences().map_err(|error| refuse(error.to_string()))?;
-    let fences = Fences::new(origin, &fences).map_err(|error| refuse(format!("`[[fence]]`: {error}")))?;
+    let fences = origin
+        .fences(&fences)
+        .map_err(|error| refuse(format!("`[[fence]]`: {error}")))?;
     Ok((mission, fences))
 }
 
-/// How long `mission` takes, as if the wind were always against the vehicle.
-fn duration<V: MissionVehicle>(mission: &Mission, wind_speed: Velocity) -> Time {
+/// How long `mission` takes at this `speed`, as if the wind were always against the vehicle.
+fn duration<V: MissionVehicle>(mission: &Mission, speed: Velocity, wind_speed: Velocity) -> Time {
     let mut place = Vector2::zeros();
     let mut way = 0.0;
     let mut loiters = Time::default();
@@ -180,7 +245,7 @@ fn duration<V: MissionVehicle>(mission: &Mission, wind_speed: Velocity) -> Time 
     let ways = if returns { 2.0 * way } else { way };
     // An aircraft that the wind carries off flies no mission, but the number has to be one.
     let slowest = Velocity::new::<velocity::meter_per_second>(1.0);
-    let speed = V::ground_speed(V::mission_style().speed, wind_speed).max(slowest);
+    let speed = V::ground_speed(speed, wind_speed).max(slowest);
     let near_the_ground = Time::new::<time::second>(2.0 * NEAR_THE_GROUND);
     Length::new::<length::meter>(ways) / speed + loiters + near_the_ground
 }
@@ -207,8 +272,11 @@ struct MissionFlight<V: MissionVehicle> {
     recorder: Recorder,
     total: FlightTotal,
     mission: MissionTotal,
-    /// Touches the Earth where the vehicle believes that it started. All places of its mission are on it.
+    frame: NavigationFrame,
+    /// Has its origin where the vehicle believes that it started. All places of its mission are on it.
     plane: TangentPlane,
+    /// Whether what shows the position leaves out the height.
+    hides_height: bool,
     /// How long the mission should take. `None` if a ground station decides that.
     expected: Option<Time>,
     part: FlightPart,
@@ -222,13 +290,13 @@ impl<V: MissionVehicle> MissionFlight<V> {
     fn prepare(setup: Setup<'_, V>, orders: Orders<'_>) -> Result<Self, FlightError> {
         let (link, fences, pace, expected, planned_mission) = match orders {
             Orders::File(source) => {
-                let (mission, fences) = read(source, setup.start.place)?;
-                let expected = duration::<V>(&mission, setup.wind_speed);
+                let (mission, fences) = read(source, setup.site.origin())?;
+                let expected = duration::<V>(&mission, setup.speed(), setup.wind_speed);
                 (Link::new(&mission), fences, None, Some(expected), None)
             }
             Orders::Planned(config) => {
-                let (mission, fences) = build("[route]", &config, setup.start.place)?;
-                let expected = duration::<V>(&mission, setup.wind_speed);
+                let (mission, fences) = build("[route]", &config, setup.site.origin())?;
+                let expected = duration::<V>(&mission, setup.speed(), setup.wind_speed);
                 (Link::new(&mission), fences, None, Some(expected), Some(config))
             }
             Orders::GroundStation(mavlink, kind) => {
@@ -251,7 +319,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
             .set_fences(fences)
             .map_err(|_| Section::new("[mission]").refuse(disarmed))?;
         let Setup {
-            start,
+            site,
             world,
             sources,
             outages,
@@ -259,7 +327,8 @@ impl<V: MissionVehicle> MissionFlight<V> {
             output,
             ..
         } = setup;
-        let style = V::mission_style();
+        let (style, frame, plane) = (V::mission_style(), site.frame(), site.plane());
+        let blind = outages.gnss.or(outages.pose);
         Ok(Self {
             world,
             commander,
@@ -272,10 +341,12 @@ impl<V: MissionVehicle> MissionFlight<V> {
             sources,
             outages,
             imu_failures,
-            recorder: Recorder::create(output, setup.estimator.config.name(), style.medium)?,
-            total: FlightTotal::new(outages.gnss),
-            mission: MissionTotal::new(start.plane, style.medium, style.circles, outages.gnss),
-            plane: start.plane,
+            recorder: Recorder::create(setup.output, setup.estimator.config.name(), style.medium, frame)?,
+            total: FlightTotal::new(frame, outages.gnss),
+            mission: MissionTotal::new(plane, style.medium, style.circles, blind),
+            frame,
+            plane,
+            hides_height: matches!(site, Site::Local(site) if site.hides_height),
             expected,
             part: if V::HOLD == Hold::Mooring {
                 FlightPart::Moored
@@ -357,7 +428,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
         let Some(start) = self.estimator_start.get() else {
             return Ok(());
         };
-        self.plane = TangentPlane::new(Geodetic::from_ecef(&start.position)?);
+        self.plane = self.frame.plane_at(&start.position)?;
         self.total.begin(start.time);
         self.recorder.start(&start, &self.world.state().position, &[])?;
         Ok(())
@@ -378,6 +449,9 @@ impl<V: MissionVehicle> MissionFlight<V> {
             &self.outages,
             &mut self.imu_failures,
         )?);
+        if self.hides_height {
+            events.iter_mut().for_each(hide_height);
+        }
         let mut reports = Vec::new();
         let output = self.commander.step(time, &events, &mut |report| reports.push(report));
         if let CommanderStatus::Armed(armed) = &output.status {
@@ -470,7 +544,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
             state,
             airspeed: self.world.air()?.velocity.norm(),
         };
-        let height = Geodetic::from_ecef(&state.position)?.height();
+        let height = self.frame.height_of(&state.position)?;
         self.mission
             .add(&self.plane, armed, &truth, height)
             .map_err(BadEnd::Leg)?;
@@ -534,8 +608,8 @@ where
     fn solution(&self) -> Option<Solution> {
         // One that makes no sense can't be sent, and the status says what is wrong.
         match self.estimator() {
-            Some(estimator) => Solution::try_from(&estimator.solution()).ok(),
-            None => Solution::try_from(&self.start_state()?).ok(),
+            Some(estimator) => Solution::new(&estimator.solution(), self.frame()).ok(),
+            None => Solution::at_start(&self.start_state()?, self.frame()).ok(),
         }
     }
 }
@@ -565,10 +639,21 @@ fn health_limits(config: &ArmingConfig) -> Result<HealthLimits, FlightError> {
 /// Refuses a limit below the stated noise, which would keep every vehicle on the ground.
 fn check_most_imu_noise(config: &ArmingConfig) -> Result<(), FlightError> {
     let section = Section::new("[arming]");
-    if section.finite("most_imu_noise", config.most_imu_noise)? < 1.0 {
+    if section.finite("most_imu_noise", config.most_noise())? < 1.0 {
         return Err(section.refuse("most_imu_noise: it is below 1, and 1 allows no more than the stated noise"));
     }
     Ok(())
+}
+
+/// What of a commander isn't the same on the Earth and in a local frame.
+struct FrameParts<P> {
+    pilot: P,
+    alignment: AnyAligner,
+    make_estimator: MakeEstimator,
+    health_limits: HealthLimits,
+    lost_limits: LostLimits,
+    return_height: Length,
+    outside: OutsideLimits,
 }
 
 /// The commander with the parts that `setup` asks for. With every arming, the state that the estimator starts with goes
@@ -578,23 +663,37 @@ fn commander<V: MissionVehicle>(
     estimator_start: Rc<Cell<Option<StartState>>>,
 ) -> Result<AnyCommander<V>, FlightError> {
     let guidance = Section::new("[guidance]");
-    let laws = V::path_laws(V::mission_style().speed).map_err(|fault| guidance.refuse(fault))?;
+    let laws = V::path_laws(setup.speed()).map_err(|fault| guidance.refuse(fault))?;
     let follower = PathFollower::new(AnyCourseLaw::new(setup.guidance, &laws)?);
-    let vehicle = Section::new("[vehicle]");
-    let pilot = V::pilot().map_err(|fault| vehicle.refuse(fault))?;
+    let parts = match &setup.site {
+        Site::OnTheEarth(start) => parts_on_the_earth(setup, start, estimator_start)?,
+        Site::Local(site) => parts_in_a_local_frame(setup, site, estimator_start)?,
+    };
+    let settings = CommanderConfig {
+        frame: setup.site.frame(),
+        actuators_off: V::actuators_off(),
+        samples_per_command: SAMPLES_PER_COMMAND,
+        health_limits: parts.health_limits,
+        lost_limits: parts.lost_limits,
+        return_height: parts.return_height,
+        outside: parts.outside,
+    };
+    let (alignment, make_estimator, pilot) = (parts.alignment, parts.make_estimator, parts.pilot);
+    Commander::new(alignment, make_estimator, follower, setup.law.clone(), pilot, settings)
+        .map_err(|fault| Section::new("[vehicle]").refuse(fault))
+}
 
+fn parts_on_the_earth<V: MissionVehicle>(
+    setup: &Setup<'_, V>,
+    start: &Start,
+    estimator_start: Rc<Cell<Option<StartState>>>,
+) -> Result<FrameParts<V::Pilot>, FlightError> {
+    let pilot = V::pilot().map_err(|fault| Section::new("[vehicle]").refuse(fault))?;
     check_most_imu_noise(setup.arming)?;
     let section = Section::new("[estimator]");
     // The alignment finds the heading with it, also for an estimator that doesn't use the magnetometer in flight.
-    let field = earth_magnetic_field(&setup.start.place.to_ecef(), setup.estimator.date);
+    let field = earth_magnetic_field(&start.place.to_ecef(), world::date(setup.estimator.date)?);
     let field = field.map_err(|error| Section::new("[source]").refuse(error))?;
-    let sigmas = world::start_sigmas();
-    let biases = BiasSigmas {
-        accel: sigmas.accel_bias,
-        gyro: sigmas.gyro_bias,
-        baro: sigmas.baro_bias,
-        mag: sigmas.mag_bias,
-    };
     let settings = setup.estimator.settings();
     let align = |settings: &EstimatorConfig| {
         let ins = InsConfig {
@@ -603,8 +702,8 @@ fn commander<V: MissionVehicle>(
         };
         let alignment = AlignmentConfig {
             needs_barometer: settings.baro,
-            most_noise: setup.arming.most_imu_noise,
-            ..AlignmentConfig::new(&ins.noise, biases)
+            most_noise: setup.arming.most_noise(),
+            ..AlignmentConfig::new(&ins.noise, bias_sigmas())
         };
         Alignment::new(ins, alignment)
     };
@@ -618,16 +717,68 @@ fn commander<V: MissionVehicle>(
         estimator_start.set(Some(*starts.as_ref()));
         Ok(estimator)
     });
-    let settings = CommanderConfig {
-        actuators_off: V::actuators_off(),
-        samples_per_command: SAMPLES_PER_COMMAND,
+    Ok(FrameParts {
+        pilot,
+        alignment,
+        make_estimator,
         health_limits: health_limits(setup.arming)?,
         lost_limits: V::lost(),
         return_height: Length::new::<length::meter>(RETURN_HEIGHT),
         outside: OutsideLimits::default(),
-    };
-    Commander::new(alignment, make_estimator, follower, setup.law.clone(), pilot, settings)
-        .map_err(|fault| vehicle.refuse(fault))
+    })
+}
+
+/// The alignment in a local frame doesn't measure the noise of the IMU, so the limit of it can't do what somebody wants who sets it.
+fn check_noise_is_stated(config: &ArmingConfig) -> Result<(), FlightError> {
+    if config.most_imu_noise.is_none() {
+        return Ok(());
+    }
+    let problem = "most_imu_noise: a vehicle in a local frame doesn't measure the noise of its IMU. Remove this, and state the \
+                   noise in `[estimator]`";
+    Err(Section::new("[arming]").refuse(problem))
+}
+
+fn parts_in_a_local_frame<V: MissionVehicle>(
+    setup: &Setup<'_, V>,
+    site: &LocalSite<V::Pilot>,
+    estimator_start: Rc<Cell<Option<StartState>>>,
+) -> Result<FrameParts<V::Pilot>, FlightError> {
+    let style = &site.style;
+    let noise = LocalNavigation::noise(setup.estimator.config)?;
+    let alignment = site
+        .alignment(&noise)
+        .map_err(|error| Section::new("[estimator]").refuse(error))?;
+    let navigation = style.navigation;
+    let make_estimator: MakeEstimator = Box::new(move |starts| {
+        let start = starts.as_ref();
+        let navigation = match navigation {
+            LocalNavigation::AboveFloor(floor) => {
+                Navigation::Local(Box::new(LocalNavigation::above(floor, noise, start)?))
+            }
+            LocalNavigation::OnWater => Navigation::Planar(Box::new(LocalNavigation::on_water(start)?)),
+        };
+        estimator_start.set(Some(*start));
+        Ok(navigation)
+    });
+    check_noise_is_stated(setup.arming)?;
+    let asked = health_limits(setup.arming)?;
+    Ok(FrameParts {
+        pilot: style.pilot.clone(),
+        alignment: AnyAligner::Local(Box::new(alignment)),
+        make_estimator,
+        health_limits: HealthLimits {
+            position: asked.position.min(style.health.position),
+            height: asked.height.min(style.health.height),
+            ..style.health
+        },
+        lost_limits: style.lost,
+        return_height: style.return_height,
+        // The fixes of the cameras are better than those that the default is for.
+        outside: OutsideLimits {
+            position: Length::new::<length::centimeter>(1.0),
+            ..OutsideLimits::default()
+        },
+    })
 }
 
 #[cfg(test)]

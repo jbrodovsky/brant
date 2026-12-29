@@ -5,11 +5,12 @@ use std::path::{Path, PathBuf};
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer};
 
+use super::navigation::not_on_the_earth;
 use super::sections::{numbered_sections, part_section};
 use super::sensors::SensorsSection;
 use super::{
-    ConfigError, EstimatorConfig, EstimatorSection, ImuChipConfig, MocapConfig, Output, ReceiverConfig, SensorsConfig,
-    StartHeadingConfig, read_file,
+    ConfigError, EstimatorConfig, EstimatorSection, FrameKind, ImuChipConfig, MocapConfig, NavigationConfig, Output,
+    Read, ReceiverConfig, SensorsConfig, StartHeadingConfig, read_file,
 };
 
 /// The settings of a drive through simulated rooms, a replay of a recorded drive log, or hardware recording on Linux.
@@ -67,6 +68,12 @@ pub struct DriveFile {
     /// The simulated rooms or a recorded drive log to replay.
     /// Unit: none (dimensionless or a table). Default: required.
     pub source: DriveSource,
+    /// The frame of the simulation. By default this is the local frame of the floor plan.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub navigation: NavigationConfig,
+    /// A previously saved map, and optionally the robot's start on it.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub map: Option<MapConfig>,
     /// The robot. Required when `[source]` is `"simulator"`; omitted when replaying a recording.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub vehicle: RobotConfig,
@@ -100,6 +107,15 @@ impl DriveFile {
             vehicle: RobotConfig {
                 kind: RobotKind::DifferentialDrive,
             },
+            navigation: NavigationConfig {
+                frame: None,
+                start: None,
+                origin: None,
+                pose: None,
+                pose_outage: None,
+                height_outage: None,
+            },
+            map: None,
             sensors: None,
             estimator: None,
             goal: Vec::new(),
@@ -116,6 +132,15 @@ impl DriveFile {
             vehicle: RobotConfig {
                 kind: RobotKind::DifferentialDrive,
             },
+            navigation: NavigationConfig {
+                frame: None,
+                start: None,
+                origin: None,
+                pose: None,
+                pose_outage: None,
+                height_outage: None,
+            },
+            map: None,
             sensors: None,
             estimator: None,
             goal: Vec::new(),
@@ -132,12 +157,35 @@ impl DriveFile {
     /// Returns a [`ConfigError`] if a file cannot be read, is not TOML, lacks a key, or has a key or a part that is not
     /// known. [`run`](crate::drive::run) checks the values.
     pub fn read(path: &Path) -> Result<Self, ConfigError> {
+        Self::read_in(path, None).map(|(config, _)| config)
+    }
+
+    /// Reads the config with the optional frame override, and returns a warning about unused settings.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::read`].
+    pub fn read_in(path: &Path, asked: Option<FrameKind>) -> Read<Self> {
         let mut file: DriveSections = read_file(path)?;
         let sensors = file.sensors.take().map(SensorsSection::read).transpose()?;
-        file.into_config(sensors).map_err(|message| ConfigError::Toml {
+        let mut config = file.into_config(sensors).map_err(|message| ConfigError::Toml {
             path: path.to_owned(),
             cause: toml::de::Error::custom(message),
-        })
+        })?;
+        if !matches!(config.source, DriveSource::Simulator { .. }) && asked.is_some() {
+            return Err(ConfigError::Navigation {
+                path: path.to_owned(),
+                problem: "choose a navigation frame only for a simulation".to_owned(),
+            });
+        }
+        let unused = config.navigation.ask_for_a_drive(asked);
+        let place = [("`[navigation.origin]`", config.navigation.origin.is_some())];
+        let warning = if config.navigation.is_local(FrameKind::Local) {
+            not_on_the_earth(&place)
+        } else {
+            unused
+        };
+        Ok((config, warning))
     }
 
     /// The sensors that the robot carries, also if the file doesn't say.
@@ -152,6 +200,12 @@ impl DriveFile {
 struct DriveSections {
     /// Unit: none (dimensionless or a table). Default: required.
     source: DriveSource,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    navigation: Option<NavigationConfig>,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    map: Option<MapConfig>,
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     vehicle: Option<RobotConfig>,
@@ -196,6 +250,8 @@ impl DriveSections {
         };
         Ok(DriveFile {
             source: self.source,
+            navigation: self.navigation.unwrap_or_default(),
+            map: self.map,
             vehicle,
             sensors,
             estimator,
@@ -333,4 +389,50 @@ pub struct ZoneConfig {
     #[serde(default)]
     /// Unit: m/s. Default: omitted; see the description for its effect.
     pub speed_m_s: Option<f64>,
+}
+
+/// A map that a robot has before it sets out, and where it stands on it.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MapConfig {
+    /// The `map.yaml` of another drive, or of a tool that writes the same format. The path is relative to the folder in which the
+    /// program runs.
+    /// Unit: path. Default: required.
+    pub file: PathBuf,
+    /// How far to the north of the origin of the map the robot stands, in metres, as far as you know.
+    /// Unit: metres. Default: required.
+    pub north_m: f64,
+    /// How far to the east of it, in metres.
+    /// Unit: metres. Default: required.
+    pub east_m: f64,
+    /// Where it points, from north towards east. From -360 to 360.
+    /// Unit: degrees. Default: required.
+    pub heading_deg: f64,
+    /// How far the place may be off along each axis, as a standard deviation. At most 0.3.
+    /// Unit: metres. Default: `0.1`.
+    #[serde(default = "MapConfig::default_position_sigma_m")]
+    pub position_sigma_m: f64,
+    /// How far the heading may be off, as a standard deviation. At most 10.
+    /// Unit: degrees. Default: `5.0`.
+    #[serde(default = "MapConfig::default_heading_sigma_deg")]
+    pub heading_sigma_deg: f64,
+}
+
+impl MapConfig {
+    /// The largest [`position_sigma_m`](Self::position_sigma_m), in metres. When the robot trusts its navigation follows from it.
+    pub const LARGEST_POSITION_SIGMA_M: f64 = 0.3;
+    /// The largest [`heading_sigma_deg`](Self::heading_sigma_deg), in degrees.
+    pub const LARGEST_HEADING_SIGMA_DEG: f64 = 10.0;
+
+    /// How far off a place is that somebody has marked on the floor, or read from the map, in metres.
+    #[must_use]
+    pub const fn default_position_sigma_m() -> f64 {
+        0.1
+    }
+
+    /// How far off the heading of a robot is that somebody has put down along a wall, in degrees.
+    #[must_use]
+    pub const fn default_heading_sigma_deg() -> f64 {
+        5.0
+    }
 }

@@ -12,12 +12,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use brant_cli::budget;
 use brant_cli::config::{
-    Date, DriveFile, DriveSource, EstimatorConfig, FlightConfig, FlightSource, Output, PlaceConfig, RecordConfig,
-    SailConfig, SailSource, SensorsConfig,
+    Date, DriveFile, DriveSource, EstimatorConfig, FlightConfig, FlightSource, FrameKind, Output, PlaceConfig,
+    RecordConfig, SailConfig, SailSource, SensorsConfig,
 };
 use brant_cli::diagram::{Sheet, Viewer};
 use brant_cli::doctor;
-use brant_cli::drive::{self, DriveConfig, DriveReplayConfig};
+use brant_cli::drive::{self, DriveConfig, DriveReplayConfig, Stopped};
 use brant_cli::fly::{self, FlightError, FlightSummary};
 use brant_cli::outage::{self, OutageConfig};
 use brant_cli::record;
@@ -84,6 +84,12 @@ enum Command {
         /// Replay this recorded log instead of simulating, with the config's estimator (or EKF by default).
         #[arg(long, value_name = "FILE.mcap")]
         replay: Option<PathBuf>,
+        /// Simulate in a local frame, overriding the config's frame.
+        #[arg(long, conflicts_with_all = ["geodetic", "replay"])]
+        planar: bool,
+        /// Simulate in a geodetic frame, overriding the config's frame.
+        #[arg(long, conflicts_with = "replay")]
+        geodetic: bool,
         /// Which random numbers the sensors and the gusts get, instead of what the config says.
         #[arg(long)]
         seed: Option<u64>,
@@ -94,13 +100,16 @@ enum Command {
         #[arg(long, value_name = "FILE.json")]
         json: Option<PathBuf>,
     },
-    /// Let a robot map simulated rooms and drive where you say, or replay a recorded drive log.
+    /// Let a robot map simulated rooms, or give it a map of them, and have it drive where you say by that map.
     ///
-    /// For a simulation, it takes a config file with the same sections as that of `fly`, or just --to. The rooms are an
-    /// office of six, unless there is a floor plan. The folder gets drive.mcap, a log with what the sensors measured, the
-    /// poses that the robot made of it and the truth, a plot, track.svg, and the map. It is an error if the robot gives a
-    /// goal up or touches a wall.
+    /// It takes a config file with the same sections as that of `fly`, or just --to. The rooms are an office of six, unless
+    /// there is a floor plan. With the map of an earlier drive in the [map] section of its config, the robot doesn't map them again, but
+    /// finds itself on it.
     ///
+    /// The folder gets drive.mcap, a log with what the sensors measured, the poses that the robot made of it and the truth, and a plot,
+    /// track.svg. If the robot has made a map, that is there, too. It is an error if the robot gives a goal up, touches a wall, or stops
+    /// before its last goal: because its lidar falls silent, it doesn't find itself on its map, or its autopilot gives up. Nor may it
+    /// fail to come to rest in the end.
     /// With `--replay <FILE.mcap>` or `[source] kind = "recording"` in the config, the command replays the recorded drive
     /// log through the planar navigator and mapper, writing replay.mcap, map.yaml, map.pgm and track.svg.
     /// With `[source] kind = "hardware"`, it reads Linux devices until Ctrl-C and writes a new MCAP log.
@@ -115,6 +124,13 @@ enum Command {
         /// all goals in the config.
         #[arg(long, value_name = "NORTH,EAST", value_parser = place, allow_hyphen_values = true)]
         to: Vec<PlaceConfig>,
+        /// Navigate in the frame of the floor plan, which is nowhere on the Earth, whatever the config says. This is the default.
+        #[arg(long, conflicts_with = "geodetic")]
+        planar: bool,
+        /// Navigate on the Earth, whatever the config says. It needs a config with `[navigation.origin]`: where the origin of the
+        /// floor plan is. The log then has places on the Earth, and the map, the goals and `[map]` stay in metres on the plan.
+        #[arg(long)]
+        geodetic: bool,
         /// A TOML floor plan of your own, instead of the one in the config.
         #[arg(long, value_name = "FILE.toml")]
         rooms: Option<PathBuf>,
@@ -144,6 +160,12 @@ enum Command {
         /// Replay this recorded log instead of simulating, with the config's estimator (or EKF by default).
         #[arg(long, value_name = "FILE.mcap")]
         replay: Option<PathBuf>,
+        /// Simulate in a local frame, overriding the config's frame.
+        #[arg(long, conflicts_with_all = ["geodetic", "replay"])]
+        planar: bool,
+        /// Simulate in a geodetic frame, overriding the config's frame.
+        #[arg(long, conflicts_with = "replay")]
+        geodetic: bool,
         /// Which random numbers the sensors and the waves get, instead of what the config says.
         #[arg(long)]
         seed: Option<u64>,
@@ -378,6 +400,8 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
         Command::Setup { kind, guided, output } => set_up(*kind, *guided, output.as_deref())?.into(),
         Command::Fly {
             config,
+            planar,
+            geodetic,
             replay,
             seed,
             output,
@@ -385,6 +409,7 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
         } => execute_fly(
             config.as_deref(),
             replay.as_deref(),
+            asked_frame(*planar, *geodetic),
             *seed,
             output.as_deref(),
             json.as_deref(),
@@ -395,12 +420,15 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
             config,
             replay,
             to,
+            planar,
+            geodetic,
             rooms,
             seed,
             output,
         } => execute_drive(
             config.as_deref(),
             replay.as_deref(),
+            asked_frame(*planar, *geodetic),
             to,
             rooms.as_deref(),
             *seed,
@@ -409,6 +437,8 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
         .into(),
         Command::Sail {
             config,
+            planar,
+            geodetic,
             replay,
             seed,
             output,
@@ -416,6 +446,7 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
         } => execute_sail(
             config.as_deref(),
             replay.as_deref(),
+            asked_frame(*planar, *geodetic),
             *seed,
             output.as_deref(),
             json.as_deref(),
@@ -447,22 +478,59 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
     })
 }
 
+/// The frame that somebody asked for with `--planar` or `--geodetic`.
+const fn asked_frame(planar: bool, geodetic: bool) -> Option<FrameKind> {
+    match (planar, geodetic) {
+        (true, _) => Some(FrameKind::Local),
+        (false, true) => Some(FrameKind::Geodetic),
+        (false, false) => None,
+    }
+}
+
+/// The config of a drive from the file at `path`, or the usual one, in the frame that somebody `asked` for.
+fn drive_file(path: Option<&Path>, asked: Option<FrameKind>) -> Result<DriveFile, Box<dyn Error>> {
+    let Some(path) = path else {
+        let mut config = DriveFile::new("target/drive".into());
+        config.navigation.frame = asked;
+        return Ok(config);
+    };
+    let (config, unused) = DriveFile::read_in(path, asked)?;
+    warn_of(unused.as_deref())?;
+    Ok(config)
+}
+
+/// Prints a warning, if there is one.
+fn warn_of(warning: Option<&str>) -> Result<(), Box<dyn Error>> {
+    if let Some(warning) = warning {
+        print_to(io::stderr().lock(), &format!("warning: {warning}\n"))?;
+    }
+    Ok(())
+}
+
 /// Runs `brant fly` for either a simulated flight or a single-estimator recording replay.
 fn execute_fly(
     config: Option<&Path>,
     replay: Option<&Path>,
+    asked: Option<FrameKind>,
     seed: Option<u64>,
     output: Option<&Path>,
     json: Option<&Path>,
 ) -> Result<String, Box<dyn Error>> {
+    if asked.is_some() && replay.is_some() {
+        return Err("choose a navigation frame only for a simulation".into());
+    }
     let mut loaded = match (config, replay) {
-        (Some(path), _) => FlightConfig::read(path)?,
+        (Some(path), _) => {
+            let (config, warning) = FlightConfig::read_in(path, asked)?;
+            warn_of(warning.as_deref())?;
+            config
+        }
         (None, Some(path)) => FlightConfig::recording(path.to_owned(), PathBuf::from("target/replay")),
         (None, None) => return Err("give a config file or `--replay <FILE.mcap>`".into()),
     };
     if let Some(path) = replay {
         let (date, align) = match loaded.source {
-            FlightSource::Simulator { date, .. } => (Some(date), false),
+            FlightSource::Simulator { date, .. } => (date, false),
             FlightSource::Recording { date, align, .. } => (date, align),
             FlightSource::Hardware { .. } => (None, false),
         };
@@ -523,15 +591,19 @@ fn execute_fly(
 fn execute_drive(
     config: Option<&Path>,
     replay: Option<&Path>,
+    asked: Option<FrameKind>,
     to: &[PlaceConfig],
     rooms: Option<&Path>,
     seed: Option<u64>,
     output: Option<&Path>,
 ) -> Result<String, Box<dyn Error>> {
+    if asked.is_some() && replay.is_some() {
+        return Err("choose a navigation frame only for a simulation".into());
+    }
     let mut loaded = match (config, replay) {
-        (Some(path), _) => DriveFile::read(path)?,
+        (Some(path), _) => drive_file(Some(path), asked)?,
         (None, Some(path)) => DriveFile::recording(path.to_owned(), PathBuf::from("target/replay")),
-        (None, None) => DriveFile::new("target/drive".into()),
+        (None, None) => drive_file(None, asked)?,
     };
     if let Some(path) = replay {
         loaded.source = DriveSource::Recording { path: path.to_owned() };
@@ -602,18 +674,26 @@ fn execute_drive(
 fn execute_sail(
     config: Option<&Path>,
     replay: Option<&Path>,
+    asked: Option<FrameKind>,
     seed: Option<u64>,
     output: Option<&Path>,
     json: Option<&Path>,
 ) -> Result<String, Box<dyn Error>> {
+    if asked.is_some() && replay.is_some() {
+        return Err("choose a navigation frame only for a simulation".into());
+    }
     let mut loaded = match (config, replay) {
-        (Some(path), _) => SailConfig::read(path)?,
+        (Some(path), _) => {
+            let (config, warning) = SailConfig::read_in(path, asked)?;
+            warn_of(warning.as_deref())?;
+            config
+        }
         (None, Some(path)) => SailConfig::recording(path.to_owned(), PathBuf::from("target/replay")),
         (None, None) => return Err("give a config file or `--replay <FILE.mcap>`".into()),
     };
     if let Some(path) = replay {
         let (date, align) = match loaded.source {
-            SailSource::Simulator { date, .. } => (Some(date), false),
+            SailSource::Simulator { date, .. } => (date, false),
             SailSource::Recording { date, align, .. } => (date, align),
             SailSource::Hardware { .. } => (None, false),
         };
@@ -942,7 +1022,12 @@ fn drive_as(config: &DriveConfig) -> Result<String, Box<dyn Error>> {
         return Ok(text);
     }
     print_to(io::stdout().lock(), &text)?;
-    Err("the robot gave a goal up or touched a wall".into())
+    Err(match &summary.stopped {
+        Some(why @ Stopped::StillArmed) => format!("the drive has no end: {why}"),
+        Some(why) => format!("the robot stopped before its last goal: {why}"),
+        None => "the robot gave a goal up or touched a wall".to_owned(),
+    }
+    .into())
 }
 
 /// Locates the vehicle in each configured picture before running the vehicle command.

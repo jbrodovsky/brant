@@ -90,6 +90,9 @@ This puts the camera and the tags together:
 --8<-- "crates/brant-examples/examples/tags.rs:locator"
 ```
 
+If the vehicle [navigates in a local frame](../../concepts/frames-and-units.md), use `Locator::local`. It needs no place on the Earth, and
+its positions count from the origin of the map. [Fly in a room](outside.md#fly-in-a-room) has an example.
+
 And this makes events for the autopilot of a picture:
 
 ```rust
@@ -103,7 +106,7 @@ The autopilot believes no position to be better than 0.5 m unless you say so:
 ```
 
 [Sources of positions](outside.md#without-a-magnetometer) says how it starts from them. The headings are only for that: in flight, the
-gyroscopes hold the heading. **Don't send more than a few pictures a second,** as the errors of a wrongly measured tag stay the same from one
+gyroscopes hold the heading. A `LocalNavigator` uses them in flight, too. **Don't send more than a few pictures a second,** as the errors of a wrongly measured tag stay the same from one
 to the next, and the estimator takes them for noise.
 
 ## Check the result

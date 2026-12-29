@@ -100,12 +100,12 @@ pub(crate) fn tell_noisy_imu(
     }
 }
 
-/// What is wrong with the mission, if there is one.
+/// What is wrong with the mission, or with where it would begin, if anything is.
 fn about_the_mission(disarmed: &Disarmed) -> Option<&Obstacle> {
     let reasons = disarmed.ready.as_ref().err()?;
     reasons
         .reasons()
-        .find(|reason| matches!(reason, Obstacle::CannotFly { .. } | Obstacle::CrossesFence { .. }))
+        .find(|reason| !matches!(reason, Obstacle::Alignment(_) | Obstacle::NoMission))
 }
 
 /// Says what is new about the sources of positions.

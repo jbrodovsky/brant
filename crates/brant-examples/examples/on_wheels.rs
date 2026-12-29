@@ -4,7 +4,7 @@ use std::error::Error;
 use std::io::{Write, stdout};
 
 use brant_examples::figure::{Color, Corner, Figure};
-use brant_examples::setup::{degrees, meters, meters_per_second, place};
+use brant_examples::setup::{degrees, meters, meters_per_second};
 use brant_examples::{ExampleResult, wants_figure};
 use brant_flight::orientate::vehicle::path::LineOfSight;
 use brant_flight::{
@@ -164,7 +164,7 @@ fn floor(north: f64, east: f64) -> PathPoint {
     PathPoint {
         north: meters(north),
         east: meters(east),
-        height: meters(100.0),
+        height: meters(0.0),
     }
 }
 
@@ -198,7 +198,7 @@ type Track = Vec<(f64, f64)>;
 fn drive(sensors: &Sensors) -> Result<Vec<Track>, Box<dyn Error>> {
     let speed = meters_per_second(0.3);
     // --8<-- [start:parts]
-    let plane = TangentPlane::new(place()?);
+    let plane = TangentPlane::local();
     let start = PlanarStart {
         time: Micros(0),
         pose: start(),

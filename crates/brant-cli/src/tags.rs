@@ -14,7 +14,7 @@ use brant_tags::{
 use strapdown::uom::si::angle::degree;
 use strapdown::uom::si::f64::{Angle, Length};
 use strapdown::uom::si::length::meter;
-use strapdown::{Geodetic, LatitudeLongitude, NavError, RollPitchHeading, SourceId, Vec3};
+use strapdown::{RollPitchHeading, SourceId, Vec3};
 
 use crate::config::{Surface, TagConfig, TagsConfig};
 
@@ -54,9 +54,6 @@ pub enum TagsError {
     /// The calibration, a tag or the numbers of the config can't be right.
     #[error(transparent)]
     Tag(#[from] TagError),
-    /// The origin of the map can't be.
-    #[error(transparent)]
-    Navigation(#[from] NavError),
 }
 
 /// Finds out where pictures of one camera were taken.
@@ -116,15 +113,9 @@ pub fn tag_locator(config: &TagsConfig) -> Result<TagLocator, TagsError> {
         ..LocatorConfig::new(SourceId(0))
     };
     let tags = config.tags.iter().map(tag).collect::<Result<Vec<_>, _>>()?;
-    // The places that come out count from the origin of the map, so it makes no difference where on Earth that is.
-    let anywhere = LatitudeLongitude {
-        latitude: Angle::default(),
-        longitude: Angle::default(),
-    };
-    let origin = Geodetic::new(anywhere, Length::default())?;
     Ok(TagLocator {
         size: camera.size,
-        locator: Locator::new(camera, mounting, origin, tags, settings)?,
+        locator: Locator::local(camera, mounting, tags, settings)?,
     })
 }
 

@@ -6,14 +6,15 @@
 
 #[path = "../../../brant-flight/tests/commander/bench.rs"]
 mod bench;
+mod in_a_room;
 #[path = "../../../brant-flight/tests/commander/stand_in.rs"]
 mod stand_in;
 
-use brant_flight::{Mission, Mode};
+use brant_flight::{Mission, Mode, NavigationFrame};
 use brant_msgs::message::{
     Aid, CommanderStatus, Failsafe, Fault, GnssUse, Missing, MissionAnswer, MissionRefusal, NotReady, Obstacle,
-    OutsideFix, OutsideMeasurement, OutsideStatus, OutsideTrouble, PositionSource, Refusal, Request, RequestAnswer,
-    Solution, Status,
+    OutsideFix, OutsideMeasurement, OutsideStatus, OutsideTrouble, Place, PositionSource, Refusal, Request,
+    RequestAnswer, Solution, Status,
 };
 use brant_msgs::{
     FromVehicle, LONGEST_FRAME, Message, Reader, Received, ToVehicle, VehicleEnd, mission_checksum, upload, write,
@@ -199,7 +200,11 @@ fn a_flight_can_be_held_and_turned_back_over_the_line() {
     line.bench
         .go_on_until(|status| armed(status).stage.mode == Mode::Mission);
 
-    let sent = Solution::try_from(&line.bench.commander.estimator().unwrap().solution()).unwrap();
+    let sent = Solution::new(
+        &line.bench.commander.estimator().unwrap().solution(),
+        NavigationFrame::Geodetic,
+    )
+    .unwrap();
     assert_eq!(
         line.bring_back(&FromVehicle::Solution(sent)),
         FromVehicle::Solution(sent)
@@ -306,28 +311,50 @@ fn half_an_upload_changes_nothing() {
     assert_eq!(line.send(last), Some(refused));
 }
 
-/// Two sources: one says where the vehicle is, and the other that it is far off.
+/// Three sources: one says where the vehicle is, the second that it is far off, and the third is made for a room.
 #[test]
 fn positions_from_outside_go_to_the_autopilot_and_their_status_comes_back() {
     let mut line = Line::new(Bench::ready());
     assert_eq!(line.ask(Request::Arm), Some(answer(Request::Arm, Ok(()))));
     line.bench
         .go_on_until(|status| armed(status).stage.mode == Mode::Mission);
-    let here = Solution::try_from(&line.bench.commander.estimator().unwrap().solution()).unwrap();
+    let here = Solution::new(
+        &line.bench.commander.estimator().unwrap().solution(),
+        NavigationFrame::Geodetic,
+    )
+    .unwrap();
+    let Place::Geodetic {
+        latitude_deg,
+        longitude_deg,
+        height_m,
+    } = here.place
+    else {
+        panic!("{here:?}");
+    };
     for (source, north_deg) in [(1, 0.0), (2, 0.01)] {
         let fix = OutsideFix {
             source,
             measured_at_us: line.bench.time.0,
             lever_arm_frd_m: [0.0; 3],
             measured: OutsideMeasurement::Position {
-                latitude_deg: here.latitude_deg + north_deg,
-                longitude_deg: here.longitude_deg,
-                height_m: here.height_m,
+                latitude_deg: latitude_deg + north_deg,
+                longitude_deg,
+                height_m,
                 sigma_ned_m: [1.0; 3],
             },
         };
         assert_eq!(line.send(ToVehicle::Outside(fix)), None);
     }
+    let in_a_room = OutsideFix {
+        source: 3,
+        measured_at_us: line.bench.time.0,
+        lever_arm_frd_m: [0.0; 3],
+        measured: OutsideMeasurement::LocalPosition {
+            position_ned_m: [0.0; 3],
+            sigma_ned_m: [1.0; 3],
+        },
+    };
+    assert_eq!(line.send(ToVehicle::Outside(in_a_room)), None);
     line.step();
     let status = line.bench.step().status;
     let sent = OutsideStatus::new(line.bench.time, &armed(&status).autopilot);
@@ -345,6 +372,7 @@ fn positions_from_outside_go_to_the_autopilot_and_their_status_comes_back() {
     let expected = [
         (1, Aid::Position, true, None),
         (2, Aid::Position, true, Some(OutsideTrouble::Rejected)),
+        (3, Aid::Position, true, Some(OutsideTrouble::Refused)),
     ];
     assert_eq!(known, expected);
 }

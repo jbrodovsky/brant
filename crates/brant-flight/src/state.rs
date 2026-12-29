@@ -2,9 +2,10 @@
 
 use strapdown::uom::si::f64::{Length, Pressure};
 use strapdown::{
-    AngularRate, Body, Geodetic, LinearVelocity, Ltp, Micros, NavError, NavSolution, Position, Rot, TangentPlane, Vec3,
-    earth_rate,
+    AngularRate, Body, LinearVelocity, Ltp, Micros, NavError, NavSolution, Position, Rot, TangentPlane, Vec3,
 };
+
+use crate::NavigationFrame;
 
 /// Where a vehicle is and how it moves, relative to a tangent plane.
 ///
@@ -23,23 +24,26 @@ pub struct FlightState {
     pub velocity: Vec3<Ltp, LinearVelocity>,
     /// The rotation from the body axes to those of the plane.
     pub attitude: Rot<Body, Ltp>,
-    /// How fast the vehicle turns relative to the plane, which turns with the Earth.
+    /// How fast the vehicle turns relative to the plane, which turns with the Earth unless it is a
+    /// [local](NavigationFrame::Local) one.
     pub rate: Vec3<Body, AngularRate>,
-    /// The height above the ellipsoid.
+    /// The height above the ellipsoid, or above the origin of a [local frame](NavigationFrame::Local). That is the origin of the
+    /// frame, and not of the plane.
     pub height: Length,
     /// The dynamic pressure that the airspeed sensor measures, if the vehicle has one.
     pub dynamic_pressure: Option<Pressure>,
 }
 
 impl FlightState {
-    /// The state of a vehicle with this navigation `solution`, relative to `plane`.
+    /// The state of a vehicle with this navigation `solution`, relative to `plane`. Both have to be in the same
+    /// [frame](NavigationFrame).
     ///
     /// `gyro_rate` is what the gyroscope measures at the time of the solution, with its bias: for the newest
     /// IMU sample, `sample.angle / sample.interval.as_time()`.
     ///
     /// # Errors
     ///
-    /// Returns what [`Geodetic::from_ecef`] returns if the position of the solution has no height: a
+    /// Returns what [`NavigationFrame::height_of`] returns if the position of the solution has no height: a
     /// [`NavError::NonFinite`] or a [`NavError::NearEarthCentre`]. No other number is checked.
     pub fn new(
         solution: &NavSolution,
@@ -48,14 +52,15 @@ impl FlightState {
         dynamic_pressure: Option<Pressure>,
     ) -> Result<Self, NavError> {
         let to_plane = plane.axes().inverse();
-        let earth_rate = solution.attitude.inverse() * earth_rate();
+        let frame = NavigationFrame::of(plane);
+        let earth_rate = solution.attitude.inverse() * frame.earth_rate();
         Ok(Self {
             time: solution.time,
             position: plane.to_local(&solution.position),
             velocity: to_plane * solution.velocity,
             attitude: to_plane * solution.attitude,
             rate: gyro_rate - solution.gyro_bias - earth_rate,
-            height: Geodetic::from_ecef(&solution.position)?.height(),
+            height: frame.height_of(&solution.position)?,
             dynamic_pressure,
         })
     }
@@ -168,6 +173,30 @@ mod tests {
         assert!((state.velocity - velocity).norm().get::<velocity::meter_per_second>() < 1e-12);
         assert!(state.attitude.raw().angle_to(attitude().raw()) < 1e-7);
         assert_eq!(state.dynamic_pressure, pressure);
+    }
+
+    /// On a map whose origin is 3 m south and 4 m east of the plane's, and 2 m below it. There, a gyroscope that reads something at
+    /// rest has a bias, and nothing else.
+    #[test]
+    fn on_a_local_plane_nothing_is_on_the_earth() {
+        let origin = Vec3::from_si([3.0, -4.0, -2.0].into());
+        let plane = TangentPlane::local_at(origin).unwrap();
+        let velocity = Vec3::<Ltp, _>::north_east_down::<velocity::meter_per_second>(5.0, 6.0, -7.0);
+        let solution = NavSolution {
+            position: origin + Vec3::from_si([1.0, 2.0, -0.5].into()),
+            velocity: plane.axes() * velocity,
+            attitude: plane.axes() * attitude(),
+            ..at_rest(place(45.0, 10.0, 0.0))
+        };
+        let turn = Vec3::forward_right_down::<angular_velocity::degree_per_second>(10.0, -20.0, 30.0);
+        let state = FlightState::new(&solution, turn + gyro_bias(), &plane, None).unwrap();
+        assert_eq!(state.position, Vec3::from_si([1.0, 2.0, -0.5].into()));
+        assert_eq!(state.velocity, velocity);
+        assert!(state.attitude.raw().angle_to(attitude().raw()) < 1e-7);
+        let off = (state.rate - turn).norm().get::<angular_velocity::radian_per_second>();
+        assert!(off < 1e-15, "{off} rad/s");
+        // Above the origin of the map, as a height on the Earth is above the ellipsoid.
+        assert!((state.height.get::<length::meter>() - 2.5).abs() < 1e-12);
     }
 
     #[test]

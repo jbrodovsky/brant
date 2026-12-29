@@ -284,7 +284,7 @@ fn a_simulation_that_fails_is_a_bad_end_too() {
         panic!("expected simulator source");
     };
     *seed = 3;
-    start.height_m = -890.0;
+    start.as_mut().unwrap().height_m = -890.0;
     let [LegConfig::Line { height_m, .. }] = &mut config.leg[..] else {
         panic!("{:?}", config.leg);
     };

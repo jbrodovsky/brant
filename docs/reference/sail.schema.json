@@ -29,7 +29,7 @@
       "additionalProperties": {
         "not": {}
       },
-      "description": "How well a vehicle on the ground has to know where it is, by its own account, before it takes off.\n\nThe defaults are those of [`HealthLimits`], which an ordinary receiver meets. A worse one is off by more for minutes on\nend. The estimator states that, by its `gnss_lasting_error_ned_m`, and then the vehicle only takes off if these numbers\nallow for it.\n\nIt also says how much noisier than stated the IMU may be.",
+      "description": "How well a vehicle on the ground has to know where it is, by its own account, before it takes off.\n\nThe defaults are those of [`HealthLimits`], which an ordinary receiver meets. A worse one is off by more for minutes on\nend. The estimator states that, by its `gnss_lasting_error_ned_m`, and then the vehicle only takes off if these numbers\nallow for it.\n\nIt also says how much noisier than stated the IMU may be.\n\nIn a local frame, the vehicle has limits of its own, which are those of a room or a harbour. `position_m` and `height_m` only count\nthere if they are stricter than these.",
       "properties": {
         "height_m": {
           "default": 5.0,
@@ -38,10 +38,13 @@
           "type": "number"
         },
         "most_imu_noise": {
-          "default": 5.0,
-          "description": "How many times the noise that `[estimator]` states each IMU may have, while the vehicle stands. The estimator is\ntold the noise that was measured then, if that is more. With 1, no noise is measured, and an IMU that\nis clearly noisier keeps the vehicle on the ground.\nUnit: none (dimensionless or a table). Default: `5.0`.",
+          "default": null,
+          "description": "How many times the noise that `[estimator]` states each IMU may have, while the vehicle stands. The estimator is\ntold the noise that was measured then, if that is more. With 1, no noise is measured, and an IMU that\nis clearly noisier keeps the vehicle on the ground. `None` is [5](Self::USUAL_MOST_IMU_NOISE).\n\nIt can't be set in a local frame, because no noise is measured there.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect.",
           "format": "double",
-          "type": "number"
+          "type": [
+            "number",
+            "null"
+          ]
         },
         "position_m": {
           "default": 3.0,
@@ -527,6 +530,25 @@
           "description": "Outside.",
           "enum": [
             "keep-out"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "FrameKind": {
+      "description": "The frames to choose from.",
+      "oneOf": [
+        {
+          "description": "A room or a harbour: north, east and up of an origin that somebody has chosen.",
+          "enum": [
+            "local"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "The Earth: latitudes, longitudes and heights above the ellipsoid.",
+          "enum": [
+            "geodetic"
           ],
           "type": "string"
         }
@@ -1200,6 +1222,127 @@
       },
       "type": "object"
     },
+    "NavigationConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "Whether a vehicle navigates on the Earth or in a frame of its own, and what it needs there.\n\n`frame` chooses. Without it, a flight and a trip are on the Earth, and a drive is in a local frame. On the command line, `--planar`\nand `--geodetic` win over it.\n\n- In a **local frame**, positions are north, east and up of an origin that somebody has chosen, such as a corner of the room. There\n  is no GNSS, no magnetic field and no Earth rate. [`start`](Self::start), [`pose`](Self::pose) and the two outages are for it.\n- On the **Earth**, a flight and a trip have their place in `[source.start]`, and a drive the one of its floor plan in\n  [`origin`](Self::origin).\n\nWhat is only for a local frame is an error in a file that navigates on the Earth. If the flag has chosen that, it is left out, with\na warning. A place on the Earth isn't used in a local frame, with a warning too. So one file can be for both frames, unless it has\nsomething that a local frame refuses: `[sensors.gnss]`, `[sensors.mag]`, `[sensors.airspeed]`, an outage of GNSS or the\nmagnetometer in `[source]`, or `most_imu_noise` in `[arming]`.\n\n# Examples\n\n```\nuse brant_cli::config::{FrameKind, NavigationConfig, PoseConfig, PoseKind};\n\nlet section = r#\"\n    frame = \"local\"\n    pose = { kind = \"motion-capture\" }\n\"#;\nlet config = NavigationConfig {\n    frame: Some(FrameKind::Local),\n    pose: Some(PoseConfig::new(PoseKind::MotionCapture)),\n    ..NavigationConfig::default()\n};\nassert_eq!(toml::from_str::<NavigationConfig>(section)?, config);\n# Ok::<(), toml::de::Error>(())\n```",
+      "properties": {
+        "frame": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/FrameKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The frame. Without it, a flight and a trip are `geodetic`, and a drive is `local`.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+        },
+        "height_outage": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/OutageConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The same for the barometer and the range finder together, in a local frame.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+        },
+        "origin": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/OriginConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only for a drive on the Earth, which needs it: where the origin of the floor plan is.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+        },
+        "pose": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/PoseConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only for a flight or a trip in a local frame: what shows the vehicle where it is. A flight needs it. A robot has its lidar.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+        },
+        "pose_outage": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/OutageConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A time in which that shows nothing.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+        },
+        "start": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/NavigationStartConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only in a local frame: where the vehicle stands or floats at first. Without it, that is the origin, or the start of the floor\nplan for a drive.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+        }
+      },
+      "type": "object"
+    },
+    "NavigationStartConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "Where a vehicle in a local frame is before it sets out, from the origin of the frame.",
+      "properties": {
+        "assigned": {
+          "default": true,
+          "description": "Whether the autopilot is told that it starts there. With `false`, the vehicle is there, but has to find that out with\n`[navigation.pose]`. A drive is always told.\nUnit: none (dimensionless or a table). Default: `true`.",
+          "type": "boolean"
+        },
+        "east_m": {
+          "description": "How far to the east, in metres.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "ground_m": {
+          "default": 0.0,
+          "description": "How high the floor or the water is above the origin. A drive has its floor at 0.\nUnit: metres. Default: `0.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "heading_deg": {
+          "description": "Where the nose points, clockwise from north. From -360 to 360.\nUnit: degrees. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "north_m": {
+          "description": "How far to the north, in metres. The start is at most 100 km from the origin.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "north_m",
+        "east_m",
+        "heading_deg"
+      ],
+      "type": "object"
+    },
     "OdometryKind": {
       "description": "Where odometry is from.",
       "oneOf": [
@@ -1302,6 +1445,35 @@
       ],
       "type": "object"
     },
+    "OriginConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "The place on the Earth of the origin of a floor plan. Its north is that of the Earth.",
+      "properties": {
+        "height_m": {
+          "description": "The height of the floor above the ellipsoid.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "latitude_deg": {
+          "description": "The latitude.\nUnit: degrees. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "longitude_deg": {
+          "description": "The longitude.\nUnit: degrees. Default: required.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "latitude_deg",
+        "longitude_deg",
+        "height_m"
+      ],
+      "type": "object"
+    },
     "OutageConfig": {
       "additionalProperties": {
         "not": {}
@@ -1346,6 +1518,96 @@
         "folder"
       ],
       "type": "object"
+    },
+    "PoseConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "What shows a vehicle in a local frame its position and its heading. Each number that is `None` is that of the [kind](Self::kind).",
+      "properties": {
+        "delay_s": {
+          "default": null,
+          "description": "How late a fix comes.\nUnit: seconds. Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "heading_deg": {
+          "default": null,
+          "description": "The standard deviation of the heading.\nUnit: degrees. Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "interval_s": {
+          "default": null,
+          "description": "The time from one fix to the next.\nUnit: seconds. Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "kind": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/PoseKind"
+            }
+          ],
+          "description": "Which one it is.\nUnit: none (dimensionless or a table). Default: required."
+        },
+        "position_m": {
+          "default": null,
+          "description": "The standard deviation of the position along each axis.\nUnit: metres. Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "shows_height": {
+          "default": null,
+          "description": "Whether it shows the height too.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
+    },
+    "PoseKind": {
+      "description": "The sources of a pose to choose from.",
+      "oneOf": [
+        {
+          "description": "Cameras on the walls: good to 2 mm and 0.3 degrees, every 0.04 s and 0.012 s late, with the height.",
+          "enum": [
+            "motion-capture"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "A camera on board that sees tags: good to 3 cm and 1 degree, every 0.1 s and 0.05 s late, with the height.",
+          "enum": [
+            "tags"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "A lidar that scans level, with a map: good to 3 cm and 1 degree, every 0.2 s and 0.105 s late, without a height.",
+          "enum": [
+            "flat-lidar"
+          ],
+          "type": "string"
+        }
+      ]
     },
     "RangeConfig": {
       "additionalProperties": {
@@ -1500,9 +1762,13 @@
               "description": "How the water flows. By default, it stands still.\nUnit: none (dimensionless or a table). Default: `{\"to_east_m_s\":0.0,\"to_north_m_s\":0.0}`."
             },
             "date": {
-              "description": "The day of the trip, for the [Earth's magnetic field](strapdown_cli::magnetic_field).\nUnit: calendar date. Default: required.",
+              "default": null,
+              "description": "The day of the trip, for the [Earth's magnetic field](strapdown_cli::magnetic_field).\nUnit: calendar date. Default: omitted; required for a geodetic simulation.",
               "format": "date",
-              "type": "string"
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "gnss_outage": {
               "anyOf": [
@@ -1529,12 +1795,16 @@
               "type": "integer"
             },
             "start": {
-              "allOf": [
+              "anyOf": [
                 {
                   "$ref": "#/definitions/StartConfig"
+                },
+                {
+                  "type": "null"
                 }
               ],
-              "description": "Where the boat is moored. Its height is that of the water, its course is where the nose points, and it has\nno speed.\nUnit: none (dimensionless or a table). Default: required."
+              "default": null,
+              "description": "Where the boat is moored. Its height is that of the water, its course is where the nose points, and it has\nno speed.\nUnit: none (dimensionless or a table). Default: omitted; required for a geodetic simulation."
             },
             "waves": {
               "anyOf": [
@@ -1551,9 +1821,7 @@
           },
           "required": [
             "kind",
-            "seed",
-            "date",
-            "start"
+            "seed"
           ],
           "type": "object"
         },
@@ -1818,7 +2086,7 @@
             }
           ],
           "default": null,
-          "description": "The range finder that looks down, for a landing. The estimator doesn't use it.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference."
+          "description": "The range finder that looks down, for a landing. The estimator only uses it in a local frame.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference."
         },
         "tags": {
           "anyOf": [
@@ -2135,7 +2403,7 @@
       ],
       "default": {
         "height_m": 5.0,
-        "most_imu_noise": 5.0,
+        "most_imu_noise": null,
         "position_m": 3.0
       },
       "description": "How well the boat has to know where it is before it is let go.\nUnit: none (dimensionless or a table). Default: `ArmingConfig::default()`."
@@ -2175,6 +2443,18 @@
       ],
       "default": null,
       "description": "Where to go, as a mission file. A simulated trip has either `[mission]` or `[route]`, and not both.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+    },
+    "navigation": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/NavigationConfig"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Unit: none (dimensionless or a table). Default: omitted; see the description for its effect."
     },
     "output": {
       "allOf": [

@@ -28,6 +28,14 @@
 //! has been heard for 5 s, or the best that is heard at all as long as there is none. After the arming it leads until a
 //! better one fits.
 //!
+//! # In a local frame
+//!
+//! GNSS says nothing about a place in a frame that is [nowhere on the Earth](crate::NavigationFrame::Local). There, every ranking
+//! is taken as if it left GNSS out.
+//!
+//! A vehicle can start at a pose there that somebody has assigned. Then no source has given its position, so all are new, and none
+//! leads until one fits. The solution goes by how the vehicle moves until then.
+//!
 //! # A source that is doubted
 //!
 //! A source is doubted, and can't lead, until a position of it fits the solution:
@@ -70,8 +78,8 @@ use core::fmt;
 
 use strapdown::{Micros, Outcome, SourceId};
 
-use crate::ControlFault;
 use crate::outside::{LARGEST_DISTANCE, MOST_AIDS};
+use crate::{ControlFault, NavigationFrame};
 
 /// The largest standard deviation, in metres, with which a source can lead. It is that to the north or to the east.
 ///
@@ -142,6 +150,8 @@ impl fmt::Display for PositionSource {
 pub struct SourceRanking {
     named: [Option<PositionSource>; MOST_RANKED],
     allows_others: bool,
+    /// Whether GNSS counts at all.
+    allows_gnss: bool,
 }
 
 impl Default for SourceRanking {
@@ -151,6 +161,7 @@ impl Default for SourceRanking {
         Self {
             named,
             allows_others: true,
+            allows_gnss: true,
         }
     }
 }
@@ -190,12 +201,24 @@ impl SourceRanking {
         for (place, source) in named.iter_mut().zip(best_first) {
             *place = Some(*source);
         }
-        let ranking = Self { named, allows_others };
+        let ranking = Self {
+            named,
+            allows_others,
+            allows_gnss: true,
+        };
         let is_first = |(place, source): (usize, &PositionSource)| ranking.place(*source) == Some(place);
         if !best_first.iter().enumerate().all(is_first) {
             return Err(ControlFault::Setting("the ranking names a source twice"));
         }
         Ok(ranking)
+    }
+
+    /// The same for a vehicle that navigates in `frame`. Without GNSS there, it is left out wherever it is named.
+    pub(crate) const fn in_frame(self, frame: NavigationFrame) -> Self {
+        Self {
+            allows_gnss: self.allows_gnss && frame.has_gnss(),
+            ..self
+        }
     }
 
     /// The place of the first entry that names `source`.
@@ -205,6 +228,9 @@ impl SourceRanking {
 
     /// `None` if `source` is left out.
     pub(crate) fn rank(&self, source: PositionSource) -> Option<Rank> {
+        if source == PositionSource::Gnss && !self.allows_gnss {
+            return None;
+        }
         if let Some(place) = self.place(source) {
             return Some((place, 0));
         }
@@ -215,9 +241,9 @@ impl SourceRanking {
         self.allows_others.then_some((MOST_RANKED, among_others))
     }
 
-    /// The source that is trusted most.
-    pub(crate) fn first(&self) -> PositionSource {
-        self.named.first().copied().flatten().unwrap_or(PositionSource::Gnss)
+    /// The source that is trusted most. `None` if it names none that counts, as the default does in a local frame.
+    pub(crate) fn first(&self) -> Option<PositionSource> {
+        self.named.iter().copied().flatten().find(|source| self.allows(*source))
     }
 
     /// Whether anything from `source` may be used.

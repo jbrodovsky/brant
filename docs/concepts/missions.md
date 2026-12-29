@@ -34,11 +34,13 @@ In Rust, `Commander::step` takes the same sensor events as an `Autopilot`, and `
 
 1. **Disarmed.** An [alignment](https://github.com/jbrodovsky/strapdown-rs/blob/v2/docs/navigation/alignment.md) finds how
    the vehicle stands. `Disarmed::ready` lists everything still preventing arming, and `Disarmed::noisy_imu` warns of an
-   IMU noisier than stated.
+   IMU noisier than stated. Without a place on the Earth, a
+   [local start](../guides/extending/outside.md#start-without-a-place-on-the-earth) takes its place.
 2. **Armed.** `Request::Arm` starts the mission. The vehicle waits with its motors idle until it can trust its navigation
    (about 2 to 3 s with 1 Hz fixes).
 3. **In the air.** The vehicle can be asked to hold, continue, return or land. Every request is answered immediately, and
-   a refusal carries a reason.
+   a refusal carries a reason. While it holds, another program can steer it with `Commander::steer`, such as one that finds
+   the way through [rooms](../learn/rooms/driving.md). If that program falls silent, the vehicle holds where it is.
 4. **Down.** It disarms automatically and aligns again.
 
 **Loiter time only counts while the vehicle is at its place.** For a multirotor, that means within 5 m horizontally and in
@@ -69,11 +71,48 @@ If several conditions trigger at once, the first row in the table wins. Everythi
 A [robot on wheels](../learn/flight/wheels.md#whole-missions) stops instead of coming down and has no height to lose.
 A [boat](../learn/flight/boats.md) stops its propellers and drifts.
 
+### In a room or a harbour
+
+The table is the same in a [local frame](frames-and-units.md#rooms), which
+[`[navigation]`](../guides/cli/navigation-frame.md) chooses in a config file, but 50 m would be far too much. With `indoor_lost_limits`, the
+navigation of a multirotor is lost once its position is uncertain by 15 cm or its height by 25 cm. With `otter::harbour_lost`, that of the
+boat is lost at 2 m. Both act when that has lasted for a second, and not for 5 s as outdoors.
+
+| What is lost | x500 | Otter |
+|---|---|---|
+| Position and heading | comes down after 3 to 4 s, stands after 6 to 8 s | stops after 2.5 s, or after 2 minutes with a log for its speed |
+| Height, beside a flat lidar | comes down after 9 to 10 s, stands after 12 to 14 s | needs none |
+| One of two sensors for the height | flies on | |
+| All but the IMU | as without a position | stops after 3 s |
+| The IMU, or everything | motors off after 0.14 s | everything: stops after 0.4 s; only the IMU: sails on |
+
+**Leave room ahead and beside the way.** A vehicle goes on with its mission until its navigation is lost, and it is still moving then.
+Without a position, it doesn't notice that it drifts, either. The simulated vehicles, at 1 m/s and without wind, came to a stop this far from
+where they were at the loss:
+
+| What is lost | x500 ahead | x500 beside | Otter ahead | Otter beside |
+|---|---|---|---|---|
+| Position and heading | 7 m | 1.5 m | 4.5 m, in waves of 30 cm 6 m | 0.5 m, in waves 4 m |
+| Height, beside a flat lidar | 13 m | 1 m | | |
+
+Without its height, the x500 still sees its place and follows its mission for those 9 s. With a log, the boat gets lost slowly: after 2
+minutes in waves, it was up to 14 m beside its line. In a small room, fly slowly and have a second source.
+
+**A short gap changes nothing.** Both flew or sailed on through gaps of 2 s in their fixes. With gaps of 3 s they may stop, and go on
+when they see their place again. Give a multirotor at least two fixes per second.
+
+**A fence holds until the navigation is lost, and not after that.** In the seconds before, it is as exact as the navigation.
+
 ### Geofences and origins
 
-Geofences are fixed to the Earth: corners are given in metres from an origin latitude and longitude. Mission waypoints are
-measured relative to where the vehicle is armed. If you arm elsewhere, the mission moves with the vehicle while the fences
-stay fixed. A vehicle more than 100 km from its fence origin refuses to arm.
+Geofences are fixed in the frame that the vehicle navigates in. On the Earth, their corners are given in metres from an origin latitude and
+longitude, with `Fences::new`. In a [local frame](frames-and-units.md#rooms), they are given in metres from the origin of the frame, with
+`Fences::local`.
+
+Mission waypoints are measured relative to where the vehicle is armed, in both frames. If you arm elsewhere, the mission moves with the vehicle
+while the fences stay fixed.
+
+A vehicle refuses to arm more than 100 km from the origin of its fences or of its local frame, and if its fences are for the other kind of frame.
 
 ## Limits
 
@@ -82,6 +121,11 @@ stay fixed. A vehicle more than 100 km from its fence origin refuses to arm.
 - **A single IMU that is wrong but keeps running.** With [two or three IMUs](../guides/cli/multiple-imus.md), another takes
   over.
 - **A heading wrong by more than the navigation reports**, such as near a magnet.
+- **A loss of height in a room.** The check for that looks for 20 m. While another program steers a vehicle, nothing checks its height
+  outdoors, either.
+- **A table, if a range finder alone shows the height.** The navigation takes the table for the floor, and the vehicle climbs by itself. If a
+  failsafe does bring it down, the descent can miss the landing, and the vehicle can climb again, without an end.
+  [Fly in a room](../guides/extending/outside.md#fly-in-a-room) has the numbers, and what to do about it.
 - **An empty battery**, because no battery is modelled in the simulation yet.
 
 ### How far this was tested
@@ -95,6 +139,7 @@ harder than 1.5 m/s.
 - [Multirotor](../learn/flight/multirotor.md) and [Fixed-wing](../learn/flight/fixed-wing.md): fly missions from the CLI.
 - [Robots on wheels](../learn/flight/wheels.md) and [Boats](../learn/flight/boats.md): ground and surface missions in Rust.
 - [Many vehicles](../learn/flight/many.md): run multiple `Commander` instances with shared geofences.
+- [Sources of positions](../guides/extending/outside.md#fly-in-a-room): fly in a room or sail in a harbour without GNSS.
 - [Fly](../guides/cli/fly.md): run missions from config files.
 - [Firmware and messages](../guides/extending/firmware.md): link a companion computer to a `Commander`.
 - [When a part fails](failures.md): per-step fault handling inside `Autopilot`.

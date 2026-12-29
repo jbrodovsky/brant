@@ -40,12 +40,14 @@ wrong without knowing.**
 
 ### Give it to an autopilot
 
-`located.samples(&plane, source)` makes a position and a heading of it, which an estimator takes as one source among others. Don't give it
-one of each scan, but one every second or so: the errors of scans that follow each other are alike, and an estimator takes them for
-independent.
+`located.samples(&plane, source)` makes a position and a heading of it, which an estimator takes as one source among others. For an
+estimator [in the axes of the map](../../concepts/frames-and-units.md#rooms), `plane` is `TangentPlane::local()`. Don't give it one of
+each scan, but one every second or so: the errors of scans that follow each other are alike, and an estimator takes them for independent.
 
 If the autopilot steers by its wheels alone, bring each goal into their axes with `localizer.from_map(&goal)`, as with a `Mapper`
 (see [Mapping and loop closure](../../concepts/mapping.md)).
+
+[`brant drive`](../../guides/cli/drive.md#start-on-a-map-of-an-earlier-drive) does all this with the map of an earlier drive.
 
 ### Run the example
 

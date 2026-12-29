@@ -125,6 +125,16 @@ def test_a_diagnosis_is_a_table_and_a_text(log_file):
     assert "Brant" in str(diagnosis)
 
 
+def test_a_log_from_a_room_says_that_it_is_nowhere_on_the_earth(log_file, tmp_path):
+    brant.run("drive", "--to", "5.5,3", "--output", tmp_path)
+    drive = tmp_path / "drive.mcap"
+    assert [brant.diagnose(log).report["is_local"] for log in (drive, log_file)] == [True, False]
+    # The robot starts 5.5 m north of the origin and drives on the floor.
+    assert set(brant.read(drive)["height"]["height_m"]) == {0.0}
+    with pytest.raises(brant.BrantError, match="nowhere on the Earth"):
+        brant.outage(drive)
+
+
 def test_the_drift_grows_without_gnss(log_file):
     outages = brant.outage(log_file, length_s=20)
     assert outages.drift.columns == ["time_s", "median_m", "nine_in_ten_m", "largest_m", "stated_m"]

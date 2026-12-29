@@ -83,7 +83,7 @@ fn check_replay(config: &FlightConfig, folder: &Path) {
         corrupt: None,
         source: Source::Recording {
             path: flown.clone(),
-            date: Some(date),
+            date,
             align: false,
         },
         estimator: vec![config.estimator.clone()],

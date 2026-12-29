@@ -8,7 +8,7 @@
 //! [`Outages::reference`].
 
 use std::fmt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use brant_logs::{ConvertError, ReadError, Run, Span, is_within, read_flight, read_runs};
 use strapdown::uom::si::length::meter;
@@ -61,6 +61,9 @@ pub enum OutageError {
     /// The log says nothing on the flight.
     #[error(transparent)]
     Flight(#[from] ReadError),
+    /// The log is in a local frame.
+    #[error("{}: this log is in a local frame, nowhere on the Earth, so there is no GNSS to lose", .0.display())]
+    LocalLog(PathBuf),
     /// The filter failed on the log.
     #[error("the filter failed at {:.1} s: {cause}", time.as_seconds())]
     Filter {
@@ -138,13 +141,16 @@ struct Lost {
 ///
 /// # Errors
 ///
-/// Returns an [`OutageError`] if the log can't be read, lacks what a filter needs, or is too short for one loss, or if the
-/// filter fails.
+/// Returns an [`OutageError`] if the log can't be read, is nowhere on the Earth, lacks what a filter needs, or is too short for
+/// one loss, or if the filter fails.
 pub fn examine(log: &Path, config: OutageConfig, gnss_delay: Option<f64>) -> Result<Outages, OutageError> {
     if config.length_s == 0 || config.every_s == 0 {
         return Err(OutageError::Zero);
     }
     let runs = read_runs(log, gnss_delay)?;
+    if runs.iter().any(|run| run.is_local) {
+        return Err(OutageError::LocalLog(log.to_owned()));
+    }
     let airborne = read_flight(log)?.airborne;
     let mut losses = Losses {
         config,
@@ -466,7 +472,11 @@ mod tests {
                 })));
             }
         }
-        Run { start, events }
+        Run {
+            is_local: false,
+            start,
+            events,
+        }
     }
 
     fn outages(run: &Run, airborne: Option<&[Span]>) -> Outages {

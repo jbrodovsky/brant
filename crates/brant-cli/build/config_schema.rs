@@ -119,7 +119,16 @@ fn source_items(manifest: &Path) -> Result<BTreeMap<String, Item>> {
     let mut items = BTreeMap::new();
     let external = dependency_config()?;
     for path in [
-        "flight", "drive", "sail", "route", "sensors", "mavlink", "mission", "record", "tags",
+        "flight",
+        "drive",
+        "sail",
+        "route",
+        "sensors",
+        "mavlink",
+        "mission",
+        "record",
+        "tags",
+        "navigation",
     ]
     .map(|name| manifest.join(format!("src/config/{name}.rs")))
     .into_iter()
@@ -206,7 +215,12 @@ fn default_fields(item: &syn::ItemStruct) -> Result<String> {
     for field in &item.fields {
         let ident = field.ident.as_ref().ok_or("unnamed field")?;
         let key = ident.to_string();
-        if !whole_default && setting(&field.attrs, "default")?.is_none() {
+        let default = setting(&field.attrs, "default")?;
+        if !whole_default && default.is_none() {
+            continue;
+        }
+        if let Some(function) = default.as_deref().and_then(public_function) {
+            write!(output, "{key:?}: serde_json::json!(brant_cli::config::{function}()),")?;
             continue;
         }
         let value = if let Some(field_defaults) = setting(&field.attrs, "default")?
@@ -239,6 +253,13 @@ fn default_fields(item: &syn::ItemStruct) -> Result<String> {
     }
     output.push_str("},");
     Ok(output)
+}
+
+/// The public function of a config type that gives a default, as in `default = "MapConfig::default_position_sigma_m"`.
+fn public_function(default: &str) -> Option<&str> {
+    let (_, function) = default.split_once('=')?;
+    let function = function.trim().trim_matches('"');
+    function.contains("::").then_some(function)
 }
 
 /// Default values for defaulted fields inside tagged enum variants, keyed by `"EnumName::kind_tag"`.

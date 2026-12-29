@@ -20,6 +20,8 @@ fixes and the times of the sensors' data. Whatever a log lacks is empty or `None
   that.
 - **Units and frames are the same for all:** SI units, seconds, and north, east and down. Only the vibration stays what the
   autopilot makes of it, because PX4 and ArduPilot measure different things.
+- **A robot in a room is nowhere on the Earth.** Its log says so, and so does `Flight::is_local`. North and up are those of its frame
+  then, and there is no GNSS.
 - **A damaged file gives what can be read.** `Flight::damage` says how much couldn't. A log often ends in the middle of a
   message, because the power went off.
 - **Any other message** can be read as a table of numbers, with `ulog::read` and `dataflash::read`.

@@ -11,6 +11,7 @@ For every command's full arguments, options and defaults, see the [command-line 
 | Guide | What it does |
 |---|---|
 | [Set up](setup.md) | generate a starter config file, or answer questions to build one |
+| [Choose the frame](navigation-frame.md) | fly, drive or sail on the Earth, or in a room or a harbour without GNSS |
 | [Fly](fly.md) | fly a multirotor or a fixed-wing, plan a mission around hills and fences, or replay a flight |
 | [Handle a noisier IMU](noisy-imu.md) | check and respond when an IMU is noisier than configured |
 | [Fly with several IMUs](multiple-imus.md) | run one estimator per IMU and simulate an IMU failure |

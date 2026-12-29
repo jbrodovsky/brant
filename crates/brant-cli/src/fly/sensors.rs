@@ -1,25 +1,44 @@
 //! The sensors of a flight, as `strapdown-physics` simulates them.
 
-use strapdown::uom::si::f64::{AngularVelocity, Length, MagneticFluxDensity, Pressure, Time, Velocity};
+use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, MagneticFluxDensity, Pressure, Time, Velocity};
 use strapdown::uom::si::magnetic_flux_density::microtesla;
 use strapdown::uom::si::pressure::pascal;
-use strapdown::uom::si::{acceleration, angular_velocity, length, time, velocity};
+use strapdown::uom::si::{acceleration, angle, angular_velocity, length, time, velocity};
 use strapdown::{AccelBiasWalk, AccelNoise, GyroBiasWalk, GyroNoise, Micros, SourceId, Vec3};
 use strapdown_physics::{
-    AirspeedErrors, BaroErrors, GnssErrors, GnssLastingErrors, ImuErrors, MagErrors, OdometryErrors, RangeErrors, Seed,
-    SensorErrors, SensorSuite,
+    AirspeedErrors, BaroErrors, GnssErrors, GnssLastingErrors, ImuErrors, MagErrors, OdometryErrors, PoseErrors,
+    RangeErrors, Seed, SensorErrors, SensorSuite,
 };
 
 use super::error::{FlightError, Section};
+use super::local::POSE;
 use super::sources::Sources;
 use super::world::start_sigmas;
 use crate::config::{
     AirspeedConfig, BaroConfig, BaroModel, GnssConfig, GnssModel, ImuConfig, LastingErrorConfig, MagConfig, MagModel,
-    OdometryKind, OdometrySensorConfig, RangeConfig, SensorsConfig,
+    OdometryKind, OdometrySensorConfig, PoseSensorConfig, RangeConfig, SensorsConfig,
 };
 
 /// The simulated sensors that `config` asks for, with only these `sources` of errors.
 pub(super) fn suite(config: &SensorsConfig, sources: Sources, seed: u64) -> Result<SensorSuite, FlightError> {
+    let errors = sources.limit(all_errors(config)?);
+    SensorSuite::new(errors, Seed::single(seed)).map_err(|error| Section::new("[sensors]").refuse(error))
+}
+
+/// The simulated sensors that `config` asks for, and something that sees the `pose` of the vehicle.
+pub(super) fn suite_with(
+    config: &SensorsConfig,
+    pose: Option<PoseErrors>,
+    seed: u64,
+) -> Result<SensorSuite, FlightError> {
+    let errors = SensorErrors {
+        pose,
+        ..all_errors(config)?
+    };
+    SensorSuite::new(errors, Seed::single(seed)).map_err(|error| Section::new("[sensors]").refuse(error))
+}
+
+fn all_errors(config: &SensorsConfig) -> Result<SensorErrors, FlightError> {
     let section = Section::new("[sensors]");
     let (imu, spare_imus) = all_imu_errors(&config.imu)?;
     if config.lidar.is_some() {
@@ -29,7 +48,7 @@ pub(super) fn suite(config: &SensorsConfig, sources: Sources, seed: u64) -> Resu
         crate::tags::tag_locator(tags).map_err(|error| Section::new("[sensors.tags]").refuse(error))?;
     }
     let gnss_delay = config.gnss.as_ref().map_or(Ok(Micros(0)), gnss_delay)?;
-    let errors = SensorErrors {
+    Ok(SensorErrors {
         gnss: config.gnss.as_ref().map(gnss_errors).transpose()?,
         gnss_delay,
         baro: config.baro.as_ref().map(baro_errors).transpose()?,
@@ -39,8 +58,23 @@ pub(super) fn suite(config: &SensorsConfig, sources: Sources, seed: u64) -> Resu
         odometry: both_odometry_errors(&config.odometry)?,
         spare_imus,
         ..SensorErrors::new(imu)
-    };
-    SensorSuite::new(sources.limit(errors), Seed::single(seed)).map_err(|error| section.refuse(error))
+    })
+}
+
+/// The errors of what shows the position and the heading in a local frame.
+pub(super) fn pose_errors(config: &PoseSensorConfig) -> Result<PoseErrors, FlightError> {
+    let section = Section::new("[navigation.pose]");
+    let heading = section.more_than_zero("heading_deg", config.heading_deg)?;
+    Ok(PoseErrors {
+        source: POSE,
+        position: meters(section.more_than_zero("position_m", config.position_m)?),
+        heading: Some(Angle::new::<angle::degree>(heading)),
+        lever_arm: Vec3::zeros(),
+        interval: interval(&section, Some(config.interval_s), Micros(0))?,
+        // Between two samples of the IMU.
+        first_at: Micros(1_000),
+        delay: delay(&section, config.delay_s)?,
+    })
 }
 
 /// Refuses sensors with which a vehicle on the ground can't find out where it is and where it points. It would wait for them

@@ -11,8 +11,8 @@ use brant_examples::{ExampleResult, wants_figure};
 use brant_flight::orientate::vehicle::path::LineOfSight;
 use brant_flight::{
     Armed, Commander, CommanderConfig, CommanderStatus, DifferentialRobot, DifferentialRobotManoeuvres,
-    DifferentialRobotPilot, DifferentialRobotProperties, Disarmed, Fences, Geofence, Mission, MissionItem,
-    OutsideLimits, PathFollower, Place, Request, TurnToHeading, lost_limits,
+    DifferentialRobotPilot, DifferentialRobotProperties, Disarmed, Fences, Geofence, LostLimits, Mission, MissionItem,
+    NavigationFrame, OutsideLimits, PathFollower, Place, Request, TurnToHeading, lost_limits,
 };
 use strapdown::uom::si::f64::{AngularVelocity, Time};
 use strapdown::uom::si::{angular_velocity, length, time};
@@ -60,15 +60,16 @@ fn alignment() -> Result<Alignment, NavError> {
 /// Everything but the mission and the fence.
 fn commander(drive: DifferentialDrive) -> Result<RobotCommander, Box<dyn Error>> {
     let config = CommanderConfig {
+        frame: NavigationFrame::Geodetic,
         actuators_off: WheelRates::default(),
         samples_per_command: 5,
         health_limits: HealthLimits::default(),
         // --8<-- [start:limits]
         // An aircraft goes on until 50 m, because it can't just stop.
-        lost_limits: HealthLimits {
+        lost_limits: LostLimits::from(HealthLimits {
             position: meters(3.0),
-            ..lost_limits()
-        },
+            ..lost_limits().uncertainty
+        }),
         // --8<-- [end:limits]
         // The robot has no use for it.
         return_height: meters(0.0),

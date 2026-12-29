@@ -49,6 +49,16 @@ Flight and boat simulations use the geodetic frame defined by the latitude, long
 `[source.start]`. Their paths use north and east offsets from that start. For GNSS and IMU hardware recordings,
 position is geodetic regardless of which vehicle command captures the log.
 
+In code, `NavigationFrame` says which of the two a position is in. In the `Local` frame, the three numbers of an `Ecef` position are north,
+east and down of your point, a height is above that point (minus the down coordinate), and nothing turns with the Earth. The numbers alone can't tell the
+two apart, so a `CommanderConfig` names the frame. Missions are the same in both: their places count from where the vehicle is
+armed, along the axes of its frame. How a vehicle [starts there](../guides/extending/outside.md#start-without-a-place-on-the-earth) is different, too.
+
+**A log names its frame.** That of [`brant drive`](../guides/cli/drive.md) is local unless you
+[choose the other frame](../guides/cli/navigation-frame.md), so `brant-view` and
+[`brant doctor`](../guides/cli/doctor.md) don't take its positions for places on the Earth. The messages of `brant-msgs` name it as
+well.
+
 ## Limits
 
 - Ellipsoidal height (WGS84) differs from height above mean sea level by up to about 100 m depending on location; do not
@@ -58,7 +68,7 @@ position is geodetic regardless of which vehicle command captures the log.
 - Mission files and QGroundControl expect heights relative to the start rather than the WGS84 ellipsoid.
 - The controllers of `regulate` and the laws of `orientate` accept plain numbers without compile-time unit checks; Brant
   converts to metres, seconds and radians at the boundary.
-- Room coordinates have no geographic origin on the Earth.
+- Room coordinates have no geographic origin on the Earth. A barometer shows only changes of the height there, counted from the start.
 
 ## Related pages
 

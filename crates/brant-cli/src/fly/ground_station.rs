@@ -5,7 +5,7 @@ use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use brant_mavlink::{Adapter, Origin, Output, Reader, Settings, VehicleKind};
+use brant_mavlink::{Adapter, OdometryOrigin, Origin, Output, Reader, Settings, VehicleKind};
 use brant_msgs::{FromVehicle, ToVehicle};
 use strapdown::Micros;
 
@@ -48,10 +48,12 @@ impl GroundStation {
             system_id: config.system_id,
             geoid_height_m: config.geoid_height_m,
             loiter_radius_m: config.loiter_radius_m,
-            odometry_origin: config.odometry.map(|origin| Origin {
-                latitude_deg: origin.latitude_deg,
-                longitude_deg: origin.longitude_deg,
-                height_m: origin.height_m,
+            odometry_origin: config.odometry.map(|origin| {
+                OdometryOrigin::Geodetic(Origin {
+                    latitude_deg: origin.latitude_deg,
+                    longitude_deg: origin.longitude_deg,
+                    height_m: origin.height_m,
+                })
             }),
             ..Settings::new(match kind {
                 config::VehicleKind::Multirotor => VehicleKind::Multirotor,

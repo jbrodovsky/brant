@@ -5,22 +5,26 @@ use core::mem;
 use strapdown::uom::si::f64::{Angle, Length, Velocity};
 use strapdown::uom::si::length;
 use strapdown::{
-    Body, Estimator, Geodetic, Ltp, MeasurementReport, Micros, NavError, NavHealth, RangeSample, Rot, SensorEvent,
-    SensorSample, StartState, TangentPlane,
+    Body, Estimator, Ltp, MeasurementReport, Micros, NavError, NavHealth, RangeSample, Rot, SensorEvent, SensorSample,
+    StartState,
 };
 
 use crate::failsafe::{self, Problems, Reaction};
 use crate::fences::FencesFromStart;
 use crate::ground_watch::GroundWatch;
+use crate::health_watch::{GoesBy, HealthWatch};
 use crate::height_watch::HeightWatch;
 use crate::mode::Activity;
 use crate::pose_memory::PoseMemory;
 use crate::route::Route;
 use crate::{
     Autopilot, AutopilotConfig, CommanderConfig, ControlFault, CourseLaw, Doubts, Failsafe, Failure, FlightState,
-    FromPath, Instruction, Leg, Manoeuvre, Manoeuvres, Mode, MotionLaw, Output, PathFollower, PathPoint,
-    PositionSource, Progress, Situation, SourceRanking, Stage, Status,
+    FromPath, Instruction, LASTING_DOUBT, Leg, Manoeuvre, Manoeuvres, Mode, MotionLaw, NavigationFrame, Output,
+    PathFollower, PathPoint, PositionSource, Progress, Situation, SourceRanking, Stage, Status,
 };
+
+/// How far from its start an estimator may begin, in metres. The height and a lever arm can make a small difference.
+const LARGEST_OFFSET: f64 = 1_000.0;
 
 /// What an armed vehicle is doing, and how it is getting on.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -81,6 +85,8 @@ struct Watch {
     /// With the wide limits. It isn't told of measurements: what counts is how uncertain the navigation is.
     health: NavHealth,
     lost: Doubts,
+    /// For how long one of those has to last until the navigation is lost.
+    lasting: Micros,
     height: HeightWatch,
     loses_height: bool,
     /// Whether a fence forbids the place where the vehicle was in the last step.
@@ -91,7 +97,7 @@ struct Watch {
 /// An armed vehicle.
 pub(crate) struct Flight<E, L, A, V: Manoeuvres> {
     autopilot: Autopilot<E, L, A, V>,
-    health: NavHealth,
+    health: HealthWatch,
     doubts: Doubts,
     route: Route,
     stage: Stage,
@@ -102,6 +108,11 @@ pub(crate) struct Flight<E, L, A, V: Manoeuvres> {
     leg: Option<(Leg, Velocity)>,
     /// Why the autopilot refused that leg, if it did.
     refused_leg: Option<Failure>,
+    /// While another program steers the vehicle, which holds then: until when its last command counts.
+    steered_until: Option<Micros>,
+    /// Whether steering expired while there was no state, so the hold should move to the recovered place.
+    rehold_on_recovery: bool,
+    actuators_off: V::Actuators,
     /// While the vehicle holds: what it goes on with.
     held: Option<Held<V::Memory>>,
     /// While the vehicle comes down because its navigation is lost, and until it is high enough again: what it goes on
@@ -140,6 +151,7 @@ impl<E, L, A, V: Manoeuvres> Flight<E, L, A, V> {
         match self.progress {
             Progress::OnTheGround if self.autopilot_status.state.is_none() => Activity::OnTheGround,
             Progress::OnTheGround | Progress::Committed => Activity::Committed,
+            Progress::InTheAir | Progress::Done if self.steered_until.is_some() => Activity::Steered,
             Progress::InTheAir | Progress::Done => Activity::InTheAir(self.stage.mode),
         }
     }
@@ -153,7 +165,7 @@ where
     V: Manoeuvres,
     V::Command: FromPath,
 {
-    /// Arms a vehicle at `start` to fly `route`.
+    /// Arms a vehicle at `start` to fly `route`. The position of the start is from `source`, or from none if it was assigned.
     ///
     /// # Errors
     ///
@@ -163,21 +175,29 @@ where
         parts: Parts<L, A, V>,
         config: &CommanderConfig<V::Actuators>,
         start: &StartState,
+        source: Option<PositionSource>,
         route: &Route,
     ) -> Result<Self, ControlFault> {
-        let origin = Geodetic::from_ecef(&start.position)?;
-        let health = NavHealth::new(config.health_limits, &estimator.solution())?;
+        let plane = config.frame.plane_at(&start.position)?;
+        check_begins_at(start, &estimator)?;
+        // Something always has to see a vehicle that can lose height, and one that has started from a source.
+        let goes_by = match (parts.vehicle.can_lose_height(), source) {
+            (true, _) if config.frame == NavigationFrame::Local => GoesBy::Sources,
+            (false, None) => GoesBy::Motion,
+            _ => GoesBy::Measurements,
+        };
+        let health = HealthWatch::new(config.health_limits, &estimator.solution(), goes_by)?;
         let watch = Watch {
-            health: NavHealth::new(config.lost_limits, &estimator.solution())?,
+            health: NavHealth::new(config.lost_limits.uncertainty, &estimator.solution())?,
             lost: Doubts::default(),
+            lasting: config.lost_limits.lasting,
             height: HeightWatch::default(),
             loses_height: false,
             is_outside: false,
             failsafe: None,
         };
         let mut doubts = Doubts::default();
-        doubts.update(&health, start.time);
-        let plane = TangentPlane::new(origin);
+        doubts.update_by(start.time, |quantity| health.check(quantity, start.time));
         let start_attitude: Rot<Body, Ltp> = plane.axes().inverse() * start.attitude;
         let autopilot_config = AutopilotConfig {
             plane,
@@ -190,9 +210,13 @@ where
             motion_law,
             vehicle,
         } = parts;
-        let start_place = PathPoint::start(origin.height());
+        let start_place = PathPoint::start(config.frame.height_of(&start.position)?);
+        let mut autopilot = Autopilot::new(estimator, follower, motion_law, vehicle, autopilot_config)?;
+        if let Some(source) = source {
+            autopilot.start_from(source);
+        }
         Ok(Self {
-            autopilot: Autopilot::new(estimator, follower, motion_law, vehicle, autopilot_config)?,
+            autopilot,
             health,
             doubts,
             stage: route.first(),
@@ -201,6 +225,9 @@ where
             memory: V::Memory::default(),
             leg: None,
             refused_leg: None,
+            steered_until: None,
+            rehold_on_recovery: false,
+            actuators_off: config.actuators_off,
             held: None,
             interrupted: None,
             is_low: false,
@@ -215,10 +242,6 @@ where
             state: None,
             autopilot_status: Status::default(),
         })
-    }
-
-    pub(crate) fn start_from(&mut self, source: PositionSource) {
-        self.autopilot.start_from(source);
     }
 
     pub(crate) fn rank_sources(&mut self, ranking: SourceRanking) {
@@ -250,6 +273,40 @@ where
         let held = self.interrupted.take().unwrap_or_else(|| self.interrupt(now));
         self.held = Some(held);
         self.begin(Route::hold(self.stage.item, self.place), now);
+    }
+
+    /// Does what another program commands until this time. The vehicle has to hold.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ControlFault`] if the vehicle can't use the command. It goes on with what it does.
+    pub(crate) fn steer(&mut self, command: V::Command, until: Micros, now: Micros) -> Result<(), ControlFault>
+    where
+        A: Clone,
+        V: Clone,
+    {
+        self.autopilot.check_command(&command)?;
+        self.instruct(Instruction::Command(command), now);
+        self.steered_until = Some(until);
+        Ok(())
+    }
+
+    /// Holds where the vehicle is now, instead of what another program commands. What is held stays.
+    pub(crate) fn end_steering(&mut self, now: Micros) {
+        self.begin(Route::hold(self.stage.item, self.place), now);
+    }
+
+    /// Whether another program steers now. Once its time is over, the vehicle holds where it is by then.
+    fn is_steered(&mut self, now: Micros) -> bool {
+        let Some(until) = self.steered_until else {
+            return false;
+        };
+        if now < until {
+            self.stage = Route::hold(self.stage.item, self.place);
+        } else {
+            self.end_steering(now);
+        }
+        now < until
     }
 
     /// Goes on with what is held. If the vehicle is low after a descent, it climbs first.
@@ -340,7 +397,7 @@ where
         let path = self.refused_leg.or(self.autopilot_status.path);
         Problems {
             part: failsafe::lasting_failure(&self.autopilot_status, now),
-            navigation: self.watch.lost.first_lasting(now),
+            navigation: self.watch.lost.first_lasting(self.watch.lasting, now),
             path: path.filter(|failure| failsafe::has_lasted(failure, now)),
             loses_height: self.watch.loses_height,
             fence: fences.forbidding(self.place.into()),
@@ -372,6 +429,8 @@ where
         self.memory = V::Memory::default();
         self.leg = None;
         self.refused_leg = None;
+        self.steered_until = None;
+        self.rehold_on_recovery = false;
         self.watch.height = HeightWatch::default();
     }
 
@@ -386,7 +445,7 @@ where
     pub(crate) fn decide(&mut self, now: Micros, fences: &FencesFromStart) -> Option<End> {
         let needs = self.stage.mode.needs();
         let has_not_left = self.stage.mode == Mode::TakeOff && self.progress == Progress::OnTheGround;
-        if has_not_left && self.doubts.have_lasted(needs, now) {
+        if has_not_left && self.doubts.have_lasted(needs, LASTING_DOUBT, now) {
             return Some(End::GaveUp(self.doubts));
         }
 
@@ -394,7 +453,25 @@ where
             return Some(end);
         }
 
+        if self.steered_until.is_some_and(|until| now >= until) {
+            self.end_steering(now);
+            if self.state.is_none() {
+                if let Some(last) = self.autopilot.last_state() {
+                    self.fly(last, now);
+                } else {
+                    self.autopilot.set_actuators(self.actuators_off);
+                }
+                self.rehold_on_recovery = true;
+            }
+        }
+
         let state = self.state?;
+        if self.rehold_on_recovery {
+            self.rehold_on_recovery = false;
+            if self.stage.mode == Mode::Hold && self.steered_until.is_none() {
+                self.end_steering(now);
+            }
+        }
         let progress = self.fly(state, now);
         // A vehicle that waits just stands there. Its navigation decides when that is over, whatever the vehicle says.
         let (progress, is_over) = if self.stage.manoeuvre == Manoeuvre::Wait {
@@ -416,6 +493,9 @@ where
 
     /// Asks the vehicle how to fly the present manoeuvre, and tells the autopilot.
     fn fly(&mut self, state: FlightState, now: Micros) -> Progress {
+        if self.is_steered(now) {
+            return Progress::InTheAir;
+        }
         // If there is no leg, or a refused one, the autopilot's setpoint is still that of a leg before.
         let follows_leg = self.leg.is_some() && self.refused_leg.is_none();
         let deviations = self.estimator().solution().position_covariance;
@@ -471,8 +551,8 @@ where
             report(measurement);
         });
         let solution = autopilot.estimator().solution();
-        health.add_solution(&solution);
-        self.doubts.update(&self.health, now);
+        health.add_solution(&solution, &status.outside);
+        self.doubts.update_by(now, |quantity| health.check(quantity, now));
         self.watch.health.add_solution(&solution);
         self.watch.lost.update(&self.watch.health, now);
         if let Some(state) = &state {
@@ -545,4 +625,14 @@ where
             }
         }
     }
+}
+
+/// Refuses an `estimator` that doesn't begin at the `start` that it was made from. That happens if it navigates in another frame.
+fn check_begins_at(start: &StartState, estimator: &impl Estimator) -> Result<(), ControlFault> {
+    let offset = (estimator.solution().position - start.position).norm();
+    if !offset.is_finite() || offset > Length::new::<length::meter>(LARGEST_OFFSET) {
+        let why = "the estimator doesn't begin at the start of the vehicle: is it in the same navigation frame?";
+        return Err(ControlFault::Setting(why));
+    }
+    Ok(())
 }

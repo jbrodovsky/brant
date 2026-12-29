@@ -4,8 +4,12 @@
 //! a robot touches anything. A [`Lidar`] looks at it from a robot that moves, and a [`LidarRobot`] is such a robot, on two wheels
 //! with encoders.
 //!
-//! The world is flat: everything is as seen from above, and as high as the lidar. That is enough to test mapping and
+//! The world is flat: everything is as seen from above, and the walls reach up to any height. Only a lidar in the air also sees the
+//! floor, if it [leans](Lean). That is enough to test mapping and
 //! driving, and thousands of times faster than a 3D engine.
+//!
+//! The rooms are nowhere on the Earth. Positions are metres north, east and down of the origin of the floor plan, in the local frame
+//! of [`TangentPlane::local`](strapdown::TangentPlane::local).
 //!
 //! This is for a simulation on a desktop computer. Unlike the crates that fly, it allocates and reads files.
 
@@ -18,9 +22,9 @@ mod scene;
 
 pub use error::WorldError;
 pub use geometry::Wall;
-pub use lidar::{Lidar, LidarConfig, Scan};
+pub use lidar::{Lean, Lidar, LidarConfig, Scan};
 pub use plan::FloorPlan;
-pub use robot::{LidarRobot, MotionSensors, Seen, WHEELS, navigator, plane, position, seen_from};
+pub use robot::{LidarRobot, MotionSensors, Seen, WHEELS, navigator, position, seen_from};
 pub use scene::Scene;
 
 /// The README, so that its examples are compiled with the documentation tests.
