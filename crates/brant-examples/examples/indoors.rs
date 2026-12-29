@@ -470,7 +470,7 @@ fn commander(finds_the_start: bool) -> Result<Box<RoomCommander>, Box<dyn Error>
     Ok(commander.map(Box::new)?)
 }
 
-/// Up to 1.5 m, round a rectangle, and down. The places count from where the vehicle starts.
+/// Up to 1.5 m, round a square, and down. The places count from where the vehicle starts.
 fn mission() -> Result<Mission, Box<dyn Error>> {
     let height = meters(1.5);
     let corner = |[north, east]: [f64; 2]| MissionItem::Waypoint {

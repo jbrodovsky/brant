@@ -74,5 +74,6 @@ often larger; this is one of the worst of 24 runs with different noise. If there
 
 - [Many vehicles](many.md): fly multiple independent vehicles in one process.
 - [How a two-propeller boat steers and holds position](../../concepts/boats.md): mission mapping and holding a place in a current.
+- [Sail without GNSS](../../guides/extending/outside.md#sail-without-gnss): navigate in a basin or a harbour from a pose that you assign.
 - [Sail](../../guides/cli/sail.md): run a boat mission from a config file.
 - [Flight settings](../../reference/flight-settings.md): `PropellerBoatProperties`, `PropellerBoatManoeuvres` and `otter`.

@@ -21,6 +21,7 @@ None needs hardware or data. With `-- --figure` at the end, a program also draws
 | [`outside`](https://github.com/jbrodovsky/brant/blob/main/crates/brant-examples/examples/outside.rs) | GNSS is lost, with and without another source of positions | [Sources of positions](../guides/extending/outside.md#example) |
 | [`ranking`](https://github.com/jbrodovsky/brant/blob/main/crates/brant-examples/examples/ranking.rs) | GNSS is led astray, and the order of the sources decides what happens | [Sources of positions](../concepts/position-sources.md#which-source-goes-first) |
 | [`without_gnss`](https://github.com/jbrodovsky/brant/blob/main/crates/brant-examples/examples/without_gnss.rs) | a whole mission without a GNSS receiver | [Sources of positions](../guides/extending/outside.md#arming-without-gnss) |
+| [`indoors`](https://github.com/jbrodovsky/brant/blob/main/crates/brant-examples/examples/indoors.rs) | a multirotor in a room, by a lidar and by tags, and what it does when it sees nothing any more | [Sources of positions](../guides/extending/outside.md#fly-in-a-room) |
 | [`many_vehicles`](https://github.com/jbrodovsky/brant/blob/main/crates/brant-examples/examples/many_vehicles.rs) | two vehicles in one process, or as many as you like, and missions from outside of the autopilot | [Many vehicles](flight/many.md) |
 
 ## Robots on wheels and boats

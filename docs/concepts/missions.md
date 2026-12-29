@@ -71,6 +71,27 @@ If several conditions trigger at once, the first row in the table wins. Everythi
 A [robot on wheels](../learn/flight/wheels.md#whole-missions) stops instead of coming down and has no height to lose.
 A [boat](../learn/flight/boats.md) stops its propellers and drifts.
 
+### In a room or a harbour
+
+The table is the same in a [local frame](frames-and-units.md#rooms), but 50 m would be far too much. With `indoor_lost_limits`, the
+navigation of a multirotor is lost once its position or height is uncertain by 25 cm. With `otter::harbour_lost`, that of the boat is lost at 2 m.
+
+| What is lost | x500 | Otter |
+|---|---|---|
+| Position and heading | comes down after 8 to 9 s, stands after 11 to 12 s | stops after 6 to 7 s, or after 2 minutes with a log for its speed |
+| Height, beside a flat lidar | comes down after 13 s, stands after 16 to 20 s | needs none |
+| One of two sensors for the height | flies on | |
+| All but the IMU | comes down as without a position, stands after 11 to 14 s | stops after 7 s |
+| The IMU, or everything | motors off after 0.14 s | everything: stops after 0.4 s; only the IMU: sails on |
+
+These times include the 5 s for which the navigation has to be lost before the vehicle acts (`LASTING_DOUBT`). If the source comes back in
+time, the mission goes on.
+
+**Leave room around the way.** Without a position, the vehicle doesn't notice that it drifts. Until the x500 stood on the floor, it was up to
+6 m beside its line. The boat was up to 5 m off when it stopped, and up to 10 m in waves of 30 cm with only its IMU left.
+
+**A fence holds until the navigation is lost, and not after that.** In the seconds before, it is as exact as the navigation.
+
 ### Geofences and origins
 
 Geofences are fixed to the Earth: corners are given in metres from an origin latitude and longitude. Mission waypoints are
@@ -87,6 +108,8 @@ with `Fences::local`. A vehicle whose fences are in the other kind of frame refu
 - **A single IMU that is wrong but keeps running.** With [two or three IMUs](../guides/cli/multiple-imus.md), another takes
   over.
 - **A heading wrong by more than the navigation reports**, such as near a magnet.
+- **A loss of height in a room.** The check for that looks for 20 m. While another program steers a vehicle, nothing checks its height
+  outdoors, either.
 - **An empty battery**, because no battery is modelled in the simulation yet.
 
 ### How far this was tested
@@ -100,6 +123,7 @@ harder than 1.5 m/s.
 - [Multirotor](../learn/flight/multirotor.md) and [Fixed-wing](../learn/flight/fixed-wing.md): fly missions from the CLI.
 - [Robots on wheels](../learn/flight/wheels.md) and [Boats](../learn/flight/boats.md): ground and surface missions in Rust.
 - [Many vehicles](../learn/flight/many.md): run multiple `Commander` instances with shared geofences.
+- [Sources of positions](../guides/extending/outside.md#fly-in-a-room): fly in a room or sail in a harbour without GNSS.
 - [Fly](../guides/cli/fly.md): run missions from config files.
 - [Firmware and messages](../guides/extending/firmware.md): link a companion computer to a `Commander`.
 - [When a part fails](failures.md): per-step fault handling inside `Autopilot`.

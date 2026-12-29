@@ -68,7 +68,8 @@ See [Position sources and ranking](../../concepts/position-sources.md#which-sour
 A disarmed vehicle finds out where it stands from the best source that it has heard for 5 s, so it needs no GNSS. Three things
 are different then:
 
-- **The source has to know the height too.** The vehicle starts from its position in all three directions.
+- **On the Earth, the source has to know the height too.** The vehicle starts from its position in all three directions. In a room, a
+  [range finder or a barometer](#fly-in-a-room) can show the height instead.
 - **It has to say where it is in the frame of the vehicle.** For one that navigates on the Earth, a place in a hall has to be turned
   into latitude, longitude and height once. One [in a local frame](#start-without-a-place-on-the-earth) takes it as it is.
 - **The vehicle still needs a heading.** That comes from its magnetometer, unless you
@@ -120,8 +121,8 @@ no heading: nothing from heading source 1 in the last 5 s
 
 If you know the heading yourself, state it with `HeadingOrigin::Stated`. Nothing checks that one.
 
-**In flight, the headings aren't used.** The gyroscopes hold the heading that the vehicle started with, and the positions
-correct it when it speeds up or slows down.
+**In flight, an `Ins` doesn't use the headings.** The gyroscopes hold the heading that the vehicle started with, and the positions
+correct it when it speeds up or slows down. A `LocalNavigator` [in a room](#fly-in-a-room) uses them all the time.
 
 An x500 flew 20 times through a simulated hall, 8 m there and back at a height of 3 m, with neither GNSS nor a magnetometer.
 Motion capture was good to 2 mm and 0.2°, and the vehicle believed it to 1 cm. It strayed at most 11 cm to the side, and landed
@@ -179,6 +180,98 @@ longer than the `silence` of its `health_limits`.
 **Watch `Status::outside` if there is a source, too.** If the robot stood somewhere else than you said, all that the source says is rejected.
 Then the position is doubted after the `silence`, but that doesn't stop the robot. If the source comes and goes, so does the doubt.
 
+### Fly in a room
+
+A multirotor navigates in a room with strapdown's `LocalNavigator`. It goes by the IMU, by something that sees where the vehicle is, and by
+something that shows the height:
+
+| What sees it | Position | Heading | Height |
+|---|---|---|---|
+| [Motion capture](drivers.md#motion-capture) | yes | yes | yes |
+| [Tags on the walls](tags.md) | yes | yes | yes |
+| A flat lidar and [a map](../../learn/rooms/localize.md) | yes | yes | no: add a range finder or a barometer |
+
+A `Commander` takes it with limits that suit a room. Those for aircraft would let it fly on until its position is uncertain by 50 m:
+
+```rust
+--8<-- "crates/brant-examples/examples/indoors.rs:commander"
+```
+
+It starts where a source sees it, or at a pose that you assign, and the navigation begins there:
+
+```rust
+--8<-- "crates/brant-examples/examples/indoors.rs:alignment"
+```
+
+**Heights count up from the origin, so a height is minus the down coordinate.** Put the origin on the floor, and the range finder shows the
+height as it is. If the origin is where the middle of the standing vehicle is, tell the `LocalConfig` that its `floor` is lower.
+
+**A barometer has no floor.** Its first reading after the arming counts as the height of the start, and the later ones show only changes.
+The weather changes the pressure as well, often by as much as 20 cm of height in a minute. So prefer a range finder.
+
+#### By a lidar
+
+A `Localizer` lays the scans on the map. It has to know how the vehicle moved during a scan and since the last one. There are no wheels to
+tell it, so that comes from the gyroscope and from the speed of the navigation:
+
+```rust
+--8<-- "crates/brant-examples/examples/indoors.rs:motion"
+```
+
+**Take the turns from the gyroscope and not from the attitude of the navigation.** That one follows the headings of the lidar itself, which
+would count twice. `Estimator::rate` is `None` for a navigation with an IMU.
+
+A `Localizer` is only sure after it has moved a little. On the ground it can't, so the first positions are those that fit to where you
+said that it stands:
+
+```rust
+--8<-- "crates/brant-examples/examples/indoors.rs:located"
+```
+
+These become a position without a height, and a heading:
+
+```rust
+--8<-- "crates/brant-examples/examples/indoors.rs:samples"
+```
+
+#### By tags
+
+The same vehicle finds itself by [tags](tags.md) with this instead, and needs nobody to tell it its start:
+
+```rust
+--8<-- "crates/brant-examples/examples/indoors.rs:locator"
+```
+
+#### Run it
+
+A simulated x500 flies round a square of 4 m in a room of 10 m by 8 m, 1.5 m high, once by each:
+
+```bash
+cargo run --release -p brant-examples --example indoors
+```
+
+```text
+how far off, in centimetres:   mean  worst  landing
+  by a lidar and a map          2.9    8.1      3.6
+  by tags                       2.0   10.6      1.7
+without the lidar from 25 s on:
+  after 8.0 s: the navigation is lost: the position is too uncertain, so it comes down
+  after 10.6 s: it stands on the floor
+```
+
+![How far off the position was over the time, by a lidar and by tags. Both stay below 11 cm, and are worst at the corners.](../../figures/indoors.svg)
+
+[Missions and failsafes](../../concepts/missions.md#in-a-room-or-a-harbour) says what happens when a sensor stops, and how much room that takes.
+
+### Sail without GNSS
+
+A boat in a basin or a harbour navigates on a plane, with a `PlanarNavigator` and `otter::planar_config`. It starts at the origin or at a
+pose that you assign, without waiting, and it needs no height. Give it the manoeuvres of `otter::harbour_manoeuvres` and the limits of
+`otter::harbour_lost`. The rest is as [on open water](../../learn/flight/boats.md).
+
+**Something has to show its position:** cameras or tags on the shore, for example. A log that measures its speed through the water, and a
+gyroscope, carry it on for a while. In a current, that log shows the wrong speed over the ground.
+
 ### What to send
 
 - **When it was measured,** on the clock of the vehicle. Not when it was sent.
@@ -214,6 +307,12 @@ Then whole missions from the arming to the landing, 60 m there and back, with po
 nothing from GNSS, or GNSS that is 1 km off from the start on. All 20 flights finished, and landed 1.5 m from the start on
 average and 3.8 m at most.
 
+**In a room, only simulated vehicles have flown.** The simulated lidar leans with the vehicle: a wall then seems further away than it is, and a
+beam may end on the floor. The walls reach up to any height and the floor is level, so nothing was tried with tables, low walls or stairs. In
+the flight above, the vehicle leaned by up to 20° at the corners, and single positions of the lidar were up to 22 cm off then, although the `Localizer`
+said 2 cm. Fly gently, or a lidar isn't good for more than that. Several IMUs aren't supported there, and nothing maps a room in
+three dimensions.
+
 Checks find what is implausible, not prove that a source is right: a leader that drifts slowly can still pull the vehicle away. See [Position sources and ranking](../../concepts/position-sources.md#limits) for the ranking test results and failure modes.
 
 ## Next
@@ -221,3 +320,4 @@ Checks find what is implausible, not prove that a source is right: a leader that
 - [Position sources and ranking](../../concepts/position-sources.md): how messages are checked and how Brant decides which source leads.
 - [Drivers](drivers.md#motion-capture): connect OptiTrack motion capture.
 - [A camera and AprilTags](tags.md): locate a vehicle indoors with AprilTags.
+- [Missions and failsafes](../../concepts/missions.md#in-a-room-or-a-harbour): what a vehicle does indoors when it sees nothing any more.

@@ -22,7 +22,8 @@ A `PropellerBoatPilot` runs the same `Mission` file as an aircraft and ignores h
 
 When navigation is lost, the boat stops its propellers and drifts (`descend` mode). If navigation recovers within
 `waiting_time` (two minutes for the Otter), it resumes the mission from wherever it drifted; otherwise it disarms. Because
-a boat can stop pushing, it uses a tighter lost-position limit (10 m) than an aircraft (50 m).
+a boat can stop pushing, it uses a tighter lost-position limit (10 m) than an aircraft (50 m). In a harbour without GNSS, it
+uses [2 m](missions.md#in-a-room-or-a-harbour).
 
 ### Holding a place in a current
 

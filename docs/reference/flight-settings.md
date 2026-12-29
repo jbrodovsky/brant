@@ -32,7 +32,7 @@ Three modules in `brant_flight` supply matched sets of settings that have been f
 |---|---|---|---|
 | `AutopilotConfig` | `plane` | `TangentPlane` | Plane on which control works; a local one puts the autopilot in a local frame |
 | `AutopilotConfig` | `samples_per_command` | `u32` | Outer path/vehicle loops run every `samples_per_command` IMU samples |
-| `AutopilotConfig` | `outside` | `OutsideLimits` | Default assumes no outside position is better than 0.5 m (for GNSS); lower for motion capture |
+| `AutopilotConfig` | `outside` | `OutsideLimits` | Default assumes no outside position is better than 0.5 m (for GNSS); lower for motion capture, tags or a lidar |
 | `CommanderConfig<A>` | `frame` | `NavigationFrame` | `Geodetic` or `Local`; the alignment, the estimator and the fences have to be for the same one, or it doesn't arm |
 | `CommanderConfig<A>` | `actuators_off` | `A` | Actuator output while disarmed |
 | `CommanderConfig<A>` | `samples_per_command` | `u32` | Forwarded to `AutopilotConfig` |
@@ -65,6 +65,9 @@ start within 100 km of the origin.
 | `lost_limits()` | `velocity` | 5 m/s (RMS) | Velocity uncertainty |
 | `lost_limits()` | `tilt` | 5° (RMS) | Roll/pitch uncertainty |
 | `lost_limits()` | `heading` | 45° (RMS) | Heading uncertainty |
+| `indoor_lost_limits()` | `position`, `height` | 0.25 m (RMS) | The same for a multirotor in a room; also 0.5 m/s and 20° of heading |
+| `indoor_health_limits()` | `position`, `height` | 0.15 m (RMS) | When it doesn't take off in a room; also 0.2 m/s, 10° of heading and 3 s of silence |
+| `otter::harbour_lost()` | `position` | 2 m (RMS) | For the boat without GNSS; also 0.5 m/s and 20° of heading |
 
 ### Multirotor
 
