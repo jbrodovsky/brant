@@ -663,14 +663,21 @@ fn a_robot_on_the_earth_can_have_a_map() {
     let first = Drive.run("map_first", "", "", &[]);
     assert!(first.is_success);
     let map = first.log.with_file_name("map.yaml");
-    let more = format!(
-        "{}[map]\nfile = \"{}\"\nnorth_m = 1.05\neast_m = 0.95\nheading_deg = 3.0\n",
-        section("frame = \"geodetic\"\n", FLOOR_PLAN),
-        map.display()
-    );
-    let done = Drive.run("map_then", "", &more, &[]);
-    assert_went_well(Drive, &done, FrameKind::Geodetic);
-    assert!(done.text.contains("found itself"), "{}", done.text);
+    // From the pole, every way is south, but the robot drives by its map.
+    let pole = "origin = { latitude_deg = 90.0, longitude_deg = 0.0, height_m = 0.0 }\n";
+    for (name, place) in [("map_then", FLOOR_PLAN), ("map_at_the_pole", pole)] {
+        let more = format!(
+            "{}[map]\nfile = \"{}\"\nnorth_m = 1.05\neast_m = 0.95\nheading_deg = 3.0\n",
+            section(ON_EARTH, place),
+            map.display()
+        );
+        let done = Drive.run(name, "", &more, &[]);
+        assert!(done.is_success, "{name}: {}{}", done.text, done.error);
+        assert!(done.text.contains("found itself"), "{name}: {}", done.text);
+        if place == FLOOR_PLAN {
+            assert_went_well(Drive, &done, FrameKind::Geodetic);
+        }
+    }
 }
 
 /// The presets are those of the code, and a number that is stated wins.
