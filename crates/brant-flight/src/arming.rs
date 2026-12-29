@@ -11,7 +11,7 @@ use crate::{ControlFault, Manoeuvres, Mission, Mode, Stage};
 /// One thing that keeps a vehicle from being armed. It prints as a sentence for whoever waits for it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Obstacle {
-    /// The [`Alignment`](strapdown::Alignment) can't say yet where the vehicle is and how it stands.
+    /// The [`Aligner`](strapdown::Aligner) can't say yet where the vehicle is and how it stands.
     Alignment(Missing),
     /// No mission was loaded.
     NoMission,

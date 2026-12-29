@@ -43,6 +43,10 @@ The controllers of regulate and the laws of orientate take plain numbers. Brant 
 A robot in a room has no place on the Earth. Its maps and goals are metres north and east of a point that you choose, so
 `--to 7.5,9.5` is 7.5 m north and 9.5 m east. North is up on the map.
 
+In code, `NavigationFrame` says which of the two a position is in. In the `Local` frame, the three numbers of an `Ecef` position are north,
+east and down of your point, a height is above that point, and nothing turns with the Earth. The numbers alone can't tell the
+two apart. How a vehicle [starts there](../guides/extending/outside.md#start-without-a-place-on-the-earth) is different, too.
+
 ## Limits
 
 - Ellipsoidal height (WGS84) differs from height above mean sea level by up to about 100 m depending on location; do not

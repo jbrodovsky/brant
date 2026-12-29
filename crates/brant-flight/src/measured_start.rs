@@ -1,8 +1,8 @@
 //! A start that also says how noisy the IMU is, for the estimator that begins there.
 
 use strapdown::{
-    Aligner, Alignment, ExcessNoise, ImuId, InsNoise, Micros, NavError, NotAligned, PositionOrigin, SensorEvent,
-    StartState,
+    Aligner, Alignment, ExcessNoise, ImuId, InsNoise, Micros, NavError, NavSolution, NotAligned, PositionOrigin,
+    SensorEvent, StartState,
 };
 
 /// Where a flight begins, and the noise that its estimator should be told.
@@ -56,6 +56,10 @@ impl Aligner for MeasuredAlignment {
 
     fn start_over(&mut self) {
         self.0.start_over();
+    }
+
+    fn start_over_after(&mut self, end: &NavSolution) {
+        self.0.start_over_after(end);
     }
 
     fn take_positions_from(&mut self, origin: PositionOrigin) {

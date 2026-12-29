@@ -137,6 +137,14 @@ impl Aligner for AnyAligner {
         }
     }
 
+    fn start_over_after(&mut self, end: &NavSolution) {
+        match self {
+            Self::One(alignment) => alignment.start_over_after(end),
+            Self::Two(alignment) => alignment.start_over_after(end),
+            Self::Three(alignment) => alignment.start_over_after(end),
+        }
+    }
+
     fn take_positions_from(&mut self, origin: PositionOrigin) {
         match self {
             Self::One(alignment) => alignment.take_positions_from(origin),

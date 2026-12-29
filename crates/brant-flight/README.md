@@ -17,6 +17,8 @@ This crate is the core of [Brant](../../README.md). It has:
   isn't turned in that time, and it keeps its thrust;
 - a listener (`outside`) for positions and velocities from another source, such as a program on a companion computer. The
   vehicle flies the same without any, and the status says of each source whether it is of use;
+- a start in a frame that is nowhere on the Earth (`LocalAlignment`), such as that of a room: at once on a plane, and with an
+  IMU at rest in three dimensions. `NavigationFrame` says what a position means there;
 - a ranking of the sources of positions, GNSS among them (`SourceRanking`): the best one that works leads, and the others
   are only compared with the navigation;
 - the state that control works on, relative to a local tangent plane (`FlightState`), made from a
