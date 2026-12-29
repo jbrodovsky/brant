@@ -16,7 +16,7 @@ Commands:
   fly      Fly a multirotor or a fixed-wing in a simulator, as a config file says, and print how it went
   budget   Say which error of a sensor costs a flight the most
   plan     Plan a mission to a goal and back, around fences and hills, and write it to a file
-  drive    Let a robot map simulated rooms, and then drive where you say by that map
+  drive    Let a robot map simulated rooms, or give it a map of them, and have it drive where you say by that map
   sail     Sail a boat through a mission in a simulator, as a config file says, and print how it went
   record   Read a GNSS receiver and an IMU on a Linux computer, navigate with them, and write a log that can be replayed
   doctor   Say what is wrong with the navigation in a flight log of PX4, ArduPilot or Brant, and how it shows
@@ -150,9 +150,11 @@ Options:
 ## `brant drive`
 
 ```text
-Let a robot map simulated rooms, and then drive where you say by that map.
+Let a robot map simulated rooms, or give it a map of them, and have it drive where you say by that map.
 
-It takes a config file with the same sections as that of `fly`, or just --to. The rooms are an office of six, unless there is a floor plan. The folder gets drive.mcap, a log with what the sensors measured, the poses that the robot made of it and the truth, a plot, track.svg, and the map. It is an error if the robot gives a goal up or touches a wall.
+It takes a config file with the same sections as that of `fly`, or just --to. The rooms are an office of six, unless there is a floor plan. With the map of an earlier drive in the [map] section of its config, the robot doesn't map them again, but finds itself on it.
+
+The folder gets drive.mcap, a log with what the sensors measured, the poses that the robot made of it and the truth, and a plot, track.svg. If the robot has made a map, that is there, too. It is an error if the robot gives a goal up, touches a wall, or stops before its last goal: because its lidar falls silent, it doesn't find itself on its map, or its autopilot gives up. Nor may it fail to come to rest in the end.
 
 Usage: brant drive [OPTIONS] [CONFIG]
 
@@ -413,7 +415,7 @@ Commands:
   fly      Fly a multirotor or a fixed-wing in a simulator, as a config file says, and print how it went
   budget   Say which error of a sensor costs a flight the most
   plan     Plan a mission to a goal and back, around fences and hills, and write it to a file
-  drive    Let a robot map simulated rooms, and then drive where you say by that map
+  drive    Let a robot map simulated rooms, or give it a map of them, and have it drive where you say by that map
   sail     Sail a boat through a mission in a simulator, as a config file says, and print how it went
   record   Read a GNSS receiver and an IMU on a Linux computer, navigate with them, and write a log that can be replayed
   doctor   Say what is wrong with the navigation in a flight log of PX4, ArduPilot or Brant, and how it shows
@@ -460,7 +462,7 @@ Usage: brant help plan
 ## `brant help drive`
 
 ```text
-Let a robot map simulated rooms, and then drive where you say by that map
+Let a robot map simulated rooms, or give it a map of them, and have it drive where you say by that map
 
 Usage: brant help drive
 ```

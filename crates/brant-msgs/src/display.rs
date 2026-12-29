@@ -20,7 +20,7 @@ impl fmt::Display for Refusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let original = match *self {
             Self::NotReady(reasons) => return write!(f, "the vehicle isn't ready: {reasons}"),
-            Self::Fault(fault) => return write!(f, "the vehicle can't start: {fault}"),
+            Self::Fault(fault) => return write!(f, "the vehicle can't do that: {fault}"),
             Self::Disarmed => autopilot::Refusal::Disarmed,
             Self::Armed => autopilot::Refusal::Armed,
             Self::OnTheGround => autopilot::Refusal::OnTheGround,

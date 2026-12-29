@@ -99,6 +99,12 @@
 //! ([`Armed::autopilot`]). Most of that changes nothing. When it gets serious, the vehicle returns, comes down or
 //! switches its motors off, and [`Armed::failsafe`] says why. The module [`failsafe`](crate::failsafe) has the table.
 //!
+//! # When another program finds the way
+//!
+//! A [`Mission`] has all its places before the vehicle is armed. A robot that finds its way through rooms by a lidar can't know
+//! them. Such a program steers the vehicle while it [holds](crate::Mode::Hold), with [`Commander::steer`]. If the program hangs,
+//! the vehicle holds where it is.
+//!
 //! **Call the step from a clock, and not only when a sample comes.** Without a call, nobody notices that the IMU is
 //! silent, and an x500 turns over within a tenth of a second.
 
@@ -113,7 +119,7 @@ use strapdown::{
 
 use crate::fences::FencesFromStart;
 use crate::flight::{End, Flight, Parts};
-use crate::mode::{Activity, Decision, answer};
+use crate::mode::{Activity, Decision, answer, check_steerable};
 use crate::outside::as_believed;
 use crate::route::Route;
 use crate::start_source::StartSources;
@@ -382,13 +388,14 @@ where
         let activity = self.flight.as_ref().map_or(Activity::Disarmed, Flight::activity);
         let decision = answer(activity, request)?;
         let is_outside = self.flight.as_ref().is_some_and(Flight::is_outside_fence);
-        if is_outside && matches!(decision, Decision::Hold | Decision::GoOn) {
+        if is_outside && matches!(decision, Decision::Hold | Decision::EndSteering | Decision::GoOn) {
             return Err(Refusal::OutsideFence);
         }
         match (decision, &mut self.flight) {
             (Decision::Arm, _) => self.arm()?,
             (Decision::Disarm, _) => self.disarm(),
             (Decision::Hold, Some(flight)) => flight.hold(now),
+            (Decision::EndSteering, Some(flight)) => flight.end_steering(now),
             (Decision::GoOn, Some(flight)) => flight.go_on(now),
             (Decision::Return, Some(flight)) => flight.turn_back(now),
             (Decision::Land, Some(flight)) => flight.land(now),
@@ -396,6 +403,40 @@ where
             (_, None) => {}
         }
         Ok(())
+    }
+
+    /// Steers a vehicle that [holds](crate::Mode::Hold) by this `command`, from the next step on until the time `until`.
+    ///
+    /// This is for a program that finds the way as it goes, which no [`Mission`] can say beforehand: one that drives round what a
+    /// lidar sees, or a person with a joystick. Arm the vehicle, ask it to [hold](Request::Hold) once it is on its mission, and call
+    /// this again and again. The newest command counts.
+    ///
+    /// **If nobody calls it any more, the vehicle holds where it is once the time is over.** So keep that short: a few times as long
+    /// as the program needs for the next command.
+    ///
+    /// The estimator, the controllers, the [fences](Fences) and the [failsafes](crate::failsafe) go on as in any hold, but for one:
+    /// **nobody notices if the vehicle loses height.** Only a leg says how high it should be, and a command is none. So a steered
+    /// fixed-wing has no [`LosesHeight`](crate::Failsafe::LosesHeight), and goes on believing an airspeed sensor that is wrong. Whoever
+    /// steers it has to watch its height.
+    ///
+    /// A [`Request`] that isn't refused ends the steering at once. To stop the vehicle where it is, ask it to [hold](Request::Hold):
+    /// it can still [go on](Request::Continue) later with what it held before. **The commander doesn't know who steers**, and takes the next
+    /// command after that, too. So the program also has to be told to stop.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`Refusal`], and the vehicle goes on with what it does:
+    ///
+    /// - if it doesn't hold, also if that is because a failsafe has ended it;
+    /// - a [`Fault`](Refusal::Fault) if it can't use the command as it flies now, such as one with a number that isn't finite. The
+    ///   command is tried on a copy of its controllers first. Otherwise, it would fail in flight, and the actuators would go off.
+    ///   A command that passes can still fail later, if the vehicle flies differently by then.
+    pub fn steer(&mut self, command: V::Command, until: Micros) -> Result<(), Refusal> {
+        let Some(flight) = &mut self.flight else {
+            return Err(Refusal::Disarmed);
+        };
+        check_steerable(flight.activity())?;
+        flight.steer(command, until, self.now).map_err(Refusal::Fault)
     }
 
     /// The estimator with the solution that the last step worked with. `None` while the vehicle is disarmed.

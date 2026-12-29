@@ -66,10 +66,14 @@ pub struct DriveFile {
     /// here, which [`read`](Self::read) reads.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub sensors: Option<SensorsConfig>,
+    /// A map of the rooms that the robot has already, and where it stands on it. `None` lets it map them first, from the start of the
+    /// floor plan.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub map: Option<MapConfig>,
     /// Where to go, one after the other.
     /// Unit: none (dimensionless or a table). Default: empty list.
     pub goal: Vec<PlaceConfig>,
-    /// Parts of the floor that are closed, or where the robot has to be slow. They hold once it has mapped the rooms.
+    /// Parts of the floor that are closed, or where the robot has to be slow. They hold once it drives to its goals.
     /// Unit: none (dimensionless or a table). Default: empty list.
     pub zone: Vec<ZoneConfig>,
     /// Where the results go.
@@ -90,6 +94,7 @@ impl DriveFile {
                 kind: RobotKind::DifferentialDrive,
             },
             sensors: None,
+            map: None,
             goal: Vec::new(),
             zone: Vec::new(),
             output: Output::new(folder),
@@ -125,6 +130,9 @@ struct DriveSections {
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     sensors: Option<SensorsSection>,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    map: Option<MapConfig>,
     #[serde(default, deserialize_with = "goal_sections")]
     /// Unit: none (dimensionless or a table). Default: `[]`.
     goal: Vec<PlaceConfig>,
@@ -141,6 +149,7 @@ impl DriveSections {
             source: self.source,
             vehicle: self.vehicle,
             sensors,
+            map: self.map,
             goal: self.goal,
             zone: self.zone,
             output: self.output,
@@ -198,6 +207,52 @@ pub struct RobotConfig {
 pub enum RobotKind {
     /// A small round robot with two driven wheels: a [`LidarRobot`](brant_world::LidarRobot).
     DifferentialDrive,
+}
+
+/// A map that a robot has before it sets out, and where it stands on it.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MapConfig {
+    /// The `map.yaml` of another drive, or of a tool that writes the same format. The path is relative to the folder in which the
+    /// program runs.
+    /// Unit: path. Default: required.
+    pub file: PathBuf,
+    /// How far to the north of the origin of the map the robot stands, in metres, as far as you know.
+    /// Unit: metres. Default: required.
+    pub north_m: f64,
+    /// How far to the east of it, in metres.
+    /// Unit: metres. Default: required.
+    pub east_m: f64,
+    /// Where it points, from north towards east.
+    /// Unit: degrees. Default: required.
+    pub heading_deg: f64,
+    /// How far the place may be off along each axis, as a standard deviation. At most 0.3.
+    /// Unit: metres. Default: `0.1`.
+    #[serde(default = "MapConfig::default_position_sigma_m")]
+    pub position_sigma_m: f64,
+    /// How far the heading may be off, as a standard deviation. At most 10.
+    /// Unit: degrees. Default: `5.0`.
+    #[serde(default = "MapConfig::default_heading_sigma_deg")]
+    pub heading_sigma_deg: f64,
+}
+
+impl MapConfig {
+    /// The largest [`position_sigma_m`](Self::position_sigma_m), in metres. When the robot trusts its navigation follows from it.
+    pub const LARGEST_POSITION_SIGMA_M: f64 = 0.3;
+    /// The largest [`heading_sigma_deg`](Self::heading_sigma_deg), in degrees.
+    pub const LARGEST_HEADING_SIGMA_DEG: f64 = 10.0;
+
+    /// How far off a place is that somebody has marked on the floor, or read from the map, in metres.
+    #[must_use]
+    pub const fn default_position_sigma_m() -> f64 {
+        0.1
+    }
+
+    /// How far off the heading of a robot is that somebody has put down along a wall, in degrees.
+    #[must_use]
+    pub const fn default_heading_sigma_deg() -> f64 {
+        5.0
+    }
 }
 
 /// A place in the rooms.

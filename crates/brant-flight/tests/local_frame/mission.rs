@@ -1,12 +1,13 @@
 //! From arming to disarming. Nothing in here knows of the Earth.
 
 use brant_flight::{
-    Aid, CommanderConfig, ControlFault, Doubted, Failsafe, Fences, Geofence, LocalAlignmentConfig, LocalPose,
-    MissionItem, Mode, NotReady, Obstacle, OutsideTrouble, Place, PositionSource, Request,
+    Aid, CommanderConfig, ControlFault, Doubted, Failsafe, Fences, Geofence, HeadingSpeed, LocalAlignmentConfig,
+    LocalPose, MissionItem, Mode, NotReady, Obstacle, OutsideTrouble, Place, PositionSource, Refusal, Request,
 };
 use strapdown::nalgebra::Vector2;
-use strapdown::uom::si::{angle, length};
-use strapdown::{Doubt, HealthLimits, Micros, NavError, NavQuantity, SensorSample};
+use strapdown::uom::si::f64::{Angle, AngularVelocity, Velocity};
+use strapdown::uom::si::{angle, angular_velocity, length, velocity};
+use strapdown::{Doubt, HealthLimits, Micros, NavError, NavQuantity, SensorSample, WheelRates};
 
 use crate::rover::{CAPTURE, Robot, commander, config, degrees, meters, mission, motion_capture, pose};
 
@@ -351,4 +352,126 @@ fn a_robot_that_started_from_a_source_misses_it() {
     let doubted = robot.last().armed.doubts.iter().next().copied().unwrap();
     assert_eq!(doubted.quantity, NavQuantity::Position);
     assert!(matches!(doubted.doubt, Doubt::NotMeasured { .. }), "{}", doubted);
+}
+
+/// Straight on at 0.4 m/s, for as long as nothing else is said for 0.2 s.
+fn steer(robot: &mut Robot, heading: Angle) -> Result<(), Refusal> {
+    let ahead = HeadingSpeed {
+        heading,
+        rate: AngularVelocity::default(),
+        speed: Velocity::new::<velocity::meter_per_second>(0.4),
+    };
+    let until = Micros(robot.time().0.saturating_add(200_000));
+    robot.commander.steer(ahead, until)
+}
+
+/// A program on board, such as one that knows the way through a room, steers the robot while it holds.
+fn steered(robot: &mut Robot, ticks: u32) {
+    for _ in 0..ticks {
+        let heading = robot.last().armed.state.unwrap().attitude.roll_pitch_heading().heading;
+        steer(robot, heading).unwrap();
+        robot.step_with(&[]);
+    }
+}
+
+fn holding(config: CommanderConfig<WheelRates>) -> Robot {
+    let alignment = LocalAlignmentConfig::planar(LocalPose::default());
+    let mut robot = Robot::new([0.0; 3], None, commander(alignment, config));
+    robot.arm(&mission(&[[9.0, 0.0]], &[MissionItem::Land]));
+    robot.until(|now| now.armed.stage.mode == Mode::Mission);
+    robot.commander.request(Request::Hold).unwrap();
+    robot.until(|now| now.armed.stage.mode == Mode::Hold);
+    robot
+}
+
+#[test]
+fn a_robot_that_nobody_steers_any_more_stands_still() {
+    let mut robot = holding(config());
+    steered(&mut robot, 500);
+    let place = robot.place();
+    assert!((1.8..2.1).contains(&place.x), "0.4 m/s for 5 s: {place}");
+    // The program hangs. The robot rolls on for 0.2 s, and stops.
+    robot.wait_armed(1);
+    let stopped = robot.place();
+    assert!((0.05..0.2).contains(&(stopped.x - place.x)), "{place} {stopped}");
+    robot.wait_armed(5);
+    assert!((robot.place() - stopped).norm() < 1e-3);
+    robot.commander.request(Request::Land).unwrap();
+    let end = robot.finish();
+    assert_eq!((end.gave_up, end.failed), (None, None));
+}
+
+/// A division by zero in the program that steers must not be the end of the drive.
+#[test]
+fn a_robot_is_not_steered_by_numbers_that_are_none() {
+    let mut robot = holding(config());
+    let until = Micros(robot.time().0.saturating_add(1_000_000));
+    for (heading, rate, speed) in [
+        (f64::NAN, 0.0, 0.4),
+        (0.0, f64::NAN, 0.4),
+        (0.0, 0.0, f64::NAN),
+        (0.0, 0.0, f64::INFINITY),
+    ] {
+        let command = HeadingSpeed {
+            heading: degrees(heading),
+            rate: AngularVelocity::new::<angular_velocity::radian_per_second>(rate),
+            speed: Velocity::new::<velocity::meter_per_second>(speed),
+        };
+        let refused = robot.commander.steer(command, until);
+        assert!(matches!(refused, Err(Refusal::Fault(_))), "{command:?}: {refused:?}");
+    }
+    robot.wait_armed(2);
+    assert_eq!(robot.last().armed.failsafe, None);
+    steered(&mut robot, 100);
+}
+
+/// The failsafes don't ask who steers.
+#[test]
+fn a_robot_that_loses_its_place_cannot_be_steered() {
+    let config = CommanderConfig {
+        lost_limits: HealthLimits {
+            position: meters(0.05),
+            ..config().lost_limits
+        },
+        ..config()
+    };
+    let mut robot = holding(config);
+    let mut refused = None;
+    for _ in 0..6_000 {
+        refused = steer(&mut robot, degrees(0.0)).err();
+        if refused.is_some() {
+            break;
+        }
+        robot.step_with(&[]);
+    }
+    assert_eq!(refused, Some(Refusal::Already(Mode::Descend)));
+    assert!(matches!(robot.last().armed.failsafe, Some(Failsafe::NavigationLost(_))));
+    let place = robot.place();
+    robot.finish();
+    assert!((robot.place() - place).norm() < 0.2);
+}
+
+/// Whoever steers it doesn't have to know where the fences are.
+#[test]
+fn a_robot_that_is_steered_behind_a_fence_drives_back() {
+    let mut robot = Robot::new(
+        [0.0; 3],
+        None,
+        commander(LocalAlignmentConfig::planar(LocalPose::default()), config()),
+    );
+    let fence = Geofence::keep_out(&square(3.0, 0.0)).unwrap();
+    robot.commander.set_fences(Fences::local(&[fence]).unwrap()).unwrap();
+    robot.arm(&mission(&[[0.0, 5.0]], &[MissionItem::Land]));
+    robot.until(|now| now.armed.stage.mode == Mode::Mission);
+    robot.commander.request(Request::Hold).unwrap();
+    robot.step_with(&[]);
+    let mut refused = None;
+    while refused.is_none() {
+        refused = steer(&mut robot, degrees(0.0)).err();
+        robot.step_with(&[]);
+    }
+    assert_eq!(refused, Some(Refusal::NothingHeld));
+    assert_eq!(robot.last().armed.failsafe, Some(Failsafe::OutsideFence { fence: 1 }));
+    robot.finish();
+    assert!((1.9..2.2).contains(&robot.moments.iter().map(|now| now.place.x).fold(0.0, f64::max)));
 }

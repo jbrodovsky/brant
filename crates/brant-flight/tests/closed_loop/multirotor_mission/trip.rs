@@ -9,7 +9,8 @@ use brant_flight::{
     Allocated, Armed, AttitudeThrust, Commander, CommanderConfig, CommanderStatus, ControlFault, Disarmed, Failsafe,
     Fences, FlightState, Geofence, GnssUse, Instruction, Manoeuvre, Manoeuvres, Mission, MissionItem, Mode,
     MultirotorCommand, MultirotorMemory, MultirotorPilot, NavigationFrame, OutsideAids, OutsideLimits, PathFollower,
-    PositionSource, Progress, Request, Situation, SourceRanking, Status, TorqueThrust, Vehicle, lost_limits, x500,
+    PositionSource, Progress, Refusal, Request, Situation, SourceRanking, Status, TorqueThrust, Vehicle, lost_limits,
+    x500,
 };
 use strapdown::estimate::gaussian::Ekf;
 use strapdown::nalgebra::{SVector, Vector3};
@@ -734,6 +735,12 @@ impl Trip {
 
     pub(crate) fn request(&mut self, request: Request) {
         self.commander.request(request).unwrap();
+    }
+
+    /// Steers the vehicle by `command` for the next second.
+    pub(crate) fn steer(&mut self, command: MultirotorCommand) -> Result<(), Refusal> {
+        let until = Micros(self.world.time().0.saturating_add(1_000_000));
+        self.commander.steer(command, until)
     }
 
     /// Pushes the vehicle up with a `force` in N for some time.

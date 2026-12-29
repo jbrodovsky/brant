@@ -1,16 +1,50 @@
-//! Drives in simulated rooms: a robot maps a building that it doesn't know, and then goes where it is told by that map.
+//! Drives in simulated rooms: a robot maps a building that it doesn't know, or takes a map of it, and then goes where it is told by
+//! that map.
 //!
 //! While it maps, somebody steers it along the `way` of the floor plan, as a person would with a joystick. After that,
 //! nobody helps. Only its lidar and what shows how it moves, such as its
-//! wheels, tell it where it is, all the time. [`run`] says how each drive ended, and
-//! writes to the output folder:
+//! wheels, tell it where it is, all the time.
+//!
+//! # What drives it
+//!
+//! The same [`Commander`](brant_flight::Commander) as in an aircraft, in a [local frame](brant_flight::NavigationFrame::Local): that
+//! of the floor plan. Every 10 ms, this happens:
+//!
+//! ```text
+//! wheels, camera, IMU ---------------------------> navigation --> Commander --> CollisionGuard --> wheels
+//!      |                                             ^     |          ^
+//!      +--> motion --> Mapper or Localizer --> fix --+     +--> Guide +
+//! lidar ---------------^                             |          speeds
+//! tags, ... -----------------------------------------+
+//! ```
+//!
+//! - The **navigation** is a [`PlanarNavigator`] that takes in everything: how the robot moves, and about once a second where the lidar
+//!   has it on the map. [`run_with`] also gives it what you add, such as the tags that a camera sees.
+//! - The **motion** is a second one that knows nothing of the map. The [`Mapper`](brant_map::Mapper) and the
+//!   [`Localizer`](brant_map::Localizer) must not be told what they have found themselves.
+//! - The [`Guide`] finds the way from where the navigation has the robot, and
+//!   [steers](brant_flight::Commander::steer) the commander, which holds. What it says counts until 0.35 s after the last scan.
+//! - The [`CollisionGuard`] is the last before the wheels, whatever the commander wants. It lets go only while a person steers.
+//!
+//! # When it doesn't go on
+//!
+//! - **Without a lidar, the robot stands still** after 0.35 s, and goes on if the scans come back. After 10 s, the drive is over:
+//!   [`Stopped::NoLidar`].
+//! - **On a map that it has, it turns on the spot until it knows where it is.** If that takes longer than 30 s, the drive is over:
+//!   [`Stopped::NotFound`].
+//! - If its navigation or a part of the commander fails, it stands still and is disarmed: [`Stopped::Disarmed`].
+//! - If it doesn't come to rest within 30 s in the end, it stays armed: [`Stopped::StillArmed`].
+//!
+//! # What it leaves behind
+//!
+//! [`run`] says how each drive ended, and writes to the output folder:
 //!
 //! - `drive.mcap`, a [log](strapdown_cli::log) with everything that the robot was given: the readings of its wheels or
-//!   what else shows how it moves, and the [scans](ScanRecord) of its lidar. Beside them, it has where the robot was by
-//!   these alone, where it was on its map,
-//!   and the truth.
+//!   what else shows how it moves, the [scans](ScanRecord) of its lidar, and the positions and headings that its navigation got from
+//!   the [map](MAP) and from what you add. Beside them, it has where the robot was by its motion alone, where its navigation
+//!   (`autopilot`) had it, where it was on its map, and the truth.
 //! - `track.svg`, a plot of the map with the way of the robot and its goals.
-//! - `map.yaml` and `map.pgm`, the map, which other tools can read.
+//! - `map.yaml` and `map.pgm`, the map, which other tools can read. Not if it had one already.
 //!
 //! The log and the plot have temporary names, such as `drive.mcap.partial`, until the drive is over. One that ends with an
 //! error removes them, and leaves those of an older drive as they were.
@@ -19,30 +53,38 @@
 
 mod drive_record;
 mod error;
+mod finder;
 mod picture;
+mod pilot;
 mod recorder;
 mod sensors;
 mod summary;
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use brant_flight::{CollisionGuard, CollisionGuardConfig, ControlFault, Echo, RobotShape, SpeedTurn};
-use brant_map::{Mapper, MapperConfig, PoseHistory, ScanPoints};
+use brant_map::{OccupancyGrid, PoseHistory, ScanPoints};
 use brant_route::{Guide, GuideConfig, Layer, Progress, Rule, Speeds, Zone};
-use brant_world::{FloorPlan, LidarConfig, LidarRobot, MotionSensors, Seen, position};
-use strapdown::nalgebra::Vector2;
-use strapdown::uom::si::f64::{Length, Velocity};
-use strapdown::uom::si::length::meter;
+use brant_world::{FloorPlan, LidarConfig, LidarRobot, MotionSensors, Scan, Seen, position, seen_from};
+use strapdown::nalgebra::{Rotation2, Vector2};
+use strapdown::uom::si::angle::{degree, radian};
+use strapdown::uom::si::angular_velocity::radian_per_second;
+use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, Velocity};
+use strapdown::uom::si::length::{centimeter, meter};
 use strapdown::uom::si::velocity::meter_per_second;
-use strapdown::{Estimator, Micros, NavError, PlanarNavigator, PlanarPose, SensorEvent, SensorSample};
+use strapdown::{Estimator, Micros, NavError, PlanarNavigator, PlanarPose, PlanarStart, SensorEvent, SensorSample};
 use strapdown_physics::Seed;
 
-use crate::config::{DriveFile, Output, ZoneConfig};
+use crate::config::{DriveFile, MapConfig, Output, ZoneConfig};
 
 pub use drive_record::ScanRecord;
 pub use error::DriveError;
-pub use summary::{DriveSummary, GoalSummary, GuardSummary};
+pub use finder::MAP;
+pub use summary::{DriveSummary, GoalSummary, GuardSummary, Stopped};
 
+use finder::{Finder, Fixes};
+use pilot::Pilot;
 use recorder::Recorder;
 use summary::ErrorTotal;
 
@@ -50,12 +92,24 @@ use summary::ErrorTotal;
 const STEPS_AT_REST: u32 = 20;
 /// How long back it knows how it has moved. A turn of the lidar takes a tenth of a second.
 const HISTORY: Micros = Micros(500_000);
+/// What the guide says counts for so long after the last scan. The collision guard waits as long.
+const BLIND: Micros = Micros(350_000);
+/// Without a scan for so long, the drive is over.
+const PATIENCE: Micros = Micros(10_000_000);
+/// It may take the robot so long to find itself on a map.
+const LONGEST_SEARCH: Micros = Micros(30_000_000);
+/// How fast it turns meanwhile, in rad/s.
+const SEARCH_TURN: f64 = 0.8;
+/// In the end, it is disarmed after about a second. If it doesn't come to rest in so many steps, nobody waits any more.
+const STEPS_TO_LAND: u32 = 3_000;
 
 /// What to drive through, and where to.
 #[derive(Debug, Clone)]
 pub struct DriveConfig {
     /// The building. It needs a [`way`](FloorPlan::way), along which the robot is steered while it maps.
     pub plan: FloorPlan,
+    /// What the robot knows of the building before it sets out.
+    pub start: DriveStart,
     /// Where to go, one after the other: north and east in metres, on the floor plan.
     pub goals: Vec<Vector2<f64>>,
     /// Parts of the floor that are closed, or where the robot has to be slow. Whoever steers it while it maps doesn't look at
@@ -71,6 +125,81 @@ pub struct DriveConfig {
     pub output: Output,
 }
 
+/// What a robot knows of the rooms, and of where it is in them.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub enum DriveStart {
+    /// It has an empty map, and stands at the [start](FloorPlan::start) of the floor plan, to 1 cm and half a degree. If that is at
+    /// zero, the rooms are measured from where it stands.
+    #[default]
+    EmptyMap,
+    /// It has a map from another drive, and somebody has said where it stands about. Where it truly stands is the start of the
+    /// floor plan.
+    SavedMap {
+        /// The `map.yaml` of the map.
+        map: PathBuf,
+        /// Where it stands on that map, as far as anybody knows.
+        pose: PlanarPose,
+        /// How far that may be off along each axis, as a standard deviation. At most
+        /// [`LARGEST_POSITION_SIGMA_M`](MapConfig::LARGEST_POSITION_SIGMA_M).
+        position_sigma: Length,
+        /// How far the heading may be off, as a standard deviation. At most
+        /// [`LARGEST_HEADING_SIGMA_DEG`](MapConfig::LARGEST_HEADING_SIGMA_DEG).
+        heading_sigma: Angle,
+    },
+}
+
+impl DriveStart {
+    /// Where the robot takes itself to be at first, in the rooms of `plan`.
+    fn pose(&self, plan: &FloorPlan) -> Result<PlanarStart, DriveError> {
+        let Self::SavedMap {
+            pose,
+            position_sigma,
+            heading_sigma,
+            ..
+        } = self
+        else {
+            return Ok(pilot::exactly_at(plan.start()));
+        };
+        let largest = MapConfig::LARGEST_POSITION_SIGMA_M;
+        if !(*position_sigma > Length::default() && *position_sigma <= Length::new::<meter>(largest)) {
+            return Err(sigma_error("position_sigma_m", largest));
+        }
+        let largest = MapConfig::LARGEST_HEADING_SIGMA_DEG;
+        if !(*heading_sigma > Angle::default() && *heading_sigma <= Angle::new::<degree>(largest)) {
+            return Err(sigma_error("heading_sigma_deg", largest));
+        }
+        if ![pose.north.value, pose.east.value, pose.heading.value]
+            .iter()
+            .all(|number| number.is_finite())
+        {
+            return Err(DriveError::Start(
+                "north_m, east_m and heading_deg have to be finite".to_owned(),
+            ));
+        }
+        Ok(PlanarStart {
+            time: Micros(0),
+            pose: *pose,
+            position_sigma: *position_sigma,
+            heading_sigma: *heading_sigma,
+        })
+    }
+}
+
+impl From<&MapConfig> for DriveStart {
+    fn from(config: &MapConfig) -> Self {
+        Self::SavedMap {
+            map: config.file.clone(),
+            pose: PlanarPose {
+                north: Length::new::<meter>(config.north_m),
+                east: Length::new::<meter>(config.east_m),
+                heading: Angle::new::<degree>(config.heading_deg),
+            },
+            position_sigma: Length::new::<meter>(config.position_sigma_m),
+            heading_sigma: Angle::new::<degree>(config.heading_sigma_deg),
+        }
+    }
+}
+
 impl TryFrom<&DriveFile> for DriveConfig {
     type Error = DriveError;
 
@@ -81,6 +210,7 @@ impl TryFrom<&DriveFile> for DriveConfig {
         let goals = file.goal.iter().map(|goal| Vector2::new(goal.north_m, goal.east_m));
         Ok(Self {
             plan: source.rooms.as_ref().map_or_else(FloorPlan::office, FloorPlan::load)?,
+            start: file.map.as_ref().map_or_default(DriveStart::from),
             goals: goals.collect(),
             zones: (1..)
                 .zip(&file.zone)
@@ -113,6 +243,11 @@ fn guard(lidar: &LidarConfig) -> Result<CollisionGuard, ControlFault> {
     })
 }
 
+/// What is wrong with this key of `[map]`.
+fn sigma_error(key: &str, largest: f64) -> DriveError {
+    DriveError::Start(format!("{key}: it must be more than zero, and at most {largest}"))
+}
+
 /// How the robot rolls, if that is what the sensor saw: its wheels or a camera.
 fn rolled(event: &SensorEvent) -> Option<SpeedTurn> {
     let SensorSample::Odometry(odometry) = &event.sample else {
@@ -124,108 +259,283 @@ fn rolled(event: &SensorEvent) -> Option<SpeedTurn> {
     })
 }
 
-/// The robot, and what finds it: what shows how it moves, and the map that it makes.
-struct Drive {
+/// Where a robot is that was at `from` and has moved like this since: forward, to the right, and turned.
+fn moved(from: &PlanarPose, by: &PlanarPose) -> PlanarPose {
+    let way = Rotation2::new(from.heading.get::<radian>()) * position(by);
+    PlanarPose {
+        north: from.north + Length::new::<meter>(way.x),
+        east: from.east + Length::new::<meter>(way.y),
+        heading: from.heading + by.heading,
+    }
+}
+
+/// Whether two poses are as good as the same for a robot that sets out: within 10 cm and 5 degrees.
+fn agree(one: &PlanarPose, other: &PlanarPose) -> bool {
+    let turned = (one.heading - other.heading).get::<radian>();
+    (position(one) - position(other)).norm() < Length::new::<centimeter>(10.0).get::<meter>()
+        && turned.cos() > Angle::new::<degree>(5.0).get::<radian>().cos()
+}
+
+/// Stands between the sensors of the robot and all else, with what they saw in the last 10 ms.
+type Between<'a> = dyn FnMut(&LidarRobot, Vec<Seen>) -> Vec<Seen> + 'a;
+
+/// What a scan is to the guide.
+struct View {
+    points: ScanPoints,
+    /// Where the navigation has the robot at the end of the scan.
+    pose: PlanarPose,
+}
+
+/// The robot, and what finds it and drives it.
+struct Drive<'a> {
     robot: LidarRobot,
+    between: &'a mut Between<'a>,
+    /// Where the robot is by its motion alone.
     motion: PlanarNavigator,
     history: PoseHistory,
-    mapper: Mapper,
-    /// Stops it before a wall, whatever its guide says.
+    finder: Finder,
+    fixes: Fixes,
+    pilot: Pilot,
+    /// Stops it before a wall, whatever its pilot wants.
     guard: CollisionGuard,
+    /// Not while a person steers.
+    is_guarded: bool,
     guarded: GuardSummary,
+    /// When the last scan came.
+    scanned_at: Micros,
+    stopped: Option<Stopped>,
     recorder: Recorder,
     /// How far the robot was wrong about its place on the map.
     errors: ErrorTotal,
+    /// How far its navigation was.
+    navigation_errors: ErrorTotal,
 }
 
-impl Drive {
-    fn new(config: &DriveConfig) -> Result<Self, DriveError> {
+impl<'a> Drive<'a> {
+    fn new(config: &DriveConfig, between: &'a mut Between<'a>) -> Result<Self, DriveError> {
         let (plan, seed) = (&config.plan, Seed::single(config.seed));
-        let motion = config.motion.navigator(plan.start())?;
+        let start = config.start.pose(plan)?;
+        let finder = match &config.start {
+            DriveStart::EmptyMap => Finder::mapping(&start)?,
+            DriveStart::SavedMap { map, .. } => Finder::on_a_map(OccupancyGrid::load(map)?, &start)?,
+        };
+        let motion = config.motion.navigator_from(start)?;
+        let robot = LidarRobot::with_sensors(plan.clone(), config.lidar, &config.motion, seed)?;
         Ok(Self {
-            robot: LidarRobot::with_sensors(plan.clone(), config.lidar, &config.motion, seed)?,
+            pilot: Pilot::arm(robot.wheels(), &config.motion, &start)?,
+            robot,
+            between,
             history: PoseHistory::new(HISTORY),
-            mapper: Mapper::new(&plan.start(), MapperConfig::default())?,
+            finder,
+            fixes: Fixes::default(),
             guard: guard(&config.lidar)?,
+            is_guarded: false,
             guarded: GuardSummary::default(),
+            scanned_at: Micros(0),
+            stopped: None,
             recorder: Recorder::create(&config.output, &config.motion, &motion.solution())?,
             errors: ErrorTotal::default(),
+            navigation_errors: ErrorTotal::default(),
             motion,
         })
     }
 
-    /// Takes what a sensor saw. If it was a scan, it gives its points.
-    fn see(&mut self, seen: &Seen) -> Result<Option<ScanPoints>, DriveError> {
-        match seen {
-            Seen::Sensor(event) => {
-                let mut reports = Vec::new();
-                self.motion.handle(event, &mut |report| reports.push(report))?;
-                // That is before now if what came last is late, such as the odometry of a camera.
-                let solution = self.motion.solution();
-                self.history.push(solution.time, self.motion.pose())?;
-                if let Some(rolled) = rolled(event) {
-                    self.guard.roll(event.measured_at, &rolled);
+    /// Goes on for 10 ms, and does all that this brings with it. It gives what the guide needs if a scan has come.
+    fn go_on(&mut self) -> Result<Option<View>, DriveError> {
+        let speeds = self.last_check();
+        let seen = self.robot.go(speeds.speed, speeds.turn_rate)?;
+        let (mut events, mut points) = (Vec::new(), None);
+        for seen in (self.between)(&self.robot, seen) {
+            match seen {
+                Seen::Sensor(event) => {
+                    self.take_in(&event)?;
+                    events.push(event);
                 }
-                self.recorder.add_event(event, &reports)?;
-                self.recorder
-                    .add_solution(&solution, &self.robot.true_state_at(solution.time))?;
-                Ok(None)
-            }
-            Seen::Scan(scan) => {
-                self.guard.see(scan.view().beams().map(|beam| Echo {
-                    time: beam.time,
-                    angle: beam.angle,
-                    range: beam.range,
-                }));
-                let pose_at = |time| self.history.at(time).unwrap_or_default();
-                self.mapper.step(&scan.view(), pose_at)?;
-                let pose = self.mapper.pose();
-                self.recorder
-                    .add_scan(&ScanRecord::new(scan.available_at, &scan.view(), pose))?;
-                let ended_at = Micros(scan.view().started_at.0.saturating_add(scan.view().duration.0));
-                self.errors.add(&pose, &self.robot.pose_at(ended_at));
-                let lidar_on_robot = PlanarPose::default();
-                Ok(Some(ScanPoints::straighten(&scan.view(), &lidar_on_robot, pose_at)?))
+                Seen::Scan(scan) => points = Some(self.look(&scan, &mut events)?),
             }
         }
+        self.navigate(&events)?;
+        self.notice_silence();
+        let view = points.map(|points| {
+            let pose = self.pose_at(points.taken_at());
+            self.navigation_errors
+                .add(&pose, &self.robot.pose_at(points.taken_at()));
+            View { points, pose }
+        });
+        Ok(view)
+    }
+
+    /// What the pilot wants the wheels to do, or what the collision guard makes of that. Nothing comes after this but the wheels.
+    fn last_check(&mut self) -> SpeedTurn {
+        let wanted = self.pilot.wanted();
+        if !self.is_guarded {
+            return wanted;
+        }
+        let guarded = self.guard.check(self.robot.now(), &wanted);
+        self.guarded.note(guarded.reason);
+        guarded.speeds
+    }
+
+    /// Takes what a sensor saw. Only what shows how the robot moves is for all; the navigation gets everything.
+    fn take_in(&mut self, event: &SensorEvent) -> Result<(), DriveError> {
+        if !matches!(event.sample, SensorSample::Odometry(_) | SensorSample::Imu(_)) {
+            return Ok(self.recorder.add_event(event, &[])?);
+        }
+        let mut reports = Vec::new();
+        self.motion.handle(event, &mut |report| reports.push(report))?;
+        // That is before now if what came last is late, such as the odometry of a camera.
+        let solution = self.motion.solution();
+        self.history.push(solution.time, self.motion.pose())?;
+        if let Some(rolled) = rolled(event) {
+            self.guard.roll(event.measured_at, &rolled);
+        }
+        self.recorder.add_event(event, &reports)?;
+        let truth = self.robot.true_state_at(solution.time);
+        Ok(self.recorder.add_solution(&solution, &truth)?)
+    }
+
+    /// Takes a scan. If it is time for that, the navigation gets where the robot was among its `events`.
+    fn look(&mut self, scan: &Scan, events: &mut Vec<SensorEvent>) -> Result<ScanPoints, DriveError> {
+        let view = scan.view();
+        self.scanned_at = self.robot.now();
+        self.guard.see(view.beams().map(|beam| Echo {
+            time: beam.time,
+            angle: beam.angle,
+            range: beam.range,
+        }));
+        let pose_at = |time| self.history.at(time).unwrap_or_default();
+        let lidar_on_robot = PlanarPose::default();
+        let points = ScanPoints::straighten(&view, &lidar_on_robot, pose_at)?;
+        let located = self.finder.step(&view, pose_at)?;
+        let ended_at = Micros(view.started_at.0.saturating_add(view.duration.0));
+        let pose = located.map_or_else(|| self.pose_at(points.taken_at()), |located| located.pose);
+        let record = ScanRecord::new(scan.available_at, &view, pose);
+        self.recorder.add_scan(&record)?;
+        if let Some(located) = located {
+            self.errors.add(&located.pose, &self.robot.pose_at(ended_at));
+        }
+        let corrections = self.finder.corrections();
+        let fix = located.and_then(|located| self.fixes.next(points.taken_at(), &located, corrections));
+        for sample in fix.into_iter().flatten() {
+            let event = SensorEvent {
+                measured_at: points.taken_at(),
+                available_at: scan.available_at,
+                sample,
+            };
+            self.recorder.add_event(&event, &[])?;
+            events.push(event);
+        }
+        Ok(points)
+    }
+
+    /// Goes through the commander.
+    fn navigate(&mut self, events: &[SensorEvent]) -> Result<(), DriveError> {
+        let mut reports = Vec::new();
+        self.pilot
+            .step(self.robot.now(), events, &mut |report| reports.push(report))?;
+        Ok(self.recorder.add_autopilot(self.pilot.solution(), &reports)?)
+    }
+
+    /// Where the navigation has the robot at a time that is not long ago. How it has moved since, its motion alone says best: that
+    /// doesn't jump with a fix.
+    fn pose_at(&self, time: Micros) -> PlanarPose {
+        let (now, pose) = self.pilot.pose();
+        match (self.history.at(now), self.history.at(time)) {
+            (Some(here), Some(there)) => moved(&pose, &seen_from(&here, &there)),
+            _ => pose,
+        }
+    }
+
+    /// Ends the drive if no scan comes any more, or if the robot was disarmed.
+    fn notice_silence(&mut self) {
+        let silence = self.robot.now().since(self.scanned_at).unwrap_or_default();
+        if self.stopped.is_some() {
+            return;
+        }
+        if let Some(why) = self.pilot.end() {
+            self.stopped = Some(Stopped::Disarmed(why.to_owned()));
+        } else if silence > PATIENCE {
+            self.stopped = Some(Stopped::NoLidar);
+        }
+    }
+
+    /// Goes on for 10 ms with these speeds, as far as the commander and the guard let it.
+    fn steer(&mut self, speeds: &SpeedTurn) -> Result<Option<View>, DriveError> {
+        let until = Micros(self.scanned_at.0.saturating_add(BLIND.0));
+        self.pilot.steer(speeds, until)?;
+        self.go_on()
+    }
+
+    /// Stands until the commander can be steered.
+    fn stand(&mut self) -> Result<(), DriveError> {
+        for _ in 0..STEPS_AT_REST {
+            self.go_on()?;
+        }
+        while !self.pilot.is_holding() && self.stopped.is_none() {
+            self.go_on()?;
+        }
+        Ok(())
     }
 
     /// Is steered along `way`, and maps what it sees.
     fn map(&mut self, way: &[Vector2<f64>]) -> Result<(), DriveError> {
-        for _ in 0..STEPS_AT_REST {
-            for seen in self.robot.wait(1)? {
-                self.see(&seen)?;
-            }
-        }
         for place in way {
-            while let Some(all_seen) = self.robot.tick_towards(*place)? {
-                for seen in all_seen {
-                    self.see(&seen)?;
-                }
+            while self.stopped.is_none()
+                && let Some((speed, turn_rate)) = self.robot.speeds_towards(*place)?
+            {
+                self.steer(&SpeedTurn { speed, turn_rate })?;
             }
         }
         Ok(())
     }
 
-    /// Drives to `goal` by its own map, until it is there or gives up.
-    fn go_to(&mut self, goal: Vector2<f64>, guide: &mut Guide) -> Result<GoalSummary, DriveError> {
+    /// Turns on the spot until the lidar has found the robot on its map, and the navigation agrees.
+    fn find_itself(&mut self) -> Result<(), DriveError> {
+        let began = self.robot.now();
+        let turning = SpeedTurn {
+            speed: Velocity::default(),
+            turn_rate: AngularVelocity::new::<radian_per_second>(SEARCH_TURN),
+        };
+        let mut is_found = false;
+        while !is_found && self.stopped.is_none() {
+            if let Some(view) = self.steer(&turning)? {
+                is_found = self
+                    .finder
+                    .located()
+                    .is_some_and(|located| agree(&located.pose, &view.pose));
+            }
+            let searched = self.robot.now().since(began).unwrap_or_default();
+            if !is_found && self.stopped.is_none() && searched > LONGEST_SEARCH {
+                self.stopped = Some(Stopped::NotFound);
+            }
+        }
+        Ok(())
+    }
+
+    /// Drives to `goal` by its own map, until it is there or gives up. `None` if the whole drive is over before that.
+    fn go_to(&mut self, goal: Vector2<f64>, guide: &mut Guide) -> Result<Option<GoalSummary>, DriveError> {
         guide
             .go_to(goal, None)
             .map_err(|source| DriveError::Goal { goal, source })?;
         let mut progress = Progress::Waiting;
-        let mut speeds = Speeds::default();
+        let mut corrections = self.finder.corrections();
         while !matches!(progress, Progress::Arrived | Progress::GaveUp(_)) {
-            for seen in self.go(&speeds)? {
-                let corrections = self.mapper.corrections();
-                let Some(points) = self.see(&seen)? else { continue };
-                if self.mapper.corrections() != corrections {
-                    guide.renew_map(self.mapper.map()?)?;
-                }
-                progress = guide.step(&points, &self.mapper.pose())?;
-                speeds = progress.speeds();
+            if self.stopped.is_some() {
+                return Ok(None);
             }
+            let Speeds { forward, turn_rate } = progress.speeds();
+            let speeds = SpeedTurn {
+                speed: forward,
+                turn_rate,
+            };
+            let Some(view) = self.steer(&speeds)? else { continue };
+            if self.finder.corrections() != corrections {
+                corrections = self.finder.corrections();
+                guide.renew_map(self.finder.map()?)?;
+            }
+            progress = guide.step(&view.points, &view.pose)?;
         }
-        Ok(GoalSummary {
+        Ok(Some(GoalSummary {
             goal,
             gave_up: match progress {
                 Progress::GaveUp(reason) => Some(reason),
@@ -233,18 +543,41 @@ impl Drive {
             },
             end: self.robot.now(),
             off: Length::new::<meter>((position(&self.robot.pose()) - goal).norm()),
-        })
+        }))
     }
 
-    /// Goes on for 10 ms with these speeds, or with what the guard makes of them.
-    fn go(&mut self, speeds: &Speeds) -> Result<Vec<Seen>, DriveError> {
-        let wanted = SpeedTurn {
-            speed: speeds.forward,
-            turn_rate: speeds.turn_rate,
-        };
-        let guarded = self.guard.check(self.robot.now(), &wanted);
-        self.guarded.note(guarded.reason);
-        Ok(self.robot.go(guarded.speeds.speed, guarded.speeds.turn_rate)?)
+    /// Drives to the `goals`, one after the other. It goes on to the next if it gives one up.
+    fn go_to_all(&mut self, goals: &[Vector2<f64>], zones: &[Zone]) -> Result<Vec<GoalSummary>, DriveError> {
+        let mut reached = Vec::new();
+        if self.stopped.is_some() {
+            return Ok(reached);
+        }
+        self.is_guarded = true;
+        let zones = zones.iter().map(|zone| Arc::new(zone.clone()) as Arc<dyn Layer>);
+        let guide = Guide::new(self.finder.map()?, GuideConfig::new(LidarRobot::radius()))?;
+        let mut guide = guide.with_layers(zones.collect());
+        for goal in goals {
+            let Some(summary) = self.go_to(*goal, &mut guide)? else {
+                break;
+            };
+            reached.push(summary);
+        }
+        Ok(reached)
+    }
+
+    /// Has the robot come to rest, and disarms it. If it doesn't within 30 s, that is why the drive has failed.
+    fn land(&mut self) -> Result<(), DriveError> {
+        let stopped = self.stopped.take();
+        self.pilot.land();
+        for _ in 0..STEPS_TO_LAND {
+            if self.pilot.end().is_some() {
+                break;
+            }
+            self.go_on()?;
+        }
+        // What stopped the drive before counts first. Only a robot that is still armed has failed now.
+        self.stopped = stopped.or_else(|| self.pilot.end().is_none().then_some(Stopped::StillArmed));
+        Ok(())
     }
 
     /// The least distance from the side of the robot to a wall of `plan` on its whole way.
@@ -258,25 +591,28 @@ impl Drive {
     }
 }
 
-/// Maps the building of `config`, drives to its goals one after the other, and writes the results. See the [module](self)
-/// for what these are. It goes on to the next goal if it gives one up.
+/// Drives as `config` says, and writes the results. See the [module](self) for what these are.
+///
+/// The robot maps the building, or finds itself on the map that it has. Then it drives to its goals, one after the other. It goes on to
+/// the next goal if it gives one up.
 ///
 /// # Errors
 ///
-/// Returns a [`DriveError`] if the floor plan has no way, if no goal is given or one is no place, if the robot doesn't fit
-/// where a goal is, if a number can't be used, or if a result can't be written. Not if the robot gives up or touches
-/// something: see [`DriveSummary::is_success`].
+/// Returns a [`DriveError`] if the robot has to map and the floor plan has no way, if no goal is given or one is no place, if the robot
+/// doesn't fit where a goal is, if a number can't be used, or if a file can't be read or written. Not if the robot gives up, stops or
+/// touches something: see [`DriveSummary::is_success`].
 ///
 /// # Examples
 ///
 /// ```no_run
 /// use brant_cli::config::Output;
-/// use brant_cli::drive::{DriveConfig, DriveError, run};
+/// use brant_cli::drive::{DriveConfig, DriveError, DriveStart, run};
 /// use brant_world::{FloorPlan, LidarConfig, MotionSensors};
 /// use strapdown::nalgebra::Vector2;
 ///
 /// let summary = run(&DriveConfig {
 ///     plan: FloorPlan::office()?,
+///     start: DriveStart::EmptyMap,
 ///     goals: vec![Vector2::new(7.5, 9.5)],
 ///     zones: Vec::new(),
 ///     motion: MotionSensors::wheels(),
@@ -288,7 +624,67 @@ impl Drive {
 /// # Ok::<(), DriveError>(())
 /// ```
 pub fn run(config: &DriveConfig) -> Result<DriveSummary, DriveError> {
-    if config.plan.way().is_empty() {
+    run_with(config, |_, seen| seen)
+}
+
+/// The same with `between` standing between the sensors of the robot and all that uses them.
+///
+/// It is called every 10 ms with the robot and what its sensors saw in that time, and what it returns takes the place of that. So it
+/// can add something else that finds the robot: a [position](SensorSample::Position) and a [heading](SensorSample::Heading) in the
+/// frame of the floor plan, such as those of a [`Locator::local`](brant_tags::Locator::local), from any source but [`MAP`]. The
+/// navigation takes them in. It can also leave something out, to try what the robot does without its lidar.
+///
+/// # Errors
+///
+/// Those of [`run`].
+pub fn run_with(
+    config: &DriveConfig,
+    mut between: impl FnMut(&LidarRobot, Vec<Seen>) -> Vec<Seen>,
+) -> Result<DriveSummary, DriveError> {
+    check(config)?;
+    let mut drive = Drive::new(config, &mut between)?;
+    drive.stand()?;
+    let is_mapping = config.start == DriveStart::EmptyMap;
+    if is_mapping {
+        drive.map(config.plan.way())?;
+    } else {
+        drive.is_guarded = true;
+        drive.find_itself()?;
+    }
+    let (mapped, knows_rooms) = (drive.robot.now(), drive.stopped.is_none());
+    let places_before = drive.robot.way().count();
+    let goals = drive.go_to_all(&config.goals, &config.zones)?;
+    drive.land()?;
+
+    let nearest = drive.nearest(&config.plan);
+    let map = drive.finder.map()?;
+    // A robot whose lidar never said anything has nothing to save.
+    if is_mapping && map.cells().next().is_some() {
+        map.save(config.output.folder.join("map.yaml"))?;
+    }
+    let way: Vec<_> = drive.robot.way().collect();
+    let picture = picture::svg(map, way.split_at(places_before.min(way.len())), config);
+    drive.recorder.finish(&picture)?;
+    Ok(DriveSummary {
+        plan: config.plan.name().to_owned(),
+        duration: drive.robot.now(),
+        mapped,
+        knows_rooms,
+        had_map: !is_mapping,
+        goals,
+        stopped: drive.stopped,
+        position_error: drive.errors.position(),
+        heading_error: drive.errors.heading(),
+        navigation_position_error: drive.navigation_errors.position(),
+        navigation_heading_error: drive.navigation_errors.heading(),
+        guard: drive.guarded,
+        nearest,
+    })
+}
+
+/// What can be said to be wrong before anything drives.
+fn check(config: &DriveConfig) -> Result<(), DriveError> {
+    if config.start == DriveStart::EmptyMap && config.plan.way().is_empty() {
         return Err(DriveError::NoWay);
     }
     if config.goals.is_empty() {
@@ -298,30 +694,106 @@ pub fn run(config: &DriveConfig) -> Result<DriveSummary, DriveError> {
     if let Some((number, goal)) = (1..).zip(&config.goals).find(|(_, goal)| no_place(goal)) {
         return Err(DriveError::GoalNotFinite { number, goal: *goal });
     }
-    let mut drive = Drive::new(config)?;
-    drive.map(config.plan.way())?;
-    let mapped = drive.robot.now();
-    let places_before = drive.robot.way().count();
-    let zones = config.zones.iter().map(|zone| Arc::new(zone.clone()) as Arc<dyn Layer>);
-    let guide = Guide::new(drive.mapper.map()?, GuideConfig::new(LidarRobot::radius()))?;
-    let mut guide = guide.with_layers(zones.collect());
-    let goals = config.goals.iter().map(|goal| drive.go_to(*goal, &mut guide));
-    let goals = goals.collect::<Result<_, _>>()?;
+    Ok(())
+}
 
-    let nearest = drive.nearest(&config.plan);
-    let map = drive.mapper.map()?;
-    map.save(config.output.folder.join("map.yaml"))?;
-    let way: Vec<_> = drive.robot.way().collect();
-    let picture = picture::svg(map, way.split_at(places_before.min(way.len())), config);
-    drive.recorder.finish(&picture)?;
-    Ok(DriveSummary {
-        plan: config.plan.name().to_owned(),
-        duration: drive.robot.now(),
-        mapped,
-        goals,
-        position_error: drive.errors.position(),
-        heading_error: drive.errors.heading(),
-        guard: drive.guarded,
-        nearest,
-    })
+#[cfg(test)]
+mod tests {
+    use super::{Drive, DriveConfig, DriveStart, SpeedTurn, Stopped};
+    use crate::config::Output;
+    use brant_world::{FloorPlan, LidarConfig, LidarRobot, MotionSensors, Seen, position};
+    use std::cell::Cell;
+    use std::fs;
+    use strapdown::SensorSample;
+    use strapdown::uom::si::f64::{AngularVelocity, Velocity};
+    use strapdown::uom::si::length::centimeter;
+    use strapdown::uom::si::velocity::meter_per_second;
+
+    /// A robot in a cell, 1 m from the walls beside it and 2 m from the one ahead.
+    fn in_a_cell(name: &str) -> DriveConfig {
+        let plan = "name = \"cell\"\nstart = { north = 1.0, east = 1.0 }\n\
+                    walls = [[[0.0, 0.0], [3.0, 0.0], [3.0, 2.0], [0.0, 2.0], [0.0, 0.0]]]";
+        let folder = std::env::temp_dir().join(format!("brant_{name}_{}", std::process::id()));
+        DriveConfig {
+            plan: FloorPlan::from_toml(plan).unwrap(),
+            start: DriveStart::EmptyMap,
+            goals: Vec::new(),
+            zones: Vec::new(),
+            motion: MotionSensors::wheels(),
+            lidar: LidarConfig::small(),
+            seed: 1,
+            output: Output::new(folder),
+        }
+    }
+
+    /// Whoever steers sees nothing and wants straight on, and the commander does as it is told. A wall is 2 m ahead.
+    #[test]
+    fn a_stop_by_the_guard_reaches_the_wheels_whatever_the_autopilot_wants() {
+        let config = in_a_cell("guarded_drive");
+        let ahead = SpeedTurn {
+            speed: Velocity::new::<meter_per_second>(0.5),
+            turn_rate: AngularVelocity::default(),
+        };
+        let mut as_it_is = |_: &LidarRobot, seen| seen;
+        let mut drive = Drive::new(&config, &mut as_it_is).unwrap();
+        drive.stand().unwrap();
+        drive.is_guarded = true;
+        for _ in 0..1_000 {
+            drive.steer(&ahead).unwrap();
+        }
+        let wanted = drive.pilot.wanted().speed.get::<meter_per_second>();
+        assert!(wanted > 0.45, "the commander still wants {wanted} m/s");
+        let allowed = drive.last_check();
+        assert_eq!(allowed, SpeedTurn::default());
+        let place = position(&drive.robot.pose());
+        drive.steer(&ahead).unwrap();
+        assert_eq!(position(&drive.robot.pose()), place);
+        assert!(drive.robot.wheel_rates().left.value.abs() < 1e-9);
+        let left = drive.nearest(&config.plan).get::<centimeter>();
+        assert!((3.0..15.0).contains(&left), "{left} cm");
+        assert!(
+            drive.guarded.stopped > 0 && place.x > 2.6,
+            "{place}: {:?}",
+            drive.guarded
+        );
+        drop(drive);
+        fs::remove_dir_all(&config.output.folder).unwrap();
+    }
+
+    /// Its wheels say that it still rolls, so its commander never disarms it.
+    #[test]
+    fn a_robot_that_does_not_come_to_rest_has_not_ended_its_drive() {
+        let config = in_a_cell("restless_drive");
+        let rolls = Cell::new(false);
+        let mut restless = |_: &LidarRobot, mut seen: Vec<Seen>| {
+            for seen in &mut seen {
+                if let Seen::Sensor(event) = seen
+                    && let SensorSample::Odometry(odometry) = &mut event.sample
+                    && let Some(forward) = &mut odometry.forward
+                    && rolls.get()
+                {
+                    // To and fro, so that it doesn't get far.
+                    let direction = if event.measured_at.0 / 500_000 % 2 == 0 {
+                        0.3
+                    } else {
+                        -0.3
+                    };
+                    forward.value = Velocity::new::<meter_per_second>(direction);
+                }
+            }
+            seen
+        };
+        let mut drive = Drive::new(&config, &mut restless).unwrap();
+        drive.stand().unwrap();
+        rolls.set(true);
+        drive.land().unwrap();
+        assert_eq!(drive.stopped, Some(Stopped::StillArmed));
+        // Once it stands, all is well.
+        rolls.set(false);
+        drive.stopped = None;
+        drive.land().unwrap();
+        assert_eq!(drive.stopped, None);
+        drop(drive);
+        fs::remove_dir_all(&config.output.folder).unwrap();
+    }
 }

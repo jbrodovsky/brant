@@ -774,8 +774,8 @@ impl Memory {
         };
         Ok(SensorEvent {
             measured_at,
+            available_at: event.available_at.max(measured_at),
             sample,
-            ..*event
         })
     }
 
@@ -939,6 +939,23 @@ mod tests {
         for deviation in fix.covariance.standard_deviations::<length::meter>() {
             assert!((deviation - expected).abs() < 1e-9, "{deviation}");
         }
+    }
+
+    /// Whoever calls the step every 10 ms brings some messages a little after they came, and other sensors are newer by then. An
+    /// estimator refuses what is available before it was measured.
+    #[test]
+    fn a_message_that_waited_for_the_step_is_available_when_it_is_measured_for() {
+        let mut listener = listener();
+        let mut late = position(&solution(4.9), 3.0);
+        late.available_at = Micros(4_995_000);
+        let now = solution(5.0);
+        let moved_on = listener.hear(now.time, &late, &now).unwrap().unwrap();
+        assert_eq!((moved_on.measured_at, moved_on.available_at), (now.time, now.time));
+        // One that comes in time stays as it is.
+        let mut fresh = position(&now, 3.0);
+        fresh.available_at = Micros(5_100_000);
+        let kept = listener.hear(fresh.available_at, &fresh, &now).unwrap().unwrap();
+        assert_eq!((kept.measured_at, kept.available_at), (now.time, fresh.available_at));
     }
 
     /// The sensor was in front of the vehicle, which pointed to the north-east then and points to the east now.

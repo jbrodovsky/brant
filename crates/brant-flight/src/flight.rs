@@ -106,6 +106,11 @@ pub(crate) struct Flight<E, L, A, V: Manoeuvres> {
     leg: Option<(Leg, Velocity)>,
     /// Why the autopilot refused that leg, if it did.
     refused_leg: Option<Failure>,
+    /// While another program steers the vehicle, which holds then: until when its last command counts.
+    steered_until: Option<Micros>,
+    /// Whether steering expired while there was no state, so the hold should move to the recovered place.
+    rehold_on_recovery: bool,
+    actuators_off: V::Actuators,
     /// While the vehicle holds: what it goes on with.
     held: Option<Held<V::Memory>>,
     /// While the vehicle comes down because its navigation is lost, and until it is high enough again: what it goes on
@@ -144,6 +149,7 @@ impl<E, L, A, V: Manoeuvres> Flight<E, L, A, V> {
         match self.progress {
             Progress::OnTheGround if self.autopilot_status.state.is_none() => Activity::OnTheGround,
             Progress::OnTheGround | Progress::Committed => Activity::Committed,
+            Progress::InTheAir | Progress::Done if self.steered_until.is_some() => Activity::Steered,
             Progress::InTheAir | Progress::Done => Activity::InTheAir(self.stage.mode),
         }
     }
@@ -212,6 +218,9 @@ where
             memory: V::Memory::default(),
             leg: None,
             refused_leg: None,
+            steered_until: None,
+            rehold_on_recovery: false,
+            actuators_off: config.actuators_off,
             held: None,
             interrupted: None,
             is_low: false,
@@ -257,6 +266,40 @@ where
         let held = self.interrupted.take().unwrap_or_else(|| self.interrupt(now));
         self.held = Some(held);
         self.begin(Route::hold(self.stage.item, self.place), now);
+    }
+
+    /// Does what another program commands until this time. The vehicle has to hold.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ControlFault`] if the vehicle can't use the command. It goes on with what it does.
+    pub(crate) fn steer(&mut self, command: V::Command, until: Micros, now: Micros) -> Result<(), ControlFault>
+    where
+        A: Clone,
+        V: Clone,
+    {
+        self.autopilot.check_command(&command)?;
+        self.instruct(Instruction::Command(command), now);
+        self.steered_until = Some(until);
+        Ok(())
+    }
+
+    /// Holds where the vehicle is now, instead of what another program commands. What is held stays.
+    pub(crate) fn end_steering(&mut self, now: Micros) {
+        self.begin(Route::hold(self.stage.item, self.place), now);
+    }
+
+    /// Whether another program steers now. Once its time is over, the vehicle holds where it is by then.
+    fn is_steered(&mut self, now: Micros) -> bool {
+        let Some(until) = self.steered_until else {
+            return false;
+        };
+        if now < until {
+            self.stage = Route::hold(self.stage.item, self.place);
+        } else {
+            self.end_steering(now);
+        }
+        now < until
     }
 
     /// Goes on with what is held. If the vehicle is low after a descent, it climbs first.
@@ -379,6 +422,8 @@ where
         self.memory = V::Memory::default();
         self.leg = None;
         self.refused_leg = None;
+        self.steered_until = None;
+        self.rehold_on_recovery = false;
         self.watch.height = HeightWatch::default();
     }
 
@@ -401,7 +446,25 @@ where
             return Some(end);
         }
 
+        if self.steered_until.is_some_and(|until| now >= until) {
+            self.end_steering(now);
+            if self.state.is_none() {
+                if let Some(last) = self.autopilot.last_state() {
+                    self.fly(last, now);
+                } else {
+                    self.autopilot.set_actuators(self.actuators_off);
+                }
+                self.rehold_on_recovery = true;
+            }
+        }
+
         let state = self.state?;
+        if self.rehold_on_recovery {
+            self.rehold_on_recovery = false;
+            if self.stage.mode == Mode::Hold && self.steered_until.is_none() {
+                self.end_steering(now);
+            }
+        }
         let progress = self.fly(state, now);
         // A vehicle that waits just stands there. Its navigation decides when that is over, whatever the vehicle says.
         let (progress, is_over) = if self.stage.manoeuvre == Manoeuvre::Wait {
@@ -423,6 +486,9 @@ where
 
     /// Asks the vehicle how to fly the present manoeuvre, and tells the autopilot.
     fn fly(&mut self, state: FlightState, now: Micros) -> Progress {
+        if self.is_steered(now) {
+            return Progress::InTheAir;
+        }
         // If there is no leg, or a refused one, the autopilot's setpoint is still that of a leg before.
         let follows_leg = self.leg.is_some() && self.refused_leg.is_none();
         let deviations = self.estimator().solution().position_covariance;

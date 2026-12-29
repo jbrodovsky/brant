@@ -49,12 +49,14 @@ suffices).
 
 When navigation is lost, the robot stops (`descend` mode) and waits up to `waiting_time` for navigation to recover before
 disarming. Because a robot can safely stop, give it a tighter `lost_limits` threshold than an aircraft's 50 m.
+`brant drive` stops at about 0.5 m: beyond that, the robot could be on the other side of a wall, or miss a door that is 1 m wide.
 
 ## Limits
 
 - **Drift without fixes.** Without external fixes (motion capture, known tags or GNSS), dead-reckoning drift goes unnoticed.
 - **No obstacle avoidance.** The autopilot sees no obstacles; pair it with a [`CollisionGuard`](../learn/rooms/guard.md) and
-  plan outdoor missions with geofences.
+  plan outdoor missions with geofences. In rooms, a planner that sees them can
+  [steer](missions.md#from-arming-to-disarming) the robot while it holds, as in [`brant drive`](../guides/cli/drive.md).
 - **Outdoor missions do not use wheel encoders yet.** The outdoor example navigates with IMU and GNSS. With a `PlanarNavigator`, a
   `Commander` runs missions [in a local frame](../guides/extending/outside.md#start-without-a-place-on-the-earth).
 - **Level floor assumed.** All results are from simulation; nothing here has driven a real robot yet.

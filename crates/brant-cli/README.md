@@ -423,12 +423,13 @@ brant drive --to 7.5,9.5 --to 3,13.5
 
 A small robot with a lidar is steered through an office that it doesn't know, and maps it. Then it drives to each `--to`, north and east
 in metres, by its own map. `target/drive`, or the folder of `--output`, gets a log, a plot and the map. `--rooms` names a floor plan of your
-own, and another `--seed` gives other errors of the sensors. The command fails if the robot gives a goal up or touches a wall.
+own, and another `--seed` gives other errors of the sensors. The command fails if the robot gives a goal up, stops or touches a wall.
+With a `[map]` in its config, the robot has the map of an earlier drive, and finds itself on it.
 A config file can say all of that too, as in `drive examples/drive.toml`, and the command line wins over it. In
 [`examples/drive.toml`](../../examples/drive.toml), there are the places to go to and the sensors. `[sensors]` is [that of a flight](#the-sensors), with
 `[[sensors.odometry]]`, `[sensors.imu]` and a `[sensors.lidar]`, whose `model` is `"small"` or `"ld19"`. The robot needs a lidar and at
 least one kind of odometry, and refuses other sensors. `solution_interval_s` of `[output]` is that of a flight, too. [The guide](../../docs/guides/cli/drive.md) has more. In code, `brant_cli::drive::run`
-does the same.
+does the same, and `run_with` also takes in tags or whatever else finds the robot. A `Commander` drives it, as it flies an aircraft.
 
 ## Sailing a boat
 
@@ -479,7 +480,7 @@ The last two are the messages `OutsideStatus` and `Status` of `brant-msgs`. `str
 `brant_cli::fly::FlightRecord` reads them.
 
 The log of a drive has the same format. `/odometry` has what the wheels measured, `/solution/wheels` where the robot is by its wheels
-alone, or `/solution/motion` by other sensors in their place, and `/extra/scan` each scan of the lidar and where it put the robot on its map. `brant_cli::drive::ScanRecord` reads the last.
+alone, or `/solution/motion` by other sensors in their place, `/solution/autopilot` where its navigation has it by all of them and the map, and `/extra/scan` each scan of the lidar and where it put the robot on its map. `brant_cli::drive::ScanRecord` reads the last.
 
 That of `brant record` has in `/extra/raw` what the sensors measured while no estimator was running. `brant_logs::read_events` reads it.
 

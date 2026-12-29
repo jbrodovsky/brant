@@ -24,6 +24,13 @@ kind = "wheels"
 [sensors.lidar]
 model = "small"
 
+# Instead of mapping the office first, it can take the map of an earlier drive. The robot stands about here on it:
+# [map]
+# file = "target/drive/map.yaml"
+# north_m = 5.5
+# east_m = 1.0
+# heading_deg = 90.0
+
 # Where to go, north and east in metres on the floor plan, one after the other.
 [[goal]]
 north_m = 7.5

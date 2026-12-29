@@ -129,7 +129,7 @@ fn without_an_estimator_it_stays_disarmed() {
     assert_eq!(refusal, Refusal::Fault(error.into()));
     assert_eq!(
         refusal.to_string(),
-        "the vehicle can't start: navigation: invalid start"
+        "the vehicle can't do that: navigation: invalid start"
     );
     assert_eq!(disarmed(&bench.step().status).ready, Ok(()));
 }

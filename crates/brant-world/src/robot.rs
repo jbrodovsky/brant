@@ -87,12 +87,20 @@ impl MotionSensors {
     ///
     /// Returns an error if the pose isn't finite or the IMU has no noise.
     pub fn navigator(&self, start: PlanarPose) -> Result<PlanarNavigator, NavError> {
-        let start = PlanarStart {
+        self.navigator_from(PlanarStart {
             time: Micros(0),
             pose: start,
             position_sigma: Length::new::<meter>(0.01),
             heading_sigma: Angle::new::<degree>(0.5),
-        };
+        })
+    }
+
+    /// The same for a robot that knows as much of its start as `start` says.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if a number of the start can't be used or the IMU has no noise.
+    pub fn navigator_from(&self, start: PlanarStart) -> Result<PlanarNavigator, NavError> {
         let config = PlanarConfig::new(TangentPlane::local());
         let config = self.imu.map_or(config, |imu| PlanarConfig {
             accel_noise: imu.accel_noise,
@@ -129,6 +137,16 @@ pub fn seen_from(from: &PlanarPose, to: &PlanarPose) -> PlanarPose {
         east: Length::new::<meter>(way.y),
         heading: to.heading - from.heading,
     }
+}
+
+/// How a robot at `pose` drives towards a place: at up to 0.5 m/s, and more slowly the more it has to turn.
+fn speeds(pose: &PlanarPose, place: Vector2<f64>) -> (Velocity, AngularVelocity) {
+    let way = Rotation2::new(-pose.heading.get::<radian>()) * (place - position(pose));
+    let angle = way.y.atan2(way.x);
+    (
+        Velocity::new::<meter_per_second>(0.5 * (1.0 - angle.abs()).max(0.0)),
+        AngularVelocity::new::<radian_per_second>((3.0 * angle).clamp(-1.0, 1.0)),
+    )
 }
 
 /// Something that a sensor of the robot saw.
@@ -318,10 +336,23 @@ impl LidarRobot {
     ///
     /// As for [`drive_to`](Self::drive_to).
     pub fn tick_towards(&mut self, place: Vector2<f64>) -> Result<Option<Vec<Seen>>, NavError> {
+        let speeds = self.speeds_towards(place)?;
+        speeds
+            .map(|(forward, turn_rate)| self.go(forward, turn_rate))
+            .transpose()
+    }
+
+    /// The speed ahead and the turn rate with which [`drive_to`](Self::drive_to) goes on now, or `None` once it is there. This is for
+    /// whoever has the robot steered through something else, such as an autopilot.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NavError::NonFinite`] if the place isn't finite.
+    pub fn speeds_towards(&self, place: Vector2<f64>) -> Result<Option<(Velocity, AngularVelocity)>, NavError> {
         check_place(place)?;
         let pose = self.pose();
         let is_far = (place - position(&pose)).norm() > 0.1;
-        is_far.then(|| self.steer(&pose, place)).transpose()
+        Ok(is_far.then(|| speeds(&pose, place)))
     }
 
     /// Goes on for 10 ms towards a place, as if the robot were at `pose`, and hands over what its sensors saw. So it can steer by
@@ -335,11 +366,13 @@ impl LidarRobot {
         if !Place::new(pose).is_finite() {
             return Err(NavError::NonFinite { what: "robot pose" });
         }
-        let way = Rotation2::new(-pose.heading.get::<radian>()) * (place - position(pose));
-        let angle = way.y.atan2(way.x);
-        let speed = Velocity::new::<meter_per_second>(0.5 * (1.0 - angle.abs()).max(0.0));
-        let turn = AngularVelocity::new::<radian_per_second>((3.0 * angle).clamp(-1.0, 1.0));
-        self.go(speed, turn)
+        let (forward, turn_rate) = speeds(pose, place);
+        self.go(forward, turn_rate)
+    }
+
+    /// Its wheels, which make a speed and a turn rate of how fast each turns.
+    pub const fn wheels(&self) -> DifferentialDrive {
+        self.wheels
     }
 
     /// The time of the simulation.

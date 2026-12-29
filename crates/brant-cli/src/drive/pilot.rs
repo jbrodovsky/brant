@@ -1,0 +1,311 @@
+//! The autopilot of the robot: a commander on the navigation of a room, which is nowhere on the Earth.
+
+use std::f64::consts::SQRT_2;
+
+use brant_flight::orientate::vehicle::path::LineOfSight;
+use brant_flight::{
+    Armed, Commander, CommanderConfig, CommanderStatus, ControlFault, DifferentialRobot, DifferentialRobotManoeuvres,
+    DifferentialRobotPilot, DifferentialRobotProperties, Disarmed, Doubts, Failsafe, HeadingSpeed, LocalAlignment,
+    LocalAlignmentConfig, LocalPose, Mission, MissionItem, Mode, NavigationFrame, OutsideLimits, PathFollower,
+    PositionSource, Refusal, Request, SourceRanking, SpeedTurn, TurnToHeading, lost_limits,
+};
+use brant_world::MotionSensors;
+use strapdown::uom::si::angle::degree;
+use strapdown::uom::si::angular_velocity::radian_per_second;
+use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, Time, Velocity};
+use strapdown::uom::si::length::{centimeter, meter};
+use strapdown::uom::si::time::second;
+use strapdown::uom::si::velocity::{centimeter_per_second, meter_per_second};
+use strapdown::{
+    DifferentialDrive, Estimator, HealthLimits, MeasurementReport, Micros, NavError, NavSolution, PlanarNavigator,
+    PlanarPose, PlanarStart, SensorEvent, StartState, TangentPlane, Vec3, WheelRates,
+};
+
+use super::DriveError;
+use super::finder::MAP;
+use crate::config::MapConfig;
+
+/// Makes the navigation from where the robot is armed.
+type MakeNavigator = Box<dyn Fn(&StartState) -> Result<PlanarNavigator, NavError>>;
+type RobotCommander =
+    Commander<PlanarNavigator, LineOfSight<f64>, TurnToHeading, DifferentialRobotPilot, MakeNavigator, LocalAlignment>;
+
+/// The robot never turns faster than this, in rad/s. That is twice what its guide asks for.
+const FASTEST_TURN: f64 = 2.0;
+
+/// Drives the robot as its guide says, with a [`Commander`]: the same one that flies aircraft, with all its failsafes.
+///
+/// The robot is armed at its start. Its mission only has a place to stay, because nobody knows the way before the robot has seen the
+/// rooms. So the commander holds, and whoever knows the way [steers](Commander::steer) it.
+pub(super) struct Pilot {
+    commander: RobotCommander,
+    wheels: DifferentialDrive,
+    /// What the commander wants the wheels to do.
+    rates: WheelRates,
+    solution: NavSolution,
+    pose: PlanarPose,
+    /// The time from one step to the next.
+    step: Micros,
+    now: Micros,
+    is_holding: bool,
+    failsafe: Option<Failsafe>,
+    /// Why it was disarmed, once it is.
+    end: Option<String>,
+}
+
+impl Pilot {
+    /// Arms the robot on these `wheels` at the `start`, which nothing has measured. What its motion `sensors` are like, its
+    /// navigation is told.
+    pub(super) fn arm(
+        wheels: DifferentialDrive,
+        sensors: &MotionSensors,
+        start: &PlanarStart,
+    ) -> Result<Self, DriveError> {
+        let mut commander = commander(wheels, sensors, start)?;
+        // Goals are places on the map, so that is what the navigation has to fit first. Tags and all else are in reserve.
+        commander.rank_sources(SourceRanking::new(&[PositionSource::Outside(MAP)])?);
+        commander.load(stay()?)?;
+        commander.request(Request::Arm)?;
+        let navigator = sensors.navigator_from(*start)?;
+        Ok(Self {
+            commander,
+            wheels,
+            rates: WheelRates::default(),
+            solution: navigator.solution(),
+            pose: navigator.pose(),
+            step: Micros(0),
+            now: start.time,
+            is_holding: false,
+            failsafe: None,
+            end: None,
+        })
+    }
+
+    /// Rolls and turns like this until the time `until`. While a failsafe has the robot stand, that changes nothing.
+    pub(super) fn steer(&mut self, speeds: &SpeedTurn, until: Micros) -> Result<(), DriveError> {
+        // The law turns the robot to a heading. In the next step, it will point there by itself.
+        let command = HeadingSpeed {
+            heading: self.pose.heading + (speeds.turn_rate * self.step.as_time()).into(),
+            rate: speeds.turn_rate,
+            speed: speeds.speed,
+        };
+        match self.commander.steer(command, until) {
+            Err(Refusal::Fault(fault)) => Err(fault.into()),
+            Ok(()) | Err(_) => Ok(()),
+        }
+    }
+
+    /// Goes through the commander once, with all that has come since the last time.
+    pub(super) fn step(
+        &mut self,
+        now: Micros,
+        events: &[SensorEvent],
+        report: &mut dyn FnMut(MeasurementReport),
+    ) -> Result<(), DriveError> {
+        self.step = now.since(self.now).unwrap_or_default();
+        self.now = now;
+        let output = self.commander.step(now, events, report);
+        self.rates = output.actuators;
+        if let Some(navigator) = self.commander.estimator() {
+            (self.solution, self.pose) = (navigator.solution(), navigator.pose());
+        }
+        match output.status {
+            CommanderStatus::Armed(armed) => self.go_on(&armed)?,
+            CommanderStatus::Disarmed(disarmed) => {
+                self.is_holding = false;
+                let failsafe = self.failsafe;
+                self.end.get_or_insert_with(|| why(&disarmed, failsafe));
+            }
+        }
+        Ok(())
+    }
+
+    fn go_on(&mut self, armed: &Armed) -> Result<(), DriveError> {
+        self.failsafe = armed.failsafe;
+        self.is_holding = armed.stage.mode == Mode::Hold;
+        if armed.stage.mode == Mode::Mission {
+            self.commander.request(Request::Hold)?;
+        }
+        Ok(())
+    }
+
+    /// Ends the drive where the robot is. It is disarmed once it stands.
+    pub(super) fn land(&mut self) {
+        // If a failsafe is about to do the same, this is refused.
+        self.commander.request(Request::Land).ok();
+    }
+
+    /// What the commander wants the wheels to do now.
+    pub(super) fn wanted(&self) -> SpeedTurn {
+        let (speed, turn_rate) = self.wheels.motion(self.rates);
+        SpeedTurn { speed, turn_rate }
+    }
+
+    /// Where the navigation has the robot, and the time of that.
+    pub(super) const fn pose(&self) -> (Micros, PlanarPose) {
+        (self.solution.time, self.pose)
+    }
+
+    pub(super) const fn solution(&self) -> &NavSolution {
+        &self.solution
+    }
+
+    /// Whether the robot can be steered.
+    pub(super) const fn is_holding(&self) -> bool {
+        self.is_holding
+    }
+
+    /// Why the robot was disarmed, once it is.
+    pub(super) fn end(&self) -> Option<&str> {
+        self.end.as_deref()
+    }
+}
+
+/// The start of a robot that is known to 1 cm and half a degree.
+pub(super) fn exactly_at(pose: PlanarPose) -> PlanarStart {
+    PlanarStart {
+        time: Micros(0),
+        pose,
+        position_sigma: Length::new::<centimeter>(1.0),
+        heading_sigma: Angle::new::<degree>(0.5),
+    }
+}
+
+/// The largest uncertainty that a robot may start with on its map. The config says it for each axis, and the limits are for north and
+/// east together.
+fn largest_at_start() -> (Length, Angle) {
+    let along_each_axis = Length::new::<meter>(MapConfig::LARGEST_POSITION_SIGMA_M);
+    (
+        along_each_axis * SQRT_2,
+        Angle::new::<degree>(MapConfig::LARGEST_HEADING_SIGMA_DEG),
+    )
+}
+
+/// From when on the robot isn't sure where it is: it doesn't set out then. That is a little more than it may start with. What nothing
+/// has measured for a while is still good, because its wheels know how far they have rolled.
+fn health_limits() -> HealthLimits {
+    let (position, heading) = largest_at_start();
+    HealthLimits {
+        position: 1.1 * position,
+        heading: 1.5 * heading,
+        ..HealthLimits::default()
+    }
+}
+
+/// From when on it stops where it is, until something finds it: 51 cm and 20 degrees. The limits for aircraft are 50 m and 45 degrees. A
+/// robot that doesn't know its place to half a metre could be on the other side of a wall, or miss a door that is 1 m wide.
+fn limits_to_stop() -> HealthLimits {
+    let (position, heading) = largest_at_start();
+    HealthLimits {
+        position: 1.2 * position,
+        velocity: Velocity::new::<meter_per_second>(1.0),
+        heading: 2.0 * heading,
+        ..lost_limits()
+    }
+}
+
+fn commander(
+    wheels: DifferentialDrive,
+    sensors: &MotionSensors,
+    start: &PlanarStart,
+) -> Result<RobotCommander, DriveError> {
+    let assigned = LocalPose {
+        position: Vec3::north_east_down::<meter>(start.pose.north.get::<meter>(), start.pose.east.get::<meter>(), 0.0),
+        heading: start.pose.heading,
+        position_sigma: start.position_sigma,
+        heading_sigma: start.heading_sigma,
+    };
+    let sensors = *sensors;
+    let make_navigator: MakeNavigator = Box::new(move |start| sensors.navigator_from(on_the_floor(start)));
+    let config = CommanderConfig {
+        frame: NavigationFrame::Local,
+        actuators_off: WheelRates::default(),
+        samples_per_command: 1,
+        health_limits: health_limits(),
+        lost_limits: limits_to_stop(),
+        return_height: Length::default(),
+        outside: OutsideLimits {
+            position: Length::new::<centimeter>(1.0),
+            velocity: Velocity::new::<centimeter_per_second>(1.0),
+        },
+    };
+    let time_constant = Time::new::<second>(0.4);
+    let fastest_turn = AngularVelocity::new::<radian_per_second>(FASTEST_TURN);
+    Ok(Commander::new(
+        LocalAlignment::new(LocalAlignmentConfig::planar(assigned))?,
+        make_navigator,
+        PathFollower::new(LineOfSight::new(0.25).map_err(ControlFault::from)?),
+        TurnToHeading::new(time_constant, fastest_turn).map_err(ControlFault::from)?,
+        vehicle(wheels)?,
+        config,
+    )?)
+}
+
+fn vehicle(wheels: DifferentialDrive) -> Result<DifferentialRobotPilot, ControlFault> {
+    let robot = DifferentialRobot::new(&DifferentialRobotProperties {
+        drive: wheels,
+        max_wheel_rate: AngularVelocity::new::<radian_per_second>(20.0),
+        max_turn_rate: AngularVelocity::new::<radian_per_second>(FASTEST_TURN),
+    })?;
+    let seconds = Time::new::<second>;
+    DifferentialRobotPilot::new(
+        robot,
+        DifferentialRobotManoeuvres {
+            line_speed: Velocity::new::<meter_per_second>(0.5),
+            slowing_time: seconds(1.0),
+            arrival_distance: Length::new::<centimeter>(10.0),
+            // By a camera alone, the velocity of a robot that stands is off by up to 12 cm/s. A robot
+            // that rolls on more slowly than this counts as standing, but its wheels have been told to stand by then.
+            still_speed: Velocity::new::<centimeter_per_second>(20.0),
+            still_time: seconds(1.0),
+            waiting_time: seconds(10.0),
+        },
+    )
+}
+
+/// The start of the navigation on the floor of the room.
+fn on_the_floor(start: &StartState) -> PlanarStart {
+    let floor = TangentPlane::local();
+    let place = floor.to_local(&start.position);
+    let attitude = floor.axes().inverse() * start.attitude;
+    let [north, east, _] = place.get::<meter>().into();
+    PlanarStart {
+        time: start.time,
+        pose: PlanarPose {
+            north: Length::new::<meter>(north),
+            east: Length::new::<meter>(east),
+            heading: attitude.roll_pitch_heading().heading,
+        },
+        position_sigma: start.sigmas.position,
+        heading_sigma: start.sigmas.heading,
+    }
+}
+
+/// A mission that goes nowhere. The height is one of an aircraft, which means nothing to a robot.
+fn stay() -> Result<Mission, DriveError> {
+    let one = Length::new::<meter>(1.0);
+    let items = [
+        MissionItem::TakeOff { height: one },
+        MissionItem::Loiter {
+            duration: Time::new::<second>(1.0),
+            radius: one,
+        },
+        MissionItem::Land,
+    ];
+    Mission::new(&items).map_err(|_| Refusal::Fault(ControlFault::Setting("a mission that only stays")).into())
+}
+
+/// Why the robot was disarmed, in words that go on after a colon.
+fn why(disarmed: &Disarmed, failsafe: Option<Failsafe>) -> String {
+    let doubts = |doubts: Doubts| {
+        let words: Vec<_> = doubts.iter().map(ToString::to_string).collect();
+        words.join(", and ")
+    };
+    if let Some(failure) = disarmed.failed {
+        return failure.fault.to_string();
+    }
+    let gave_up = disarmed.gave_up.map(doubts);
+    gave_up
+        .or_else(|| failsafe.map(|failsafe| failsafe.to_string()))
+        .unwrap_or_else(|| "it was told to stop".to_owned())
+}

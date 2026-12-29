@@ -1,6 +1,6 @@
 # Drive a robot through simulated rooms
 
-Map an unknown floor plan with a simulated lidar robot and drive to one or more goals on the map it built.
+Map an unknown floor plan with a simulated lidar robot, or start on a map that it has, and drive to one or more goals.
 
 ## Before you start
 
@@ -34,6 +34,28 @@ brant drive examples/drive.toml
 
 Command-line flags override the config file (`--to` replaces all goals in the file). See the
 [`drive` config reference](../../reference/config-drive.md) for all keys and defaults.
+
+### Start on a map of an earlier drive
+
+A robot that has a map doesn't have to be steered through the rooms again. Name the `map.yaml` of an earlier drive, and say where the
+robot stands on it:
+
+```toml
+[map]
+file = "target/drive/map.yaml"
+north_m = 5.6              # it truly stands at 5.5, 1.0
+east_m = 0.9
+heading_deg = 95.0         # and points to 90
+position_sigma_m = 0.1     # how far that may be off: at most 0.3
+heading_sigma_deg = 5.0    # at most 10
+```
+
+The robot turns on the spot until its lidar has found it, which took 2 s here. Then it corrects its pose, and sets out. In simulation, it
+truly stands at the `start` of the floor plan.
+
+The pose may be off by about one and a half times what you state. In 20 drives through the office with deviations of 0.2 m and 8 degrees,
+the robot found itself from up to 32 cm and 13 degrees off. Three of the four that were further off found no agreement within 30 s, and the robot stopped
+where it was.
 
 ### Close a part of the floor
 
@@ -79,12 +101,12 @@ combinations because the lidar does most of the work indoors:
 
 | Sensors | Position | Heading |
 |---|---|---|
-| wheels | 0.6 to 1.9 cm | 0.09 to 0.15° |
-| a camera | 0.8 to 1.8 cm | 0.13 to 0.16° |
-| wheels and a camera | 1.0 to 1.7 cm | 0.10 to 0.16° |
-| wheels and an IMU | 1.3 to 1.6 cm | 0.12 to 0.18° |
-| wheels, a camera and an IMU | 0.8 to 1.1 cm | 0.08 to 0.11° |
-| a camera and an IMU | 0.7 to 1.6 cm | 0.09 to 0.14° |
+| wheels | 0.7 to 1.9 cm | 0.12 to 0.16° |
+| a camera | 0.6 to 1.3 cm | 0.14 to 0.15° |
+| wheels and a camera | 0.5 to 1.7 cm | 0.10 to 0.13° |
+| wheels and an IMU | 1.1 to 2.0 cm | 0.14 to 0.22° |
+| wheels, a camera and an IMU | 0.7 to 1.2 cm | 0.08 to 0.09° |
+| a camera and an IMU | 0.8 to 1.0 cm | 0.09 to 0.11° |
 
 ### Change the rooms
 
@@ -97,30 +119,36 @@ brant drive --rooms my-rooms.toml --to 7.5,9.5
 
 Lead `way` into every room without crossing walls; nothing stops the robot during the mapping pass.
 
+### Add tags or a sensor of your own
+
+In Rust, `brant_cli::drive::run_with` hands you what the sensors saw every 10 ms, and takes back what you make of it. Add the positions
+and headings of a [camera that sees AprilTags](../extending/tags.md), and the navigation takes them in beside all else. While the lidar knows
+the robot's place on the map, positions of tags stay [in reserve](../extending/outside.md): they are only compared.
+
 ## Check the result
 
 `brant drive` prints goal accuracy, map error and [collision guard](../../learn/rooms/guard.md) interventions (the guard line
 appears only when it stepped in):
 
 ```text
-The drive took 176.7 s. In the first 132.2 s, the robot mapped "office".
+The drive took 177.9 s. In the first 132.6 s, the robot mapped "office".
 
 goal  north (m)  east (m)  until (s)  off the goal (m)
-1          7.50      9.50      157.6              0.05
-2          3.00     13.50      176.7              0.04
+1          7.50      9.50      157.9              0.04
+2          3.00     13.50      176.9              0.06
 
 error on the map     RMS  largest
-position (m)       0.006    0.014
-heading (degrees)  0.091    0.348
+position (m)       0.007    0.021
+heading (degrees)  0.116    0.360
 
-Times that the collision guard slowed the robot: 0. Stopped it: 1.
 It touched nothing, and was never nearer than 6 cm to a wall.
 The log and the plots are in target/drive.
 ```
 
 ![The map of the office from above. A grey line goes into every room, and a blue one goes to the two goals](../../figures/drive.svg)
 
-The output folder contains `track.svg`, `map.yaml`, `map.pgm` and `drive.mcap`. **The same command produces the same
+The output folder contains `track.svg`, `drive.mcap` and the map that the robot made, `map.yaml` and `map.pgm`. A robot that
+[has a map](#start-on-a-map-of-an-earlier-drive) makes none. **The same command produces the same
 files, bit for bit, on the same machine.**
 
 Goals where the 24 cm-wide robot does not fit are refused:
@@ -129,6 +157,14 @@ Goals where the 24 cm-wide robot does not fit are refused:
 error: can't go to 2.4,7.8: the robot doesn't fit where the goal is
 ```
 
+A robot that loses its lidar stands still after 0.35 s, and goes on if the scans come back. After 10 s, it gives up:
+
+```text
+error: the robot stopped before its last goal: its lidar was silent
+```
+
+If its wheels fall silent, or it doesn't know its place to about half a metre any more, its autopilot stops it, too, and says why.
+
 Inspect `drive.mcap` in 3D with [`brant-view`](view.md):
 
 ```bash
@@ -136,7 +172,11 @@ brant-view target/drive/drive.mcap
 ```
 
 The log says that it is in a [local frame](../../concepts/frames-and-units.md#rooms): its positions are metres north, east and down of the
-origin of the floor plan, and nowhere on the Earth.
+origin of the floor plan, and nowhere on the Earth. `/solution/wheels` is where the robot is by its wheels alone, and `/solution/autopilot`
+where its navigation has it, with the lidar and all else.
+
+The robot is driven by the same [`Commander`](../../concepts/missions.md) as an aircraft, in a local frame. The planner steers it while it
+holds, and the collision guard is the last before the wheels.
 
 ## Limits
 

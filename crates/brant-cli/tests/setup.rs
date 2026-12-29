@@ -12,11 +12,11 @@ use std::process::{Command, Output, Stdio};
 use brant_cli::config::{
     AirspeedConfig, ArmingConfig, BaroConfig, BoatConfig, ControllerConfig, CurrentConfig, DriveFile, EstimatorConfig,
     FenceConfig, FlightConfig, GnssConfig, GoalConfig, GroundConfig, GuidanceConfig, HillConfig, ImuChipConfig,
-    ImuConfig, ImuFailureConfig, ImuFailureKind, ItemConfig, LegConfig, LidarSensorConfig, MagConfig, MavlinkConfig,
-    MissionConfig, MissionSource, MountingConfig, OdometryConfig, OdometryKind, OdometrySensorConfig, OutageConfig,
-    PlaceConfig, RangeConfig, ReceiverConfig, RecordConfig, RobotConfig, RoomsSource, RouteConfig, RouteStartConfig,
-    SailConfig, SensorsConfig, SimulatorSource, StartConfig, StartHeadingConfig, TagConfig, TagUncertaintyConfig,
-    TagsConfig, VehicleConfig, WaterSource, WavesConfig, WindConfig, ZoneConfig,
+    ImuConfig, ImuFailureConfig, ImuFailureKind, ItemConfig, LegConfig, LidarSensorConfig, MagConfig, MapConfig,
+    MavlinkConfig, MissionConfig, MissionSource, MountingConfig, OdometryConfig, OdometryKind, OdometrySensorConfig,
+    OutageConfig, PlaceConfig, RangeConfig, ReceiverConfig, RecordConfig, RobotConfig, RoomsSource, RouteConfig,
+    RouteStartConfig, SailConfig, SensorsConfig, SimulatorSource, StartConfig, StartHeadingConfig, TagConfig,
+    TagUncertaintyConfig, TagsConfig, VehicleConfig, WaterSource, WavesConfig, WindConfig, ZoneConfig,
 };
 use brant_cli::drive::{self, DriveConfig};
 use brant_cli::fly;
@@ -233,6 +233,7 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
         ("sensors.odometry", keys::<OdometrySensorConfig>()),
         ("sensors.lidar", keys::<LidarSensorConfig>()),
         ("vehicle", keys::<RobotConfig>()),
+        ("map", keys::<MapConfig>()),
         ("goal", keys::<PlaceConfig>()),
         ("zone", keys::<ZoneConfig>()),
         ("output", keys::<brant_cli::config::Output>()),

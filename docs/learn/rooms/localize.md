@@ -47,6 +47,8 @@ each scan, but one every second or so: the errors of scans that follow each othe
 If the autopilot steers by its wheels alone, bring each goal into their axes with `localizer.from_map(&goal)`, as with a `Mapper`
 (see [Mapping and loop closure](../../concepts/mapping.md)).
 
+[`brant drive`](../../guides/cli/drive.md#start-on-a-map-of-an-earlier-drive) does all this with the map of an earlier drive.
+
 ### Run the example
 
 Run the `localize` example from the repository root:
