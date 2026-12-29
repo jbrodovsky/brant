@@ -116,6 +116,20 @@ fn the_log_is_never_replaced() {
 }
 
 #[test]
+fn reports_refuse_shared_destinations_before_reading_the_log() {
+    let (folder, _) = folder_with_log("shared-report", Fault::None);
+    for arguments in [
+        &["check", "missing.ulg", "--html", "report", "--json", "./report"][..],
+        &["outage", "missing.ulg", "--plot", "report", "--json", "./report"],
+    ] {
+        let output = brant(arguments, &folder);
+        assert_eq!(output.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&output.stderr).contains("choose a separate path"));
+        assert!(!folder.join("report").exists());
+    }
+}
+
+#[test]
 fn doctor_without_arguments_shows_help_and_top_level_budget_and_outage_are_gone() {
     let (folder, _) = folder_with_log("cli-shape", Fault::None);
     let help = brant(&[], &folder);

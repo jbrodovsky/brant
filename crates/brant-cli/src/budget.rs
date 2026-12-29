@@ -81,6 +81,14 @@ impl BudgetConfig {
         }
     }
 
+    /// The separate mission file, if the vehicle uses one.
+    pub fn mission_file(&self) -> Option<&Path> {
+        match self {
+            Self::Flight(config) => config.mission.as_ref().map(|mission| mission.file.as_path()),
+            Self::Sail(config) => Some(&config.mission.file),
+        }
+    }
+
     /// Runs the error budget for this config with `runs` seeds.
     ///
     /// # Errors
