@@ -10,6 +10,9 @@ from strapdown_viewer.scene import WORLD, Handler, Row, Vehicle, column, times_o
 SCAN_SPACING = 1.0
 """The least time between two scans whose points are shown, in seconds. All of them are more than anybody can see."""
 
+HULL = f"{WORLD}/truth/hull"
+"""The name of the room that the robot takes up, which newer logs have."""
+
 
 @dataclass(frozen=True)
 class _MapFrame:
@@ -63,6 +66,9 @@ def add_scans(vehicle: Vehicle, rows: list[Row]) -> None:
         frame = _MapFrame(_origin(vehicle, on_the_map[0]), np.eye(3)) if last is None else last.frame
     place = frame.points(on_the_map)
     vehicle.track(f"{WORLD}/on_the_map_track", times, place, style.WANTED)
+    if HULL in vehicle.shown:
+        # A log that says what is around the robot also has its map, and all points of each scan.
+        return
     seconds = np.floor(times / SCAN_SPACING)
     first_of_each = np.flatnonzero(np.diff(seconds, prepend=-1.0 if last is None else last.second))
     ended_at = column(rows, "started_at_us") + column(rows, "duration_us")

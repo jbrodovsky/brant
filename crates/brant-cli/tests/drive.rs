@@ -10,6 +10,7 @@ use std::process::{self, Command};
 
 use brant_cli::config::{DriveFile, MapConfig, Output, PlaceConfig};
 use brant_cli::drive::{DriveConfig, DriveError, DriveStart, DriveSummary, ScanRecord, Stopped, run, run_with};
+use brant_cli::scene::SceneRecord;
 use brant_devices::{PrintedTag, TagCamera, TagCameraConfig};
 use brant_map::{Mapper, MapperConfig, PoseHistory};
 use brant_route::Reason;
@@ -170,6 +171,8 @@ fn the_log_alone_gives_the_same_poses_again() {
                 last_truth = Some(TangentPlane::local().to_local(&truth.state.position));
                 truths += 1;
             }
+            // What is there to be drawn. The mapper must not know that, either.
+            item if SceneRecord::from_item(&item).unwrap().is_some() => {}
             item => {
                 let Some(scan) = ScanRecord::from_item(&item).unwrap() else {
                     assert!(matches!(item, LogItem::Report { .. }), "{item:?}");

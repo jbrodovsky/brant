@@ -382,6 +382,16 @@ where
         Ok(())
     }
 
+    /// The mission that was [loaded](Self::load) last. Its places are measured from where the vehicle is armed.
+    pub const fn mission(&self) -> Option<&Mission> {
+        self.mission.as_ref()
+    }
+
+    /// The fences that were [set](Self::set_fences) last.
+    pub const fn fences(&self) -> &Fences {
+        &self.fences
+    }
+
     /// The [frame](CommanderConfig::frame) that the vehicle navigates in.
     pub const fn frame(&self) -> NavigationFrame {
         self.config.frame

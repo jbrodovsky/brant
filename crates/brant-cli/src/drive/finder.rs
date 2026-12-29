@@ -93,6 +93,11 @@ impl Finder {
         }
     }
 
+    /// Whether its map changes.
+    pub(super) const fn is_mapping(&self) -> bool {
+        matches!(self, Self::Mapping(_))
+    }
+
     pub(super) fn map(&mut self) -> Result<&OccupancyGrid, DriveError> {
         Ok(match self {
             Self::Mapping(mapper) => mapper.map()?,

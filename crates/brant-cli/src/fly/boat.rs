@@ -172,7 +172,7 @@ pub(super) fn setup(config: &SailConfig) -> Result<Setup<'_, Otter>, FlightError
     };
     let (below, stopped) = (start.below(), SVector::zeros());
     let boat = Boat::otter().map_err(|error| source.refuse(error))?;
-    let moored = FlightDynamics::afloat(boat, calm, water, below, start.course, stopped, Micros(0))
+    let moored = FlightDynamics::afloat(boat, calm, water.clone(), below, start.course, stopped, Micros(0))
         .map_err(|error| source.refuse(error))?
         .moored();
     let world = Simulator::new(moored, suite, BoatActuators::default(), SimulatorConfig::default())
@@ -182,6 +182,7 @@ pub(super) fn setup(config: &SailConfig) -> Result<Setup<'_, Otter>, FlightError
         plane: start.plane,
         ground: start.place.height(),
         body: Otter::body(),
+        water: Some(water),
     };
     Ok(Setup {
         site: Site::OnTheEarth(start),
@@ -223,9 +224,17 @@ fn setup_in_a_harbour<'a>(config: &'a SailConfig, frame: &LocalFrame) -> Result<
     let section = Section::new("[navigation]");
     let boat = Boat::otter().map_err(|error| section.refuse(error))?;
     let stopped = SVector::zeros();
-    let moored = FlightDynamics::afloat(boat, calm, water, frame.place(), frame.heading, stopped, Micros(0))
-        .map_err(|error| section.refuse(error))?
-        .moored();
+    let moored = FlightDynamics::afloat(
+        boat,
+        calm,
+        water.clone(),
+        frame.place(),
+        frame.heading,
+        stopped,
+        Micros(0),
+    )
+    .map_err(|error| section.refuse(error))?
+    .moored();
     let suite = frame.suite(&on_board, config.source.seed)?;
     let world = Simulator::new(moored, suite, BoatActuators::default(), SimulatorConfig::default())
         .map_err(|error| section.refuse(error))?;
@@ -238,6 +247,7 @@ fn setup_in_a_harbour<'a>(config: &'a SailConfig, frame: &LocalFrame) -> Result<
             plane: TangentPlane::local(),
             ground: Length::default(),
             body: Otter::body(),
+            water: Some(water),
         },
         law: otter::steering().map_err(|fault| vehicle.refuse(fault))?,
         sources: Sources::All,

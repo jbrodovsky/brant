@@ -57,6 +57,22 @@ fn check(corners: &[[f64; 2]], within: [f64; 2], is_inside: bool) {
 }
 
 #[test]
+fn a_fence_says_what_it_was_made_of() {
+    let corners = [place([0.0, 0.0]), place([10.0, 0.0]), place([10.0, 5.0])];
+    let around = Geofence::keep_in(&corners).unwrap();
+    assert!(around.is_keep_in());
+    assert_eq!(around.places().collect::<Vec<_>>(), corners);
+    assert_eq!(
+        (around.bottom(), around.top()),
+        (None, None),
+        "from the ground to the sky"
+    );
+    let bridge = Geofence::keep_out_volume(&corners, Some(meters(4.0)), Some(meters(9.0))).unwrap();
+    assert!(!bridge.is_keep_in());
+    assert_eq!((bridge.bottom(), bridge.top()), (Some(meters(4.0)), Some(meters(9.0))));
+}
+
+#[test]
 fn a_place_is_inside_or_outside() {
     let square = [[0.0, 0.0], [100.0, 0.0], [100.0, 100.0], [0.0, 100.0]];
     for inside in [[50.0, 50.0], [0.1, 0.1], [99.9, 50.0], [99.9, 99.9]] {

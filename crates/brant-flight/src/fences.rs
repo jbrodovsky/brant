@@ -77,6 +77,22 @@ impl Fences {
         self
     }
 
+    /// Each of the fences.
+    pub fn iter(&self) -> impl Iterator<Item = &Geofence> {
+        self.fences.iter().flatten()
+    }
+
+    /// The heights between which the vehicle has to stay.
+    pub const fn height_limits(&self) -> HeightLimits {
+        self.heights
+    }
+
+    /// Where their corners and heights are measured from. `None` is where the vehicle is armed: only [`Fences::default`] has no
+    /// origin.
+    pub const fn plane(&self) -> Option<TangentPlane> {
+        self.plane
+    }
+
     fn are_none(&self) -> bool {
         self.fences.iter().all(Option::is_none) && self.heights == HeightLimits::default()
     }
@@ -331,6 +347,19 @@ mod tests {
             east,
             height: meters(height),
         }
+    }
+
+    #[test]
+    fn fences_say_what_they_were_made_of() {
+        let corners = [place(0.0, 0.0), place(10.0, 0.0), place(10.0, 5.0)];
+        let around = Geofence::keep_in(&corners).unwrap();
+        let heights = HeightLimits::default();
+        let origin = on_earth(45.0, 10.0);
+        let fences = Fences::new(origin, &[around]).unwrap().with_height_limits(heights);
+        assert_eq!(fences.iter().copied().collect::<vec::Vec<_>>(), [around]);
+        assert_eq!(fences.height_limits(), heights);
+        assert_eq!(fences.plane(), Some(TangentPlane::new(origin)));
+        assert_eq!(Fences::default().plane(), None);
     }
 
     fn on_earth(latitude: f64, longitude: f64) -> Geodetic {

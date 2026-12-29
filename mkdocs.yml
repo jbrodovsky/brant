@@ -172,6 +172,7 @@ nav:
           - Mission: reference/config-mission.md
           - Surroundings: reference/config-surroundings.md
       - Flight settings: reference/flight-settings.md
+      - World records in logs: reference/world-records.md
       - Block diagrams: reference/diagrams.md
       - Scoreboard: reference/scoreboard.md
   - Concepts:

@@ -29,6 +29,7 @@ use super::place::FloorAlignment;
 use crate::config::{MapConfig, MavlinkConfig};
 use crate::fly::{FenceOrigin, FlightError, GroundStation, Link, Pace, check_in_a_local_frame, fences_for};
 use crate::planar::start_on;
+use crate::scene::{FenceVolumes, PlannedPath};
 
 /// Makes the navigation from where the robot is armed.
 type MakeNavigator = Box<dyn Fn(&StartState) -> Result<PlanarNavigator, NavError>>;
@@ -90,6 +91,8 @@ pub(super) struct Pilot {
     is_holding: bool,
     failsafe: Option<Failsafe>,
     was_armed: bool,
+    /// Whether [`Self::new_mission`] has given its mission.
+    has_told_mission: bool,
     /// How it was disarmed, once it is.
     end: Option<End>,
     ground: Option<GroundLink>,
@@ -163,6 +166,7 @@ impl Pilot {
             is_holding: false,
             failsafe: None,
             was_armed: false,
+            has_told_mission: false,
             end: None,
             ground,
         })
@@ -242,6 +246,25 @@ impl Pilot {
     pub(super) fn land(&mut self) {
         // If a failsafe is about to do the same, this is refused.
         self.commander.request(Request::Land).ok();
+    }
+
+    /// The mission that a ground station has the robot armed for, once, with the plane that its places are on.
+    pub(super) fn new_mission(&mut self) -> Result<Option<(TangentPlane, PlannedPath)>, NavError> {
+        if self.has_told_mission || !self.was_armed || self.ground.is_none() {
+            return Ok(None);
+        }
+        self.has_told_mission = true;
+        let Some((mission, start)) = self.commander.mission().zip(self.commander.start_state()) else {
+            return Ok(None);
+        };
+        let plane = self.commander.frame().plane_at(&start.position)?;
+        Ok(Some((plane, PlannedPath::of(mission).at_the_bottom())))
+    }
+
+    /// The fences of the robot, on this `plane` if they have none.
+    pub(super) fn fences(&self, plane: TangentPlane) -> (TangentPlane, FenceVolumes) {
+        let fences = self.commander.fences();
+        (fences.plane().unwrap_or(plane), fences.into())
     }
 
     /// What the commander wants the wheels to do now.

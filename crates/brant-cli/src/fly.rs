@@ -59,6 +59,8 @@ use strapdown_physics::{Multirotor, Simulator};
 
 use crate::around::Around;
 use crate::config::{FlightConfig, Output as OutputConfig, StartConfig, VehicleKind};
+use crate::scene::{Environment, SceneRecord};
+use brant_world::Surroundings;
 use strapdown_cli::log::FlightTruth;
 
 pub use crate::size::Size;
@@ -298,6 +300,7 @@ fn mission_setup<V: SimulatedVehicle>(config: &FlightConfig, sources: Sources) -
             plane: start.plane,
             ground: start.place.height(),
             body: <V as SimulatedVehicle>::body(),
+            water: None,
         },
         site: Site::OnTheEarth(start),
         law: V::attitude_law(config.controller.kind).map_err(|fault| Section::new("[controller]").refuse(fault))?,
@@ -432,6 +435,13 @@ impl<V: SimulatedVehicle> Flight<V> {
             NavigationFrame::Geodetic,
         )?;
         recorder.start(&estimator_start, &world.state().position, &legs)?;
+        // It begins in the air, so nobody knows how high the ground is.
+        let environment = Environment::new(Surroundings::default(), None, &<V as SimulatedVehicle>::body());
+        recorder.add_scene(
+            estimator_start.time,
+            &start.plane,
+            &SceneRecord::Environment(environment),
+        )?;
         Ok(Self {
             world,
             autopilot,

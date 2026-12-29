@@ -185,6 +185,29 @@ impl Geofence {
         }
     }
 
+    /// Whether the vehicle has to stay inside. Otherwise, it has to stay outside.
+    pub const fn is_keep_in(&self) -> bool {
+        self.is_keep_in
+    }
+
+    /// Its corners, in the order in which they were given.
+    pub fn places(&self) -> impl Iterator<Item = Place> + Clone {
+        self.corners().map(|corner| Place {
+            north: Length::new::<length::meter>(corner.x),
+            east: Length::new::<length::meter>(corner.y),
+        })
+    }
+
+    /// Where it begins, or `None` if that is the ground.
+    pub fn bottom(&self) -> Option<Length> {
+        Some(Length::new::<length::meter>(self.bottom)).filter(|height| height.is_finite())
+    }
+
+    /// Where it ends, or `None` if that is the sky.
+    pub fn top(&self) -> Option<Length> {
+        Some(Length::new::<length::meter>(self.top)).filter(|height| height.is_finite())
+    }
+
     /// Whether a vehicle may be at `place` in every height. It may not be at one that isn't finite.
     pub fn allows(&self, place: Place) -> bool {
         let is_on_the_border = self.distance_from_border(place, place) <= Length::default();

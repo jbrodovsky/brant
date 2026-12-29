@@ -22,7 +22,7 @@ use strapdown::{
     Aligner, Alignment, AlignmentConfig, Estimator, Geodetic, HealthLimits, InsConfig, MeasurementReport, Micros,
     NavError, Plant, SensorEvent, StartState, TangentPlane, Vec3,
 };
-use strapdown_physics::Touchdown;
+use strapdown_physics::{BodyState, Touchdown};
 
 use super::error::{BadEnd, FlightError, FlightPart, Section};
 use super::ground_station::{GroundStation, Pace};
@@ -42,6 +42,7 @@ use crate::around::Around;
 use crate::config::{
     ArmingConfig, EstimatorConfig, GuidanceConfig, MavlinkConfig, MissionConfig, MissionSource, Output,
 };
+use crate::scene::{FenceVolumes, PlannedPath, SceneRecord};
 use strapdown_cli::log::FlightTruth;
 use strapdown_cli::magnetic_field::earth_magnetic_field;
 
@@ -315,6 +316,9 @@ fn duration<V: MissionVehicle>(mission: &Mission, speed: Velocity, wind_speed: V
     Length::new::<length::meter>(ways) / speed + loiters + near_the_ground
 }
 
+/// The log gets the surface of the water so often. A wave of 3 s is then smooth enough for the eye.
+const BETWEEN_WATERS: Micros = Micros(200_000);
+
 /// A mission that is under way.
 struct MissionFlight<V: MissionVehicle> {
     world: V::World,
@@ -336,6 +340,8 @@ struct MissionFlight<V: MissionVehicle> {
     outages: Outages,
     imu_failures: ImuFailures,
     recorder: Recorder,
+    /// When the log gets the surface of the water again.
+    next_water: Micros,
     total: FlightTotal,
     mission: MissionTotal,
     frame: NavigationFrame,
@@ -401,6 +407,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
             outages,
             imu_failures,
             recorder: Recorder::create(setup.output, setup.estimator.config.name(), style.medium, frame)?,
+            next_water: Micros(0),
             total: FlightTotal::new(frame, outages.gnss),
             mission: MissionTotal::new(plane, style.medium, style.circles, blind),
             frame,
@@ -482,6 +489,41 @@ impl<V: MissionVehicle> MissionFlight<V> {
         self.plane = self.frame.plane_at(&start.position)?;
         self.total.begin(start.time);
         self.recorder.start(&start, &self.world.state().position, &[])?;
+        self.record_scene(start.time)?;
+        Ok(())
+    }
+
+    /// Records what is to be drawn once. An armed vehicle takes no other fences and no other mission.
+    fn record_scene(&mut self, now: Micros) -> Result<(), BadEnd> {
+        let environment = SceneRecord::Environment(self.around.environment());
+        self.recorder.add_scene(now, &self.around.plane, &environment)?;
+        let fences = self.commander.fences();
+        let (volumes, plane) = (FenceVolumes::from(fences), fences.plane().unwrap_or(self.plane));
+        if !volumes.are_none() {
+            self.recorder.add_scene(now, &plane, &SceneRecord::Fences(volumes))?;
+        }
+        if let Some(mission) = self.commander.mission() {
+            let path = PlannedPath::of(mission);
+            let path = match V::mission_style().medium {
+                Medium::Air => path,
+                Medium::Water => path.at_the_bottom(),
+            };
+            self.recorder.add_scene(now, &self.plane, &SceneRecord::Mission(path))?;
+        }
+        Ok(())
+    }
+
+    /// Records the water around a boat, if there are waves and it is time for that.
+    fn record_water(&mut self, state: &BodyState) -> Result<(), BadEnd> {
+        let now = self.world.time();
+        if now < self.next_water {
+            return Ok(());
+        }
+        self.next_water = Micros(now.0.saturating_add(BETWEEN_WATERS.0));
+        if let Some(surface) = self.around.water_around(state, now)? {
+            self.recorder
+                .add_scene(now, &self.around.plane, &SceneRecord::Water(surface))?;
+        }
         Ok(())
     }
 
@@ -620,6 +662,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
             on_the_path: closest,
         };
         self.recorder.add_moment(&moment)?;
+        self.record_water(&state)?;
         self.total.add_moment(&moment)?;
         if let Some(touchdown) = self.world.take_touchdown() {
             self.touch(&touchdown, &armed.stage)?;

@@ -88,6 +88,7 @@ use strapdown_physics::Seed;
 
 use crate::around;
 use crate::config::{DriveFile, MapConfig, MavlinkConfig, Output, ZoneConfig};
+use crate::scene::{Environment, MapCells, PlannedPath, ScannedPoints, SceneRecord};
 
 pub use drive_record::ScanRecord;
 pub use error::DriveError;
@@ -341,8 +342,15 @@ struct View {
     pose: PlanarPose,
 }
 
+/// The log gets the map so often while it changes.
+const BETWEEN_MAPS: Micros = Micros(2_000_000);
+
 /// The robot, and what finds it and drives it.
 struct Drive<'a> {
+    /// Has the origin of the floor plan.
+    plane: TangentPlane,
+    /// When the log got the map for the last time.
+    mapped_at: Option<Micros>,
     robot: LidarRobot,
     between: &'a mut Between<'a>,
     /// Where the robot is by its motion alone.
@@ -383,7 +391,10 @@ impl<'a> Drive<'a> {
             Some(mavlink) => Pilot::wait_for(mavlink, robot.wheels(), &config.motion, plane, &start)?,
             None => Pilot::arm(robot.wheels(), &config.motion, plane, &start)?,
         };
-        Ok(Self {
+        let recorder = Recorder::create(&config.output, &config.motion, &plane, &motion.solution())?;
+        let mut drive = Self {
+            plane,
+            mapped_at: None,
             pilot,
             robot,
             between,
@@ -397,11 +408,52 @@ impl<'a> Drive<'a> {
             map_until: (config.start == DriveStart::EmptyMap && config.mavlink.is_none())
                 .then(|| longest_mapping(plan)),
             stopped: None,
-            recorder: Recorder::create(&config.output, &config.motion, &plane, &motion.solution())?,
+            recorder,
             errors: ErrorTotal::default(),
             navigation_errors: ErrorTotal::default(),
             motion,
-        })
+        };
+        drive.record_scene(config)?;
+        Ok(drive)
+    }
+
+    /// Records what is to be drawn from the start on.
+    fn record_scene(&mut self, config: &DriveConfig) -> Result<(), DriveError> {
+        let (now, plane) = (self.robot.now(), self.plane);
+        let surroundings = config.surroundings.clone().with_walls_of(&config.plan);
+        let environment = Environment::new(surroundings, None, &LidarRobot::body());
+        self.recorder
+            .add_scene(now, &plane, &SceneRecord::Environment(environment))?;
+        let (on, fences) = self.pilot.fences(plane);
+        if !fences.are_none() {
+            self.recorder.add_scene(now, &on, &SceneRecord::Fences(fences))?;
+        }
+        if !config.goals.is_empty() {
+            let goals = PlannedPath::to_places(config.goals.iter().map(|goal| [goal.x, goal.y]));
+            self.recorder.add_scene(now, &plane, &SceneRecord::Mission(goals))?;
+        }
+        if config.start != DriveStart::EmptyMap {
+            self.record_map()?;
+        }
+        Ok(())
+    }
+
+    fn record_map(&mut self) -> Result<(), DriveError> {
+        let now = self.robot.now();
+        self.mapped_at = Some(now);
+        let map = SceneRecord::Map(MapCells::from(self.finder.map()?));
+        Ok(self.recorder.add_scene(now, &self.plane, &map)?)
+    }
+
+    /// Records the `points` of a scan that ended at this `pose` on the map, and the map if it is time for that.
+    fn record_view(&mut self, points: &ScanPoints, pose: &PlanarPose) -> Result<(), DriveError> {
+        let (now, seen) = (self.robot.now(), ScannedPoints::new(points, pose));
+        self.recorder.add_scene(now, &self.plane, &SceneRecord::Points(seen))?;
+        let is_due = |last: Micros| now.since(last).is_none_or(|time| time >= BETWEEN_MAPS);
+        if self.finder.is_mapping() && self.mapped_at.is_none_or(is_due) {
+            self.record_map()?;
+        }
+        Ok(())
     }
 
     /// Goes on for 10 ms, and does all that this brings with it. It gives what the guide needs if a scan has come.
@@ -475,6 +527,7 @@ impl<'a> Drive<'a> {
         let pose = located.map_or_else(|| self.pose_at(points.taken_at()), |located| located.pose);
         let record = ScanRecord::new(scan.available_at, &view, pose);
         self.recorder.add_scan(&record)?;
+        self.record_view(&points, &pose)?;
         if let Some(located) = located {
             self.errors.add(&located.pose, &self.robot.pose_at(ended_at));
         }
@@ -497,6 +550,10 @@ impl<'a> Drive<'a> {
         let mut reports = Vec::new();
         self.pilot
             .step(self.robot.now(), events, &mut |report| reports.push(report))?;
+        if let Some((plane, path)) = self.pilot.new_mission()? {
+            self.recorder
+                .add_scene(self.robot.now(), &plane, &SceneRecord::Mission(path))?;
+        }
         Ok(self.recorder.add_autopilot(self.pilot.solution(), &reports)?)
     }
 

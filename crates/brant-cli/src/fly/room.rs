@@ -116,6 +116,7 @@ pub(super) fn setup<'a>(config: &'a FlightConfig, frame: &LocalFrameConfig) -> R
             plane: TangentPlane::local(),
             ground: Length::default(),
             body: X500::body(),
+            water: None,
         },
         law: X500::attitude_law(config.controller.kind).map_err(|fault| Section::new("[controller]").refuse(fault))?,
         sources: Sources::All,
