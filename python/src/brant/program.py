@@ -72,8 +72,14 @@ def run(*arguments: AnyPath) -> str:
             # Ignore further terminal delivery while waiting for that shutdown.
             previous = signal.signal(signal.SIGINT, signal.SIG_IGN)
             try:
-                process.send_signal(signal.SIGINT)
+                if os.name != "nt":
+                    try:
+                        process.send_signal(signal.SIGINT)
+                    except ProcessLookupError:
+                        pass
                 stdout, stderr = process.communicate()
+                if process.returncode != 0:
+                    raise
             finally:
                 signal.signal(signal.SIGINT, previous)
         if process.returncode != 0:

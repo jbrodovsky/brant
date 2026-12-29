@@ -222,6 +222,40 @@ def test_replay_failure_with_complete_results_is_reported(monkeypatch, tmp_path)
         brant.fly(None, tmp_path, replay="input.mcap")
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX process group signals")
+def test_interrupt_keeps_keyboard_interrupt_for_nonrecording_command(tmp_path):
+    import subprocess
+
+    child = tmp_path / "brant"
+    child.write_text(
+        f"#!{sys.executable}\n"
+        "import os, signal, time\n"
+        "signal.signal(signal.SIGINT, signal.SIG_DFL)\n"
+        "os.killpg(os.getpgrp(), signal.SIGINT)\n"
+        "time.sleep(5)\n",
+        encoding="utf-8",
+    )
+    child.chmod(0o755)
+    completed = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import brant\n"
+            "try:\n"
+            "    brant.run('doctor', 'budget', 'flight.toml')\n"
+            "except KeyboardInterrupt:\n"
+            "    print('interrupted')\n",
+        ],
+        env={**os.environ, "BRANT": str(child)},
+        start_new_session=True,
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=True,
+    )
+    assert completed.stdout.strip() == "interrupted"
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="Unix process group signals")
 def test_interrupt_waits_for_recording_results(tmp_path):
     import subprocess
