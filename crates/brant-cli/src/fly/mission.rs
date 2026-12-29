@@ -9,7 +9,8 @@ use std::rc::Rc;
 
 use brant_flight::{
     Armed, Commander, CommanderConfig, CommanderStatus, CourseLaw, Disarmed, Fences, FromPath, Geofence, GeofenceError,
-    Manoeuvre, Manoeuvres, Mission, MissionItem, Mode, MotionLaw, NavigationFrame, OutsideLimits, PathFollower, Stage,
+    LostLimits, Manoeuvre, Manoeuvres, Mission, MissionItem, Mode, MotionLaw, NavigationFrame, OutsideLimits,
+    PathFollower, Stage,
 };
 use brant_msgs::message::{OutsideStatus, Solution, Status};
 use strapdown::nalgebra::Vector2;
@@ -618,7 +619,7 @@ struct FrameParts<P> {
     alignment: AnyAligner,
     make_estimator: MakeEstimator,
     health_limits: HealthLimits,
-    lost_limits: HealthLimits,
+    lost_limits: LostLimits,
     return_height: Length,
     outside: OutsideLimits,
 }
@@ -695,7 +696,6 @@ fn parts_on_the_earth<V: MissionVehicle>(
     })
 }
 
-fn parts_in_a_local_frame<V: MissionVehicle>(
 /// The alignment in a local frame doesn't measure the noise of the IMU, so the limit of it can't do what somebody wants who sets it.
 fn check_noise_is_stated(config: &ArmingConfig) -> Result<(), FlightError> {
     if config.most_imu_noise.to_bits() == ArmingConfig::default().most_imu_noise.to_bits() {
@@ -706,6 +706,7 @@ fn check_noise_is_stated(config: &ArmingConfig) -> Result<(), FlightError> {
     Err(Section::new("[arming]").refuse(problem))
 }
 
+fn parts_in_a_local_frame<V: MissionVehicle>(
     setup: &Setup<'_, V>,
     site: &LocalSite<V::Pilot>,
     estimator_start: Rc<Cell<Option<StartState>>>,
@@ -727,8 +728,8 @@ fn check_noise_is_stated(config: &ArmingConfig) -> Result<(), FlightError> {
         estimator_start.set(Some(*start));
         Ok(navigation)
     });
-    let asked = health_limits(setup.arming)?;
     check_noise_is_stated(setup.arming)?;
+    let asked = health_limits(setup.arming)?;
     Ok(FrameParts {
         pilot: style.pilot.clone(),
         alignment: AnyAligner::Local(Box::new(alignment)),

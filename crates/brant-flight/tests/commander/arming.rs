@@ -3,7 +3,8 @@
 use brant_flight::orientate::vehicle::path::LineOfSight;
 use brant_flight::{
     Commander, CommanderConfig, ControlFault, Fences, Geofence, LocalAlignment, LocalAlignmentConfig, LocalPose,
-    Mission, MissionItem, NavigationFrame, Obstacle, OutsideLimits, PathFollower, Place, Refusal, Request,
+    LostLimits, Mission, MissionItem, NavigationFrame, Obstacle, OutsideLimits, PathFollower, Place, Refusal, Request,
+    lost_limits,
 };
 use strapdown::nalgebra::Vector3;
 use strapdown::uom::si::{angle, length, velocity};
@@ -204,6 +205,26 @@ fn settings_that_cannot_work_are_refused() {
                 ..config()
             },
             ControlFault::Navigation(NavError::Invalid { what: "position limit" }),
+        ),
+        (
+            CommanderConfig {
+                lost_limits: LostLimits {
+                    lasting: Micros(0),
+                    ..lost_limits()
+                },
+                ..config()
+            },
+            ControlFault::Setting("lost_limits: lasting is zero"),
+        ),
+        (
+            CommanderConfig {
+                lost_limits: LostLimits::from(HealthLimits {
+                    height: meters(0.0),
+                    ..lost_limits().uncertainty
+                }),
+                ..config()
+            },
+            ControlFault::Navigation(NavError::Invalid { what: "height limit" }),
         ),
         (
             CommanderConfig {

@@ -1,6 +1,8 @@
 //! The Otter, a boat, and how it goes on a mission.
 
-use brant_flight::{ControlFault, PathLaws, PidSteering, PropellerBoat, PropellerBoatPilot, PropellerSpeeds, otter};
+use brant_flight::{
+    ControlFault, LostLimits, PathLaws, PidSteering, PropellerBoat, PropellerBoatPilot, PropellerSpeeds, otter,
+};
 use strapdown::nalgebra::SVector;
 use strapdown::uom::si::f64::{Angle, Length, Time, Velocity};
 use strapdown::uom::si::{angle, length, time, velocity};
@@ -60,7 +62,7 @@ impl MissionVehicle for Otter {
         otter::path_laws(speed)
     }
 
-    fn lost() -> HealthLimits {
+    fn lost() -> LostLimits {
         otter::lost()
     }
 

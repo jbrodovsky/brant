@@ -40,6 +40,15 @@ pub(crate) enum Eyes {
     FlatLidar,
 }
 
+/// It stands across the way, as wide as the room.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Table {
+    /// Where it begins and ends to the north, in metres.
+    pub(crate) from: f64,
+    pub(crate) to: f64,
+    pub(crate) height: f64,
+}
+
 /// A flight in a room, before it begins.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Setup {
@@ -52,6 +61,10 @@ pub(crate) struct Setup {
     pub(crate) is_assigned: bool,
     /// How high the floor is above the origin of the frame, in metres.
     pub(crate) floor: f64,
+    /// A table that the range finder sees instead of the floor.
+    pub(crate) table: Option<Table>,
+    /// Whether the navigation is told of the floor. If it isn't, it has no use for the range finder.
+    pub(crate) knows_floor: bool,
     pub(crate) seed: u64,
 }
 
@@ -63,6 +76,8 @@ pub(crate) const WITH_CAMERAS: Setup = Setup {
     there: [0.0; 3],
     is_assigned: false,
     floor: 0.0,
+    table: None,
+    knows_floor: true,
     seed: 1,
 };
 
@@ -210,10 +225,10 @@ impl Setup {
     }
 
     fn commander(&self) -> CopterCommander {
-        let floor = meters(self.floor);
+        let floor = self.knows_floor.then(|| meters(self.floor));
         let make: MakeNavigator = Box::new(move |start| {
             let config = LocalConfig {
-                floor: Some(floor),
+                floor,
                 ..LocalConfig::new(noise())
             };
             LocalNavigator::new(config, *start)
@@ -291,6 +306,14 @@ impl Copter {
             // What it says of the height is a number that means nothing.
             fix.position = fix.position + Vec3::from_si(Vector3::z() * 7.0);
             fix.covariance = Covariance::from_standard_deviations::<length::meter>([north, east, f64::INFINITY]);
+        }
+        if let SensorSample::Range(range) = &mut event.sample
+            && let Some(table) = self.setup.table
+        {
+            let state = self.world.state();
+            if (table.from..table.to).contains(&state.position.get::<length::meter>().x) {
+                range.distance -= meters(table.height) / state.attitude.raw().to_rotation_matrix()[(2, 2)];
+            }
         }
         (!(self.is_lost)(&event)).then_some(event)
     }

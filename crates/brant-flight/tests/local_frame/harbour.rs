@@ -113,6 +113,12 @@ fn a_boat_sails_a_mission_in_a_basin() {
     }
 }
 
+/// How far the boat came from where it was lost, along its line and beside it, in metres.
+fn strayed(trip: &Trip) -> [f64; 2] {
+    let beside = trip.moments.iter().map(|now| now.place.y.abs()).fold(0.0, f64::max);
+    [trip.last().place.x - 10.0, beside]
+}
+
 /// Sails until `is_lost` begins 10 m from the start, and on until a failsafe. Gives the time in between in seconds.
 fn lose(setup: Setup, is_lost: fn(&SensorEvent) -> bool) -> (Trip, f64) {
     let mut trip = setup.moor(&far_away());
@@ -151,8 +157,18 @@ fn with_its_imu_alone_a_boat_stops_its_propellers_within_seconds() {
         ] {
             for seed in 1..=3 {
                 let (mut trip, after) = lose(Setup { waves, seed, ..setup }, is_lost);
-                assert!((6.0..8.0).contains(&after), "{setup:?}: {after} s");
+                assert!((2.0..3.5).contains(&after), "{setup:?}: {after} s");
+                let off = trip.last().off;
                 assert_stopped(&mut trip, NavQuantity::Velocity);
+                // It glides on for a while.
+                let stopped = trip.last().time;
+                trip.until(|now| now.time > stopped + 30.0);
+                let [ahead, beside] = strayed(&trip);
+                println!("waves {waves}, seed {seed}: {off:.1} m off, {ahead:.1} m ahead, {beside:.1} m beside");
+                assert!(
+                    off < 3.0 && ahead < 6.5 && beside < 4.5,
+                    "{setup:?}: {off} m, {ahead} m, {beside} m"
+                );
             }
         }
     }
@@ -161,10 +177,50 @@ fn with_its_imu_alone_a_boat_stops_its_propellers_within_seconds() {
 /// The log carries it on, until it has come so far that its place is uncertain by 2 m.
 #[test]
 fn with_its_log_a_boat_goes_on_for_two_minutes_without_its_cameras() {
-    let (mut trip, after) = lose(BY_BOTH, is_from_eyes);
-    assert!((100.0..150.0).contains(&after), "{after} s");
-    assert!(trip.last().off < 5.0, "{} m", trip.last().off);
-    assert_stopped(&mut trip, NavQuantity::Position);
+    for (waves, most_off) in [(0.0, 5.0), (0.3, 16.0)] {
+        for seed in 1..=3 {
+            let setup = Setup { waves, seed, ..BY_BOTH };
+            let (mut trip, after) = lose(setup, is_from_eyes);
+            assert!((100.0..150.0).contains(&after), "{setup:?}: {after} s");
+            let (off, [_, beside]) = (trip.last().off, strayed(&trip));
+            println!("waves {waves}, seed {seed}: {off:.1} m off, {beside:.1} m beside");
+            assert!(off < most_off && beside < most_off, "{setup:?}: {off} m, {beside} m");
+            assert_stopped(&mut trip, NavQuantity::Position);
+        }
+    }
+}
+
+/// Something hides it from the cameras again and again.
+#[test]
+fn short_gaps_in_the_fixes_don_t_stop_a_boat() {
+    for waves in [0.0, 0.3] {
+        for gap in [1.0, 2.0] {
+            for seed in 1..=3 {
+                let setup = Setup {
+                    waves,
+                    seed,
+                    ..BY_CAMERAS
+                };
+                let mut trip = setup.moor(&far_away());
+                trip.cast_off();
+                trip.until(|now| now.place.x > 10.0);
+                let mut is_on_its_way = true;
+                while is_on_its_way {
+                    let now = trip.last().time;
+                    trip.is_lost = is_from_eyes;
+                    trip.until(|later| later.time > now + gap);
+                    trip.is_lost = |_| false;
+                    trip.until(|later| later.time > now + gap + 1.0);
+                    is_on_its_way = trip.last().place.x < 80.0;
+                }
+                assert_eq!(
+                    trip.modes(),
+                    [Mode::TakeOff, Mode::Mission],
+                    "{setup:?}, gaps of {gap} s"
+                );
+            }
+        }
+    }
 }
 
 #[test]

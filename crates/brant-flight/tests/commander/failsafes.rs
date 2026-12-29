@@ -1,14 +1,14 @@
 //! What a vehicle does by itself when something goes wrong, and how it finds back.
 
 use brant_flight::{
-    Failsafe, Fences, Geofence, LASTING_DOUBT, LASTING_FAILURE, Manoeuvre, Mode, Obstacle, Place, Progress, Refusal,
-    Request,
+    CommanderConfig, Failsafe, Fences, Geofence, LASTING_DOUBT, LASTING_FAILURE, LostLimits, Manoeuvre, Mode, Obstacle,
+    Place, Progress, Refusal, Request, lost_limits,
 };
 use strapdown::uom::si::length;
 use strapdown::{Geodetic, Micros, NavQuantity, TangentPlane, Vec3};
 
-use crate::bench::{Belief, Bench, SAMPLE, after, armed, disarmed, in_words, is_disarmed, meters, place};
-use crate::listener::listen;
+use crate::bench::{Belief, Bench, SAMPLE, after, armed, config, disarmed, in_words, is_disarmed, meters, place};
+use crate::listener::{listen, listen_by};
 use crate::stand_in::Word;
 
 /// How uncertain a position is that is lost, in metres.
@@ -76,6 +76,34 @@ fn it_cannot_be_disarmed_while_nobody_knows_where_it_is() {
     bench.without_imu = false;
     bench.step();
     assert_eq!(bench.commander.request(Request::Disarm), Ok(()));
+}
+
+/// Where there is little room, a vehicle comes down sooner, but not because of a gap that is shorter than its setting.
+#[test]
+fn how_long_the_navigation_has_to_be_lost_is_a_setting() {
+    let lasting = Micros(1_000_000);
+    let config = CommanderConfig {
+        lost_limits: LostLimits {
+            lasting,
+            ..lost_limits()
+        },
+        ..config()
+    };
+    let (mut bench, script) = listen_by(config);
+    bench.go_on_until(|status| in_words(status) == "Mission 2, line, in the air");
+    script.progress.set(Some(Progress::InTheAir));
+
+    for _ in 0..3 {
+        believe(&bench, |belief| belief.sigma = LOST);
+        assert_eq!(armed(&bench.go_on(0.9).status).failsafe, None);
+        believe(&bench, |belief| belief.sigma = 0.1);
+        assert_eq!(armed(&bench.go_on(0.1).status).failsafe, None);
+    }
+    believe(&bench, |belief| belief.sigma = LOST);
+    let lost_at = after(bench.time, SAMPLE);
+    let output = bench.go_on_until(|status| armed(status).failsafe.is_some());
+    assert_eq!(bench.time, after(lost_at, lasting));
+    assert_eq!(armed(&output.status).stage.mode, Mode::Descend);
 }
 
 #[test]

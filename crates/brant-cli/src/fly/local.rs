@@ -1,6 +1,6 @@
 //! A mission in a frame that is nowhere on the Earth: where the vehicle waits, how it navigates, and what it dares to do there.
 
-use brant_flight::{LocalAlignment, LocalAlignmentConfig, LocalPose};
+use brant_flight::{LocalAlignment, LocalAlignmentConfig, LocalPose, LostLimits};
 use strapdown::uom::si::f64::{Angle, Length, Velocity};
 use strapdown::uom::si::{angle, length};
 use strapdown::{
@@ -138,7 +138,7 @@ pub(super) struct LocalStyle<P> {
     pub(super) speed: Velocity,
     /// `[arming]` can only make them stricter.
     pub(super) health: HealthLimits,
-    pub(super) lost: HealthLimits,
+    pub(super) lost: LostLimits,
     /// How high above the start it returns at least.
     pub(super) return_height: Length,
     pub(super) navigation: LocalNavigation,

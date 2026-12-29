@@ -7,7 +7,7 @@ use brant_flight::{
 use strapdown::uom::si::{length, velocity};
 use strapdown::{Doubt, Micros, NavQuantity, SensorEvent, SensorSample, Vec3};
 
-use crate::copter::{Copter, EYES, STANDING, Setup, WITH_CAMERAS, WITH_LIDAR};
+use crate::copter::{Copter, EYES, STANDING, Setup, Table, WITH_CAMERAS, WITH_LIDAR};
 use crate::rover::meters;
 
 /// How high it flies above its start, in metres.
@@ -170,9 +170,11 @@ struct Loss {
     quantity: NavQuantity,
     comes_down_after: [f64; 2],
     stands_after: [f64; 2],
+    /// How far it comes at most from where that was, along its line and beside it, in metres.
+    room: [f64; 2],
 }
 
-/// The failsafe comes 5 s after the navigation has become more uncertain than the limits for a room.
+/// The failsafe comes 1 s after the navigation has become more uncertain than the limits for a room.
 #[test]
 fn it_comes_down_when_it_loses_its_place_or_its_height() {
     let losses = [WITH_CAMERAS, WITH_LIDAR].map(|setup| {
@@ -180,12 +182,12 @@ fn it_comes_down_when_it_loses_its_place_or_its_height() {
             setup,
             is_lost: is_from_eyes,
             quantity: NavQuantity::Position,
-            comes_down_after: [7.5, 9.5],
-            stands_after: [10.5, 13.0],
+            comes_down_after: [2.7, 4.5],
+            stands_after: [5.8, 8.0],
+            room: [7.5, 1.5],
         };
         let all_but_the_imu = Loss {
             is_lost: is_no_imu,
-            stands_after: [10.5, 15.0],
             ..place
         };
         [place, all_but_the_imu]
@@ -194,27 +196,24 @@ fn it_comes_down_when_it_loses_its_place_or_its_height() {
         setup: WITH_LIDAR,
         is_lost: is_height,
         quantity: NavQuantity::Height,
-        comes_down_after: [12.0, 15.0],
-        stands_after: [15.0, 21.0],
+        // It still sees its place, and goes on along its line.
+        comes_down_after: [8.0, 11.0],
+        stands_after: [11.0, 16.0],
+        room: [14.0, 1.5],
     };
     for loss in losses.iter().flatten().chain([&height]) {
-        let worst = SEEDS.map(|seed| lose(loss, seed)).reduce(f64::max);
-        println!(
-            "{:?}, {}: up to {:.1} m off",
-            loss.setup.eyes,
-            loss.quantity,
-            worst.unwrap()
-        );
+        for seed in SEEDS {
+            lose(loss, seed);
+        }
     }
 }
 
-/// How far from its line it touched the floor, in metres.
-fn lose(loss: &Loss, seed: u64) -> f64 {
+fn lose(loss: &Loss, seed: u64) {
     let mut copter = Setup { seed, ..loss.setup }.stand(&far_away());
     copter.arm();
     copter.until(|now| now.place.x > 1.0);
     copter.is_lost = loss.is_lost;
-    let lost_at = copter.last().time;
+    let (lost_at, lost_in) = (copter.last().time, copter.last().place);
     copter.until(|now| now.armed.failsafe.is_some());
     let context = format!("{:?}, seed {seed}", loss.setup.eyes);
     let Some(Failsafe::NavigationLost(doubted)) = copter.last().armed.failsafe else {
@@ -229,8 +228,11 @@ fn lose(loss: &Loss, seed: u64) -> f64 {
     let end = copter.finish();
     let last = copter.last();
     let stands = last.time - lost_at;
+    let ahead = last.place.x - lost_in.x;
+    let beside = copter.most(|now| now.place.y.abs());
     println!(
-        "{context}, {}: comes down after {decided:.1} s, stands after {stands:.1} s, {:.2} m/s down",
+        "{context}, {}: comes down after {decided:.1} s, stands after {stands:.1} s, {ahead:.1} m ahead and {beside:.1} m \
+         beside, {:.2} m/s down",
         loss.quantity,
         copter.touched_down_at.unwrap()
     );
@@ -242,8 +244,83 @@ fn lose(loss: &Loss, seed: u64) -> f64 {
         last.place.z.abs() < 0.02 && copter.touched_down_at.unwrap() < 1.0,
         "{context}"
     );
+    assert!(
+        ahead < loss.room[0] && beside < loss.room[1],
+        "{context}: {ahead} m, {beside} m"
+    );
     assert_eq!(copter.modes().last(), Some(&Mode::Descend), "{context}");
-    last.off[0].max(last.place.y.abs())
+}
+
+/// Something hides it from its eyes again and again. That is no reason to come down.
+#[test]
+fn short_gaps_in_the_fixes_don_t_bring_it_down() {
+    for setup in [WITH_CAMERAS, WITH_LIDAR] {
+        for gap in [0.5, 1.0, 2.0] {
+            for seed in SEEDS {
+                let mut copter = Setup { seed, ..setup }.stand(&far_away());
+                copter.arm();
+                copter.until(|now| now.place.x > 1.0);
+                let mut is_on_its_way = true;
+                while is_on_its_way {
+                    copter.is_lost = is_from_eyes;
+                    copter.go_on(gap);
+                    copter.is_lost = |_| false;
+                    copter.go_on(1.0);
+                    is_on_its_way = copter.last().place.x < 25.0;
+                }
+                let context = format!("{:?}, gaps of {gap} s, seed {seed}", setup.eyes);
+                assert_eq!(copter.modes(), [Mode::TakeOff, Mode::Mission], "{context}");
+                let beside = copter.most(|now| now.place.y.abs());
+                assert!(beside < 0.5, "{context}: {beside} m");
+            }
+        }
+    }
+}
+
+/// The range finder takes a table for the floor, because nothing else shows the height. With luck, the navigation is lost before
+/// that. A barometer beside it helps, and so do cameras. If the navigation is told of no floor, it goes by the barometer alone.
+#[test]
+fn a_table_lifts_it_if_the_range_finder_is_all_that_shows_the_height() {
+    let by_range = Setup {
+        has_barometer: false,
+        ..WITH_LIDAR
+    };
+    let without_floor = Setup {
+        knows_floor: false,
+        ..WITH_LIDAR
+    };
+    for (name, setup, off_by) in [
+        ("range finder", by_range, [0.5, 4.0]),
+        ("and barometer", WITH_LIDAR, [0.0, 0.2]),
+        ("barometer alone", without_floor, [0.0, 0.4]),
+        ("cameras", WITH_CAMERAS, [0.0, 0.1]),
+    ] {
+        for seed in SEEDS {
+            let table = Table {
+                from: 5.0,
+                to: 17.0,
+                height: 0.7,
+            };
+            let table = Some(table);
+            let mut copter = Setup { table, seed, ..setup }.stand(&far_away());
+            copter.arm();
+            copter.until(|now| now.place.x > 4.0);
+            let before = copter.moments.len();
+            copter.until(|now| now.place.x > 17.0 || now.armed.failsafe.is_some());
+            let failsafe = copter.last().armed.failsafe;
+            assert!(!setup.has_barometer || failsafe.is_none(), "{name}, seed {seed}");
+            let over_table = &copter.moments[before..];
+            let worst = over_table
+                .iter()
+                .map(|now| (now.place.z - HEIGHT).abs())
+                .fold(0.0, f64::max);
+            println!("{name}, seed {seed}: up to {worst:.2} m off its height, {failsafe:?}");
+            assert!(
+                (off_by[0]..off_by[1]).contains(&worst),
+                "{name}, seed {seed}: {worst} m"
+            );
+        }
+    }
 }
 
 /// Straight on for half a minute, so that no loss has to do with a corner.
@@ -292,9 +369,10 @@ fn its_motors_go_off_if_the_imu_is_lost() {
 
 /// It climbs back to its line, and flies the rest of its mission.
 #[test]
-fn it_goes_on_if_the_cameras_see_it_again() {
-    for seed in SEEDS {
-        let setup = Setup { seed, ..WITH_CAMERAS };
+fn it_goes_on_if_its_eyes_see_it_again() {
+    let seeds = |setup| SEEDS.map(move |seed| Setup { seed, ..setup });
+    for setup in seeds(WITH_CAMERAS).chain(seeds(WITH_LIDAR)) {
+        let context = format!("{:?}, seed {}", setup.eyes, setup.seed);
         let mut copter = setup.stand(&far_away());
         copter.arm();
         copter.until(|now| now.place.x > 1.0);
@@ -308,19 +386,19 @@ fn it_goes_on_if_the_cameras_see_it_again() {
         assert_eq!(
             (last.armed.stage.mode, last.armed.failsafe),
             (Mode::Mission, None),
-            "seed {seed}"
+            "{context}"
         );
         println!(
-            "seed {seed}: it goes on after {:.2} s, {:.2} m off",
+            "{context}: it goes on after {:.2} s, {:.2} m off",
             last.time - back_at,
             last.off[0]
         );
-        assert!(last.off[0] < 0.1, "seed {seed}: {} m", last.off[0]);
+        assert!(last.off[0] < 0.1, "{context}: {} m", last.off[0]);
         copter.finish();
         let modes = [Mode::TakeOff, Mode::Mission, Mode::Descend, Mode::Mission, Mode::Land];
-        assert_eq!(copter.modes(), modes, "seed {seed}");
+        assert_eq!(copter.modes(), modes, "{context}");
         let end = copter.last().place;
-        assert!((end.x - 30.0).hypot(end.y) < 0.3, "seed {seed}: {end:?}");
+        assert!((end.x - 30.0).hypot(end.y) < 0.3, "{context}: {end:?}");
     }
 }
 

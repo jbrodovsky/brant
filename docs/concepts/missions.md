@@ -74,21 +74,31 @@ A [boat](../learn/flight/boats.md) stops its propellers and drifts.
 ### In a room or a harbour
 
 The table is the same in a [local frame](frames-and-units.md#rooms), but 50 m would be far too much. With `indoor_lost_limits`, the
-navigation of a multirotor is lost once its position or height is uncertain by 25 cm. With `otter::harbour_lost`, that of the boat is lost at 2 m.
+navigation of a multirotor is lost once its position is uncertain by 15 cm or its height by 25 cm. With `otter::harbour_lost`, that of the
+boat is lost at 2 m. Both act when that has lasted for a second, and not for 5 s as outdoors.
 
 | What is lost | x500 | Otter |
 |---|---|---|
-| Position and heading | comes down after 8 to 9 s, stands after 11 to 12 s | stops after 6 to 7 s, or after 2 minutes with a log for its speed |
-| Height, beside a flat lidar | comes down after 13 s, stands after 16 to 20 s | needs none |
+| Position and heading | comes down after 3 to 4 s, stands after 6 to 8 s | stops after 2.5 s, or after 2 minutes with a log for its speed |
+| Height, beside a flat lidar | comes down after 9 to 10 s, stands after 12 to 14 s | needs none |
 | One of two sensors for the height | flies on | |
-| All but the IMU | comes down as without a position, stands after 11 to 14 s | stops after 7 s |
+| All but the IMU | as without a position | stops after 3 s |
 | The IMU, or everything | motors off after 0.14 s | everything: stops after 0.4 s; only the IMU: sails on |
 
-These times include the 5 s for which the navigation has to be lost before the vehicle acts (`LASTING_DOUBT`). If the source comes back in
-time, the mission goes on.
+**Leave room ahead and beside the way.** A vehicle goes on with its mission until its navigation is lost, and it is still moving then.
+Without a position, it doesn't notice that it drifts, either. The simulated vehicles, at 1 m/s and without wind, came to a stop this far from
+where they were at the loss:
 
-**Leave room around the way.** Without a position, the vehicle doesn't notice that it drifts. Until the x500 stood on the floor, it was up to
-6 m beside its line. The boat was up to 5 m off when it stopped, and up to 10 m in waves of 30 cm with only its IMU left.
+| What is lost | x500 ahead | x500 beside | Otter ahead | Otter beside |
+|---|---|---|---|---|
+| Position and heading | 7 m | 1.5 m | 4.5 m, in waves of 30 cm 6 m | 0.5 m, in waves 4 m |
+| Height, beside a flat lidar | 13 m | 1 m | | |
+
+Without its height, the x500 still sees its place and follows its mission for those 9 s. With a log, the boat gets lost slowly: after 2
+minutes in waves, it was up to 14 m beside its line. In a small room, fly slowly and have a second source.
+
+**A short gap changes nothing.** Both flew or sailed on through gaps of 2 s in their fixes. With gaps of 3 s they may stop, and go on
+when they see their place again. Give a multirotor at least two fixes per second.
 
 **A fence holds until the navigation is lost, and not after that.** In the seconds before, it is as exact as the navigation.
 

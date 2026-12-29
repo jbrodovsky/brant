@@ -255,15 +255,15 @@ fn a_multirotor_comes_down_when_it_loses_a_sensor() {
         ..blind
     };
     for (name, frame, down_within) in [
-        ("blind", blind, 15.0),
-        ("without_height", without_height, 25.0),
-        ("without_all", without_all, 15.0),
+        ("blind", blind, 9.0),
+        ("without_height", without_height, 18.0),
+        ("without_all", without_all, 9.0),
     ] {
         let config = in_a_room(name, frame);
         let summary = fly::run(&config).unwrap();
         let (began, reason, ended) = failsafe(&summary);
         assert!(matches!(reason, Failsafe::NavigationLost(_)), "{name}: {reason}");
-        assert!((25.0..40.0).contains(&began), "{name}: {summary}");
+        assert!((27.0..36.0).contains(&began), "{name}: {summary}");
         assert!(ended - 25.0 < down_within, "{name}: {summary}");
         let mission = summary.mission.as_ref().unwrap();
         assert_eq!(
@@ -379,7 +379,7 @@ fn a_boat_stops_when_the_cameras_lose_it() {
     let summary = sail::run(&config).unwrap();
     let (began, reason, ended) = failsafe(&summary);
     assert!(matches!(reason, Failsafe::NavigationLost(_)), "{reason}");
-    assert!((15.0..25.0).contains(&began), "{summary}");
+    assert!((16.0..20.0).contains(&began), "{summary}");
     assert!((115.0..125.0).contains(&(ended - began)), "{summary}");
     let mission = summary.mission.as_ref().unwrap();
     assert_eq!(mission.stages.last().unwrap().stage.mode, Mode::Descend, "{summary}");

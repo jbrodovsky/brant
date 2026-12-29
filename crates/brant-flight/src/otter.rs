@@ -8,9 +8,12 @@ use regulate::OutputLimits;
 use regulate::pid::{Gains, Pid};
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, Time, Velocity};
 use strapdown::uom::si::{acceleration, angle, angular_velocity, length, time, velocity};
-use strapdown::{AccelNoise, HealthLimits, PlanarConfig, TangentPlane};
+use strapdown::{AccelNoise, HealthLimits, Micros, PlanarConfig, TangentPlane};
 
-use crate::{ControlFault, PathLaws, PidSteering, PropellerBoatManoeuvres, PropellerBoatProperties, lost_limits, x500};
+use crate::{
+    ControlFault, LostLimits, PathLaws, PidSteering, PropellerBoatManoeuvres, PropellerBoatProperties, lost_limits,
+    x500,
+};
 
 /// What its two propellers can give together, in N.
 const MOST_THRUST: f64 = 239.0;
@@ -103,13 +106,17 @@ pub fn harbour_manoeuvres() -> PropellerBoatManoeuvres {
 /// m/s, or its heading than 20 degrees (RMS). It then stops its propellers.
 ///
 /// **How soon that is depends on what is left.** With a log that shows its speed and its turns, it goes on by its motion for about a
-/// hundred metres. With an IMU alone, it is lost within seconds.
-pub fn harbour_lost() -> HealthLimits {
-    HealthLimits {
-        position: Length::new::<length::meter>(2.0),
-        velocity: Velocity::new::<velocity::meter_per_second>(0.5),
-        heading: Angle::new::<angle::degree>(20.0),
-        ..lost_limits()
+/// hundred metres. With an IMU alone, it is that uncertain after some 1.5 s. It stops if that lasts for another second, so gaps of 2 s
+/// in the fixes don't matter. If they are longer, it goes on when they are over.
+pub fn harbour_lost() -> LostLimits {
+    LostLimits {
+        uncertainty: HealthLimits {
+            position: Length::new::<length::meter>(2.0),
+            velocity: Velocity::new::<velocity::meter_per_second>(0.5),
+            heading: Angle::new::<angle::degree>(20.0),
+            ..lost_limits().uncertainty
+        },
+        lasting: Micros(1_000_000),
     }
 }
 
@@ -133,9 +140,9 @@ pub fn planar_config(plane: TangentPlane) -> PlanarConfig {
 /// When it counts as lost: if its position is more uncertain than 10 m, or as for any vehicle.
 ///
 /// An aircraft goes on until 50 m, because it can't just stop.
-pub fn lost() -> HealthLimits {
-    HealthLimits {
+pub fn lost() -> LostLimits {
+    LostLimits::from(HealthLimits {
         position: Length::new::<length::meter>(10.0),
-        ..lost_limits()
-    }
+        ..lost_limits().uncertainty
+    })
 }

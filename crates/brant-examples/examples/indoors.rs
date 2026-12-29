@@ -654,7 +654,7 @@ mod tests {
             assert!(matches!(failsafe, Failsafe::NavigationLost(_)), "{failsafe}");
             assert_eq!(flight.mode, Some(Mode::Descend));
             let [fails, ends] = [at, flight.ended].map(|seconds| seconds - SHUT_AT.as_seconds());
-            assert!((5.0..12.0).contains(&fails) && ends < 18.0, "{fails} s, {ends} s");
+            assert!((2.0..5.0).contains(&fails) && ends < 9.0, "{fails} s, {ends} s");
         }
     }
 }

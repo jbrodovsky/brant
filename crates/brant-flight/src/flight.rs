@@ -19,8 +19,8 @@ use crate::pose_memory::PoseMemory;
 use crate::route::Route;
 use crate::{
     Autopilot, AutopilotConfig, CommanderConfig, ControlFault, CourseLaw, Doubts, Failsafe, Failure, FlightState,
-    FromPath, Instruction, Leg, Manoeuvre, Manoeuvres, Mode, MotionLaw, NavigationFrame, Output, PathFollower,
-    PathPoint, PositionSource, Progress, Situation, SourceRanking, Stage, Status,
+    FromPath, Instruction, LASTING_DOUBT, Leg, Manoeuvre, Manoeuvres, Mode, MotionLaw, NavigationFrame, Output,
+    PathFollower, PathPoint, PositionSource, Progress, Situation, SourceRanking, Stage, Status,
 };
 
 /// How far from its start an estimator may begin, in metres. The height and a lever arm can make a small difference.
@@ -85,6 +85,8 @@ struct Watch {
     /// With the wide limits. It isn't told of measurements: what counts is how uncertain the navigation is.
     health: NavHealth,
     lost: Doubts,
+    /// For how long one of those has to last until the navigation is lost.
+    lasting: Micros,
     height: HeightWatch,
     loses_height: bool,
     /// Whether a fence forbids the place where the vehicle was in the last step.
@@ -186,8 +188,9 @@ where
         };
         let health = HealthWatch::new(config.health_limits, &estimator.solution(), goes_by)?;
         let watch = Watch {
-            health: NavHealth::new(config.lost_limits, &estimator.solution())?,
+            health: NavHealth::new(config.lost_limits.uncertainty, &estimator.solution())?,
             lost: Doubts::default(),
+            lasting: config.lost_limits.lasting,
             height: HeightWatch::default(),
             loses_height: false,
             is_outside: false,
@@ -394,7 +397,7 @@ where
         let path = self.refused_leg.or(self.autopilot_status.path);
         Problems {
             part: failsafe::lasting_failure(&self.autopilot_status, now),
-            navigation: self.watch.lost.first_lasting(now),
+            navigation: self.watch.lost.first_lasting(self.watch.lasting, now),
             path: path.filter(|failure| failsafe::has_lasted(failure, now)),
             loses_height: self.watch.loses_height,
             fence: fences.forbidding(self.place.into()),
@@ -442,7 +445,7 @@ where
     pub(crate) fn decide(&mut self, now: Micros, fences: &FencesFromStart) -> Option<End> {
         let needs = self.stage.mode.needs();
         let has_not_left = self.stage.mode == Mode::TakeOff && self.progress == Progress::OnTheGround;
-        if has_not_left && self.doubts.have_lasted(needs, now) {
+        if has_not_left && self.doubts.have_lasted(needs, LASTING_DOUBT, now) {
             return Some(End::GaveUp(self.doubts));
         }
 

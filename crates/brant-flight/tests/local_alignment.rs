@@ -1208,7 +1208,7 @@ fn commander(alignment: LocalAlignment) -> RobotCommander {
             frame: NavigationFrame::Local,
             actuators_off: WheelRates::default(),
             samples_per_command: 1,
-            health_limits: lost_limits(),
+            health_limits: lost_limits().uncertainty,
             lost_limits: lost_limits(),
             return_height: Length::default(),
             outside: OutsideLimits::default(),

@@ -37,7 +37,7 @@ Three modules in `brant_flight` supply matched sets of settings that have been f
 | `CommanderConfig<A>` | `actuators_off` | `A` | Actuator output while disarmed |
 | `CommanderConfig<A>` | `samples_per_command` | `u32` | Forwarded to `AutopilotConfig` |
 | `CommanderConfig<A>` | `health_limits` | `HealthLimits` | Threshold above which navigation is doubted (prevents take-off, does not abort flight); for a robot or boat that starts at an assigned pose, its two silences only count while a source is heard |
-| `CommanderConfig<A>` | `lost_limits` | `HealthLimits` | Threshold above which navigation is lost (triggers `Descend`). Default via `lost_limits()`, for aircraft |
+| `CommanderConfig<A>` | `lost_limits` | `LostLimits` | Threshold above which navigation is lost (triggers `Descend`), and for how long it has to be. Default via `lost_limits()`, for aircraft |
 | `CommanderConfig<A>` | `return_height` | `Length` | Minimum height above arming point during `Mode::Return` |
 | `CommanderConfig<A>` | `outside` | `OutsideLimits` | Minimum trusted uncertainty for outside position sources at start and in flight |
 
@@ -65,9 +65,10 @@ start within 100 km of the origin.
 | `lost_limits()` | `velocity` | 5 m/s (RMS) | Velocity uncertainty |
 | `lost_limits()` | `tilt` | 5° (RMS) | Roll/pitch uncertainty |
 | `lost_limits()` | `heading` | 45° (RMS) | Heading uncertainty |
-| `indoor_lost_limits()` | `position`, `height` | 0.25 m (RMS) | The same for a multirotor in a room; also 0.5 m/s and 20° of heading |
-| `indoor_health_limits()` | `position`, `height` | 0.15 m (RMS) | When it doesn't take off in a room; also 0.2 m/s, 10° of heading and 3 s of silence |
-| `otter::harbour_lost()` | `position` | 2 m (RMS) | For the boat without GNSS; also 0.5 m/s and 20° of heading |
+| `lost_limits()` | `lasting` | 5 s | For how long one of them has to be exceeded |
+| `indoor_lost_limits()` | `position`, `height` | 0.15 m, 0.25 m (RMS) | The same for a multirotor in a room; also 0.5 m/s, 20° of heading and 1 s |
+| `indoor_health_limits()` | `position`, `height` | 0.1 m, 0.15 m (RMS) | When it doesn't take off in a room; also 0.2 m/s, 10° of heading and 2 s of silence |
+| `otter::harbour_lost()` | `position` | 2 m (RMS) | For the boat without GNSS; also 0.5 m/s, 20° of heading and 1 s |
 
 ### Multirotor
 

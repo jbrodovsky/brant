@@ -4,14 +4,14 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use brant_flight::{
-    Allocated, AttitudeThrust, ControlFault, FlightState, Instruction, Manoeuvre, Manoeuvres, Progress, Request,
-    Situation, TorqueThrust, Vehicle,
+    Allocated, AttitudeThrust, CommanderConfig, ControlFault, FlightState, Instruction, Manoeuvre, Manoeuvres,
+    Progress, Request, Situation, TorqueThrust, Vehicle,
 };
 use strapdown::Micros;
 use strapdown::uom::si::f64::{AngularVelocity, Length, Time, Velocity};
 use strapdown::uom::si::velocity;
 
-use crate::bench::{Bench, demo_mission};
+use crate::bench::{Bench, alignment, config, demo_mission};
 use crate::stand_in::{StandIn, Word};
 
 /// What a vehicle was told at one moment.
@@ -83,13 +83,18 @@ impl Manoeuvres for Listener {
 
 /// A bench with a [`Listener`] that has just been armed, and its script. It flies at 10 m/s.
 pub(crate) fn listen() -> (Bench<Listener>, Rc<Script>) {
+    listen_by(config())
+}
+
+/// The same with other settings.
+pub(crate) fn listen_by(config: CommanderConfig<Word>) -> (Bench<Listener>, Rc<Script>) {
     let script = Rc::<Script>::default();
     script.speed.set(10.0);
     let listener = Listener {
         vehicle: StandIn::default(),
         script: Rc::clone(&script),
     };
-    let mut bench = Bench::with(listener, Micros(500_000));
+    let mut bench = Bench::by(listener, Micros(500_000), alignment(), config);
     bench.commander.load(demo_mission()).unwrap();
     bench.get_ready();
     bench.commander.request(Request::Arm).unwrap();

@@ -2,7 +2,8 @@
 
 use brant_flight::{
     Aid, CommanderConfig, ControlFault, Doubted, Failsafe, Fences, Geofence, HeadingSpeed, LocalAlignmentConfig,
-    LocalPose, MissionItem, Mode, NotReady, Obstacle, OutsideTrouble, Place, PositionSource, Refusal, Request,
+    LocalPose, LostLimits, MissionItem, Mode, NotReady, Obstacle, OutsideTrouble, Place, PositionSource, Refusal,
+    Request,
 };
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::f64::{Angle, AngularVelocity, Velocity};
@@ -130,10 +131,10 @@ fn a_robot_that_knows_its_place_too_badly_gives_up() {
 #[test]
 fn a_robot_that_loses_its_place_on_the_way_stops() {
     let config = CommanderConfig {
-        lost_limits: HealthLimits {
+        lost_limits: LostLimits::from(HealthLimits {
             position: meters(0.15),
-            ..config().lost_limits
-        },
+            ..config().lost_limits.uncertainty
+        }),
         ..config()
     };
     let alignment = LocalAlignmentConfig::planar(LocalPose::default());
@@ -429,10 +430,10 @@ fn a_robot_is_not_steered_by_numbers_that_are_none() {
 #[test]
 fn a_robot_that_loses_its_place_cannot_be_steered() {
     let config = CommanderConfig {
-        lost_limits: HealthLimits {
+        lost_limits: LostLimits::from(HealthLimits {
             position: meters(0.05),
-            ..config().lost_limits
-        },
+            ..config().lost_limits.uncertainty
+        }),
         ..config()
     };
     let mut robot = holding(config);
