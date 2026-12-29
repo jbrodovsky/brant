@@ -26,12 +26,35 @@
 //! the height of what it goes on with or to that of a return, whichever is higher. From there it goes straight to its
 //! line. **Nobody has checked that way:** it isn't one of the mission. The fences still hold.
 //!
+//! # In a room or a harbour
+//!
+//! In a [local frame](crate::NavigationFrame::Local), the table is the same. How soon the navigation is lost depends on the
+//! `lost_limits`, and those for aircraft are far too wide for walls that are 3 m away. These times are from simulated vehicles with a
+//! cheap IMU, without wind: an x500 that hovers or flies at 1 m/s with [`indoor_lost_limits`] 1.5 m high, and an Otter with
+//! [`otter::harbour_lost`](crate::otter::harbour_lost). They have the 5 s of [`LASTING_DOUBT`](crate::LASTING_DOUBT) in them.
+//!
+//! | What is lost | x500 | Otter |
+//! |---|---|---|
+//! | The position and the heading | It comes down after 8 to 9 s, and stands after 11 to 12 s. | It stops its propellers after 6 to 7 s, or after 2 minutes with a log for its speed and its turns. |
+//! | The height, beside a flat lidar | It comes down after 13 s, and stands after 16 to 20 s. | It needs none. |
+//! | One of two sensors for the height | It flies on. | |
+//! | All but the IMU | As for the position, and it stands after 11 to 14 s. | It stops its propellers after 7 s. |
+//! | The IMU | Its motors go off after 0.14 s. | It sails on while cameras show its position and its heading. |
+//! | Everything | The same. | Its propellers stop after 0.4 s. |
+//!
+//! **Without a position, a vehicle doesn't know that it drifts.** Until the x500 stood, it was up to 6 m beside its line. So leave
+//! room, or have a second source.
+//!
+//! **A fence holds for as long as the navigation says where the vehicle is,** and that is until it is lost. In those seconds, it is
+//! as exact as the navigation, which gets worse. Once the vehicle comes down or drifts, no fence turns it back.
+//!
 //! # What it doesn't notice
 //!
 //! - **An IMU that is wrong,** but goes on. The estimator believes it.
 //! - **A heading that is wrong** by more than the estimator says, as beside a magnet.
 //! - **A loss of height while it holds a command,** such as in a take-off or while another program
-//!   [steers](crate::Commander::steer) it. Only a leg says how high it should be.
+//!   [steers](crate::Commander::steer) it. Only a leg says how high it should be. In a room it notices none at all, because
+//!   it looks for 20 m.
 //! - **An empty battery.** There is none yet.
 
 use core::fmt;
@@ -66,6 +89,37 @@ pub fn lost_limits() -> HealthLimits {
         heading: Angle::new::<angle::degree>(45.0),
         silence: Micros(u64::MAX),
         attitude_silence: Micros(u64::MAX),
+    }
+}
+
+/// The [`lost_limits`] of a multirotor in a room, where walls are a few metres away and a source shows its place to centimetres.
+///
+/// The position may be off by 25 cm, the height by 25 cm, the velocity by 0.5 m/s, the tilt by 5 degrees and the heading by 20
+/// degrees (RMS). The limits for the outdoors would let it fly on for half a minute without its source, and by then it is far
+/// beyond the walls. [`indoor_health_limits`] go with these.
+pub fn indoor_lost_limits() -> HealthLimits {
+    HealthLimits {
+        position: Length::new::<length::meter>(0.25),
+        height: Length::new::<length::meter>(0.25),
+        velocity: Velocity::new::<velocity::meter_per_second>(0.5),
+        heading: Angle::new::<angle::degree>(20.0),
+        ..lost_limits()
+    }
+}
+
+/// From when on the navigation of a multirotor in a room isn't trusted, for
+/// [`CommanderConfig::health_limits`](crate::CommanderConfig::health_limits): so that it doesn't take off.
+///
+/// The position and the height may be off by 15 cm, the velocity by 0.2 m/s, the tilt by 2 degrees and the heading by 10 degrees
+/// (RMS). It needs a measurement of each every 3 s, but for the tilt and the heading, which are good for a minute.
+pub fn indoor_health_limits() -> HealthLimits {
+    HealthLimits {
+        position: Length::new::<length::meter>(0.15),
+        height: Length::new::<length::meter>(0.15),
+        velocity: Velocity::new::<velocity::meter_per_second>(0.2),
+        heading: Angle::new::<angle::degree>(10.0),
+        silence: Micros(3_000_000),
+        ..HealthLimits::default()
     }
 }
 

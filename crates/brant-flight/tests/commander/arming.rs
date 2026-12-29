@@ -296,7 +296,7 @@ fn after_a_flight_that_ended_nowhere_it_is_not_ready() {
     assert_eq!(bench.commander.request(Request::Arm), Err(Refusal::NotReady(not_ready)));
 }
 
-/// Unlike a robot, a vehicle that could fall isn't trusted without anything that sees it.
+/// Unlike a robot, a vehicle that could fall doesn't leave the ground before anything has seen it.
 #[test]
 fn a_flying_vehicle_at_an_assigned_pose_needs_measurements() {
     let alignment = LocalAlignment::new(LocalAlignmentConfig::planar(LocalPose::default())).unwrap();
@@ -304,10 +304,10 @@ fn a_flying_vehicle_at_an_assigned_pose_needs_measurements() {
     bench.commander.load(demo_mission()).unwrap();
     bench.get_ready();
     bench.commander.request(Request::Arm).unwrap();
-    bench.go_on(3.0);
-    bench.commander.request(Request::Hold).unwrap();
-    assert_eq!(armed(&bench.go_on(6.0).status).doubts.iter().next(), None);
-    let doubts = armed(&bench.go_on(2.0).status).doubts;
-    let doubted = doubts.iter().next().unwrap();
+    let output = bench.go_on(1.0);
+    let waits = armed(&output.status);
+    assert!(waits.is_on_the_ground);
+    let doubted = waits.doubts.iter().next().unwrap();
     assert!(matches!(doubted.doubt, Doubt::NotMeasured { .. }), "{doubted}");
+    assert!(disarmed(&bench.go_on_until(is_disarmed).status).gave_up.is_some());
 }

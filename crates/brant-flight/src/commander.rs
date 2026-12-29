@@ -61,7 +61,23 @@
 //!   [`Status::outside`](crate::Status::outside).
 //! - A vehicle that started from a source is doubted whenever the source is silent for too long. If a robot starts at a tag
 //!   and sees the next one much later, make both times as long as its wheels are good enough.
-//! - One that [can lose height](Manoeuvres::can_lose_height) always needs something that sees it.
+//!
+//! **A multirotor always needs something that sees it,** as every vehicle that [can lose height](Manoeuvres::can_lose_height).
+//! A [`LocalNavigator`](strapdown::LocalNavigator) goes by its IMU, which loses the position within seconds:
+//!
+//! - It doesn't take off before a source has shown its position and something has shown its height, also from an assigned
+//!   pose. After [`LASTING_DOUBT`](crate::LASTING_DOUBT) without that, it gives up.
+//! - A position [without a height](strapdown::PositionFix::has_height), as from a lidar that scans level, needs a range finder
+//!   or a barometer beside it. Motion capture and tags show the height themselves.
+//! - **Heights count from the start, and a barometer only shows how they change.** Its first reading after the vehicle was armed
+//!   counts as the height of the start, whatever the pressure is. What the weather changes from then on looks like a climb: some
+//!   20 cm in a minute are usual, so prefer a range finder, whose floor is that of the
+//!   [`LocalConfig`](strapdown::LocalConfig::floor).
+//! - The point that is navigated is above the floor while the vehicle stands. If the origin of the frame is where that point
+//!   starts, the floor is lower than the origin by as much: -0.22 m for an x500.
+//! - Use [`indoor_lost_limits`](crate::indoor_lost_limits) and [`indoor_health_limits`](crate::indoor_health_limits), and a
+//!   [`return_height`](CommanderConfig::return_height) below the ceiling. [What happens when a sensor is
+//!   lost](crate::failsafe#in-a-room-or-a-harbour) depends on them.
 //!
 //! All parts have to be for the same frame. What doesn't fit is refused:
 //!

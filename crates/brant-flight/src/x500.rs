@@ -89,6 +89,31 @@ pub fn manoeuvres() -> MultirotorManoeuvres {
     }
 }
 
+/// The same in a room that is a few metres wide and high, where it knows its place to centimetres.
+///
+/// It flies at walking pace, so that it stops within half a metre. All the distances are for motion capture, tags or a lidar
+/// with a map, and too small for GNSS. How it lifts off and touches down is the same as [outdoors](manoeuvres).
+///
+/// **Take off to more than its landing height of 0.7 m.** Below that, it goes up before it holds or goes to the side.
+pub fn indoor_manoeuvres() -> MultirotorManoeuvres {
+    let meters = Length::new::<length::meter>;
+    let meters_per_second = Velocity::new::<velocity::meter_per_second>;
+    MultirotorManoeuvres {
+        climb_speed: meters_per_second(0.5),
+        line_speed: meters_per_second(1.0),
+        braking_distance: meters(0.8),
+        // Fixes that are good to 3 cm move the known position by less.
+        arrival_distance: meters(0.15),
+        arrival_speed: meters_per_second(0.2),
+        hover_reach: meters(0.5),
+        // Hardly faster than near the ground, because the ground is always near.
+        descent_speed: meters_per_second(0.6),
+        landing_height: meters(0.7),
+        landing_side_speed: meters_per_second(0.2),
+        ..manoeuvres()
+    }
+}
+
 /// The speed of each rotor in a hover: `1000 rad/s * sqrt(2 kg * 9.80665 m/s^2 / (4 * 8.549 N))`.
 pub fn hover_speed() -> AngularVelocity {
     AngularVelocity::new::<angular_velocity::radian_per_second>(757.0)

@@ -12,15 +12,15 @@ use strapdown::{
 use crate::failsafe::{self, Problems, Reaction};
 use crate::fences::FencesFromStart;
 use crate::ground_watch::GroundWatch;
-use crate::health_watch::HealthWatch;
+use crate::health_watch::{GoesBy, HealthWatch};
 use crate::height_watch::HeightWatch;
 use crate::mode::Activity;
 use crate::pose_memory::PoseMemory;
 use crate::route::Route;
 use crate::{
     Autopilot, AutopilotConfig, CommanderConfig, ControlFault, CourseLaw, Doubts, Failsafe, Failure, FlightState,
-    FromPath, Instruction, Leg, Manoeuvre, Manoeuvres, Mode, MotionLaw, Output, PathFollower, PathPoint,
-    PositionSource, Progress, Situation, SourceRanking, Stage, Status,
+    FromPath, Instruction, Leg, Manoeuvre, Manoeuvres, Mode, MotionLaw, NavigationFrame, Output, PathFollower,
+    PathPoint, PositionSource, Progress, Situation, SourceRanking, Stage, Status,
 };
 
 /// How far from its start an estimator may begin, in metres. The height and a lever arm can make a small difference.
@@ -179,8 +179,12 @@ where
         let plane = config.frame.plane_at(&start.position)?;
         check_begins_at(start, &estimator)?;
         // Something always has to see a vehicle that can lose height, and one that has started from a source.
-        let goes_by_motion = source.is_none() && !parts.vehicle.can_lose_height();
-        let health = HealthWatch::new(config.health_limits, &estimator.solution(), goes_by_motion)?;
+        let goes_by = match (parts.vehicle.can_lose_height(), source) {
+            (true, _) if config.frame == NavigationFrame::Local => GoesBy::Sources,
+            (false, None) => GoesBy::Motion,
+            _ => GoesBy::Measurements,
+        };
+        let health = HealthWatch::new(config.health_limits, &estimator.solution(), goes_by)?;
         let watch = Watch {
             health: NavHealth::new(config.lost_limits, &estimator.solution())?,
             lost: Doubts::default(),
