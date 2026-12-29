@@ -57,6 +57,11 @@ The pose may be off by about one and a half times what you state. In 20 drives t
 the robot found itself from up to 32 cm and 13 degrees off. Three of the four that were further off found no agreement within 30 s, and the robot stopped
 where it was.
 
+### Drive at a place on the Earth
+
+The robot navigates in the frame of the floor plan, which is nowhere on the Earth. If the log has to have places on the Earth, say where the
+origin of the plan is, and pass `--geodetic`: see [Choose the frame](navigation-frame.md#drive-on-the-earth).
+
 ### Close a part of the floor
 
 Add `[[zone]]` entries to close an area or limit speed inside it, listing polygon corners in order around the zone
@@ -117,7 +122,8 @@ cp crates/brant-world/plans/office.toml my-rooms.toml
 brant drive --rooms my-rooms.toml --to 7.5,9.5
 ```
 
-Lead `way` into every room without crossing walls; nothing stops the robot during the mapping pass.
+Lead `way` into every room without crossing walls; nothing keeps the robot from a wall during the mapping pass. That pass has an end, though:
+after 60 s, with 30 s more for each place on the `way` and 10 s for each metre, the drive is over.
 
 ### Add tags or a sensor of your own
 
@@ -171,7 +177,7 @@ Inspect `drive.mcap` in 3D with [`brant-view`](view.md):
 brant-view target/drive/drive.mcap
 ```
 
-The log says that it is in a [local frame](../../concepts/frames-and-units.md#rooms): its positions are metres north, east and down of the
+Unless you chose [another](navigation-frame.md), the log says that it is in a [local frame](../../concepts/frames-and-units.md#rooms): its positions are metres north, east and down of the
 origin of the floor plan, and nowhere on the Earth. `/solution/wheels` is where the robot is by its wheels alone, and `/solution/autopilot`
 where its navigation has it, with the lidar and all else.
 
@@ -182,7 +188,8 @@ holds, and the collision guard is the last before the wheels.
 
 - **None of this has run on a real robot yet.** `Mapper` and `Guide` are hardware-agnostic and Brant has
   [drivers](../extending/drivers.md) for two lidars and one robot base, but all runs so far are simulated.
-- **`brant replay` cannot replay `drive.mcap`** because its filters are built around an IMU and a place on the Earth. To
+- **`brant replay` cannot replay `drive.mcap`** because its filters are built around an IMU and a place on the Earth. It reads the log of a drive with
+  `--geodetic`, but uses nothing that the robot measured. To
   re-run mapping with other [`Mapper`](../../learn/rooms/slam.md) settings on the same scans, read them with
   `brant_cli::drive::ScanRecord`.
 - **An IMU alone is not enough to map.** At least one odometry source is required alongside the lidar.

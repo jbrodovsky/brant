@@ -66,8 +66,9 @@ its tracks. The remaining tabs are described in
 ## Limits
 
 - **Leg-only flights have no mode or doubt lanes.** Those lanes appear only for mission flights.
-- **A [`drive`](drive.md) log is nowhere on the Earth**, so its heights are above the origin of the floor plan. Older ones don't say
-  that. They still open, with the map laid where the robot starts.
+- **A log in a [local frame](navigation-frame.md) is nowhere on the Earth**, so its heights are above the origin of that frame. That is the log
+  of a [`drive`](drive.md) unless you chose `--geodetic`, and of `brant fly --planar` and `brant sail --planar`. Older logs of a drive don't
+  say that. They still open, with the map laid where the robot starts.
 - **Simulated flights run much faster than real time**, so `--follow` finishes in seconds on short missions.
 - **Installation requires about 800 MB** on disk for Python and Rerun dependencies.
 

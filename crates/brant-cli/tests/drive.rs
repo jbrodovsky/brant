@@ -51,6 +51,7 @@ fn folder(name: &str) -> PathBuf {
 fn drive(plan: &str, goals: &[[f64; 2]], output: &Path) -> DriveConfig {
     DriveConfig {
         plan: FloorPlan::from_toml(plan).unwrap(),
+        origin: None,
         start: DriveStart::EmptyMap,
         goals: goals.iter().copied().map(Vector2::from).collect(),
         zones: Vec::new(),
@@ -813,6 +814,26 @@ fn a_robot_that_is_somewhere_else_on_the_map_does_not_set_out() {
     assert!(places.iter().all(|place| place.norm() < 0.05));
 }
 
+/// Next to so large a heading, the little that the robot should turn in a step is lost. So it stands for ever, or turns without end.
+#[test]
+fn a_robot_that_never_comes_to_the_end_of_its_way_gives_up() {
+    let rooms = TWO_ROOMS.replace("east = 1.0 }", "east = 1.0, heading_deg = 1e18 }");
+    let config = drive(&rooms, &[[3.0, 7.0]], &folder("endless"));
+    assert!(config.plan.start().heading.get::<degree>() > 1e17);
+    let summary = run(&config).unwrap();
+    // A minute, 3 places, and 7 m.
+    let limit = Micros(220_000_000);
+    assert_eq!(summary.stopped, Some(Stopped::StillMapping(limit)), "{summary}");
+    assert!(!summary.is_success() && !summary.knows_rooms && summary.goals.is_empty());
+    let end = summary.duration.as_seconds();
+    assert!((220.0..251.0).contains(&end), "{end} s");
+    let text = summary.to_string();
+    assert!(
+        text.contains("still mapping after 220 s") && text.contains("`way`"),
+        "{text}"
+    );
+}
+
 /// How far the robot was at each time, with a lidar that is silent while `is_silent`.
 fn drive_without_scans(name: &str, is_silent: impl Fn(f64) -> bool) -> (DriveSummary, Vec<(f64, Vector2<f64>)>) {
     let mut places = Vec::new();
@@ -921,6 +942,16 @@ fn a_config_file_names_the_map_and_where_the_robot_stands() {
             "north_m = 1.1",
             "north_m = nan",
             "[map]: north_m, east_m and heading_deg have to be finite",
+        ),
+        (
+            "north_m = 1.1",
+            "north_m = 200000",
+            "[map]: north_m: it must be from -100000",
+        ),
+        (
+            "heading_deg = 4",
+            "heading_deg = 1e18",
+            "[map]: heading_deg: it must be from -360 to 360",
         ),
         (
             "heading_deg = 4",

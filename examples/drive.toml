@@ -2,7 +2,8 @@
 #
 #     brant drive examples/drive.toml
 #
-# Paths are relative to the folder in which the command runs. `--to`, `--rooms`, `--seed` and `--output` win over this file.
+# Paths are relative to the folder in which the command runs. `--to`, `--planar`, `--geodetic`, `--rooms`,
+# `--seed` and `--output` win over this file.
 
 [source]
 kind = "simulator"
@@ -10,6 +11,11 @@ kind = "simulator"
 seed = 1
 # A floor plan of your own. Without one, it is the office.
 # rooms = "my-rooms.toml"
+
+# The robot navigates in the frame of the floor plan, which is nowhere on the Earth. With this, the log has places on the Earth:
+# [navigation]
+# frame = "geodetic"
+# origin = { latitude_deg = 45.6, longitude_deg = 10.65, height_m = 112.0 }
 
 [vehicle]
 # A robot on two driven wheels, 24 cm wide. There is no other one yet.

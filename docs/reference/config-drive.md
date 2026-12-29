@@ -20,6 +20,7 @@ A drive as its file has it, before the file of the sensors is read.
 | --- | --- | --- | --- | --- |
 | `goal` | array of PlaceConfig | `[]` | none | Where to go, one after the other. Unit: none (dimensionless or a table). Default: empty list. |
 | `map` | MapConfig or null | `null` | none | A map of the rooms that the robot has already, and where it stands on it. `None` lets it map them first, from the start of the floor plan. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `navigation` | NavigationConfig or null | `null` | none | In which frame the robot navigates. By default, that is the one of its floor plan, which is nowhere on the Earth. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `output` | Output | `required` | none | Where the results go. Unit: none (dimensionless or a table). Default: required. |
 | `sensors` | SensorsSection or null | `null` | none | What the robot carries. `None` is the standard one. A file can name another file here, which `read` reads. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `source` | RoomsSource | `required` | none | The simulated rooms. Unit: none (dimensionless or a table). Default: required. |
@@ -54,6 +55,22 @@ The barometers to choose from.
 A Bosch BMP388, 50 times a second.
 
 ["bmp388"]
+
+### FrameKind
+
+The frames to choose from.
+
+### FrameKind variant 1
+
+A room or a harbour: north, east and up of an origin that somebody has chosen.
+
+["local"]
+
+### FrameKind variant 2
+
+The Earth: latitudes, longitudes and heights above the ellipsoid.
+
+["geodetic"]
 
 ### GnssConfig
 
@@ -153,10 +170,35 @@ A map that a robot has before it sets out, and where it stands on it.
 | --- | --- | --- | --- | --- |
 | `east_m` | number | `required` | m | How far to the east of it, in metres. Unit: metres. Default: required. |
 | `file` | string | `required` | path | The `map.yaml` of another drive, or of a tool that writes the same format. The path is relative to the folder in which the program runs. Unit: path. Default: required. |
-| `heading_deg` | number | `required` | degrees | Where it points, from north towards east. Unit: degrees. Default: required. |
+| `heading_deg` | number | `required` | degrees | Where it points, from north towards east. From -360 to 360. Unit: degrees. Default: required. |
 | `heading_sigma_deg` | number | `5.0` | degrees | How far the heading may be off, as a standard deviation. At most 10. Unit: degrees. Default: `5.0`. |
 | `north_m` | number | `required` | m | How far to the north of the origin of the map the robot stands, in metres, as far as you know. Unit: metres. Default: required. |
 | `position_sigma_m` | number | `0.1` | m | How far the place may be off along each axis, as a standard deviation. At most 0.3. Unit: metres. Default: `0.1`. |
+
+### NavigationConfig
+
+Whether a vehicle navigates on the Earth or in a frame of its own, and what it needs there.  `frame` chooses. Without it, a flight and a trip are on the Earth, and a drive is in a local frame. On the command line, `--planar` and `--geodetic` win over it.  - In a **local frame**, positions are north, east and up of an origin that somebody has chosen, such as a corner of the room. There   is no GNSS, no magnetic field and no Earth rate. `start`, `pose` and the two outages are for it. - On the **Earth**, a flight and a trip have their place in `[source.start]`, and a drive the one of its floor plan in   `origin`.  What is only for a local frame is an error in a file that navigates on the Earth. If the flag has chosen that, it is left out, with a warning. A place on the Earth isn't used in a local frame, with a warning too. So one file can be for both frames, unless it has something that a local frame refuses: `[sensors.gnss]`, `[sensors.mag]`, `[sensors.airspeed]`, an outage of GNSS or the magnetometer in `[source]`, or `most_imu_noise` in `[arming]`.  # Examples  ``` use brant_cli::config::{FrameKind, NavigationConfig, PoseConfig, PoseKind};  let section = r#"     frame = "local"     pose = { kind = "motion-capture" } "#; let config = NavigationConfig {     frame: Some(FrameKind::Local),     pose: Some(PoseConfig::new(PoseKind::MotionCapture)),     ..NavigationConfig::default() }; assert_eq!(toml::from_str::<NavigationConfig>(section)?, config); # Ok::<(), toml::de::Error>(()) ```
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `frame` | FrameKind or null | `null` | none | The frame. Without it, a flight and a trip are `geodetic`, and a drive is `local`. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `height_outage` | OutageConfig or null | `null` | none | The same for the barometer and the range finder together, in a local frame. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `origin` | OriginConfig or null | `null` | none | Only for a drive on the Earth, which needs it: where the origin of the floor plan is. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `pose` | PoseConfig or null | `null` | none | Only for a flight or a trip in a local frame: what shows the vehicle where it is. A flight needs it. A robot has its lidar. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `pose_outage` | OutageConfig or null | `null` | none | A time in which that shows nothing. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `start` | NavigationStartConfig or null | `null` | none | Only in a local frame: where the vehicle stands or floats at first. Without it, that is the origin, or the start of the floor plan for a drive. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+
+### NavigationStartConfig
+
+Where a vehicle in a local frame is before it sets out, from the origin of the frame.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `assigned` | boolean | `true` | none | Whether the autopilot is told that it starts there. With `false`, the vehicle is there, but has to find that out with `[navigation.pose]`. A drive is always told. Unit: none (dimensionless or a table). Default: `true`. |
+| `east_m` | number | `required` | m | How far to the east, in metres. Unit: metres. Default: required. |
+| `ground_m` | number | `0.0` | m | How high the floor or the water is above the origin. A drive has its floor at 0. Unit: metres. Default: `0.0`. |
+| `heading_deg` | number | `required` | degrees | Where the nose points, clockwise from north. From -360 to 360. Unit: degrees. Default: required. |
+| `north_m` | number | `required` | m | How far to the north, in metres. The start is at most 100 km from the origin. Unit: metres. Default: required. |
 
 ### OdometryKind
 
@@ -189,6 +231,25 @@ Something that shows how fast the vehicle moves over the ground, ahead and to th
 | `turn_rate_rad_s` | ["number","null"] | `null` | rad/s | The standard deviation of the turn rate, in rad/s. Unit: rad/s. Default: omitted; see the description for its effect. |
 | `turn_scale` | ["number","null"] | `null` | none | The same for the turn rate. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 
+### OriginConfig
+
+The place on the Earth of the origin of a floor plan. Its north is that of the Earth.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `height_m` | number | `required` | m | The height of the floor above the ellipsoid. Unit: metres. Default: required. |
+| `latitude_deg` | number | `required` | degrees | The latitude. Unit: degrees. Default: required. |
+| `longitude_deg` | number | `required` | degrees | The longitude. Unit: degrees. Default: required. |
+
+### OutageConfig
+
+A time in which a sensor gives nothing.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `begin_s` | number | `required` | s | When it begins, in seconds from the start of the simulation. A mission begins some time later than that, when the vehicle has found out how it stands. Unit: seconds. Default: required. |
+| `duration_s` | number | `required` | s | How long it is, in seconds. Unit: seconds. Default: required. |
+
 ### Output
 
 Where the results go.
@@ -206,6 +267,41 @@ A place in the rooms.
 | --- | --- | --- | --- | --- |
 | `east_m` | number | `required` | m | How far to the east it is, in metres. Unit: metres. Default: required. |
 | `north_m` | number | `required` | m | How far to the north it is on the floor plan, in metres. Unit: metres. Default: required. |
+
+### PoseConfig
+
+What shows a vehicle in a local frame its position and its heading. Each number that is `None` is that of the kind.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `delay_s` | ["number","null"] | `null` | s | How late a fix comes. Unit: seconds. Default: omitted; see the description for its effect. |
+| `heading_deg` | ["number","null"] | `null` | degrees | The standard deviation of the heading. Unit: degrees. Default: omitted; see the description for its effect. |
+| `interval_s` | ["number","null"] | `null` | s | The time from one fix to the next. Unit: seconds. Default: omitted; see the description for its effect. |
+| `kind` | PoseKind | `required` | none | Which one it is. Unit: none (dimensionless or a table). Default: required. |
+| `position_m` | ["number","null"] | `null` | m | The standard deviation of the position along each axis. Unit: metres. Default: omitted; see the description for its effect. |
+| `shows_height` | ["boolean","null"] | `null` | none | Whether it shows the height too. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+
+### PoseKind
+
+The sources of a pose to choose from.
+
+### PoseKind variant 1
+
+Cameras on the walls: good to 2 mm and 0.3 degrees, every 0.04 s and 0.012 s late, with the height.
+
+["motion-capture"]
+
+### PoseKind variant 2
+
+A camera on board that sees tags: good to 3 cm and 1 degree, every 0.1 s and 0.05 s late, with the height.
+
+["tags"]
+
+### PoseKind variant 3
+
+A lidar that scans level, with a map: good to 3 cm and 1 degree, every 0.2 s and 0.105 s late, without a height.
+
+["flat-lidar"]
 
 ### RangeConfig
 

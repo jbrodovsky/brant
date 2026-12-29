@@ -68,6 +68,43 @@ kind = "none"
 #gyro_rad_s = [0.0, 0.0, 0.0]
 #accel_m_s2 = [0.0, 0.0, 0.0]
 
+# --------------------------------------------- The frame that it navigates in
+
+# "geodetic" is the Earth, with GNSS. "local" is a room without GNSS: north,
+# east and up of an origin that you choose. --geodetic and --planar on the
+# command line win over this.
+[navigation]
+#frame = "geodetic"
+# Only for "local", in which `[source.start]` and `date` aren't used: times in
+# which nothing shows the position, or the height.
+#pose_outage = { begin_s = 30.0, duration_s = 2.0 }
+#height_outage = { begin_s = 30.0, duration_s = 2.0 }
+
+# Only for "local": what shows the vehicle where it is and where it points.
+# A flight needs it there.
+#[navigation.pose]
+# "motion-capture", "tags" that a camera on board sees, or a "flat-lidar" with a
+# map, which shows no height.
+#kind = "motion-capture"
+# Standard deviations. These numbers are those of motion capture.
+#position_m = 0.002
+#heading_deg = 0.3
+#shows_height = true
+# From one fix to the next, and how late each comes.
+#interval_s = 0.04
+#delay_s = 0.012
+
+# Only for "local": where the vehicle is at first, if that isn't the origin.
+#[navigation.start]
+#north_m = 0.0
+#east_m = 0.0
+# Clockwise from north.
+#heading_deg = 0.0
+# How high the floor is above the origin.
+#ground_m = 0.0
+# With false, the vehicle isn't told this, and has to find it out by its pose.
+#assigned = true
+
 # ---------------------------------------------------------------- The vehicle
 
 # "multirotor" is PX4's x500, a quadrotor of 2 kg. "fixed-wing" is the Aerosonde,
@@ -306,6 +343,8 @@ speed_m_s = 5.0
 # An IMU that is noisier than `[estimator]` says would look like a vehicle that
 # moves. Up to so many times the noise, the vehicle measures it while it stands,
 # tells the estimator and warns.
+# Not in a local frame, where the vehicle has limits of its own, which these can only make
+# stricter, and doesn't measure any noise.
 #most_imu_noise = 5.0
 
 # A ground station that speaks MAVLink, such as QGroundControl, plans the mission

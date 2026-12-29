@@ -23,6 +23,7 @@ pub mod drive;
 pub mod fly;
 pub mod outage;
 pub mod plan;
+mod planar;
 pub mod record;
 pub mod reference;
 pub mod results;

@@ -6,6 +6,7 @@
 
 #[path = "../../../brant-flight/tests/commander/bench.rs"]
 mod bench;
+mod in_a_room;
 #[path = "../../../brant-flight/tests/commander/stand_in.rs"]
 mod stand_in;
 

@@ -67,6 +67,9 @@
 //! - **A loss of height while it holds a command,** such as in a take-off or while another program
 //!   [steers](crate::Commander::steer) it. Only a leg says how high it should be. In a room it notices none at all, because
 //!   it looks for 20 m.
+//! - **A table, if a range finder alone shows the height.** The navigation takes the table for the floor, and the vehicle climbs by
+//!   itself. If a failsafe does bring it down, the descent goes by the same navigation: it can miss the landing, and the vehicle can
+//!   climb again, for as long as its motors run. So it needs a barometer or another source of its height as well.
 //! - **An empty battery.** There is none yet.
 
 use core::fmt;

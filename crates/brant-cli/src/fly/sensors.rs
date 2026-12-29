@@ -60,7 +60,7 @@ fn all_errors(config: &SensorsConfig) -> Result<SensorErrors, FlightError> {
 
 /// The errors of what shows the position and the heading in a local frame.
 pub(super) fn pose_errors(config: &PoseSensorConfig) -> Result<PoseErrors, FlightError> {
-    let section = Section::new("`local_frame.pose`");
+    let section = Section::new("[navigation.pose]");
     let heading = section.more_than_zero("heading_deg", config.heading_deg)?;
     Ok(PoseErrors {
         source: POSE,

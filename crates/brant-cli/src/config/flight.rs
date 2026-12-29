@@ -10,8 +10,8 @@ use strapdown::uom::si::length;
 use super::sections::{numbered_sections, part_section};
 use super::sensors::SensorsSection;
 use super::{
-    ConfigError, Date, EstimatorConfig, EstimatorSection, ImuKey, LocalFrameConfig, MavlinkConfig, Output,
-    SensorsConfig, read_flight,
+    ConfigError, Date, EstimatorConfig, EstimatorSection, FrameKind, ImuKey, LocalFrameConfig, MavlinkConfig,
+    NavigationConfig, Output, Read, SensorsConfig, read_flight,
 };
 
 /// The settings of a flight in the simulator.
@@ -32,14 +32,14 @@ use super::{
 ///     source: SimulatorSource {
 ///         kind: SimulatorKind::Simulator,
 ///         seed: 1,
-///         date: Date { year: 2026, month: 6, day: 21 },
-///         start: StartConfig {
+///         date: Some(Date { year: 2026, month: 6, day: 21 }),
+///         start: Some(StartConfig {
 ///             latitude_deg: 45.0,
 ///             longitude_deg: 10.0,
 ///             height_m: 250.0,
 ///             course_deg: 0.0,
 ///             speed_m_s: None,
-///         },
+///         }),
 ///         wind: WindConfig::Steady { to_north_m_s: 3.0, to_east_m_s: -4.0 },
 ///         gnss_outage: None,
 ///         mag_outage: None,
@@ -151,7 +151,8 @@ pub struct FlightConfig {
     /// How well the vehicle has to know where it is before it takes off. It isn't for legs, which begin in the air.
     /// Unit: none (dimensionless or a table). Default: `ArmingConfig::default()`.
     pub arming: ArmingConfig,
-    /// A room in place of the Earth, for a flight without GNSS. A file has no key for it yet.
+    /// A room in place of the Earth, for a flight without GNSS. In a file, that is [`[navigation]`](NavigationConfig) with
+    /// `frame = "local"`.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub local_frame: Option<LocalFrameConfig>,
     /// Where the results go.
@@ -165,11 +166,26 @@ impl FlightConfig {
     /// # Errors
     ///
     /// Returns a [`ConfigError`] if a file cannot be read, is not TOML, lacks a key, has a key or a part that is not
-    /// known, or is for a replay. [`run`](crate::fly::run) checks the values.
+    /// known, is for a replay, or has settings in `[navigation]` that its frame doesn't have. [`run`](crate::fly::run) checks the
+    /// values.
     pub fn read(path: &Path) -> Result<Self, ConfigError> {
+        Self::read_in(path, None).map(|(config, _)| config)
+    }
+
+    /// Reads the config file at `path` as [`read`](Self::read) does, for the frame that somebody `asked` for, whatever its `[navigation]`
+    /// says. Also returns a warning if the file has settings that mean nothing in that frame.
+    ///
+    /// # Errors
+    ///
+    /// As [`read`](Self::read).
+    pub fn read_in(path: &Path, asked: Option<FrameKind>) -> Read<Self> {
         let mut file: FlightFile = read_flight(path)?;
         let sensors = file.sensors.take().map(SensorsSection::read).transpose()?;
-        Ok(file.with_sensors(sensors))
+        file.with_sensors(sensors, asked)
+            .map_err(|problem| ConfigError::Navigation {
+                path: path.to_owned(),
+                problem,
+            })
     }
 
     /// The sensors that the vehicle carries, also if the config doesn't say.
@@ -189,6 +205,10 @@ impl FlightConfig {
 struct FlightFile {
     /// Unit: none (dimensionless or a table). Default: required.
     source: SimulatorSource,
+    /// In which frame the vehicle navigates.
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    navigation: Option<NavigationConfig>,
     /// Unit: none (dimensionless or a table). Default: required.
     vehicle: VehicleConfig,
     #[serde(default)]
@@ -210,15 +230,27 @@ struct FlightFile {
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     mavlink: Option<MavlinkConfig>,
     #[serde(default)]
-    /// Unit: none (dimensionless or a table). Default: `{"height_m":1.5,"most_imu_noise":5.0,"position_m":1.5}`.
+    /// Unit: none (dimensionless or a table). Default: `{"height_m":1.5,"most_imu_noise":null,"position_m":1.5}`.
     arming: ArmingConfig,
     /// Unit: none (dimensionless or a table). Default: required.
     output: Output,
 }
 
 impl FlightFile {
-    fn with_sensors(self, sensors: Option<SensorsConfig>) -> FlightConfig {
-        FlightConfig {
+    /// Also returns what to say about settings that aren't used.
+    fn with_sensors(
+        self,
+        sensors: Option<SensorsConfig>,
+        asked: Option<FrameKind>,
+    ) -> Result<(FlightConfig, Option<String>), String> {
+        let (local_frame, unused) = self.navigation.unwrap_or_default().frame_of_a_mission(
+            asked,
+            &[
+                ("`[source.start]`", self.source.start.is_some()),
+                ("`date` in `[source]`", self.source.date.is_some()),
+            ],
+        )?;
+        let config = FlightConfig {
             source: self.source,
             vehicle: self.vehicle,
             for_every_imu: self.estimator.about_every_imu(),
@@ -230,9 +262,10 @@ impl FlightFile {
             mission: self.mission,
             mavlink: self.mavlink,
             arming: self.arming,
-            local_frame: None,
+            local_frame,
             output: self.output,
-        }
+        };
+        Ok((config, unused))
     }
 }
 
@@ -242,7 +275,7 @@ impl TryFrom<FlightFile> for FlightConfig {
     fn try_from(mut file: FlightFile) -> Result<Self, String> {
         let sensors = file.sensors.take();
         let sensors = sensors.map(|sensors| sensors.inline("FlightConfig::read"));
-        Ok(file.with_sensors(sensors.transpose()?))
+        file.with_sensors(sensors.transpose()?, None).map(|(config, _)| config)
     }
 }
 
@@ -253,6 +286,9 @@ impl TryFrom<FlightFile> for FlightConfig {
 /// allow for it.
 ///
 /// It also says how much noisier than stated the IMU may be.
+///
+/// In a local frame, the vehicle has limits of its own, which are those of a room or a harbour. `position_m` and `height_m` only count
+/// there if they are stricter than these.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ArmingConfig {
@@ -264,9 +300,34 @@ pub struct ArmingConfig {
     pub height_m: f64,
     /// How many times the noise that `[estimator]` states each IMU may have, while the vehicle stands. The estimator is
     /// told the noise that was measured then, if that is more. With 1, no noise is measured, and an IMU that
-    /// is clearly noisier keeps the vehicle on the ground.
-    /// Unit: none (dimensionless or a table). Default: `5.0`.
-    pub most_imu_noise: f64,
+    /// is clearly noisier keeps the vehicle on the ground. `None` is [5](Self::USUAL_MOST_IMU_NOISE).
+    ///
+    /// It can't be set in a local frame, because no noise is measured there.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub most_imu_noise: Option<f64>,
+}
+
+impl ArmingConfig {
+    /// The [`most_imu_noise`](Self::most_imu_noise) on the Earth if nobody says another.
+    pub const USUAL_MOST_IMU_NOISE: f64 = 5.0;
+
+    /// How many times its stated noise an IMU may have on the Earth.
+    pub(crate) fn most_noise(&self) -> f64 {
+        self.most_imu_noise.unwrap_or(Self::USUAL_MOST_IMU_NOISE)
+    }
+
+    /// Whether every number is the usual one, also if it is written out.
+    pub(crate) fn is_usual(&self) -> bool {
+        let written_out = Self {
+            most_imu_noise: Some(self.most_noise()),
+            ..*self
+        };
+        let usual = Self {
+            most_imu_noise: Some(Self::USUAL_MOST_IMU_NOISE),
+            ..Self::default()
+        };
+        written_out == usual
+    }
 }
 
 impl Default for ArmingConfig {
@@ -275,7 +336,7 @@ impl Default for ArmingConfig {
         Self {
             position_m: limits.position.get::<length::meter>(),
             height_m: limits.height.get::<length::meter>(),
-            most_imu_noise: 5.0,
+            most_imu_noise: None,
         }
     }
 }
@@ -305,12 +366,15 @@ pub struct SimulatorSource {
     /// for bit.
     /// Unit: none (dimensionless or a table). Default: required.
     pub seed: u64,
-    /// The day of the flight, for the [Earth's magnetic field](strapdown_cli::magnetic_field).
-    /// Unit: calendar date. Default: required.
-    pub date: Date,
-    /// Where the flight starts, and how.
-    /// Unit: none (dimensionless or a table). Default: required.
-    pub start: StartConfig,
+    /// The day of the flight, for the [Earth's magnetic field](strapdown_cli::magnetic_field). A flight on the Earth needs it, and one in
+    /// a local frame doesn't use it.
+    #[serde(default)]
+    /// Unit: calendar date. Default: omitted; see the description for its effect.
+    pub date: Option<Date>,
+    /// Where the flight starts, and how. A flight on the Earth needs it, and one in a local frame doesn't use it.
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub start: Option<StartConfig>,
     /// The wind.
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: `{"kind":"none"}`.

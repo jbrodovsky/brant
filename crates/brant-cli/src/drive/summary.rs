@@ -61,6 +61,9 @@ pub enum Stopped {
     NoLidar,
     /// The robot had a map, and didn't find itself where it was told that it is.
     NotFound,
+    /// The robot hadn't come to the end of the way on which it maps the rooms by this time. That is many times as long as the way
+    /// should take.
+    StillMapping(Micros),
     /// The autopilot stopped the robot and disarmed it, for this reason.
     Disarmed(String),
     /// The robot was at its last goal or had given it up, but didn't come to rest within 30 s after that. So it was never disarmed.
@@ -72,6 +75,11 @@ impl Display for Stopped {
         match self {
             Self::NoLidar => write!(f, "its lidar was silent"),
             Self::NotFound => write!(f, "it didn't find itself on the map where it was told to be"),
+            Self::StillMapping(limit) => write!(
+                f,
+                "it was still mapping after {:.0} s, which is many times as long as the `way` of the floor plan should take",
+                limit.as_seconds()
+            ),
             Self::Disarmed(why) => write!(f, "{why}"),
             Self::StillArmed => write!(f, "it didn't come to rest, so it is still armed"),
         }

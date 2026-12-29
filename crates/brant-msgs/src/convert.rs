@@ -698,6 +698,17 @@ impl Solution {
 
 // ---- From outside ----
 
+/// From which deviation on a height in a local frame is none, in metres. No room is this high, and an autopilot would count such a
+/// height as shown, and take off by it.
+const NO_HEIGHT_FROM: f32 = 100.0;
+
+/// The deviations of a position in a local frame. That of a height which nobody knows becomes infinite, as
+/// [`PositionFix::has_height`] wants it.
+fn local_deviations([north, east, down]: [f32; 3]) -> [f64; 3] {
+    let down = if down >= NO_HEIGHT_FROM { f32::INFINITY } else { down };
+    [north, east, down].map(f64::from)
+}
+
 /// A position that an autopilot refuses.
 fn nowhere() -> Vec3<Ecef, Position> {
     Vec3::earth_fixed::<length::meter>(f64::NAN, f64::NAN, f64::NAN)
@@ -708,6 +719,9 @@ impl OutsideFix {
     ///
     /// It is made of any numbers, however wrong they are. A place that doesn't exist becomes one that isn't a number, and so does
     /// one in another frame. The autopilot refuses that, and says so in the status of the source.
+    ///
+    /// A [local position](OutsideMeasurement::LocalPosition) whose height is only good to 100 m or worse
+    /// [has none](PositionFix::has_height).
     pub fn to_event(&self, now: Micros, frame: NavigationFrame) -> SensorEvent {
         let source = SourceId(self.source);
         let [forward, right, down] = self.lever_arm_frd_m.map(f64::from);
@@ -747,7 +761,7 @@ impl OutsideFix {
                     } else {
                         nowhere()
                     },
-                    covariance: Covariance::from_standard_deviations::<length::meter>(sigma_ned_m.map(f64::from)),
+                    covariance: Covariance::from_standard_deviations::<length::meter>(local_deviations(sigma_ned_m)),
                     lever_arm,
                     is_reference: false,
                 })

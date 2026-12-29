@@ -195,9 +195,9 @@ pub(super) enum Navigation {
 
 impl Navigation {
     /// The estimators with these `settings`, one for each IMU, that begin at `starts`.
-    pub(super) fn new(settings: &[EstimatorConfig], starts: &Starts, date: Date) -> Result<Self, NavError> {
+    pub(super) fn new(settings: &[EstimatorConfig], starts: &Starts, date: Option<Date>) -> Result<Self, NavError> {
         let make = |settings: &EstimatorConfig, start: &ImuStart| {
-            AnyIns::new(&with_noise(settings, start.noise.as_ref()), &start.state, Some(date))
+            AnyIns::new(&with_noise(settings, start.noise.as_ref()), &start.state, date)
         };
         let config = RedundancyConfig::default();
         let first = &starts.first;
@@ -298,8 +298,8 @@ pub(super) struct EstimatorSetup<'a> {
     pub(super) for_every_imu: &'a [ImuKey],
     /// All sensors on board.
     pub(super) sensors: SensorsConfig,
-    /// The day, for the Earth's magnetic field.
-    pub(super) date: Date,
+    /// The day, for the Earth's magnetic field. There is none in a local frame.
+    pub(super) date: Option<Date>,
 }
 
 impl<'a> EstimatorSetup<'a> {

@@ -697,7 +697,8 @@ pub enum OutsideMeasurement {
     LocalPosition {
         /// How far it is north, east and down of the origin of that frame.
         position_ned_m: [f32; 3],
-        /// How uncertain that is. For a source that knows no height, let the third be large, such as 1000 m.
+        /// How uncertain that is. For a source that knows no height, such as a lidar that scans level, let the third be infinite. The
+        /// third number of the position then means nothing, but has to be a number. From 100 m on, a deviation counts as infinite.
         sigma_ned_m: [f32; 3],
     },
 }

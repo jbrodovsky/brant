@@ -27,8 +27,10 @@ pub(super) enum Finder {
 }
 
 /// Decides when the navigation gets what the lidar has found.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(super) struct Fixes {
+    /// The floor, on which the navigation is.
+    plane: TangentPlane,
     /// When the last scan was that it got.
     last: Option<Micros>,
     /// How often the map had been corrected by then.
@@ -100,6 +102,15 @@ impl Finder {
 }
 
 impl Fixes {
+    /// For a navigation on this `plane`.
+    pub(super) const fn new(plane: TangentPlane) -> Self {
+        Self {
+            plane,
+            last: None,
+            corrections: 0,
+        }
+    }
+
     /// The position and the heading for the navigation, from a scan that ended at `time`. Nothing if the last ones are still new, but
     /// at once if the map was corrected.
     pub(super) fn next(&mut self, time: Micros, located: &Located, corrections: u32) -> Option<[SensorSample; 2]> {
@@ -109,7 +120,7 @@ impl Fixes {
         }
         self.last = Some(time);
         self.corrections = corrections;
-        Some(located.samples(&TangentPlane::local(), MAP))
+        Some(located.samples(&self.plane, MAP))
     }
 }
 
@@ -118,7 +129,7 @@ mod tests {
     use super::Fixes;
     use brant_map::Located;
     use strapdown::nalgebra::Matrix3;
-    use strapdown::{Micros, PlanarPose};
+    use strapdown::{Micros, PlanarPose, TangentPlane};
 
     #[test]
     fn the_navigation_gets_a_fix_every_second_and_after_each_correction() {
@@ -126,7 +137,7 @@ mod tests {
             pose: PlanarPose::default(),
             covariance: Matrix3::identity(),
         };
-        let mut fixes = Fixes::default();
+        let mut fixes = Fixes::new(TangentPlane::local());
         let scans = (0..25).map(|scan| (Micros(scan * 100_000), u32::from(scan >= 13)));
         let given: Vec<_> = scans
             .filter(|(time, corrections)| fixes.next(*time, &located, *corrections).is_some())

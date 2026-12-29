@@ -5,8 +5,8 @@
 # remove the # in front of it to use it.
 #
 # Paths are relative to the folder in which the command runs. The end of a key is
-# its unit. An unknown key is an error. --to, --rooms, --seed and --output on the
-# command line win over this file.
+# its unit. An unknown key is an error. --to, --planar, --geodetic, --rooms, --seed
+# and --output on the command line win over this file.
 
 [source]
 kind = "simulator"
@@ -15,6 +15,27 @@ kind = "simulator"
 seed = 1
 # A floor plan of your own. Without one, it is an office of six rooms.
 #rooms = "my-rooms.toml"
+
+# The frame in which the robot navigates. "local" is that of the floor plan, which
+# is nowhere on the Earth. "geodetic" is the Earth: the log then has places there,
+# and the map and the goals stay in metres on the plan. --planar and --geodetic on
+# the command line win over this.
+[navigation]
+#frame = "local"
+
+# Only for "geodetic", which needs it: where the origin of the floor plan is. Its
+# north is that of the Earth, and the height of its floor is above the ellipsoid.
+#[navigation.origin]
+#latitude_deg = 45.0
+#longitude_deg = 10.0
+#height_m = 250.0
+
+# Only for "local": where the robot stands at first on the floor plan, instead of
+# its `start`. Not with the `[map]` below, which says where the robot stands.
+#[navigation.start]
+#north_m = 5.5
+#east_m = 1.0
+#heading_deg = 90.0
 
 [vehicle]
 # A round robot on two driven wheels. There is no other one yet.

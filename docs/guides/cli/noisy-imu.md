@@ -44,6 +44,7 @@ arm and stays on the ground.
   explicitly in `[estimator]`.
 - **A replay knows only the stated noise.** Replaying the log later uses the config's stated noise, not the pre-takeoff
   measurement.
+- **Not in a [local frame](navigation-frame.md).** Nothing measures the noise there, and `most_imu_noise` is refused.
 - **Moving on the ground always blocks arming**, regardless of `most_imu_noise`.
 
 ## Next

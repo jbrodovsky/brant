@@ -12,8 +12,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use brant_cli::budget;
 use brant_cli::config::{
-    DriveFile, FlightConfig, ItemConfig, MissionConfig, Output, PlaceConfig, RecordConfig, RouteConfig, SailConfig,
-    TagsConfig,
+    DriveFile, FlightConfig, FrameKind, ItemConfig, MissionConfig, Output, PlaceConfig, RecordConfig, RouteConfig,
+    SailConfig, TagsConfig,
 };
 use brant_cli::diagram::{Sheet, Viewer};
 use brant_cli::doctor;
@@ -74,6 +74,15 @@ enum Command {
     Fly {
         /// The TOML config file. Paths in it are relative to the folder in which this command runs.
         config: PathBuf,
+        /// Fly in a local frame, such as a room, whatever the config says: without GNSS, and by `[navigation.pose]`.
+        ///
+        /// Positions are then north, east and up of an origin of your own, which is nowhere on the Earth. The navigation still has
+        /// all three dimensions: what is planar is only the frame.
+        #[arg(long, conflicts_with = "geodetic")]
+        planar: bool,
+        /// Fly on the Earth, whatever the config says: from `[source.start]`, on the day `date`. This is the default.
+        #[arg(long)]
+        geodetic: bool,
         /// Which random numbers the sensors and the gusts get, instead of what the config says.
         #[arg(long)]
         seed: Option<u64>,
@@ -127,6 +136,13 @@ enum Command {
         #[arg(long, value_name = "NORTH,EAST", required_unless_present = "config", value_parser = place,
             allow_hyphen_values = true)]
         to: Vec<PlaceConfig>,
+        /// Navigate in the frame of the floor plan, which is nowhere on the Earth, whatever the config says. This is the default.
+        #[arg(long, conflicts_with = "geodetic")]
+        planar: bool,
+        /// Navigate on the Earth, whatever the config says. It needs a config with `[navigation.origin]`: where the origin of the
+        /// floor plan is. The log then has places on the Earth, and the map, the goals and `[map]` stay in metres on the plan.
+        #[arg(long)]
+        geodetic: bool,
         /// A TOML floor plan of your own, instead of the one in the config.
         #[arg(long, value_name = "FILE.toml")]
         rooms: Option<PathBuf>,
@@ -148,6 +164,13 @@ enum Command {
     Sail {
         /// The TOML config file. Paths in it are relative to the folder in which this command runs.
         config: PathBuf,
+        /// Sail in a local frame, such as a harbour, whatever the config says: without GNSS, on the level plane of the water. The boat
+        /// goes by `[navigation.pose]`, or from `[navigation.start]` on by its `[[sensors.odometry]]`.
+        #[arg(long, conflicts_with = "geodetic")]
+        planar: bool,
+        /// Sail on the Earth, whatever the config says: from `[source.start]`, on the day `date`. This is the default.
+        #[arg(long)]
+        geodetic: bool,
         /// Which random numbers the sensors and the waves get, instead of what the config says.
         #[arg(long)]
         seed: Option<u64>,
@@ -354,11 +377,14 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
         Command::Setup { kind, guided, output } => set_up(*kind, *guided, output.as_deref())?.into(),
         Command::Fly {
             config,
+            planar,
+            geodetic,
             seed,
             output,
             json,
         } => {
-            let mut config = FlightConfig::read(config)?;
+            let (mut config, unused) = FlightConfig::read_in(config, asked_frame(*planar, *geodetic))?;
+            warn_of(unused.as_deref())?;
             replace(&mut config.source.seed, *seed);
             replace(&mut config.output.folder, output.clone());
             fly_as(&config, json.as_deref())?.into()
@@ -373,14 +399,13 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
         Command::Drive {
             config,
             to,
+            planar,
+            geodetic,
             rooms,
             seed,
             output,
         } => {
-            let mut config = match config {
-                Some(path) => DriveFile::read(path)?,
-                None => DriveFile::new("target/drive".into()),
-            };
+            let mut config = drive_file(config.as_deref(), asked_frame(*planar, *geodetic))?;
             replace(&mut config.goal, (!to.is_empty()).then(|| to.clone()));
             replace(&mut config.source.seed, *seed);
             replace(&mut config.output.folder, output.clone());
@@ -389,11 +414,14 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
         }
         Command::Sail {
             config,
+            planar,
+            geodetic,
             seed,
             output,
             json,
         } => {
-            let mut config = SailConfig::read(config)?;
+            let (mut config, unused) = SailConfig::read_in(config, asked_frame(*planar, *geodetic))?;
+            warn_of(unused.as_deref())?;
             replace(&mut config.source.seed, *seed);
             replace(&mut config.output.folder, output.clone());
             sail_as(&config, json.as_deref())?.into()
@@ -438,6 +466,35 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
             file, port, no_open, ..
         } => watch_diagrams(file, *port, !no_open)?,
     })
+}
+
+/// The frame that somebody asked for with `--planar` or `--geodetic`.
+const fn asked_frame(planar: bool, geodetic: bool) -> Option<FrameKind> {
+    match (planar, geodetic) {
+        (true, _) => Some(FrameKind::Local),
+        (false, true) => Some(FrameKind::Geodetic),
+        (false, false) => None,
+    }
+}
+
+/// The config of a drive from the file at `path`, or the usual one, in the frame that somebody `asked` for.
+fn drive_file(path: Option<&Path>, asked: Option<FrameKind>) -> Result<DriveFile, Box<dyn Error>> {
+    let Some(path) = path else {
+        let mut config = DriveFile::new("target/drive".into());
+        config.navigation.frame = asked;
+        return Ok(config);
+    };
+    let (config, unused) = DriveFile::read_in(path, asked)?;
+    warn_of(unused.as_deref())?;
+    Ok(config)
+}
+
+/// Prints a warning, if there is one.
+fn warn_of(warning: Option<&str>) -> Result<(), Box<dyn Error>> {
+    if let Some(warning) = warning {
+        print_to(io::stderr().lock(), &format!("warning: {warning}\n"))?;
+    }
+    Ok(())
 }
 
 /// Puts what somebody gave on the command line in the place of what a config says.
@@ -702,9 +759,7 @@ fn describe(mission: &MissionConfig) -> String {
 /// Flies as `config` says. If that takes long, it says so first. Returns the summary, or prints how
 /// it went so far if the flight ends badly.
 fn fly_as(config: &FlightConfig, json: Option<&Path>) -> Result<String, Box<dyn Error>> {
-    if let Some(warning) = fly::warning(config)? {
-        print_to(io::stderr().lock(), &format!("warning: {warning}\n"))?;
-    }
+    warn_of(fly::warning(config)?.as_deref())?;
     if let Some(mavlink) = &config.mavlink {
         let (address, listen) = (&mavlink.address, &mavlink.listen);
         let words = format!("The vehicle speaks MAVLink to {address} and listens at {listen}. Ctrl-C ends it.\n");
@@ -715,9 +770,7 @@ fn fly_as(config: &FlightConfig, json: Option<&Path>) -> Result<String, Box<dyn 
 
 /// Sails as `config` says, and reports as [`fly_as`] does.
 fn sail_as(config: &SailConfig, json: Option<&Path>) -> Result<String, Box<dyn Error>> {
-    if let Some(warning) = sail::warning(config)? {
-        print_to(io::stderr().lock(), &format!("warning: {warning}\n"))?;
-    }
+    warn_of(sail::warning(config)?.as_deref())?;
     report(sail::run(config), json, &config.output)
 }
 

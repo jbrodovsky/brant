@@ -140,7 +140,7 @@ fn a_replay_gives_the_same_navigation() {
         corrupt: None,
         source: Source::Recording {
             path: sailed.clone(),
-            date: Some(config.source.date),
+            date: config.source.date,
             align: false,
         },
         estimator: vec![config.estimator],
@@ -225,7 +225,7 @@ fn what_it_cannot_do_is_refused() {
     );
     assert_refused(
         "speed",
-        |config| config.source.start.speed_m_s = Some(1.0),
+        |config| config.source.start.as_mut().unwrap().speed_m_s = Some(1.0),
         &["[source.start]", "speed_m_s"],
     );
     assert_refused(

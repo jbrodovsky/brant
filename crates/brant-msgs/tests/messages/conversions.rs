@@ -389,6 +389,47 @@ fn a_local_position_from_outside_keeps_its_numbers() {
     );
 }
 
+/// The height of a lidar that scans level. A sender may also say 1 km, as on the Earth.
+#[test]
+fn a_local_position_with_a_senseless_height_has_none() {
+    let deviation_down = |sigma_down_m, measured: fn([f32; 3]) -> message::OutsideMeasurement, frame| {
+        let measured = measured([0.25, 0.5, sigma_down_m]);
+        let SensorSample::Position(fix) = message::OutsideFix { measured, ..FIX }
+            .to_event(Micros(1_500), frame)
+            .sample
+        else {
+            panic!("another sample");
+        };
+        let [north, east, down] = fix.covariance.standard_deviations::<length::meter>();
+        assert_eq!([north, east], [0.25, 0.5]);
+        assert_eq!(fix.has_height(), down != f64::INFINITY);
+        down
+    };
+    let local = |sigma_ned_m| message::OutsideMeasurement::LocalPosition {
+        position_ned_m: [7.5, -9.5, -1.25],
+        sigma_ned_m,
+    };
+    for (stated, expected) in [
+        (16.0, 16.0),
+        (100.0, f64::INFINITY),
+        (1_000.0, f64::INFINITY),
+        (f32::INFINITY, f64::INFINITY),
+    ] {
+        assert_eq!(deviation_down(stated, local, NavigationFrame::Local), expected);
+    }
+    // What isn't a deviation stays none, so that it is refused.
+    assert!(deviation_down(f32::NAN, local, NavigationFrame::Local).is_nan());
+
+    let on_the_earth = |sigma_ned_m| message::OutsideMeasurement::Position {
+        latitude_deg: 40.0,
+        longitude_deg: -75.0,
+        height_m: 123.5,
+        sigma_ned_m,
+    };
+    let stated = deviation_down(1_000.0, on_the_earth, NavigationFrame::Geodetic);
+    assert_eq!(stated, 1_000.0);
+}
+
 #[test]
 fn a_velocity_from_outside_becomes_an_event() {
     let fix = message::OutsideFix {

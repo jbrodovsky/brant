@@ -1,0 +1,51 @@
+# A quadrotor flies round a square in a room, 1.5 m high, without GNSS:
+#
+#     brant fly examples/room.toml
+#
+# Cameras on the walls show it where it is, all but for 1.5 s in the middle of the flight. Paths are relative to the folder in which
+# the command runs. `--seed` and `--output` win over this file. `brant setup` prints a file with every option.
+
+[source]
+kind = "simulator"
+seed = 1
+
+# A room is nowhere on the Earth. Places are metres north and east of the origin, here a corner of the room, and heights are above it.
+[navigation]
+frame = "local"
+pose_outage = { begin_s = 20.0, duration_s = 1.5 }
+
+# What shows the vehicle where it is: "motion-capture", "tags" that it sees, or a "flat-lidar" with a map.
+[navigation.pose]
+kind = "motion-capture"
+
+# Where it truly stands. It isn't told this, because the cameras show it. Without `assigned = false`, it takes this for its start.
+[navigation.start]
+north_m = 2.0
+east_m = 2.0
+heading_deg = 90.0
+assigned = false
+
+[vehicle]
+kind = "multirotor"
+
+[sensors.imu]
+
+[sensors.baro]
+
+[sensors.range]
+
+[estimator]
+kind = "ekf"
+
+[guidance]
+kind = "line-of-sight"
+
+[controller]
+kind = "geometric"
+
+[mission]
+file = "examples/room-mission.toml"
+
+[output]
+# It is made if there is none.
+folder = "target/room"

@@ -85,7 +85,7 @@ fn what_can_not_be_compared_is_refused() {
     commanded.mavlink = Some(toml::from_str("").unwrap());
     assert!(matches!(budget::run(&commanded, 1), Err(BudgetError::GroundStation)));
     let mut unusable = config;
-    unusable.source.start.height_m = f64::NAN;
+    unusable.source.start.as_mut().unwrap().height_m = f64::NAN;
     let error = budget::run(&unusable, 1).unwrap_err().to_string();
     assert!(error.contains("height_m"), "{error}");
 }

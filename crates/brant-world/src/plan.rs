@@ -105,6 +105,19 @@ impl FloorPlan {
         Ok(self)
     }
 
+    /// The same plan with another [`start`](Self::start).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NavError::NonFinite`] if a number is a NaN or an infinity.
+    pub fn with_start(mut self, start: PlanarPose) -> Result<Self, NavError> {
+        for number in [start.north.value, start.east.value, start.heading.value] {
+            check_not_negative(number.abs(), "start on a floor plan")?;
+        }
+        self.start = start;
+        Ok(self)
+    }
+
     /// Reads a plan from the text of a TOML file.
     ///
     /// # Errors

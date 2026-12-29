@@ -42,7 +42,8 @@ without it: at most 66.4 m from the line
 
 A velocity is a `SensorSample::Velocity`, and a heading a `SensorSample::Heading`. From a second computer, all of them come as an `OutsideFix` of `brant-msgs`, and
 `VehicleEnd::receive` makes the event of it. Such a fix has a `Position` on the Earth or a `LocalPosition` in the
-[vehicle's own frame](#start-without-a-place-on-the-earth), and one for the other frame is refused. A program that speaks MAVLink can
+[vehicle's own frame](#start-without-a-place-on-the-earth), and one for the other frame is refused. If a `LocalPosition` has no height, as from
+a flat lidar, let its deviation along down be infinite. A program that speaks MAVLink can
 [send `ODOMETRY`](../cli/qgroundcontrol.md#positions-from-another-program).
 
 ### Set the source ranking
@@ -183,6 +184,8 @@ Then the position is doubted after the `silence`, but that doesn't stop the robo
 
 ### Fly in a room
 
+This is for code of your own. `brant fly` does it [from a config file](../cli/navigation-frame.md).
+
 A multirotor navigates in a room with strapdown's `LocalNavigator`. It goes by the IMU, by something that sees where the vehicle is, and by
 something that shows the height:
 
@@ -281,6 +284,8 @@ without the lidar from 25 s on:
 [Missions and failsafes](../../concepts/missions.md#in-a-room-or-a-harbour) says what happens when a sensor stops, and how much room that takes.
 
 ### Sail without GNSS
+
+`brant sail` does this [from a config file](../cli/navigation-frame.md), too.
 
 A boat in a basin or a harbour navigates on a plane, with a `PlanarNavigator` and `otter::planar_config`. It starts at the origin or at a
 pose that you assign, without waiting, and it needs no height. Give it the manoeuvres of `otter::harbour_manoeuvres` and the limits of

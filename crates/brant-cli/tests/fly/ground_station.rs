@@ -262,7 +262,7 @@ fn a_fixed_wing_is_launched_once_a_ground_station_has_armed_it() {
     let mut config = example("demo/fixed-wing.toml");
     config.mission = None;
     config.source.gnss_outage = None;
-    let place = &mut config.source.start;
+    let place = config.source.start.as_mut().unwrap();
     (place.latitude_deg, place.longitude_deg) = (f64::from(START.0) / 1e7, f64::from(START.1) / 1e7);
     let (flight, mut ground) = start_with(config, "ground_station_fixed_wing");
     let way = [

@@ -20,10 +20,11 @@ A trip as its file has it, before the estimator is told of the sensors.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
-| `arming` | ArmingConfig | `{"height_m":5.0,"most_imu_noise":5.0,"position_m":3.0}` | none | How well the boat has to know where it is before it is let go. Unit: none (dimensionless or a table). Default: `ArmingConfig::default()`. |
+| `arming` | ArmingConfig | `{"height_m":5.0,"most_imu_noise":null,"position_m":3.0}` | none | How well the boat has to know where it is before it is let go. Unit: none (dimensionless or a table). Default: `ArmingConfig::default()`. |
 | `estimator` | EstimatorConfig | `required` | none | The estimator with which the autopilot sails. Its defaults are those of a flight. Unit: none (dimensionless or a table). Default: required. |
 | `guidance` | GuidanceConfig | `required` | none | The law that steers along a line. Unit: none (dimensionless or a table). Default: required. |
 | `mission` | MissionSource | `required` | none | Where to go. Unit: none (dimensionless or a table). Default: required. |
+| `navigation` | NavigationConfig or null | `null` | none | In which frame the boat navigates. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `output` | Output | `required` | none | Where the results go. Unit: none (dimensionless or a table). Default: required. |
 | `sensors` | SensorsSection or null | `null` | none | The sensors on board. `None` is the usual ones. In a file, `[sensors]` is as in that of a flight. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `source` | WaterSource | `required` | none | The simulated water. Unit: none (dimensionless or a table). Default: required. |
@@ -40,12 +41,12 @@ An airspeed sensor, which measures the pressure of the air that comes from ahead
 
 ### ArmingConfig
 
-How well a vehicle on the ground has to know where it is, by its own account, before it takes off.  The defaults are those of `HealthLimits`, which an ordinary receiver meets. A worse one is off by more for minutes on end. The estimator states that, by its `gnss_lasting_error_ned_m`, and then the vehicle only takes off if these numbers allow for it.  It also says how much noisier than stated the IMU may be.
+How well a vehicle on the ground has to know where it is, by its own account, before it takes off.  The defaults are those of `HealthLimits`, which an ordinary receiver meets. A worse one is off by more for minutes on end. The estimator states that, by its `gnss_lasting_error_ned_m`, and then the vehicle only takes off if these numbers allow for it.  It also says how much noisier than stated the IMU may be.  In a local frame, the vehicle has limits of its own, which are those of a room or a harbour. `position_m` and `height_m` only count there if they are stricter than these.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
 | `height_m` | number | `5.0` | m | The largest standard deviation of the height, in metres. Unit: metres. Default: from `HealthLimits::default()`. |
-| `most_imu_noise` | number | `5.0` | none | How many times the noise that `[estimator]` states each IMU may have, while the vehicle stands. The estimator is told the noise that was measured then, if that is more. With 1, no noise is measured, and an IMU that is clearly noisier keeps the vehicle on the ground. Unit: none (dimensionless or a table). Default: `5.0`. |
+| `most_imu_noise` | ["number","null"] | `null` | none | How many times the noise that `[estimator]` states each IMU may have, while the vehicle stands. The estimator is told the noise that was measured then, if that is more. With 1, no noise is measured, and an IMU that is clearly noisier keeps the vehicle on the ground. `None` is 5.  It can't be set in a local frame, because no noise is measured there. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `position_m` | number | `3.0` | m | The largest standard deviation of the position on the level, to the north and to the east together, in metres. Unit: metres. Default: from `HealthLimits::default()`. |
 
 ### BaroConfig
@@ -151,6 +152,22 @@ An extended Kalman filter.
 An unscented Kalman filter.
 
 ["ukf"]
+
+### FrameKind
+
+The frames to choose from.
+
+### FrameKind variant 1
+
+A room or a harbour: north, east and up of an origin that somebody has chosen.
+
+["local"]
+
+### FrameKind variant 2
+
+The Earth: latitudes, longitudes and heights above the ellipsoid.
+
+["geodetic"]
 
 ### GnssConfig
 
@@ -314,6 +331,31 @@ Where a flight has its mission from.
 | --- | --- | --- | --- | --- |
 | `file` | string | `required` | path | The mission file, which `MissionConfig` describes. The path is relative to the folder in which the program runs. Unit: path. Default: required. |
 
+### NavigationConfig
+
+Whether a vehicle navigates on the Earth or in a frame of its own, and what it needs there.  `frame` chooses. Without it, a flight and a trip are on the Earth, and a drive is in a local frame. On the command line, `--planar` and `--geodetic` win over it.  - In a **local frame**, positions are north, east and up of an origin that somebody has chosen, such as a corner of the room. There   is no GNSS, no magnetic field and no Earth rate. `start`, `pose` and the two outages are for it. - On the **Earth**, a flight and a trip have their place in `[source.start]`, and a drive the one of its floor plan in   `origin`.  What is only for a local frame is an error in a file that navigates on the Earth. If the flag has chosen that, it is left out, with a warning. A place on the Earth isn't used in a local frame, with a warning too. So one file can be for both frames, unless it has something that a local frame refuses: `[sensors.gnss]`, `[sensors.mag]`, `[sensors.airspeed]`, an outage of GNSS or the magnetometer in `[source]`, or `most_imu_noise` in `[arming]`.  # Examples  ``` use brant_cli::config::{FrameKind, NavigationConfig, PoseConfig, PoseKind};  let section = r#"     frame = "local"     pose = { kind = "motion-capture" } "#; let config = NavigationConfig {     frame: Some(FrameKind::Local),     pose: Some(PoseConfig::new(PoseKind::MotionCapture)),     ..NavigationConfig::default() }; assert_eq!(toml::from_str::<NavigationConfig>(section)?, config); # Ok::<(), toml::de::Error>(()) ```
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `frame` | FrameKind or null | `null` | none | The frame. Without it, a flight and a trip are `geodetic`, and a drive is `local`. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `height_outage` | OutageConfig or null | `null` | none | The same for the barometer and the range finder together, in a local frame. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `origin` | OriginConfig or null | `null` | none | Only for a drive on the Earth, which needs it: where the origin of the floor plan is. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `pose` | PoseConfig or null | `null` | none | Only for a flight or a trip in a local frame: what shows the vehicle where it is. A flight needs it. A robot has its lidar. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `pose_outage` | OutageConfig or null | `null` | none | A time in which that shows nothing. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `start` | NavigationStartConfig or null | `null` | none | Only in a local frame: where the vehicle stands or floats at first. Without it, that is the origin, or the start of the floor plan for a drive. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+
+### NavigationStartConfig
+
+Where a vehicle in a local frame is before it sets out, from the origin of the frame.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `assigned` | boolean | `true` | none | Whether the autopilot is told that it starts there. With `false`, the vehicle is there, but has to find that out with `[navigation.pose]`. A drive is always told. Unit: none (dimensionless or a table). Default: `true`. |
+| `east_m` | number | `required` | m | How far to the east, in metres. Unit: metres. Default: required. |
+| `ground_m` | number | `0.0` | m | How high the floor or the water is above the origin. A drive has its floor at 0. Unit: metres. Default: `0.0`. |
+| `heading_deg` | number | `required` | degrees | Where the nose points, clockwise from north. From -360 to 360. Unit: degrees. Default: required. |
+| `north_m` | number | `required` | m | How far to the north, in metres. The start is at most 100 km from the origin. Unit: metres. Default: required. |
+
 ### OdometryKind
 
 Where odometry is from.
@@ -345,6 +387,16 @@ Something that shows how fast the vehicle moves over the ground, ahead and to th
 | `turn_rate_rad_s` | ["number","null"] | `null` | rad/s | The standard deviation of the turn rate, in rad/s. Unit: rad/s. Default: omitted; see the description for its effect. |
 | `turn_scale` | ["number","null"] | `null` | none | The same for the turn rate. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 
+### OriginConfig
+
+The place on the Earth of the origin of a floor plan. Its north is that of the Earth.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `height_m` | number | `required` | m | The height of the floor above the ellipsoid. Unit: metres. Default: required. |
+| `latitude_deg` | number | `required` | degrees | The latitude. Unit: degrees. Default: required. |
+| `longitude_deg` | number | `required` | degrees | The longitude. Unit: degrees. Default: required. |
+
 ### OutageConfig
 
 A time in which a sensor gives nothing.
@@ -362,6 +414,41 @@ Where the results go.
 | --- | --- | --- | --- | --- |
 | `folder` | string | `required` | path | The folder for the log and the plots. It is made if it does not exist. |
 | `solution_interval_s` | number | `0.1` | s | The least time between two solutions in the log, in seconds, except that the last one of each run is always written. 0 writes one after every IMU event. The scores, the summary and the plot do not depend on it. |
+
+### PoseConfig
+
+What shows a vehicle in a local frame its position and its heading. Each number that is `None` is that of the kind.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `delay_s` | ["number","null"] | `null` | s | How late a fix comes. Unit: seconds. Default: omitted; see the description for its effect. |
+| `heading_deg` | ["number","null"] | `null` | degrees | The standard deviation of the heading. Unit: degrees. Default: omitted; see the description for its effect. |
+| `interval_s` | ["number","null"] | `null` | s | The time from one fix to the next. Unit: seconds. Default: omitted; see the description for its effect. |
+| `kind` | PoseKind | `required` | none | Which one it is. Unit: none (dimensionless or a table). Default: required. |
+| `position_m` | ["number","null"] | `null` | m | The standard deviation of the position along each axis. Unit: metres. Default: omitted; see the description for its effect. |
+| `shows_height` | ["boolean","null"] | `null` | none | Whether it shows the height too. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+
+### PoseKind
+
+The sources of a pose to choose from.
+
+### PoseKind variant 1
+
+Cameras on the walls: good to 2 mm and 0.3 degrees, every 0.04 s and 0.012 s late, with the height.
+
+["motion-capture"]
+
+### PoseKind variant 2
+
+A camera on board that sees tags: good to 3 cm and 1 degree, every 0.1 s and 0.05 s late, with the height.
+
+["tags"]
+
+### PoseKind variant 3
+
+A lidar that scans level, with a map: good to 3 cm and 1 degree, every 0.2 s and 0.105 s late, without a height.
+
+["flat-lidar"]
 
 ### RangeConfig
 
@@ -441,11 +528,11 @@ The simulated water: its random numbers, its date, the start, how it moves and w
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
 | `current` | CurrentConfig | `{"to_east_m_s":0.0,"to_north_m_s":0.0}` | none | How the water flows. By default, it stands still. Unit: none (dimensionless or a table). Default: `{"to_east_m_s":0.0,"to_north_m_s":0.0}`. |
-| `date` | string | `required` | calendar date | The day of the trip, for the Earth's magnetic field. Unit: calendar date. Default: required. |
+| `date` | ["string","null"] | `null` | calendar date | The day of the trip, for the Earth's magnetic field. A trip on the Earth needs it, and one in a local frame doesn't use it. Unit: calendar date. Default: omitted; see the description for its effect. |
 | `gnss_outage` | OutageConfig or null | `null` | none | A time in which the GNSS receiver gives nothing. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `kind` | SimulatorKind | `required` | none | What kind of source it is. A trip has only this one. Unit: none (dimensionless or a table). Default: required. |
 | `seed` | integer | `required` | none | Which random numbers the sensors and the waves get. The same config with the same seed gives the same trip, bit for bit. Unit: none (dimensionless or a table). Default: required. |
-| `start` | StartConfig | `required` | none | Where the boat is moored. Its height is that of the water, its course is where the nose points, and it has no speed. Unit: none (dimensionless or a table). Default: required. |
+| `start` | StartConfig or null | `null` | none | Where the boat is moored. Its height is that of the water, its course is where the nose points, and it has no speed. A trip on the Earth needs it, and one in a local frame doesn't use it. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `waves` | WavesConfig or null | `null` | none | The waves. By default, there are none. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 
 ### WavesConfig

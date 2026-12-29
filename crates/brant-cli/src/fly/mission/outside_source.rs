@@ -207,7 +207,7 @@ fn fly_through_an_outage(name: &str, has_source: bool) -> Flown {
         begin_s: 60.0,
         duration_s: 3_000.0,
     });
-    let start = config.source.start;
+    let start = config.source.start.unwrap();
     let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
     socket.set_nonblocking(true).unwrap();
     let listen = UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap();

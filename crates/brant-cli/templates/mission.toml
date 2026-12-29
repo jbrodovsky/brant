@@ -33,7 +33,9 @@ kind = "land"
 
 # Fences, by their corners: how far north and how far east each one is. The
 # vehicle stays inside of a "keep-in" and outside of a "keep-out". If it doesn't,
-# it returns.
+# it returns. The corners are in metres from `[source.start]` of the flight. In a
+# local frame, they are in metres from the origin of the frame, and not from
+# `[navigation.start]`.
 #[[fence]]
 #kind = "keep-in"
 #corners_m = [[-1500.0, -1500.0], [2500.0, -1500.0], [2500.0, 1500.0], [-1500.0, 1500.0]]

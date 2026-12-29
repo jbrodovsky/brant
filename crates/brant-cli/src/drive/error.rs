@@ -51,6 +51,14 @@ pub enum DriveError {
         /// Which key, and why.
         problem: String,
     },
+    /// The frame, its place on the Earth or the start in it can't be used. Nothing has driven.
+    #[error("{section}: {problem}")]
+    Navigation {
+        /// The section of the config, as it is written there.
+        section: String,
+        /// Which key, and why.
+        problem: String,
+    },
     /// Where the robot starts on its map can't be used. Nothing has driven.
     #[error("[map]: {0}")]
     Start(String),

@@ -88,6 +88,14 @@ Arguments:
           The TOML config file. Paths in it are relative to the folder in which this command runs
 
 Options:
+      --planar
+          Fly in a local frame, such as a room, whatever the config says: without GNSS, and by `[navigation.pose]`.
+
+          Positions are then north, east and up of an origin of your own, which is nowhere on the Earth. The navigation still has all three dimensions: what is planar is only the frame.
+
+      --geodetic
+          Fly on the Earth, whatever the config says: from `[source.start]`, on the day `date`. This is the default
+
       --seed <SEED>
           Which random numbers the sensors and the gusts get, instead of what the config says
 
@@ -166,6 +174,12 @@ Options:
       --to <NORTH,EAST>
           Where to go, north and east in metres, such as 7.5,9.5. Give it again for the next goal. These take the place of all goals in the config
 
+      --planar
+          Navigate in the frame of the floor plan, which is nowhere on the Earth, whatever the config says. This is the default
+
+      --geodetic
+          Navigate on the Earth, whatever the config says. It needs a config with `[navigation.origin]`: where the origin of the floor plan is. The log then has places on the Earth, and the map, the goals and `[map]` stay in metres on the plan
+
       --rooms <FILE.toml>
           A TOML floor plan of your own, instead of the one in the config
 
@@ -195,6 +209,12 @@ Arguments:
           The TOML config file. Paths in it are relative to the folder in which this command runs
 
 Options:
+      --planar
+          Sail in a local frame, such as a harbour, whatever the config says: without GNSS, on the level plane of the water. The boat goes by `[navigation.pose]`, or from `[navigation.start]` on by its `[[sensors.odometry]]`
+
+      --geodetic
+          Sail on the Earth, whatever the config says: from `[source.start]`, on the day `date`. This is the default
+
       --seed <SEED>
           Which random numbers the sensors and the waves get, instead of what the config says
 
