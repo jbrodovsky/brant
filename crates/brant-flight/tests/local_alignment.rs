@@ -15,7 +15,7 @@ use brant_flight::{
 use rand_chacha::ChaCha8Rng;
 use rand_core::SeedableRng;
 use rand_distr::{Distribution, StandardNormal};
-use strapdown::nalgebra::Vector3;
+use strapdown::nalgebra::{Matrix3, Vector3};
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Time, Velocity};
 use strapdown::uom::si::{acceleration, angle, angular_velocity, length, magnetic_flux_density, time, velocity};
 use strapdown::{
@@ -1042,13 +1042,48 @@ fn what_a_source_says_is_measured_anew_after_a_run() {
 /// Nobody knows where the vehicle is then, so no navigator can be made from it, and the old pose isn't used as if it were good.
 #[test]
 fn after_a_run_that_ended_nowhere_no_navigator_starts() {
-    for end in [end_at([f64::NAN, 0.0, 0.0], 0.0), end_at([0.0; 3], f64::NAN)] {
+    let negative_position = NavSolution {
+        position_covariance: Covariance::from_si(Matrix3::from_diagonal(&Vector3::new(-1e-12, -1e-12, 0.1))),
+        ..end_at([0.0; 3], 0.0)
+    };
+    let negative_heading = NavSolution {
+        attitude_covariance: Covariance::from_si(Matrix3::from_diagonal(&Vector3::new(0.01, 0.01, -1e-12))),
+        ..end_at([0.0; 3], 0.0)
+    };
+    for end in [
+        end_at([f64::NAN, 0.0, 0.0], 0.0),
+        end_at([0.0; 3], f64::NAN),
+        negative_position,
+        negative_heading,
+    ] {
         let mut alignment = planar(assigned());
         alignment.start_over_after(&end);
         let start = alignment.start(at(101.0)).unwrap();
         assert!(start.position.si().iter().all(|number| number.is_finite()));
         assert!(matches!(navigator(&start), Err(NavError::NonFinite { .. })));
     }
+}
+
+/// An uncertain heading swings an offset marker sideways, so the vehicle's position is less certain than the marker's.
+#[test]
+fn attitude_uncertainty_widens_the_position_of_an_offset_marker() {
+    let pose = LocalPose {
+        heading_sigma: degrees(10.0),
+        ..LocalPose::default()
+    };
+    let config = LocalAlignmentConfig {
+        position_from: Some(CAPTURE),
+        ..LocalAlignmentConfig::planar(pose)
+    };
+    let mut bench = Bench::new(LocalAlignment::new(config).unwrap());
+    let SensorSample::Position(mut fix) = position(CAPTURE, [2.0, 0.0, 0.0], 0.01) else {
+        panic!("expected a position");
+    };
+    fix.lever_arm = Vec3::from_si(Vector3::new(2.0, 0.0, 0.0));
+    bench.wait(6.0, &[SensorSample::Position(fix)]);
+    let start = bench.start();
+    let expected = 0.01_f64.hypot(2.0 * degrees(10.0).value);
+    assert_near([start.sigmas.position.value], [expected], 1e-12);
 }
 
 fn place() -> Geodetic {

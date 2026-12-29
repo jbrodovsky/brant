@@ -140,9 +140,11 @@ impl LocalPose {
             position.z = self.position.si().z;
             variances.z = 0.0;
         }
-        if is_finite(&position) && is_finite(&variances) {
+        let non_negative = variances.iter().all(|&variance| variance >= 0.0);
+        let largest = variances.max();
+        if is_finite(&position) && is_finite(&variances) && non_negative && largest > 0.0 {
             self.position = Vec3::from_si(position);
-            self.position_sigma = Length::new::<meter>(libm::sqrt(variances.max()));
+            self.position_sigma = Length::new::<meter>(libm::sqrt(largest));
         } else {
             self.position_sigma = Length::new::<meter>(f64::INFINITY);
         }
@@ -153,7 +155,7 @@ impl LocalPose {
         let to_plane = TangentPlane::local().axes().inverse();
         let heading = (to_plane * end.attitude).roll_pitch_heading().heading;
         let variance = end.attitude_covariance.si().m33;
-        if heading.is_finite() && variance.is_finite() {
+        if heading.is_finite() && variance.is_finite() && variance > 0.0 {
             self.heading = heading;
             self.heading_sigma = Angle::new::<radian>(libm::sqrt(variance));
         } else {
@@ -374,10 +376,12 @@ impl LocalAlignment {
             pitch: level.pitch,
             heading,
         });
-        let mut position = *(marker.position - attitude * marker.lever_arm).si();
+        let offset = *(attitude * marker.lever_arm).si();
+        let mut position = *marker.position.si() - offset;
         if self.leveling.is_none() {
             position.z = self.config.pose.position.si().z;
         }
+        let position_sigma = position_sigma_with_lever_arm(marker.sigma, &offset, level.tilt_sigma, heading_sigma);
         let plane = TangentPlane::local();
         StartState {
             time: level.time,
@@ -389,7 +393,7 @@ impl LocalAlignment {
                 ..StartBiases::default()
             },
             sigmas: StartSigmas {
-                position: marker.sigma,
+                position: position_sigma,
                 velocity: Velocity::new::<meter_per_second>(VELOCITY_SIGMA),
                 tilt: level.tilt_sigma,
                 heading: heading_sigma,
@@ -531,6 +535,23 @@ fn problem(reason: Disbelief, off_by: impl Fn(f64) -> SensorProblem) -> SensorPr
         Disbelief::HeardFor(time) => SensorProblem::HeardFor(time),
         Disbelief::Disagrees(distance) => off_by(distance),
     }
+}
+
+/// The position uncertainty of a vehicle located from a marker at `offset` in the local frame, including what the
+/// uncertainty of the attitude adds through that lever arm.
+fn position_sigma_with_lever_arm(
+    marker_sigma: Length,
+    offset: &Vector3<f64>,
+    tilt_sigma: Angle,
+    heading_sigma: Angle,
+) -> Length {
+    let horizontal_squared = offset.x * offset.x + offset.y * offset.y;
+    let down_squared = offset.z * offset.z;
+    let tilt_variance = tilt_sigma.value * tilt_sigma.value;
+    let heading_variance = heading_sigma.value * heading_sigma.value;
+    // Largest directional variance of `[offset]× diag(tilt², tilt², heading²) [offset]×ᵀ`.
+    let from_attitude = horizontal_squared * heading_variance.max(tilt_variance) + down_squared * tilt_variance;
+    Length::new::<meter>(libm::hypot(marker_sigma.value, libm::sqrt(from_attitude)))
 }
 
 /// The same position with nothing said about its height.
