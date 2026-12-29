@@ -504,6 +504,11 @@ where
         vehicle.allocate(&demand, state).map(drop)
     }
 
+    /// Where the vehicle was in the last step that had a state.
+    pub(crate) const fn last_state(&self) -> Option<FlightState> {
+        self.last_state
+    }
+
     /// Sets the actuators to this from now on, with no control at all. The estimator goes on, and so does the status.
     ///
     /// This is for a vehicle on the ground whose motors are off or idle. The next leg or command begins like the first

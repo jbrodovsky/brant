@@ -82,14 +82,17 @@ impl Pilot {
     }
 
     /// Rolls and turns like this until the time `until`. While a failsafe has the robot stand, that changes nothing.
-    pub(super) fn steer(&mut self, speeds: &SpeedTurn, until: Micros) {
+    pub(super) fn steer(&mut self, speeds: &SpeedTurn, until: Micros) -> Result<(), DriveError> {
         // The law turns the robot to a heading. In the next step, it will point there by itself.
         let command = HeadingSpeed {
             heading: self.pose.heading + (speeds.turn_rate * self.step.as_time()).into(),
             rate: speeds.turn_rate,
             speed: speeds.speed,
         };
-        self.commander.steer(command, until).ok();
+        match self.commander.steer(command, until) {
+            Err(Refusal::Fault(fault)) => Err(fault.into()),
+            Ok(()) | Err(_) => Ok(()),
+        }
     }
 
     /// Goes through the commander once, with all that has come since the last time.

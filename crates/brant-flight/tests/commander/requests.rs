@@ -218,3 +218,19 @@ fn only_a_vehicle_that_holds_can_be_steered() {
         assert_ne!(bench.step().actuators, Word("left"));
     }
 }
+
+/// If the navigation state drops out past the steering deadline, the expired command must not run when it recovers.
+#[test]
+fn steering_expires_even_without_a_state() {
+    let mut bench = holding();
+    let start = bench.time;
+    bench
+        .commander
+        .steer(Word("left"), after(start, Micros(80_000)))
+        .unwrap();
+    bench.without_imu = true;
+    bench.go_on(0.12);
+    bench.without_imu = false;
+    let recovered = bench.step();
+    assert_eq!(recovered.actuators, Word("stay"));
+}

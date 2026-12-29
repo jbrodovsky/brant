@@ -108,6 +108,9 @@ pub(crate) struct Flight<E, L, A, V: Manoeuvres> {
     refused_leg: Option<Failure>,
     /// While another program steers the vehicle, which holds then: until when its last command counts.
     steered_until: Option<Micros>,
+    /// Whether steering expired while there was no state, so the hold should move to the recovered place.
+    rehold_on_recovery: bool,
+    actuators_off: V::Actuators,
     /// While the vehicle holds: what it goes on with.
     held: Option<Held<V::Memory>>,
     /// While the vehicle comes down because its navigation is lost, and until it is high enough again: what it goes on
@@ -216,6 +219,8 @@ where
             leg: None,
             refused_leg: None,
             steered_until: None,
+            rehold_on_recovery: false,
+            actuators_off: config.actuators_off,
             held: None,
             interrupted: None,
             is_low: false,
@@ -418,6 +423,7 @@ where
         self.leg = None;
         self.refused_leg = None;
         self.steered_until = None;
+        self.rehold_on_recovery = false;
         self.watch.height = HeightWatch::default();
     }
 
@@ -440,7 +446,25 @@ where
             return Some(end);
         }
 
+        if self.steered_until.is_some_and(|until| now >= until) {
+            self.end_steering(now);
+            if self.state.is_none() {
+                if let Some(last) = self.autopilot.last_state() {
+                    self.fly(last, now);
+                } else {
+                    self.autopilot.set_actuators(self.actuators_off);
+                }
+                self.rehold_on_recovery = true;
+            }
+        }
+
         let state = self.state?;
+        if self.rehold_on_recovery {
+            self.rehold_on_recovery = false;
+            if self.stage.mode == Mode::Hold && self.steered_until.is_none() {
+                self.end_steering(now);
+            }
+        }
         let progress = self.fly(state, now);
         // A vehicle that waits just stands there. Its navigation decides when that is over, whatever the vehicle says.
         let (progress, is_over) = if self.stage.manoeuvre == Manoeuvre::Wait {

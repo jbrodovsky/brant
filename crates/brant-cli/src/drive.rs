@@ -411,7 +411,9 @@ impl<'a> Drive<'a> {
         let pose = located.map_or_else(|| self.pose_at(points.taken_at()), |located| located.pose);
         let record = ScanRecord::new(scan.available_at, &view, pose);
         self.recorder.add_scan(&record)?;
-        self.errors.add(&pose, &self.robot.pose_at(ended_at));
+        if let Some(located) = located {
+            self.errors.add(&located.pose, &self.robot.pose_at(ended_at));
+        }
         let corrections = self.finder.corrections();
         let fix = located.and_then(|located| self.fixes.next(points.taken_at(), &located, corrections));
         for sample in fix.into_iter().flatten() {
@@ -460,7 +462,7 @@ impl<'a> Drive<'a> {
     /// Goes on for 10 ms with these speeds, as far as the commander and the guard let it.
     fn steer(&mut self, speeds: &SpeedTurn) -> Result<Option<View>, DriveError> {
         let until = Micros(self.scanned_at.0.saturating_add(BLIND.0));
-        self.pilot.steer(speeds, until);
+        self.pilot.steer(speeds, until)?;
         self.go_on()
     }
 
