@@ -562,6 +562,31 @@ fn a_robot_starts_where_the_section_says() {
     );
 }
 
+/// Near a pole, north is another way a few metres further on. The robot steers by its floor plan, so it drives as anywhere else.
+#[test]
+fn a_robot_drives_at_the_poles_as_anywhere_else() {
+    let seconds = |name: &str, latitude: &str, longitude: &str| {
+        let place = format!("origin = {{ latitude_deg = {latitude}, longitude_deg = {longitude}, height_m = 0.0 }}\n");
+        let done = Drive.run(name, "", &section(ON_EARTH, &place), &[]);
+        assert!(done.is_success, "{latitude}: {}{}", done.text, done.error);
+        let truth = truth(&done.log);
+        truth.last().unwrap().time.as_seconds()
+    };
+    let usual = seconds("usual_place", "45.6", "10.65");
+    for (name, latitude, longitude) in [
+        ("north_pole", "90.0", "0.0"),
+        ("north_pole_east", "90.0", "120.0"),
+        ("near_the_pole", "89.99999", "0.0"),
+        ("south_pole", "-90.0", "0.0"),
+    ] {
+        let taken = seconds(name, latitude, longitude);
+        assert!(
+            (taken - usual).abs() < 0.5,
+            "{name}: {taken} s, and {usual} s elsewhere"
+        );
+    }
+}
+
 /// The map of a drive in a room is good for one on the Earth, because it counts from the same origin.
 #[test]
 fn a_robot_on_the_earth_can_have_a_map() {

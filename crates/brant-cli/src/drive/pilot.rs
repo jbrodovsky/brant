@@ -45,6 +45,11 @@ pub(super) struct Pilot {
     rates: WheelRates,
     solution: NavSolution,
     pose: PlanarPose,
+    /// Whether the robot is nowhere on the Earth.
+    is_local: bool,
+    /// How far the north of the floor plan is clockwise of the commander's. On the Earth, that one is north where the robot was armed.
+    /// Near a pole, this is another way than at the origin of the plan.
+    north: Angle,
     /// The time from one step to the next.
     step: Micros,
     now: Micros,
@@ -75,6 +80,8 @@ impl Pilot {
             rates: WheelRates::default(),
             solution: navigator.solution(),
             pose: navigator.pose(),
+            is_local: plane.is_local(),
+            north: Angle::default(),
             step: Micros(0),
             now: start.time,
             is_holding: false,
@@ -87,7 +94,7 @@ impl Pilot {
     pub(super) fn steer(&mut self, speeds: &SpeedTurn, until: Micros) -> Result<(), DriveError> {
         // The law turns the robot to a heading. In the next step, it will point there by itself.
         let command = HeadingSpeed {
-            heading: self.pose.heading + (speeds.turn_rate * self.step.as_time()).into(),
+            heading: self.pose.heading + self.north + (speeds.turn_rate * self.step.as_time()).into(),
             rate: speeds.turn_rate,
             speed: speeds.speed,
         };
@@ -125,6 +132,9 @@ impl Pilot {
     fn go_on(&mut self, armed: &Armed) -> Result<(), DriveError> {
         self.failsafe = armed.failsafe;
         self.is_holding = armed.stage.mode == Mode::Hold;
+        if let Some(state) = armed.state.filter(|_| !self.is_local) {
+            self.north = state.attitude.roll_pitch_heading().heading - self.pose.heading;
+        }
         if armed.stage.mode == Mode::Mission {
             self.commander.request(Request::Hold)?;
         }
