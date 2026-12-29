@@ -9,7 +9,8 @@ Simulated rooms for ground robots: floor plans, a 2D lidar that sees them, and a
   a largest range, and a delay. The same seed gives the same scans.
 - `LidarRobot`: a small robot on two wheels, with encoders and such a lidar.
 
-Everything is seen from above: there is no height. The crate allocates and reads files, so it is for simulations on a desktop
+Everything is seen from above: the walls reach up to any height. For a multirotor, `Lidar::observe_leaning` tilts the beams, so that they
+see the walls too far away, and the floor. The crate allocates and reads files, so it is for simulations on a desktop
 computer and not for a microcontroller.
 
 ```rust

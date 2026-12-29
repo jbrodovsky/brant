@@ -6,6 +6,7 @@ use brant_map::LaserScan;
 use rand_chacha::ChaCha12Rng;
 use rand_core::SeedableRng;
 use rand_distr::{Distribution, StandardNormal, StandardUniform};
+use strapdown::nalgebra::{Rotation2, Vector2};
 use strapdown::uom::si::angle::radian;
 use strapdown::uom::si::f64::{Angle, Length};
 use strapdown::uom::si::length::{centimeter, meter};
@@ -122,6 +123,69 @@ impl LidarConfig {
     }
 }
 
+/// How a vehicle in the air carries its [`Lidar`]: not level, and above a floor that is.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Lean {
+    /// How far it leans to the right.
+    pub roll: Angle,
+    /// How far its nose points up.
+    pub pitch: Angle,
+    /// How high the lidar is above the floor.
+    pub height: Length,
+}
+
+/// The same in radians and metres.
+#[derive(Clone, Copy, Debug)]
+struct Leaning {
+    roll: f64,
+    pitch: f64,
+    height: f64,
+}
+
+impl Leaning {
+    /// Level, and with no floor to be seen.
+    const LEVEL: Self = Self {
+        roll: 0.0,
+        pitch: 0.0,
+        height: 0.0,
+    };
+
+    fn new(lean: &Lean) -> Result<Self, NavError> {
+        let leaning = Self {
+            roll: lean.roll.get::<radian>(),
+            pitch: lean.pitch.get::<radian>(),
+            height: lean.height.get::<meter>(),
+        };
+        if !(leaning.roll.is_finite() && leaning.pitch.is_finite() && leaning.height.is_finite()) {
+            return Err(NavError::NonFinite { what: "lean" });
+        }
+        Ok(leaning)
+    }
+
+    fn towards(&self, later: &Self, part: f64) -> Self {
+        let between = |from: f64, to: f64| from + (to - from) * part;
+        Self {
+            roll: between(self.roll, later.roll),
+            pitch: between(self.pitch, later.pitch),
+            height: between(self.height, later.height),
+        }
+    }
+
+    fn is_level(&self) -> bool {
+        self.roll == 0.0 && self.pitch == 0.0
+    }
+
+    /// Where something points that is `flat` on a level vehicle, ahead and to the right: these two along the floor, and how far down.
+    fn turn(&self, flat: Vector2<f64>) -> (Vector2<f64>, f64) {
+        let (right, down) = (flat.y * self.roll.cos(), flat.y * self.roll.sin());
+        let ahead = flat.x * self.pitch.cos() + down * self.pitch.sin();
+        (
+            Vector2::new(ahead, right),
+            down * self.pitch.cos() - flat.x * self.pitch.sin(),
+        )
+    }
+}
+
 /// One turn of a [`Lidar`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct Scan {
@@ -183,7 +247,7 @@ pub struct Lidar {
     config: LidarConfig,
     rng: ChaCha12Rng,
     /// When the robot was last seen, and where.
-    seen: Option<(Micros, Place)>,
+    seen: Option<(Micros, Place, Leaning)>,
     /// When the present turn began. `None` before the first one, and if the clock can't count as far as the next one.
     started_at: Option<Micros>,
     /// The ranges of the present turn so far.
@@ -221,13 +285,35 @@ impl Lidar {
     /// Returns [`NavError::TimeMismatch`] if `now` is before the last call, and [`NavError::NonFinite`] if the pose isn't
     /// finite. Nothing has changed then.
     pub fn observe(&mut self, now: Micros, pose: &PlanarPose, scene: &Scene) -> Result<(), NavError> {
+        self.watch(now, pose, Leaning::LEVEL, scene)
+    }
+
+    /// The same for a vehicle that leans, as a multirotor does whenever it speeds up or slows down.
+    ///
+    /// **A beam that doesn't go out level makes a wall seem further away, and may end on the floor.** The scan doesn't say so, as
+    /// that of a real lidar doesn't. The floor is level, and all walls reach up to any height.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`observe`](Self::observe), also if a number of the `lean` isn't finite.
+    pub fn observe_leaning(
+        &mut self,
+        now: Micros,
+        pose: &PlanarPose,
+        lean: &Lean,
+        scene: &Scene,
+    ) -> Result<(), NavError> {
+        self.watch(now, pose, Leaning::new(lean)?, scene)
+    }
+
+    fn watch(&mut self, now: Micros, pose: &PlanarPose, lean: Leaning, scene: &Scene) -> Result<(), NavError> {
         let place = Place::new(pose);
         if !place.is_finite() {
             return Err(NavError::NonFinite { what: "robot pose" });
         }
-        let (before, from) = *self.seen.get_or_insert_with(|| {
+        let (before, from, leant) = *self.seen.get_or_insert_with(|| {
             self.started_at = Some(now);
-            (now, place)
+            (now, place, lean)
         });
         let passed = now.since(before).ok_or(NavError::TimeMismatch {
             expected: before,
@@ -236,16 +322,16 @@ impl Lidar {
         while let Some(due) = self.next_beam_at().filter(|due| *due <= now) {
             let part = due.since(before).unwrap_or_default().as_seconds() / passed.as_seconds();
             // Not a number if no time has passed.
-            let robot = from.towards(&place, if part.is_finite() { part } else { 1.0 });
-            self.send_beam(&robot, scene);
+            let part = if part.is_finite() { part } else { 1.0 };
+            self.send_beam(&from.towards(&place, part), &leant.towards(&lean, part), scene);
         }
-        self.seen = Some((now, place));
+        self.seen = Some((now, place, lean));
         Ok(())
     }
 
     /// The next scan that is available, or `None` if there is none for now.
     pub fn next_scan(&mut self) -> Option<Scan> {
-        let (now, _) = self.seen?;
+        let (now, ..) = self.seen?;
         let is_available = self.ready.front()?.available_at <= now;
         is_available.then(|| self.ready.pop_front()).flatten()
     }
@@ -262,17 +348,21 @@ impl Lidar {
     }
 
     /// Measures one range from where the robot is, and ends the turn if it was the last.
-    fn send_beam(&mut self, robot: &Place, scene: &Scene) {
+    fn send_beam(&mut self, robot: &Place, lean: &Leaning, scene: &Scene) {
         let config = &self.config;
-        let sensor = robot.of_mounted(&Place::new(&config.mounting));
         let angle = config.first_angle + config.angle_step() * self.ranges.len() as f64;
-        let direction = towards(sensor.heading + angle.get::<radian>());
         // Drawn for every beam, so that a wall more or less changes nothing for the other beams.
         let noise: f64 = StandardNormal.sample(&mut self.rng);
         let luck: f64 = StandardUniform.sample(&mut self.rng);
         let reach = config.largest_range.get::<meter>();
-        let range = scene
-            .cast(sensor.position, direction, reach)
+        let mounting = Place::new(&config.mounting);
+        let distance = if lean.is_level() {
+            let sensor = robot.of_mounted(&mounting);
+            scene.cast(sensor.position, towards(sensor.heading + angle.get::<radian>()), reach)
+        } else {
+            leaning_distance(robot, lean, &mounting, angle.get::<radian>(), reach, scene)
+        };
+        let range = distance
             .filter(|_| luck >= config.missing)
             .map(|range| Length::new::<meter>(range) + config.noise * noise)
             .filter(|range| (config.smallest_range..=config.largest_range).contains(range));
@@ -297,4 +387,31 @@ impl Lidar {
             });
         }
     }
+}
+
+/// How far a beam at this `angle` goes to the next wall or to the floor, from a lidar at `mounting` on a robot that leans.
+fn leaning_distance(
+    robot: &Place,
+    lean: &Leaning,
+    mounting: &Place,
+    angle: f64,
+    reach: f64,
+    scene: &Scene,
+) -> Option<f64> {
+    let to_the_room = Rotation2::new(robot.heading);
+    let (offset, _) = lean.turn(mounting.position);
+    let (ahead, down) = lean.turn(towards(mounting.heading + angle));
+    // The part of the beam that runs along the floor.
+    let level = ahead.norm();
+    let wall = scene
+        .cast(
+            robot.position + to_the_room * offset,
+            to_the_room * ahead / level,
+            reach * level,
+        )
+        .map(|distance| distance / level);
+    let floor = (down > 0.0)
+        .then(|| lean.height / down)
+        .filter(|distance| *distance <= reach);
+    [wall, floor].into_iter().flatten().reduce(f64::min)
 }

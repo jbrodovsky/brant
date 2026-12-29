@@ -5,7 +5,7 @@
 
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
-use brant_world::{FloorPlan, Lidar, LidarConfig, LidarRobot, Scan, Scene, Seen, Wall, WorldError, position};
+use brant_world::{FloorPlan, Lean, Lidar, LidarConfig, LidarRobot, Scan, Scene, Seen, Wall, WorldError, position};
 use strapdown::nalgebra::{Vector2, Vector3};
 use strapdown::uom::si::angle::{degree, radian};
 use strapdown::uom::si::angular_velocity::radian_per_second;
@@ -99,6 +99,54 @@ fn the_scan_of_a_moving_robot_is_smeared() {
     // In 100 ms it turns by 0.2 rad, so the first and the last beam are 11 degrees further apart than on a robot at rest.
     let last = scans[0].view().beams().last().unwrap();
     assert!((way(last.time.as_seconds()).heading.get::<degree>() - 11.4).abs() < 0.1);
+}
+
+/// The ranges of a scan in the middle of the square, by a lidar that leans all the time. Its beams are one degree apart, from the
+/// back over the left, ahead and the right.
+fn leaning_ranges(heading: f64, roll: f64, pitch: f64, height: f64) -> Vec<Option<f64>> {
+    let mut lidar = Lidar::new(exact(), Seed::single(1)).unwrap();
+    let lean = Lean {
+        roll: Angle::new::<degree>(roll),
+        pitch: Angle::new::<degree>(pitch),
+        height: meters(height),
+    };
+    let pose = pose(0.0, 0.0, heading);
+    for tick in 0..=11 {
+        lidar
+            .observe_leaning(Micros(u64::saturating_mul(tick, TICK)), &pose, &lean, &square())
+            .unwrap();
+    }
+    let scan = lidar.next_scan().unwrap();
+    let ranges = scan.view().ranges.iter();
+    ranges.map(|range| range.map(|range| range.get::<meter>())).collect()
+}
+
+/// A multirotor that flies ahead points its nose down.
+#[test]
+fn a_lidar_that_leans_sees_walls_too_far_away_and_the_floor() {
+    let close = |range: Option<f64>, expected: f64| {
+        let range = range.unwrap();
+        assert!((range - expected).abs() < 1e-9, "{range} and not {expected}");
+    };
+    let lean = 10_f64.to_radians();
+    let [back, left, ahead, right] = [0, 90, 180, 270];
+    // High up, only the walls ahead and behind are further away.
+    let ranges = leaning_ranges(0.0, 0.0, -10.0, 100.0);
+    close(ranges[ahead], 5.0 / lean.cos());
+    close(ranges[back], 5.0 / lean.cos());
+    close(ranges[left], 5.0);
+    close(ranges[right], 5.0);
+    // Low down, the beam ahead ends on the floor, and the one behind goes up. So it does with its nose to the east.
+    for heading in [0.0, FRAC_PI_2] {
+        let ranges = leaning_ranges(heading, 0.0, -10.0, 0.5);
+        close(ranges[ahead], 0.5 / lean.sin());
+        close(ranges[back], 5.0 / lean.cos());
+    }
+    // One that leans to the right sees the floor there.
+    let ranges = leaning_ranges(0.0, 10.0, 0.0, 0.5);
+    close(ranges[right], 0.5 / lean.sin());
+    close(ranges[left], 5.0 / lean.cos());
+    close(ranges[ahead], 5.0);
 }
 
 #[test]

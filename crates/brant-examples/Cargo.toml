@@ -14,6 +14,11 @@ name = "hero"
 # Run the real demo regression in the ordinary workspace test suite too.
 test = true
 
+[[example]]
+name = "indoors"
+# It is the only flight by real scans and pictures in a room.
+test = true
+
 [dependencies]
 brant-blocks = { workspace = true, features = ["estimate", "orientate", "regulate"] }
 libm.workspace = true
