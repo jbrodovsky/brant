@@ -682,6 +682,24 @@ fn an_event_that_comes_twice_or_out_of_order_changes_nothing() {
     assert_eq!(bench.start(), before);
 }
 
+#[test]
+fn an_old_horizontal_fix_does_not_clear_a_ready_spatial_alignment() {
+    let mut bench = with_capture(LocalAlignmentConfig::spatial(LocalPose::default(), &noise(), biases()));
+    let samples = [position(CAPTURE, [1.0, 2.0, -3.0], 0.01), heading(CAPTURE, 0.0, 1.0)];
+    bench.hold(leaning(0.0, 0.0), 13.0, &samples);
+    let before = bench.start();
+    let SensorSample::Position(mut horizontal) = position(CAPTURE, [1.0, 2.0, 0.0], 0.01) else {
+        panic!("expected a position");
+    };
+    horizontal.covariance = Covariance::from_standard_deviations::<length::meter>([0.01, 0.01, f64::INFINITY]);
+    let old = SensorEvent {
+        available_at: bench.now,
+        ..event(Micros(bench.now.0 - 200_000), SensorSample::Position(horizontal))
+    };
+    bench.alignment.handle(&old).unwrap();
+    assert_eq!(bench.start(), before);
+}
+
 /// Otherwise, all that comes after it would look old.
 #[test]
 fn a_stamp_from_the_future_does_not_shut_a_source_out() {

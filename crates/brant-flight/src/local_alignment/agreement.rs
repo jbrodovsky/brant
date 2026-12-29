@@ -236,6 +236,14 @@ impl Agreement {
         *self = Self::new(self.errors);
     }
 
+    /// Whether a measurement with `stamps` is no newer than the one before on the same clock.
+    pub(super) fn is_old(&self, stamps: Stamps) -> bool {
+        let Some(heard) = self.heard.as_ref().filter(|heard| stamps.came_at >= heard.came_at) else {
+            return false;
+        };
+        stamps.measured_at <= heard.last_at
+    }
+
     /// Takes in a measurement, if it is newer than the one before.
     ///
     /// `offset_from` says how far it is from a given place, so that an angle can go round.

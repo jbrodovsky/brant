@@ -159,6 +159,9 @@ impl Leaning {
         if !(leaning.roll.is_finite() && leaning.pitch.is_finite() && leaning.height.is_finite()) {
             return Err(NavError::NonFinite { what: "lean" });
         }
+        if leaning.height < 0.0 {
+            return Err(NavError::Invalid { what: "lean" });
+        }
         Ok(leaning)
     }
 
@@ -399,19 +402,24 @@ fn leaning_distance(
     scene: &Scene,
 ) -> Option<f64> {
     let to_the_room = Rotation2::new(robot.heading);
-    let (offset, _) = lean.turn(mounting.position);
+    let (offset, offset_down) = lean.turn(mounting.position);
     let (ahead, down) = lean.turn(towards(mounting.heading + angle));
     // The part of the beam that runs along the floor.
     let level = ahead.norm();
-    let wall = scene
-        .cast(
-            robot.position + to_the_room * offset,
-            to_the_room * ahead / level,
-            reach * level,
-        )
-        .map(|distance| distance / level);
-    let floor = (down > 0.0)
-        .then(|| lean.height / down)
+    let wall = (level > 0.0)
+        .then(|| {
+            scene
+                .cast(
+                    robot.position + to_the_room * offset,
+                    to_the_room * ahead / level,
+                    reach * level,
+                )
+                .map(|distance| distance / level)
+        })
+        .flatten();
+    let sensor_height = lean.height - offset_down;
+    let floor = (down > 0.0 && sensor_height >= 0.0)
+        .then(|| sensor_height / down)
         .filter(|distance| *distance <= reach);
     [wall, floor].into_iter().flatten().reduce(f64::min)
 }

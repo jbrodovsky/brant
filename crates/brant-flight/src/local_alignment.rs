@@ -295,7 +295,10 @@ impl LocalAlignment {
 
     fn hear_position(&mut self, stamps: Stamps, fix: &PositionFix) -> Result<(), NavError> {
         check_position(fix)?;
-        if self.config.position_from != Some(fix.source) || !self.counts(stamps.measured_at) {
+        if self.config.position_from != Some(fix.source)
+            || !self.counts(stamps.measured_at)
+            || self.positions.is_old(stamps)
+        {
             return Ok(());
         }
         let has_height = self.leveling.is_some() && fix.has_height();

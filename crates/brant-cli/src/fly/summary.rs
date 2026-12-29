@@ -143,9 +143,13 @@ impl ErrorTotal {
         let directions = 3.0 - ignored.sum();
         self.size.add(error.norm());
         // The square of a normalised error averages 1 for each of the directions.
-        let normalized = covariance
-            .try_inverse()
-            .map_or(f64::NAN, |inverse| (error.dot(&(inverse * error)) / directions).sqrt());
+        let normalized = if directions > 0.0 {
+            covariance
+                .try_inverse()
+                .map_or(f64::NAN, |inverse| (error.dot(&(inverse * error)) / directions).sqrt())
+        } else {
+            0.0
+        };
         self.normalized.add(normalized);
     }
 
