@@ -306,6 +306,17 @@ kind = "integral-line-of-sight"
 [mission]
 file = "mission.toml"
 
+# Use [route] in place of [mission] to plan from the mooring around fences.
+#[route]
+#clearance_m = 2.0
+#[route.goal]
+#north_m = 40.0
+#east_m = 20.0
+#loiter_s = 10.0
+#[[route.fence]]
+#kind = "keep-out"
+#corners_m = [[10.0, 0.0], [15.0, 0.0], [15.0, 5.0], [10.0, 5.0]]
+
 # How well the boat has to know where it is before it is let go, as standard
 # deviations; that of the position is for north and east together. An ordinary
 # receiver is good enough for these. For a worse one, allow for it here.
@@ -320,17 +331,6 @@ file = "mission.toml"
 # --------------------------------------------------------------- What it leaves
 
 # The folder gets the log, sail.mcap, and two plots.
-# Use [route] in place of [mission] to plan from the mooring around fences.
-#[route]
-#clearance_m = 2.0
-#[route.goal]
-#north_m = 40.0
-#east_m = 20.0
-#loiter_s = 10.0
-#[[route.fence]]
-#kind = "keep-out"
-#corners_m = [[10.0, 0.0], [15.0, 0.0], [15.0, 5.0], [10.0, 5.0]]
-
 [output]
 folder = "sail"
 # The least time between two solutions in the log. 0 writes each of them.

@@ -113,7 +113,7 @@ impl MissionVehicle for Otter {
 }
 
 /// Where the boat has its mission from: a mission file or a planned `[route]`.
-fn orders_of(config: &SailConfig) -> Result<Orders<'_>, FlightError> {
+pub(crate) fn orders_of(config: &SailConfig) -> Result<Orders<'_>, FlightError> {
     match (&config.mission, &config.route) {
         (Some(_), Some(_)) => {
             Err(Section::new("[route]").refuse("there is a `[mission]` too, and a trip has one or the other"))
@@ -125,7 +125,7 @@ fn orders_of(config: &SailConfig) -> Result<Orders<'_>, FlightError> {
                 PlanError::File(file_error) => FlightError::File(file_error),
                 other => Section::new("[route]").refuse(other),
             })?;
-            Ok(Orders::Planned(Box::new(planned)))
+            Ok(Orders::Planned(std::sync::Arc::new(planned)))
         }
         (None, None) => Err(Section::new("[mission]").refuse("a simulated trip needs `[mission]` or `[route]`")),
     }
@@ -133,13 +133,24 @@ fn orders_of(config: &SailConfig) -> Result<Orders<'_>, FlightError> {
 
 /// Sails as `config` says.
 pub(crate) fn run(config: &SailConfig) -> Result<FlightSummary, FlightError> {
-    run_with(config, Sources::All)
+    run_with(config, Sources::All, orders_of(config)?)
 }
 
-/// [`run`], with only these `sources` of errors.
-pub(crate) fn run_with(config: &SailConfig, sources: Sources) -> Result<FlightSummary, FlightError> {
-    let setup = setup(config, sources)?;
+pub(crate) fn run_with_warning(config: &SailConfig, warn: impl FnOnce(&str)) -> Result<FlightSummary, FlightError> {
     let orders = orders_of(config)?;
+    if let Some(text) = warning_with(config, orders.clone())? {
+        warn(&text);
+    }
+    run_with(config, Sources::All, orders)
+}
+
+/// [`run`], with only these `sources` of errors and the mission already chosen.
+pub(crate) fn run_with(
+    config: &SailConfig,
+    sources: Sources,
+    orders: Orders<'_>,
+) -> Result<FlightSummary, FlightError> {
+    let setup = setup(config, sources)?;
     match config.vehicle.kind {
         BoatKind::TwoPropellers => mission::fly::<Otter>(setup, orders),
     }
@@ -147,8 +158,11 @@ pub(crate) fn run_with(config: &SailConfig, sources: Sources) -> Result<FlightSu
 
 /// Refuses what [`run`] would refuse. Nothing is written.
 pub(crate) fn check(config: &SailConfig) -> Result<(), FlightError> {
+    check_with(config, orders_of(config)?)
+}
+
+pub(crate) fn check_with(config: &SailConfig, orders: Orders<'_>) -> Result<(), FlightError> {
     let setup = setup(config, Sources::All)?;
-    let orders = orders_of(config)?;
     match config.vehicle.kind {
         BoatKind::TwoPropellers => mission::check::<Otter>(&setup, orders),
     }
@@ -163,10 +177,13 @@ pub(crate) fn warning(config: &SailConfig) -> Result<Option<String>, FlightError
     ) {
         return Ok(None);
     }
+    warning_with(config, orders_of(config)?)
+}
+
+fn warning_with(config: &SailConfig, orders: Orders<'_>) -> Result<Option<String>, FlightError> {
     let source = water_source(&config.source)?;
     let start = Start::on_the_water(&source.start)?;
     let still = Velocity::default();
-    let orders = orders_of(config)?;
     let expected: Time = match config.vehicle.kind {
         BoatKind::TwoPropellers => mission::expected::<Otter>(&start, still, orders)?,
     };

@@ -56,6 +56,12 @@ impl Navigator {
     pub(super) fn new(config: &RecordConfig, output: &Path) -> Result<Self, RecordError> {
         let settings = config.estimator.clone();
         let alignment = alignment(config)?;
+        if let Some(folder) = output.parent().filter(|folder| !folder.as_os_str().is_empty()) {
+            std::fs::create_dir_all(folder).map_err(|cause| RecordError::File {
+                path: folder.to_owned(),
+                cause,
+            })?;
+        }
         let file = File::create_new(output).map_err(|cause| match cause.kind() {
             ErrorKind::AlreadyExists => RecordError::Exists {
                 path: output.to_owned(),

@@ -86,7 +86,7 @@ fn read_file<C: DeserializeOwned>(path: &Path) -> Result<C, ConfigError> {
     from_toml(path, &text_of(path)?)
 }
 
-fn text_of(path: &Path) -> Result<String, ConfigError> {
+pub(crate) fn text_of(path: &Path) -> Result<String, ConfigError> {
     fs::read_to_string(path).map_err(|cause| ConfigError::Io {
         path: path.to_owned(),
         cause,
@@ -94,22 +94,15 @@ fn text_of(path: &Path) -> Result<String, ConfigError> {
 }
 
 /// Reads the `text` of the file at `path`.
-fn from_toml<C: DeserializeOwned>(path: &Path, text: &str) -> Result<C, ConfigError> {
+pub(crate) fn from_toml<C: DeserializeOwned>(path: &Path, text: &str) -> Result<C, ConfigError> {
     toml::from_str(text).map_err(|cause| ConfigError::Toml {
         path: path.to_owned(),
         cause,
     })
 }
 
-/// Whether the TOML file at `path` looks like a boat trip (`SailConfig`) rather than an aircraft flight.
-pub(crate) fn is_sail_file(path: &Path) -> Result<bool, ConfigError> {
-    Ok(looks_like_sail(&text_of(path)?))
-}
-
-fn looks_like_sail(text: &str) -> bool {
-    let Ok(file) = toml::from_str::<toml::Table>(text) else {
-        return false;
-    };
+/// Whether this config describes a boat trip.
+pub(crate) fn looks_like_sail(file: &toml::Table) -> bool {
     let vehicle_kind = file
         .get("vehicle")
         .and_then(|vehicle| vehicle.get("kind"))

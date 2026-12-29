@@ -78,7 +78,8 @@ pub use summary::{
 
 use error::Section;
 use legs::PlannedLeg;
-use mission::{Orders, Setup};
+pub(crate) use mission::Orders;
+use mission::Setup;
 use navigation::{EstimatorSetup, Navigation};
 use parts::{AnyAttitudeLaw, AnyCourseLaw};
 use recorder::{Moment, Recorder};
@@ -121,14 +122,32 @@ const SHORT_FLIGHT: f64 = 1.0;
 /// # Ok::<(), FlightError>(())
 /// ```
 pub fn run(config: &FlightConfig) -> Result<FlightSummary, FlightError> {
-    run_with(config, Sources::All)
+    let orders = orders_of(config)?;
+    run_with(config, Sources::All, orders)
 }
 
-/// [`run`], with only these `sources` of errors.
-pub(crate) fn run_with(config: &FlightConfig, sources: Sources) -> Result<FlightSummary, FlightError> {
+/// Flies as [`run`] does and calls `warn` before a long simulation.
+///
+/// # Errors
+///
+/// Returns a [`FlightError`] if the flight can't be prepared or completed.
+pub fn run_with_warning(config: &FlightConfig, warn: impl FnOnce(&str)) -> Result<FlightSummary, FlightError> {
+    let orders = orders_of(config)?;
+    if let Some(text) = warning_with(config, orders.clone())? {
+        warn(&text);
+    }
+    run_with(config, Sources::All, orders)
+}
+
+/// [`run`], with only these `sources` of errors and the mission already chosen.
+pub(crate) fn run_with(
+    config: &FlightConfig,
+    sources: Sources,
+    orders: Option<Orders<'_>>,
+) -> Result<FlightSummary, FlightError> {
     match config.vehicle.kind {
-        VehicleKind::Multirotor => fly::<X500>(config, sources),
-        VehicleKind::FixedWing => fly::<Aerosonde>(config, sources),
+        VehicleKind::Multirotor => fly::<X500>(config, sources, orders),
+        VehicleKind::FixedWing => fly::<Aerosonde>(config, sources, orders),
     }
 }
 
@@ -165,9 +184,14 @@ pub fn warning(config: &FlightConfig) -> Result<Option<String>, FlightError> {
     ) {
         return Ok(None);
     }
+    let orders = orders_of(config)?;
+    warning_with(config, orders)
+}
+
+fn warning_with(config: &FlightConfig, orders: Option<Orders<'_>>) -> Result<Option<String>, FlightError> {
     let expected = match config.vehicle.kind {
-        VehicleKind::Multirotor => expected::<X500>(config)?,
-        VehicleKind::FixedWing => expected::<Aerosonde>(config)?,
+        VehicleKind::Multirotor => expected::<X500>(config, orders)?,
+        VehicleKind::FixedWing => expected::<Aerosonde>(config, orders)?,
     };
     Ok(warning_for("flight", expected, &config.output))
 }
@@ -193,15 +217,20 @@ fn warning_for(what: &str, expected: Time, output: &OutputConfig) -> Option<Stri
 /// leg. The message names the section. It is also one if the wind is beyond the limits of the vehicle for its missions.
 /// [`run`] doesn't refuse that, and such a flight can still go well.
 pub fn check(config: &FlightConfig) -> Result<(), FlightError> {
+    let orders = orders_of(config)?;
+    check_with(config, orders)
+}
+
+pub(crate) fn check_with(config: &FlightConfig, orders: Option<Orders<'_>>) -> Result<(), FlightError> {
     match config.vehicle.kind {
-        VehicleKind::Multirotor => check_for::<X500>(config),
-        VehicleKind::FixedWing => check_for::<Aerosonde>(config),
+        VehicleKind::Multirotor => check_for::<X500>(config, orders),
+        VehicleKind::FixedWing => check_for::<Aerosonde>(config, orders),
     }
 }
 
-fn check_for<V: SimulatedVehicle>(config: &FlightConfig) -> Result<(), FlightError> {
+fn check_for<V: SimulatedVehicle>(config: &FlightConfig, orders: Option<Orders<'_>>) -> Result<(), FlightError> {
     let source = simulator_source(&config.source)?;
-    if let Some(orders) = orders_of(config, &source)? {
+    if let Some(orders) = orders {
         let setup = mission_setup::<V>(config, &source, Sources::All)?;
         check_wind::<V>(&source, &setup.start)?;
         return mission::check(&setup, orders);
@@ -221,9 +250,9 @@ fn check_for<V: SimulatedVehicle>(config: &FlightConfig) -> Result<(), FlightErr
 }
 
 /// How long the flight of `config` should take.
-fn expected<V: SimulatedVehicle>(config: &FlightConfig) -> Result<Time, FlightError> {
+fn expected<V: SimulatedVehicle>(config: &FlightConfig, orders: Option<Orders<'_>>) -> Result<Time, FlightError> {
     let source = simulator_source(&config.source)?;
-    match orders_of(config, &source)? {
+    match orders {
         Some(orders) => {
             let start = Start::on_the_ground::<V>(&source.start)?;
             mission::expected::<V>(&start, world::mean_wind(&source.wind)?.norm(), orders)
@@ -233,7 +262,8 @@ fn expected<V: SimulatedVehicle>(config: &FlightConfig) -> Result<Time, FlightEr
 }
 
 /// Where the vehicle has its mission from, if it flies no legs.
-fn orders_of<'a>(config: &'a FlightConfig, source: &SimulatorFields<'_>) -> Result<Option<Orders<'a>>, FlightError> {
+pub(crate) fn orders_of(config: &FlightConfig) -> Result<Option<Orders<'_>>, FlightError> {
+    let source = simulator_source(&config.source)?;
     let either = "and a flight has one or the other";
     if config.mission.is_some() && !config.leg.is_empty() {
         return Err(Section::new("[mission]").refuse(format!("there is a `[[leg]]` too, {either}")));
@@ -249,7 +279,9 @@ fn orders_of<'a>(config: &'a FlightConfig, source: &SimulatorFields<'_>) -> Resu
         if config.mavlink.is_some() {
             return Err(Section::new("[mavlink]").refuse(format!("there is a `[route]` too, {either}")));
         }
-        return Ok(Some(Orders::Planned(Box::new(plan_for(config, source, route)?))));
+        return Ok(Some(Orders::Planned(std::sync::Arc::new(plan_for(
+            config, &source, route,
+        )?))));
     }
     let Some(mavlink) = &config.mavlink else {
         if config.mission.is_none() && config.arming != ArmingConfig::default() {
@@ -369,9 +401,13 @@ fn log_bytes(expected: Time, solution_interval_s: f64) -> f64 {
 /// The autopilot of the vehicle `V`, with the parts that a config chooses.
 type AnyAutopilot<V> = Autopilot<Navigation, AnyCourseLaw, AnyAttitudeLaw, <V as SimulatedVehicle>::Control>;
 
-fn fly<V: SimulatedVehicle>(config: &FlightConfig, sources: Sources) -> Result<FlightSummary, FlightError> {
+fn fly<V: SimulatedVehicle>(
+    config: &FlightConfig,
+    sources: Sources,
+    orders: Option<Orders<'_>>,
+) -> Result<FlightSummary, FlightError> {
     let source = simulator_source(&config.source)?;
-    if let Some(orders) = orders_of(config, &source)? {
+    if let Some(orders) = orders {
         return mission::fly(mission_setup::<V>(config, &source, sources)?, orders);
     }
     let plan = Plan::<V>::new(config, &source)?;

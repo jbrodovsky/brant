@@ -144,7 +144,7 @@ enum Command {
         /// Replay this recorded log instead of simulating, with the config's estimator (or EKF by default).
         #[arg(long, value_name = "FILE.mcap")]
         replay: Option<PathBuf>,
-        /// Which random numbers the sensors and the gusts get, instead of what the config says.
+        /// Which random numbers the sensors and the waves get, instead of what the config says.
         #[arg(long)]
         seed: Option<u64>,
         /// The folder for the results, instead of the one in the config. Without a config, it is target/replay.
@@ -473,19 +473,18 @@ fn execute_fly(
         };
     }
     replace(&mut loaded.output.folder, output.map(Path::to_owned));
-    if let Some(brant_cli::config::RoutePlanConfig::File(path)) = &loaded.route {
-        check_report_paths([json], &[path])?;
-    }
-    let tag_report = prepare_tags(
-        loaded.sensors.as_ref(),
-        &loaded.output,
-        config,
-        json,
-        match &loaded.source {
-            FlightSource::Recording { path, .. } => Some(path.as_path()),
-            _ => None,
-        },
-    )?;
+    let route = match &loaded.route {
+        Some(brant_cli::config::RoutePlanConfig::File(path)) => Some(path.as_path()),
+        _ => None,
+    };
+    let mission = loaded.mission.as_ref().map(|mission| mission.file.as_path());
+    let recording = match &loaded.source {
+        FlightSource::Recording { path, .. } => Some(path.as_path()),
+        _ => None,
+    };
+    let protected: Vec<_> = [config, route, mission, recording].into_iter().flatten().collect();
+    check_report_paths([json], &protected)?;
+    let tag_report = prepare_tags(loaded.sensors.as_ref(), &loaded.output, &protected, json)?;
     let result = match &mut loaded.source {
         FlightSource::Simulator { seed: config_seed, .. } => {
             replace(config_seed, seed);
@@ -538,16 +537,13 @@ fn execute_drive(
         loaded.source = DriveSource::Recording { path: path.to_owned() };
     }
     replace(&mut loaded.output.folder, output.map(Path::to_owned));
-    let tag_report = prepare_tags(
-        loaded.sensors.as_ref(),
-        &loaded.output,
-        config,
-        None,
-        match &loaded.source {
-            DriveSource::Recording { path } => Some(path.as_path()),
-            _ => None,
-        },
-    )?;
+    let source_file = match &loaded.source {
+        DriveSource::Recording { path } => Some(path.as_path()),
+        DriveSource::Simulator { rooms: configured, .. } => rooms.or(configured.as_deref()),
+        DriveSource::Hardware { .. } => None,
+    };
+    let protected: Vec<_> = [config, source_file].into_iter().flatten().collect();
+    let tag_report = prepare_tags(loaded.sensors.as_ref(), &loaded.output, &protected, None)?;
     let result = match &mut loaded.source {
         DriveSource::Simulator {
             seed: config_seed,
@@ -628,16 +624,14 @@ fn execute_sail(
         };
     }
     replace(&mut loaded.output.folder, output.map(Path::to_owned));
-    let tag_report = prepare_tags(
-        loaded.sensors.as_ref(),
-        &loaded.output,
-        config,
-        json,
-        match &loaded.source {
-            SailSource::Recording { path, .. } => Some(path.as_path()),
-            _ => None,
-        },
-    )?;
+    let mission = loaded.mission.as_ref().map(|mission| mission.file.as_path());
+    let recording = match &loaded.source {
+        SailSource::Recording { path, .. } => Some(path.as_path()),
+        _ => None,
+    };
+    let protected: Vec<_> = [config, mission, recording].into_iter().flatten().collect();
+    check_report_paths([json], &protected)?;
+    let tag_report = prepare_tags(loaded.sensors.as_ref(), &loaded.output, &protected, json)?;
     let result = match &mut loaded.source {
         SailSource::Simulator { seed: config_seed, .. } => {
             replace(config_seed, seed);
@@ -713,6 +707,8 @@ fn execute_doctor(command: &DoctorCommand) -> Result<Results, Box<dyn Error>> {
         } => {
             check_report_paths([html.as_deref(), json.as_deref()], &[config])?;
             let loaded = budget::BudgetConfig::read(config)?;
+            let protected: Vec<_> = loaded.mission_file().into_iter().chain(loaded.route_file()).collect();
+            check_report_paths([html.as_deref(), json.as_deref()], &protected)?;
             let summary = loaded.run(*runs)?;
             let text = summary.to_string();
             if let Some(path) = html {
@@ -953,24 +949,23 @@ fn drive_as(config: &DriveConfig) -> Result<String, Box<dyn Error>> {
 fn prepare_tags(
     sensors: Option<&SensorsConfig>,
     output: &Output,
-    config_path: Option<&Path>,
+    inputs: &[&Path],
     json: Option<&Path>,
-    recording: Option<&Path>,
 ) -> Result<Option<(String, PathBuf)>, Box<dyn Error>> {
     let Some(config) = sensors.and_then(|sensors| sensors.tags.as_ref()) else {
         return Ok(None);
     };
-    let locator = tags::tag_locator(config)?;
     if config.pictures.is_empty() {
+        tags::tag_locator(config)?;
         return Ok(None);
     }
     let mut lines = vec![LOCATION_HEADS.to_owned()];
     let path = output.folder.join("tags.txt");
     let mut protected: Vec<&Path> = config.pictures.iter().map(PathBuf::as_path).collect();
-    protected.extend(config_path);
-    protected.extend(recording);
+    protected.extend_from_slice(inputs);
     protected.push(&config.calibration);
     check_report_paths([Some(&path), json], &protected)?;
+    let locator = tags::tag_locator(config)?;
     for picture in &config.pictures {
         let location = tags::locate_picture(&locator, picture)?;
         lines.push(tags::location_line(picture, &location));
@@ -1006,15 +1001,10 @@ fn record_vehicle(
     let path = output.folder.join(log_name);
     let protected: Vec<_> = config_path.into_iter().chain([path.as_path()]).collect();
     check_report_paths([json], &protected)?;
-    fs::create_dir_all(&output.folder)?;
     let is_over = Arc::new(AtomicBool::new(false));
     for signal in [signal_hook::consts::SIGINT, signal_hook::consts::SIGTERM] {
         signal_hook::flag::register(signal, Arc::clone(&is_over))?;
     }
-    print_to(
-        io::stderr().lock(),
-        "Let the vehicle stand. Ctrl-C ends the recording.\n",
-    )?;
     let summary = record::record(
         config,
         &path,
@@ -1031,23 +1021,21 @@ fn record_vehicle(
 /// Flies as `config` says. If that takes long, it says so first. Returns the summary, or prints how
 /// it went so far if the flight ends badly.
 fn fly_as(config: &FlightConfig, json: Option<&Path>) -> Result<String, Box<dyn Error>> {
-    if let Some(warning) = fly::warning(config)? {
-        print_to(io::stderr().lock(), &format!("warning: {warning}\n"))?;
-    }
     if let Some(mavlink) = &config.mavlink {
         let (address, listen) = (&mavlink.address, &mavlink.listen);
         let words = format!("The vehicle speaks MAVLink to {address} and listens at {listen}. Ctrl-C ends it.\n");
         print_to(io::stderr().lock(), &words)?;
     }
-    report(fly::run(config), json, &config.output)
+    report(fly::run_with_warning(config, print_warning), json, &config.output)
 }
 
 /// Sails as `config` says, and reports as [`fly_as`] does.
 fn sail_as(config: &SailConfig, json: Option<&Path>) -> Result<String, Box<dyn Error>> {
-    if let Some(warning) = sail::warning(config)? {
-        print_to(io::stderr().lock(), &format!("warning: {warning}\n"))?;
-    }
-    report(sail::run(config), json, &config.output)
+    report(sail::run_with_warning(config, print_warning), json, &config.output)
+}
+
+fn print_warning(warning: &str) {
+    let _ = writeln!(io::stderr().lock(), "warning: {warning}");
 }
 
 /// Says how a flight or a trip went, and writes it to `json` too. If it ended badly, this prints how it went so far.
