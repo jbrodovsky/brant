@@ -42,7 +42,8 @@ without it: at most 66.4 m from the line
 
 A velocity is a `SensorSample::Velocity`, and a heading a `SensorSample::Heading`. From a second computer, all of them come as an `OutsideFix` of `brant-msgs`, and
 `VehicleEnd::receive` makes the event of it. Such a fix has a `Position` on the Earth or a `LocalPosition` in the
-[vehicle's own frame](#start-without-a-place-on-the-earth), and one for the other frame is refused. A program that speaks MAVLink can
+[vehicle's own frame](#start-without-a-place-on-the-earth), and one for the other frame is refused. If a `LocalPosition` has no height, as from
+a flat lidar, let its deviation along down be infinite. A program that speaks MAVLink can
 [send `ODOMETRY`](../cli/qgroundcontrol.md#positions-from-another-program).
 
 ### Set the source ranking
