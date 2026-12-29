@@ -149,7 +149,7 @@ Options:
           Replay this recorded log instead of simulating, with the config's estimator (or EKF by default)
 
       --seed <SEED>
-          Which random numbers the sensors and the gusts get, instead of what the config says
+          Which random numbers the sensors and the waves get, instead of what the config says
 
   -o, --output <FOLDER>
           The folder for the results, instead of the one in the config. Without a config, it is target/replay

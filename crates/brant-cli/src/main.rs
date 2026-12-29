@@ -144,7 +144,7 @@ enum Command {
         /// Replay this recorded log instead of simulating, with the config's estimator (or EKF by default).
         #[arg(long, value_name = "FILE.mcap")]
         replay: Option<PathBuf>,
-        /// Which random numbers the sensors and the gusts get, instead of what the config says.
+        /// Which random numbers the sensors and the waves get, instead of what the config says.
         #[arg(long)]
         seed: Option<u64>,
         /// The folder for the results, instead of the one in the config. Without a config, it is target/replay.
@@ -713,6 +713,8 @@ fn execute_doctor(command: &DoctorCommand) -> Result<Results, Box<dyn Error>> {
         } => {
             check_report_paths([html.as_deref(), json.as_deref()], &[config])?;
             let loaded = budget::BudgetConfig::read(config)?;
+            let protected: Vec<_> = loaded.mission_file().into_iter().chain(loaded.route_file()).collect();
+            check_report_paths([html.as_deref(), json.as_deref()], &protected)?;
             let summary = loaded.run(*runs)?;
             let text = summary.to_string();
             if let Some(path) = html {

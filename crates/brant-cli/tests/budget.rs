@@ -322,8 +322,16 @@ fn budget_config_read_preserves_clear_errors() {
         "[source]\nkind = \"recording\"\npath = \"flight.mcap\"\n[output]\nfolder = \"out\"\n",
     )
     .unwrap();
-    let recording = BudgetConfig::read(&replay_path).unwrap();
-    assert!(matches!(recording.run(1), Err(BudgetError::NotSimulated)));
+    assert!(matches!(
+        BudgetConfig::read(&replay_path),
+        Err(BudgetError::NotSimulated)
+    ));
+    let compare = fs::read_to_string(&replay_path).unwrap() + "\n[[estimator]]\nkind = \"ekf\"\n";
+    fs::write(&replay_path, compare).unwrap();
+    assert!(matches!(
+        BudgetConfig::read(&replay_path),
+        Err(BudgetError::NotSimulated)
+    ));
 
     let bad_sail = folder.join("bad-sail.toml");
     fs::write(&bad_sail, SHORT_SAIL.replace("two-propellers", "submarine")).unwrap();
@@ -356,4 +364,28 @@ fn it_says_what_is_missing() {
     for words in ["5.00 m", "seeds 3 to 22", "GNSS", "64", "36", "left over"] {
         assert!(text.contains(words), "no {words} in: {text}");
     }
+}
+
+#[test]
+fn budget_refuses_report_that_aliases_the_mission_before_running() {
+    let folder = new_folder("cli-protect-mission");
+    let mission = folder.join("sail-mission.toml");
+    fs::write(&mission, SHORT_SAIL_MISSION).unwrap();
+    fs::write(folder.join("sail.toml"), SHORT_SAIL).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_brant"))
+        .args([
+            "doctor",
+            "budget",
+            "sail.toml",
+            "--runs",
+            "0",
+            "--json",
+            "./sail-mission.toml",
+        ])
+        .current_dir(&folder)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("choose a separate path"));
+    assert_eq!(fs::read_to_string(mission).unwrap(), SHORT_SAIL_MISSION);
 }
