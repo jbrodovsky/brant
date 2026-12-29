@@ -372,8 +372,9 @@ same way and land. The route file names the vehicle, the goal, the wind to expec
 no way, the error says what is in it. The [example](../../examples/route.toml) explains each key.
 
 The mission file has the items of the mission and the fences. The corners of the fences are in metres from `[source.start]`, and
-stay there. The items are in metres from where the vehicle believes that it stands when it is armed, which is off by the
-error of GNSS. So let the clearance cover that error, too:
+stay there. In a [local frame](../../docs/guides/cli/navigation-frame.md), they are in metres from the origin of the frame, wherever
+`[navigation.start]` is. The items are in metres from where the vehicle believes that it stands when it is armed, which is off by the
+error of GNSS or of what else shows the position. So let the clearance cover that error, too:
 
 ```toml
 [[item]]

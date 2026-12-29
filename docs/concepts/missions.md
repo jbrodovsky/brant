@@ -105,12 +105,14 @@ when they see their place again. Give a multirotor at least two fixes per second
 
 ### Geofences and origins
 
-Geofences are fixed to the Earth: corners are given in metres from an origin latitude and longitude. Mission waypoints are
-measured relative to where the vehicle is armed. If you arm elsewhere, the mission moves with the vehicle while the fences
-stay fixed. A vehicle more than 100 km from its fence origin refuses to arm.
+Geofences are fixed in the frame that the vehicle navigates in. On the Earth, their corners are given in metres from an origin latitude and
+longitude, with `Fences::new`. In a [local frame](frames-and-units.md#rooms), they are given in metres from the origin of the frame, with
+`Fences::local`.
 
-In a [frame that is nowhere on the Earth](frames-and-units.md#rooms), the corners are given in metres from the origin of the frame,
-with `Fences::local`. A vehicle whose fences are in the other kind of frame refuses to arm.
+Mission waypoints are measured relative to where the vehicle is armed, in both frames. If you arm elsewhere, the mission moves with the vehicle
+while the fences stay fixed.
+
+A vehicle refuses to arm more than 100 km from the origin of its fences or of its local frame, and if its fences are for the other kind of frame.
 
 ## Limits
 
@@ -121,6 +123,9 @@ with `Fences::local`. A vehicle whose fences are in the other kind of frame refu
 - **A heading wrong by more than the navigation reports**, such as near a magnet.
 - **A loss of height in a room.** The check for that looks for 20 m. While another program steers a vehicle, nothing checks its height
   outdoors, either.
+- **A table, if a range finder alone shows the height.** The navigation takes the table for the floor, and the vehicle climbs by itself. If a
+  failsafe does bring it down, the descent can miss the landing, and the vehicle can climb again, without an end.
+  [Fly in a room](../guides/extending/outside.md#fly-in-a-room) has the numbers, and what to do about it.
 - **An empty battery**, because no battery is modelled in the simulation yet.
 
 ### How far this was tested

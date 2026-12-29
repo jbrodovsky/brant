@@ -84,7 +84,20 @@ brant sail examples/harbour.toml
 !!! danger "Never fly by a range finder alone where the floor isn't level"
 
     A `flat-lidar` shows no height. With `[sensors.range]` and no barometer beside it, the vehicle climbs over a table, and often no
-    failsafe notices. `brant fly` warns of that. [Fly in a room](../extending/outside.md#fly-in-a-room) has the numbers.
+    failsafe notices. If one does, its descent goes by the same wrong height: it can miss the landing, and the vehicle can climb again,
+    without an end. `brant fly` warns of that. [Fly in a room](../extending/outside.md#fly-in-a-room) has the numbers.
+
+### Place the fences
+
+The two kinds of places in a [mission file](plan.md) count from different points in a local frame:
+
+| In the mission file | On the Earth, from | In a local frame, from |
+|---|---|---|
+| waypoints and heights | where the vehicle is armed | where the vehicle is armed |
+| corners of a `[[fence]]` | `[source.start]` | **the origin of the frame** |
+
+So a fence stays at the same walls wherever the vehicle starts. With the start above, 2 m north and 2 m east of the origin, a waypoint with
+`north_m = 3.0` and `east_m = 0.0` is at `[5.0, 2.0]` for a fence. `brant fly` and `brant sail` refuse a mission that leads across one.
 
 ### Drive on the Earth
 

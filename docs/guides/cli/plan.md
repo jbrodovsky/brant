@@ -32,6 +32,10 @@ vehicle, start, goal, fences and hills in metres from the start (use `examples/r
    file = "target/mission.toml"
    ```
 
+   The waypoints count from where the vehicle is armed, and the corners of the fences from `[source.start]`. In a
+   [local frame](navigation-frame.md#place-the-fences), the corners count from the origin of the frame instead. A plan with fences
+   only fits there if the vehicle starts at the origin.
+
 See the [command-line reference](../../reference/cli.md#brant-plan) for CLI options and the
 [`plan` config reference](../../reference/config-plan.md) for all route keys, units and defaults.
 
