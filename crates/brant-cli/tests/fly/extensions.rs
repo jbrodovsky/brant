@@ -262,6 +262,8 @@ pub(crate) struct EveryStep;
 
 struct Steps {
     last: Micros,
+    /// The steps in which it wasn't told where the autopilot thinks it is.
+    unknown: u64,
 }
 
 impl Extension for EveryStep {
@@ -270,17 +272,24 @@ impl Extension for EveryStep {
     }
 
     fn begin(&self, _: Table, _: &RunStart) -> Result<Box<dyn Participant>, Cause> {
-        Ok(Box::new(Steps { last: Micros(0) }))
+        Ok(Box::new(Steps {
+            last: Micros(0),
+            unknown: 0,
+        }))
     }
 }
 
 impl Participant for Steps {
     fn step(&mut self, step: &mut Step<'_>) -> Result<(), Cause> {
         self.last = step.time;
+        // --8<-- [start:solution]
         let known = step.solution.map(|solution| {
+            // How far the autopilot is from the truth. Only the simulation can know that.
             let off = (solution.position - step.state.position).norm();
             (solution.time.0, off.get::<strapdown::uom::si::length::meter>())
         });
+        // --8<-- [end:solution]
+        self.unknown = self.unknown.saturating_add(u64::from(known.is_none()));
         step.records.push(Record::new("step", &json!({"known": known}))?);
         Ok(())
     }
@@ -288,7 +297,10 @@ impl Participant for Steps {
     fn summary(&self) -> Option<ExtensionSummary> {
         Some(ExtensionSummary {
             text: "It is over.".into(),
-            results: serde_json::Map::from_iter([("last_us".into(), self.last.0.into())]),
+            results: serde_json::Map::from_iter([
+                ("last_us".into(), self.last.0.into()),
+                ("unknown".into(), self.unknown.into()),
+            ]),
         })
     }
 }
@@ -333,6 +345,30 @@ fn the_step_that_disarms_is_recorded_too() {
         .collect();
     let armed: Vec<_> = known.iter().copied().flatten().collect();
     assert!(armed.len() > 1_000 && armed.iter().all(|(late_us, off_m)| *late_us == 4_000 && *off_m < 10.0));
+    // Before it was armed, there was nothing to know. Those steps are in no log, so the extension counted them.
+    let unknown = summary.extension.as_ref().unwrap().1.results["unknown"].as_u64();
+    assert!(unknown > Some(100), "{unknown:?}");
+}
+
+#[test]
+fn a_flight_along_legs_knows_where_it_is_from_its_first_step() {
+    let config = on_a_line("extension_legs");
+    let summary = run_extended(&config, &EveryStep, Table::new()).unwrap();
+    let log = read_log(&config.output.folder.join("flight.mcap"));
+    let steps = assert_every_step(&summary, &log).len();
+    let known: Vec<(u64, f64)> = extras(&log, "every-step/step")
+        .iter()
+        .filter_map(|item| match item {
+            LogItem::Extra { time, fields, .. } => {
+                let known: Option<(u64, f64)> = serde_json::from_value(fields["known"].clone()).unwrap();
+                known.map(|(solution_us, off_m)| (time.0 - solution_us, off_m))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(known.len(), steps);
+    assert_eq!(summary.extension.as_ref().unwrap().1.results["unknown"], json!(0));
+    assert!(known.iter().all(|(late_us, off_m)| *late_us == 4_000 && *off_m < 10.0));
 }
 
 #[test]

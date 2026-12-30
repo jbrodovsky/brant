@@ -591,7 +591,12 @@ impl<V: MissionVehicle> MissionFlight<V> {
         if self.hides_height {
             events.iter_mut().for_each(hide_height);
         }
-        let solution = self.commander.estimator().map(Estimator::solution);
+        // Only when somebody takes part, so that a flight without an extension does what it always did.
+        let solution = if self.participation.is_nobody() {
+            None
+        } else {
+            self.commander.estimator().map(Estimator::solution)
+        };
         let items = self
             .participation
             .step_to_imu(time, self.world.state(), solution.as_ref(), &mut events)?;

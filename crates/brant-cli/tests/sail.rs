@@ -346,6 +346,12 @@ struct InFog {
     until: Micros,
     taken: u32,
     last: Micros,
+    /// The steps in which it was told where the autopilot thinks it is, and those in which it wasn't.
+    known: u32,
+    unknown: u32,
+    /// How old that was at most, and how far from the truth.
+    late_us: u64,
+    off_m: f64,
 }
 
 impl Extension for Fog {
@@ -366,6 +372,10 @@ impl Extension for Fog {
             until: time("until_s")?,
             taken: 0,
             last: Micros(0),
+            known: 0,
+            unknown: 0,
+            late_us: 0,
+            off_m: 0.0,
         }))
     }
 }
@@ -373,6 +383,17 @@ impl Extension for Fog {
 impl Participant for InFog {
     fn step(&mut self, step: &mut Step<'_>) -> Result<(), Cause> {
         self.last = step.time;
+        match step.solution {
+            Some(solution) => {
+                let off = (solution.position - step.state.position).norm().get::<meter>();
+                self.known = self.known.saturating_add(1);
+                self.late_us = self.late_us.max(step.time.0.saturating_sub(solution.time.0));
+                if step.time < self.from {
+                    self.off_m = self.off_m.max(off);
+                }
+            }
+            None => self.unknown = self.unknown.saturating_add(1),
+        }
         if !(self.from..self.until).contains(&step.time) {
             return Ok(());
         }
@@ -390,7 +411,13 @@ impl Participant for InFog {
     fn summary(&self) -> Option<ExtensionSummary> {
         Some(ExtensionSummary {
             text: format!("The fog took {} fixes.", self.taken),
-            results: serde_json::Map::from_iter([("last_us".into(), self.last.0.into())]),
+            results: serde_json::Map::from_iter([
+                ("last_us".into(), self.last.0.into()),
+                ("known".into(), self.known.into()),
+                ("unknown".into(), self.unknown.into()),
+                ("late_us".into(), self.late_us.into()),
+                ("off_m".into(), self.off_m.into()),
+            ]),
         })
     }
 }
@@ -418,6 +445,16 @@ fn an_extension_takes_part_in_a_trip() {
     assert_eq!(records.first(), Some(&60_000_000));
     // Also of the step in which the boat was disarmed.
     assert_eq!(records.last().copied(), said.results["last_us"].as_u64());
+    // Once the boat was armed, it was told in every step where the autopilot thought it was 4 ms ago, and not before.
+    assert_eq!(said.results["late_us"], serde_json::json!(4_000));
+    let told = |key: &str| said.results[key].as_f64().unwrap();
+    assert!(
+        told("known") > 10_000.0 && told("unknown") > 100.0,
+        "{:?}",
+        said.results
+    );
+    // With fixes, that was near the truth.
+    assert!(told("off_m") < 10.0, "{:?}", said.results);
 }
 
 #[test]

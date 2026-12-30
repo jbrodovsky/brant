@@ -150,7 +150,10 @@ pub struct Step<'a> {
     /// Where the autopilot thinks it is, and how sure of it: what it knew after the step before. A sensor that only says how far the
     /// vehicle is from there, such as one that compares the ground with a map, can use this, as it could on a real vehicle.
     ///
-    /// `None` while the vehicle is disarmed, and in a drive.
+    /// It is in the frame of [`RunStart::plane`]: on the Earth, unless that plane is a local one, and then in the frame of the room or
+    /// the field, north, east and down of its origin.
+    ///
+    /// `None` while the vehicle of a mission or a trip is disarmed. A flight along legs and a drive have one from their first step.
     pub solution: Option<&'a NavSolution>,
     /// What the autopilot gets in this step. In a flight or a trip, the sample of the IMU has the [time](Self::time) of the step. It is
     /// the last one, and comes after whatever is added.
