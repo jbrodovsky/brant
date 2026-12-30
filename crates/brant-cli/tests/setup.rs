@@ -367,10 +367,7 @@ fn the_template_of_a_trip_has_every_key_and_the_true_defaults() {
     is_in(&format!("{:?}", laws.vector_field), "gain", gain_per_m);
     is_in(&format!("{:?}", laws.pure_pursuit), "lookahead", Some(14.4));
     let config: SailConfig = read(template);
-    assert_eq!(
-        (config.source.current, config.source.waves),
-        (CurrentConfig::default(), None)
-    );
+    assert_eq!((config.source.current, config.source.waves), (None, None));
     read::<CurrentConfig>(&section_with(template, "source.current", None));
     read::<WavesConfig>(&section_with(template, "source.waves", None));
 }

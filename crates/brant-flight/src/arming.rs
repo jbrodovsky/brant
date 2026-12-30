@@ -40,7 +40,7 @@ pub enum Obstacle {
         item: usize,
     },
     /// The [`return_height`](crate::CommanderConfig::return_height) isn't below the [ceiling](crate::HeightLimits). The vehicle
-    /// would climb there if something went wrong after its first waypoint.
+    /// would climb there if something went wrong, also in a mission without a waypoint.
     ReturnsAboveCeiling,
     /// The way back from an item leads across a fence, though the way there doesn't. A vehicle flies back higher, no lower than at
     /// its [`return_height`](crate::CommanderConfig::return_height), and climbs there from any place on its way.

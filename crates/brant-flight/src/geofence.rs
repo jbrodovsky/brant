@@ -204,12 +204,14 @@ impl Geofence {
         self.is_crossed_from(self.bottom, from, to)
     }
 
-    /// Whether it would get there if it could also climb anywhere on the line, up to `ceiling`.
+    /// Whether it would get there if it could also climb anywhere on the line, up to `ceiling` or to the higher end of the line: that
+    /// is how high it returns, and how high it climbs after a descent.
     pub(crate) fn is_crossed_in_climbs(&self, from: &PathPoint, to: &PathPoint, ceiling: Length) -> bool {
-        let reaches_it = ceiling.get::<length::meter>() >= self.bottom;
-        // Then every place below the volume is as bad as one in it.
-        let bottom = if reaches_it { f64::NEG_INFINITY } else { self.bottom };
-        self.is_crossed_from(bottom, from, to)
+        let stays_below = [from.height, to.height, ceiling]
+            .iter()
+            .all(|height| height.get::<length::meter>() < self.bottom);
+        // Otherwise every place below the volume is as bad as one in it.
+        !stays_below && self.is_crossed_from(f64::NEG_INFINITY, from, to)
     }
 
     fn is_crossed_from(&self, bottom: f64, from: &PathPoint, to: &PathPoint) -> bool {
@@ -298,15 +300,16 @@ impl Geofence {
 }
 
 /// Which part of a line whose ends are in these heights is between two others: where it begins and ends, from 0 to 1. `None` if no
-/// part is. All of it if a number isn't one.
+/// part is. All of it if that can't be computed.
 fn part_between([from, to]: [f64; 2], [bottom, top]: [f64; 2]) -> Option<[f64; 2]> {
-    if [from, to, bottom, top].iter().any(|height| height.is_nan()) {
+    let climb = to - from;
+    let is_known = climb.is_finite() && !bottom.is_nan() && !top.is_nan();
+    if !is_known {
         return Some([0.0, 1.0]);
     }
     if from.max(to) < bottom || from.min(to) > top {
         return None;
     }
-    let climb = to - from;
     if climb == 0.0 {
         return Some([0.0, 1.0]);
     }
@@ -382,7 +385,7 @@ impl fmt::Display for GeofenceError {
             Self::TooManyCorners => write!(f, "it has more than {MOST_CORNERS} corners"),
             Self::TooManyFences => write!(f, "there are more than {MOST_FENCES} fences"),
             Self::NotFinite { corner } => write!(f, "corner {corner} isn't at a finite place"),
-            Self::NoHeight => write!(f, "its bottom isn't below its top"),
+            Self::NoHeight => write!(f, "its bottom and its top aren't finite heights with room between them"),
             Self::SameCorner { first, second } => write!(f, "corners {first} and {second} are the same place"),
             Self::SidesMeet { first, second } => {
                 write!(f, "the sides after corners {first} and {second} cross or touch")
@@ -392,3 +395,36 @@ impl fmt::Display for GeofenceError {
 }
 
 impl core::error::Error for GeofenceError {}
+
+#[cfg(test)]
+mod tests {
+    use super::part_between;
+
+    #[test]
+    fn the_part_of_a_line_between_two_heights() {
+        assert_eq!(part_between([0.0, 10.0], [2.0, 4.0]), Some([0.2, 0.4]));
+        assert_eq!(part_between([10.0, 0.0], [f64::NEG_INFINITY, 4.0]), Some([0.6, 1.0]));
+        assert_eq!(part_between([5.0, 5.0], [2.0, 6.0]), Some([0.0, 1.0]));
+        assert_eq!(part_between([0.0, 1.0], [2.0, 6.0]), None);
+    }
+
+    #[test]
+    fn heights_that_nobody_can_compute_with_count_as_all_of_the_line() {
+        let (none, most) = (f64::NAN, f64::MAX);
+        for (heights, limits) in [
+            ([none, 1.0], [2.0, 6.0]),
+            ([1.0, none], [2.0, 6.0]),
+            ([1.0, 1.5], [none, 6.0]),
+            ([1.0, 1.5], [2.0, none]),
+            ([5.0, f64::INFINITY], [20.0, f64::INFINITY]),
+            ([f64::NEG_INFINITY, 5.0], [6.0, 7.0]),
+            ([-most, most], [0.0, 1.0]),
+        ] {
+            assert_eq!(
+                part_between(heights, limits),
+                Some([0.0, 1.0]),
+                "{heights:?} {limits:?}"
+            );
+        }
+    }
+}

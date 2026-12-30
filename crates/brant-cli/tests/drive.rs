@@ -379,7 +379,7 @@ fn the_command_fails_if_the_robot_touches_a_wall() {
     assert_eq!(done.status.code(), Some(1));
     assert!(String::from_utf8(done.stdout).unwrap().contains("It touched a wall."));
     let error = String::from_utf8(done.stderr).unwrap();
-    assert_eq!(error, "error: the robot gave a goal up or touched a wall\n");
+    assert_eq!(error, "error: the robot gave a goal up or touched something\n");
 }
 
 #[test]

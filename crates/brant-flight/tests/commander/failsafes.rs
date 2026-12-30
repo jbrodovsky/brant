@@ -534,6 +534,33 @@ fn after_a_descent_it_climbs_back_through_its_floor() {
     assert_eq!(in_words(&output.status), "Mission 2, climb, in the air");
 }
 
+/// Whoever steers it would end the climb, and then it would be below its floor without a reason.
+#[test]
+fn nobody_steers_it_while_it_climbs_back_through_its_floor() {
+    let (mut bench, script) = between(Some(50.0), None);
+    believe(&bench, |belief| belief.up = 60.0);
+    bench.go_on_until(|status| in_words(status) == "Mission 2, line, in the air");
+    script.progress.set(Some(Progress::InTheAir));
+    bench.commander.request(Request::Hold).unwrap();
+    bench.step();
+    believe(&bench, |belief| belief.sigma = LOST);
+    bench.go_on_until(|status| armed(status).stage.mode == Mode::Descend);
+    believe(&bench, |belief| {
+        belief.up = 20.0;
+        belief.sigma = 0.1;
+    });
+    let output = bench.go_on_until(|status| armed(status).stage.mode != Mode::Descend);
+    assert_eq!(in_words(&output.status), "Hold 2, climb, in the air");
+    let until = after(bench.time, Micros(100_000));
+    let refused = bench.commander.steer(Word("left"), until);
+    assert_eq!(refused, Err(Refusal::OutsideFence));
+    assert_eq!(armed(&bench.go_on(1.0).status).failsafe, None);
+    believe(&bench, |belief| belief.up = 60.0);
+    bench.go_on(0.1);
+    let until = after(bench.time, Micros(100_000));
+    assert_eq!(bench.commander.steer(Word("left"), until), Ok(()));
+}
+
 /// It has no airspeed sensor that could be wrong.
 #[test]
 fn far_below_its_line_it_comes_down() {
