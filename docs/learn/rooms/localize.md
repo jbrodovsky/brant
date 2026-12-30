@@ -87,6 +87,7 @@ to tell.
 
 ## Next
 
+- [Going on with a saved map](saved-map.md): let the map change with the building.
 - [Driving to a goal](driving.md): plan routes and drive around unmapped obstacles on the map.
 - [Mapping and loop closure](../../concepts/mapping.md): how map corrections and local-frame goals interact.
 - [Drive](../../guides/cli/drive.md): map and drive from the command line.

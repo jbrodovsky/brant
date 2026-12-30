@@ -29,11 +29,26 @@ A corrected map moves the robot's pose on the map at once. An autopilot that ste
 let the autopilot steer in the local wheel frame, whose axes drift slowly but never jump, and bring each goal into those axes with
 `mapper.from_map(&goal)` (or `localizer.from_map(&goal)` on a saved map), asking again after each scan.
 
+### Going on with a map on another day
+
+A map as cells is only a picture: nobody can tell any more which scan put a wall there, so nothing can be corrected. `mapper.record()`
+has all that the map was made of: the places of the robot, how they are linked, and the scans from each. `Mapper::go_on` begins a new
+drive in it. Its first place is linked to the nearest one of the days before, and loops are closed with those as with any other.
+
+A place that the robot comes to again would be in the record twice. `record.thin()` keeps one of the two:
+
+- If both show the same, the **earlier** one stays. If it were always replaced, the small error of each new place would add up, and the
+  map would wander off over the days.
+- If the robot now looks through where something was, or something stands where it looked through before, the **later** one stays.
+
+What a place that goes was linked to is linked to its neighbour instead, so the others stay where they are.
+
 ## Limits
 
 - **Drive in loops.** Without returning to an earlier place, drift grows with the distance driven.
 - **Bare corridors longer than lidar range.** Where walls provide no longitudinal features, distance is only as accurate as the wheels say.
-- **Memory grows with distance.** `Mapper` keeps every scan it needs for the map so it can rebuild after loop closures.
+- **Memory grows with distance** during a drive. `Mapper` keeps every scan it needs for the map so it can rebuild after loop closures.
+  `thin` takes out what is double after it.
 - **One flat floor.** The 2D model assumes level ground; ramps and stairs bend the map.
 - **Simulation evidence.** The benchmark numbers in [Mapping an unknown building](../learn/rooms/slam.md) (5.3 cm worst-case error with
   loop closure vs 359.7 cm on wheels alone) come from one simulated run on a 24 m by 40 m floor.
@@ -42,5 +57,6 @@ let the autopilot steer in the local wheel frame, whose axes drift slowly but ne
 
 - [Mapping an unknown building](../learn/rooms/slam.md): run `Mapper` on a simulated floor.
 - [Finding itself on a saved map](../learn/rooms/localize.md): localize on a saved map and transform goals into the local frame.
+- [Going on with a saved map](../learn/rooms/saved-map.md): map on over several days, and join two maps.
 - [Drive](../guides/cli/drive.md): map and drive from the command line.
 - [Frames and units](frames-and-units.md): coordinate frames used across Brant.

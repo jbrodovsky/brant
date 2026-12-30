@@ -1,6 +1,6 @@
 //! Makes a map and finds the robot on it at the same time.
 
-use strapdown::nalgebra::{Matrix3, Vector2, Vector3};
+use strapdown::nalgebra::Matrix3;
 use strapdown::uom::si::angle::{degree, radian};
 use strapdown::uom::si::f64::{Angle, Length};
 use strapdown::uom::si::length::{centimeter, meter};
@@ -8,12 +8,13 @@ use strapdown::{Micros, NavError, PlanarPose};
 
 use crate::drift::Drift;
 use crate::error::check_positive;
-use crate::graph::{Graph, Link};
-use crate::matching::{FEWEST, covariance_of, match_points};
-use crate::place::{Place, Uncertain, wrapped};
-use crate::search::{Field, Region};
-use crate::surfaces::{Surface, Surfaces, surfaces_of};
-use crate::{GridConfig, LaserScan, MapError, OccupancyGrid, ScanOdometry, ScanOdometryConfig, ScanPoints};
+use crate::graph::Graph;
+use crate::loops::LoopSearch;
+use crate::place::{Place, Uncertain};
+use crate::record::{Kept, View};
+use crate::{
+    GridConfig, LaserScan, Located, MapError, MapRecord, OccupancyGrid, ScanOdometry, ScanOdometryConfig, ScanPoints,
+};
 
 /// The settings of a [`Mapper`].
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -45,7 +46,7 @@ impl Default for MapperConfig {
 }
 
 impl MapperConfig {
-    fn check(&self) -> Result<(), NavError> {
+    pub(crate) fn check(&self) -> Result<(), NavError> {
         self.grid.check()?;
         check_positive(self.drift.get::<meter>(), "drift")?;
         check_positive(self.heading_drift.get::<radian>(), "heading drift")?;
@@ -53,7 +54,7 @@ impl MapperConfig {
     }
 
     /// The covariance of the other source of motion after this motion.
-    fn drifted(&self, moved: &Place) -> Matrix3<f64> {
+    pub(crate) fn drifted(&self, moved: &Place) -> Matrix3<f64> {
         self.drift().covariance(moved)
     }
 
@@ -69,54 +70,8 @@ impl MapperConfig {
 const NEXT_PLACE: (f64, f64) = (0.5, 0.5);
 /// After this way or turn, a scan is kept for the map.
 const NEXT_SCAN: (f64, f64) = (0.1, 0.1);
-/// A place where the robot was before is looked for within this many metres, and farther if the robot isn't sure where it is.
-const NEAR: f64 = 2.0;
-/// How many places before and after that one its walls are taken from.
-const AROUND: usize = 4;
-/// At most so many places are tried for each new one.
-const MOST_TRIED: usize = 2;
-/// A scan has to fit this well to those walls, and a second place where it fits has to be this much worse.
-const LEAST_SCORE: f64 = 0.55;
-const CLEARLY: f64 = 0.85;
-/// This part of its points has to be on them.
-const LEAST_OVERLAP: f64 = 0.65;
-/// Nothing that is farther from a place than this counts there, in metres. So the field in which it is looked for stays small.
-const FARTHEST: f64 = 40.0;
-/// And however unsure the robot is, it isn't looked for farther away than this.
-const MOST_REACH: f64 = 10.0;
-/// The side of the cells in which it is looked for, in metres.
-const CELL: f64 = 0.05;
-/// How far off a found place may be, as the square of standard deviations. One in a thousand is off by more.
-const TOO_FAR: f64 = 16.3;
-/// So many places in a row have to agree that the robot was there before.
-const AGREED: usize = 3;
-/// Only the last so many places count for that.
-const IN_A_ROW: usize = 8;
 /// A wall this far away, in metres, moves by half a cell with the smallest turn that counts as a correction.
 const FAR: f64 = 5.0;
-/// The deviations of a found place that no scan shows: 1 cm, and a quarter of a degree.
-const HIDDEN: (f64, f64) = (0.01, 0.005);
-/// The deviation in a direction of which the walls say nothing, in metres and radians.
-const UNKNOWN: f64 = 10.0;
-
-/// A scan, and where the robot was as seen from the place that it belongs to.
-#[derive(Clone, Debug, PartialEq)]
-struct Kept {
-    points: ScanPoints,
-    seen: Place,
-}
-
-/// What the robot saw at one place of its way.
-#[derive(Clone, Debug, PartialEq)]
-struct View {
-    /// How far the robot had gone, in metres.
-    way: f64,
-    walls: Vec<Surface>,
-    /// The points of the first scan, from the place itself.
-    points: Vec<Vector2<f64>>,
-    scans: Vec<Kept>,
-}
-
 /// Makes a map of a building while the robot drives through it for the first time, and finds the robot on that map.
 ///
 /// This is SLAM. From scan to scan it goes on with a [`ScanOdometry`], which drifts slowly. When the robot comes back to where
@@ -133,16 +88,16 @@ struct View {
 pub struct Mapper {
     config: MapperConfig,
     odometry: ScanOdometry,
-    graph: Graph,
-    views: Vec<View>,
+    record: MapRecord,
+    /// The number of this drive.
+    drive: u32,
     /// Where the robot is as seen from the last place of the graph.
     since: Uncertain,
     /// Where it is as seen from the last scan that was kept.
     since_scan: Place,
     /// Where the other source of motion had it at the last scan.
     there: Place,
-    /// Places that look like earlier ones, until enough agree.
-    candidates: Vec<Link>,
+    loops: LoopSearch,
     corrections: u32,
     /// Where the places were after the last correction. They are on the map there.
     told: Vec<Place>,
@@ -159,25 +114,65 @@ impl Mapper {
     ///
     /// Returns [`NavError::NonFinite`] or [`NavError::Invalid`] if a number can't be used.
     pub fn new(start: &PlanarPose, config: MapperConfig) -> Result<Self, NavError> {
-        config.check()?;
         let start = Place::new(start);
         if !start.is_finite() {
             return Err(NavError::NonFinite { what: "robot pose" });
         }
+        let record = MapRecord {
+            graph: Graph::new(start),
+            views: Vec::new(),
+        };
+        Self::on(record, 0, config)
+    }
+
+    /// Goes on with a map of an earlier drive. `start` is where the robot is on that map at its first scan, and how sure that is.
+    ///
+    /// A [`Localizer`](crate::Localizer) on the [map of the record](MapRecord::map) finds that out. Once it says where the robot is, give
+    /// the scan that it has just had to the new mapper too, as its first one.
+    ///
+    /// From its first half metre on, the robot recognizes the places of the earlier drives. What it sees now counts more than what
+    /// it saw then.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NavError::NonFinite`] or [`NavError::Invalid`] if a number can't be used, such as a covariance of zero.
+    pub fn go_on(mut record: MapRecord, start: &Located, config: MapperConfig) -> Result<Self, NavError> {
+        let drive = record.last_drive().saturating_add(1);
+        record.begin_at(&Uncertain::new(start)?, record.places())?;
+        Self::on(record, drive, config)
+    }
+
+    /// `record` has the place where the robot starts already, but nothing that it saw there.
+    fn on(record: MapRecord, drive: u32, config: MapperConfig) -> Result<Self, NavError> {
+        config.check()?;
         Ok(Self {
             config,
             odometry: ScanOdometry::new(config.odometry)?,
-            graph: Graph::new(start),
-            views: Vec::new(),
+            told: record.graph.places().to_vec(),
+            record,
+            drive,
             since: Uncertain::HERE,
             since_scan: Place::HERE,
             there: Place::HERE,
-            candidates: Vec::new(),
+            loops: LoopSearch::new(config),
             corrections: 0,
-            told: vec![start],
             map: OccupancyGrid::new(config.grid)?,
             mapped: 0,
         })
+    }
+
+    /// Everything that the map is made of, to save it and [go on](Self::go_on) with it later. `None` before the first scan.
+    pub fn record(&self) -> Option<MapRecord> {
+        let mut record = self.record.clone();
+        if self.is_new() {
+            record.graph.remove(record.graph.last());
+        }
+        (!record.views.is_empty()).then_some(record)
+    }
+
+    /// Whether it hasn't had a scan yet.
+    fn is_new(&self) -> bool {
+        self.record.views.len() < self.record.graph.places().len()
     }
 
     /// Takes the next scan. `pose_at` says where another source of motion has the robot at a time, as for
@@ -192,7 +187,7 @@ impl Mapper {
         let points = ScanPoints::straighten(scan, &self.config.odometry.mounting, &pose_at)?;
         let there = Place::new(&pose_at(points.taken_at()));
         let motion = self.odometry.follow(&points, there)?;
-        if self.views.is_empty() {
+        if self.is_new() {
             self.there = there;
             self.see(points);
             return Ok(());
@@ -202,11 +197,15 @@ impl Mapper {
         self.since = self.since.then(&moved);
         self.since_scan = self.since_scan.then(&moved.place);
         if is_beyond(&self.since.place, NEXT_PLACE) {
-            self.graph.push(&self.since);
+            self.record.graph.push(&self.since);
             self.since = Uncertain::HERE;
             self.told.push(self.place());
             self.see(points);
-            self.look_for_loops();
+            let newest = self.record.graph.last();
+            let end = self.loops.left_before(&self.record, newest);
+            if self.loops.look(&mut self.record, newest, end) {
+                self.notice_correction();
+            }
         } else if is_beyond(&self.since_scan, NEXT_SCAN) {
             self.keep(points);
         }
@@ -215,187 +214,35 @@ impl Mapper {
 
     /// Takes a scan as the view from the last place of the graph.
     fn see(&mut self, points: ScanPoints) {
-        let last = self.graph.last();
-        let step = self.graph.place(last.saturating_sub(1)).to(&self.graph.place(last));
-        self.views.push(View {
-            way: self.views.last().map_or(0.0, |view| view.way) + step.position.norm(),
-            walls: surfaces_of(points.points()),
-            points: points.points().to_vec(),
-            scans: Vec::new(),
-        });
-        self.keep(points);
+        let graph = &self.record.graph;
+        let last = graph.last();
+        let step = graph.place(last.saturating_sub(1)).to(&graph.place(last));
+        let way = self.record.views.last().map_or(0.0, |view| view.way) + step.position.norm();
+        self.since_scan = Place::HERE;
+        self.record.views.push(View::new(self.drive, way, points));
     }
 
     fn keep(&mut self, points: ScanPoints) {
         self.since_scan = Place::HERE;
         let seen = self.since.place;
-        if let Some(view) = self.views.last_mut() {
+        if let Some(view) = self.record.views.last_mut() {
             view.scans.push(Kept { points, seen });
         }
-    }
-
-    /// Compares the newest place with earlier ones that may be near.
-    fn look_for_loops(&mut self) {
-        let newest = self.graph.last();
-        for (at, seen) in self.near(newest) {
-            self.candidates.extend(self.compare(at, newest, &seen));
-        }
-        let oldest = newest.saturating_sub(IN_A_ROW);
-        self.candidates.retain(|candidate| candidate.to >= oldest);
-        self.close_loops();
-    }
-
-    /// The earlier places that the robot may be near, the nearest first, each with how the newest lies as seen from it.
-    fn near(&self, newest: usize) -> Vec<(usize, Uncertain)> {
-        let Some(now) = self.views.get(newest) else {
-            return Vec::new();
-        };
-        if now.points.len() < FEWEST {
-            return Vec::new();
-        }
-        let count = self.left_before(newest);
-        if count == 0 {
-            return Vec::new();
-        }
-        let mut near: Vec<_> = self
-            .graph
-            .seen_from(newest)
-            .into_iter()
-            .take(count)
-            .enumerate()
-            .filter_map(|(at, seen)| Some((at, seen?)))
-            .filter(|(_, seen)| seen.place.position.norm() < NEAR + 2.0 * deviation(seen))
-            .collect();
-        near.sort_by(|(_, one), (_, other)| one.place.position.norm().total_cmp(&other.place.position.norm()));
-        let mut tried: Vec<(usize, Uncertain)> = Vec::new();
-        for (at, seen) in near {
-            if tried.len() < MOST_TRIED && tried.iter().all(|(other, _)| at.abs_diff(*other) > AROUND) {
-                tried.push((at, seen.back()));
-            }
-        }
-        tried
-    }
-
-    /// How many places the robot had left long enough ago when it came to this one that they count as earlier ones.
-    fn left_before(&self, newest: usize) -> usize {
-        let smallest_loop = self.config.smallest_loop.get::<meter>();
-        let now = self.views.get(newest).map_or(0.0, |view| view.way);
-        let earlier = self.views.iter().take_while(|view| now - view.way > smallest_loop);
-        earlier.count()
-    }
-
-    /// Looks for the newest place near an earlier one.
-    fn compare(&self, at: usize, newest: usize, seen: &Uncertain) -> Option<Link> {
-        let is_near = |point: &Vector2<f64>| point.norm() < FARTHEST;
-        let mut points = self.views.get(newest)?.points.clone();
-        points.retain(is_near);
-        let mut walls = self.walls_around(at, self.left_before(newest));
-        walls.retain(|wall| is_near(&wall.point));
-        let ends: Vec<_> = walls.iter().map(|wall| wall.point).collect();
-        let reach = (3.0 * deviation(seen) + 0.2).min(MOST_REACH);
-        let region = Region {
-            middle: seen.place,
-            reach: Vector2::repeat(reach),
-            turn: (3.0 * libm::sqrt(seen.covariance.m33) + 0.05).min(std::f64::consts::PI),
-        };
-        let fits = Field::new(&ends, CELL)?.search(&points, &region, LEAST_SCORE, CLEARLY, 2);
-        // If there are two, nobody knows which one it is.
-        let [fit] = fits.as_slice() else { return None };
-        let found = match_points(&points, &Surfaces::new(&walls), fit.place)?;
-        let (position, heading) = HIDDEN;
-        let hidden = Vector3::new(position * position, position * position, heading * heading);
-        let link = Link {
-            from: at,
-            to: newest,
-            moved: found.place,
-            information: less_sure(&found.information, &Matrix3::from_diagonal(&hidden)),
-        };
-        (found.overlap >= LEAST_OVERLAP && is_possible(&link, seen)).then_some(link)
-    }
-
-    /// The walls that were seen around an earlier place, as seen from there. Only the places before `end` count. With a later
-    /// one, the robot would recognize the walls that it has just seen, where it believes them to be.
-    fn walls_around(&self, at: usize, end: usize) -> Vec<Surface> {
-        let here = self.graph.place(at);
-        let first = at.saturating_sub(AROUND);
-        let after = at.saturating_add(AROUND).saturating_add(1).min(end);
-        let views = self.views.iter().zip(self.graph.places());
-        views
-            .take(after)
-            .skip(first)
-            .flat_map(|(view, place)| {
-                let seen = here.to(place);
-                view.walls.iter().map(move |wall| wall.seen_from(&seen))
-            })
-            .collect()
-    }
-
-    /// Closes the loops of all candidates of which enough agree.
-    fn close_loops(&mut self) {
-        let agrees = |one: &Link, other: &Link| one.to == other.to || self.agree(one, other);
-        let agreed: Vec<_> = self
-            .candidates
-            .iter()
-            .filter(|one| {
-                let mut places: Vec<_> = self
-                    .candidates
-                    .iter()
-                    .filter(|other| agrees(one, other))
-                    .map(|other| other.to)
-                    .collect();
-                places.dedup();
-                places.len() >= AGREED
-            })
-            .copied()
-            .collect();
-        if agreed.is_empty() {
-            return;
-        }
-        let is_new = agreed.iter().any(|link| !self.graph.has(link));
-        if !is_new {
-            return;
-        }
-        for link in agreed {
-            self.graph.close(link);
-        }
-        self.graph.settle();
-        self.notice_correction();
     }
 
     /// Counts a correction if a place has moved so far that the map shows it.
     fn notice_correction(&mut self) {
         let largest = self.config.grid.cell.get::<meter>() / 2.0;
-        let mut pairs = self.told.iter().zip(self.graph.places());
+        let mut pairs = self.told.iter().zip(self.record.graph.places());
         let has_moved = |(told, now): (&Place, &Place)| {
             let moved = told.to(now);
             moved.position.norm() > largest || moved.heading.abs() > largest / FAR
         };
         if pairs.any(has_moved) {
             self.corrections = self.corrections.saturating_add(1);
-            self.told = self.graph.places().to_vec();
+            self.told = self.record.graph.places().to_vec();
             self.mapped = 0;
         }
-    }
-
-    /// Whether two candidates say the same about where the robot is.
-    fn agree(&self, one: &Link, other: &Link) -> bool {
-        let place = |at| self.graph.place(at);
-        // From the earlier place of the other to its newest, but by way of the one.
-        let there = place(other.from).to(&place(one.from));
-        let onwards = place(one.to).to(&place(other.to));
-        let seen = Uncertain {
-            place: there,
-            covariance: self.config.drifted(&there),
-        };
-        let seen = seen.then(&Uncertain {
-            place: one.moved,
-            covariance: covariance_of(&one.information, UNKNOWN),
-        });
-        let seen = seen.then(&Uncertain {
-            place: onwards,
-            covariance: self.config.drifted(&onwards),
-        });
-        is_possible(other, &seen)
     }
 
     /// Where the robot is on the map, at the end of the last scan.
@@ -404,7 +251,10 @@ impl Mapper {
     }
 
     fn place(&self) -> Place {
-        self.graph.place(self.graph.last()).then(&self.since.place)
+        self.record
+            .graph
+            .place(self.record.graph.last())
+            .then(&self.since.place)
     }
 
     /// Where something is on the map that is at `pose` in the axes of the other source of motion.
@@ -426,12 +276,12 @@ impl Mapper {
 
     /// How many times the robot recognized a place, not counting what was taken back.
     pub fn loops(&self) -> usize {
-        self.graph.believed()
+        self.record.graph.believed()
     }
 
     /// The way of the robot on the map, with a place about every 50 cm.
     pub fn way(&self) -> impl Iterator<Item = PlanarPose> + '_ {
-        self.graph.places().iter().map(Place::pose)
+        self.record.graph.places().iter().map(Place::pose)
     }
 
     /// The map as it is now. The last half metre is still missing.
@@ -446,10 +296,10 @@ impl Mapper {
             self.map = OccupancyGrid::new(self.config.grid)?;
         }
         // The last view still gets new scans.
-        let done = self.views.len().saturating_sub(1);
+        let done = self.record.views.len().saturating_sub(1);
         // If a scan doesn't fit on it, the next call makes the whole map again, so that no scan counts twice.
         let mapped = std::mem::replace(&mut self.mapped, 0);
-        let new = self.views.iter().zip(&self.told).take(done).skip(mapped);
+        let new = self.record.views.iter().zip(&self.told).take(done).skip(mapped);
         for (view, place) in new {
             for scan in &view.scans {
                 self.map.add(&scan.points, &place.then(&scan.seen).pose())?;
@@ -464,28 +314,10 @@ fn is_beyond(moved: &Place, (way, turn): (f64, f64)) -> bool {
     moved.position.norm() > way || moved.heading.abs() > turn
 }
 
-/// The larger of the standard deviations of a position, or a little more.
-fn deviation(seen: &Uncertain) -> f64 {
-    libm::sqrt(seen.covariance.m11 + seen.covariance.m22)
-}
-
-/// The information that is left if something else is uncertain too. A direction of which nothing is known stays so.
-fn less_sure(information: &Matrix3<f64>, covariance: &Matrix3<f64>) -> Matrix3<f64> {
-    let rest = (Matrix3::identity() + covariance * information).try_inverse();
-    let left = information * rest.unwrap_or_default();
-    (left + left.transpose()) / 2.0
-}
-
-/// Whether a link can be true if the same place is thought to be there.
-fn is_possible(link: &Link, seen: &Uncertain) -> bool {
-    let off = link.moved.position - seen.place.position;
-    let off = Vector3::new(off.x, off.y, wrapped(link.moved.heading - seen.place.heading));
-    off.dot(&(less_sure(&link.information, &seen.covariance) * off)) < TOO_FAR
-}
-
 #[cfg(test)]
 mod tests {
     use super::{Mapper, MapperConfig};
+    use crate::loops::walls_around;
     use crate::place::Place;
     use crate::{GridConfig, LaserScan, MapError};
     use strapdown::nalgebra::Vector2;
@@ -533,13 +365,13 @@ mod tests {
             ..MapperConfig::default()
         };
         let mapper = gone(6, config);
-        let newest = mapper.graph.last();
-        assert_eq!((newest, mapper.left_before(newest)), (5, 4));
+        let newest = mapper.record.graph.last();
+        assert_eq!((newest, mapper.loops.left_before(&mapper.record, newest)), (5, 4));
         let walls = |places: std::ops::Range<usize>| -> usize {
-            mapper.views[places].iter().map(|view| view.walls.len()).sum()
+            mapper.record.views[places].iter().map(|view| view.walls.len()).sum()
         };
-        assert_eq!(mapper.walls_around(3, 4).len(), walls(0..4));
-        assert_eq!(mapper.walls_around(3, 6).len(), walls(0..6));
+        assert_eq!(walls_around(&mapper.record, 3, 4).len(), walls(0..4));
+        assert_eq!(walls_around(&mapper.record, 3, 6).len(), walls(0..6));
     }
 
     #[test]
