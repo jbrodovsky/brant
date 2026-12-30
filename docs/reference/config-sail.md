@@ -326,7 +326,7 @@ A PNI RM3100, 100 times a second.
 
 ### MavlinkConfig
 
-Opens a flight, a trip or a drive to a ground station that speaks MAVLink, such as QGroundControl.  The vehicle then stands still until somebody sends it a mission and arms it, and the simulated time passes as fast as the real one. So the same config doesn't give the same flight twice.  **MAVLink has no passwords.** Whoever can send to `listen` can command the vehicle. By default, that is only this computer.  # Examples  ``` use brant_cli::config::MavlinkConfig;  let config: MavlinkConfig = toml::from_str(r#"address = "192.168.1.20:14550""#)?; assert_eq!(config, MavlinkConfig { address: "192.168.1.20:14550".to_owned(), ..MavlinkConfig::default() }); # Ok::<(), toml::de::Error>(()) ```
+Opens a flight, a trip or a drive to a ground station that speaks MAVLink, such as QGroundControl.  The vehicle then stands still until somebody sends it a mission and arms it, and the simulated time passes as fast as the real one. So the same config doesn't give the same flight twice.  **MAVLink has no passwords.** Whoever can send to `listen` can command the vehicle. By default, that is only this computer.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
@@ -335,7 +335,7 @@ Opens a flight, a trip or a drive to a ground station that speaks MAVLink, such 
 | `geoid_height_m` | number | `0.0` | m | How far mean sea level is above the ellipsoid, in metres. It only changes the heights that a ground station shows. Unit: metres. Default: `0.0`. |
 | `listen` | string | `"127.0.0.1:14580"` | none | The address and the UDP port that the vehicle listens at. Whoever sends something there hears the vehicle too. Unit: none (dimensionless or a table). Default: `"127.0.0.1:14580"`. |
 | `loiter_radius_m` | number | `120.0` | m | The radius of the circles that a fixed-wing flies where the mission names none, in metres. Unit: metres. Default: `120.0`. |
-| `odometry` | OdometryConfig or null | `null` | none | Where the local frame of `ODOMETRY` messages has its origin, for a vehicle on the Earth. Without it, they are refused. Unit: none (dimensionless or a table). Default: `"127.0.0.1:14550"`. |
+| `odometry` | OdometryConfig or null | `null` | none | Where the local frame of `ODOMETRY` messages has its origin, for a vehicle on the Earth. Without it, they are refused. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `speed` | number | `1.0` | none | How many seconds of the flight pass in one real second. Unit: none (dimensionless or a table). Default: `1.0`. |
 | `system_id` | integer | `1` | none | The vehicle's system id. Unit: none (dimensionless or a table). Default: `1`. |
 

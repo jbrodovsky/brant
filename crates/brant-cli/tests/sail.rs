@@ -242,7 +242,7 @@ fn what_it_cannot_do_is_refused() {
     assert_refused(
         "heights",
         |config| config.mission.as_mut().unwrap().file.clone_from(&limited),
-        &["limited.toml", "[heights]", "a boat has no height"],
+        &["limited.toml", "[heights]", "only a vehicle that flies"],
     );
 }
 
