@@ -476,6 +476,121 @@ fn a_flight_along_legs_knows_where_it_is_from_its_first_step() {
 }
 
 #[test]
+fn a_record_cannot_have_a_field_that_the_log_adds() {
+    for field in ["vehicle", "time_us"] {
+        let error = Record::new("step", &json!({field: 1, "other": 2})).unwrap_err();
+        let wanted = format!("the record `step` can't have a field `{field}`, which the log adds itself");
+        assert_eq!(error.to_string(), wanted);
+    }
+    assert!(Record::new("step", &json!({"vehicles": 1})).is_ok());
+}
+
+/// Writes a record that it made by hand, with a field of the log's own.
+struct ByHand;
+
+impl Extension for ByHand {
+    fn name(&self) -> &'static str {
+        "by-hand"
+    }
+
+    fn begin(&self, _: Table, _: &RunStart) -> Result<Box<dyn Participant>, Cause> {
+        Ok(Box::new(Self))
+    }
+}
+
+impl Participant for ByHand {
+    fn step(&mut self, step: &mut Step<'_>) -> Result<(), Cause> {
+        step.records.push(Record {
+            name: "step",
+            fields: serde_json::Map::from_iter([("time_us".into(), 1.into())]),
+        });
+        Ok(())
+    }
+}
+
+#[test]
+fn a_record_made_by_hand_is_checked_on_its_way_to_the_log() {
+    let error = run_extended(&on_a_line("extension_by_hand"), &ByHand, Table::new()).unwrap_err();
+    let wanted =
+        "the extension `by-hand` failed: the record `step` can't have a field `time_us`, which the log adds itself";
+    assert!(error.to_string().contains(wanted), "{error}");
+}
+
+/// Counts how often it was asked to begin.
+struct Counted(std::sync::atomic::AtomicU32);
+
+impl Extension for Counted {
+    fn name(&self) -> &'static str {
+        "counted"
+    }
+
+    fn begin(&self, _: Table, _: &RunStart) -> Result<Box<dyn Participant>, Cause> {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Ok(Box::new(Steps {
+            last: Micros(0),
+            unknown: 0,
+        }))
+    }
+}
+
+#[test]
+fn an_extension_does_not_begin_a_flight_that_cannot_start() {
+    let counted = Counted(std::sync::atomic::AtomicU32::new(0));
+    let begun = || counted.0.load(std::sync::atomic::Ordering::Relaxed);
+    // A vehicle can't have four IMUs. Along legs, and with a mission.
+    let four = |config: &mut FlightConfig| {
+        crate::common::change_sensors(config, |sensors| {
+            sensors.imu = vec![brant_cli::config::ImuConfig::default(); 4];
+        });
+    };
+    let mut on_legs = on_a_line("extension_refused_legs");
+    four(&mut on_legs);
+    let output = folder("extension_refused_mission");
+    let mission = output.join("mission.toml");
+    fs::write(&mission, UP_AND_DOWN).unwrap();
+    let mut with_mission = one_line(VehicleKind::Multirotor, 1.0, &output);
+    with_mission.leg.clear();
+    with_mission.mission = Some(MissionSource { file: mission });
+    let good = with_mission.clone();
+    four(&mut with_mission);
+    for config in [&on_legs, &with_mission] {
+        let error = run_extended(config, &counted, Table::new()).unwrap_err();
+        assert!(error.to_string().contains("sensors.imu"), "{error}");
+        assert_eq!(begun(), 0);
+    }
+    run_extended(&good, &counted, Table::new()).unwrap();
+    assert_eq!(begun(), 1);
+}
+
+#[test]
+fn what_an_extension_adds_counts_when_the_first_imu_has_stopped() {
+    let mut config = on_a_line("extension_imu_stopped");
+    crate::common::change_sensors(&mut config, |sensors| {
+        sensors.imu = vec![brant_cli::config::ImuConfig::default(); 3];
+    });
+    let brant_cli::config::FlightSource::Simulator { imu_failure, .. } = &mut config.source else {
+        panic!("expected simulator source");
+    };
+    *imu_failure = vec![brant_cli::config::ImuFailureConfig {
+        imu: 0,
+        kind: brant_cli::config::ImuFailureKind::Stops,
+        begin_s: 2.0,
+        duration_s: None,
+        gyro_rad_s: [0.0; 3],
+        accel_m_s2: [0.0; 3],
+    }];
+    // No fixes from 4 to 10 s, so that the velocities that the fog adds count, long after the IMU stopped.
+    let summary = run_extended(&config, &Fog, fog("from_s = 4.0\nuntil_s = 10.0")).unwrap();
+    assert_eq!(summary.imu_switches.len(), 1, "{summary}");
+    let added = summary
+        .measurements
+        .iter()
+        .find(|summary| matches!(summary.kind, MeasurementKind::Velocity(_)))
+        .unwrap();
+    assert!(added.counts.accepted > 0 && added.counts.rejected == 0, "{added:?}");
+}
+
+#[test]
 fn a_name_that_a_config_file_uses_itself_is_refused() {
     let folder = folder("extension_reserved");
     // The file has no `[mission]`, and `map`, `goal` and `zone` are only in that of a drive.

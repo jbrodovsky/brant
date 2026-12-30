@@ -8,7 +8,9 @@ use strapdown::{Micros, NavSolution, SensorEvent, SensorSample};
 use strapdown_cli::log::LogItem;
 use strapdown_physics::BodyState;
 
-use crate::extension::{Cause, Extension, ExtensionSummary, Participant, Record, RunStart, SourceRanking, Step, Table};
+use crate::extension::{
+    Cause, Extension, ExtensionSummary, Participant, RANKING_RECORD, Record, RunStart, SourceRanking, Step, Table,
+};
 
 /// The participant of a flight, a drive or a trip, or nobody.
 #[derive(Default)]
@@ -31,6 +33,25 @@ impl fmt::Debug for Participation {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let name = self.0.as_ref().map(|named| named.name);
         f.debug_tuple("Participation").field(&name).finish()
+    }
+}
+
+/// An extension that is asked to take part, or nobody. It begins once the run is prepared, so that it opens and prints nothing for a
+/// run that can't start.
+#[derive(Default)]
+pub(crate) struct Invited<'a>(Option<(&'a dyn Extension, Table, RunStart)>);
+
+impl<'a> Invited<'a> {
+    pub(crate) const fn new(extension: &'a dyn Extension, table: Table, start: RunStart) -> Self {
+        Self(Some((extension, table, start)))
+    }
+
+    /// Lets it begin. The error has its name, and is about its table.
+    pub(crate) fn begin(self) -> Result<Participation, (&'static str, Cause)> {
+        let Some((extension, table, start)) = self.0 else {
+            return Ok(Participation::default());
+        };
+        Participation::begin(extension, table, &start).map_err(|cause| (extension.name(), cause))
     }
 }
 
@@ -75,7 +96,7 @@ impl Participation {
         let done = named.participant.step(&mut step);
         named.ranking = step.ranking;
         done.map_err(|cause| Failed { name, cause })?;
-        let mut items = items(name, time, records);
+        let mut items = items(name, time, records)?;
         items.extend(named.ranking.as_ref().map(|ranking| order(name, time, ranking)));
         Ok(items)
     }
@@ -108,7 +129,7 @@ impl Participation {
             return Ok(Vec::new());
         };
         let records = participant.introduce().map_err(|cause| Failed { name, cause })?;
-        Ok(items(name, time, records))
+        items(name, time, records)
     }
 
     pub(crate) fn summary(&self) -> Option<(&'static str, ExtensionSummary)> {
@@ -117,11 +138,17 @@ impl Participation {
     }
 }
 
-fn items(extension: &str, time: Micros, records: Vec<Record>) -> Vec<LogItem> {
-    let item = |Record { name, fields }| LogItem::Extra {
-        name: format!("{extension}/{name}"),
-        time,
-        fields,
+fn items(extension: &'static str, time: Micros, records: Vec<Record>) -> Result<Vec<LogItem>, Failed> {
+    let item = |record: Record| {
+        record.check().map_err(|refusal| Failed {
+            name: extension,
+            cause: refusal.into(),
+        })?;
+        Ok(LogItem::Extra {
+            name: format!("{extension}/{}", record.name),
+            time,
+            fields: record.fields,
+        })
     };
     records.into_iter().map(item).collect()
 }
@@ -131,7 +158,7 @@ fn items(extension: &str, time: Micros, records: Vec<Record>) -> Vec<LogItem> {
 fn order(extension: &str, time: Micros, ranking: &SourceRanking) -> LogItem {
     let best_first: Vec<Value> = ranking.named().map(|source| source.to_string().into()).collect();
     LogItem::Extra {
-        name: format!("{extension}/ranking"),
+        name: format!("{extension}/{RANKING_RECORD}"),
         time,
         fields: Map::from_iter([
             ("best_first".into(), best_first.into()),
