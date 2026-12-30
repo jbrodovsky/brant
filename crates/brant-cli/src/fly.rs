@@ -59,13 +59,14 @@ use strapdown_physics::{Multirotor, Simulator};
 
 use crate::around::Around;
 use crate::config::{
-    FlightConfig, FlightSource, Output as OutputConfig, RouteConfig, RoutePlanConfig, RouteStartConfig, StartConfig,
-    VehicleKind,
+    FlightConfig, FlightSource, Output as OutputConfig, RouteConfig, RoutePlanConfig, RouteStartConfig, SignalsConfig,
+    StartConfig, VehicleKind,
 };
 use crate::extension::{Extension, RunStart, Table};
 use crate::participation::Participation;
 use crate::plan::{PlanError, plan_mission};
 use crate::scene::{Environment, SceneRecord};
+use crate::signals::SignalRecorder;
 use brant_world::Surroundings;
 use strapdown_cli::log::FlightTruth;
 
@@ -470,6 +471,7 @@ fn mission_setup<'a, V: SimulatedVehicle>(
         estimator: EstimatorSetup::of(config, source.date),
         arming: &config.arming,
         guidance: &config.guidance,
+        signals: config.signals.as_ref(),
         output: &config.output,
     })
 }
@@ -564,6 +566,7 @@ struct Flight<V: SimulatedVehicle> {
     imu_failures: ImuFailures,
     participation: Participation,
     recorder: Recorder,
+    signals: Option<SignalRecorder>,
     total: FlightTotal,
     legs: Vec<PlannedLeg>,
     /// How long the legs should take.
@@ -605,6 +608,7 @@ impl<V: SimulatedVehicle> Flight<V> {
         let outages = Outages::new(source.gnss_outage, source.mag_outage)?;
         let imu_failures = ImuFailures::new(config)?;
 
+        let signals = signal_recorder(config.signals.as_ref())?;
         let mut recorder = Recorder::create(
             &config.output,
             config.estimator.name(),
@@ -628,6 +632,7 @@ impl<V: SimulatedVehicle> Flight<V> {
             imu_failures,
             participation: Participation::default(),
             recorder,
+            signals,
             total: FlightTotal::new(NavigationFrame::Geodetic, outages.gnss),
             legs,
             expected,
@@ -704,6 +709,10 @@ impl<V: SimulatedVehicle> Flight<V> {
         let mut reports = Vec::new();
         let output = self.autopilot.step(time, &events, &mut |report| reports.push(report));
         self.record(&events, &reports, &output, leg)?;
+        if let Some(signals) = &mut self.signals {
+            let items = signals.step(time, |see| self.autopilot.each_loop(see));
+            self.recorder.add_items(&items)?;
+        }
         self.world.command(&V::for_airframe(&output.actuators))?;
 
         let remaining = output.status.setpoint.and_then(|setpoint| setpoint.remaining);
@@ -755,6 +764,11 @@ impl<V: SimulatedVehicle> Flight<V> {
         self.total.add_moment(&moment)?;
         Ok(())
     }
+}
+
+/// What records the signals of the control loops, if the config asks for that.
+fn signal_recorder(config: Option<&SignalsConfig>) -> Result<Option<SignalRecorder>, FlightError> {
+    SignalRecorder::new(config).map_err(|problem| Section::new("[signals]").refuse(problem))
 }
 
 /// The events that are available, up to the next sample of the IMU.

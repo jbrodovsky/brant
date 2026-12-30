@@ -169,6 +169,7 @@ nav:
           - Surroundings: reference/config-surroundings.md
       - Flight settings: reference/flight-settings.md
       - World records in logs: reference/world-records.md
+      - Control loops in logs: reference/signals.md
       - Block diagrams: reference/diagrams.md
       - Scoreboard: reference/scoreboard.md
   - Concepts:

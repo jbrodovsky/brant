@@ -147,10 +147,11 @@ use strapdown::{
     SensorSample, TangentPlane, Vec3,
 };
 
+use crate::loops::each_loop_of;
 use crate::outside::Listener;
 use crate::{
-    ControlFault, CourseLaw, FlightState, FromPath, GnssUse, Leg, Motion, MotionLaw, NavigationFrame, OutsideAids,
-    OutsideLimits, PathFollower, PathSetpoint, PositionSource, SourceRanking, Vehicle,
+    ControlFault, ControlLoop, CourseLaw, FlightState, FromPath, GnssUse, Leg, Motion, MotionLaw, NavigationFrame,
+    OutsideAids, OutsideLimits, PathFollower, PathSetpoint, PositionSource, SourceRanking, Vehicle,
 };
 
 /// How old a reading of the airspeed may be. An older one counts as none.
@@ -446,6 +447,15 @@ where
     /// The estimator, with the solution that the last step worked with.
     pub const fn estimator(&self) -> &E {
         &self.estimator
+    }
+
+    /// Shows `see` the control loops for a viewer, from the path to the actuators. Each says whether it is a diagram.
+    /// With the feature `signals`, those also have [what was on their wires](brant_blocks::Diagram::each_signal) when
+    /// they last ran.
+    ///
+    /// The estimator is not among them.
+    pub fn each_loop(&self, see: &mut dyn FnMut(ControlLoop<'_>)) {
+        each_loop_of(&self.follower, &self.motion_law, &self.vehicle, see);
     }
 
     /// The vehicle, as it is after the last step.

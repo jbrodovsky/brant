@@ -131,6 +131,7 @@ pub(super) fn setup<'a>(config: &'a FlightConfig, frame: &LocalFrameConfig) -> R
         estimator: EstimatorSetup::of(config, None),
         arming: &config.arming,
         guidance: &config.guidance,
+        signals: config.signals.as_ref(),
         output: &config.output,
     })
 }

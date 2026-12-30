@@ -327,6 +327,7 @@ pub(super) fn setup(config: &SailConfig, sources: Sources) -> Result<Setup<'_, O
         estimator: estimator_setup(config, on_board, source_fields.date),
         arming: &config.arming,
         guidance: &config.guidance,
+        signals: config.signals.as_ref(),
         output: &config.output,
     })
 }
@@ -393,6 +394,7 @@ fn setup_in_a_harbour<'a>(
         estimator: estimator_setup(config, on_board, source_fields.date),
         arming: &config.arming,
         guidance: &config.guidance,
+        signals: config.signals.as_ref(),
         output: &config.output,
     })
 }

@@ -28,6 +28,7 @@ pub(crate) fn emit(diagram: &Diagram, schedule: &Schedule) -> TokenStream {
         error_enum(diagram, &names),
         inherent_impl(diagram, schedule, &names),
         block_impl(diagram, schedule, &names),
+        diagram_impl(diagram, schedule, &names),
     ];
     quote! { #(#types)* }
 }
@@ -132,6 +133,16 @@ impl Names {
             signals: made("Signals", signal_nodes(diagram).map(written_type).collect()),
             error: made("Error", failing(diagram).map(|(node, ..)| error_type(node)).collect()),
         }
+    }
+}
+
+impl Names {
+    /// Whether the diagram can remember its last signals.
+    ///
+    /// The bounds after `where` aren't on the diagram, and without them the type of some signals can't be told.
+    fn keeps_signals(&self) -> bool {
+        let clause = self.signals.generics.where_clause.as_ref();
+        clause.is_none_or(|clause| clause.predicates.is_empty())
     }
 }
 
@@ -272,6 +283,10 @@ fn diagram_struct(diagram: &Diagram, schedule: &Schedule, names: &Names) -> Toke
         Some(quote_spanned! { edge.span => #field: ::brant_blocks::Keeper<#signal> })
     });
     let marker = marker(diagram).map(|marker| quote! { parameters: #marker, });
+    let last_signals = names.keeps_signals().then(|| {
+        let signals = names.signals.with_parameters();
+        quote! { last_signals: ::brant_blocks::LastSignals<#signals>, }
+    });
     quote! {
         #(#attributes)*
         #visibility struct #name #parameters {
@@ -279,6 +294,7 @@ fn diagram_struct(diagram: &Diagram, schedule: &Schedule, names: &Names) -> Toke
             #(#rates: ::brant_blocks::Rate,)*
             #(#held,)*
             #(#kept,)*
+            #last_signals
             #marker
         }
     }
@@ -530,6 +546,7 @@ fn inherent_impl(diagram: &Diagram, schedule: &Schedule, names: &Names) -> Token
     let kept = kept(&schedule.edges).map(|(number, _)| kept_field(number));
     let body = step_body(diagram, schedule, names);
     let marker = marker(diagram).map(|_| quote! { parameters: ::core::marker::PhantomData, });
+    let last_signals = (names.keeps_signals()).then(|| quote! { last_signals: ::brant_blocks::LastSignals::new(), });
     quote! {
         impl #parameters #name #clause {
             /// The diagram as a flowchart in the language of Mermaid.
@@ -543,6 +560,7 @@ fn inherent_impl(diagram: &Diagram, schedule: &Schedule, names: &Names) -> Token
                     #(#rates,)*
                     #(#held: ::core::option::Option::None,)*
                     #(#kept: ::brant_blocks::Keeper::new(),)*
+                    #last_signals
                     #marker
                 }
             }
@@ -589,6 +607,8 @@ fn block_impl(diagram: &Diagram, schedule: &Schedule, names: &Names) -> TokenStr
     let rates = diagram.rates.iter().map(|rate| rate_field(&rate.name));
     let held = slow(diagram).map(|(node, _)| held(&node.name));
     let kept = kept(&schedule.edges).map(|(number, _)| kept_field(number));
+    let last_signals =
+        (names.keeps_signals()).then(|| quote! { self.last_signals = ::brant_blocks::LastSignals::new(); });
     quote! {
         #start {
             type Input = #input;
@@ -609,9 +629,85 @@ fn block_impl(diagram: &Diagram, schedule: &Schedule, names: &Names) -> TokenStr
                 #(self.#rates.reset();)*
                 #(self.#held = ::core::option::Option::None;)*
                 #(self.#kept = ::brant_blocks::Keeper::new();)*
+                #last_signals
             }
         }
     }
+}
+
+/// What a viewer asks for: how the diagram is wired, and what was on its wires.
+fn diagram_impl(diagram: &Diagram, schedule: &Schedule, names: &Names) -> TokenStream {
+    let start = names.diagram.implementation(&quote! { ::brant_blocks::Diagram });
+    let name = names.diagram.name.to_string();
+    let rates = diagram.rates.iter().map(|rate| {
+        let (name, every) = (plain(&rate.name), rate.every);
+        quote! { ::brant_blocks::DrawnRate { name: #name, every: #every } }
+    });
+    let nodes = diagram.nodes.iter().map(drawn_node);
+    let wires = schedule.edges.iter().map(|edge| {
+        let (from, to) = (plain(&edge.source.name), plain(&edge.destination.name));
+        let (part, port) = (edge.source.path(), edge.destination.path());
+        let transition = optional(edge.transition.as_ref());
+        quote! {
+            ::brant_blocks::DrawnWire { from: #from, part: #part, to: #to, port: #port, transition: #transition }
+        }
+    });
+    let (fields, texts): (Vec<_>, Vec<_>) = signal_nodes(diagram)
+        .map(|node| (&node.name, plain(&node.name)))
+        .unzip();
+    let see = names.keeps_signals().then(|| {
+        quote! {
+            if let ::core::option::Option::Some(signals) = self.last_signals.get() {
+                #(see(#texts, &signals.#fields);)*
+            }
+        }
+    });
+    quote! {
+        #start {
+            fn drawing(&self) -> &'static ::brant_blocks::Drawing {
+                const DRAWING: &::brant_blocks::Drawing = &::brant_blocks::Drawing {
+                    name: #name,
+                    rates: &[#(#rates,)*],
+                    nodes: &[#(#nodes,)*],
+                    wires: &[#(#wires,)*],
+                };
+                DRAWING
+            }
+
+            fn each_signal(&self, see: &mut dyn ::core::ops::FnMut(&'static str, &dyn ::core::fmt::Debug)) {
+                #see
+            }
+        }
+    }
+}
+
+fn drawn_node(node: &Node) -> TokenStream {
+    let (kind, detail) = match &node.kind {
+        Kind::Input(signal) => ("Input", mermaid::short(signal)),
+        Kind::Output(signal) => ("Output", mermaid::short(signal)),
+        Kind::Constant(_, value) => ("Constant", value.to_token_stream().to_string()),
+        Kind::Parameter(parameter) => ("Parameter", mermaid::short(parameter)),
+        Kind::Block(block) => ("Block", mermaid::short(block)),
+        Kind::State(block) => ("State", mermaid::short(block)),
+        Kind::Function(function) => {
+            let segments = function.path.path.segments.iter();
+            let words: Vec<_> = segments.map(|segment| plain(&segment.ident)).collect();
+            ("Function", words.join("::"))
+        }
+    };
+    let (name, kind) = (plain(&node.name), format_ident!("{kind}"));
+    let rate = optional(node.rate.as_ref());
+    quote! {
+        ::brant_blocks::DrawnNode { name: #name, kind: ::brant_blocks::NodeKind::#kind, detail: #detail, rate: #rate }
+    }
+}
+
+/// An `Option` with the name in it as text.
+fn optional(name: Option<&Ident>) -> TokenStream {
+    name.map(plain).map_or_else(
+        || quote! { ::core::option::Option::None },
+        |name| quote! { ::core::option::Option::Some(#name) },
+    )
 }
 
 fn step_body(diagram: &Diagram, schedule: &Schedule, names: &Names) -> TokenStream {
@@ -640,6 +736,9 @@ fn step_body(diagram: &Diagram, schedule: &Schedule, names: &Names) -> TokenStre
         quote! { #name: #signal }
     });
     let unused = (!names.signals.unused.is_empty()).then(|| quote! { parameters: ::core::marker::PhantomData, });
+    let keep_signals = names
+        .keeps_signals()
+        .then(|| quote! { self.last_signals.set(&signals); });
     quote! {
         if !::brant_blocks::is_time_step(time_step) {
             return ::core::result::Result::Err(#error::TimeStep);
@@ -652,7 +751,9 @@ fn step_body(diagram: &Diagram, schedule: &Schedule, names: &Names) -> TokenStre
         #(#updates)*
         #(#keepers)*
         #(#advances)*
-        ::core::result::Result::Ok((output, #signals { #(#logged,)* #unused }))
+        let signals = #signals { #(#logged,)* #unused };
+        #keep_signals
+        ::core::result::Result::Ok((output, signals))
     }
 }
 

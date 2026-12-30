@@ -141,14 +141,15 @@ use strapdown::{
 
 use crate::fences::FencesFromStart;
 use crate::flight::{End, Flight, Parts};
+use crate::loops::each_loop_of;
 use crate::mode::{Activity, Decision, answer, check_steerable};
 use crate::outside::as_believed;
 use crate::route::Route;
 use crate::start_source::StartSources;
 use crate::{
-    Armed, ControlFault, CourseLaw, Doubts, Failure, Fences, FromPath, LostLimits, Manoeuvres, Mission, MotionLaw,
-    NavigationFrame, NotReady, Obstacle, OutsideLimits, PathFollower, PositionSource, Refusal, Request, SourceRanking,
-    StickInput, arming,
+    Armed, ControlFault, ControlLoop, CourseLaw, Doubts, Failure, Fences, FromPath, LostLimits, Manoeuvres, Mission,
+    MotionLaw, NavigationFrame, NotReady, Obstacle, OutsideLimits, PathFollower, PositionSource, Refusal, Request,
+    SourceRanking, StickInput, arming,
 };
 
 /// How far a vehicle may be from where its fences were checked, in metres, until that is done again before it is armed.
@@ -506,6 +507,15 @@ where
     /// The estimator with the solution that the last step worked with. `None` while the vehicle is disarmed.
     pub fn estimator(&self) -> Option<&E> {
         self.flight.as_ref().map(Flight::estimator)
+    }
+
+    /// Shows `see` the control loops for a viewer, as [`Autopilot::each_loop`](crate::Autopilot::each_loop) does. While
+    /// the vehicle is disarmed, they are those that the next flight begins with, and no signal is on their wires.
+    pub fn each_loop(&self, see: &mut dyn FnMut(ControlLoop<'_>)) {
+        match &self.flight {
+            Some(flight) => flight.each_loop(see),
+            None => each_loop_of(&self.parts.follower, &self.parts.motion_law, &self.parts.vehicle, see),
+        }
     }
 
     /// Where a disarmed vehicle would start from now, and how it stands. `None` while the alignment doesn't know that yet, and

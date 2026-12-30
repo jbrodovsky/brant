@@ -2242,6 +2242,23 @@
       ],
       "description": "An inline sensor package or its external file."
     },
+    "SignalsConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "Writes the signals of the control loops into the log, for a program that shows them as a block diagram.\n\n[`signals`](mod@crate::signals) says what the log has then. The vehicle does the same with and without it.\n\n# Examples\n\n```\nuse brant_cli::config::SignalsConfig;\n\nlet config: SignalsConfig = toml::from_str(\"rate_hz = 20.0\")?;\nassert_eq!(config, SignalsConfig { rate_hz: 20.0 });\n# Ok::<(), toml::de::Error>(())\n```",
+      "properties": {
+        "rate_hz": {
+          "description": "How many times per second of the run the signals are written. More than the vehicle takes steps is no use: 250 for\none that flies. At 10, a minute of flight adds about 3 MB.\nUnit: hertz. Default: required.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "rate_hz"
+      ],
+      "type": "object"
+    },
     "StartConfig": {
       "additionalProperties": {
         "not": {}
@@ -2617,6 +2634,18 @@
       ],
       "default": null,
       "description": "The sensors on board. `None` is [the usual ones](SensorsConfig::afloat). In a file, `[sensors]` is as in that of a flight.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+    },
+    "signals": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/SignalsConfig"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Writes what is on the wires of the control loops into the log, for a program that shows them. Without it, the log\nhas nothing about them.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
     },
     "source": {
       "allOf": [
