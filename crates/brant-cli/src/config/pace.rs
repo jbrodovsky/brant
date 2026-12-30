@@ -1,5 +1,6 @@
 //! Holds the simulated time, or lets it pass faster, while a vehicle runs.
 
+use std::io::BufRead;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 /// How the simulated time of a vehicle passes from now on. All copies of one are the same.
@@ -58,6 +59,20 @@ impl PaceControl {
         Ok(())
     }
 
+    /// Obeys one line after the other until there are no more. Then nobody could let the time go on, so it does by itself. `refuse`
+    /// gets what isn't understood.
+    pub fn obey_all(&self, mut lines: impl BufRead, mut refuse: impl FnMut(PaceError)) {
+        let mut line = Vec::new();
+        // Read as bytes, since one line that isn't text is no reason to stop.
+        while lines.read_until(b'\n', &mut line).is_ok_and(|length| length > 0) {
+            if let Err(error) = self.obey(&String::from_utf8_lossy(&line)) {
+                refuse(error);
+            }
+            line.clear();
+        }
+        self.asked().is_paused = false;
+    }
+
     /// Whether the time stands still.
     #[must_use]
     pub fn is_paused(&self) -> bool {
@@ -81,5 +96,25 @@ impl PartialEq for PaceControl {
         // One lock at a time: both can be the same.
         let own = *self.asked();
         own == *other.asked()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_line_that_is_no_text_is_refused_and_the_next_is_obeyed() {
+        let pace = PaceControl::default();
+        let mut refused = Vec::new();
+        pace.obey_all(&b"\xff\xfe\nspeed 4\nfaster\n"[..], |error| refused.push(error));
+        assert_eq!((pace.speed(), refused.len()), (Some(4.0), 2));
+    }
+
+    #[test]
+    fn the_time_goes_on_once_nobody_can_say_so() {
+        let pace = PaceControl::default();
+        pace.obey_all(&b"pause"[..], |error| panic!("{error}"));
+        assert!(!pace.is_paused());
     }
 }

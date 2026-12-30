@@ -55,7 +55,11 @@ with the mission, and *Return* and *Land* work at any time. A return is a climb 
 
 `speed` in the section `[mavlink]` says how many seconds of the vehicle pass in one real second. With `--pace-from-stdin`,
 `brant fly`, `brant drive` and `brant sail` also obey lines that are typed while they run: `pause`, `go on` and `speed 4`.
-While the time is held, the vehicle is silent, and QGroundControl says that the connection is lost.
+While the time is held, the vehicle is silent, and QGroundControl says that the connection is lost. It doesn't hear what is sent to
+it then: give an order again after `go on`. If the standard input ends, the time goes on.
+
+A vehicle that is steered by hand brakes after half a second of *its* time without a word from the sticks. At `speed 10`, that is
+50 ms, so stay at 5 or less while you steer.
 
 ### Positions from another program
 

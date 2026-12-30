@@ -928,8 +928,8 @@ fn watch_diagrams(file: &Path, port: Option<u16>, open: bool) -> Result<Results,
     match ended? {}
 }
 
-/// Lets whoever started this program say how fast the time of the vehicle passes, until the standard input ends. That is, if it
-/// `is_asked` for.
+/// Lets whoever started this program say how fast the time of the vehicle passes, until the standard input ends. A vehicle whose
+/// time is held then goes on. That is, if it `is_asked` for.
 fn obey_stdin(is_asked: bool, mavlink: Option<&MavlinkConfig>) -> Result<(), Box<dyn Error>> {
     if !is_asked {
         return Ok(());
@@ -941,14 +941,7 @@ fn obey_stdin(is_asked: bool, mavlink: Option<&MavlinkConfig>) -> Result<(), Box
         );
     };
     let pace = mavlink.pace.clone();
-    let obey = move || {
-        for line in io::stdin().lines().map_while(Result::ok) {
-            if let Err(error) = pace.obey(&line) {
-                // Nobody may be there to read it.
-                writeln!(io::stderr(), "{error}").ok();
-            }
-        }
-    };
+    let obey = move || pace.obey_all(io::stdin().lock(), |error| drop(writeln!(io::stderr(), "{error}")));
     thread::Builder::new().name("pace".to_owned()).spawn(obey)?;
     Ok(())
 }

@@ -561,8 +561,8 @@ impl<V: MissionVehicle> MissionFlight<V> {
     /// Flies until the next sample of the IMU, and lets the commander take one step.
     fn step(&mut self) -> Result<CommanderStatus, BadEnd> {
         let time = Micros(self.world.time().0.saturating_add(SAMPLE.0));
-        if let Some(pace) = &mut self.pace {
-            pace.wait_until(time);
+        if self.pace.as_mut().is_some_and(|pace| pace.wait_until(time)) {
+            self.link.drop_what_waits();
         }
         self.world.advance(time)?;
         // The sample of the IMU has to be the last one.
