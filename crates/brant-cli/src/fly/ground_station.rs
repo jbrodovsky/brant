@@ -152,13 +152,21 @@ impl Pace {
         })
     }
 
-    /// Waits until it is `now` in the simulated time. Returns whether the time was held on the way.
+    /// Whether the run has to end.
+    pub(crate) fn is_stopped(&self) -> bool {
+        self.control.is_stopped()
+    }
+
+    /// Waits until it is `now` in the simulated time, unless the run has to end. Returns whether the time was held on the way.
     pub(crate) fn wait_until(&mut self, now: Micros) -> bool {
         /// If the computer is slower than this, the lost time isn't caught up.
         const LONGEST_DELAY: Duration = Duration::from_millis(100);
         let mut was_held = false;
         loop {
             was_held |= self.obey();
+            if self.is_stopped() {
+                return was_held;
+            }
             let (instant, time) = *self.anchor.get_or_insert_with(|| (Instant::now(), now));
             let seconds = now.since(time).unwrap_or(Micros(0)).as_seconds() / self.speed;
             let due = Duration::try_from_secs_f64(seconds).unwrap_or(Duration::MAX);

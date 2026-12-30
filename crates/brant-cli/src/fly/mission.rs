@@ -520,9 +520,18 @@ impl<V: MissionVehicle> MissionFlight<V> {
         self.link.close();
         let end = Micros(self.world.time().0.saturating_add(GOODBYE.0));
         while self.world.time() < end {
-            self.step()?;
+            match self.step() {
+                // The flight itself is over.
+                Err(BadEnd::Stopped) => break,
+                other => other?,
+            };
         }
         Ok(())
+    }
+
+    /// Whether somebody wants the flight to end.
+    fn is_stopped(&self) -> bool {
+        self.pace.as_ref().is_some_and(Pace::is_stopped)
     }
 
     /// The estimator has just been made, so the log begins.
@@ -578,6 +587,9 @@ impl<V: MissionVehicle> MissionFlight<V> {
         let time = Micros(self.world.time().0.saturating_add(SAMPLE.0));
         if self.pace.as_mut().is_some_and(|pace| pace.wait_until(time)) {
             self.link.drop_what_waits();
+        }
+        if self.is_stopped() {
+            return Err(BadEnd::Stopped);
         }
         self.world.advance(time)?;
         // The sample of the IMU has to be the last one.
