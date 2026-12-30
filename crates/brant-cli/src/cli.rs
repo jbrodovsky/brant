@@ -30,6 +30,7 @@ use crate::reference;
 use crate::results;
 use crate::sail;
 use crate::setup::{self, FileKind};
+use crate::states;
 use crate::tags::{self, LOCATION_HEADS};
 use brant_doctor::{Severity, report};
 use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum};
@@ -345,6 +346,18 @@ enum DoctorCommand {
         #[arg(long, value_name = "FILE.json")]
         json: Option<PathBuf>,
     },
+    /// Say what the navigation filter of a flight, a drive or a trip estimates, and which measurement shows what of it.
+    ///
+    /// It runs nothing: it makes the filter that the config asks for, one for each IMU, and lists its states with their units,
+    /// and its measurements with the sensors that give them. So it shows what `baro`, `mag`, `airspeed` or `imu_calibration`
+    /// in `[estimator]` adds, and what no measurement shows directly.
+    States {
+        /// The TOML config file of the flight, drive or trip. Paths in it are relative to the folder in which this command runs.
+        config: PathBuf,
+        /// Write the filters as JSON to this file, too.
+        #[arg(long, value_name = "FILE.json")]
+        json: Option<PathBuf>,
+    },
     /// Run a recorded log through the navigation filters that a config file names, and compare how they did.
     ///
     /// The config has `[[estimator]]` sections and names a log of `fly`, `sail` or `convert`, and an output
@@ -493,7 +506,7 @@ fn execute(command: &Command, extension: Option<&dyn Extension>) -> Result<Resul
         Command::Doctor {
             command: Some(subcommand),
             ..
-        } => execute_doctor(subcommand)?,
+        } => execute_doctor(subcommand, extension)?,
         Command::Doctor {
             command: None,
             log: Some(log),
@@ -854,7 +867,7 @@ fn execute_sail(
 }
 
 /// Runs one of the `brant doctor` subcommands.
-fn execute_doctor(command: &DoctorCommand) -> Result<Results, Box<dyn Error>> {
+fn execute_doctor(command: &DoctorCommand, extension: Option<&dyn Extension>) -> Result<Results, Box<dyn Error>> {
     Ok(match command {
         DoctorCommand::Check { log, options } => {
             examine(log, options.html.as_deref(), options.json.as_deref(), options.fail_on)?
@@ -905,6 +918,13 @@ fn execute_doctor(command: &DoctorCommand) -> Result<Results, Box<dyn Error>> {
                 results::write_without_replacing(&results::budget(&summary), config, path)?;
             }
             text.into()
+        }
+        DoctorCommand::States { config, json } => {
+            let filters = states::read(config, extension.map(Extension::name))?;
+            if let Some(path) = json {
+                results::write_without_replacing(&results::states(&filters), config, path)?;
+            }
+            states::text_of(&filters).into()
         }
         DoctorCommand::Compare { config, html, json } => replay(config, html.as_deref(), json.as_deref())?.into(),
     })

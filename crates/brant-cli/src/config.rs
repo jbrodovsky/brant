@@ -149,6 +149,18 @@ fn read_file_and<C: DeserializeOwned>(path: &Path, name: &str) -> Result<(C, Opt
     parts::read_file_and(path, Some(name))
 }
 
+/// The file at `path`, whatever is in it.
+pub(crate) fn table_of(path: &Path) -> Result<Table, ConfigError> {
+    read_file(path)
+}
+
+/// Whether this config describes the drive of a robot. Only a drive can leave out its vehicle and still be simulated.
+pub(crate) fn looks_like_drive(file: &Table) -> bool {
+    let kind_of = |section: &str| file.get(section)?.get("kind")?.as_str();
+    let has_none = !file.contains_key("vehicle");
+    kind_of("vehicle") == Some("differential-drive") || (has_none && kind_of("source") == Some("simulator"))
+}
+
 /// Whether this config describes a boat trip.
 pub(crate) fn looks_like_sail(file: &toml::Table) -> bool {
     let vehicle_kind = file

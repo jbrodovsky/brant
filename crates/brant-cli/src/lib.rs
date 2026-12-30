@@ -39,6 +39,7 @@ pub mod sail;
 pub mod scene;
 pub mod setup;
 mod size;
+pub mod states;
 pub mod tags;
 
 /// The README, so that its examples are compiled with the documentation tests.

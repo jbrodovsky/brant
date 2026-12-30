@@ -253,13 +253,37 @@
         },
         "airspeed": {
           "default": false,
-          "description": "Whether an airspeed sensor is used. The estimator then also estimates the [wind](strapdown::NavState::wind).",
-          "type": "boolean"
+          "description": "Whether an airspeed sensor is used. The estimator then also estimates the [wind](strapdown::NavState::wind).\nWith it, the filter has these states, too: barometer bias (1), magnetometer bias (3), wind (2).",
+          "type": "boolean",
+          "x-states": [
+            {
+              "block": "barometer bias",
+              "states": 1
+            },
+            {
+              "block": "magnetometer bias",
+              "states": 3
+            },
+            {
+              "block": "wind",
+              "states": 2
+            }
+          ]
         },
         "baro": {
           "default": false,
-          "description": "Whether a barometer corrects the height. The log's start must state how uncertain the\n[bias](strapdown::StartSigmas::baro_bias) is.",
-          "type": "boolean"
+          "description": "Whether a barometer corrects the height. The log's start must state how uncertain the\n[bias](strapdown::StartSigmas::baro_bias) is.\nWith it, the filter has these states, too: barometer bias (1), magnetometer bias (3).",
+          "type": "boolean",
+          "x-states": [
+            {
+              "block": "barometer bias",
+              "states": 1
+            },
+            {
+              "block": "magnetometer bias",
+              "states": 3
+            }
+          ]
         },
         "baro_bias_walk_m_per_sqrt_h": {
           "default": null,
@@ -404,8 +428,18 @@
         },
         "imu_calibration": {
           "default": false,
-          "description": "Whether the estimator also learns the [scale errors and the misalignment](strapdown::ImuCalibration) of the IMU,\nfrom how the vehicle turns and accelerates while it has fixes. It starts from those that are usual for\n[`imu`](Self::imu), or for a cheap one that nobody has calibrated. That makes 18 states more, and each step of the\nfilter takes about nine times as long.",
-          "type": "boolean"
+          "description": "Whether the estimator also learns the [scale errors and the misalignment](strapdown::ImuCalibration) of the IMU,\nfrom how the vehicle turns and accelerates while it has fixes. It starts from those that are usual for\n[`imu`](Self::imu), or for a cheap one that nobody has calibrated. That makes 18 states more, and each step of the\nfilter takes about nine times as long.\nWith it, the filter has these states, too: accelerometer calibration (9), gyroscope calibration (9).",
+          "type": "boolean",
+          "x-states": [
+            {
+              "block": "accelerometer calibration",
+              "states": 9
+            },
+            {
+              "block": "gyroscope calibration",
+              "states": 9
+            }
+          ]
         },
         "imu_noise_scale": {
           "default": null,
@@ -444,8 +478,18 @@
         },
         "mag": {
           "default": false,
-          "description": "Whether a magnetometer corrects the heading. The log's start must state how uncertain the\n[bias](strapdown::StartSigmas::mag_bias) is, and the source needs a date.",
-          "type": "boolean"
+          "description": "Whether a magnetometer corrects the heading. The log's start must state how uncertain the\n[bias](strapdown::StartSigmas::mag_bias) is, and the source needs a date.\nWith it, the filter has these states, too: barometer bias (1), magnetometer bias (3).",
+          "type": "boolean",
+          "x-states": [
+            {
+              "block": "barometer bias",
+              "states": 1
+            },
+            {
+              "block": "magnetometer bias",
+              "states": 3
+            }
+          ]
         },
         "mag_bias_walk_ut_per_sqrt_h": {
           "default": null,

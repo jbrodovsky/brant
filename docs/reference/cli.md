@@ -204,6 +204,7 @@ Commands:
   check    Say what is wrong with the navigation in a flight log of PX4, ArduPilot or Brant, and how it shows
   outage   Say how far off the navigation in a flight log would have been without GNSS
   budget   Say which error of a sensor costs a simulated flight or boat trip the most
+  states   Say what the navigation filter of a flight, a drive or a trip estimates, and which measurement shows what of it
   compare  Run a recorded log through the navigation filters that a config file names, and compare how they did
 
 Arguments:
@@ -329,6 +330,27 @@ Options:
 
       --json <FILE.json>
           Write the error budget as JSON to this file, too
+
+  -h, --help
+          Print help (see a summary with '-h')
+```
+
+## `brant doctor states`
+
+```text
+Say what the navigation filter of a flight, a drive or a trip estimates, and which measurement shows what of it.
+
+It runs nothing: it makes the filter that the config asks for, one for each IMU, and lists its states with their units, and its measurements with the sensors that give them. So it shows what `baro`, `mag`, `airspeed` or `imu_calibration` in `[estimator]` adds, and what no measurement shows directly.
+
+Usage: brant doctor states [OPTIONS] <CONFIG>
+
+Arguments:
+  <CONFIG>
+          The TOML config file of the flight, drive or trip. Paths in it are relative to the folder in which this command runs
+
+Options:
+      --json <FILE.json>
+          Write the filters as JSON to this file, too
 
   -h, --help
           Print help (see a summary with '-h')
