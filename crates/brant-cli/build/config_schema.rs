@@ -136,7 +136,8 @@ fn source_items(manifest: &Path) -> Result<BTreeMap<String, Item>> {
     .chain([external.clone(), surroundings.clone()])
     {
         writeln!(std::io::stdout(), "cargo:rerun-if-changed={}", path.display())?;
-        for item in syn::parse_file(&fs::read_to_string(&path)?)?.items {
+        for mut item in syn::parse_file(&fs::read_to_string(&path)?)?.items {
+            leave_out_skipped(&mut item)?;
             let name = match &item {
                 Item::Struct(item) => item.ident.to_string(),
                 Item::Enum(item) => item.ident.to_string(),
@@ -154,6 +155,24 @@ fn source_items(manifest: &Path) -> Result<BTreeMap<String, Item>> {
         }
     }
     Ok(items)
+}
+
+/// Takes out the fields that no file can have.
+fn leave_out_skipped(item: &mut Item) -> Result<()> {
+    if let Item::Struct(syn::ItemStruct {
+        fields: syn::Fields::Named(fields),
+        ..
+    }) = item
+    {
+        let mut kept = syn::punctuated::Punctuated::new();
+        for field in &fields.named {
+            if setting(&field.attrs, "skip")?.is_none() {
+                kept.push(field.clone());
+            }
+        }
+        fields.named = kept;
+    }
+    Ok(())
 }
 
 /// Whether it derives `Deserialize`.

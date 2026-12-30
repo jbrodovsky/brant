@@ -53,7 +53,7 @@ impl GroundLink {
         let ground_station = GroundStation::open(config, VehicleKind::Rover)?;
         Ok(Self {
             link: Link::to_ground_station(ground_station),
-            pace: Pace::new(config.speed)?,
+            pace: Pace::new(config)?,
             from_outside: Vec::new(),
         })
     }
@@ -65,7 +65,7 @@ pub(super) fn check_ground_station(config: &MavlinkConfig, plane: &TangentPlane)
     if plane.is_local() {
         check_in_a_local_frame(config).map_err(refused)?;
     }
-    Pace::new(config.speed).map(drop).map_err(refused)
+    Pace::new(config).map(drop).map_err(refused)
 }
 
 /// Drives the robot as its guide says, with a [`Commander`]: the same one that flies aircraft, with all its failsafes.

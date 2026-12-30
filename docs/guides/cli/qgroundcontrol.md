@@ -51,6 +51,12 @@ for a boat and 0.5 m/s for a robot, which its collision guard still stops before
 middle, the vehicle holds its place. **If the link is lost, it brakes after half a second and holds.** *Continue* goes on
 with the mission, and *Return* and *Land* work at any time. A return is a climb and then a straight line, also across a fence.
 
+### Pause it, or let it run faster
+
+`speed` in the section `[mavlink]` says how many seconds of the vehicle pass in one real second. With `--pace-from-stdin`,
+`brant fly`, `brant drive` and `brant sail` also obey lines that are typed while they run: `pause`, `go on` and `speed 4`.
+While the time is held, the vehicle is silent, and QGroundControl says that the connection is lost.
+
 ### Positions from another program
 
 To feed visual odometry or motion capture over MAVLink `ODOMETRY` messages to the `listen` address, set the local origin

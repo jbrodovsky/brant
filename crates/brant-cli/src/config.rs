@@ -20,6 +20,7 @@ mod local;
 mod mavlink;
 mod mission;
 mod navigation;
+mod pace;
 mod record;
 mod route;
 mod sail;
@@ -47,6 +48,7 @@ pub use mavlink::{MavlinkConfig, OdometryConfig};
 pub(crate) use mission::geofences;
 pub use mission::{FenceConfig, FenceError, FenceKind, FenceProblem, HeightsConfig, ItemConfig, MissionConfig};
 pub use navigation::{FrameKind, NavigationConfig, NavigationStartConfig, OriginConfig, PoseConfig, PoseKind};
+pub use pace::{PaceControl, PaceError};
 pub use record::{ImuChipConfig, MocapConfig, MocapUp, ReceiverConfig, RecordConfig, SensorAxis, StartHeadingConfig};
 pub use route::{
     GoalConfig, GroundConfig, HillConfig, InlineRouteConfig, RouteConfig, RoutePlanConfig, RouteStartConfig,

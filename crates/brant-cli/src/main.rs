@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::{self, ExitCode, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread;
 
 use brant_cli::budget;
 use brant_cli::config::{
@@ -99,6 +100,10 @@ enum Command {
         /// Write how it went as JSON to this file, too. Also if the flight ends badly.
         #[arg(long, value_name = "FILE.json")]
         json: Option<PathBuf>,
+        /// Obey lines on the standard input while it runs: `pause`, `go on`, and `speed 4` for four seconds in one. It is for a
+        /// program that starts this one, and needs `[mavlink]` in the config.
+        #[arg(long)]
+        pace_from_stdin: bool,
     },
     /// Let a robot map simulated rooms, or give it a map of them, and have it drive where you say by that map.
     ///
@@ -141,6 +146,10 @@ enum Command {
         /// target/replay with --replay).
         #[arg(short, long, value_name = "FOLDER")]
         output: Option<PathBuf>,
+        /// Obey lines on the standard input while it runs: `pause`, `go on`, and `speed 4` for four seconds in one. It is for a
+        /// program that starts this one, and needs `[mavlink]` in the config.
+        #[arg(long)]
+        pace_from_stdin: bool,
     },
     /// Sail a boat through a mission in a simulator, or replay a recorded log, and print how it went.
     ///
@@ -175,6 +184,10 @@ enum Command {
         /// Write how it went as JSON to this file, too. Also if the trip ends badly.
         #[arg(long, value_name = "FILE.json")]
         json: Option<PathBuf>,
+        /// Obey lines on the standard input while it runs: `pause`, `go on`, and `speed 4` for four seconds in one. It is for a
+        /// program that starts this one, and needs `[mavlink]` in the config.
+        #[arg(long)]
+        pace_from_stdin: bool,
     },
     /// Diagnose flight logs, GNSS outages, sensor error budgets and filter comparisons.
     ///
@@ -406,11 +419,15 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
             seed,
             output,
             json,
+            pace_from_stdin,
         } => execute_fly(
             config.as_deref(),
             replay.as_deref(),
-            asked_frame(*planar, *geodetic),
-            *seed,
+            &Simulated {
+                frame: asked_frame(*planar, *geodetic),
+                seed: *seed,
+                is_paced_from_stdin: *pace_from_stdin,
+            },
             output.as_deref(),
             json.as_deref(),
         )?
@@ -425,13 +442,17 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
             rooms,
             seed,
             output,
+            pace_from_stdin,
         } => execute_drive(
             config.as_deref(),
             replay.as_deref(),
-            asked_frame(*planar, *geodetic),
+            &Simulated {
+                frame: asked_frame(*planar, *geodetic),
+                seed: *seed,
+                is_paced_from_stdin: *pace_from_stdin,
+            },
             to,
             rooms.as_deref(),
-            *seed,
             output.as_deref(),
         )?
         .into(),
@@ -443,11 +464,15 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
             seed,
             output,
             json,
+            pace_from_stdin,
         } => execute_sail(
             config.as_deref(),
             replay.as_deref(),
-            asked_frame(*planar, *geodetic),
-            *seed,
+            &Simulated {
+                frame: asked_frame(*planar, *geodetic),
+                seed: *seed,
+                is_paced_from_stdin: *pace_from_stdin,
+            },
             output.as_deref(),
             json.as_deref(),
         )?
@@ -507,21 +532,27 @@ fn warn_of(warning: Option<&str>) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+/// What the command line says about a simulation. It means nothing for a recording, nor for real sensors.
+struct Simulated {
+    frame: Option<FrameKind>,
+    seed: Option<u64>,
+    is_paced_from_stdin: bool,
+}
+
 /// Runs `brant fly` for either a simulated flight or a single-estimator recording replay.
 fn execute_fly(
     config: Option<&Path>,
     replay: Option<&Path>,
-    asked: Option<FrameKind>,
-    seed: Option<u64>,
+    simulated: &Simulated,
     output: Option<&Path>,
     json: Option<&Path>,
 ) -> Result<String, Box<dyn Error>> {
-    if asked.is_some() && replay.is_some() {
+    if simulated.frame.is_some() && replay.is_some() {
         return Err("choose a navigation frame only for a simulation".into());
     }
     let mut loaded = match (config, replay) {
         (Some(path), _) => {
-            let (config, warning) = FlightConfig::read_in(path, asked)?;
+            let (config, warning) = FlightConfig::read_in(path, simulated.frame)?;
             warn_of(warning.as_deref())?;
             config
         }
@@ -553,14 +584,15 @@ fn execute_fly(
     let protected: Vec<_> = [config, route, mission, recording].into_iter().flatten().collect();
     check_report_paths([json], &protected)?;
     let tag_report = prepare_tags(loaded.sensors.as_ref(), &loaded.output, &protected, json)?;
+    obey_stdin(simulated.is_paced_from_stdin, loaded.mavlink.as_ref())?;
     let result = match &mut loaded.source {
         FlightSource::Simulator { seed: config_seed, .. } => {
-            replace(config_seed, seed);
+            replace(config_seed, simulated.seed);
             check_mission_path(loaded.route.is_some(), &loaded.output, config, json)?;
             fly_as(&loaded, json)
         }
         FlightSource::Recording { path, date, align } => {
-            if seed.is_some() {
+            if simulated.seed.is_some() {
                 return Err("--seed is only for a simulated flight".into());
             }
             replay_one(path, *date, *align, loaded.estimator, loaded.output, config, json)
@@ -571,7 +603,7 @@ fn execute_fly(
             start,
             mocap,
         } => {
-            if seed.is_some() {
+            if simulated.seed.is_some() {
                 return Err("--seed is only for a simulated flight".into());
             }
             let devices = RecordConfig {
@@ -591,19 +623,18 @@ fn execute_fly(
 fn execute_drive(
     config: Option<&Path>,
     replay: Option<&Path>,
-    asked: Option<FrameKind>,
+    simulated: &Simulated,
     to: &[PlaceConfig],
     rooms: Option<&Path>,
-    seed: Option<u64>,
     output: Option<&Path>,
 ) -> Result<String, Box<dyn Error>> {
-    if asked.is_some() && replay.is_some() {
+    if simulated.frame.is_some() && replay.is_some() {
         return Err("choose a navigation frame only for a simulation".into());
     }
     let mut loaded = match (config, replay) {
-        (Some(path), _) => drive_file(Some(path), asked)?,
+        (Some(path), _) => drive_file(Some(path), simulated.frame)?,
         (None, Some(path)) => DriveFile::recording(path.to_owned(), PathBuf::from("target/replay")),
-        (None, None) => drive_file(None, asked)?,
+        (None, None) => drive_file(None, simulated.frame)?,
     };
     if let Some(path) = replay {
         loaded.source = DriveSource::Recording { path: path.to_owned() };
@@ -616,13 +647,15 @@ fn execute_drive(
     };
     let protected: Vec<_> = [config, source_file].into_iter().flatten().collect();
     let tag_report = prepare_tags(loaded.sensors.as_ref(), &loaded.output, &protected, None)?;
+    obey_stdin(simulated.is_paced_from_stdin, loaded.mavlink.as_ref())?;
     let result = match &mut loaded.source {
         DriveSource::Simulator {
             seed: config_seed,
             rooms: config_rooms,
+            ..
         } => {
             replace(&mut loaded.goal, (!to.is_empty()).then(|| to.to_vec()));
-            replace(config_seed, seed);
+            replace(config_seed, simulated.seed);
             *config_rooms = rooms.map(Path::to_owned).or_else(|| config_rooms.take());
             drive_as(&DriveConfig::try_from(&loaded)?)
         }
@@ -633,7 +666,7 @@ fn execute_drive(
             if rooms.is_some() {
                 return Err("--rooms is only for a simulated drive".into());
             }
-            if seed.is_some() {
+            if simulated.seed.is_some() {
                 return Err("--seed is only for a simulated drive".into());
             }
             let replay_config = DriveReplayConfig::try_from(&loaded)?;
@@ -674,17 +707,16 @@ fn execute_drive(
 fn execute_sail(
     config: Option<&Path>,
     replay: Option<&Path>,
-    asked: Option<FrameKind>,
-    seed: Option<u64>,
+    simulated: &Simulated,
     output: Option<&Path>,
     json: Option<&Path>,
 ) -> Result<String, Box<dyn Error>> {
-    if asked.is_some() && replay.is_some() {
+    if simulated.frame.is_some() && replay.is_some() {
         return Err("choose a navigation frame only for a simulation".into());
     }
     let mut loaded = match (config, replay) {
         (Some(path), _) => {
-            let (config, warning) = SailConfig::read_in(path, asked)?;
+            let (config, warning) = SailConfig::read_in(path, simulated.frame)?;
             warn_of(warning.as_deref())?;
             config
         }
@@ -712,14 +744,15 @@ fn execute_sail(
     let protected: Vec<_> = [config, mission, recording].into_iter().flatten().collect();
     check_report_paths([json], &protected)?;
     let tag_report = prepare_tags(loaded.sensors.as_ref(), &loaded.output, &protected, json)?;
+    obey_stdin(simulated.is_paced_from_stdin, loaded.mavlink.as_ref())?;
     let result = match &mut loaded.source {
         SailSource::Simulator { seed: config_seed, .. } => {
-            replace(config_seed, seed);
+            replace(config_seed, simulated.seed);
             check_mission_path(loaded.route.is_some(), &loaded.output, config, json)?;
             sail_as(&loaded, json)
         }
         SailSource::Recording { path, date, align } => {
-            if seed.is_some() {
+            if simulated.seed.is_some() {
                 return Err("--seed is only for a simulated trip".into());
             }
             replay_one(path, *date, *align, loaded.estimator, loaded.output, config, json)
@@ -730,7 +763,7 @@ fn execute_sail(
             start,
             mocap,
         } => {
-            if seed.is_some() {
+            if simulated.seed.is_some() {
                 return Err("--seed is only for a simulated trip".into());
             }
             let devices = RecordConfig {
@@ -893,6 +926,31 @@ fn watch_diagrams(file: &Path, port: Option<u16>, open: bool) -> Result<Results,
         )
     });
     match ended? {}
+}
+
+/// Lets whoever started this program say how fast the time of the vehicle passes, until the standard input ends. That is, if it
+/// `is_asked` for.
+fn obey_stdin(is_asked: bool, mavlink: Option<&MavlinkConfig>) -> Result<(), Box<dyn Error>> {
+    if !is_asked {
+        return Ok(());
+    }
+    let Some(mavlink) = mavlink else {
+        return Err(
+            "--pace-from-stdin: there is no [mavlink] in the config, and only then a run takes as long as it says"
+                .into(),
+        );
+    };
+    let pace = mavlink.pace.clone();
+    let obey = move || {
+        for line in io::stdin().lines().map_while(Result::ok) {
+            if let Err(error) = pace.obey(&line) {
+                // Nobody may be there to read it.
+                writeln!(io::stderr(), "{error}").ok();
+            }
+        }
+    };
+    thread::Builder::new().name("pace".to_owned()).spawn(obey)?;
+    Ok(())
 }
 
 /// Opens the page in the browser. If there is none, the address is in the terminal.
