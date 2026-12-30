@@ -138,18 +138,17 @@ impl DockShape {
     pub fn find(&self, scan: &ScanPoints, pose: &PlanarPose, near: &PlanarPose) -> Option<PlanarPose> {
         let robot = Place::new(pose);
         let on_map: Vec<_> = scan.points().iter().map(|point| robot.out_of(*point)).collect();
-        let mut dock = Place::new(near);
-        let mut fit = None;
-        for round in 0..ROUNDS {
-            let [first, last] = NEAR;
-            let within = first + (last - first) * f64::from(round) / f64::from(ROUNDS.saturating_sub(1).max(1));
-            let pairs: Vec<_> = on_map
-                .iter()
-                .map(|point| self.nearest(dock.seen(*point)))
+        let pairs_at = |dock: &Place, within: f64| -> Vec<_> {
+            let pairs = on_map.iter().map(|point| self.nearest(dock.seen(*point)));
+            pairs
                 .filter(|pair| (pair.seen - pair.on_shape).norm() < within)
-                .collect();
-            dock = dock.then(&moved(&pairs)?);
-            fit = Some(pairs);
+                .collect()
+        };
+        let [first, last] = NEAR;
+        let mut dock = Place::new(near);
+        for round in 0..ROUNDS {
+            let within = first + (last - first) * f64::from(round) / f64::from(ROUNDS.saturating_sub(1).max(1));
+            dock = dock.then(&moved(&pairs_at(&dock, within))?);
         }
         let off = Place::new(near).seen(dock.at).norm();
         let turned = dock.turn.angle() - Place::new(near).turn.angle();
@@ -157,7 +156,8 @@ impl DockShape {
         if off > farthest || turned.sin().atan2(turned.cos()).abs() > most_turned {
             return None;
         }
-        let pairs = fit.filter(|pairs| self.is_seen(pairs))?;
+        // The pose that it ended with has to fit, and not the one before the last step.
+        let pairs = Some(pairs_at(&dock, last)).filter(|pairs| self.is_seen(pairs))?;
         let squares = pairs.iter().map(|pair| (pair.seen - pair.on_shape).norm_squared());
         let worst = WORST * WORST * pairs.len() as f64;
         (squares.sum::<f64>() <= worst).then(|| dock.pose())

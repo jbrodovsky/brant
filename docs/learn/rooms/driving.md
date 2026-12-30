@@ -157,7 +157,7 @@ cargo run --release -p brant-examples --example lanes
 
 ```text
                  way (m)    right side of corridor   wrong side
-  with lanes        66.9                      43.1          1.2
+  with lanes        65.8                      42.7          1.2
      without        62.4                      20.5         22.5
 ```
 
@@ -165,7 +165,9 @@ cargo run --release -p brant-examples --example lanes
 
 The robot enters and leaves a lane anywhere from the side, and turns where lanes cross. What is left on the wrong side is where it
 crosses one lane between a door and the other. It leaves a lane to get around something, but it never plans a way against a one-way
-lane. If that is the only way, it gives up with `NoWay`.
+lane. If that is the only way, it gives up with `NoWay`. A `Job` leaves out backing up where that would be against the lane.
+
+Where two lanes overlap side by side, the nearer one counts. A one-way lane must not cross itself: make a figure of eight from two.
 
 ### Over a whole floor
 
@@ -196,17 +198,19 @@ cargo run --release -p brant-examples --example cover
 
 ```text
 round   stops   given up    done     time
-    1      64          0  96.0 %    402 s
-    2      28          0  99.0 %    570 s
-    3       2          0  99.2 %    592 s
-drove 112 m
+    1      84          0  97.5 %    517 s
+    2      10          0  98.4 %    586 s
+drove 119 m
 ```
 
-![A robot drives in rows of 25 cm through a room, around a table and a cupboard. A few dots in corners are what its brush didn't reach](../../figures/cover.svg)
+![A robot drives in rows of 15 cm through a room, around a table and a cupboard. A few dots in corners are what its brush didn't reach](../../figures/cover.svg)
 
 After a job, ask for the stops again: they lead only over what is left. That is how the robot gets to what it missed, where it gave a
-stop up because something stood there, or where it drove a bend around a corner. `done` says how much of the floor it has, and `left`
-where the rest is.
+stop up because something stood there, or where it drove a bend around a corner. It is over when `stops` gives none. `done` says how much
+of the floor it has, and `left` where the rest is, with small bits that aren't worth a row.
+
+Only a cell of the map that was under the brush as a whole counts. So a brush of 20 cm on cells of 5 cm gets rows 15 cm apart. That also
+makes up for a robot that is a little beside its row.
 
 A robot that only passes by keeps 25 cm from the furniture if it can. One that sweeps wants to get close, so the example sets
 `margin` to 10 cm.
@@ -261,6 +265,8 @@ cargo run --release -p brant-examples --example dock
 If something else sees the dock, such as a camera that [finds a tag](../../guides/extending/tags.md) on it, call `step_seeing` with the pose that the robot
 will have on the dock, by that sight. Only how the dock lies to the robot matters, so it may be wrong about where both are on the map.
 
+The last stretch keeps to the speed of the guide and to its zones: slower in a slow one, and it stops before a closed one.
+
 ## Check the result
 
 The `driving` example maps the office, then arrives within 3 to 6 cm of all six goals without touching anything:
@@ -296,7 +302,9 @@ behind a shut door; in `zones`, the 70 cm by 40 cm robot stays out of the closed
   where it should be.
 - **Near the dock, the robot doesn't look ahead.** What is farther than the place where it will stand, less 10 cm, counts as the dock.
 - **A round robot doesn't sweep into corners,** and not along the walls if its tool is narrower than it is. `Coverage` counts only the
-  floor that the tool can get over, and it leaves out bits of less than half the size of the tool.
+  floor that the tool can get over, and it leaves out bits of less than half the size of the tool. A robot that isn't round keeps as far from
+  walls as its farthest corner, so that it can turn at the end of a row.
+- **`Coverage` doesn't know lanes.** It refuses a guide that has some, as rows go over all of the floor.
 - **Rows run north or east on the map,** not along the walls of a room that stands at an angle.
 - **A step takes longer when it plans.** Twice a second, it looks at the whole map, which takes longer for a larger one.
 

@@ -4,16 +4,19 @@
 #![cfg(test)]
 
 use std::ops::Mul;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 use brant_map::{GridConfig, OccupancyGrid, ScanPoints};
-use brant_route::{DockConfig, DockProgress, DockShape, DockWay, Docking, Guide, GuideConfig, Reason, RouteError};
+use brant_route::{
+    DockConfig, DockProgress, DockShape, DockWay, Docking, Guide, GuideConfig, Layer, Reason, RouteError, Rule, Zone,
+};
 use brant_world::{FloorPlan, LidarConfig, LidarRobot, Seen, Wall};
 use strapdown::PlanarPose;
 use strapdown::nalgebra::{Isometry2, Point2, Vector2};
 use strapdown::uom::si::angle::{degree, radian};
-use strapdown::uom::si::f64::{Angle, Length};
+use strapdown::uom::si::f64::{Angle, Length, Velocity};
 use strapdown::uom::si::length::meter;
+use strapdown::uom::si::velocity::meter_per_second;
 use strapdown_physics::Seed;
 
 /// A room of 4 by 5 m.
@@ -134,6 +137,10 @@ struct Drive {
     way: DockWay,
     /// What it said, without repeats.
     said: Vec<DockProgress>,
+    /// How far beside the middle line of the dock it was when it began with the last stretch, in metres.
+    began: Option<f64>,
+    /// The fastest that it drove on the last stretch, in m/s.
+    fastest: f64,
 }
 
 impl Drive {
@@ -144,7 +151,34 @@ impl Drive {
             docking: Docking::new(guide, dock(way), DockConfig::new(way)).unwrap(),
             way,
             said: Vec::new(),
+            began: None,
+            fastest: 0.0,
         }
+    }
+
+    /// With settings of its own, and a dock that is so far to the north of where the robot thinks that it is, in metres.
+    fn with(way: DockWay, config: DockConfig, layers: Vec<Arc<dyn Layer>>, off: f64) -> Self {
+        let mut drive = Self::new(way, room(&[]));
+        let guide = Guide::new(&MAP, GuideConfig::new(LidarRobot::radius())).unwrap();
+        let mut dock = dock(way);
+        dock.north -= Length::new::<meter>(off);
+        drive.docking = Docking::new(guide.with_layers(layers), dock, config).unwrap();
+        drive
+    }
+
+    /// Takes down how it goes on the last stretch, and checks that the robot gets faster and slower no quicker than it can.
+    fn notice(&mut self, before: DockProgress, now: DockProgress) {
+        if !matches!(now, DockProgress::Docking(_) | DockProgress::Missed(..)) {
+            return;
+        }
+        if self.began.is_none() {
+            self.began = Some(self.off()[1].abs());
+        }
+        let [before, now] = [before, now].map(|progress| progress.speeds().forward.get::<meter_per_second>());
+        self.fastest = self.fastest.max(now.abs());
+        // 0.5 m/s² to get faster and 1 m/s² to stop, for a tenth of a second.
+        let faster = now.abs() - before.abs();
+        assert!(faster < 0.05 + 1e-9 && faster > -0.1 - 1e-9, "{before} {now}");
     }
 
     fn with_shape(mut self) -> Self {
@@ -163,6 +197,7 @@ impl Drive {
     /// Drives until the robot is docked or has given up. `tag_from` is from how near it sees a tag on the dock.
     fn go(&mut self, tag_from: f64) -> DockProgress {
         let mut speeds = DockProgress::Waiting.speeds();
+        let mut last = DockProgress::Waiting;
         for _ in 0..30_000 {
             for scan in self.robot.go(speeds.forward, speeds.turn_rate).unwrap() {
                 let Some((points, truly)) = seen(&self.robot, scan) else {
@@ -171,6 +206,8 @@ impl Drive {
                 let tag = self.tag(&truly, tag_from);
                 let progress = self.docking.step_seeing(&points, &believed(&truly), tag).unwrap();
                 speeds = progress.speeds();
+                self.notice(last, progress);
+                last = progress;
                 let kind = std::mem::discriminant(&progress);
                 if self.said.last().map(std::mem::discriminant) != Some(kind) {
                     self.said.push(progress);
@@ -283,6 +320,73 @@ fn it_waits_for_what_is_on_the_last_stretch_and_gives_up() {
         "{:?}",
         drive.robot.pose()
     );
+}
+
+/// The dock is 8 cm from where the robot was told. Each sight moves that by less than what counts as another place.
+#[test]
+fn it_lines_up_with_the_dock_that_it_sees() {
+    let mut drive = Drive::with(DockWay::DriveOn, DockConfig::new(DockWay::DriveOn), vec![], 0.08);
+    assert_eq!(drive.go(10.0), DockProgress::Docked);
+    // The place before the dock is good to 5 cm.
+    assert!(drive.began.unwrap() < 0.055, "{:?}", drive.began);
+}
+
+#[test]
+fn it_docks_as_slowly_as_it_is_told() {
+    let config = DockConfig {
+        speed: Velocity::new::<meter_per_second>(0.01),
+        approach: Length::new::<meter>(0.4),
+        ..DockConfig::new(DockWay::DriveOn)
+    };
+    let mut drive = Drive::with(DockWay::DriveOn, config, vec![], 0.0).with_shape();
+    assert_eq!(drive.go(0.0), DockProgress::Docked);
+    assert!(drive.fastest <= 0.01 + 1e-9, "{}", drive.fastest);
+}
+
+/// The guide would drive 0.5 m/s at most, and 0.15 m/s in the zone around the dock. The dock is outside of a closed one.
+#[test]
+fn the_last_stretch_keeps_to_the_limits_of_the_guide() {
+    let zone = |west: f64, east: f64, rule: Rule| -> Arc<dyn Layer> {
+        let corners = [[0.0, west], [4.0, west], [4.0, east], [0.0, east]].map(Vector2::from);
+        Arc::new(Zone::new(corners.to_vec(), rule).unwrap())
+    };
+    let slow = Velocity::new::<meter_per_second>(0.15);
+    let config = DockConfig {
+        speed: Velocity::new::<meter_per_second>(0.8),
+        approach: Length::new::<meter>(1.0),
+        ..DockConfig::new(DockWay::BackIn)
+    };
+    for (layers, fastest) in [(vec![], 0.5), (vec![zone(0.0, 2.0, Rule::AtMost(slow))], 0.15)] {
+        let mut drive = Drive::with(DockWay::BackIn, config, layers, 0.0).with_shape();
+        assert_eq!(drive.go(0.0), DockProgress::Docked);
+        assert!(
+            drive.fastest > 0.8 * fastest && drive.fastest < fastest + 1e-9,
+            "{} {fastest}",
+            drive.fastest
+        );
+    }
+    let closed = vec![zone(0.9, 1.2, Rule::Closed)];
+    let mut drive = Drive::with(DockWay::BackIn, config, closed, 0.0).with_shape();
+    assert_eq!(drive.go(0.0), DockProgress::GaveUp(Reason::Blocked));
+}
+
+/// The sights of a robot whose wheels are stuck jump around, and some put the dock into the wall.
+#[test]
+fn sights_that_jump_do_not_keep_it_from_giving_up() {
+    let mut drive = Drive::new(DockWay::DriveOn, room(&[]));
+    let robot = pose(1.0, 4.0, 0.0);
+    let scan = scan_at(robot);
+    let mut said = DockProgress::Waiting;
+    for step in 0..150 {
+        let off = [0.3, -0.3, 0.0][step % 3];
+        let sight = if step % 40 == 20 {
+            pose(-3.0, 0.1, 270.0)
+        } else {
+            pose(2.0 + off, 0.45, 270.0 + 50.0 * off)
+        };
+        said = drive.docking.step_seeing(&scan, &robot, Some(sight)).unwrap();
+    }
+    assert_eq!(said, DockProgress::GaveUp(Reason::Blocked));
 }
 
 /// The scan of a robot that stands still at a place.

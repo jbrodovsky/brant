@@ -15,6 +15,8 @@ const EDGE: f64 = 1.0;
 /// A step to a cell beside is against a lane if it goes back by more than this part of itself. A lane at any angle to the cells still
 /// has two directions to go on in.
 const BACK: f64 = -0.4;
+/// Two lanes run side by side, and don't cross, if the cosine of the angle between them is at least this: up to 15 degrees.
+const SIDE_BY_SIDE: f64 = 0.966;
 
 /// Which way robots may drive on a [`Lane`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,6 +53,9 @@ pub struct Lane {
 
 impl Lane {
     /// `middle` has the points of the line in its middle, north and east on the map in metres.
+    ///
+    /// A one-way lane must not cross itself, as robots wouldn't get past that place. Make a figure of eight from two lanes: where two
+    /// cross, a robot may go on along either.
     ///
     /// # Errors
     ///
@@ -92,8 +97,8 @@ impl Lane {
         self.traffic
     }
 
-    /// What the lane says about a place, or `None` beside it.
-    fn at(&self, place: Vector2<f64>) -> Option<On> {
+    /// The lane at a place, or `None` beside it.
+    fn at(&self, place: Vector2<f64>) -> Option<Here> {
         let pieces = self.middle.iter().zip(self.middle.iter().skip(1));
         let nearest = pieces.map(|(from, to)| {
             let way = to - from;
@@ -102,11 +107,36 @@ impl Lane {
         });
         let (distance, way) = nearest.min_by(|(one, _), (other, _)| one.total_cmp(other))?;
         let off = distance / self.half;
-        let detour = EDGE.mul_add(off * off, 1.0);
-        (off <= 1.0).then_some(match self.traffic {
-            Traffic::OneWay => On::OneWay(way, detour),
-            Traffic::BothWays => On::Open(detour),
+        (off <= 1.0).then_some(Here {
+            way,
+            off,
+            traffic: self.traffic,
         })
+    }
+}
+
+/// A lane at a place.
+#[derive(Clone, Copy, Debug)]
+struct Here {
+    /// Which way it runs there, as a unit vector.
+    way: Vector2<f64>,
+    /// How far the place is from its middle, as a part of half its width.
+    off: f64,
+    traffic: Traffic,
+}
+
+impl Here {
+    /// Whether this lane and another at the same place run the same way there, or against each other. Else they cross or join.
+    fn is_beside(&self, other: &Self) -> bool {
+        self.way.dot(&other.way).abs() >= SIDE_BY_SIDE
+    }
+
+    fn on(&self) -> On {
+        let detour = EDGE.mul_add(self.off * self.off, 1.0);
+        match self.traffic {
+            Traffic::OneWay => On::OneWay(self.way, detour),
+            Traffic::BothWays => On::Open(detour),
+        }
     }
 }
 
@@ -115,8 +145,7 @@ impl Lane {
 enum On {
     /// No lane is there.
     Nothing,
-    /// One may drive there in any direction: on a lane for both ways, or where one-way lanes cross. A way there counts so many times
-    /// longer.
+    /// One may drive there in any direction: on a lane for both ways, or where lanes cross. A way there counts so many times longer.
     Open(f64),
     /// One may only drive about this way. It counts so many times longer, too.
     OneWay(Vector2<f64>, f64),
@@ -125,29 +154,58 @@ enum On {
 /// What the lanes say for each cell of a map.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct LaneMap {
+    frame: Option<Frame>,
     /// Empty if there are no lanes.
     cells: Vec<On>,
 }
 
 impl LaneMap {
     pub(crate) fn of(lanes: &[Lane], frame: &Frame) -> Self {
-        let count = if lanes.is_empty() {
-            0
-        } else {
-            frame.height.saturating_mul(frame.width)
-        };
-        let on = |index: usize| {
-            let place = frame.middle(index);
-            let mut on = lanes.iter().filter_map(|lane| lane.at(place));
-            match (on.next(), on.next()) {
-                (None, _) => On::Nothing,
-                (Some(only), None) => only,
-                // Where lanes cross or join, a robot changes from one to the other.
-                (Some(_), Some(_)) => On::Open(1.0),
+        if lanes.is_empty() {
+            return Self::default();
+        }
+        let count = frame.height.saturating_mul(frame.width);
+        // The lane that is nearest, and whether another crosses it.
+        let mut lanes_at: Vec<Option<(Here, bool)>> = vec![None; count];
+        for lane in lanes {
+            for index in frame.box_around(&lane.middle, lane.half) {
+                let (Some(at), Some(here)) = (lanes_at.get_mut(index), lane.at(frame.middle(index))) else {
+                    continue;
+                };
+                *at = Some(at.map_or((here, false), |(other, is_crossed)| {
+                    let nearer = if here.off < other.off { here } else { other };
+                    (nearer, is_crossed || !here.is_beside(&other))
+                }));
             }
+        }
+        let on = |at: Option<(Here, bool)>| match at {
+            None => On::Nothing,
+            // There, a robot changes from one to the other.
+            Some((_, true)) => On::Open(1.0),
+            // The nearer one of two that lie side by side counts.
+            Some((here, false)) => here.on(),
         };
         Self {
-            cells: (0..count).map(on).collect(),
+            frame: Some(*frame),
+            cells: lanes_at.into_iter().map(on).collect(),
+        }
+    }
+
+    /// Whether it is for a map with these cells. Without lanes, it is for any.
+    pub(crate) fn is_for(&self, frame: &Frame) -> bool {
+        self.frame.is_none_or(|own| own == *frame)
+    }
+
+    pub(crate) const fn is_empty(&self) -> bool {
+        self.cells.is_empty()
+    }
+
+    /// Whether a robot may drive this way at a place, straight on.
+    pub(crate) fn allows(&self, place: Vector2<f64>, way: Vector2<f64>) -> bool {
+        let index = self.frame.and_then(|frame| frame.index(place));
+        match index.and_then(|index| self.cells.get(index)) {
+            Some(On::OneWay(lane, _)) => way.dot(lane) > BACK,
+            Some(On::Nothing | On::Open(_)) | None => true,
         }
     }
 
@@ -213,6 +271,48 @@ mod tests {
         assert_eq!(map.detour(at([1.0, 4.0])), BESIDE);
         let (middle, edge) = (map.detour(at([1.0, 2.0])), map.detour(at([1.0, 2.2])));
         assert!(middle < 1.1 && edge > 1.5 && edge < BESIDE, "{middle} {edge}");
+    }
+
+    /// The strip on both belongs to the nearer one, and nobody drives there against it.
+    #[test]
+    fn two_lanes_that_overlap_side_by_side_stay_one_way() {
+        let frame = Frame {
+            south_west: Vector2::zeros(),
+            cell: 0.05,
+            height: 60,
+            width: 60,
+        };
+        let east = lane(&[[1.0, 0.0], [1.0, 3.0]], Traffic::OneWay);
+        let west = lane(&[[1.4, 3.0], [1.4, 0.0]], Traffic::OneWay);
+        for lanes in [[east.clone(), west.clone()], [west, east]] {
+            let map = LaneMap::of(&lanes, &frame);
+            let at = |place: [f64; 2]| frame.index(place.into()).unwrap();
+            assert_eq!(map.may_go_on(at([1.17, 1.5])), [true, true, true, false]);
+            assert_eq!(map.may_go_on(at([1.22, 1.5])), [true, true, false, true]);
+            assert!(map.detour(at([1.17, 1.5])) > 1.2);
+        }
+    }
+
+    /// Only the box around a lane is looked at, also if a part of it is off the map.
+    #[test]
+    fn every_cell_on_a_lane_is_found() {
+        let frame = Frame {
+            south_west: Vector2::new(-1.0, 2.0),
+            cell: 0.1,
+            height: 30,
+            width: 40,
+        };
+        for points in [
+            [[-3.0, 1.0], [0.5, 4.0]],
+            [[0.0, 3.0], [0.4, 3.0]],
+            [[1.5, 9.0], [1.9, 5.5]],
+        ] {
+            let lane = lane(&points, Traffic::BothWays);
+            let map = LaneMap::of(std::slice::from_ref(&lane), &frame);
+            for index in 0..30 * 40 {
+                assert_eq!(map.detour(index) < BESIDE, lane.at(frame.middle(index)).is_some());
+            }
+        }
     }
 
     /// Whatever its angle, a robot can go on along the lane, and never back.

@@ -8,11 +8,12 @@ use strapdown::uom::si::angle::{degree, radian};
 use strapdown::uom::si::angular_velocity::radian_per_second;
 use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, Velocity};
 use strapdown::uom::si::length::{centimeter, meter};
+use strapdown::uom::si::time::second;
 use strapdown::uom::si::velocity::meter_per_second;
 use strapdown::{NavError, PlanarPose};
 
 pub use self::shape::DockShape;
-use crate::driver::{Limits, Speeds};
+use crate::driver::{Drive, Limits, Speeds};
 use crate::error::check_positive;
 use crate::{Guide, Progress, Reason, RouteError};
 
@@ -32,7 +33,7 @@ pub struct DockConfig {
     pub way: DockWay,
     /// How far before the dock the robot lines up with it. The last stretch is a straight line of this length.
     pub approach: Length,
-    /// How fast it drives on the last stretch.
+    /// How fast it drives on the last stretch, if neither its guide nor a zone wants it to be slower.
     pub speed: Velocity,
     /// It has to be this near to the middle line of the dock in the end, to either side.
     pub nearness: Length,
@@ -154,7 +155,7 @@ impl Off {
         Self {
             left: -ahead * from_dock.x,
             right: from_dock.y,
-            turned: turned.sin().atan2(turned.cos()),
+            turned: off_angle(turned),
         }
     }
 }
@@ -167,8 +168,11 @@ const SLOWEST: f64 = 0.02;
 const SLOWING: f64 = 1.0;
 /// A new sight of the dock counts this much, and what was known before the rest. The sights are noisy.
 const NEW: f64 = 0.3;
-/// The place before the dock is another one if it has moved by more than this, in metres.
-const MOVED: f64 = 0.03;
+/// The place before the dock is another one if it has moved by more than this since the guide got it, in metres, or if the dock has
+/// turned by more than this, in radians.
+const MOVED: (f64, f64) = (0.03, 0.03);
+/// The guide gets another one at most every so many seconds.
+const NEXT_GOAL: f64 = 1.0;
 
 /// Brings a robot onto a dock: a charger that it drives onto, or a place that it backs into.
 ///
@@ -185,6 +189,9 @@ pub struct Docking {
     most_attempts: u32,
     /// Where the robot stands when it is docked, as far as it knows.
     dock: PlanarPose,
+    /// The place before it that the guide has as its goal, and for how many seconds.
+    goal: (Vector2<f64>, Angle),
+    since_goal: f64,
     shape: Option<DockShape>,
     state: State,
     /// How many attempts have failed.
@@ -217,13 +224,17 @@ impl Docking {
             numbers,
             most_attempts: config.attempts,
             dock,
+            goal: (Vector2::zeros(), Angle::default()),
+            since_goal: 0.0,
             shape: None,
             state: State::Approaching,
             missed: 0,
             speed: 0.0,
             waiting: 0.0,
         };
-        docking.set_out()?;
+        docking.goal = docking.before();
+        let (place, heading) = docking.goal;
+        docking.guide.go_to(place, Some(heading))?;
         Ok(docking)
     }
 
@@ -244,16 +255,28 @@ impl Docking {
         self.guide
     }
 
-    /// The place before the dock, where the robot lines up.
-    fn before(&self) -> Vector2<f64> {
+    /// The place before the dock, where the robot lines up, and where it points there.
+    fn before(&self) -> (Vector2<f64>, Angle) {
         let heading = self.dock.heading.get::<radian>();
         let ahead = Vector2::new(heading.cos(), heading.sin());
-        position(&self.dock) - ahead * (self.numbers.ahead * self.numbers.approach)
+        let place = position(&self.dock) - ahead * (self.numbers.ahead * self.numbers.approach);
+        (place, self.dock.heading)
     }
 
-    fn set_out(&mut self) -> Result<(), RouteError> {
-        self.state = State::Approaching;
-        self.guide.go_to(self.before(), Some(self.dock.heading))
+    /// Tells the guide if the place before the dock is another one by now. If the robot doesn't fit there, it goes on to the old one: the
+    /// next sights may say something else.
+    fn follow_the_dock(&mut self) {
+        self.since_goal += self.limits.interval;
+        let (now, heading) = self.before();
+        let (then, old_heading) = self.goal;
+        let turned = off_angle((heading - old_heading).get::<radian>());
+        let has_moved = (now - then).norm() > MOVED.0 || turned.abs() > MOVED.1;
+        if has_moved && self.since_goal >= NEXT_GOAL {
+            self.since_goal = 0.0;
+            if self.guide.move_goal(now, Some(heading)).is_ok() {
+                self.goal = (now, heading);
+            }
+        }
     }
 
     /// What to do until the next scan. `pose` is where the robot was on the map at the end of this one.
@@ -280,7 +303,7 @@ impl Docking {
     ) -> Result<DockProgress, RouteError> {
         let by_shape = || self.shape.as_ref().and_then(|shape| shape.find(scan, pose, &self.dock));
         if let Some(seen) = seen.or_else(by_shape) {
-            self.see(&seen)?;
+            self.see(&seen);
         }
         match self.state {
             State::Approaching => self.approach(scan, pose),
@@ -298,23 +321,18 @@ impl Docking {
     }
 
     /// Takes a sight of the dock into what is known of it.
-    fn see(&mut self, seen: &PlanarPose) -> Result<(), RouteError> {
-        let before = self.before();
-        let turned = (seen.heading - self.dock.heading).get::<radian>();
-        let turned = turned.sin().atan2(turned.cos());
+    fn see(&mut self, seen: &PlanarPose) {
+        let turned = off_angle((seen.heading - self.dock.heading).get::<radian>());
         if !turned.is_finite() || !position(seen).iter().all(|number| number.is_finite()) {
-            return Ok(());
+            return;
         }
         self.dock.north += (seen.north - self.dock.north) * NEW;
         self.dock.east += (seen.east - self.dock.east) * NEW;
         self.dock.heading += Angle::new::<radian>(turned * NEW);
-        if self.state == State::Approaching && (self.before() - before).norm() > MOVED {
-            self.set_out()?;
-        }
-        Ok(())
     }
 
     fn approach(&mut self, scan: &ScanPoints, pose: &PlanarPose) -> Result<DockProgress, RouteError> {
+        self.follow_the_dock();
         Ok(match self.guide.step(scan, pose)? {
             Progress::Driving(speeds) => DockProgress::Approaching(speeds),
             Progress::Waiting => DockProgress::Waiting,
@@ -331,10 +349,12 @@ impl Docking {
 
     /// Drives along the middle line of the dock until `end` metres before it: onto the dock, or back out.
     fn last_stretch(&mut self, scan: &ScanPoints, pose: &PlanarPose, end: f64) -> Result<DockProgress, RouteError> {
-        // The guide keeps track of what the lidar sees.
-        self.guide.manoeuvre(scan, pose, |driver, _, _| {
+        // The guide keeps track of what the lidar sees, and knows the zones.
+        let (mut fastest, mut in_the_way) = (0.0, Vec::new());
+        self.guide.manoeuvre(scan, pose, |driver, allowed, points| {
+            (fastest, in_the_way) = (self.limits.speed.min(allowed), points.to_vec());
             driver.stop();
-            crate::driver::Drive::Waiting
+            Drive::Waiting
         })?;
         let off = Off::of(pose, &self.dock, self.numbers.ahead);
         let is_out = self.state == State::BackingOut;
@@ -353,14 +373,13 @@ impl Docking {
         if left <= 0.0 && self.speed.abs() <= SLOWEST {
             return Ok(self.arrive(&off));
         }
-        if self.is_blocked(scan, direction, left, dock_from) {
+        if fastest <= 0.0 || self.is_blocked(&in_the_way, direction, left, dock_from) {
             return Ok(self.wait());
         }
         self.waiting = 0.0;
-        let wanted = (left / SLOWING).clamp(SLOWEST, self.numbers.speed) * direction;
-        let wanted = if left <= 0.0 { 0.0 } else { wanted };
-        let most = self.limits.faster * self.limits.interval;
-        self.speed += (wanted - self.speed).clamp(-self.limits.slower * self.limits.interval, most);
+        let most = self.numbers.speed.min(fastest);
+        let wanted = (left / SLOWING).min(most).max(SLOWEST.min(most)) * direction;
+        self.change_speed(if left <= 0.0 { 0.0 } else { wanted });
         let speeds = Speeds {
             forward: Velocity::new::<meter_per_second>(self.speed),
             turn_rate: AngularVelocity::new::<radian_per_second>(self.turn(&off)),
@@ -370,6 +389,18 @@ impl Docking {
         } else {
             DockProgress::Docking(speeds)
         })
+    }
+
+    /// Gets nearer to this speed until the next scan, as far as the robot can. It gets faster and slower alike in both directions.
+    fn change_speed(&mut self, wanted: f64) {
+        let gets_faster = wanted.abs() > self.speed.abs() && wanted * self.speed >= 0.0;
+        let limit = if gets_faster {
+            self.limits.faster
+        } else {
+            self.limits.slower
+        };
+        let most = limit * self.limits.interval;
+        self.speed += (wanted - self.speed).clamp(-most, most);
     }
 
     /// How fast to turn, to get onto the middle line of the dock and along it. Backwards, the robot steers the other way by itself.
@@ -404,24 +435,29 @@ impl Docking {
     fn wait(&mut self) -> DockProgress {
         self.speed = 0.0;
         self.waiting += self.limits.interval;
-        if self.waiting > self.guide.patience_seconds() {
+        if self.waiting > self.guide.patience().get::<second>() {
             self.state = State::GaveUp(Reason::Blocked);
             return DockProgress::GaveUp(Reason::Blocked);
         }
         DockProgress::Waiting
     }
 
-    /// Whether the lidar sees something on the way of the robot, as far as it gets until it can stand still. What is farther
+    /// Whether something is on the way of the robot, by the lidar or by a closed zone, as far as it gets until it can stand still. What is farther
     /// ahead than `dock_from` metres is the dock itself.
-    fn is_blocked(&self, scan: &ScanPoints, direction: f64, left: f64, dock_from: f64) -> bool {
+    fn is_blocked(&self, points: &[Vector2<f64>], direction: f64, left: f64, dock_from: f64) -> bool {
         let reach = self.limits.outline.largest() + self.limits.room;
         let stopping = self.limits.interval * self.speed.abs() + self.speed * self.speed / (2.0 * self.limits.slower);
         let far = (reach + stopping + self.limits.room).min(reach + left).min(dock_from);
-        scan.points().iter().any(|point| {
+        points.iter().any(|point| {
             let ahead = point.x * direction;
             ahead > 0.0 && ahead < far && point.y.abs() < reach
         })
     }
+}
+
+/// The same angle, from minus half a turn to half a turn.
+fn off_angle(radians: f64) -> f64 {
+    radians.sin().atan2(radians.cos())
 }
 
 fn position(pose: &PlanarPose) -> Vector2<f64> {

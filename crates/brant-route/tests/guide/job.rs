@@ -1,7 +1,7 @@
 //! Whether a robot gets unstuck by itself, and does the whole job.
 
 use super::{OFFICE, config, office, points_of, with_box};
-use brant_route::{Attempt, Guide, Job, JobProgress, Reason, RouteError, Speeds, Stop};
+use brant_route::{Attempt, Guide, Job, JobProgress, Lane, Reason, RouteError, Speeds, Stop, Traffic};
 use brant_world::{FloorPlan, LidarConfig, LidarRobot, Seen, position};
 use strapdown::Micros;
 use strapdown::nalgebra::Vector2;
@@ -156,6 +156,37 @@ fn it_forgets_a_box_that_is_gone() {
         drive.robot.change_plan(office());
         drive.job.carry_on();
         assert_eq!(drive.go(), end);
+    }
+}
+
+/// A box stands in its lane, and to back up would be against the traffic behind it.
+#[test]
+fn it_does_not_back_up_against_its_lane() {
+    let lane = |ends: [[f64; 2]; 2]| {
+        let ends = ends.map(Vector2::from).to_vec();
+        Lane::new(ends, Length::new::<meter>(1.8), Traffic::OneWay).unwrap()
+    };
+    let east = lane([[5.5, 0.0], [5.5, 16.0]]);
+    let stop = Stop {
+        place: FAR.into(),
+        heading: None,
+    };
+    let guide = Guide::new(&OFFICE, config()).unwrap();
+    for (lanes, is_back) in [(vec![], true), (vec![east], false)] {
+        let mut drive = Drive::new(closed(), &[FAR]);
+        drive.job = Job::new(guide.clone().with_lanes(lanes), vec![stop]).unwrap();
+        drive = drive.with_attempts(&[back_up(20.0)]);
+        let mut farthest = f64::NEG_INFINITY;
+        let mut back = 0.0_f64;
+        for _ in 0..6000 {
+            drive.tick();
+            let east = position(&drive.robot.pose()).y;
+            farthest = farthest.max(east);
+            back = back.max(farthest - east);
+        }
+        assert_eq!(drive.go(), JobProgress::GaveUp(0, Reason::NoWay));
+        assert_eq!(back > 0.15, is_back, "{back}");
+        assert!(is_back || back < 0.02, "{back}");
     }
 }
 

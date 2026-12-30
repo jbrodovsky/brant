@@ -15,7 +15,8 @@ changing the underlying occupancy map.
 
 A `Lane` makes the floor outside of it count as four times as long, and its edges as twice as long, so the fastest way follows its
 middle. On a one-way lane, the wave spreads only against the traffic: a cell takes no travel time from a neighbour that a robot would
-have to drive to against the lane.
+have to drive to against the lane. The guide also knows how long the way truly takes, and goes by that when it decides whether the robot
+is still getting nearer to its goal.
 
 ### Local arc selection
 
@@ -25,7 +26,7 @@ window approach, [Fox and others, 1997](https://doi.org/10.1109/100.580977)). No
 
 ### Rows over a whole floor
 
-`Coverage` lays rows as wide as the tool over the floor where the robot fits (a boustrophedon, [Choset, 2000](https://doi.org/10.1023/A:1008958800904), without its cells). It takes the direction, north or east, that needs
+`Coverage` lays rows beside each other, a little narrower than the tool, over the floor where the robot fits (a boustrophedon, [Choset, 2000](https://doi.org/10.1023/A:1008958800904), without its cells). It takes the direction, north or east, that needs
 fewer rows, and always drives next the row whose end the robot gets to first, by the same travel-time field. The stops of a row tell the
 robot to point along it, so it drives a straight line.
 
@@ -52,7 +53,8 @@ distance that it drives, not with time, so it steers the same forwards and backw
 
 ## Related pages
 
-- [Driving to a goal](../learn/rooms/driving.md): run `Guide`, `Job`, `Zone` layers, `Lane`s, `Coverage` and `Docking` in the simulated office.
+- [Driving to a goal](../learn/rooms/driving.md): run `Guide`, `Job`, `Zone` layers and `Lane`s in the simulated office, and `Coverage` and `Docking`
+  in a room.
 - [Stopping before a collision](../learn/rooms/guard.md): enforce stopping-distance safety before the motors.
 - [Drive](../guides/cli/drive.md): configure goals and zones from the command line.
 - [Car paths](car-paths.md): planning for vehicles that cannot turn on the spot.

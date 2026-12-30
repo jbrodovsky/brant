@@ -18,7 +18,7 @@ use strapdown::{NavError, PlanarPose};
 use crate::RouteError;
 use crate::driver::{Drive, Driver, Limits, Speeds};
 use crate::error::check_positive;
-use crate::ground::Ground;
+use crate::ground::{Frame, Ground};
 use crate::lane::{Lane, LaneMap};
 use crate::layer::{Layer, Rules};
 use crate::shape::RobotShape;
@@ -279,11 +279,17 @@ impl Guide {
     /// The robot leaves a lane to get to a goal beside it, and around something that is in the way, but else only if the way along the
     /// lanes is several times as long. It may enter and leave a lane from the side anywhere, and turns where lanes cross. **It never
     /// plans a way against a one-way lane**, not even around something. If that is the only way to a goal, it gives up with [`Reason::NoWay`].
+    /// A [`Job`](crate::Job) doesn't back up against one either.
     #[must_use]
     pub fn with_lanes(mut self, lanes: Vec<Lane>) -> Self {
-        self.lane_map = Arc::new(LaneMap::of(&lanes, Ground::new(&self.map, &[]).frame()));
+        self.lane_map = Arc::new(LaneMap::of(&lanes, &Frame::of(&self.map)));
         self.lanes = lanes;
         self
+    }
+
+    /// Whether it keeps to lanes.
+    pub(crate) const fn has_lanes(&self) -> bool {
+        !self.lanes.is_empty()
     }
 
     /// Where it can drive by the map and the layers, and what the robot can do.
@@ -300,7 +306,9 @@ impl Guide {
         self.seen = nothing_seen(map)?;
         self.map = map.clone();
         let ground = Ground::new(map, &self.layers);
-        self.lane_map = Arc::new(LaneMap::of(&self.lanes, ground.frame()));
+        if !self.lane_map.is_for(ground.frame()) {
+            self.lane_map = Arc::new(LaneMap::of(&self.lanes, ground.frame()));
+        }
         self.rules = ground.rules().clone();
         if let Some(trip) = &mut self.trip {
             trip.planned = f64::INFINITY;
@@ -332,6 +340,26 @@ impl Guide {
             least_turn: f64::INFINITY,
             detours: 0,
         });
+        Ok(())
+    }
+
+    /// Moves the goal a little, once the robot knows better where it is. The time without progress goes on, so that a goal that never
+    /// comes to rest doesn't keep the robot from giving up.
+    ///
+    /// Returns [`RouteError::GoalTaken`] if the robot doesn't fit there. It keeps its old goal then.
+    pub(crate) fn move_goal(&mut self, goal: Vector2<f64>, heading: Option<Angle>) -> Result<(), RouteError> {
+        let Some(trip) = &mut self.trip else {
+            return self.go_to(goal, heading);
+        };
+        let ground = Ground::new(&self.map, &self.layers).without(&self.seen);
+        // Something that was seen there lately may be gone soon. So only the map refuses a goal, as for any other.
+        let ways = Ways::on_lanes(goal, &ground, &self.limits, &self.lane_map);
+        if ways.is_none() {
+            let ground = Ground::new(&self.map, &self.layers);
+            Ways::to(goal, &ground, &self.limits).ok_or(RouteError::GoalTaken)?;
+        }
+        (trip.goal, trip.heading, trip.ways) = (goal, heading, ways);
+        self.driver.renew_goal();
         Ok(())
     }
 
@@ -377,6 +405,12 @@ impl Guide {
         Cow::Owned(scan.points().iter().copied().chain(edges).collect())
     }
 
+    /// Whether the robot wouldn't drive against a lane if it backed up.
+    pub(crate) fn may_back_up(&self, pose: &PlanarPose) -> bool {
+        let ahead = Rotation2::new(pose.heading.get::<radian>()) * Vector2::x();
+        self.lane_map.allows(position(pose), -ahead)
+    }
+
     /// The time from one scan to the next.
     pub(crate) const fn interval(&self) -> Time {
         self.config.interval
@@ -388,11 +422,6 @@ impl Guide {
     }
 
     /// How long a full turn takes.
-    /// How long it goes without progress before it gives up, in seconds.
-    pub(crate) fn patience_seconds(&self) -> f64 {
-        self.config.patience.get::<second>()
-    }
-
     pub(crate) const fn seconds_for_a_turn(&self) -> f64 {
         std::f64::consts::TAU / self.limits.turn
     }

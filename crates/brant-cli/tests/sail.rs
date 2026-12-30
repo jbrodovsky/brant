@@ -483,6 +483,10 @@ fn the_config_of_a_trip_can_have_the_table_of_an_extension() {
         let error = SailConfig::read(&path).unwrap_err().to_string();
         assert!(error.contains("unknown field `fog`"), "{error}");
         if let Some(refusal) = refusal {
+            // The extension is asked once the trip could start, so its mission has to be found from here, too.
+            let mut config = config;
+            let mission = config.mission.as_mut().unwrap();
+            mission.file = examples.join("..").join(&mission.file);
             let error = sail::run_extended(&config, &Fog, table.unwrap()).unwrap_err();
             assert_eq!(error.to_string(), refusal);
         }
