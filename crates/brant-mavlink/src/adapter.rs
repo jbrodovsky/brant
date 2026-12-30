@@ -7,7 +7,7 @@ use brant_msgs::{FromVehicle, ToVehicle};
 use mavlink::dialects::common::{
     MANUAL_CONTROL_DATA, MISSION_ACK_DATA, MISSION_COUNT_DATA, MISSION_CURRENT_DATA, MISSION_ITEM_INT_DATA,
     MISSION_ITEM_REACHED_DATA, MISSION_REQUEST_INT_DATA, MavCmd, MavMessage, MavMissionResult, MavMissionType,
-    MavParamError, MavParamType, MavResult, MavSeverity, MissionState, ODOMETRY_DATA, PARAM_ERROR_DATA,
+    MavParamError, MavParamType, MavResult, MavSeverity, MissionState, ODOMETRY_DATA, PARAM_ERROR_DATA, PARAM_SET_DATA,
     PARAM_VALUE_DATA, SET_POSITION_TARGET_LOCAL_NED_DATA, TIMESYNC_DATA,
 };
 use mavlink::types::CharArray;
@@ -21,6 +21,7 @@ use crate::mission::{Next, Refused, Transfer};
 use crate::modes::{listed, mode_of};
 use crate::news;
 use crate::odometry::fixes;
+use crate::parameters::{Parameter, ParameterRefusal, ParameterWish, Parameters, ParametersError, SYSTEM_ID};
 use crate::reader::{Content, Heard, Peer};
 use crate::settings::{OdometryOrigin, Settings, SettingsError};
 use crate::vehicle::{Vehicle, version};
@@ -60,6 +61,7 @@ pub struct Adapter {
     transfer: Option<Transfer>,
     asked: Option<Asked>,
     hand: Hand,
+    parameters: Parameters,
     next_heartbeat: Micros,
     /// The last item that the vehicle has flown to, counted from 0, and whether it has flown since it got its mission.
     current_item: u16,
@@ -85,10 +87,41 @@ impl Adapter {
             transfer: None,
             asked: None,
             hand: Hand::default(),
+            parameters: Parameters::none(),
             next_heartbeat: Micros(0),
             current_item: 0,
             has_flown: false,
         })
+    }
+
+    /// Takes the settings that a ground station can read, in the place of those before. They come after `MAV_SYS_ID` in
+    /// its list, in this order.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ParametersError`] if there are too many, or if MAVLink can't say one of them.
+    pub fn set_parameters(&mut self, parameters: &[Parameter]) -> Result<(), ParametersError> {
+        self.parameters = Parameters::new(parameters)?;
+        Ok(())
+    }
+
+    /// The vehicle has taken what `wish` asked for, and the parameter is `value` now: the ground station hears that, and
+    /// so does everybody who asks later. Nothing happens if there is no such parameter any more, or if `value` isn't
+    /// finite.
+    pub fn accept_parameter(&mut self, wish: &ParameterWish, value: f32, out: &mut impl FnMut(Output)) {
+        if let Some((place, parameter)) = self.parameters.set(wish.name, value) {
+            self.tell_parameter(place, parameter, out);
+        }
+    }
+
+    /// The vehicle hasn't taken what `wish` asked for: the ground station hears that the value is out of range, or that
+    /// it isn't allowed now.
+    pub fn refuse_parameter(&mut self, wish: &ParameterWish, why: ParameterRefusal, out: &mut impl FnMut(Output)) {
+        let error = match why {
+            ParameterRefusal::Value => MavParamError::MAV_PARAM_ERROR_VALUE_OUT_OF_RANGE,
+            ParameterRefusal::NotNow => MavParamError::MAV_PARAM_ERROR_PERMISSION_DENIED,
+        };
+        self.say_parameter_error(wish.from, -1, wish.name.into(), error, out);
     }
 
     /// Does what the time asks for: heartbeats, and asking again for what hasn't come. Call it ten times a second or
@@ -356,15 +389,8 @@ impl Adapter {
             MavMessage::MISSION_REQUEST_INT(request) => self.send_item(from, request.seq, request.mission_type, out),
             MavMessage::MISSION_CLEAR_ALL(request) => self.clear(from, request.mission_type, out),
             MavMessage::PARAM_REQUEST_READ(wish) => self.read_parameter(from, wish.param_index, wish.param_id, out),
-            MavMessage::PARAM_REQUEST_LIST(_) => self.tell_parameter(out),
-            MavMessage::PARAM_SET(wish) => {
-                let error = if is_the_parameter(&wish.param_id) {
-                    MavParamError::MAV_PARAM_ERROR_READ_ONLY
-                } else {
-                    MavParamError::MAV_PARAM_ERROR_DOES_NOT_EXIST
-                };
-                self.refuse_parameter(from, -1, wish.param_id, error, out);
-            }
+            MavMessage::PARAM_REQUEST_LIST(_) => self.tell_parameters(out),
+            MavMessage::PARAM_SET(wish) => self.set_parameter(now, from, wish, out),
             MavMessage::TIMESYNC(question) => self.tell_time(now, from, question, out),
             MavMessage::ODOMETRY(odometry) => self.hear_odometry(now, from, odometry, out),
             MavMessage::MANUAL_CONTROL(control) => {
@@ -524,13 +550,32 @@ impl Adapter {
 
     // ---- Parameters ----
 
-    /// Says the one parameter that there is.
-    fn tell_parameter(&mut self, out: &mut impl FnMut(Output)) {
+    /// Says every parameter: the system id first, and then those that the adapter was given.
+    fn tell_parameters(&mut self, out: &mut impl FnMut(Output)) {
+        self.tell_system_id(out);
+        let parameters = self.parameters;
+        for (place, parameter) in parameters.all() {
+            self.tell_parameter(place, parameter, out);
+        }
+    }
+
+    fn tell_system_id(&mut self, out: &mut impl FnMut(Output)) {
+        let value = f32::from(self.voice.system());
+        self.say_parameter(0, SYSTEM_ID, value, out);
+    }
+
+    fn tell_parameter(&mut self, place: usize, parameter: Parameter, out: &mut impl FnMut(Output)) {
+        self.say_parameter(place.saturating_add(1), parameter.name, parameter.value, out);
+    }
+
+    /// Says a parameter with this index, at which the system id has 0.
+    fn say_parameter(&mut self, index: usize, name: &str, param_value: f32, out: &mut impl FnMut(Output)) {
+        let count = self.parameters.count().saturating_add(1);
         let value = PARAM_VALUE_DATA {
-            param_value: f32::from(self.voice.system()),
-            param_count: 1,
-            param_index: 0,
-            param_id: THE_PARAMETER.into(),
+            param_value,
+            param_count: u16::try_from(count).unwrap_or(u16::MAX),
+            param_index: u16::try_from(index).unwrap_or(u16::MAX),
+            param_id: name.into(),
             param_type: MavParamType::MAV_PARAM_TYPE_REAL32,
         };
         self.voice.say(&MavMessage::PARAM_VALUE(value), out);
@@ -538,15 +583,44 @@ impl Adapter {
 
     /// Somebody wants to know a parameter by its index, or by its name if the index is negative.
     fn read_parameter(&mut self, from: Peer, index: i16, name: CharArray<16>, out: &mut impl FnMut(Output)) {
-        if index == 0 || (index < 0 && is_the_parameter(&name)) {
-            self.tell_parameter(out);
-        } else {
-            let error = MavParamError::MAV_PARAM_ERROR_DOES_NOT_EXIST;
-            self.refuse_parameter(from, index, name, error, out);
+        let found = match usize::try_from(index) {
+            Ok(0) => return self.tell_system_id(out),
+            Ok(index) => {
+                let place = index.saturating_sub(1);
+                self.parameters.at(place).map(|parameter| (place, parameter))
+            }
+            Err(_) if name.to_str() == Ok(SYSTEM_ID) => return self.tell_system_id(out),
+            Err(_) => name.to_str().ok().and_then(|name| self.parameters.named(name)),
+        };
+        match found {
+            Some((place, parameter)) => self.tell_parameter(place, parameter, out),
+            None => self.say_parameter_error(from, index, name, MavParamError::MAV_PARAM_ERROR_DOES_NOT_EXIST, out),
         }
     }
 
-    fn refuse_parameter(
+    /// Somebody wants a parameter to have another value. Whoever has the vehicle is asked, if it can be at all.
+    fn set_parameter(&mut self, now: Micros, from: Peer, message: &PARAM_SET_DATA, out: &mut impl FnMut(Output)) {
+        let (name, value) = (message.param_id, message.param_value);
+        let found = name.to_str().ok().and_then(|name| self.parameters.named(name));
+        let error = match found {
+            None if name.to_str() == Ok(SYSTEM_ID) => MavParamError::MAV_PARAM_ERROR_READ_ONLY,
+            None => MavParamError::MAV_PARAM_ERROR_DOES_NOT_EXIST,
+            Some((_, parameter)) if !parameter.can_be_set => MavParamError::MAV_PARAM_ERROR_READ_ONLY,
+            Some(_) if !value.is_finite() => MavParamError::MAV_PARAM_ERROR_VALUE_OUT_OF_RANGE,
+            // A law that changes under a vehicle that flies by it is another thing to get right.
+            // One that isn't heard may fly.
+            Some(_) if self.vehicle.armed().is_some() || !self.vehicle.is_heard(now) => {
+                MavParamError::MAV_PARAM_ERROR_PERMISSION_DENIED
+            }
+            Some((_, parameter)) => {
+                let name = parameter.name;
+                return out(Output::Parameter(ParameterWish { name, value, from }));
+            }
+        };
+        self.say_parameter_error(from, -1, name, error, out);
+    }
+
+    fn say_parameter_error(
         &mut self,
         from: Peer,
         param_index: i16,
@@ -847,15 +921,6 @@ impl Adapter {
 
 fn is_over(since: Micros, now: Micros) -> bool {
     now.since(since).is_some_and(|age| age >= PATIENCE)
-}
-
-/// The one parameter that there is: the vehicle's system id. It can be read, and not set. A ground station such as
-/// QGroundControl asks for a list of parameters first of all, and MAVLink can't say that a list is empty. Without an
-/// answer it asks again and again for two minutes, and doesn't get to the mission in that time.
-const THE_PARAMETER: &str = "MAV_SYS_ID";
-
-fn is_the_parameter(name: &CharArray<16>) -> bool {
-    name.to_str() == Ok(THE_PARAMETER)
 }
 
 /// The messages that ask for something, and for which MAVLink has no answer. Whoever sends one of these believes that it
