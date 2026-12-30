@@ -143,8 +143,8 @@ commands are for Ubuntu, and the recipes need a Linux with bash and coreutils, f
 | Tool | Recipes that need it | Install |
 |---|---|---|
 | [just](https://github.com/casey/just) | all of them | `cargo install --locked just` |
-| [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) | `just deny`, `just audit` | `cargo install --locked cargo-deny` |
-| [uv](https://docs.astral.sh/uv/) | `just user-guide`, `just viewer`, `just python`, `just scoreboard-check`, `just serve`, `just fmt-fix` | from its site |
+| [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) 0.19 or newer | `just deny`, `just audit` | `cargo install --locked cargo-deny` |
+| [uv](https://docs.astral.sh/uv/) | `just user-guide`, `just viewer`, `just python`, `just scoreboard-check`, `just serve`, `just view`, `just scoreboard`, `just fmt-fix` | from its site |
 | [cargo-about](https://github.com/EmbarkStudios/cargo-about) | `just python` | `cargo install --locked cargo-about --features cli` |
 | [QEMU](https://www.qemu.org) | `just starter`: the starter's flight on an emulated Cortex-M7 | `sudo apt install --no-install-recommends qemu-system-arm` |
 
