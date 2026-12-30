@@ -381,6 +381,37 @@ fn a_record_cannot_have_a_field_that_the_log_adds() {
     assert!(Record::new("step", &json!({"vehicles": 1})).is_ok());
 }
 
+/// Writes a record that it made by hand, with a field of the log's own.
+struct ByHand;
+
+impl Extension for ByHand {
+    fn name(&self) -> &'static str {
+        "by-hand"
+    }
+
+    fn begin(&self, _: Table, _: &RunStart) -> Result<Box<dyn Participant>, Cause> {
+        Ok(Box::new(Self))
+    }
+}
+
+impl Participant for ByHand {
+    fn step(&mut self, step: &mut Step<'_>) -> Result<(), Cause> {
+        step.records.push(Record {
+            name: "step",
+            fields: serde_json::Map::from_iter([("time_us".into(), 1.into())]),
+        });
+        Ok(())
+    }
+}
+
+#[test]
+fn a_record_made_by_hand_is_checked_on_its_way_to_the_log() {
+    let error = run_extended(&on_a_line("extension_by_hand"), &ByHand, Table::new()).unwrap_err();
+    let wanted =
+        "the extension `by-hand` failed: the record `step` can't have a field `time_us`, which the log adds itself";
+    assert!(error.to_string().contains(wanted), "{error}");
+}
+
 /// Counts how often it was asked to begin.
 struct Counted(std::sync::atomic::AtomicU32);
 

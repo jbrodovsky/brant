@@ -83,7 +83,7 @@ impl Participation {
             records: &mut records,
         };
         participant.step(&mut step).map_err(|cause| Failed { name, cause })?;
-        Ok(items(name, time, records))
+        items(name, time, records)
     }
 
     /// [`step`](Self::step) for an autopilot that navigates up to the sample of the IMU. So that has to be the last of the `events`, and
@@ -109,7 +109,7 @@ impl Participation {
             return Ok(Vec::new());
         };
         let records = participant.introduce().map_err(|cause| Failed { name, cause })?;
-        Ok(items(name, time, records))
+        items(name, time, records)
     }
 
     pub(crate) fn summary(&self) -> Option<(&'static str, ExtensionSummary)> {
@@ -118,11 +118,17 @@ impl Participation {
     }
 }
 
-fn items(extension: &str, time: Micros, records: Vec<Record>) -> Vec<LogItem> {
-    let item = |Record { name, fields }| LogItem::Extra {
-        name: format!("{extension}/{name}"),
-        time,
-        fields,
+fn items(extension: &'static str, time: Micros, records: Vec<Record>) -> Result<Vec<LogItem>, Failed> {
+    let item = |record: Record| {
+        record.check().map_err(|refusal| Failed {
+            name: extension,
+            cause: refusal.into(),
+        })?;
+        Ok(LogItem::Extra {
+            name: format!("{extension}/{}", record.name),
+            time,
+            fields: record.fields,
+        })
     };
     records.into_iter().map(item).collect()
 }

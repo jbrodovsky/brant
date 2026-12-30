@@ -178,7 +178,8 @@ const RESERVED_FIELDS: [&str; 2] = ["vehicle", "time_us"];
 pub struct Record {
     /// Its channel is `/extra/<name of the extension>/<name>`.
     pub name: &'static str,
-    /// The fields of its JSON object. None can be called `vehicle` or `time_us`, which the log adds: [`new`](Self::new) refuses them.
+    /// The fields of its JSON object. None can be called `vehicle` or `time_us`, which the log adds: [`new`](Self::new) refuses them, and a record
+    /// that was made without it is refused when it is on its way to the log.
     pub fields: Map<String, Value>,
 }
 
@@ -189,12 +190,23 @@ impl Record {
     ///
     /// Returns an error if `content` isn't an object in JSON, or has a field `vehicle` or `time_us`, which the log adds itself.
     pub fn new(name: &'static str, content: &impl Serialize) -> Result<Self, serde_json::Error> {
-        let fields: Map<String, Value> = serde_json::from_value(serde_json::to_value(content)?)?;
-        if let Some(taken) = RESERVED_FIELDS.iter().find(|field| fields.contains_key(**field)) {
-            let refusal = format!("the record `{name}` can't have a field `{taken}`, which the log adds itself");
-            return Err(serde::de::Error::custom(refusal));
-        }
-        Ok(Self { name, fields })
+        let record = Self {
+            name,
+            fields: serde_json::from_value(serde_json::to_value(content)?)?,
+        };
+        record.check()?;
+        Ok(record)
+    }
+
+    /// Refuses a field that the log adds itself. Every record passes here once more on its way to the log, since one can be made
+    /// without [`new`](Self::new).
+    pub(crate) fn check(&self) -> Result<(), serde_json::Error> {
+        let Some(taken) = RESERVED_FIELDS.iter().find(|field| self.fields.contains_key(**field)) else {
+            return Ok(());
+        };
+        let name = self.name;
+        let refusal = format!("the record `{name}` can't have a field `{taken}`, which the log adds itself");
+        Err(serde::de::Error::custom(refusal))
     }
 }
 
