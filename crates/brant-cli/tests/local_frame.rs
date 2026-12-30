@@ -343,10 +343,10 @@ fn a_boat_sails_a_mission_in_a_harbour() {
     ] {
         let mut config = in_a_harbour(name, frame);
         config.sensors = sensors;
-        config.source.current = CurrentConfig {
+        config.source.current = Some(CurrentConfig {
             to_north_m_s: 0.1,
             to_east_m_s: -0.2,
-        };
+        });
         config.source.waves = Some(WavesConfig {
             height_m: 0.1,
             period_s: 2.5,

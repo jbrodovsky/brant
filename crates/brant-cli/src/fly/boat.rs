@@ -146,7 +146,7 @@ fn setup(config: &SailConfig) -> Result<Setup<'_, Otter>, FlightError> {
         &Water::sea(start.place.height()),
     )?;
     let current = water.current.norm();
-    check_current(current, Otter::mission_style().speed)?;
+    check_current(current, Otter::mission_style().speed, &config.source)?;
     let on_board = config.sensors_on_board();
     sensors::check_for_mission(&on_board, false)?;
     let suite = sensors::suite(&on_board, Sources::All, config.source.seed)?;
@@ -202,7 +202,7 @@ fn setup_in_a_harbour<'a>(config: &'a SailConfig, frame: &LocalFrame) -> Result<
     )?;
     let current = water.current.norm();
     let style = harbour_style().map_err(|fault| vehicle.refuse(fault))?;
-    check_current(current, style.speed)?;
+    check_current(current, style.speed, &config.source)?;
     let calm = Environment {
         earth: Earth::local(),
         wind: Wind::Calm,
@@ -266,8 +266,7 @@ fn surroundings(source: &WaterSource) -> Result<Surroundings, FlightError> {
     let section = Section::new("[source]");
     let mut surroundings = around::read(source.surroundings.as_deref())
         .map_err(|error| section.refuse(format!("surroundings: {error}")))?;
-    let is_stated = source.waves.is_some() || source.current != CurrentConfig::default();
-    if surroundings.water.is_some() && is_stated {
+    if surroundings.water.is_some() && states_water(source) {
         let problem = "surroundings: the file has a `[water]` too, so leave out `current` and `waves` here";
         return Err(section.refuse(problem));
     }
@@ -275,11 +274,23 @@ fn surroundings(source: &WaterSource) -> Result<Surroundings, FlightError> {
     Ok(surroundings)
 }
 
+const fn states_water(source: &WaterSource) -> bool {
+    source.waves.is_some() || source.current.is_some()
+}
+
+/// What to call the `part` of the water, by the file that says it: `current` or `waves`.
+fn section_of_water(source: &WaterSource, part: &str) -> Section {
+    match &source.surroundings {
+        Some(file) if !states_water(source) => Section::new(&format!("{part} in [water] of {}", file.display())),
+        _ => Section::new(&format!("[source.{part}]")),
+    }
+}
+
 fn water_of(source: &WaterSource) -> MovingWater {
     let CurrentConfig {
         to_north_m_s,
         to_east_m_s,
-    } = source.current;
+    } = source.current.unwrap_or_default();
     MovingWater {
         current: Current {
             to_north_m_s,
@@ -300,15 +311,20 @@ fn water_of(source: &WaterSource) -> MovingWater {
 }
 
 /// This `water` with the current and the waves of the `surroundings`, which begin at the origin of the `plane`.
-fn water(surroundings: &Surroundings, seed: u64, plane: TangentPlane, water: &Water) -> Result<Water, FlightError> {
+fn water(
+    surroundings: &Surroundings,
+    source: &WaterSource,
+    plane: TangentPlane,
+    water: &Water,
+) -> Result<Water, FlightError> {
     let MovingWater { current, waves } = surroundings.water.unwrap_or_default();
-    let section = Section::new("[source.current]");
+    let section = section_of_water(source, "current");
     let current: Vec3<Ned, LinearVelocity> = Vec3::north_east_down::<velocity::meter_per_second>(
         section.finite("to_north_m_s", current.to_north_m_s)?,
         section.finite("to_east_m_s", current.to_east_m_s)?,
         0.0,
     );
-    let waves = waves.map(|config| self::waves(config, plane, seed)).transpose()?;
+    let waves = waves.map(|config| self::waves(config, plane, source)).transpose()?;
     Ok(Water {
         current,
         waves,
@@ -316,8 +332,8 @@ fn water(surroundings: &Surroundings, seed: u64, plane: TangentPlane, water: &Wa
     })
 }
 
-fn waves(config: WavesTowards, plane: TangentPlane, seed: u64) -> Result<Waves, FlightError> {
-    let section = Section::new("[source.waves]");
+fn waves(config: WavesTowards, plane: TangentPlane, source: &WaterSource) -> Result<Waves, FlightError> {
+    let section = section_of_water(source, "waves");
     let WavesTowards {
         height_m,
         period_s,
@@ -326,17 +342,17 @@ fn waves(config: WavesTowards, plane: TangentPlane, seed: u64) -> Result<Waves, 
     let towards = Angle::new::<angle::degree>(section.within("towards_deg", towards_deg, &(-360.0..=360.0))?);
     let height = Length::new::<length::meter>(section.zero_or_more("height_m", height_m)?);
     let period = Time::new::<time::second>(section.more_than_zero("period_s", period_s)?);
-    Waves::on_plane(plane, towards, height, period, Seed::single(seed)).map_err(|error| section.refuse(error))
+    Waves::on_plane(plane, towards, height, period, Seed::single(source.seed)).map_err(|error| section.refuse(error))
 }
 
 /// Refuses a current against which the boat can't keep the `speed` of its missions.
-fn check_current(current: Velocity, speed: Velocity) -> Result<(), FlightError> {
+fn check_current(current: Velocity, speed: Velocity, source: &WaterSource) -> Result<(), FlightError> {
     let number = |speed: Velocity| speed.get::<velocity::meter_per_second>();
     let (current, speed) = (number(current), number(speed));
     if current + speed <= FASTEST {
         return Ok(());
     }
-    Err(Section::new("[source.current]").refuse(format!(
+    Err(section_of_water(source, "current").refuse(format!(
         "it flows at {current:.1} m/s. The boat goes {FASTEST:.1} m/s through the water at most, and its missions need \
          {speed:.1} m/s over the ground against it"
     )))

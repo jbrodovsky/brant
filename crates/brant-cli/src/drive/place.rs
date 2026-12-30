@@ -85,14 +85,25 @@ pub(super) fn check(navigation: &NavigationConfig) -> Result<(), DriveError> {
     Err(refuse(section, problem))
 }
 
-/// The floor `plan` with the robot where `[navigation.start]` of `file` says.
+/// The floor `plan` with the robot where `[navigation.start]` of `file` says. Nothing of the `surroundings` may stand there.
 pub(super) fn with_start(
     plan: FloorPlan,
     surroundings: &Surroundings,
     file: &DriveFile,
 ) -> Result<FloorPlan, DriveError> {
+    let is_free = |plan: &FloorPlan| {
+        let scene = LidarRobot::scene_among(plan.clone(), surroundings);
+        scene
+            .is_touched_by(LidarRobot::radius(), &plan.start())
+            .map(|touches| !touches)
+    };
     let Some(start) = &file.navigation.start else {
-        return Ok(plan);
+        if is_free(&plan)? {
+            return Ok(plan);
+        }
+        let problem = "surroundings: the robot would touch something at the start of the floor plan. Move that, or give the robot \
+                       another start in `[navigation.start]`";
+        return Err(refuse("[source]", problem));
     };
     let section = "[navigation.start]";
     if file.map.is_some() {
@@ -102,7 +113,7 @@ pub(super) fn with_start(
     }
     let start = pose(start).map_err(|problem| refuse(section, problem))?;
     let plan = plan.with_start(start)?;
-    if LidarRobot::scene_among(plan.clone(), surroundings).is_touched_by(LidarRobot::radius(), &start)? {
+    if !is_free(&plan)? {
         return Err(refuse(section, "the robot would touch a wall or something else there"));
     }
     Ok(plan)

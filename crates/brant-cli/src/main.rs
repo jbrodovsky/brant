@@ -691,7 +691,7 @@ fn examine(
     })
 }
 
-/// Drives as `config` says. Returns the summary, or prints it if the robot didn't get everywhere without touching a wall.
+/// Drives as `config` says. Returns the summary, or prints it if the robot didn't get everywhere without touching something.
 fn drive_as(config: &DriveConfig) -> Result<String, Box<dyn Error>> {
     let summary = drive::run(config)?;
     let text = with_folder(&summary, &config.output);
@@ -702,7 +702,7 @@ fn drive_as(config: &DriveConfig) -> Result<String, Box<dyn Error>> {
     Err(match &summary.stopped {
         Some(why @ Stopped::StillArmed) => format!("the drive has no end: {why}"),
         Some(why) => format!("the robot stopped before its last goal: {why}"),
-        None => "the robot gave a goal up or touched a wall".to_owned(),
+        None => "the robot gave a goal up or touched something".to_owned(),
     }
     .into())
 }
