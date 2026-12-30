@@ -3,6 +3,7 @@
 use std::fmt;
 
 use brant_world::Scan;
+use serde_json::{Map, Value};
 use strapdown::{Micros, NavSolution, SensorEvent, SensorSample};
 use strapdown_cli::log::LogItem;
 use strapdown_physics::BodyState;
@@ -74,7 +75,9 @@ impl Participation {
         let done = named.participant.step(&mut step);
         named.ranking = step.ranking;
         done.map_err(|cause| Failed { name, cause })?;
-        Ok(items(name, time, records))
+        let mut items = items(name, time, records);
+        items.extend(named.ranking.as_ref().map(|ranking| order(name, time, ranking)));
+        Ok(items)
     }
 
     /// [`step`](Self::step) for an autopilot that navigates up to the sample of the IMU. So that has to be the last of the `events`, and
@@ -121,4 +124,18 @@ fn items(extension: &str, time: Micros, records: Vec<Record>) -> Vec<LogItem> {
         fields,
     };
     records.into_iter().map(item).collect()
+}
+
+/// What the log has of an order of the sources of positions, on the channel `/extra/<name of the extension>/ranking`. Without it,
+/// nobody who reads the log later could tell why the estimator passed over fixes that are in it.
+fn order(extension: &str, time: Micros, ranking: &SourceRanking) -> LogItem {
+    let best_first: Vec<Value> = ranking.named().map(|source| source.to_string().into()).collect();
+    LogItem::Extra {
+        name: format!("{extension}/ranking"),
+        time,
+        fields: Map::from_iter([
+            ("best_first".into(), best_first.into()),
+            ("others_count".into(), ranking.allows_others().into()),
+        ]),
+    }
 }

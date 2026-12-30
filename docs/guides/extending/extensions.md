@@ -1,7 +1,8 @@
 # Add to simulated flights
 
 Let a program of your own take part in what `brant fly`, `brant drive` and `brant sail` simulate: change what the sensors measure, add a sensor that Brant doesn't
-simulate, or watch the sensors and record what you make of them. The autopilot doesn't notice. It gets sensor events as always.
+simulate, or watch the sensors and record what you make of them. The autopilot doesn't notice. It gets sensor events as always. An extension can also
+tell it which source of positions to trust, as a program on the vehicle could.
 
 ## Before you start
 
@@ -63,6 +64,10 @@ The table goes into the config of a drive or a trip in the same way, and `drive`
 What your extension says of the flight is at the end of the summary, and for a flight or a trip with `--json` in the file. Its records are in the log on channels
 that begin with its name, here `/extra/fog/lost`. The changed sensor events are there as the autopilot got them, so `strapdown replay`
 gives the same solutions without your program.
+
+That ends once an extension sets `ranking` in a step, to say which sources of positions the autopilot is to trust. The log keeps the fixes that the
+autopilot then passes over, and a replay uses them. Each such order is in the log on `/extra/<name>/ranking`, with the sources that it names, the best first,
+and whether the others count.
 
 A flight, a drive or a trip whose config doesn't have the table is the same as with plain `brant`, bit for bit. Plain `brant` refuses the table.
 

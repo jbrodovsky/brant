@@ -6,7 +6,8 @@
 //!
 //! - `flight.mcap`, a [log](strapdown_cli::log) with everything that the estimator was given, its solutions and reports, and
 //!   beside them the truth, the actuators, what the path asked for and what the vehicle was doing. A [replay](mod@strapdown_cli::replay) of it with the same
-//!   estimator gives the same solutions and reports, bit for bit.
+//!   estimator gives the same solutions and reports, bit for bit, unless an [extension](crate::extension) gave an order of the
+//!   sources of positions.
 //! - `track.svg`, a plot of the path, the true track, the estimated one and the fixes from above.
 //! - `height-airspeed.svg`, a plot of the height and the airspeed over time.
 //!

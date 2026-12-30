@@ -2,14 +2,17 @@
 //!
 //! An [`Extension`] can change what the sensors of the vehicle measure, take measurements away and add some of its own, before the
 //! autopilot gets them. That is for a sensor that Brant doesn't simulate, for something in the world that disturbs one, or for a
-//! monitor that watches them. **The autopilot doesn't know of it:** it gets sensor events as always.
+//! monitor that watches them. **The autopilot doesn't know of it:** it gets sensor events as always. The one thing that it is told
+//! besides them is an [order of its sources of positions](Step::ranking), which a program on the vehicle may give it as well.
 //!
 //! - It has a [name](Extension::name). The table of that name in the config file of a flight, a drive or a trip is its own, and it
 //!   checks what is in it. Without the table, the extension takes no part, and the files are the same as without it, bit for bit.
 //! - For each flight, drive or trip, it makes a [`Participant`], which gets every [`Step`] of it.
 //! - It can [say](Step::ranking) which source of positions the autopilot is to trust, as something on board could that watches them.
 //! - What it [records](Record) is in the log on channels that begin with its name, such as `/extra/fog/visibility`. A replay passes
-//!   over them. The changed sensor events are in the log as the autopilot got them, so a replay needs no extension.
+//!   over them. The changed sensor events are in the log as the autopilot got them, so a replay needs no extension. **That ends
+//!   with the first order of the sources:** the log keeps the fixes that the autopilot then passes over, and a replay uses them. Each
+//!   order is in the log as a record `ranking` of the extension, with the sources that it names and whether the others count.
 //! - What it has to say [at the end](Participant::summary) is printed below the summary, and written with `--json` where a command
 //!   has that.
 //!
@@ -160,6 +163,14 @@ pub struct Step<'a> {
     /// Put an order here, and the autopilot trusts its sources of positions in that order from this step on. A monitor that finds out
     /// that a receiver is wrong can leave GNSS out with [`SourceRanking::only`], and take it back in later.
     /// [The ranking](brant_flight::ranking) says what follows from an order.
+    ///
+    /// - **An order lasts**, for this flight and those after it, until another one. So give it once, and take it back with
+    ///   [`SourceRanking::default`]. The same order again changes nothing.
+    /// - **Before the vehicle of a mission or a trip is armed, an order also says where it starts from:** that is the place of the best
+    ///   source in the ranking. After a change, the vehicle can only be armed some 6 s later.
+    /// - **This is always `None` when a step begins.** It doesn't say which order holds now.
+    /// - From the first order on, a replay of the log doesn't give the same solutions any more, since the log keeps the fixes that
+    ///   the autopilot passes over. Each order is in the log as a record `ranking` of the extension, so don't use that name yourself.
     ///
     /// A drive goes by its map alone, and passes over this.
     pub ranking: Option<SourceRanking>,

@@ -238,6 +238,45 @@ fn an_extension_takes_part_in_a_mission() {
     assert_eq!(extras(&log, "fog/visibility").len(), 0);
 }
 
+/// The times of the fixes of the receiver that the estimator used.
+fn fused_fixes(log: &[LogItem]) -> Vec<u64> {
+    let fused = |item: &LogItem| match item {
+        LogItem::Report { report, .. } if report.kind == MeasurementKind::GnssPosition => Some(report.measured_at.0),
+        _ => None,
+    };
+    log.iter().filter_map(fused).collect()
+}
+
+/// A mission gives the order to the autopilot on another way than a flight along legs.
+#[test]
+fn an_extension_says_which_source_the_autopilot_trusts_in_a_mission() {
+    let output = folder("extension_ranks_mission");
+    let mission = output.join("mission.toml");
+    fs::write(&mission, UP_AND_DOWN).unwrap();
+    let mut config = one_line(VehicleKind::Multirotor, 1.0, &output);
+    config.leg.clear();
+    config.mission = Some(MissionSource { file: mission });
+    run_extended(&config, &Distrust, fog("from_s = 30.0\nuntil_s = 35.0")).unwrap();
+    let log = read_log(&output.join("flight.mcap"));
+    let fused = fused_fixes(&log);
+    assert!(
+        !fused.iter().any(|time| (31_000_000..35_000_000).contains(time)),
+        "{fused:?}"
+    );
+    assert!(fused.iter().any(|time| *time < 30_000_000) && fused.iter().any(|time| *time > 36_000_000));
+    // The log says why: it has both orders.
+    let orders = extras(&log, "distrust/ranking");
+    assert_eq!(orders.len(), 2);
+    let LogItem::Extra { time, fields, .. } = orders[0] else {
+        panic!("{:?} is no record", orders[0]);
+    };
+    assert_eq!(time.0, 30_000_000);
+    assert_eq!(
+        json!(fields),
+        json!({ "best_first": ["source 9"], "others_count": false })
+    );
+}
+
 #[test]
 fn an_extension_that_fails_ends_the_flight() {
     let config = on_a_line("extension_fails");
