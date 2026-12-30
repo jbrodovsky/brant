@@ -153,11 +153,12 @@ It touched nothing, and was never nearer than 7 cm to a wall.
 
 ![The robot drives into the room in the south-west and sweeps it in rows, up to a few dots at its edges](../../figures/drive-cover.svg)
 
-The red dots on `track.svg` are what is left. The robot tries three times to get to all of it, and the drive fails if a part larger than
-half the tool remains that it could get to. Unless `[route]` says otherwise, it keeps 10 cm from the furniture meanwhile, so that it gets
+The red dots on `track.svg` are what is left. The robot sets out for it again as long as that brings something, at most ten times.
+The drive fails if a part larger than half the tool remains that it could get to. Unless `[route]` says otherwise, it keeps 10 cm from the furniture meanwhile, so that it gets
 closer than on its way to a goal. Closed zones stay closed, and lanes can't be combined with `[cover]`.
 
-The map stays as it is once the robot begins to sweep, so `map.yaml` and `map.record` are what it knew by then. See
+The map stays as it is once the robot begins to sweep, so `map.yaml` and `map.record` are what it knew by then. The robot doesn't sweep what
+it hadn't seen until then, such as the floor behind a cupboard. See
 [the whole floor](../../learn/rooms/driving.md#over-a-whole-floor) for how the rows are laid.
 
 ### Set route preferences

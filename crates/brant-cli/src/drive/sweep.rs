@@ -15,8 +15,8 @@ use super::{Drive, DriveConfig, DriveError, check_route, layers};
 use crate::config::CoverConfig;
 use crate::scene::{PlannedPath, SceneRecord};
 
-/// So often it sets out for what is left. In the first round, something may have been in the way.
-const ROUNDS: usize = 3;
+/// At most so often it sets out for what is left. In the first round, something may have been in the way.
+const MOST_ROUNDS: usize = 10;
 /// How far it keeps from the furniture if nobody says otherwise, in centimetres. A robot that only passes by keeps farther.
 const MARGIN: f64 = 10.0;
 
@@ -97,7 +97,8 @@ impl Drive<'_> {
         layers.extend(sweep.area.clone().map(|area| Arc::new(area) as Arc<dyn Layer>));
         let guide = Guide::new(self.finder.map()?, guide_config(config)?)?.with_layers(layers);
         let mut floor = Coverage::new(&guide, sweep.tool, self.place()).map_err(DriveError::Cover)?;
-        for round in 0..=ROUNDS {
+        let mut left = usize::MAX;
+        for round in 0..=MOST_ROUNDS {
             let stops = match floor.stops(self.place()) {
                 Ok(stops) => stops,
                 // It was pushed to where it can't set out from.
@@ -105,7 +106,9 @@ impl Drive<'_> {
                 Err(source) => return Err(DriveError::Cover(source)),
             };
             summary.is_finished = stops.is_empty();
-            if summary.is_finished || round == ROUNDS {
+            let left_before = std::mem::replace(&mut left, floor.left().count());
+            // If a round brought nothing, neither will the next.
+            if summary.is_finished || round == MOST_ROUNDS || left >= left_before {
                 break;
             }
             let rows = PlannedPath::to_places(stops.iter().map(|stop| [stop.place.x, stop.place.y]));
