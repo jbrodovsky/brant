@@ -161,7 +161,10 @@ impl Mapper {
         })
     }
 
-    /// Everything that the map is made of, to save it and [go on](Self::go_on) with it later. `None` before the first scan.
+    /// Everything that the map is made of, to save it and [go on](Self::go_on) with it later.
+    ///
+    /// `None` before the first scan of a new map. After [`go_on`](Self::go_on), it is the earlier record until the first scan comes,
+    /// so `Some` doesn't mean that this drive has mapped anything.
     pub fn record(&self) -> Option<MapRecord> {
         let mut record = self.record.clone();
         if self.is_new() {
@@ -274,7 +277,8 @@ impl Mapper {
         self.corrections
     }
 
-    /// How many times the robot recognized a place, not counting what was taken back.
+    /// How many times a robot recognized a place, not counting what was taken back. After [`go_on`](Self::go_on), those of the
+    /// earlier drives count, too.
     pub fn loops(&self) -> usize {
         self.record.graph.believed()
     }

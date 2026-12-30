@@ -11,8 +11,9 @@ use crate::{GridConfig, Located, MapError, MapperConfig, OccupancyGrid, ScanPoin
 
 /// A place is seen anew if the robot was this near to it again, in metres.
 const SAME_PLACE: f64 = 0.5;
-/// That has to be this sure, as a standard deviation in metres.
-const SURE: f64 = 0.3;
+/// How the one lies to the other has to be this sure, as standard deviations in metres and radians. Otherwise a wall that is only
+/// thought to be elsewhere would look as if it had moved.
+const SURE: (f64, f64) = (0.05, 0.01);
 /// On one drive, it has to be this many metres of way later.
 const LATER: f64 = 10.0;
 /// Something moved if this many points of a scan are where the other looked through, by at least this many metres.
@@ -21,6 +22,11 @@ const THROUGH: f64 = 0.15;
 /// All around has so many directions. This part of what one view shows has to be in directions in which another shows something, too.
 const DIRECTIONS: usize = 120;
 const LEAST_COVERED: f64 = 0.9;
+/// A view is only double if the other saw as far for this part of its points, give or take so many metres. An open door of 1 m that is
+/// 2 m away takes up 7% of all around.
+const LEAST_SHOWN: f64 = 0.95;
+const AS_FAR: f64 = 0.3;
+
 /// A scan, and where the robot was as seen from the place that it belongs to.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Kept {
@@ -46,7 +52,7 @@ pub(crate) struct View {
 enum Double {
     Earlier,
     Later,
-    /// Each shows something that the other doesn't.
+    /// At least the later one shows something that the other doesn't.
     Neither,
 }
 
@@ -76,9 +82,9 @@ impl View {
         let old_from_here: Vec<_> = earlier.points().iter().map(|point| back.out_of(*point)).collect();
         let new_from_there: Vec<_> = self.points().iter().map(|point| there.out_of(*point)).collect();
         let has_moved = now.count_through(&old_from_here) >= MOVED || before.count_through(&new_from_there) >= MOVED;
-        if !has_moved && before.covers(&new_from_there) {
+        if !has_moved && before.shows(&new_from_there) {
             Double::Later
-        } else if now.covers(&old_from_here) {
+        } else if has_moved && now.covers(&old_from_here) {
             Double::Earlier
         } else {
             Double::Neither
@@ -86,43 +92,63 @@ impl View {
     }
 }
 
-/// How far a scan saw in each direction, in metres: the nearest point there. Infinite where it saw nothing.
-struct Around([f64; DIRECTIONS]);
+/// How far a scan saw in each direction, in metres: the nearest point there and the farthest.
+struct Around([Option<(f64, f64)>; DIRECTIONS]);
 
 impl Around {
     fn new(points: &[Vector2<f64>]) -> Self {
-        let mut around = [f64::INFINITY; DIRECTIONS];
+        let mut around = [None; DIRECTIONS];
         for point in points {
-            if let Some(nearest) = around.get_mut(direction(point)) {
-                *nearest = nearest.min(point.norm());
+            if let Some(seen) = around.get_mut(direction(point)) {
+                let far = point.norm();
+                let (nearest, farthest) = seen.unwrap_or((far, far));
+                *seen = Some((far.min(nearest), far.max(farthest)));
             }
         }
         Self(around)
     }
 
-    fn nearest(&self, direction: usize) -> f64 {
-        let nearest = direction.checked_rem(DIRECTIONS).and_then(|at| self.0.get(at));
-        nearest.copied().unwrap_or(f64::INFINITY)
+    /// What it saw in the direction of a point and in the two beside it.
+    fn towards(&self, point: &Vector2<f64>) -> [Option<(f64, f64)>; 3] {
+        let here = direction(point).saturating_add(DIRECTIONS);
+        [here.saturating_sub(1), here, here.saturating_add(1)].map(|direction| {
+            let seen = direction.checked_rem(DIRECTIONS).and_then(|at| self.0.get(at));
+            seen.copied().flatten()
+        })
     }
 
     /// Whether it saw something in nearly all directions in which these points are.
     fn covers(&self, points: &[Vector2<f64>]) -> bool {
-        let is_shown = |point: &&Vector2<f64>| self.nearest(direction(point)).is_finite();
-        points.iter().filter(is_shown).count() as f64 >= LEAST_COVERED * points.len() as f64
+        is_part(LEAST_COVERED, points, |point| {
+            matches!(self.towards(point), [_, Some(_), _])
+        })
+    }
+
+    /// Whether it also saw as far as nearly all of these points. Behind what it saw, nobody knows what it would have shown.
+    fn shows(&self, points: &[Vector2<f64>]) -> bool {
+        let is_shown = |point: &Vector2<f64>| {
+            let seen = self.towards(point);
+            let farthest = seen.iter().flatten().map(|(_, farthest)| *farthest);
+            farthest.fold(0.0, f64::max) > point.norm() - AS_FAR
+        };
+        self.covers(points) && is_part(LEAST_SHOWN, points, is_shown)
     }
 
     /// How many of these points it looked through, so that nothing can have been there.
     fn count_through(&self, points: &[Vector2<f64>]) -> usize {
         let is_through = |point: &&Vector2<f64>| {
-            let here = direction(point).saturating_add(DIRECTIONS);
-            let beside = [here.saturating_sub(1), here, here.saturating_add(1)];
-            let nearest = beside.map(|direction| self.nearest(direction));
-            nearest
-                .iter()
-                .all(|far| far.is_finite() && *far > point.norm() + THROUGH)
+            let behind = point.norm() + THROUGH;
+            let mut seen = self.towards(point).into_iter();
+            seen.all(|seen| seen.is_some_and(|(nearest, _)| nearest > behind))
         };
         points.iter().filter(is_through).count()
     }
+}
+
+/// Whether at least this part of the points is right.
+fn is_part(least: f64, points: &[Vector2<f64>], is_right: impl Fn(&Vector2<f64>) -> bool) -> bool {
+    let right = points.iter().filter(|point| is_right(point)).count();
+    right as f64 >= least * points.len() as f64
 }
 
 /// The number of the direction in which a point is.
@@ -208,10 +234,11 @@ impl MapRecord {
     }
 
     /// Forgets what is double: places where the robot has been again later. If something has moved there, the later view stays, and
-    /// otherwise the earlier one. So a shelf that has been moved is no longer where it was, and the record grows with the building and
+    /// otherwise the earlier one, if it shows as much. So a shelf that has been moved is no longer where it was, and the record grows with the building and
     /// not with the way driven.
     ///
-    /// Where the robot hasn't been again, everything stays. It takes a moment for a large building, so call it when a drive is over.
+    /// Where the robot hasn't been again, everything stays, and so does a view that saw farther than the other, such as through a
+    /// door. Two views are only compared where it is sure to a few centimetres how the one lies to the other. It takes a moment for a large building, so call it when a drive is over.
     pub fn thin(&mut self) {
         let mut is_kept = vec![true; self.views.len()];
         for newest in 1..self.views.len() {
@@ -260,7 +287,7 @@ impl MapRecord {
             seen.get(at)
                 .copied()
                 .flatten()
-                .is_some_and(|seen| seen.deviation() < SURE)
+                .is_some_and(|seen| seen.deviation() < SURE.0 && libm::sqrt(seen.covariance.m33) < SURE.1)
         };
         let sure = near.into_iter().filter(|(at, ..)| is_sure(*at));
         sure.map(|(at, old, there)| (at, view.double(old, &there))).collect()
@@ -298,11 +325,14 @@ impl MapRecord {
         let (at, seen) = other.seen_with(&Uncertain::new(origin)?, self);
         let mut joined = self.clone();
         let count = joined.places();
-        joined.append(other, at, &seen)?;
+        let guess = joined.append(other, at, &seen)?;
+        joined.graph.close(guess);
         let mut search = LoopSearch::new(*config);
         for newest in count..joined.places() {
             search.look(&mut joined, newest, count);
         }
+        joined.graph.forget(&guess);
+        joined.graph.settle();
         if joined.graph.believed_across(count) < AGREED {
             return Err(MapError::Apart);
         }
@@ -327,12 +357,12 @@ impl MapRecord {
         (at, origin.then(&seen))
     }
 
-    /// Adds the places of another map, of which the one with the number `at` is there on this one.
-    fn append(&mut self, other: &Self, at: usize, seen: &Uncertain) -> Result<(), NavError> {
+    /// Adds the places of another map, of which the one with the number `at` is there on this one. Returns a link that says so.
+    fn append(&mut self, other: &Self, at: usize, seen: &Uncertain) -> Result<Link, NavError> {
         let count = self.places();
         let nearest = self.nearest(seen.place.position, count);
         let step = seen.on_map_from(&self.graph.place(nearest));
-        self.graph.append(&other.graph, nearest, at, &step)?;
+        let guess = self.graph.append(&other.graph, nearest, at, &step)?;
         let (drives, way) = self
             .views
             .last()
@@ -342,7 +372,7 @@ impl MapRecord {
             way: view.way + way,
             ..view.clone()
         }));
-        Ok(())
+        Ok(guess)
     }
 
     /// Puts a record together from what a file says, or says what is wrong with it.
@@ -369,5 +399,89 @@ impl MapRecord {
     /// The number of the last drive.
     pub(crate) fn last_drive(&self) -> u32 {
         self.views.last().map_or(0, |view| view.drive)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Double, MapRecord, View};
+    use crate::ScanPoints;
+    use crate::graph::Graph;
+    use crate::place::{Place, Uncertain};
+    use strapdown::Micros;
+    use strapdown::nalgebra::{Matrix2, Matrix3, Vector2, Vector3};
+
+    /// A wall from one point to another, in metres.
+    type Wall = [[f64; 2]; 2];
+
+    /// A room of 6 m by 4 m, with a door of 1 m in its north wall, and another room behind that.
+    const ROOMS: [Wall; 8] = [
+        [[0.0, 0.0], [0.0, 6.0]],
+        [[0.0, 0.0], [10.0, 0.0]],
+        [[0.0, 6.0], [10.0, 6.0]],
+        [[10.0, 0.0], [10.0, 6.0]],
+        [[4.0, 0.0], [4.0, 3.0]],
+        [[4.0, 4.0], [4.0, 6.0]],
+        [[4.0, 3.0], [4.1, 3.0]],
+        [[4.0, 4.0], [4.1, 4.0]],
+    ];
+
+    fn place(north: f64, east: f64) -> Place {
+        Place {
+            position: Vector2::new(north, east),
+            heading: 0.0,
+        }
+    }
+
+    /// What a lidar with 360 beams sees from there.
+    fn view(drive: u32, way: f64, at: &Place) -> View {
+        let beams = (0..360_u32).map(|beam| {
+            let (east, north) = f64::from(beam).to_radians().sin_cos();
+            let towards = Vector2::new(north, east);
+            let hits = ROOMS.iter().filter_map(|[from, to]| {
+                let from = Vector2::from(*from);
+                let wall = Vector2::from(*to) - from;
+                let hit = Matrix2::from_columns(&[towards, -wall]).try_inverse()? * (from - at.position);
+                (hit.x > 0.0 && (0.0..=1.0).contains(&hit.y)).then_some(hit.x)
+            });
+            towards * hits.fold(f64::INFINITY, f64::min)
+        });
+        View::new(
+            drive,
+            way,
+            ScanPoints::from_parts(Micros(0), Vector2::zeros(), beams.collect()),
+        )
+    }
+
+    #[test]
+    fn a_later_view_that_saw_farther_is_not_double() {
+        let (beside, at_door, near_it) = (place(3.5, 2.5), place(3.5, 2.95), place(3.45, 2.55));
+        let first = view(0, 0.0, &beside);
+        let through = view(1, 20.0, &at_door);
+        assert_eq!(through.double(&first, &beside.to(&at_door)), Double::Neither);
+        let same = view(1, 20.0, &near_it);
+        assert_eq!(same.double(&first, &beside.to(&near_it)), Double::Later);
+    }
+
+    /// The second view is 20 cm from where the graph has it, so every wall looks as if it had moved.
+    #[test]
+    fn views_are_only_compared_if_it_is_sure_how_they_lie() {
+        let (first, second) = (place(2.0, 2.0), place(2.0, 2.2));
+        let record = |deviation: f64| {
+            let mut graph = Graph::new(first);
+            let variance = deviation * deviation;
+            let seen = Uncertain {
+                place: Place::HERE,
+                covariance: Matrix3::from_diagonal(&Vector3::new(variance, variance, 1e-6)),
+            };
+            graph.push_from(0, &seen).unwrap();
+            let views = vec![view(0, 0.0, &first), view(1, 20.0, &second)];
+            let mut record = MapRecord { graph, views };
+            record.thin();
+            let drives: Vec<_> = record.views.iter().map(|view| view.drive).collect();
+            drives
+        };
+        assert_eq!(record(0.15), [0, 1]);
+        assert_eq!(record(0.01), [1]);
     }
 }

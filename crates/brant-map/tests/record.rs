@@ -88,6 +88,13 @@ fn again(record: &MapRecord, plan: &FloorPlan, seed: u64) -> (Mapper, Vec<f64>) 
     drive(plan, seed, &AROUND, &PlanarPose::default(), begin)
 }
 
+/// How many loops of earlier drives a mapper has that goes on with this record.
+fn loops(record: &MapRecord) -> usize {
+    let start = located(PlanarPose::default());
+    let mapper = Mapper::go_on(record.clone(), &start, MapperConfig::default()).unwrap();
+    mapper.loops()
+}
+
 fn worst(errors: &[f64]) -> f64 {
     errors.iter().copied().fold(0.0, f64::max)
 }
@@ -134,8 +141,9 @@ fn a_record_does_not_grow_with_every_drive() {
     for day in 0..6_u32 {
         // Something is always moved, from one side of the corridor to the other and back.
         let shelf = if day % 2 == 0 { [6.0, 1.3] } else { [1.3, 5.0] };
+        let before = loops(&record);
         let (mapper, errors) = again(&record, &with_shelf(&plan, shelf[0], shelf[1]), 10 + u64::from(day));
-        assert!(mapper.loops() > 10);
+        assert!(mapper.loops() > before + 10, "{day}: {before} {}", mapper.loops());
         assert!(worst(&errors) < 0.06, "{day}: {}", worst(&errors));
         record = mapper.record().unwrap();
         record.thin();
@@ -166,6 +174,7 @@ fn a_robot_finds_itself_and_goes_on_with_a_file() {
     std::fs::remove_file(&path).unwrap();
     let is_same = loaded == record;
     assert!(is_same);
+    let before = loops(&loaded);
 
     let map = loaded.map(GridConfig::default()).unwrap();
     let mut robot = LidarRobot::new(plan, LidarConfig::small(), Seed::single(3)).unwrap();
@@ -196,7 +205,7 @@ fn a_robot_finds_itself_and_goes_on_with_a_file() {
         }
     }
     let mapper = mapper.unwrap();
-    assert!(mapper.loops() > 10);
+    assert!(mapper.loops() > before + 10, "{before} {}", mapper.loops());
     let off = position(&mapper.pose()) - position(&robot.pose());
     assert!(off.norm() < 0.05, "{off}");
 }
@@ -277,6 +286,24 @@ fn a_broken_file_is_refused() {
         assert!(is_refused(&wrong), "{at}");
     }
     std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn saving_leaves_nothing_else_behind() {
+    let record = first(&ring(), &[[1.0, 3.7]], &PlanarPose::default());
+    let folder = std::env::temp_dir().join(format!("brant-map-{}-folder", std::process::id()));
+    // A folder is where the file should go, so the last step fails.
+    let path = folder.join("taken.record");
+    std::fs::create_dir_all(path.join("inside")).unwrap();
+    let failed = record.save(&path);
+    assert!(
+        matches!(&failed, Err(MapError::File { path: at, .. }) if *at == path),
+        "{failed:?}"
+    );
+    record.save(folder.join("office.record")).unwrap();
+    record.save(folder.join("office.record")).unwrap();
+    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 2);
+    std::fs::remove_dir_all(&folder).unwrap();
 }
 
 #[test]

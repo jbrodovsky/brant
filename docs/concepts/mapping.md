@@ -35,11 +35,15 @@ A map as cells is only a picture: nobody can tell any more which scan put a wall
 has all that the map was made of: the places of the robot, how they are linked, and the scans from each. `Mapper::go_on` begins a new
 drive in it. Its first place is linked to the nearest one of the days before, and loops are closed with those as with any other.
 
-A place that the robot comes to again would be in the record twice. `record.thin()` keeps one of the two:
+A place that the robot comes to again would be in the record twice. `record.thin()` keeps what is needed of the two:
 
 - If both show the same, the **earlier** one stays. If it were always replaced, the small error of each new place would add up, and the
   map would wander off over the days.
 - If the robot now looks through where something was, or something stands where it looked through before, the **later** one stays.
+- If nothing has moved but the later one shows more, such as a room behind a door, **both** stay.
+
+It compares two places only if it is sure to 5 cm how the one lies to the other. Otherwise a wall that is only thought to be elsewhere
+would look as if it had moved.
 
 What a place that goes was linked to is linked to its neighbour instead, so the others stay where they are.
 

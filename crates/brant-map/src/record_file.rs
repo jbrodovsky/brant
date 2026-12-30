@@ -4,9 +4,11 @@
 //! numbers are little-endian, and as exact as in memory. So a mapper that goes on with a file does the same, bit for bit, as one that
 //! goes on with the record that was saved.
 
-use std::ffi::OsString;
-use std::fs;
-use std::path::Path;
+use std::ffi::OsStr;
+use std::fs::{self, File};
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use strapdown::Micros;
 use strapdown::nalgebra::{Matrix3, Vector2};
@@ -20,8 +22,27 @@ const MAGIC: [u8; 8] = *b"BRANTMAP";
 /// Goes up when the format changes.
 const FORMAT: u32 = 1;
 
+/// The next number for the name of an unfinished file.
+static NEXT: AtomicU32 = AtomicU32::new(0);
+
+/// A name beside `path` that no other program and no other thread writes to.
+fn unfinished(path: &Path, name: &OsStr) -> PathBuf {
+    let mut unfinished = name.to_owned();
+    let number = NEXT.fetch_add(1, Ordering::Relaxed);
+    unfinished.push(format!(".{}-{number}.unfinished", std::process::id()));
+    path.with_file_name(unfinished)
+}
+
+/// Returns only once the file is on the disk.
+fn write_through(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut file = File::create(path)?;
+    file.write_all(bytes)?;
+    file.sync_all()
+}
+
 impl MapRecord {
-    /// Writes everything to a file. One that is there already is replaced only once the new one is complete.
+    /// Writes everything to a file. One that is there already is replaced only once the new one is complete and on the disk. So
+    /// even if the power fails, there is either the old one or the new one.
     ///
     /// A scan with 360 beams needs 6 KB, and there is about one for every 10 cm of the way.
     ///
@@ -31,14 +52,18 @@ impl MapRecord {
     pub fn save(&self, path: impl AsRef<Path>) -> Result<(), MapError> {
         let path = path.as_ref();
         let name = path.file_name().ok_or(MapError::Unsaved("its path names no file"))?;
-        let mut unfinished = OsString::from(name);
-        unfinished.push(".unfinished");
-        let unfinished = path.with_file_name(unfinished);
-        let written = fs::write(&unfinished, self.to_bytes()).and_then(|()| fs::rename(&unfinished, path));
-        written.map_err(|source| MapError::File {
-            path: path.to_owned(),
-            source,
-        })
+        let unfinished = unfinished(path, name);
+        let failed = |path: &Path| {
+            let path = path.to_owned();
+            |source| MapError::File { path, source }
+        };
+        let written = write_through(&unfinished, &self.to_bytes()).map_err(failed(&unfinished));
+        let saved = written.and_then(|()| fs::rename(&unfinished, path).map_err(failed(path)));
+        if saved.is_err() {
+            // What went wrong first is what matters, and there may be nothing to remove.
+            let _gone = fs::remove_file(&unfinished);
+        }
+        saved
     }
 
     /// Reads a file that was [saved](Self::save).

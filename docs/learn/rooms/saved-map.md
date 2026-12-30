@@ -28,8 +28,8 @@ may be anywhere, make a picture with `record.map(GridConfig::default())` and let
 
 ### Take out what is double
 
-Each drive adds all its scans. `record.thin()` takes out the places that the robot has been at again, and keeps the later one only where
-something has moved. See [Mapping and loop closure](../../concepts/mapping.md#going-on-with-a-map-on-another-day) for why.
+Each drive adds all its scans. `record.thin()` takes out what is double where the robot has been again. The later view replaces the
+earlier one only where something has moved, and both stay if the later one saw more. See [Mapping and loop closure](../../concepts/mapping.md#going-on-with-a-map-on-another-day) for why.
 
 ### Join two maps
 
@@ -54,19 +54,19 @@ on the map where it is now, and where it was the day before:
                                          cells of the shelf
  day  places file (MB)      off by (cm)       now    before
    0     142       3.5              3.0        44         0
-   1     112       2.8              2.2        31         0
-   2     108       2.7              2.5        34         0
-   3     105       2.7              1.6        34         1
-   4     107       2.7              2.1        20         0
-   5     107       2.7              1.5        39         1
-   6     106       2.7              1.5        22         0
-   7     108       2.7              1.9        33         0
-   8     107       2.7              2.0        30         0
-   9     107       2.7              1.7        28         0
-  10     106       2.7              1.8        28         0
+   1     114       2.8              2.2        30         0
+   2     113       2.9              2.5        37         0
+   3     112       2.8              1.6        37         0
+   4     112       2.8              1.6        30         0
+   5     112       2.8              1.6        42         0
+   6     113       2.9              1.6        33         0
+   7     114       2.9              1.7        38         0
+   8     114       2.9              1.5        29         0
+   9     115       3.0              1.5        38         0
+  10     113       2.9              1.6        28         0
 ```
 
-The map has the shelf where it is, and next to nothing where it was. The file doesn't grow, and the robot is no farther off on the last
+The map has the shelf where it is, and nothing where it was. The file doesn't grow, and the robot is no farther off on the last
 day than on the first.
 
 ![The map after the first day on which the robot went on with it, and after the tenth. The shelf is in another room.](../../figures/saved_map.svg)
