@@ -88,6 +88,15 @@ impl ScanPoints {
         })
     }
 
+    /// From what a file says.
+    pub(crate) const fn from_parts(taken_at: Micros, sensor: Vector2<f64>, points: Vec<Vector2<f64>>) -> Self {
+        Self {
+            taken_at,
+            sensor,
+            points,
+        }
+    }
+
     /// The time of the last beam. The points are as seen from where the robot was then.
     pub const fn taken_at(&self) -> Micros {
         self.taken_at

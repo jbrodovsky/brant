@@ -12,6 +12,7 @@ stops, the vehicle goes on without it.
 | `ScanPoints` | Makes points of a scan, and takes out how the robot moved during it |
 | `OccupancyGrid` | Puts scans together to a map: free, taken, or not yet seen |
 | `Mapper` | Maps a building that the robot doesn't know yet, and finds the robot on that map (SLAM) |
+| `MapRecord` | All that a map was made of: to go on with it another day, or to join two maps |
 | `Localizer` | Finds the robot on a map that was saved before, and keeps track of it |
 | `ScanOdometry` | Measures how the robot moves from one scan to the next |
 | `PoseHistory` | Remembers where the robot was a moment ago |

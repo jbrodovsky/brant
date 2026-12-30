@@ -9,5 +9,6 @@ mod commands;
 mod local;
 mod missions;
 mod odometry;
+mod parameters;
 mod peer;
 mod telemetry;

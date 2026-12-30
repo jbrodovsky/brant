@@ -26,7 +26,8 @@ pub enum Attempt {
     /// Forgets what the lidar saw, but not the map. It helps if something is gone from where the robot can't see it now.
     Forget,
     /// Backs up in a straight line for so far, or until something is behind it. It makes room for others, and for the robot. If its
-    /// wheels are stuck, it ends when the robot hasn't moved for the [`patience`](crate::GuideConfig::patience) of its guide.
+    /// wheels are stuck, it ends when the robot hasn't moved for the [`patience`](crate::GuideConfig::patience) of its guide. It never
+    /// backs up against a one-way [`Lane`](crate::Lane).
     BackUp(Length),
     /// Turns once on the spot. It helps a lidar that doesn't see all around.
     LookAround,
@@ -251,7 +252,7 @@ impl Job {
                 self.guide.forget_seen()?;
                 None
             }
-            Attempt::BackUp(way) if is_moving && backed_up < way.get::<meter>() => {
+            Attempt::BackUp(way) if is_moving && backed_up < way.get::<meter>() && self.guide.may_back_up(pose) => {
                 let drive = self.guide.manoeuvre(scan, pose, Driver::back_up)?;
                 // Something is behind it, so it can't get farther.
                 Some(drive).filter(|drive| *drive != Drive::Waiting)
