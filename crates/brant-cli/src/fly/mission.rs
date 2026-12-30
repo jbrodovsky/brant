@@ -42,7 +42,7 @@ use crate::around::Around;
 use crate::config::{
     ArmingConfig, EstimatorConfig, GuidanceConfig, MavlinkConfig, MissionConfig, MissionSource, Output,
 };
-use crate::participation::Participation;
+use crate::participation::{Invited, Participation};
 use crate::plan::{PlanError, write_mission};
 use crate::scene::{FenceVolumes, PlannedPath, SceneRecord};
 use strapdown_cli::log::FlightTruth;
@@ -192,10 +192,10 @@ pub(super) struct Setup<'a, V: MissionVehicle> {
 pub(super) fn fly<V: MissionVehicle>(
     setup: Setup<'_, V>,
     orders: Orders<'_>,
-    participation: Participation,
+    invited: Invited<'_>,
 ) -> Result<FlightSummary, FlightError> {
     let mut flight = MissionFlight::<V>::prepare(setup, orders)?;
-    flight.participation = participation;
+    flight.participation = super::take_part(invited)?;
     flight.fly()
 }
 
@@ -600,6 +600,9 @@ impl<V: MissionVehicle> MissionFlight<V> {
         let items = self
             .participation
             .step_to_imu(time, self.world.state(), solution.as_ref(), &mut events)?;
+        if let Some(ranking) = self.participation.take_ranking() {
+            self.commander.rank_sources(ranking);
+        }
         if self.has_log {
             // Armed or not, and first of all, so that a flight that ends here has them.
             self.recorder.add_items(&items)?;
