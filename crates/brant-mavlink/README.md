@@ -71,8 +71,10 @@ Some things are left out on purpose:
   switch GNSS off with that.
 - Arming and disarming can't be forced, and there is no way to stop the motors in the air.
 - There are no single targets to fly to.
-- There are no parameters to set. The settings of a vehicle are in its program. The list has one that can only be read,
-  `MAV_SYS_ID`, because ground stations wait for a list.
+- The adapter has no parameters of its own but `MAV_SYS_ID`, which can only be read, because ground stations wait for a
+  list. A program gives it the settings that a ground station may see with `Adapter::set_parameters`. One that may be
+  set comes out as an `Output::Parameter` while the vehicle is disarmed, and the program answers with
+  `accept_parameter` or `refuse_parameter`. Nothing is set while the vehicle is armed.
 - Heights above the sea or above the ground are refused in a mission, because Brant knows its height above the ellipsoid.
 
 ## What to know

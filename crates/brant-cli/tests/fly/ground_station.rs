@@ -12,7 +12,8 @@ use brant_cli::fly::{self, FlightError, FlightSummary};
 use brant_flight::Mode;
 use brant_mavlink::mavlink::dialects::common::{
     COMMAND_LONG_DATA, GLOBAL_POSITION_INT_DATA, MISSION_COUNT_DATA, MISSION_ITEM_INT_DATA, MavCmd, MavFrame,
-    MavMessage, MavMissionResult, MavMissionType, MavModeFlag, MavResult,
+    MavMessage, MavMissionResult, MavMissionType, MavModeFlag, MavParamError, MavResult, PARAM_REQUEST_READ_DATA,
+    PARAM_SET_DATA,
 };
 use brant_mavlink::mavlink::{MAVLinkV2MessageRaw, MavHeader, MavlinkVersion, Message as _};
 use num_traits::AsPrimitive;
@@ -267,6 +268,80 @@ fn a_ground_station_sends_a_mission_and_arms_the_vehicle_which_flies_it_and_land
     // It is as far off as its first fixes.
     assert!(off.get::<length::meter>() < 5.0, "{off:?}");
     assert!(fs::metadata(output.join("flight.mcap")).unwrap().len() > 1_000_000);
+}
+
+/// What the vehicle says of a parameter.
+type Answer = Result<f32, MavParamError>;
+
+/// Sends `wish`, which is about the parameter `name`, and returns the answer. As a ground station does, it asks again
+/// if nothing comes: the vehicle may not listen yet. `None` if nothing ever comes.
+fn answer_to(ground: &mut Ground, wish: &MavMessage, name: &str) -> Option<Answer> {
+    let begin = Instant::now();
+    while begin.elapsed() < PATIENCE {
+        ground.send(wish);
+        let asked = Instant::now();
+        while asked.elapsed() < Duration::from_millis(500) {
+            match ground.hear() {
+                Some(MavMessage::PARAM_VALUE(value)) if value.param_id.to_str() == Ok(name) => {
+                    return Some(Ok(value.param_value));
+                }
+                Some(MavMessage::PARAM_ERROR(error)) => return Some(Err(error.error)),
+                _ => {}
+            }
+        }
+    }
+    None
+}
+
+fn read_parameter(ground: &mut Ground, name: &str) -> Answer {
+    let wish = MavMessage::PARAM_REQUEST_READ(PARAM_REQUEST_READ_DATA {
+        param_index: -1,
+        target_system: 1,
+        target_component: 1,
+        param_id: name.into(),
+    });
+    answer_to(ground, &wish, name).unwrap()
+}
+
+fn set_parameter(ground: &mut Ground, name: &str, param_value: f32) -> Answer {
+    let wish = MavMessage::PARAM_SET(PARAM_SET_DATA {
+        param_value,
+        target_system: 1,
+        target_component: 1,
+        param_id: name.into(),
+        ..PARAM_SET_DATA::default()
+    });
+    answer_to(ground, &wish, name).unwrap()
+}
+
+#[test]
+fn a_ground_station_reads_the_lookahead_and_sets_it_while_the_vehicle_is_disarmed() {
+    let (flight, mut ground) = start("parameters");
+    let default = read_parameter(&mut ground, "GUID_LOOKAHEAD").unwrap();
+    assert!(default > 1.0, "{default}");
+    assert_eq!(
+        set_parameter(&mut ground, "GUID_LOOKAHEAD", -1.0),
+        Err(MavParamError::MAV_PARAM_ERROR_VALUE_OUT_OF_RANGE)
+    );
+    assert_eq!(read_parameter(&mut ground, "GUID_LOOKAHEAD"), Ok(default));
+    let wanted = default * 1.5;
+    assert_eq!(set_parameter(&mut ground, "GUID_LOOKAHEAD", wanted), Ok(wanted));
+    assert_eq!(read_parameter(&mut ground, "GUID_LOOKAHEAD"), Ok(wanted));
+    // The law of this config has no such setting.
+    assert_eq!(
+        read_parameter(&mut ground, "GUID_GAIN"),
+        Err(MavParamError::MAV_PARAM_ERROR_DOES_NOT_EXIST)
+    );
+
+    assert_eq!(ground.plan(&round_trip()), MavMissionResult::MAV_MISSION_ACCEPTED);
+    ground.arm();
+    assert_eq!(
+        set_parameter(&mut ground, "GUID_LOOKAHEAD", default),
+        Err(MavParamError::MAV_PARAM_ERROR_PERMISSION_DENIED)
+    );
+    ground.wait_for_the_end();
+    let mission = flight.join().unwrap().unwrap().mission.unwrap();
+    assert_eq!(mission.failsafes, []);
 }
 
 #[test]

@@ -100,6 +100,14 @@ impl Link {
         self.is_closed = true;
     }
 
+    /// The ground station, if there is one at the other end.
+    pub(crate) fn ground_station(&mut self) -> Option<&mut GroundStation> {
+        match &mut self.linux {
+            LinuxEnd::GroundStation(ground_station) => Some(ground_station),
+            LinuxEnd::Companion(_) => None,
+        }
+    }
+
     /// Leaves alone what a ground station has sent while the time was held.
     pub(crate) fn drop_what_waits(&mut self) {
         if let LinuxEnd::GroundStation(ground_station) = &mut self.linux {
