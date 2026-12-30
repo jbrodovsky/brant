@@ -31,7 +31,7 @@ use super::{
 /// };
 ///
 /// let mut config = DriveFile::new(PathBuf::from("target/drive"));
-/// config.source = DriveSource::Simulator { seed: 7, rooms: None };
+/// config.source = DriveSource::Simulator { seed: 7, rooms: None, surroundings: None };
 /// config.sensors = Some(SensorsConfig {
 ///     odometry: vec![OdometrySensorConfig::new(OdometryKind::Visual)],
 ///     lidar: Some(LidarSensorConfig { model: LidarModel::Ld19 }),
