@@ -343,6 +343,26 @@ impl Guide {
         Ok(())
     }
 
+    /// Moves the goal a little, once the robot knows better where it is. The time without progress goes on, so that a goal that never
+    /// comes to rest doesn't keep the robot from giving up.
+    ///
+    /// Returns [`RouteError::GoalTaken`] if the robot doesn't fit there. It keeps its old goal then.
+    pub(crate) fn move_goal(&mut self, goal: Vector2<f64>, heading: Option<Angle>) -> Result<(), RouteError> {
+        let Some(trip) = &mut self.trip else {
+            return self.go_to(goal, heading);
+        };
+        let ground = Ground::new(&self.map, &self.layers).without(&self.seen);
+        // Something that was seen there lately may be gone soon. So only the map refuses a goal, as for any other.
+        let ways = Ways::on_lanes(goal, &ground, &self.limits, &self.lane_map);
+        if ways.is_none() {
+            let ground = Ground::new(&self.map, &self.layers);
+            Ways::to(goal, &ground, &self.limits).ok_or(RouteError::GoalTaken)?;
+        }
+        (trip.goal, trip.heading, trip.ways) = (goal, heading, ways);
+        self.driver.renew_goal();
+        Ok(())
+    }
+
     /// Forgets what the lidar saw so far, but not the map. What is still there, it sees again in the next scan.
     ///
     /// # Errors

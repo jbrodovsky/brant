@@ -39,6 +39,7 @@ None needs hardware or data. With `-- --figure` at the end, a program also draws
 | [`job`](https://github.com/jbrodovsky/brant/blob/main/crates/brant-examples/examples/job.rs) | three places one after the other, with a cart in the corridor and a shut door | [Driving to a goal](rooms/driving.md#many-places-and-when-it-is-stuck) |
 | [`lanes`](https://github.com/jbrodovsky/brant/blob/main/crates/brant-examples/examples/lanes.rs) | a corridor where robots keep to the right | [Driving to a goal](rooms/driving.md#lanes-some-of-them-one-way) |
 | [`cover`](https://github.com/jbrodovsky/brant/blob/main/crates/brant-examples/examples/cover.rs) | a robot that sweeps a whole room in rows | [Driving to a goal](rooms/driving.md#over-a-whole-floor) |
+| [`dock`](https://github.com/jbrodovsky/brant/blob/main/crates/brant-examples/examples/dock.rs) | a robot that drives onto its charger by the shape that its lidar sees | [Driving to a goal](rooms/driving.md#onto-a-dock) |
 | [`collision_guard`](https://github.com/jbrodovsky/brant/blob/main/crates/brant-examples/examples/collision_guard.rs) | a broken planner that drives at the walls, and a guard that stops the robot before each | [Stopping before a collision](rooms/guard.md) |
 
 ## Block diagrams
