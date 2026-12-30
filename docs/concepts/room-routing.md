@@ -24,6 +24,12 @@ For each scan, the guide tries some 150 short arcs that the robot can drive from
 could not stop before the next obstacle, and picks the one that ends nearest to the goal according to the travel-time map (the dynamic
 window approach, [Fox and others, 1997](https://doi.org/10.1109/100.580977)). Nothing is random, so the same scans give the same drive.
 
+### Rows over a whole floor
+
+`Coverage` lays rows beside each other, a little narrower than the tool, over the floor where the robot fits (a boustrophedon, [Choset, 2000](https://doi.org/10.1023/A:1008958800904), without its cells). It takes the direction, north or east, that needs
+fewer rows, and always drives next the row whose end the robot gets to first, by the same travel-time field. The stops of a row tell the
+robot to point along it, so it drives a straight line.
+
 ## Limits
 
 - **Not a safety device.** Routing acts only on what the 2D lidar sees at lidar height (no table tops, stairs or glass). Put a
@@ -37,7 +43,7 @@ window approach, [Fox and others, 1997](https://doi.org/10.1109/100.580977)). No
 
 ## Related pages
 
-- [Driving to a goal](../learn/rooms/driving.md): run `Guide`, `Job`, `Zone` layers and `Lane`s in the simulated office.
+- [Driving to a goal](../learn/rooms/driving.md): run `Guide`, `Job`, `Zone` layers and `Lane`s in the simulated office, and `Coverage` in a room.
 - [Stopping before a collision](../learn/rooms/guard.md): enforce stopping-distance safety before the motors.
 - [Drive](../guides/cli/drive.md): configure goals and zones from the command line.
 - [Car paths](car-paths.md): planning for vehicles that cannot turn on the spot.

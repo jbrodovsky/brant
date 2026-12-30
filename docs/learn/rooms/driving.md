@@ -2,7 +2,7 @@
 
 `brant-route` brings a robot to a place on a map. It finds the way, drives around things that aren't on the map, and says so when it
 can't get there. In this exercise you drive a robot to six rooms on a map it just built, run a multi-stop `Job` that recovers when
-blocked, add closed and slow zones for a box-shaped robot, and keep a robot to the right side of a corridor.
+blocked, add closed and slow zones for a box-shaped robot, keep a robot to the right side of a corridor, and sweep a whole room.
 
 ## Before you start
 
@@ -169,6 +169,52 @@ lane. If that is the only way, it gives up with `NoWay`. A `Job` leaves out back
 
 Where two lanes overlap side by side, the nearer one counts. A one-way lane must not cross itself: make a figure of eight from two.
 
+### Over a whole floor
+
+`Coverage` brings a tool over all of the floor that the robot can get to, such as a brush or a sensor that looks down. It needs the
+guide, the width of the tool, and where the robot is:
+
+```rust
+--8<-- "crates/brant-examples/examples/cover.rs:stops"
+```
+
+Its `stops` are the ends of rows beside each other, for a `Job`:
+
+```rust
+--8<-- "crates/brant-examples/examples/cover.rs:round"
+```
+
+Tell it for each scan where the tool has been:
+
+```rust
+--8<-- "crates/brant-examples/examples/cover.rs:step"
+```
+
+Run the `cover` example, where a robot sweeps a room of 4 by 5 m with a brush of 20 cm, around a table and a cupboard:
+
+```bash
+cargo run --release -p brant-examples --example cover
+```
+
+```text
+round   stops   given up    done     time
+    1      84          0  97.5 %    517 s
+    2      10          0  98.4 %    586 s
+drove 119 m
+```
+
+![A robot drives in rows of 15 cm through a room, around a table and a cupboard. A few dots in corners are what its brush didn't reach](../../figures/cover.svg)
+
+After a job, ask for the stops again: they lead only over what is left. That is how the robot gets to what it missed, where it gave a
+stop up because something stood there, or where it drove a bend around a corner. It is over when `stops` gives none. `done` says how much
+of the floor it has, and `left` where the rest is, with small bits that aren't worth a row.
+
+Only a cell of the map that was under the brush as a whole counts. So a brush of 20 cm on cells of 5 cm gets rows 15 cm apart. That also
+makes up for a robot that is a little beside its row.
+
+A robot that only passes by keeps 25 cm from the furniture if it can. One that sweeps wants to get close, so the example sets
+`margin` to 10 cm.
+
 ## Check the result
 
 The `driving` example maps the office, then arrives within 3 to 6 cm of all six goals without touching anything:
@@ -200,6 +246,11 @@ behind a shut door; in `zones`, the 70 cm by 40 cm robot stays out of the closed
 - **A closed zone isn't a wall.** The robot plans around it, but nothing stops it if its place on the map is wrong.
 - **Two one-way lanes that fill a corridor leave no room to pass.** If something stands in one of them, the way around it is against the
   other, so the robot gives up. Leave some floor without a lane where it should be able to pass.
+- **A round robot doesn't sweep into corners,** and not along the walls if its tool is narrower than it is. `Coverage` counts only the
+  floor that the tool can get over, and it leaves out bits of less than half the size of the tool. A robot that isn't round keeps as far from
+  walls as its farthest corner, so that it can turn at the end of a row.
+- **`Coverage` doesn't know lanes.** It refuses a guide that has some, as rows go over all of the floor.
+- **Rows run north or east on the map,** not along the walls of a room that stands at an angle.
 - **A step takes longer when it plans.** Twice a second, it looks at the whole map, which takes longer for a larger one.
 
 ## Next

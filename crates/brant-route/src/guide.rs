@@ -287,6 +287,16 @@ impl Guide {
         self
     }
 
+    /// Whether it keeps to lanes.
+    pub(crate) const fn has_lanes(&self) -> bool {
+        !self.lanes.is_empty()
+    }
+
+    /// Where it can drive by the map and the layers, and what the robot can do.
+    pub(crate) fn ground_and_limits(&self) -> (Ground, Limits) {
+        (Ground::new(&self.map, &self.layers), self.limits)
+    }
+
     /// Takes a new map, after the old one was corrected or grew. What the lidar saw before is forgotten, and the goal stays.
     ///
     /// # Errors

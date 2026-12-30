@@ -89,8 +89,13 @@ impl Ways {
         self.goal
     }
 
-    fn time_at(&self, index: usize) -> f64 {
+    pub(crate) fn time_at(&self, index: usize) -> f64 {
         self.times.get(index).copied().unwrap_or(f64::INFINITY)
+    }
+
+    /// Whether a way leads from this cell to the goal.
+    pub(crate) fn gets_to(&self, index: usize) -> bool {
+        self.time_at(index).is_finite()
     }
 
     fn slowness_at(&self, index: usize) -> f64 {
