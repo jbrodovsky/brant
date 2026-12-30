@@ -233,6 +233,13 @@ fn what_it_cannot_do_is_refused() {
         |config| config.mission.file = PathBuf::from("no/such/mission.toml"),
         &["no/such/mission.toml"],
     );
+    let limited = folder("limited").join("limited.toml");
+    fs::write(&limited, format!("{MISSION}[heights]\nceiling_m = 120\n")).unwrap();
+    assert_refused(
+        "heights",
+        |config| config.mission.file.clone_from(&limited),
+        &["limited.toml", "[heights]", "a boat has no height"],
+    );
 }
 
 /// What a boat has no use for isn't an option, so nobody waits for its effect.
