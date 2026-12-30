@@ -3,7 +3,7 @@
 use std::fmt;
 
 use brant_world::Scan;
-use strapdown::{Micros, SensorEvent, SensorSample};
+use strapdown::{Micros, NavSolution, SensorEvent, SensorSample};
 use strapdown_cli::log::LogItem;
 use strapdown_physics::BodyState;
 
@@ -47,6 +47,7 @@ impl Participation {
         &mut self,
         time: Micros,
         state: &BodyState,
+        solution: Option<&NavSolution>,
         events: &mut Vec<SensorEvent>,
         scans: &mut Vec<Scan>,
     ) -> Result<Vec<LogItem>, Failed> {
@@ -57,6 +58,7 @@ impl Participation {
         let mut step = Step {
             time,
             state,
+            solution,
             events,
             scans,
             records: &mut records,
@@ -71,12 +73,13 @@ impl Participation {
         &mut self,
         time: Micros,
         state: &BodyState,
+        solution: Option<&NavSolution>,
         events: &mut Vec<SensorEvent>,
     ) -> Result<Vec<LogItem>, Failed> {
         if self.is_nobody() {
             return Ok(Vec::new());
         }
-        let items = self.step(time, state, events, &mut Vec::new())?;
+        let items = self.step(time, state, solution, events, &mut Vec::new())?;
         events.sort_by_key(|event| matches!(event.sample, SensorSample::Imu(_)));
         Ok(items)
     }
