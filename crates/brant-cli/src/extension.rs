@@ -2,13 +2,17 @@
 //!
 //! An [`Extension`] can change what the sensors of the vehicle measure, take measurements away and add some of its own, before the
 //! autopilot gets them. That is for a sensor that Brant doesn't simulate, for something in the world that disturbs one, or for a
-//! monitor that watches them. **The autopilot doesn't know of it:** it gets sensor events as always.
+//! monitor that watches them. **The autopilot doesn't know of it:** it gets sensor events as always. The one thing that it is told
+//! besides them is an [order of its sources of positions](Step::ranking), which a program on the vehicle may give it as well.
 //!
 //! - It has a [name](Extension::name). The table of that name in the config file of a flight, a drive or a trip is its own, and it
 //!   checks what is in it. Without the table, the extension takes no part, and the files are the same as without it, bit for bit.
 //! - For each flight, drive or trip, it makes a [`Participant`], which gets every [`Step`] of it.
+//! - It can [say](Step::ranking) which source of positions the autopilot is to trust, as something on board could that watches them.
 //! - What it [records](Record) is in the log on channels that begin with its name, such as `/extra/fog/visibility`. A replay passes
-//!   over them. The changed sensor events are in the log as the autopilot got them, so a replay needs no extension.
+//!   over them. The changed sensor events are in the log as the autopilot got them, so a replay needs no extension. **That ends
+//!   with the first order of the sources:** the log keeps the fixes that the autopilot then passes over, and a replay uses them. Each
+//!   order is in the log as a record `ranking` of the extension, with the sources that it names and whether the others count.
 //! - What it has to say [at the end](Participant::summary) is printed below the summary, and written with `--json` where a command
 //!   has that.
 //!
@@ -16,6 +20,9 @@
 //! `brant`. The one here has none, and refuses a table that it doesn't know. For a single run, there are
 //! [`fly::run_extended`](crate::fly::run_extended), [`drive::run_extended`](crate::drive::run_extended) and
 //! [`sail::run_extended`](crate::sail::run_extended).
+//!
+//! What an extension adds is its own: the outages of the config and the hidden height of a room are applied before it gets a
+//! step, and not to what it adds.
 //!
 //! A budget can't be extended yet.
 //!
@@ -66,6 +73,7 @@ use serde_json::{Map, Value};
 use strapdown::{Micros, NavSolution, SensorEvent, TangentPlane};
 use strapdown_physics::BodyState;
 
+pub use brant_flight::{PositionSource, SourceRanking};
 pub use toml::Table;
 
 /// Why an extension can't take part, or can't go on.
@@ -155,8 +163,23 @@ pub struct Step<'a> {
     ///
     /// `None` while the vehicle of a mission or a trip is disarmed. A flight along legs and a drive have one from their first step.
     pub solution: Option<&'a NavSolution>,
-    /// What the autopilot gets in this step. In a flight or a trip, the sample of the IMU has the [time](Self::time) of the step. It is
-    /// the last one, and comes after whatever is added.
+    /// Put an order here, and the autopilot trusts its sources of positions in that order from this step on. A monitor that finds out
+    /// that a receiver is wrong can leave GNSS out with [`SourceRanking::only`], and take it back in later.
+    /// [The ranking](brant_flight::ranking) says what follows from an order.
+    ///
+    /// - **An order lasts**, for this flight and those after it, until another one. So give it once, and take it back with
+    ///   [`SourceRanking::default`]. The same order again changes nothing.
+    /// - **Before the vehicle of a mission or a trip is armed, an order also says where it starts from:** that is the place of the best
+    ///   source in the ranking. After a change, the vehicle can only be armed some 6 s later.
+    /// - **This is always `None` when a step begins.** It doesn't say which order holds now.
+    /// - From the first order on, a replay of the log doesn't give the same solutions any more, since the log keeps the fixes that
+    ///   the autopilot passes over. Each order is in the log as a record `ranking` of the extension, and no record of yours can have that name.
+    ///
+    /// A drive goes by its map alone, and passes over this.
+    pub ranking: Option<SourceRanking>,
+    /// What the autopilot gets in this step. In a flight or a trip, the sample of the first IMU has the [time](Self::time) of the step.
+    /// It is the last one, and comes after whatever is added. A step in which that IMU has stopped has no such sample. What is added
+    /// then stays behind the samples of the other IMUs, and the autopilot, which goes by the clock with several, takes it as well.
     pub events: &'a mut Vec<SensorEvent>,
     /// The scans that the lidar of a robot has finished in this step. It can take them away. Only a drive has any, and what is
     /// put here in a flight or a trip goes nowhere.
@@ -166,12 +189,19 @@ pub struct Step<'a> {
     pub records: &'a mut Vec<Record>,
 }
 
+/// The name of the record that the log gets for each [order of the sources of positions](Step::ranking).
+pub(crate) const RANKING_RECORD: &str = "ranking";
+
+/// The fields that the log adds to every record.
+const RESERVED_FIELDS: [&str; 2] = ["vehicle", "time_us"];
+
 /// Something to write to the log.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Record {
     /// Its channel is `/extra/<name of the extension>/<name>`.
     pub name: &'static str,
-    /// The fields of its JSON object. None can be called `vehicle` or `time_us`, which the log adds.
+    /// The fields of its JSON object. None can be called `vehicle` or `time_us`, which the log adds: [`new`](Self::new) refuses them, and a record
+    /// that was made without it is refused when it is on its way to the log.
     pub fields: Map<String, Value>,
 }
 
@@ -180,10 +210,30 @@ impl Record {
     ///
     /// # Errors
     ///
-    /// Returns an error if `content` isn't an object in JSON.
+    /// Returns an error if `content` isn't an object in JSON, or has a field `vehicle` or `time_us`, which the log adds itself.
     pub fn new(name: &'static str, content: &impl Serialize) -> Result<Self, serde_json::Error> {
-        let fields = serde_json::from_value(serde_json::to_value(content)?)?;
-        Ok(Self { name, fields })
+        let record = Self {
+            name,
+            fields: serde_json::from_value(serde_json::to_value(content)?)?,
+        };
+        record.check()?;
+        Ok(record)
+    }
+
+    /// Refuses the name of the record of an order of the sources, and a field that the log adds itself. Every record passes here once more on its way to the log, since one can be made
+    /// without [`new`](Self::new).
+    pub(crate) fn check(&self) -> Result<(), serde_json::Error> {
+        let name = self.name;
+        if name == RANKING_RECORD {
+            let refusal =
+                format!("a record can't be called `{name}`: that is the one of an order of the sources of positions");
+            return Err(serde::de::Error::custom(refusal));
+        }
+        let Some(taken) = RESERVED_FIELDS.iter().find(|field| self.fields.contains_key(**field)) else {
+            return Ok(());
+        };
+        let refusal = format!("the record `{name}` can't have a field `{taken}`, which the log adds itself");
+        Err(serde::de::Error::custom(refusal))
     }
 }
 

@@ -4,7 +4,10 @@ use std::fs;
 use std::path::Path;
 
 use brant_cli::config::{ConfigError, DriveFile, FlightConfig, MissionSource, SailConfig, VehicleKind};
-use brant_cli::extension::{Cause, Extended, Extension, ExtensionSummary, Participant, Record, RunStart, Step, Table};
+use brant_cli::extension::{
+    Cause, Extended, Extension, ExtensionSummary, Participant, PositionSource, Record, RunStart, SourceRanking, Step,
+    Table,
+};
 use brant_cli::fly::{BadEnd, FlightError, FlightSummary, run, run_extended};
 use serde_json::json;
 use strapdown::{MeasurementKind, Micros, SensorEvent, SensorSample, SourceId, VelocityFix};
@@ -157,6 +160,68 @@ fn an_extension_changes_what_the_autopilot_gets() {
     );
 }
 
+/// Something that doesn't believe the receiver from one time to another.
+struct Distrust;
+
+struct Distrusting {
+    from: Micros,
+    until: Micros,
+}
+
+impl Extension for Distrust {
+    fn name(&self) -> &'static str {
+        "distrust"
+    }
+
+    fn begin(&self, table: Table, _: &RunStart) -> Result<Box<dyn Participant>, Cause> {
+        let micros = |key| -> Result<_, Cause> { Ok(Micros::from_seconds(number(&table, key)?).ok_or("too long")?) };
+        Ok(Box::new(Distrusting {
+            from: micros("from_s")?,
+            until: micros("until_s")?,
+        }))
+    }
+}
+
+impl Participant for Distrusting {
+    fn step(&mut self, step: &mut Step<'_>) -> Result<(), Cause> {
+        if step.time == self.from {
+            step.ranking = Some(SourceRanking::only(&[PositionSource::Outside(SourceId(9))])?);
+        }
+        if step.time == self.until {
+            step.ranking = Some(SourceRanking::default());
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn an_extension_says_which_source_the_autopilot_trusts() {
+    let config = on_a_line("extension_ranks");
+    let summary = run_extended(&config, &Distrust, fog("from_s = 4.0\nuntil_s = 8.0")).unwrap();
+    assert!(summary.extension.is_none());
+    let log = read_log(&config.output.folder.join("flight.mcap"));
+    // The receiver goes on, but the estimator gets nothing of it while GNSS is left out.
+    let fixes = log.iter().filter(|item| {
+        matches!(item, LogItem::Event(event) if matches!(event.sample, SensorSample::Gnss(_))
+            && (5_000_000..8_000_000).contains(&event.measured_at.0))
+    });
+    assert!(fixes.count() >= 2);
+    let fused: Vec<_> = log
+        .iter()
+        .filter_map(|item| match item {
+            LogItem::Report { report, .. } if report.kind == MeasurementKind::GnssPosition => {
+                Some(report.measured_at.0)
+            }
+            _ => None,
+        })
+        .collect();
+    assert!(
+        !fused.iter().any(|time| (5_000_000..8_000_000).contains(time)),
+        "{fused:?}"
+    );
+    assert!(fused.iter().any(|time| *time < 4_000_000) && fused.iter().any(|time| *time > 9_000_000));
+}
+
 #[test]
 fn an_extension_takes_part_in_a_mission() {
     let output = folder("extension_mission");
@@ -171,6 +236,45 @@ fn an_extension_takes_part_in_a_mission() {
     // The log begins later than the first second.
     assert_eq!(extras(&log, "fog/banks").len(), 1);
     assert_eq!(extras(&log, "fog/visibility").len(), 0);
+}
+
+/// The times of the fixes of the receiver that the estimator used.
+fn fused_fixes(log: &[LogItem]) -> Vec<u64> {
+    let fused = |item: &LogItem| match item {
+        LogItem::Report { report, .. } if report.kind == MeasurementKind::GnssPosition => Some(report.measured_at.0),
+        _ => None,
+    };
+    log.iter().filter_map(fused).collect()
+}
+
+/// A mission gives the order to the autopilot on another way than a flight along legs.
+#[test]
+fn an_extension_says_which_source_the_autopilot_trusts_in_a_mission() {
+    let output = folder("extension_ranks_mission");
+    let mission = output.join("mission.toml");
+    fs::write(&mission, UP_AND_DOWN).unwrap();
+    let mut config = one_line(VehicleKind::Multirotor, 1.0, &output);
+    config.leg.clear();
+    config.mission = Some(MissionSource { file: mission });
+    run_extended(&config, &Distrust, fog("from_s = 30.0\nuntil_s = 35.0")).unwrap();
+    let log = read_log(&output.join("flight.mcap"));
+    let fused = fused_fixes(&log);
+    assert!(
+        !fused.iter().any(|time| (31_000_000..35_000_000).contains(time)),
+        "{fused:?}"
+    );
+    assert!(fused.iter().any(|time| *time < 30_000_000) && fused.iter().any(|time| *time > 36_000_000));
+    // The log says why: it has both orders.
+    let orders = extras(&log, "distrust/ranking");
+    assert_eq!(orders.len(), 2);
+    let LogItem::Extra { time, fields, .. } = orders[0] else {
+        panic!("{:?} is no record", orders[0]);
+    };
+    assert_eq!(time.0, 30_000_000);
+    assert_eq!(
+        json!(fields),
+        json!({ "best_first": ["source 9"], "others_count": false })
+    );
 }
 
 #[test]
@@ -369,6 +473,121 @@ fn a_flight_along_legs_knows_where_it_is_from_its_first_step() {
     assert_eq!(known.len(), steps);
     assert_eq!(summary.extension.as_ref().unwrap().1.results["unknown"], json!(0));
     assert!(known.iter().all(|(late_us, off_m)| *late_us == 4_000 && *off_m < 10.0));
+}
+
+#[test]
+fn a_record_cannot_have_a_field_that_the_log_adds() {
+    for field in ["vehicle", "time_us"] {
+        let error = Record::new("step", &json!({field: 1, "other": 2})).unwrap_err();
+        let wanted = format!("the record `step` can't have a field `{field}`, which the log adds itself");
+        assert_eq!(error.to_string(), wanted);
+    }
+    assert!(Record::new("step", &json!({"vehicles": 1})).is_ok());
+}
+
+/// Writes a record that it made by hand, with a field of the log's own.
+struct ByHand;
+
+impl Extension for ByHand {
+    fn name(&self) -> &'static str {
+        "by-hand"
+    }
+
+    fn begin(&self, _: Table, _: &RunStart) -> Result<Box<dyn Participant>, Cause> {
+        Ok(Box::new(Self))
+    }
+}
+
+impl Participant for ByHand {
+    fn step(&mut self, step: &mut Step<'_>) -> Result<(), Cause> {
+        step.records.push(Record {
+            name: "step",
+            fields: serde_json::Map::from_iter([("time_us".into(), 1.into())]),
+        });
+        Ok(())
+    }
+}
+
+#[test]
+fn a_record_made_by_hand_is_checked_on_its_way_to_the_log() {
+    let error = run_extended(&on_a_line("extension_by_hand"), &ByHand, Table::new()).unwrap_err();
+    let wanted =
+        "the extension `by-hand` failed: the record `step` can't have a field `time_us`, which the log adds itself";
+    assert!(error.to_string().contains(wanted), "{error}");
+}
+
+/// Counts how often it was asked to begin.
+struct Counted(std::sync::atomic::AtomicU32);
+
+impl Extension for Counted {
+    fn name(&self) -> &'static str {
+        "counted"
+    }
+
+    fn begin(&self, _: Table, _: &RunStart) -> Result<Box<dyn Participant>, Cause> {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Ok(Box::new(Steps {
+            last: Micros(0),
+            unknown: 0,
+        }))
+    }
+}
+
+#[test]
+fn an_extension_does_not_begin_a_flight_that_cannot_start() {
+    let counted = Counted(std::sync::atomic::AtomicU32::new(0));
+    let begun = || counted.0.load(std::sync::atomic::Ordering::Relaxed);
+    // A vehicle can't have four IMUs. Along legs, and with a mission.
+    let four = |config: &mut FlightConfig| {
+        crate::common::change_sensors(config, |sensors| {
+            sensors.imu = vec![brant_cli::config::ImuConfig::default(); 4];
+        });
+    };
+    let mut on_legs = on_a_line("extension_refused_legs");
+    four(&mut on_legs);
+    let output = folder("extension_refused_mission");
+    let mission = output.join("mission.toml");
+    fs::write(&mission, UP_AND_DOWN).unwrap();
+    let mut with_mission = one_line(VehicleKind::Multirotor, 1.0, &output);
+    with_mission.leg.clear();
+    with_mission.mission = Some(MissionSource { file: mission });
+    let good = with_mission.clone();
+    four(&mut with_mission);
+    for config in [&on_legs, &with_mission] {
+        let error = run_extended(config, &counted, Table::new()).unwrap_err();
+        assert!(error.to_string().contains("sensors.imu"), "{error}");
+        assert_eq!(begun(), 0);
+    }
+    run_extended(&good, &counted, Table::new()).unwrap();
+    assert_eq!(begun(), 1);
+}
+
+#[test]
+fn what_an_extension_adds_counts_when_the_first_imu_has_stopped() {
+    let mut config = on_a_line("extension_imu_stopped");
+    crate::common::change_sensors(&mut config, |sensors| {
+        sensors.imu = vec![brant_cli::config::ImuConfig::default(); 3];
+    });
+    let brant_cli::config::FlightSource::Simulator { imu_failure, .. } = &mut config.source else {
+        panic!("expected simulator source");
+    };
+    *imu_failure = vec![brant_cli::config::ImuFailureConfig {
+        imu: 0,
+        kind: brant_cli::config::ImuFailureKind::Stops,
+        begin_s: 2.0,
+        duration_s: None,
+        gyro_rad_s: [0.0; 3],
+        accel_m_s2: [0.0; 3],
+    }];
+    // No fixes from 4 to 10 s, so that the velocities that the fog adds count, long after the IMU stopped.
+    let summary = run_extended(&config, &Fog, fog("from_s = 4.0\nuntil_s = 10.0")).unwrap();
+    assert_eq!(summary.imu_switches.len(), 1, "{summary}");
+    let added = summary
+        .measurements
+        .iter()
+        .find(|summary| matches!(summary.kind, MeasurementKind::Velocity(_)))
+        .unwrap();
+    assert!(added.counts.accepted > 0 && added.counts.rejected == 0, "{added:?}");
 }
 
 #[test]
