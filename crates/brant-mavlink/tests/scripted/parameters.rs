@@ -3,7 +3,7 @@
 use brant_mavlink::mavlink::dialects::common::{
     MavMessage, MavParamError, PARAM_REQUEST_LIST_DATA, PARAM_REQUEST_READ_DATA, PARAM_SET_DATA, PARAM_VALUE_DATA,
 };
-use brant_mavlink::{MOST_PARAMETERS, Parameter, ParameterRefusal, ParametersError};
+use brant_mavlink::{MOST_PARAMETERS, Parameter, ParameterRefusal, ParametersError, Settings, VehicleKind};
 
 use crate::peer::Peer;
 
@@ -140,7 +140,7 @@ fn a_value_that_the_vehicle_refuses_is_out_of_range_and_the_old_one_stays() {
         MavParamError::MAV_PARAM_ERROR_VALUE_OUT_OF_RANGE
     );
     // The adapter hears of an arming a moment after the vehicle knows.
-    peer.refuse(&wish, ParameterRefusal::Armed);
+    peer.refuse(&wish, ParameterRefusal::NotNow);
     assert_eq!(
         the_error(&peer.at_the_ground()),
         MavParamError::MAV_PARAM_ERROR_PERMISSION_DENIED
@@ -159,6 +159,47 @@ fn nothing_is_set_while_the_vehicle_is_armed() {
         the_error(&peer.at_the_ground()),
         MavParamError::MAV_PARAM_ERROR_PERMISSION_DENIED
     );
+}
+
+#[test]
+fn nothing_is_set_before_the_vehicle_is_heard_and_after_it_has_fallen_silent() {
+    let mut peer = with_parameters(Peer::new(Settings::new(VehicleKind::Multirotor)));
+    set(&mut peer, "GUID_LOOKAHEAD", 20.0);
+    assert_eq!(
+        the_error(&peer.at_the_ground()),
+        MavParamError::MAV_PARAM_ERROR_PERMISSION_DENIED
+    );
+    let mut peer = with_parameters(Peer::beside_a_ready_vehicle());
+    peer.wait_in_silence(10.0);
+    peer.forget();
+    set(&mut peer, "GUID_LOOKAHEAD", 20.0);
+    assert_eq!(
+        the_error(&peer.at_the_ground()),
+        MavParamError::MAV_PARAM_ERROR_PERMISSION_DENIED
+    );
+    assert_eq!(peer.wishes, []);
+}
+
+#[test]
+fn an_answer_is_for_the_parameter_with_the_name_of_the_wish() {
+    let mut peer = with_parameters(Peer::beside_a_ready_vehicle());
+    set(&mut peer, "GUID_LOOKAHEAD", 20.0);
+    let wish = peer.wishes[0];
+    peer.adapter.set_parameters(&[FIXED, LOOKAHEAD]).unwrap();
+    peer.accept(&wish, f32::NAN);
+    assert_eq!(peer.at_the_ground(), [], "MAVLink can't say this value");
+    peer.accept(&wish, 20.0);
+    let heard = peer.at_the_ground();
+    assert_eq!(
+        (values(&heard)[0].param_value, values(&heard)[0].param_index),
+        (20.0, 2)
+    );
+
+    peer.adapter.set_parameters(&[FIXED]).unwrap();
+    peer.accept(&wish, 20.0);
+    assert_eq!(peer.at_the_ground(), [], "it is gone");
+    read(&mut peer, 1, "");
+    assert_eq!(values(&peer.at_the_ground())[0].param_value, 3.0);
 }
 
 #[test]

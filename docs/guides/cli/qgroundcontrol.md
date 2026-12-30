@@ -109,8 +109,9 @@ Brant refuses unsupported MAVLink commands with a reason shown in QGroundControl
 - **No rally points or "go to" commands.**
 - **Only the settings of `[guidance]` are parameters.** A ground station reads them at any time, and sets them while the
   vehicle is disarmed: `GUID_LOOKAHEAD`, `GUID_INT_GAIN`, `GUID_APPROACH` and `GUID_GAIN`, whichever the chosen law has,
-  in the units of the config file. The next flight is flown with them. They aren't written back to the config file, and
-  the other settings live only there.
+  in the units of the config file. A value has to be within ten times that of the vehicle or of the config, so that a slip
+  of the finger is refused. Set them before you arm: a run is over after its one flight. They aren't written back to the
+  config file, and the other settings live only there.
 - **Position source priority cannot be changed over MAVLink** so a link peer cannot disable GNSS.
 - **MAVLink has no authentication.** Anyone who can reach `listen` can command the vehicle; the example binds only to
   localhost.

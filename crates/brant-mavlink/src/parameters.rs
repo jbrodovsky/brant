@@ -24,7 +24,9 @@ pub struct Parameter {
     pub can_be_set: bool,
 }
 
-/// A ground station wants a [`Parameter`] to have another value, and the vehicle is disarmed.
+/// A ground station wants a [`Parameter`] to have another value, and the vehicle was disarmed when it was last heard.
+///
+/// It can be armed since then. So the vehicle has to look again before it takes the value.
 ///
 /// Whoever has the vehicle answers with [`Adapter::accept_parameter`](crate::Adapter::accept_parameter) or
 /// [`Adapter::refuse_parameter`](crate::Adapter::refuse_parameter). Until then the ground station hears nothing, and
@@ -35,8 +37,6 @@ pub struct ParameterWish {
     pub name: &'static str,
     /// The value that is wanted. It is a number, and nothing else has been checked.
     pub value: f32,
-    /// Where it is in the list that the adapter was given.
-    pub(crate) place: usize,
     /// Who wants it.
     pub(crate) from: Peer,
 }
@@ -46,8 +46,8 @@ pub struct ParameterWish {
 pub enum ParameterRefusal {
     /// It can't work with the value.
     Value,
-    /// It was armed in the meantime.
-    Armed,
+    /// It is armed by now, or takes no parameters any more.
+    NotNow,
 }
 
 /// Why an [`Adapter`](crate::Adapter) doesn't take a list of parameters.
@@ -126,10 +126,15 @@ impl Parameters {
         self.all().find(|(_, parameter)| parameter.name == name)
     }
 
-    /// The parameter at `place` has this value from now on.
-    pub(crate) fn set(&mut self, place: usize, value: f32) {
-        if let Some(Some(parameter)) = self.list.get_mut(place) {
-            parameter.value = value;
+    /// The parameter with this name has this value from now on. Returns its place and what it is now, or `None` if it isn't there or
+    /// the value isn't finite.
+    pub(crate) fn set(&mut self, name: &str, value: f32) -> Option<(usize, Parameter)> {
+        if !value.is_finite() {
+            return None;
         }
+        let mut all = self.list.iter_mut().flatten().enumerate();
+        let (place, parameter) = all.find(|(_, parameter)| parameter.name == name)?;
+        parameter.value = value;
+        Some((place, *parameter))
     }
 }

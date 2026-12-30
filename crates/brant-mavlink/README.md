@@ -76,7 +76,8 @@ Some things are left out on purpose:
 - The adapter has no parameters of its own but `MAV_SYS_ID`, which can only be read, because ground stations wait for a
   list. A program gives it the settings that a ground station may see with `Adapter::set_parameters`. One that may be
   set comes out as an `Output::Parameter` while the vehicle is disarmed, and the program answers with
-  `accept_parameter` or `refuse_parameter`. Nothing is set while the vehicle is armed.
+  `accept_parameter` or `refuse_parameter`. The adapter goes by what it heard last, so the program has to look again whether
+  the vehicle is still disarmed. Nothing is asked for while the vehicle is armed or isn't heard.
 - Heights above the sea or above the ground are refused in a mission, because Brant knows its height above the ellipsoid.
 
 ## What to know

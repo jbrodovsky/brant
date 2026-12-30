@@ -9,22 +9,58 @@ use super::FlightError;
 use super::parts::AnyCourseLaw;
 use crate::config::{GuidanceConfig, guidance_parameter};
 
+/// A ground station can make a setting this many times larger or smaller than it is, and not more: a field there is
+/// filled in quickly.
+const MOST_TIMES: f64 = 10.0;
+
 /// The law that steers along a leg, as it was set last.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Tuning {
     guidance: GuidanceConfig,
+    /// The settings of the config.
+    from_config: GuidanceConfig,
     /// Where a setting comes from that `guidance` leaves out.
     defaults: PathLaws,
 }
 
 impl Tuning {
     pub(super) const fn new(guidance: GuidanceConfig, defaults: PathLaws) -> Self {
-        Self { guidance, defaults }
+        Self {
+            guidance,
+            from_config: guidance,
+            defaults,
+        }
     }
 
     /// The law with these settings.
     pub(super) fn law(&self) -> Result<AnyCourseLaw, FlightError> {
         AnyCourseLaw::new(&self.guidance, &self.defaults)
+    }
+
+    /// The same law, as the vehicle's own settings and as the config makes it. Each is what a ground station can go away from.
+    fn beginnings(&self) -> [Self; 2] {
+        let own = match self.guidance {
+            GuidanceConfig::VectorField { .. } => GuidanceConfig::VectorField {
+                approach_angle_deg: None,
+                gain_per_m: None,
+            },
+            GuidanceConfig::LineOfSight { .. } => GuidanceConfig::LineOfSight { lookahead_m: None },
+            GuidanceConfig::IntegralLineOfSight { .. } => GuidanceConfig::IntegralLineOfSight {
+                lookahead_m: None,
+                integral_gain_m_s: None,
+            },
+            GuidanceConfig::PurePursuit { .. } => GuidanceConfig::PurePursuit { lookahead_m: None },
+        };
+        [own, self.from_config].map(|guidance| Self { guidance, ..*self })
+    }
+
+    /// Whether `value` for the setting `key` is near enough to the vehicle's own, or to that of the config.
+    fn is_near(&self, key: &str, value: f64) -> bool {
+        self.beginnings().iter().any(|beginning| {
+            let settings = beginning.settings().unwrap_or_default();
+            let usual = settings.into_iter().find(|(name, _)| *name == key);
+            usual.is_some_and(|(_, usual)| (usual / MOST_TIMES..=usual * MOST_TIMES).contains(&value))
+        })
     }
 
     /// Each setting of the law under the key of the config, with the value that is in effect.
@@ -55,10 +91,14 @@ impl Tuning {
         Ok(self.settings()?.into_iter().filter_map(named).collect())
     }
 
-    /// The same with `value` for the parameter `name`. `None` if the law has no such setting, or can't work with it.
+    /// The same with `value` for the parameter `name`. `None` if the law has no such setting or can't work with it, or if the
+    /// value is so far off that somebody must have mistyped it.
     pub(super) fn with(&self, name: &str, value: f64) -> Option<Self> {
         let key = self.settings().ok()?.into_iter().map(|(key, _)| key);
         let key = { key }.find(|key| guidance_parameter(key) == Some(name))?;
+        if !self.is_near(key, value) {
+            return None;
+        }
         let mut guidance = self.guidance;
         let setting = match (&mut guidance, key) {
             (GuidanceConfig::VectorField { approach_angle_deg, .. }, "approach_angle_deg") => approach_angle_deg,
@@ -141,5 +181,24 @@ mod tests {
         assert!(field.with("GUID_GAIN", 0.0).is_none());
         assert!(field.with("GUID_LOOKAHEAD", 10.0).is_none(), "this law has none");
         assert!(field.with("NOT_THERE", 10.0).is_none());
+    }
+
+    #[test]
+    fn a_slip_of_the_finger_is_refused() {
+        // At 5 m/s, the vehicle's own is 6.25 m.
+        let line = tuning(GuidanceConfig::LineOfSight { lookahead_m: None });
+        assert!(line.with("GUID_LOOKAHEAD", 0.001).is_none());
+        assert!(line.with("GUID_LOOKAHEAD", 6250.0).is_none());
+        assert!(line.with("GUID_LOOKAHEAD", 0.63).is_some());
+        assert!(line.with("GUID_LOOKAHEAD", 62.0).is_some());
+        // Step by step, it doesn't get any further.
+        let far = line.with("GUID_LOOKAHEAD", 60.0).unwrap();
+        assert!(far.with("GUID_LOOKAHEAD", 600.0).is_none());
+        // What the config asks for can be had again.
+        let own = tuning(GuidanceConfig::LineOfSight {
+            lookahead_m: Some(200.0),
+        });
+        let near = own.with("GUID_LOOKAHEAD", 5.0).unwrap();
+        assert!(near.with("GUID_LOOKAHEAD", 200.0).is_some());
     }
 }

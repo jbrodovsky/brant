@@ -643,17 +643,22 @@ impl<V: MissionVehicle> MissionFlight<V> {
     }
 
     /// Takes the parameters that a ground station wants to set, if the law can work with them and the vehicle is
-    /// disarmed. The next flight is flown with them.
+    /// disarmed. The flight that comes is flown with them. After it, nothing uses them any more.
     fn tune(&mut self) {
+        let is_over = self.link.is_closed();
         let Some(ground_station) = self.link.ground_station() else {
             return;
         };
         for wish in ground_station.parameter_wishes() {
+            if is_over {
+                ground_station.answer_parameter(&wish, Err(ParameterRefusal::NotNow));
+                continue;
+            }
             let tuning = self.tuning.with(wish.name, f64::from(wish.value));
             let law = tuning.and_then(|tuning| Some((tuning, tuning.law().ok()?)));
             let answer = law.ok_or(ParameterRefusal::Value).and_then(|(tuning, law)| {
                 let taken = self.commander.set_course_law(law);
-                taken.map(|()| tuning).map_err(|_| ParameterRefusal::Armed)
+                taken.map(|()| tuning).map_err(|_| ParameterRefusal::NotNow)
             });
             if let Ok(tuning) = answer {
                 self.tuning = tuning;

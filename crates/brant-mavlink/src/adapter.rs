@@ -7,7 +7,7 @@ use brant_msgs::{FromVehicle, ToVehicle};
 use mavlink::dialects::common::{
     MANUAL_CONTROL_DATA, MISSION_ACK_DATA, MISSION_COUNT_DATA, MISSION_CURRENT_DATA, MISSION_ITEM_INT_DATA,
     MISSION_ITEM_REACHED_DATA, MISSION_REQUEST_INT_DATA, MavCmd, MavMessage, MavMissionResult, MavMissionType,
-    MavParamError, MavParamType, MavResult, MavSeverity, MissionState, ODOMETRY_DATA, PARAM_ERROR_DATA,
+    MavParamError, MavParamType, MavResult, MavSeverity, MissionState, ODOMETRY_DATA, PARAM_ERROR_DATA, PARAM_SET_DATA,
     PARAM_VALUE_DATA, SET_POSITION_TARGET_LOCAL_NED_DATA, TIMESYNC_DATA,
 };
 use mavlink::types::CharArray;
@@ -106,11 +106,11 @@ impl Adapter {
     }
 
     /// The vehicle has taken what `wish` asked for, and the parameter is `value` now: the ground station hears that, and
-    /// so does everybody who asks later.
+    /// so does everybody who asks later. Nothing happens if there is no such parameter any more, or if `value` isn't
+    /// finite.
     pub fn accept_parameter(&mut self, wish: &ParameterWish, value: f32, out: &mut impl FnMut(Output)) {
-        self.parameters.set(wish.place, value);
-        if let Some(parameter) = self.parameters.at(wish.place) {
-            self.tell_parameter(wish.place, parameter, out);
+        if let Some((place, parameter)) = self.parameters.set(wish.name, value) {
+            self.tell_parameter(place, parameter, out);
         }
     }
 
@@ -119,7 +119,7 @@ impl Adapter {
     pub fn refuse_parameter(&mut self, wish: &ParameterWish, why: ParameterRefusal, out: &mut impl FnMut(Output)) {
         let error = match why {
             ParameterRefusal::Value => MavParamError::MAV_PARAM_ERROR_VALUE_OUT_OF_RANGE,
-            ParameterRefusal::Armed => MavParamError::MAV_PARAM_ERROR_PERMISSION_DENIED,
+            ParameterRefusal::NotNow => MavParamError::MAV_PARAM_ERROR_PERMISSION_DENIED,
         };
         self.say_parameter_error(wish.from, -1, wish.name.into(), error, out);
     }
@@ -390,7 +390,7 @@ impl Adapter {
             MavMessage::MISSION_CLEAR_ALL(request) => self.clear(from, request.mission_type, out),
             MavMessage::PARAM_REQUEST_READ(wish) => self.read_parameter(from, wish.param_index, wish.param_id, out),
             MavMessage::PARAM_REQUEST_LIST(_) => self.tell_parameters(out),
-            MavMessage::PARAM_SET(wish) => self.set_parameter(from, wish.param_id, wish.param_value, out),
+            MavMessage::PARAM_SET(wish) => self.set_parameter(now, from, wish, out),
             MavMessage::TIMESYNC(question) => self.tell_time(now, from, question, out),
             MavMessage::ODOMETRY(odometry) => self.hear_odometry(now, from, odometry, out),
             MavMessage::MANUAL_CONTROL(control) => {
@@ -599,7 +599,8 @@ impl Adapter {
     }
 
     /// Somebody wants a parameter to have another value. Whoever has the vehicle is asked, if it can be at all.
-    fn set_parameter(&mut self, from: Peer, name: CharArray<16>, value: f32, out: &mut impl FnMut(Output)) {
+    fn set_parameter(&mut self, now: Micros, from: Peer, message: &PARAM_SET_DATA, out: &mut impl FnMut(Output)) {
+        let (name, value) = (message.param_id, message.param_value);
         let found = name.to_str().ok().and_then(|name| self.parameters.named(name));
         let error = match found {
             None if name.to_str() == Ok(SYSTEM_ID) => MavParamError::MAV_PARAM_ERROR_READ_ONLY,
@@ -607,15 +608,13 @@ impl Adapter {
             Some((_, parameter)) if !parameter.can_be_set => MavParamError::MAV_PARAM_ERROR_READ_ONLY,
             Some(_) if !value.is_finite() => MavParamError::MAV_PARAM_ERROR_VALUE_OUT_OF_RANGE,
             // A law that changes under a vehicle that flies by it is another thing to get right.
-            Some(_) if self.vehicle.armed().is_some() => MavParamError::MAV_PARAM_ERROR_PERMISSION_DENIED,
-            Some((place, parameter)) => {
+            // One that isn't heard may fly.
+            Some(_) if self.vehicle.armed().is_some() || !self.vehicle.is_heard(now) => {
+                MavParamError::MAV_PARAM_ERROR_PERMISSION_DENIED
+            }
+            Some((_, parameter)) => {
                 let name = parameter.name;
-                return out(Output::Parameter(ParameterWish {
-                    name,
-                    value,
-                    place,
-                    from,
-                }));
+                return out(Output::Parameter(ParameterWish { name, value, from }));
             }
         };
         self.say_parameter_error(from, -1, name, error, out);

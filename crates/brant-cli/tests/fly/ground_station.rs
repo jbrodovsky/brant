@@ -279,22 +279,36 @@ fn a_ground_station_sends_a_mission_and_arms_the_vehicle_which_flies_it_and_land
 /// What the vehicle says of a parameter.
 type Answer = Result<f32, MavParamError>;
 
+/// The next answer about the parameter `name`, if one comes soon.
+fn next_answer(ground: &mut Ground, name: &str) -> Option<Answer> {
+    let begin = Instant::now();
+    while begin.elapsed() < Duration::from_millis(500) {
+        match ground.hear() {
+            Some(MavMessage::PARAM_VALUE(value)) if value.param_id.to_str() == Ok(name) => {
+                return Some(Ok(value.param_value));
+            }
+            Some(MavMessage::PARAM_ERROR(error)) => return Some(Err(error.error)),
+            _ => {}
+        }
+    }
+    None
+}
+
 /// Sends `wish`, which is about the parameter `name`, and returns the answer. As a ground station does, it asks again
 /// if nothing comes: the vehicle may not listen yet. `None` if nothing ever comes.
 fn answer_to(ground: &mut Ground, wish: &MavMessage, name: &str) -> Option<Answer> {
     let begin = Instant::now();
+    let mut asked_again = 0_u32;
     while begin.elapsed() < PATIENCE {
         ground.send(wish);
-        let asked = Instant::now();
-        while asked.elapsed() < Duration::from_millis(500) {
-            match ground.hear() {
-                Some(MavMessage::PARAM_VALUE(value)) if value.param_id.to_str() == Ok(name) => {
-                    return Some(Ok(value.param_value));
-                }
-                Some(MavMessage::PARAM_ERROR(error)) => return Some(Err(error.error)),
-                _ => {}
+        if let Some(answer) = next_answer(ground, name) {
+            // Each wish has an answer of its own. The others mustn't be taken for those to the next question.
+            for _ in 0..asked_again {
+                next_answer(ground, name);
             }
+            return Some(answer);
         }
+        asked_again = asked_again.saturating_add(1);
     }
     None
 }
@@ -309,15 +323,18 @@ fn read_parameter(ground: &mut Ground, name: &str) -> Answer {
     answer_to(ground, &wish, name).unwrap()
 }
 
-fn set_parameter(ground: &mut Ground, name: &str, param_value: f32) -> Answer {
-    let wish = MavMessage::PARAM_SET(PARAM_SET_DATA {
+fn wish_for(name: &str, param_value: f32) -> MavMessage {
+    MavMessage::PARAM_SET(PARAM_SET_DATA {
         param_value,
         target_system: 1,
         target_component: 1,
         param_id: name.into(),
         ..PARAM_SET_DATA::default()
-    });
-    answer_to(ground, &wish, name).unwrap()
+    })
+}
+
+fn set_parameter(ground: &mut Ground, name: &str, param_value: f32) -> Answer {
+    answer_to(ground, &wish_for(name, param_value), name).unwrap()
 }
 
 #[test]
@@ -346,6 +363,10 @@ fn a_ground_station_reads_the_lookahead_and_sets_it_while_the_vehicle_is_disarme
         Err(MavParamError::MAV_PARAM_ERROR_PERMISSION_DENIED)
     );
     ground.wait_for_the_end();
+    // No flight would use it any more. The vehicle is there only for a moment, and may not hear this on a slow computer.
+    ground.send(&wish_for("GUID_LOOKAHEAD", default));
+    let answer = next_answer(&mut ground, "GUID_LOOKAHEAD");
+    assert!(!matches!(answer, Some(Ok(_))), "{answer:?}");
     let mission = flight.join().unwrap().unwrap().mission.unwrap();
     assert_eq!(mission.failsafes, []);
 }
