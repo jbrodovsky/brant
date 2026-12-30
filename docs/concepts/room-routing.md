@@ -13,6 +13,10 @@ fastest way from anywhere on the map, and leaving the previous path costs nothin
 Optional `Layer` rules (closed or slow zones) adjust traversal speed or block cells whenever the guide replans, twice a second, without
 changing the underlying occupancy map.
 
+A `Lane` makes the floor outside of it count as four times as long, and its edges as twice as long, so the fastest way follows its
+middle. On a one-way lane, the wave spreads only against the traffic: a cell takes no travel time from a neighbour that a robot would
+have to drive to against the lane.
+
 ### Local arc selection
 
 For each scan, the guide tries some 150 short arcs that the robot can drive from its present speed. It discards those on which the robot
@@ -32,7 +36,7 @@ window approach, [Fox and others, 1997](https://doi.org/10.1109/100.580977)). No
 
 ## Related pages
 
-- [Driving to a goal](../learn/rooms/driving.md): run `Guide`, `Job` and `Zone` layers in the simulated office.
+- [Driving to a goal](../learn/rooms/driving.md): run `Guide`, `Job`, `Zone` layers and `Lane`s in the simulated office.
 - [Stopping before a collision](../learn/rooms/guard.md): enforce stopping-distance safety before the motors.
 - [Drive](../guides/cli/drive.md): configure goals and zones from the command line.
 - [Car paths](car-paths.md): planning for vehicles that cannot turn on the spot.

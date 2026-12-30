@@ -2,7 +2,7 @@
 
 `brant-route` brings a robot to a place on a map. It finds the way, drives around things that aren't on the map, and says so when it
 can't get there. In this exercise you drive a robot to six rooms on a map it just built, run a multi-stop `Job` that recovers when
-blocked, and add closed and slow zones for a box-shaped robot.
+blocked, add closed and slow zones for a box-shaped robot, and keep a robot to the right side of a corridor.
 
 ## Before you start
 
@@ -140,6 +140,33 @@ a layer may change its mind. If the robot stands in a part that gets closed, it 
 
 [`brant drive`](../../guides/cli/drive.md#close-a-part-of-the-floor) takes zones from its config file.
 
+### Lanes, some of them one-way
+
+A `Lane` is a line on the floor with a width, for one way or for both. The robot keeps to lanes where there are any, and drives as
+before where there are none:
+
+```rust
+--8<-- "crates/brant-examples/examples/lanes.rs:guide"
+```
+
+Run the `lanes` example, which drives to the same six rooms with these lanes and without:
+
+```bash
+cargo run --release -p brant-examples --example lanes
+```
+
+```text
+                 way (m)    right side of corridor   wrong side
+  with lanes        66.9                      43.1          1.2
+     without        62.4                      20.5         22.5
+```
+
+![A robot drives to six rooms. With lanes it keeps to the right side of the corridor, and without them it cuts across](../../figures/lanes.svg)
+
+The robot enters and leaves a lane anywhere from the side, and turns where lanes cross. What is left on the wrong side is where it
+crosses one lane between a door and the other. It leaves a lane to get around something, but it never plans a way against a one-way
+lane. If that is the only way, it gives up with `NoWay`.
+
 ## Check the result
 
 The `driving` example maps the office, then arrives within 3 to 6 cm of all six goals without touching anything:
@@ -169,6 +196,8 @@ behind a shut door; in `zones`, the 70 cm by 40 cm robot stays out of the closed
 - **A long robot can get stuck where a round one doesn't.** The way over the map only asks if its narrowest part fits. Whether its
   corners do is checked on the next metre or so, not before it sets out.
 - **A closed zone isn't a wall.** The robot plans around it, but nothing stops it if its place on the map is wrong.
+- **Two one-way lanes that fill a corridor leave no room to pass.** If something stands in one of them, the way around it is against the
+  other, so the robot gives up. Leave some floor without a lane where it should be able to pass.
 - **A step takes longer when it plans.** Twice a second, it looks at the whole map, which takes longer for a larger one.
 
 ## Next

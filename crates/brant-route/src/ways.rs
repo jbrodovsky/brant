@@ -2,11 +2,13 @@
 
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
+use std::sync::Arc;
 
 use strapdown::nalgebra::Vector2;
 
 use crate::driver::Limits;
 use crate::ground::{Frame, Ground};
+use crate::lane::LaneMap;
 
 /// How many times longer the narrowest place counts, in addition.
 const NARROW: f64 = 4.0;
@@ -17,7 +19,7 @@ const NARROW: f64 = 4.0;
 /// the goal like a wave that is slow where there is little room.
 ///
 /// It takes a fixed time for a map: that of looking at each cell once. So it says just as fast that there is no way.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub(crate) struct Ways {
     frame: Frame,
     goal: Vector2<f64>,
@@ -27,6 +29,7 @@ pub(crate) struct Ways {
     slowness: Vec<f64>,
     /// The most of those that aren't infinite.
     slowest: f64,
+    lanes: Arc<LaneMap>,
 }
 
 /// How long the robot takes for each metre with this much room to each side, or `None` if that is less than `least`. Little room
@@ -42,6 +45,11 @@ fn seconds_per_metre(room: f64, least: f64, fastest: f64, limits: &Limits) -> Op
 impl Ways {
     /// Looks for the ways to a goal, north and east in metres, or gives `None` if the robot doesn't fit there.
     pub(crate) fn to(goal: Vector2<f64>, ground: &Ground, limits: &Limits) -> Option<Self> {
+        Self::on_lanes(goal, ground, limits, &Arc::default())
+    }
+
+    /// The same where there are lanes.
+    pub(crate) fn on_lanes(goal: Vector2<f64>, ground: &Ground, limits: &Limits, lanes: &Arc<LaneMap>) -> Option<Self> {
         let clearance = ground.clearance();
         // The room on the map may be too small by about a cell, as a wall hardly ever ends where a cell does. So here the robot may
         // seem to have that much less than it wants, or it would find no way through a door that it fits through. The driver goes by
@@ -52,7 +60,8 @@ impl Ways {
             .enumerate()
             .map(|(index, clearance)| {
                 let fastest = ground.rules().fastest(index);
-                seconds_per_metre(clearance - limits.radius, least, fastest, limits).unwrap_or(f64::INFINITY)
+                let slowness = seconds_per_metre(clearance - limits.radius, least, fastest, limits);
+                slowness.map_or(f64::INFINITY, |slowness| slowness * lanes.detour(index))
             })
             .collect();
         let mut ways = Self {
@@ -65,6 +74,7 @@ impl Ways {
                 .filter(|slowness| slowness.is_finite())
                 .fold(0.0, f64::max),
             slowness,
+            lanes: Arc::clone(lanes),
         };
         let at = ways.frame.index(goal).filter(|index| ways.fits(*index))?;
         ways.spread(at);
@@ -136,12 +146,22 @@ impl Ways {
         }
     }
 
-    /// The earlier of the times of the two cells on either side, to the north and south, and to the east and west.
+    /// The earlier of the times of the two cells on either side, to the north and south, and to the east and west. A cell to which
+    /// a lane doesn't lead counts as never.
     fn earlier(&self, index: usize) -> [(f64, f64); 2] {
-        let [north, south, east, west] = self
+        let times = self
             .frame
             .beside(index)
             .map(|beside| beside.map_or(f64::INFINITY, |beside| self.time_at(beside)));
+        let [north, south, east, west] = times;
+        let [to_north, to_south, to_east, to_west] = self.lanes.may_go_on(index);
+        let only = |may: bool, time: f64| if may { time } else { f64::INFINITY };
+        let [north, south, east, west] = [
+            only(to_north, north),
+            only(to_south, south),
+            only(to_east, east),
+            only(to_west, west),
+        ];
         // With the direction in which it lies.
         let pick = |up: f64, down: f64| if up < down { (up, 1.0) } else { (down, -1.0) };
         [pick(north, south), pick(east, west)]
@@ -153,7 +173,7 @@ impl Ways {
         let step = self.slowness_at(index) * self.frame.cell;
         let (early, late) = (one.min(other), one.max(other));
         let apart = late - early;
-        if apart >= step {
+        if !late.is_finite() || apart >= step {
             return early + step;
         }
         (early + late + libm::sqrt(2.0 * step * step - apart * apart)) / 2.0
@@ -188,8 +208,12 @@ mod tests {
     use super::Ways;
     use crate::driver::Limits;
     use crate::ground::{Frame, Ground};
+    use crate::lane::{Lane, LaneMap, Traffic};
     use crate::shape::Outline;
+    use std::sync::Arc;
     use strapdown::nalgebra::Vector2;
+    use strapdown::uom::si::f64::Length;
+    use strapdown::uom::si::length::meter;
 
     /// 0.5 m/s, and it wants hardly any room.
     const LIMITS: Limits = Limits {
@@ -266,5 +290,28 @@ mod tests {
         for goal in [[2.0, 4.02], [2.0, 4.1], [2.0, 9.0]] {
             assert!(Ways::to(goal.into(), &room(1.0), &LIMITS).is_none(), "{goal:?}");
         }
+    }
+
+    /// Along the wall is a lane to the north, and nothing leads back but a way around it.
+    #[test]
+    fn a_way_follows_a_lane_and_never_goes_against_it() {
+        let ground = room(5.0);
+        let points = vec![Vector2::new(0.0, 4.0), Vector2::new(5.0, 4.0)];
+        // It covers the whole room.
+        let wide = Lane::new(points.clone(), Length::new::<meter>(20.0), Traffic::OneWay).unwrap();
+        let lanes = Arc::new(LaneMap::of(&[wide], ground.frame()));
+        let (south, north) = (Vector2::new(1.0, 4.0), Vector2::new(4.0, 4.0));
+        let ways = Ways::on_lanes(north, &ground, &LIMITS, &lanes).unwrap();
+        assert!((ways.seconds_from(south).unwrap() - 6.0).abs() < 0.3);
+        let back = Ways::on_lanes(south, &ground, &LIMITS, &lanes).unwrap();
+        assert_eq!(back.seconds_from(north), None);
+        // Beside a narrow one, the robot can go back, but that counts four times.
+        let narrow = Lane::new(points, Length::new::<meter>(1.0), Traffic::OneWay).unwrap();
+        let lanes = Arc::new(LaneMap::of(&[narrow], ground.frame()));
+        let back = Ways::on_lanes(south, &ground, &LIMITS, &lanes).unwrap();
+        let seconds = back.seconds_from(north).unwrap();
+        assert!((18.0..30.0).contains(&seconds), "{seconds}");
+        let first = back.direction_at(north).unwrap();
+        assert!(first.x.abs() < 0.1, "{first}");
     }
 }
