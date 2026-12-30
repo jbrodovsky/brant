@@ -31,6 +31,25 @@ impl fmt::Debug for Participation {
     }
 }
 
+/// An extension that is asked to take part, or nobody. It begins once the run is prepared, so that it opens and prints nothing for a
+/// run that can't start.
+#[derive(Default)]
+pub(crate) struct Invited<'a>(Option<(&'a dyn Extension, Table, RunStart)>);
+
+impl<'a> Invited<'a> {
+    pub(crate) const fn new(extension: &'a dyn Extension, table: Table, start: RunStart) -> Self {
+        Self(Some((extension, table, start)))
+    }
+
+    /// Lets it begin. The error has its name, and is about its table.
+    pub(crate) fn begin(self) -> Result<Participation, (&'static str, Cause)> {
+        let Some((extension, table, start)) = self.0 else {
+            return Ok(Participation::default());
+        };
+        Participation::begin(extension, table, &start).map_err(|cause| (extension.name(), cause))
+    }
+}
+
 impl Participation {
     /// Lets the `extension` begin. The error is about its `table`.
     pub(crate) fn begin(extension: &dyn Extension, table: Table, start: &RunStart) -> Result<Self, Cause> {
