@@ -203,7 +203,21 @@ fn start(name: &str) -> (Flight, Ground) {
     start_with(example("qgroundcontrol.toml"), name)
 }
 
-fn start_with(mut config: FlightConfig, name: &str) -> (Flight, Ground) {
+fn start_with(config: FlightConfig, name: &str) -> (Flight, Ground) {
+    start_as(config, name, |config| fly::run(&config))
+}
+
+/// The same with an extension that records every step.
+fn start_extended(name: &str) -> (Flight, Ground) {
+    let fly = |config: FlightConfig| fly::run_extended(&config, &EveryStep, Table::new());
+    start_as(example("qgroundcontrol.toml"), name, fly)
+}
+
+fn start_as(
+    mut config: FlightConfig,
+    name: &str,
+    fly: impl FnOnce(FlightConfig) -> Result<FlightSummary, FlightError> + Send + 'static,
+) -> (Flight, Ground) {
     config.output.folder = folder(name);
     let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
     let listen = free_address();
@@ -214,7 +228,7 @@ fn start_with(mut config: FlightConfig, name: &str) -> (Flight, Ground) {
         speed: 30.0,
         ..config.mavlink.unwrap_or_default()
     });
-    let flight = thread::spawn(move || fly::run_extended(&config, &EveryStep, Table::new()));
+    let flight = thread::spawn(move || fly(config));
     (flight, Ground::new(socket, listen))
 }
 
@@ -252,14 +266,6 @@ fn a_ground_station_sends_a_mission_and_arms_the_vehicle_which_flies_it_and_land
         [Mode::TakeOff, Mode::Mission, Mode::Return, Mode::Land]
     );
     let output = Path::new(env!("CARGO_TARGET_TMPDIR")).join("fly/ground_station");
-    let log = read_log(&output.join("flight.mcap"));
-    let recorded = assert_every_step(&summary, &log);
-    let last_event = log.iter().rev().find_map(|item| match item {
-        LogItem::Event(event) => Some(event.available_at.0),
-        _ => None,
-    });
-    // The vehicle was still there for 5 s after it was disarmed, and an extension with it.
-    assert_eq!(recorded.last().unwrap().saturating_sub(last_event.unwrap()), 5_004_000);
 
     let mission = summary.mission.unwrap();
     assert_eq!(mission.failsafes, []);
@@ -342,6 +348,25 @@ fn a_ground_station_reads_the_lookahead_and_sets_it_while_the_vehicle_is_disarme
     ground.wait_for_the_end();
     let mission = flight.join().unwrap().unwrap().mission.unwrap();
     assert_eq!(mission.failsafes, []);
+}
+
+#[test]
+fn an_extension_stays_for_as_long_as_the_vehicle_does_after_it_is_disarmed() {
+    let (flight, mut ground) = start_extended("ground_station_extended");
+    assert_eq!(ground.plan(&round_trip()), MavMissionResult::MAV_MISSION_ACCEPTED);
+    ground.arm();
+    ground.wait_for_the_end();
+
+    let summary = flight.join().unwrap().unwrap();
+    let output = Path::new(env!("CARGO_TARGET_TMPDIR")).join("fly/ground_station_extended");
+    let log = read_log(&output.join("flight.mcap"));
+    let recorded = assert_every_step(&summary, &log);
+    let last_event = log.iter().rev().find_map(|item| match item {
+        LogItem::Event(event) => Some(event.available_at.0),
+        _ => None,
+    });
+    // The vehicle was still there for 5 s after it was disarmed, and an extension with it.
+    assert_eq!(recorded.last().unwrap().saturating_sub(last_event.unwrap()), 5_004_000);
 }
 
 #[test]

@@ -133,6 +133,29 @@ The crates were part of strapdown v2 until December 2026, and came here with the
 move, issue and pull request numbers are those of
 [strapdown-rs](https://github.com/jbrodovsky/strapdown-rs).
 
+## Running the full CI locally
+
+To build and fly Brant, you need [Rust](https://rustup.rs) and the linker that its installer asks for (on Ubuntu, `sudo
+apt install build-essential`). The tools below are optional. With all of them, `just ci` runs every job of
+[`ci.yml`](.github/workflows/ci.yml) on your computer, the embedded ones included, and each recipe also runs alone. The
+commands are for Ubuntu, and the recipes need a Linux with bash and coreutils, for `timeout` around the emulator.
+
+| Tool | Recipes that need it | Install |
+|---|---|---|
+| [just](https://github.com/casey/just) | all of them | `cargo install --locked just` |
+| [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) 0.19 or newer | `just deny`, `just audit` | `cargo install --locked cargo-deny` |
+| [uv](https://docs.astral.sh/uv/) | `just user-guide`, `just viewer`, `just python`, `just scoreboard-check`, `just serve`, `just view`, `just scoreboard`, `just fmt-fix` | from its site |
+| [cargo-about](https://github.com/EmbarkStudios/cargo-about) | `just python` | `cargo install --locked cargo-about --features cli` |
+| [QEMU](https://www.qemu.org) | `just starter`: the starter's flight on an emulated Cortex-M7 | `sudo apt install --no-install-recommends qemu-system-arm` |
+
+The ARM builds need no cross compiler: [`rust-toolchain.toml`](rust-toolchain.toml) adds the `thumbv7em-none-eabihf`
+target with the first `cargo` command, `just bare-metal` builds libraries, which no linker touches, Rust's own linker
+links the starter's firmware, and no dependency builds C code, which `just no-c` checks. So there is no
+`arm-none-eabi-gcc` to install. `just starter` also builds for `aarch64-unknown-linux-musl`, which the starter's own
+`rust-toolchain.toml` adds.
+
+`just ci` also flies the long flights that CI leaves out on a pull request, so it takes longer than CI does there.
+
 ## Contributing
 
 Bug reports and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). For a security problem, follow

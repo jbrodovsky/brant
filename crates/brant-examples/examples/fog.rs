@@ -1,7 +1,7 @@
 //! `brant` with fog. A flight or a trip whose config has a `[fog]` table loses the fixes of its GNSS receiver above some height.
 //!
 //! ```sh
-//! cargo run --release -p brant-cli --example fog -- fly flight.toml
+//! cargo run --release -p brant-examples --example fog -- fly flight.toml
 //! ```
 
 use std::process::ExitCode;
