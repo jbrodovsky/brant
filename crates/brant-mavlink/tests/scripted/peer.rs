@@ -5,7 +5,7 @@ use brant_mavlink::mavlink::dialects::common::{
     MavMissionType, MavResult,
 };
 use brant_mavlink::mavlink::{MAVLinkV2MessageRaw, MavHeader, MavlinkVersion, Message as _};
-use brant_mavlink::{Adapter, Output, Reader, Settings, VehicleKind};
+use brant_mavlink::{Adapter, Output, ParameterRefusal, ParameterWish, Reader, Settings, VehicleKind};
 use brant_msgs::message::{
     Armed, CommanderStatus, Disarmed, Doubts, Failures, Manoeuvre, MissionAnswer, Mode, NotReady, Obstacle, Place,
     PositionSource, Refusal, Request, RequestAnswer, Solution, Stage, Status,
@@ -26,6 +26,8 @@ pub(crate) struct Peer {
     pub(crate) id: (u8, u8),
     to_vehicle: Vec<ToVehicle>,
     to_ground: Vec<MavMessage>,
+    /// The parameters that somebody wants to set, and that nobody has answered yet.
+    pub(crate) wishes: Vec<ParameterWish>,
 }
 
 impl Peer {
@@ -36,6 +38,7 @@ impl Peer {
             id: (255, 190),
             to_vehicle: Vec::new(),
             to_ground: Vec::new(),
+            wishes: Vec::new(),
         }
     }
 
@@ -71,12 +74,14 @@ impl Peer {
             now,
             to_vehicle,
             to_ground,
+            wishes,
             ..
         } = self;
         let mut bytes = Vec::new();
         act(adapter, *now, &mut |output| match output {
             Output::Vehicle(message) => to_vehicle.push(message),
             Output::Ground(frame) => bytes.extend_from_slice(frame.as_bytes()),
+            Output::Parameter(wish) => wishes.push(wish),
         });
         to_ground.extend(read(&bytes));
     }
@@ -127,6 +132,16 @@ impl Peer {
         for heard in heard {
             self.with_adapter(|adapter, now, mut out| adapter.hear_ground(now, &heard, &mut out));
         }
+    }
+
+    /// The vehicle takes a parameter that somebody wanted to set, with this value.
+    pub(crate) fn accept(&mut self, wish: &ParameterWish, value: f32) {
+        self.with_adapter(|adapter, _, mut out| adapter.accept_parameter(wish, value, &mut out));
+    }
+
+    /// The vehicle doesn't take it.
+    pub(crate) fn refuse(&mut self, wish: &ParameterWish, why: ParameterRefusal) {
+        self.with_adapter(|adapter, _, mut out| adapter.refuse_parameter(wish, why, &mut out));
     }
 
     /// The time goes on, and the vehicle goes on saying the same.

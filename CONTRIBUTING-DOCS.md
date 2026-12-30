@@ -191,6 +191,7 @@ Do not create redirects. Update incoming Markdown links, anchors, snippets, rust
 | `rooms/index.md` | Tutorial / Learn | `learn/rooms/index.md` | Introduce simulator and first exercise; put model assumptions in Limits. |
 | `rooms/localize.md` | Tutorial / Learn | `learn/rooms/localize.md` | Normalize to the skeleton; preserve examples and limits. |
 | `rooms/maps.md` | Tutorial / Learn | `learn/rooms/maps.md` | Normalize to the skeleton; preserve examples and limits. |
+| (new) | Tutorial / Learn | `learn/rooms/saved-map.md` | Going on with a map on another day; why which views are kept is in concepts/mapping.md. |
 | `rooms/slam.md` | Tutorial / Learn | `learn/rooms/slam.md` | Move loop-closure/local-frame explanation to concepts/mapping.md; retain API exercise. |
 | `scoreboard.md` | Reference / Reference | `reference/scoreboard.md` | Update scoreboard generator/output paths and checks; preserve provenance and credits. |
 | (new) | Reference / Reference | `reference/mapping-scoreboard.md` | Written by `just mapping-scoreboard`; preserve provenance and credits. |

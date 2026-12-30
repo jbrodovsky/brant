@@ -60,6 +60,7 @@ With loop closure, the map aligns with the floor walls and pose error stays with
 - **Drive in loops.** Without coming back to a place, the error grows with the way.
 - **Bare corridors that are longer than the lidar reaches** are as long as the wheels say.
 - **It keeps every scan** that it needs for the map, so memory grows with the way.
+  [Going on with a saved map](saved-map.md) says how to take out what is double.
 - **One flat floor.** Ramps and stairs bend the map.
 
 ## Next

@@ -111,6 +111,7 @@ nav:
           - Maps: learn/rooms/maps.md
           - Mapping an unknown building: learn/rooms/slam.md
           - Finding itself on a saved map: learn/rooms/localize.md
+          - Going on with a saved map: learn/rooms/saved-map.md
           - Driving to a goal: learn/rooms/driving.md
           - A path for a car: learn/rooms/cars.md
           - Stopping before a collision: learn/rooms/guard.md

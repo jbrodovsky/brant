@@ -215,6 +215,7 @@ impl Peer {
                     answers.push((u16::from_le_bytes([frame[10], frame[11]]), frame[12]));
                 }
                 brant_mavlink::Output::Vehicle(message) => panic!("{message:?}"),
+                brant_mavlink::Output::Parameter(wish) => panic!("{wish:?}"),
             });
         }
         assert_eq!(answers.len(), 1, "{answers:?}");

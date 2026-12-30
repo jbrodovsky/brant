@@ -332,3 +332,13 @@ fn a_flying_vehicle_at_an_assigned_pose_needs_measurements() {
     assert!(matches!(doubted.doubt, Doubt::NotMeasured { .. }), "{doubted}");
     assert!(disarmed(&bench.go_on_until(is_disarmed).status).gave_up.is_some());
 }
+
+/// The law is a part of the flight, which is made when the vehicle is armed.
+#[test]
+fn another_course_law_is_taken_only_while_disarmed() {
+    let mut bench = Bench::ready();
+    let law = LineOfSight::new(35.0).unwrap();
+    assert_eq!(bench.commander.set_course_law(law), Ok(()));
+    bench.commander.request(Request::Arm).unwrap();
+    assert_eq!(bench.commander.set_course_law(law), Err(Refusal::Armed));
+}

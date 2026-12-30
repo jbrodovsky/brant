@@ -4,6 +4,7 @@
 #![cfg(test)]
 
 mod job;
+mod lanes;
 mod shape;
 mod zones;
 
