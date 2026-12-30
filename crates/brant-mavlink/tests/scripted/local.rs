@@ -197,3 +197,53 @@ fn a_mission_on_the_earth_is_refused() {
         ["Mission refused: item 1: the vehicle is nowhere on the Earth, and takes only places in LOCAL_NED"]
     );
 }
+
+/// The numbers of the last item of a mission that can't be flown.
+fn refused(last: MISSION_ITEM_INT_DATA) -> Option<MavMissionResult> {
+    let mut peer = peer();
+    peer.forget();
+    peer.announce(2);
+    peer.send(&MavMessage::MISSION_ITEM_INT(item(
+        0,
+        MavCmd::MAV_CMD_NAV_TAKEOFF,
+        None,
+        -3.25,
+    )));
+    peer.send(&MavMessage::MISSION_ITEM_INT(last));
+    answer_in(&peer.at_the_ground())
+}
+
+#[test]
+fn a_landing_in_no_frame_is_one_right_here() {
+    for nowhere in [0, i32::MAX] {
+        let land = MISSION_ITEM_INT_DATA {
+            x: nowhere,
+            y: nowhere,
+            frame: MavFrame::MAV_FRAME_MISSION,
+            ..item(1, MavCmd::MAV_CMD_NAV_LAND, None, 0.0)
+        };
+        let take_off = item(0, MavCmd::MAV_CMD_NAV_TAKEOFF, None, -3.25);
+        let expected = [MissionItem::TakeOff { height_m: 2.0 }, MissionItem::Land];
+        assert_eq!(converted(&mut peer(), &[take_off, land]), expected);
+    }
+}
+
+/// It is asked first in which frame a place is, and only then where.
+#[test]
+fn a_landing_on_the_earth_or_at_half_a_place_is_refused() {
+    let land = || item(1, MavCmd::MAV_CMD_NAV_LAND, None, 0.0);
+    let on_the_earth = MISSION_ITEM_INT_DATA {
+        x: 473_977_420,
+        y: 85_455_940,
+        frame: MavFrame::MAV_FRAME_GLOBAL_RELATIVE_ALT,
+        ..land()
+    };
+    assert_eq!(
+        refused(on_the_earth),
+        Some(MavMissionResult::MAV_MISSION_UNSUPPORTED_FRAME)
+    );
+    for [x, y] in [[10_000, i32::MAX], [i32::MAX, 10_000]] {
+        let half = MISSION_ITEM_INT_DATA { x, y, ..land() };
+        assert_eq!(refused(half), Some(MavMissionResult::MAV_MISSION_INVALID_PARAM5_X));
+    }
+}

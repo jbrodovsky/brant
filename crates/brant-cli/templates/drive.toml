@@ -116,7 +116,7 @@ east_m = 1.0
 #corners_m = [[4.6, 5.0], [4.6, 7.0], [6.4, 7.0], [6.4, 5.0]]
 #speed_m_s = 0.2
 
-# In place of goals: a ground station that speaks MAVLink, such as QGroundControl.
+# In place of goals and zones: a ground station that speaks MAVLink, such as QGroundControl.
 # It plans a mission, and a joystick there can steer the robot, which maps the rooms
 # as it goes. MAVLink has no passwords: whoever can send something to `listen` can
 # command it.
@@ -131,7 +131,7 @@ east_m = 1.0
 #geoid_height_m = 0.0
 # Only for an aircraft.
 #loiter_radius_m = 120.0
-# A mission file whose fences and heights hold, whatever the ground station wants.
+# A mission file whose fences hold, whatever the ground station wants.
 # Its items aren't flown.
 #fences = "mission.toml"
 

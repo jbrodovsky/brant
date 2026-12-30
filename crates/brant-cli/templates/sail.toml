@@ -279,7 +279,7 @@ file = "mission.toml"
 #geoid_height_m = 0.0
 # Only for an aircraft.
 #loiter_radius_m = 120.0
-# A mission file whose fences and heights hold, whatever the ground station wants.
+# A mission file whose fences hold, whatever the ground station wants.
 # Its items aren't flown.
 #fences = "mission.toml"
 

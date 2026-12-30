@@ -241,7 +241,7 @@ fn what_it_cannot_do_is_refused() {
     fs::write(&limited, format!("{MISSION}[heights]\nceiling_m = 120\n")).unwrap();
     assert_refused(
         "heights",
-        |config| config.mission.file.clone_from(&limited),
+        |config| config.mission.as_mut().unwrap().file.clone_from(&limited),
         &["limited.toml", "[heights]", "a boat has no height"],
     );
 }

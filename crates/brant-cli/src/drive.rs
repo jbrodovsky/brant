@@ -638,17 +638,22 @@ impl<'a> Drive<'a> {
         while self.stopped.is_none() {
             self.go_on()?;
         }
-        if self.pilot.has_ended_well() {
-            self.stopped = None;
-        }
+        let before = self.trouble();
         self.pilot.say_goodbye();
         for _ in 0..STEPS_OF_GOODBYE {
             self.go_on()?;
         }
-        if self.pilot.has_ended_well() {
-            self.stopped = None;
-        }
+        // The robot may still be disarmed as it should. That doesn't bring its lidar back.
+        self.stopped = before.or_else(|| self.trouble());
         Ok(())
+    }
+
+    /// Why the robot stopped, unless that is what somebody asked for.
+    fn trouble(&mut self) -> Option<Stopped> {
+        let is_disarmed_well = self.pilot.has_ended_well();
+        self.stopped
+            .take()
+            .filter(|stopped| !(is_disarmed_well && matches!(stopped, Stopped::Disarmed(_))))
     }
 
     /// Has the robot come to rest, and disarms it. If it doesn't within 30 s, that is why the drive has failed.
@@ -821,6 +826,9 @@ fn check(config: &DriveConfig) -> Result<(), DriveError> {
         if !config.goals.is_empty() {
             return Err(DriveError::GoalsAndGroundStation);
         }
+        if !config.zones.is_empty() {
+            return Err(DriveError::ZonesAndGroundStation);
+        }
         return pilot::check_ground_station(mavlink, &config.plane());
     }
     if config.start == DriveStart::EmptyMap && config.plan.way().is_empty() {
@@ -839,7 +847,8 @@ fn check(config: &DriveConfig) -> Result<(), DriveError> {
 #[cfg(test)]
 mod tests {
     use super::{
-        Drive, DriveConfig, DriveError, DriveStart, LONGEST_MAPPING, SpeedTurn, Stopped, longest_mapping, run, run_with,
+        Drive, DriveConfig, DriveError, DriveStart, LONGEST_MAPPING, Rule, SpeedTurn, Stopped, Zone, longest_mapping,
+        run, run_with,
     };
     use crate::config::{MavlinkConfig, Output};
     use crate::person::{Person, stay};
@@ -1010,6 +1019,41 @@ mod tests {
             summary.guard.stopped > 0 && summary.to_string().contains("A ground station"),
             "{summary}"
         );
+    }
+
+    /// Its lidar breaks while it is about to land, and then it is disarmed as it was told.
+    #[test]
+    fn a_lidar_that_fails_before_the_end_is_not_forgotten() {
+        let mut config = in_a_cell("blind_at_the_end");
+        let (mut person, mavlink) = Person::new(stay(MavFrame::MAV_FRAME_LOCAL_NED), &MavlinkConfig::default());
+        config.mavlink = Some(mavlink);
+        let summary = run_with(&config, |robot, mut seen| {
+            person.answer();
+            let now = robot.now().0;
+            if now >= 4_000_000 {
+                seen.retain(|seen| !matches!(seen, Seen::Scan(_)));
+            }
+            match now {
+                1_000_000 => person.command(MavCmd::MAV_CMD_COMPONENT_ARM_DISARM, 1.0),
+                13_500_000 => person.command(MavCmd::MAV_CMD_NAV_LAND, 0.0),
+                _ => {}
+            }
+            seen
+        });
+        let summary = summary.unwrap();
+        fs::remove_dir_all(&config.output.folder).unwrap();
+        assert_eq!(summary.stopped, Some(Stopped::NoLidar), "{summary}");
+    }
+
+    /// The robot is steered, so nothing looks at them.
+    #[test]
+    fn a_ground_station_and_zones_do_not_go_together() {
+        let mut config = in_a_cell("zones_by_hand");
+        config.mavlink = Some(MavlinkConfig::default());
+        let corners = [[0.1, 0.1], [0.5, 0.1], [0.5, 0.5]].map(Into::into).to_vec();
+        config.zones = vec![Zone::new(corners, Rule::Closed).unwrap()];
+        let error = run(&config).unwrap_err().to_string();
+        assert!(error.contains("[[zone]]") && error.contains("fences"), "{error}");
     }
 
     #[test]

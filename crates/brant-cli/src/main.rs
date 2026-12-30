@@ -702,7 +702,9 @@ fn drive_as(config: &DriveConfig) -> Result<String, Box<dyn Error>> {
     print_to(io::stdout().lock(), &text)?;
     Err(match &summary.stopped {
         Some(why @ Stopped::StillArmed) => format!("the drive has no end: {why}"),
+        Some(why) if summary.is_commanded => format!("the robot stopped: {why}"),
         Some(why) => format!("the robot stopped before its last goal: {why}"),
+        None if summary.is_commanded => "the robot touched something".to_owned(),
         None => "the robot gave a goal up or touched something".to_owned(),
     }
     .into())

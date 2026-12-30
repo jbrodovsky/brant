@@ -122,9 +122,14 @@ impl From<&Place> for StartPlace {
 pub(crate) fn has_moved(from: &StartPlace, to: &StartPlace) -> bool {
     match (from, to) {
         (StartPlace::Geodetic(from), StartPlace::Geodetic(to)) => has_moved_on_the_earth(from, to),
-        (StartPlace::Local(from), StartPlace::Local(to)) => (to - from).norm() > SAME_PLACE_IN_A_ROOM,
+        (StartPlace::Local(from), StartPlace::Local(to)) => !is_within(SAME_PLACE_IN_A_ROOM, (to - from).norm()),
         _ => true,
     }
+}
+
+/// Whether a distance is at most this. One that isn't a number isn't.
+fn is_within(most: f64, distance: f64) -> bool {
+    distance <= most
 }
 
 fn has_moved_on_the_earth(from: &Origin, to: &Origin) -> bool {
@@ -132,7 +137,7 @@ fn has_moved_on_the_earth(from: &Origin, to: &Origin) -> bool {
         let to = to.to_geodetic()?;
         Ok((to.to_ecef() - from.to_ecef()).norm())
     });
-    distance.map_or(true, |distance| distance.get::<length::meter>() > SAME_PLACE)
+    !distance.is_ok_and(|distance| is_within(SAME_PLACE, distance.get::<length::meter>()))
 }
 
 /// The mission of these `items` for a vehicle that starts at `start`. A loiter without a radius gets that of
@@ -301,14 +306,16 @@ impl Route {
             MavMissionResult::MAV_MISSION_INVALID_PARAM4,
             "Brant chooses its heading itself",
         )?;
-        let place = self.place_of(item)?;
-        // Without a place it needs no frame either.
-        if place.is_some() || item.frame != MavFrame::MAV_FRAME_MISSION {
+        // One that is in no frame has no place either: the vehicle lands where it is.
+        if item.frame != MavFrame::MAV_FRAME_MISSION {
             self.check_frame(item)?;
-        }
-        if let Some(place) = place.filter(|place| !self.is_at(place)) {
-            // The vehicle comes down there, from the height that it has.
-            self.fly_to(sequence, place)?;
+            let place = self.place_of(item)?;
+            if let Some(place) = place.filter(|place| !self.is_at(place)) {
+                // The vehicle comes down there, from the height that it has.
+                self.fly_to(sequence, place)?;
+            }
+        } else if Self::has_place(item) {
+            self.check_frame(item)?;
         }
         self.push(sequence, MissionItem::Land)
     }
@@ -341,11 +348,18 @@ impl Route {
         Ok(())
     }
 
+    /// Whether `item` says where it is, though it is in no frame. Zeros mean nothing then.
+    fn has_place(item: &Item) -> bool {
+        [item.x, item.y]
+            .iter()
+            .any(|number| *number != NOT_GIVEN && *number != 0)
+    }
+
     /// Where `item` is, to the north and to the east of the start. `None` if it doesn't say.
     fn place_of(&self, item: &Item) -> Result<Option<Vector2<f64>>, Wrong> {
         let place = match (self.start, &self.plane) {
             (StartPlace::Geodetic(start), Some(plane)) => self.place_on_the_earth(item, &start, plane)?,
-            (StartPlace::Local(start), _) => place_in_a_room(item).map(|place| place - start.xy()),
+            (StartPlace::Local(start), _) => place_in_a_room(item)?.map(|place| place - start.xy()),
             (StartPlace::Geodetic(_), None) => return Err(NO_PLACE),
         };
         if place.is_some_and(|place| place.norm() > FARTHEST) {
@@ -434,9 +448,16 @@ fn meters(number: f64) -> Length {
 }
 
 /// Where `item` is from the origin of a local frame, to the north and to the east. `None` if it doesn't say.
-fn place_in_a_room(item: &Item) -> Option<Vector2<f64>> {
-    let is_given = item.x != NOT_GIVEN && item.y != NOT_GIVEN;
-    is_given.then(|| Vector2::new(f64::from(item.x), f64::from(item.y)) / PER_METRE)
+///
+/// # Errors
+///
+/// If it says only one of them.
+fn place_in_a_room(item: &Item) -> Result<Option<Vector2<f64>>, Wrong> {
+    match (item.x, item.y) {
+        (NOT_GIVEN, NOT_GIVEN) => Ok(None),
+        (NOT_GIVEN, _) | (_, NOT_GIVEN) => Err(NO_PLACE),
+        (north, east) => Ok(Some(Vector2::new(f64::from(north), f64::from(east)) / PER_METRE)),
+    }
 }
 
 /// Refuses a number that asks for something that Brant doesn't do. NaN is how MAVLink asks for nothing.
