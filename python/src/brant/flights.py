@@ -1,17 +1,19 @@
-"""Flights and trips in Brant's simulator, one or many at the same time."""
+"""Simulated flights and trips, and replays of vehicle recordings."""
 
 import os
 import tempfile
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import polars as pl
 
 from brant.logs import Log, read
 from brant.program import AnyPath, BrantError, Config, config_file, has_results, read_json, results_file, run, table
+from brant.replays import Replay, _replay_results
 
 
 @dataclass(frozen=True)
@@ -49,37 +51,100 @@ class Flight:
         return read(self.folder / (f"failed-{name}" if self.results["bad_end"] else name))
 
 
-def fly(config: Config, output: AnyPath, *, seed: int | None = None) -> Flight:
-    """Fly in the simulator as `config` says, and put the log and the plots into the folder `output`.
+@dataclass(frozen=True)
+class Recording:
+    """The log and measurement counts from a hardware recording."""
+
+    results: dict[str, Any]
+    """All that ``--json`` says."""
+
+    @property
+    def path(self) -> Path:
+        """Path of the recorded log."""
+        return Path(self.results["path"])
+
+    def log(self) -> Log:
+        """Read the recorded log."""
+        return read(self.path)
+
+
+def fly(
+    config: Config | None, output: AnyPath, *, seed: int | None = None, replay: AnyPath | None = None
+) -> Flight | Replay | Recording:
+    """Simulate a flight, replay a log or record hardware, and put the results into the folder `output`.
 
     `config` is the path of a file for ``brant fly``, or a dictionary with what would be in it. Paths in it are relative
     to the present folder. `seed` settles the noise of the sensors and the gusts, instead of what the config says.
 
-    A flight that ends badly is no error: ``results["bad_end"]`` says why it ended.
+    Pass `replay` with a recording path to use that recording, or set the source in `config`. With a `replay` path,
+    `config` can be `None` to use the default estimator. A replay returns a `Replay` with filter results.
+    A hardware source returns a `Recording` with the log path and measurement counts.
+
+    A simulated flight returns a `Flight` even if it ends badly. Its ``results["bad_end"]`` says why it ended.
     """
-    return _simulate("fly", config, output, seed)
+    return _fly_or_sail("fly", config, output, seed, replay)
 
 
-def sail(config: Config, output: AnyPath, *, seed: int | None = None) -> Flight:
-    """Take a boat through a mission on simulated water as `config` says, and put the log and the plots into `output`.
+def sail(
+    config: Config | None, output: AnyPath, *, seed: int | None = None, replay: AnyPath | None = None
+) -> Flight | Replay | Recording:
+    """Simulate a boat trip, replay a log or record hardware, and put the results into the folder `output`.
 
     This is `fly` for a boat, with the config of ``brant sail``.
     """
-    return _simulate("sail", config, output, seed)
+    return _fly_or_sail("sail", config, output, seed, replay)
 
 
-def _simulate(command: str, config: Config, output: AnyPath, seed: int | None) -> Flight:
-    with config_file(config) as path, results_file(".json") as results:
-        arguments = [command, path, "--output", output, "--json", results]
+def drive(config: Config | None, output: AnyPath, *, seed: int | None = None, replay: AnyPath | None = None) -> str:
+    """Simulate a drive, replay its planar log or record hardware, and return the ``brant drive`` text report.
+
+    `config` is a TOML file path or a dictionary. Pass `replay` to use a recording or set the source in `config`.
+    With a `replay` path, `config` can be `None` to use the default sensors.
+    The log, map and plot go in `output`. `seed` sets the random numbers of a simulation.
+    """
+    with _vehicle_arguments("drive", config, output, seed, replay) as arguments:
+        return run(*arguments)
+
+
+@contextmanager
+def _vehicle_arguments(
+    command: str,
+    config: Config | None,
+    output: AnyPath,
+    seed: int | None,
+    replay: AnyPath | None,
+    *options: AnyPath,
+) -> Iterator[list[AnyPath]]:
+    with config_file(config) if config is not None else nullcontext() as path:
+        arguments: list[AnyPath] = [command, "--output", output, *options]
         if seed is not None:
             arguments += ["--seed", str(seed)]
+        if replay is not None:
+            arguments += ["--replay", replay]
+        if path is not None:
+            arguments += ["--", path]
+        yield arguments
+
+
+def _fly_or_sail(
+    command: str, config: Config | None, output: AnyPath, seed: int | None, replay: AnyPath | None
+) -> Flight | Replay | Recording:
+    with (
+        results_file(".json") as results,
+        _vehicle_arguments(command, config, output, seed, replay, "--json", results) as arguments,
+    ):
         try:
             run(*arguments)
         except BrantError:
-            # A flight that ended badly has results, too. Without them, or with a part of them, something else failed.
-            if not has_results(results):
+            # A flight that ended badly has results, too. Without complete results, something else failed.
+            if not has_results(results) or read_json(results).get("bad_end") is None:
                 raise
-        return Flight(read_json(results), Path(output), command)
+        data = read_json(results)
+    if "filters" in data:
+        return _replay_results(data, output)
+    if "recorded_s" in data:
+        return Recording(data)
+    return Flight(data, Path(output), command)
 
 
 def fly_many(config: Config, seeds: Iterable[int], *, at_once: int | None = None) -> pl.DataFrame:
@@ -91,7 +156,9 @@ def fly_many(config: Config, seeds: Iterable[int], *, at_once: int | None = None
 
     def one(seed: int) -> dict[str, Any]:
         with tempfile.TemporaryDirectory(prefix="brant-") as folder:
-            return {"seed": seed, **fly(config, folder, seed=seed).summary}
+            # The CLI accepts an explicit seed only for a simulation.
+            flight = cast(Flight, fly(config, folder, seed=seed))
+            return {"seed": seed, **flight.summary}
 
     with ThreadPoolExecutor(at_once or os.cpu_count()) as pool:
         return table(list(pool.map(one, seeds)), "seed", "bad_end", "duration_s")

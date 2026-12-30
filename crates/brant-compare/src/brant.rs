@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use brant_cli::config::FlightConfig;
+use brant_cli::config::{FlightConfig, FlightSource};
 use brant_cli::fly::{self, FlightError, FlightSummary};
 use strapdown::nalgebra::Vector3;
 use strapdown::uom::si::{length, velocity};
@@ -36,7 +36,9 @@ pub fn fly(config: &FlightConfig, degradation: &Degradation, seed: u64, folder: 
 
 fn fly_once(config: &FlightConfig, seed: u64, folder: &Path) -> Result<Flight, CompareError> {
     let mut config = config.clone();
-    config.source.seed = seed;
+    if let FlightSource::Simulator { seed: config_seed, .. } = &mut config.source {
+        *config_seed = seed;
+    }
     config.output.solution_interval_s = INTERVAL;
     folder.clone_into(&mut config.output.folder);
     let start = Geodetic::from_ecef(&fly::multirotor_on_the_ground(&config)?.state().position)?;

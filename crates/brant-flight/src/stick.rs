@@ -95,12 +95,40 @@ impl MovingPoint {
     }
 
     /// Moves it for the time `elapsed` as `stick` says. The vehicle is in the state `now`, with its nose or its course at `heading`.
+    /// It doesn't move if that time or one of the `limits` is negative or isn't finite.
     pub fn step(&mut self, stick: &StickInput, limits: &PointLimits, now: &FlightState, heading: Angle, elapsed: Time) {
-        let seconds = elapsed.get::<time::second>();
+        let seconds = usable(elapsed.get::<time::second>());
         self.turn(stick.turn_rate, heading, seconds);
-        let most = limits.acceleration.get::<acceleration::meter_per_second_squared>() * seconds;
-        self.speed_up(stick, most);
+        self.speed_up(stick, most_change(limits, seconds));
         self.go(limits.longest_lead, now, seconds);
+    }
+
+    /// The same for a vehicle that can only go where its nose points, or backwards. Gives its speed ahead.
+    ///
+    /// Its velocity turns with it. If that had to follow by the acceleration alone, the vehicle would lose speed in every turn, and go
+    /// backwards at the end of a tight one.
+    pub(crate) fn step_ahead(
+        &mut self,
+        stick: &StickInput,
+        limits: &PointLimits,
+        now: &FlightState,
+        nose: Angle,
+        elapsed: Time,
+    ) -> Velocity {
+        let seconds = usable(elapsed.get::<time::second>());
+        let most = most_change(limits, seconds);
+        let along = |heading: Angle| {
+            let (sine, cosine) = libm::sincos(heading.get::<angle::radian>());
+            Vector2::new(cosine, sine)
+        };
+        let has = Vector2::new(self.to_north.value, self.to_east.value).dot(&along(self.heading));
+        let speed = has + (stick.ahead.value - has).clamp(-most, most);
+        self.turn(stick.turn_rate, nose, seconds);
+        let velocity = along(self.heading) * speed;
+        self.to_north = Velocity::new::<velocity::meter_per_second>(velocity.x);
+        self.to_east = Velocity::new::<velocity::meter_per_second>(velocity.y);
+        self.go(limits.longest_lead, now, seconds);
+        Velocity::new::<velocity::meter_per_second>(speed)
     }
 
     fn turn(&mut self, rate: AngularVelocity, of_the_vehicle: Angle, seconds: f64) {
@@ -127,7 +155,7 @@ impl MovingPoint {
         let meters = Length::new::<length::meter>;
         let vehicle = PathPoint::of(now);
         let velocity = Vector2::new(self.to_north.value, self.to_east.value);
-        let most = longest_lead.get::<length::meter>();
+        let most = usable(longest_lead.get::<length::meter>());
         let lead = (self.place.ground() + velocity * seconds - vehicle.ground()).cap_magnitude(most);
         let above = self.place.height.value + self.climb_rate.value * seconds - vehicle.height.value;
         self.place = PathPoint {
@@ -136,6 +164,16 @@ impl MovingPoint {
             height: vehicle.height + meters(above.clamp(-most, most)),
         };
     }
+}
+
+/// By how much a velocity may change in this time, in m/s.
+fn most_change(limits: &PointLimits, seconds: f64) -> f64 {
+    usable(limits.acceleration.get::<acceleration::meter_per_second_squared>() * seconds)
+}
+
+/// `number`, or zero if it is negative or isn't finite.
+const fn usable(number: f64) -> f64 {
+    if number.is_finite() { number.max(0.0) } else { 0.0 }
 }
 
 /// `speed`, but no faster than `most` in either direction.
@@ -263,6 +301,59 @@ mod tests {
             (point.heading.get::<angle::degree>() - expected).abs() < 1e-6,
             "{point:?}"
         );
+    }
+
+    /// It turns by more than it could follow with its acceleration.
+    #[test]
+    fn a_vehicle_that_only_goes_ahead_keeps_its_speed_in_a_turn() {
+        let mut now = at(0.0, 0.0);
+        let mut point = MovingPoint::at(&now, degrees(0.0));
+        let mut told = Velocity::default();
+        let mut go = |ahead: f64, duration: u32| {
+            let stick = StickInput {
+                ahead: speed(ahead),
+                turn_rate: turning(3.0),
+                ..StickInput::default()
+            };
+            let mut slowest = f64::INFINITY;
+            for _ in 0..duration {
+                let nose = point.heading;
+                told = point.step_ahead(&stick, &limits(), &now, nose, seconds(0.01));
+                now.position =
+                    Vec3::north_east_down::<length::meter>(point.place.north.value, point.place.east.value, 0.0);
+                slowest = slowest.min(told.value);
+            }
+            (told.value, slowest)
+        };
+        assert!((go(1.0, 100).0 - 1.0).abs() < 1e-9);
+        assert!((go(1.0, 300).1 - 1.0).abs() < 1e-9);
+        // It comes to rest, and never goes backwards.
+        let (end, slowest) = go(0.0, 100);
+        assert!(end.abs() < 1e-9 && slowest > -1e-9, "{end} {slowest}");
+    }
+
+    #[test]
+    fn it_stays_where_it_is_with_numbers_that_cannot_be() {
+        let now = at(0.0, 10.0);
+        let stick = StickInput {
+            ahead: speed(1.0),
+            up: speed(1.0),
+            turn_rate: turning(1.0),
+            ..StickInput::default()
+        };
+        for number in [-1.0, f64::NAN, f64::INFINITY] {
+            let mut point = MovingPoint::at(&now, degrees(0.0));
+            let (place, heading) = (point.place, point.heading);
+            point.step(&stick, &limits(), &now, heading, seconds(number));
+            point.step_ahead(&stick, &limits(), &now, heading, seconds(number));
+            assert_eq!((point.place, point.heading), (place, heading), "{number}");
+            let limits = PointLimits {
+                acceleration: Acceleration::new::<acceleration::meter_per_second_squared>(number),
+                longest_lead: meters(number),
+            };
+            point.step(&stick, &limits, &now, heading, seconds(0.01));
+            assert_eq!(point.place, place, "{number}");
+        }
     }
 
     #[test]

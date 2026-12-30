@@ -197,7 +197,9 @@ impl Pilot {
         self.now = now;
         let output = match &mut self.ground {
             Some(ground) => {
-                ground.pace.wait_until(now);
+                if ground.pace.wait_until(now) {
+                    ground.link.drop_what_waits();
+                }
                 let mut all = mem::take(&mut ground.from_outside);
                 all.extend_from_slice(events);
                 self.commander.step(now, &all, report)

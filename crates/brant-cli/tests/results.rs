@@ -1,4 +1,4 @@
-//! The results that commands write as JSON, and `brant replay`.
+//! The reports issued by the vehicle and doctor commands.
 
 // Says that the helpers are test code too, so that Clippy lets them unwrap.
 #![cfg(test)]
@@ -47,22 +47,62 @@ fn a_flight_its_drift_and_a_replay_are_written_as_json() {
     assert!(flight["position_error_rms_m"].as_f64().unwrap() < 3.0);
     assert_eq!(flight["measurements"][0]["name"], "barometer");
 
-    let (code, outage) = brant(&folder, &["outage", "flight.mcap", "--length-s", "20"]);
+    let (code, outage) = brant(&folder, &["doctor", "outage", "flight.mcap", "--length-s", "20"]);
     assert_eq!(code, Some(0));
     let drift = outage["drift"].as_array().unwrap();
     assert_eq!((drift.len(), drift[19]["time_s"].as_f64()), (20, Some(20.0)));
 
     let config = "[source]\nkind = \"recording\"\npath = \"flight.mcap\"\n[[estimator]]\nkind = \"ekf\"\n[output]\nfolder = \"replay\"\n";
     fs::write(folder.join("replay.toml"), config).unwrap();
-    let (code, replay) = brant(&folder, &["replay", "replay.toml"]);
+    let (code, compared) = brant(&folder, &["doctor", "compare", "replay.toml", "--html", "compare.html"]);
     assert_eq!(code, Some(0));
-    let filters = &replay["filters"];
+    let filters = &compared["filters"];
     assert_eq!(filters[0]["name"], "ekf");
     assert!(filters[0]["accepted"].as_u64().unwrap() > 200);
     // Nothing was withheld.
     assert!(filters[0]["error_at_fixes_rms_m"].is_null());
     assert!(folder.join("replay/replay.mcap").is_file());
-    for results in [&flight, &outage, &replay] {
+    let page = fs::read_to_string(folder.join("compare.html")).unwrap();
+    assert!(
+        page.contains("Navigation filter comparison") && page.contains("ekf"),
+        "{page}"
+    );
+
+    let (code, single_replay) = brant(&folder, &["fly", "--replay", "flight.mcap", "-o", "fly-replay"]);
+    assert_eq!(code, Some(0));
+    assert_eq!(single_replay["filters"][0]["name"], "ekf");
+    assert!(single_replay["filters"][0]["accepted"].as_u64().unwrap() > 200);
+    assert!(folder.join("fly-replay/replay.mcap").is_file());
+
+    // Top-level `brant replay` is removed.
+    let removed = Command::new(env!("CARGO_BIN_EXE_brant"))
+        .args(["replay", "replay.toml"])
+        .current_dir(&folder)
+        .output()
+        .unwrap();
+    assert_eq!(removed.status.code(), Some(2));
+
+    let before = fs::read_to_string(folder.join("replay.toml")).unwrap();
+    let refused = Command::new(env!("CARGO_BIN_EXE_brant"))
+        .args(["doctor", "compare", "replay.toml", "--json", "replay.toml"])
+        .current_dir(&folder)
+        .output()
+        .unwrap();
+    assert_eq!(refused.status.code(), Some(1));
+    assert_eq!(fs::read_to_string(folder.join("replay.toml")).unwrap(), before);
+
+    let mcap = fs::read(folder.join("flight.mcap")).unwrap();
+    for path in ["flight.mcap", "replay/replay.mcap", "replay/track.svg"] {
+        let refused = Command::new(env!("CARGO_BIN_EXE_brant"))
+            .args(["doctor", "compare", "replay.toml", "--json", path])
+            .current_dir(&folder)
+            .output()
+            .unwrap();
+        assert_eq!(refused.status.code(), Some(1), "{path}");
+    }
+    assert_eq!(fs::read(folder.join("flight.mcap")).unwrap(), mcap);
+
+    for results in [&flight, &outage, &compared, &single_replay] {
         assert_eq!(results["format"], 1);
     }
 }

@@ -2,11 +2,12 @@
 
 use brant_world::{Body, Footprint, Hill, Surroundings};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length::meter;
 
-use super::to_the_millimetre;
+use super::{are_finite, to_the_millimetre};
 
 /// How many squares of its mesh a hill is wide.
 const SQUARES: u32 = 24;
@@ -18,7 +19,10 @@ const CORNERS_OF_A_ROUND_ONE: u32 = 16;
 pub struct Environment {
     /// Everything that a file of surroundings can have, with the same names, and the walls of the floor plan of a robot. A wall
     /// without a height is as high as it needs to be.
-    pub surroundings: Surroundings,
+    ///
+    /// This is as it stands in the log. A newer Brant may have more in it than [`Surroundings`] can read, which refuse a key that they
+    /// don't know.
+    pub surroundings: Value,
     /// The surface of each hill, in their order. The ground around them is level, at the height zero.
     pub hills: Vec<HillMesh>,
     /// The height of the still water, if the vehicle is a boat.
@@ -52,13 +56,43 @@ pub struct VehicleShape {
 impl Environment {
     /// These `surroundings` of a vehicle that is as large as `body`, and that is on water with its still surface at this height if it
     /// is a boat.
-    pub fn new(surroundings: Surroundings, water_level_m: Option<f64>, body: &Body) -> Self {
+    pub fn new(surroundings: &Surroundings, water_level_m: Option<f64>, body: &Body) -> Self {
         Self {
             hills: surroundings.hill.iter().map(HillMesh::from).collect(),
-            surroundings,
+            // Without them, `is_finite` says no.
+            surroundings: serde_json::to_value(surroundings).unwrap_or_default(),
             water_level_m,
             body: body.into(),
         }
+    }
+
+    pub(super) fn is_finite(&self) -> bool {
+        has_no_null(&self.surroundings)
+            && self.hills.iter().all(HillMesh::is_finite)
+            && are_finite(&self.water_level_m)
+            && self.body.is_finite()
+    }
+}
+
+/// Whether nothing is `null`, as a number is that isn't finite. The surroundings leave out what they don't have.
+fn has_no_null(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::Array(values) => values.iter().all(has_no_null),
+        Value::Object(fields) => fields.values().all(has_no_null),
+        _ => true,
+    }
+}
+
+impl HillMesh {
+    fn is_finite(&self) -> bool {
+        are_finite(self.south_west_m.iter().chain([&self.step_m])) && are_finite(self.heights_m.iter().flatten())
+    }
+}
+
+impl VehicleShape {
+    fn is_finite(&self) -> bool {
+        are_finite(self.outline_m.iter().flatten().chain([&self.below_m, &self.above_m]))
     }
 }
 
@@ -152,5 +186,9 @@ impl WaterSurface {
             step_m: WATER_STEP,
             heights_m: steps.clone().map(row).collect::<Result<_, _>>()?,
         })
+    }
+
+    pub(super) fn is_finite(&self) -> bool {
+        are_finite(self.south_west_m.iter().chain([&self.step_m])) && are_finite(self.heights_m.iter().flatten())
     }
 }

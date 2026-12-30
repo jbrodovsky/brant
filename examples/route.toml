@@ -1,6 +1,6 @@
 # Plans a mission for the fixed-wing around a hill and a forbidden area, and back:
 #
-#     brant plan examples/route.toml -o target/mission.toml
+#     brant fly examples/planned-flight.toml
 #
 # All places and heights are in metres from the start, where the vehicle takes off and lands.
 

@@ -7,7 +7,7 @@ use strapdown::nalgebra::{Rotation2, Vector2};
 use strapdown::uom::si::angle::radian;
 use strapdown::uom::si::length::meter;
 
-use super::to_the_millimetre;
+use super::{are_finite, to_the_millimetre};
 
 /// A map, as one letter for each of its square cells.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -25,6 +25,12 @@ pub struct MapCells {
 pub struct ScannedPoints {
     /// North and east of each. The motion of the robot during the scan is taken out.
     pub points_m: Vec<[f64; 2]>,
+}
+
+impl MapCells {
+    pub(super) fn is_finite(&self) -> bool {
+        are_finite(self.south_west_m.iter().chain([&self.cell_m]))
+    }
 }
 
 impl From<&OccupancyGrid> for MapCells {
@@ -50,6 +56,10 @@ const fn letter(cell: Cell) -> char {
 }
 
 impl ScannedPoints {
+    pub(super) fn is_finite(&self) -> bool {
+        are_finite(self.points_m.iter().flatten())
+    }
+
     /// These `points`, which a robot has seen that was at `pose` when the scan was over.
     pub fn new(points: &ScanPoints, pose: &PlanarPose) -> Self {
         let place = Vector2::new(pose.north.get::<meter>(), pose.east.get::<meter>());

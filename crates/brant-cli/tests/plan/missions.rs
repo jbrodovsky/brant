@@ -2,7 +2,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Command;
 
 use brant_cli::config::{FenceConfig, FenceKind, HillConfig, ItemConfig, MissionConfig, RouteConfig, VehicleKind};
 use brant_cli::plan::plan_mission;
@@ -208,29 +208,31 @@ fn numbers_that_can_not_be_are_refused() {
     );
 }
 
-fn brant_plan(route: &Path, output: &Path) -> Output {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_brant"));
-    command.arg("plan").arg(route).arg("-o").arg(output);
-    command.output().unwrap()
-}
-
 #[test]
-fn the_command_writes_the_mission_or_leaves_the_old_one() {
+fn fly_plans_the_route_before_starting_the_mission() {
     let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("plan-command");
     fs::create_dir_all(&folder).unwrap();
-    let output = folder.join("mission.toml");
-    let done = brant_plan(&example_path(), &output);
-    let printed = String::from_utf8(done.stdout).unwrap();
-    assert!(done.status.success() && printed.contains("km to the goal"), "{printed}");
-    let mission = MissionConfig::read(&output).unwrap();
-    assert_eq!(mission, plan_mission(&example(VehicleKind::FixedWing)).unwrap());
-
-    let bad_route = folder.join("route.toml");
-    let text = fs::read_to_string(example_path()).unwrap();
-    fs::write(&bad_route, text.replace("height_m = 120", "height_m = 10")).unwrap();
-    let failed = brant_plan(&bad_route, &output);
+    let flight = folder.join("flight.toml");
+    let route = folder.join("route.toml");
+    let output = folder.join("out");
+    let route_text = fs::read_to_string(example_path()).unwrap();
+    fs::write(&route, route_text.replace("height_m = 120", "height_m = 10")).unwrap();
+    let example = fs::read_to_string(example_path().with_file_name("planned-flight.toml")).unwrap();
+    let example = example
+        .replace("\"examples/route.toml\"", &format!("{route:?}"))
+        .replace("\"target/planned-flight\"", &format!("{output:?}"));
+    fs::write(&flight, example).unwrap();
+    let failed = Command::new(env!("CARGO_BIN_EXE_brant"))
+        .arg("fly")
+        .arg(&flight)
+        .output()
+        .unwrap();
     let message = String::from_utf8(failed.stderr).unwrap();
     assert!(!failed.status.success() && message.contains("the goal"), "{message}");
-    assert_eq!(MissionConfig::read(&output).unwrap(), mission);
+    assert!(!output.join("flight.mcap").exists());
+
+    fs::write(&route, route_text).unwrap();
+    let flight = brant_cli::config::FlightConfig::read(&flight).unwrap();
+    brant_cli::fly::check(&flight).unwrap();
     fs::remove_dir_all(&folder).unwrap();
 }

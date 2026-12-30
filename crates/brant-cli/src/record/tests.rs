@@ -3,10 +3,12 @@
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::fs;
+use std::io::ErrorKind;
+use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use brant_devices::{Icm42688, ImuBus, ImuMotion, UBlox};
+use brant_devices::{Icm42688, ImuBus, ImuMotion, OptiTrack, OptiTrackConfig, Truth, UBlox, UpAxis};
 use brant_logs::read_events;
 use rand_chacha::ChaCha8Rng;
 use rand_core::SeedableRng;
@@ -17,11 +19,12 @@ use strapdown::uom::si::f64::{Angle, Length};
 use strapdown::uom::si::length::meter;
 use strapdown::uom::si::velocity::meter_per_second;
 use strapdown::{
-    Covariance, Estimator, FixVelocity, Geodetic, GnssFix, LatitudeLongitude, Micros, SensorEvent, SensorSample,
-    SensorSource, Vec3,
+    Covariance, Estimator, FixVelocity, Geodetic, GnssFix, LatitudeLongitude, Micros, RollPitchHeading, Rot,
+    SensorEvent, SensorSample, SensorSource, Vec3,
 };
 use strapdown_cli::log::{LogItem, LogReader};
 use strapdown_cli::replay::AnyIns;
+use strapdown_physics::Seed;
 
 use super::devices::{Devices, Line};
 use super::navigator::Navigator;
@@ -236,6 +239,130 @@ fn recorded(
         lines.push(line.to_owned());
     });
     (summary, lines)
+}
+
+/// A Motive server that replies and sends a frame at a time on the test's clock.
+struct Motive {
+    socket: UdpSocket,
+    device: OptiTrack,
+    listener: Option<SocketAddr>,
+    next_frame: Micros,
+}
+
+impl Motive {
+    const LATENCY: u64 = 9_000;
+
+    fn new() -> Self {
+        let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        socket.set_nonblocking(true).unwrap();
+        let config = OptiTrackConfig {
+            rigid_body: 7,
+            up: UpAxis::Z,
+            x_axis: Angle::new::<degree>(27.0),
+            version: (4, 1),
+            group: None,
+            latency: Micros(Self::LATENCY),
+            noise: Length::default(),
+            turn_noise: Angle::default(),
+        };
+        Self {
+            socket,
+            device: OptiTrack::new(config, Seed::single(1)),
+            listener: None,
+            next_frame: Micros(Self::LATENCY),
+        }
+    }
+
+    fn send_at(&mut self, now: Micros) {
+        let mut request = [0; 512];
+        match self.socket.recv_from(&mut request) {
+            Ok((length, from)) => {
+                if let Some(answer) = self.device.receive(&request[..length], now) {
+                    self.socket.send_to(&answer, from).unwrap();
+                    self.listener = Some(from);
+                }
+            }
+            Err(error) if error.kind() == ErrorKind::WouldBlock => {}
+            Err(error) => panic!("reading the request: {error}"),
+        }
+        if let Some(listener) = self.listener
+            && now >= self.next_frame
+        {
+            self.next_frame = Micros(now.0.saturating_add(25_000));
+            let truth = Truth {
+                place: Vec3::north_east_down::<meter>(0.25, 0.5, -0.1),
+                attitude: Rot::from_roll_pitch_heading(RollPitchHeading {
+                    heading: Angle::new::<degree>(70.0),
+                    ..RollPitchHeading::default()
+                }),
+            };
+            let exposure = Micros(now.0.saturating_sub(Self::LATENCY));
+            if let Some(frame) = self.device.see(exposure, Some(&truth)) {
+                self.socket.send_to(&frame.bytes, listener).unwrap();
+            }
+        }
+    }
+}
+
+#[test]
+fn optitrack_fixes_are_preserved_before_and_after_alignment() {
+    let output = new_file("optitrack");
+    let world = Rc::new(RefCell::new(World::started(&[])));
+    let chip = Rc::clone(&world.borrow().chip);
+    let cable = Cable { world, is_out: false };
+    let motive = RefCell::new(Motive::new());
+    let port = motive.borrow().socket.local_addr().unwrap().port();
+    let config: RecordConfig = toml::from_str(&format!(
+        "{FILE}\n[mocap]\ninterface = '127.0.0.1'\nmotive = '127.0.0.1'\nmotive_port = {port}\nrigid_body = 7\n\
+         latitude_deg = 45.0\nlongitude_deg = 10.0\nheight_m = 0.0\nx_axis_deg = 27.0\nup = 'z'\n"
+    ))
+    .unwrap();
+    let devices = Devices::new(cable, &config.gnss, ImuBus::new(Rc::clone(&chip)), &config.imu).unwrap();
+    let now = || chip.borrow().now();
+    let is_over = || {
+        let time = now();
+        motive.borrow_mut().send_at(time);
+        time >= Micros(14_000_000)
+    };
+    let summary = run(&config, &output, devices, now, is_over, |_| {}).unwrap();
+    assert_eq!(summary.runs, 1);
+
+    let start = LogReader::open(&output)
+        .unwrap()
+        .find_map(|record| match record.unwrap().item {
+            LogItem::Start(start) => Some(start.time),
+            _ => None,
+        })
+        .unwrap();
+    let origin = Geodetic::new(
+        LatitudeLongitude {
+            latitude: Angle::new::<degree>(45.0),
+            longitude: Angle::new::<degree>(10.0),
+        },
+        Length::default(),
+    )
+    .unwrap();
+    let expected = origin.to_ecef() + origin.ned_to_ecef() * Vec3::north_east_down::<meter>(0.25, 0.5, -0.1);
+    let mut positions = [0; 2];
+    let mut headings = [0; 2];
+    for event in read_events(&output).unwrap() {
+        let phase = usize::from(event.measured_at >= start);
+        match event.sample {
+            SensorSample::Position(fix) => {
+                assert!((fix.position - expected).norm().get::<meter>() < 1e-6);
+                assert!(event.measured_at < event.available_at);
+                positions[phase] += 1;
+            }
+            SensorSample::Heading(fix) => {
+                assert!((fix.heading.get::<degree>() - 70.0).abs() < 1e-4);
+                headings[phase] += 1;
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(positions, headings);
+    assert!(positions.iter().all(|count| *count > 10), "{positions:?}");
+    fs::remove_file(output).unwrap();
 }
 
 /// Stands for 20 s, and then drives with two bends.

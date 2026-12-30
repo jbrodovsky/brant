@@ -62,6 +62,7 @@ mod picture;
 mod pilot;
 mod place;
 mod recorder;
+pub mod replay;
 mod sensors;
 mod summary;
 
@@ -77,8 +78,9 @@ use brant_world::{
 use strapdown::nalgebra::{Rotation2, Vector2};
 use strapdown::uom::si::angle::{degree, radian};
 use strapdown::uom::si::angular_velocity::radian_per_second;
-use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, Velocity};
+use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, Time, Velocity};
 use strapdown::uom::si::length::{centimeter, meter};
+use strapdown::uom::si::time::second;
 use strapdown::uom::si::velocity::meter_per_second;
 use strapdown::{
     Estimator, Geodetic, Micros, NavError, PlanarNavigator, PlanarPose, PlanarStart, SensorEvent, SensorSample,
@@ -87,7 +89,7 @@ use strapdown::{
 use strapdown_physics::Seed;
 
 use crate::around;
-use crate::config::{DriveFile, MapConfig, MavlinkConfig, Output, ZoneConfig};
+use crate::config::{DriveFile, DriveRouteConfig, DriveSource, MapConfig, MavlinkConfig, Output, ZoneConfig};
 use crate::extension::{Extension, RunStart, Table};
 use crate::participation::Participation;
 use crate::scene::{Environment, MapCells, PlannedPath, ScannedPoints, SceneRecord};
@@ -95,6 +97,7 @@ use crate::scene::{Environment, MapCells, PlannedPath, ScannedPoints, SceneRecor
 pub use drive_record::ScanRecord;
 pub use error::DriveError;
 pub use finder::MAP;
+pub use replay::{DriveReplayConfig, DriveReplaySummary};
 pub use summary::{DriveSummary, GoalSummary, GuardSummary, Stopped};
 
 use finder::{Finder, Fixes};
@@ -147,6 +150,8 @@ pub struct DriveConfig {
     /// The ground station that commands the robot, in place of the goals. It then waits at its start until somebody there arms it, and
     /// drives on a mission or as a joystick says, with its collision guard on. It maps what it sees on the way.
     pub mavlink: Option<MavlinkConfig>,
+    /// Route planning preferences for driving on the map.
+    pub route: DriveRouteConfig,
     /// What shows the robot how it moves.
     pub motion: MotionSensors,
     /// What lidar the robot has.
@@ -239,11 +244,20 @@ impl TryFrom<&DriveFile> for DriveConfig {
 
     /// Reads the floor plan that `file` names, and checks its zones, the frame and the sensors.
     fn try_from(file: &DriveFile) -> Result<Self, DriveError> {
-        let source = &file.source;
+        let DriveSource::Simulator {
+            seed,
+            rooms,
+            surroundings,
+        } = &file.source
+        else {
+            return Err(DriveError::NotSimulated);
+        };
         place::check(&file.navigation)?;
+        let plan = rooms.as_ref().map_or_else(FloorPlan::office, FloorPlan::load)?;
         let sensors = file.sensors_on_board();
-        let plan = source.rooms.as_ref().map_or_else(FloorPlan::office, FloorPlan::load)?;
-        let surroundings = around::read(source.surroundings.as_deref())?;
+        let surroundings = around::read(surroundings.as_deref())?;
+        let route = file.route.unwrap_or_default();
+        check_route(&route)?;
         let goals = file.goal.iter().map(|goal| Vector2::new(goal.north_m, goal.east_m));
         Ok(Self {
             origin: place::origin(file)?,
@@ -256,9 +270,10 @@ impl TryFrom<&DriveFile> for DriveConfig {
                 .map(|(number, config)| zone(config).map_err(|source| DriveError::Zone { number, source }))
                 .collect::<Result<_, _>>()?,
             mavlink: file.mavlink.clone(),
+            route,
             motion: sensors::motion(&sensors)?,
             lidar: sensors::lidar(&sensors)?,
-            seed: source.seed,
+            seed: *seed,
             output: file.output.clone(),
         })
     }
@@ -269,6 +284,34 @@ impl DriveConfig {
     fn plane(&self) -> TangentPlane {
         self.origin.map_or_else(TangentPlane::local, TangentPlane::new)
     }
+}
+
+/// Checks the optional `[route]` settings and converts them to a [`GuideConfig`].
+fn check_route(route: &DriveRouteConfig) -> Result<GuideConfig, DriveError> {
+    let positive = |key: &str, value: Option<f64>| -> Result<Option<f64>, DriveError> {
+        match value {
+            None => Ok(None),
+            Some(number) if number.is_finite() && number > 0.0 => Ok(Some(number)),
+            Some(_) => Err(DriveError::Sensor {
+                section: "[route]".to_owned(),
+                problem: format!("{key}: it must be finite and more than zero"),
+            }),
+        }
+    };
+    let mut config = GuideConfig::new(LidarRobot::radius());
+    if let Some(clearance_m) = positive("clearance_m", route.clearance_m)? {
+        config.room = Length::new::<meter>(clearance_m);
+    }
+    if let Some(margin_m) = positive("margin_m", route.margin_m)? {
+        config.margin = Length::new::<meter>(margin_m);
+    }
+    if let Some(speed_m_s) = positive("speed_m_s", route.speed_m_s)? {
+        config.speed = Velocity::new::<meter_per_second>(speed_m_s);
+    }
+    if let Some(patience_s) = positive("patience_s", route.patience_s)? {
+        config.patience = Time::new::<second>(patience_s);
+    }
+    Ok(config)
 }
 
 fn zone(config: &ZoneConfig) -> Result<Zone, NavError> {
@@ -425,7 +468,7 @@ impl<'a> Drive<'a> {
     fn record_scene(&mut self, config: &DriveConfig) -> Result<(), DriveError> {
         let (now, plane) = (self.robot.now(), self.plane);
         let surroundings = config.surroundings.clone().with_walls_of(&config.plan);
-        let environment = Environment::new(surroundings, None, &LidarRobot::body());
+        let environment = Environment::new(&surroundings, None, &LidarRobot::body());
         self.recorder
             .add_scene(now, &plane, &SceneRecord::Environment(environment))?;
         let (on, fences) = self.pilot.fences(plane);
@@ -704,14 +747,19 @@ impl<'a> Drive<'a> {
     }
 
     /// Drives to the `goals`, one after the other. It goes on to the next if it gives one up.
-    fn go_to_all(&mut self, goals: &[Vector2<f64>], zones: &[Zone]) -> Result<Vec<GoalSummary>, DriveError> {
+    fn go_to_all(
+        &mut self,
+        goals: &[Vector2<f64>],
+        zones: &[Zone],
+        config: GuideConfig,
+    ) -> Result<Vec<GoalSummary>, DriveError> {
         let mut reached = Vec::new();
         if self.stopped.is_some() {
             return Ok(reached);
         }
         self.is_guarded = true;
         let zones = zones.iter().map(|zone| Arc::new(zone.clone()) as Arc<dyn Layer>);
-        let guide = Guide::new(self.finder.map()?, GuideConfig::new(LidarRobot::radius()))?;
+        let guide = Guide::new(self.finder.map()?, config)?;
         let mut guide = guide.with_layers(zones.collect());
         for goal in goals {
             let Some(summary) = self.go_to(*goal, &mut guide)? else {
@@ -728,17 +776,22 @@ impl<'a> Drive<'a> {
         while self.stopped.is_none() {
             self.go_on()?;
         }
-        if self.pilot.has_ended_well() {
-            self.stopped = None;
-        }
+        let before = self.trouble();
         self.pilot.say_goodbye();
         for _ in 0..STEPS_OF_GOODBYE {
             self.go_on()?;
         }
-        if self.pilot.has_ended_well() {
-            self.stopped = None;
-        }
+        // The robot may still be disarmed as it should. That doesn't bring its lidar back.
+        self.stopped = before.or_else(|| self.trouble());
         Ok(())
+    }
+
+    /// Why the robot stopped, unless that is what somebody asked for.
+    fn trouble(&mut self) -> Option<Stopped> {
+        let is_disarmed_well = self.pilot.has_ended_well();
+        self.stopped
+            .take()
+            .filter(|stopped| !(is_disarmed_well && matches!(stopped, Stopped::Disarmed(_))))
     }
 
     /// Has the robot come to rest, and disarms it. If it doesn't within 30 s, that is why the drive has failed.
@@ -758,26 +811,25 @@ impl<'a> Drive<'a> {
 
     /// The least distance from the side of the robot to a wall, or to something else that it could touch, on its whole way.
     fn nearest(&self, config: &DriveConfig) -> Length {
-        let others = config
-            .surroundings
-            .walls_between(Length::default(), LidarRobot::height());
-        let distances = self.robot.way().flat_map(|place| {
-            let walls = config.plan.walls().iter().chain(&others);
-            walls.map(move |wall| (wall.nearest(place) - place).norm())
-        });
-        Length::new::<meter>(distances.fold(f64::INFINITY, f64::min)) - LidarRobot::radius()
+        let scene = LidarRobot::scene_among(config.plan.clone(), &config.surroundings);
+        let clearances = self.robot.way().map(|place| scene.clearance(&pose_at(place)));
+        clearances.fold(Length::new::<meter>(f64::INFINITY), Length::min) - LidarRobot::radius()
     }
 
-    /// What of the `surroundings` the robot touched first on its whole way.
+    /// What of the `surroundings` the robot touched first on its whole way. It is on a level floor, so the hills aren't there.
     fn touched(&self, surroundings: &Surroundings) -> Option<Touched> {
-        self.robot.way().find_map(|place| {
-            let pose = PlanarPose {
-                north: Length::new::<meter>(place.x),
-                east: Length::new::<meter>(place.y),
-                heading: Angle::default(),
-            };
-            surroundings.touched_by(&LidarRobot::body(), &pose, Length::default())
-        })
+        self.robot
+            .way()
+            .find_map(|place| surroundings.solid_touched_by(&LidarRobot::body(), &pose_at(place), Length::default()))
+    }
+}
+
+/// A place of a round robot. Its heading makes no difference to what it touches.
+fn pose_at(place: Vector2<f64>) -> PlanarPose {
+    PlanarPose {
+        north: Length::new::<meter>(place.x),
+        east: Length::new::<meter>(place.y),
+        heading: Angle::default(),
     }
 }
 
@@ -795,7 +847,7 @@ impl<'a> Drive<'a> {
 /// # Examples
 ///
 /// ```no_run
-/// use brant_cli::config::Output;
+/// use brant_cli::config::{DriveRouteConfig, Output};
 /// use brant_cli::drive::{DriveConfig, DriveError, DriveStart, run};
 /// use brant_world::{FloorPlan, LidarConfig, MotionSensors, Surroundings};
 /// use strapdown::nalgebra::Vector2;
@@ -808,6 +860,7 @@ impl<'a> Drive<'a> {
 ///     goals: vec![Vector2::new(7.5, 9.5)],
 ///     zones: Vec::new(),
 ///     mavlink: None,
+///     route: DriveRouteConfig::default(),
 ///     motion: MotionSensors::wheels(),
 ///     lidar: LidarConfig::small(),
 ///     seed: 1,
@@ -879,7 +932,7 @@ fn run_as<'a>(
     }
     let (mapped, knows_rooms) = (drive.robot.now(), drive.stopped.is_none());
     let places_before = drive.robot.way().count();
-    let goals = drive.go_to_all(&config.goals, &config.zones)?;
+    let goals = drive.go_to_all(&config.goals, &config.zones, check_route(&config.route)?)?;
     drive.land()?;
     let way = Way {
         mapped,
@@ -941,6 +994,12 @@ fn check(config: &DriveConfig) -> Result<(), DriveError> {
         if !config.goals.is_empty() {
             return Err(DriveError::GoalsAndGroundStation);
         }
+        if !config.zones.is_empty() {
+            return Err(DriveError::ZonesAndGroundStation);
+        }
+        if config.route != DriveRouteConfig::default() {
+            return Err(DriveError::RouteAndGroundStation);
+        }
         return pilot::check_ground_station(mavlink, &config.plane());
     }
     if config.start == DriveStart::EmptyMap && config.plan.way().is_empty() {
@@ -959,9 +1018,10 @@ fn check(config: &DriveConfig) -> Result<(), DriveError> {
 #[cfg(test)]
 mod tests {
     use super::{
-        Drive, DriveConfig, DriveError, DriveStart, LONGEST_MAPPING, SpeedTurn, Stopped, longest_mapping, run, run_with,
+        Drive, DriveConfig, DriveError, DriveStart, LONGEST_MAPPING, Rule, SpeedTurn, Stopped, Zone, longest_mapping,
+        run, run_with,
     };
-    use crate::config::{MavlinkConfig, Output};
+    use crate::config::{DriveRouteConfig, MavlinkConfig, Output};
     use crate::person::{Person, stay};
     use brant_mavlink::mavlink::dialects::common::{MavCmd, MavFrame};
     use brant_world::{FloorPlan, LidarConfig, LidarRobot, MotionSensors, Seen, Surroundings, position};
@@ -985,6 +1045,7 @@ mod tests {
             goals: Vec::new(),
             zones: Vec::new(),
             mavlink: None,
+            route: DriveRouteConfig::default(),
             motion: MotionSensors::wheels(),
             lidar: LidarConfig::small(),
             seed: 1,
@@ -1130,6 +1191,51 @@ mod tests {
             summary.guard.stopped > 0 && summary.to_string().contains("A ground station"),
             "{summary}"
         );
+    }
+
+    /// Its lidar breaks while it is about to land, and then it is disarmed as it was told.
+    #[test]
+    fn a_lidar_that_fails_before_the_end_is_not_forgotten() {
+        let mut config = in_a_cell("blind_at_the_end");
+        let (mut person, mavlink) = Person::new(stay(MavFrame::MAV_FRAME_LOCAL_NED), &MavlinkConfig::default());
+        config.mavlink = Some(mavlink);
+        let summary = run_with(&config, |robot, mut seen| {
+            person.answer();
+            let now = robot.now().0;
+            if now >= 4_000_000 {
+                seen.retain(|seen| !matches!(seen, Seen::Scan(_)));
+            }
+            match now {
+                1_000_000 => person.command(MavCmd::MAV_CMD_COMPONENT_ARM_DISARM, 1.0),
+                13_500_000 => person.command(MavCmd::MAV_CMD_NAV_LAND, 0.0),
+                _ => {}
+            }
+            seen
+        });
+        let summary = summary.unwrap();
+        fs::remove_dir_all(&config.output.folder).unwrap();
+        assert_eq!(summary.stopped, Some(Stopped::NoLidar), "{summary}");
+    }
+
+    /// The robot is steered, so nothing looks at them.
+    #[test]
+    fn a_ground_station_and_zones_do_not_go_together() {
+        let mut config = in_a_cell("zones_by_hand");
+        config.mavlink = Some(MavlinkConfig::default());
+        let corners = [[0.1, 0.1], [0.5, 0.1], [0.5, 0.5]].map(Into::into).to_vec();
+        config.zones = vec![Zone::new(corners, Rule::Closed).unwrap()];
+        let error = run(&config).unwrap_err().to_string();
+        assert!(error.contains("[[zone]]") && error.contains("fences"), "{error}");
+    }
+
+    /// The robot goes straight from place to place then, and nothing plans a way.
+    #[test]
+    fn a_ground_station_and_a_route_do_not_go_together() {
+        let mut config = in_a_cell("route_by_hand");
+        config.mavlink = Some(MavlinkConfig::default());
+        config.route.speed_m_s = Some(0.3);
+        let error = run(&config).unwrap_err().to_string();
+        assert!(error.contains("[route]"), "{error}");
     }
 
     #[test]

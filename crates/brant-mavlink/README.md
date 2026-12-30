@@ -92,7 +92,10 @@ Some things are left out on purpose:
 - **A joystick has to be heard all the time.** The vehicle holds its place half a second after the last message, so a program has to send
   one at least twice a second, and better ten times.
 - In `MANUAL_CONTROL`, `z` is in the middle at 500, as QGroundControl sends it. A boat and a robot leave it out. An aircraft climbs with
-  `x` pulled back, and turns with `y` or `r`.
+  `x` pulled back, and turns with `y` or `r`. A multirotor climbs and sinks only once `z` has been in the middle, because a joystick that sends
+  -1000 to 1000 rests at zero. An axis with MAVLink's 32767 isn't there.
+- **A velocity in `LOCAL_NED` with a yaw rate goes round with the vehicle.** Each message is turned to where the nose points when it comes, and
+  the vehicle keeps it along its nose until the next. So send such a velocity often, or in `BODY_FRD`.
 - `ODOMETRY` counts from an origin that only the settings give: a place on the Earth, or `OdometryOrigin::Local` for the origin of a
   vehicle's own local frame. Its times have to be on the vehicle's clock, and the
   number of the source is the sender's component id.

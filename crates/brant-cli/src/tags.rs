@@ -1,6 +1,6 @@
 //! Where pictures were taken, by the tags in them.
 //!
-//! This is what `brant tags` does: [`tag_locator`] makes a [`Locator`] of a config, and [`locate_picture`] looks at one
+//! When a vehicle config names AprilTag images, [`tag_locator`] makes a [`Locator`] of a config, and [`locate_picture`] looks at one
 //! picture. `brant_tags` has the parts for a program that takes the pictures itself.
 
 use std::fmt::Write;

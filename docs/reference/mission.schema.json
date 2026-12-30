@@ -40,7 +40,7 @@
           "description": "On which side of it the vehicle has to be.\nUnit: none (dimensionless or a table). Default: required."
         },
         "top_m": {
-          "description": "Where a \"keep-out\" ends, for a volume that the vehicle may fly over. Without it, it reaches to the sky.\n\n`brant plan` never flies over a fence or under one, whatever its heights are.\nUnit: metres. Default: omitted; see the description for its effect.",
+          "description": "Where a \"keep-out\" ends, for a volume that the vehicle may fly over. Without it, it reaches to the sky.\n\nA planned route never flies over a fence or under one, whatever its heights are.\nUnit: metres. Default: omitted; see the description for its effect.",
           "format": "double",
           "type": [
             "number",
@@ -230,7 +230,7 @@
       ]
     }
   },
-  "description": "A mission as a file has it: its items, and the fences around it.\n\nAll places and heights are from the start, which is where the vehicle stands when it is armed. Both vehicles can fly\nthe same file, and `brant plan` writes one. Its text as TOML is what [`Display`](fmt::Display) prints.\n\n# Examples\n\n```\nuse brant_cli::config::MissionConfig;\n\nlet file = r#\"\n    [[item]]\n    kind = \"take-off\"\n    height_m = 60\n\n    [[item]]\n    kind = \"waypoint\"\n    north_m = 800\n    east_m = 300\n    height_m = 100\n\n    [[item]]\n    kind = \"loiter\"\n    seconds = 60\n    radius_m = 200\n\n    [[item]]\n    kind = \"return\"\n\n    [[item]]\n    kind = \"land\"\n\n    [[fence]]\n    kind = \"keep-in\"\n    corners_m = [[-1500, -1500], [2500, -1500], [2500, 1500], [-1500, 1500]]\n\n    [heights]\n    ceiling_m = 120\n\"#;\nlet config: MissionConfig = toml::from_str(file)?;\nassert_eq!(config.mission()?.items().len(), 5);\nassert_eq!(config.geofences()?.len(), 1);\nassert_eq!(toml::from_str::<MissionConfig>(&config.to_string())?, config);\n# Ok::<(), Box<dyn std::error::Error>>(())\n```",
+  "description": "A mission as a file has it: its items, and the fences around it.\n\nAll places and heights are from the start, which is where the vehicle stands when it is armed. Both vehicles can fly\nthe same file, and `brant fly` writes one for a planned route. Its text as TOML is what [`Display`](fmt::Display) prints.\n\n# Examples\n\n```\nuse brant_cli::config::MissionConfig;\n\nlet file = r#\"\n    [[item]]\n    kind = \"take-off\"\n    height_m = 60\n\n    [[item]]\n    kind = \"waypoint\"\n    north_m = 800\n    east_m = 300\n    height_m = 100\n\n    [[item]]\n    kind = \"loiter\"\n    seconds = 60\n    radius_m = 200\n\n    [[item]]\n    kind = \"return\"\n\n    [[item]]\n    kind = \"land\"\n\n    [[fence]]\n    kind = \"keep-in\"\n    corners_m = [[-1500, -1500], [2500, -1500], [2500, 1500], [-1500, 1500]]\n\n    [heights]\n    ceiling_m = 120\n\"#;\nlet config: MissionConfig = toml::from_str(file)?;\nassert_eq!(config.mission()?.items().len(), 5);\nassert_eq!(config.geofences()?.len(), 1);\nassert_eq!(toml::from_str::<MissionConfig>(&config.to_string())?, config);\n# Ok::<(), Box<dyn std::error::Error>>(())\n```",
   "properties": {
     "fence": {
       "default": [],

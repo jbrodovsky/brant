@@ -7,7 +7,9 @@ use std::f64::consts::SQRT_2;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use brant_cli::config::{DriveFile, FlightConfig, MissionSource, PlaceConfig, SailConfig, WavesConfig};
+use brant_cli::config::{
+    DriveFile, FlightConfig, FlightSource, MissionSource, PlaceConfig, SailConfig, SailSource, WavesConfig,
+};
 use brant_cli::drive::{self, DriveConfig};
 use brant_cli::scene::{Environment, FenceVolumes, Frame, ItemKind, PlannedPath, SceneRecord, WaterSurface};
 use brant_cli::{fly, sail};
@@ -118,6 +120,14 @@ fn in_the_log(frame: &Frame, place: Vector3<f64>) -> Vector3<f64> {
     Vector3::from(frame.origin_m) + axes * Vector3::new(place.x, place.y, -place.z)
 }
 
+/// Puts what is in this file around the vehicle.
+fn put_around(source: &mut FlightSource, file: PathBuf) {
+    let FlightSource::Simulator { surroundings, .. } = source else {
+        panic!("not simulated");
+    };
+    *surroundings = Some(file);
+}
+
 #[test]
 fn a_flight_on_the_earth_has_its_hill_its_fences_and_its_mission_where_it_flew() {
     let folder = new_folder("flight");
@@ -129,7 +139,7 @@ fn a_flight_on_the_earth_has_its_hill_its_fences_and_its_mission_where_it_flew()
     config.mission = Some(MissionSource {
         file: folder.join("mission.toml"),
     });
-    config.source.surroundings = Some(folder.join("around.toml"));
+    put_around(&mut config.source, folder.join("around.toml"));
     config.output.folder = folder.join("out");
     fly::run(&config).unwrap();
 
@@ -174,7 +184,7 @@ fn a_flight_in_a_room_has_the_room_and_its_mission_in_the_same_metres() {
     config.mission = Some(MissionSource {
         file: example("room-mission.toml"),
     });
-    config.source.surroundings = Some(example("hall.toml"));
+    put_around(&mut config.source, example("hall.toml"));
     config.output.folder = folder.clone();
     fly::run(&config).unwrap();
     let drawn = Drawn::read(&folder.join("flight.mcap"));
@@ -182,7 +192,7 @@ fn a_flight_in_a_room_has_the_room_and_its_mission_in_the_same_metres() {
     assert_eq!((frame.origin_m, frame.axes_wxyz), ([0.0; 3], [1.0, 0.0, 0.0, 0.0]));
     assert_eq!(
         environment.surroundings,
-        Surroundings::load(example("hall.toml")).unwrap()
+        serde_json::to_value(Surroundings::load(example("hall.toml")).unwrap()).unwrap()
     );
     let (frame, path) = drawn.mission();
     assert!(
@@ -203,7 +213,10 @@ fn a_trip_on_waves_has_the_water_that_the_boat_floats_on() {
     let mut config = SailConfig::new(folder.join("mission.toml"), folder.join("out"));
     config.estimator.baro = true;
     config.estimator.mag = true;
-    config.source.waves = Some(WavesConfig {
+    let SailSource::Simulator { waves, .. } = &mut config.source else {
+        panic!("not simulated");
+    };
+    *waves = Some(WavesConfig {
         height_m: 0.4,
         period_s: 4.0,
         towards_deg: 90.0,
@@ -259,7 +272,10 @@ fn a_drive_has_the_walls_its_goal_and_a_map_that_agrees_with_both() {
     drive::run(&config).unwrap();
     let drawn = Drawn::read(&folder.join("drive.mcap"));
     let walls = FloorPlan::office().unwrap().walls().len();
-    assert_eq!(drawn.environment().1.surroundings.wall.len(), walls);
+    assert_eq!(
+        drawn.environment().1.surroundings["wall"].as_array().unwrap().len(),
+        walls
+    );
     let [goal] = drawn.mission().1.items[..] else { panic!() };
     assert_eq!((goal.north_m, goal.east_m), (7.5, 9.5));
 
@@ -323,6 +339,37 @@ fn a_record_of_another_version_or_with_a_number_that_is_none_is_refused() {
     }
     let error = SceneRecord::from_item(&item).unwrap_err().to_string();
     assert!(error.contains("version 2"), "{error}");
+    if let LogItem::Extra { fields, .. } = &mut item {
+        fields.remove("version");
+    }
+    let error = SceneRecord::from_item(&item).unwrap_err().to_string();
+    assert!(error.contains("doesn't say its version"), "{error}");
+}
+
+/// The next Brant may know more things that stand around.
+#[test]
+fn new_keys_of_the_surroundings_are_passed_over() {
+    let mut surroundings = Surroundings::from_toml("[[pillar]]\nnorth_m = 1\neast_m = 2\nradius_m = 0.5").unwrap();
+    let body = Body {
+        footprint: Footprint::Round(Length::new::<meter>(0.2)),
+        below: Length::new::<meter>(0.1),
+        above: Length::new::<meter>(0.1),
+    };
+    let record = |surroundings: &Surroundings| {
+        SceneRecord::Environment(Environment::new(surroundings, None, &body)).to_item(Micros(1), a_frame())
+    };
+    let mut item = record(&surroundings).unwrap();
+    if let LogItem::Extra { fields, .. } = &mut item {
+        fields["surroundings"]["pillar"][0]["colour"] = "red".into();
+        fields["surroundings"]["tree"] = 3.into();
+    }
+    let Some((_, SceneRecord::Environment(read))) = SceneRecord::from_item(&item).unwrap() else {
+        panic!()
+    };
+    assert_eq!(read.surroundings["pillar"][0]["radius_m"], 0.5);
+
+    surroundings.pillar[0].radius_m = f64::NAN;
+    assert!(record(&surroundings).is_err());
 }
 
 #[test]
@@ -334,7 +381,7 @@ fn a_vehicle_is_as_large_as_its_body() {
             below: metres(0.2),
             above: metres(0.3),
         };
-        Environment::new(Surroundings::default(), None, &body).body
+        Environment::new(&Surroundings::default(), None, &body).body
     };
     let boat = of(Footprint::Box {
         ahead: metres(1.0),

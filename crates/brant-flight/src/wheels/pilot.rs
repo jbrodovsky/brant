@@ -252,12 +252,11 @@ impl Manoeuvres for DifferentialRobotPilot {
             acceleration: Acceleration::new::<acceleration::meter_per_second_squared>(ACCELERATION_BY_HAND),
             longest_lead: Length::default(),
         };
-        point.step(&stick, &limits, &now.state, nose, elapsed);
-        let (sine, cosine) = libm::sincos(point.heading.get::<angle::radian>());
+        let speed = point.step_ahead(&stick, &limits, &now.state, nose, elapsed);
         Some(HeadingSpeed {
             heading: point.heading,
             rate: point.turn_rate,
-            speed: point.to_north * cosine + point.to_east * sine,
+            speed,
         })
     }
 }

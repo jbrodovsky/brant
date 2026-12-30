@@ -262,17 +262,29 @@ enum Shape<'a> {
 /// How many sides stand for a circle where only straight walls will do.
 const SIDES_OF_A_CIRCLE: u32 = 32;
 
+/// Whether something between these heights is also between two others.
+fn is_between(heights: [f64; 2], [bottom, top]: [f64; 2]) -> bool {
+    heights[0] <= top && heights[1] >= bottom
+}
+
 impl Upright<'_> {
-    fn is_between(&self, [bottom, top]: [f64; 2]) -> bool {
-        self.heights[0] <= top && self.heights[1] >= bottom
+    fn is_between(&self, reach: [f64; 2]) -> bool {
+        is_between(self.heights, reach)
+    }
+
+    /// Whether `place` is inside it, seen from above.
+    fn surrounds(&self, place: Vector2<f64>) -> bool {
+        match self.shape {
+            Shape::Corners(corners, is_filled) => is_filled && surrounds(corners, place),
+            Shape::Circle(middle, radius) => (place - middle).norm() <= radius,
+        }
     }
 
     fn is_touched_by(&self, body: &Body, place: &Place) -> bool {
         match self.shape {
             Shape::Corners(corners, is_filled) => {
                 let mut sides = sides(corners, is_filled);
-                sides.any(|side| body.footprint.reaches_wall(place, &side))
-                    || (is_filled && surrounds(corners, place.position))
+                sides.any(|side| body.footprint.reaches_wall(place, &side)) || self.surrounds(place.position)
             }
             Shape::Circle(middle, radius) => body.footprint.reaches(place, middle, radius),
         }
@@ -367,6 +379,16 @@ impl Footprint {
     }
 }
 
+impl Body {
+    /// Between which heights it is with the point of its pose at `height`. `None` if one of them isn't finite, or if it takes up no
+    /// room.
+    fn reach_at(&self, height: Length) -> Option<[f64; 2]> {
+        let [bottom, top] = [height - self.below, height + self.above].map(|height| height.get::<meter>());
+        let is_possible = self.footprint.is_possible() && bottom.is_finite() && top.is_finite() && bottom <= top;
+        is_possible.then_some([bottom, top])
+    }
+}
+
 impl Hill {
     /// How far it rises above the ground around it at a place, north and east in metres.
     pub fn height_at(&self, place: Vector2<f64>) -> f64 {
@@ -451,22 +473,49 @@ impl Surroundings {
     }
 
     /// The first thing that `body` touches at `pose`, with the point that the pose describes at `height`. `None` if there is
-    /// nothing, and also if a number of the pose isn't finite.
+    /// nothing, and also if a number of the pose, the height or the body isn't finite.
     ///
     /// **It only looks at this moment.** So ask often enough that the vehicle can't jump through a wall, such as every 10 ms.
     /// It takes the vehicle to be level, and looks for a hill only below its middle.
     pub fn touched_by(&self, body: &Body, pose: &PlanarPose, height: Length) -> Option<Touched> {
+        self.solid_touched_by(body, pose, height).or_else(|| {
+            let [bottom, _] = body.reach_at(height)?;
+            let place = Place::new(pose);
+            place.is_finite().then(|| self.hill_below(place.position, bottom))?
+        })
+    }
+
+    /// The same without the hills, for a vehicle on a level floor.
+    pub fn solid_touched_by(&self, body: &Body, pose: &PlanarPose, height: Length) -> Option<Touched> {
         let place = Place::new(pose);
-        if !body.footprint.is_possible() {
-            return None;
-        }
-        let reach = [height - body.below, height + body.above].map(|height| height.get::<meter>());
-        let solid = self
-            .solids()
-            .find(|solid| solid.is_between(reach) && solid.is_touched_by(body, &place));
-        solid
+        let reach = body.reach_at(height).filter(|_| place.is_finite())?;
+        self.solids()
+            .find(|solid| solid.is_between(reach) && solid.is_touched_by(body, &place))
             .map(|solid| solid.touched())
-            .or_else(|| self.hill_below(place.position, reach[0]))
+    }
+
+    /// What of the pillars and the blocks is anywhere between two heights. These have an inside, and a wall has none.
+    pub(crate) fn filled_between(&self, bottom: Length, top: Length) -> Self {
+        let reach = [bottom, top].map(|height| height.get::<meter>());
+        let is_there = |bottom, top| is_between(heights(bottom, top), reach);
+        let pillars = self.pillar.iter();
+        let blocks = self.block.iter();
+        Self {
+            pillar: pillars
+                .filter(|pillar| is_there(pillar.bottom_m, pillar.top_m))
+                .cloned()
+                .collect(),
+            block: blocks
+                .filter(|block| is_there(block.bottom_m, block.top_m))
+                .cloned()
+                .collect(),
+            ..Self::default()
+        }
+    }
+
+    /// Whether a place is inside a pillar or a block, whatever their heights are.
+    pub(crate) fn surround(&self, place: Vector2<f64>) -> bool {
+        self.solids().any(|solid| solid.surrounds(place))
     }
 
     /// The first hill that is higher at `place` than `height`. The ground around the hills is none of them.
@@ -697,6 +746,41 @@ mod tests {
             let found = touched(&boat(), &at(north, east, heading), 1.5);
             assert_eq!(found.as_deref(), expected, "{north} {east} {heading}");
         }
+    }
+
+    #[test]
+    fn what_is_nowhere_touches_nothing() {
+        for body in [copter(), boat()] {
+            for nowhere in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+                for (north, east, heading, height) in [
+                    (nowhere, 0.0, 0.0, 1.0),
+                    (10.0, nowhere, 0.0, 1.0),
+                    (10.0, 0.0, nowhere, 1.0),
+                    (10.0, 0.0, 0.0, nowhere),
+                    (0.0, 5.0, 0.0, nowhere),
+                ] {
+                    let found = touched(&body, &at(north, east, heading), height);
+                    assert_eq!(found, None, "{north} {east} {heading} {height}");
+                }
+            }
+        }
+        for (below, above) in [(f64::NAN, 0.1), (0.2, f64::INFINITY), (0.2, -0.3)] {
+            let body = Body {
+                below: metres(below),
+                above: metres(above),
+                ..copter()
+            };
+            assert_eq!(touched(&body, &at(10.0, 0.0, 0.0), 1.0), None);
+        }
+    }
+
+    #[test]
+    fn a_hill_is_nothing_solid() {
+        let on_the_hill = at(100.0, 0.0, 0.0);
+        let found = yard().solid_touched_by(&copter(), &on_the_hill, metres(0.0));
+        assert_eq!(found, None);
+        let at_the_wall = yard().solid_touched_by(&copter(), &at(10.0, 0.0, 0.0), metres(1.0));
+        assert_eq!(at_the_wall.unwrap().number, 1);
     }
 
     #[test]

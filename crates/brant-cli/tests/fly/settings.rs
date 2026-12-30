@@ -317,7 +317,14 @@ fn the_world_on_the_ground_has_the_errors_that_the_config_asks_for() {
 fn an_outage_of_the_magnetometer_takes_only_its_measurements() {
     let measurements = |name: &str, mag_outage| {
         let mut config = crate::common::one_line(VehicleKind::Multirotor, 50.0, &folder(name));
-        config.source.mag_outage = mag_outage;
+        let brant_cli::config::FlightSource::Simulator {
+            mag_outage: config_outage,
+            ..
+        } = &mut config.source
+        else {
+            panic!("expected simulator source");
+        };
+        *config_outage = mag_outage;
         let summary = fly::run(&config).unwrap();
         [MeasurementKind::MagHeading, MeasurementKind::BaroHeight].map(|kind| {
             let of_kind = summary.measurements.iter().find(|line| line.kind == kind).unwrap();

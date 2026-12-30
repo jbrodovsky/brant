@@ -21,7 +21,7 @@ doc = false
 [dependencies]
 brant-blocks-syntax.workspace = true
 brant-doctor.workspace = true
-brant-drivers = { workspace = true, features = ["serial", "u-blox"] }
+brant-drivers = { workspace = true, features = ["opti-track", "serial", "u-blox"] }
 brant-flight.workspace = true
 brant-logs.workspace = true
 brant-map.workspace = true

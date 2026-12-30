@@ -20,9 +20,9 @@ vehicle = { path = "vehicle" }
 # `{ git = "https://github.com/jbrodovsky/brant", rev = "<commit>" }`.
 brant-flight = { path = "../crates/brant-flight" }
 # The same commit as in Brant's own Cargo.toml. With another one, there are two copies of each type, and nothing fits.
-strapdown = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "e9df906a9cabab43714c249fd552cbbfe530afa4" }
-strapdown-cli = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "e9df906a9cabab43714c249fd552cbbfe530afa4" }
-strapdown-physics = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "e9df906a9cabab43714c249fd552cbbfe530afa4" }
+strapdown = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "4b4e0c44417952caceb5698b502cf8f60264076e" }
+strapdown-cli = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "4b4e0c44417952caceb5698b502cf8f60264076e" }
+strapdown-physics = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "4b4e0c44417952caceb5698b502cf8f60264076e" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

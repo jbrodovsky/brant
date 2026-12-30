@@ -1,5 +1,6 @@
 """Runs the program for real: it flies for some seconds, and its results come back as data frames."""
 
+import json
 import math
 import os
 import sys
@@ -76,6 +77,47 @@ def test_a_boat_sails_its_mission(tmp_path, monkeypatch):
     assert "velocity.north" in trip.log().names
 
 
+@pytest.mark.parametrize("vehicle", [brant.fly, brant.sail], ids=["fly", "sail"])
+def test_a_recording_can_be_replayed_with_a_vehicle_command(vehicle, log_file, tmp_path):
+    replay = vehicle(None, tmp_path / "flag", replay=log_file)
+    config = {
+        "source": {"kind": "recording", "path": str(log_file)},
+        "output": {"folder": str(tmp_path / "unused")},
+    }
+    configured = vehicle(config, tmp_path / "config")
+    assert isinstance(replay, brant.Replay)
+    assert isinstance(configured, brant.Replay)
+    assert replay.filters["name"].to_list() == ["ekf"]
+    assert configured.filters.equals(replay.filters)
+    assert (replay.folder / "replay.mcap").is_file()
+    assert (configured.folder / "replay.mcap").is_file()
+
+
+def test_a_planar_drive_log_can_be_replayed(tmp_path):
+    original = tmp_path / "drive"
+    replayed = tmp_path / "replayed"
+    brant.drive(EXAMPLES / "drive.toml", original)
+    text = brant.drive(None, replayed, replay=original / "drive.mcap")
+    assert "The replay ran" in text
+    for name in ["replay.mcap", "map.yaml", "map.pgm", "track.svg"]:
+        assert (replayed / name).is_file()
+
+
+def test_hardware_results_give_the_recorded_log_path(tmp_path, monkeypatch):
+    path = tmp_path / "flight.mcap"
+
+    def record(*arguments):
+        assert arguments[0] == "fly"
+        output = arguments[arguments.index("--json") + 1]
+        output.write_text(json.dumps({"format": 1, "path": str(path), "recorded_s": 4.0}), encoding="utf-8")
+
+    monkeypatch.setattr("brant.flights.run", record)
+    recording = brant.fly({"source": {"kind": "hardware"}}, tmp_path)
+    assert isinstance(recording, brant.Recording)
+    assert recording.path == path
+    assert recording.results["recorded_s"] == 4.0
+
+
 def test_a_diagnosis_is_a_table_and_a_text(log_file):
     diagnosis = brant.diagnose(log_file)
     assert diagnosis.findings.columns == ["rule", "severity", "title", "evidence", "causes", "actions"]
@@ -104,11 +146,22 @@ def test_the_drift_grows_without_gnss(log_file):
 
 def test_filters_are_compared_on_one_log(log_file, tmp_path):
     withhold = {"kind": "outages", "on_s": 40.0, "off_s": 10.0}
-    replay = brant.replay(log_file, tmp_path / "replay", [{"kind": "ekf"}, {"kind": "ukf"}], withhold=withhold)
+    assert brant.replay is brant.compare
+    replay = brant.compare(log_file, tmp_path / "replay", [{"kind": "ekf"}, {"kind": "ukf"}], withhold=withhold)
     assert replay.filters["name"].to_list() == ["ekf", "ukf"]
     assert replay.filters["error_at_fixes_rms_m"].dtype == pl.Float64
     assert all(math.isfinite(number) for number in replay.filters["position_nis_per_degree_of_freedom"])
     assert (replay.folder / "replay.mcap").is_file()
+
+
+def test_a_budget_attributes_error_to_the_sensors():
+    config = tomllib.loads((EXAMPLES / "multirotor.toml").read_text())
+    config["leg"] = [{"kind": "line", "north_m": 80.0, "east_m": 0.0, "height_m": 250.0, "speed_m_s": 5.0}]
+    budget = brant.budget(config, runs=1)
+    assert budget.summary["runs"] == 1
+    assert budget.summary["whole_m"] > 0
+    assert budget.parts.columns == ["source", "alone_m", "share", "whole_with_half_m"]
+    assert budget.parts.height > 1
 
 
 def test_errors_are_those_of_the_program(tmp_path):
@@ -164,3 +217,108 @@ def test_the_package_has_the_licenses_of_the_crates_in_the_program():
     text = notices.read_text(encoding="utf-8")
     assert "Apache License" in text
     assert "strapdown" in text
+
+
+def test_replay_failure_with_complete_results_is_reported(monkeypatch, tmp_path):
+    import brant.flights
+
+    def fail(*arguments):
+        path = Path(arguments[arguments.index("--json") + 1])
+        path.write_text(json.dumps({"format": 1, "filters": []}))
+        raise brant.BrantError("tag report could not be written")
+
+    monkeypatch.setattr(brant.flights, "run", fail)
+    with pytest.raises(brant.BrantError, match="tag report"):
+        brant.fly(None, tmp_path, replay="input.mcap")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX process group signals")
+def test_interrupt_keeps_keyboard_interrupt_for_nonrecording_command(tmp_path):
+    import subprocess
+
+    child = tmp_path / "brant"
+    child.write_text(
+        f"#!{sys.executable}\n"
+        "import os, signal, time\n"
+        "signal.signal(signal.SIGINT, signal.SIG_DFL)\n"
+        "os.killpg(os.getpgrp(), signal.SIGINT)\n"
+        "time.sleep(5)\n",
+        encoding="utf-8",
+    )
+    child.chmod(0o755)
+    completed = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import brant\n"
+            "try:\n"
+            "    brant.run('doctor', 'budget', 'flight.toml')\n"
+            "except KeyboardInterrupt:\n"
+            "    print('interrupted')\n",
+        ],
+        env={**os.environ, "BRANT": str(child)},
+        start_new_session=True,
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=True,
+    )
+    assert completed.stdout.strip() == "interrupted"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Unix process group signals")
+def test_interrupt_waits_for_recording_results(tmp_path):
+    import subprocess
+
+    recorder = tmp_path / "recorder"
+    recorder.write_text(
+        f"#!{sys.executable}\n"
+        "import signal,time,json,pathlib,sys,os\n"
+        "def finish(*args):\n"
+        " signal.signal(signal.SIGINT, signal.SIG_IGN)\n"
+        " time.sleep(0.5)\n"
+        " pathlib.Path(sys.argv[sys.argv.index('--json')+1]).write_text("
+        "json.dumps(dict(format=1,recorded_s=1,path='flight.mcap')))\n"
+        " sys.exit(0)\n"
+        "signal.signal(signal.SIGINT,finish)\n"
+        "time.sleep(0.1)\n"
+        "os.killpg(os.getpgrp(),signal.SIGINT)\n"
+        "time.sleep(5)\n"
+    )
+    recorder.chmod(0o755)
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import brant; result=brant.fly(None,'out',replay='input'); assert isinstance(result,brant.Recording)",
+        ],
+        env={**os.environ, "BRANT": str(recorder)},
+        start_new_session=True,
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_drive_replay_preserves_config(tmp_path):
+    folder = tmp_path / "original"
+    brant.drive(EXAMPLES / "drive.toml", folder)
+    config = tmp_path / "map.yaml"
+    text = f'[source]\nkind="recording"\npath="{folder / "drive.mcap"}"\n[output]\nfolder="{tmp_path}"\n'
+    config.write_text(text)
+    with pytest.raises(brant.BrantError, match="separate path"):
+        brant.drive(config, tmp_path)
+    assert config.read_text() == text
+
+
+def test_planned_flight_preserves_route(tmp_path):
+    route = tmp_path / "route.toml"
+    original = (EXAMPLES / "route.toml").read_text()
+    route.write_text(original)
+    config = tmp_path / "flight.toml"
+    config.write_text((EXAMPLES / "planned-flight.toml").read_text().replace("examples/route.toml", str(route)))
+    with pytest.raises(brant.BrantError, match="separate path"):
+        brant.run("fly", config, "--output", tmp_path / "out", "--json", route)
+    assert route.read_text() == original

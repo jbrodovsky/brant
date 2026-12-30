@@ -1,5 +1,7 @@
 //! What can go wrong with a drive.
 
+use std::path::PathBuf;
+
 use brant_flight::{ControlFault, Refusal};
 use brant_map::MapError;
 use brant_route::RouteError;
@@ -69,6 +71,15 @@ pub enum DriveError {
     /// A program for a ground station has goals, too.
     #[error("[mavlink]: there are goals too, and a drive has one or the other")]
     GoalsAndGroundStation,
+    /// A program for a ground station has zones, which only count on the way to a goal.
+    #[error(
+        "[mavlink]: there is a `[[zone]]` too, and it only counts on the way to a goal. Name a mission file with a `[[fence]]` as \
+         `fences` in `[mavlink]`"
+    )]
+    ZonesAndGroundStation,
+    /// There is a `[route]` for the way to goals that a ground station leaves no room for.
+    #[error("[mavlink]: there is a `[route]` too, and it only counts on the way to a goal")]
+    RouteAndGroundStation,
     /// The line between the robot and what speaks to the ground station fails.
     #[error("the line to the ground station: {0}")]
     Line(Box<BadEnd>),
@@ -94,6 +105,29 @@ pub enum DriveError {
     /// A setting of the output can't be used.
     #[error("[output]: {0}")]
     Output(&'static str),
+    /// A simulated drive was asked for with a recording source.
+    #[error("[source]: a simulated drive needs `kind = \"simulator\"`")]
+    NotSimulated,
+    /// A drive replay was asked for with a simulator source.
+    #[error("[source]: a drive replay needs `kind = \"recording\"`")]
+    NotRecording,
+    /// The replay output would overwrite the input log.
+    #[error("{}: this is the input log itself, so no replay is written there", .0.display())]
+    SameFile(PathBuf),
+    /// The log to replay has no start state.
+    #[error("{}: the log has no start state", .0.display())]
+    NoStart(PathBuf),
+    /// The log to replay has no lidar scans.
+    #[error("{}: the log has no lidar scans on `/extra/scan`", .0.display())]
+    NoScans(PathBuf),
+    /// A `/extra/scan` record could not be decoded.
+    #[error("{}: cannot read a scan on `/extra/scan`: {cause}", path.display())]
+    ScanDecode {
+        /// The log file.
+        path: PathBuf,
+        /// What JSON decoding said.
+        cause: serde_json::Error,
+    },
     /// Something went wrong with a file or a folder.
     #[error(transparent)]
     File(#[from] FileError),
