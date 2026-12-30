@@ -55,7 +55,7 @@ y_axis = "left"
 #heading_sigma_deg = 1.0
 
 [estimator]
-# "ekf" or "ukf".
+# "ekf", "ukf" or "full_state_ekf".
 kind = "ekf"
 # What the log calls it. By default, that is its kind.
 #name = "ekf"
