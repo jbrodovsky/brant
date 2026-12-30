@@ -2,7 +2,7 @@
 
 use brant_flight::{
     CommanderConfig, Failsafe, Fences, Geofence, HeightLimits, LASTING_DOUBT, LASTING_FAILURE, LostLimits, Manoeuvre,
-    Mode, Obstacle, Place, Progress, Refusal, Request, lost_limits,
+    Mode, Obstacle, Place, Progress, Refusal, Request, StickInput, lost_limits,
 };
 use strapdown::uom::si::length;
 use strapdown::{Geodetic, Micros, NavQuantity, TangentPlane, Vec3};
@@ -553,6 +553,8 @@ fn nobody_steers_it_while_it_climbs_back_through_its_floor() {
     assert_eq!(in_words(&output.status), "Hold 2, climb, in the air");
     let until = after(bench.time, Micros(100_000));
     let refused = bench.commander.steer(Word("left"), until);
+    assert_eq!(refused, Err(Refusal::OutsideFence));
+    let refused = bench.commander.fly_by_stick(StickInput::default(), until);
     assert_eq!(refused, Err(Refusal::OutsideFence));
     assert_eq!(armed(&bench.go_on(1.0).status).failsafe, None);
     believe(&bench, |belief| belief.up = 60.0);

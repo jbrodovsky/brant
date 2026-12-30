@@ -171,7 +171,12 @@ impl<V: MissionVehicle> Trip<V> {
 
     /// Goes on for this time. The person does something ten times a second.
     fn go_on(&mut self, seconds: f64, does: impl Fn(&Person)) -> Seen {
-        let end = self.flight.world.time().0 + Micros::from_seconds(seconds).unwrap().0;
+        let end = self
+            .flight
+            .world
+            .time()
+            .0
+            .saturating_add(Micros::from_seconds(seconds).unwrap().0);
         while self.flight.world.time().0 < end {
             if self.flight.world.time().0.is_multiple_of(100_000) {
                 does(&self.person);

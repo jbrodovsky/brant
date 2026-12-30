@@ -14,7 +14,7 @@ use mavlink::types::CharArray;
 use mavlink::{Message as _, MessageData as _};
 use strapdown::{Micros, TangentPlane};
 
-use crate::by_hand::{Hand, Moved, wanted_velocity};
+use crate::by_hand::{Hand, Moved, NoVelocity, wanted_velocity};
 use crate::commands::{Command, Decision, decide, result_of};
 use crate::hangar::{Hangar, Loading};
 use crate::mission::{Next, Refused, Transfer};
@@ -756,7 +756,12 @@ impl Adapter {
         let Settings {
             vehicle, full_stick, ..
         } = &self.settings;
-        if let Moved::To(stick) = self.hand.hear(now, *vehicle, full_stick, control) {
+        let moved = self.hand.hear(now, *vehicle, full_stick, control);
+        let trouble = self.hand.trouble_with_thrust(*vehicle, control);
+        if let Some(words) = trouble.filter(|_| self.vehicle.mode() == Some(Mode::Hold)) {
+            self.complain(now, MANUAL_CONTROL_DATA::ID, format_args!("{words}"), out);
+        }
+        if let Moved::To(stick) = moved {
             self.move_by_hand(now, stick, MANUAL_CONTROL_DATA::ID, out);
         }
     }
@@ -769,24 +774,36 @@ impl Adapter {
         out: &mut impl FnMut(Output),
     ) {
         const NUMBER: u32 = SET_POSITION_TARGET_LOCAL_NED_DATA::ID;
-        let Some(heading) = self.vehicle.solution.map(|solution| solution.heading_deg) else {
-            return;
-        };
-        let Some(stick) = wanted_velocity(target, heading) else {
-            let words = format_args!(
-                "Brant takes only a velocity, with or without a yaw rate, from SET_POSITION_TARGET_LOCAL_NED"
-            );
-            return self.complain(now, NUMBER, words, out);
+        let heading = self.vehicle.solution.map(|solution| solution.heading_deg);
+        let stick = match wanted_velocity(target, heading) {
+            Ok(stick) => stick,
+            // It comes soon.
+            Err(NoVelocity::NoHeading) => return,
+            Err(NoVelocity::NotFinite) => {
+                let words = format_args!("A velocity of SET_POSITION_TARGET_LOCAL_NED isn't finite");
+                return self.complain(now, NUMBER, words, out);
+            }
+            Err(NoVelocity::SomethingElse) => {
+                let words = format_args!(
+                    "Brant takes only a velocity, with or without a yaw rate, from SET_POSITION_TARGET_LOCAL_NED"
+                );
+                return self.complain(now, NUMBER, words, out);
+            }
         };
         self.move_by_hand(now, stick, NUMBER, out);
     }
 
     /// Passes on how a person wants the vehicle to move, if it holds. The `number` is that of the message that said so.
     fn move_by_hand(&mut self, now: Micros, stick: Stick, number: u32, out: &mut impl FnMut(Output)) {
+        /// The numbers of these texts begin here, so that no other trouble with the same message keeps them back.
+        const NOT_IN_HOLD: u32 = 1 << 26;
         match self.vehicle.mode() {
             Some(Mode::Hold) => out(Output::Vehicle(ToVehicle::Stick(stick))),
             None => {}
-            Some(_) => self.complain(now, number, format_args!("It can be flown by hand only in Hold"), out),
+            Some(_) => {
+                let words = format_args!("It can be flown by hand only in Hold");
+                self.complain(now, number.saturating_add(NOT_IN_HOLD), words, out);
+            }
         }
     }
 

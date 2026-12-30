@@ -487,6 +487,9 @@ where
             return Err(Refusal::Disarmed);
         };
         check_steerable(flight.activity())?;
+        if flight.is_outside_fence() {
+            return Err(Refusal::OutsideFence);
+        }
         flight.fly_by_stick(stick, until, self.now).map_err(Refusal::Fault)
     }
 

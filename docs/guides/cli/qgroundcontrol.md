@@ -40,7 +40,7 @@ Brant's own actions:
 ### Fly with a joystick
 
 1. In QGroundControl, enable a joystick, or the virtual joystick in the application settings. For its throttle, choose
-   *Full down stick is zero throttle*, so that the middle means neither up nor down.
+   *Full down stick is zero throttle*, so that the middle means neither up nor down. A multirotor ignores the throttle until it has been there once.
 2. Upload a mission and arm. The shortest that leaves time is a take-off and a loiter of ten minutes.
 3. Choose *Hold*, then move the sticks.
 
