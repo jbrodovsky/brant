@@ -41,6 +41,9 @@ strapdown-physics.workspace = true
 # The hero runs the CLI demo itself and reads its truth log, rather than copying its simulator.
 brant-cli = { path = "../brant-cli" }
 strapdown-cli.workspace = true
+# The example `fog`, an extension of the command line, reads its table and writes records.
+serde_json.workspace = true
+toml.workspace = true
 brant-devices.workspace = true
 brant-drivers = { workspace = true, features = ["opti-track"] }
 brant-tags.workspace = true
