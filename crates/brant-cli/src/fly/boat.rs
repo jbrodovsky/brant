@@ -27,11 +27,13 @@ use super::sources::Sources;
 use super::summary::FlightSummary;
 use super::vehicle::MissionStyle;
 use super::world::{Outages, Start, date, stated};
-use super::{sensors, warning_for};
+use super::{sensors, take_part, warning_for};
 use crate::around::{self, Around};
 use crate::config::{
     BoatKind, CurrentConfig, Date, OutageConfig, SailConfig, SailSource, SensorsConfig, StartConfig, WavesConfig,
 };
+use crate::extension::{Extension, RunStart, Table};
+use crate::participation::Participation;
 use crate::plan::{PlanError, plan_sail_mission};
 use strapdown_cli::magnetic_field::earth_magnetic_field;
 
@@ -181,15 +183,47 @@ pub(crate) fn run_with_warning(config: &SailConfig, warn: impl FnOnce(&str)) -> 
     run_with(config, Sources::All, orders)
 }
 
+/// [`run`], with an `extension` that takes part.
+pub(crate) fn run_extended(
+    config: &SailConfig,
+    extension: &dyn Extension,
+    table: Table,
+) -> Result<FlightSummary, FlightError> {
+    let source = water_source(&config.source)?;
+    let plane = match &config.local_frame {
+        Some(_) => TangentPlane::local(),
+        None => Start::on_the_water(&start_of(config, &source)?)?.plane,
+    };
+    let start = RunStart {
+        seed: source.seed,
+        plane,
+    };
+    run_as(
+        config,
+        Sources::All,
+        orders_of(config)?,
+        take_part(extension, table, &start)?,
+    )
+}
+
 /// [`run`], with only these `sources` of errors and the mission already chosen.
 pub(crate) fn run_with(
     config: &SailConfig,
     sources: Sources,
     orders: Orders<'_>,
 ) -> Result<FlightSummary, FlightError> {
+    run_as(config, sources, orders, Participation::default())
+}
+
+fn run_as(
+    config: &SailConfig,
+    sources: Sources,
+    orders: Orders<'_>,
+    participation: Participation,
+) -> Result<FlightSummary, FlightError> {
     let setup = setup(config, sources)?;
     match config.vehicle.kind {
-        BoatKind::TwoPropellers => mission::fly::<Otter>(setup, orders),
+        BoatKind::TwoPropellers => mission::fly::<Otter>(setup, orders, participation),
     }
 }
 

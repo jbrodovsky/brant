@@ -12,6 +12,7 @@ use strapdown::uom::si::length::{centimeter, meter};
 use strapdown::{Micros, PlanarPose};
 use strapdown_cli::table::table;
 
+use crate::extension::ExtensionSummary;
 use crate::size::{Size, SizeTotal};
 
 /// How the drive to one goal ended.
@@ -122,6 +123,8 @@ pub struct DriveSummary {
     pub touched: Option<Touched>,
     /// How often the collision guard had to step in while the robot drove by itself.
     pub guard: GuardSummary,
+    /// What the [extension](crate::extension) that took part says of the drive, with its name.
+    pub extension: Option<(&'static str, ExtensionSummary)>,
 }
 
 /// Adds up how far the robot was wrong.
@@ -203,7 +206,8 @@ impl Display for DriveSummary {
                 self.plan
             )?;
             writeln!(f, "{}", self.errors_table())?;
-            return self.write_end(f);
+            self.write_end(f)?;
+            return self.write_extension(f);
         }
         let did = match (self.knows_rooms, self.had_map) {
             (true, true) => "found itself in",
@@ -225,11 +229,19 @@ impl Display for DriveSummary {
                 Some(Reason::Blocked) => writeln!(f, "It gave up goal {number}: something is in the way.")?,
             }
         }
-        self.write_end(f)
+        self.write_end(f)?;
+        self.write_extension(f)
     }
 }
 
 impl DriveSummary {
+    fn write_extension(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match &self.extension {
+            Some((_, said)) => write!(f, "\n\n{said}"),
+            None => Ok(()),
+        }
+    }
+
     /// Why it was over, and how near it came to anything.
     fn write_end(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match &self.stopped {

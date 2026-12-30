@@ -14,6 +14,8 @@ use strapdown::{Micros, NavError};
 
 use super::summary::FlightSummary;
 use crate::config::ConfigError;
+use crate::extension::Cause;
+use crate::participation::Failed;
 use strapdown_cli::files::FileError;
 use strapdown_cli::log::LogError;
 
@@ -154,9 +156,23 @@ pub enum BadEnd {
     /// The autopilot refused a leg.
     #[error("the autopilot refused the leg: {0}")]
     Leg(ControlFault),
+    /// The extension that took part in the flight can't go on.
+    #[error("the extension `{name}` failed: {cause}")]
+    Extension {
+        /// The name of the extension.
+        name: &'static str,
+        /// What it said.
+        cause: Cause,
+    },
     /// Something can't be written to the log, such as a number that is not finite.
     #[error("the log refused what happened: {0}")]
     Log(#[from] LogError),
+}
+
+impl From<Failed> for BadEnd {
+    fn from(Failed { name, cause }: Failed) -> Self {
+        Self::Extension { name, cause }
+    }
 }
 
 fn why_not(reasons: Option<&message::NotReady>) -> String {

@@ -10,8 +10,9 @@ use super::sections::{numbered_sections, part_section};
 use super::sensors::SensorsSection;
 use super::{
     ConfigError, EstimatorConfig, EstimatorSection, FrameKind, ImuChipConfig, MavlinkConfig, MocapConfig,
-    NavigationConfig, Output, Read, ReceiverConfig, SensorsConfig, StartHeadingConfig, read_file,
+    NavigationConfig, Output, Read, ReceiverConfig, SensorsConfig, StartHeadingConfig, read_file, read_file_and,
 };
+use crate::extension::Extended;
 
 /// The settings of a drive through simulated rooms, a replay of a recorded drive log, or hardware recording on Linux.
 /// The sections have the names of those of a [`FlightConfig`](super::FlightConfig).
@@ -175,26 +176,20 @@ impl DriveFile {
     ///
     /// As [`Self::read`].
     pub fn read_in(path: &Path, asked: Option<FrameKind>) -> Read<Self> {
-        let mut file: DriveSections = read_file(path)?;
-        let sensors = file.sensors.take().map(SensorsSection::read).transpose()?;
-        let mut config = file.into_config(sensors).map_err(|message| ConfigError::Toml {
-            path: path.to_owned(),
-            cause: toml::de::Error::custom(message),
-        })?;
-        if !matches!(config.source, DriveSource::Simulator { .. }) && asked.is_some() {
-            return Err(ConfigError::Navigation {
-                path: path.to_owned(),
-                problem: "choose a navigation frame only for a simulation".to_owned(),
-            });
-        }
-        let unused = config.navigation.ask_for_a_drive(asked);
-        let place = [("`[navigation.origin]`", config.navigation.origin.is_some())];
-        let warning = if config.navigation.is_local(FrameKind::Local) {
-            not_on_the_earth(&place)
-        } else {
-            unused
-        };
-        Ok((config, warning))
+        read_file::<DriveSections>(path)?.read_sensors(path, asked)
+    }
+
+    /// Reads the config file at `path` as [`read_in`](Self::read_in) does, for a drive in which the
+    /// [extension](crate::extension) of this `name` can take part. Also returns the table of that name, if the file has it.
+    ///
+    /// # Errors
+    ///
+    /// As [`read`](Self::read). It is also an error if the name is that of a section of `brant` itself, whether or not the file has it.
+    /// What is in the table isn't checked. If the file has it, an error about another table names the key, but not the line.
+    pub fn read_extended(path: &Path, asked: Option<FrameKind>, name: &str) -> Result<Extended<Self>, ConfigError> {
+        let (file, table) = read_file_and::<DriveSections>(path, name)?;
+        let (config, unused) = file.read_sensors(path, asked)?;
+        Ok(Extended { config, unused, table })
     }
 
     /// The sensors that the robot carries, also if the file doesn't say.
@@ -206,7 +201,7 @@ impl DriveFile {
 /// A drive as its file has it, before the file of the sensors is read.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct DriveSections {
+pub(super) struct DriveSections {
     /// Unit: none (dimensionless or a table). Default: required.
     source: DriveSource,
     #[serde(default)]
@@ -241,6 +236,29 @@ struct DriveSections {
 }
 
 impl DriveSections {
+    /// The drive in the file at `path`, with the file of its sensors if it names one.
+    fn read_sensors(mut self, path: &Path, asked: Option<FrameKind>) -> Read<DriveFile> {
+        let sensors = self.sensors.take().map(SensorsSection::read).transpose()?;
+        let mut config = self.into_config(sensors).map_err(|message| ConfigError::Toml {
+            path: path.to_owned(),
+            cause: toml::de::Error::custom(message),
+        })?;
+        if !matches!(config.source, DriveSource::Simulator { .. }) && asked.is_some() {
+            return Err(ConfigError::Navigation {
+                path: path.to_owned(),
+                problem: "choose a navigation frame only for a simulation".to_owned(),
+            });
+        }
+        let unused = config.navigation.ask_for_a_drive(asked);
+        let place = [("`[navigation.origin]`", config.navigation.origin.is_some())];
+        let warning = if config.navigation.is_local(FrameKind::Local) {
+            not_on_the_earth(&place)
+        } else {
+            unused
+        };
+        Ok((config, warning))
+    }
+
     fn into_config(self, sensors: Option<SensorsConfig>) -> Result<DriveFile, String> {
         let (vehicle, estimator) = match &self.source {
             DriveSource::Simulator { .. } => (

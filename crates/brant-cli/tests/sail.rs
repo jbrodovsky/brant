@@ -8,11 +8,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use brant_cli::config::{CurrentConfig, FlightConfig, OutageConfig, SailConfig, SailSource, WavesConfig};
+use brant_cli::extension::{Cause, Extended, Extension, ExtensionSummary, Participant, Record, RunStart, Step, Table};
 use brant_cli::fly::{FlightError, FlightSummary, Medium};
 use brant_cli::sail;
 use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length::meter;
-use strapdown::{MeasurementReport, NavSolution};
+use strapdown::{MeasurementReport, Micros, NavSolution, SensorSample};
 use strapdown_cli::config::{ReplayConfig, Source};
 use strapdown_cli::log::{LogItem, LogReader};
 use strapdown_cli::replay;
@@ -330,6 +331,125 @@ fn the_command_line_wins_over_the_file() {
     let output = brant(&["sail", "no-such-file.toml"]);
     assert_eq!(output.status.code(), Some(1));
     assert!(String::from_utf8(output.stderr).unwrap().contains("no-such-file.toml"));
+}
+
+fn read_log(path: &Path) -> Vec<LogItem> {
+    let log = LogReader::open(path).unwrap();
+    log.map(|record| record.unwrap().item).collect()
+}
+
+/// Fog on the water. It takes the fixes of the receiver from one time to another, if its table says so.
+struct Fog;
+
+struct InFog {
+    from: Micros,
+    until: Micros,
+    taken: u32,
+    last: Micros,
+}
+
+impl Extension for Fog {
+    fn name(&self) -> &'static str {
+        "fog"
+    }
+
+    fn begin(&self, table: Table, start: &RunStart) -> Result<Box<dyn Participant>, Cause> {
+        if start.plane.is_local() {
+            return Err("there is no fog in this harbour".into());
+        }
+        let time = |key| {
+            let seconds = table.get(key).and_then(toml::Value::as_float).unwrap_or(0.0);
+            Micros::from_seconds(seconds).ok_or("too long")
+        };
+        Ok(Box::new(InFog {
+            from: time("from_s")?,
+            until: time("until_s")?,
+            taken: 0,
+            last: Micros(0),
+        }))
+    }
+}
+
+impl Participant for InFog {
+    fn step(&mut self, step: &mut Step<'_>) -> Result<(), Cause> {
+        self.last = step.time;
+        if !(self.from..self.until).contains(&step.time) {
+            return Ok(());
+        }
+        let before = step.events.len();
+        step.events
+            .retain(|event| !matches!(event.sample, SensorSample::Gnss(_)));
+        if step.events.len() < before {
+            self.taken = self.taken.saturating_add(1);
+        }
+        step.records
+            .push(Record::new("taken", &serde_json::json!({"fixes": self.taken}))?);
+        Ok(())
+    }
+
+    fn summary(&self) -> Option<ExtensionSummary> {
+        Some(ExtensionSummary {
+            text: format!("The fog took {} fixes.", self.taken),
+            results: serde_json::Map::from_iter([("last_us".into(), self.last.0.into())]),
+        })
+    }
+}
+
+#[test]
+fn an_extension_takes_part_in_a_trip() {
+    let folder = folder("extension");
+    let config = there_and_back(&folder);
+    // From the middle of the trip to beyond its end.
+    let table = toml::from_str("from_s = 60.0\nuntil_s = 1000.0").unwrap();
+    let summary = sail::run_extended(&config, &Fog, table).unwrap();
+    let (name, said) = summary.extension.as_ref().unwrap();
+    assert_eq!(*name, "fog");
+    assert!(summary.to_string().ends_with(&said.text), "{summary}");
+
+    let (mut fixes, mut records) = (Vec::new(), Vec::new());
+    for item in read_log(&folder.join("out/sail.mcap")) {
+        match item {
+            LogItem::Event(event) if matches!(event.sample, SensorSample::Gnss(_)) => fixes.push(event.available_at.0),
+            LogItem::Extra { name, time, .. } if name == "fog/taken" => records.push(time.0),
+            _ => {}
+        }
+    }
+    assert!(!fixes.is_empty() && fixes.iter().all(|time| *time < 60_000_000));
+    assert_eq!(records.first(), Some(&60_000_000));
+    // Also of the step in which the boat was disarmed.
+    assert_eq!(records.last().copied(), said.results["last_us"].as_u64());
+}
+
+#[test]
+fn a_trip_is_the_same_with_an_idle_extension() {
+    let (with, without) = (folder("extension_idle"), folder("extension_none"));
+    let mut summary = sail::run_extended(&there_and_back(&with), &Fog, Table::new()).unwrap();
+    summary.extension = None;
+    assert_eq!(summary, sail::run(&there_and_back(&without)).unwrap());
+    let log = |folder: &Path| fs::read(folder.join("out/sail.mcap")).unwrap();
+    assert!(log(&with) == log(&without));
+}
+
+#[test]
+fn the_config_of_a_trip_can_have_the_table_of_an_extension() {
+    let path = folder("extension_config").join("sail.toml");
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    for (name, refusal) in [
+        ("sail.toml", None),
+        ("harbour.toml", Some("[fog]: there is no fog in this harbour")),
+    ] {
+        let plain = fs::read_to_string(examples.join(name)).unwrap();
+        fs::write(&path, format!("{plain}\n[fog]\nfrom_s = 1.0\n")).unwrap();
+        let Extended { config, table, .. } = SailConfig::read_extended(&path, None, "fog").unwrap();
+        assert_eq!(config, SailConfig::read(&examples.join(name)).unwrap());
+        assert_eq!(table.as_ref().unwrap()["from_s"].as_float(), Some(1.0));
+        let error = SailConfig::read(&path).unwrap_err().to_string();
+        assert!(error.contains("unknown field `fog`"), "{error}");
+        if let Some(refusal) = refusal {
+            let error = sail::run_extended(&config, &Fog, table.unwrap()).unwrap_err();
+            assert_eq!(error.to_string(), refusal);
+        }
+    }
 }
 
 #[test]

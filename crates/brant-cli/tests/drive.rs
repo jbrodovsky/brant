@@ -9,7 +9,10 @@ use std::path::{Path, PathBuf};
 use std::process::{self, Command};
 
 use brant_cli::config::{DriveFile, DriveRouteConfig, MapConfig, Output, PlaceConfig};
-use brant_cli::drive::{DriveConfig, DriveError, DriveStart, DriveSummary, ScanRecord, Stopped, run, run_with};
+use brant_cli::drive::{
+    DriveConfig, DriveError, DriveStart, DriveSummary, ScanRecord, Stopped, run, run_extended, run_with,
+};
+use brant_cli::extension::{Cause, Extended, Extension, ExtensionSummary, Participant, Record, RunStart, Step, Table};
 use brant_cli::scene::SceneRecord;
 use brant_devices::{PrintedTag, TagCamera, TagCameraConfig};
 use brant_map::{Mapper, MapperConfig, PoseHistory};
@@ -21,8 +24,8 @@ use strapdown::uom::si::angle::degree;
 use strapdown::uom::si::f64::{Angle, Length};
 use strapdown::uom::si::length::{centimeter, meter};
 use strapdown::{
-    Estimator, Ltp, Micros, Outcome, PlanarPose, Position, RollPitchHeading, SensorEvent, SensorSample, SourceId,
-    TangentPlane, Vec3,
+    Estimator, Geodetic, LatitudeLongitude, Ltp, Micros, Outcome, PlanarPose, Position, RollPitchHeading, SensorEvent,
+    SensorSample, SourceId, TangentPlane, Vec3,
 };
 use strapdown_cli::log::{LogItem, LogReader};
 use strapdown_physics::Seed;
@@ -981,6 +984,156 @@ fn a_config_file_names_the_map_and_where_the_robot_stands() {
         assert_eq!(done.status.code(), Some(1), "{error}");
         assert!(error.contains(expected), "no {expected} in: {error}");
     }
+}
+
+fn read_log(path: &Path) -> Vec<LogItem> {
+    let log = LogReader::open(path).unwrap();
+    log.map(|record| record.unwrap().item).collect()
+}
+
+/// Smoke that takes the scans of the lidar from some time on, if its table says so. `gives_up` makes it fail then.
+struct Smoke;
+
+struct InSmoke {
+    from: Option<Micros>,
+    gives_up: bool,
+    taken: u32,
+    last: Micros,
+}
+
+impl Extension for Smoke {
+    fn name(&self) -> &'static str {
+        "smoke"
+    }
+
+    fn begin(&self, table: Table, start: &RunStart) -> Result<Box<dyn Participant>, Cause> {
+        if !start.plane.is_local() {
+            return Err("it is only for rooms".into());
+        }
+        Ok(Box::new(InSmoke {
+            from: table
+                .get("from_s")
+                .and_then(toml::Value::as_float)
+                .and_then(Micros::from_seconds),
+            gives_up: table.contains_key("gives_up"),
+            taken: 0,
+            last: Micros(0),
+        }))
+    }
+}
+
+impl Participant for InSmoke {
+    fn step(&mut self, step: &mut Step<'_>) -> Result<(), Cause> {
+        self.last = step.time;
+        if self.from.is_none_or(|from| step.time < from) {
+            return Ok(());
+        }
+        if self.gives_up {
+            return Err("it is too thick".into());
+        }
+        let scans = u32::try_from(step.scans.len())?;
+        self.taken = self.taken.saturating_add(scans);
+        step.scans.clear();
+        step.records
+            .push(Record::new("taken", &serde_json::json!({"scans": self.taken}))?);
+        Ok(())
+    }
+
+    fn introduce(&mut self) -> Result<Vec<Record>, Cause> {
+        Ok(match self.from {
+            Some(from) => vec![Record::new("begins", &serde_json::json!({"at_us": from.0}))?],
+            None => Vec::new(),
+        })
+    }
+
+    fn summary(&self) -> Option<ExtensionSummary> {
+        Some(ExtensionSummary {
+            text: format!("The smoke took {} scans.", self.taken),
+            results: serde_json::Map::from_iter([("last_us".into(), self.last.0.into())]),
+        })
+    }
+}
+
+#[test]
+fn an_extension_takes_part_in_a_drive() {
+    let folder = folder("extension");
+    let table = toml::from_str("from_s = 5.0").unwrap();
+    let summary = run_extended(&drive(TWO_ROOMS, &[[1.0, 1.0]], &folder), &Smoke, table).unwrap();
+    // The robot stands still without its lidar, and nobody waits longer than 10 s.
+    assert_eq!(summary.stopped, Some(Stopped::NoLidar));
+    let (name, said) = summary.extension.as_ref().unwrap();
+    assert_eq!(*name, "smoke");
+    assert!(
+        summary.to_string().ends_with(&format!("\n\n{}", said.text)),
+        "{summary}"
+    );
+
+    let (mut scans, mut begins, mut taken) = (Vec::new(), 0, Vec::new());
+    for item in read_log(&folder.join("drive.mcap")) {
+        let LogItem::Extra { name, time, .. } = item else {
+            continue;
+        };
+        match name.as_str() {
+            "scan" => scans.push(time.0),
+            "smoke/begins" => begins += 1,
+            "smoke/taken" => taken.push(time.0),
+            _ => {}
+        }
+    }
+    assert!(!scans.is_empty() && scans.iter().all(|time| *time < 5_000_000));
+    assert_eq!((begins, taken.first()), (1, Some(&5_000_000)));
+    assert_eq!(taken.last().copied(), said.results["last_us"].as_u64());
+}
+
+#[test]
+fn a_drive_is_the_same_with_an_idle_extension() {
+    let (with, without) = (folder("extension_idle"), folder("extension_none"));
+    let goals = [[1.0, 1.0]];
+    let mut summary = run_extended(&drive(TWO_ROOMS, &goals, &with), &Smoke, Table::new()).unwrap();
+    summary.extension = None;
+    assert_eq!(summary, run(&drive(TWO_ROOMS, &goals, &without)).unwrap());
+    for name in ["drive.mcap", "track.svg", "map.pgm"] {
+        let bytes = |folder: &Path| fs::read(folder.join(name)).unwrap();
+        assert!(bytes(&with) == bytes(&without), "{name}");
+    }
+}
+
+#[test]
+fn a_drive_ends_with_an_extension_that_fails() {
+    let folder = folder("extension_fails");
+    let mut config = drive(TWO_ROOMS, &[[1.0, 1.0]], &folder);
+    let table: Table = toml::from_str("from_s = 1.0\ngives_up = true").unwrap();
+    let error = run_extended(&config, &Smoke, table.clone()).unwrap_err();
+    assert_eq!(error.to_string(), "the extension `smoke` failed: it is too thick");
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
+
+    config.origin = Some(
+        Geodetic::new(
+            LatitudeLongitude {
+                latitude: Angle::new::<degree>(47.0),
+                longitude: Angle::new::<degree>(8.0),
+            },
+            Length::default(),
+        )
+        .unwrap(),
+    );
+    let error = run_extended(&config, &Smoke, table).unwrap_err();
+    assert_eq!(error.to_string(), "[smoke]: it is only for rooms");
+}
+
+#[test]
+fn the_config_of_a_drive_can_have_the_table_of_an_extension() {
+    let folder = folder("extension_config");
+    fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("drive.toml");
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/drive.toml");
+    let plain = fs::read_to_string(&example).unwrap();
+    fs::write(&path, format!("{plain}\n[smoke]\nfrom_s = 1.0\n")).unwrap();
+    let Extended { config, table, .. } = DriveFile::read_extended(&path, None, "smoke").unwrap();
+    assert_eq!(config, DriveFile::read(&example).unwrap());
+    assert_eq!(table.unwrap()["from_s"].as_float(), Some(1.0));
+    let error = DriveFile::read(&path).unwrap_err().to_string();
+    assert!(error.contains("unknown field `smoke`"), "{error}");
 }
 
 /// Extracts all scan poses from a drive or replay log, in order.

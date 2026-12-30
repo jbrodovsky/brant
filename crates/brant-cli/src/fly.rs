@@ -62,6 +62,8 @@ use crate::config::{
     FlightConfig, FlightSource, Output as OutputConfig, RouteConfig, RoutePlanConfig, RouteStartConfig, StartConfig,
     VehicleKind,
 };
+use crate::extension::{Extension, RunStart, Table};
+use crate::participation::Participation;
 use crate::plan::{PlanError, plan_mission};
 use crate::scene::{Environment, SceneRecord};
 use brant_world::Surroundings;
@@ -148,18 +150,62 @@ pub fn run_with_warning(config: &FlightConfig, warn: impl FnOnce(&str)) -> Resul
     run_with(config, Sources::All, orders)
 }
 
+/// [`run`], with an [extension](crate::extension) that takes part. `table` is what the config file has for it, and
+/// [`FlightConfig::read_extended`] reads both.
+///
+/// # Errors
+///
+/// Those of [`run`]. It is also a [`FlightError::Setting`] if the extension can't use its `table`, and a
+/// [`BadEnd::Extension`] if it can't go on.
+pub fn run_extended(
+    config: &FlightConfig,
+    extension: &dyn Extension,
+    table: Table,
+) -> Result<FlightSummary, FlightError> {
+    let source = simulator_source(&config.source)?;
+    let plane = match &config.local_frame {
+        Some(_) => TangentPlane::local(),
+        None => Start::of_the_flight(&start_of(config, &source)?)?.plane,
+    };
+    let start = RunStart {
+        seed: source.seed,
+        plane,
+    };
+    run_as(
+        config,
+        Sources::All,
+        orders_of(config)?,
+        take_part(extension, table, &start)?,
+    )
+}
+
+/// Lets the `extension` begin with its `table`.
+fn take_part(extension: &dyn Extension, table: Table, start: &RunStart) -> Result<Participation, FlightError> {
+    let section = format!("[{}]", extension.name());
+    Participation::begin(extension, table, start).map_err(|cause| Section::new(&section).refuse(cause))
+}
+
 /// [`run`], with only these `sources` of errors and the mission already chosen.
 pub(crate) fn run_with(
     config: &FlightConfig,
     sources: Sources,
     orders: Option<Orders<'_>>,
 ) -> Result<FlightSummary, FlightError> {
+    run_as(config, sources, orders, Participation::default())
+}
+
+fn run_as(
+    config: &FlightConfig,
+    sources: Sources,
+    orders: Option<Orders<'_>>,
+    participation: Participation,
+) -> Result<FlightSummary, FlightError> {
     if let Some(frame) = &config.local_frame {
-        return room::fly(config, frame, sources);
+        return room::fly(config, frame, sources, participation);
     }
     match config.vehicle.kind {
-        VehicleKind::Multirotor => fly::<X500>(config, sources, orders),
-        VehicleKind::FixedWing => fly::<Aerosonde>(config, sources, orders),
+        VehicleKind::Multirotor => fly::<X500>(config, sources, orders, participation),
+        VehicleKind::FixedWing => fly::<Aerosonde>(config, sources, orders, participation),
     }
 }
 
@@ -463,13 +509,16 @@ fn fly<V: SimulatedVehicle>(
     config: &FlightConfig,
     sources: Sources,
     orders: Option<Orders<'_>>,
+    participation: Participation,
 ) -> Result<FlightSummary, FlightError> {
     let source = simulator_source(&config.source)?;
     if let Some(orders) = orders {
-        return mission::fly(mission_setup::<V>(config, &source, sources)?, orders);
+        return mission::fly(mission_setup::<V>(config, &source, sources)?, orders, participation);
     }
     let plan = Plan::<V>::new(config, &source)?;
-    Flight::take_off(config, &source, plan, sources)?.fly()
+    let mut flight = Flight::take_off(config, &source, plan, sources)?;
+    flight.participation = participation;
+    flight.fly()
 }
 
 /// The way that a config asks for, which the vehicle can fly.
@@ -513,6 +562,7 @@ struct Flight<V: SimulatedVehicle> {
     sources: Sources,
     outages: Outages,
     imu_failures: ImuFailures,
+    participation: Participation,
     recorder: Recorder,
     total: FlightTotal,
     legs: Vec<PlannedLeg>,
@@ -576,6 +626,7 @@ impl<V: SimulatedVehicle> Flight<V> {
             sources,
             outages,
             imu_failures,
+            participation: Participation::default(),
             recorder,
             total: FlightTotal::new(NavigationFrame::Geodetic, outages.gnss),
             legs,
@@ -586,8 +637,9 @@ impl<V: SimulatedVehicle> Flight<V> {
 
     /// Flies to the end of the last leg, and leaves the results in the output folder.
     fn fly(mut self) -> Result<FlightSummary, FlightError> {
-        let flown = self.fly_legs();
-        let summary = self.total.summary(None);
+        let flown = self.introduce().and_then(|()| self.fly_legs());
+        let mut summary = self.total.summary(None);
+        summary.extension = self.participation.summary();
         match flown {
             Ok(()) => {
                 self.recorder.finish()?;
@@ -601,6 +653,12 @@ impl<V: SimulatedVehicle> Flight<V> {
                 log: self.recorder.keep_failed_log().map_err(Box::new),
             }),
         }
+    }
+
+    /// The log has begun.
+    fn introduce(&mut self) -> Result<(), BadEnd> {
+        let items = self.participation.introduce(self.world.time())?;
+        Ok(self.recorder.add_items(&items)?)
     }
 
     fn fly_legs(&mut self) -> Result<(), BadEnd> {
@@ -635,7 +693,10 @@ impl<V: SimulatedVehicle> Flight<V> {
     fn step(&mut self, leg: &PlannedLeg) -> Result<bool, BadEnd> {
         let time = Micros(self.world.time().0.saturating_add(SAMPLE.0));
         self.world.advance(time)?;
-        let events = events_up_to_sample(&mut self.world, self.sources, &self.outages, &mut self.imu_failures)?;
+        let mut events = events_up_to_sample(&mut self.world, self.sources, &self.outages, &mut self.imu_failures)?;
+        let items = self.participation.step_to_imu(time, self.world.state(), &mut events)?;
+        // First of all, so that a flight that ends here has them.
+        self.recorder.add_items(&items)?;
         let mut reports = Vec::new();
         let output = self.autopilot.step(time, &events, &mut |report| reports.push(report));
         self.record(&events, &reports, &output, leg)?;

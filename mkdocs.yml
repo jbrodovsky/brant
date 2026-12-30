@@ -153,6 +153,7 @@ nav:
           - Parts of your own: guides/extending/parts.md
           - Sources of positions: guides/extending/outside.md
           - Drivers: guides/extending/drivers.md
+          - Add to simulated flights: guides/extending/extensions.md
           - Timing and driver failures: guides/extending/failures.md
           - A camera and AprilTags: guides/extending/tags.md
           - Firmware and messages: guides/extending/firmware.md

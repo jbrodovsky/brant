@@ -169,6 +169,7 @@ Do not create redirects. Update incoming Markdown links, anchors, snippets, rust
 | `diagrams/whole-vehicle.md` | Tutorial / Learn | `learn/diagrams/whole-vehicle.md` | Normalize to the skeleton; preserve examples and limits. |
 | `examples/index.md` | Navigation / Learn | `learn/examples.md` | Index compiled examples by tutorial; retain source and run links. |
 | `extending/drivers.md` | How-to / Guides | `guides/extending/drivers.md` | Keep device-specific steps under subject subheadings; link failure semantics in Concepts. |
+| New | How-to / Guides | `guides/extending/extensions.md` | How a program adds to simulated flights; the API itself is in rustdoc. |
 | `extending/firmware.md` | How-to / Guides | `guides/extending/firmware.md` | Normalize to the skeleton; preserve examples and limits. |
 | `extending/outside.md` | How-to / Guides | `guides/extending/outside.md` | Move message handling/source-ranking explanation to concepts/position-sources.md; retain configuration/send steps. |
 | `extending/parts.md` | How-to / Guides | `guides/extending/parts.md` | Normalize to the skeleton; preserve examples and limits. |

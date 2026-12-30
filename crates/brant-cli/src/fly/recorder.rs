@@ -197,6 +197,11 @@ impl Recorder {
         self.log.write(VEHICLE, &item)
     }
 
+    /// Records what an extension wants in the log.
+    pub(super) fn add_items(&mut self, items: &[LogItem]) -> Result<(), LogError> {
+        items.iter().try_for_each(|item| self.log.write(VEHICLE, item))
+    }
+
     /// Records what the estimator was given, and what it said to it.
     pub(super) fn add_events(&mut self, events: &[SensorEvent], reports: &[MeasurementReport]) -> Result<(), LogError> {
         for event in events {

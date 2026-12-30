@@ -12,8 +12,9 @@ use super::sensors::SensorsSection;
 use super::{
     ConfigError, Date, EstimatorConfig, EstimatorKind, EstimatorSection, FrameKind, ImuChipConfig, ImuKey,
     LATE_BY_DEFAULT, LocalFrameConfig, MavlinkConfig, MocapConfig, NavigationConfig, Output, Read, ReceiverConfig,
-    RoutePlanConfig, SensorsConfig, StartHeadingConfig, read_file,
+    RoutePlanConfig, SensorsConfig, StartHeadingConfig, read_file, read_file_and,
 };
+use crate::extension::Extended;
 
 /// The settings of a flight in the simulator, a single-estimator replay of a recorded log, or hardware recording on
 /// Linux.
@@ -219,13 +220,20 @@ impl FlightConfig {
     ///
     /// As [`Self::read`].
     pub fn read_in(path: &Path, asked: Option<FrameKind>) -> Read<Self> {
-        let mut file: FlightFile = read_file(path)?;
-        let sensors = file.sensors.take().map(SensorsSection::read).transpose()?;
-        file.into_config(sensors, asked)
-            .map_err(|problem| ConfigError::Navigation {
-                path: path.to_owned(),
-                problem,
-            })
+        read_file::<FlightFile>(path)?.read_sensors(path, asked)
+    }
+
+    /// Reads the config file at `path` as [`read_in`](Self::read_in) does, for a flight in which the
+    /// [extension](crate::extension) of this `name` can take part. Also returns the table of that name, if the file has it.
+    ///
+    /// # Errors
+    ///
+    /// As [`read`](Self::read). It is also an error if the name is that of a section of `brant` itself, whether or not the file has it.
+    /// What is in the table isn't checked. If the file has it, an error about another table names the key, but not the line.
+    pub fn read_extended(path: &Path, asked: Option<FrameKind>, name: &str) -> Result<Extended<Self>, ConfigError> {
+        let (file, table) = read_file_and::<FlightFile>(path, name)?;
+        let (config, unused) = file.read_sensors(path, asked)?;
+        Ok(Extended { config, unused, table })
     }
 
     /// The sensors that the vehicle carries, also if the config doesn't say.
@@ -242,7 +250,7 @@ impl FlightConfig {
 /// A flight as its file has it, before the estimator is told of the sensors.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct FlightFile {
+pub(super) struct FlightFile {
     /// Unit: none (dimensionless or a table). Default: required.
     source: FlightSource,
     #[serde(default)]
@@ -283,6 +291,17 @@ struct FlightFile {
 }
 
 impl FlightFile {
+    /// The flight in the file at `path`, with the file of its sensors if it names one.
+    fn read_sensors(mut self, path: &Path, asked: Option<FrameKind>) -> Read<FlightConfig> {
+        let sensors = self.sensors.take().map(SensorsSection::read).transpose()?;
+        self.into_config(sensors, asked)
+            .map_err(|problem| ConfigError::Navigation {
+                path: path.to_owned(),
+                problem,
+            })
+    }
+
+    /// Also returns what to say about settings that aren't used.
     fn into_config(
         self,
         sensors: Option<SensorsConfig>,

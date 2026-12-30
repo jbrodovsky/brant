@@ -7,6 +7,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use brant_cli::config::{FlightConfig, MavlinkConfig, MissionSource};
+use brant_cli::extension::Table;
 use brant_cli::fly::{self, FlightError, FlightSummary};
 use brant_flight::Mode;
 use brant_mavlink::mavlink::dialects::common::{
@@ -16,8 +17,10 @@ use brant_mavlink::mavlink::dialects::common::{
 use brant_mavlink::mavlink::{MAVLinkV2MessageRaw, MavHeader, MavlinkVersion, Message as _};
 use num_traits::AsPrimitive;
 use strapdown::uom::si::length;
+use strapdown_cli::log::LogItem;
 
-use crate::common::folder;
+use crate::common::{folder, read_log};
+use crate::extensions::{EveryStep, assert_every_step};
 
 /// Where `examples/qgroundcontrol.toml` starts, in 1e-7 degrees.
 const START: (i32, i32) = (473_977_420, 85_455_940);
@@ -210,7 +213,7 @@ fn start_with(mut config: FlightConfig, name: &str) -> (Flight, Ground) {
         speed: 30.0,
         ..config.mavlink.unwrap_or_default()
     });
-    let flight = thread::spawn(move || fly::run(&config));
+    let flight = thread::spawn(move || fly::run_extended(&config, &EveryStep, Table::new()));
     (flight, Ground::new(socket, listen))
 }
 
@@ -247,13 +250,22 @@ fn a_ground_station_sends_a_mission_and_arms_the_vehicle_which_flies_it_and_land
         modes_of(&summary),
         [Mode::TakeOff, Mode::Mission, Mode::Return, Mode::Land]
     );
+    let output = Path::new(env!("CARGO_TARGET_TMPDIR")).join("fly/ground_station");
+    let log = read_log(&output.join("flight.mcap"));
+    let recorded = assert_every_step(&summary, &log);
+    let last_event = log.iter().rev().find_map(|item| match item {
+        LogItem::Event(event) => Some(event.available_at.0),
+        _ => None,
+    });
+    // The vehicle was still there for 5 s after it was disarmed, and an extension with it.
+    assert_eq!(recorded.last().unwrap().saturating_sub(last_event.unwrap()), 5_004_000);
+
     let mission = summary.mission.unwrap();
     assert_eq!(mission.failsafes, []);
     let touchdown = mission.touchdown.unwrap();
     let off = touchdown.along.unwrap().abs().max(touchdown.across.unwrap().abs());
     // It is as far off as its first fixes.
     assert!(off.get::<length::meter>() < 5.0, "{off:?}");
-    let output = Path::new(env!("CARGO_TARGET_TMPDIR")).join("fly/ground_station");
     assert!(fs::metadata(output.join("flight.mcap")).unwrap().len() > 1_000_000);
 }
 

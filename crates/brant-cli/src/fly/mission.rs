@@ -42,6 +42,7 @@ use crate::around::Around;
 use crate::config::{
     ArmingConfig, EstimatorConfig, GuidanceConfig, MavlinkConfig, MissionConfig, MissionSource, Output,
 };
+use crate::participation::Participation;
 use crate::plan::{PlanError, write_mission};
 use crate::scene::{FenceVolumes, PlannedPath, SceneRecord};
 use strapdown_cli::log::FlightTruth;
@@ -188,8 +189,14 @@ pub(super) struct Setup<'a, V: MissionVehicle> {
 }
 
 /// Flies as `orders` say.
-pub(super) fn fly<V: MissionVehicle>(setup: Setup<'_, V>, orders: Orders<'_>) -> Result<FlightSummary, FlightError> {
-    MissionFlight::<V>::prepare(setup, orders)?.fly()
+pub(super) fn fly<V: MissionVehicle>(
+    setup: Setup<'_, V>,
+    orders: Orders<'_>,
+    participation: Participation,
+) -> Result<FlightSummary, FlightError> {
+    let mut flight = MissionFlight::<V>::prepare(setup, orders)?;
+    flight.participation = participation;
+    flight.fly()
 }
 
 /// How long the mission should take at this `speed`. That of a ground station isn't known, and counts as none.
@@ -352,7 +359,10 @@ struct MissionFlight<V: MissionVehicle> {
     sources: Sources,
     outages: Outages,
     imu_failures: ImuFailures,
+    participation: Participation,
     recorder: Recorder,
+    /// Whether the log has begun.
+    has_log: bool,
     /// When the log gets the surface of the water again.
     next_water: Micros,
     total: FlightTotal,
@@ -429,7 +439,9 @@ impl<V: MissionVehicle> MissionFlight<V> {
             sources,
             outages,
             imu_failures,
+            participation: Participation::default(),
             recorder: Recorder::create(setup.output, setup.estimator.config.name(), style.medium, frame)?,
+            has_log: false,
             next_water: Micros(0),
             total: FlightTotal::new(frame, outages.gnss),
             mission: MissionTotal::new(plane, style.medium, style.circles, blind),
@@ -450,7 +462,8 @@ impl<V: MissionVehicle> MissionFlight<V> {
     /// Flies until the vehicle is disarmed again, and leaves the results in the output folder.
     fn fly(mut self) -> Result<FlightSummary, FlightError> {
         let flown = self.wait_and_fly();
-        let summary = self.total.summary(Some(self.mission.summary()));
+        let mut summary = self.total.summary(Some(self.mission.summary()));
+        summary.extension = self.participation.summary();
         match flown {
             Ok(()) => {
                 self.recorder.finish()?;
@@ -520,8 +533,10 @@ impl<V: MissionVehicle> MissionFlight<V> {
         self.plane = self.frame.plane_at(&start.position)?;
         self.total.begin(start.time);
         self.recorder.start(&start, &self.world.state().position, &[])?;
+        self.has_log = true;
         self.record_scene(start.time)?;
-        Ok(())
+        let items = self.participation.introduce(start.time)?;
+        Ok(self.recorder.add_items(&items)?)
     }
 
     /// Records what is to be drawn once. An armed vehicle takes no other fences and no other mission.
@@ -575,6 +590,11 @@ impl<V: MissionVehicle> MissionFlight<V> {
         )?);
         if self.hides_height {
             events.iter_mut().for_each(hide_height);
+        }
+        let items = self.participation.step_to_imu(time, self.world.state(), &mut events)?;
+        if self.has_log {
+            // Armed or not, and first of all, so that a flight that ends here has them.
+            self.recorder.add_items(&items)?;
         }
         let mut reports = Vec::new();
         let output = self.commander.step(time, &events, &mut |report| reports.push(report));

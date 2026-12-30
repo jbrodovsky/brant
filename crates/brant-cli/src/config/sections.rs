@@ -158,3 +158,52 @@ impl<'de, S: Deserialize<'de>> Visitor<'de> for Section<S> {
             .map_err(|error| A::Error::custom(format!("`[[{}]]` number {}: {error}", self.name, self.number)))
     }
 }
+
+/// The names of all sections that the file of a `C` can have.
+///
+/// Serde hands them to whatever reads a struct, so a new section is in here by itself.
+pub(super) fn names<'de, C: Deserialize<'de>>() -> &'static [&'static str] {
+    C::deserialize(NamesOnly).map_or_else(|Names(names)| names, |_| &[])
+}
+
+/// Reads nothing. Its error has the names of the fields that it was asked for.
+struct NamesOnly;
+
+#[derive(Debug)]
+struct Names(&'static [&'static str]);
+
+impl fmt::Display for Names {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "the fields are {:?}", self.0)
+    }
+}
+
+impl std::error::Error for Names {}
+
+impl serde::de::Error for Names {
+    fn custom<T: fmt::Display>(_: T) -> Self {
+        Self(&[])
+    }
+}
+
+impl<'de> Deserializer<'de> for NamesOnly {
+    type Error = Names;
+
+    fn deserialize_any<V: Visitor<'de>>(self, _: V) -> Result<V::Value, Names> {
+        Err(Names(&[]))
+    }
+
+    fn deserialize_struct<V: Visitor<'de>>(
+        self,
+        _: &'static str,
+        fields: &'static [&'static str],
+        _: V,
+    ) -> Result<V::Value, Names> {
+        Err(Names(fields))
+    }
+
+    serde::forward_to_deserialize_any! {
+        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes byte_buf option unit unit_struct
+        newtype_struct seq tuple tuple_struct map enum identifier ignored_any
+    }
+}

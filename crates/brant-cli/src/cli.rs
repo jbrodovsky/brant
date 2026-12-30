@@ -1,4 +1,7 @@
-//! The `brant` command-line tool.
+//! The whole command line of `brant`.
+//!
+//! [`run`] does what the arguments of the program say. With an [extension](crate::extension), a program of another name or place is
+//! `brant` with something added to its flights, drives and trips.
 
 use std::error::Error;
 use std::ffi::OsStr;
@@ -11,24 +14,26 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
-use brant_cli::budget;
-use brant_cli::config::{
-    Date, DriveFile, DriveSource, EstimatorConfig, FlightConfig, FlightSource, FrameKind, MavlinkConfig, Output,
-    PlaceConfig, RecordConfig, SailConfig, SailSource, SensorsConfig,
+use crate::budget;
+use crate::config::{
+    ConfigError, Date, DriveFile, DriveSource, EstimatorConfig, FlightConfig, FlightSource, FrameKind, MavlinkConfig,
+    Output, PlaceConfig, RecordConfig, SailConfig, SailSource, SensorsConfig,
 };
-use brant_cli::diagram::{Sheet, Viewer};
-use brant_cli::doctor;
-use brant_cli::drive::{self, DriveConfig, DriveReplayConfig, Stopped};
-use brant_cli::fly::{self, FlightError, FlightSummary};
-use brant_cli::outage::{self, OutageConfig};
-use brant_cli::record;
-use brant_cli::reference;
-use brant_cli::results;
-use brant_cli::sail;
-use brant_cli::setup::{self, FileKind};
-use brant_cli::tags::{self, LOCATION_HEADS};
+use crate::diagram::{Sheet, Viewer};
+use crate::doctor;
+use crate::drive::{self, DriveConfig, DriveReplayConfig, Stopped};
+use crate::extension::{Extended, Extension, Table};
+use crate::fly::{self, FlightError, FlightSummary};
+use crate::outage::{self, OutageConfig};
+use crate::record;
+use crate::reference;
+use crate::results;
+use crate::sail;
+use crate::setup::{self, FileKind};
+use crate::tags::{self, LOCATION_HEADS};
 use brant_doctor::{Severity, report};
 use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum};
+use serde_json::{Value, json};
 use strapdown_cli::config::{ReplayConfig, Source};
 use strapdown_cli::replay::{self, Summary};
 
@@ -258,6 +263,10 @@ enum Command {
     /// docs/reference/cli.md.
     #[command(hide = true)]
     Reference,
+    /// Print what has been added to this program, as JSON: the name of the extension, which is that of its table in the config of a
+    /// flight, a drive or a trip, and a JSON Schema of that table. It is `null` if there is nothing.
+    #[command(hide = true)]
+    Extension,
 }
 
 /// Options shared by `brant doctor <LOG>` and `brant doctor check <LOG>`.
@@ -407,8 +416,8 @@ fn place(text: &str) -> Result<PlaceConfig, String> {
     numbers.ok_or_else(|| "it has to be two numbers with a comma between them, such as 7.5,9.5".into())
 }
 
-/// Does what `command` says.
-fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
+/// Does what `command` says. The `extension` can take part in a simulated flight, drive or trip.
+fn execute(command: &Command, extension: Option<&dyn Extension>) -> Result<Results, Box<dyn Error>> {
     Ok(match command {
         Command::Setup { kind, guided, output } => set_up(*kind, *guided, output.as_deref())?.into(),
         Command::Fly {
@@ -427,11 +436,13 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
                 frame: asked_frame(*planar, *geodetic),
                 seed: *seed,
                 is_paced_from_stdin: *pace_from_stdin,
+                extension,
             },
             output.as_deref(),
             json.as_deref(),
         )?
         .into(),
+        Command::Extension => format!("{:#}\n", describe_extension(extension)).into(),
         Command::Reference => reference::markdown(&Arguments::command()).into(),
         Command::Drive {
             config,
@@ -450,6 +461,7 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
                 frame: asked_frame(*planar, *geodetic),
                 seed: *seed,
                 is_paced_from_stdin: *pace_from_stdin,
+                extension,
             },
             to,
             rooms.as_deref(),
@@ -472,6 +484,7 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
                 frame: asked_frame(*planar, *geodetic),
                 seed: *seed,
                 is_paced_from_stdin: *pace_from_stdin,
+                extension,
             },
             output.as_deref(),
             json.as_deref(),
@@ -512,16 +525,74 @@ const fn asked_frame(planar: bool, geodetic: bool) -> Option<FrameKind> {
     }
 }
 
-/// The config of a drive from the file at `path`, or the usual one, in the frame that somebody `asked` for.
-fn drive_file(path: Option<&Path>, asked: Option<FrameKind>) -> Result<DriveFile, Box<dyn Error>> {
+/// Reads a config: `with` the name of the `extension` if there is one, and otherwise the `plain` way. Prints what to say about it.
+fn read_for<C>(
+    extension: Option<&dyn Extension>,
+    with: impl FnOnce(&str) -> Result<Extended<C>, ConfigError>,
+    plain: impl FnOnce() -> Result<(C, Option<String>), ConfigError>,
+) -> Result<(C, Option<Table>), Box<dyn Error>> {
+    let (config, unused, table) = if let Some(extension) = extension {
+        let Extended { config, unused, table } = with(extension.name())?;
+        (config, unused, table)
+    } else {
+        let (config, unused) = plain()?;
+        (config, unused, None)
+    };
+    warn_of(unused.as_deref())?;
+    Ok((config, table))
+}
+
+/// What a program can ask about the `extension`.
+fn describe_extension(extension: Option<&dyn Extension>) -> Value {
+    extension.map_or(
+        Value::Null,
+        |extension| json!({"name": extension.name(), "schema": extension.schema()}),
+    )
+}
+
+/// The config of a flight from the file at `path`, in the frame that somebody `asked` for, with the table of the `extension`.
+fn flight_file(
+    path: &Path,
+    asked: Option<FrameKind>,
+    extension: Option<&dyn Extension>,
+) -> Result<(FlightConfig, Option<Table>), Box<dyn Error>> {
+    read_for(
+        extension,
+        |name| FlightConfig::read_extended(path, asked, name),
+        || FlightConfig::read_in(path, asked),
+    )
+}
+
+/// The same for the trip of a boat.
+fn sail_file(
+    path: &Path,
+    asked: Option<FrameKind>,
+    extension: Option<&dyn Extension>,
+) -> Result<(SailConfig, Option<Table>), Box<dyn Error>> {
+    read_for(
+        extension,
+        |name| SailConfig::read_extended(path, asked, name),
+        || SailConfig::read_in(path, asked),
+    )
+}
+
+/// The config of a drive from the file at `path`, or the usual one, in the frame that somebody `asked` for, with the table of the
+/// `extension`.
+fn drive_file(
+    path: Option<&Path>,
+    asked: Option<FrameKind>,
+    extension: Option<&dyn Extension>,
+) -> Result<(DriveFile, Option<Table>), Box<dyn Error>> {
     let Some(path) = path else {
         let mut config = DriveFile::new("target/drive".into());
         config.navigation.frame = asked;
-        return Ok(config);
+        return Ok((config, None));
     };
-    let (config, unused) = DriveFile::read_in(path, asked)?;
-    warn_of(unused.as_deref())?;
-    Ok(config)
+    read_for(
+        extension,
+        |name| DriveFile::read_extended(path, asked, name),
+        || DriveFile::read_in(path, asked),
+    )
 }
 
 /// Prints a warning, if there is one.
@@ -533,30 +604,31 @@ fn warn_of(warning: Option<&str>) -> Result<(), Box<dyn Error>> {
 }
 
 /// What the command line says about a simulation. It means nothing for a recording, nor for real sensors.
-struct Simulated {
+struct Simulated<'a> {
     frame: Option<FrameKind>,
     seed: Option<u64>,
     is_paced_from_stdin: bool,
+    /// What takes part in it.
+    extension: Option<&'a dyn Extension>,
 }
 
 /// Runs `brant fly` for either a simulated flight or a single-estimator recording replay.
 fn execute_fly(
     config: Option<&Path>,
     replay: Option<&Path>,
-    simulated: &Simulated,
+    simulated: &Simulated<'_>,
     output: Option<&Path>,
     json: Option<&Path>,
 ) -> Result<String, Box<dyn Error>> {
     if simulated.frame.is_some() && replay.is_some() {
         return Err("choose a navigation frame only for a simulation".into());
     }
-    let mut loaded = match (config, replay) {
-        (Some(path), _) => {
-            let (config, warning) = FlightConfig::read_in(path, simulated.frame)?;
-            warn_of(warning.as_deref())?;
-            config
-        }
-        (None, Some(path)) => FlightConfig::recording(path.to_owned(), PathBuf::from("target/replay")),
+    let (mut loaded, table) = match (config, replay) {
+        (Some(path), _) => flight_file(path, simulated.frame, simulated.extension)?,
+        (None, Some(path)) => (
+            FlightConfig::recording(path.to_owned(), PathBuf::from("target/replay")),
+            None,
+        ),
         (None, None) => return Err("give a config file or `--replay <FILE.mcap>`".into()),
     };
     if let Some(path) = replay {
@@ -573,7 +645,7 @@ fn execute_fly(
     }
     replace(&mut loaded.output.folder, output.map(Path::to_owned));
     let route = match &loaded.route {
-        Some(brant_cli::config::RoutePlanConfig::File(path)) => Some(path.as_path()),
+        Some(crate::config::RoutePlanConfig::File(path)) => Some(path.as_path()),
         _ => None,
     };
     let mission = loaded.mission.as_ref().map(|mission| mission.file.as_path());
@@ -589,7 +661,7 @@ fn execute_fly(
         FlightSource::Simulator { seed: config_seed, .. } => {
             replace(config_seed, simulated.seed);
             check_mission_path(loaded.route.is_some(), &loaded.output, config, json)?;
-            fly_as(&loaded, json)
+            fly_as(&loaded, simulated.extension.zip(table), json)
         }
         FlightSource::Recording { path, date, align } => {
             if simulated.seed.is_some() {
@@ -623,7 +695,7 @@ fn execute_fly(
 fn execute_drive(
     config: Option<&Path>,
     replay: Option<&Path>,
-    simulated: &Simulated,
+    simulated: &Simulated<'_>,
     to: &[PlaceConfig],
     rooms: Option<&Path>,
     output: Option<&Path>,
@@ -631,10 +703,13 @@ fn execute_drive(
     if simulated.frame.is_some() && replay.is_some() {
         return Err("choose a navigation frame only for a simulation".into());
     }
-    let mut loaded = match (config, replay) {
-        (Some(path), _) => drive_file(Some(path), simulated.frame)?,
-        (None, Some(path)) => DriveFile::recording(path.to_owned(), PathBuf::from("target/replay")),
-        (None, None) => drive_file(None, simulated.frame)?,
+    let (mut loaded, table) = match (config, replay) {
+        (Some(path), _) => drive_file(Some(path), simulated.frame, simulated.extension)?,
+        (None, Some(path)) => (
+            DriveFile::recording(path.to_owned(), PathBuf::from("target/replay")),
+            None,
+        ),
+        (None, None) => drive_file(None, simulated.frame, simulated.extension)?,
     };
     if let Some(path) = replay {
         loaded.source = DriveSource::Recording { path: path.to_owned() };
@@ -657,7 +732,7 @@ fn execute_drive(
             replace(&mut loaded.goal, (!to.is_empty()).then(|| to.to_vec()));
             replace(config_seed, simulated.seed);
             *config_rooms = rooms.map(Path::to_owned).or_else(|| config_rooms.take());
-            drive_as(&DriveConfig::try_from(&loaded)?)
+            drive_as(&DriveConfig::try_from(&loaded)?, simulated.extension.zip(table))
         }
         DriveSource::Recording { .. } => {
             if !to.is_empty() {
@@ -707,20 +782,19 @@ fn execute_drive(
 fn execute_sail(
     config: Option<&Path>,
     replay: Option<&Path>,
-    simulated: &Simulated,
+    simulated: &Simulated<'_>,
     output: Option<&Path>,
     json: Option<&Path>,
 ) -> Result<String, Box<dyn Error>> {
     if simulated.frame.is_some() && replay.is_some() {
         return Err("choose a navigation frame only for a simulation".into());
     }
-    let mut loaded = match (config, replay) {
-        (Some(path), _) => {
-            let (config, warning) = SailConfig::read_in(path, simulated.frame)?;
-            warn_of(warning.as_deref())?;
-            config
-        }
-        (None, Some(path)) => SailConfig::recording(path.to_owned(), PathBuf::from("target/replay")),
+    let (mut loaded, table) = match (config, replay) {
+        (Some(path), _) => sail_file(path, simulated.frame, simulated.extension)?,
+        (None, Some(path)) => (
+            SailConfig::recording(path.to_owned(), PathBuf::from("target/replay")),
+            None,
+        ),
         (None, None) => return Err("give a config file or `--replay <FILE.mcap>`".into()),
     };
     if let Some(path) = replay {
@@ -749,7 +823,7 @@ fn execute_sail(
         SailSource::Simulator { seed: config_seed, .. } => {
             replace(config_seed, simulated.seed);
             check_mission_path(loaded.route.is_some(), &loaded.output, config, json)?;
-            sail_as(&loaded, json)
+            sail_as(&loaded, simulated.extension.zip(table), json)
         }
         SailSource::Recording { path, date, align } => {
             if simulated.seed.is_some() {
@@ -1066,9 +1140,12 @@ fn examine(
 }
 
 /// Drives as `config` says. Returns the summary, or prints it if the robot didn't get everywhere without touching something.
-fn drive_as(config: &DriveConfig) -> Result<String, Box<dyn Error>> {
+fn drive_as(config: &DriveConfig, extension: Option<(&dyn Extension, Table)>) -> Result<String, Box<dyn Error>> {
     tell_of(config.mavlink.as_ref())?;
-    let summary = drive::run(config)?;
+    let summary = match extension {
+        Some((extension, table)) => drive::run_extended(config, extension, table),
+        None => drive::run(config),
+    }?;
     let text = with_folder(&summary, &config.output);
     if summary.is_success() {
         return Ok(text);
@@ -1159,9 +1236,20 @@ fn record_vehicle(
 
 /// Flies as `config` says. If that takes long, it says so first. Returns the summary, or prints how
 /// it went so far if the flight ends badly.
-fn fly_as(config: &FlightConfig, json: Option<&Path>) -> Result<String, Box<dyn Error>> {
+fn fly_as(
+    config: &FlightConfig,
+    extension: Option<(&dyn Extension, Table)>,
+    json: Option<&Path>,
+) -> Result<String, Box<dyn Error>> {
     tell_of(config.mavlink.as_ref())?;
-    report(fly::run_with_warning(config, print_warning), json, &config.output)
+    let ended = match extension {
+        Some((extension, table)) => {
+            warn_of(fly::warning(config)?.as_deref())?;
+            fly::run_extended(config, extension, table)
+        }
+        None => fly::run_with_warning(config, print_warning),
+    };
+    report(ended, json, &config.output)
 }
 
 /// Says where a ground station finds the vehicle, if one commands it.
@@ -1174,9 +1262,20 @@ fn tell_of(mavlink: Option<&MavlinkConfig>) -> Result<(), Box<dyn Error>> {
 }
 
 /// Sails as `config` says, and reports as [`fly_as`] does.
-fn sail_as(config: &SailConfig, json: Option<&Path>) -> Result<String, Box<dyn Error>> {
+fn sail_as(
+    config: &SailConfig,
+    extension: Option<(&dyn Extension, Table)>,
+    json: Option<&Path>,
+) -> Result<String, Box<dyn Error>> {
     tell_of(config.mavlink.as_ref())?;
-    report(sail::run_with_warning(config, print_warning), json, &config.output)
+    let ended = match extension {
+        Some((extension, table)) => {
+            warn_of(sail::warning(config)?.as_deref())?;
+            sail::run_extended(config, extension, table)
+        }
+        None => sail::run_with_warning(config, print_warning),
+    };
+    report(ended, json, &config.output)
 }
 
 fn print_warning(warning: &str) {
@@ -1286,8 +1385,10 @@ fn print_to(mut stream: impl Write, text: &str) -> io::Result<()> {
     }
 }
 
-fn main() -> ExitCode {
-    let done = execute(&Arguments::parse().command).and_then(|results| {
+/// Does what the arguments of this program say, and prints the results or the error. An `extension` can take part in what
+/// `fly`, `drive` and `sail` simulate.
+pub fn run(extension: Option<&dyn Extension>) -> ExitCode {
+    let done = execute(&Arguments::parse().command, extension).and_then(|results| {
         print_to(io::stdout().lock(), &results.text)
             .map_err(|cause| format!("the results are in place, but could not be printed: {cause}"))?;
         Ok(results.code)
