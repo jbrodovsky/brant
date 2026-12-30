@@ -80,7 +80,8 @@ const VEHICLE: VehicleId = VehicleId(0);
 /// The log holds the events that the estimator was given, in their order, so a replay of it gives the same solutions and
 /// reports, bit for bit. **That holds only as long as the estimator was given nothing else.** The autopilot tells it of
 /// a hole in the IMU data as a gap, which the log doesn't have. The simulator loses no sample, and a flight ends with
-/// an error if the autopilot says that one was missing.
+/// an error if the autopilot says that one was missing. An [extension](crate::extension) can also give the autopilot an order
+/// of its sources of positions. From then on, the log has fixes that the estimator never got, and a record that says so.
 pub(super) struct Recorder {
     log: LogWriter,
     // The open files come before the unfinished ones, so that they are closed before those are removed.

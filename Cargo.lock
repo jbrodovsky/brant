@@ -376,9 +376,11 @@ dependencies = [
  "rand_chacha",
  "rand_core",
  "rand_distr",
+ "serde_json",
  "strapdown",
  "strapdown-cli",
  "strapdown-physics",
+ "toml",
 ]
 
 [[package]]

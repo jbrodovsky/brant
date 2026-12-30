@@ -16,8 +16,9 @@ use brant_cli::config::{
     LegConfig, LidarSensorConfig, LocalFrameConfig, MagConfig, MapConfig, MavlinkConfig, MissionConfig, MissionSource,
     MountingConfig, NavigationConfig, NavigationStartConfig, OdometryConfig, OdometryKind, OdometrySensorConfig,
     OriginConfig, OutageConfig, PlaceConfig, PoseConfig, PoseSensorConfig, RangeConfig, ReceiverConfig, RecordConfig,
-    RobotConfig, RouteConfig, RouteStartConfig, SailConfig, SailSource, SensorsConfig, StartConfig, StartHeadingConfig,
-    TagConfig, TagUncertaintyConfig, TagsConfig, VehicleConfig, WavesConfig, WindConfig, ZoneConfig,
+    RobotConfig, RouteConfig, RouteStartConfig, SailConfig, SailSource, SensorsConfig, SignalsConfig, StartConfig,
+    StartHeadingConfig, TagConfig, TagUncertaintyConfig, TagsConfig, VehicleConfig, WavesConfig, WindConfig,
+    ZoneConfig,
 };
 use brant_cli::drive::{self, DriveConfig};
 use brant_cli::fly;
@@ -164,6 +165,7 @@ fn the_template_of_a_flight_has_every_key_and_every_choice() {
         ("controller", keys::<ControllerConfig>()),
         ("mission", keys::<MissionSource>()),
         ("mavlink", keys::<MavlinkConfig>()),
+        ("signals", keys::<SignalsConfig>()),
         ("mavlink.odometry", keys::<OdometryConfig>()),
         ("output", keys::<brant_cli::config::Output>()),
     ] {
@@ -260,6 +262,7 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
         ("goal", keys::<PlaceConfig>()),
         ("zone", keys::<ZoneConfig>()),
         ("mavlink", keys::<MavlinkConfig>()),
+        ("signals", keys::<SignalsConfig>()),
         ("output", keys::<brant_cli::config::Output>()),
     ] {
         assert_has_keys(template, section, &keys);
@@ -336,6 +339,7 @@ fn the_template_of_a_trip_has_every_key_and_the_true_defaults() {
         ("arming", keys::<ArmingConfig>()),
         ("mission", keys::<MissionSource>()),
         ("mavlink", keys::<MavlinkConfig>()),
+        ("signals", keys::<SignalsConfig>()),
         ("output", keys::<brant_cli::config::Output>()),
     ] {
         assert_has_keys(template, section, &keys);
@@ -518,6 +522,7 @@ fn each_option_that_is_commented_out_has_its_default() {
         // Their heads are commented out, too.
         let is_another_part = [
             "mission",
+            "signals",
             "mavlink",
             "mavlink.odometry",
             "sensors",

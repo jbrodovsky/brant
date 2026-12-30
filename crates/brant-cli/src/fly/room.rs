@@ -18,7 +18,7 @@ use super::vehicle::{SimulatedVehicle, X500};
 use super::{check_wind, world};
 use crate::around::Around;
 use crate::config::{FlightConfig, LocalFrameConfig, SensorsConfig, VehicleKind};
-use crate::participation::Participation;
+use crate::participation::Invited;
 
 /// How high above the start a return is flown at least, in metres. It has to be below the ceiling.
 const RETURN_HEIGHT: f64 = 1.5;
@@ -28,7 +28,7 @@ pub(super) fn fly(
     config: &FlightConfig,
     frame: &LocalFrameConfig,
     sources: Sources,
-    participation: Participation,
+    invited: Invited<'_>,
 ) -> Result<FlightSummary, FlightError> {
     if sources != Sources::All {
         return Err(
@@ -36,7 +36,7 @@ pub(super) fn fly(
         );
     }
     let orders = orders_of(config)?;
-    mission::fly(setup(config, frame)?, orders, participation)
+    mission::fly(setup(config, frame)?, orders, invited)
 }
 
 /// Refuses what [`fly`] would refuse, and too much wind. Nothing is written.

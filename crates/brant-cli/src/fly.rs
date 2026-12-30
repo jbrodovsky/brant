@@ -6,7 +6,8 @@
 //!
 //! - `flight.mcap`, a [log](strapdown_cli::log) with everything that the estimator was given, its solutions and reports, and
 //!   beside them the truth, the actuators, what the path asked for and what the vehicle was doing. A [replay](mod@strapdown_cli::replay) of it with the same
-//!   estimator gives the same solutions and reports, bit for bit.
+//!   estimator gives the same solutions and reports, bit for bit, unless an [extension](crate::extension) gave an order of the
+//!   sources of positions.
 //! - `track.svg`, a plot of the path, the true track, the estimated one and the fixes from above.
 //! - `height-airspeed.svg`, a plot of the height and the airspeed over time.
 //!
@@ -64,7 +65,7 @@ use crate::config::{
     StartConfig, VehicleKind,
 };
 use crate::extension::{Extension, RunStart, Table};
-use crate::participation::Participation;
+use crate::participation::{Invited, Participation};
 use crate::plan::{PlanError, plan_mission};
 use crate::scene::{Environment, SceneRecord};
 use crate::signals::SignalRecorder;
@@ -177,14 +178,15 @@ pub fn run_extended(
         config,
         Sources::All,
         orders_of(config)?,
-        take_part(extension, table, &start)?,
+        Invited::new(extension, table, start),
     )
 }
 
-/// Lets the `extension` begin with its `table`.
-fn take_part(extension: &dyn Extension, table: Table, start: &RunStart) -> Result<Participation, FlightError> {
-    let section = format!("[{}]", extension.name());
-    Participation::begin(extension, table, start).map_err(|cause| Section::new(&section).refuse(cause))
+/// Lets who is `invited` begin. That is for when the run is prepared, and nothing but the extension can refuse it any more.
+fn take_part(invited: Invited<'_>) -> Result<Participation, FlightError> {
+    invited
+        .begin()
+        .map_err(|(name, cause)| Section::new(&format!("[{name}]")).refuse(cause))
 }
 
 /// [`run`], with only these `sources` of errors and the mission already chosen.
@@ -193,21 +195,21 @@ pub(crate) fn run_with(
     sources: Sources,
     orders: Option<Orders<'_>>,
 ) -> Result<FlightSummary, FlightError> {
-    run_as(config, sources, orders, Participation::default())
+    run_as(config, sources, orders, Invited::default())
 }
 
 fn run_as(
     config: &FlightConfig,
     sources: Sources,
     orders: Option<Orders<'_>>,
-    participation: Participation,
+    invited: Invited<'_>,
 ) -> Result<FlightSummary, FlightError> {
     if let Some(frame) = &config.local_frame {
-        return room::fly(config, frame, sources, participation);
+        return room::fly(config, frame, sources, invited);
     }
     match config.vehicle.kind {
-        VehicleKind::Multirotor => fly::<X500>(config, sources, orders, participation),
-        VehicleKind::FixedWing => fly::<Aerosonde>(config, sources, orders, participation),
+        VehicleKind::Multirotor => fly::<X500>(config, sources, orders, invited),
+        VehicleKind::FixedWing => fly::<Aerosonde>(config, sources, orders, invited),
     }
 }
 
@@ -512,15 +514,15 @@ fn fly<V: SimulatedVehicle>(
     config: &FlightConfig,
     sources: Sources,
     orders: Option<Orders<'_>>,
-    participation: Participation,
+    invited: Invited<'_>,
 ) -> Result<FlightSummary, FlightError> {
     let source = simulator_source(&config.source)?;
     if let Some(orders) = orders {
-        return mission::fly(mission_setup::<V>(config, &source, sources)?, orders, participation);
+        return mission::fly(mission_setup::<V>(config, &source, sources)?, orders, invited);
     }
     let plan = Plan::<V>::new(config, &source)?;
     let mut flight = Flight::take_off(config, &source, plan, sources)?;
-    flight.participation = participation;
+    flight.participation = take_part(invited)?;
     flight.fly()
 }
 
@@ -705,6 +707,9 @@ impl<V: SimulatedVehicle> Flight<V> {
         let items = self
             .participation
             .step_to_imu(time, self.world.state(), solution.as_ref(), &mut events)?;
+        if let Some(ranking) = self.participation.take_ranking() {
+            self.autopilot.rank_sources(ranking);
+        }
         // First of all, so that a flight that ends here has them.
         self.recorder.add_items(&items)?;
         let mut reports = Vec::new();

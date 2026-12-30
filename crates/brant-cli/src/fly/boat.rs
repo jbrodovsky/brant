@@ -27,13 +27,13 @@ use super::sources::Sources;
 use super::summary::FlightSummary;
 use super::vehicle::MissionStyle;
 use super::world::{Outages, Start, date, stated};
-use super::{sensors, take_part, warning_for};
+use super::{sensors, warning_for};
 use crate::around::{self, Around};
 use crate::config::{
     BoatKind, CurrentConfig, Date, OutageConfig, SailConfig, SailSource, SensorsConfig, StartConfig, WavesConfig,
 };
 use crate::extension::{Extension, RunStart, Table};
-use crate::participation::Participation;
+use crate::participation::Invited;
 use crate::plan::{PlanError, plan_sail_mission};
 use strapdown_cli::magnetic_field::earth_magnetic_field;
 
@@ -202,7 +202,7 @@ pub(crate) fn run_extended(
         config,
         Sources::All,
         orders_of(config)?,
-        take_part(extension, table, &start)?,
+        Invited::new(extension, table, start),
     )
 }
 
@@ -212,18 +212,18 @@ pub(crate) fn run_with(
     sources: Sources,
     orders: Orders<'_>,
 ) -> Result<FlightSummary, FlightError> {
-    run_as(config, sources, orders, Participation::default())
+    run_as(config, sources, orders, Invited::default())
 }
 
 fn run_as(
     config: &SailConfig,
     sources: Sources,
     orders: Orders<'_>,
-    participation: Participation,
+    invited: Invited<'_>,
 ) -> Result<FlightSummary, FlightError> {
     let setup = setup(config, sources)?;
     match config.vehicle.kind {
-        BoatKind::TwoPropellers => mission::fly::<Otter>(setup, orders, participation),
+        BoatKind::TwoPropellers => mission::fly::<Otter>(setup, orders, invited),
     }
 }
 
