@@ -63,7 +63,7 @@ use std::fmt;
 use brant_world::Scan;
 use serde::Serialize;
 use serde_json::{Map, Value};
-use strapdown::{Micros, SensorEvent, TangentPlane};
+use strapdown::{Micros, NavSolution, SensorEvent, TangentPlane};
 use strapdown_physics::BodyState;
 
 pub use toml::Table;
@@ -147,6 +147,11 @@ pub struct Step<'a> {
     pub time: Micros,
     /// Where the vehicle truly is, and how it moves. **An autopilot can't know this:** only what simulates something should use it.
     pub state: &'a BodyState,
+    /// Where the autopilot thinks it is, and how sure of it: what it knew after the step before. A sensor that only says how far the
+    /// vehicle is from there, such as one that compares the ground with a map, can use this, as it could on a real vehicle.
+    ///
+    /// `None` while the vehicle is disarmed, and in a drive.
+    pub solution: Option<&'a NavSolution>,
     /// What the autopilot gets in this step. In a flight or a trip, the sample of the IMU has the [time](Self::time) of the step. It is
     /// the last one, and comes after whatever is added.
     pub events: &'a mut Vec<SensorEvent>,

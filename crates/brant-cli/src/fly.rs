@@ -559,7 +559,10 @@ impl<V: SimulatedVehicle> Flight<V> {
         let time = Micros(self.world.time().0.saturating_add(SAMPLE.0));
         self.world.advance(time)?;
         let mut events = events_up_to_sample(&mut self.world, self.sources, &self.outages, &mut self.imu_failures)?;
-        let items = self.participation.step_to_imu(time, self.world.state(), &mut events)?;
+        let solution = self.autopilot.estimator().solution();
+        let items = self
+            .participation
+            .step_to_imu(time, self.world.state(), Some(&solution), &mut events)?;
         // First of all, so that a flight that ends here has them.
         self.recorder.add_items(&items)?;
         let mut reports = Vec::new();

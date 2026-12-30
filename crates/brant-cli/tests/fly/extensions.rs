@@ -277,7 +277,11 @@ impl Extension for EveryStep {
 impl Participant for Steps {
     fn step(&mut self, step: &mut Step<'_>) -> Result<(), Cause> {
         self.last = step.time;
-        step.records.push(Record::new("step", &json!({}))?);
+        let known = step.solution.map(|solution| {
+            let off = (solution.position - step.state.position).norm();
+            (solution.time.0, off.get::<strapdown::uom::si::length::meter>())
+        });
+        step.records.push(Record::new("step", &json!({"known": known}))?);
         Ok(())
     }
 
@@ -313,7 +317,22 @@ fn the_step_that_disarms_is_recorded_too() {
     config.leg.clear();
     config.mission = Some(MissionSource { file: mission });
     let summary = run_extended(&config, &EveryStep, Table::new()).unwrap();
-    assert_every_step(&summary, &read_log(&output.join("flight.mcap")));
+    let log = read_log(&output.join("flight.mcap"));
+    assert_every_step(&summary, &log);
+
+    // The extension knows what the autopilot knew after the step before, as long as it is armed.
+    let known: Vec<_> = extras(&log, "every-step/step")
+        .iter()
+        .map(|item| {
+            let LogItem::Extra { time, fields, .. } = item else {
+                panic!("{item:?} is no record");
+            };
+            let known: Option<(u64, f64)> = serde_json::from_value(fields["known"].clone()).unwrap();
+            known.map(|(solution_us, off_m)| (time.0 - solution_us, off_m))
+        })
+        .collect();
+    let armed: Vec<_> = known.iter().copied().flatten().collect();
+    assert!(armed.len() > 1_000 && armed.iter().all(|(late_us, off_m)| *late_us == 4_000 && *off_m < 10.0));
 }
 
 #[test]
