@@ -18,6 +18,7 @@ const PATIENCE: Micros = Micros(2_000_000);
 pub(super) struct Notes {
     receiver_problem: Option<String>,
     imu_problem: Option<String>,
+    mocap_problem: Option<String>,
     is_running: bool,
     told_at: Micros,
 }
@@ -35,6 +36,11 @@ impl Notes {
             let problem = devices.receiver_problem(now);
             lines.extend(changed("GNSS receiver", &mut self.receiver_problem, problem));
             lines.extend(changed("IMU", &mut self.imu_problem, devices.imu_problem(now)));
+            lines.extend(changed(
+                "OptiTrack",
+                &mut self.mocap_problem,
+                devices.mocap_problem(now),
+            ));
         }
         if let Some(failure) = navigator.take_failure() {
             lines.push(format!(

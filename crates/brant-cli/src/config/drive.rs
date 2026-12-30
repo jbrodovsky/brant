@@ -1,29 +1,37 @@
-//! What a drive through simulated rooms does: the rooms, the robot, and the places to go to.
+//! What a drive does: the simulated rooms, recorded log or hardware source, the robot, and the places to go to.
 
 use std::path::{Path, PathBuf};
 
+use serde::de::Error as _;
 use serde::{Deserialize, Deserializer};
 
 use super::navigation::not_on_the_earth;
-use super::sections::numbered_sections;
+use super::sections::{numbered_sections, part_section};
 use super::sensors::SensorsSection;
-use super::{ConfigError, FrameKind, NavigationConfig, Output, Read, SensorsConfig, SimulatorKind, read_flight};
+use super::{
+    ConfigError, EstimatorConfig, EstimatorSection, FrameKind, ImuChipConfig, MocapConfig, NavigationConfig, Output,
+    Read, ReceiverConfig, SensorsConfig, StartHeadingConfig, read_file,
+};
 
-/// The settings of a drive through simulated rooms, as a file has them. The sections have the names of those of a
-/// [`FlightConfig`](super::FlightConfig).
+/// The settings of a drive through simulated rooms, a replay of a recorded drive log, or hardware recording on Linux.
+/// The sections have the names of those of a [`FlightConfig`](super::FlightConfig).
 ///
-/// [`DriveConfig`](crate::drive::DriveConfig) is what [`run`](crate::drive::run) takes, and this can be turned into it. That
-/// reads the floor plan.
+/// [`DriveConfig`](crate::drive::DriveConfig) is what [`run`](crate::drive::run) takes, and this can be turned into it
+/// when `[source]` is simulated. When `[source]` has `kind = "recording"` or `kind = "hardware"`, simulation-only
+/// sections (`[vehicle]`, `[[goal]]`, `[[zone]]`, `[route]`) may be omitted.
 ///
 /// # Examples
 ///
 /// ```
 /// use std::path::PathBuf;
 ///
-/// use brant_cli::config::{DriveFile, LidarModel, LidarSensorConfig, OdometryKind, OdometrySensorConfig, PlaceConfig, SensorsConfig};
+/// use brant_cli::config::{
+///     DriveFile, DriveSource, LidarModel, LidarSensorConfig, OdometryKind, OdometrySensorConfig, PlaceConfig,
+///     SensorsConfig,
+/// };
 ///
 /// let mut config = DriveFile::new(PathBuf::from("target/drive"));
-/// config.source.seed = 7;
+/// config.source = DriveSource::Simulator { seed: 7, rooms: None };
 /// config.sensors = Some(SensorsConfig {
 ///     odometry: vec![OdometrySensorConfig::new(OdometryKind::Visual)],
 ///     lidar: Some(LidarSensorConfig { model: LidarModel::Ld19 }),
@@ -57,29 +65,35 @@ use super::{ConfigError, FrameKind, NavigationConfig, Output, Read, SensorsConfi
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(try_from = "DriveSections")]
 pub struct DriveFile {
-    /// The simulated rooms.
+    /// The simulated rooms or a recorded drive log to replay.
     /// Unit: none (dimensionless or a table). Default: required.
-    pub source: RoomsSource,
-    /// In which frame the robot navigates. By default, that is the one of its floor plan, which is nowhere on the Earth.
+    pub source: DriveSource,
+    /// The frame of the simulation. By default this is the local frame of the floor plan.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub navigation: NavigationConfig,
-    /// The robot.
-    /// Unit: none (dimensionless or a table). Default: required.
+    /// A previously saved map, and optionally the robot's start on it.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub map: Option<MapConfig>,
+    /// The robot. Required when `[source]` is `"simulator"`; omitted when replaying a recording.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub vehicle: RobotConfig,
     /// What the robot carries. `None` is [the standard one](SensorsConfig::standard_robot). A file can name another file
     /// here, which [`read`](Self::read) reads.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub sensors: Option<SensorsConfig>,
-    /// A map of the rooms that the robot has already, and where it stands on it. `None` lets it map them first, from the start of the
-    /// floor plan.
+    /// The estimator used when recording real hardware (`[source] kind = "hardware"`). Omitted for simulated drives and
+    /// replays; when recording hardware without it, defaults to an EKF with the ICM-42688-P noise model and rollback.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
-    pub map: Option<MapConfig>,
+    pub estimator: Option<EstimatorConfig>,
     /// Where to go, one after the other.
     /// Unit: none (dimensionless or a table). Default: empty list.
     pub goal: Vec<PlaceConfig>,
-    /// Parts of the floor that are closed, or where the robot has to be slow. They hold once it drives to its goals.
+    /// Parts of the floor that are closed, or where the robot has to be slow. They hold once it has mapped the rooms.
     /// Unit: none (dimensionless or a table). Default: empty list.
     pub zone: Vec<ZoneConfig>,
+    /// Route planning preferences for driving on the map.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub route: Option<DriveRouteConfig>,
     /// Where the results go.
     /// Unit: none (dimensionless or a table). Default: required.
     pub output: Output,
@@ -89,10 +103,9 @@ impl DriveFile {
     /// A drive through the office with the first seed and the results in `folder`. It has no goal yet.
     pub const fn new(folder: PathBuf) -> Self {
         Self {
-            source: RoomsSource {
-                kind: SimulatorKind::Simulator,
-                seed: 1,
-                rooms: None,
+            source: DriveSource::Simulator { seed: 1, rooms: None },
+            vehicle: RobotConfig {
+                kind: RobotKind::DifferentialDrive,
             },
             navigation: NavigationConfig {
                 frame: None,
@@ -102,13 +115,37 @@ impl DriveFile {
                 pose_outage: None,
                 height_outage: None,
             },
+            map: None,
+            sensors: None,
+            estimator: None,
+            goal: Vec::new(),
+            zone: Vec::new(),
+            route: None,
+            output: Output::new(folder),
+        }
+    }
+
+    /// A replay of the recorded drive log at `path`, with the results in `folder`.
+    pub const fn recording(path: PathBuf, folder: PathBuf) -> Self {
+        Self {
+            source: DriveSource::Recording { path },
             vehicle: RobotConfig {
                 kind: RobotKind::DifferentialDrive,
             },
-            sensors: None,
+            navigation: NavigationConfig {
+                frame: None,
+                start: None,
+                origin: None,
+                pose: None,
+                pose_outage: None,
+                height_outage: None,
+            },
             map: None,
+            sensors: None,
+            estimator: None,
             goal: Vec::new(),
             zone: Vec::new(),
+            route: None,
             output: Output::new(folder),
         }
     }
@@ -117,27 +154,38 @@ impl DriveFile {
     ///
     /// # Errors
     ///
-    /// Returns a [`ConfigError`] if a file cannot be read, is not TOML, lacks a key, has a key or a part that is not
-    /// known, or is for a replay. [`run`](crate::drive::run) checks the values.
+    /// Returns a [`ConfigError`] if a file cannot be read, is not TOML, lacks a key, or has a key or a part that is not
+    /// known. [`run`](crate::drive::run) checks the values.
     pub fn read(path: &Path) -> Result<Self, ConfigError> {
-        Self::read_in(path, None).map(|(file, _)| file)
+        Self::read_in(path, None).map(|(config, _)| config)
     }
 
-    /// Reads the config file at `path` as [`read`](Self::read) does, for the frame that somebody `asked` for, whatever its `[navigation]`
-    /// says. Also returns a warning if the file has settings that mean nothing in that frame.
+    /// Reads the config with the optional frame override, and returns a warning about unused settings.
     ///
     /// # Errors
     ///
-    /// As [`read`](Self::read).
+    /// As [`Self::read`].
     pub fn read_in(path: &Path, asked: Option<FrameKind>) -> Read<Self> {
-        let mut file: DriveSections = read_flight(path)?;
+        let mut file: DriveSections = read_file(path)?;
         let sensors = file.sensors.take().map(SensorsSection::read).transpose()?;
-        let mut file = file.with_sensors(sensors);
-        let left_out = file.navigation.ask_for_a_drive(asked);
-        let place = [("`[navigation.origin]`", file.navigation.origin.is_some())];
-        let is_local = file.navigation.is_local(FrameKind::Local);
-        let unused = if is_local { not_on_the_earth(&place) } else { left_out };
-        Ok((file, unused))
+        let mut config = file.into_config(sensors).map_err(|message| ConfigError::Toml {
+            path: path.to_owned(),
+            cause: toml::de::Error::custom(message),
+        })?;
+        if !matches!(config.source, DriveSource::Simulator { .. }) && asked.is_some() {
+            return Err(ConfigError::Navigation {
+                path: path.to_owned(),
+                problem: "choose a navigation frame only for a simulation".to_owned(),
+            });
+        }
+        let unused = config.navigation.ask_for_a_drive(asked);
+        let place = [("`[navigation.origin]`", config.navigation.origin.is_some())];
+        let warning = if config.navigation.is_local(FrameKind::Local) {
+            not_on_the_earth(&place)
+        } else {
+            unused
+        };
+        Ok((config, warning))
     }
 
     /// The sensors that the robot carries, also if the file doesn't say.
@@ -151,40 +199,67 @@ impl DriveFile {
 #[serde(deny_unknown_fields)]
 struct DriveSections {
     /// Unit: none (dimensionless or a table). Default: required.
-    source: RoomsSource,
+    source: DriveSource,
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     navigation: Option<NavigationConfig>,
-    /// Unit: none (dimensionless or a table). Default: required.
-    vehicle: RobotConfig,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    map: Option<MapConfig>,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    vehicle: Option<RobotConfig>,
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     sensors: Option<SensorsSection>,
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
-    map: Option<MapConfig>,
+    estimator: Option<EstimatorSection>,
     #[serde(default, deserialize_with = "goal_sections")]
     /// Unit: none (dimensionless or a table). Default: `[]`.
     goal: Vec<PlaceConfig>,
     #[serde(default, deserialize_with = "zone_sections")]
     /// Unit: none (dimensionless or a table). Default: `[]`.
     zone: Vec<ZoneConfig>,
+    #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    route: Option<DriveRouteConfig>,
+    /// Unit: none (dimensionless or a table). Default: required.
     output: Output,
 }
 
 impl DriveSections {
-    fn with_sensors(self, sensors: Option<SensorsConfig>) -> DriveFile {
-        DriveFile {
+    fn into_config(self, sensors: Option<SensorsConfig>) -> Result<DriveFile, String> {
+        let (vehicle, estimator) = match &self.source {
+            DriveSource::Simulator { .. } => (
+                self.vehicle.ok_or_else(|| "missing field `vehicle`".to_owned())?,
+                self.estimator.map(|section| section.for_flight(sensors.as_ref())),
+            ),
+            DriveSource::Recording { .. } => (
+                self.vehicle.unwrap_or(RobotConfig {
+                    kind: RobotKind::DifferentialDrive,
+                }),
+                self.estimator.map(|section| section.for_flight(sensors.as_ref())),
+            ),
+            DriveSource::Hardware { .. } => (
+                self.vehicle.unwrap_or(RobotConfig {
+                    kind: RobotKind::DifferentialDrive,
+                }),
+                Some(EstimatorSection::for_hardware(self.estimator)),
+            ),
+        };
+        Ok(DriveFile {
             source: self.source,
             navigation: self.navigation.unwrap_or_default(),
-            vehicle: self.vehicle,
-            sensors,
             map: self.map,
+            vehicle,
+            sensors,
+            estimator,
             goal: self.goal,
             zone: self.zone,
+            route: self.route,
             output: self.output,
-        }
+        })
     }
 }
 
@@ -194,7 +269,7 @@ impl TryFrom<DriveSections> for DriveFile {
     fn try_from(mut file: DriveSections) -> Result<Self, String> {
         let sensors = file.sensors.take();
         let sensors = sensors.map(|sensors| sensors.inline("DriveFile::read"));
-        Ok(file.with_sensors(sensors.transpose()?))
+        file.into_config(sensors.transpose()?)
     }
 }
 
@@ -206,21 +281,72 @@ fn zone_sections<'de, D: Deserializer<'de>>(sections: D) -> Result<Vec<ZoneConfi
     numbered_sections(sections, "zone")
 }
 
-/// The simulated rooms, with their random numbers.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct RoomsSource {
-    /// What kind of source it is. A drive has only this one.
-    /// Unit: none (dimensionless or a table). Default: required.
-    pub kind: SimulatorKind,
-    /// Which random numbers the sensors get. The same config with the same seed gives the same drive, bit for bit.
-    /// Unit: none (dimensionless or a table). Default: required.
-    pub seed: u64,
-    /// The [floor plan](brant_world::FloorPlan) of the rooms. The path is relative to the folder in which the program runs.
-    /// `None` is the [office](brant_world::FloorPlan::office) that comes with it.
-    #[serde(default)]
-    /// Unit: path. Default: omitted; see the description for its effect.
-    pub rooms: Option<PathBuf>,
+/// Where a drive gets its measurements from: simulated rooms, a recorded log or real hardware on Linux. In a config
+/// file, `kind` says which.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(remote = "Self", rename_all = "lowercase", deny_unknown_fields)]
+pub enum DriveSource {
+    /// The simulated rooms, with their random numbers.
+    Simulator {
+        /// Which random numbers the sensors get. The same config with the same seed gives the same drive, bit for bit.
+        /// Unit: none (dimensionless or a table). Default: required.
+        seed: u64,
+        /// The [floor plan](brant_world::FloorPlan) of the rooms. The path is relative to the folder in which the
+        /// program runs. `None` is the [office](brant_world::FloorPlan::office) that comes with it.
+        #[serde(default)]
+        /// Unit: path. Default: omitted; see the description for its effect.
+        rooms: Option<PathBuf>,
+    },
+    /// A recorded `.mcap` drive log (with odometry and lidar scans) to replay through the planar navigator and mapper.
+    Recording {
+        /// The recorded log file, relative to the folder in which the program runs.
+        /// Unit: path. Default: required.
+        path: PathBuf,
+    },
+    /// Real sensors connected to a Linux computer, recorded to a `.mcap` log while navigating live.
+    Hardware {
+        /// The GNSS receiver.
+        /// Unit: none (dimensionless or a table). Default: required.
+        gnss: ReceiverConfig,
+        /// The IMU.
+        /// Unit: none (dimensionless or a table). Default: required.
+        imu: ImuChipConfig,
+        /// Which way the robot points at the start. `None` if nobody knows: the estimator then finds it once the robot
+        /// moves.
+        #[serde(default)]
+        /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+        start: Option<StartHeadingConfig>,
+        /// Optional OptiTrack motion capture in a surveyed hall.
+        #[serde(default)]
+        /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+        mocap: Option<MocapConfig>,
+    },
+}
+
+/// Route planning preferences for driving on the map.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct DriveRouteConfig {
+    /// How close the robot may come to walls and closed zones, in metres. `None` uses the guide's default (0.05 m).
+    /// Unit: metres. Default: omitted; see the description for its effect.
+    pub clearance_m: Option<f64>,
+    /// How much room to each side the robot prefers when choosing a way, in metres. `None` uses the guide's default
+    /// (0.25 m).
+    /// Unit: metres. Default: omitted; see the description for its effect.
+    pub margin_m: Option<f64>,
+    /// How fast the robot drives at most, in m/s. `None` uses the guide's default (0.5 m/s).
+    /// Unit: m/s. Default: omitted; see the description for its effect.
+    pub speed_m_s: Option<f64>,
+    /// How long the robot tries without getting nearer to a goal before giving it up, in seconds. `None` uses the
+    /// guide's default (10.0 s).
+    /// Unit: seconds. Default: omitted; see the description for its effect.
+    pub patience_s: Option<f64>,
+}
+
+impl<'de> Deserialize<'de> for DriveSource {
+    fn deserialize<D: Deserializer<'de>>(section: D) -> Result<Self, D::Error> {
+        part_section(section, Self::deserialize)
+    }
 }
 
 /// The robot of a drive.
@@ -238,6 +364,31 @@ pub struct RobotConfig {
 pub enum RobotKind {
     /// A small round robot with two driven wheels: a [`LidarRobot`](brant_world::LidarRobot).
     DifferentialDrive,
+}
+
+/// A place in the rooms.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlaceConfig {
+    /// How far to the north it is on the floor plan, in metres.
+    /// Unit: metres. Default: required.
+    pub north_m: f64,
+    /// How far to the east it is, in metres.
+    /// Unit: metres. Default: required.
+    pub east_m: f64,
+}
+
+/// A part of the floor with a rule of its own: a [`Zone`](brant_route::Zone).
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ZoneConfig {
+    /// Its corners in their order around it, each as `[north, east]` on the floor plan, in metres.
+    /// Unit: metres. Default: required.
+    pub corners_m: Vec<[f64; 2]>,
+    /// The fastest that the robot may drive there, in m/s. `None` closes the zone.
+    #[serde(default)]
+    /// Unit: m/s. Default: omitted; see the description for its effect.
+    pub speed_m_s: Option<f64>,
 }
 
 /// A map that a robot has before it sets out, and where it stands on it.
@@ -284,29 +435,4 @@ impl MapConfig {
     pub const fn default_heading_sigma_deg() -> f64 {
         5.0
     }
-}
-
-/// A place in the rooms.
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PlaceConfig {
-    /// How far to the north it is on the floor plan, in metres.
-    /// Unit: metres. Default: required.
-    pub north_m: f64,
-    /// How far to the east it is, in metres.
-    /// Unit: metres. Default: required.
-    pub east_m: f64,
-}
-
-/// A part of the floor with a rule of its own: a [`Zone`](brant_route::Zone).
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ZoneConfig {
-    /// Its corners in their order around it, each as `[north, east]` on the floor plan, in metres.
-    /// Unit: metres. Default: required.
-    pub corners_m: Vec<[f64; 2]>,
-    /// The fastest that the robot may drive there, in m/s. `None` closes the zone.
-    #[serde(default)]
-    /// Unit: m/s. Default: omitted; see the description for its effect.
-    pub speed_m_s: Option<f64>,
 }

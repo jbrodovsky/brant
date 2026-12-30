@@ -4,11 +4,11 @@
 
 ## Purpose
 
-Every key accepted by `brant drive` is listed below. This describes simulation configuration; Brant is simulation only.
+Every key accepted by `brant drive` for simulation, replay or hardware capture is listed below.
 
 ## Format
 
-The input is TOML. Paths are relative to the working directory. Unknown keys are errors. A required key has no default; `null` means omit the key (TOML has no null). Defaults that depend on a vehicle, sensor model or other setting are explained in the description. Schemas check the file shape; the command checks physical limits and relationships between settings.
+The input is TOML. Paths are relative to the working directory. Unknown keys are errors. A required key has no default; `null` means omit the key (TOML has no null). Defaults that depend on a vehicle, sensor model or other setting are explained in the description. Schemas check the file shape and the command checks relationships between settings.
 
 ## Keys
 
@@ -18,14 +18,16 @@ A drive as its file has it, before the file of the sensors is read.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
+| `estimator` | EstimatorConfig or null | `null` | none | The estimator used when recording real hardware (`[source] kind = "hardware"`). Omitted for simulated drives and replays; when recording hardware without it, defaults to an EKF with the ICM-42688-P noise model and rollback. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `goal` | array of PlaceConfig | `[]` | none | Where to go, one after the other. Unit: none (dimensionless or a table). Default: empty list. |
-| `map` | MapConfig or null | `null` | none | A map of the rooms that the robot has already, and where it stands on it. `None` lets it map them first, from the start of the floor plan. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
-| `navigation` | NavigationConfig or null | `null` | none | In which frame the robot navigates. By default, that is the one of its floor plan, which is nowhere on the Earth. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `map` | MapConfig or null | `null` | none | A previously saved map, and optionally the robot's start on it. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `navigation` | NavigationConfig or null | `null` | none | The frame of the simulation. By default this is the local frame of the floor plan. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `output` | Output | `required` | none | Where the results go. Unit: none (dimensionless or a table). Default: required. |
+| `route` | DriveRouteConfig or null | `null` | none | Route planning preferences for driving on the map. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `sensors` | SensorsSection or null | `null` | none | What the robot carries. `None` is the standard one. A file can name another file here, which `read` reads. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
-| `source` | RoomsSource | `required` | none | The simulated rooms. Unit: none (dimensionless or a table). Default: required. |
-| `vehicle` | RobotConfig | `required` | none | The robot. Unit: none (dimensionless or a table). Default: required. |
-| `zone` | array of ZoneConfig | `[]` | none | Parts of the floor that are closed, or where the robot has to be slow. They hold once it drives to its goals. Unit: none (dimensionless or a table). Default: empty list. |
+| `source` | DriveSource | `required` | none | The simulated rooms or a recorded drive log to replay. Unit: none (dimensionless or a table). Default: required. |
+| `vehicle` | RobotConfig or null | `null` | none | The robot. Required when `[source]` is `"simulator"`; omitted when replaying a recording. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `zone` | array of ZoneConfig | `[]` | none | Parts of the floor that are closed, or where the robot has to be slow. They hold once it has mapped the rooms. Unit: none (dimensionless or a table). Default: empty list. |
 
 ### AirspeedConfig
 
@@ -55,6 +57,109 @@ The barometers to choose from.
 A Bosch BMP388, 50 times a second.
 
 ["bmp388"]
+
+### DriveRouteConfig
+
+Route planning preferences for driving on the map.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `clearance_m` | ["number","null"] | `null` | m | How close the robot may come to walls and closed zones, in metres. `None` uses the guide's default (0.05 m). Unit: metres. Default: omitted; see the description for its effect. |
+| `margin_m` | ["number","null"] | `null` | m | How much room to each side the robot prefers when choosing a way, in metres. `None` uses the guide's default (0.25 m). Unit: metres. Default: omitted; see the description for its effect. |
+| `patience_s` | ["number","null"] | `null` | s | How long the robot tries without getting nearer to a goal before giving it up, in seconds. `None` uses the guide's default (10.0 s). Unit: seconds. Default: omitted; see the description for its effect. |
+| `speed_m_s` | ["number","null"] | `null` | m/s | How fast the robot drives at most, in m/s. `None` uses the guide's default (0.5 m/s). Unit: m/s. Default: omitted; see the description for its effect. |
+
+### DriveSource
+
+Where a drive gets its measurements from: simulated rooms, a recorded log or real hardware on Linux. In a config file, `kind` says which.
+
+### DriveSource variant 1
+
+The simulated rooms, with their random numbers.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `kind` | ["simulator"] | `required` | none | Selects this variant. |
+| `rooms` | ["string","null"] | `null` | path | The floor plan of the rooms. The path is relative to the folder in which the program runs. `None` is the office that comes with it. Unit: path. Default: omitted; see the description for its effect. |
+| `seed` | integer | `required` | none | Which random numbers the sensors get. The same config with the same seed gives the same drive, bit for bit. Unit: none (dimensionless or a table). Default: required. |
+
+### DriveSource variant 2
+
+A recorded `.mcap` drive log (with odometry and lidar scans) to replay through the planar navigator and mapper.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `kind` | ["recording"] | `required` | none | Selects this variant. |
+| `path` | string | `required` | path | The recorded log file, relative to the folder in which the program runs. Unit: path. Default: required. |
+
+### DriveSource variant 3
+
+Real sensors connected to a Linux computer, recorded to a `.mcap` log while navigating live.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `gnss` | ReceiverConfig | `required` | none | The GNSS receiver. Unit: none (dimensionless or a table). Default: required. |
+| `imu` | ImuChipConfig | `required` | none | The IMU. Unit: none (dimensionless or a table). Default: required. |
+| `kind` | ["hardware"] | `required` | none | Selects this variant. |
+| `mocap` | MocapConfig or null | `null` | none | Optional OptiTrack motion capture in a surveyed hall. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `start` | StartHeadingConfig or null | `null` | none | Which way the robot points at the start. `None` if nobody knows: the estimator then finds it once the robot moves. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+
+### EstimatorConfig
+
+The settings of one estimator. In a config file, everything but the kind has a default, which is that of `new`.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `accel_bias_walk_m_s2_per_sqrt_s` | ["number","null"] | `null` | m/s²/√s | The random walk of the accelerometer bias, in m/s^2 per square root of a second. `None` is that which suits `imu`, if it is a grade or its datasheet says how stable its bias is, and otherwise 1e-3. |
+| `accel_noise_m_s2_per_sqrt_hz` | ["number","null"] | `null` | m/s²/√Hz | Accelerometer noise, in m/s^2 per square root of a hertz. `None` is that of `imu`, or 0.05 without one. |
+| `airspeed` | boolean | `false` | none | Whether an airspeed sensor is used. The estimator then also estimates the wind. |
+| `baro` | boolean | `false` | none | Whether a barometer corrects the height. The log's start must state how uncertain the bias is. |
+| `baro_bias_walk_m_per_sqrt_h` | ["number","null"] | `null` | m/√h | The random walk of the barometer's bias, in metres per square root of an hour. `None` is 6, as `InsNoise::baro_bias` suggests for the weather, and the only choice without `baro`. |
+| `gate` | boolean | `true` | none | Whether measurements that look wrong are rejected, as `GateConfig` describes. |
+| `gate_forced_after` | ["integer","null"] | `null` | none | Which failure in a row the gate fuses all the same, as `GateConfig::forced_after` describes. 0 means never. `None` is the default of `GateConfig`, and the only choice without a gate. |
+| `gate_inflation` | ["number","null"] | `null` | none | What the gate multiplies the variance of what was measured by after each rejection: 1 or more. `None` is the default of `GateConfig`, and the only choice without a gate. |
+| `gate_probability` | ["number","null"] | `null` | none | The probability that the gate accepts a good measurement: more than 0 and less than 1. `None` is the default of `GateConfig`, and the only choice without a gate. |
+| `gnss_lasting_error_ned_m` | array of number | `null` | m | How far off the receiver is for longer than one fix, as standard deviations along north, east and down in metres. The estimator adds it to the uncertainty of the position that it states, and does nothing else with it. `None` is what the receiver states of its fixes, and zeros are right for a simulated receiver whose errors are new in every fix. |
+| `gnss_lever_arm_m` | array of number | `[0.0,0.0,0.0]` | m | From the point that the estimator navigates to the GNSS antenna, in metres along the axes of the log's IMU data. For a phone recording these are the phone's own, not the vehicle's. |
+| `gnss_scale` | number | `1.0` | none | What the standard deviations that the GNSS receiver states are multiplied by, for position and velocity. It must be positive. |
+| `gnss_timing_error_s` | number | `0.0` | s | How far the time of a fix may be off without the receiver saying so, as a standard deviation in seconds. See `InsConfig::gnss_timing_error`. |
+| `gnss_unmodeled_velocity_m_s` | number | `0.0` | m/s | How far the velocity of a fix is off along each axis for reasons that the receiver doesn't state, as a standard deviation in m/s. See `InsConfig::unmodeled_gnss_velocity`. |
+| `gyro_bias_walk_rad_s_per_sqrt_s` | ["number","null"] | `null` | rad/s/√s | The random walk of the gyroscope bias, in rad/s per square root of a second. `None` is that which suits `imu`, if it is a grade or its datasheet says how stable its bias is, and otherwise 1e-5. |
+| `gyro_noise_rad_s_per_sqrt_hz` | ["number","null"] | `null` | rad/s/√Hz | Gyroscope noise, in rad/s per square root of a hertz. `None` is that of `imu`, or 1e-3 without one. |
+| `heading_search` | boolean | `true` | none | Whether to try several headings at once if the start of a run states its heading to no better than 22.5 degrees. See `HeadingSearch`. |
+| `imu` | ["lsm6dso","icm20602","icm20649","icm20689","icm42688p","bmi055","bmi088","adis16448","adis16470","adis16495","consumer","industrial","tactical","navigation","strategic"] | `null` | none | Which IMU it is, for its noise: a part, or a typical one of a grade, such as `tactical`. In a config file, its name. |
+| `imu_calibration` | boolean | `false` | none | Whether the estimator also learns the scale errors and the misalignment of the IMU, from how the vehicle turns and accelerates while it has fixes. It starts from those that are usual for `imu`, or for a cheap one that nobody has calibrated. That makes 18 states more, and each step of the filter takes about nine times as long. |
+| `imu_noise_scale` | ["number","null"] | `null` | none | What the noise of `imu` is multiplied by, because the vehicle shakes it. It must be positive. `None` is 1, and the only choice without `imu`. |
+| `kind` | EstimatorKind | `required` | none | Which estimator it is. |
+| `late_measurements` | LateMeasurements | `"rollback"` | none | What becomes of measurements that come late. A step is as long as `InsConfig::filter_interval` at most, and each measurement splits one. |
+| `least_airspeed_m_s` | ["number","null"] | `null` | m/s | The airspeed in m/s from which on the sensor is used, as `InsConfig::least_airspeed` describes. `None` is the default there, and the only choice without `airspeed`. |
+| `mag` | boolean | `false` | none | Whether a magnetometer corrects the heading. The log's start must state how uncertain the bias is, and the source needs a date. |
+| `mag_bias_walk_ut_per_sqrt_h` | ["number","null"] | `null` | µT/√h | The random walk of the magnetometer's bias, in microteslas per square root of an hour. `None` is 0, for a bias that stays the same, and the only choice without `mag`. |
+| `moves_nose_first` | boolean | `false` | none | Whether the vehicle only moves along its nose, as a rover and most boats do. The estimator then learns how much it accelerates. It needs `unaided_acceleration_m_s2`. See `InsConfig::moves_nose_first`. |
+| `name` | ["string","null"] | `null` | none | What the output calls the estimator, or `None` for the name of its kind. |
+| `sideslip_deg` | ["number","null"] | `null` | degrees | For an **aircraft that flies on its wings**: how far its nose is off from where it flies to through the air, as a standard deviation in degrees. `None` makes no use of that, as it has to be for a multirotor, and is the only choice without `airspeed`. See `InsConfig::sideslip`. |
+| `standstill` | boolean | `false` | none | For a vehicle on the ground: whether to make use of it when it stands still. The noise at rest and the deviations of the biases at the start say what counts as standing. |
+| `standstill_accel_noise_m_s2_per_sqrt_hz` | ["number","null"] | `null` | m/s²/√Hz | Accelerometer noise while the vehicle stands with its engine running, in m/s^2 per square root of a hertz. `None` is 0.006, which suits a phone in a car, and the only choice without `standstill`. With too much, a car that creeps passes for one that stands. |
+| `standstill_gyro_noise_rad_s_per_sqrt_hz` | ["number","null"] | `null` | rad/s/√Hz | Gyroscope noise while the vehicle stands with its engine running, in rad/s per square root of a hertz. `None` is 2e-4, which suits a phone in a car, and the only choice without `standstill`. |
+| `unaided_acceleration_m_s2` | ["number","null"] | `omit; see description` | m/s² | For a vehicle that flies: how much it accelerates on average over a second, as a standard deviation in m/s^2. With it, the estimator levels itself on gravity while it has no fixes. See `InsConfig::unaided_acceleration`. |
+| `unmodeled_magnetic_field_ut` | ["number","null"] | `null` | µT | How far the field at the magnetometer may be from the one that the filter expects, for all reasons but noise, in microteslas. `None` is the default of `InsConfig::unmodeled_magnetic_field`, and the only choice without `mag`. |
+| `wind_walk_m_s_per_sqrt_s` | ["number","null"] | `null` | m/s/√s | The random walk of the wind along north and east, in m/s per square root of a second. `None` is `WindWalk::LIGHT_TURBULENCE`, and the only choice without `airspeed`. |
+
+### EstimatorKind
+
+The estimator parts to choose from: an inertial navigation system with one of these filters.
+
+### EstimatorKind variant 1
+
+An extended Kalman filter.
+
+["ekf"]
+
+### EstimatorKind variant 2
+
+An unscented Kalman filter.
+
+["ukf"]
 
 ### FrameKind
 
@@ -96,6 +201,18 @@ A u-blox ZED-F9P with an RTK fix, 8 times a second. It is the best that this rec
 
 ["zedf9p-rtk"]
 
+### ImuChipConfig
+
+An ICM-42688-P on an SPI bus.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `bus` | string | `required` | none | The device, such as `/dev/spidev0.0`. Unit: path. Default: required. |
+| `bus_speed_hz` | integer | `8000000` | none | The bits per second on the bus. The chip takes 24 million at most. Unit: Hz. Default: `8000000`. |
+| `rate_hz` | integer | `1000` | none | How many samples it takes in a second: 500, 1000, 2000 or 4000. Unit: Hz. Default: `1000`. |
+| `x_axis` | SensorAxis | `required` | none | Where the x-axis that is printed on the chip points. Unit: none (dimensionless or a table). Default: required. |
+| `y_axis` | SensorAxis | `required` | none | Where its y-axis points. Unit: none (dimensionless or a table). Default: required. |
+
 ### ImuConfig
 
 An IMU: its noise, and how its biases wander. The biases with which it starts are those that a calibration leaves.
@@ -117,6 +234,28 @@ The part of a receiver's error that changes slowly, as from the ionosphere and f
 | --- | --- | --- | --- | --- |
 | `position_ned_m` | array of number | `required` | m | The standard deviations to the north, to the east and down, in metres. Unit: metres. Default: required. |
 | `time_constant_s` | number | `required` | s | How long an error lasts, in seconds: after this time, all but 1/e of it is forgotten. Unit: seconds. Default: required. |
+
+### LateMeasurements
+
+What an estimator does about a measurement that comes late: after IMU data that are from after it.
+
+### LateMeasurements variant 1
+
+Reports it as unused.
+
+["unused"]
+
+### LateMeasurements variant 2
+
+Goes back to its time and calculates anew what came after it, from the last 64 steps.
+
+["rollback"]
+
+### LateMeasurements variant 3
+
+Has a filter that stays behind by 40 steps. Up to 32 measurements wait for it.
+
+["delayed_horizon"]
 
 ### LidarModel
 
@@ -174,6 +313,54 @@ A map that a robot has before it sets out, and where it stands on it.
 | `heading_sigma_deg` | number | `5.0` | degrees | How far the heading may be off, as a standard deviation. At most 10. Unit: degrees. Default: `5.0`. |
 | `north_m` | number | `required` | m | How far to the north of the origin of the map the robot stands, in metres, as far as you know. Unit: metres. Default: required. |
 | `position_sigma_m` | number | `0.1` | m | How far the place may be off along each axis, as a standard deviation. At most 0.3. Unit: metres. Default: `0.1`. |
+
+### MocapConfig
+
+OptiTrack motion capture over NatNet, with the origin and axes of the hall on Earth.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `heading_sigma_deg` | number | `1.0` | degrees | The heading standard deviation, including uncertainty in the rigid body's alignment. Unit: degrees. Default: `1.0`. |
+| `height_m` | number | `required` | m | The height of the hall origin above the ellipsoid. Unit: metres. Default: required. |
+| `interface` | string | `required` | none | The IPv4 address of this computer on the network connected to Motive. Unit: IPv4 address. Default: required. |
+| `latitude_deg` | number | `required` | degrees | The latitude of the hall origin, north positive. Unit: degrees. Default: required. |
+| `lever_arm_m` | array of number | `[0.0,0.0,0.0]` | m | From the IMU to the rigid-body pivot, along forward, right and down. Unit: metres. Default: `[0.0, 0.0, 0.0]`. |
+| `longitude_deg` | number | `required` | degrees | The longitude of the hall origin, east positive. Unit: degrees. Default: required. |
+| `motive` | string | `required` | none | The IPv4 address of the computer that runs Motive. Unit: IPv4 address. Default: required. |
+| `motive_port` | integer | `1510` | none | The UDP port on which Motive accepts commands. Unit: none (dimensionless or a table). Default: `1510`. |
+| `position_sigma_m` | number | `0.005` | m | The position standard deviation on each axis. A larger marker error reported by Motive takes precedence. Unit: metres. Default: `0.005`. |
+| `rigid_body` | integer | `required` | none | The Streaming ID of the vehicle's rigid body in Motive. Unit: none (dimensionless or a table). Default: required. |
+| `up` | MocapUp | `"y"` | none | Which of Motive's axes points up. Unit: none (dimensionless or a table). Default: `"y"`. |
+| `x_axis_deg` | number | `required` | degrees | The heading of Motive's x-axis, clockwise from north. Unit: degrees. Default: required. |
+
+### MocapUp
+
+Which axis points up in Motive's streaming settings.
+
+### MocapUp variant 1
+
+The y-axis, as in Motive's default.
+
+["y"]
+
+### MocapUp variant 2
+
+The z-axis.
+
+["z"]
+
+### MountingConfig
+
+Where a camera is on a vehicle: from the point whose place is asked for to the lens.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `down_m` | number | `0.0` | m | Down. Unit: metres. Default: `0.0`. |
+| `forward_m` | number | `0.0` | m | Forward. Unit: metres. Default: `0.0`. |
+| `heading_deg` | number | `0.0` | degrees | How far to the right it looks. Unit: degrees. Default: `0.0`. |
+| `pitch_deg` | number | `0.0` | degrees | How far up it looks. Unit: degrees. Default: `0.0`. |
+| `right_m` | number | `0.0` | m | To the right. Unit: metres. Default: `0.0`. |
+| `roll_deg` | number | `0.0` | degrees | How the camera is turned about its line of sight. Unit: degrees. Default: `0.0`. |
 
 ### NavigationConfig
 
@@ -313,6 +500,17 @@ A range finder that looks down.
 | `limit_m` | number | `40.0` | m | From how far away it sees the ground, in metres. Unit: metres. Default: `40.0`. |
 | `noise_m` | number | `0.03` | m | The standard deviation of the noise, in metres. Unit: metres. Default: `0.03`. |
 
+### ReceiverConfig
+
+A GNSS receiver of u-blox, from the ninth generation on.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `baud_rate` | ["integer","null"] | `null` | none | The bits per second of its serial port, as the receiver is set. `None` if it is connected with its own USB port. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `interval_s` | number | `0.2` | s | The time from one fix to the next, in seconds. Unit: seconds. Default: `0.2`. |
+| `latency_s` | number | `0.05` | s | How long the receiver calculates before it sends a fix, in seconds. Unit: seconds. Default: `0.05`. |
+| `port` | string | `required` | none | The device, such as one in `/dev/serial/by-id`. Unit: path. Default: required. |
+
 ### RobotConfig
 
 The robot of a drive.
@@ -331,15 +529,45 @@ A small round robot with two driven wheels: a `LidarRobot`.
 
 ["differential-drive"]
 
-### RoomsSource
+### SensorAxis
 
-The simulated rooms, with their random numbers.
+A direction of the vehicle.
 
-| Key | Type / values | Default | Unit | Description |
-| --- | --- | --- | --- | --- |
-| `kind` | SimulatorKind | `required` | none | What kind of source it is. A drive has only this one. Unit: none (dimensionless or a table). Default: required. |
-| `rooms` | ["string","null"] | `null` | path | The floor plan of the rooms. The path is relative to the folder in which the program runs. `None` is the office that comes with it. Unit: path. Default: omitted; see the description for its effect. |
-| `seed` | integer | `required` | none | Which random numbers the sensors get. The same config with the same seed gives the same drive, bit for bit. Unit: none (dimensionless or a table). Default: required. |
+### SensorAxis variant 1
+
+To the front.
+
+["forward"]
+
+### SensorAxis variant 2
+
+To the back.
+
+["backward"]
+
+### SensorAxis variant 3
+
+To the right.
+
+["right"]
+
+### SensorAxis variant 4
+
+To the left.
+
+["left"]
+
+### SensorAxis variant 5
+
+Downwards.
+
+["down"]
+
+### SensorAxis variant 6
+
+Upwards.
+
+["up"]
 
 ### SensorFile
 
@@ -363,6 +591,7 @@ The sensors that a vehicle carries. One that is `None` isn't there.  Some of the
 | `mag` | MagConfig or null | `null` | none | The magnetometer. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |
 | `odometry` | array of OdometrySensorConfig | `[]` | none | What shows how the vehicle moves over the ground: up to two, each written `[[odometry]]`. Unit: none (dimensionless or a table). Default: `[]`. |
 | `range` | RangeConfig or null | `null` | none | The range finder that looks down, for a landing. The estimator only uses it in a local frame. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |
+| `tags` | TagsConfig or null | `null` | none | A camera, AprilTags of known places, and optional images to locate in the tag map. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 
 ### SensorsSection
 
@@ -380,15 +609,72 @@ A package file.
 
 SensorFile
 
-### SimulatorKind
+### StartHeadingConfig
 
-The kind of a flight's source.
+Which way the vehicle points while it stands at the start.
 
-### SimulatorKind variant 1
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `heading_deg` | number | `required` | degrees | The heading in degrees, clockwise from north. Unit: degrees. Default: required. |
+| `heading_sigma_deg` | number | `required` | degrees | How far off that may be, as a standard deviation in degrees. Unit: degrees. Default: required. |
 
-The simulator.
+### Surface
 
-["simulator"]
+What a tag can be on.
+
+### Surface variant 1
+
+An upright wall, on which the tag is upright, too.
+
+["wall"]
+
+### Surface variant 2
+
+A level floor.
+
+["floor"]
+
+### Surface variant 3
+
+A level ceiling.
+
+["ceiling"]
+
+### TagConfig
+
+A tag of the family tag36h11.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `direction_deg` | number | `required` | degrees | Which way the wall faces, clockwise from north. On a floor or a ceiling, where the upper edge of the tag points. Unit: degrees. Default: required. |
+| `east_m` | number | `required` | m | How far east. Unit: metres. Default: required. |
+| `height_m` | number | `required` | m | How high. Unit: metres. Default: required. |
+| `north_m` | number | `required` | m | How far north its middle is. Unit: metres. Default: required. |
+| `number` | integer | `required` | none | Its number. Unit: none (dimensionless or a table). Default: required. |
+| `on` | Surface | `required` | none | What it is on. Unit: none (dimensionless or a table). Default: required. |
+| `size_m` | number | `required` | m | The length of an edge of its black square. Unit: metres. Default: required. |
+
+### TagUncertaintyConfig
+
+Standard deviations of what the place is worked out from.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `corner_px` | number | `0.3` | none | Of a corner in the picture, along each axis. Unit: px. Default: `0.3`. |
+| `place_m` | number | `0.01` | m | Of the place of a tag, along each axis. Unit: metres. Default: `0.01`. |
+| `turn_deg` | number | `0.5` | degrees | Of how the tags and the camera are turned. Unit: degrees. Default: `0.5`. |
+
+### TagsConfig
+
+A camera on a vehicle and tags of known places.  # Examples  ``` use brant_cli::config::{Surface, TagsConfig};  let file = r#"     calibration = "camera.yaml"      [[tags]]     number = 7     size_m = 0.2     north_m = 5.0     east_m = 0.0     height_m = 1.5     on = "wall"     direction_deg = 180.0 "#; let config: TagsConfig = toml::from_str(file)?; assert_eq!(config.tags[0].on, Surface::Wall); assert_eq!(config.uncertainty.corner_px, 0.3); # Ok::<(), toml::de::Error>(()) ```
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `calibration` | string | `required` | none | The calibration file of the camera, from ROS or `OpenCV`. Unit: path. Default: required. |
+| `mounting` | MountingConfig | `{"down_m":0.0,"forward_m":0.0,"heading_deg":0.0,"pitch_deg":0.0,"right_m":0.0,"roll_deg":0.0}` | none | Where the camera is on the vehicle. Unit: none (dimensionless or a table). Default: `{"down_m":0.0,"forward_m":0.0,"heading_deg":0.0,"pitch_deg":0.0,"right_m":0.0,"roll_deg":0.0}`. |
+| `pictures` | array of string | `[]` | none | PNG or JPEG camera images to locate in the tag map. The vehicle command writes the results to `tags.txt`. Unit: paths. Default: `[]`. |
+| `tags` | array of TagConfig | `required` | none | The tags. Unit: none (dimensionless or a table). Default: required. |
+| `uncertainty` | TagUncertaintyConfig | `{"corner_px":0.3,"place_m":0.01,"turn_deg":0.5}` | none | How exact everything is. Unit: none (dimensionless or a table). Default: `{"corner_px":0.3,"place_m":0.01,"turn_deg":0.5}`. |
 
 ### ZoneConfig
 

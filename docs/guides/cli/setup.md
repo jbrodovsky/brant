@@ -1,6 +1,6 @@
 # Set up a config file
 
-Generate a working starter TOML file for `brant` commands, or answer prompts to fill in a flight, route or mission file.
+Generate a working starter TOML file for a vehicle command, or answer prompts to fill in a flight or mission file.
 
 ## Before you start
 
@@ -17,8 +17,8 @@ brant setup > flight.toml
 brant fly flight.toml
 ```
 
-Pass `-o` / `--output FILE.toml` to write directly to a new file. Pass a `KIND` argument (`flight`, `route`, `mission`,
-`drive`, `sail`, `record` or `tags`) to generate a template for another command. See the
+Pass `-o` / `--output FILE.toml` to write directly to a new file. Pass a `KIND` argument (`flight`, `drive`, `sail`
+or `mission`) to choose a template. See the
 [command-line reference](../../reference/cli.md#brant-setup) for all kinds and options.
 
 Every generated file works as printed. Optional keys are commented out with their defaults and descriptions:
@@ -63,12 +63,9 @@ Press Enter to accept the default in brackets. Invalid answers are asked again. 
 template with your answers filled in, so every other option remains visible. If you choose a mission and name a file that
 does not exist yet, `setup` offers to create that file as well.
 
-Guided mode also works for routes and missions:
-
-- `brant setup route --guided` asks for the goal, clearance, expected wind, hills and fences for [`brant plan`](plan.md).
-- `brant setup mission --guided` asks for the take-off, waypoints, hold times, ending and fences for a
-  [mission](../../concepts/missions.md). Impossible items, such as a waypoint at the take-off point, are rejected immediately;
-  if a path crosses a fence, you can move the waypoint or the fence.
+`brant setup mission --guided` asks for the take-off, waypoints, hold times, ending and fences for a
+[mission](../../concepts/missions.md). Impossible items, such as a waypoint at the take-off point, are rejected immediately.
+If a path crosses a fence, move the waypoint or the fence.
 
 ## Check the result
 
@@ -78,11 +75,11 @@ the vehicle cannot fly, such as excessive wind, `setup` reports it and names wha
 ## Limits
 
 - `brant setup` never overwrites an existing file when writing with `--output` or `--guided`.
-- `brant setup drive`, `brant setup sail`, `brant setup record` and `brant setup tags` do not support `--guided` yet.
+- `--guided` is available for `flight` and `mission`.
 
 ## Next
 
 - [Fly a simulated aircraft](fly.md) with the generated config.
 - Look up all `brant setup` arguments in the [command-line reference](../../reference/cli.md#brant-setup), and config keys
-  in the [`fly`](../../reference/config-fly.md), [`plan`](../../reference/config-plan.md),
-  [`drive`](../../reference/config-drive.md) and [`sail`](../../reference/config-sail.md) references.
+  in the [`fly`](../../reference/config-fly.md), [`drive`](../../reference/config-drive.md) and
+  [`sail`](../../reference/config-sail.md) references.

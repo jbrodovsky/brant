@@ -314,9 +314,12 @@ fn a_multirotor() {
     let vehicle = Multirotor::new(&x500::properties(), &x500::response()).unwrap();
     let law = x500::path_laws(speed).unwrap().line_of_sight;
     let plane = plane(250.0);
+    let brant_cli::config::FlightSource::Simulator { seed, date, .. } = config.source else {
+        panic!("expected simulator source");
+    };
     let by_hand = ByHand {
-        seed: config.source.seed,
-        date: config.source.date.unwrap(),
+        seed,
+        date: date.unwrap(),
         plane,
         wind: Wind::Calm,
         airframe: physics::Multirotor::x500().unwrap(),
@@ -368,9 +371,12 @@ fn a_fixed_wing() {
     assert!(trim.pitch.get::<radian>() > 0.0);
     let plane = plane(250.0);
     let to_the_north = Vec3::north_east_down::<meter_per_second>(25.0, 0.0, 0.0);
+    let brant_cli::config::FlightSource::Simulator { seed, date, .. } = config.source else {
+        panic!("expected simulator source");
+    };
     let by_hand = ByHand {
-        seed: config.source.seed,
-        date: config.source.date.unwrap(),
+        seed,
+        date: date.unwrap(),
         plane,
         wind: Wind::Calm,
         airframe: Aerosonde::new().unwrap(),
@@ -407,6 +413,7 @@ fn assert_no_defaults(config: &FlightConfig) {
         airspeed,
         // A flight refuses it.
         lidar: _,
+        tags: _,
     } = config.sensors.clone().unwrap();
     let ImuConfig {
         model,

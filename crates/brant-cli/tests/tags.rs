@@ -1,4 +1,4 @@
-//! `brant tags` on pictures of a simulated camera.
+//! Vehicle AprilTag localization on pictures of a simulated camera.
 
 // Says that the helpers are test code too, so that Clippy lets them unwrap.
 #![cfg(test)]
@@ -72,7 +72,6 @@ fn folder(name: &str) -> PathBuf {
     fs::remove_dir_all(&folder).ok();
     fs::create_dir_all(&folder).unwrap();
     fs::write(folder.join("camera.yaml"), CALIBRATION).unwrap();
-    fs::write(folder.join("tags.toml"), CONFIG).unwrap();
     folder
 }
 
@@ -89,12 +88,16 @@ fn take(path: &Path, heading: f64) {
     image::save_buffer(path, &pixels, 640, 480, image::ExtendedColorType::L8).unwrap();
 }
 
-fn brant(folder: &Path, arguments: &[&str]) -> Output {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_brant"));
-    command
+fn brant(folder: &Path, config: &str, pictures: &[&str]) -> Output {
+    let flight = brant_cli::setup::FileKind::Flight.template();
+    let tags = config
+        .replace("[mounting]", "[sensors.tags.mounting]")
+        .replace("[[tags]]", "[[sensors.tags.tags]]");
+    let config = format!("{flight}\n[sensors.tags]\npictures = {pictures:?}\n{tags}");
+    fs::write(folder.join("flight.toml"), config).unwrap();
+    Command::new(env!("CARGO_BIN_EXE_brant"))
         .current_dir(folder)
-        .arg("tags")
-        .args(arguments)
+        .args(["fly", "flight.toml", "-o", "out"])
         .output()
         .unwrap()
 }
@@ -105,9 +108,9 @@ fn it_says_where_pictures_were_taken() {
     take(&folder.join("seen.png"), 25.0);
     take(&folder.join("seen.jpg"), 25.0);
     take(&folder.join("away.png"), 200.0);
-    let done = brant(&folder, &["tags.toml", "seen.png", "seen.jpg", "away.png"]);
+    let done = brant(&folder, CONFIG, &["seen.png", "seen.jpg", "away.png"]);
     assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
-    let printed = String::from_utf8(done.stdout).unwrap();
+    let printed = fs::read_to_string(folder.join("out/tags.txt")).unwrap();
     let lines: Vec<_> = printed.lines().collect();
     for (line, name) in lines[1..3].iter().zip(["seen.png", "seen.jpg"]) {
         let words: Vec<_> = line.split_whitespace().collect();
@@ -124,24 +127,42 @@ fn it_says_where_pictures_were_taken() {
 #[test]
 fn it_says_what_is_wrong() {
     let folder = folder("wrong");
-    let error = |arguments: &[&str]| {
-        let done = brant(&folder, arguments);
+    let error = |config: &str, picture: &str| {
+        let done = brant(&folder, config, &[picture]);
         assert_eq!(done.status.code(), Some(1));
         assert_eq!(done.stdout, b"");
         String::from_utf8(done.stderr).unwrap()
     };
     fs::write(folder.join("words.png"), "no picture").unwrap();
-    assert!(error(&["tags.toml", "words.png"]).starts_with("error: words.png: "));
+    assert!(error(CONFIG, "words.png").starts_with("error: words.png: "));
     image::save_buffer(folder.join("small.png"), &[0; 12], 4, 3, image::ExtendedColorType::L8).unwrap();
     assert_eq!(
-        error(&["tags.toml", "small.png"]),
+        error(CONFIG, "small.png"),
         "error: small.png: it has 4 times 3 pixels, and the calibration is for 640 times 480\n"
     );
-    fs::write(folder.join("twice.toml"), CONFIG.replace("number = 4", "number = 3")).unwrap();
     assert_eq!(
-        error(&["twice.toml", "small.png"]),
+        error(&CONFIG.replace("number = 4", "number = 3"), "small.png"),
         "error: two tags have the number 3, so nobody can tell them apart\n"
     );
     fs::remove_file(folder.join("camera.yaml")).unwrap();
-    assert!(error(&["tags.toml", "small.png"]).starts_with("error: camera.yaml: "));
+    assert!(error(CONFIG, "small.png").starts_with("error: camera.yaml: "));
+}
+
+#[test]
+fn a_tag_report_cannot_replace_the_replayed_recording() {
+    let folder = folder("recording-collision");
+    take(&folder.join("seen.png"), 25.0);
+    let done = brant(&folder, CONFIG, &["seen.png"]);
+    assert!(done.status.success());
+    let input = folder.join("out/tags.txt");
+    fs::copy(folder.join("out/flight.mcap"), &input).unwrap();
+    let original = fs::read(&input).unwrap();
+    let done = Command::new(env!("CARGO_BIN_EXE_brant"))
+        .current_dir(&folder)
+        .args(["fly", "flight.toml", "--replay", "out/tags.txt", "-o", "out"])
+        .output()
+        .unwrap();
+    assert!(!done.status.success());
+    assert!(String::from_utf8_lossy(&done.stderr).contains("separate path"));
+    assert_eq!(fs::read(input).unwrap(), original);
 }

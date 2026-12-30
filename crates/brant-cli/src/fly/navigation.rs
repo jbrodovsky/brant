@@ -303,13 +303,13 @@ pub(super) struct EstimatorSetup<'a> {
 }
 
 impl<'a> EstimatorSetup<'a> {
-    /// That of a flight.
-    pub(super) fn of(config: &'a FlightConfig) -> Self {
+    /// That of a flight on `date`.
+    pub(super) fn of(config: &'a FlightConfig, date: Option<Date>) -> Self {
         Self {
             config: &config.estimator,
             for_every_imu: &config.for_every_imu,
             sensors: config.sensors_on_board(),
-            date: config.source.date,
+            date,
         }
     }
 

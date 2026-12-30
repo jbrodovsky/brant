@@ -1,7 +1,8 @@
-//! What `brant plan` plans a mission for: the vehicle, the goal, and what is in the way.
+//! Route planning configs: standalone [`RouteConfig`] files and inline `[route]` sections in [`FlightConfig`](super::FlightConfig).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
+use serde::de::Error as _;
 use serde::{Deserialize, Deserializer};
 
 use super::mission::fence_sections;
@@ -102,6 +103,66 @@ impl RouteConfig {
 
 fn hill_sections<'de, D: Deserializer<'de>>(sections: D) -> Result<Vec<HillConfig>, D::Error> {
     numbered_sections(sections, "hill")
+}
+
+/// Where a flight gets its planned route from: inline settings or a standalone [`RouteConfig`] file.
+#[derive(Clone, Debug, PartialEq)]
+pub enum RoutePlanConfig {
+    /// Inline route settings. The vehicle comes from `[vehicle]`, the start height from `[source.start].height_m`, and
+    /// `wind_m_s` defaults to the mean wind speed of `[source.wind]`.
+    Inline(Box<InlineRouteConfig>),
+    /// A standalone [`RouteConfig`] file, relative to the folder in which the program runs.
+    File(PathBuf),
+}
+
+impl<'de> Deserialize<'de> for RoutePlanConfig {
+    fn deserialize<D: Deserializer<'de>>(section: D) -> Result<Self, D::Error> {
+        let mut keys = toml::Table::deserialize(section)?;
+        match keys.remove("file") {
+            None => InlineRouteConfig::deserialize(keys)
+                .map(|config| Self::Inline(Box::new(config)))
+                .map_err(|error| D::Error::custom(format!("`[route]`: {}", error.to_string().trim_end()))),
+            Some(toml::Value::String(file)) if keys.is_empty() => Ok(Self::File(file.into())),
+            Some(toml::Value::String(_)) => Err(D::Error::custom(
+                "`file` in `[route]` names a whole route file, so nothing can stand beside it: change that file",
+            )),
+            Some(_) => Err(D::Error::custom("`file` in `[route]` must be a text in quotes")),
+        }
+    }
+}
+
+/// Inline route settings under `[route]` in a [`FlightConfig`](super::FlightConfig).
+///
+/// The vehicle comes from `[vehicle]`, the height above the ellipsoid from `[source.start].height_m`, and `wind_m_s`
+/// defaults to the mean wind speed of `[source.wind]`.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InlineRouteConfig {
+    /// How close the vehicle may come to the ground and to the border of a fence, in metres. This has to cover the
+    /// errors of its navigation and of its height. The room that it needs to turn comes on top.
+    /// Unit: metres. Default: required.
+    pub clearance_m: f64,
+    /// The most wind to expect, from anywhere, in m/s. `None` uses the mean wind speed of `[source.wind]`.
+    #[serde(default)]
+    /// Unit: m/s. Default: omitted; see the description for its effect.
+    pub wind_m_s: Option<f64>,
+    /// How high the vehicle climbs before it flies to the first waypoint, in metres.
+    /// Unit: metres. Default: required.
+    pub take_off_height_m: f64,
+    /// Where it is to go.
+    /// Unit: none (dimensionless or a table). Default: required.
+    pub goal: GoalConfig,
+    /// The part of the world that the route may use. The ground there is as high as the start, but for the hills.
+    /// Unit: none (dimensionless or a table). Default: required.
+    pub ground: GroundConfig,
+    /// The hills. There can be none.
+    #[serde(default, deserialize_with = "hill_sections")]
+    /// Unit: none (dimensionless or a table). Default: `[]`.
+    pub hill: Vec<HillConfig>,
+    /// Where the vehicle may be. There can be no fence. The planned mission gets them too.
+    #[serde(default, deserialize_with = "fence_sections")]
+    /// Unit: none (dimensionless or a table). Default: `[]`.
+    pub fence: Vec<FenceConfig>,
 }
 
 /// The place where a mission begins and ends.

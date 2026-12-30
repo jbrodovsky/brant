@@ -1,4 +1,4 @@
-# Where tags hang and how a camera sits on a vehicle, for `brant tags`: it says where
+# Where tags hang and how a camera sits on a vehicle, for AprilTag localization: it says where
 # pictures were taken.
 #
 # The end of a key is its unit. An unknown key is an error.
@@ -6,6 +6,7 @@
 # What the calibration of the camera has left: the YAML file of ROS's
 # camera_calibration, or of OpenCV's calibration sample.
 calibration = "camera.yaml"
+#pictures = []
 
 # From the point whose place you want, usually the IMU, to the lens. With all angles
 # at zero, the camera looks ahead. A pitch of -90 lets it look down.

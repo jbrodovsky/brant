@@ -1,4 +1,4 @@
-//! `brant outage` as a command: its output, its plot and its errors.
+//! `brant doctor outage` as a command: its output, its plot and its errors.
 
 // Says that the helpers are test code too, so that Clippy lets them unwrap.
 #![cfg(test)]
@@ -20,10 +20,10 @@ fn new_folder(name: &str) -> PathBuf {
     folder
 }
 
-/// Runs `brant outage` with these `arguments`, and gives the exit code with what it printed.
+/// Runs `brant doctor outage` with these `arguments`, and gives the exit code with what it printed.
 fn outage(folder: &Path, arguments: &[&str]) -> (Option<i32>, String) {
     let output = Command::new(env!("CARGO_BIN_EXE_brant"))
-        .arg("outage")
+        .args(["doctor", "outage"])
         .args(arguments)
         .current_dir(folder)
         .output()
@@ -68,6 +68,11 @@ fn a_flight_of_brant_drifts_without_gnss() {
     let (code, words) = outage(&folder, &["flight.mcap", "--every-s", "0"]);
     assert_eq!(code, Some(1));
     assert!(words.contains("at least 1 s"), "{words}");
+
+    let before = fs::read(folder.join("flight.mcap")).unwrap();
+    let (code, words) = outage(&folder, &["flight.mcap", "--length-s", "20", "--json", "flight.mcap"]);
+    assert_eq!(code, Some(1), "{words}");
+    assert_eq!(fs::read(folder.join("flight.mcap")).unwrap(), before);
 }
 
 #[test]

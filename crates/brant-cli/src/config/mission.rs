@@ -14,7 +14,7 @@ use super::sections::{numbered_sections, part_section};
 /// A mission as a file has it: its items, and the fences around it.
 ///
 /// All places and heights are from the start, which is where the vehicle stands when it is armed. Both vehicles can fly
-/// the same file, and `brant plan` writes one. Its text as TOML is what [`Display`](fmt::Display) prints.
+/// the same file, and `brant fly` writes one for a planned route. Its text as TOML is what [`Display`](fmt::Display) prints.
 ///
 /// # Examples
 ///

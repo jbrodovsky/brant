@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 use std::{panic, thread};
 
 use brant_cli::config::{
-    ArmingConfig, ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig,
-    ImuKey, LateMeasurements, MissionSource, OutageConfig, Output, RouteConfig, SensorsConfig, SimulatorKind,
-    SimulatorSource, StartConfig, VehicleConfig, VehicleKind, WindConfig,
+    ArmingConfig, ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, FlightSource,
+    GuidanceConfig, ImuKey, LateMeasurements, MissionSource, OutageConfig, Output, RouteConfig, SensorsConfig,
+    StartConfig, VehicleConfig, VehicleKind, WindConfig,
 };
 use brant_cli::fly::{self, BadEnd, FlightError, FlightPart, FlightSummary, StageSummary};
 use brant_cli::plan::plan_mission;
@@ -201,10 +201,10 @@ fn both_vehicles_fly_a_planned_mission_round_a_forbidden_area() {
         let mut config = demo(vehicle, &folder);
         let mut route = RouteConfig::read(&demo_folder().join("../route.toml")).unwrap();
         route.vehicle.kind = vehicle;
-        assert_eq!(
-            route.start.height_above_ellipsoid_m,
-            config.source.start.unwrap().height_m
-        );
+        let FlightSource::Simulator { start, .. } = &config.source else {
+            panic!("expected simulator source");
+        };
+        assert_eq!(route.start.height_above_ellipsoid_m, start.unwrap().height_m);
         let planned = plan_mission(&route).unwrap();
         let path = folder.join("mission.toml");
         fs::write(&path, planned.to_string()).unwrap();
@@ -243,7 +243,10 @@ fn true_track(log: &Path) -> Vec<Place> {
 #[test]
 fn the_aircraft_reaches_its_line_on_the_way_there_too() {
     let mut config = demo(VehicleKind::FixedWing, &folder("no_outage"));
-    config.source.gnss_outage = None;
+    let FlightSource::Simulator { gnss_outage, .. } = &mut config.source else {
+        panic!("expected simulator source");
+    };
+    *gnss_outage = None;
     let summary = fly::run(&config).unwrap();
     check(VehicleKind::FixedWing, &summary);
     assert_eq!(summary.outage, None);
@@ -319,8 +322,8 @@ fn all_32_combinations_fly_the_demo_within_the_limits() {
 /// The demo of the multirotor, made in code.
 fn in_code(output: &Path) -> FlightConfig {
     FlightConfig {
-        source: SimulatorSource {
-            kind: SimulatorKind::Simulator,
+        route: None,
+        source: FlightSource::Simulator {
             seed: 1,
             date: Some(Date {
                 year: 2026,
@@ -402,12 +405,15 @@ fn code_and_file_give_the_same_bytes_and_so_does_a_replay() {
     }
 
     let flown = from_file.join("flight.mcap");
+    let FlightSource::Simulator { date, .. } = config.source else {
+        panic!("expected simulator source");
+    };
     replay::run(&ReplayConfig {
         withhold: None,
         corrupt: None,
         source: Source::Recording {
             path: flown.clone(),
-            date: config.source.date,
+            date,
             align: false,
         },
         estimator: vec![config.estimator],
@@ -448,7 +454,10 @@ fn refused(change: impl FnOnce(&mut FlightConfig), parts: &[&str]) {
 #[test]
 fn an_estimator_that_states_a_lasting_error_takes_off_if_the_config_allows_for_it() {
     let mut config = demo(VehicleKind::Multirotor, &folder("lasting_error"));
-    config.source.gnss_outage = None;
+    let FlightSource::Simulator { gnss_outage, .. } = &mut config.source else {
+        panic!("expected simulator source");
+    };
+    *gnss_outage = None;
     config.estimator.gnss_lasting_error_ned_m = Some([3.5, 3.5, 5.25]);
     let message = fly::run(&config).unwrap_err().to_string();
     for part in ["gave up its take-off", "position", "height", "[arming]"] {
@@ -493,19 +502,30 @@ fn what_cannot_be_flown_is_refused_before_anything_is_written() {
     };
     refused(legs, &["[arming]", "legs"]);
     refused(
-        |config| config.source.start.as_mut().unwrap().speed_m_s = Some(5.0),
+        |config| {
+            let FlightSource::Simulator { start, .. } = &mut config.source else {
+                panic!("expected simulator source");
+            };
+            start.as_mut().unwrap().speed_m_s = Some(5.0);
+        },
         &["speed_m_s", "at rest"],
     );
     let outage = |begin_s, duration_s| {
         move |config: &mut FlightConfig| {
-            config.source.gnss_outage = Some(OutageConfig { begin_s, duration_s });
+            let FlightSource::Simulator { gnss_outage, .. } = &mut config.source else {
+                panic!("expected simulator source");
+            };
+            *gnss_outage = Some(OutageConfig { begin_s, duration_s });
         }
     };
     refused(outage(-1.0, 30.0), &["[source]", "gnss_outage.begin_s"]);
     refused(outage(1.0, 0.0), &["[source]", "gnss_outage.duration_s"]);
     refused(outage(1.0, f64::NAN), &["[source]", "gnss_outage.duration_s"]);
     let without_mag = |config: &mut FlightConfig| {
-        config.source.mag_outage = Some(OutageConfig {
+        let FlightSource::Simulator { mag_outage, .. } = &mut config.source else {
+            panic!("expected simulator source");
+        };
+        *mag_outage = Some(OutageConfig {
             begin_s: 1.0,
             duration_s: 0.0,
         });
@@ -540,7 +560,10 @@ fn an_item_or_a_fence_that_cannot_be_is_named() {
 fn a_vehicle_that_never_gets_ready_says_why() {
     let folder = folder("not_ready");
     let mut config = demo(VehicleKind::FixedWing, &folder);
-    config.source.gnss_outage = Some(OutageConfig {
+    let FlightSource::Simulator { gnss_outage, .. } = &mut config.source else {
+        panic!("expected simulator source");
+    };
+    *gnss_outage = Some(OutageConfig {
         begin_s: 0.0,
         duration_s: 1e4,
     });
@@ -609,7 +632,10 @@ fn an_imu_that_is_as_good_as_stated_takes_off_however_strict_the_limit_is() {
     for seed in 0..3 {
         let mut config = with_noisy_imu(1.0, "as_good_as_stated");
         config.arming.most_imu_noise = Some(1.0);
-        config.source.seed = seed;
+        let FlightSource::Simulator { seed: config_seed, .. } = &mut config.source else {
+            panic!("expected simulator source");
+        };
+        *config_seed = seed;
         let summary = fly::run(&config).unwrap();
         assert_eq!(summary.noisy_imu, None);
         assert!(summary.mission.unwrap().touchdown.is_some());
@@ -652,7 +678,10 @@ fn a_mission_without_a_magnetometer_or_gnss_is_refused_before_the_start() {
 #[test]
 fn only_an_airspeed_that_stays_bad_in_the_air_is_a_failure() {
     let mut config = demo(VehicleKind::FixedWing, &folder("still-air"));
-    config.source.wind = WindConfig::None {};
+    let FlightSource::Simulator { wind, .. } = &mut config.source else {
+        panic!("expected simulator source");
+    };
+    *wind = WindConfig::None {};
     let summary = fly::run(&config).unwrap();
     assert!(summary.failures.is_empty(), "{summary}");
 

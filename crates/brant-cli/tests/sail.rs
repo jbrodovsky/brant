@@ -7,7 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use brant_cli::config::{CurrentConfig, FlightConfig, OutageConfig, SailConfig, WavesConfig};
+use brant_cli::config::{CurrentConfig, FlightConfig, OutageConfig, SailConfig, SailSource, WavesConfig};
 use brant_cli::fly::{FlightError, FlightSummary, Medium};
 use brant_cli::sail;
 use strapdown::uom::si::f64::Length;
@@ -81,11 +81,14 @@ fn assert_close(summary: &FlightSummary, limit: f64) {
 fn it_goes_there_and_back_in_a_current_and_waves() {
     let folder = folder("there_and_back");
     let mut config = there_and_back(&folder);
-    config.source.current = CurrentConfig {
+    let SailSource::Simulator { current, waves, .. } = &mut config.source else {
+        panic!("expected simulator source");
+    };
+    *current = CurrentConfig {
         to_north_m_s: -0.2,
         to_east_m_s: 0.4,
     };
-    config.source.waves = Some(WavesConfig {
+    *waves = Some(WavesConfig {
         height_m: 0.2,
         period_s: 2.5,
         towards_deg: 90.0,
@@ -108,7 +111,10 @@ fn it_goes_there_and_back_in_a_current_and_waves() {
     again.output.folder = folder.join("again");
     assert_eq!(sail::run(&again).unwrap(), summary);
     assert!(log(&config) == log(&again));
-    again.source.seed = 2;
+    let SailSource::Simulator { seed, .. } = &mut again.source else {
+        panic!("expected simulator source");
+    };
+    *seed = 2;
     sail::run(&again).unwrap();
     assert!(log(&config) != log(&again));
 }
@@ -135,12 +141,15 @@ fn a_replay_gives_the_same_navigation() {
     let sailed = config.output.folder.join("sail.mcap");
     let mut output = config.output.clone();
     output.folder = folder.join("replay");
+    let SailSource::Simulator { date, .. } = config.source else {
+        panic!("expected simulator source");
+    };
     replay::run(&ReplayConfig {
         withhold: None,
         corrupt: None,
         source: Source::Recording {
             path: sailed.clone(),
-            date: config.source.date,
+            date,
             align: false,
         },
         estimator: vec![config.estimator],
@@ -160,7 +169,10 @@ fn a_replay_gives_the_same_navigation() {
 fn it_waits_for_gnss_and_goes_on() {
     let folder = folder("outage");
     let mut config = there_and_back(&folder);
-    config.source.gnss_outage = Some(OutageConfig {
+    let SailSource::Simulator { gnss_outage, .. } = &mut config.source else {
+        panic!("expected simulator source");
+    };
+    *gnss_outage = Some(OutageConfig {
         begin_s: 25.0,
         duration_s: 40.0,
     });
@@ -193,7 +205,12 @@ fn what_it_cannot_do_is_refused() {
     };
     assert_refused(
         "current",
-        |config| config.source.current.to_east_m_s = -1.4,
+        |config| {
+            let SailSource::Simulator { current, .. } = &mut config.source else {
+                panic!("expected simulator source");
+            };
+            current.to_east_m_s = -1.4;
+        },
         &["[source.current]", "1.4 m/s", "2.8 m/s"],
     );
     assert_refused(
@@ -203,13 +220,24 @@ fn what_it_cannot_do_is_refused() {
     );
     assert_refused(
         "no number",
-        |config| config.source.current.to_north_m_s = f64::NAN,
+        |config| {
+            let SailSource::Simulator { current, .. } = &mut config.source else {
+                panic!("expected simulator source");
+            };
+            current.to_north_m_s = f64::NAN;
+        },
         &["[source.current]", "to_north_m_s"],
     );
     assert_refused(
         "height",
         |config| {
-            config.source.waves = Some(WavesConfig {
+            let SailSource::Simulator {
+                waves: config_waves, ..
+            } = &mut config.source
+            else {
+                panic!("expected simulator source");
+            };
+            *config_waves = Some(WavesConfig {
                 height_m: -0.1,
                 ..waves
             });
@@ -219,18 +247,29 @@ fn what_it_cannot_do_is_refused() {
     assert_refused(
         "period",
         |config| {
-            config.source.waves = Some(WavesConfig { period_s: 0.0, ..waves });
+            let SailSource::Simulator {
+                waves: config_waves, ..
+            } = &mut config.source
+            else {
+                panic!("expected simulator source");
+            };
+            *config_waves = Some(WavesConfig { period_s: 0.0, ..waves });
         },
         &["[source.waves]", "period_s"],
     );
     assert_refused(
         "speed",
-        |config| config.source.start.as_mut().unwrap().speed_m_s = Some(1.0),
+        |config| {
+            let SailSource::Simulator { start, .. } = &mut config.source else {
+                panic!("expected simulator source");
+            };
+            start.as_mut().unwrap().speed_m_s = Some(1.0);
+        },
         &["[source.start]", "speed_m_s"],
     );
     assert_refused(
         "mission",
-        |config| config.mission.file = PathBuf::from("no/such/mission.toml"),
+        |config| config.mission.as_mut().unwrap().file = PathBuf::from("no/such/mission.toml"),
         &["no/such/mission.toml"],
     );
 }
@@ -280,4 +319,72 @@ fn the_command_line_wins_over_the_file() {
     let output = brant(&["sail", "no-such-file.toml"]);
     assert_eq!(output.status.code(), Some(1));
     assert!(String::from_utf8(output.stderr).unwrap().contains("no-such-file.toml"));
+}
+
+#[test]
+fn sail_cli_replays_a_recording_via_flag_and_config() {
+    let folder = folder("cli_replay");
+    let config = there_and_back(&folder);
+    sail::run(&config).unwrap();
+    let sailed = config.output.folder.join("sail.mcap");
+
+    // 1. `--replay` without a config file.
+    let out_flag = folder.join("out-flag");
+    let json_flag = folder.join("flag.json");
+    let output = brant(&[
+        "sail",
+        "--replay",
+        sailed.to_str().unwrap(),
+        "-o",
+        out_flag.to_str().unwrap(),
+        "--json",
+        json_flag.to_str().unwrap(),
+    ]);
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    assert!(out_flag.join("replay.mcap").is_file());
+    assert!(out_flag.join("track.svg").is_file());
+    let results: serde_json::Value = serde_json::from_str(&fs::read_to_string(&json_flag).unwrap()).unwrap();
+    assert_eq!(results["format"], 1);
+    assert_eq!(results["filters"][0]["name"], "ekf");
+
+    // 2. Minimal recording-only config omitting simulation-only sections and `[estimator]`.
+    let recording_cfg = folder.join("sail-replay.toml");
+    let out_cfg = folder.join("out-cfg");
+    fs::write(
+        &recording_cfg,
+        format!("[source]\nkind = \"recording\"\npath = {sailed:?}\n\n[output]\nfolder = {out_cfg:?}\n"),
+    )
+    .unwrap();
+    let output = brant(&["sail", recording_cfg.to_str().unwrap()]);
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    assert!(out_cfg.join("replay.mcap").is_file());
+
+    // 3. `--replay` with full config matches solutions and reports bit-for-bit.
+    let full_cfg = folder.join("full-sail.toml");
+    let template = String::from_utf8(brant(&["setup", "sail"]).stdout).unwrap();
+    let mission = folder.join("mission.toml");
+    let named = format!("file = '{}'", mission.display());
+    fs::write(&full_cfg, template.replace("file = \"mission.toml\"", &named)).unwrap();
+    let out_full = folder.join("out-full");
+    let output = brant(&["sail", full_cfg.to_str().unwrap(), "-o", out_full.to_str().unwrap()]);
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let out_replayed = folder.join("out-full-replay");
+    let output = brant(&[
+        "sail",
+        full_cfg.to_str().unwrap(),
+        "--replay",
+        out_full.join("sail.mcap").to_str().unwrap(),
+        "-o",
+        out_replayed.to_str().unwrap(),
+    ]);
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let (solutions, reports) = navigation(&out_full.join("sail.mcap"));
+    let (replayed_solutions, replayed_reports) = navigation(&out_replayed.join("replay.mcap"));
+    assert_eq!(format!("{solutions:?}"), format!("{replayed_solutions:?}"));
+    assert_eq!(format!("{reports:?}"), format!("{replayed_reports:?}"));
+
+    // 4. `--seed` is refused when replaying.
+    let refused = brant(&["sail", "--replay", sailed.to_str().unwrap(), "--seed", "7"]);
+    assert_eq!(refused.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("--seed"));
 }

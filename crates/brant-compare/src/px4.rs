@@ -19,7 +19,7 @@ mod simulator_link;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use brant_cli::config::{FlightConfig, MissionConfig};
+use brant_cli::config::{FlightConfig, FlightSource, MissionConfig};
 use brant_cli::fly::{self, ImuFailures};
 use strapdown::nalgebra::Vector3;
 use strapdown::{Geodetic, Micros, NavError, Plant, SensorEvent, SensorSample, SensorSource};
@@ -69,7 +69,9 @@ impl Px4 {
         folder: &Path,
     ) -> Result<Flight, CompareError> {
         let mut config = config.clone();
-        config.source.seed = seed;
+        if let FlightSource::Simulator { seed: config_seed, .. } = &mut config.source {
+            *config_seed = seed;
+        }
         let world = fly::multirotor_on_the_ground(&config)?;
         let frame = Frame::new(Geodetic::from_ecef(&world.state().position)?);
         let listener = SimulatorLink::listen(self.instance)?;

@@ -62,6 +62,7 @@ mod picture;
 mod pilot;
 mod place;
 mod recorder;
+pub mod replay;
 mod sensors;
 mod summary;
 
@@ -75,8 +76,9 @@ use brant_world::{FloorPlan, LidarConfig, LidarRobot, MotionSensors, Scan, Seen,
 use strapdown::nalgebra::{Rotation2, Vector2};
 use strapdown::uom::si::angle::{degree, radian};
 use strapdown::uom::si::angular_velocity::radian_per_second;
-use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, Velocity};
+use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, Time, Velocity};
 use strapdown::uom::si::length::{centimeter, meter};
+use strapdown::uom::si::time::second;
 use strapdown::uom::si::velocity::meter_per_second;
 use strapdown::{
     Estimator, Geodetic, Micros, NavError, PlanarNavigator, PlanarPose, PlanarStart, SensorEvent, SensorSample,
@@ -84,11 +86,12 @@ use strapdown::{
 };
 use strapdown_physics::Seed;
 
-use crate::config::{DriveFile, MapConfig, Output, ZoneConfig};
+use crate::config::{DriveFile, DriveRouteConfig, DriveSource, MapConfig, Output, ZoneConfig};
 
 pub use drive_record::ScanRecord;
 pub use error::DriveError;
 pub use finder::MAP;
+pub use replay::{DriveReplayConfig, DriveReplaySummary};
 pub use summary::{DriveSummary, GoalSummary, GuardSummary, Stopped};
 
 use finder::{Finder, Fixes};
@@ -134,6 +137,8 @@ pub struct DriveConfig {
     /// Parts of the floor that are closed, or where the robot has to be slow. Whoever steers it while it maps doesn't look at
     /// them.
     pub zones: Vec<Zone>,
+    /// Route planning preferences for driving on the map.
+    pub route: DriveRouteConfig,
     /// What shows the robot how it moves.
     pub motion: MotionSensors,
     /// What lidar the robot has.
@@ -226,10 +231,14 @@ impl TryFrom<&DriveFile> for DriveConfig {
 
     /// Reads the floor plan that `file` names, and checks its zones, the frame and the sensors.
     fn try_from(file: &DriveFile) -> Result<Self, DriveError> {
-        let source = &file.source;
+        let DriveSource::Simulator { seed, rooms } = &file.source else {
+            return Err(DriveError::NotSimulated);
+        };
         place::check(&file.navigation)?;
+        let plan = rooms.as_ref().map_or_else(FloorPlan::office, FloorPlan::load)?;
         let sensors = file.sensors_on_board();
-        let plan = source.rooms.as_ref().map_or_else(FloorPlan::office, FloorPlan::load)?;
+        let route = file.route.unwrap_or_default();
+        check_route(&route)?;
         let goals = file.goal.iter().map(|goal| Vector2::new(goal.north_m, goal.east_m));
         Ok(Self {
             origin: place::origin(file)?,
@@ -240,9 +249,10 @@ impl TryFrom<&DriveFile> for DriveConfig {
                 .zip(&file.zone)
                 .map(|(number, config)| zone(config).map_err(|source| DriveError::Zone { number, source }))
                 .collect::<Result<_, _>>()?,
+            route,
             motion: sensors::motion(&sensors)?,
             lidar: sensors::lidar(&sensors)?,
-            seed: source.seed,
+            seed: *seed,
             output: file.output.clone(),
         })
     }
@@ -253,6 +263,34 @@ impl DriveConfig {
     fn plane(&self) -> TangentPlane {
         self.origin.map_or_else(TangentPlane::local, TangentPlane::new)
     }
+}
+
+/// Checks the optional `[route]` settings and converts them to a [`GuideConfig`].
+fn check_route(route: &DriveRouteConfig) -> Result<GuideConfig, DriveError> {
+    let positive = |key: &str, value: Option<f64>| -> Result<Option<f64>, DriveError> {
+        match value {
+            None => Ok(None),
+            Some(number) if number.is_finite() && number > 0.0 => Ok(Some(number)),
+            Some(_) => Err(DriveError::Sensor {
+                section: "[route]".to_owned(),
+                problem: format!("{key}: it must be finite and more than zero"),
+            }),
+        }
+    };
+    let mut config = GuideConfig::new(LidarRobot::radius());
+    if let Some(clearance_m) = positive("clearance_m", route.clearance_m)? {
+        config.room = Length::new::<meter>(clearance_m);
+    }
+    if let Some(margin_m) = positive("margin_m", route.margin_m)? {
+        config.margin = Length::new::<meter>(margin_m);
+    }
+    if let Some(speed_m_s) = positive("speed_m_s", route.speed_m_s)? {
+        config.speed = Velocity::new::<meter_per_second>(speed_m_s);
+    }
+    if let Some(patience_s) = positive("patience_s", route.patience_s)? {
+        config.patience = Time::new::<second>(patience_s);
+    }
+    Ok(config)
 }
 
 fn zone(config: &ZoneConfig) -> Result<Zone, NavError> {
@@ -595,14 +633,19 @@ impl<'a> Drive<'a> {
     }
 
     /// Drives to the `goals`, one after the other. It goes on to the next if it gives one up.
-    fn go_to_all(&mut self, goals: &[Vector2<f64>], zones: &[Zone]) -> Result<Vec<GoalSummary>, DriveError> {
+    fn go_to_all(
+        &mut self,
+        goals: &[Vector2<f64>],
+        zones: &[Zone],
+        config: GuideConfig,
+    ) -> Result<Vec<GoalSummary>, DriveError> {
         let mut reached = Vec::new();
         if self.stopped.is_some() {
             return Ok(reached);
         }
         self.is_guarded = true;
         let zones = zones.iter().map(|zone| Arc::new(zone.clone()) as Arc<dyn Layer>);
-        let guide = Guide::new(self.finder.map()?, GuideConfig::new(LidarRobot::radius()))?;
+        let guide = Guide::new(self.finder.map()?, config)?;
         let mut guide = guide.with_layers(zones.collect());
         for goal in goals {
             let Some(summary) = self.go_to(*goal, &mut guide)? else {
@@ -653,7 +696,7 @@ impl<'a> Drive<'a> {
 /// # Examples
 ///
 /// ```no_run
-/// use brant_cli::config::Output;
+/// use brant_cli::config::{DriveRouteConfig, Output};
 /// use brant_cli::drive::{DriveConfig, DriveError, DriveStart, run};
 /// use brant_world::{FloorPlan, LidarConfig, MotionSensors};
 /// use strapdown::nalgebra::Vector2;
@@ -664,6 +707,7 @@ impl<'a> Drive<'a> {
 ///     start: DriveStart::EmptyMap,
 ///     goals: vec![Vector2::new(7.5, 9.5)],
 ///     zones: Vec::new(),
+///     route: DriveRouteConfig::default(),
 ///     motion: MotionSensors::wheels(),
 ///     lidar: LidarConfig::small(),
 ///     seed: 1,
@@ -703,7 +747,7 @@ pub fn run_with(
     }
     let (mapped, knows_rooms) = (drive.robot.now(), drive.stopped.is_none());
     let places_before = drive.robot.way().count();
-    let goals = drive.go_to_all(&config.goals, &config.zones)?;
+    let goals = drive.go_to_all(&config.goals, &config.zones, check_route(&config.route)?)?;
     drive.land()?;
 
     let nearest = drive.nearest(&config.plan);
@@ -750,7 +794,7 @@ fn check(config: &DriveConfig) -> Result<(), DriveError> {
 #[cfg(test)]
 mod tests {
     use super::{Drive, DriveConfig, DriveStart, LONGEST_MAPPING, SpeedTurn, Stopped, longest_mapping};
-    use crate::config::Output;
+    use crate::config::{DriveRouteConfig, Output};
     use brant_world::{FloorPlan, LidarConfig, LidarRobot, MotionSensors, Seen, position};
     use std::cell::Cell;
     use std::fs;
@@ -770,6 +814,7 @@ mod tests {
             start: DriveStart::EmptyMap,
             goals: Vec::new(),
             zones: Vec::new(),
+            route: DriveRouteConfig::default(),
             motion: MotionSensors::wheels(),
             lidar: LidarConfig::small(),
             seed: 1,

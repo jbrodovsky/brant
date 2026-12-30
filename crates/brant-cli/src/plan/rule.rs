@@ -67,6 +67,21 @@ impl FlightRule {
         }
     }
 
+    /// A rule for a boat on flat water: no climb limits, and a fixed corner `swing` on top of `clearance`.
+    pub(super) fn planar(fences: Vec<Geofence>, ground: &GroundMap, clearance: Length, swing: Length) -> Self {
+        let room = swing + clearance;
+        let piece = ground.spacing();
+        Self {
+            fences,
+            ground: ground.highest_within(room + piece / 2.0),
+            piece,
+            room,
+            clearance,
+            shortest_leg: LEG_PER_SWING * swing,
+            steepest_slope: Ratio::new::<ratio::ratio>(1.0),
+        }
+    }
+
     pub(super) fn fences(&self) -> &[Geofence] {
         &self.fences
     }

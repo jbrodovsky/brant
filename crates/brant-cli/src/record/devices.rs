@@ -11,7 +11,8 @@ use num_traits::ToPrimitive;
 use strapdown::{Micros, SensorEvent};
 
 use super::RecordError;
-use crate::config::{ImuChipConfig, ReceiverConfig, SensorAxis};
+use super::mocap::Mocap;
+use crate::config::{ImuChipConfig, MocapConfig, ReceiverConfig, SensorAxis};
 
 /// How long to wait before a silent chip is set up again. That takes 55 ms, which the receiver can wait for.
 const RETRY: Micros = Micros(1_000_000);
@@ -44,7 +45,7 @@ pub(super) trait Sensor: SpiDevice + DelayNs + Clone {}
 
 impl<S: SpiDevice + DelayNs + Clone> Sensor for S {}
 
-/// The receiver and the IMU.
+/// The receiver, IMU, and optional motion-capture connection.
 pub(super) struct Devices<L, S> {
     line: L,
     receiver: UBlox,
@@ -56,6 +57,7 @@ pub(super) struct Devices<L, S> {
     /// What the bus or the chip said last, if it didn't work.
     imu_problem: Option<String>,
     set_up_at: Micros,
+    mocap: Option<Mocap>,
 }
 
 impl<L: Line, S: Sensor> Devices<L, S> {
@@ -72,6 +74,7 @@ impl<L: Line, S: Sensor> Devices<L, S> {
             imu: Icm42688::new(spi, axes, sample_rate(imu.rate_hz)?),
             imu_problem: None,
             set_up_at: Micros(0),
+            mocap: None,
         })
     }
 
@@ -84,10 +87,19 @@ impl<L: Line, S: Sensor> Devices<L, S> {
         })
     }
 
+    /// Opens the motion-capture socket. The server needn't be running yet.
+    pub(super) fn open_mocap(&mut self, config: Option<&MocapConfig>) -> Result<(), RecordError> {
+        self.mocap = config.map(Mocap::open).transpose()?;
+        Ok(())
+    }
+
     /// Waits for what comes next, and gives all of it. The measurements of each device are in the order of their times.
     pub(super) fn read(&mut self, now: &impl Fn() -> Micros) -> Vec<SensorEvent> {
         let mut events = self.read_receiver(now);
         events.extend(self.read_imu(now()));
+        if let Some(mocap) = &mut self.mocap {
+            mocap.read(now, &mut events);
+        }
         events
     }
 
@@ -139,6 +151,11 @@ impl<L: Line, S: Sensor> Devices<L, S> {
         problem.or_else(|| described(self.receiver.state(now)).map(ToOwned::to_owned))
     }
 
+    /// What is wrong with motion capture, if configured and something is wrong.
+    pub(super) fn mocap_problem(&self, now: Micros) -> Option<String> {
+        self.mocap.as_ref()?.problem(now)
+    }
+
     /// What is wrong with the IMU, if anything is.
     pub(super) fn imu_problem(&self, now: Micros) -> Option<String> {
         let state = self.imu.state(now);
@@ -152,7 +169,7 @@ impl<L: Line, S: Sensor> Devices<L, S> {
     }
 }
 
-const fn described(state: LinkState) -> Option<&'static str> {
+pub(super) const fn described(state: LinkState) -> Option<&'static str> {
     match state {
         LinkState::Working => None,
         LinkState::Waiting => Some("nothing has come from it yet"),

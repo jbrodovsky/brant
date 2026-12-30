@@ -203,11 +203,18 @@ fn fly_through_an_outage(name: &str, has_source: bool) -> Flown {
     let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/qgroundcontrol.toml");
     let mut config = FlightConfig::read(&example).unwrap();
     config.output.folder = scratch(name);
-    config.source.gnss_outage = Some(OutageConfig {
-        begin_s: 60.0,
-        duration_s: 3_000.0,
-    });
-    let start = config.source.start.unwrap();
+    let start = match &mut config.source {
+        crate::config::FlightSource::Simulator { gnss_outage, start, .. } => {
+            *gnss_outage = Some(OutageConfig {
+                begin_s: 60.0,
+                duration_s: 3_000.0,
+            });
+            start.unwrap()
+        }
+        crate::config::FlightSource::Recording { .. } | crate::config::FlightSource::Hardware { .. } => {
+            panic!("example is simulated")
+        }
+    };
     let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
     socket.set_nonblocking(true).unwrap();
     let listen = UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
@@ -222,8 +229,9 @@ fn fly_through_an_outage(name: &str, has_source: bool) -> Flown {
         }),
         ..config.mavlink.clone().unwrap()
     };
+    let source = crate::fly::world::simulator_source(&config.source).unwrap();
     let mut flight = MissionFlight::<X500>::prepare(
-        mission_setup(&config, Sources::All).unwrap(),
+        mission_setup(&config, &source, Sources::All).unwrap(),
         Orders::GroundStation(&mavlink, config.vehicle.kind),
     )
     .unwrap();

@@ -14,18 +14,29 @@ use strapdown_cli::OutcomeCounts;
 use strapdown_cli::replay::Summary;
 use thiserror::Error;
 
+use crate::budget::{Budget, Measure};
 use crate::fly::{
     BadEnd, FlightSummary, LegSummary, Medium, MissionSummary, StageSummary, TouchdownSummary, kind_name, what_it_does,
 };
 use crate::outage::Outages;
+use crate::record::RecordSummary;
 use crate::size::Size;
 
 /// The results are there, but couldn't be written.
 #[derive(Debug, Error)]
-#[error("{}: {cause}", path.display())]
-pub struct WriteError {
-    path: PathBuf,
-    cause: std::io::Error,
+#[non_exhaustive]
+pub enum WriteError {
+    /// The file could not be written.
+    #[error("{}: {cause}", path.display())]
+    Io {
+        /// The file.
+        path: PathBuf,
+        /// What the operating system said.
+        cause: std::io::Error,
+    },
+    /// The file would replace the input file.
+    #[error("{}: this is the input file itself, so no results are written there", .0.display())]
+    IsTheInput(PathBuf),
 }
 
 /// Counts up when a field changes its meaning or goes away, not when there is a new one. `python/src/brant/program.py` has the numbers
@@ -38,10 +49,52 @@ const FORMAT: u32 = 1;
 ///
 /// Returns a [`WriteError`] if the file can't be written.
 pub fn write(results: &Value, path: &Path) -> Result<(), WriteError> {
-    fs::write(path, format!("{results:#}\n")).map_err(|cause| WriteError {
+    fs::write(path, format!("{results:#}\n")).map_err(|cause| WriteError::Io {
         path: path.to_owned(),
         cause,
     })
+}
+
+/// Writes these `results` to `path`, unless that is the `input` file.
+///
+/// # Errors
+///
+/// Returns [`WriteError::IsTheInput`] if `path` is the `input` file, or [`WriteError::Io`] if the file can't be
+/// written.
+pub fn write_without_replacing(results: &Value, input: &Path, path: &Path) -> Result<(), WriteError> {
+    if is_same_file(input, path) {
+        return Err(WriteError::IsTheInput(path.to_owned()));
+    }
+    write(results, path)
+}
+
+/// Whether two paths resolve to the same file, including aliases through an existing parent directory.
+pub fn is_same_file(first: &Path, second: &Path) -> bool {
+    fn resolved(path: &Path, remaining: usize) -> Option<PathBuf> {
+        if remaining == 0 {
+            return None;
+        }
+        let path = std::path::absolute(path).ok()?;
+        if let Ok(target) = fs::read_link(&path) {
+            return resolved(&path.parent()?.join(target), remaining.saturating_sub(1));
+        }
+        if let Ok(existing) = path.canonicalize() {
+            return Some(existing);
+        }
+        let parent = resolved(path.parent()?, remaining.saturating_sub(1))?;
+        match path.components().next_back()? {
+            std::path::Component::ParentDir => Some(parent.parent()?.to_owned()),
+            tail => Some(parent.join(tail)),
+        }
+    }
+
+    #[cfg(unix)]
+    if let (Ok(first), Ok(second)) = (first.metadata(), second.metadata()) {
+        use std::os::unix::fs::MetadataExt;
+        return first.dev() == second.dev() && first.ino() == second.ino();
+    }
+
+    first == second || resolved(first, 256).is_some_and(|first| Some(first) == resolved(second, 256))
 }
 
 /// How a flight went. If it ended badly, `bad_end` says why, and the rest is about the flight until then.
@@ -110,6 +163,21 @@ pub fn flight(summary: &FlightSummary, bad_end: Option<&BadEnd>) -> Value {
     })
 }
 
+/// The contents of a live hardware recording.
+pub fn recording(summary: &RecordSummary) -> Value {
+    json!({
+        "format": FORMAT,
+        "path": summary.path,
+        "runs": summary.runs,
+        "recorded_s": summary.recorded.as_seconds(),
+        "imu_samples": summary.imu_samples,
+        "imu_gaps": summary.imu_gaps,
+        "gnss_fixes": summary.gnss_fixes,
+        "raw_measurements": summary.raw_measurements,
+        "unused_measurements": summary.unused_measurements,
+    })
+}
+
 fn leg(summary: &LegSummary) -> Value {
     let LegSummary { end, distance, height } = summary;
     json!({
@@ -154,6 +222,32 @@ fn touchdown(summary: &TouchdownSummary) -> Value {
         "across_m": summary.across.map(meters),
         "sink_rate_m_per_s": meters_per_second(summary.sink_rate),
         "bank_deg": degrees(summary.bank),
+    })
+}
+
+/// Which source of errors costs a flight or boat trip how much.
+pub fn budget(budget: &Budget) -> Value {
+    let measure = match budget.measure {
+        Measure::LargestInOutage => "largest_in_outage",
+        Measure::OverFlight => "over_flight",
+    };
+    let parts = budget.parts.iter().map(|part| {
+        json!({
+            "source": part.source.name(),
+            "alone_m": meters(part.alone),
+            "share": budget.share(part),
+            "whole_with_half_m": meters(budget.whole_with(part, 0.5)),
+        })
+    });
+    json!({
+        "format": FORMAT,
+        "first_seed": budget.first_seed,
+        "runs": budget.runs,
+        "measure": measure,
+        "whole_m": meters(budget.whole),
+        "without_any_m": meters(budget.without_any),
+        "left_over_share": budget.left_over(),
+        "parts": parts.collect::<Vec<_>>(),
     })
 }
 
@@ -225,4 +319,17 @@ fn meters_per_second(value: Velocity) -> f64 {
 
 fn degrees(value: Angle) -> f64 {
     value.get::<angle::degree>()
+}
+
+#[cfg(all(test, unix))]
+mod collision_tests {
+    #[test]
+    fn dangling_links_resolve_to_future_outputs() {
+        let folder = std::env::temp_dir().join(format!("brant-dangling-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let link = folder.join("report.json");
+        std::os::unix::fs::symlink("new/replay.mcap", &link).unwrap();
+        assert!(super::is_same_file(&link, &folder.join("new/replay.mcap")));
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 }

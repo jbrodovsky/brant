@@ -16,7 +16,7 @@ pub(super) fn part_section<'de, D: Deserializer<'de>, P>(
     section: D,
     read: impl FnOnce(toml::Table) -> Result<P, toml::de::Error>,
 ) -> Result<P, D::Error> {
-    let mut keys = toml::Table::deserialize(section)?;
+    let mut keys = section.deserialize_map(PartTable)?;
     let kind = match keys.remove("kind") {
         Some(toml::Value::String(kind)) => kind,
         Some(_) => return Err(D::Error::custom("`kind` must be a text in quotes")),
@@ -24,6 +24,34 @@ pub(super) fn part_section<'de, D: Deserializer<'de>, P>(
     };
     let part = toml::Table::from_iter([(kind, toml::Value::Table(keys))]);
     read(part).map_err(|error| D::Error::custom(error.to_string().trim_end()))
+}
+
+/// Reads a section into a [`toml::Table`], preserving TOML `date` values even when deserializing from a [`toml::Value`]
+/// (whose `deserialize_any` otherwise turns datetimes into strings).
+struct PartTable;
+
+impl<'de> Visitor<'de> for PartTable {
+    type Value = toml::Table;
+
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("a TOML table")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+        let mut table = toml::Table::new();
+        while let Some(key) = map.next_key::<String>()? {
+            let value = if key == "date" {
+                let datetime = map
+                    .next_value::<toml::value::Datetime>()
+                    .map_err(|error| A::Error::custom(format!("{error}\nin `date`")))?;
+                toml::Value::Datetime(datetime)
+            } else {
+                map.next_value::<toml::Value>()?
+            };
+            table.insert(key, value);
+        }
+        Ok(table)
+    }
 }
 
 /// Reads the sections with this `name`, of which there can be many: those of a leg are written `[[leg]]`. An error says in

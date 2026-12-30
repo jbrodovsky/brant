@@ -1,8 +1,10 @@
-//! What a flight does: the world that it is in, the autopilot's parts, the mission and where its output goes. What a
-//! mission is planned for. And which devices a recording reads, and where tags hang.
+//! What a flight, drive or boat trip does: the world, recording or hardware source, the autopilot's parts, the mission
+//! or route, and where its output goes.
 //!
-//! `brant fly` takes a [`FlightConfig`], `brant drive` a [`DriveFile`], `brant sail` a [`SailConfig`], `brant plan` a [`RouteConfig`], `brant record` a
-//! [`RecordConfig`], and `brant tags` a [`TagsConfig`]. Each is made in code or read from a TOML file, with the same result.
+//! `brant fly` takes a [`FlightConfig`], `brant drive` a [`DriveFile`], and `brant sail` a [`SailConfig`]. Standalone
+//! route, recording and tag configs ([`RouteConfig`], [`RecordConfig`], [`TagsConfig`]) are also available in Rust and
+//! embedded under `[route]`, `[source] kind = "hardware"` and `[sensors.tags]`. Each is made in code or read from a
+//! TOML file, with the same result.
 //!
 //! **A path in a config is relative to the folder in which the program runs**, not to that of the
 //! config file. An unknown key or part is an error.
@@ -32,21 +34,26 @@ use std::path::{Path, PathBuf};
 use serde::de::value::MapAccessDeserializer;
 use serde::de::{DeserializeOwned, DeserializeSeed, IntoDeserializer, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
+use strapdown_physics::sensors::ImuModel;
 
-pub use drive::{DriveFile, MapConfig, PlaceConfig, RobotConfig, RobotKind, RoomsSource, ZoneConfig};
+pub use drive::{DriveFile, DriveRouteConfig, DriveSource, MapConfig, PlaceConfig, RobotConfig, RobotKind, ZoneConfig};
 pub use flight::{
-    ArmingConfig, ControllerConfig, ControllerKind, FlightConfig, GuidanceConfig, ImuFailureConfig, ImuFailureKind,
-    LegConfig, MissionSource, OrbitDirection, OutageConfig, SimulatorKind, SimulatorSource, StartConfig, VehicleConfig,
-    VehicleKind, WindConfig,
+    ArmingConfig, ControllerConfig, ControllerKind, FlightConfig, FlightSource, GuidanceConfig, ImuFailureConfig,
+    ImuFailureKind, LegConfig, MissionSource, OrbitDirection, OutageConfig, StartConfig, VehicleConfig, VehicleKind,
+    WindConfig,
 };
 pub use local::{LocalFrameConfig, LocalStartConfig, PoseSensorConfig};
 pub use mavlink::{MavlinkConfig, OdometryConfig};
 pub(crate) use mission::geofences;
 pub use mission::{FenceConfig, FenceError, FenceKind, ItemConfig, MissionConfig};
 pub use navigation::{FrameKind, NavigationConfig, NavigationStartConfig, OriginConfig, PoseConfig, PoseKind};
-pub use record::{ImuChipConfig, ReceiverConfig, RecordConfig, SensorAxis, StartHeadingConfig};
-pub use route::{GoalConfig, GroundConfig, HillConfig, RouteConfig, RouteStartConfig};
-pub use sail::{BoatConfig, BoatKind, CurrentConfig, SailConfig, WaterSource, WavesConfig};
+pub use record::{ImuChipConfig, MocapConfig, MocapUp, ReceiverConfig, RecordConfig, SensorAxis, StartHeadingConfig};
+pub use route::{
+    GoalConfig, GroundConfig, HillConfig, InlineRouteConfig, RouteConfig, RoutePlanConfig, RouteStartConfig,
+};
+pub use sail::{
+    BoatConfig, BoatKind, CurrentConfig, SailConfig, SailGoalConfig, SailRouteConfig, SailSource, WavesConfig,
+};
 pub use sensors::{
     AirspeedConfig, BaroConfig, BaroModel, GnssConfig, GnssModel, ImuConfig, ImuKey, LastingErrorConfig, LidarModel,
     LidarSensorConfig, MagConfig, MagModel, OdometryKind, OdometrySensorConfig, RangeConfig, SensorsConfig,
@@ -76,15 +83,6 @@ pub enum ConfigError {
         /// Where it is wrong, and how.
         cause: toml::de::Error,
     },
-    /// The file is for a replay, which `strapdown replay` does.
-    #[error(
-        "{}: `kind = \"recording\"` in `[source]` is for a replay: use `strapdown replay`",
-        path.display()
-    )]
-    IsAReplay {
-        /// The config file.
-        path: PathBuf,
-    },
     /// The section `[navigation]` can't be used as it is.
     #[error("{}: {problem}", path.display())]
     Navigation {
@@ -98,15 +96,12 @@ pub enum ConfigError {
 /// What a config file says, and a warning about what of it isn't used.
 type Read<C> = Result<(C, Option<String>), ConfigError>;
 
-/// The kind of a replay's source, for which there is another program.
-const REPLAY: &str = "recording";
-
 /// Reads the TOML file at `path`.
 fn read_file<C: DeserializeOwned>(path: &Path) -> Result<C, ConfigError> {
     from_toml(path, &text_of(path)?)
 }
 
-fn text_of(path: &Path) -> Result<String, ConfigError> {
+pub(crate) fn text_of(path: &Path) -> Result<String, ConfigError> {
     fs::read_to_string(path).map_err(|cause| ConfigError::Io {
         path: path.to_owned(),
         cause,
@@ -114,26 +109,24 @@ fn text_of(path: &Path) -> Result<String, ConfigError> {
 }
 
 /// Reads the `text` of the file at `path`.
-fn from_toml<C: DeserializeOwned>(path: &Path, text: &str) -> Result<C, ConfigError> {
+pub(crate) fn from_toml<C: DeserializeOwned>(path: &Path, text: &str) -> Result<C, ConfigError> {
     toml::from_str(text).map_err(|cause| ConfigError::Toml {
         path: path.to_owned(),
         cause,
     })
 }
 
-/// Reads the config file of a flight or a drive at `path`. If it is for a replay, the error says so.
-fn read_flight<C: DeserializeOwned>(path: &Path) -> Result<C, ConfigError> {
-    let text = text_of(path)?;
-    if source_kind(&text).as_deref() == Some(REPLAY) {
-        return Err(ConfigError::IsAReplay { path: path.to_owned() });
+/// Whether this config describes a boat trip.
+pub(crate) fn looks_like_sail(file: &toml::Table) -> bool {
+    let vehicle_kind = file
+        .get("vehicle")
+        .and_then(|vehicle| vehicle.get("kind"))
+        .and_then(toml::Value::as_str);
+    if vehicle_kind == Some("two-propellers") {
+        return true;
     }
-    from_toml(path, &text)
-}
-
-/// The `kind` in the `[source]` of a config file, if the text has one.
-fn source_kind(text: &str) -> Option<String> {
-    let file: toml::Table = toml::from_str(text).ok()?;
-    Some(file.get("source")?.get("kind")?.as_str()?.to_owned())
+    let source = file.get("source");
+    source.and_then(|source| source.get("current")).is_some() || source.and_then(|source| source.get("waves")).is_some()
 }
 
 /// The key of the one setting of an estimator whose default is another one in a flight than in a replay.
@@ -149,7 +142,38 @@ struct EstimatorSection {
     stated: Vec<String>,
 }
 
+/// The keys that say how the IMU measures. If a hardware recording omits all of them, it uses the ICM-42688-P model.
+const HARDWARE_NOISE_KEYS: [&str; 3] = ["imu", "accel_noise_m_s2_per_sqrt_hz", "gyro_noise_rad_s_per_sqrt_hz"];
+
+/// Default estimator for hardware recording: an EKF with the ICM-42688-P noise model and rollback for late fixes.
+pub(crate) const fn default_hardware_estimator() -> EstimatorConfig {
+    let mut config = EstimatorConfig::new(EstimatorKind::Ekf);
+    config.imu = Some(ImuModel::Icm42688p);
+    config.late_measurements = LATE_BY_DEFAULT;
+    config
+}
+
 impl EstimatorSection {
+    /// The default EKF estimator used when a recording config omits `[estimator]`.
+    const fn default_ekf() -> Self {
+        Self {
+            config: EstimatorConfig::new(EstimatorKind::Ekf),
+            stated: Vec::new(),
+        }
+    }
+
+    /// Estimator settings for a `[source] kind = "hardware"` recording, matching [`RecordConfig`].
+    pub(super) fn for_hardware(section: Option<Self>) -> EstimatorConfig {
+        section.map_or_else(default_hardware_estimator, |section| {
+            let says_noise = HARDWARE_NOISE_KEYS.iter().any(|key| section.is_stated(key));
+            let mut config = section.for_flight(None);
+            if !says_noise {
+                config.imu = Some(ImuModel::Icm42688p);
+            }
+            config
+        })
+    }
+
     fn is_stated(&self, key: &str) -> bool {
         self.stated.iter().any(|stated| stated == key)
     }

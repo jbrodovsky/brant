@@ -87,6 +87,26 @@ pub(super) fn svg(
     text
 }
 
+/// Draws `map` and the replayed `way` (with `truth` underneath if non-empty) from above.
+pub(super) fn replay_svg(map: &OccupancyGrid, way: &[Vector2<f64>], truth: &[Vector2<f64>]) -> String {
+    let frame = Frame::around(map);
+    let width = frame.size.y.mul_add(SCALE, 2.0 * MARGIN).max(LEAST_WIDTH);
+    let height = frame.size.x.mul_add(SCALE, 2.0 * MARGIN) + LEGEND;
+    let mut text = format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {width:.0} {height:.0}\" font-family=\"sans-serif\" \
+         font-size=\"13\">\n<rect width=\"100%\" height=\"100%\" fill=\"#e4e6e9\"/>\n"
+    );
+    add_cells(&mut text, map, &frame);
+    add_axes(&mut text, &frame);
+    if !truth.is_empty() {
+        add_line(&mut text, &frame, truth, "#9aa0a6");
+    }
+    add_line(&mut text, &frame, way, "#1a73e8");
+    add_replay_legend(&mut text, height - LEGEND, !truth.is_empty());
+    text.push_str("</svg>\n");
+    text
+}
+
 /// Draws the free cells white and the taken ones dark. Those side by side become one rectangle.
 fn add_cells(text: &mut String, map: &OccupancyGrid, frame: &Frame) {
     let half = map.config().cell.get::<meter>() / 2.0;
@@ -183,5 +203,18 @@ fn add_legend(text: &mut String, y: f64) {
          <tspan dx=\"16\" fill=\"#5f6368\">\u{2501} steered, to map</tspan> \
          <tspan dx=\"16\" fill=\"#1a73e8\">\u{2501} on its own</tspan> \
          <tspan dx=\"16\" fill=\"#e8710a\">\u{25cf} goals</tspan></text>"
+    );
+}
+
+fn add_replay_legend(text: &mut String, y: f64, has_truth: bool) {
+    let truth = if has_truth {
+        " <tspan dx=\"16\" fill=\"#5f6368\">\u{2501} truth</tspan>"
+    } else {
+        ""
+    };
+    let _ = writeln!(
+        text,
+        "<text x=\"{MARGIN}\" y=\"{y:.1}\" fill=\"#3c4043\">north and east in metres{truth} \
+         <tspan dx=\"16\" fill=\"#1a73e8\">\u{2501} replayed</tspan></text>"
     );
 }

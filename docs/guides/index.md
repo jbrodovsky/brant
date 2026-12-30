@@ -4,9 +4,10 @@ Use these pages when you have a task to finish: run a command, put in your vehic
 a part. Each guide names the inputs and the result. If you are trying Brant for the first time, start with
 [Getting started](../learn/getting-started.md).
 
-- [The command-line tool](cli/index.md): fly, drive, sail, plan and inspect logs.
+- [The command-line tool](cli/index.md): fly, drive, sail and inspect logs.
 - [Your own vehicle](vehicle/index.md): go from measured properties to a board build.
 - [Builds](vehicle/builds.md): build targets, flags and tests.
+- [Record real sensors on Linux](vehicle/hardware.md): log a connected GNSS receiver and IMU.
 - [Making it yours](extending/parts.md): supply control laws, estimators and other parts.
 - [Sources of positions](extending/outside.md), [drivers](extending/drivers.md),
   [timing and driver failures](extending/failures.md), [AprilTags](extending/tags.md) and

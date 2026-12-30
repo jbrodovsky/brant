@@ -466,6 +466,250 @@
         }
       ]
     },
+    "FenceConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "A [`Geofence`].",
+      "properties": {
+        "corners_m": {
+          "description": "Its corners, one after the other: how far north each one is, and how far east.\nUnit: metres. Default: required.",
+          "items": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/FenceKind"
+            }
+          ],
+          "description": "On which side of it the vehicle has to be.\nUnit: none (dimensionless or a table). Default: required."
+        }
+      },
+      "required": [
+        "kind",
+        "corners_m"
+      ],
+      "type": "object"
+    },
+    "FenceKind": {
+      "description": "On which side of a fence the vehicle has to be.",
+      "oneOf": [
+        {
+          "description": "Inside.",
+          "enum": [
+            "keep-in"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "Outside.",
+          "enum": [
+            "keep-out"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "FlightSource": {
+      "description": "Where a flight gets its measurements from: the simulator, a recorded log or real hardware on Linux. In a config\nfile, `kind` says which.",
+      "oneOf": [
+        {
+          "additionalProperties": {
+            "not": {}
+          },
+          "description": "The simulated world: its random numbers, its date, the start, the wind and what goes wrong.",
+          "properties": {
+            "date": {
+              "default": null,
+              "description": "The day of the flight, for the [Earth's magnetic field](strapdown_cli::magnetic_field).\nUnit: calendar date. Default: omitted; required for a geodetic simulation.",
+              "format": "date",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "gnss_outage": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/OutageConfig"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "A time in which the GNSS receiver gives nothing.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+            },
+            "imu_failure": {
+              "default": [],
+              "description": "The failures of IMUs, each written `[[source.imu_failure]]`.\nUnit: none (dimensionless or a table). Default: `[]`.",
+              "items": {
+                "$ref": "#/definitions/ImuFailureConfig"
+              },
+              "type": "array"
+            },
+            "kind": {
+              "enum": [
+                "simulator"
+              ],
+              "type": "string"
+            },
+            "mag_outage": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/OutageConfig"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "The same for the magnetometer.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+            },
+            "seed": {
+              "description": "Which random numbers the sensors and the gusts get. The same config with the same seed gives the same flight,\nbit for bit.\nUnit: none (dimensionless or a table). Default: required.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "start": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/StartConfig"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Where the flight starts, and how.\nUnit: none (dimensionless or a table). Default: omitted; required for a geodetic simulation."
+            },
+            "wind": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/WindConfig"
+                }
+              ],
+              "default": {
+                "kind": "none"
+              },
+              "description": "The wind.\nUnit: none (dimensionless or a table). Default: `{\"kind\":\"none\"}`."
+            }
+          },
+          "required": [
+            "kind",
+            "seed"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": {
+            "not": {}
+          },
+          "description": "A recorded `.mcap` log to replay through the estimator.",
+          "properties": {
+            "align": {
+              "default": false,
+              "description": "Whether to align the estimator from stationary samples at the start of the recording instead of using its\nrecorded start state.\nUnit: none (dimensionless or a table). Default: `false`.",
+              "type": "boolean"
+            },
+            "date": {
+              "default": null,
+              "description": "The day of the flight, for the [Earth's magnetic field](strapdown_cli::magnetic_field), when the estimator\nuses a magnetometer.\nUnit: calendar date. Default: omitted; see the description for its effect.",
+              "format": "date",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "enum": [
+                "recording"
+              ],
+              "type": "string"
+            },
+            "path": {
+              "description": "The recorded log file, relative to the folder in which the program runs.\nUnit: path. Default: required.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "path"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": {
+            "not": {}
+          },
+          "description": "Real sensors connected to a Linux computer, recorded to a `.mcap` log while navigating live.",
+          "properties": {
+            "gnss": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/ReceiverConfig"
+                }
+              ],
+              "description": "The GNSS receiver.\nUnit: none (dimensionless or a table). Default: required."
+            },
+            "imu": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/ImuChipConfig"
+                }
+              ],
+              "description": "The IMU.\nUnit: none (dimensionless or a table). Default: required."
+            },
+            "kind": {
+              "enum": [
+                "hardware"
+              ],
+              "type": "string"
+            },
+            "mocap": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/MocapConfig"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Optional OptiTrack motion capture in a surveyed hall.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+            },
+            "start": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/StartHeadingConfig"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Which way the vehicle points at the start. `None` if nobody knows: the estimator then finds it once the\nvehicle moves.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+            }
+          },
+          "required": [
+            "kind",
+            "gnss",
+            "imu"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "FrameKind": {
       "description": "The frames to choose from.",
       "oneOf": [
@@ -588,6 +832,82 @@
         }
       ]
     },
+    "GoalConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "The place to fly to.",
+      "properties": {
+        "east_m": {
+          "description": "How far east it is.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "height_m": {
+          "description": "How high it is.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "loiter_radius_m": {
+          "description": "The radius of the circle that a fixed-wing flies there.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "loiter_s": {
+          "description": "How long to stay there, in seconds.\nUnit: seconds. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "north_m": {
+          "description": "How far north it is.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "north_m",
+        "east_m",
+        "height_m",
+        "loiter_s",
+        "loiter_radius_m"
+      ],
+      "type": "object"
+    },
+    "GroundConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "A rectangle of the world.",
+      "properties": {
+        "east_m": {
+          "description": "How far east its eastern edge is.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "north_m": {
+          "description": "How far north its northern edge is.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "south_m": {
+          "description": "How far north its southern edge is. It is below zero if the edge is to the south of the start.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "west_m": {
+          "description": "How far east its western edge is.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "south_m",
+        "west_m",
+        "north_m",
+        "east_m"
+      ],
+      "type": "object"
+    },
     "GuidanceConfig": {
       "description": "The law that steers along a leg. In a config file, `kind` says which.\n\nEach setting has a default that suits the vehicle at the speed of the fastest leg.",
       "oneOf": [
@@ -598,6 +918,7 @@
           "description": "Crosses towards the leg at an angle that gets smaller the closer the vehicle is.",
           "properties": {
             "approach_angle_deg": {
+              "default": null,
               "description": "The angle far from the leg, in degrees.\nUnit: degrees. Default: omitted; see the description for its effect.",
               "format": "double",
               "type": [
@@ -606,6 +927,7 @@
               ]
             },
             "gain_per_m": {
+              "default": null,
               "description": "How soon the angle gets smaller, per metre. At a distance of 1 over this, it is half of the largest.\nUnit: 1/m. Default: omitted; see the description for its effect.",
               "format": "double",
               "type": [
@@ -638,6 +960,7 @@
               "type": "string"
             },
             "lookahead_m": {
+              "default": null,
               "description": "How far ahead, in metres.\nUnit: metres. Default: omitted; see the description for its effect.",
               "format": "double",
               "type": [
@@ -658,6 +981,7 @@
           "description": "The same with an integral, which takes out a steady distance from the leg.",
           "properties": {
             "integral_gain_m_s": {
+              "default": null,
               "description": "How quickly the integral grows, in m/s.\nUnit: m/s. Default: omitted; see the description for its effect.",
               "format": "double",
               "type": [
@@ -672,6 +996,7 @@
               "type": "string"
             },
             "lookahead_m": {
+              "default": null,
               "description": "How far ahead, in metres.\nUnit: metres. Default: omitted; see the description for its effect.",
               "format": "double",
               "type": [
@@ -698,6 +1023,7 @@
               "type": "string"
             },
             "lookahead_m": {
+              "default": null,
               "description": "How far away, in metres.\nUnit: metres. Default: omitted; see the description for its effect.",
               "format": "double",
               "type": [
@@ -712,6 +1038,89 @@
           "type": "object"
         }
       ]
+    },
+    "HillConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "A round hill.",
+      "properties": {
+        "east_m": {
+          "description": "How far east its top is.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "height_m": {
+          "description": "How high its top is.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "north_m": {
+          "description": "How far north its top is.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "width_m": {
+          "description": "From one side of its foot to the other.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "north_m",
+        "east_m",
+        "height_m",
+        "width_m"
+      ],
+      "type": "object"
+    },
+    "ImuChipConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "An ICM-42688-P on an SPI bus.",
+      "properties": {
+        "bus": {
+          "description": "The device, such as `/dev/spidev0.0`.\nUnit: path. Default: required.",
+          "type": "string"
+        },
+        "bus_speed_hz": {
+          "default": 8000000,
+          "description": "The bits per second on the bus. The chip takes 24 million at most.\nUnit: Hz. Default: `8000000`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rate_hz": {
+          "default": 1000,
+          "description": "How many samples it takes in a second: 500, 1000, 2000 or 4000.\nUnit: Hz. Default: `1000`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "x_axis": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/SensorAxis"
+            }
+          ],
+          "description": "Where the x-axis that is printed on the chip points.\nUnit: none (dimensionless or a table). Default: required."
+        },
+        "y_axis": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/SensorAxis"
+            }
+          ],
+          "description": "Where its y-axis points.\nUnit: none (dimensionless or a table). Default: required."
+        }
+      },
+      "required": [
+        "bus",
+        "x_axis",
+        "y_axis"
+      ],
+      "type": "object"
     },
     "ImuConfig": {
       "additionalProperties": {
@@ -885,6 +1294,72 @@
           "type": "string"
         }
       ]
+    },
+    "InlineRouteConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "Inline route settings under `[route]` in a [`FlightConfig`](super::FlightConfig).\n\nThe vehicle comes from `[vehicle]`, the height above the ellipsoid from `[source.start].height_m`, and `wind_m_s`\ndefaults to the mean wind speed of `[source.wind]`.",
+      "properties": {
+        "clearance_m": {
+          "description": "How close the vehicle may come to the ground and to the border of a fence, in metres. This has to cover the\nerrors of its navigation and of its height. The room that it needs to turn comes on top.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "fence": {
+          "default": [],
+          "description": "Where the vehicle may be. There can be no fence. The planned mission gets them too.\nUnit: none (dimensionless or a table). Default: `[]`.",
+          "items": {
+            "$ref": "#/definitions/FenceConfig"
+          },
+          "type": "array"
+        },
+        "goal": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/GoalConfig"
+            }
+          ],
+          "description": "Where it is to go.\nUnit: none (dimensionless or a table). Default: required."
+        },
+        "ground": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/GroundConfig"
+            }
+          ],
+          "description": "The part of the world that the route may use. The ground there is as high as the start, but for the hills.\nUnit: none (dimensionless or a table). Default: required."
+        },
+        "hill": {
+          "default": [],
+          "description": "The hills. There can be none.\nUnit: none (dimensionless or a table). Default: `[]`.",
+          "items": {
+            "$ref": "#/definitions/HillConfig"
+          },
+          "type": "array"
+        },
+        "take_off_height_m": {
+          "description": "How high the vehicle climbs before it flies to the first waypoint, in metres.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "wind_m_s": {
+          "default": null,
+          "description": "The most wind to expect, from anywhere, in m/s. `None` uses the mean wind speed of `[source.wind]`.\nUnit: m/s. Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "clearance_m",
+        "take_off_height_m",
+        "goal",
+        "ground"
+      ],
+      "type": "object"
     },
     "LastingErrorConfig": {
       "additionalProperties": {
@@ -1209,6 +1684,167 @@
       "required": [
         "file"
       ],
+      "type": "object"
+    },
+    "MocapConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "OptiTrack motion capture over NatNet, with the origin and axes of the hall on Earth.",
+      "properties": {
+        "heading_sigma_deg": {
+          "default": 1.0,
+          "description": "The heading standard deviation, including uncertainty in the rigid body's alignment.\nUnit: degrees. Default: `1.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "height_m": {
+          "description": "The height of the hall origin above the ellipsoid.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "interface": {
+          "description": "The IPv4 address of this computer on the network connected to Motive.\nUnit: IPv4 address. Default: required.",
+          "format": "ipv4",
+          "type": "string"
+        },
+        "latitude_deg": {
+          "description": "The latitude of the hall origin, north positive.\nUnit: degrees. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "lever_arm_m": {
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "description": "From the IMU to the rigid-body pivot, along forward, right and down.\nUnit: metres. Default: `[0.0, 0.0, 0.0]`.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "longitude_deg": {
+          "description": "The longitude of the hall origin, east positive.\nUnit: degrees. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "motive": {
+          "description": "The IPv4 address of the computer that runs Motive.\nUnit: IPv4 address. Default: required.",
+          "format": "ipv4",
+          "type": "string"
+        },
+        "motive_port": {
+          "default": 1510,
+          "description": "The UDP port on which Motive accepts commands.\nUnit: none (dimensionless or a table). Default: `1510`.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "position_sigma_m": {
+          "default": 0.005,
+          "description": "The position standard deviation on each axis. A larger marker error reported by Motive takes precedence.\nUnit: metres. Default: `0.005`.",
+          "format": "double",
+          "type": "number"
+        },
+        "rigid_body": {
+          "description": "The Streaming ID of the vehicle's rigid body in Motive.\nUnit: none (dimensionless or a table). Default: required.",
+          "format": "int32",
+          "type": "integer"
+        },
+        "up": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/MocapUp"
+            }
+          ],
+          "default": "y",
+          "description": "Which of Motive's axes points up.\nUnit: none (dimensionless or a table). Default: `\"y\"`."
+        },
+        "x_axis_deg": {
+          "description": "The heading of Motive's x-axis, clockwise from north.\nUnit: degrees. Default: required.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "interface",
+        "motive",
+        "rigid_body",
+        "latitude_deg",
+        "longitude_deg",
+        "height_m",
+        "x_axis_deg"
+      ],
+      "type": "object"
+    },
+    "MocapUp": {
+      "description": "Which axis points up in Motive's streaming settings.",
+      "oneOf": [
+        {
+          "description": "The y-axis, as in Motive's default.",
+          "enum": [
+            "y"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "The z-axis.",
+          "enum": [
+            "z"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "MountingConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "Where a camera is on a vehicle: from the point whose place is asked for to the lens.",
+      "properties": {
+        "down_m": {
+          "default": 0.0,
+          "description": "Down.\nUnit: metres. Default: `0.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "forward_m": {
+          "default": 0.0,
+          "description": "Forward.\nUnit: metres. Default: `0.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "heading_deg": {
+          "default": 0.0,
+          "description": "How far to the right it looks.\nUnit: degrees. Default: `0.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "pitch_deg": {
+          "default": 0.0,
+          "description": "How far up it looks.\nUnit: degrees. Default: `0.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "right_m": {
+          "default": 0.0,
+          "description": "To the right.\nUnit: metres. Default: `0.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "roll_deg": {
+          "default": 0.0,
+          "description": "How the camera is turned about its line of sight.\nUnit: degrees. Default: `0.0`.",
+          "format": "double",
+          "type": "number"
+        }
+      },
       "type": "object"
     },
     "NavigationConfig": {
@@ -1673,6 +2309,128 @@
       },
       "type": "object"
     },
+    "ReceiverConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "A GNSS receiver of u-blox, from the ninth generation on.",
+      "properties": {
+        "baud_rate": {
+          "default": null,
+          "description": "The bits per second of its serial port, as the receiver is set. `None` if it is connected with its own USB port.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "interval_s": {
+          "default": 0.2,
+          "description": "The time from one fix to the next, in seconds.\nUnit: seconds. Default: `0.2`.",
+          "format": "double",
+          "type": "number"
+        },
+        "latency_s": {
+          "default": 0.05,
+          "description": "How long the receiver calculates before it sends a fix, in seconds.\nUnit: seconds. Default: `0.05`.",
+          "format": "double",
+          "type": "number"
+        },
+        "port": {
+          "description": "The device, such as one in `/dev/serial/by-id`.\nUnit: path. Default: required.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "port"
+      ],
+      "type": "object"
+    },
+    "RouteFile": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "An external flight route.",
+      "properties": {
+        "file": {
+          "description": "Route file path relative to the working directory.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file"
+      ],
+      "type": "object"
+    },
+    "RoutePlanConfig": {
+      "anyOf": [
+        {
+          "allOf": [
+            {
+              "$ref": "#/definitions/InlineRouteConfig"
+            }
+          ],
+          "description": "Plan from the settings given here."
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/definitions/RouteFile"
+            }
+          ],
+          "description": "Plan from a flight route file."
+        }
+      ],
+      "description": "A route planned from inline settings or an external file."
+    },
+    "SensorAxis": {
+      "description": "A direction of the vehicle.",
+      "oneOf": [
+        {
+          "description": "To the front.",
+          "enum": [
+            "forward"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "To the back.",
+          "enum": [
+            "backward"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "To the right.",
+          "enum": [
+            "right"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "To the left.",
+          "enum": [
+            "left"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "Downwards.",
+          "enum": [
+            "down"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "Upwards.",
+          "enum": [
+            "up"
+          ],
+          "type": "string"
+        }
+      ]
+    },
     "SensorFile": {
       "additionalProperties": {
         "not": {}
@@ -1789,6 +2547,18 @@
           ],
           "default": null,
           "description": "The range finder that looks down, for a landing. The estimator only uses it in a local frame.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference."
+        },
+        "tags": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/TagsConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A camera, AprilTags of known places, and optional images to locate in the tag map.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
         }
       },
       "type": "object"
@@ -1813,109 +2583,6 @@
         }
       ],
       "description": "An inline sensor package or its external file."
-    },
-    "SimulatorKind": {
-      "description": "The kind of a flight's source.",
-      "oneOf": [
-        {
-          "description": "The simulator.",
-          "enum": [
-            "simulator"
-          ],
-          "type": "string"
-        }
-      ]
-    },
-    "SimulatorSource": {
-      "additionalProperties": {
-        "not": {}
-      },
-      "description": "The simulated world: its random numbers, its date, the start, the wind and what goes wrong.",
-      "properties": {
-        "date": {
-          "default": null,
-          "description": "The day of the flight, for the [Earth's magnetic field](strapdown_cli::magnetic_field). A flight on the Earth needs it, and one in\na local frame doesn't use it.\nUnit: calendar date. Default: omitted; see the description for its effect.",
-          "format": "date",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "gnss_outage": {
-          "anyOf": [
-            {
-              "$ref": "#/definitions/OutageConfig"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "A time in which the GNSS receiver gives nothing.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
-        },
-        "imu_failure": {
-          "default": [],
-          "description": "The failures of IMUs, each written `[[source.imu_failure]]`.\nUnit: none (dimensionless or a table). Default: `[]`.",
-          "items": {
-            "$ref": "#/definitions/ImuFailureConfig"
-          },
-          "type": "array"
-        },
-        "kind": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/SimulatorKind"
-            }
-          ],
-          "description": "What kind of source it is. A flight has only this one.\nUnit: none (dimensionless or a table). Default: required."
-        },
-        "mag_outage": {
-          "anyOf": [
-            {
-              "$ref": "#/definitions/OutageConfig"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "The same for the magnetometer.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
-        },
-        "seed": {
-          "description": "Which random numbers the sensors and the gusts get. The same config with the same seed gives the same flight, bit\nfor bit.\nUnit: none (dimensionless or a table). Default: required.",
-          "format": "uint64",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "start": {
-          "anyOf": [
-            {
-              "$ref": "#/definitions/StartConfig"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Where the flight starts, and how. A flight on the Earth needs it, and one in a local frame doesn't use it.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
-        },
-        "wind": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/WindConfig"
-            }
-          ],
-          "default": {
-            "kind": "none"
-          },
-          "description": "The wind.\nUnit: none (dimensionless or a table). Default: `{\"kind\":\"none\"}`."
-        }
-      },
-      "required": [
-        "kind",
-        "seed"
-      ],
-      "type": "object"
     },
     "StartConfig": {
       "additionalProperties": {
@@ -1958,6 +2625,201 @@
         "longitude_deg",
         "height_m",
         "course_deg"
+      ],
+      "type": "object"
+    },
+    "StartHeadingConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "Which way the vehicle points while it stands at the start.",
+      "properties": {
+        "heading_deg": {
+          "description": "The heading in degrees, clockwise from north.\nUnit: degrees. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "heading_sigma_deg": {
+          "description": "How far off that may be, as a standard deviation in degrees.\nUnit: degrees. Default: required.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "heading_deg",
+        "heading_sigma_deg"
+      ],
+      "type": "object"
+    },
+    "Surface": {
+      "description": "What a tag can be on.",
+      "oneOf": [
+        {
+          "description": "An upright wall, on which the tag is upright, too.",
+          "enum": [
+            "wall"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "A level floor.",
+          "enum": [
+            "floor"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "A level ceiling.",
+          "enum": [
+            "ceiling"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "TagConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "A tag of the family tag36h11.",
+      "properties": {
+        "direction_deg": {
+          "description": "Which way the wall faces, clockwise from north. On a floor or a ceiling, where the upper edge of the tag points.\nUnit: degrees. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "east_m": {
+          "description": "How far east.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "height_m": {
+          "description": "How high.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "north_m": {
+          "description": "How far north its middle is.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "number": {
+          "description": "Its number.\nUnit: none (dimensionless or a table). Default: required.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "on": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Surface"
+            }
+          ],
+          "description": "What it is on.\nUnit: none (dimensionless or a table). Default: required."
+        },
+        "size_m": {
+          "description": "The length of an edge of its black square.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "number",
+        "size_m",
+        "north_m",
+        "east_m",
+        "height_m",
+        "on",
+        "direction_deg"
+      ],
+      "type": "object"
+    },
+    "TagUncertaintyConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "Standard deviations of what the place is worked out from.",
+      "properties": {
+        "corner_px": {
+          "default": 0.3,
+          "description": "Of a corner in the picture, along each axis.\nUnit: px. Default: `0.3`.",
+          "format": "double",
+          "type": "number"
+        },
+        "place_m": {
+          "default": 0.01,
+          "description": "Of the place of a tag, along each axis.\nUnit: metres. Default: `0.01`.",
+          "format": "double",
+          "type": "number"
+        },
+        "turn_deg": {
+          "default": 0.5,
+          "description": "Of how the tags and the camera are turned.\nUnit: degrees. Default: `0.5`.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "TagsConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "A camera on a vehicle and tags of known places.\n\n# Examples\n\n```\nuse brant_cli::config::{Surface, TagsConfig};\n\nlet file = r#\"\n    calibration = \"camera.yaml\"\n\n    [[tags]]\n    number = 7\n    size_m = 0.2\n    north_m = 5.0\n    east_m = 0.0\n    height_m = 1.5\n    on = \"wall\"\n    direction_deg = 180.0\n\"#;\nlet config: TagsConfig = toml::from_str(file)?;\nassert_eq!(config.tags[0].on, Surface::Wall);\nassert_eq!(config.uncertainty.corner_px, 0.3);\n# Ok::<(), toml::de::Error>(())\n```",
+      "properties": {
+        "calibration": {
+          "description": "The calibration file of the camera, from ROS or `OpenCV`.\nUnit: path. Default: required.",
+          "type": "string"
+        },
+        "mounting": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/MountingConfig"
+            }
+          ],
+          "default": {
+            "down_m": 0.0,
+            "forward_m": 0.0,
+            "heading_deg": 0.0,
+            "pitch_deg": 0.0,
+            "right_m": 0.0,
+            "roll_deg": 0.0
+          },
+          "description": "Where the camera is on the vehicle.\nUnit: none (dimensionless or a table). Default: `{\"down_m\":0.0,\"forward_m\":0.0,\"heading_deg\":0.0,\"pitch_deg\":0.0,\"right_m\":0.0,\"roll_deg\":0.0}`."
+        },
+        "pictures": {
+          "default": [],
+          "description": "PNG or JPEG camera images to locate in the tag map. The vehicle command writes the results to `tags.txt`.\nUnit: paths. Default: `[]`.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "tags": {
+          "description": "The tags.\nUnit: none (dimensionless or a table). Default: required.",
+          "items": {
+            "$ref": "#/definitions/TagConfig"
+          },
+          "type": "array"
+        },
+        "uncertainty": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/TagUncertaintyConfig"
+            }
+          ],
+          "default": {
+            "corner_px": 0.3,
+            "place_m": 0.01,
+            "turn_deg": 0.5
+          },
+          "description": "How exact everything is.\nUnit: none (dimensionless or a table). Default: `{\"corner_px\":0.3,\"place_m\":0.01,\"turn_deg\":0.5}`."
+        }
+      },
+      "required": [
+        "calibration",
+        "tags"
       ],
       "type": "object"
     },
@@ -2118,28 +2980,40 @@
       "description": "How well the vehicle has to know where it is before it takes off. It isn't for legs, which begin in the air.\nUnit: none (dimensionless or a table). Default: `ArmingConfig::default()`."
     },
     "controller": {
-      "allOf": [
+      "anyOf": [
         {
           "$ref": "#/definitions/ControllerConfig"
+        },
+        {
+          "type": "null"
         }
       ],
-      "description": "What holds the attitude.\nUnit: none (dimensionless or a table). Default: required."
+      "default": null,
+      "description": "What holds the attitude. Required when `[source]` is `\"simulator\"`; omitted when replaying a recording.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
     },
     "estimator": {
-      "allOf": [
+      "anyOf": [
         {
           "$ref": "#/definitions/EstimatorConfig"
+        },
+        {
+          "type": "null"
         }
       ],
-      "description": "The one estimator that the autopilot flies with. To compare it with others, replay the flight's log.\n\nIn a file with `[sensors]`, what this leaves out about them is as they are: the noise of the IMU, the place of the\nantenna, and whether there is a barometer and a magnetometer.\n\nIn a file, `late_measurements` is [`Rollback`](crate::config::LateMeasurements::Rollback) by default, because the\nfixes of every real receiver come late. In code, [`EstimatorConfig::new`] doesn't use them.\nUnit: none (dimensionless or a table). Default: required."
+      "default": null,
+      "description": "The one estimator that the autopilot flies with, or that replays a recording. To compare several filters, use\n`brant doctor compare`.\n\nIn a file with `[sensors]`, what this leaves out about them is as they are: the noise of the IMU, the place of the\nantenna, and whether there is a barometer and a magnetometer.\n\nIn a file, `late_measurements` is [`Rollback`](crate::config::LateMeasurements::Rollback) by default, because the\nfixes of every real receiver come late. In code, [`EstimatorConfig::new`] doesn't use them. Required when `[source]`\nis `\"simulator\"`; when replaying a recording, omitting it selects an EKF with rollback.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
     },
     "guidance": {
-      "allOf": [
+      "anyOf": [
         {
           "$ref": "#/definitions/GuidanceConfig"
+        },
+        {
+          "type": "null"
         }
       ],
-      "description": "The law that steers along a leg.\nUnit: none (dimensionless or a table). Default: required."
+      "default": null,
+      "description": "The law that steers along a leg. Required when `[source]` is `\"simulator\"`; omitted when replaying a recording.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
     },
     "leg": {
       "default": [],
@@ -2159,7 +3033,7 @@
         }
       ],
       "default": null,
-      "description": "Lets a ground station plan the mission and command the vehicle, in place of legs or a mission file.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+      "description": "Lets a ground station plan the mission and command the vehicle, in place of legs, `[mission]` or `[route]`.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
     },
     "mission": {
       "anyOf": [
@@ -2183,7 +3057,7 @@
         }
       ],
       "default": null,
-      "description": "In which frame the vehicle navigates.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+      "description": "Unit: none (dimensionless or a table). Default: omitted; see the description for its effect."
     },
     "output": {
       "allOf": [
@@ -2192,6 +3066,18 @@
         }
       ],
       "description": "Where the results go.\nUnit: none (dimensionless or a table). Default: required."
+    },
+    "route": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/RoutePlanConfig"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "A route to plan automatically into a mission, in place of legs, `[mission]` or `[mavlink]`.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
     },
     "sensors": {
       "anyOf": [
@@ -2208,26 +3094,26 @@
     "source": {
       "allOf": [
         {
-          "$ref": "#/definitions/SimulatorSource"
+          "$ref": "#/definitions/FlightSource"
         }
       ],
-      "description": "The simulated world.\nUnit: none (dimensionless or a table). Default: required."
+      "description": "The simulated world or a recorded log to replay.\nUnit: none (dimensionless or a table). Default: required."
     },
     "vehicle": {
-      "allOf": [
+      "anyOf": [
         {
           "$ref": "#/definitions/VehicleConfig"
+        },
+        {
+          "type": "null"
         }
       ],
-      "description": "The vehicle.\nUnit: none (dimensionless or a table). Default: required."
+      "default": null,
+      "description": "The vehicle. Required when `[source]` is `\"simulator\"`; omitted when replaying a recording.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
     }
   },
   "required": [
     "source",
-    "vehicle",
-    "estimator",
-    "guidance",
-    "controller",
     "output"
   ],
   "title": "FlightFile",
