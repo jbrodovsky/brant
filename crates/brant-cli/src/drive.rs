@@ -48,7 +48,8 @@
 //!   the [map](MAP) and from what you add. Beside them, it has where the robot was by its motion alone, where its navigation
 //!   (`autopilot`) had it, where it was on its map, and the truth.
 //! - `track.svg`, a plot of the map with the way of the robot and its goals.
-//! - `map.yaml` and `map.pgm`, the map, which other tools can read. Not if it had one already.
+//! - `map.yaml` and `map.pgm`, the map, which other tools can read. Not if it had one already and didn't map on.
+//! - `map.record`, what the map is made of. A later drive can [go on](DriveStart::SavedMap) with it.
 //!
 //! The log and the plot have temporary names, such as `drive.mcap.partial`, until the drive is over. One that ends with an
 //! error removes them, and leaves those of an older drive as they were.
@@ -66,11 +67,11 @@ pub mod replay;
 mod sensors;
 mod summary;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use brant_flight::{CollisionGuard, CollisionGuardConfig, ControlFault, Echo, RobotShape, SpeedTurn};
-use brant_map::{OccupancyGrid, PoseHistory, ScanPoints};
+use brant_map::{MapRecord, OccupancyGrid, PoseHistory, ScanPoints};
 use brant_route::{Guide, GuideConfig, Layer, Progress, Rule, Speeds, Zone};
 use brant_world::{
     FloorPlan, LidarConfig, LidarRobot, MotionSensors, Scan, Seen, Surroundings, Touched, position, seen_from,
@@ -172,7 +173,7 @@ pub enum DriveStart {
     /// It has a map from another drive, and somebody has said where it stands about. Where it truly stands is the start of the
     /// floor plan.
     SavedMap {
-        /// The `map.yaml` of the map.
+        /// The `map.yaml` of the map, or its `map.record`. With the record, the robot maps on once it knows where it is.
         map: PathBuf,
         /// Where it stands on that map, as far as anybody knows: at most 100 km from the origin along each axis, and with a heading of at
         /// most 360 degrees either way.
@@ -338,6 +339,11 @@ fn sigma_error(key: &str, largest: f64) -> DriveError {
     DriveError::Start(format!("{key}: it must be more than zero, and at most {largest}"))
 }
 
+/// Whether this is the record of a map, and not its picture.
+fn is_record(map: &Path) -> bool {
+    map.extension().is_some_and(|extension| extension == "record")
+}
+
 /// How the robot rolls, if that is what the sensor saw: its wheels or a camera.
 fn rolled(event: &SensorEvent) -> Option<SpeedTurn> {
     let SensorSample::Odometry(odometry) = &event.sample else {
@@ -428,6 +434,7 @@ impl<'a> Drive<'a> {
         let start = config.start.pose(plan)?;
         let finder = match &config.start {
             DriveStart::EmptyMap => Finder::mapping(&start)?,
+            DriveStart::SavedMap { map, .. } if is_record(map) => Finder::on_a_record(MapRecord::load(map)?, &start)?,
             DriveStart::SavedMap { map, .. } => Finder::on_a_map(OccupancyGrid::load(map)?, &start)?,
         };
         let motion = config.motion.navigator_on(plane, start)?;
@@ -707,6 +714,9 @@ impl<'a> Drive<'a> {
                     .located()
                     .is_some_and(|located| agree(&located.pose, &view.pose));
             }
+            if is_found {
+                self.finder.notice_found();
+            }
             let searched = self.robot.now().since(began).unwrap_or_default();
             if !is_found && self.stopped.is_none() && searched > LONGEST_SEARCH {
                 self.stopped = Some(Stopped::NotFound);
@@ -959,7 +969,10 @@ struct Way {
 impl Drive<'_> {
     /// Writes the results.
     fn finish(mut self, config: &DriveConfig, way: Way) -> Result<DriveSummary, DriveError> {
-        let is_mapping = config.start == DriveStart::EmptyMap;
+        let is_mapping = self.finder.is_mapping();
+        if let Some(record) = self.finder.record() {
+            record.save(config.output.folder.join("map.record"))?;
+        }
         let nearest = self.nearest(config);
         let touched = self.touched(&config.surroundings);
         let map = self.finder.map()?;
@@ -976,7 +989,7 @@ impl Drive<'_> {
             mapped: way.mapped,
             knows_rooms: way.knows_rooms,
             is_commanded: config.mavlink.is_some(),
-            had_map: !is_mapping,
+            had_map: config.start != DriveStart::EmptyMap,
             goals: way.goals,
             stopped: self.stopped,
             position_error: self.errors.position(),

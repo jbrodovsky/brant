@@ -962,7 +962,7 @@
           "type": "number"
         },
         "file": {
-          "description": "The `map.yaml` of another drive, or of a tool that writes the same format. The path is relative to the folder in which the\nprogram runs.\nUnit: path. Default: required.",
+          "description": "The `map.yaml` of another drive, or of a tool that writes the same format. Or the `map.record` of another drive: then the robot\nmaps on once it knows where it is, and writes a new map. The path is relative to the folder in which the program runs.\nUnit: path. Default: required.",
           "type": "string"
         },
         "heading_deg": {

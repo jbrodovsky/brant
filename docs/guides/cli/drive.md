@@ -57,6 +57,23 @@ The pose may be off by about one and a half times what you state. In 20 drives t
 the robot found itself from up to 32 cm and 13 degrees off. Three of the four that were further off found no agreement within 30 s, and the robot stopped
 where it was.
 
+#### Map on
+
+Name the `map.record` of the earlier drive instead of its `map.yaml`, and the robot goes on mapping once it knows where it is. In
+`examples/drive-again.toml`, it comes back to the office on another day, and there is a new box in the corridor:
+
+```bash
+brant drive examples/drive.toml
+brant drive examples/drive-again.toml
+```
+
+It drives to the same three places within 5 cm, in 79 s instead of 212 s, as nobody has to steer it through the rooms first. The box is on the new map:
+
+![The map of the office on the second day. A new box stands in the corridor, and the robot drives around it to its three goals](../../figures/drive-again.svg)
+
+The output folder gets a new `map.yaml`, `map.pgm` and `map.record`. If that is the folder of the earlier drive, the new ones take the place of
+the old. See [Going on with a saved map](../../learn/rooms/saved-map.md) for what a record is.
+
 ### Drive at a place on the Earth
 
 The robot navigates in the frame of the floor plan, which is nowhere on the Earth. If the log has to have places on the Earth, say where the
@@ -196,8 +213,8 @@ The log and the plots are in target/drive.
 
 ![The map of the office from above. A grey line goes into every room, and a blue one goes to the two goals](../../figures/drive.svg)
 
-The output folder contains `track.svg`, `drive.mcap` and the map that the robot made, `map.yaml` and `map.pgm`. A robot that
-[has a map](#start-on-a-map-of-an-earlier-drive) makes none. **The same command produces the same
+The output folder contains `track.svg`, `drive.mcap` and the map that the robot made, `map.yaml` and `map.pgm`, with
+the `map.record` to [map on](#map-on) another day. A robot that [has the `map.yaml` of a map](#start-on-a-map-of-an-earlier-drive) makes none. **The same command produces the same
 files, bit for bit, on the same machine.**
 
 Goals where the 24 cm-wide robot does not fit are refused:

@@ -26,6 +26,8 @@ mapper that goes on with it does the same, bit for bit.
 may be anywhere, make a picture with `record.map(GridConfig::default())` and let a [`Localizer`](localize.md) find it. Once that says
 `Found`, give its answer to `Mapper::go_on`, and then the same scan to the new mapper.
 
+[`brant drive`](../../guides/cli/drive.md#map-on) does all this with the `map.record` of an earlier drive.
+
 ### Take out what is double
 
 Each drive adds all its scans. `record.thin()` takes out what is double where the robot has been again. The later view replaces the
