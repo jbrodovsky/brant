@@ -86,10 +86,10 @@ file = "examples/route.toml"
 ```
 
 Use the same vehicle and ground height in the route and flight configs. For an inline route, set `clearance_m` and
-`take_off_height_m` under `[route]`, set north, east and height in `[route.goal]`, and give planning bounds in
-`[route.ground]`. Add `[[route.hill]]` and `[[route.fence]]` entries where needed. Heights in the goal and hills are
-relative to the start. See the [flight config reference](../../reference/config-fly.md) for inline route settings and
-the [route file reference](../../reference/config-plan.md) for a separate file.
+`take_off_height_m` under `[route]`, set north, east, height, `loiter_s` and `loiter_radius_m` in `[route.goal]`, and
+give planning bounds in `[route.ground]`. Add `[[route.hill]]` and `[[route.fence]]` entries where needed. Heights in
+the goal and hills are relative to the start. See the [flight config reference](../../reference/config-fly.md) for
+inline route settings and the [route file reference](../../reference/config-plan.md) for a separate file.
 
 ### Configure sensors
 

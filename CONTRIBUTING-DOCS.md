@@ -192,22 +192,22 @@ Do not create redirects. Update incoming Markdown links, anchors, snippets, rust
 | `rooms/maps.md` | Tutorial / Learn | `learn/rooms/maps.md` | Normalize to the skeleton; preserve examples and limits. |
 | `rooms/slam.md` | Tutorial / Learn | `learn/rooms/slam.md` | Move loop-closure/local-frame explanation to concepts/mapping.md; retain API exercise. |
 | `scoreboard.md` | Reference / Reference | `reference/scoreboard.md` | Update scoreboard generator/output paths and checks; preserve provenance and credits. |
-| `tool/budget.md` | How-to / Guides | `guides/cli/budget.md` | Keep task steps; replace option/default/key lists with generated reference links where covered. |
+| `tool/budget.md` | How-to / Guides | `guides/cli/doctor.md` | Folded into the page of the command that does it now (#186). |
 | `tool/convert.md` | How-to / Guides | `guides/cli/convert.md` | Keep task steps; replace option/default/key lists with generated reference links where covered. |
 | `tool/diagram.md` | How-to / Guides | `guides/cli/diagram.md` | Keep task steps; replace option/default/key lists with generated reference links where covered. |
 | `tool/doctor.md` | How-to / Guides | `guides/cli/doctor.md` | Keep task steps; replace option/default/key lists with generated reference links where covered. |
 | `tool/drive.md` | How-to / Guides | `guides/cli/drive.md` | Keep task steps; replace option/default/key lists with generated reference links where covered. |
 | `tool/fly.md` | How-to / Guides | `guides/cli/fly.md` | Split IMU mismatch, several IMUs and late GNSS into guides/cli/noisy-imu.md, multiple-imus.md and late-gnss.md; link generated options/config. |
 | `tool/index.md` | Navigation / Guides | `guides/cli/index.md` | Introduce command tasks and link generated CLI reference. |
-| `tool/outage.md` | How-to / Guides | `guides/cli/outage.md` | Keep task steps; replace option/default/key lists with generated reference links where covered. |
-| `tool/plan.md` | How-to / Guides | `guides/cli/plan.md` | Keep task steps; replace option/default/key lists with generated reference links where covered. |
+| `tool/outage.md` | How-to / Guides | `guides/cli/doctor.md` | Folded into the page of the command that does it now (#186). |
+| `tool/plan.md` | How-to / Guides | `guides/cli/fly.md` | Folded into the page of the command that does it now (#186). |
 | `tool/python.md` | How-to / Guides | `guides/cli/python.md` | Keep task steps; replace option/default/key lists with generated reference links where covered. |
 | `tool/qgroundcontrol.md` | How-to / Guides | `guides/cli/qgroundcontrol.md` | Keep task steps; replace option/default/key lists with generated reference links where covered. |
-| `tool/record.md` | How-to / Guides | `guides/cli/record.md` | Keep task steps; replace option/default/key lists with generated reference links where covered. |
-| `tool/replay.md` | How-to / Guides | `guides/cli/replay.md` | Keep task steps; replace option/default/key lists with generated reference links where covered. |
+| `tool/record.md` | How-to / Guides | `guides/vehicle/hardware.md` | Folded into the hardware guide, since `fly`, `drive` and `sail` record now (#186). |
+| `tool/replay.md` | How-to / Guides | `guides/cli/doctor.md` | Folded into the page of the command that does it now (#186). |
 | `tool/sail.md` | How-to / Guides | `guides/cli/sail.md` | Keep task steps; replace option/default/key lists with generated reference links where covered. |
 | `tool/setup.md` | How-to / Guides | `guides/cli/setup.md` | Keep task steps; replace option/default/key lists with generated reference links where covered. |
-| `tool/tags.md` | How-to / Guides | `guides/cli/tags.md` | Keep task steps; replace option/default/key lists with generated reference links where covered. |
+| `tool/tags.md` | How-to / Guides | `guides/cli/fly.md` | Folded into the page of the command that does it now (#186). |
 | `tool/view.md` | How-to / Guides | `guides/cli/view.md` | Keep task steps; replace option/default/key lists with generated reference links where covered. |
 | `vehicle/builds.md` | How-to / Guides | `guides/vehicle/builds.md` | Normalize to the skeleton; preserve examples and limits. |
 | `vehicle/index.md` | How-to / Guides | `guides/vehicle/index.md` | Normalize to the skeleton; preserve examples and limits. |
@@ -221,7 +221,7 @@ reading paths. They link real pages rather than repeat their instructions.
 
 The explanation and how-to pages named in the table's action column follow their own skeletons. #154 owns flight
 explanations and `reference/flight-settings.md`; #155 owns room explanations; #159 owns position-sources; #160 owns
-the failure how-to split. #182 adds `guides/cli/navigation-frame.md`, a how-to that `fly`, `drive` and `sail` share. Coordinate incoming links when two migration PRs touch the same concept.
+the failure how-to split. #182 adds `guides/cli/navigation-frame.md`, a how-to that `fly`, `drive` and `sail` share. #186 adds `guides/vehicle/hardware.md`, a how-to for recording from real sensors. Coordinate incoming links when two migration PRs touch the same concept.
 #152/#153 own `reference/cli.md`, `reference/config-{fly,drive,sail,plan}.md` and their JSON schemas. The reference
 index also links the public Rust API through the repository/API locations appropriate to this pre-release project.
 

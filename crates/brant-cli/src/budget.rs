@@ -31,9 +31,7 @@ pub enum BudgetError {
     #[error("a budget needs at least one run")]
     NoRuns,
     /// The config is for a recorded log or hardware source rather than a simulation.
-    #[error(
-        "an error budget needs a simulated flight or boat trip, not a recording or hardware source or hardware source"
-    )]
+    #[error("an error budget needs a simulated flight or boat trip, not a recording or hardware source")]
     NotSimulated,
     /// The budget needs a simulation on the Earth.
     #[error("[navigation]: an error budget needs a geodetic simulation")]
