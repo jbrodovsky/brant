@@ -163,7 +163,8 @@ pub trait Manoeuvres: Vehicle {
     fn check(&self, manoeuvre: &Manoeuvre) -> Result<(), ControlFault>;
 
     /// Whether the vehicle needs its motors to stay at its height. If one that does stays far below its leg, the commander takes
-    /// that for a [failure](crate::Failsafe::LosesHeight). The ground or the water carries the others.
+    /// that for a [failure](crate::Failsafe::LosesHeight). The ground or the water carries the others, and
+    /// [`HeightLimits`](crate::HeightLimits) mean nothing to them.
     fn can_lose_height(&self) -> bool {
         true
     }
