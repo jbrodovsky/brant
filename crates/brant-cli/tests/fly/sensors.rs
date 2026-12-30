@@ -101,7 +101,10 @@ fn the_estimator_learns_what_it_does_not_say_from_the_sensors() {
         config.estimator
     };
     let told = read(&inside(), "");
-    assert_eq!((told.imu, told.imu_noise_scale), (Some(ImuModel::Icm42688p), Some(3.0)));
+    assert_eq!(
+        (told.imu, told.imu_noise_scale),
+        (Some(ImuModel::Icm42688p.into()), Some(3.0))
+    );
     assert_eq!(told.gnss_lever_arm_m, [0.2, 0.0, -0.3]);
     assert!(told.baro && told.mag);
     let walks = (
@@ -122,7 +125,10 @@ fn the_estimator_learns_what_it_does_not_say_from_the_sensors() {
     let own = "imu = 'bmi088'\ngnss_lever_arm_m = [0, 0, 0]\nbaro = false\nmag = false\n\
                accel_bias_walk_m_s2_per_sqrt_s = 1e-3\n";
     let wrong = read(&inside(), own);
-    assert_eq!((wrong.imu, wrong.imu_noise_scale), (Some(ImuModel::Bmi088), Some(3.0)));
+    assert_eq!(
+        (wrong.imu, wrong.imu_noise_scale),
+        (Some(ImuModel::Bmi088.into()), Some(3.0))
+    );
     assert_eq!(wrong.gnss_lever_arm_m, [0.0; 3]);
     assert!(!wrong.baro && !wrong.mag);
     assert_eq!(wrong.accel_bias_walk_m_s2_per_sqrt_s, Some(1e-3));

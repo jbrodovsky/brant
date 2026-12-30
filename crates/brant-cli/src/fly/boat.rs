@@ -422,7 +422,7 @@ fn harbour_style() -> Result<LocalStyle<PropellerBoatPilot>, ControlFault> {
 /// What is around the boat, with the current and the waves of the `source`, whichever file says them.
 fn surroundings(source: &WaterFields) -> Result<Surroundings, FlightError> {
     let section = Section::new("[source]");
-    let mut surroundings = around::read(source.surroundings.as_deref())
+    let mut surroundings = around::read_on_level_ground(source.surroundings.as_deref())
         .map_err(|error| section.refuse(format!("surroundings: {error}")))?;
     if surroundings.water.is_some() && states_water(source) {
         let problem = "surroundings: the file has a `[water]` too, so leave out `current` and `waves` here";

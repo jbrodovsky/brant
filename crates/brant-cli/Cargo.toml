@@ -33,6 +33,8 @@ brant-world.workspace = true
 clap.workspace = true
 embedded-hal.workspace = true
 # Only PNG and JPEG, which need no C code.
+# Puts the picture of the ground into a log, whose records are text.
+base64 = "0.22"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 libm.workspace = true
 num-traits.workspace = true

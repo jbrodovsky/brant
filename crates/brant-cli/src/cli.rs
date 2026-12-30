@@ -1318,6 +1318,7 @@ fn replay_one(
             date,
             align,
         },
+        parts: None,
         withhold: None,
         corrupt: None,
         estimator: vec![estimator],

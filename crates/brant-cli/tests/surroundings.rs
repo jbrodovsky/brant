@@ -13,6 +13,9 @@ use brant_cli::config::{
 use brant_cli::drive::{self, DriveConfig, DriveError, DriveSummary};
 use brant_cli::fly::{self, BadEnd, FlightError, FlightPart, FlightSummary};
 use brant_cli::sail;
+use strapdown::Geodetic;
+use strapdown::uom::si::angle::degree;
+use strapdown::uom::si::length::meter;
 use strapdown_cli::log::{LogItem, LogReader};
 
 /// 40 m to the north and back, 10 m above the start.
@@ -152,6 +155,99 @@ fn ran_into(result: Result<FlightSummary, FlightError>) -> (String, FlightPart) 
         Err(error) => panic!("{error}"),
         Ok(summary) => panic!("{summary}"),
     }
+}
+
+/// Heights that go up to the north by `rise` for every 5 m, starting `rows` times 5 m south of the map's northern edge, which is 100 m
+/// north of the start. The northern half of the picture is white.
+fn slope(folder: &Path, rows: u32, rise: u16) -> &'static str {
+    let height = |x: u32, y: u32| {
+        assert!(x < 40);
+        let steps = u16::try_from(rows.saturating_sub(y)).unwrap();
+        image::Luma([steps.saturating_mul(rise)])
+    };
+    let half = |_: u32, y: u32| image::Rgb([if y < 20 { 255_u8 } else { 0 }; 3]);
+    image::ImageBuffer::from_fn(40, 40, height)
+        .save(folder.join("heights.png"))
+        .unwrap();
+    image::ImageBuffer::from_fn(40, 40, half)
+        .save(folder.join("picture.png"))
+        .unwrap();
+    r#"
+[terrain]
+heights = "heights.png"
+picture = "picture.png"
+south_west_m = [-100, -100]
+size_m = [200, 200]
+height_step_m = 0.01
+credit = "nobody"
+"#
+}
+
+/// The mission that ends 25 m to the north.
+const AWAY: &str = r#"
+[[item]]
+kind = "take-off"
+height_m = 15.0
+[[item]]
+kind = "waypoint"
+north_m = 25.0
+east_m = 0.0
+height_m = 15.0
+[[item]]
+kind = "land"
+"#;
+
+/// How much farther the vehicle truly was from the middle of the Earth at the end than at the beginning, and how far its nose was up in
+/// degrees at the end.
+fn climb_and_pitch(log: &Path) -> (f64, f64) {
+    let states: Vec<_> = LogReader::open(log)
+        .unwrap()
+        .filter_map(|record| match record.unwrap().item {
+            LogItem::Truth(truth) => Some(truth.state),
+            _ => None,
+        })
+        .collect();
+    let (first, last) = (states[0], states.last().unwrap());
+    let north_east_down = Geodetic::from_ecef(&last.position).unwrap().ned_to_ecef();
+    let angles = (north_east_down.inverse() * last.attitude).roll_pitch_heading();
+    let climb = last.position.get::<meter>().norm() - first.position.get::<meter>().norm();
+    (climb, angles.pitch.get::<degree>())
+}
+
+#[test]
+fn a_multirotor_lands_on_real_ground() {
+    let folder = folder("slope", "");
+    fs::write(folder.join("around.toml"), slope(&folder, 40, 100)).unwrap();
+    fs::write(folder.join("mission.toml"), AWAY).unwrap();
+    let config = flight(&folder);
+    let summary = fly::run(&config).unwrap();
+    assert!(summary.mission.unwrap().touchdown.is_some());
+    let (climb, pitch) = climb_and_pitch(&folder.join("out/flight.mcap"));
+    assert!((4.0..6.0).contains(&climb), "it stands {climb} m above the start");
+    // A fifth is 11.3 degrees.
+    assert!((10.8..11.8).contains(&pitch), "its nose is {pitch} degrees up");
+}
+
+#[test]
+fn a_multirotor_runs_into_real_ground_that_it_does_not_fly_over() {
+    let folder = folder("steep", "");
+    fs::write(folder.join("around.toml"), slope(&folder, 18, 300)).unwrap();
+    let Err(FlightError::EndedBadly { cause, part, .. }) = fly::run(&flight(&folder)) else {
+        panic!()
+    };
+    assert!(matches!(cause, BadEnd::HitTheGround { .. }), "{cause}");
+    assert_eq!(part, FlightPart::Item(2));
+}
+
+#[test]
+fn only_a_flight_on_the_earth_has_real_ground() {
+    let folder = folder("no_slope", "");
+    fs::write(folder.join("around.toml"), slope(&folder, 40, 100)).unwrap();
+    let why = "[terrain]";
+    let refused = sail::run(&trip(&folder)).unwrap_err().to_string();
+    assert!(refused.contains(why), "{refused}");
+    let refused = drive_through(&folder).unwrap_err().to_string();
+    assert!(refused.contains(why), "{refused}");
 }
 
 #[test]

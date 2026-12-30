@@ -35,7 +35,7 @@ mod environment;
 mod map;
 mod plans;
 
-pub use environment::{Environment, HillMesh, VehicleShape, WaterSurface};
+pub use environment::{Environment, HillMesh, TerrainMesh, VehicleShape, WaterSurface};
 pub use map::{MapCells, ScannedPoints};
 pub use plans::{FenceVolume, FenceVolumes, ItemKind, PlannedItem, PlannedPath};
 

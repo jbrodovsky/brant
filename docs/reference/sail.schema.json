@@ -309,7 +309,7 @@
         },
         "imu": {
           "default": null,
-          "description": "Which IMU it is, for its noise: a part, or a typical one of a grade, such as `tactical`. In a config file, its [name](ImuModel::name).",
+          "description": "Which IMU it is, for its noise: a part, or a typical one of a grade, such as `tactical`. In a config file, its\n[name](strapdown_physics::ImuModel::name).",
           "enum": [
             "lsm6dso",
             "icm20602",
@@ -477,6 +477,13 @@
           "description": "An unscented Kalman filter.",
           "enum": [
             "ukf"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "An extended Kalman filter on the [full state](strapdown::full_state), with the attitude as roll, pitch and\nheading. The other two estimate an error and correct the state with it.",
+          "enum": [
+            "full_state_ekf"
           ],
           "type": "string"
         }

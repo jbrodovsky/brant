@@ -79,6 +79,7 @@ fn check_replay(config: &FlightConfig, folder: &Path) {
         panic!("expected simulator source");
     };
     let replayed = ReplayConfig {
+        parts: None,
         withhold: None,
         corrupt: None,
         source: Source::Recording {

@@ -2,19 +2,31 @@
 
 use std::path::Path;
 
-use brant_world::{Body, Surroundings, Touched, WorldError};
+use brant_world::{Body, Surroundings, SurroundingsError, Touched, WorldError};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::angle::radian;
 use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length::meter;
-use strapdown::{Micros, NavError, PlanarPose, TangentPlane, Vec3};
-use strapdown_physics::{BodyState, Earth, Water};
+use strapdown::{Ecef, Micros, NavError, PlanarPose, Position, TangentPlane, Vec3};
+use strapdown_physics::{BodyState, Earth, Incline, Water};
 
 use crate::scene::{Environment, WaterSurface};
 
 /// Reads the file that a config names, if it names one.
 pub(crate) fn read(file: Option<&Path>) -> Result<Surroundings, WorldError> {
     file.map_or_else(|| Ok(Surroundings::default()), Surroundings::load)
+}
+
+/// The same for whatever doesn't fly on the Earth, whose ground is level.
+pub(crate) fn read_on_level_ground(file: Option<&Path>) -> Result<Surroundings, WorldError> {
+    let surroundings = read(file)?;
+    if surroundings.terrain.is_some() {
+        return Err(WorldError::Surroundings(SurroundingsError {
+            part: "[terrain]".into(),
+            problem: "only a flight on the Earth has other ground than level one",
+        }));
+    }
+    Ok(surroundings)
 }
 
 /// The surroundings of a vehicle that goes on a mission, and the room that it takes up in them.
@@ -57,6 +69,16 @@ impl Around {
         };
         let boat = self.plane.to_local(&state.position).get::<meter>();
         WaterSurface::around(boat.xy(), height_at).map(Some)
+    }
+
+    /// The height of the ground below a vehicle at this `position`, as the vehicle counts its height, and how it rises. `None` if it is level
+    /// everywhere, but for hills, which count as obstacles.
+    pub(crate) fn ground_below(&self, position: &Vec3<Ecef, Position>) -> Option<(Length, Incline)> {
+        let terrain = self.surroundings.terrain.as_ref()?;
+        let place = self.plane.to_local(position).si().xy();
+        let [north, east] = terrain.incline_at(place);
+        let height = self.ground + Length::new::<meter>(terrain.height_at(place));
+        Some((height, Incline { north, east }))
     }
 
     /// What the vehicle touches if this is its true `state`, and its true `height`.

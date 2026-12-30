@@ -1,6 +1,12 @@
 //! What is around a vehicle, and how large that is.
 
-use brant_world::{Body, Footprint, Hill, Surroundings};
+use std::io::Cursor;
+
+use base64::Engine as _;
+use base64::prelude::BASE64_STANDARD;
+use brant_world::{Body, Footprint, Hill, Surroundings, Terrain};
+use image::codecs::jpeg::JpegEncoder;
+use image::imageops::{self, FilterType};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use strapdown::nalgebra::Vector2;
@@ -11,6 +17,12 @@ use super::{are_finite, to_the_millimetre};
 
 /// How many squares of its mesh a hill is wide.
 const SQUARES: u32 = 24;
+/// How many squares of its mesh real ground is long and wide at most.
+const MOST_SQUARES_OF_THE_GROUND: usize = 160;
+/// How many pixels the picture of the ground is long and wide at most.
+const MOST_PIXELS: u32 = 2048;
+/// How good that picture is as a JPEG, out of 100.
+const QUALITY: u8 = 80;
 /// How many corners stand for a round vehicle.
 const CORNERS_OF_A_ROUND_ONE: u32 = 16;
 
@@ -25,6 +37,9 @@ pub struct Environment {
     pub surroundings: Value,
     /// The surface of each hill, in their order. The ground around them is level, at the height zero.
     pub hills: Vec<HillMesh>,
+    /// Real ground, if there is some. The ground is then level nowhere.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terrain: Option<TerrainMesh>,
     /// The height of the still water, if the vehicle is a boat.
     pub water_level_m: Option<f64>,
     /// How large the vehicle is.
@@ -40,6 +55,20 @@ pub struct HillMesh {
     pub step_m: f64,
     /// Row by row from the south, each from the west.
     pub heights_m: Vec<Vec<f64>>,
+}
+
+/// Real ground as heights on a grid, and a picture of what lies on it. Both are coarser than the files that they are from.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TerrainMesh {
+    /// The south-west corner of the grid, north and east.
+    pub south_west_m: [f64; 2],
+    /// From one point to the next, to the north and to the east.
+    pub step_m: [f64; 2],
+    /// Row by row from the south, each from the west.
+    pub heights_m: Vec<Vec<f64>>,
+    /// A JPEG in Base64 that covers the grid, with the north at the top.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture_jpeg: Option<String>,
 }
 
 /// The room that a vehicle takes up, around the point that its position is for.
@@ -59,6 +88,7 @@ impl Environment {
     pub fn new(surroundings: &Surroundings, water_level_m: Option<f64>, body: &Body) -> Self {
         Self {
             hills: surroundings.hill.iter().map(HillMesh::from).collect(),
+            terrain: surroundings.terrain.as_ref().map(TerrainMesh::from),
             // Without them, `is_finite` says no.
             surroundings: serde_json::to_value(surroundings).unwrap_or_default(),
             water_level_m,
@@ -94,6 +124,38 @@ impl VehicleShape {
     fn is_finite(&self) -> bool {
         are_finite(self.outline_m.iter().flatten().chain([&self.below_m, &self.above_m]))
     }
+}
+
+impl From<&Terrain> for TerrainMesh {
+    fn from(terrain: &Terrain) -> Self {
+        let squares = terrain.count().map(|count| count.min(MOST_SQUARES_OF_THE_GROUND));
+        let [north, east] = squares;
+        let along = |axis: usize, squares: usize| terrain.size_m.get(axis).map_or(0.0, |size| size / squares as f64);
+        let step = [along(0, north), along(1, east)];
+        let row = |row: usize| {
+            let point = |column: usize| {
+                let from_corner = Vector2::new(row as f64 * step[0], column as f64 * step[1]);
+                to_the_millimetre(terrain.height_at(Vector2::from(terrain.south_west_m) + from_corner))
+            };
+            (0..=east).map(point).collect()
+        };
+        Self {
+            south_west_m: terrain.south_west_m,
+            step_m: step,
+            heights_m: (0..=north).map(row).collect(),
+            picture_jpeg: terrain.picture().and_then(as_text),
+        }
+    }
+}
+
+/// A picture as a JPEG in Base64. `None` if it has no pixels.
+fn as_text(picture: &image::RgbImage) -> Option<String> {
+    let [width, height] = [picture.width(), picture.height()].map(|side| side.min(MOST_PIXELS));
+    let smaller = imageops::resize(picture, width, height, FilterType::Triangle);
+    let mut jpeg = Cursor::new(Vec::new());
+    let encoder = JpegEncoder::new_with_quality(&mut jpeg, QUALITY);
+    smaller.write_with_encoder(encoder).ok()?;
+    Some(BASE64_STANDARD.encode(jpeg.into_inner()))
 }
 
 impl From<&Hill> for HillMesh {

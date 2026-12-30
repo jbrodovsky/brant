@@ -4,7 +4,8 @@
 //! a robot touches anything. A [`Lidar`] looks at it from a robot that moves, and a [`LidarRobot`] is such a robot, on two wheels
 //! with encoders.
 //!
-//! [`Surroundings`] have heights as well, for whatever flies, drives or sails: walls, pillars, buildings, hills and water.
+//! [`Surroundings`] have heights as well, for whatever flies, drives or sails: walls, pillars, buildings, hills,
+//! real ground from a map of heights, and water.
 //!
 //! A floor plan is flat: everything is as seen from above, and its walls reach up to any height. Only a lidar in the air also sees the
 //! floor, if it [leans](Lean). That is enough to test mapping and
@@ -22,6 +23,7 @@ mod plan;
 mod robot;
 mod scene;
 mod surroundings;
+mod terrain;
 
 pub use error::WorldError;
 pub use geometry::Wall;
@@ -33,6 +35,7 @@ pub use surroundings::{
     Block, Body, Current, Footprint, Hill, MovingWater, Pillar, Screen, Surroundings, SurroundingsError, Touched,
     WavesTowards,
 };
+pub use terrain::Terrain;
 
 /// The README, so that its examples are compiled with the documentation tests.
 #[cfg(doctest)]

@@ -117,7 +117,7 @@ pub(super) fn setup<'a>(config: &'a FlightConfig, frame: &LocalFrameConfig) -> R
         site: Site::Local(Box::new(site)),
         world,
         around: Around {
-            surroundings: world::surroundings(&source)?,
+            surroundings: world::surroundings_in_a_room(&source)?,
             plane: TangentPlane::local(),
             ground: Length::default(),
             body: X500::body(),

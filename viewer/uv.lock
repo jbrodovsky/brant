@@ -22,6 +22,7 @@ source = { editable = "." }
 dependencies = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "pillow" },
     { name = "rerun-sdk" },
     { name = "strapdown-viewer" },
 ]
@@ -35,6 +36,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "numpy", specifier = ">=2" },
+    { name = "pillow", specifier = ">=11" },
     { name = "rerun-sdk", specifier = ">=0.47,<0.48" },
     { name = "strapdown-viewer", git = "https://github.com/jbrodovsky/strapdown-rs?subdirectory=viewer&rev=4b4e0c44417952caceb5698b502cf8f60264076e" },
 ]

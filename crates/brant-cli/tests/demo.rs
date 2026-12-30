@@ -4,8 +4,9 @@
 #![cfg(test)]
 
 use std::fs;
+use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
-use std::{panic, thread};
+use std::thread;
 
 use brant_cli::config::{
     ArmingConfig, ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, FlightSource,
@@ -292,11 +293,11 @@ fn fly_combination(parts: &Parts, folder: &Path) -> Option<String> {
     config.guidance = guidance;
     config.controller.kind = controller;
     config.output.solution_interval_s = 10.0;
-    let flight = panic::catch_unwind(|| {
+    let flight = panic::catch_unwind(AssertUnwindSafe(|| {
         let summary = fly::run(&config).unwrap();
         check(vehicle, &summary);
         check_outage(&summary);
-    });
+    }));
     fs::remove_dir_all(folder).unwrap();
     flight.err().map(|_| format!("{parts:?}"))
 }
@@ -410,6 +411,7 @@ fn code_and_file_give_the_same_bytes_and_so_does_a_replay() {
         panic!("expected simulator source");
     };
     replay::run(&ReplayConfig {
+        parts: None,
         withhold: None,
         corrupt: None,
         source: Source::Recording {

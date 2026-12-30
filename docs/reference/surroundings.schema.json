@@ -82,7 +82,7 @@
       "additionalProperties": {
         "not": {}
       },
-      "description": "A round hill. It gets lower from its top on, and ends level with the ground around it, which is at zero.",
+      "description": "A round hill. It gets lower from its top on, and ends level with the ground around it, which is at zero without a\n[`Terrain`].",
       "properties": {
         "east_m": {
           "description": "How far east its top is.",
@@ -260,6 +260,63 @@
       ],
       "type": "object"
     },
+    "Terrain": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "Real ground, as a map of its heights and, if there is one, a picture from above that lies on it.\n\nIt takes the place of the level ground. **Heights count from the ground at the origin**, so the vehicle stands on the ground\nwhere it starts, whatever the map says is the height there. Outside of the map, the ground goes on as high as at its edge.\n\nThe files are named relative to the one that describes the surroundings.\n\nThe heights are a PNG with one channel of 16 bits. Its rows go from the north to the south and its columns from the west to the\neast, as on any map. The height of a pixel is that of the ground in its middle, and between them the ground is even.\n\nThe picture is a PNG or a JPEG that covers the same area, with the north at the top. It can have more or fewer pixels.",
+      "properties": {
+        "credit": {
+          "default": "",
+          "description": "Whom to thank for the map and the picture. Many licenses ask to show that.",
+          "type": "string"
+        },
+        "height_step_m": {
+          "description": "How much higher the ground is where the value of a pixel is one more.",
+          "format": "double",
+          "type": "number"
+        },
+        "heights": {
+          "description": "The file with the heights.",
+          "type": "string"
+        },
+        "picture": {
+          "default": null,
+          "description": "The file with the picture.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "size_m": {
+          "description": "How far they reach from there to the north and to the east.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "south_west_m": {
+          "description": "How far north and how far east the south-west corner of both is.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      },
+      "required": [
+        "heights",
+        "south_west_m",
+        "size_m",
+        "height_step_m"
+      ],
+      "type": "object"
+    },
     "WavesTowards": {
       "additionalProperties": {
         "not": {}
@@ -320,6 +377,18 @@
         "$ref": "#/definitions/Pillar"
       },
       "type": "array"
+    },
+    "terrain": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Terrain"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Real ground in place of the level one, for a flight on the Earth. `None` is level ground."
     },
     "wall": {
       "default": [],
