@@ -189,9 +189,9 @@ impl FlightConfig {
     ///
     /// # Errors
     ///
-    /// As [`read`](Self::read). What is in the table isn't checked. If the file has it, an error about another table names the key,
-    /// but not the line.
-    pub fn read_extended(path: &Path, asked: Option<FrameKind>, name: &str) -> Result<Extended, ConfigError> {
+    /// As [`read`](Self::read). It is also an error if the name is that of a section of `brant` itself, whether or not the file has it.
+    /// What is in the table isn't checked. If the file has it, an error about another table names the key, but not the line.
+    pub fn read_extended(path: &Path, asked: Option<FrameKind>, name: &str) -> Result<Extended<Self>, ConfigError> {
         let (file, table) = read_flight_and::<FlightFile>(path, name)?;
         let (config, unused) = file.read_sensors(path, asked)?;
         Ok(Extended { config, unused, table })
@@ -211,7 +211,7 @@ impl FlightConfig {
 /// A flight as its file has it, before the estimator is told of the sensors.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct FlightFile {
+pub(super) struct FlightFile {
     /// Unit: none (dimensionless or a table). Default: required.
     source: SimulatorSource,
     /// In which frame the vehicle navigates.

@@ -36,6 +36,10 @@ use serde::{Deserialize, Deserializer};
 
 use crate::extension::Table;
 
+use drive::DriveSections;
+use flight::FlightFile;
+use sail::SailFile;
+
 pub use drive::{DriveFile, MapConfig, PlaceConfig, RobotConfig, RobotKind, RoomsSource, ZoneConfig};
 pub use flight::{
     ArmingConfig, ControllerConfig, ControllerKind, FlightConfig, GuidanceConfig, ImuFailureConfig, ImuFailureKind,
@@ -97,6 +101,12 @@ pub enum ConfigError {
         /// Which setting, and what to do.
         problem: String,
     },
+    /// The [extension](crate::extension) of the program has the name of a section that a flight, a drive or a trip has anyway.
+    #[error("an extension can't be called `{name}`: that is a section of the config files of `brant` itself")]
+    ReservedName {
+        /// The name of the extension.
+        name: String,
+    },
 }
 
 /// What a config file says, and a warning about what of it isn't used.
@@ -130,8 +140,17 @@ fn read_flight<C: DeserializeOwned>(path: &Path) -> Result<C, ConfigError> {
     from_toml(path, &text_of_flight(path)?)
 }
 
-/// The same, and the table of this `name`, if there is one. It isn't a part of the flight.
+/// The same, and the table of this `name`, if there is one. It isn't a part of the flight. The name can't be that of a section of any
+/// file in which an extension can have a table, or the extension would get what is meant for the flight.
 fn read_flight_and<C: DeserializeOwned>(path: &Path, name: &str) -> Result<(C, Option<Table>), ConfigError> {
+    let taken = [
+        sections::names::<FlightFile>(),
+        sections::names::<DriveSections>(),
+        sections::names::<SailFile>(),
+    ];
+    if taken.concat().contains(&name) {
+        return Err(ConfigError::ReservedName { name: name.to_owned() });
+    }
     let text = text_of_flight(path)?;
     let refuse = |cause| ConfigError::Toml {
         path: path.to_owned(),

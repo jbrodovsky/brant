@@ -21,14 +21,15 @@ use super::mission::{self, FenceOrigin, Orders, Setup, Site};
 use super::mission_total::Medium;
 use super::mission_vehicle::{Hold, MissionVehicle};
 use super::navigation::EstimatorSetup;
-use super::participation::Participation;
 use super::sources::Sources;
 use super::summary::FlightSummary;
 use super::vehicle::MissionStyle;
 use super::world::{Outages, Start, date, stated};
-use super::{sensors, warning_for};
+use super::{sensors, take_part, warning_for};
 use crate::around::{self, Around};
 use crate::config::{BoatKind, CurrentConfig, SailConfig, SensorsConfig, StartConfig, WaterSource, WavesConfig};
+use crate::extension::{Extension, RunStart, Table};
+use crate::participation::Participation;
 use strapdown_cli::magnetic_field::earth_magnetic_field;
 
 /// The fastest that the Otter can go through the water and still steer, in m/s.
@@ -100,8 +101,29 @@ impl MissionVehicle for Otter {
 
 /// Sails as `config` says.
 pub(crate) fn run(config: &SailConfig) -> Result<FlightSummary, FlightError> {
+    run_as(config, Participation::default())
+}
+
+/// [`run`], with an `extension` that takes part.
+pub(crate) fn run_extended(
+    config: &SailConfig,
+    extension: &dyn Extension,
+    table: Table,
+) -> Result<FlightSummary, FlightError> {
+    let plane = match &config.local_frame {
+        Some(_) => TangentPlane::local(),
+        None => Start::on_the_water(&start_of(config)?)?.plane,
+    };
+    let start = RunStart {
+        seed: config.source.seed,
+        plane,
+    };
+    run_as(config, take_part(extension, table, &start)?)
+}
+
+fn run_as(config: &SailConfig, participation: Participation) -> Result<FlightSummary, FlightError> {
     match config.vehicle.kind {
-        BoatKind::TwoPropellers => mission::fly::<Otter>(setup(config)?, orders(config)?, Participation::default()),
+        BoatKind::TwoPropellers => mission::fly::<Otter>(setup(config)?, orders(config)?, participation),
     }
 }
 

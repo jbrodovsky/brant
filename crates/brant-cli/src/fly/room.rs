@@ -12,13 +12,13 @@ use super::imu_failure::ImuFailures;
 use super::local::{LocalFrame, LocalNavigation, LocalSite, LocalStyle};
 use super::mission::{self, FenceOrigin, Orders, Setup, Site};
 use super::navigation::EstimatorSetup;
-use super::participation::Participation;
 use super::sources::Sources;
 use super::summary::FlightSummary;
 use super::vehicle::{SimulatedVehicle, X500};
 use super::{check_wind, world};
 use crate::around::Around;
 use crate::config::{FlightConfig, LocalFrameConfig, SensorsConfig, VehicleKind};
+use crate::participation::Participation;
 
 /// How high above the start a return is flown at least, in metres. It has to be below the ceiling.
 const RETURN_HEIGHT: f64 = 1.5;

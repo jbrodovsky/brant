@@ -13,6 +13,7 @@
 //! wind, no shore and no other boats.
 
 use crate::config::SailConfig;
+use crate::extension::{Extension, Table};
 use crate::fly::{FlightError, FlightSummary, boat};
 
 /// Sails as `config` says, and writes the results to its output folder. See the [module](self) for what these are.
@@ -38,6 +39,21 @@ use crate::fly::{FlightError, FlightSummary, boat};
 /// ```
 pub fn run(config: &SailConfig) -> Result<FlightSummary, FlightError> {
     boat::run(config)
+}
+
+/// [`run`], with an [extension](crate::extension) that takes part. `table` is what the config file has for it, and
+/// [`SailConfig::read_extended`] reads both.
+///
+/// # Errors
+///
+/// Those of [`run`]. It is also a [`FlightError::Setting`] if the extension can't use its `table`, and a
+/// [`BadEnd::Extension`](crate::fly::BadEnd::Extension) if it can't go on.
+pub fn run_extended(
+    config: &SailConfig,
+    extension: &dyn Extension,
+    table: Table,
+) -> Result<FlightSummary, FlightError> {
+    boat::run_extended(config, extension, table)
 }
 
 /// Whether the boat can sail as `config` says, as far as that can be told before the start. Nothing is written, and the section

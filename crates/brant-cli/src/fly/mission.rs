@@ -32,7 +32,6 @@ use super::local::{LocalNavigation, LocalSite, bias_sigmas, hide_height};
 use super::mission_total::{Medium, MissionTotal};
 use super::mission_vehicle::{Hold, MissionVehicle, PilotActuators, World};
 use super::navigation::{AnyAligner, EstimatorSetup, Navigation, Starts};
-use super::participation::Participation;
 use super::parts::AnyCourseLaw;
 use super::recorder::{Moment, Recorder};
 use super::sources::Sources;
@@ -43,6 +42,7 @@ use crate::around::Around;
 use crate::config::{
     ArmingConfig, EstimatorConfig, GuidanceConfig, MavlinkConfig, MissionConfig, MissionSource, Output,
 };
+use crate::participation::Participation;
 use crate::scene::{FenceVolumes, PlannedPath, SceneRecord};
 use strapdown_cli::log::FlightTruth;
 use strapdown_cli::magnetic_field::earth_magnetic_field;
@@ -348,6 +348,8 @@ struct MissionFlight<V: MissionVehicle> {
     imu_failures: ImuFailures,
     participation: Participation,
     recorder: Recorder,
+    /// Whether the log has begun.
+    has_log: bool,
     /// When the log gets the surface of the water again.
     next_water: Micros,
     total: FlightTotal,
@@ -416,6 +418,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
             imu_failures,
             participation: Participation::default(),
             recorder: Recorder::create(setup.output, setup.estimator.config.name(), style.medium, frame)?,
+            has_log: false,
             next_water: Micros(0),
             total: FlightTotal::new(frame, outages.gnss),
             mission: MissionTotal::new(plane, style.medium, style.circles, blind),
@@ -499,6 +502,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
         self.plane = self.frame.plane_at(&start.position)?;
         self.total.begin(start.time);
         self.recorder.start(&start, &self.world.state().position, &[])?;
+        self.has_log = true;
         self.record_scene(start.time)?;
         let items = self.participation.introduce(start.time)?;
         Ok(self.recorder.add_items(&items)?)
@@ -556,14 +560,17 @@ impl<V: MissionVehicle> MissionFlight<V> {
         if self.hides_height {
             events.iter_mut().for_each(hide_height);
         }
-        let items = self.participation.step(time, self.world.state(), &mut events)?;
+        let items = self.participation.step_to_imu(time, self.world.state(), &mut events)?;
+        if self.has_log {
+            // Armed or not, and first of all, so that a flight that ends here has them.
+            self.recorder.add_items(&items)?;
+        }
         let mut reports = Vec::new();
         let output = self.commander.step(time, &events, &mut |report| reports.push(report));
         if let CommanderStatus::Armed(armed) = &output.status {
             self.part = FlightPart::Item(armed.stage.item);
             let said = Status::new(time, &output.status);
             self.record(&events, &reports, armed, &said, &output.actuators)?;
-            self.recorder.add_items(&items)?;
         } else {
             self.add_reports(&[], &reports)?;
         }

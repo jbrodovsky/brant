@@ -27,6 +27,7 @@ pub mod drive;
 pub mod extension;
 pub mod fly;
 pub mod outage;
+mod participation;
 #[cfg(test)]
 mod person;
 pub mod plan;

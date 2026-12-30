@@ -1,4 +1,4 @@
-//! `brant` with fog. A flight whose config has a `[fog]` table loses the fixes of its GNSS receiver above some height.
+//! `brant` with fog. A flight or a trip whose config has a `[fog]` table loses the fixes of its GNSS receiver above some height.
 //!
 //! ```sh
 //! cargo run --release -p brant-cli --example fog -- fly flight.toml
@@ -7,7 +7,7 @@
 use std::process::ExitCode;
 
 // --8<-- [start:extension]
-use brant_cli::extension::{Cause, Extension, ExtensionSummary, FlightStart, Participant, Record, Step, Table};
+use brant_cli::extension::{Cause, Extension, ExtensionSummary, Participant, Record, RunStart, Step, Table};
 use serde_json::{Map, json};
 use strapdown::uom::si::length::meter;
 use strapdown::{SensorSample, TangentPlane};
@@ -19,7 +19,7 @@ impl Extension for Fog {
         "fog"
     }
 
-    fn begin(&self, table: Table, start: &FlightStart) -> Result<Box<dyn Participant>, Cause> {
+    fn begin(&self, table: Table, start: &RunStart) -> Result<Box<dyn Participant>, Cause> {
         let begins_at_m = table.get("begins_at_m").and_then(toml::Value::as_float);
         Ok(Box::new(InFog {
             begins_at_m: begins_at_m.ok_or("begins_at_m: it has to be a number, such as 10.0")?,

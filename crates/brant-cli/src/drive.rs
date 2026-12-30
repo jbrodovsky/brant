@@ -88,6 +88,8 @@ use strapdown_physics::Seed;
 
 use crate::around;
 use crate::config::{DriveFile, MapConfig, MavlinkConfig, Output, ZoneConfig};
+use crate::extension::{Extension, RunStart, Table};
+use crate::participation::Participation;
 use crate::scene::{Environment, MapCells, PlannedPath, ScannedPoints, SceneRecord};
 
 pub use drive_record::ScanRecord;
@@ -353,6 +355,7 @@ struct Drive<'a> {
     mapped_at: Option<Micros>,
     robot: LidarRobot,
     between: &'a mut Between<'a>,
+    participation: Participation,
     /// Where the robot is by its motion alone.
     motion: PlanarNavigator,
     history: PoseHistory,
@@ -398,6 +401,7 @@ impl<'a> Drive<'a> {
             pilot,
             robot,
             between,
+            participation: Participation::default(),
             history: PoseHistory::new(HISTORY),
             finder,
             fixes: Fixes::new(plane),
@@ -461,7 +465,8 @@ impl<'a> Drive<'a> {
         let speeds = self.last_check();
         let seen = self.robot.go(speeds.speed, speeds.turn_rate)?;
         let (mut events, mut points) = (Vec::new(), None);
-        for seen in (self.between)(&self.robot, seen) {
+        let seen = (self.between)(&self.robot, seen);
+        for seen in self.let_change(seen)? {
             match seen {
                 Seen::Sensor(event) => {
                     self.take_in(&event)?;
@@ -479,6 +484,34 @@ impl<'a> Drive<'a> {
             View { points, pose }
         });
         Ok(view)
+    }
+
+    /// Lets an extension change what the sensors saw, if one takes part.
+    fn let_change(&mut self, seen: Vec<Seen>) -> Result<Vec<Seen>, DriveError> {
+        if self.participation.is_nobody() {
+            return Ok(seen);
+        }
+        let (mut events, mut scans) = (Vec::new(), Vec::new());
+        for seen in seen {
+            match seen {
+                Seen::Sensor(event) => events.push(event),
+                Seen::Scan(scan) => scans.push(scan),
+            }
+        }
+        let now = self.robot.now();
+        let state = self.robot.true_state_at(now);
+        let items = self.participation.step(now, &state, &mut events, &mut scans)?;
+        self.recorder.add_items(&items)?;
+        // The robot hands over its scans last, too.
+        let events = events.into_iter().map(Seen::Sensor);
+        Ok(events.chain(scans.into_iter().map(Seen::Scan)).collect())
+    }
+
+    /// Lets an extension take part from here on. The log has begun.
+    fn invite(&mut self, participation: Participation) -> Result<(), DriveError> {
+        self.participation = participation;
+        let items = self.participation.introduce(self.robot.now())?;
+        Ok(self.recorder.add_items(&items)?)
     }
 
     /// What the pilot wants the wheels to do, or what the collision guard makes of that. Nothing comes after this but the wheels.
@@ -787,6 +820,25 @@ pub fn run(config: &DriveConfig) -> Result<DriveSummary, DriveError> {
     run_with(config, |_, seen| seen)
 }
 
+/// [`run`], with an [extension](crate::extension) that takes part. `table` is what the config file has for it, and
+/// [`DriveFile::read_extended`] reads both.
+///
+/// # Errors
+///
+/// Those of [`run`]. It is also a [`DriveError::ExtensionSetting`] if the extension can't use its `table`, and a
+/// [`DriveError::Extension`] if it can't go on.
+pub fn run_extended(config: &DriveConfig, extension: &dyn Extension, table: Table) -> Result<DriveSummary, DriveError> {
+    check(config)?;
+    let start = RunStart {
+        seed: config.seed,
+        plane: config.plane(),
+    };
+    let name = extension.name();
+    let participation =
+        Participation::begin(extension, table, &start).map_err(|cause| DriveError::ExtensionSetting { name, cause })?;
+    run_as(config, &mut |_, seen| seen, participation)
+}
+
 /// The same with `between` standing between the sensors of the robot and all that uses them.
 ///
 /// It is called every 10 ms with the robot and what its sensors saw in that time, and what it returns takes the place of that. So it
@@ -803,7 +855,16 @@ pub fn run_with(
     mut between: impl FnMut(&LidarRobot, Vec<Seen>) -> Vec<Seen>,
 ) -> Result<DriveSummary, DriveError> {
     check(config)?;
-    let mut drive = Drive::new(config, &mut between)?;
+    run_as(config, &mut between, Participation::default())
+}
+
+fn run_as<'a>(
+    config: &DriveConfig,
+    between: &'a mut Between<'a>,
+    participation: Participation,
+) -> Result<DriveSummary, DriveError> {
+    let mut drive = Drive::new(config, between)?;
+    drive.invite(participation)?;
     if config.mavlink.is_some() {
         drive.obey()?;
         return drive.finish(config, Way::default());
@@ -867,6 +928,7 @@ impl Drive<'_> {
             navigation_position_error: self.navigation_errors.position(),
             navigation_heading_error: self.navigation_errors.heading(),
             guard: self.guarded,
+            extension: self.participation.summary(),
             nearest,
             touched,
         })

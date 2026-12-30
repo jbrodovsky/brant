@@ -3,16 +3,16 @@
 use std::fs;
 use std::path::Path;
 
-use brant_cli::config::{FlightConfig, MissionSource, VehicleKind};
-use brant_cli::extension::{
-    Cause, Extended, Extension, ExtensionSummary, FlightStart, Participant, Record, Step, Table,
-};
-use brant_cli::fly::{BadEnd, FlightError, run, run_extended};
+use brant_cli::config::{ConfigError, DriveFile, FlightConfig, MissionSource, SailConfig, VehicleKind};
+use brant_cli::extension::{Cause, Extended, Extension, ExtensionSummary, Participant, Record, RunStart, Step, Table};
+use brant_cli::fly::{BadEnd, FlightError, FlightSummary, run, run_extended};
 use serde_json::json;
 use strapdown::{MeasurementKind, Micros, SensorEvent, SensorSample, SourceId, VelocityFix};
 use strapdown_cli::log::LogItem;
 
 use crate::common::{file, folder, one_line, read_log};
+
+const UP_AND_DOWN: &str = "[[item]]\nkind = \"take-off\"\nheight_m = 10\n\n[[item]]\nkind = \"land\"\n";
 
 /// A fog in which the receiver gives nothing from one time to another, as if it needed to see. `gives_up` makes it fail.
 struct Fog;
@@ -36,7 +36,7 @@ impl Extension for Fog {
         "fog"
     }
 
-    fn begin(&self, table: Table, start: &FlightStart) -> Result<Box<dyn Participant>, Cause> {
+    fn begin(&self, table: Table, start: &RunStart) -> Result<Box<dyn Participant>, Cause> {
         if start.plane.is_local() {
             return Err("there is no fog in a room".into());
         }
@@ -161,8 +161,7 @@ fn an_extension_changes_what_the_autopilot_gets() {
 fn an_extension_takes_part_in_a_mission() {
     let output = folder("extension_mission");
     let mission = output.join("mission.toml");
-    let text = "[[item]]\nkind = \"take-off\"\nheight_m = 10\n\n[[item]]\nkind = \"land\"\n";
-    fs::write(&mission, text).unwrap();
+    fs::write(&mission, UP_AND_DOWN).unwrap();
     let mut config = one_line(VehicleKind::Multirotor, 1.0, &output);
     config.leg.clear();
     config.mission = Some(MissionSource { file: mission });
@@ -210,7 +209,7 @@ fn a_flight_is_the_same_with_an_idle_extension() {
         fn name(&self) -> &'static str {
             "idle"
         }
-        fn begin(&self, _: Table, _: &FlightStart) -> Result<Box<dyn Participant>, Cause> {
+        fn begin(&self, _: Table, _: &RunStart) -> Result<Box<dyn Participant>, Cause> {
             Ok(Box::new(Self))
         }
     }
@@ -256,4 +255,99 @@ fn only_the_table_of_the_extension_is_left_to_it() {
 fn write(path: &Path, text: &str) -> std::path::PathBuf {
     fs::write(path, text).unwrap();
     path.to_owned()
+}
+
+/// Writes the time of every step to the log.
+pub(crate) struct EveryStep;
+
+struct Steps {
+    last: Micros,
+}
+
+impl Extension for EveryStep {
+    fn name(&self) -> &'static str {
+        "every-step"
+    }
+
+    fn begin(&self, _: Table, _: &RunStart) -> Result<Box<dyn Participant>, Cause> {
+        Ok(Box::new(Steps { last: Micros(0) }))
+    }
+}
+
+impl Participant for Steps {
+    fn step(&mut self, step: &mut Step<'_>) -> Result<(), Cause> {
+        self.last = step.time;
+        step.records.push(Record::new("step", &json!({}))?);
+        Ok(())
+    }
+
+    fn summary(&self) -> Option<ExtensionSummary> {
+        Some(ExtensionSummary {
+            text: "It is over.".into(),
+            results: serde_json::Map::from_iter([("last_us".into(), self.last.0.into())]),
+        })
+    }
+}
+
+/// Fails unless the log has a record of every step from its first one to the last.
+pub(crate) fn assert_every_step(summary: &FlightSummary, log: &[LogItem]) -> Vec<u64> {
+    let times: Vec<u64> = extras(log, "every-step/step")
+        .iter()
+        .filter_map(|item| match item {
+            LogItem::Extra { time, .. } => Some(time.0),
+            _ => None,
+        })
+        .collect();
+    assert!(times.windows(2).all(|pair| pair[1] == pair[0].saturating_add(4_000)));
+    let last = &summary.extension.as_ref().unwrap().1.results["last_us"];
+    assert_eq!(times.last().copied(), last.as_u64());
+    times
+}
+
+#[test]
+fn the_step_that_disarms_is_recorded_too() {
+    let output = folder("extension_disarms");
+    let mission = output.join("mission.toml");
+    fs::write(&mission, UP_AND_DOWN).unwrap();
+    let mut config = one_line(VehicleKind::Multirotor, 1.0, &output);
+    config.leg.clear();
+    config.mission = Some(MissionSource { file: mission });
+    let summary = run_extended(&config, &EveryStep, Table::new()).unwrap();
+    assert_every_step(&summary, &read_log(&output.join("flight.mcap")));
+}
+
+#[test]
+fn a_name_that_a_config_file_uses_itself_is_refused() {
+    let folder = folder("extension_reserved");
+    // The file has no `[mission]`, and `map`, `goal` and `zone` are only in that of a drive.
+    let path = write(&folder.join("flight.toml"), &file(VehicleKind::Multirotor, &folder));
+    for name in [
+        "arming",
+        "controller",
+        "estimator",
+        "goal",
+        "guidance",
+        "leg",
+        "map",
+        "mavlink",
+        "mission",
+        "navigation",
+        "output",
+        "sensors",
+        "source",
+        "vehicle",
+        "zone",
+    ] {
+        let errors = [
+            FlightConfig::read_extended(&path, None, name).unwrap_err(),
+            DriveFile::read_extended(&path, None, name).unwrap_err(),
+            SailConfig::read_extended(&path, None, name).unwrap_err(),
+        ];
+        for error in errors {
+            assert!(
+                matches!(&error, ConfigError::ReservedName { name: said } if said == name),
+                "{error}"
+            );
+        }
+    }
 }

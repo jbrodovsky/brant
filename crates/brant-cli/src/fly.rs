@@ -36,7 +36,6 @@ mod mission;
 mod mission_total;
 mod mission_vehicle;
 mod navigation;
-mod participation;
 mod parts;
 mod recorder;
 mod room;
@@ -60,7 +59,8 @@ use strapdown_physics::{Multirotor, Simulator};
 
 use crate::around::Around;
 use crate::config::{FlightConfig, Output as OutputConfig, StartConfig, VehicleKind};
-use crate::extension::{Extension, FlightStart, Table};
+use crate::extension::{Extension, RunStart, Table};
+use crate::participation::Participation;
 use crate::scene::{Environment, SceneRecord};
 use brant_world::Surroundings;
 use strapdown_cli::log::FlightTruth;
@@ -87,7 +87,6 @@ use error::Section;
 use legs::PlannedLeg;
 use mission::{Orders, Setup, Site};
 use navigation::{EstimatorSetup, Navigation};
-use participation::Participation;
 use parts::{AnyAttitudeLaw, AnyCourseLaw};
 use recorder::{Moment, Recorder};
 use summary::FlightTotal;
@@ -153,15 +152,17 @@ pub fn run_extended(
         Some(_) => TangentPlane::local(),
         None => Start::of_the_flight(&start_of(config)?)?.plane,
     };
-    let start = FlightStart {
+    let start = RunStart {
         seed: config.source.seed,
         plane,
     };
-    let name = extension.name();
-    let participant = extension
-        .begin(table, &start)
-        .map_err(|cause| Section::new(&format!("[{name}]")).refuse(cause))?;
-    run_as(config, Sources::All, Participation::of(name, participant))
+    run_as(config, Sources::All, take_part(extension, table, &start)?)
+}
+
+/// Lets the `extension` begin with its `table`.
+fn take_part(extension: &dyn Extension, table: Table, start: &RunStart) -> Result<Participation, FlightError> {
+    let section = format!("[{}]", extension.name());
+    Participation::begin(extension, table, start).map_err(|cause| Section::new(&section).refuse(cause))
 }
 
 fn run_as(config: &FlightConfig, sources: Sources, participation: Participation) -> Result<FlightSummary, FlightError> {
@@ -558,11 +559,12 @@ impl<V: SimulatedVehicle> Flight<V> {
         let time = Micros(self.world.time().0.saturating_add(SAMPLE.0));
         self.world.advance(time)?;
         let mut events = events_up_to_sample(&mut self.world, self.sources, &self.outages, &mut self.imu_failures)?;
-        let items = self.participation.step(time, self.world.state(), &mut events)?;
+        let items = self.participation.step_to_imu(time, self.world.state(), &mut events)?;
+        // First of all, so that a flight that ends here has them.
+        self.recorder.add_items(&items)?;
         let mut reports = Vec::new();
         let output = self.autopilot.step(time, &events, &mut |report| reports.push(report));
         self.record(&events, &reports, &output, leg)?;
-        self.recorder.add_items(&items)?;
         self.world.command(&V::for_airframe(&output.actuators))?;
 
         let remaining = output.status.setpoint.and_then(|setpoint| setpoint.remaining);

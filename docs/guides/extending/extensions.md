@@ -1,6 +1,6 @@
 # Add to simulated flights
 
-Let a program of your own take part in the flights of `brant fly`: change what the sensors measure, add a sensor that Brant doesn't
+Let a program of your own take part in what `brant fly`, `brant drive` and `brant sail` simulate: change what the sensors measure, add a sensor that Brant doesn't
 simulate, or watch the sensors and record what you make of them. The autopilot doesn't notice. It gets sensor events as always.
 
 ## Before you start
@@ -12,7 +12,8 @@ a position to a vehicle, you don't need this: see [Sources of positions](outside
 
 ### Write the extension
 
-An extension has a name, which is also that of its table in the config file. For each flight it makes a participant, which gets every
+An extension has a name, which is also that of its table in the config file. It can't be the name of a section that a config of Brant
+has anyway, such as `mission` or `map`. For each flight, drive or trip of a boat, it makes a participant, which gets every
 step before the autopilot does. This one takes the fixes away above some height:
 
 ```rust
@@ -42,19 +43,25 @@ begins_at_m = 9.5
 cargo run --release -p brant-cli --example fog -- fly flight.toml
 ```
 
+The table goes into the config of a drive or a trip in the same way, and `drive` and `sail` take the place of `fly`. Two things differ:
+
+- A drive has 100 steps a second, and the others have 250. Its steps also have the scans of the lidar, which you can take away.
+- The robot of a drive has no GNSS receiver, so this fog takes nothing from it.
+
 ## Check the result
 
-What your extension says of the flight is at the end of the summary, and with `--json` in the file. Its records are in the log on channels
+What your extension says of the flight is at the end of the summary, and for a flight or a trip with `--json` in the file. Its records are in the log on channels
 that begin with its name, here `/extra/fog/lost`. The changed sensor events are there as the autopilot got them, so `strapdown replay`
 gives the same solutions without your program.
 
-A flight whose config doesn't have the table is the same as with plain `brant`, bit for bit. Plain `brant` refuses the table.
+A flight, a drive or a trip whose config doesn't have the table is the same as with plain `brant`, bit for bit. Plain `brant` refuses the table.
 
 ## Limits
 
-- Only `brant fly` can be extended. The other commands refuse the table.
+- Only `brant fly`, `brant drive` and `brant sail` can be extended. The other commands refuse the table.
 - A program has one extension.
-- What happens before the vehicle is armed for a mission isn't in the log.
+- What happens before the vehicle is armed for a mission or a trip isn't in the log. What you record after it is disarmed is.
+- If your extension fails, a flight or a trip still leaves its log as that of one that ended badly. A drive leaves none.
 - If the config has the table, an error about another key names it, but not its line.
 
 ## Next

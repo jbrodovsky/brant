@@ -164,6 +164,11 @@ impl Recorder {
         self.log.write(ROBOT, &item)
     }
 
+    /// Records what an extension wants in the log.
+    pub(super) fn add_items(&mut self, items: &[LogItem]) -> Result<(), LogError> {
+        items.iter().try_for_each(|item| self.log.write(ROBOT, item))
+    }
+
     /// Records a scan, and where it puts the robot on its map.
     pub(super) fn add_scan(&mut self, scan: &ScanRecord) -> Result<(), LogError> {
         let item = scan.to_item().map_err(|cause| LogError::Encode {

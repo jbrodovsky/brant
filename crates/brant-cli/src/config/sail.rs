@@ -8,8 +8,9 @@ use super::sensors::SensorsSection;
 use super::{
     ArmingConfig, ConfigError, Date, EstimatorConfig, EstimatorSection, FrameKind, GuidanceConfig, ImuKey,
     LocalFrameConfig, MavlinkConfig, MissionSource, NavigationConfig, OutageConfig, Output, Read, SensorsConfig,
-    SimulatorKind, StartConfig, read_flight,
+    SimulatorKind, StartConfig, read_flight, read_flight_and,
 };
+use crate::extension::Extended;
 
 /// The settings of a trip on simulated water. The sections have the names of those of a [`FlightConfig`](super::FlightConfig), and
 /// the mission is in the same kind of file.
@@ -180,13 +181,20 @@ impl SailConfig {
     ///
     /// As [`read`](Self::read).
     pub fn read_in(path: &Path, asked: Option<FrameKind>) -> Read<Self> {
-        let mut file: SailFile = read_flight(path)?;
-        let sensors = file.sensors.take().map(SensorsSection::read).transpose()?;
-        file.with_sensors(sensors, asked)
-            .map_err(|problem| ConfigError::Navigation {
-                path: path.to_owned(),
-                problem,
-            })
+        read_flight::<SailFile>(path)?.read_sensors(path, asked)
+    }
+
+    /// Reads the config file at `path` as [`read_in`](Self::read_in) does, for a trip in which the
+    /// [extension](crate::extension) of this `name` can take part. Also returns the table of that name, if the file has it.
+    ///
+    /// # Errors
+    ///
+    /// As [`read`](Self::read). It is also an error if the name is that of a section of `brant` itself, whether or not the file has it.
+    /// What is in the table isn't checked. If the file has it, an error about another table names the key, but not the line.
+    pub fn read_extended(path: &Path, asked: Option<FrameKind>, name: &str) -> Result<Extended<Self>, ConfigError> {
+        let (file, table) = read_flight_and::<SailFile>(path, name)?;
+        let (config, unused) = file.read_sensors(path, asked)?;
+        Ok(Extended { config, unused, table })
     }
 
     /// The sensors on board, also if the config doesn't say.
@@ -202,7 +210,7 @@ impl SailConfig {
 /// A trip as its file has it, before the estimator is told of the sensors.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct SailFile {
+pub(super) struct SailFile {
     /// Unit: none (dimensionless or a table). Default: required.
     source: WaterSource,
     /// In which frame the boat navigates.
@@ -232,6 +240,16 @@ struct SailFile {
 }
 
 impl SailFile {
+    /// The trip in the file at `path`, with the file of its sensors if it names one.
+    fn read_sensors(mut self, path: &Path, asked: Option<FrameKind>) -> Read<SailConfig> {
+        let sensors = self.sensors.take().map(SensorsSection::read).transpose()?;
+        self.with_sensors(sensors, asked)
+            .map_err(|problem| ConfigError::Navigation {
+                path: path.to_owned(),
+                problem,
+            })
+    }
+
     /// Also returns what to say about settings that aren't used.
     fn with_sensors(
         self,

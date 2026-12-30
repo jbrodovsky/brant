@@ -9,7 +9,9 @@ use super::sections::numbered_sections;
 use super::sensors::SensorsSection;
 use super::{
     ConfigError, FrameKind, MavlinkConfig, NavigationConfig, Output, Read, SensorsConfig, SimulatorKind, read_flight,
+    read_flight_and,
 };
+use crate::extension::Extended;
 
 /// The settings of a drive through simulated rooms, as a file has them. The sections have the names of those of a
 /// [`FlightConfig`](super::FlightConfig).
@@ -137,14 +139,20 @@ impl DriveFile {
     ///
     /// As [`read`](Self::read).
     pub fn read_in(path: &Path, asked: Option<FrameKind>) -> Read<Self> {
-        let mut file: DriveSections = read_flight(path)?;
-        let sensors = file.sensors.take().map(SensorsSection::read).transpose()?;
-        let mut file = file.with_sensors(sensors);
-        let left_out = file.navigation.ask_for_a_drive(asked);
-        let place = [("`[navigation.origin]`", file.navigation.origin.is_some())];
-        let is_local = file.navigation.is_local(FrameKind::Local);
-        let unused = if is_local { not_on_the_earth(&place) } else { left_out };
-        Ok((file, unused))
+        read_flight::<DriveSections>(path)?.read_sensors(asked)
+    }
+
+    /// Reads the config file at `path` as [`read_in`](Self::read_in) does, for a drive in which the
+    /// [extension](crate::extension) of this `name` can take part. Also returns the table of that name, if the file has it.
+    ///
+    /// # Errors
+    ///
+    /// As [`read`](Self::read). It is also an error if the name is that of a section of `brant` itself, whether or not the file has it.
+    /// What is in the table isn't checked. If the file has it, an error about another table names the key, but not the line.
+    pub fn read_extended(path: &Path, asked: Option<FrameKind>, name: &str) -> Result<Extended<Self>, ConfigError> {
+        let (file, table) = read_flight_and::<DriveSections>(path, name)?;
+        let (config, unused) = file.read_sensors(asked)?;
+        Ok(Extended { config, unused, table })
     }
 
     /// The sensors that the robot carries, also if the file doesn't say.
@@ -156,7 +164,7 @@ impl DriveFile {
 /// A drive as its file has it, before the file of the sensors is read.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct DriveSections {
+pub(super) struct DriveSections {
     /// Unit: none (dimensionless or a table). Default: required.
     source: RoomsSource,
     #[serde(default)]
@@ -184,6 +192,17 @@ struct DriveSections {
 }
 
 impl DriveSections {
+    /// The drive, with the file of its sensors if it names one.
+    fn read_sensors(mut self, asked: Option<FrameKind>) -> Read<DriveFile> {
+        let sensors = self.sensors.take().map(SensorsSection::read).transpose()?;
+        let mut file = self.with_sensors(sensors);
+        let left_out = file.navigation.ask_for_a_drive(asked);
+        let place = [("`[navigation.origin]`", file.navigation.origin.is_some())];
+        let is_local = file.navigation.is_local(FrameKind::Local);
+        let unused = if is_local { not_on_the_earth(&place) } else { left_out };
+        Ok((file, unused))
+    }
+
     fn with_sensors(self, sensors: Option<SensorsConfig>) -> DriveFile {
         DriveFile {
             source: self.source,
