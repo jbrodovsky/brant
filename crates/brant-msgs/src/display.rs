@@ -88,6 +88,19 @@ impl fmt::Display for Obstacle {
             Self::FencesInOtherFrame => write!(f, "{}", autopilot::Obstacle::FencesInOtherFrame),
             Self::StartInOtherFrame => write!(f, "{}", autopilot::Obstacle::StartInOtherFrame),
             Self::StartUnknown => write!(f, "{}", autopilot::Obstacle::StartUnknown),
+            Self::BelowFloor { item } => {
+                let item = usize::from(*item);
+                write!(f, "{}", autopilot::Obstacle::BelowFloor { item })
+            }
+            Self::AboveCeiling { item } => {
+                let item = usize::from(*item);
+                write!(f, "{}", autopilot::Obstacle::AboveCeiling { item })
+            }
+            Self::ReturnsAcrossFence { item, fence } => {
+                let (item, fence) = (usize::from(*item), usize::from(*fence));
+                write!(f, "{}", autopilot::Obstacle::ReturnsAcrossFence { item, fence })
+            }
+            Self::ReturnsAboveCeiling => write!(f, "{}", autopilot::Obstacle::ReturnsAboveCeiling),
         }
     }
 }
@@ -103,6 +116,8 @@ impl fmt::Display for Failsafe {
                 let fence = usize::from(*fence);
                 write!(f, "{}", autopilot::Failsafe::OutsideFence { fence })
             }
+            Self::AboveCeiling => write!(f, "{}", autopilot::Failsafe::AboveCeiling),
+            Self::BelowFloor => write!(f, "{}", autopilot::Failsafe::BelowFloor),
         }
     }
 }

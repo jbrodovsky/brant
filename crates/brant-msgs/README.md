@@ -19,6 +19,7 @@ before there is a board.
 | Request: arm, disarm, hold, continue, return or land | It answers `Ok`, or why not |
 | Mission item, with its number and the checksum of the mission | It answers once all items are there |
 | Outside fix: a position on the Earth or in a local frame, a velocity or a heading, with its source, its time and how uncertain it is | It checks it, and keeps it in reserve or uses it. A heading only counts before the flight |
+| Stick: how fast to go ahead, to the right and up, and how fast to turn | If it holds, it moves like that for half a second, and then holds again |
 
 | The vehicle sends | With |
 |---|---|
@@ -34,6 +35,8 @@ before there is a board.
 - **Outside fixes are welcome, but never needed.** The vehicle flies the same without them, and there is no answer to one.
   The outside status says how each source is getting on. [Sources of positions](../../docs/guides/extending/outside.md) has the
   rules.
+- **A person flies it only as long as they say so.** While somebody has a hand on the stick, Linux sends one ten times a second. If
+  they let go, or the line breaks, the vehicle holds half a second later. There is no answer to a stick.
 - **`Ok` to a mission says that it is stored,** not that this vehicle can fly it. The next status says that.
 
 `VehicleEnd` does this on the vehicle. It hands outside fixes to the program, for the next step of the `Commander`. On Linux, `upload` makes the messages of a mission, `write` makes the bytes
@@ -50,7 +53,7 @@ of a message, and a `Reader` finds the messages in what comes back.
 damage, the next zero is a border again. This asks the vehicle to hold:
 
 ```text
-00 02 09 07 01 02 19 6a ff 91 00
+00 02 0c 07 01 02 52 f1 98 37 00
 ```
 
 - **Damage is noticed:** the tests flip each bit of each kind of message, and cut frames at each byte. About one in
@@ -72,6 +75,7 @@ proposals: this crate sends nothing by itself.
 | Request | 11 | 11 | now and then | |
 | Mission item | 42 | 42 | now and then | |
 | Outside fix | 61 | 66 | 5 times a second | 5.3 % |
+| Stick | 26 | 26 | 10 times a second | 4.5 % |
 | Answer to a request | 12 | 108 | now and then | |
 | Answer to a mission | 16 | 113 | now and then | |
 | Status | 36 | 244 | 2 times a second | 1.2 % |

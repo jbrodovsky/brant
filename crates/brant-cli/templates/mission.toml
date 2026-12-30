@@ -35,7 +35,18 @@ kind = "land"
 # vehicle stays inside of a "keep-in" and outside of a "keep-out". If it doesn't,
 # it returns. The corners are in metres from `[source.start]` of the flight. In a
 # local frame, they are in metres from the origin of the frame, and not from
-# `[navigation.start]`.
+# `[navigation.start]`. Only a "keep-out" can begin above the ground and end below
+# the sky, so that the vehicle may fly under it and over it, as over this house.
 #[[fence]]
-#kind = "keep-in"
-#corners_m = [[-1500.0, -1500.0], [2500.0, -1500.0], [2500.0, 1500.0], [-1500.0, 1500.0]]
+#kind = "keep-out"
+#corners_m = [[300.0, 0.0], [340.0, 0.0], [340.0, 40.0], [300.0, 40.0]]
+#bottom_m = 0.0
+#top_m = 30.0
+
+# The lowest and the highest that the vehicle may fly, in metres from the same
+# place as the corners. Out of them, it returns. The floor doesn't hold while it
+# takes off, returns and lands. It returns 80 m high outdoors and 1.5 m high in a
+# local frame, so the ceiling has to be above that. A boat can't have any.
+#[heights]
+#floor_m = 20.0
+#ceiling_m = 120.0

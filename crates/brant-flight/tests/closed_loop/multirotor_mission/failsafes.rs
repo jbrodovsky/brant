@@ -1,6 +1,6 @@
 //! What the x500 does by itself when something goes wrong.
 
-use brant_flight::{Failsafe, Geofence, MissionItem, Mode, Place, Request};
+use brant_flight::{Failsafe, Geofence, HeightLimits, MissionItem, Mode, Place, Request};
 
 use super::{Knowledge, Moment, Receiver, SEEDS, Trip, for_seeds, up, waypoint};
 use crate::flight::SAMPLES_PER_SECOND;
@@ -191,6 +191,40 @@ fn a_gust_takes_it_over_a_fence_and_it_turns_back() {
     });
     for (seed, (turned, landing)) in (1..).zip(flights) {
         assert_eq!(turned.failsafe, Some(Failsafe::OutsideFence { fence: 1 }), "{seed}");
+        assert!(turned.is_in(Mode::Return), "{seed}: {turned:?}");
+        landing.check(&format!("{seed}: {landing:.2?}"));
+    }
+}
+
+/// An updraft that carries more than the vehicle's weight takes it from 100 m up over its ceiling. It has to climb through its floor
+/// first, and land through it at last.
+#[test]
+fn an_updraft_takes_it_over_its_ceiling_and_it_turns_back() {
+    let items = [
+        MissionItem::TakeOff { height: meters(HEIGHT) },
+        waypoint(CORNER, 0.0, 100.0),
+        MissionItem::Loiter {
+            duration: seconds(120.0),
+            radius: meters(120.0),
+        },
+        MissionItem::Return,
+        MissionItem::Land,
+    ];
+    let heights = HeightLimits::new(Some(meters(20.0)), Some(meters(110.0))).unwrap();
+    let flights = for_seeds(SEEDS, |seed| {
+        let mut trip = Trip::disarmed(Knowledge::Estimated, seed, &items)
+            .between(heights)
+            .arm();
+        trip.go_on_until(4, |moment| matches!(moment.armed, Some(doing) if doing.item == 3));
+        trip.go_on(5.0);
+        assert_eq!(trip.last().failsafe, None, "{seed}");
+        trip.push_up(30.0, 4.0);
+        trip.go_on_until(4, |moment| moment.failsafe.is_some());
+        let turned = trip.last();
+        (turned, trip.go_on_to_the_end())
+    });
+    for (seed, (turned, landing)) in (1..).zip(flights) {
+        assert_eq!(turned.failsafe, Some(Failsafe::AboveCeiling), "{seed}");
         assert!(turned.is_in(Mode::Return), "{seed}: {turned:?}");
         landing.check(&format!("{seed}: {landing:.2?}"));
     }

@@ -1,8 +1,9 @@
 //! What is refused, and that it changes nothing. And who can steer a vehicle that holds.
 
 use brant_flight::strapdown::Micros;
-use brant_flight::strapdown::uom::si::length;
-use brant_flight::{CommanderStatus, ControlFault, Manoeuvre, Mode, Refusal, Request};
+use brant_flight::strapdown::uom::si::f64::Velocity;
+use brant_flight::strapdown::uom::si::{length, velocity};
+use brant_flight::{CommanderStatus, ControlFault, Manoeuvre, Mode, Refusal, Request, StickInput};
 
 use crate::bench::{Belief, Bench, SAMPLE, after, armed, demo_mission, disarmed, in_words};
 use crate::stand_in::{NONSENSE, Word};
@@ -177,6 +178,54 @@ fn a_command_that_the_vehicle_cannot_use_is_refused() {
     let output = bench.go_on(1.0);
     assert_eq!(output.actuators, Word("left"));
     assert_eq!(armed(&output.status).failsafe, None);
+}
+
+/// A person has it until the last word of theirs is too old, as after the loss of a radio link.
+#[test]
+fn a_vehicle_is_flown_by_hand_until_nobody_says_how_any_more() {
+    let mut bench = holding();
+    let ahead = StickInput {
+        ahead: Velocity::new::<velocity::meter_per_second>(1.0),
+        ..StickInput::default()
+    };
+    let until = after(bench.time, Micros(100_000));
+    bench.commander.fly_by_stick(StickInput::default(), until).unwrap();
+    assert_eq!(acts(&mut bench), Word("by hand"));
+    bench.commander.fly_by_stick(ahead, until).unwrap();
+    assert_eq!(acts(&mut bench), Word("by hand, ahead"));
+    while after(bench.time, SAMPLE) < until {
+        let output = bench.step();
+        assert_eq!(output.actuators, Word("by hand, ahead"), "{:?}", bench.time);
+        assert_eq!(in_words(&output.status), "Hold 2, loiter, in the air");
+    }
+    assert_eq!(acts(&mut bench), Word("stay"));
+    // Another way to steer takes over at once, and so does a request.
+    let later = after(bench.time, Micros(10_000_000));
+    bench.commander.fly_by_stick(ahead, later).unwrap();
+    bench.commander.steer(Word("left"), later).unwrap();
+    assert_eq!(acts(&mut bench), Word("left"));
+    bench.commander.fly_by_stick(ahead, later).unwrap();
+    assert_eq!(acts(&mut bench), Word("by hand, ahead"));
+    bench.commander.request(Request::Continue).unwrap();
+    assert_eq!(in_words(&bench.go_on(0.1).status), "Mission 2, line, in the air");
+    assert_eq!(bench.commander.fly_by_stick(ahead, later), Err(Refusal::NothingHeld));
+}
+
+#[test]
+fn a_stick_that_says_no_number_changes_nothing() {
+    let mut bench = holding();
+    let later = after(bench.time, Micros(10_000_000));
+    bench.commander.fly_by_stick(StickInput::default(), later).unwrap();
+    let broken = StickInput {
+        ahead: Velocity::new::<velocity::meter_per_second>(f64::NAN),
+        ..StickInput::default()
+    };
+    let refused = bench.commander.fly_by_stick(broken, later);
+    assert!(
+        matches!(refused, Err(Refusal::Fault(ControlFault::Setting(_)))),
+        "{refused:?}"
+    );
+    assert_eq!(acts(&mut bench), Word("by hand"));
 }
 
 /// It holds where it was steered to, and not where it held at first.

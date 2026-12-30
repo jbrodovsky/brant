@@ -12,6 +12,7 @@ use brant_cli::config::{
     LateMeasurements, SensorsConfig, VehicleKind,
 };
 use brant_cli::fly::{self, ActuatorSettings, FlightRecord};
+use brant_cli::scene::SceneRecord;
 use brant_flight::orientate::vehicle::path::{IntegralLineOfSight, LineOfSight, PurePursuit, VectorField};
 use brant_flight::{
     AttitudeLaw, AttitudeThrust, Autopilot, AutopilotConfig, CourseLaw, FixedWing, FixedWingActuators, FromPath, Leg,
@@ -208,7 +209,9 @@ fn check<F, L, A, V>(
     let items = read_log(&config.output.folder.join("flight.mcap"));
     let mut logged = items
         .iter()
-        .filter(|item| !matches!(item, LogItem::Start(_) | LogItem::Event(_) | LogItem::Report { .. }));
+        .filter(|item| !matches!(item, LogItem::Start(_) | LogItem::Event(_) | LogItem::Report { .. }))
+        // What is there to be drawn. Nothing flies by that.
+        .filter(|item| SceneRecord::from_item(item).unwrap().is_none());
 
     let ByHand { plane, state, .. } = by_hand;
     let environment = Environment {

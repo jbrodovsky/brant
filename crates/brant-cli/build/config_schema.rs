@@ -36,6 +36,7 @@ pub(super) fn generate() -> Result<()> {
             "SailConfig",
             "SensorsSection",
             "FenceError",
+            "FenceProblem",
             "RecordConfig",
             "RecordFile",
             "RoutePlanConfig",
@@ -62,7 +63,6 @@ pub(super) fn generate() -> Result<()> {
                     "AirspeedConfig",
                     "RangeConfig",
                     "LidarSensorConfig",
-                    "CurrentConfig",
                     "DriveRouteConfig",
                     "MountingConfig",
                     "TagUncertaintyConfig",
@@ -118,6 +118,7 @@ fn dependency_config() -> Result<PathBuf> {
 fn source_items(manifest: &Path) -> Result<BTreeMap<String, Item>> {
     let mut items = BTreeMap::new();
     let external = dependency_config()?;
+    let surroundings = manifest.join("../brant-world/src/surroundings.rs");
     for path in [
         "flight",
         "drive",
@@ -132,10 +133,11 @@ fn source_items(manifest: &Path) -> Result<BTreeMap<String, Item>> {
     ]
     .map(|name| manifest.join(format!("src/config/{name}.rs")))
     .into_iter()
-    .chain([external.clone()])
+    .chain([external.clone(), surroundings.clone()])
     {
         writeln!(std::io::stdout(), "cargo:rerun-if-changed={}", path.display())?;
-        for item in syn::parse_file(&fs::read_to_string(&path)?)?.items {
+        for mut item in syn::parse_file(&fs::read_to_string(&path)?)?.items {
+            leave_out_skipped(&mut item)?;
             let name = match &item {
                 Item::Struct(item) => item.ident.to_string(),
                 Item::Enum(item) => item.ident.to_string(),
@@ -146,10 +148,40 @@ fn source_items(manifest: &Path) -> Result<BTreeMap<String, Item>> {
             {
                 continue;
             }
+            if path == surroundings && !is_read_from_a_file(&item) {
+                continue;
+            }
             items.insert(name, item);
         }
     }
     Ok(items)
+}
+
+/// Takes out the fields that no file can have.
+fn leave_out_skipped(item: &mut Item) -> Result<()> {
+    if let Item::Struct(syn::ItemStruct {
+        fields: syn::Fields::Named(fields),
+        ..
+    }) = item
+    {
+        let mut kept = syn::punctuated::Punctuated::new();
+        for field in &fields.named {
+            if setting(&field.attrs, "skip")?.is_none() {
+                kept.push(field.clone());
+            }
+        }
+        fields.named = kept;
+    }
+    Ok(())
+}
+
+/// Whether it derives `Deserialize`.
+fn is_read_from_a_file(item: &Item) -> bool {
+    let (Item::Struct(syn::ItemStruct { attrs, .. }) | Item::Enum(syn::ItemEnum { attrs, .. })) = item else {
+        return false;
+    };
+    let mut derives = attrs.iter().filter(|attribute| attribute.path().is_ident("derive"));
+    derives.any(|attribute| attribute.to_token_stream().to_string().contains("Deserialize"))
 }
 
 fn struct_model(item: &syn::ItemStruct, items: &BTreeMap<String, Item>) -> Result<String> {
@@ -481,6 +513,8 @@ fn default_expression(ty: &Type) -> String {
         "serde_json::json!([])".into()
     } else if name == "WindConfig" {
         "serde_json::json!({\"kind\": \"none\"})".into()
+    } else if name == "Current" {
+        "serde_json::json!(brant_world::Current::default())".into()
     } else if name == "MocapUp" {
         let value = quote!(brant_cli::config::MocapUp::default());
         format!("serde_json::json!(format!(\"{{:?}}\", {value}).to_lowercase())")

@@ -1,11 +1,13 @@
 //! What can go wrong with a simulated room.
 
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use strapdown::NavError;
 
-/// Why a floor plan can't be read, or a sensor can't be simulated.
+use crate::SurroundingsError;
+
+/// Why a floor plan or surroundings can't be read, or a sensor can't be simulated.
 #[derive(Debug, thiserror::Error)]
 pub enum WorldError {
     /// A file can't be read.
@@ -16,12 +18,26 @@ pub enum WorldError {
         /// Why not.
         source: io::Error,
     },
-    /// The TOML of a floor plan isn't right.
-    #[error("the floor plan isn't right: {0}")]
+    /// The TOML of a floor plan or of surroundings isn't right.
+    #[error("the file isn't right: {0}")]
     Toml(#[from] toml::de::Error),
+    /// TOML has no word for a part of the surroundings.
+    #[error("the surroundings can't be written: {0}")]
+    Write(#[from] toml::ser::Error),
+    /// A part of the surroundings can't be.
+    #[error(transparent)]
+    Surroundings(#[from] SurroundingsError),
     /// A number can't be used.
     #[error(transparent)]
     Number(#[from] NavError),
+}
+
+/// The text of a file.
+pub(crate) fn read(path: &Path) -> Result<String, WorldError> {
+    std::fs::read_to_string(path).map_err(|source| WorldError::Read {
+        path: path.to_owned(),
+        source,
+    })
 }
 
 /// Checks that a number is finite and more than zero.

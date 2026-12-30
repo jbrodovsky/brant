@@ -66,9 +66,9 @@ It is told this. With `assigned = false`, it isn't, and has to find out by `[nav
 `[source.start]` and `date` can go, because they are about the Earth. So can `[sensors]`: a multirotor then has an IMU, a barometer and a
 range finder, and a boat an IMU. GNSS and a magnetometer are refused.
 
-- **A multirotor needs `[navigation.pose]`,** and a `[mission]`. A fixed-wing, legs, `[mavlink]`, more than one IMU and
-  [`brant doctor budget`](doctor.md) need the Earth.
-- **A boat needs a mission file.** It can go without `[navigation.pose]` if it has an assigned start and `[[sensors.odometry]]`. Its position then gets worse all the time.
+- **A multirotor needs `[navigation.pose]`,** and a `[mission]` or a `[mavlink]`. A fixed-wing, legs, `[route]`, more than one
+  IMU and [`brant doctor budget`](doctor.md) need the Earth.
+- **A boat needs a `[mission]` or a `[mavlink]`, too.** It can go without `[navigation.pose]` if it has an assigned start and `[[sensors.odometry]]`. Its position then gets worse all the time.
 
 `examples/room.toml` is a whole flight, and `examples/harbour.toml` a trip:
 
@@ -95,6 +95,7 @@ The two kinds of places in a [mission file](../../concepts/missions.md) count fr
 |---|---|---|
 | waypoints and heights | where the vehicle is armed | where the vehicle is armed |
 | corners of a `[[fence]]` | `[source.start]` | **the origin of the frame** |
+| `floor_m` and `ceiling_m` of `[heights]` | `[source.start]` | **the origin of the frame** |
 
 So a fence stays at the same walls wherever the vehicle starts. With the start above, 2 m north and 2 m east of the origin, a waypoint with
 `north_m = 3.0` and `east_m = 0.0` is at `[5.0, 2.0]` for a fence. `brant fly` and `brant sail` refuse a mission that leads across one.

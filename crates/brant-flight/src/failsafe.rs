@@ -7,6 +7,7 @@
 //! | [It can't follow its path](Failsafe::CannotFollow) for [`LASTING_FAILURE`] | It comes down level | It is on the ground |
 //! | [It loses height](Failsafe::LosesHeight) and can't get back to its leg | It comes down level | It is on the ground |
 //! | [It is on the wrong side of a fence](Failsafe::OutsideFence) | It returns | It is asked for something else |
+//! | [It is above its ceiling](Failsafe::AboveCeiling) or [below its floor](Failsafe::BelowFloor) | It returns | It is asked for something else |
 //!
 //! If several go wrong at once, the first of them in the table counts. **A problem that isn't in the table changes
 //! nothing:**
@@ -17,7 +18,8 @@
 //! - **Linux is silent.** The mission is stored in the vehicle, which flies it to its end and lands.
 //!
 //! On the ground, and while a vehicle [can't break off](crate::Progress::Committed) what it does, only a part that fails
-//! counts. A vehicle that is outside of a fence and lands there, or is on its way back, goes on with that.
+//! counts. A vehicle that is outside of a fence and lands there, or is on its way back, goes on with that. The floor doesn't
+//! hold for a vehicle that climbs, as in its take-off.
 //!
 //! # When the navigation is back
 //!
@@ -78,6 +80,7 @@ use strapdown::uom::si::f64::{Angle, Length, Velocity};
 use strapdown::uom::si::{angle, length, velocity};
 use strapdown::{HealthLimits, Micros};
 
+use crate::fences::Breach;
 use crate::mode::Activity;
 use crate::{ControlFault, Doubted, Failure, LASTING_DOUBT, Mode, Status};
 
@@ -218,6 +221,20 @@ pub enum Failsafe {
         /// The number of the fence. The first one is number 1.
         fence: usize,
     },
+    /// The vehicle isn't below its [ceiling](crate::HeightLimits).
+    AboveCeiling,
+    /// The vehicle isn't above its [floor](crate::HeightLimits), though it neither climbs nor lands.
+    BelowFloor,
+}
+
+impl From<Breach> for Failsafe {
+    fn from(breach: Breach) -> Self {
+        match breach {
+            Breach::Fence(fence) => Self::OutsideFence { fence },
+            Breach::Ceiling => Self::AboveCeiling,
+            Breach::Floor => Self::BelowFloor,
+        }
+    }
 }
 
 impl fmt::Display for Failsafe {
@@ -228,6 +245,8 @@ impl fmt::Display for Failsafe {
             Self::CannotFollow(failure) => write!(f, "the vehicle can't follow its path: {}", failure.fault),
             Self::LosesHeight => write!(f, "the vehicle can't hold its height"),
             Self::OutsideFence { fence } => write!(f, "the vehicle is on the wrong side of fence {fence}"),
+            Self::AboveCeiling => write!(f, "the vehicle is above its ceiling"),
+            Self::BelowFloor => write!(f, "the vehicle is below its floor"),
         }
     }
 }
@@ -249,8 +268,8 @@ pub(crate) struct Problems {
     /// The path has failed for long enough.
     pub(crate) path: Option<Failure>,
     pub(crate) loses_height: bool,
-    /// The number of the fence.
-    pub(crate) fence: Option<usize>,
+    /// What forbids the place where the vehicle is.
+    pub(crate) breach: Option<Breach>,
 }
 
 impl Problems {
@@ -270,8 +289,8 @@ impl Problems {
         if let Some(failsafe) = self.reason_to_descend() {
             return Some((failsafe, Reaction::Descend));
         }
-        let fence = self.fence.filter(|_| !matches!(mode, Mode::Return | Mode::Land))?;
-        Some((Failsafe::OutsideFence { fence }, Reaction::Return))
+        let breach = self.breach.filter(|_| !matches!(mode, Mode::Return | Mode::Land))?;
+        Some((breach.into(), Reaction::Return))
     }
 
     fn reason_to_descend(&self) -> Option<Failsafe> {
@@ -296,6 +315,7 @@ pub(crate) fn has_lasted(failure: &Failure, now: Micros) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{Failsafe, Problems, Reaction, has_lasted, lasting_failure, lost_limits};
+    use crate::fences::Breach;
     use crate::mode::Activity;
     use crate::{ControlFault, Doubted, Failure, Mode, Status};
     use std::string::ToString;
@@ -348,7 +368,10 @@ mod tests {
                 Reaction::Descend,
             ),
             (
-                Problems { fence: Some(2), ..none },
+                Problems {
+                    breach: Some(Breach::Fence(2)),
+                    ..none
+                },
                 Failsafe::OutsideFence { fence: 2 },
                 Reaction::Return,
             ),
@@ -361,7 +384,7 @@ mod tests {
             navigation: one.navigation.or(other.navigation),
             path: one.path.or(other.path),
             loses_height: one.loses_height || other.loses_height,
-            fence: one.fence.or(other.fence),
+            breach: one.breach.or(other.breach),
         }
     }
 
@@ -398,6 +421,26 @@ mod tests {
         for (activity, expected) in table {
             let found = each().map(|(problems, ..)| problems.reaction(activity).map(|(_, reaction)| reaction));
             assert_eq!(found, expected, "{activity:?}");
+        }
+    }
+
+    #[test]
+    fn a_forbidden_height_counts_as_a_fence_does() {
+        for (breach, failsafe, words) in [
+            (
+                Breach::Ceiling,
+                Failsafe::AboveCeiling,
+                "the vehicle is above its ceiling",
+            ),
+            (Breach::Floor, Failsafe::BelowFloor, "the vehicle is below its floor"),
+        ] {
+            let problems = Problems {
+                breach: Some(breach),
+                ..Problems::default()
+            };
+            assert_eq!(problems.reaction(Activity::Steered), Some((failsafe, Reaction::Return)));
+            assert_eq!(problems.reaction(Activity::InTheAir(Mode::Return)), None);
+            assert_eq!(failsafe.to_string(), words);
         }
     }
 

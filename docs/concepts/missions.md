@@ -58,7 +58,7 @@ ends. Adjust `hover_reach` in `MultirotorManoeuvres` for your vehicle.
 | Navigation is lost: for some seconds, position is uncertain by 50 m, height by 20 m or tilt by 5° | It comes down level, until navigation can be trusted again |
 | It cannot follow its path | It comes down level |
 | It loses height and cannot get back to its leg | It comes down level |
-| It is on the wrong side of a fence | It returns |
+| It is on the wrong side of a fence, above its ceiling or below its floor | It returns |
 
 If several conditions trigger at once, the first row in the table wins. Everything not in the table changes nothing:
 
@@ -113,6 +113,43 @@ Mission waypoints are measured relative to where the vehicle is armed, in both f
 while the fences stay fixed.
 
 A vehicle refuses to arm more than 100 km from the origin of its fences or of its local frame, and if its fences are for the other kind of frame.
+
+#### Volumes
+
+A `keep-out` can have a `bottom_m` and a `top_m`, or in Rust be a `Geofence::keep_out_volume`. A vehicle may fly over it and under it:
+
+```toml
+# In a mission file: a house of 30 m.
+[[fence]]
+kind = "keep-out"
+corners_m = [[300, 0], [340, 0], [340, 40], [300, 40]]
+top_m = 30
+```
+
+The way back counts, too. A vehicle can turn back from anywhere, and climbs there to its return height, or to the higher end of the line that
+it was on. So it isn't armed for a mission that passes below a volume if one of these heights is in it or above it. A robot on wheels or a boat passes below whatever begins above its
+start. A [planned route](../guides/cli/fly.md#plan-a-route-around-hills-and-fences) goes a way around a volume, and never one over it or under it.
+
+**A vehicle returns in a straight line, and not around a fence.** The check before arming knows where a mission leads, and no more. Whoever
+flies by hand to the other side of a `keep-out` and then asks for a return has the vehicle fly right across it: bring it back first.
+
+#### Floor and ceiling
+
+`HeightLimits` say how low and how high a vehicle may fly. They belong to its `Fences`, and count from the same origin:
+
+```toml
+# In a mission file, in metres.
+[heights]
+floor_m = 20
+ceiling_m = 120
+```
+
+The vehicle isn't armed for a mission that leads out of them, or if the height of its way back is above its ceiling, even if
+the mission has no waypoint to return from: it climbs there after a descent, too. `brant fly` returns 80 m
+high outdoors, and 1.5 m high in a room. In flight, the limits have no margin, as a fence has none: leave as much room as the
+vehicle may be off its height. The floor doesn't hold while it takes off, climbs back, returns or lands.
+
+A robot on wheels and a boat have no height, so the limits mean nothing to them.
 
 ## Limits
 

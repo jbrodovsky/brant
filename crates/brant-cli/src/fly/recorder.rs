@@ -8,7 +8,9 @@ use brant_flight::{NavigationFrame, PathSetpoint};
 use brant_msgs::message::{OutsideStatus, Status};
 use strapdown::uom::si::f64::{Angle, Length, Velocity};
 use strapdown::uom::si::{angle, length, velocity};
-use strapdown::{Ecef, MeasurementReport, Micros, NavSolution, Position, SensorEvent, SensorSample, StartState, Vec3};
+use strapdown::{
+    Ecef, MeasurementReport, Micros, NavSolution, Position, SensorEvent, SensorSample, StartState, TangentPlane, Vec3,
+};
 use strapdown_physics::VehicleId;
 
 use super::error::{FlightError, Section};
@@ -16,6 +18,7 @@ use super::flight_record::{ActuatorSettings, FlightRecord};
 use super::legs::PlannedLeg;
 use super::mission_total::Medium;
 use crate::config::Output;
+use crate::scene::SceneRecord;
 use strapdown_cli::files::{FileError, Unfinished, io_error};
 use strapdown_cli::log::{FlightTruth, LogError, LogItem, LogWriter, SolutionInterval};
 use strapdown_cli::plot::{GroundTrack, TimePlot};
@@ -177,6 +180,21 @@ impl Recorder {
             self.track.add_line(PATH, &leg.outline);
         }
         self.log.write(VEHICLE, &LogItem::Start(*start))
+    }
+
+    /// Records something to draw, whose places are on this `plane`.
+    pub(super) fn add_scene(
+        &mut self,
+        time: Micros,
+        plane: &TangentPlane,
+        record: &SceneRecord,
+    ) -> Result<(), LogError> {
+        let item = record.to_item(time, plane.into()).map_err(|cause| LogError::Encode {
+            path: self.unfinished_log.path().to_owned(),
+            channel: format!("/extra/{}", record.name()),
+            cause,
+        })?;
+        self.log.write(VEHICLE, &item)
     }
 
     /// Records what the estimator was given, and what it said to it.

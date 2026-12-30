@@ -15,7 +15,8 @@
 //!
 //! **The way back is the way there, backwards.** For each waypoint that the vehicle has passed or was on its way to, it
 //! flies the line that led there from its end to its start. Neither end is lower than the return height. If it turns
-//! back in the middle of a line, it is on the way back already. Before the first waypoint there is none, and it lands.
+//! back in the middle of a line, it is on the way back already. Before the first waypoint there is none, and it lands. But if somebody
+//! has steered it away from there, it first flies straight back from where it is, at the return height too.
 
 use core::iter;
 
@@ -47,6 +48,8 @@ pub(crate) struct Route {
     start: Length,
     /// The height from which on the way back is flown, from the same zero.
     return_height: Length,
+    /// Where a vehicle that somebody has steered away has turned back, if none of the mission's lines leads home from there.
+    turned_back_at: Option<PathPoint>,
 }
 
 impl Route {
@@ -57,6 +60,7 @@ impl Route {
             mission: *mission,
             start,
             return_height: start + return_height,
+            turned_back_at: None,
         }
     }
 
@@ -93,6 +97,13 @@ impl Route {
                 duration: None,
             },
         }
+    }
+
+    /// The same for a vehicle that somebody has steered `here`, away from its mission.
+    pub(crate) fn turn_back_from_elsewhere(&mut self, item: usize, here: PathPoint) -> Stage {
+        let is_away = !here.is_beside(&self.place_after(0));
+        self.turned_back_at = (is_away && !self.has_waypoint(item)).then_some(here);
+        self.turn_back(item, here)
     }
 
     /// Turns back at the place `here`, for a vehicle that has come to `item`.
@@ -195,8 +206,11 @@ impl Route {
     /// is at the start, and lands.
     fn fly_back(&self, item: usize) -> Stage {
         let mut places = self.places_back_from(item);
-        let (Some((item, from)), Some((_, to))) = (places.next(), places.next()) else {
-            return self.land(1, self.place_after(0));
+        let last = places.next();
+        let (item, from, to) = match (last, places.next(), self.turned_back_at) {
+            (Some((item, from)), Some((_, to)), _) => (item, from, to),
+            (Some((item, above_the_start)), None, Some(here)) => (item, here, above_the_start),
+            _ => return self.land(1, self.place_after(0)),
         };
         let raised = |place: PathPoint| PathPoint {
             height: place.height.max(self.return_height),
@@ -213,6 +227,11 @@ impl Route {
     }
 
     fn has_way_back(&self, item: usize) -> bool {
+        self.turned_back_at.is_some() || self.has_waypoint(item)
+    }
+
+    /// Whether a line has led the vehicle away from its start.
+    fn has_waypoint(&self, item: usize) -> bool {
         self.places_back_from(item).nth(1).is_some()
     }
 
@@ -357,6 +376,42 @@ mod tests {
             let stage = route.turn_back(item, here);
             assert_eq!(all_from(&route, stage), expected, "from item {item}");
         }
+    }
+
+    /// Its way back is a line from there, and only that: then it is above its start.
+    #[test]
+    fn a_vehicle_that_was_steered_away_before_its_first_waypoint_flies_back() {
+        let mission = [
+            MissionItem::TakeOff { height: meters(10.0) },
+            MissionItem::Loiter {
+                duration: seconds(60.0),
+                radius: meters(10.0),
+            },
+            waypoint(100.0, 0.0, 20.0),
+            MissionItem::Return,
+            MissionItem::Land,
+        ];
+        let land = "Land 1: land at (0, 0, 200)";
+        let elsewhere = point(30.0, 40.0, 265.0);
+        for item in [1, 2] {
+            let mut route = route(&mission);
+            let stage = route.turn_back_from_elsewhere(item, elsewhere);
+            let way = all_from(&route, stage);
+            assert_eq!(way.len(), 3, "{way:?}");
+            assert_eq!(way[0], format!("Return {item}: climb to (30, 40, 280)"));
+            assert!(
+                way[1].contains("(30, 40, 280)") && way[1].contains("(0, 0, 280)"),
+                "{way:?}"
+            );
+            assert_eq!(way[2], land);
+            // Right above the start, there is no line to fly.
+            let stage = route.turn_back_from_elsewhere(item, point(0.5, 0.0, 265.0));
+            assert_eq!(all_from(&route, stage), [land]);
+        }
+        // From here on, a line of the mission leads home.
+        let mut route = route(&mission);
+        let stage = route.turn_back_from_elsewhere(3, elsewhere);
+        assert_eq!(all_from(&route, stage), all_from(&route, route.turn_back(3, elsewhere)));
     }
 
     #[test]

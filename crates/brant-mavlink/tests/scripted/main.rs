@@ -4,6 +4,7 @@
 // Says that the helpers are test code too, so that Clippy lets them unwrap.
 #![cfg(test)]
 
+mod by_hand;
 mod commands;
 mod local;
 mod missions;

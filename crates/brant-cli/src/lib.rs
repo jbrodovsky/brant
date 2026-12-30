@@ -11,10 +11,12 @@
 //! The block diagrams in a Rust file are checked and drawn by [`mod@diagram`], without compiling them.
 //! Real sensors of a Linux computer are read, logged and navigated with by [`mod@record`].
 //! Where pictures were taken, by the tags in them, says [`mod@tags`].
+//! What such a log has for whoever draws the vehicle and its world is in [`scene`].
 //! What these found is written as JSON by [`results`].
 //! A config file to start from is made by [`setup`].
 //! The reference of the command line, from the definitions of its options, is written by [`mod@reference`].
 
+mod around;
 pub mod budget;
 pub mod config;
 pub mod diagram;
@@ -22,12 +24,15 @@ pub mod doctor;
 pub mod drive;
 pub mod fly;
 pub mod outage;
+#[cfg(test)]
+mod person;
 pub mod plan;
 mod planar;
 pub mod record;
 pub mod reference;
 pub mod results;
 pub mod sail;
+pub mod scene;
 pub mod setup;
 mod size;
 pub mod tags;

@@ -10,6 +10,14 @@
       },
       "description": "A [`Geofence`].",
       "properties": {
+        "bottom_m": {
+          "description": "Where a \"keep-out\" begins, for a volume that the vehicle may fly under. Without it, that is on the ground.\nUnit: metres. Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
         "corners_m": {
           "description": "Its corners, one after the other: how far north each one is, and how far east.\nUnit: metres. Default: required.",
           "items": {
@@ -30,6 +38,14 @@
             }
           ],
           "description": "On which side of it the vehicle has to be.\nUnit: none (dimensionless or a table). Default: required."
+        },
+        "top_m": {
+          "description": "Where a \"keep-out\" ends, for a volume that the vehicle may fly over. Without it, it reaches to the sky.\n\nA planned route never flies over a fence or under one, whatever its heights are.\nUnit: metres. Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
         }
       },
       "required": [

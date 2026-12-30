@@ -148,7 +148,7 @@ use crate::start_source::StartSources;
 use crate::{
     Armed, ControlFault, CourseLaw, Doubts, Failure, Fences, FromPath, LostLimits, Manoeuvres, Mission, MotionLaw,
     NavigationFrame, NotReady, Obstacle, OutsideLimits, PathFollower, PositionSource, Refusal, Request, SourceRanking,
-    arming,
+    StickInput, arming,
 };
 
 /// How far a vehicle may be from where its fences were checked, in metres, until that is done again before it is armed.
@@ -365,7 +365,7 @@ where
     }
 
     /// Takes `fences` in the place of those before. The vehicle then refuses to arm for a mission that leads across one,
-    /// and returns if it gets to the wrong side of one.
+    /// and returns if it gets to the wrong side of one. The same goes for their [`HeightLimits`](crate::HeightLimits).
     ///
     /// They stay for the flights after that, and [in their place](Fences), wherever the vehicle is armed. If they are in another
     /// [frame](CommanderConfig::frame) than the vehicle, it can't be armed.
@@ -380,6 +380,16 @@ where
         self.fences = fences;
         self.fence_check = None;
         Ok(())
+    }
+
+    /// The mission that was [loaded](Self::load) last. Its places are measured from where the vehicle is armed.
+    pub const fn mission(&self) -> Option<&Mission> {
+        self.mission.as_ref()
+    }
+
+    /// The fences that were [set](Self::set_fences) last.
+    pub const fn fences(&self) -> &Fences {
+        &self.fences
     }
 
     /// The [frame](CommanderConfig::frame) that the vehicle navigates in.
@@ -453,6 +463,8 @@ where
     /// Returns a [`Refusal`], and the vehicle goes on with what it does:
     ///
     /// - if it doesn't hold, also if that is because a failsafe has ended it;
+    /// - [`OutsideFence`](Refusal::OutsideFence) while it still climbs back to its floor, as for any other
+    ///   [`Request`] to stay out there;
     /// - a [`Fault`](Refusal::Fault) if it can't use the command as it flies now, such as one with a number that isn't finite. The
     ///   command is tried on a copy of its controllers first. Otherwise, it would fail in flight, and the actuators would go off.
     ///   A command that passes can still fail later, if the vehicle flies differently by then.
@@ -461,7 +473,34 @@ where
             return Err(Refusal::Disarmed);
         };
         check_steerable(flight.activity())?;
+        if flight.is_outside_fence() {
+            return Err(Refusal::OutsideFence);
+        }
         flight.steer(command, until, self.now).map_err(Refusal::Fault)
+    }
+
+    /// Lets a person fly a vehicle that [holds](crate::Mode::Hold), from the next step on until the time `until`: it moves as fast
+    /// as `stick` says, and stays where it is while that is zero.
+    ///
+    /// This is [`steer`](Self::steer) without a command of the vehicle's own kind, so that one program can serve all of them. All
+    /// that is said there holds here, too. Above all, **the vehicle holds once the time is over**, so a lost radio link stops it: call this again
+    /// and again, and keep `until` short.
+    ///
+    /// The vehicle does only what it can. It flies no faster than on its missions, and a multirotor doesn't sink to the ground: that is
+    /// what a [landing](Request::Land) is for.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`steer`](Self::steer), and a [`Fault`](Refusal::Fault) if a number isn't finite or the vehicle can't be flown like that.
+    pub fn fly_by_stick(&mut self, stick: StickInput, until: Micros) -> Result<(), Refusal> {
+        let Some(flight) = &mut self.flight else {
+            return Err(Refusal::Disarmed);
+        };
+        check_steerable(flight.activity())?;
+        if flight.is_outside_fence() {
+            return Err(Refusal::OutsideFence);
+        }
+        flight.fly_by_stick(stick, until, self.now).map_err(Refusal::Fault)
     }
 
     /// The estimator with the solution that the last step worked with. `None` while the vehicle is disarmed.
@@ -624,11 +663,17 @@ where
         if self.fence_check.as_ref().is_some_and(is_beside) {
             return;
         }
-        let fences = self.fences.seen_from(start);
+        let mut fences = self.fences.seen_from(start);
+        if !self.parts.vehicle.can_lose_height() {
+            fences = fences.for_one_that_stays_down();
+        }
+        let return_height = Some(self.config.return_height);
         self.fence_check = Some(FenceCheck {
             start: *start,
             fences,
-            crossed: self.mission.and_then(|mission| fences.check(&mission).err()),
+            crossed: self
+                .mission
+                .and_then(|mission| fences.check(&mission, return_height).err()),
         });
     }
 }

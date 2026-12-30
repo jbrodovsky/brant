@@ -10,9 +10,9 @@ use super::sections::part_section;
 use super::sensors::SensorsSection;
 use super::{
     ArmingConfig, ConfigError, Date, EstimatorConfig, EstimatorKind, EstimatorSection, FenceConfig, FrameKind,
-    GuidanceConfig, ImuChipConfig, ImuKey, LATE_BY_DEFAULT, LocalFrameConfig, MissionSource, MocapConfig,
-    NavigationConfig, OutageConfig, Output, Read, ReceiverConfig, SensorsConfig, StartConfig, StartHeadingConfig,
-    read_file,
+    GuidanceConfig, ImuChipConfig, ImuKey, LATE_BY_DEFAULT, LocalFrameConfig, MavlinkConfig, MissionSource,
+    MocapConfig, NavigationConfig, OutageConfig, Output, Read, ReceiverConfig, SensorsConfig, StartConfig,
+    StartHeadingConfig, read_file,
 };
 
 /// The settings of a simulated trip, a replay, or a hardware recording on Linux.
@@ -45,7 +45,7 @@ use super::{
 ///     start.latitude_deg = 45.6;
 ///     start.longitude_deg = 10.6;
 ///     start.height_m = 113.0;
-///     *current = CurrentConfig { to_north_m_s: 0.0, to_east_m_s: 0.5 };
+///     *current = Some(CurrentConfig { to_north_m_s: 0.0, to_east_m_s: 0.5 });
 ///     *waves = Some(WavesConfig { height_m: 0.2, period_s: 2.5, towards_deg: 90.0 });
 /// }
 /// let file = r#"
@@ -113,12 +113,15 @@ pub struct SailConfig {
     /// The law that steers along a line. Required when `[source]` is `"simulator"`; omitted when replaying a recording.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub guidance: GuidanceConfig,
-    /// Where to go, as a mission file. A simulated trip has either `[mission]` or `[route]`, and not both.
+    /// Where to go, as a mission file. A simulated trip has one of `[mission]`, `[route]` and `[mavlink]`.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub mission: Option<MissionSource>,
     /// A route to plan automatically around fences on the water, in place of `[mission]`.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub route: Option<SailRouteConfig>,
+    /// The ground station that plans the mission instead, and commands the boat.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub mavlink: Option<MavlinkConfig>,
     /// Configuration for a simulation in a local frame, if selected.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub local_frame: Option<LocalFrameConfig>,
@@ -145,10 +148,8 @@ impl SailConfig {
                     course_deg: 0.0,
                     speed_m_s: None,
                 }),
-                current: CurrentConfig {
-                    to_north_m_s: 0.0,
-                    to_east_m_s: 0.0,
-                },
+                surroundings: None,
+                current: None,
                 waves: None,
                 gnss_outage: None,
             },
@@ -168,6 +169,7 @@ impl SailConfig {
             },
             mission: Some(MissionSource { file: mission }),
             route: None,
+            mavlink: None,
             local_frame: None,
             output: Output::new(folder),
         }
@@ -252,6 +254,9 @@ struct SailFile {
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     route: Option<SailRouteConfig>,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    mavlink: Option<MavlinkConfig>,
     /// Unit: none (dimensionless or a table). Default: required.
     output: Output,
 }
@@ -277,8 +282,8 @@ impl SailFile {
         };
         let (vehicle, for_every_imu, estimator, guidance) = match &self.source {
             SailSource::Simulator { .. } => {
-                if self.mission.is_none() && self.route.is_none() {
-                    return Err("missing field `mission` (or `[route]`)".to_owned());
+                if self.mission.is_none() && self.route.is_none() && self.mavlink.is_none() {
+                    return Err("missing field `mission` (or `[route]`, or `[mavlink]`)".to_owned());
                 }
                 let estimator = self.estimator.ok_or_else(|| "missing field `estimator`".to_owned())?;
                 (
@@ -331,6 +336,7 @@ impl SailFile {
                 guidance,
                 mission: self.mission,
                 route: self.route,
+                mavlink: self.mavlink,
                 local_frame,
                 output: self.output,
             },
@@ -369,10 +375,19 @@ pub enum SailSource {
         #[serde(default)]
         /// Unit: none (dimensionless or a table). Default: omitted; required for a geodetic simulation.
         start: Option<StartConfig>,
+        /// A file that says what is around the vehicle: walls, pillars, buildings and hills, and how the water moves. It is a
+        /// [`Surroundings`](brant_world::Surroundings). The path is relative to the folder in which the program runs.
+        ///
+        /// The trip ends badly if the boat touches something of that. It doesn't see any of it: the fences of its mission are
+        /// what it knows. Places and heights are measured from where the boat is moored, or in a local frame from its origin. If
+        /// the file has a `[water]`, leave out `current` and `waves` here.
+        #[serde(default)]
+        /// Unit: path. Default: omitted; see the description for its effect.
+        surroundings: Option<PathBuf>,
         /// How the water flows. By default, it stands still.
         #[serde(default)]
-        /// Unit: none (dimensionless or a table). Default: `{"to_east_m_s":0.0,"to_north_m_s":0.0}`.
-        current: CurrentConfig,
+        /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+        current: Option<CurrentConfig>,
         /// The waves. By default, there are none.
         #[serde(default)]
         /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.

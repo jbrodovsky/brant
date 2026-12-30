@@ -488,6 +488,14 @@
       },
       "description": "A [`Geofence`].",
       "properties": {
+        "bottom_m": {
+          "description": "Where a \"keep-out\" begins, for a volume that the vehicle may fly under. Without it, that is on the ground.\nUnit: metres. Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
         "corners_m": {
           "description": "Its corners, one after the other: how far north each one is, and how far east.\nUnit: metres. Default: required.",
           "items": {
@@ -508,6 +516,14 @@
             }
           ],
           "description": "On which side of it the vehicle has to be.\nUnit: none (dimensionless or a table). Default: required."
+        },
+        "top_m": {
+          "description": "Where a \"keep-out\" ends, for a volume that the vehicle may fly over. Without it, it reaches to the sky.\n\nA planned route never flies over a fence or under one, whatever its heights are.\nUnit: metres. Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
         }
       },
       "required": [
@@ -1045,6 +1061,71 @@
         }
       ]
     },
+    "MavlinkConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "Opens a flight, a trip or a drive to a ground station that speaks MAVLink, such as QGroundControl.\n\nThe vehicle then stands still until somebody sends it a mission and arms it, and the simulated time passes as\nfast as the real one. So the same config doesn't give the same flight twice.\n\n**MAVLink has no passwords.** Whoever can send to [`listen`](Self::listen) can command the vehicle. By default, that\nis only this computer.\n\n# Examples\n\n```\nuse brant_cli::config::MavlinkConfig;\n\nlet config: MavlinkConfig = toml::from_str(r#\"address = \"192.168.1.20:14550\"\"#)?;\nassert_eq!(config, MavlinkConfig { address: \"192.168.1.20:14550\".to_owned(), ..MavlinkConfig::default() });\n# Ok::<(), toml::de::Error>(())\n```",
+      "properties": {
+        "address": {
+          "default": "127.0.0.1:14550",
+          "description": "Where the ground station listens, as a host and a UDP port. QGroundControl's port is 14550.\nUnit: none (dimensionless or a table). Default: `\"127.0.0.1:14550\"`.",
+          "type": "string"
+        },
+        "fences": {
+          "default": null,
+          "description": "A mission file whose fences and height limits hold for whatever the ground station wants. Its items aren't flown. Over MAVLink\nitself, no fence can be set. The path is relative to the folder in which the program runs.\nUnit: path. Default: omitted; see the description for its effect.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "geoid_height_m": {
+          "default": 0.0,
+          "description": "How far mean sea level is above the ellipsoid, in metres. It only changes the heights that a ground station shows.\nUnit: metres. Default: `0.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "listen": {
+          "default": "127.0.0.1:14580",
+          "description": "The address and the UDP port that the vehicle listens at. Whoever sends something there hears the vehicle too.\nUnit: none (dimensionless or a table). Default: `\"127.0.0.1:14580\"`.",
+          "type": "string"
+        },
+        "loiter_radius_m": {
+          "default": 120.0,
+          "description": "The radius of the circles that a fixed-wing flies where the mission names none, in metres.\nUnit: metres. Default: `120.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "odometry": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/OdometryConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where the local frame of `ODOMETRY` messages has its origin, for a vehicle on the Earth. Without it, they are refused.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+        },
+        "speed": {
+          "default": 1.0,
+          "description": "How many seconds of the flight pass in one real second.\nUnit: none (dimensionless or a table). Default: `1.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "system_id": {
+          "default": 1,
+          "description": "The vehicle's system id.\nUnit: none (dimensionless or a table). Default: `1`.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
     "MissionSource": {
       "additionalProperties": {
         "not": {}
@@ -1340,6 +1421,35 @@
         "north_m",
         "east_m",
         "heading_deg"
+      ],
+      "type": "object"
+    },
+    "OdometryConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "The place from which `ODOMETRY` messages count, to the north, to the east and down.",
+      "properties": {
+        "height_m": {
+          "description": "The height above the ellipsoid, in metres.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "latitude_deg": {
+          "description": "The latitude, in degrees.\nUnit: degrees. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "longitude_deg": {
+          "description": "The longitude, in degrees.\nUnit: degrees. Default: required.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "latitude_deg",
+        "longitude_deg",
+        "height_m"
       ],
       "type": "object"
     },
@@ -1750,16 +1860,16 @@
           "description": "The simulated water: its random numbers, its date, the start, how it moves and what goes wrong.",
           "properties": {
             "current": {
-              "allOf": [
+              "anyOf": [
                 {
                   "$ref": "#/definitions/CurrentConfig"
+                },
+                {
+                  "type": "null"
                 }
               ],
-              "default": {
-                "to_east_m_s": 0.0,
-                "to_north_m_s": 0.0
-              },
-              "description": "How the water flows. By default, it stands still.\nUnit: none (dimensionless or a table). Default: `{\"to_east_m_s\":0.0,\"to_north_m_s\":0.0}`."
+              "default": null,
+              "description": "How the water flows. By default, it stands still.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
             },
             "date": {
               "default": null,
@@ -1805,6 +1915,14 @@
               ],
               "default": null,
               "description": "Where the boat is moored. Its height is that of the water, its course is where the nose points, and it has\nno speed.\nUnit: none (dimensionless or a table). Default: omitted; required for a geodetic simulation."
+            },
+            "surroundings": {
+              "default": null,
+              "description": "A file that says what is around the vehicle: walls, pillars, buildings and hills, and how the water moves. It is a\n[`Surroundings`](brant_world::Surroundings). The path is relative to the folder in which the program runs.\n\nThe trip ends badly if the boat touches something of that. It doesn't see any of it: the fences of its mission are\nwhat it knows. Places and heights are measured from where the boat is moored, or in a local frame from its origin. If\nthe file has a `[water]`, leave out `current` and `waves` here.\nUnit: path. Default: omitted; see the description for its effect.",
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "waves": {
               "anyOf": [
@@ -2432,6 +2550,18 @@
       "default": null,
       "description": "The law that steers along a line. Required when `[source]` is `\"simulator\"`; omitted when replaying a recording.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
     },
+    "mavlink": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/MavlinkConfig"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The ground station that plans the mission instead, and commands the boat.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+    },
     "mission": {
       "anyOf": [
         {
@@ -2442,7 +2572,7 @@
         }
       ],
       "default": null,
-      "description": "Where to go, as a mission file. A simulated trip has either `[mission]` or `[route]`, and not both.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+      "description": "Where to go, as a mission file. A simulated trip has one of `[mission]`, `[route]` and `[mavlink]`.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
     },
     "navigation": {
       "anyOf": [

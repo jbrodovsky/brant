@@ -57,11 +57,14 @@ use strapdown::{
 };
 use strapdown_physics::{Multirotor, Simulator};
 
+use crate::around::Around;
 use crate::config::{
     FlightConfig, FlightSource, Output as OutputConfig, RouteConfig, RoutePlanConfig, RouteStartConfig, StartConfig,
     VehicleKind,
 };
 use crate::plan::{PlanError, plan_mission};
+use crate::scene::{Environment, SceneRecord};
+use brant_world::Surroundings;
 use strapdown_cli::log::FlightTruth;
 
 pub use crate::size::Size;
@@ -78,10 +81,14 @@ pub use summary::{
     FlightSummary, ImuSwitch, LegSummary, MeasurementSummary, NavigationError, OutageSummary, PartFailure,
 };
 
+pub(crate) use ground_station::{GroundStation, Pace};
+pub(crate) use link::Link;
+pub(crate) use mission::{FenceOrigin, check_in_a_local_frame, fences_for};
+
 use error::Section;
 use legs::PlannedLeg;
 pub(crate) use mission::Orders;
-use mission::{FenceOrigin, Setup, Site};
+use mission::{Setup, Site};
 use navigation::{EstimatorSetup, Navigation};
 use parts::{AnyAttitudeLaw, AnyCourseLaw};
 use recorder::{Moment, Recorder};
@@ -321,6 +328,10 @@ pub(crate) fn orders_of(config: &FlightConfig) -> Result<Option<Orders<'_>>, Fli
                 Section::new("[arming]").refuse("it is for a flight from the ground, and legs begin in the air")
             );
         }
+        if config.mission.is_none() && source.surroundings.is_some() {
+            let problem = "surroundings: heights are measured from the ground at the start, and legs begin in the air";
+            return Err(Section::new("[source]").refuse(problem));
+        }
         return Ok(config.mission.as_ref().map(Orders::File));
     };
     let section = Section::new("[mavlink]");
@@ -330,7 +341,11 @@ pub(crate) fn orders_of(config: &FlightConfig) -> Result<Option<Orders<'_>>, Fli
     if !config.leg.is_empty() {
         return Err(section.refuse(format!("there is a `[[leg]]` too, {either}")));
     }
-    Ok(Some(Orders::GroundStation(mavlink, config.vehicle.kind)))
+    let kind = match config.vehicle.kind {
+        VehicleKind::Multirotor => brant_mavlink::VehicleKind::Multirotor,
+        VehicleKind::FixedWing => brant_mavlink::VehicleKind::FixedWing,
+    };
+    Ok(Some(Orders::GroundStation(mavlink, kind)))
 }
 
 /// Plans a mission from `[route]`, deriving `vehicle`, `height_above_ellipsoid_m` and default `wind_m_s` for inline
@@ -393,6 +408,13 @@ fn mission_setup<'a, V: SimulatedVehicle>(
     let start = Start::on_the_ground::<V>(&start_of(config, source)?)?;
     Ok(Setup {
         world: world::simulator_at_rest::<V>(config, source, &start, sources)?,
+        around: Around {
+            surroundings: world::surroundings(source)?,
+            plane: start.plane,
+            ground: start.place.height(),
+            body: <V as SimulatedVehicle>::body(),
+            water: None,
+        },
         site: Site::OnTheEarth(start),
         law: V::attitude_law(config.controller.kind).map_err(|fault| Section::new("[controller]").refuse(fault))?,
         sources,
@@ -540,6 +562,13 @@ impl<V: SimulatedVehicle> Flight<V> {
             NavigationFrame::Geodetic,
         )?;
         recorder.start(&estimator_start, &world.state().position, &legs)?;
+        // It begins in the air, so nobody knows how high the ground is.
+        let environment = Environment::new(&Surroundings::default(), None, &<V as SimulatedVehicle>::body());
+        recorder.add_scene(
+            estimator_start.time,
+            &start.plane,
+            &SceneRecord::Environment(environment),
+        )?;
         Ok(Self {
             world,
             autopilot,

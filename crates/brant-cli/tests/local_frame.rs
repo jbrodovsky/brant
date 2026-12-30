@@ -102,6 +102,7 @@ fn in_a_room(name: &str, frame: LocalFrameConfig) -> FlightConfig {
                 course_deg: f64::NAN,
                 speed_m_s: None,
             }),
+            surroundings: None,
             wind: WindConfig::None {},
             gnss_outage: None,
             mag_outage: None,
@@ -298,6 +299,23 @@ fn a_fence_stays_where_the_frame_has_it() {
     assert!(refused.contains("fence"), "{refused}");
 }
 
+/// The vehicle flies 1.5 m above a floor that is 2 m below the origin.
+#[test]
+fn a_ceiling_is_measured_from_the_origin_of_the_frame() {
+    let ceiling = |height: f64| format!("{ROOM}\n[heights]\nceiling_m = {height}\n");
+    let frame = LocalFrameConfig {
+        start: IN_THE_ROOM,
+        ..LocalFrameConfig::seen_by(PoseSensorConfig::motion_capture())
+    };
+    let config = in_a_room("ceiling", frame);
+    let mission = &config.mission.as_ref().unwrap().file;
+    fs::write(mission, ceiling(0.5)).unwrap();
+    assert_went_well(&fly::run(&config).unwrap());
+    fs::write(mission, ceiling(-0.8)).unwrap();
+    let refused = fly::run(&config).unwrap_err().to_string();
+    assert!(refused.contains("ceiling"), "{refused}");
+}
+
 #[test]
 fn a_boat_sails_a_mission_in_a_harbour() {
     let start = LocalStartConfig {
@@ -330,10 +348,10 @@ fn a_boat_sails_a_mission_in_a_harbour() {
         let SailSource::Simulator { current, waves, .. } = &mut config.source else {
             panic!("expected simulator source");
         };
-        *current = CurrentConfig {
+        *current = Some(CurrentConfig {
             to_north_m_s: 0.1,
             to_east_m_s: -0.2,
-        };
+        });
         *waves = Some(WavesConfig {
             height_m: 0.1,
             period_s: 2.5,
@@ -420,7 +438,7 @@ fn what_a_flight_in_a_room_cant_use_is_refused() {
         }),
         ("[vehicle]: kind", |config| config.vehicle.kind = VehicleKind::FixedWing),
         ("[mission]", |config| config.mission = None),
-        ("[mission]", |config| {
+        ("[[leg]]", |config| {
             config.leg.push(LegConfig::Line {
                 north_m: 1.0,
                 east_m: 0.0,

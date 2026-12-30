@@ -1,8 +1,12 @@
 //! The Otter, a boat, and how it goes on a mission.
 
+use std::path::PathBuf;
+
 use brant_flight::{
     ControlFault, LostLimits, PathLaws, PidSteering, PropellerBoat, PropellerBoatPilot, PropellerSpeeds, otter,
 };
+use brant_mavlink::VehicleKind;
+use brant_world::{Body, Current, Footprint, MovingWater, Surroundings, WavesTowards};
 use strapdown::nalgebra::SVector;
 use strapdown::uom::si::f64::{Angle, Length, Time, Velocity};
 use strapdown::uom::si::{angle, length, time, velocity};
@@ -24,6 +28,7 @@ use super::summary::FlightSummary;
 use super::vehicle::MissionStyle;
 use super::world::{Outages, Start, date, stated};
 use super::{sensors, warning_for};
+use crate::around::{self, Around};
 use crate::config::{
     BoatKind, CurrentConfig, Date, OutageConfig, SailConfig, SailSource, SensorsConfig, StartConfig, WavesConfig,
 };
@@ -35,7 +40,8 @@ struct WaterFields {
     seed: u64,
     date: Option<Date>,
     start: Option<StartConfig>,
-    current: CurrentConfig,
+    surroundings: Option<PathBuf>,
+    current: Option<CurrentConfig>,
     waves: Option<WavesConfig>,
     gnss_outage: Option<OutageConfig>,
 }
@@ -46,6 +52,7 @@ fn water_source(source: &SailSource) -> Result<WaterFields, FlightError> {
             seed,
             date,
             start,
+            surroundings,
             current,
             waves,
             gnss_outage,
@@ -53,6 +60,7 @@ fn water_source(source: &SailSource) -> Result<WaterFields, FlightError> {
             seed: *seed,
             date: *date,
             start: *start,
+            surroundings: surroundings.clone(),
             current: *current,
             waves: *waves,
             gnss_outage: *gnss_outage,
@@ -68,7 +76,7 @@ const FASTEST: f64 = 2.8;
 
 /// The boat of Maritime Robotics.
 #[derive(Debug)]
-struct Otter;
+pub(super) struct Otter;
 
 impl MissionVehicle for Otter {
     type World = Simulator<Boat, 2>;
@@ -83,6 +91,19 @@ impl MissionVehicle for Otter {
             landing_area: Length::default(),
             circles: false,
             medium: Medium::Water,
+        }
+    }
+
+    /// It is 2 m long and 1.08 m wide.
+    fn body() -> Body {
+        let metres = Length::new::<length::meter>;
+        Body {
+            footprint: Footprint::Box {
+                ahead: metres(1.0),
+                aside: metres(0.54),
+            },
+            below: metres(0.3),
+            above: metres(0.8),
         }
     }
 
@@ -117,26 +138,34 @@ impl MissionVehicle for Otter {
     }
 }
 
-/// Where the boat has its mission from: a mission file or a planned `[route]`.
+/// Where the boat has its mission from: a mission file, a planned `[route]` or a ground station.
 pub(crate) fn orders_of(config: &SailConfig) -> Result<Orders<'_>, FlightError> {
-    match (&config.mission, &config.route) {
-        (Some(_), Some(_)) => {
-            Err(Section::new("[route]").refuse("there is a `[mission]` too, and a trip has one or the other"))
-        }
-        (Some(mission), None) => Ok(Orders::File(mission)),
-        (None, Some(route)) => {
-            if config.local_frame.is_some() {
-                return Err(Section::new("[route]").refuse("a trip in a local frame needs a mission file"));
-            }
-            let planned = plan_sail_mission(route).map_err(|error| match error {
-                PlanError::Config(config_error) => FlightError::Config(config_error),
-                PlanError::File(file_error) => FlightError::File(file_error),
-                other => Section::new("[route]").refuse(other),
-            })?;
-            Ok(Orders::Planned(std::sync::Arc::new(planned)))
-        }
-        (None, None) => Err(Section::new("[mission]").refuse("a simulated trip needs `[mission]` or `[route]`")),
+    let is_local = config.local_frame.is_some();
+    let Some(route) = &config.route else {
+        return mission::orders(
+            config.mission.as_ref(),
+            config.mavlink.as_ref(),
+            is_local,
+            VehicleKind::Boat,
+        );
+    };
+    let section = Section::new("[route]");
+    let others = [
+        ("`[mission]`", config.mission.is_some()),
+        ("`[mavlink]`", config.mavlink.is_some()),
+    ];
+    if let Some((other, _)) = others.iter().find(|(_, is_there)| *is_there) {
+        return Err(section.refuse(format!("there is a {other} too, and a trip has one or the other")));
     }
+    if is_local {
+        return Err(section.refuse("a trip in a local frame needs a mission file or a ground station"));
+    }
+    let planned = plan_sail_mission(route).map_err(|error| match error {
+        PlanError::Config(config_error) => FlightError::Config(config_error),
+        PlanError::File(file_error) => FlightError::File(file_error),
+        other => section.refuse(other),
+    })?;
+    Ok(Orders::Planned(std::sync::Arc::new(planned)))
 }
 
 /// Sails as `config` says.
@@ -212,15 +241,21 @@ fn start_of(config: &SailConfig, source: &WaterFields) -> Result<StartConfig, Fl
     })
 }
 
-fn setup(config: &SailConfig, sources: Sources) -> Result<Setup<'_, Otter>, FlightError> {
+pub(super) fn setup(config: &SailConfig, sources: Sources) -> Result<Setup<'_, Otter>, FlightError> {
     let source_fields = water_source(&config.source)?;
     if let Some(frame) = &config.local_frame {
         return setup_in_a_harbour(config, &LocalFrame::new(frame)?, &source_fields, sources);
     }
     let start = Start::on_the_water(&start_of(config, &source_fields)?)?;
-    let water = water(&source_fields, start.plane, &Water::sea(start.place.height()))?;
+    let surroundings = surroundings(&source_fields)?;
+    let water = water(
+        &surroundings,
+        &source_fields,
+        start.plane,
+        &Water::sea(start.place.height()),
+    )?;
     let current = water.current.norm();
-    check_current(current, Otter::mission_style().speed)?;
+    check_current(current, Otter::mission_style().speed, &source_fields)?;
     let on_board = config.sensors_on_board();
     sensors::check_for_mission(&on_board, false)?;
     let suite = sensors::suite(&on_board, sources, source_fields.seed)?;
@@ -234,14 +269,22 @@ fn setup(config: &SailConfig, sources: Sources) -> Result<Setup<'_, Otter>, Flig
     };
     let (below, stopped) = (start.below(), SVector::zeros());
     let boat = Boat::otter().map_err(|error| source.refuse(error))?;
-    let moored = FlightDynamics::afloat(boat, calm, water, below, start.course, stopped, Micros(0))
+    let moored = FlightDynamics::afloat(boat, calm, water.clone(), below, start.course, stopped, Micros(0))
         .map_err(|error| source.refuse(error))?
         .moored();
     let world = Simulator::new(moored, suite, BoatActuators::default(), SimulatorConfig::default())
         .map_err(|error| source.refuse(error))?;
+    let around = Around {
+        surroundings,
+        plane: start.plane,
+        ground: start.place.height(),
+        body: Otter::body(),
+        water: Some(water),
+    };
     Ok(Setup {
         site: Site::OnTheEarth(start),
         world,
+        around,
         law: otter::steering().map_err(|fault| Section::new("[vehicle]").refuse(fault))?,
         sources,
         outages: Outages::new(source_fields.gnss_outage, None)?,
@@ -265,10 +308,16 @@ fn setup_in_a_harbour<'a>(
     let vehicle = Section::new("[vehicle]");
     let on_board = config.sensors_on_board();
     frame.check_afloat(&on_board)?;
-    let water = water(source_fields, TangentPlane::local(), &Water::fresh(frame.ground))?;
+    let surroundings = surroundings(source_fields)?;
+    let water = water(
+        &surroundings,
+        source_fields,
+        TangentPlane::local(),
+        &Water::fresh(frame.ground),
+    )?;
     let current = water.current.norm();
     let style = harbour_style().map_err(|fault| vehicle.refuse(fault))?;
-    check_current(current, style.speed)?;
+    check_current(current, style.speed, source_fields)?;
     let calm = Environment {
         earth: Earth::local(),
         wind: Wind::Calm,
@@ -277,9 +326,17 @@ fn setup_in_a_harbour<'a>(
     let section = Section::new("[navigation]");
     let boat = Boat::otter().map_err(|error| section.refuse(error))?;
     let stopped = SVector::zeros();
-    let moored = FlightDynamics::afloat(boat, calm, water, frame.place(), frame.heading, stopped, Micros(0))
-        .map_err(|error| section.refuse(error))?
-        .moored();
+    let moored = FlightDynamics::afloat(
+        boat,
+        calm,
+        water.clone(),
+        frame.place(),
+        frame.heading,
+        stopped,
+        Micros(0),
+    )
+    .map_err(|error| section.refuse(error))?
+    .moored();
     let suite = frame.suite(&on_board, source_fields.seed)?;
     let world = Simulator::new(moored, suite, BoatActuators::default(), SimulatorConfig::default())
         .map_err(|error| section.refuse(error))?;
@@ -287,6 +344,13 @@ fn setup_in_a_harbour<'a>(
     Ok(Setup {
         site: Site::Local(Box::new(site)),
         world,
+        around: Around {
+            surroundings,
+            plane: TangentPlane::local(),
+            ground: Length::default(),
+            body: Otter::body(),
+            water: Some(water),
+        },
         law: otter::steering().map_err(|fault| vehicle.refuse(fault))?,
         sources,
         outages: frame.outages(),
@@ -321,22 +385,70 @@ fn harbour_style() -> Result<LocalStyle<PropellerBoatPilot>, ControlFault> {
     })
 }
 
-/// This `water` with the current and the waves of the `source`, which begin at the origin of the `plane`.
-fn water(source: &WaterFields, plane: TangentPlane, water: &Water) -> Result<Water, FlightError> {
+/// What is around the boat, with the current and the waves of the `source`, whichever file says them.
+fn surroundings(source: &WaterFields) -> Result<Surroundings, FlightError> {
+    let section = Section::new("[source]");
+    let mut surroundings = around::read(source.surroundings.as_deref())
+        .map_err(|error| section.refuse(format!("surroundings: {error}")))?;
+    if surroundings.water.is_some() && states_water(source) {
+        let problem = "surroundings: the file has a `[water]` too, so leave out `current` and `waves` here";
+        return Err(section.refuse(problem));
+    }
+    surroundings.water.get_or_insert_with(|| water_of(source));
+    Ok(surroundings)
+}
+
+const fn states_water(source: &WaterFields) -> bool {
+    source.waves.is_some() || source.current.is_some()
+}
+
+/// What to call the `part` of the water, by the file that says it: `current` or `waves`.
+fn section_of_water(source: &WaterFields, part: &str) -> Section {
+    match &source.surroundings {
+        Some(file) if !states_water(source) => Section::new(&format!("{part} in [water] of {}", file.display())),
+        _ => Section::new(&format!("[source.{part}]")),
+    }
+}
+
+fn water_of(source: &WaterFields) -> MovingWater {
     let CurrentConfig {
         to_north_m_s,
         to_east_m_s,
-    } = source.current;
-    let section = Section::new("[source.current]");
+    } = source.current.unwrap_or_default();
+    MovingWater {
+        current: Current {
+            to_north_m_s,
+            to_east_m_s,
+        },
+        waves: source.waves.map(
+            |WavesConfig {
+                 height_m,
+                 period_s,
+                 towards_deg,
+             }| WavesTowards {
+                height_m,
+                period_s,
+                towards_deg,
+            },
+        ),
+    }
+}
+
+/// This `water` with the current and the waves of the `surroundings`, which begin at the origin of the `plane`.
+fn water(
+    surroundings: &Surroundings,
+    source: &WaterFields,
+    plane: TangentPlane,
+    water: &Water,
+) -> Result<Water, FlightError> {
+    let MovingWater { current, waves } = surroundings.water.unwrap_or_default();
+    let section = section_of_water(source, "current");
     let current: Vec3<Ned, LinearVelocity> = Vec3::north_east_down::<velocity::meter_per_second>(
-        section.finite("to_north_m_s", to_north_m_s)?,
-        section.finite("to_east_m_s", to_east_m_s)?,
+        section.finite("to_north_m_s", current.to_north_m_s)?,
+        section.finite("to_east_m_s", current.to_east_m_s)?,
         0.0,
     );
-    let waves = source
-        .waves
-        .map(|config| waves(config, plane, source.seed))
-        .transpose()?;
+    let waves = waves.map(|config| self::waves(config, plane, source)).transpose()?;
     Ok(Water {
         current,
         waves,
@@ -344,9 +456,9 @@ fn water(source: &WaterFields, plane: TangentPlane, water: &Water) -> Result<Wat
     })
 }
 
-fn waves(config: WavesConfig, plane: TangentPlane, seed: u64) -> Result<Waves, FlightError> {
-    let section = Section::new("[source.waves]");
-    let WavesConfig {
+fn waves(config: WavesTowards, plane: TangentPlane, source: &WaterFields) -> Result<Waves, FlightError> {
+    let section = section_of_water(source, "waves");
+    let WavesTowards {
         height_m,
         period_s,
         towards_deg,
@@ -354,17 +466,17 @@ fn waves(config: WavesConfig, plane: TangentPlane, seed: u64) -> Result<Waves, F
     let towards = Angle::new::<angle::degree>(section.within("towards_deg", towards_deg, &(-360.0..=360.0))?);
     let height = Length::new::<length::meter>(section.zero_or_more("height_m", height_m)?);
     let period = Time::new::<time::second>(section.more_than_zero("period_s", period_s)?);
-    Waves::on_plane(plane, towards, height, period, Seed::single(seed)).map_err(|error| section.refuse(error))
+    Waves::on_plane(plane, towards, height, period, Seed::single(source.seed)).map_err(|error| section.refuse(error))
 }
 
 /// Refuses a current against which the boat can't keep the `speed` of its missions.
-fn check_current(current: Velocity, speed: Velocity) -> Result<(), FlightError> {
+fn check_current(current: Velocity, speed: Velocity, source: &WaterFields) -> Result<(), FlightError> {
     let number = |speed: Velocity| speed.get::<velocity::meter_per_second>();
     let (current, speed) = (number(current), number(speed));
     if current + speed <= FASTEST {
         return Ok(());
     }
-    Err(Section::new("[source.current]").refuse(format!(
+    Err(section_of_water(source, "current").refuse(format!(
         "it flows at {current:.1} m/s. The boat goes {FASTEST:.1} m/s through the water at most, and its missions need \
          {speed:.1} m/s over the ground against it"
     )))

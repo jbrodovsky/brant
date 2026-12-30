@@ -3,10 +3,12 @@
 use brant_mavlink::mavlink::MessageData as _;
 use brant_mavlink::mavlink::dialects::common as is;
 use brant_mavlink::mavlink::dialects::common::{
-    EstimatorStatusFlags, MavCmd, MavMessage, MavMissionResult, MavResult, MavSysStatusSensor,
+    EstimatorStatusFlags, MISSION_ITEM_INT_DATA, MavCmd, MavFrame, MavMessage, MavMissionResult, MavMissionType,
+    MavResult,
 };
 use brant_mavlink::{Settings, VehicleKind};
-use brant_msgs::message::Mode;
+use brant_msgs::ToVehicle;
+use brant_msgs::message::{MissionItem, Mode, Request};
 
 use crate::peer::{AHEAD, Peer, answer_in, armed, disarmed, texts_in};
 
@@ -91,38 +93,157 @@ fn only_what_there_is_can_be_asked_for() {
     assert_eq!(ask(&mut on_the_earth, is::LOCAL_POSITION_NED_DATA::ID), unsupported);
 }
 
-/// The items of a ground station have latitudes and longitudes. The vehicle has no way to fly to those.
-#[test]
-fn it_takes_no_mission_and_is_not_armed_for_one() {
-    const REASON: &str =
-        "the vehicle is nowhere on the Earth, and only missions with latitudes and longitudes are supported";
-    let mut peer = peer();
-    peer.forget();
-    peer.announce(4);
-    let said = peer.at_the_ground();
-    assert_eq!(answer_in(&said), Some(MavMissionResult::MAV_MISSION_DENIED));
-    assert_eq!(texts_in(&said), [format!("Mission refused: {REASON}")]);
+/// An item at this place in the frame of the vehicle: north, east and down, in metres.
+fn item(seq: u16, command: MavCmd, place: Option<[i32; 2]>, down: f32) -> MISSION_ITEM_INT_DATA {
+    let [x, y] = place.map_or([i32::MAX; 2], |place| place.map(|metres| metres.saturating_mul(10_000)));
+    MISSION_ITEM_INT_DATA {
+        x,
+        y,
+        z: down,
+        seq,
+        command,
+        target_system: 1,
+        target_component: 1,
+        frame: MavFrame::MAV_FRAME_LOCAL_NED,
+        autocontinue: 1,
+        mission_type: MavMissionType::MAV_MISSION_TYPE_MISSION,
+        ..MISSION_ITEM_INT_DATA::default()
+    }
+}
 
+/// Brings `items` to the vehicle, and returns what it gets.
+fn converted(peer: &mut Peer, items: &[MISSION_ITEM_INT_DATA]) -> Vec<MissionItem> {
+    peer.announce(items.len());
+    for item in items {
+        peer.send(&MavMessage::MISSION_ITEM_INT(item.clone()));
+    }
+    let converted = peer.vehicle_takes_the_mission();
+    assert_eq!(
+        answer_in(&peer.at_the_ground()),
+        Some(MavMissionResult::MAV_MISSION_ACCEPTED)
+    );
+    converted
+}
+
+/// In MAVLink the places count from the origin of the frame, and for the vehicle from where it stands.
+#[test]
+fn it_flies_a_mission_in_its_own_frame() {
+    let mut peer = peer();
+    let items = [
+        item(0, MavCmd::MAV_CMD_NAV_TAKEOFF, None, -3.25),
+        // The origin is a place, too.
+        item(1, MavCmd::MAV_CMD_NAV_WAYPOINT, Some([0, 0]), -3.25),
+        item(2, MavCmd::MAV_CMD_NAV_WAYPOINT, Some([10, -4]), -2.25),
+        item(3, MavCmd::MAV_CMD_NAV_LAND, None, 0.0),
+    ];
+    let waypoint = |north_m, east_m, height_m| MissionItem::Waypoint {
+        north_m,
+        east_m,
+        height_m,
+    };
+    let expected = [
+        MissionItem::TakeOff { height_m: 2.0 },
+        waypoint(-7.5, 9.5, 2.0),
+        waypoint(2.5, 5.5, 1.0),
+        MissionItem::Land,
+    ];
+    assert_eq!(converted(&mut peer, &items), expected);
     peer.command(
         MavCmd::MAV_CMD_COMPONENT_ARM_DISARM,
         [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
     );
-    let said = peer.at_the_ground();
-    let answer = said.iter().find_map(|message| match message {
-        MavMessage::COMMAND_ACK(answer) => Some(answer.result),
-        _ => None,
-    });
-    assert_eq!(answer, Some(MavResult::MAV_RESULT_DENIED));
-    assert_eq!(texts_in(&said), [format!("Refused: {REASON}")]);
-    assert_eq!(peer.at_the_vehicle(), []);
+    assert_eq!(peer.at_the_vehicle(), [ToVehicle::Request(Request::Arm)]);
+}
 
-    peer.wait(1.0, &disarmed(None));
+#[test]
+fn a_vehicle_that_is_carried_to_another_place_gets_its_mission_again() {
+    let mut peer = peer();
+    let items = [
+        item(0, MavCmd::MAV_CMD_NAV_TAKEOFF, None, -3.25),
+        item(1, MavCmd::MAV_CMD_NAV_WAYPOINT, Some([10, -4]), -3.25),
+        item(2, MavCmd::MAV_CMD_NAV_LAND, None, 0.0),
+    ];
+    converted(&mut peer, &items);
+    let [north, east, down] = HERE;
+    // The numbers of a vehicle that stands still jump about a little.
+    peer.say_local_place([north + 0.05, east, down]);
+    assert_eq!(peer.at_the_vehicle(), []);
+    peer.say_local_place([north + 0.5, east, down]);
+    let again = peer.vehicle_takes_the_mission();
+    assert_eq!(
+        again[1],
+        MissionItem::Waypoint {
+            north_m: 2.0,
+            east_m: 5.5,
+            height_m: 2.0
+        }
+    );
+}
+
+#[test]
+fn a_mission_on_the_earth_is_refused() {
+    let mut peer = peer();
+    peer.forget();
+    peer.announce(1);
+    let on_the_earth = MISSION_ITEM_INT_DATA {
+        frame: MavFrame::MAV_FRAME_GLOBAL_RELATIVE_ALT,
+        ..item(0, MavCmd::MAV_CMD_NAV_TAKEOFF, None, 3.0)
+    };
+    peer.send(&MavMessage::MISSION_ITEM_INT(on_the_earth));
     let said = peer.at_the_ground();
-    let health = said.iter().find_map(|message| match message {
-        MavMessage::SYS_STATUS(status) => Some(status.onboard_control_sensors_health),
-        _ => None,
-    });
-    let health = health.unwrap();
-    assert!(health.contains(MavSysStatusSensor::MAV_SYS_STATUS_AHRS));
-    assert!(!health.contains(MavSysStatusSensor::MAV_SYS_STATUS_PREARM_CHECK));
+    assert_eq!(answer_in(&said), Some(MavMissionResult::MAV_MISSION_UNSUPPORTED_FRAME));
+    assert_eq!(
+        texts_in(&said),
+        ["Mission refused: item 1: the vehicle is nowhere on the Earth, and takes only places in LOCAL_NED"]
+    );
+}
+
+/// The numbers of the last item of a mission that can't be flown.
+fn refused(last: MISSION_ITEM_INT_DATA) -> Option<MavMissionResult> {
+    let mut peer = peer();
+    peer.forget();
+    peer.announce(2);
+    peer.send(&MavMessage::MISSION_ITEM_INT(item(
+        0,
+        MavCmd::MAV_CMD_NAV_TAKEOFF,
+        None,
+        -3.25,
+    )));
+    peer.send(&MavMessage::MISSION_ITEM_INT(last));
+    answer_in(&peer.at_the_ground())
+}
+
+#[test]
+fn a_landing_in_no_frame_is_one_right_here() {
+    for nowhere in [0, i32::MAX] {
+        let land = MISSION_ITEM_INT_DATA {
+            x: nowhere,
+            y: nowhere,
+            frame: MavFrame::MAV_FRAME_MISSION,
+            ..item(1, MavCmd::MAV_CMD_NAV_LAND, None, 0.0)
+        };
+        let take_off = item(0, MavCmd::MAV_CMD_NAV_TAKEOFF, None, -3.25);
+        let expected = [MissionItem::TakeOff { height_m: 2.0 }, MissionItem::Land];
+        assert_eq!(converted(&mut peer(), &[take_off, land]), expected);
+    }
+}
+
+/// It is asked first in which frame a place is, and only then where.
+#[test]
+fn a_landing_on_the_earth_or_at_half_a_place_is_refused() {
+    let land = || item(1, MavCmd::MAV_CMD_NAV_LAND, None, 0.0);
+    let on_the_earth = MISSION_ITEM_INT_DATA {
+        x: 473_977_420,
+        y: 85_455_940,
+        frame: MavFrame::MAV_FRAME_GLOBAL_RELATIVE_ALT,
+        ..land()
+    };
+    assert_eq!(
+        refused(on_the_earth),
+        Some(MavMissionResult::MAV_MISSION_UNSUPPORTED_FRAME)
+    );
+    for [x, y] in [[10_000, i32::MAX], [i32::MAX, 10_000]] {
+        let half = MISSION_ITEM_INT_DATA { x, y, ..land() };
+        assert_eq!(refused(half), Some(MavMissionResult::MAV_MISSION_INVALID_PARAM5_X));
+    }
 }

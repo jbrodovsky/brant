@@ -45,6 +45,7 @@ use super::{
 ///             course_deg: 0.0,
 ///             speed_m_s: None,
 ///         }),
+///         surroundings: None,
 ///         wind: WindConfig::Steady { to_north_m_s: 3.0, to_east_m_s: -4.0 },
 ///         gnss_outage: None,
 ///         mag_outage: None,
@@ -472,6 +473,15 @@ pub enum FlightSource {
         #[serde(default)]
         /// Unit: none (dimensionless or a table). Default: omitted; required for a geodetic simulation.
         start: Option<StartConfig>,
+        /// A file that says what is around the vehicle: walls, pillars, buildings and hills, and how the water moves. It is a
+        /// [`Surroundings`](brant_world::Surroundings). The path is relative to the folder in which the program runs.
+        ///
+        /// The flight ends badly if the vehicle touches something of that. It doesn't see any of it: the fences of its mission
+        /// are what it knows. Places and heights are measured as those of the fences are, so from the start, or in a local frame
+        /// from its origin. A flight of `[[leg]]` can't have one.
+        #[serde(default)]
+        /// Unit: path. Default: omitted; see the description for its effect.
+        surroundings: Option<PathBuf>,
         /// The wind.
         #[serde(default)]
         /// Unit: none (dimensionless or a table). Default: `{"kind":"none"}`.

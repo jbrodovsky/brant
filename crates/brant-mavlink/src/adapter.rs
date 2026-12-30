@@ -1,16 +1,20 @@
 //! Stands between the line to the vehicle and everybody who speaks MAVLink.
 
-use brant_msgs::message::{CommanderStatus, NotReady, Obstacle, Refusal, Request, RequestAnswer, Solution, Status};
+use brant_msgs::message::{
+    CommanderStatus, Mode, NotReady, Obstacle, Refusal, Request, RequestAnswer, Solution, Status, Stick,
+};
 use brant_msgs::{FromVehicle, ToVehicle};
-use mavlink::Message as _;
 use mavlink::dialects::common::{
-    MISSION_ACK_DATA, MISSION_COUNT_DATA, MISSION_CURRENT_DATA, MISSION_ITEM_INT_DATA, MISSION_ITEM_REACHED_DATA,
-    MISSION_REQUEST_INT_DATA, MavCmd, MavMessage, MavMissionResult, MavMissionType, MavParamError, MavParamType,
-    MavResult, MavSeverity, MissionState, ODOMETRY_DATA, PARAM_ERROR_DATA, PARAM_VALUE_DATA, TIMESYNC_DATA,
+    MANUAL_CONTROL_DATA, MISSION_ACK_DATA, MISSION_COUNT_DATA, MISSION_CURRENT_DATA, MISSION_ITEM_INT_DATA,
+    MISSION_ITEM_REACHED_DATA, MISSION_REQUEST_INT_DATA, MavCmd, MavMessage, MavMissionResult, MavMissionType,
+    MavParamError, MavParamType, MavResult, MavSeverity, MissionState, ODOMETRY_DATA, PARAM_ERROR_DATA,
+    PARAM_VALUE_DATA, SET_POSITION_TARGET_LOCAL_NED_DATA, TIMESYNC_DATA,
 };
 use mavlink::types::CharArray;
+use mavlink::{Message as _, MessageData as _};
 use strapdown::{Micros, TangentPlane};
 
+use crate::by_hand::{Hand, Moved, NoVelocity, wanted_velocity};
 use crate::commands::{Command, Decision, decide, result_of};
 use crate::hangar::{Hangar, Loading};
 use crate::mission::{Next, Refused, Transfer};
@@ -26,9 +30,6 @@ use crate::voice::{AUTOPILOT, Lately, Output, Voice};
 const HEARTBEAT_INTERVAL: Micros = Micros(1_000_000);
 /// How long the vehicle has for its answer to a request.
 const PATIENCE: Micros = Micros(1_000_000);
-/// Why a vehicle in a local frame gets no mission.
-const NO_PLACE: &str =
-    "the vehicle is nowhere on the Earth, and only missions with latitudes and longitudes are supported";
 
 /// A request of a ground station that the vehicle hasn't answered yet.
 #[derive(Debug, Clone, Copy)]
@@ -58,6 +59,7 @@ pub struct Adapter {
     hangar: Hangar,
     transfer: Option<Transfer>,
     asked: Option<Asked>,
+    hand: Hand,
     next_heartbeat: Micros,
     /// The last item that the vehicle has flown to, counted from 0, and whether it has flown since it got its mission.
     current_item: u16,
@@ -82,6 +84,7 @@ impl Adapter {
             hangar: Hangar::new(settings.loiter_radius_m),
             transfer: None,
             asked: None,
+            hand: Hand::default(),
             next_heartbeat: Micros(0),
             current_item: 0,
             has_flown: false,
@@ -185,12 +188,16 @@ impl Adapter {
         for reason in reasons.0.iter_mut().flatten() {
             match reason {
                 Obstacle::CannotFly { stage, .. } => stage.item = self.hangar.number_of(stage.item),
-                Obstacle::CrossesFence { item, .. } => *item = self.hangar.number_of(*item),
+                Obstacle::CrossesFence { item, .. }
+                | Obstacle::BelowFloor { item }
+                | Obstacle::AboveCeiling { item }
+                | Obstacle::ReturnsAcrossFence { item, .. } => *item = self.hangar.number_of(*item),
                 Obstacle::Alignment(_)
                 | Obstacle::NoMission
                 | Obstacle::FencesInOtherFrame
                 | Obstacle::StartInOtherFrame
-                | Obstacle::StartUnknown => {}
+                | Obstacle::StartUnknown
+                | Obstacle::ReturnsAboveCeiling => {}
             }
         }
     }
@@ -207,10 +214,7 @@ impl Adapter {
         match &status.commander {
             CommanderStatus::Armed(armed) => {
                 self.has_flown = true;
-                if matches!(
-                    armed.stage.mode,
-                    brant_msgs::message::Mode::TakeOff | brant_msgs::message::Mode::Mission
-                ) {
+                if matches!(armed.stage.mode, Mode::TakeOff | Mode::Mission) {
                     self.come_to(u16::from(armed.stage.item.saturating_sub(1)), out);
                 }
             }
@@ -243,7 +247,6 @@ impl Adapter {
 
     /// How far the mission is.
     fn mission_state(&self) -> MavMessage {
-        use brant_msgs::message::Mode;
         let mission_state = match self.vehicle.mode() {
             _ if self.hangar.items().is_empty() => MissionState::MISSION_STATE_NO_MISSION,
             None if self.has_flown => MissionState::MISSION_STATE_COMPLETE,
@@ -364,6 +367,13 @@ impl Adapter {
             }
             MavMessage::TIMESYNC(question) => self.tell_time(now, from, question, out),
             MavMessage::ODOMETRY(odometry) => self.hear_odometry(now, from, odometry, out),
+            MavMessage::MANUAL_CONTROL(control) => {
+                // The other messages have their target in a field that is known by its name.
+                if control.target == 0 || control.target == self.settings.system_id {
+                    self.hear_sticks(now, control, out);
+                }
+            }
+            MavMessage::SET_POSITION_TARGET_LOCAL_NED(target) => self.hear_velocity(now, target, out),
             other if WISHES.contains(&other.message_name()) => {
                 let words = format_args!("Brant doesn't take {}", other.message_name());
                 self.complain(now, other.message_id(), words, out);
@@ -415,12 +425,7 @@ impl Adapter {
             return;
         }
         if let Some(reason) = self.why_not_now(now, asked.request) {
-            // Waiting doesn't bring a vehicle in a local frame onto the Earth.
-            let result = if reason == NO_PLACE {
-                MavResult::MAV_RESULT_DENIED
-            } else {
-                MavResult::MAV_RESULT_TEMPORARILY_REJECTED
-            };
+            let result = MavResult::MAV_RESULT_TEMPORARILY_REJECTED;
             return self.refuse(asked.command, result, asked.by, &reason, out);
         }
         if let Some(reasons) = self.vehicle.not_ready().filter(|_| asked.request == Request::Arm) {
@@ -452,9 +457,6 @@ impl Adapter {
         if self.transfer.is_some() {
             return Some("another mission is just coming");
         }
-        if self.vehicle.is_local() {
-            return Some(NO_PLACE);
-        }
         if let Some(reason) = self.hangar.why_not_ready() {
             return Some(reason);
         }
@@ -482,7 +484,6 @@ impl Adapter {
 
     /// Sends the message with this number.
     fn show(&mut self, now: Micros, number: u32, index: u8, out: &mut impl FnMut(Output)) -> MavResult {
-        use mavlink::MessageData;
         use mavlink::dialects::common as is;
         let settings = &self.settings;
         let is_local = self.vehicle.is_local();
@@ -590,9 +591,6 @@ impl Adapter {
         }
         if self.vehicle.armed().is_some() {
             return refused("it is armed, and takes a mission only when it is disarmed");
-        }
-        if self.vehicle.is_local() {
-            return refused(NO_PLACE);
         }
         if !self.vehicle.has_fresh_start(now) {
             return refused("the vehicle doesn't know yet where it is, and measures its mission from there");
@@ -737,6 +735,64 @@ impl Adapter {
         self.acknowledge(from, MavMissionResult::MAV_MISSION_ACCEPTED, mission_type, out);
     }
 
+    // ---- By hand ----
+
+    /// Somebody at the ground station has a joystick. It says how it stands many times a second, also if nobody touches it.
+    fn hear_sticks(&mut self, now: Micros, control: &MANUAL_CONTROL_DATA, out: &mut impl FnMut(Output)) {
+        let Settings {
+            vehicle, full_stick, ..
+        } = &self.settings;
+        let moved = self.hand.hear(now, *vehicle, full_stick, control);
+        let trouble = self.hand.trouble_with_thrust(*vehicle, control);
+        if let Some(words) = trouble.filter(|_| self.vehicle.mode() == Some(Mode::Hold)) {
+            self.complain(now, MANUAL_CONTROL_DATA::ID, format_args!("{words}"), out);
+        }
+        if let Moved::To(stick) = moved {
+            self.move_by_hand(now, stick, MANUAL_CONTROL_DATA::ID, out);
+        }
+    }
+
+    /// A program says how fast to go.
+    fn hear_velocity(
+        &mut self,
+        now: Micros,
+        target: &SET_POSITION_TARGET_LOCAL_NED_DATA,
+        out: &mut impl FnMut(Output),
+    ) {
+        const NUMBER: u32 = SET_POSITION_TARGET_LOCAL_NED_DATA::ID;
+        let heading = self.vehicle.solution.map(|solution| solution.heading_deg);
+        let stick = match wanted_velocity(target, heading) {
+            Ok(stick) => stick,
+            // It comes soon.
+            Err(NoVelocity::NoHeading) => return,
+            Err(NoVelocity::NotFinite) => {
+                let words = format_args!("A velocity of SET_POSITION_TARGET_LOCAL_NED isn't finite");
+                return self.complain(now, NUMBER, words, out);
+            }
+            Err(NoVelocity::SomethingElse) => {
+                let words = format_args!(
+                    "Brant takes only a velocity, with or without a yaw rate, from SET_POSITION_TARGET_LOCAL_NED"
+                );
+                return self.complain(now, NUMBER, words, out);
+            }
+        };
+        self.move_by_hand(now, stick, NUMBER, out);
+    }
+
+    /// Passes on how a person wants the vehicle to move, if it holds. The `number` is that of the message that said so.
+    fn move_by_hand(&mut self, now: Micros, stick: Stick, number: u32, out: &mut impl FnMut(Output)) {
+        /// The numbers of these texts begin here, so that no other trouble with the same message keeps them back.
+        const NOT_IN_HOLD: u32 = 1 << 26;
+        match self.vehicle.mode() {
+            Some(Mode::Hold) => out(Output::Vehicle(ToVehicle::Stick(stick))),
+            None => {}
+            Some(_) => {
+                let words = format_args!("It can be flown by hand only in Hold");
+                self.complain(now, number.saturating_add(NOT_IN_HOLD), words, out);
+            }
+        }
+    }
+
     // ---- Times and positions ----
 
     /// Answers with the time of the vehicle's clock, on which the times of all `ODOMETRY` have to be.
@@ -804,7 +860,7 @@ fn is_the_parameter(name: &CharArray<16>) -> bool {
 
 /// The messages that ask for something, and for which MAVLink has no answer. Whoever sends one of these believes that it
 /// does something. Some are deprecated, and still sent.
-const WISHES: [&str; 30] = [
+const WISHES: [&str; 28] = [
     "ATT_POS_MOCAP",
     "GLOBAL_VISION_POSITION_ESTIMATE",
     "GPS_INJECT_DATA",
@@ -814,7 +870,6 @@ const WISHES: [&str; 30] = [
     "HIL_SENSOR",
     "HIL_STATE_QUATERNION",
     "LANDING_TARGET",
-    "MANUAL_CONTROL",
     "MISSION_ITEM",
     "MISSION_REQUEST",
     "MISSION_SET_CURRENT",
@@ -829,7 +884,6 @@ const WISHES: [&str; 30] = [
     "SET_HOME_POSITION",
     "SET_MODE",
     "SET_POSITION_TARGET_GLOBAL_INT",
-    "SET_POSITION_TARGET_LOCAL_NED",
     "TRAJECTORY_REPRESENTATION_BEZIER",
     "TRAJECTORY_REPRESENTATION_WAYPOINTS",
     "VICON_POSITION_ESTIMATE",

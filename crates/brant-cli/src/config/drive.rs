@@ -9,8 +9,8 @@ use super::navigation::not_on_the_earth;
 use super::sections::{numbered_sections, part_section};
 use super::sensors::SensorsSection;
 use super::{
-    ConfigError, EstimatorConfig, EstimatorSection, FrameKind, ImuChipConfig, MocapConfig, NavigationConfig, Output,
-    Read, ReceiverConfig, SensorsConfig, StartHeadingConfig, read_file,
+    ConfigError, EstimatorConfig, EstimatorSection, FrameKind, ImuChipConfig, MavlinkConfig, MocapConfig,
+    NavigationConfig, Output, Read, ReceiverConfig, SensorsConfig, StartHeadingConfig, read_file,
 };
 
 /// The settings of a drive through simulated rooms, a replay of a recorded drive log, or hardware recording on Linux.
@@ -31,7 +31,7 @@ use super::{
 /// };
 ///
 /// let mut config = DriveFile::new(PathBuf::from("target/drive"));
-/// config.source = DriveSource::Simulator { seed: 7, rooms: None };
+/// config.source = DriveSource::Simulator { seed: 7, rooms: None, surroundings: None };
 /// config.sensors = Some(SensorsConfig {
 ///     odometry: vec![OdometrySensorConfig::new(OdometryKind::Visual)],
 ///     lidar: Some(LidarSensorConfig { model: LidarModel::Ld19 }),
@@ -91,6 +91,9 @@ pub struct DriveFile {
     /// Parts of the floor that are closed, or where the robot has to be slow. They hold once it has mapped the rooms.
     /// Unit: none (dimensionless or a table). Default: empty list.
     pub zone: Vec<ZoneConfig>,
+    /// The ground station that plans a mission or steers the robot, in place of the goals.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub mavlink: Option<MavlinkConfig>,
     /// Route planning preferences for driving on the map.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub route: Option<DriveRouteConfig>,
@@ -103,7 +106,11 @@ impl DriveFile {
     /// A drive through the office with the first seed and the results in `folder`. It has no goal yet.
     pub const fn new(folder: PathBuf) -> Self {
         Self {
-            source: DriveSource::Simulator { seed: 1, rooms: None },
+            source: DriveSource::Simulator {
+                seed: 1,
+                rooms: None,
+                surroundings: None,
+            },
             vehicle: RobotConfig {
                 kind: RobotKind::DifferentialDrive,
             },
@@ -120,6 +127,7 @@ impl DriveFile {
             estimator: None,
             goal: Vec::new(),
             zone: Vec::new(),
+            mavlink: None,
             route: None,
             output: Output::new(folder),
         }
@@ -145,6 +153,7 @@ impl DriveFile {
             estimator: None,
             goal: Vec::new(),
             zone: Vec::new(),
+            mavlink: None,
             route: None,
             output: Output::new(folder),
         }
@@ -223,6 +232,9 @@ struct DriveSections {
     zone: Vec<ZoneConfig>,
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    mavlink: Option<MavlinkConfig>,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     route: Option<DriveRouteConfig>,
     /// Unit: none (dimensionless or a table). Default: required.
     output: Output,
@@ -257,6 +269,7 @@ impl DriveSections {
             estimator,
             goal: self.goal,
             zone: self.zone,
+            mavlink: self.mavlink,
             route: self.route,
             output: self.output,
         })
@@ -296,6 +309,14 @@ pub enum DriveSource {
         #[serde(default)]
         /// Unit: path. Default: omitted; see the description for its effect.
         rooms: Option<PathBuf>,
+        /// A file that says what is around the vehicle: walls, pillars, buildings and hills, and how the water moves. It is a
+        /// [`Surroundings`](brant_world::Surroundings). The path is relative to the folder in which the program runs.
+        ///
+        /// Places are measured from the origin of the floor plan, and heights from the floor. The lidar sees what is at its height,
+        /// 17 cm, and the robot touches all that is lower than 19 cm. The hills and the water mean nothing here.
+        #[serde(default)]
+        /// Unit: path. Default: omitted; see the description for its effect.
+        surroundings: Option<PathBuf>,
     },
     /// A recorded `.mcap` drive log (with odometry and lidar scans) to replay through the planar navigator and mapper.
     Recording {

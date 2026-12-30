@@ -1,8 +1,8 @@
 //! What a vehicle does by itself when something goes wrong, and how it finds back.
 
 use brant_flight::{
-    CommanderConfig, Failsafe, Fences, Geofence, LASTING_DOUBT, LASTING_FAILURE, LostLimits, Manoeuvre, Mode, Obstacle,
-    Place, Progress, Refusal, Request, lost_limits,
+    CommanderConfig, Failsafe, Fences, Geofence, HeightLimits, LASTING_DOUBT, LASTING_FAILURE, LostLimits, Manoeuvre,
+    Mode, Obstacle, Place, Progress, Refusal, Request, StickInput, lost_limits,
 };
 use strapdown::uom::si::length;
 use strapdown::{Geodetic, Micros, NavQuantity, TangentPlane, Vec3};
@@ -383,6 +383,184 @@ fn a_descent_that_drifts_across_a_fence_ends_in_a_return() {
         (status.stage.mode, status.failsafe),
         (Mode::Return, Some(Failsafe::OutsideFence { fence: 1 }))
     );
+}
+
+/// The mission leads over a house, and the vehicle sinks into it.
+#[test]
+fn over_a_house_it_flies_and_in_it_it_turns_back() {
+    let (mut bench, script) = listen();
+    bench.commander.request(Request::Disarm).unwrap();
+    let corners = [[100.0, -500.0], [200.0, -500.0], [200.0, 500.0], [100.0, 500.0]].map(|[north, east]| Place {
+        north: meters(north),
+        east: meters(east),
+    });
+    let house = Geofence::keep_out_volume(&corners, None, Some(meters(50.0))).unwrap();
+    bench
+        .commander
+        .set_fences(Fences::new(place(), &[house]).unwrap())
+        .unwrap();
+    bench.get_ready();
+    bench.commander.request(Request::Arm).unwrap();
+    bench.go_on_until(|status| in_words(status) == "Mission 2, line, in the air");
+    script.progress.set(Some(Progress::InTheAir));
+    believe(&bench, |belief| {
+        belief.north = 150.0;
+        belief.up = 65.0;
+    });
+    assert_eq!(armed(&bench.go_on(1.0).status).failsafe, None);
+    believe(&bench, |belief| belief.up = 49.0);
+    let output = bench.go_on_until(|status| armed(status).stage.mode == Mode::Return);
+    assert_eq!(
+        armed(&output.status).failsafe,
+        Some(Failsafe::OutsideFence { fence: 1 })
+    );
+}
+
+/// A bench whose vehicle has to stay between these heights, and has begun its flight.
+fn between(
+    floor: Option<f64>,
+    ceiling: Option<f64>,
+) -> (Bench<crate::listener::Listener>, std::rc::Rc<crate::listener::Script>) {
+    let (mut bench, script) = listen();
+    bench.commander.request(Request::Disarm).unwrap();
+    let heights = HeightLimits::new(floor.map(meters), ceiling.map(meters)).unwrap();
+    let fences = Fences::default().with_height_limits(heights);
+    bench.commander.set_fences(fences).unwrap();
+    bench.get_ready();
+    bench.commander.request(Request::Arm).unwrap();
+    (bench, script)
+}
+
+/// The mission climbs to 60 m first.
+#[test]
+fn a_mission_above_the_ceiling_is_not_flown() {
+    let mut bench = Bench::ready();
+    for (floor, ceiling, words) in [
+        (Some(70.0), None, "item 1 of the mission isn't above the floor"),
+        (None, Some(90.0), "item 2 of the mission isn't below the ceiling"),
+    ] {
+        let heights = HeightLimits::new(floor.map(meters), ceiling.map(meters)).unwrap();
+        let fences = Fences::default().with_height_limits(heights);
+        bench.commander.set_fences(fences).unwrap();
+        let not_ready = disarmed(&bench.step().status).ready.unwrap_err();
+        assert_eq!(not_ready.to_string(), words);
+    }
+}
+
+#[test]
+fn a_way_back_above_the_ceiling_is_not_flown() {
+    let (mut bench, _) = listen_by(CommanderConfig {
+        return_height: meters(130.0),
+        ..config()
+    });
+    bench.commander.request(Request::Disarm).unwrap();
+    let heights = HeightLimits::new(None, Some(meters(120.0))).unwrap();
+    let fences = Fences::default().with_height_limits(heights);
+    bench.commander.set_fences(fences).unwrap();
+    bench.go_on_until(|status| {
+        let ready = disarmed(status).ready;
+        ready.is_err_and(|not_ready| not_ready.reasons().eq([Obstacle::ReturnsAboveCeiling]))
+    });
+}
+
+#[test]
+fn above_its_ceiling_it_returns() {
+    let (mut bench, script) = between(None, Some(120.0));
+    bench.go_on_until(|status| in_words(status) == "Mission 2, line, in the air");
+    script.progress.set(Some(Progress::InTheAir));
+    believe(&bench, |belief| belief.up = 121.0);
+    let output = bench.go_on_until(|status| armed(status).stage.mode == Mode::Return);
+    assert_eq!(armed(&output.status).failsafe, Some(Failsafe::AboveCeiling));
+    assert_eq!(bench.commander.request(Request::Hold), Err(Refusal::OutsideFence));
+    believe(&bench, |belief| belief.up = 100.0);
+    bench.go_on(0.1);
+    assert_eq!(bench.commander.request(Request::Hold), Ok(()));
+}
+
+/// It takes off through its floor, and doesn't mind before it is on its way.
+#[test]
+fn below_its_floor_it_returns_unless_it_climbs() {
+    let (mut bench, script) = between(Some(50.0), None);
+    script.progress.set(Some(Progress::InTheAir));
+    bench.go_on_until(|status| in_words(status) == "TakeOff 1, take off, in the air");
+    believe(&bench, |belief| belief.up = 10.0);
+    let output = bench.go_on(5.0);
+    assert_eq!(in_words(&output.status), "TakeOff 1, take off, in the air");
+    // It can't stay there.
+    assert_eq!(bench.commander.request(Request::Hold), Err(Refusal::OutsideFence));
+    believe(&bench, |belief| belief.up = 60.0);
+    script.progress.set(None);
+    bench.go_on_until(|status| in_words(status) == "Mission 2, line, in the air");
+    script.progress.set(Some(Progress::InTheAir));
+    assert_eq!(armed(&bench.step().status).failsafe, None);
+    believe(&bench, |belief| belief.up = 49.0);
+    let output = bench.go_on_until(|status| armed(status).stage.mode == Mode::Return);
+    assert_eq!(armed(&output.status).failsafe, Some(Failsafe::BelowFloor));
+}
+
+/// A robot on wheels drives far below what its mission says, and no height is wrong for it.
+#[test]
+fn a_vehicle_without_a_height_has_no_limits() {
+    let (mut bench, script) = listen();
+    script.stays_down.set(true);
+    bench.commander.request(Request::Disarm).unwrap();
+    let heights = HeightLimits::new(Some(meters(20.0)), Some(meters(30.0))).unwrap();
+    let fences = Fences::default().with_height_limits(heights);
+    bench.commander.set_fences(fences).unwrap();
+    bench.get_ready();
+    bench.commander.request(Request::Arm).unwrap();
+    bench.go_on_until(|status| in_words(status) == "Mission 2, line, in the air");
+    script.progress.set(Some(Progress::InTheAir));
+    believe(&bench, |belief| belief.up = 0.0);
+    assert_eq!(armed(&bench.go_on(5.0).status).failsafe, None);
+}
+
+/// It came down because its navigation was lost. To go on with its mission, it has to climb through the floor.
+#[test]
+fn after_a_descent_it_climbs_back_through_its_floor() {
+    let (mut bench, script) = between(Some(50.0), None);
+    believe(&bench, |belief| belief.up = 60.0);
+    bench.go_on_until(|status| in_words(status) == "Mission 2, line, in the air");
+    script.progress.set(Some(Progress::InTheAir));
+    believe(&bench, |belief| belief.sigma = LOST);
+    bench.go_on_until(|status| armed(status).stage.mode == Mode::Descend);
+    believe(&bench, |belief| {
+        belief.up = 20.0;
+        belief.sigma = 0.1;
+    });
+    let output = bench.go_on_until(|status| armed(status).stage.mode != Mode::Descend);
+    assert_eq!(in_words(&output.status), "Mission 2, climb, in the air");
+    let output = bench.go_on(5.0);
+    assert_eq!(in_words(&output.status), "Mission 2, climb, in the air");
+}
+
+/// Whoever steers it would end the climb, and then it would be below its floor without a reason.
+#[test]
+fn nobody_steers_it_while_it_climbs_back_through_its_floor() {
+    let (mut bench, script) = between(Some(50.0), None);
+    believe(&bench, |belief| belief.up = 60.0);
+    bench.go_on_until(|status| in_words(status) == "Mission 2, line, in the air");
+    script.progress.set(Some(Progress::InTheAir));
+    bench.commander.request(Request::Hold).unwrap();
+    bench.step();
+    believe(&bench, |belief| belief.sigma = LOST);
+    bench.go_on_until(|status| armed(status).stage.mode == Mode::Descend);
+    believe(&bench, |belief| {
+        belief.up = 20.0;
+        belief.sigma = 0.1;
+    });
+    let output = bench.go_on_until(|status| armed(status).stage.mode != Mode::Descend);
+    assert_eq!(in_words(&output.status), "Hold 2, climb, in the air");
+    let until = after(bench.time, Micros(100_000));
+    let refused = bench.commander.steer(Word("left"), until);
+    assert_eq!(refused, Err(Refusal::OutsideFence));
+    let refused = bench.commander.fly_by_stick(StickInput::default(), until);
+    assert_eq!(refused, Err(Refusal::OutsideFence));
+    assert_eq!(armed(&bench.go_on(1.0).status).failsafe, None);
+    believe(&bench, |belief| belief.up = 60.0);
+    bench.go_on(0.1);
+    let until = after(bench.time, Micros(100_000));
+    assert_eq!(bench.commander.steer(Word("left"), until), Ok(()));
 }
 
 /// It has no airspeed sensor that could be wrong.

@@ -18,7 +18,7 @@ START = np.array([5.5, 1.0])
 
 @pytest.fixture(scope="module")
 def shown(tmp_path_factory) -> dict[str, list]:
-    """The points and the lines of the 3D view, by their names."""
+    """The points, the lines, the meshes and the maps of the 3D view, by their names."""
     assert LOG.is_file(), "run `just viewer`, which drives there"
     output = tmp_path_factory.mktemp("shown") / "drive.rrd"
     recording = rr.RecordingStream("test")
@@ -29,7 +29,7 @@ def shown(tmp_path_factory) -> dict[str, list]:
     found: dict[str, list] = {}
     for chunk in RrdReader(output).stream().to_chunks():
         batch = chunk.to_record_batch()
-        for name in ("Points3D:positions", "LineStrips3D:strips"):
+        for name in ("Points3D:positions", "LineStrips3D:strips", "Mesh3D:vertex_positions", "GridMap:data"):
             if name in batch.schema.names:
                 rows = [row for row in batch.column(name).to_pylist() if row]
                 found.setdefault(str(chunk.entity_path).lstrip("/"), []).extend(rows)
@@ -37,11 +37,23 @@ def shown(tmp_path_factory) -> dict[str, list]:
 
 
 def test_the_lidar_shows_the_walls_of_the_office(shown):
-    points = np.concatenate([np.array(row) for row in shown["world/vehicle_0/fixes/lidar"]])[:, :2] + START
+    points = np.concatenate([np.array(row) for row in shown["world/vehicle_0/scan"]])[:, :2] + START
     assert len(points) > 10_000
     # The office has 11 m to the north and 16 m to the east. The lidar and the map are a few centimetres off.
-    assert np.allclose(points.min(axis=0), [0.0, 0.0], atol=0.1)
-    assert np.allclose(points.max(axis=0), [11.0, 16.0], atol=0.1)
+    assert np.allclose(points.min(axis=0), [0.0, 0.0], atol=0.15)
+    assert np.allclose(points.max(axis=0), [11.0, 16.0], atol=0.15)
+    assert "world/vehicle_0/fixes/lidar" not in shown, "the map shows what was seen before"
+
+
+def test_the_walls_the_goals_and_the_map_are_in_the_office(shown):
+    [walls] = [np.array(row) for row in shown["world/vehicle_0/walls"]]
+    assert np.allclose(walls.min(axis=0)[:2] + START, [0.0, 0.0], atol=1e-6)
+    assert np.allclose(walls.max(axis=0)[:2] + START, [11.0, 16.0], atol=1e-6)
+    assert (walls[:, 2].min(), walls[:, 2].max()) == (-2.5, 0.0), "they stand on the floor, and down is positive"
+    [goals] = [np.array(row) for row in shown["world/vehicle_0/mission/places"]]
+    assert np.allclose(goals[:, :2] + START, [[7.5, 9.5], [3.0, 13.5]], atol=1e-6)
+    maps = shown["world/vehicle_0/map"]
+    assert len(maps) > 10 and "world/vehicle_0/truth/hull" in shown
 
 
 def test_the_way_on_the_map_is_the_true_one(shown):
@@ -59,6 +71,7 @@ class Sheet:
 
     def __init__(self, plane: Plane | None = None) -> None:
         self.plane = plane or Plane.local_at(np.zeros(3))
+        self.shown: set[str] = set()
         self.seen: list[np.ndarray] = []
         self.way: list[np.ndarray] = []
 

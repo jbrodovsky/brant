@@ -25,14 +25,16 @@
 //! These numbers are those of an x500, from [`x500::manoeuvres`](crate::x500::manoeuvres). The numbers of a vehicle are
 //! all in [`MultirotorManoeuvres`].
 
-use strapdown::uom::si::f64::{Angle, AngularVelocity, Force, Length, Time, Velocity};
-use strapdown::uom::si::{angle, force, length, velocity};
+use strapdown::nalgebra::Vector2;
+use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Force, Length, Time, Velocity};
+use strapdown::uom::si::{acceleration, angle, angular_velocity, force, length, velocity};
 use strapdown::{RollPitchHeading, Rot, Vec3};
 
 use super::{GRAVITY, LEAST_THRUST, Multirotor, TrajectoryPoint, is_below};
+use crate::stick::turning_at_most;
 use crate::{
-    Allocated, AttitudeThrust, ControlFault, FlightState, FromPath, Instruction, Leg, Manoeuvre, Manoeuvres, PathPoint,
-    PathSetpoint, Progress, Situation, TorqueThrust, Vehicle,
+    Allocated, AttitudeThrust, ControlFault, FlightState, FromPath, Instruction, Leg, Manoeuvre, Manoeuvres,
+    MovingPoint, PathPoint, PathSetpoint, PointLimits, Progress, Situation, StickInput, TorqueThrust, Vehicle,
 };
 
 /// How many standard deviations of the height count as the most that it can be off. In a normal distribution, 1 in 740
@@ -41,6 +43,12 @@ const MOST_DEVIATIONS: f64 = 3.0;
 
 /// The most of its weight that a vehicle may carry when it lets go. With half, it falls with half of gravity.
 const MOST_LET_GO_THRUST: f64 = 0.5;
+
+/// How a person can fly it by hand: how fast it turns at most, in rad/s, how fast its speed changes, in m/s², and how far the point
+/// that it follows may be from it, in metres.
+const FASTEST_TURN_BY_HAND: f64 = 1.0;
+const ACCELERATION_BY_HAND: f64 = 3.0;
+const LEAD_BY_HAND: f64 = 2.0;
 
 /// The numbers with which a multirotor flies its manoeuvres.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -185,6 +193,50 @@ impl Manoeuvres for MultirotorPilot {
             return Err(ControlFault::Path("the line is too steep for the climb rate"));
         }
         Ok(())
+    }
+
+    /// It moves over the ground and holds its height. Near the ground, it doesn't sink.
+    fn follow_stick(
+        &self,
+        stick: &StickInput,
+        now: &Situation,
+        point: &mut MovingPoint,
+        elapsed: Time,
+    ) -> Option<MultirotorCommand> {
+        let numbers = &self.numbers;
+        let speed = numbers.line_speed.min(self.control.max_airspeed());
+        let along = Vector2::new(stick.ahead.value, stick.right.value).cap_magnitude(speed.value);
+        let sinks_at_most = if self.is_near_the_ground(now) {
+            Velocity::default()
+        } else {
+            numbers.descent_speed
+        };
+        let stick = StickInput {
+            ahead: meters_per_second(along.x),
+            right: meters_per_second(along.y),
+            up: stick.up.max(-sinks_at_most).min(numbers.climb_speed),
+            turn_rate: turning_at_most(
+                stick.turn_rate,
+                AngularVelocity::new::<angular_velocity::radian_per_second>(FASTEST_TURN_BY_HAND),
+            ),
+        };
+        let limits = PointLimits {
+            acceleration: Acceleration::new::<acceleration::meter_per_second_squared>(ACCELERATION_BY_HAND),
+            longest_lead: Length::new::<length::meter>(LEAD_BY_HAND),
+        };
+        point.step(&stick, &limits, &now.state, heading_of(&now.state), elapsed);
+        let down = now.state.position.si().z + (now.state.height - point.place.height).value;
+        let [north, east] = [point.place.north.value, point.place.east.value];
+        Some(MultirotorCommand::Fly(TrajectoryPoint {
+            position: Vec3::north_east_down::<length::meter>(north, east, down),
+            velocity: Vec3::north_east_down::<velocity::meter_per_second>(
+                point.to_north.value,
+                point.to_east.value,
+                -point.climb_rate.value,
+            ),
+            acceleration: Vec3::zeros(),
+            heading: point.heading,
+        }))
     }
 }
 
@@ -340,6 +392,15 @@ impl MultirotorPilot {
             east: here.east + Length::new::<length::meter>(way.y),
             height: place.height,
         }
+    }
+
+    /// Whether it is so close to the ground that only a landing may bring it closer. A range finder knows that best, because the
+    /// ground may be lower than the start.
+    fn is_near_the_ground(&self, now: &Situation) -> bool {
+        let above = now
+            .height_above_ground
+            .unwrap_or_else(|| least_height_above(now.start.height, now));
+        above < self.numbers.landing_height
     }
 
     /// Whether it has come to rest above or below `place`.
@@ -547,9 +608,9 @@ fn level(thrust: Force, now: &FlightState) -> AttitudeThrust {
 
 #[cfg(test)]
 mod tests {
-    use super::{MultirotorManoeuvres, MultirotorMemory, MultirotorPilot};
-    use crate::testing::{meters, seconds};
-    use crate::{FlightState, Manoeuvre, Manoeuvres, Multirotor, PathPoint, Progress, Situation, x500};
+    use super::{MultirotorCommand, MultirotorManoeuvres, MultirotorMemory, MultirotorPilot};
+    use crate::testing::{meters, seconds, stick};
+    use crate::{FlightState, Manoeuvre, Manoeuvres, Multirotor, PathPoint, Progress, Situation, StickInput, x500};
     use strapdown::uom::si::f64::Angle;
     use strapdown::uom::si::length;
     use strapdown::{Micros, Rot, Vec3};
@@ -635,5 +696,42 @@ mod tests {
         assert_eq!(progress(at(100.0, 70.0, 50.0)), Progress::InTheAir);
         assert_eq!(progress(at(100.0, 40.0, 59.0)), Progress::InTheAir);
         assert_eq!(progress(at(100.0, 40.0, 60.0)), Progress::Done);
+    }
+
+    /// The speed to the north and up that it is told by hand after some seconds with this stick, at this height.
+    fn by_hand(stick: &StickInput, height: f64, above_ground: Option<f64>) -> [f64; 2] {
+        let now = Situation {
+            height_above_ground: above_ground.map(meters),
+            ..at(0.0, height, 0.0)
+        };
+        let pilot = pilot(1.0);
+        let mut point = pilot.begin_stick(&now.state);
+        let mut told = None;
+        for _ in 0..1_000 {
+            told = pilot.follow_stick(stick, &now, &mut point, seconds(0.01));
+        }
+        let Some(MultirotorCommand::Fly(told)) = told else {
+            panic!("{told:?}")
+        };
+        let velocity = told.velocity.si();
+        [velocity.x, -velocity.z]
+    }
+
+    #[test]
+    fn by_hand_it_flies_no_faster_than_on_a_mission() {
+        let numbers = x500::manoeuvres();
+        assert_eq!(by_hand(&stick(1.0, -0.2, 0.0), 40.0, None), [1.0, -0.2]);
+        let fastest = by_hand(&stick(100.0, 100.0, 0.0), 40.0, None);
+        assert_eq!(fastest, [numbers.line_speed.value, numbers.climb_speed.value]);
+    }
+
+    #[test]
+    fn by_hand_it_does_not_sink_to_the_ground() {
+        let near = 0.5 * x500::manoeuvres().landing_height.value;
+        let down = stick(0.0, -1.0, 0.0);
+        assert_eq!(by_hand(&down, near, None)[1], 0.0);
+        assert_eq!(by_hand(&down, 40.0, Some(near))[1], 0.0, "over a hill");
+        assert!(by_hand(&down, near, Some(40.0))[1] < 0.0, "over a valley");
+        assert_eq!(by_hand(&stick(0.0, 1.0, 0.0), near, None)[1], 1.0);
     }
 }

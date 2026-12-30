@@ -4,7 +4,7 @@ use std::fmt::{self, Display, Formatter};
 
 use brant_flight::GuardReason;
 use brant_route::Reason;
-use brant_world::position;
+use brant_world::{Touched, position};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::angle::{self, radian};
 use strapdown::uom::si::f64::{Angle, Length};
@@ -99,6 +99,8 @@ pub struct DriveSummary {
     pub mapped: Micros,
     /// Whether the robot came as far as that.
     pub knows_rooms: bool,
+    /// Whether a ground station commanded the robot, so that it had no goals.
+    pub is_commanded: bool,
     /// Whether it had a map from the start.
     pub had_map: bool,
     /// One for each goal, in their order. If the robot [stopped](Self::stopped), those that it hasn't come to are missing.
@@ -113,8 +115,11 @@ pub struct DriveSummary {
     pub navigation_position_error: Size<Length>,
     /// How far it was turned from where its autopilot had it.
     pub navigation_heading_error: Size<Angle>,
-    /// The least distance from the side of the robot to a wall, from the start on. Negative if it touched one.
+    /// The least distance from the side of the robot to a wall, or to something else that it could touch, from the start on. Negative
+    /// if it touched that.
     pub nearest: Length,
+    /// What of the [surroundings](super::DriveConfig::surroundings) it touched first. `None` if it only touched a wall of the floor plan.
+    pub touched: Option<Touched>,
     /// How often the collision guard had to step in while the robot drove by itself.
     pub guard: GuardSummary,
 }
@@ -148,7 +153,7 @@ impl DriveSummary {
     /// Whether the robot came to every goal and touched nothing.
     pub fn is_success(&self) -> bool {
         let has_arrived = self.goals.iter().all(|goal| goal.gave_up.is_none());
-        self.stopped.is_none() && has_arrived && self.nearest > Length::default()
+        self.stopped.is_none() && has_arrived && self.touched.is_none() && self.nearest > Length::default()
     }
 
     fn goals_table(&self) -> String {
@@ -191,6 +196,15 @@ impl DriveSummary {
 impl Display for DriveSummary {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         let (duration, mapped) = (self.duration.as_seconds(), self.mapped.as_seconds());
+        if self.is_commanded {
+            writeln!(
+                f,
+                "The drive took {duration:.1} s. A ground station commanded the robot in \"{}\".\n",
+                self.plan
+            )?;
+            writeln!(f, "{}", self.errors_table())?;
+            return self.write_end(f);
+        }
         let did = match (self.knows_rooms, self.had_map) {
             (true, true) => "found itself in",
             (true, false) => "mapped",
@@ -211,9 +225,17 @@ impl Display for DriveSummary {
                 Some(Reason::Blocked) => writeln!(f, "It gave up goal {number}: something is in the way.")?,
             }
         }
+        self.write_end(f)
+    }
+}
+
+impl DriveSummary {
+    /// Why it was over, and how near it came to anything.
+    fn write_end(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match &self.stopped {
             None => {}
             Some(stopped @ Stopped::StillArmed) => writeln!(f, "The drive has no end: {stopped}.")?,
+            Some(stopped) if self.is_commanded => writeln!(f, "It stopped: {stopped}.")?,
             Some(stopped) => {
                 let next = self.goals.len().saturating_add(1);
                 writeln!(f, "It stopped before it was at goal {next}: {stopped}.")?;
@@ -227,7 +249,9 @@ impl Display for DriveSummary {
             )?;
         }
         let nearest = self.nearest.get::<centimeter>();
-        if nearest <= 0.0 {
+        if let Some(touched) = &self.touched {
+            write!(f, "It touched {touched}.")
+        } else if nearest <= 0.0 {
             write!(f, "It touched a wall.")
         } else if nearest < 1.0 {
             write!(f, "It touched nothing, but came nearer than 1 cm to a wall.")

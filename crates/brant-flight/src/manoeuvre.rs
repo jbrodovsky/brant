@@ -6,7 +6,7 @@
 
 use strapdown::uom::si::f64::{Angle, Length, Time, Velocity};
 
-use crate::{ControlFault, FlightState, Leg, PathPoint, PathSetpoint, Vehicle};
+use crate::{ControlFault, FlightState, Leg, MovingPoint, PathPoint, PathSetpoint, StickInput, Vehicle};
 
 /// One part of a flight, such as a climb or a line. Heights are those of a [`PathPoint`].
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -163,8 +163,31 @@ pub trait Manoeuvres: Vehicle {
     fn check(&self, manoeuvre: &Manoeuvre) -> Result<(), ControlFault>;
 
     /// Whether the vehicle needs its motors to stay at its height. If one that does stays far below its leg, the commander takes
-    /// that for a [failure](crate::Failsafe::LosesHeight). The ground or the water carries the others.
+    /// that for a [failure](crate::Failsafe::LosesHeight). The ground or the water carries the others, and
+    /// [`HeightLimits`](crate::HeightLimits) mean nothing to them.
     fn can_lose_height(&self) -> bool {
         true
+    }
+
+    /// The command with which the vehicle moves on as `stick` says, for the time `elapsed` since the last one. This is called with
+    /// every IMU sample while a person [flies it by hand](crate::Commander::fly_by_stick).
+    ///
+    /// The vehicle takes from `stick` what it can do in this situation, moves `point` accordingly, and follows that. The point is
+    /// where the vehicle was when it began.
+    ///
+    /// `None` is a vehicle that can't be flown by hand, which is what this gives by itself.
+    fn follow_stick(
+        &self,
+        _stick: &StickInput,
+        _now: &Situation,
+        _point: &mut MovingPoint,
+        _elapsed: Time,
+    ) -> Option<Self::Command> {
+        None
+    }
+
+    /// Where a [`MovingPoint`] begins for this vehicle: with the heading of its nose, unless this says something else.
+    fn begin_stick(&self, now: &FlightState) -> MovingPoint {
+        MovingPoint::at(now, now.attitude.roll_pitch_heading().heading)
     }
 }

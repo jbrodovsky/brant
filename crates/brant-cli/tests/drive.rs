@@ -10,11 +10,12 @@ use std::process::{self, Command};
 
 use brant_cli::config::{DriveFile, DriveRouteConfig, MapConfig, Output, PlaceConfig};
 use brant_cli::drive::{DriveConfig, DriveError, DriveStart, DriveSummary, ScanRecord, Stopped, run, run_with};
+use brant_cli::scene::SceneRecord;
 use brant_devices::{PrintedTag, TagCamera, TagCameraConfig};
 use brant_map::{Mapper, MapperConfig, PoseHistory};
 use brant_route::Reason;
 use brant_tags::{Camera, DetectorConfig, Locator, LocatorConfig, Mounting, Picture, Tag, find_tags};
-use brant_world::{FloorPlan, LidarConfig, LidarRobot, MotionSensors, Seen, navigator, position};
+use brant_world::{FloorPlan, LidarConfig, LidarRobot, MotionSensors, Seen, Surroundings, navigator, position};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::angle::degree;
 use strapdown::uom::si::f64::{Angle, Length};
@@ -52,10 +53,12 @@ fn drive(plan: &str, goals: &[[f64; 2]], output: &Path) -> DriveConfig {
     DriveConfig {
         route: DriveRouteConfig::default(),
         plan: FloorPlan::from_toml(plan).unwrap(),
+        surroundings: Surroundings::default(),
         origin: None,
         start: DriveStart::EmptyMap,
         goals: goals.iter().copied().map(Vector2::from).collect(),
         zones: Vec::new(),
+        mavlink: None,
         motion: MotionSensors::wheels(),
         lidar: LidarConfig::small(),
         seed: 1,
@@ -169,6 +172,8 @@ fn the_log_alone_gives_the_same_poses_again() {
                 last_truth = Some(TangentPlane::local().to_local(&truth.state.position));
                 truths += 1;
             }
+            // What is there to be drawn. The mapper must not know that, either.
+            item if SceneRecord::from_item(&item).unwrap().is_some() => {}
             item => {
                 let Some(scan) = ScanRecord::from_item(&item).unwrap() else {
                     assert!(matches!(item, LogItem::Report { .. }), "{item:?}");
@@ -379,7 +384,7 @@ fn the_command_fails_if_the_robot_touches_a_wall() {
     assert_eq!(done.status.code(), Some(1));
     assert!(String::from_utf8(done.stdout).unwrap().contains("It touched a wall."));
     let error = String::from_utf8(done.stderr).unwrap();
-    assert_eq!(error, "error: the robot gave a goal up or touched a wall\n");
+    assert_eq!(error, "error: the robot gave a goal up or touched something\n");
 }
 
 #[test]

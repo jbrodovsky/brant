@@ -1,12 +1,16 @@
 //! What the vehicle does with the bytes from Linux.
 
 use brant_flight::{
-    self as autopilot, Commander, CourseLaw, FromPath, Manoeuvres, Mission, MotionLaw, NavigationFrame,
+    self as autopilot, Commander, CourseLaw, FromPath, Manoeuvres, Mission, MotionLaw, NavigationFrame, StickInput,
 };
 use strapdown::{Aligner, Estimator, Micros, NavError, SensorEvent};
 
 use crate::message::{MissionAnswer, NumberedItem, Request, RequestAnswer};
 use crate::{FrameError, FromVehicle, Message, Reader, ToVehicle, Upload};
+
+/// For so long, the vehicle moves as the last [`Stick`](crate::message::Stick) said. If no other comes, it holds: whoever flew it has let go, or
+/// the line is broken.
+pub const STICK_LASTS: Micros = Micros(500_000);
 
 /// Who decides on what Linux asks for: a [`Commander`].
 ///
@@ -30,6 +34,13 @@ pub trait Decides {
     ///
     /// Those of [`Commander::load`].
     fn load(&mut self, mission: Mission) -> Result<(), autopilot::Refusal>;
+
+    /// Moves as a person says until this time, or says why not.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Commander::fly_by_stick`].
+    fn fly_by_stick(&mut self, stick: StickInput, until: Micros) -> Result<(), autopilot::Refusal>;
 }
 
 impl<E, L, A, V, F, G> Decides for Commander<E, L, A, V, F, G>
@@ -52,6 +63,10 @@ where
 
     fn load(&mut self, mission: Mission) -> Result<(), autopilot::Refusal> {
         Self::load(self, mission)
+    }
+
+    fn fly_by_stick(&mut self, stick: StickInput, until: Micros) -> Result<(), autopilot::Refusal> {
+        Self::fly_by_stick(self, stick, until)
     }
 }
 
@@ -108,6 +123,12 @@ impl VehicleEnd {
             ToVehicle::Heartbeat => None,
             ToVehicle::Request(request) => Some(Received::Answer(ask(commander, request))),
             ToVehicle::MissionItem(item) => self.add(&item, commander).map(Received::Answer),
+            ToVehicle::Stick(stick) => {
+                // Its status says whether it holds, and only then can it be flown by hand.
+                let until = Micros(now.0.saturating_add(STICK_LASTS.0));
+                commander.fly_by_stick(stick.into(), until).ok();
+                None
+            }
             ToVehicle::Outside(fix) => Some(Received::Outside(fix.to_event(now, commander.frame()))),
         })
     }

@@ -4,19 +4,28 @@ use brant_msgs::message::{
     Aid, Armed, CommanderStatus, Disarmed, Doubt, Doubted, Doubts, Failsafe, Failure, Failures, Fault, GnssUse,
     HiddenMovement, Manoeuvre, Missing, MissionAnswer, MissionItem, MissionRefusal, Mode, NoisyImu, NotReady,
     NumberedItem, Obstacle, OutsideAid, OutsideFix, OutsideMeasurement, OutsideStatus, OutsideTrouble, Place,
-    PositionSource, Refusal, Request, RequestAnswer, SensorProblem, Solution, Stage, Status,
+    PositionSource, Refusal, Request, RequestAnswer, SensorProblem, Solution, Stage, Status, Stick,
 };
 use brant_msgs::{FromVehicle, Message, ToVehicle};
 
 /// A time after an hour of flight.
 const HOUR_US: u64 = 3_600_000_000;
 
+/// All of its numbers have a fixed length.
+const STICK: Message = Message::ToVehicle(ToVehicle::Stick(Stick {
+    ahead_m_s: 1.5,
+    right_m_s: -0.5,
+    up_m_s: 0.25,
+    turn_rate_rad_s: 0.1,
+}));
+
 /// The message of each kind that comes most often.
-pub(crate) const USUAL: [(&str, Message); 9] = [
+pub(crate) const USUAL: [(&str, Message); 10] = [
     ("Heartbeat", Message::ToVehicle(ToVehicle::Heartbeat)),
     ("Request", Message::ToVehicle(ToVehicle::Request(Request::Hold))),
     ("Mission item", item(waypoint(800.0))),
     ("Outside fix", outside(HOUR_US, POSITION)),
+    ("Stick", STICK),
     ("Answer to a request", answer(Request::Hold, Ok(()))),
     ("Answer to a mission", mission_answer(Ok(()))),
     ("Status", armed(&FLYING)),
@@ -28,11 +37,12 @@ pub(crate) const USUAL: [(&str, Message); 9] = [
 ];
 
 /// The longest message of each kind, in the same order.
-pub(crate) const LONGEST: [(&str, Message); 9] = [
+pub(crate) const LONGEST: [(&str, Message); 10] = [
     ("Heartbeat", Message::ToVehicle(ToVehicle::Heartbeat)),
     ("Request", Message::ToVehicle(ToVehicle::Request(Request::Land))),
     ("Mission item", item(waypoint(f64::MAX))),
     ("Outside fix", outside(u64::MAX, POSITION)),
+    ("Stick", STICK),
     (
         "Answer to a request",
         answer(Request::Arm, Err(Refusal::NotReady(LONGEST_NOT_READY))),
@@ -312,12 +322,14 @@ const FAULTS: [Fault; 7] = [
     Fault::AirspeedNotBelieved,
 ];
 
-const FAILSAFES: [Failsafe; 5] = [
+const FAILSAFES: [Failsafe; 7] = [
     Failsafe::PartFails(LONGEST_FAILURE),
     Failsafe::NavigationLost,
     Failsafe::CannotFollow(LONGEST_FAILURE),
     Failsafe::LosesHeight,
     Failsafe::OutsideFence { fence: 8 },
+    Failsafe::AboveCeiling,
+    Failsafe::BelowFloor,
 ];
 
 const DOUBTS: [Doubt; 4] = [
@@ -410,6 +422,20 @@ fn failsafes() -> Vec<Message> {
         gave_up: None,
         failed: Some(LONGEST_FAILURE),
     })));
+    for obstacle in [
+        Obstacle::BelowFloor { item: 1 },
+        Obstacle::AboveCeiling { item: 3 },
+        Obstacle::ReturnsAboveCeiling,
+        Obstacle::ReturnsAcrossFence { item: 3, fence: 2 },
+    ] {
+        all.push(status(&CommanderStatus::Disarmed(Disarmed {
+            ready: Err(not_ready(obstacle)),
+            starts_from: None,
+            noisy_imu: None,
+            gave_up: None,
+            failed: None,
+        })));
+    }
     // At a pose that somebody has assigned.
     all.push(status(&CommanderStatus::Disarmed(Disarmed {
         ready: Err(not_ready(Obstacle::FencesInOtherFrame)),
