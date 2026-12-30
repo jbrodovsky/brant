@@ -65,6 +65,7 @@ mod recorder;
 pub mod replay;
 mod sensors;
 mod summary;
+pub(crate) mod timing;
 
 use std::path::PathBuf;
 use std::sync::Arc;

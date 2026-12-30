@@ -32,6 +32,7 @@ use crate::sail;
 use crate::setup::{self, FileKind};
 use crate::states;
 use crate::tags::{self, LOCATION_HEADS};
+use crate::timing;
 use brant_doctor::{Severity, report};
 use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum};
 use serde_json::{Value, json};
@@ -355,6 +356,18 @@ enum DoctorCommand {
         /// The TOML config file of the flight, drive or trip. Paths in it are relative to the folder in which this command runs.
         config: PathBuf,
         /// Write the filters as JSON to this file, too.
+        #[arg(long, value_name = "FILE.json")]
+        json: Option<PathBuf>,
+    },
+    /// Say how often and how late each sensor of a flight, a drive or a trip measures, and what its filter does with that.
+    ///
+    /// It lets the vehicle stand for ten simulated seconds, with the sensors and the filter of the config. So it shows how many
+    /// measurements the filter gets in a second, and which ones it leaves out, for example because they are later than
+    /// `late_measurements` in `[estimator]` allows. What a flight would refuse about the sensors is refused here, too.
+    Timing {
+        /// The TOML config file of the flight, drive or trip. Paths in it are relative to the folder in which this command runs.
+        config: PathBuf,
+        /// Write the same as JSON to this file, too.
         #[arg(long, value_name = "FILE.json")]
         json: Option<PathBuf>,
     },
@@ -925,6 +938,13 @@ fn execute_doctor(command: &DoctorCommand, extension: Option<&dyn Extension>) ->
                 results::write_without_replacing(&results::states(&filters), config, path)?;
             }
             states::text_of(&filters).into()
+        }
+        DoctorCommand::Timing { config, json } => {
+            let timing = timing::read(config, extension.map(Extension::name))?;
+            if let Some(path) = json {
+                results::write_without_replacing(&results::timing(&timing), config, path)?;
+            }
+            timing.to_string().into()
         }
         DoctorCommand::Compare { config, html, json } => replay(config, html.as_deref(), json.as_deref())?.into(),
     })

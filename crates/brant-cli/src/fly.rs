@@ -44,6 +44,7 @@ mod room;
 pub(crate) mod sensors;
 mod sources;
 mod summary;
+pub(crate) mod timing;
 mod tuning;
 mod vehicle;
 mod world;

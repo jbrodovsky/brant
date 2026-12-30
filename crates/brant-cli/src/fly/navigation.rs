@@ -54,7 +54,7 @@ impl Starts {
     }
 
     /// The same for all, for estimators that aren't told anything of the biases.
-    fn alike(start: &StartState, imus: usize) -> Self {
+    pub(super) fn alike(start: &StartState, imus: usize) -> Self {
         let start = ImuStart {
             state: *start,
             noise: None,

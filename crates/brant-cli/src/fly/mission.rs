@@ -954,6 +954,18 @@ fn parts_on_the_earth<V: MissionVehicle>(
     })
 }
 
+/// The estimator of the vehicle that waits as `setup` says, from nearly the state that it is in.
+pub(super) fn estimator_at_rest<V: MissionVehicle>(setup: &Setup<'_, V>) -> Result<Navigation, FlightError> {
+    let start = world::estimator_start(setup.world.state(), &setup.site.plane(), Sources::All);
+    match &setup.site {
+        Site::OnTheEarth(_) => setup.estimator.make(&start),
+        Site::Local(site) => {
+            let parts = parts_in_a_local_frame(setup, site, Rc::default())?;
+            (parts.make_estimator)(&Starts::alike(&start, 1)).map_err(|error| Section::new("[estimator]").refuse(error))
+        }
+    }
+}
+
 /// The alignment in a local frame doesn't measure the noise of the IMU, so the limit of it can't do what somebody wants who sets it.
 fn check_noise_is_stated(config: &ArmingConfig) -> Result<(), FlightError> {
     if config.most_imu_noise.is_none() {

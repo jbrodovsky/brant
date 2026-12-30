@@ -1,13 +1,13 @@
 # Diagnose and compare navigation
 
 Use `brant doctor` to find navigation problems in a flight log, measure drift without GNSS, attribute simulated sensor
-errors, list what a filter estimates, or compare filters on the same recording.
+errors, list what a filter estimates, count what it gets, or compare filters on the same recording.
 
 ## Before you start
 
 Install `brant` by following [Getting started](../../learn/getting-started.md#install). For `check` and `outage`, use a PX4
 (`.ulg`), ArduPilot (`.bin`) or Brant (`.mcap`) flight log. For `budget`, use a simulation config for [flight](fly.md) or
-[sailing](sail.md). For `states`, use the config of a flight, a [drive](drive.md) or a trip. For `compare`, use a
+[sailing](sail.md). For `states` and `timing`, use the config of a flight, a [drive](drive.md) or a trip. For `compare`, use a
 navigation recording in MCAP format, or [convert](convert.md) a flight log.
 
 ## Steps
@@ -83,6 +83,16 @@ brant doctor states examples/multirotor.toml
 ```
 
 It takes the config of a flight, a drive or a trip. `--json` writes the same for a program.
+
+### See when the sensors measure
+
+Count how often and how late each sensor of a config measures, and what the filter does with that:
+
+```bash
+brant doctor timing examples/multirotor.toml
+```
+
+The simulated vehicle stands for ten seconds, which takes a moment. `--json` writes the same for a program.
 
 ### Compare filters on a recording
 
@@ -225,6 +235,32 @@ No measurement shows 9-11 directly.
   vehicle, such as a ground station. A recording doesn't say.
 - With several IMUs, each has a filter. On the Earth, `[estimator]` decides what is in it: try `imu_calibration`, or `airspeed`.
   A flight in a [local frame](navigation-frame.md), a boat there and a robot have a filter that no setting changes.
+
+### Rates and delays
+
+This is a config whose GNSS receiver measures five times a second and needs 0.7 s for each fix:
+
+```text
+what                         per second  late by, ms
+attitude control (computed)       250.0            -
+filter (computed)                 100.0            -
+guidance (computed)                50.0            -
+IMU                               250.0            0
+barometer                          25.0            0
+magnetometer                       10.0            0
+GNSS receiver                       5.0          700
+
+the filter gets  per second  of them left out
+baro_height            25.0               0.0
+mag_heading            10.0               0.0
+gnss_position           5.0               5.0
+gnss_velocity           5.0               5.0
+```
+
+- Here the filter leaves out every fix, because it can't go back that far. `late_measurements` in `[estimator]` says what it does
+  with a late measurement, and `delay_s` in `[sensors.gnss]` how late the fixes come.
+- `filter` is how often the filter takes a step by itself. Each measurement can add one, so the second table shows its load.
+- What a flight would refuse about its sensors or its start is refused here, too.
 
 ### Filter results from compare
 
