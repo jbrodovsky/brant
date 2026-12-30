@@ -21,7 +21,7 @@ Pass `--seed` to vary sensor errors or `--output` to choose another folder. See 
 
 ### Use a config file
 
-Save repeatable goals, zones and sensor settings in a TOML file (`examples/drive.toml`, or generate one with
+Save repeatable goals, zones, lanes and sensor settings in a TOML file (`examples/drive.toml`, or generate one with
 [`brant setup drive`](setup.md)):
 
 ```bash
@@ -95,6 +95,33 @@ speed_m_s = 0.2
 
 Closed zones appear in red on `track.svg` and slow zones in yellow. Zones apply during goal driving (not while mapping).
 See [closed and slow parts](../../learn/rooms/driving.md#closed-parts-slow-parts-and-robots-that-arent-round) for details.
+
+### Keep to lanes
+
+Add a `[[lane]]` for each line on the floor that the robot has to follow, with the points in its middle (`[north, east]` in metres) and its
+width. With `one_way`, the robot only drives from the first point to the last. The lanes of `examples/drive-lanes.toml` make it keep to the
+right in the corridor:
+
+```toml
+[[lane]]
+points_m = [[5.05, 0.5], [5.05, 15.5]]
+width_m = 0.8
+one_way = true
+
+[[lane]]
+points_m = [[5.95, 15.5], [5.95, 0.5]]
+width_m = 0.8
+one_way = true
+```
+
+```bash
+brant drive examples/drive-lanes.toml
+```
+
+![The robot drives to a room in the east in the southern lane of the corridor, and back in the northern one](../../figures/drive-lanes.svg)
+
+Lanes are green on `track.svg`, with arrows if they are one-way. They apply during goal driving, as zones do, and the robot drives as usual
+where there are none. See [lanes, some of them one-way](../../learn/rooms/driving.md#lanes-some-of-them-one-way) for details.
 
 ### Set route preferences
 

@@ -43,7 +43,9 @@ use drive::DriveSections;
 use flight::FlightFile;
 use sail::SailFile;
 
-pub use drive::{DriveFile, DriveRouteConfig, DriveSource, MapConfig, PlaceConfig, RobotConfig, RobotKind, ZoneConfig};
+pub use drive::{
+    DriveFile, DriveRouteConfig, DriveSource, LaneConfig, MapConfig, PlaceConfig, RobotConfig, RobotKind, ZoneConfig,
+};
 pub use flight::{
     ArmingConfig, ControllerConfig, ControllerKind, FlightConfig, FlightSource, GUIDANCE_PARAMETERS, GuidanceConfig,
     ImuFailureConfig, ImuFailureKind, LegConfig, MissionSource, OrbitDirection, OutageConfig, StartConfig,

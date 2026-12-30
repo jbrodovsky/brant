@@ -808,6 +808,42 @@
       },
       "type": "object"
     },
+    "LaneConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "A line on the floor that the robot follows: a [`Lane`](brant_route::Lane).",
+      "properties": {
+        "one_way": {
+          "default": false,
+          "description": "Whether robots may only drive in the direction of the points. By default they may drive both ways.\nUnit: none (dimensionless or a table). Default: `false`.",
+          "type": "boolean"
+        },
+        "points_m": {
+          "description": "The points of the line in its middle, each as `[north, east]` on the floor plan, in metres. Robots drive from the first to the\nlast if it is one-way. Such a lane must not cross itself.\nUnit: metres. Default: required.",
+          "items": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "width_m": {
+          "description": "How wide it is, in metres.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "points_m",
+        "width_m"
+      ],
+      "type": "object"
+    },
     "LastingErrorConfig": {
       "additionalProperties": {
         "not": {}
@@ -2207,6 +2243,14 @@
       "description": "Where to go, one after the other.\nUnit: none (dimensionless or a table). Default: empty list.",
       "items": {
         "$ref": "#/definitions/PlaceConfig"
+      },
+      "type": "array"
+    },
+    "lane": {
+      "default": [],
+      "description": "Lanes to which the robot keeps on its way to a goal, where there are any. They hold once it has mapped the rooms.\nUnit: none (dimensionless or a table). Default: empty list.",
+      "items": {
+        "$ref": "#/definitions/LaneConfig"
       },
       "type": "array"
     },

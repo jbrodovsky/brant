@@ -19,7 +19,7 @@ use crate::extension::Extended;
 ///
 /// [`DriveConfig`](crate::drive::DriveConfig) is what [`run`](crate::drive::run) takes, and this can be turned into it
 /// when `[source]` is simulated. When `[source]` has `kind = "recording"` or `kind = "hardware"`, simulation-only
-/// sections (`[vehicle]`, `[[goal]]`, `[[zone]]`, `[route]`) may be omitted.
+/// sections (`[vehicle]`, `[[goal]]`, `[[zone]]`, `[[lane]]`, `[route]`) may be omitted.
 ///
 /// # Examples
 ///
@@ -92,6 +92,9 @@ pub struct DriveFile {
     /// Parts of the floor that are closed, or where the robot has to be slow. They hold once it has mapped the rooms.
     /// Unit: none (dimensionless or a table). Default: empty list.
     pub zone: Vec<ZoneConfig>,
+    /// Lanes to which the robot keeps on its way to a goal, where there are any. They hold once it has mapped the rooms.
+    /// Unit: none (dimensionless or a table). Default: empty list.
+    pub lane: Vec<LaneConfig>,
     /// The ground station that plans a mission or steers the robot, in place of the goals.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub mavlink: Option<MavlinkConfig>,
@@ -128,6 +131,7 @@ impl DriveFile {
             estimator: None,
             goal: Vec::new(),
             zone: Vec::new(),
+            lane: Vec::new(),
             mavlink: None,
             route: None,
             output: Output::new(folder),
@@ -154,6 +158,7 @@ impl DriveFile {
             estimator: None,
             goal: Vec::new(),
             zone: Vec::new(),
+            lane: Vec::new(),
             mavlink: None,
             route: None,
             output: Output::new(folder),
@@ -225,6 +230,9 @@ pub(super) struct DriveSections {
     #[serde(default, deserialize_with = "zone_sections")]
     /// Unit: none (dimensionless or a table). Default: `[]`.
     zone: Vec<ZoneConfig>,
+    #[serde(default, deserialize_with = "lane_sections")]
+    /// Unit: none (dimensionless or a table). Default: `[]`.
+    lane: Vec<LaneConfig>,
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     mavlink: Option<MavlinkConfig>,
@@ -287,6 +295,7 @@ impl DriveSections {
             estimator,
             goal: self.goal,
             zone: self.zone,
+            lane: self.lane,
             mavlink: self.mavlink,
             route: self.route,
             output: self.output,
@@ -310,6 +319,10 @@ fn goal_sections<'de, D: Deserializer<'de>>(sections: D) -> Result<Vec<PlaceConf
 
 fn zone_sections<'de, D: Deserializer<'de>>(sections: D) -> Result<Vec<ZoneConfig>, D::Error> {
     numbered_sections(sections, "zone")
+}
+
+fn lane_sections<'de, D: Deserializer<'de>>(sections: D) -> Result<Vec<LaneConfig>, D::Error> {
+    numbered_sections(sections, "lane")
 }
 
 /// Where a drive gets its measurements from: simulated rooms, a recorded log or real hardware on Linux. In a config
@@ -428,6 +441,23 @@ pub struct ZoneConfig {
     #[serde(default)]
     /// Unit: m/s. Default: omitted; see the description for its effect.
     pub speed_m_s: Option<f64>,
+}
+
+/// A line on the floor that the robot follows: a [`Lane`](brant_route::Lane).
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LaneConfig {
+    /// The points of the line in its middle, each as `[north, east]` on the floor plan, in metres. Robots drive from the first to the
+    /// last if it is one-way. Such a lane must not cross itself.
+    /// Unit: metres. Default: required.
+    pub points_m: Vec<[f64; 2]>,
+    /// How wide it is, in metres.
+    /// Unit: metres. Default: required.
+    pub width_m: f64,
+    /// Whether robots may only drive in the direction of the points. By default they may drive both ways.
+    /// Unit: none (dimensionless or a table). Default: `false`.
+    #[serde(default)]
+    pub one_way: bool,
 }
 
 /// A map that a robot has before it sets out, and where it stands on it.

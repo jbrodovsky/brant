@@ -20,6 +20,7 @@ A drive as its file has it, before the file of the sensors is read.
 | --- | --- | --- | --- | --- |
 | `estimator` | EstimatorConfig or null | `null` | none | The estimator used when recording real hardware (`[source] kind = "hardware"`). Omitted for simulated drives and replays; when recording hardware without it, defaults to an EKF with the ICM-42688-P noise model and rollback. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `goal` | array of PlaceConfig | `[]` | none | Where to go, one after the other. Unit: none (dimensionless or a table). Default: empty list. |
+| `lane` | array of LaneConfig | `[]` | none | Lanes to which the robot keeps on its way to a goal, where there are any. They hold once it has mapped the rooms. Unit: none (dimensionless or a table). Default: empty list. |
 | `map` | MapConfig or null | `null` | none | A previously saved map, and optionally the robot's start on it. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `mavlink` | MavlinkConfig or null | `null` | none | The ground station that plans a mission or steers the robot, in place of the goals. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `navigation` | NavigationConfig or null | `null` | none | The frame of the simulation. By default this is the local frame of the floor plan. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
@@ -227,6 +228,16 @@ An IMU: its noise, and how its biases wander. The biases with which it starts ar
 | `gyro_noise_rad_s_per_sqrt_hz` | ["number","null"] | `null` | rad/s/√Hz | The noise of the gyroscope, in rad/s per square root of a hertz. `None` is that of the model, times `noise_scale`. Unit: rad/s per square root of Hz. Default: the type's `Default` value, listed in the generated reference. |
 | `model` | ["lsm6dso","icm20602","icm20649","icm20689","icm42688p","bmi055","bmi088","adis16448","adis16470","adis16495","consumer","industrial","tactical","navigation","strategic"] | `"bmi088"` | none | Which one it is, for its noise. In a config file, its name. Unit: none (dimensionless or a table). Default: `"bmi088"`. |
 | `noise_scale` | number | `5.0` | none | What the noise of the model is multiplied by, because the vehicle shakes it. 1 is an IMU on a table. Unit: none (dimensionless or a table). Default: `5.0`. |
+
+### LaneConfig
+
+A line on the floor that the robot follows: a `Lane`.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `one_way` | boolean | `false` | none | Whether robots may only drive in the direction of the points. By default they may drive both ways. Unit: none (dimensionless or a table). Default: `false`. |
+| `points_m` | array of array of number | `required` | m | The points of the line in its middle, each as `[north, east]` on the floor plan, in metres. Robots drive from the first to the last if it is one-way. Such a lane must not cross itself. Unit: metres. Default: required. |
+| `width_m` | number | `required` | m | How wide it is, in metres. Unit: metres. Default: required. |
 
 ### LastingErrorConfig
 
