@@ -876,6 +876,7 @@ fn pose_at(place: Vector2<f64>) -> PlanarPose {
 ///     goals: vec![Vector2::new(7.5, 9.5)],
 ///     zones: Vec::new(),
 ///     mavlink: None,
+///     signals: None,
 ///     route: DriveRouteConfig::default(),
 ///     motion: MotionSensors::wheels(),
 ///     lidar: LidarConfig::small(),
