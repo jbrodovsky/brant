@@ -260,7 +260,7 @@ impl Ways {
         let frame = &self.frame;
         let off = place - frame.middle(index);
         let nearer = self.direction_at(place).map_or(0.0, |way| way.dot(&off));
-        time.is_finite().then(|| time - nearer * slowness)
+        time.is_finite().then_some(time - nearer * slowness)
     }
 }
 
