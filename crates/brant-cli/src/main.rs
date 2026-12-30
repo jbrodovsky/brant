@@ -687,7 +687,7 @@ fn execute_drive(
             start,
             mocap,
         } => {
-            if !to.is_empty() || rooms.is_some() || seed.is_some() {
+            if !to.is_empty() || rooms.is_some() || simulated.seed.is_some() {
                 return Err("--to, --rooms and --seed are only for a simulated drive".into());
             }
             let devices = RecordConfig {

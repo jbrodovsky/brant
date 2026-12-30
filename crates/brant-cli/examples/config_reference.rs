@@ -447,24 +447,28 @@ mod tests {
                 "surroundings" => ("hall", "pillar", "radius_m"),
                 _ => ("route", "vehicle", "kind"),
             };
-            let document: toml::Value =
+            let mut document: toml::Value =
                 toml::from_str(&fs::read_to_string(root.join(format!("examples/{file}.toml")))?)?;
             let value = toml_json(&document);
             assert!(validator.is_valid(&value), "{kind}: baseline config");
             let mut unknown = value.clone();
             unknown["unknown_setting"] = json!(1);
             assert!(!validator.is_valid(&unknown), "{kind}: unknown root key");
-            let required_key = if kind == "plan" { "vehicle" } else { "output" };
             let mut missing = value.clone();
             first(&mut missing, table)?.remove(key);
             assert!(!validator.is_valid(&missing), "{kind}: missing {key}");
             let mut wrong = value;
             first(&mut wrong, table)?.insert(key.to_owned(), json!([1]));
             assert!(!validator.is_valid(&wrong), "{kind}: wrong type of {key}");
-            if table == "vehicle" {
-                wrong.as_object_mut().ok_or("not an object")?.remove(table);
-                assert!(!validator.is_valid(&wrong), "{kind}: missing {table}");
-            }
+            // A recording needs no vehicle, so a config can go without one.
+            let required = match kind.as_str() {
+                "plan" => "vehicle",
+                "fly" | "drive" | "sail" => "output",
+                _ => continue,
+            };
+            document.as_table_mut().ok_or("not a table")?.remove(required);
+            let missing = toml_json(&document);
+            assert!(!validator.is_valid(&missing), "{kind}: missing {required}");
         }
         Ok(())
     }

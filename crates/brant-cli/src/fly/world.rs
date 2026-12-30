@@ -305,8 +305,7 @@ fn environment(source: &SimulatorFields<'_>, start: &Start) -> Result<Environmen
 
 /// What the vehicle can run into.
 pub(super) fn surroundings(source: &SimulatorFields<'_>) -> Result<Surroundings, FlightError> {
-    around::read(source.surroundings)
-        .map_err(|error| Section::new("[source]").refuse(format!("surroundings: {error}")))
+    around::read(source.surroundings).map_err(|error| Section::new("[source]").refuse(format!("surroundings: {error}")))
 }
 
 /// The vehicle at rest at `start` before its mission, with everything around it. It is refused if it lacks a sensor without

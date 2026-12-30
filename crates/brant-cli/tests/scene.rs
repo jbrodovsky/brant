@@ -7,7 +7,9 @@ use std::f64::consts::SQRT_2;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use brant_cli::config::{DriveFile, FlightConfig, FlightSource, MissionSource, PlaceConfig, SailConfig, SailSource, WavesConfig};
+use brant_cli::config::{
+    DriveFile, FlightConfig, FlightSource, MissionSource, PlaceConfig, SailConfig, SailSource, WavesConfig,
+};
 use brant_cli::drive::{self, DriveConfig};
 use brant_cli::scene::{Environment, FenceVolumes, Frame, ItemKind, PlannedPath, SceneRecord, WaterSurface};
 use brant_cli::{fly, sail};

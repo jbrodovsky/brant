@@ -6,7 +6,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use brant_cli::config::{CurrentConfig, DriveFile, FlightConfig, FlightSource, MissionSource, SailConfig, SailSource, WavesConfig, WindConfig};
+use brant_cli::config::{
+    CurrentConfig, DriveFile, DriveSource, FlightConfig, FlightSource, MissionSource, SailConfig, SailSource,
+    WavesConfig, WindConfig,
+};
 use brant_cli::drive::{self, DriveConfig, DriveError, DriveSummary};
 use brant_cli::fly::{self, BadEnd, FlightError, FlightPart, FlightSummary};
 use brant_cli::sail;
@@ -87,17 +90,38 @@ fn trip(folder: &Path) -> SailConfig {
     let mut config = SailConfig::new(folder.join("mission.toml"), folder.join("out"));
     config.estimator.baro = true;
     config.estimator.mag = true;
-    let SailSource::Simulator { surroundings, .. } = &mut config.source else {
-        panic!("not simulated");
-    };
+    let (surroundings, _, _) = water_of(&mut config);
     *surroundings = Some(folder.join("around.toml"));
     config
 }
 
+/// What a trip says about its surroundings, its current and its waves.
+const fn water_of(
+    config: &mut SailConfig,
+) -> (
+    &mut Option<PathBuf>,
+    &mut Option<CurrentConfig>,
+    &mut Option<WavesConfig>,
+) {
+    let SailSource::Simulator {
+        surroundings,
+        current,
+        waves,
+        ..
+    } = &mut config.source
+    else {
+        panic!("not simulated");
+    };
+    (surroundings, current, waves)
+}
+
 fn drive_through(folder: &Path) -> Result<DriveSummary, DriveError> {
     let mut file = DriveFile::new(folder.join("out"));
-    file.source.rooms = Some(folder.join("rooms.toml"));
-    file.source.surroundings = Some(folder.join("around.toml"));
+    file.source = DriveSource::Simulator {
+        seed: 1,
+        rooms: Some(folder.join("rooms.toml")),
+        surroundings: Some(folder.join("around.toml")),
+    };
     file.goal = vec![brant_cli::config::PlaceConfig {
         north_m: 1.0,
         east_m: 1.0,
@@ -190,13 +214,14 @@ fn water_can_be_in_either_file() {
     let folder = folder("water", water);
     let around = trip(&folder);
     let mut source = around.clone();
-    source.source.surroundings = None;
     source.output.folder = folder.join("other");
-    source.source.current = Some(CurrentConfig {
+    let (surroundings, current, waves) = water_of(&mut source);
+    let file = surroundings.take();
+    *current = Some(CurrentConfig {
         to_north_m_s: 0.1,
         to_east_m_s: 0.3,
     });
-    source.source.waves = Some(WavesConfig {
+    *waves = Some(WavesConfig {
         height_m: 0.2,
         period_s: 2.5,
         towards_deg: 90.0,
@@ -204,12 +229,12 @@ fn water_can_be_in_either_file() {
     assert_eq!(sail::run(&around).unwrap(), sail::run(&source).unwrap());
     let log = |config: &SailConfig| fs::read(config.output.folder.join("sail.mcap")).unwrap();
     assert!(log(&around) == log(&source));
-    source.source.surroundings = around.source.surroundings;
+    *water_of(&mut source).0 = file;
     let error = sail::check(&source).unwrap_err().to_string();
     assert!(error.contains("leave out `current` and `waves`"), "{error}");
     // Still water is said, too.
-    source.source.waves = None;
-    source.source.current = Some(CurrentConfig::default());
+    let (_, current, waves) = water_of(&mut source);
+    (*current, *waves) = (Some(CurrentConfig::default()), None);
     let error = sail::check(&source).unwrap_err().to_string();
     assert!(error.contains("leave out `current` and `waves`"), "{error}");
 }
@@ -310,7 +335,7 @@ fn what_cannot_be_is_refused_before_anything_is_written() {
         );
     }
     let mut legs = FlightConfig::read(&example("multirotor.toml")).unwrap();
-    legs.source.surroundings = Some(on_the_start.join("around.toml"));
+    put_around(&mut legs.source, on_the_start.join("around.toml"));
     let error = fly::check(&legs).unwrap_err().to_string();
     assert!(error.contains("legs begin in the air"), "{error}");
 }

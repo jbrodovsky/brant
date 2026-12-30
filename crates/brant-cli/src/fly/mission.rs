@@ -5,7 +5,7 @@
 
 use std::cell::Cell;
 use std::mem;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use brant_flight::{
@@ -42,8 +42,8 @@ use crate::around::Around;
 use crate::config::{
     ArmingConfig, EstimatorConfig, GuidanceConfig, MavlinkConfig, MissionConfig, MissionSource, Output,
 };
-use crate::scene::{FenceVolumes, PlannedPath, SceneRecord};
 use crate::plan::{PlanError, write_mission};
+use crate::scene::{FenceVolumes, PlannedPath, SceneRecord};
 use strapdown_cli::log::FlightTruth;
 use strapdown_cli::magnetic_field::earth_magnetic_field;
 
@@ -272,9 +272,7 @@ fn build<V: MissionVehicle>(
     config: &MissionConfig,
     origin: FenceOrigin,
 ) -> Result<(Mission, Fences), FlightError> {
-    let mission = config
-        .mission()
-        .map_err(|error| Section::new(section).refuse(error))?;
+    let mission = config.mission().map_err(|error| Section::new(section).refuse(error))?;
     let flies = V::mission_style().medium == Medium::Air;
     Ok((mission, fences_of(config, section, origin, flies)?))
 }

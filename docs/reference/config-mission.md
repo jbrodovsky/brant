@@ -4,17 +4,17 @@
 
 ## Purpose
 
-Every key accepted in a mission file, which `brant fly` and `brant sail` read and `brant plan` writes, is listed below. This describes simulation configuration; Brant is simulation only.
+Every key accepted in a mission file is listed below. `brant fly` and `brant sail` read such a file, and write one if they plan a route.
 
 ## Format
 
-The input is TOML. Paths are relative to the working directory. Unknown keys are errors. A required key has no default; `null` means omit the key (TOML has no null). Defaults that depend on a vehicle, sensor model or other setting are explained in the description. Schemas check the file shape; the command checks physical limits and relationships between settings.
+The input is TOML. Paths are relative to the working directory. Unknown keys are errors. A required key has no default; `null` means omit the key (TOML has no null). Defaults that depend on a vehicle, sensor model or other setting are explained in the description. Schemas check the file shape and the command checks relationships between settings.
 
 ## Keys
 
 ### Top level
 
-A mission as a file has it: its items, and the fences around it.  All places and heights are from the start, which is where the vehicle stands when it is armed. Both vehicles can fly the same file, and `brant plan` writes one. Its text as TOML is what `Display` prints.
+A mission as a file has it: its items, and the fences around it.  All places and heights are from the start, which is where the vehicle stands when it is armed. Both vehicles can fly the same file, and `brant fly` writes one for a planned route. Its text as TOML is what `Display` prints.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
@@ -31,7 +31,7 @@ A `Geofence`.
 | `bottom_m` | ["number","null"] | `omit; see description` | m | Where a "keep-out" begins, for a volume that the vehicle may fly under. Without it, that is on the ground. Unit: metres. Default: omitted; see the description for its effect. |
 | `corners_m` | array of array of number | `required` | m | Its corners, one after the other: how far north each one is, and how far east. Unit: metres. Default: required. |
 | `kind` | FenceKind | `required` | none | On which side of it the vehicle has to be. Unit: none (dimensionless or a table). Default: required. |
-| `top_m` | ["number","null"] | `omit; see description` | m | Where a "keep-out" ends, for a volume that the vehicle may fly over. Without it, it reaches to the sky.  `brant plan` never flies over a fence or under one, whatever its heights are. Unit: metres. Default: omitted; see the description for its effect. |
+| `top_m` | ["number","null"] | `omit; see description` | m | Where a "keep-out" ends, for a volume that the vehicle may fly over. Without it, it reaches to the sky.  A planned route never flies over a fence or under one, whatever its heights are. Unit: metres. Default: omitted; see the description for its effect. |
 
 ### FenceKind
 

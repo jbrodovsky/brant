@@ -120,6 +120,7 @@ pub fn plan_sail_mission(config: &SailRouteConfig) -> Result<MissionConfig, Plan
         MissionConfig {
             item: items,
             fence: config.fence.clone(),
+            heights: None,
         }
     };
     let goal_item = ItemConfig::Waypoint {

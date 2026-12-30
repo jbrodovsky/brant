@@ -10,9 +10,9 @@ use super::sections::part_section;
 use super::sensors::SensorsSection;
 use super::{
     ArmingConfig, ConfigError, Date, EstimatorConfig, EstimatorKind, EstimatorSection, FenceConfig, FrameKind,
-    GuidanceConfig, ImuChipConfig, ImuKey, LATE_BY_DEFAULT, LocalFrameConfig, MavlinkConfig, MissionSource, MocapConfig,
-    NavigationConfig, OutageConfig, Output, Read, ReceiverConfig, SensorsConfig, StartConfig, StartHeadingConfig,
-    read_file,
+    GuidanceConfig, ImuChipConfig, ImuKey, LATE_BY_DEFAULT, LocalFrameConfig, MavlinkConfig, MissionSource,
+    MocapConfig, NavigationConfig, OutageConfig, Output, Read, ReceiverConfig, SensorsConfig, StartConfig,
+    StartHeadingConfig, read_file,
 };
 
 /// The settings of a simulated trip, a replay, or a hardware recording on Linux.

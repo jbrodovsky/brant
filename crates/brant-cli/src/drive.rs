@@ -246,7 +246,8 @@ impl TryFrom<&DriveFile> for DriveConfig {
             seed,
             rooms,
             surroundings,
-        } = &file.source else {
+        } = &file.source
+        else {
             return Err(DriveError::NotSimulated);
         };
         place::check(&file.navigation)?;
@@ -934,6 +935,9 @@ fn check(config: &DriveConfig) -> Result<(), DriveError> {
         if !config.zones.is_empty() {
             return Err(DriveError::ZonesAndGroundStation);
         }
+        if config.route != DriveRouteConfig::default() {
+            return Err(DriveError::RouteAndGroundStation);
+        }
         return pilot::check_ground_station(mavlink, &config.plane());
     }
     if config.start == DriveStart::EmptyMap && config.plan.way().is_empty() {
@@ -1160,6 +1164,16 @@ mod tests {
         config.zones = vec![Zone::new(corners, Rule::Closed).unwrap()];
         let error = run(&config).unwrap_err().to_string();
         assert!(error.contains("[[zone]]") && error.contains("fences"), "{error}");
+    }
+
+    /// The robot goes straight from place to place then, and nothing plans a way.
+    #[test]
+    fn a_ground_station_and_a_route_do_not_go_together() {
+        let mut config = in_a_cell("route_by_hand");
+        config.mavlink = Some(MavlinkConfig::default());
+        config.route.speed_m_s = Some(0.3);
+        let error = run(&config).unwrap_err().to_string();
+        assert!(error.contains("[route]"), "{error}");
     }
 
     #[test]

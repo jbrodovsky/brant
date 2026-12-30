@@ -127,6 +127,7 @@ impl DriveFile {
             estimator: None,
             goal: Vec::new(),
             zone: Vec::new(),
+            mavlink: None,
             route: None,
             output: Output::new(folder),
         }

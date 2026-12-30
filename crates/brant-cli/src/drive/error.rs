@@ -75,6 +75,9 @@ pub enum DriveError {
          `fences` in `[mavlink]`"
     )]
     ZonesAndGroundStation,
+    /// There is a `[route]` for the way to goals that a ground station leaves no room for.
+    #[error("[mavlink]: there is a `[route]` too, and it only counts on the way to a goal")]
+    RouteAndGroundStation,
     /// The line between the robot and what speaks to the ground station fails.
     #[error("the line to the ground station: {0}")]
     Line(Box<BadEnd>),
