@@ -53,10 +53,12 @@ for heard in &heard {
 
 | From the ground station | What becomes of it |
 |---|---|
-| A mission of take-offs, waypoints, loiters with a time, returns and landings, with heights above the start | The vehicle gets it, and the ground station hears whether it has it |
+| A mission of take-offs, waypoints, loiters with a time, returns and landings, with heights above the start, or in the vehicle's local frame | The vehicle gets it, and the ground station hears whether it has it |
 | Arm, disarm, return, land here, pause and continue, start of the mission, a change to Mission, Hold, Return or Land | The vehicle is asked, and its answer goes back |
 | `REQUEST_MESSAGE` for what the adapter sends | It is sent |
 | `TIMESYNC` | It gets the time of the vehicle's clock |
+| `MANUAL_CONTROL`, the joystick of a ground station, while the vehicle is in Hold | The vehicle moves as it says, at `Settings::full_stick` with the stick all the way over |
+| `SET_POSITION_TARGET_LOCAL_NED` with a velocity, alone or with a yaw rate, while the vehicle is in Hold | The vehicle moves like that |
 | `ODOMETRY`, if `Settings::odometry_origin` is set | The position, the velocity and the heading go to the vehicle, with their uncertainty |
 
 **What isn't supported is refused, and never ignored.** A command gets `UNSUPPORTED`, a mission an answer with the item
@@ -68,7 +70,7 @@ Some things are left out on purpose:
 - **Which source of positions leads can't be changed**, and no text or command says otherwise. Whoever has the link could
   switch GNSS off with that.
 - Arming and disarming can't be forced, and there is no way to stop the motors in the air.
-- There is no manual control, and there are no single targets to fly to.
+- There are no single targets to fly to.
 - There are no parameters to set. The settings of a vehicle are in its program. The list has one that can only be read,
   `MAV_SYS_ID`, because ground stations wait for a list.
 - Heights above the sea or above the ground are refused in a mission, because Brant knows its height above the ellipsoid.
@@ -79,12 +81,21 @@ Some things are left out on purpose:
 - The vehicle appears as a generic autopilot (`MAV_AUTOPILOT_GENERIC`). A ground station then leaves out the buttons that
   it has for certain autopilots only.
 - Heights above the sea are those above the ellipsoid, unless `Settings::geoid_height_m` says how far the two are apart.
-- MAVLink says where a waypoint is on the Earth, and Brant wants to know how far that is from its start. The adapter works
+- MAVLink says where a waypoint is on the Earth or in the local frame, and Brant wants to know how far that is from its start. The adapter works
   that out with the place where the vehicle stands, and again if it is moved. So a vehicle takes no mission before it
   knows where it is.
-- **A vehicle in a local frame, such as in a room, can be watched but gets no mission.** The adapter takes
-  only missions with latitudes and longitudes, and this vehicle has none. So it can't be armed over MAVLink either: bring its mission and the request over the line of
-  `brant-msgs`. It appears with `LOCAL_POSITION_NED`, without a home, and without a height above the sea in `VFR_HUD`.
+- **A vehicle in a local frame, such as in a room, takes missions only in `MAV_FRAME_LOCAL_NED`:** in metres from the origin of its frame,
+  with `z` down. A ground station that plans on a map of the Earth, such as QGroundControl, can't write these, but it can still steer the
+  vehicle. The vehicle appears with `LOCAL_POSITION_NED`, without a home, and without a height above the sea in `VFR_HUD`.
+- **By hand, the vehicle still flies itself.** A stick is a speed over the ground, and not a thrust or a tilt. It holds its height and its
+  place while the stick is in the middle, and its failsafes go on. It has to be in Hold first.
+- **A joystick has to be heard all the time.** The vehicle holds its place half a second after the last message, so a program has to send
+  one at least twice a second, and better ten times.
+- In `MANUAL_CONTROL`, `z` is in the middle at 500, as QGroundControl sends it. A boat and a robot leave it out. An aircraft climbs with
+  `x` pulled back, and turns with `y` or `r`. A multirotor climbs and sinks only once `z` has been in the middle, because a joystick that sends
+  -1000 to 1000 rests at zero. An axis with MAVLink's 32767 isn't there.
+- **A velocity in `LOCAL_NED` with a yaw rate goes round with the vehicle.** Each message is turned to where the nose points when it comes, and
+  the vehicle keeps it along its nose until the next. So send such a velocity often, or in `BODY_FRD`.
 - `ODOMETRY` counts from an origin that only the settings give: a place on the Earth, or `OdometryOrigin::Local` for the origin of a
   vehicle's own local frame. Its times have to be on the vehicle's clock, and the
   number of the source is the sender's component id.

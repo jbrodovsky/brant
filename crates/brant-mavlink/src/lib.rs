@@ -5,6 +5,7 @@
 extern crate std;
 
 mod adapter;
+mod by_hand;
 mod commands;
 mod hangar;
 mod mission;
@@ -17,6 +18,7 @@ mod vehicle;
 mod voice;
 
 pub use adapter::Adapter;
+pub use by_hand::FullStick;
 pub use mavlink;
 pub use reader::{Heard, Peer, Reader};
 pub use settings::{OdometryOrigin, Origin, Settings, SettingsError, VehicleKind};

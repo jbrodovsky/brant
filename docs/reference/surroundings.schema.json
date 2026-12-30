@@ -1,0 +1,347 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "additionalProperties": {
+    "not": {}
+  },
+  "definitions": {
+    "Block": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "What is above an area with straight sides.",
+      "properties": {
+        "bottom_m": {
+          "default": null,
+          "description": "Where it begins.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "corners_m": {
+          "description": "How far north and how far east each corner is. The last one is joined to the first.",
+          "items": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "name": {
+          "default": null,
+          "description": "What it is called.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "top_m": {
+          "default": null,
+          "description": "Where it ends.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "corners_m"
+      ],
+      "type": "object"
+    },
+    "Current": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "Water that flows everywhere alike.",
+      "properties": {
+        "to_east_m_s": {
+          "description": "How fast it flows to the east, in m/s.",
+          "format": "double",
+          "type": "number"
+        },
+        "to_north_m_s": {
+          "description": "How fast it flows to the north, in m/s.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "to_north_m_s",
+        "to_east_m_s"
+      ],
+      "type": "object"
+    },
+    "Hill": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "A round hill. It gets lower from its top on, and ends level with the ground around it, which is at zero.",
+      "properties": {
+        "east_m": {
+          "description": "How far east its top is.",
+          "format": "double",
+          "type": "number"
+        },
+        "height_m": {
+          "description": "How high its top is.",
+          "format": "double",
+          "type": "number"
+        },
+        "name": {
+          "default": null,
+          "description": "What it is called.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "north_m": {
+          "description": "How far north its top is.",
+          "format": "double",
+          "type": "number"
+        },
+        "width_m": {
+          "description": "From one side of its foot to the other.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "north_m",
+        "east_m",
+        "height_m",
+        "width_m"
+      ],
+      "type": "object"
+    },
+    "MovingWater": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "How the water moves.",
+      "properties": {
+        "current": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Current"
+            }
+          ],
+          "default": {
+            "to_east_m_s": 0.0,
+            "to_north_m_s": 0.0
+          },
+          "description": "How it flows."
+        },
+        "waves": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/WavesTowards"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Its waves, if it has any."
+        }
+      },
+      "type": "object"
+    },
+    "Pillar": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "Something round that stands upright.",
+      "properties": {
+        "bottom_m": {
+          "default": null,
+          "description": "Where it begins.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "east_m": {
+          "description": "How far east its middle is.",
+          "format": "double",
+          "type": "number"
+        },
+        "name": {
+          "default": null,
+          "description": "What it is called.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "north_m": {
+          "description": "How far north its middle is.",
+          "format": "double",
+          "type": "number"
+        },
+        "radius_m": {
+          "description": "Its radius.",
+          "format": "double",
+          "type": "number"
+        },
+        "top_m": {
+          "default": null,
+          "description": "Where it ends.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "north_m",
+        "east_m",
+        "radius_m"
+      ],
+      "type": "object"
+    },
+    "Screen": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "A thin wall along a line with any number of corners.",
+      "properties": {
+        "bottom_m": {
+          "default": null,
+          "description": "Where it begins.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "corners_m": {
+          "description": "How far north and how far east each corner is.",
+          "items": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "name": {
+          "default": null,
+          "description": "What it is called.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "top_m": {
+          "default": null,
+          "description": "Where it ends.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "corners_m"
+      ],
+      "type": "object"
+    },
+    "WavesTowards": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "Waves that all go the same way.",
+      "properties": {
+        "height_m": {
+          "description": "The mean height of the highest third of them, from trough to crest, in metres.",
+          "format": "double",
+          "type": "number"
+        },
+        "period_s": {
+          "description": "The time from one crest to the next of the strongest ones, in seconds.",
+          "format": "double",
+          "type": "number"
+        },
+        "towards_deg": {
+          "description": "Where they go, in degrees clockwise from north.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "height_m",
+        "period_s",
+        "towards_deg"
+      ],
+      "type": "object"
+    }
+  },
+  "description": "What is around a vehicle: walls, pillars, buildings, hills and the water.\n\nA flight, a drive and a trip on the water all take the same description, and each vehicle meets what is in its way.\n\n**Places are metres north and east of an origin, and heights are metres above it.** Whoever uses a description says where\nits origin is: in a room, that is the origin of the floor plan or of the local frame, and on the Earth, the place where the\nsimulation starts. A `bottom_m` that is left out is below everything, and a `top_m` that is left out is above everything.\n\n# Files\n\nIt is a TOML file, in which everything can be left out:\n\n```\nuse brant_world::Surroundings;\n\nlet yard = Surroundings::from_toml(\n    r#\"\n    name = \"a yard\"\n\n    [[wall]]        # A line with any number of corners.\n    name = \"fence\"\n    corners_m = [[0, 0], [20, 0], [20, 30]]\n    top_m = 2\n\n    [[pillar]]      # Round.\n    north_m = 10\n    east_m = 5\n    radius_m = 0.3\n\n    [[block]]       # An area with straight sides, such as a building, a table or a quay.\n    corners_m = [[4, 10], [6, 10], [6, 14], [4, 14]]\n    bottom_m = 0.7\n    top_m = 0.75\n\n    [[hill]]        # Round, and as high as its top in the middle.\n    north_m = 500\n    east_m = 200\n    height_m = 80\n    width_m = 600\n\n    [water]\n    current = { to_north_m_s = 0.2, to_east_m_s = 0 }\n    waves = { height_m = 0.3, period_s = 3, towards_deg = 90 }\n    \"#,\n)?;\nassert_eq!(yard.block.len(), 1);\nassert_eq!(Surroundings::from_toml(&yard.to_toml()?)?, yard);\n# Ok::<(), brant_world::WorldError>(())\n```",
+  "properties": {
+    "block": {
+      "default": [],
+      "description": "Things with straight upright sides, and with a level bottom and top.",
+      "items": {
+        "$ref": "#/definitions/Block"
+      },
+      "type": "array"
+    },
+    "hill": {
+      "default": [],
+      "description": "Round hills on ground that is level.",
+      "items": {
+        "$ref": "#/definitions/Hill"
+      },
+      "type": "array"
+    },
+    "name": {
+      "default": "",
+      "description": "What they are called.",
+      "type": "string"
+    },
+    "pillar": {
+      "default": [],
+      "description": "Round things that stand upright.",
+      "items": {
+        "$ref": "#/definitions/Pillar"
+      },
+      "type": "array"
+    },
+    "wall": {
+      "default": [],
+      "description": "Walls that are too thin for a thickness.",
+      "items": {
+        "$ref": "#/definitions/Screen"
+      },
+      "type": "array"
+    },
+    "water": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/MovingWater"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "How the water moves. `None` is still water, or none."
+    }
+  },
+  "title": "Surroundings",
+  "type": "object"
+}

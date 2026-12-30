@@ -80,6 +80,30 @@ impl Place {
     }
 }
 
+/// Whether a line touches the box between two corners. Each pair of its sides leaves only a part of the line. One that isn't finite
+/// touches nothing.
+pub(crate) fn goes_through(from: Vector2<f64>, to: Vector2<f64>, low: Vector2<f64>, high: Vector2<f64>) -> bool {
+    if ![from, to, low, high].iter().flatten().all(|number| number.is_finite()) {
+        return false;
+    }
+    let (mut begin, mut end) = (0.0_f64, 1.0_f64);
+    let axes = [(from.x, to.x, low.x, high.x), (from.y, to.y, low.y, high.y)];
+    for (from, to, low, high) in axes {
+        let along = to - from;
+        let (one, other) = (low - from, high - from);
+        if along == 0.0 {
+            if one > 0.0 || other < 0.0 {
+                return false;
+            }
+            continue;
+        }
+        let (one, other) = (one / along, other / along);
+        begin = begin.max(one.min(other));
+        end = end.min(one.max(other));
+    }
+    begin <= end
+}
+
 /// The unit vector that points this many radians from north towards east.
 pub(crate) fn towards(angle: f64) -> Vector2<f64> {
     Vector2::new(libm::cos(angle), libm::sin(angle))

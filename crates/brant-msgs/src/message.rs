@@ -44,6 +44,11 @@ pub enum ToVehicle {
     /// The vehicle checks it and uses it if it can. There is no answer: [`FromVehicle::Outside`] says how the source is
     /// getting on. The vehicle never needs any.
     Outside(OutsideFix),
+    /// How a person wants a vehicle to move that [holds](Mode::Hold).
+    ///
+    /// The vehicle does that for [`STICK_LASTS`](crate::STICK_LASTS), and then holds again. So send it at least five times a second as
+    /// long as somebody has a hand on the stick. There is no answer: the vehicle ignores it unless it holds, which its status says.
+    Stick(Stick),
 }
 
 /// What the vehicle sends. Linux shows it, writes it to its log and plans with it.
@@ -274,6 +279,10 @@ pub enum Failsafe {
         /// The number of the fence. The first one is number 1.
         fence: u8,
     },
+    /// It isn't below its ceiling. It returns.
+    AboveCeiling,
+    /// It isn't above its floor. It returns.
+    BelowFloor,
 }
 
 /// How far a flight is. The mission says where that is, so the places aren't sent.
@@ -358,6 +367,25 @@ pub enum Obstacle {
     StartInOtherFrame,
     /// Nobody knows where it is since its last flight.
     StartUnknown,
+    /// Its mission leads to a height that isn't above its floor.
+    BelowFloor {
+        /// The number of the item that does.
+        item: u8,
+    },
+    /// Its mission leads to a height that isn't below its ceiling.
+    AboveCeiling {
+        /// The number of the item that does.
+        item: u8,
+    },
+    /// It would return at a height that isn't below its ceiling.
+    ReturnsAboveCeiling,
+    /// The way back from an item leads across a fence.
+    ReturnsAcrossFence {
+        /// The number of the item.
+        item: u8,
+        /// The number of the fence.
+        fence: u8,
+    },
 }
 
 /// One thing that the alignment of a vehicle lacks. `strapdown::Missing` explains each of them.
@@ -640,6 +668,24 @@ pub enum Place {
         /// How far it is north, east and down of the origin of that frame.
         position_ned_m: [f32; 3],
     },
+}
+
+// ---- By hand ----
+
+/// How a person wants the vehicle to move, seen from the vehicle: along its nose, to its right and up, whatever its bank.
+///
+/// Each vehicle does what it can of it, and moves no faster than on its missions. `brant_flight::stick` has the rest.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Stick {
+    /// How fast to go where the nose points, negative backwards. For a fixed-wing, this is the airspeed, and zero is that of its
+    /// missions.
+    pub ahead_m_s: f32,
+    /// How fast to go to the right, negative to the left.
+    pub right_m_s: f32,
+    /// How fast to climb, negative to sink.
+    pub up_m_s: f32,
+    /// How fast to turn to the right, negative to the left.
+    pub turn_rate_rad_s: f32,
 }
 
 // ---- From outside ----

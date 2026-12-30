@@ -141,6 +141,7 @@ pub(crate) fn in_code(vehicle: VehicleKind, output: &Path) -> FlightConfig {
                 course_deg: 10.5,
                 speed_m_s: None,
             }),
+            surroundings: None,
             wind: WindConfig::Gusts {
                 to_north_m_s: 1.5,
                 to_east_m_s: -2.0,

@@ -12,8 +12,8 @@ use std::process::{Command, Output, Stdio};
 use brant_cli::config::{
     AirspeedConfig, ArmingConfig, BaroConfig, BoatConfig, ControllerConfig, CurrentConfig, DriveFile, DriveRouteConfig,
     DriveSource, EstimatorConfig, FenceConfig, FlightConfig, FlightSource, GnssConfig, GoalConfig, GroundConfig,
-    GuidanceConfig, HillConfig, ImuChipConfig, ImuConfig, ImuFailureConfig, ImuFailureKind, ItemConfig, LegConfig,
-    LidarSensorConfig, LocalFrameConfig, MagConfig, MapConfig, MavlinkConfig, MissionConfig, MissionSource,
+    GuidanceConfig, HeightsConfig, HillConfig, ImuChipConfig, ImuConfig, ImuFailureConfig, ImuFailureKind, ItemConfig,
+    LegConfig, LidarSensorConfig, LocalFrameConfig, MagConfig, MapConfig, MavlinkConfig, MissionConfig, MissionSource,
     MountingConfig, NavigationConfig, NavigationStartConfig, OdometryConfig, OdometryKind, OdometrySensorConfig,
     OriginConfig, OutageConfig, PlaceConfig, PoseConfig, PoseSensorConfig, RangeConfig, ReceiverConfig, RecordConfig,
     RobotConfig, RouteConfig, RouteStartConfig, SailConfig, SailSource, SensorsConfig, StartConfig, StartHeadingConfig,
@@ -235,6 +235,7 @@ fn the_templates_of_a_route_and_a_mission_have_every_key_and_every_choice() {
     let mission = FileKind::Mission.template();
     assert_has_keys(mission, "", &keys::<MissionConfig>());
     assert_has_keys(mission, "fence", &keys::<FenceConfig>());
+    assert_has_keys(mission, "heights", &keys::<HeightsConfig>());
     assert_has_kinds(mission, "item", &kinds::<ItemConfig>());
     for template in [route, mission] {
         for kind in possible::<FenceConfig>("kind = 'no_such_kind'") {
@@ -258,6 +259,7 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
         ("route", keys::<DriveRouteConfig>()),
         ("goal", keys::<PlaceConfig>()),
         ("zone", keys::<ZoneConfig>()),
+        ("mavlink", keys::<MavlinkConfig>()),
         ("output", keys::<brant_cli::config::Output>()),
     ] {
         assert_has_keys(template, section, &keys);
@@ -293,8 +295,7 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
         ]
         .contains(&section)
             && !section.starts_with("sensors.tags")
-            && key != "rooms"
-            && key != "path"
+            && !["rooms", "surroundings", "path"].contains(&key)
     });
     assert!(
         with(&|section, _| section == "navigation.start")
@@ -334,6 +335,7 @@ fn the_template_of_a_trip_has_every_key_and_the_true_defaults() {
         ("estimator", keys_of_an_estimator()),
         ("arming", keys::<ArmingConfig>()),
         ("mission", keys::<MissionSource>()),
+        ("mavlink", keys::<MavlinkConfig>()),
         ("output", keys::<brant_cli::config::Output>()),
     ] {
         assert_has_keys(template, section, &keys);
@@ -380,7 +382,7 @@ fn the_template_of_a_trip_has_every_key_and_the_true_defaults() {
     let SailSource::Simulator { current, waves, .. } = config.source else {
         panic!("expected simulator source");
     };
-    assert_eq!((current, waves), (CurrentConfig::default(), None));
+    assert_eq!((current, waves), (None, None));
     read::<CurrentConfig>(&section_with(template, "source.current", None));
     read::<WavesConfig>(&section_with(template, "source.waves", None));
 }
@@ -643,9 +645,16 @@ fn what_belongs_to_another_choice_can_be_used_as_it_is() {
     for (kind, keys) in kinds::<GuidanceConfig>() {
         read::<GuidanceConfig>(&section_with(template, "guidance", Some((&kind, &keys))));
     }
-    let mavlink: MavlinkConfig = read(&section_with(template, "mavlink", None));
-    assert_eq!(mavlink, MavlinkConfig::default());
-    read::<OdometryConfig>(&section_with(template, "mavlink.odometry", None));
+    for template in [template, FileKind::Sail.template(), FileKind::Drive.template()] {
+        let mavlink: MavlinkConfig = read(&section_with(template, "mavlink", None));
+        assert!(mavlink.fences.is_some());
+        let without_fences = MavlinkConfig {
+            fences: None,
+            ..mavlink
+        };
+        assert_eq!(without_fences, MavlinkConfig::default());
+        read::<OdometryConfig>(&section_with(template, "mavlink.odometry", None));
+    }
     read::<MissionSource>(&section_with(template, "mission", None));
     let visual: OdometrySensorConfig = read(&section_with(template, "sensors.odometry", None));
     assert_eq!(visual.kind, OdometryKind::Visual);
@@ -656,6 +665,7 @@ fn what_belongs_to_another_choice_can_be_used_as_it_is() {
     for template in [route, FileKind::Mission.template()] {
         read::<FenceConfig>(&section_with(template, "fence", None));
     }
+    read::<HeightsConfig>(&section_with(FileKind::Mission.template(), "heights", None));
 }
 
 /// All options of a template, also those that are commented out.

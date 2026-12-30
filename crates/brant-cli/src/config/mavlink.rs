@@ -1,10 +1,14 @@
 //! How a flight can be watched and commanded from outside.
 
+use std::path::PathBuf;
+
 use serde::Deserialize;
 
-/// Opens a flight to a ground station that speaks MAVLink, such as QGroundControl.
+use super::PaceControl;
+
+/// Opens a flight, a trip or a drive to a ground station that speaks MAVLink, such as QGroundControl.
 ///
-/// The vehicle then stands on the ground until somebody sends it a mission and arms it, and the simulated time passes as
+/// The vehicle then stands still until somebody sends it a mission and arms it, and the simulated time passes as
 /// fast as the real one. So the same config doesn't give the same flight twice.
 ///
 /// **MAVLink has no passwords.** Whoever can send to [`listen`](Self::listen) can command the vehicle. By default, that
@@ -40,9 +44,17 @@ pub struct MavlinkConfig {
     /// The radius of the circles that a fixed-wing flies where the mission names none, in metres.
     /// Unit: metres. Default: `120.0`.
     pub loiter_radius_m: f64,
-    /// Where the local frame of `ODOMETRY` messages has its origin. Without it, they are refused.
-    /// Unit: none (dimensionless or a table). Default: `"127.0.0.1:14550"`.
+    /// Where the local frame of `ODOMETRY` messages has its origin, for a vehicle on the Earth. Without it, they are refused.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub odometry: Option<OdometryConfig>,
+    /// A mission file whose fences and height limits hold for whatever the ground station wants. Its items aren't flown. Over MAVLink
+    /// itself, no fence can be set. The path is relative to the folder in which the program runs.
+    /// Unit: path. Default: omitted; see the description for its effect.
+    pub fences: Option<PathBuf>,
+    /// Pauses the vehicle's time, or changes its speed, while it runs. No file can say this: a program that starts a vehicle keeps a
+    /// copy of it.
+    #[serde(skip)]
+    pub pace: PaceControl,
 }
 
 impl Default for MavlinkConfig {
@@ -55,6 +67,8 @@ impl Default for MavlinkConfig {
             geoid_height_m: 0.0,
             loiter_radius_m: 120.0,
             odometry: None,
+            fences: None,
+            pace: PaceControl::default(),
         }
     }
 }

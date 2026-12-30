@@ -20,6 +20,7 @@ mod local;
 mod mavlink;
 mod mission;
 mod navigation;
+mod pace;
 mod record;
 mod route;
 mod sail;
@@ -36,6 +37,12 @@ use serde::de::{DeserializeOwned, DeserializeSeed, IntoDeserializer, MapAccess, 
 use serde::{Deserialize, Deserializer};
 use strapdown_physics::sensors::ImuModel;
 
+use crate::extension::Table;
+
+use drive::DriveSections;
+use flight::FlightFile;
+use sail::SailFile;
+
 pub use drive::{DriveFile, DriveRouteConfig, DriveSource, MapConfig, PlaceConfig, RobotConfig, RobotKind, ZoneConfig};
 pub use flight::{
     ArmingConfig, ControllerConfig, ControllerKind, FlightConfig, FlightSource, GuidanceConfig, ImuFailureConfig,
@@ -45,8 +52,9 @@ pub use flight::{
 pub use local::{LocalFrameConfig, LocalStartConfig, PoseSensorConfig};
 pub use mavlink::{MavlinkConfig, OdometryConfig};
 pub(crate) use mission::geofences;
-pub use mission::{FenceConfig, FenceError, FenceKind, ItemConfig, MissionConfig};
+pub use mission::{FenceConfig, FenceError, FenceKind, FenceProblem, HeightsConfig, ItemConfig, MissionConfig};
 pub use navigation::{FrameKind, NavigationConfig, NavigationStartConfig, OriginConfig, PoseConfig, PoseKind};
+pub use pace::{PaceControl, PaceError};
 pub use record::{ImuChipConfig, MocapConfig, MocapUp, ReceiverConfig, RecordConfig, SensorAxis, StartHeadingConfig};
 pub use route::{
     GoalConfig, GroundConfig, HillConfig, InlineRouteConfig, RouteConfig, RoutePlanConfig, RouteStartConfig,
@@ -91,6 +99,12 @@ pub enum ConfigError {
         /// Which setting, and what to do.
         problem: String,
     },
+    /// The [extension](crate::extension) of the program has the name of a section that a flight, a drive or a trip has anyway.
+    #[error("an extension can't be called `{name}`: that is a section of the config files of `brant` itself")]
+    ReservedName {
+        /// The name of the extension.
+        name: String,
+    },
 }
 
 /// What a config file says, and a warning about what of it isn't used.
@@ -114,6 +128,31 @@ pub(crate) fn from_toml<C: DeserializeOwned>(path: &Path, text: &str) -> Result<
         path: path.to_owned(),
         cause,
     })
+}
+
+/// Reads the config file at `path`, and the table of this `name`, if there is one. It isn't a part of the flight. The name can't be that
+/// of a section of any file in which an extension can have a table, or the extension would get what is meant for the flight.
+fn read_file_and<C: DeserializeOwned>(path: &Path, name: &str) -> Result<(C, Option<Table>), ConfigError> {
+    let taken = [
+        sections::names::<FlightFile>(),
+        sections::names::<DriveSections>(),
+        sections::names::<SailFile>(),
+    ];
+    if taken.concat().contains(&name) {
+        return Err(ConfigError::ReservedName { name: name.to_owned() });
+    }
+    let text = text_of(path)?;
+    let refuse = |cause| ConfigError::Toml {
+        path: path.to_owned(),
+        cause,
+    };
+    let mut file: Table = from_toml(path, &text)?;
+    let Some(value) = file.remove(name) else {
+        // Its errors name the line.
+        return Ok((from_toml(path, &text)?, None));
+    };
+    let table = value.try_into().map_err(refuse)?;
+    Ok((file.try_into().map_err(refuse)?, Some(table)))
 }
 
 /// Whether this config describes a boat trip.

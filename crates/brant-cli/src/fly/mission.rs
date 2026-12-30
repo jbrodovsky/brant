@@ -13,6 +13,7 @@ use brant_flight::{
     LostLimits, Manoeuvre, Manoeuvres, Mission, MissionItem, Mode, MotionLaw, NavigationFrame, OutsideLimits,
     PathFollower, Stage,
 };
+use brant_mavlink::VehicleKind;
 use brant_msgs::message::{OutsideStatus, Solution, Status};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::f64::{Length, Time, Velocity};
@@ -21,14 +22,14 @@ use strapdown::{
     Aligner, Alignment, AlignmentConfig, Estimator, Geodetic, HealthLimits, InsConfig, MeasurementReport, Micros,
     NavError, Plant, SensorEvent, StartState, TangentPlane, Vec3,
 };
-use strapdown_physics::Touchdown;
+use strapdown_physics::{BodyState, Touchdown};
 
 use super::error::{BadEnd, FlightError, FlightPart, Section};
 use super::ground_station::{GroundStation, Pace};
 use super::imu_failure::ImuFailures;
 use super::link::{Link, Locates};
 use super::local::{LocalNavigation, LocalSite, bias_sigmas, hide_height};
-use super::mission_total::MissionTotal;
+use super::mission_total::{Medium, MissionTotal};
 use super::mission_vehicle::{Hold, MissionVehicle, PilotActuators, World};
 use super::navigation::{AnyAligner, EstimatorSetup, Navigation, Starts};
 use super::parts::AnyCourseLaw;
@@ -37,10 +38,13 @@ use super::sources::Sources;
 use super::summary::{FlightSummary, FlightTotal};
 use super::world::{Outages, Start};
 use super::{EXTRA_TIME, SAMPLE, SAMPLES_PER_COMMAND, TIME_FACTOR, events_up_to_sample, world};
+use crate::around::Around;
 use crate::config::{
-    ArmingConfig, EstimatorConfig, GuidanceConfig, MavlinkConfig, MissionConfig, MissionSource, Output, VehicleKind,
+    ArmingConfig, EstimatorConfig, GuidanceConfig, MavlinkConfig, MissionConfig, MissionSource, Output,
 };
+use crate::participation::{Invited, Participation};
 use crate::plan::{PlanError, write_mission};
+use crate::scene::{FenceVolumes, PlannedPath, SceneRecord};
 use strapdown_cli::log::FlightTruth;
 use strapdown_cli::magnetic_field::earth_magnetic_field;
 
@@ -82,6 +86,39 @@ pub(crate) enum Orders<'a> {
     GroundStation(&'a MavlinkConfig, VehicleKind),
 }
 
+/// What a vehicle goes by that needs a `[mission]` or a `[mavlink]`, and hasn't both.
+pub(super) fn orders<'a>(
+    mission: Option<&'a MissionSource>,
+    mavlink: Option<&'a MavlinkConfig>,
+    is_local: bool,
+    kind: VehicleKind,
+) -> Result<Orders<'a>, FlightError> {
+    match (mission, mavlink) {
+        (Some(mission), None) => Ok(Orders::File(mission)),
+        (None, Some(mavlink)) => {
+            if is_local {
+                check_in_a_local_frame(mavlink)?;
+            }
+            Ok(Orders::GroundStation(mavlink, kind))
+        }
+        (Some(_), Some(_)) => {
+            Err(Section::new("[mavlink]").refuse("there is a `[mission]` too, and it can have only one or the other"))
+        }
+        (None, None) => {
+            Err(Section::new("[mission]").refuse("name a mission file, or a ground station with `[mavlink]`"))
+        }
+    }
+}
+
+/// Refuses what a ground station can't be for a vehicle that is nowhere on the Earth.
+pub(crate) fn check_in_a_local_frame(mavlink: &MavlinkConfig) -> Result<(), FlightError> {
+    if mavlink.odometry.is_some() {
+        let problem = "it is a place on the Earth, and a vehicle in a local frame is nowhere there";
+        return Err(Section::new("[mavlink.odometry]").refuse(problem));
+    }
+    Ok(())
+}
+
 /// Where a vehicle waits for its mission.
 pub(super) enum Site<P> {
     OnTheEarth(Start),
@@ -115,7 +152,7 @@ impl<P> Site<P> {
 
 /// What the corners of the fences in a mission file are measured from.
 #[derive(Clone, Copy, Debug)]
-pub(super) enum FenceOrigin {
+pub(crate) enum FenceOrigin {
     /// The place where the vehicle starts on the Earth.
     At(Geodetic),
     /// The origin of its local frame.
@@ -137,6 +174,7 @@ pub(super) struct Setup<'a, V: MissionVehicle> {
     pub(super) site: Site<V::Pilot>,
     /// The vehicle there, at rest.
     pub(super) world: V::World,
+    pub(super) around: Around,
     pub(super) law: V::Law,
     /// Which errors the sensors have.
     pub(super) sources: Sources,
@@ -151,8 +189,14 @@ pub(super) struct Setup<'a, V: MissionVehicle> {
 }
 
 /// Flies as `orders` say.
-pub(super) fn fly<V: MissionVehicle>(setup: Setup<'_, V>, orders: Orders<'_>) -> Result<FlightSummary, FlightError> {
-    MissionFlight::<V>::prepare(setup, orders)?.fly()
+pub(super) fn fly<V: MissionVehicle>(
+    setup: Setup<'_, V>,
+    orders: Orders<'_>,
+    invited: Invited<'_>,
+) -> Result<FlightSummary, FlightError> {
+    let mut flight = MissionFlight::<V>::prepare(setup, orders)?;
+    flight.participation = super::take_part(invited)?;
+    flight.fly()
 }
 
 /// How long the mission should take at this `speed`. That of a ground station isn't known, and counts as none.
@@ -163,8 +207,8 @@ pub(super) fn expected<V: MissionVehicle>(
     orders: Orders<'_>,
 ) -> Result<Time, FlightError> {
     let (mission, _) = match orders {
-        Orders::File(source) => read(source, origin)?,
-        Orders::Planned(mission) => build("[route]", &mission, origin)?,
+        Orders::File(source) => read::<V>(source, origin)?,
+        Orders::Planned(mission) => build::<V>("[route]", &mission, origin)?,
         Orders::GroundStation(_, _) => return Ok(Time::default()),
     };
     Ok(duration::<V>(&mission, speed, wind_speed))
@@ -174,21 +218,37 @@ pub(super) fn expected<V: MissionVehicle>(
 pub(super) fn check<V: MissionVehicle>(setup: &Setup<'_, V>, orders: Orders<'_>) -> Result<(), FlightError> {
     match orders {
         Orders::File(source) => {
-            read(source, setup.site.origin())?;
+            read::<V>(source, setup.site.origin())?;
         }
         Orders::Planned(mission) => {
-            build("[route]", &mission, setup.site.origin())?;
+            build::<V>("[route]", &mission, setup.site.origin())?;
         }
         Orders::GroundStation(mavlink, _) => {
-            Pace::new(mavlink.speed)?;
+            Pace::new(mavlink)?;
+            fences_for(mavlink, setup.site.origin(), V::mission_style().medium == Medium::Air)?;
         }
     }
+    setup.check_room()?;
     setup.check_estimator()?;
     commander(setup, Rc::new(Cell::new(None)))?;
     Ok(())
 }
 
 impl<V: MissionVehicle> Setup<'_, V> {
+    /// Refuses surroundings that leave no room for the vehicle where it waits.
+    fn check_room(&self) -> Result<(), FlightError> {
+        let refuse = |problem| Section::new("[source]").refuse(format!("surroundings: {problem}"));
+        let state = self.world.state();
+        let height = self
+            .site
+            .frame()
+            .height_of(&state.position)
+            .map_err(|error| refuse(error.to_string()))?;
+        self.around.touched_by(state, height).map_or(Ok(()), |touched| {
+            Err(refuse(format!("the vehicle would touch {touched} at its start")))
+        })
+    }
+
     /// Refuses the settings of an estimator that can't be made. In a local frame, the [`commander`] finds the rest of them.
     fn check_estimator(&self) -> Result<(), FlightError> {
         let Site::OnTheEarth(start) = &self.site else {
@@ -207,21 +267,47 @@ impl<V: MissionVehicle> Setup<'_, V> {
     }
 }
 
-/// The mission in the file of `source`, with its fences. Their corners are measured from `origin`.
-fn read(source: &MissionSource, origin: FenceOrigin) -> Result<(Mission, Fences), FlightError> {
+/// The mission in the file of `source`, with its fences. Their corners and their heights are measured from `origin`.
+fn read<V: MissionVehicle>(source: &MissionSource, origin: FenceOrigin) -> Result<(Mission, Fences), FlightError> {
     let file = MissionConfig::read(&source.file)?;
-    build(&source.file.display().to_string(), &file, origin)
+    build::<V>(&source.file.display().to_string(), &file, origin)
 }
 
 /// Converts `config` into a [`Mission`] and [`Fences`] measured from `origin`, naming `section` in errors.
-fn build(section: &str, config: &MissionConfig, origin: FenceOrigin) -> Result<(Mission, Fences), FlightError> {
+fn build<V: MissionVehicle>(
+    section: &str,
+    config: &MissionConfig,
+    origin: FenceOrigin,
+) -> Result<(Mission, Fences), FlightError> {
+    let mission = config.mission().map_err(|error| Section::new(section).refuse(error))?;
+    let flies = V::mission_style().medium == Medium::Air;
+    Ok((mission, fences_of(config, section, origin, flies)?))
+}
+
+/// The fences and the height limits that the config of a ground station names, if it does.
+pub(crate) fn fences_for(mavlink: &MavlinkConfig, origin: FenceOrigin, flies: bool) -> Result<Fences, FlightError> {
+    mavlink.fences.as_ref().map_or_else(
+        || Ok(Fences::default()),
+        |path| fences_of(&MissionConfig::read(path)?, &path.display().to_string(), origin, flies),
+    )
+}
+
+/// The fences and the height limits of the `file`, naming `section` in errors.
+fn fences_of(file: &MissionConfig, section: &str, origin: FenceOrigin, flies: bool) -> Result<Fences, FlightError> {
     let refuse = |problem: String| Section::new(section).refuse(problem);
-    let mission = config.mission().map_err(|error| refuse(error.to_string()))?;
-    let fences = config.geofences().map_err(|error| refuse(error.to_string()))?;
+    let fences = file.geofences().map_err(|error| refuse(error.to_string()))?;
     let fences = origin
         .fences(&fences)
         .map_err(|error| refuse(format!("`[[fence]]`: {error}")))?;
-    Ok((mission, fences))
+    if file.heights.is_some() && !flies {
+        return Err(refuse(
+            "`[heights]`: only a vehicle that flies has a height to limit".into(),
+        ));
+    }
+    let heights = file
+        .height_limits()
+        .map_err(|error| refuse(format!("`[heights]`: {error}")))?;
+    Ok(fences.with_height_limits(heights))
 }
 
 /// How long `mission` takes at this `speed`, as if the wind were always against the vehicle.
@@ -250,9 +336,13 @@ fn duration<V: MissionVehicle>(mission: &Mission, speed: Velocity, wind_speed: V
     Length::new::<length::meter>(ways) / speed + loiters + near_the_ground
 }
 
+/// The log gets the surface of the water so often. A wave of 3 s is then smooth enough for the eye.
+const BETWEEN_WATERS: Micros = Micros(200_000);
+
 /// A mission that is under way.
 struct MissionFlight<V: MissionVehicle> {
     world: V::World,
+    around: Around,
     commander: AnyCommander<V>,
     link: Link,
     /// What has come over the line for the next step.
@@ -269,7 +359,12 @@ struct MissionFlight<V: MissionVehicle> {
     sources: Sources,
     outages: Outages,
     imu_failures: ImuFailures,
+    participation: Participation,
     recorder: Recorder,
+    /// Whether the log has begun.
+    has_log: bool,
+    /// When the log gets the surface of the water again.
+    next_water: Micros,
     total: FlightTotal,
     mission: MissionTotal,
     frame: NavigationFrame,
@@ -290,27 +385,28 @@ impl<V: MissionVehicle> MissionFlight<V> {
     fn prepare(setup: Setup<'_, V>, orders: Orders<'_>) -> Result<Self, FlightError> {
         let (link, fences, pace, expected, planned_mission) = match orders {
             Orders::File(source) => {
-                let (mission, fences) = read(source, setup.site.origin())?;
+                let (mission, fences) = read::<V>(source, setup.site.origin())?;
                 let expected = duration::<V>(&mission, setup.speed(), setup.wind_speed);
                 (Link::new(&mission), fences, None, Some(expected), None)
             }
             Orders::Planned(config) => {
-                let (mission, fences) = build("[route]", &config, setup.site.origin())?;
+                let (mission, fences) = build::<V>("[route]", &config, setup.site.origin())?;
                 let expected = duration::<V>(&mission, setup.speed(), setup.wind_speed);
                 (Link::new(&mission), fences, None, Some(expected), Some(config))
             }
             Orders::GroundStation(mavlink, kind) => {
-                let pace = Pace::new(mavlink.speed)?;
+                let pace = Pace::new(mavlink)?;
                 let ground_station = GroundStation::open(mavlink, kind)?;
                 (
                     Link::to_ground_station(ground_station),
-                    Fences::default(),
+                    fences_for(mavlink, setup.site.origin(), V::mission_style().medium == Medium::Air)?,
                     Some(pace),
                     None,
                     None,
                 )
             }
         };
+        setup.check_room()?;
         setup.check_estimator()?;
         let estimator_start = Rc::new(Cell::new(None));
         let mut commander = commander(&setup, Rc::clone(&estimator_start))?;
@@ -321,6 +417,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
         let Setup {
             site,
             world,
+            around,
             sources,
             outages,
             imu_failures,
@@ -331,6 +428,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
         let blind = outages.gnss.or(outages.pose);
         Ok(Self {
             world,
+            around,
             commander,
             link,
             from_outside: Vec::new(),
@@ -341,7 +439,10 @@ impl<V: MissionVehicle> MissionFlight<V> {
             sources,
             outages,
             imu_failures,
+            participation: Participation::default(),
             recorder: Recorder::create(setup.output, setup.estimator.config.name(), style.medium, frame)?,
+            has_log: false,
+            next_water: Micros(0),
             total: FlightTotal::new(frame, outages.gnss),
             mission: MissionTotal::new(plane, style.medium, style.circles, blind),
             frame,
@@ -361,7 +462,8 @@ impl<V: MissionVehicle> MissionFlight<V> {
     /// Flies until the vehicle is disarmed again, and leaves the results in the output folder.
     fn fly(mut self) -> Result<FlightSummary, FlightError> {
         let flown = self.wait_and_fly();
-        let summary = self.total.summary(Some(self.mission.summary()));
+        let mut summary = self.total.summary(Some(self.mission.summary()));
+        summary.extension = self.participation.summary();
         match flown {
             Ok(()) => {
                 self.recorder.finish()?;
@@ -431,14 +533,51 @@ impl<V: MissionVehicle> MissionFlight<V> {
         self.plane = self.frame.plane_at(&start.position)?;
         self.total.begin(start.time);
         self.recorder.start(&start, &self.world.state().position, &[])?;
+        self.has_log = true;
+        self.record_scene(start.time)?;
+        let items = self.participation.introduce(start.time)?;
+        Ok(self.recorder.add_items(&items)?)
+    }
+
+    /// Records what is to be drawn once. An armed vehicle takes no other fences and no other mission.
+    fn record_scene(&mut self, now: Micros) -> Result<(), BadEnd> {
+        let environment = SceneRecord::Environment(self.around.environment());
+        self.recorder.add_scene(now, &self.around.plane, &environment)?;
+        let fences = self.commander.fences();
+        let (volumes, plane) = (FenceVolumes::from(fences), fences.plane().unwrap_or(self.plane));
+        if !volumes.are_none() {
+            self.recorder.add_scene(now, &plane, &SceneRecord::Fences(volumes))?;
+        }
+        if let Some(mission) = self.commander.mission() {
+            let path = PlannedPath::of(mission);
+            let path = match V::mission_style().medium {
+                Medium::Air => path,
+                Medium::Water => path.at_the_bottom(),
+            };
+            self.recorder.add_scene(now, &self.plane, &SceneRecord::Mission(path))?;
+        }
+        Ok(())
+    }
+
+    /// Records the water around a boat, if there are waves and it is time for that.
+    fn record_water(&mut self, state: &BodyState) -> Result<(), BadEnd> {
+        let now = self.world.time();
+        if now < self.next_water {
+            return Ok(());
+        }
+        self.next_water = Micros(now.0.saturating_add(BETWEEN_WATERS.0));
+        if let Some(surface) = self.around.water_around(state, now)? {
+            self.recorder
+                .add_scene(now, &self.around.plane, &SceneRecord::Water(surface))?;
+        }
         Ok(())
     }
 
     /// Flies until the next sample of the IMU, and lets the commander take one step.
     fn step(&mut self) -> Result<CommanderStatus, BadEnd> {
         let time = Micros(self.world.time().0.saturating_add(SAMPLE.0));
-        if let Some(pace) = &mut self.pace {
-            pace.wait_until(time);
+        if self.pace.as_mut().is_some_and(|pace| pace.wait_until(time)) {
+            self.link.drop_what_waits();
         }
         self.world.advance(time)?;
         // The sample of the IMU has to be the last one.
@@ -451,6 +590,22 @@ impl<V: MissionVehicle> MissionFlight<V> {
         )?);
         if self.hides_height {
             events.iter_mut().for_each(hide_height);
+        }
+        // Only when somebody takes part, so that a flight without an extension does what it always did.
+        let solution = if self.participation.is_nobody() {
+            None
+        } else {
+            self.commander.estimator().map(Estimator::solution)
+        };
+        let items = self
+            .participation
+            .step_to_imu(time, self.world.state(), solution.as_ref(), &mut events)?;
+        if let Some(ranking) = self.participation.take_ranking() {
+            self.commander.rank_sources(ranking);
+        }
+        if self.has_log {
+            // Armed or not, and first of all, so that a flight that ends here has them.
+            self.recorder.add_items(&items)?;
         }
         let mut reports = Vec::new();
         let output = self.commander.step(time, &events, &mut |report| reports.push(report));
@@ -566,7 +721,11 @@ impl<V: MissionVehicle> MissionFlight<V> {
             on_the_path: closest,
         };
         self.recorder.add_moment(&moment)?;
+        self.record_water(&state)?;
         self.total.add_moment(&moment)?;
+        if let Some(touched) = self.around.touched_by(&state, height) {
+            return Err(BadEnd::RanInto(touched));
+        }
         if let Some(touchdown) = self.world.take_touchdown() {
             self.touch(&touchdown, &armed.stage)?;
         }
@@ -781,5 +940,7 @@ fn parts_in_a_local_frame<V: MissionVehicle>(
     })
 }
 
+#[cfg(test)]
+mod by_hand;
 #[cfg(test)]
 mod outside_source;

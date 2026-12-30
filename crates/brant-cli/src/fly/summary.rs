@@ -12,6 +12,7 @@ use super::mission_total::{Medium, MissionSummary};
 use super::navigation::Navigation;
 use super::recorder::Moment;
 use super::world::Outage;
+use crate::extension::ExtensionSummary;
 use crate::size::{Size, SizeTotal};
 use strapdown_cli::OutcomeCounts;
 use strapdown_cli::table::table;
@@ -43,6 +44,8 @@ pub struct FlightSummary {
     pub measurements: Vec<MeasurementSummary>,
     /// The parts of the autopilot that failed, if any.
     pub failures: Vec<PartFailure>,
+    /// What the [extension](crate::extension) that took part says of the flight, with its name.
+    pub extension: Option<(&'static str, ExtensionSummary)>,
 }
 
 /// How close the vehicle was to a leg. This is the true distance, not the one that the estimator believed.
@@ -331,6 +334,7 @@ impl FlightTotal {
             imu_switches: self.imu_switches.clone(),
             measurements: self.measurements.clone(),
             failures: self.failures.clone(),
+            extension: None,
         }
     }
 }
@@ -393,6 +397,9 @@ impl fmt::Display for FlightSummary {
         }
         if self.failures.is_empty() {
             write!(f, "\nNo part of the autopilot failed.")?;
+        }
+        if let Some((_, said)) = &self.extension {
+            write!(f, "\n\n{said}")?;
         }
         Ok(())
     }

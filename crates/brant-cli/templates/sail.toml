@@ -22,6 +22,10 @@ date = 2026-06-21
 # A time without GNSS, from the start of the simulation on. By default, there is
 # none.
 #gnss_outage = { begin_s = 60.0, duration_s = 20.0 }
+# Quays, piers and other things around the boat, in a file of their own. The trip
+# fails if it touches one. With a [water] in there, leave out the current and the
+# waves below.
+#surroundings = "my-surroundings.toml"
 # Only with `kind = "recording"`: the recorded .mcap log to replay, and whether
 # to align from stationary samples at its start instead of its recorded start.
 #path = "sail.mcap"
@@ -342,6 +346,31 @@ kind = "integral-line-of-sight"
 # the heights out.
 [mission]
 file = "mission.toml"
+
+# In place of a mission file: a ground station that speaks MAVLink, such as
+# QGroundControl. It plans the mission, and a joystick there can steer the boat.
+# MAVLink has no passwords: whoever can send something to `listen` can command it.
+#[mavlink]
+# Where the ground station listens, and where the vehicle does.
+#address = "127.0.0.1:14550"
+#listen = "127.0.0.1:14580"
+#system_id = 1
+# How many seconds pass in the simulation in one real second.
+#speed = 1.0
+# How far the sea is above the ellipsoid here, for the heights that are shown.
+#geoid_height_m = 0.0
+# Only for an aircraft.
+#loiter_radius_m = 120.0
+# A mission file whose fences hold, whatever the ground station wants.
+# Its items aren't flown.
+#fences = "mission.toml"
+
+# Where ODOMETRY messages count from, for a vehicle on the Earth. By default, they
+# are refused.
+#[mavlink.odometry]
+#latitude_deg = 45.0
+#longitude_deg = 10.0
+#height_m = 250.0
 
 # Use [route] in place of [mission] to plan from the mooring around fences.
 #[route]

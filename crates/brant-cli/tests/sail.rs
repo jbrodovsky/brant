@@ -8,11 +8,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use brant_cli::config::{CurrentConfig, FlightConfig, OutageConfig, SailConfig, SailSource, WavesConfig};
+use brant_cli::extension::{Cause, Extended, Extension, ExtensionSummary, Participant, Record, RunStart, Step, Table};
 use brant_cli::fly::{FlightError, FlightSummary, Medium};
 use brant_cli::sail;
 use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length::meter;
-use strapdown::{MeasurementReport, NavSolution};
+use strapdown::{MeasurementReport, Micros, NavSolution, SensorSample};
 use strapdown_cli::config::{ReplayConfig, Source};
 use strapdown_cli::log::{LogItem, LogReader};
 use strapdown_cli::replay;
@@ -57,6 +58,13 @@ fn there_and_back(folder: &Path) -> SailConfig {
     config
 }
 
+const fn flowing(to_north_m_s: f64, to_east_m_s: f64) -> CurrentConfig {
+    CurrentConfig {
+        to_north_m_s,
+        to_east_m_s,
+    }
+}
+
 fn brant(arguments: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_brant"))
         .args(arguments)
@@ -84,10 +92,7 @@ fn it_goes_there_and_back_in_a_current_and_waves() {
     let SailSource::Simulator { current, waves, .. } = &mut config.source else {
         panic!("expected simulator source");
     };
-    *current = CurrentConfig {
-        to_north_m_s: -0.2,
-        to_east_m_s: 0.4,
-    };
+    *current = Some(flowing(-0.2, 0.4));
     *waves = Some(WavesConfig {
         height_m: 0.2,
         period_s: 2.5,
@@ -209,7 +214,7 @@ fn what_it_cannot_do_is_refused() {
             let SailSource::Simulator { current, .. } = &mut config.source else {
                 panic!("expected simulator source");
             };
-            current.to_east_m_s = -1.4;
+            *current = Some(flowing(0.0, -1.4));
         },
         &["[source.current]", "1.4 m/s", "2.8 m/s"],
     );
@@ -224,7 +229,7 @@ fn what_it_cannot_do_is_refused() {
             let SailSource::Simulator { current, .. } = &mut config.source else {
                 panic!("expected simulator source");
             };
-            current.to_north_m_s = f64::NAN;
+            *current = Some(flowing(f64::NAN, 0.0));
         },
         &["[source.current]", "to_north_m_s"],
     );
@@ -271,6 +276,13 @@ fn what_it_cannot_do_is_refused() {
         "mission",
         |config| config.mission.as_mut().unwrap().file = PathBuf::from("no/such/mission.toml"),
         &["no/such/mission.toml"],
+    );
+    let limited = folder("limited").join("limited.toml");
+    fs::write(&limited, format!("{MISSION}[heights]\nceiling_m = 120\n")).unwrap();
+    assert_refused(
+        "heights",
+        |config| config.mission.as_mut().unwrap().file.clone_from(&limited),
+        &["limited.toml", "[heights]", "only a vehicle that flies"],
     );
 }
 
@@ -319,6 +331,166 @@ fn the_command_line_wins_over_the_file() {
     let output = brant(&["sail", "no-such-file.toml"]);
     assert_eq!(output.status.code(), Some(1));
     assert!(String::from_utf8(output.stderr).unwrap().contains("no-such-file.toml"));
+}
+
+fn read_log(path: &Path) -> Vec<LogItem> {
+    let log = LogReader::open(path).unwrap();
+    log.map(|record| record.unwrap().item).collect()
+}
+
+/// Fog on the water. It takes the fixes of the receiver from one time to another, if its table says so.
+struct Fog;
+
+struct InFog {
+    from: Micros,
+    until: Micros,
+    taken: u32,
+    last: Micros,
+    /// The steps in which it was told where the autopilot thinks it is, and those in which it wasn't.
+    known: u32,
+    unknown: u32,
+    /// How old that was at most, and how far from the truth.
+    late_us: u64,
+    off_m: f64,
+}
+
+impl Extension for Fog {
+    fn name(&self) -> &'static str {
+        "fog"
+    }
+
+    fn begin(&self, table: Table, start: &RunStart) -> Result<Box<dyn Participant>, Cause> {
+        if start.plane.is_local() {
+            return Err("there is no fog in this harbour".into());
+        }
+        let time = |key| {
+            let seconds = table.get(key).and_then(toml::Value::as_float).unwrap_or(0.0);
+            Micros::from_seconds(seconds).ok_or("too long")
+        };
+        Ok(Box::new(InFog {
+            from: time("from_s")?,
+            until: time("until_s")?,
+            taken: 0,
+            last: Micros(0),
+            known: 0,
+            unknown: 0,
+            late_us: 0,
+            off_m: 0.0,
+        }))
+    }
+}
+
+impl Participant for InFog {
+    fn step(&mut self, step: &mut Step<'_>) -> Result<(), Cause> {
+        self.last = step.time;
+        match step.solution {
+            Some(solution) => {
+                let off = (solution.position - step.state.position).norm().get::<meter>();
+                self.known = self.known.saturating_add(1);
+                self.late_us = self.late_us.max(step.time.0.saturating_sub(solution.time.0));
+                if step.time < self.from {
+                    self.off_m = self.off_m.max(off);
+                }
+            }
+            None => self.unknown = self.unknown.saturating_add(1),
+        }
+        if !(self.from..self.until).contains(&step.time) {
+            return Ok(());
+        }
+        let before = step.events.len();
+        step.events
+            .retain(|event| !matches!(event.sample, SensorSample::Gnss(_)));
+        if step.events.len() < before {
+            self.taken = self.taken.saturating_add(1);
+        }
+        step.records
+            .push(Record::new("taken", &serde_json::json!({"fixes": self.taken}))?);
+        Ok(())
+    }
+
+    fn summary(&self) -> Option<ExtensionSummary> {
+        Some(ExtensionSummary {
+            text: format!("The fog took {} fixes.", self.taken),
+            results: serde_json::Map::from_iter([
+                ("last_us".into(), self.last.0.into()),
+                ("known".into(), self.known.into()),
+                ("unknown".into(), self.unknown.into()),
+                ("late_us".into(), self.late_us.into()),
+                ("off_m".into(), self.off_m.into()),
+            ]),
+        })
+    }
+}
+
+#[test]
+fn an_extension_takes_part_in_a_trip() {
+    let folder = folder("extension");
+    let config = there_and_back(&folder);
+    // From the middle of the trip to beyond its end.
+    let table = toml::from_str("from_s = 60.0\nuntil_s = 1000.0").unwrap();
+    let summary = sail::run_extended(&config, &Fog, table).unwrap();
+    let (name, said) = summary.extension.as_ref().unwrap();
+    assert_eq!(*name, "fog");
+    assert!(summary.to_string().ends_with(&said.text), "{summary}");
+
+    let (mut fixes, mut records) = (Vec::new(), Vec::new());
+    for item in read_log(&folder.join("out/sail.mcap")) {
+        match item {
+            LogItem::Event(event) if matches!(event.sample, SensorSample::Gnss(_)) => fixes.push(event.available_at.0),
+            LogItem::Extra { name, time, .. } if name == "fog/taken" => records.push(time.0),
+            _ => {}
+        }
+    }
+    assert!(!fixes.is_empty() && fixes.iter().all(|time| *time < 60_000_000));
+    assert_eq!(records.first(), Some(&60_000_000));
+    // Also of the step in which the boat was disarmed.
+    assert_eq!(records.last().copied(), said.results["last_us"].as_u64());
+    // Once the boat was armed, it was told in every step where the autopilot thought it was 4 ms ago, and not before.
+    assert_eq!(said.results["late_us"], serde_json::json!(4_000));
+    let told = |key: &str| said.results[key].as_f64().unwrap();
+    assert!(
+        told("known") > 10_000.0 && told("unknown") > 100.0,
+        "{:?}",
+        said.results
+    );
+    // With fixes, that was near the truth.
+    assert!(told("off_m") < 10.0, "{:?}", said.results);
+}
+
+#[test]
+fn a_trip_is_the_same_with_an_idle_extension() {
+    let (with, without) = (folder("extension_idle"), folder("extension_none"));
+    let mut summary = sail::run_extended(&there_and_back(&with), &Fog, Table::new()).unwrap();
+    summary.extension = None;
+    assert_eq!(summary, sail::run(&there_and_back(&without)).unwrap());
+    let log = |folder: &Path| fs::read(folder.join("out/sail.mcap")).unwrap();
+    assert!(log(&with) == log(&without));
+}
+
+#[test]
+fn the_config_of_a_trip_can_have_the_table_of_an_extension() {
+    let path = folder("extension_config").join("sail.toml");
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    for (name, refusal) in [
+        ("sail.toml", None),
+        ("harbour.toml", Some("[fog]: there is no fog in this harbour")),
+    ] {
+        let plain = fs::read_to_string(examples.join(name)).unwrap();
+        fs::write(&path, format!("{plain}\n[fog]\nfrom_s = 1.0\n")).unwrap();
+        let Extended { config, table, .. } = SailConfig::read_extended(&path, None, "fog").unwrap();
+        assert_eq!(config, SailConfig::read(&examples.join(name)).unwrap());
+        assert_eq!(table.as_ref().unwrap()["from_s"].as_float(), Some(1.0));
+        let error = SailConfig::read(&path).unwrap_err().to_string();
+        assert!(error.contains("unknown field `fog`"), "{error}");
+        if let Some(refusal) = refusal {
+            // The extension is asked once the trip could start, so its mission has to be found from here, too.
+            let mut config = config;
+            let mission = config.mission.as_mut().unwrap();
+            mission.file = examples.join("..").join(&mission.file);
+            let error = sail::run_extended(&config, &Fog, table.unwrap()).unwrap_err();
+            assert_eq!(error.to_string(), refusal);
+        }
+    }
 }
 
 #[test]

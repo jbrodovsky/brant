@@ -1,10 +1,12 @@
-//! Simulated rooms for ground robots.
+//! Simulated rooms for ground robots, and what is around any vehicle.
 //!
 //! A [`FloorPlan`] has the walls of a building, from a file. A [`Scene`] says how far something is in a direction, and whether
 //! a robot touches anything. A [`Lidar`] looks at it from a robot that moves, and a [`LidarRobot`] is such a robot, on two wheels
 //! with encoders.
 //!
-//! The world is flat: everything is as seen from above, and the walls reach up to any height. Only a lidar in the air also sees the
+//! [`Surroundings`] have heights as well, for whatever flies, drives or sails: walls, pillars, buildings, hills and water.
+//!
+//! A floor plan is flat: everything is as seen from above, and its walls reach up to any height. Only a lidar in the air also sees the
 //! floor, if it [leans](Lean). That is enough to test mapping and
 //! driving, and thousands of times faster than a 3D engine.
 //!
@@ -19,6 +21,7 @@ mod lidar;
 mod plan;
 mod robot;
 mod scene;
+mod surroundings;
 
 pub use error::WorldError;
 pub use geometry::Wall;
@@ -26,6 +29,10 @@ pub use lidar::{Lean, Lidar, LidarConfig, Scan};
 pub use plan::FloorPlan;
 pub use robot::{LidarRobot, MotionSensors, Seen, WHEELS, navigator, position, seen_from};
 pub use scene::Scene;
+pub use surroundings::{
+    Block, Body, Current, Footprint, Hill, MovingWater, Pillar, Screen, Surroundings, SurroundingsError, Touched,
+    WavesTowards,
+};
 
 /// The README, so that its examples are compiled with the documentation tests.
 #[cfg(doctest)]

@@ -1,6 +1,7 @@
 //! What a mission needs of a vehicle: one that flies as well as a boat.
 
 use brant_flight::{ControlFault, FromPath, LostLimits, Manoeuvres, MotionLaw, PathLaws, Vehicle, lost_limits};
+use brant_world::Body;
 use strapdown::uom::si::f64::Velocity;
 use strapdown::{Micros, NavError, Plant, SensorSource};
 use strapdown_physics::{AirRelative, Airframe, BodyState, Simulator, Touchdown};
@@ -25,6 +26,9 @@ pub(super) trait MissionVehicle {
     const HOLD: Hold;
 
     fn mission_style() -> MissionStyle;
+
+    /// The room that it takes up around its center of mass.
+    fn body() -> Body;
 
     fn pilot() -> Result<Self::Pilot, ControlFault>;
 
@@ -110,6 +114,10 @@ impl<V: SimulatedVehicle> MissionVehicle for V {
 
     fn mission_style() -> MissionStyle {
         <V as SimulatedVehicle>::mission_style()
+    }
+
+    fn body() -> Body {
+        <V as SimulatedVehicle>::body()
     }
 
     fn pilot() -> Result<V::Pilot, ControlFault> {

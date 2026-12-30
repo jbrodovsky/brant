@@ -294,9 +294,8 @@ fn what_is_for_somebody_else_is_left_to_them() {
 #[test]
 fn a_wish_without_an_answer_gets_a_text_now_and_then() {
     let wishes = [
-        MavMessage::MANUAL_CONTROL(is::MANUAL_CONTROL_DATA::default()),
         MavMessage::RC_CHANNELS_OVERRIDE(is::RC_CHANNELS_OVERRIDE_DATA::default()),
-        MavMessage::SET_POSITION_TARGET_LOCAL_NED(is::SET_POSITION_TARGET_LOCAL_NED_DATA::default()),
+        MavMessage::SET_ATTITUDE_TARGET(is::SET_ATTITUDE_TARGET_DATA::default()),
         MavMessage::VISION_POSITION_ESTIMATE(is::VISION_POSITION_ESTIMATE_DATA::default()),
     ];
     let mut peer = Peer::beside_a_flying_vehicle();

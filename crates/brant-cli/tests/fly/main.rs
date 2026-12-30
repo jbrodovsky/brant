@@ -6,6 +6,7 @@
 mod by_hand;
 mod common;
 mod examples;
+mod extensions;
 mod ground_station;
 mod imus;
 mod late_fixes;

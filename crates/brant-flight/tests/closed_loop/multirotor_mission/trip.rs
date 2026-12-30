@@ -7,10 +7,10 @@ use brant_flight::orientate::vehicle::path::LineOfSight;
 use brant_flight::regulate::geometric::AttitudeController;
 use brant_flight::{
     Allocated, Armed, AttitudeThrust, Commander, CommanderConfig, CommanderStatus, ControlFault, Disarmed, Failsafe,
-    Fences, FlightState, Geofence, GnssUse, Instruction, Manoeuvre, Manoeuvres, Mission, MissionItem, Mode,
-    MultirotorCommand, MultirotorMemory, MultirotorPilot, NavigationFrame, OutsideAids, OutsideLimits, PathFollower,
-    PositionSource, Progress, Refusal, Request, Situation, SourceRanking, Status, TorqueThrust, Vehicle, lost_limits,
-    x500,
+    Fences, FlightState, Geofence, GnssUse, HeightLimits, Instruction, Manoeuvre, Manoeuvres, Mission, MissionItem,
+    Mode, MultirotorCommand, MultirotorMemory, MultirotorPilot, NavigationFrame, OutsideAids, OutsideLimits,
+    PathFollower, PositionSource, Progress, Refusal, Request, Situation, SourceRanking, Status, TorqueThrust, Vehicle,
+    lost_limits, x500,
 };
 use strapdown::estimate::gaussian::Ekf;
 use strapdown::nalgebra::{SVector, Vector3};
@@ -716,6 +716,13 @@ impl Trip {
 
     pub(crate) fn rank_sources(&mut self, ranking: SourceRanking) {
         self.commander.rank_sources(ranking);
+    }
+
+    /// Has the vehicle stay between these `heights` above where it believes that it stands. It must be disarmed.
+    pub(crate) fn between(mut self, heights: HeightLimits) -> Self {
+        let fences = Fences::default().with_height_limits(heights);
+        self.commander.set_fences(fences).unwrap();
+        self
     }
 
     /// Puts up a `fence` whose corners are measured from where the vehicle believes that it stands. It must be disarmed.

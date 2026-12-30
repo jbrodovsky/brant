@@ -458,8 +458,8 @@ fn a_fence_holds_until_the_place_is_lost() {
             Some(Failsafe::OutsideFence { fence: 1 }),
             "seed {seed}"
         );
-        // On its way to no waypoint, it lands where it started.
-        assert_eq!(last.armed.stage.mode, Mode::Land, "seed {seed}");
+        // Its mission has no line that leads home, but it knows where it started.
+        assert_eq!(last.armed.stage.mode, Mode::Return, "seed {seed}");
         assert!((1.8..2.3).contains(&last.place.x), "seed {seed}: {:?}", last.place);
         copter.finish();
         let farthest = copter.most(|now| now.place.x);

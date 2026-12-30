@@ -153,12 +153,7 @@ impl FloorPlan {
     ///
     /// Returns [`WorldError::Read`] if the file can't be read, and otherwise the errors of [`from_toml`](Self::from_toml).
     pub fn load(path: impl AsRef<Path>) -> Result<Self, WorldError> {
-        let path = path.as_ref();
-        let text = std::fs::read_to_string(path).map_err(|source| WorldError::Read {
-            path: path.to_owned(),
-            source,
-        })?;
-        Self::from_toml(&text)
+        Self::from_toml(&crate::error::read(path.as_ref())?)
     }
 
     /// An office floor of 16 by 11 m: six rooms with doors of 1 m along a corridor, and some furniture.

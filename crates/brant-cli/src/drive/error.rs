@@ -11,6 +11,10 @@ use strapdown::nalgebra::Vector2;
 use strapdown_cli::files::FileError;
 use strapdown_cli::log::LogError;
 
+use crate::extension::Cause;
+use crate::fly::{BadEnd, FlightError};
+use crate::participation::Failed;
+
 /// Why a robot can't drive, or its results can't be written.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
@@ -61,9 +65,43 @@ pub enum DriveError {
         /// Which key, and why.
         problem: String,
     },
+    /// The ground station can't be spoken to as the config says. Nothing has driven.
+    #[error(transparent)]
+    GroundStation(Box<FlightError>),
+    /// A program for a ground station has goals, too.
+    #[error("[mavlink]: there are goals too, and a drive has one or the other")]
+    GoalsAndGroundStation,
+    /// A program for a ground station has zones, which only count on the way to a goal.
+    #[error(
+        "[mavlink]: there is a `[[zone]]` too, and it only counts on the way to a goal. Name a mission file with a `[[fence]]` as \
+         `fences` in `[mavlink]`"
+    )]
+    ZonesAndGroundStation,
+    /// There is a `[route]` for the way to goals that a ground station leaves no room for.
+    #[error("[mavlink]: there is a `[route]` too, and it only counts on the way to a goal")]
+    RouteAndGroundStation,
+    /// The line between the robot and what speaks to the ground station fails.
+    #[error("the line to the ground station: {0}")]
+    Line(Box<BadEnd>),
     /// Where the robot starts on its map can't be used. Nothing has driven.
     #[error("[map]: {0}")]
     Start(String),
+    /// The extension can't use its table in the config. Nothing has driven.
+    #[error("[{name}]: {cause}")]
+    ExtensionSetting {
+        /// The name of the extension, which is that of its table.
+        name: &'static str,
+        /// Which key, and why.
+        cause: Cause,
+    },
+    /// The extension that took part in the drive can't go on.
+    #[error("the extension `{name}` failed: {cause}")]
+    Extension {
+        /// The name of the extension.
+        name: &'static str,
+        /// What it said.
+        cause: Cause,
+    },
     /// A setting of the output can't be used.
     #[error("[output]: {0}")]
     Output(&'static str),
@@ -114,4 +152,10 @@ pub enum DriveError {
     /// A number can't be used, or the simulation fails.
     #[error(transparent)]
     Number(#[from] NavError),
+}
+
+impl From<Failed> for DriveError {
+    fn from(Failed { name, cause }: Failed) -> Self {
+        Self::Extension { name, cause }
+    }
 }

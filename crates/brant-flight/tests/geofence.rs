@@ -57,6 +57,22 @@ fn check(corners: &[[f64; 2]], within: [f64; 2], is_inside: bool) {
 }
 
 #[test]
+fn a_fence_says_what_it_was_made_of() {
+    let corners = [place([0.0, 0.0]), place([10.0, 0.0]), place([10.0, 5.0])];
+    let around = Geofence::keep_in(&corners).unwrap();
+    assert!(around.is_keep_in());
+    assert_eq!(around.places().collect::<Vec<_>>(), corners);
+    assert_eq!(
+        (around.bottom(), around.top()),
+        (None, None),
+        "from the ground to the sky"
+    );
+    let bridge = Geofence::keep_out_volume(&corners, Some(meters(4.0)), Some(meters(9.0))).unwrap();
+    assert!(!bridge.is_keep_in());
+    assert_eq!((bridge.bottom(), bridge.top()), (Some(meters(4.0)), Some(meters(9.0))));
+}
+
+#[test]
 fn a_place_is_inside_or_outside() {
     let square = [[0.0, 0.0], [100.0, 0.0], [100.0, 100.0], [0.0, 100.0]];
     for inside in [[50.0, 50.0], [0.1, 0.1], [99.9, 50.0], [99.9, 99.9]] {
@@ -369,4 +385,89 @@ fn sides_that_cross_are_found() {
         refused += u32::from(crosses);
     }
     assert!((500..1_500).contains(&refused), "{refused}");
+}
+
+/// A volume from 10 to 20 m over a square of 100 m.
+fn volume() -> Geofence {
+    let corners = [
+        place([0.0, 0.0]),
+        place([100.0, 0.0]),
+        place([100.0, 100.0]),
+        place([0.0, 100.0]),
+    ];
+    Geofence::keep_out_volume(&corners, Some(meters(10.0)), Some(meters(20.0))).unwrap()
+}
+
+fn point([north, east, height]: [f64; 3]) -> PathPoint {
+    PathPoint {
+        north: meters(north),
+        east: meters(east),
+        height: meters(height),
+    }
+}
+
+#[test]
+fn a_volume_forbids_only_its_heights() {
+    for (at, is_allowed) in [
+        ([50.0, 50.0, 9.9], true),
+        ([50.0, 50.0, 10.0], false),
+        ([50.0, 50.0, 20.0], false),
+        ([50.0, 50.0, 20.1], true),
+        ([-1.0, 50.0, 15.0], true),
+        ([0.0, 50.0, 15.0], false),
+        ([50.0, 50.0, f64::NAN], false),
+        ([f64::NAN, 50.0, 15.0], false),
+    ] {
+        assert_eq!(volume().allows_at(&point(at)), is_allowed, "{at:?}");
+    }
+    // Whoever plans a route doesn't ask for the height, and gets round it.
+    assert!(!volume().allows(place([50.0, 50.0])));
+}
+
+#[test]
+fn a_line_goes_over_a_volume_and_under_it_but_not_through_it() {
+    for (from, to, is_crossed) in [
+        ([-50.0, 50.0, 5.0], [150.0, 50.0, 5.0], false),
+        ([-50.0, 50.0, 15.0], [150.0, 50.0, 15.0], true),
+        ([-50.0, 50.0, 25.0], [150.0, 50.0, 25.0], false),
+        // It climbs from 5 to 25 m, and most of that beside it, after it or above it.
+        ([-200.0, 50.0, 5.0], [0.0, 50.0, 25.0], false),
+        ([-50.0, 50.0, 5.0], [150.0, 50.0, 25.0], true),
+        ([100.0, 50.0, 5.0], [300.0, 50.0, 25.0], false),
+        // Straight up through it, up to it, and beside it.
+        ([50.0, 50.0, 0.0], [50.0, 50.0, 30.0], true),
+        ([50.0, 50.0, 0.0], [50.0, 50.0, 9.9], false),
+        ([50.0, 50.0, 0.0], [50.0, 50.0, 10.0], true),
+        ([-50.0, 50.0, 0.0], [-50.0, 50.0, 30.0], false),
+        // Both ends are inside.
+        ([40.0, 40.0, 12.0], [60.0, 60.0, 18.0], true),
+        ([-50.0, 50.0, f64::NAN], [150.0, 50.0, 5.0], true),
+    ] {
+        let found = [
+            volume().is_crossed_by(&point(from), &point(to)),
+            volume().is_crossed_by(&point(to), &point(from)),
+        ];
+        assert_eq!(found, [is_crossed; 2], "{from:?} {to:?}");
+    }
+}
+
+#[test]
+fn a_volume_has_a_bottom_below_its_top() {
+    let corners = [place([0.0, 0.0]), place([100.0, 0.0]), place([100.0, 100.0])];
+    for (bottom, top) in [
+        (Some(5.0), Some(5.0)),
+        (Some(f64::NAN), None),
+        (None, Some(f64::INFINITY)),
+    ] {
+        let refused = Geofence::keep_out_volume(&corners, bottom.map(meters), top.map(meters));
+        assert_eq!(refused, Err(GeofenceError::NoHeight));
+    }
+    assert_eq!(
+        GeofenceError::NoHeight.to_string(),
+        "its bottom and its top aren't finite heights with room between them"
+    );
+    assert_eq!(
+        Geofence::keep_out_volume(&corners, None, None),
+        Geofence::keep_out(&corners)
+    );
 }

@@ -8,7 +8,9 @@ use brant_flight::{NavigationFrame, PathSetpoint};
 use brant_msgs::message::{OutsideStatus, Status};
 use strapdown::uom::si::f64::{Angle, Length, Velocity};
 use strapdown::uom::si::{angle, length, velocity};
-use strapdown::{Ecef, MeasurementReport, Micros, NavSolution, Position, SensorEvent, SensorSample, StartState, Vec3};
+use strapdown::{
+    Ecef, MeasurementReport, Micros, NavSolution, Position, SensorEvent, SensorSample, StartState, TangentPlane, Vec3,
+};
 use strapdown_physics::VehicleId;
 
 use super::error::{FlightError, Section};
@@ -16,6 +18,7 @@ use super::flight_record::{ActuatorSettings, FlightRecord};
 use super::legs::PlannedLeg;
 use super::mission_total::Medium;
 use crate::config::Output;
+use crate::scene::SceneRecord;
 use strapdown_cli::files::{FileError, Unfinished, io_error};
 use strapdown_cli::log::{FlightTruth, LogError, LogItem, LogWriter, SolutionInterval};
 use strapdown_cli::plot::{GroundTrack, TimePlot};
@@ -77,7 +80,8 @@ const VEHICLE: VehicleId = VehicleId(0);
 /// The log holds the events that the estimator was given, in their order, so a replay of it gives the same solutions and
 /// reports, bit for bit. **That holds only as long as the estimator was given nothing else.** The autopilot tells it of
 /// a hole in the IMU data as a gap, which the log doesn't have. The simulator loses no sample, and a flight ends with
-/// an error if the autopilot says that one was missing.
+/// an error if the autopilot says that one was missing. An [extension](crate::extension) can also give the autopilot an order
+/// of its sources of positions. From then on, the log has fixes that the estimator never got, and a record that says so.
 pub(super) struct Recorder {
     log: LogWriter,
     // The open files come before the unfinished ones, so that they are closed before those are removed.
@@ -177,6 +181,26 @@ impl Recorder {
             self.track.add_line(PATH, &leg.outline);
         }
         self.log.write(VEHICLE, &LogItem::Start(*start))
+    }
+
+    /// Records something to draw, whose places are on this `plane`.
+    pub(super) fn add_scene(
+        &mut self,
+        time: Micros,
+        plane: &TangentPlane,
+        record: &SceneRecord,
+    ) -> Result<(), LogError> {
+        let item = record.to_item(time, plane.into()).map_err(|cause| LogError::Encode {
+            path: self.unfinished_log.path().to_owned(),
+            channel: format!("/extra/{}", record.name()),
+            cause,
+        })?;
+        self.log.write(VEHICLE, &item)
+    }
+
+    /// Records what an extension wants in the log.
+    pub(super) fn add_items(&mut self, items: &[LogItem]) -> Result<(), LogError> {
+        items.iter().try_for_each(|item| self.log.write(VEHICLE, item))
     }
 
     /// Records what the estimator was given, and what it said to it.

@@ -134,6 +134,7 @@ nav:
           - Set up: guides/cli/setup.md
           - Choose the frame: guides/cli/navigation-frame.md
           - Fly: guides/cli/fly.md
+          - Put things in the way: guides/cli/surroundings.md
           - Handle a noisier IMU: guides/cli/noisy-imu.md
           - Fly with several IMUs: guides/cli/multiple-imus.md
           - Handle late GNSS fixes: guides/cli/late-gnss.md
@@ -153,6 +154,7 @@ nav:
           - Parts of your own: guides/extending/parts.md
           - Sources of positions: guides/extending/outside.md
           - Drivers: guides/extending/drivers.md
+          - Add to simulated flights: guides/extending/extensions.md
           - Timing and driver failures: guides/extending/failures.md
           - A camera and AprilTags: guides/extending/tags.md
           - Firmware and messages: guides/extending/firmware.md
@@ -164,7 +166,10 @@ nav:
           - Drive: reference/config-drive.md
           - Sail: reference/config-sail.md
           - Flight route file: reference/config-plan.md
+          - Mission: reference/config-mission.md
+          - Surroundings: reference/config-surroundings.md
       - Flight settings: reference/flight-settings.md
+      - World records in logs: reference/world-records.md
       - Block diagrams: reference/diagrams.md
       - Scoreboard: reference/scoreboard.md
   - Concepts:

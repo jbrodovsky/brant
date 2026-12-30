@@ -28,14 +28,18 @@
 //! [`Fences`](crate::Fences) around what it has to keep away from.
 
 use strapdown::WheelRates;
-use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, Time, Velocity};
-use strapdown::uom::si::{angle, length, velocity};
+use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, Time, Velocity};
+use strapdown::uom::si::{acceleration, angle, length, velocity};
 
 use super::{DifferentialRobot, SpeedTurn, WheelMotion};
+use crate::stick::{at_most, turning_at_most};
 use crate::{
-    Allocated, ControlFault, FlightState, HeadingSpeed, Instruction, Leg, Manoeuvre, Manoeuvres, PathPoint, Progress,
-    Situation, Vehicle,
+    Allocated, ControlFault, FlightState, HeadingSpeed, Instruction, Leg, Manoeuvre, Manoeuvres, MovingPoint,
+    PathPoint, PointLimits, Progress, Situation, StickInput, Vehicle,
 };
+
+/// How fast its speed changes at most while a person steers it by hand, in m/s².
+const ACCELERATION_BY_HAND: f64 = 1.0;
 
 /// The numbers with which a robot drives its manoeuvres.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -227,6 +231,34 @@ impl Manoeuvres for DifferentialRobotPilot {
     fn can_lose_height(&self) -> bool {
         false
     }
+
+    /// It turns and goes ahead or backwards, as far as its missions let it. With the stick in the middle, it stands.
+    fn follow_stick(
+        &self,
+        stick: &StickInput,
+        now: &Situation,
+        point: &mut MovingPoint,
+        elapsed: Time,
+    ) -> Option<HeadingSpeed> {
+        let most = self.numbers.line_speed;
+        let fastest_turn = self.max_course_rate(most, now.state.height).ok()?;
+        let stick = StickInput {
+            ahead: at_most(stick.ahead, most),
+            turn_rate: turning_at_most(stick.turn_rate, fastest_turn),
+            ..StickInput::default()
+        };
+        let nose = now.state.attitude.roll_pitch_heading().heading;
+        let limits = PointLimits {
+            acceleration: Acceleration::new::<acceleration::meter_per_second_squared>(ACCELERATION_BY_HAND),
+            longest_lead: Length::default(),
+        };
+        let speed = point.step_ahead(&stick, &limits, &now.state, nose, elapsed);
+        Some(HeadingSpeed {
+            heading: point.heading,
+            rate: point.turn_rate,
+            speed,
+        })
+    }
 }
 
 #[cfg(test)]
@@ -236,6 +268,7 @@ mod tests {
 
     use super::*;
     use crate::DifferentialRobotProperties;
+    use crate::testing::stick;
 
     fn meters(number: f64) -> Length {
         Length::new::<length::meter>(number)
@@ -458,6 +491,21 @@ mod tests {
                 expected,
                 "{elapsed} s"
             );
+        }
+    }
+
+    #[test]
+    fn by_hand_it_drives_no_faster_than_on_a_mission_and_backwards_too() {
+        let pilot = pilot(numbers()).unwrap();
+        for (ahead, expected) in [(5.0, 1.0), (-0.3, -0.3), (-5.0, -1.0), (0.0, 0.0)] {
+            let now = at(0.0, 0.0, 0.0);
+            let mut point = pilot.begin_stick(&now.state);
+            let mut told = None;
+            for _ in 0..1_000 {
+                told = pilot.follow_stick(&stick(ahead, 1.0, 0.0), &now, &mut point, seconds(0.01));
+            }
+            let speed = told.unwrap().speed.value;
+            assert!((speed - expected).abs() < 1e-9, "{speed} and not {expected}");
         }
     }
 }

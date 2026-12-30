@@ -1,6 +1,9 @@
 //! The simulated world of a flight: the wind, the sensors, and the vehicle in steady flight.
 
+use std::path::Path;
+
 use brant_flight::PathPoint;
+use brant_world::Surroundings;
 use strapdown::nalgebra::{UnitQuaternion, Vector3};
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Velocity};
 use strapdown::uom::si::magnetic_flux_density::microtesla;
@@ -17,6 +20,7 @@ use super::error::{FlightError, Section};
 use super::sensors;
 use super::sources::{ErrorSource, Sources};
 use super::vehicle::{SimulatedVehicle, SteadyFlight};
+use crate::around;
 use crate::config::{Date, FlightConfig, FlightSource, ImuFailureConfig, OutageConfig, StartConfig, WindConfig};
 use strapdown_cli::magnetic_field::earth_magnetic_field;
 
@@ -25,6 +29,7 @@ pub(super) struct SimulatorFields<'a> {
     pub(super) seed: u64,
     pub(super) date: Option<Date>,
     pub(super) start: Option<StartConfig>,
+    pub(super) surroundings: Option<&'a Path>,
     pub(super) wind: WindConfig,
     pub(super) gnss_outage: Option<OutageConfig>,
     pub(super) mag_outage: Option<OutageConfig>,
@@ -38,6 +43,7 @@ pub(super) fn simulator_source(source: &FlightSource) -> Result<SimulatorFields<
             seed,
             date,
             start,
+            surroundings,
             wind,
             gnss_outage,
             mag_outage,
@@ -46,6 +52,7 @@ pub(super) fn simulator_source(source: &FlightSource) -> Result<SimulatorFields<
             seed: *seed,
             date: *date,
             start: *start,
+            surroundings: surroundings.as_deref(),
             wind: *wind,
             gnss_outage: *gnss_outage,
             mag_outage: *mag_outage,
@@ -79,6 +86,11 @@ impl Start {
             return Err(section.refuse("speed_m_s: a multirotor begins its mission at rest"));
         }
         Self::new(config, V::LAUNCH_SPEED.unwrap_or_default())
+    }
+
+    /// Where the flight that `config` is about begins, in the air or on the ground.
+    pub(super) fn of_the_flight(config: &StartConfig) -> Result<Self, FlightError> {
+        Self::new(config, 0.0)
     }
 
     /// The start of a boat that is moored where `config` says.
@@ -285,7 +297,7 @@ impl Outages {
     }
 }
 
-/// What is around the vehicle that starts at `start`.
+/// The air, the Earth and its field around the vehicle that starts at `start`.
 fn environment(source: &SimulatorFields<'_>, start: &Start) -> Result<Environment, FlightError> {
     let magnetic_field = earth_magnetic_field(&start.place.to_ecef(), date(source.date)?)
         .map_err(|error| Section::new("[source]").refuse(error))?;
@@ -294,6 +306,11 @@ fn environment(source: &SimulatorFields<'_>, start: &Start) -> Result<Environmen
         wind: wind(&source.wind, source.seed)?,
         magnetic_field,
     })
+}
+
+/// What the vehicle can run into.
+pub(super) fn surroundings(source: &SimulatorFields<'_>) -> Result<Surroundings, FlightError> {
+    around::read(source.surroundings).map_err(|error| Section::new("[source]").refuse(format!("surroundings: {error}")))
 }
 
 /// The vehicle at rest at `start` before its mission, with everything around it. It is refused if it lacks a sensor without

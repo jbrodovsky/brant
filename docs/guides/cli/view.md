@@ -47,7 +47,7 @@ The viewer opens on the autopilot's Flight tab:
 
 | Part | What it shows |
 |---|---|
-| Tracks | true track, estimated track, GNSS fixes and commanded path |
+| Tracks | true track, estimated track, GNSS fixes and commanded path, in the [world around the vehicle](#see-the-world-around-the-vehicle) |
 | What the autopilot does | mode, manoeuvre, failsafe and failed parts |
 | What it can trust | navigation doubts, active position source and heard sources |
 | The plots | commanded and flown height, speed, climb rate and course, cross-track error and rotors |
@@ -59,9 +59,29 @@ Switch to the Navigation tab to inspect position, velocity and attitude errors a
 
 ![The errors of position, velocity and attitude in the same flight. The bounds open while there is no GNSS, and the errors of position and velocity stay between them.](../../figures/view_navigation.png)
 
-A [`sail`](sail.md) log has the same tabs. A [`drive`](drive.md) log omits the autopilot tab and adds lidar scan points to
-its tracks. The remaining tabs are described in
+A [`sail`](sail.md) log has the same tabs. A [`drive`](drive.md) log omits the autopilot tab and adds the map and the lidar's
+points to its tracks. The remaining tabs are described in
 [strapdown's guide](https://github.com/jbrodovsky/strapdown-rs/blob/v2/docs/tool/view.md).
+
+## See the world around the vehicle
+
+The tracks are drawn in the world that the vehicle was in:
+
+![Three views. A flight past a red keep-out fence, with a hill and the ceiling. A robot in an office, with the map on the floor between the walls. A boat on waves.](../../figures/view_world.png)
+
+| In the view | What it is |
+|---|---|
+| Grey walls, blocks and pillars, green hills | the [surroundings](surroundings.md) |
+| Red volumes | keep-out fences. A keep-in fence is green |
+| Orange planes | the floor and the ceiling of the flight |
+| Orange line and places | the mission, with the number and the kind of each item |
+| Blue surface | the water 20 m around a boat |
+| Blue-grey and white cells on the floor | what a robot's map has as free and as taken. What it hasn't seen is black |
+| Red points | where the beams of the last lidar scan ended |
+| Blue body | the vehicle, as large as it is |
+
+Other programs can read the same from the log. [What a log says about the world](../../reference/world-records.md) lists
+the fields.
 
 ## Limits
 

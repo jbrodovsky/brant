@@ -17,6 +17,8 @@ kind = "simulator"
 seed = 1
 # A floor plan of your own. Without one, it is an office of six rooms.
 #rooms = "my-rooms.toml"
+# What else stands in the rooms, in a file of its own.
+#surroundings = "my-surroundings.toml"
 # Only with `kind = "recording"`: the recorded .mcap drive log to replay.
 #path = "drive.mcap"
 
@@ -193,6 +195,32 @@ east_m = 1.0
 #[[zone]]
 #corners_m = [[4.6, 5.0], [4.6, 7.0], [6.4, 7.0], [6.4, 5.0]]
 #speed_m_s = 0.2
+
+# In place of goals and zones: a ground station that speaks MAVLink, such as QGroundControl.
+# It plans a mission, and a joystick there can steer the robot, which maps the rooms
+# as it goes. MAVLink has no passwords: whoever can send something to `listen` can
+# command it.
+#[mavlink]
+# Where the ground station listens, and where the vehicle does.
+#address = "127.0.0.1:14550"
+#listen = "127.0.0.1:14580"
+#system_id = 1
+# How many seconds pass in the simulation in one real second.
+#speed = 1.0
+# How far the sea is above the ellipsoid here, for the heights that are shown.
+#geoid_height_m = 0.0
+# Only for an aircraft.
+#loiter_radius_m = 120.0
+# A mission file whose fences hold, whatever the ground station wants.
+# Its items aren't flown.
+#fences = "mission.toml"
+
+# Where ODOMETRY messages count from, for a vehicle on the Earth. By default, they
+# are refused.
+#[mavlink.odometry]
+#latitude_deg = 45.0
+#longitude_deg = 10.0
+#height_m = 250.0
 
 # Optional planner preferences for the goals and zones above.
 #[route]

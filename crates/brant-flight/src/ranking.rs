@@ -213,6 +213,17 @@ impl SourceRanking {
         Ok(ranking)
     }
 
+    /// The sources that it names, the best first.
+    pub fn named(&self) -> impl Iterator<Item = PositionSource> + '_ {
+        self.named.iter().flatten().copied()
+    }
+
+    /// Whether a source that it doesn't name counts, after those that it names. `false` after [`only`](Self::only).
+    #[must_use]
+    pub const fn allows_others(&self) -> bool {
+        self.allows_others
+    }
+
     /// The same for a vehicle that navigates in `frame`. Without GNSS there, it is left out wherever it is named.
     pub(crate) const fn in_frame(self, frame: NavigationFrame) -> Self {
         Self {

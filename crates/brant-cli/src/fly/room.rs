@@ -4,7 +4,7 @@ use brant_flight::{ControlFault, MultirotorPilot, indoor_health_limits, indoor_l
 use strapdown::nalgebra::SVector;
 use strapdown::uom::si::f64::{Length, Time};
 use strapdown::uom::si::length;
-use strapdown::{Micros, Vec3};
+use strapdown::{Micros, TangentPlane, Vec3};
 use strapdown_physics::{Earth, Environment, FlightDynamics, Ground, Multirotor, Simulator, SimulatorConfig};
 
 use super::error::{FlightError, Section};
@@ -16,7 +16,9 @@ use super::sources::Sources;
 use super::summary::FlightSummary;
 use super::vehicle::{SimulatedVehicle, X500};
 use super::{check_wind, world};
+use crate::around::Around;
 use crate::config::{FlightConfig, LocalFrameConfig, SensorsConfig, VehicleKind};
+use crate::participation::Invited;
 
 /// How high above the start a return is flown at least, in metres. It has to be below the ceiling.
 const RETURN_HEIGHT: f64 = 1.5;
@@ -26,6 +28,7 @@ pub(super) fn fly(
     config: &FlightConfig,
     frame: &LocalFrameConfig,
     sources: Sources,
+    invited: Invited<'_>,
 ) -> Result<FlightSummary, FlightError> {
     if sources != Sources::All {
         return Err(
@@ -33,7 +36,7 @@ pub(super) fn fly(
         );
     }
     let orders = orders_of(config)?;
-    mission::fly(setup(config, frame)?, orders)
+    mission::fly(setup(config, frame)?, orders, invited)
 }
 
 /// Refuses what [`fly`] would refuse, and too much wind. Nothing is written.
@@ -83,28 +86,24 @@ pub(super) fn would_do_for(config: &FlightConfig) -> bool {
         && LocalFrame::would_take(&config.estimator, &config.arming, config.sensors.as_ref(), &outages)
 }
 
-/// The mission file. There is nothing else that a flight in a room can go by.
+/// What a ground station calls the only vehicle that flies in a room.
+const KIND: brant_mavlink::VehicleKind = brant_mavlink::VehicleKind::Multirotor;
+
+/// The mission file, or the ground station.
 pub(super) fn orders_of(config: &FlightConfig) -> Result<Orders<'_>, FlightError> {
     if config.vehicle.kind != VehicleKind::Multirotor {
         return Err(Section::new("[vehicle]").refuse("kind: only the multirotor flies in a local frame"));
     }
-    if config.mavlink.is_some() {
-        let problem = "a ground station needs latitudes, and a local frame has none";
-        return Err(Section::new("[mavlink]").refuse(problem));
+    if !config.leg.is_empty() {
+        return Err(Section::new("[[leg]]").refuse("a flight in a local frame has none"));
     }
     if config.route.is_some() {
         return Err(Section::new("[route]").refuse("a flight in a local frame needs a mission file"));
     }
-    match &config.mission {
-        Some(mission) if config.leg.is_empty() => Ok(Orders::File(mission)),
-        _ => {
-            Err(Section::new("[mission]")
-                .refuse("a flight in a local frame needs a mission file, and has no `[[leg]]`"))
-        }
-    }
+    mission::orders(config.mission.as_ref(), config.mavlink.as_ref(), true, KIND)
 }
 
-fn setup<'a>(config: &'a FlightConfig, frame: &LocalFrameConfig) -> Result<Setup<'a, X500>, FlightError> {
+pub(super) fn setup<'a>(config: &'a FlightConfig, frame: &LocalFrameConfig) -> Result<Setup<'a, X500>, FlightError> {
     let source = world::simulator_source(&config.source)?;
     LocalFrame::check_outages(&[("gnss_outage", source.gnss_outage), ("mag_outage", source.mag_outage)])?;
     let frame = LocalFrame::new(frame)?;
@@ -117,6 +116,13 @@ fn setup<'a>(config: &'a FlightConfig, frame: &LocalFrameConfig) -> Result<Setup
     Ok(Setup {
         site: Site::Local(Box::new(site)),
         world,
+        around: Around {
+            surroundings: world::surroundings(&source)?,
+            plane: TangentPlane::local(),
+            ground: Length::default(),
+            body: X500::body(),
+            water: None,
+        },
         law: X500::attitude_law(config.controller.kind).map_err(|fault| Section::new("[controller]").refuse(fault))?,
         sources: Sources::All,
         outages: frame.outages(),

@@ -14,7 +14,7 @@ brant-view target/demo/multirotor/flight.mcap
 This is a Python package beside the Rust crates, and no crate depends on it. It adds one tab to
 [strapdown's viewer](https://github.com/jbrodovsky/strapdown-rs/tree/v2/viewer), which has the options and shows the
 navigation. `flight.py` has a handler for each message of the autopilot, and is the place for more. `drive.py` shows the lidar
-of a robot in its rooms.
+of a robot in its rooms, and `world.py` what is around the vehicle.
 
 `just viewer` in the repository flies the two demos and drives through the office, and then checks the format, the lints, the licenses and the tests.
 

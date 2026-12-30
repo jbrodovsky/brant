@@ -6,7 +6,8 @@
 //!
 //! - `flight.mcap`, a [log](strapdown_cli::log) with everything that the estimator was given, its solutions and reports, and
 //!   beside them the truth, the actuators, what the path asked for and what the vehicle was doing. A [replay](mod@strapdown_cli::replay) of it with the same
-//!   estimator gives the same solutions and reports, bit for bit.
+//!   estimator gives the same solutions and reports, bit for bit, unless an [extension](crate::extension) gave an order of the
+//!   sources of positions.
 //! - `track.svg`, a plot of the path, the true track, the estimated one and the fixes from above.
 //! - `height-airspeed.svg`, a plot of the height and the airspeed over time.
 //!
@@ -57,11 +58,16 @@ use strapdown::{
 };
 use strapdown_physics::{Multirotor, Simulator};
 
+use crate::around::Around;
 use crate::config::{
     FlightConfig, FlightSource, Output as OutputConfig, RouteConfig, RoutePlanConfig, RouteStartConfig, StartConfig,
     VehicleKind,
 };
+use crate::extension::{Extension, RunStart, Table};
+use crate::participation::{Invited, Participation};
 use crate::plan::{PlanError, plan_mission};
+use crate::scene::{Environment, SceneRecord};
+use brant_world::Surroundings;
 use strapdown_cli::log::FlightTruth;
 
 pub use crate::size::Size;
@@ -78,10 +84,14 @@ pub use summary::{
     FlightSummary, ImuSwitch, LegSummary, MeasurementSummary, NavigationError, OutageSummary, PartFailure,
 };
 
+pub(crate) use ground_station::{GroundStation, Pace};
+pub(crate) use link::Link;
+pub(crate) use mission::{FenceOrigin, check_in_a_local_frame, fences_for};
+
 use error::Section;
 use legs::PlannedLeg;
 pub(crate) use mission::Orders;
-use mission::{FenceOrigin, Setup, Site};
+use mission::{Setup, Site};
 use navigation::{EstimatorSetup, Navigation};
 use parts::{AnyAttitudeLaw, AnyCourseLaw};
 use recorder::{Moment, Recorder};
@@ -141,18 +151,63 @@ pub fn run_with_warning(config: &FlightConfig, warn: impl FnOnce(&str)) -> Resul
     run_with(config, Sources::All, orders)
 }
 
+/// [`run`], with an [extension](crate::extension) that takes part. `table` is what the config file has for it, and
+/// [`FlightConfig::read_extended`] reads both.
+///
+/// # Errors
+///
+/// Those of [`run`]. It is also a [`FlightError::Setting`] if the extension can't use its `table`, and a
+/// [`BadEnd::Extension`] if it can't go on.
+pub fn run_extended(
+    config: &FlightConfig,
+    extension: &dyn Extension,
+    table: Table,
+) -> Result<FlightSummary, FlightError> {
+    let source = simulator_source(&config.source)?;
+    let plane = match &config.local_frame {
+        Some(_) => TangentPlane::local(),
+        None => Start::of_the_flight(&start_of(config, &source)?)?.plane,
+    };
+    let start = RunStart {
+        seed: source.seed,
+        plane,
+    };
+    run_as(
+        config,
+        Sources::All,
+        orders_of(config)?,
+        Invited::new(extension, table, start),
+    )
+}
+
+/// Lets who is `invited` begin. That is for when the run is prepared, and nothing but the extension can refuse it any more.
+fn take_part(invited: Invited<'_>) -> Result<Participation, FlightError> {
+    invited
+        .begin()
+        .map_err(|(name, cause)| Section::new(&format!("[{name}]")).refuse(cause))
+}
+
 /// [`run`], with only these `sources` of errors and the mission already chosen.
 pub(crate) fn run_with(
     config: &FlightConfig,
     sources: Sources,
     orders: Option<Orders<'_>>,
 ) -> Result<FlightSummary, FlightError> {
+    run_as(config, sources, orders, Invited::default())
+}
+
+fn run_as(
+    config: &FlightConfig,
+    sources: Sources,
+    orders: Option<Orders<'_>>,
+    invited: Invited<'_>,
+) -> Result<FlightSummary, FlightError> {
     if let Some(frame) = &config.local_frame {
-        return room::fly(config, frame, sources);
+        return room::fly(config, frame, sources, invited);
     }
     match config.vehicle.kind {
-        VehicleKind::Multirotor => fly::<X500>(config, sources, orders),
-        VehicleKind::FixedWing => fly::<Aerosonde>(config, sources, orders),
+        VehicleKind::Multirotor => fly::<X500>(config, sources, orders, invited),
+        VehicleKind::FixedWing => fly::<Aerosonde>(config, sources, orders, invited),
     }
 }
 
@@ -321,6 +376,10 @@ pub(crate) fn orders_of(config: &FlightConfig) -> Result<Option<Orders<'_>>, Fli
                 Section::new("[arming]").refuse("it is for a flight from the ground, and legs begin in the air")
             );
         }
+        if config.mission.is_none() && source.surroundings.is_some() {
+            let problem = "surroundings: heights are measured from the ground at the start, and legs begin in the air";
+            return Err(Section::new("[source]").refuse(problem));
+        }
         return Ok(config.mission.as_ref().map(Orders::File));
     };
     let section = Section::new("[mavlink]");
@@ -330,7 +389,11 @@ pub(crate) fn orders_of(config: &FlightConfig) -> Result<Option<Orders<'_>>, Fli
     if !config.leg.is_empty() {
         return Err(section.refuse(format!("there is a `[[leg]]` too, {either}")));
     }
-    Ok(Some(Orders::GroundStation(mavlink, config.vehicle.kind)))
+    let kind = match config.vehicle.kind {
+        VehicleKind::Multirotor => brant_mavlink::VehicleKind::Multirotor,
+        VehicleKind::FixedWing => brant_mavlink::VehicleKind::FixedWing,
+    };
+    Ok(Some(Orders::GroundStation(mavlink, kind)))
 }
 
 /// Plans a mission from `[route]`, deriving `vehicle`, `height_above_ellipsoid_m` and default `wind_m_s` for inline
@@ -393,6 +456,13 @@ fn mission_setup<'a, V: SimulatedVehicle>(
     let start = Start::on_the_ground::<V>(&start_of(config, source)?)?;
     Ok(Setup {
         world: world::simulator_at_rest::<V>(config, source, &start, sources)?,
+        around: Around {
+            surroundings: world::surroundings(source)?,
+            plane: start.plane,
+            ground: start.place.height(),
+            body: <V as SimulatedVehicle>::body(),
+            water: None,
+        },
         site: Site::OnTheEarth(start),
         law: V::attitude_law(config.controller.kind).map_err(|fault| Section::new("[controller]").refuse(fault))?,
         sources,
@@ -441,13 +511,16 @@ fn fly<V: SimulatedVehicle>(
     config: &FlightConfig,
     sources: Sources,
     orders: Option<Orders<'_>>,
+    invited: Invited<'_>,
 ) -> Result<FlightSummary, FlightError> {
     let source = simulator_source(&config.source)?;
     if let Some(orders) = orders {
-        return mission::fly(mission_setup::<V>(config, &source, sources)?, orders);
+        return mission::fly(mission_setup::<V>(config, &source, sources)?, orders, invited);
     }
     let plan = Plan::<V>::new(config, &source)?;
-    Flight::take_off(config, &source, plan, sources)?.fly()
+    let mut flight = Flight::take_off(config, &source, plan, sources)?;
+    flight.participation = take_part(invited)?;
+    flight.fly()
 }
 
 /// The way that a config asks for, which the vehicle can fly.
@@ -491,6 +564,7 @@ struct Flight<V: SimulatedVehicle> {
     sources: Sources,
     outages: Outages,
     imu_failures: ImuFailures,
+    participation: Participation,
     recorder: Recorder,
     total: FlightTotal,
     legs: Vec<PlannedLeg>,
@@ -540,6 +614,13 @@ impl<V: SimulatedVehicle> Flight<V> {
             NavigationFrame::Geodetic,
         )?;
         recorder.start(&estimator_start, &world.state().position, &legs)?;
+        // It begins in the air, so nobody knows how high the ground is.
+        let environment = Environment::new(&Surroundings::default(), None, &<V as SimulatedVehicle>::body());
+        recorder.add_scene(
+            estimator_start.time,
+            &start.plane,
+            &SceneRecord::Environment(environment),
+        )?;
         Ok(Self {
             world,
             autopilot,
@@ -547,6 +628,7 @@ impl<V: SimulatedVehicle> Flight<V> {
             sources,
             outages,
             imu_failures,
+            participation: Participation::default(),
             recorder,
             total: FlightTotal::new(NavigationFrame::Geodetic, outages.gnss),
             legs,
@@ -557,8 +639,9 @@ impl<V: SimulatedVehicle> Flight<V> {
 
     /// Flies to the end of the last leg, and leaves the results in the output folder.
     fn fly(mut self) -> Result<FlightSummary, FlightError> {
-        let flown = self.fly_legs();
-        let summary = self.total.summary(None);
+        let flown = self.introduce().and_then(|()| self.fly_legs());
+        let mut summary = self.total.summary(None);
+        summary.extension = self.participation.summary();
         match flown {
             Ok(()) => {
                 self.recorder.finish()?;
@@ -572,6 +655,12 @@ impl<V: SimulatedVehicle> Flight<V> {
                 log: self.recorder.keep_failed_log().map_err(Box::new),
             }),
         }
+    }
+
+    /// The log has begun.
+    fn introduce(&mut self) -> Result<(), BadEnd> {
+        let items = self.participation.introduce(self.world.time())?;
+        Ok(self.recorder.add_items(&items)?)
     }
 
     fn fly_legs(&mut self) -> Result<(), BadEnd> {
@@ -606,7 +695,17 @@ impl<V: SimulatedVehicle> Flight<V> {
     fn step(&mut self, leg: &PlannedLeg) -> Result<bool, BadEnd> {
         let time = Micros(self.world.time().0.saturating_add(SAMPLE.0));
         self.world.advance(time)?;
-        let events = events_up_to_sample(&mut self.world, self.sources, &self.outages, &mut self.imu_failures)?;
+        let mut events = events_up_to_sample(&mut self.world, self.sources, &self.outages, &mut self.imu_failures)?;
+        // Only when somebody takes part, so that a flight without an extension does what it always did.
+        let solution = (!self.participation.is_nobody()).then(|| self.autopilot.estimator().solution());
+        let items = self
+            .participation
+            .step_to_imu(time, self.world.state(), solution.as_ref(), &mut events)?;
+        if let Some(ranking) = self.participation.take_ranking() {
+            self.autopilot.rank_sources(ranking);
+        }
+        // First of all, so that a flight that ends here has them.
+        self.recorder.add_items(&items)?;
         let mut reports = Vec::new();
         let output = self.autopilot.step(time, &events, &mut |report| reports.push(report));
         self.record(&events, &reports, &output, leg)?;

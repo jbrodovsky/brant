@@ -8,6 +8,8 @@
 [source]
 kind = "simulator"
 seed = 1
+# The walls of the room and what stands in it. The flight fails if the vehicle touches any of that.
+surroundings = "examples/hall.toml"
 
 # A room is nowhere on the Earth. Places are metres north and east of the origin, here a corner of the room, and heights are above it.
 [navigation]

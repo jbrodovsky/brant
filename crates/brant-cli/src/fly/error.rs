@@ -7,12 +7,15 @@ use std::path::PathBuf;
 use brant_flight::{ControlFault, Failure};
 use brant_msgs::message::{Missing, Obstacle};
 use brant_msgs::{FrameError, TooLong, message};
+use brant_world::Touched;
 use strapdown::uom::si::f64::{Length, Time, Velocity};
 use strapdown::uom::si::{length, time, velocity};
 use strapdown::{Micros, NavError};
 
 use super::summary::FlightSummary;
 use crate::config::ConfigError;
+use crate::extension::Cause;
+use crate::participation::Failed;
 use strapdown_cli::files::FileError;
 use strapdown_cli::log::LogError;
 
@@ -137,6 +140,9 @@ pub enum BadEnd {
         /// How fast it was, in any direction.
         speed: Velocity,
     },
+    /// The vehicle touched something of its surroundings.
+    #[error("the vehicle ran into {0}")]
+    RanInto(Touched),
     /// A part of the autopilot has failed for so long that the commander switched the vehicle off.
     #[error("the vehicle was switched off, because a part had failed since {:.3} s: {}",
         .0.since.as_seconds(), .0.fault)]
@@ -150,9 +156,23 @@ pub enum BadEnd {
     /// The autopilot refused a leg.
     #[error("the autopilot refused the leg: {0}")]
     Leg(ControlFault),
+    /// The extension that took part in the flight can't go on.
+    #[error("the extension `{name}` failed: {cause}")]
+    Extension {
+        /// The name of the extension.
+        name: &'static str,
+        /// What it said.
+        cause: Cause,
+    },
     /// Something can't be written to the log, such as a number that is not finite.
     #[error("the log refused what happened: {0}")]
     Log(#[from] LogError),
+}
+
+impl From<Failed> for BadEnd {
+    fn from(Failed { name, cause }: Failed) -> Self {
+        Self::Extension { name, cause }
+    }
 }
 
 fn why_not(reasons: Option<&message::NotReady>) -> String {

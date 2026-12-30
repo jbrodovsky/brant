@@ -3,7 +3,9 @@
 use std::fmt;
 use std::path::Path;
 
-use brant_flight::{Geofence, GeofenceError, Mission, MissionError, MissionItem, Place};
+use brant_flight::{
+    Geofence, GeofenceError, HeightLimits, HeightLimitsError, Mission, MissionError, MissionItem, Place,
+};
 use serde::{Deserialize, Deserializer};
 use strapdown::uom::si::f64::{Length, Time};
 use strapdown::uom::si::{length, time};
@@ -46,6 +48,9 @@ use super::sections::{numbered_sections, part_section};
 ///     [[fence]]
 ///     kind = "keep-in"
 ///     corners_m = [[-1500, -1500], [2500, -1500], [2500, 1500], [-1500, 1500]]
+///
+///     [heights]
+///     ceiling_m = 120
 /// "#;
 /// let config: MissionConfig = toml::from_str(file)?;
 /// assert_eq!(config.mission()?.items().len(), 5);
@@ -64,6 +69,9 @@ pub struct MissionConfig {
     #[serde(default, deserialize_with = "fence_sections")]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub fence: Vec<FenceConfig>,
+    /// How low and how high it may fly. Without it, that is anywhere.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub heights: Option<HeightsConfig>,
 }
 
 /// One part of a mission, as [`MissionItem`] describes it. In a file, `kind` says which.
@@ -119,6 +127,29 @@ pub struct FenceConfig {
     /// Its corners, one after the other: how far north each one is, and how far east.
     /// Unit: metres. Default: required.
     pub corners_m: Vec<[f64; 2]>,
+    /// Where a "keep-out" begins, for a volume that the vehicle may fly under. Without it, that is on the ground.
+    /// Unit: metres. Default: omitted; see the description for its effect.
+    pub bottom_m: Option<f64>,
+    /// Where a "keep-out" ends, for a volume that the vehicle may fly over. Without it, it reaches to the sky.
+    ///
+    /// A planned route never flies over a fence or under one, whatever its heights are.
+    /// Unit: metres. Default: omitted; see the description for its effect.
+    pub top_m: Option<f64>,
+}
+
+/// [`HeightLimits`], from the same zero as the corners of a fence: the start, or the origin of a local frame.
+///
+/// A mission that leads out of them isn't flown, and a vehicle that gets out of them returns. A boat has no height, so its
+/// mission can't have any limits.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HeightsConfig {
+    /// The vehicle has to stay above this height, but for its take-off, its return and its landing.
+    /// Unit: metres. Default: omitted; see the description for its effect.
+    pub floor_m: Option<f64>,
+    /// The vehicle has to stay below this height.
+    /// Unit: metres. Default: omitted; see the description for its effect.
+    pub ceiling_m: Option<f64>,
 }
 
 /// On which side of a fence the vehicle has to be.
@@ -140,7 +171,18 @@ pub struct FenceError {
     pub number: usize,
     /// What is wrong with it.
     /// Unit: none (dimensionless or a table). Default: required.
-    pub cause: GeofenceError,
+    pub cause: FenceProblem,
+}
+
+/// Why a section can't be a fence.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum FenceProblem {
+    /// It can't be one.
+    #[error(transparent)]
+    Geofence(#[from] GeofenceError),
+    /// It has a bottom or a top, and the vehicle has to stay inside.
+    #[error("only a \"keep-out\" can have a bottom_m or a top_m, and `[heights]` is what limits the height")]
+    HeightsOfKeepIn,
 }
 
 fn item_sections<'de, D: Deserializer<'de>>(sections: D) -> Result<Vec<ItemConfig>, D::Error> {
@@ -157,7 +199,8 @@ impl MissionConfig {
     /// # Errors
     ///
     /// Returns a [`ConfigError`] if the file cannot be read, is not TOML, lacks a key, or has a key or a part that is not
-    /// known. [`mission`](Self::mission) and [`geofences`](Self::geofences) check the values.
+    /// known. [`mission`](Self::mission), [`geofences`](Self::geofences) and [`height_limits`](Self::height_limits) check the
+    /// values.
     pub fn read(path: &Path) -> Result<Self, ConfigError> {
         super::read_file(path)
     }
@@ -180,15 +223,27 @@ impl MissionConfig {
     pub fn geofences(&self) -> Result<Vec<Geofence>, FenceError> {
         geofences(&self.fence)
     }
+
+    /// How low and how high the vehicle may fly.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`HeightLimitsError`] if a limit isn't finite, or if there is nothing between them.
+    pub fn height_limits(&self) -> Result<HeightLimits, HeightLimitsError> {
+        let HeightsConfig { floor_m, ceiling_m } = self.heights.unwrap_or_default();
+        HeightLimits::new(floor_m.map(meters), ceiling_m.map(meters))
+    }
 }
 
 /// The fences that `configs` describe.
 pub(crate) fn geofences(configs: &[FenceConfig]) -> Result<Vec<Geofence>, FenceError> {
     let fence = |(number, config): (usize, &FenceConfig)| {
         let corners: Vec<_> = config.corners_m.iter().map(|corner| place(*corner)).collect();
+        let [bottom, top] = [config.bottom_m, config.top_m].map(|height| height.map(meters));
         let fence = match config.kind {
-            FenceKind::KeepIn => Geofence::keep_in(&corners),
-            FenceKind::KeepOut => Geofence::keep_out(&corners),
+            FenceKind::KeepIn if bottom.or(top).is_some() => Err(FenceProblem::HeightsOfKeepIn),
+            FenceKind::KeepIn => Geofence::keep_in(&corners).map_err(FenceProblem::from),
+            FenceKind::KeepOut => Geofence::keep_out_volume(&corners, bottom, top).map_err(FenceProblem::from),
         };
         fence.map_err(|cause| FenceError { number, cause })
     };
@@ -249,6 +304,10 @@ impl fmt::Display for MissionConfig {
             section(f, "fence")?;
             fence.fmt(f)?;
         }
+        if let Some(heights) = &self.heights {
+            let gap = if is_first { "" } else { "\n" };
+            write!(f, "{gap}[heights]\n{heights}")?;
+        }
         Ok(())
     }
 }
@@ -277,6 +336,21 @@ impl fmt::Display for ItemConfig {
 }
 
 /// Its keys, one in each line.
+impl fmt::Display for HeightsConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write_optional(f, &[("floor_m", self.floor_m), ("ceiling_m", self.ceiling_m)])
+    }
+}
+
+/// The keys that have a number, one in each line.
+fn write_optional(f: &mut fmt::Formatter<'_>, keys: &[(&str, Option<f64>)]) -> fmt::Result {
+    let mut given = keys
+        .iter()
+        .filter_map(|(key, number)| number.map(|number| (key, number)));
+    given.try_for_each(|(key, number)| writeln!(f, "{key} = {number:?}"))
+}
+
+/// Its keys, one in each line.
 impl fmt::Display for FenceConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let kind = match self.kind {
@@ -284,13 +358,14 @@ impl fmt::Display for FenceConfig {
             FenceKind::KeepOut => "keep-out",
         };
         writeln!(f, "kind = \"{kind}\"")?;
-        writeln!(f, "corners_m = {:?}", self.corners_m)
+        writeln!(f, "corners_m = {:?}", self.corners_m)?;
+        write_optional(f, &[("bottom_m", self.bottom_m), ("top_m", self.top_m)])
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{FenceConfig, FenceKind, ItemConfig, MissionConfig};
+    use super::{FenceConfig, FenceKind, FenceProblem, HeightsConfig, ItemConfig, MissionConfig};
 
     fn read(text: &str) -> Result<MissionConfig, String> {
         toml::from_str(text).map_err(|error| error.to_string())
@@ -316,9 +391,24 @@ mod tests {
             fence: vec![FenceConfig {
                 kind: FenceKind::KeepOut,
                 corners_m: vec![[0.0, 1.5], [-2.0, 1e-9], [3.0, 7.0]],
+                bottom_m: Some(0.1 + 0.2),
+                top_m: None,
             }],
+            heights: Some(HeightsConfig {
+                floor_m: Some(0.1 + 0.2),
+                ceiling_m: Some(120.0),
+            }),
         };
         assert_eq!(read(&config.to_string()), Ok(config));
+        let only_a_ceiling = MissionConfig {
+            heights: Some(HeightsConfig {
+                floor_m: None,
+                ceiling_m: Some(120.0),
+            }),
+            ..MissionConfig::default()
+        };
+        assert_eq!(only_a_ceiling.to_string(), "[heights]\nceiling_m = 120.0\n");
+        assert_eq!(read(&only_a_ceiling.to_string()), Ok(only_a_ceiling));
         assert_eq!(read(""), Ok(MissionConfig::default()));
     }
 
@@ -342,6 +432,16 @@ mod tests {
             for part in parts {
                 assert!(message.contains(part), "no {part:?} in: {message}");
             }
+        }
+    }
+
+    #[test]
+    fn a_fence_to_stay_in_has_no_heights() {
+        for height in ["bottom_m = 10", "top_m = 20"] {
+            let fence = "[[fence]]\nkind = \"keep-in\"\ncorners_m = [[0, 0], [9, 0], [0, 9]]";
+            let config = read(&format!("[[item]]\nkind = \"land\"\n{fence}\n{height}")).unwrap();
+            let refused = config.geofences().unwrap_err();
+            assert_eq!((refused.number, refused.cause), (1, FenceProblem::HeightsOfKeepIn));
         }
     }
 

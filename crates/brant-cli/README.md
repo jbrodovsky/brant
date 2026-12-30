@@ -342,8 +342,9 @@ part of one's own, put an autopilot together from the parts of
 brant fly examples/qgroundcontrol.toml
 ```
 
-With a `[mavlink]` in place of legs and of a `[mission]`, the vehicle stands on the ground until a ground station such
-as QGroundControl sends it a mission and arms it. [The guide](../../docs/guides/cli/qgroundcontrol.md) shows it step by step.
+With a `[mavlink]` in place of legs, of a `[mission]` or of the goals of a drive, the vehicle stands still until a ground station such
+as QGroundControl sends it a mission and arms it. `brant fly`, `brant sail` and `brant drive` all take it. In Hold, a joystick there
+steers the vehicle, which holds again half a second after the last message. [The guide](../../docs/guides/cli/qgroundcontrol.md) shows it step by step.
 It goes through [`brant-mavlink`](../brant-mavlink/).
 
 | Key in `[mavlink]` | Default | Meaning |
@@ -354,6 +355,7 @@ It goes through [`brant-mavlink`](../brant-mavlink/).
 | `speed` | 1 | How many times as fast as the real time the simulation goes |
 | `geoid_height_m` | 0 | The height of the sea above the ellipsoid here, for the heights that are shown |
 | `loiter_radius_m` | 120 | The radius of a fixed-wing's circle if the mission doesn't say one |
+| `fences` | none | A mission file whose `[[fence]]` and `[heights]` hold. Its items aren't flown |
 | `[mavlink.odometry]` | none | The origin of `ODOMETRY` messages: `latitude_deg`, `longitude_deg` and `height_m` above the ellipsoid |
 
 Such a flight can't be repeated bit for bit, because what comes over the network comes when it comes.

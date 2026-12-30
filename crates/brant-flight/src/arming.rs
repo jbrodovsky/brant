@@ -29,6 +29,27 @@ pub enum Obstacle {
         /// The number of the fence.
         fence: usize,
     },
+    /// The mission leads to a height that isn't above the [floor](crate::HeightLimits).
+    BelowFloor {
+        /// The number of the item that does.
+        item: usize,
+    },
+    /// The mission leads to a height that isn't below the [ceiling](crate::HeightLimits).
+    AboveCeiling {
+        /// The number of the item that does.
+        item: usize,
+    },
+    /// The [`return_height`](crate::CommanderConfig::return_height) isn't below the [ceiling](crate::HeightLimits). The vehicle
+    /// would climb there if something went wrong, also in a mission without a waypoint.
+    ReturnsAboveCeiling,
+    /// The way back from an item leads across a fence, though the way there doesn't. A vehicle flies back higher, no lower than at
+    /// its [`return_height`](crate::CommanderConfig::return_height), and climbs there from any place on its way.
+    ReturnsAcrossFence {
+        /// The number of the item.
+        item: usize,
+        /// The number of the fence.
+        fence: usize,
+    },
     /// The fences are in another [frame](NavigationFrame) than the one that the vehicle navigates in: one is on the Earth, and the
     /// other is local. So nobody knows where they are.
     FencesInOtherFrame,
@@ -60,6 +81,15 @@ impl fmt::Display for Obstacle {
                 )
             }
             Self::CrossesFence { item, fence } => write!(f, "item {item} of the mission leads across fence {fence}"),
+            Self::BelowFloor { item } => write!(f, "item {item} of the mission isn't above the floor"),
+            Self::AboveCeiling { item } => write!(f, "item {item} of the mission isn't below the ceiling"),
+            Self::ReturnsAcrossFence { item, fence } => {
+                write!(
+                    f,
+                    "the way back from item {item} of the mission leads across fence {fence}"
+                )
+            }
+            Self::ReturnsAboveCeiling => write!(f, "the height of the way back isn't below the ceiling"),
             Self::FencesInOtherFrame => {
                 write!(f, "the fences are in another navigation frame than the vehicle")
             }

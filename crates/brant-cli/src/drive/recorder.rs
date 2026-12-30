@@ -17,6 +17,7 @@ use strapdown_physics::{BodyState, VehicleId};
 
 use super::{DriveError, ScanRecord};
 use crate::config::Output;
+use crate::scene::SceneRecord;
 
 /// The only robot of a drive.
 const ROBOT: VehicleId = VehicleId(0);
@@ -146,6 +147,26 @@ impl Recorder {
         let (name, solution) = (self.name.to_owned(), *solution);
         self.log.write(ROBOT, &LogItem::Solution { name, solution })?;
         self.log.write(ROBOT, &LogItem::Truth(*truth))
+    }
+
+    /// Records something to draw, whose places are on this `plane`.
+    pub(super) fn add_scene(
+        &mut self,
+        time: Micros,
+        plane: &TangentPlane,
+        record: &SceneRecord,
+    ) -> Result<(), LogError> {
+        let item = record.to_item(time, plane.into()).map_err(|cause| LogError::Encode {
+            path: self.unfinished_log.path().to_owned(),
+            channel: format!("/extra/{}", record.name()),
+            cause,
+        })?;
+        self.log.write(ROBOT, &item)
+    }
+
+    /// Records what an extension wants in the log.
+    pub(super) fn add_items(&mut self, items: &[LogItem]) -> Result<(), LogError> {
+        items.iter().try_for_each(|item| self.log.write(ROBOT, item))
     }
 
     /// Records a scan, and where it puts the robot on its map.

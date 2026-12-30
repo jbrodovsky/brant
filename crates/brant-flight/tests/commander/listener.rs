@@ -25,6 +25,8 @@ pub(crate) struct Told {
 /// What a [`Listener`] was told, and what it says and wants in the place of a [`StandIn`].
 #[derive(Default)]
 pub(crate) struct Script {
+    /// Whether it has no height of its own, as a robot on wheels.
+    pub(crate) stays_down: Cell<bool>,
     pub(crate) told: RefCell<Vec<Told>>,
     /// The speed on all lines, in m/s. The path refuses zero.
     pub(crate) speed: Cell<f64>,
@@ -78,6 +80,10 @@ impl Manoeuvres for Listener {
 
     fn check(&self, manoeuvre: &Manoeuvre) -> Result<(), ControlFault> {
         self.vehicle.check(manoeuvre)
+    }
+
+    fn can_lose_height(&self) -> bool {
+        !self.script.stays_down.get()
     }
 }
 

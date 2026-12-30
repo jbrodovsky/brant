@@ -23,7 +23,8 @@ A trip as its file has it, before the estimator is told of the sensors.
 | `arming` | ArmingConfig | `{"height_m":5.0,"most_imu_noise":null,"position_m":3.0}` | none | How well the boat has to know where it is before it is let go. Unit: none (dimensionless or a table). Default: `ArmingConfig::default()`. |
 | `estimator` | EstimatorConfig or null | `null` | none | The estimator with which the autopilot sails, or that replays a recording. Its defaults are those of a flight. Required when `[source]` is `"simulator"`; when replaying a recording, omitting it selects an EKF with rollback. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `guidance` | GuidanceConfig or null | `null` | none | The law that steers along a line. Required when `[source]` is `"simulator"`; omitted when replaying a recording. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
-| `mission` | MissionSource or null | `null` | none | Where to go, as a mission file. A simulated trip has either `[mission]` or `[route]`, and not both. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `mavlink` | MavlinkConfig or null | `null` | none | The ground station that plans the mission instead, and commands the boat. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `mission` | MissionSource or null | `null` | none | Where to go, as a mission file. A simulated trip has one of `[mission]`, `[route]` and `[mavlink]`. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `navigation` | NavigationConfig or null | `null` | none | Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `output` | Output | `required` | none | Where the results go. Unit: none (dimensionless or a table). Default: required. |
 | `route` | SailRouteConfig or null | `null` | none | A route to plan automatically around fences on the water, in place of `[mission]`. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
@@ -160,8 +161,10 @@ A `Geofence`.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
+| `bottom_m` | ["number","null"] | `omit; see description` | m | Where a "keep-out" begins, for a volume that the vehicle may fly under. Without it, that is on the ground. Unit: metres. Default: omitted; see the description for its effect. |
 | `corners_m` | array of array of number | `required` | m | Its corners, one after the other: how far north each one is, and how far east. Unit: metres. Default: required. |
 | `kind` | FenceKind | `required` | none | On which side of it the vehicle has to be. Unit: none (dimensionless or a table). Default: required. |
+| `top_m` | ["number","null"] | `omit; see description` | m | Where a "keep-out" ends, for a volume that the vehicle may fly over. Without it, it reaches to the sky.  A planned route never flies over a fence or under one, whatever its heights are. Unit: metres. Default: omitted; see the description for its effect. |
 
 ### FenceKind
 
@@ -361,6 +364,21 @@ A PNI RM3100, 100 times a second.
 
 ["rm3100"]
 
+### MavlinkConfig
+
+Opens a flight, a trip or a drive to a ground station that speaks MAVLink, such as QGroundControl.  The vehicle then stands still until somebody sends it a mission and arms it, and the simulated time passes as fast as the real one. So the same config doesn't give the same flight twice.  **MAVLink has no passwords.** Whoever can send to `listen` can command the vehicle. By default, that is only this computer.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `address` | string | `"127.0.0.1:14550"` | none | Where the ground station listens, as a host and a UDP port. QGroundControl's port is 14550. Unit: none (dimensionless or a table). Default: `"127.0.0.1:14550"`. |
+| `fences` | ["string","null"] | `null` | none | A mission file whose fences and height limits hold for whatever the ground station wants. Its items aren't flown. Over MAVLink itself, no fence can be set. The path is relative to the folder in which the program runs. Unit: path. Default: omitted; see the description for its effect. |
+| `geoid_height_m` | number | `0.0` | m | How far mean sea level is above the ellipsoid, in metres. It only changes the heights that a ground station shows. Unit: metres. Default: `0.0`. |
+| `listen` | string | `"127.0.0.1:14580"` | none | The address and the UDP port that the vehicle listens at. Whoever sends something there hears the vehicle too. Unit: none (dimensionless or a table). Default: `"127.0.0.1:14580"`. |
+| `loiter_radius_m` | number | `120.0` | m | The radius of the circles that a fixed-wing flies where the mission names none, in metres. Unit: metres. Default: `120.0`. |
+| `odometry` | OdometryConfig or null | `null` | none | Where the local frame of `ODOMETRY` messages has its origin, for a vehicle on the Earth. Without it, they are refused. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `speed` | number | `1.0` | none | How many seconds of the flight pass in one real second. Unit: none (dimensionless or a table). Default: `1.0`. |
+| `system_id` | integer | `1` | none | The vehicle's system id. Unit: none (dimensionless or a table). Default: `1`. |
+
 ### MissionSource
 
 Where a flight has its mission from.
@@ -419,7 +437,7 @@ Where a camera is on a vehicle: from the point whose place is asked for to the l
 
 ### NavigationConfig
 
-Whether a vehicle navigates on the Earth or in a frame of its own, and what it needs there.  `frame` chooses. Without it, a flight and a trip are on the Earth, and a drive is in a local frame. On the command line, `--planar` and `--geodetic` win over it.  - In a **local frame**, positions are north, east and up of an origin that somebody has chosen, such as a corner of the room. There   is no GNSS, no magnetic field and no Earth rate. `start`, `pose` and the two outages are for it. - On the **Earth**, a flight and a trip have their place in `[source.start]`, and a drive the one of its floor plan in   `origin`.  What is only for a local frame is an error in a file that navigates on the Earth. If the flag has chosen that, it is left out, with a warning. A place on the Earth isn't used in a local frame, with a warning too. So one file can be for both frames, unless it has something that a local frame refuses: `[sensors.gnss]`, `[sensors.mag]`, `[sensors.airspeed]`, an outage of GNSS or the magnetometer in `[source]`, or `most_imu_noise` in `[arming]`.  # Examples  ``` use brant_cli::config::{FrameKind, NavigationConfig, PoseConfig, PoseKind};  let section = r#"     frame = "local"     pose = { kind = "motion-capture" } "#; let config = NavigationConfig {     frame: Some(FrameKind::Local),     pose: Some(PoseConfig::new(PoseKind::MotionCapture)),     ..NavigationConfig::default() }; assert_eq!(toml::from_str::<NavigationConfig>(section)?, config); # Ok::<(), toml::de::Error>(()) ```
+Whether a vehicle navigates on the Earth or in a frame of its own, and what it needs there.  `frame` chooses. Without it, a flight and a trip are on the Earth, and a drive is in a local frame. On the command line, `--planar` and `--geodetic` win over it.  - In a **local frame**, positions are north, east and up of an origin that somebody has chosen, such as a corner of the room. There   is no GNSS, no magnetic field and no Earth rate. `start`, `pose` and the two outages are for it. - On the **Earth**, a flight and a trip have their place in `[source.start]`, and a drive the one of its floor plan in   `origin`.  What is only for a local frame is an error in a file that navigates on the Earth. If the flag has chosen that, it is left out, with a warning. A place on the Earth isn't used in a local frame, with a warning too. So one file can be for both frames, unless it has something that a local frame refuses: `[sensors.gnss]`, `[sensors.mag]`, `[sensors.airspeed]`, an outage of GNSS or the magnetometer in `[source]`, or `most_imu_noise` in `[arming]`.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
@@ -441,6 +459,16 @@ Where a vehicle in a local frame is before it sets out, from the origin of the f
 | `ground_m` | number | `0.0` | m | How high the floor or the water is above the origin. A drive has its floor at 0. Unit: metres. Default: `0.0`. |
 | `heading_deg` | number | `required` | degrees | Where the nose points, clockwise from north. From -360 to 360. Unit: degrees. Default: required. |
 | `north_m` | number | `required` | m | How far to the north, in metres. The start is at most 100 km from the origin. Unit: metres. Default: required. |
+
+### OdometryConfig
+
+The place from which `ODOMETRY` messages count, to the north, to the east and down.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `height_m` | number | `required` | m | The height above the ellipsoid, in metres. Unit: metres. Default: required. |
+| `latitude_deg` | number | `required` | degrees | The latitude, in degrees. Unit: degrees. Default: required. |
+| `longitude_deg` | number | `required` | degrees | The longitude, in degrees. Unit: degrees. Default: required. |
 
 ### OdometryKind
 
@@ -587,12 +615,13 @@ The simulated water: its random numbers, its date, the start, how it moves and w
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
-| `current` | CurrentConfig | `{"to_east_m_s":0.0,"to_north_m_s":0.0}` | none | How the water flows. By default, it stands still. Unit: none (dimensionless or a table). Default: `{"to_east_m_s":0.0,"to_north_m_s":0.0}`. |
+| `current` | CurrentConfig or null | `null` | none | How the water flows. By default, it stands still. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `date` | ["string","null"] | `null` | calendar date | The day of the trip, for the Earth's magnetic field. Unit: calendar date. Default: omitted; required for a geodetic simulation. |
 | `gnss_outage` | OutageConfig or null | `null` | none | A time in which the GNSS receiver gives nothing. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `kind` | ["simulator"] | `required` | none | Selects this variant. |
 | `seed` | integer | `required` | none | Which random numbers the sensors and the waves get. The same config with the same seed gives the same trip, bit for bit. Unit: none (dimensionless or a table). Default: required. |
 | `start` | StartConfig or null | `null` | none | Where the boat is moored. Its height is that of the water, its course is where the nose points, and it has no speed. Unit: none (dimensionless or a table). Default: omitted; required for a geodetic simulation. |
+| `surroundings` | ["string","null"] | `null` | path | A file that says what is around the vehicle: walls, pillars, buildings and hills, and how the water moves. It is a `Surroundings`. The path is relative to the folder in which the program runs.  The trip ends badly if the boat touches something of that. It doesn't see any of it: the fences of its mission are what it knows. Places and heights are measured from where the boat is moored, or in a local frame from its origin. If the file has a `[water]`, leave out `current` and `waves` here. Unit: path. Default: omitted; see the description for its effect. |
 | `waves` | WavesConfig or null | `null` | none | The waves. By default, there are none. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 
 ### SailSource variant 2
@@ -668,7 +697,7 @@ An external sensor package.
 
 ### SensorsConfig
 
-The sensors that a vehicle carries. One that is `None` isn't there.  Some of them are inputs: they show how the vehicle moves, and move the estimate on from one moment to the next. These are the IMU and odometry from wheels or a camera, and a package needs one of them. The others correct the estimate, or tell the autopilot something that the estimator doesn't use.  **The autopilot of a flight moves on with an IMU, so `run` refuses a package without one.** It simulates and logs odometry, and its estimator leaves that unused. The robot of a drive uses both, in any mix, and no sensor but these and the lidar.  One from the ground also needs the magnetometer and GNSS, to find its heading and its place before it takes off.  In a file, a section without keys is a sensor with the defaults below. A `model` puts the numbers of a datasheet in their place, and a number that is stated wins over both.  # Examples  ``` use brant_cli::config::{BaroConfig, BaroModel, GnssConfig, ImuConfig, SensorsConfig};  let file = r#"     [imu]     noise_scale = 3.0      [gnss]     lever_arm_m = [0.1, 0.0, -0.2]      [baro]     model = "bmp388" "#; let package = SensorsConfig {     imu: vec![ImuConfig { noise_scale: 3.0, ..ImuConfig::default() }],     gnss: Some(GnssConfig { lever_arm_m: [0.1, 0.0, -0.2], ..GnssConfig::default() }),     baro: Some(BaroConfig { model: Some(BaroModel::Bmp388), ..BaroConfig::default() }),     ..SensorsConfig::default() }; assert_eq!(toml::from_str::<SensorsConfig>(file)?, package); # Ok::<(), toml::de::Error>(()) ```
+The sensors that a vehicle carries. One that is `None` isn't there.  Some of them are inputs: they show how the vehicle moves, and move the estimate on from one moment to the next. These are the IMU and odometry from wheels or a camera, and a package needs one of them. The others correct the estimate, or tell the autopilot something that the estimator doesn't use.  **The autopilot of a flight moves on with an IMU, so `run` refuses a package without one.** It simulates and logs odometry, and its estimator leaves that unused. The robot of a drive uses both, in any mix, and no sensor but these and the lidar.  One from the ground also needs the magnetometer and GNSS, to find its heading and its place before it takes off.  In a file, a section without keys is a sensor with the defaults below. A `model` puts the numbers of a datasheet in their place, and a number that is stated wins over both.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
@@ -767,7 +796,7 @@ Standard deviations of what the place is worked out from.
 
 ### TagsConfig
 
-A camera on a vehicle and tags of known places.  # Examples  ``` use brant_cli::config::{Surface, TagsConfig};  let file = r#"     calibration = "camera.yaml"      [[tags]]     number = 7     size_m = 0.2     north_m = 5.0     east_m = 0.0     height_m = 1.5     on = "wall"     direction_deg = 180.0 "#; let config: TagsConfig = toml::from_str(file)?; assert_eq!(config.tags[0].on, Surface::Wall); assert_eq!(config.uncertainty.corner_px, 0.3); # Ok::<(), toml::de::Error>(()) ```
+A camera on a vehicle and tags of known places.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |

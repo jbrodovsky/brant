@@ -232,7 +232,7 @@ fn fly_through_an_outage(name: &str, has_source: bool) -> Flown {
     let source = crate::fly::world::simulator_source(&config.source).unwrap();
     let mut flight = MissionFlight::<X500>::prepare(
         mission_setup(&config, &source, Sources::All).unwrap(),
-        Orders::GroundStation(&mavlink, config.vehicle.kind),
+        Orders::GroundStation(&mavlink, VehicleKind::Multirotor),
     )
     .unwrap();
     let mut others = Others {
