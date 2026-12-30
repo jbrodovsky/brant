@@ -59,7 +59,7 @@ mod drive_record;
 mod error;
 mod finder;
 mod picture;
-mod pilot;
+pub(crate) mod pilot;
 mod place;
 mod recorder;
 pub mod replay;

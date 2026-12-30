@@ -46,7 +46,10 @@ impl core::fmt::Debug for ControlLoop<'_> {
 }
 
 /// Shows `see` the loops of an autopilot of these parts, in the order in which each feeds the next one.
-pub(crate) fn each_loop_of<L, A, V>(
+///
+/// This is for whoever wants to know how they are wired without making the autopilot. One that is there already shows them with
+/// [`Autopilot::each_loop`](crate::Autopilot::each_loop).
+pub fn each_loop_of<L, A, V>(
     follower: &PathFollower<L>,
     motion_law: &A,
     vehicle: &V,

@@ -66,6 +66,17 @@ A `diagram` has the names that [`brant diagram`](cli.md) gives:
   object, `None` is `null`, and a variant without fields is its name.
 - **What JSON can't have as a number** is a text: `NaN`, `inf` and `-inf`. So is a signal of a type that prints itself in an unusual way.
 
+## Without a run
+
+`brant diagram` shows the loops of a config before anything flies. With `--json`, it prints the record `/extra/loops`, but for its time:
+
+```bash
+brant diagram examples/fixed-wing.toml
+brant diagram examples/fixed-wing.toml --json
+```
+
+It reads only the vehicle and its controller, so the rest of the config can be unfinished or wrong.
+
 ## In your own code
 
 - `Commander::each_loop` of `brant-flight` goes through the same loops. `Diagram` of `brant-blocks`, which every `diagram!` implements,
