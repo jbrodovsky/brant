@@ -543,7 +543,10 @@ impl<'a> Drive<'a> {
         }
         let now = self.robot.now();
         let state = self.robot.true_state_at(now);
-        let items = self.participation.step(now, &state, None, &mut events, &mut scans)?;
+        let solution = Some(self.pilot.solution());
+        let items = self
+            .participation
+            .step(now, &state, solution, &mut events, &mut scans)?;
         self.recorder.add_items(&items)?;
         // The robot hands over its scans last, too.
         let events = events.into_iter().map(Seen::Sensor);

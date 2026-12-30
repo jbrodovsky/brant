@@ -999,6 +999,12 @@ struct InSmoke {
     gives_up: bool,
     taken: u32,
     last: Micros,
+    /// The steps in which it was told where the autopilot thinks it is, and those in which it wasn't.
+    known: u32,
+    unknown: u32,
+    /// How old that was at most, and how far from the truth.
+    late_us: u64,
+    off_m: f64,
 }
 
 impl Extension for Smoke {
@@ -1018,6 +1024,10 @@ impl Extension for Smoke {
             gives_up: table.contains_key("gives_up"),
             taken: 0,
             last: Micros(0),
+            known: 0,
+            unknown: 0,
+            late_us: 0,
+            off_m: 0.0,
         }))
     }
 }
@@ -1025,6 +1035,15 @@ impl Extension for Smoke {
 impl Participant for InSmoke {
     fn step(&mut self, step: &mut Step<'_>) -> Result<(), Cause> {
         self.last = step.time;
+        match step.solution {
+            Some(solution) => {
+                let off = (solution.position - step.state.position).norm().get::<meter>();
+                self.known = self.known.saturating_add(1);
+                self.late_us = self.late_us.max(step.time.0.saturating_sub(solution.time.0));
+                self.off_m = self.off_m.max(off);
+            }
+            None => self.unknown = self.unknown.saturating_add(1),
+        }
         if self.from.is_none_or(|from| step.time < from) {
             return Ok(());
         }
@@ -1049,7 +1068,13 @@ impl Participant for InSmoke {
     fn summary(&self) -> Option<ExtensionSummary> {
         Some(ExtensionSummary {
             text: format!("The smoke took {} scans.", self.taken),
-            results: serde_json::Map::from_iter([("last_us".into(), self.last.0.into())]),
+            results: serde_json::Map::from_iter([
+                ("last_us".into(), self.last.0.into()),
+                ("known".into(), self.known.into()),
+                ("unknown".into(), self.unknown.into()),
+                ("late_us".into(), self.late_us.into()),
+                ("off_m".into(), self.off_m.into()),
+            ]),
         })
     }
 }
@@ -1083,6 +1108,15 @@ fn an_extension_takes_part_in_a_drive() {
     assert!(!scans.is_empty() && scans.iter().all(|time| *time < 5_000_000));
     assert_eq!((begins, taken.first()), (1, Some(&5_000_000)));
     assert_eq!(taken.last().copied(), said.results["last_us"].as_u64());
+    // It was told in every step where the pilot thought the robot was: 10 ms ago, and in the frame of the room.
+    assert_eq!(said.results["late_us"], serde_json::json!(10_000));
+    let told = |key: &str| said.results[key].as_f64().unwrap();
+    assert!(
+        told("known") > 1_000.0 && said.results["unknown"] == serde_json::json!(0),
+        "{:?}",
+        said.results
+    );
+    assert!(told("off_m") < 0.1, "{:?}", said.results);
 }
 
 #[test]

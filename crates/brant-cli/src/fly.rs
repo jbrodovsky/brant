@@ -694,10 +694,11 @@ impl<V: SimulatedVehicle> Flight<V> {
         let time = Micros(self.world.time().0.saturating_add(SAMPLE.0));
         self.world.advance(time)?;
         let mut events = events_up_to_sample(&mut self.world, self.sources, &self.outages, &mut self.imu_failures)?;
-        let solution = self.autopilot.estimator().solution();
+        // Only when somebody takes part, so that a flight without an extension does what it always did.
+        let solution = (!self.participation.is_nobody()).then(|| self.autopilot.estimator().solution());
         let items = self
             .participation
-            .step_to_imu(time, self.world.state(), Some(&solution), &mut events)?;
+            .step_to_imu(time, self.world.state(), solution.as_ref(), &mut events)?;
         if let Some(ranking) = self.participation.take_ranking() {
             self.autopilot.rank_sources(ranking);
         }

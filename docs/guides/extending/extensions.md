@@ -22,6 +22,16 @@ step before the autopilot does. This one takes the fixes away above some height:
 
 A step has the true state of the vehicle. Use it to simulate something, and never to help the autopilot, which couldn't know it.
 
+It also has `solution`: where the autopilot thought the vehicle was after the step before, and how sure it was. A sensor of yours
+that needs a first guess, such as one that compares what it sees with a map, starts from that, as it would on a real vehicle:
+
+```rust
+--8<-- "crates/brant-cli/tests/fly/extensions.rs:solution"
+```
+
+The solution is in the frame of `RunStart::plane`: on the Earth, or in the local frame of a room or a field. A mission and a trip
+have none until the vehicle is armed.
+
 ### Make it a program
 
 `cli::run` is the whole command line of `brant`, so your program takes the same commands and options:
