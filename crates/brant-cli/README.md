@@ -1,11 +1,9 @@
 # brant-cli
 
-The command-line tool of [Brant](../../README.md). The binary is `brant`. Its commands: `setup` makes a config
-file to start from, `fly` flies a multirotor or a fixed-wing aircraft in a simulator, `budget` says which error of a sensor costs such a flight the most, `plan` finds a route for one of them around forbidden areas and hills, `drive`
-lets a robot map simulated rooms and drive through them, `sail` takes a boat through a mission on simulated water, `tags` says where pictures were taken by the AprilTags in them, `doctor` says what is wrong with the navigation in a flight
-log, also in one of PX4 or ArduPilot, `outage` says how far off that navigation would have been without GNSS, `record` navigates with real sensors and logs what they measure, `convert` turns such a log into one for `replay`, or into
-a Parquet table for analysis, `replay` runs a log through other navigation filters, and `diagram` checks and shows the block diagrams in a Rust file. The guide has a page on [`budget`](../../docs/guides/cli/budget.md), one on [`doctor`](../../docs/guides/cli/doctor.md) and one on
-[`convert`](../../docs/guides/cli/convert.md).
+The command-line tool of [Brant](../../README.md). Use `brant setup` for starter configs and `fly`, `drive` or `sail` to
+run a simulation, replay a recording or record hardware sensors. `doctor` checks logs, measures GNSS-loss drift,
+attributes sensor error and compares filters. `convert` writes MCAP or Parquet from flight logs, and `diagram` checks
+and draws block diagrams from Rust source. Follow the [command-line guide](../../docs/guides/cli/index.md) for each task.
 
 ## Installing
 
@@ -25,9 +23,8 @@ brant setup > flight.toml
 brant fly flight.toml
 ```
 
-The first command prints a config for `brant fly` that works as it is. It has every option: what isn't needed is
-commented out, with its default and what it does. `brant setup route`, `brant setup mission`,
-`brant setup drive` and `brant setup sail` print a file for `brant plan`, a mission file and one for `brant drive` and `brant sail`.
+The first command prints a working config for `brant fly` with optional settings commented out.
+Use `brant setup mission`, `brant setup drive` or `brant setup sail` to print the other templates.
 
 ```bash
 brant setup --guided
@@ -95,7 +92,7 @@ brant fly examples/demo/fixed-wing.toml
 ```
 
 With a `[mission]` in place of legs, the vehicle starts at rest on the ground and ends there. The section names a
-[mission file](#planning-a-mission), such as one that `brant plan` wrote. Both vehicles of the demo fly the same one.
+mission file. Both vehicles of the demo fly the same one. Use `[route]` for [mission planning](#planning-a-mission).
 
 Two programs take part, as on a real vehicle. One is the autopilot with its `Commander`, which aligns itself, arms, flies
 the mission and watches for failures. The other stands for the computer beside it: it uploads the mission, asks to arm
@@ -365,18 +362,21 @@ Such a flight can't be repeated bit for bit, because what comes over the network
 
 ## Planning a mission
 
-```bash
-brant plan examples/route.toml -o target/mission.toml
+Set `[route]` in a flight config and run it with `brant fly` to plan a mission around hills and fences before take-off.
+For a separate route file, use:
+
+```toml
+[route]
+file = "examples/route.toml"
 ```
 
-This plans a flight to a goal and back: take off, fly around forbidden areas and hills, loiter at the goal, return the
-same way and land. The route file names the vehicle, the goal, the wind to expect, the hills and the fences. If there is
-no way, the error says what is in it. The [example](../../examples/route.toml) explains each key.
+The planned flight takes off, flies around the obstacles, loiters at the goal, returns the same way and lands.
+The route file names the vehicle, goal, expected wind, hills and fences. If there is no route, the error says what
+blocks it. The [flight guide](../../docs/guides/cli/fly.md#plan-a-route-around-hills-and-fences) shows how to run it.
 
-The mission file has the items of the mission and the fences. The corners of the fences are in metres from `[source.start]`, and
-stay there. In a [local frame](../../docs/guides/cli/navigation-frame.md), they are in metres from the origin of the frame, wherever
-`[navigation.start]` is. The items are in metres from where the vehicle believes that it stands when it is armed, which is off by the
-error of GNSS or of what else shows the position. So let the clearance cover that error, too:
+An explicit mission file has the items of the mission and the fences. The corners of the fences are in metres from `[source.start]`, and
+stay there. The items are in metres from where the vehicle believes that it stands when it is armed, which is off by the
+error of GNSS. So let the clearance cover that error, too:
 
 ```toml
 [[item]]
@@ -486,7 +486,8 @@ The last two are the messages `OutsideStatus` and `Status` of `brant-msgs`. `str
 The log of a drive has the same format. `/odometry` has what the wheels measured, `/solution/wheels` where the robot is by its wheels
 alone, or `/solution/motion` by other sensors in their place, `/solution/autopilot` where its navigation has it by all of them and the map, and `/extra/scan` each scan of the lidar and where it put the robot on its map. `brant_cli::drive::ScanRecord` reads the last.
 
-That of `brant record` has in `/extra/raw` what the sensors measured while no estimator was running. `brant_logs::read_events` reads it.
+A [hardware recording](../../docs/guides/vehicle/hardware.md) has what the sensors measured while no estimator was
+running in `/extra/raw`. Read those events with `brant_logs::read_events`.
 
 ## License
 

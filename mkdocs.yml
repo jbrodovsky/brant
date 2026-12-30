@@ -138,22 +138,17 @@ nav:
           - Fly with several IMUs: guides/cli/multiple-imus.md
           - Handle late GNSS fixes: guides/cli/late-gnss.md
           - Look at a flight: guides/cli/view.md
-          - Budget: guides/cli/budget.md
-          - Plan: guides/cli/plan.md
           - Drive: guides/cli/drive.md
           - Sail: guides/cli/sail.md
           - Doctor: guides/cli/doctor.md
-          - Outage: guides/cli/outage.md
-          - Record: guides/cli/record.md
-          - Tags: guides/cli/tags.md
           - Convert: guides/cli/convert.md
-          - Replay: guides/cli/replay.md
           - Diagram: guides/cli/diagram.md
           - From Python: guides/cli/python.md
           - QGroundControl: guides/cli/qgroundcontrol.md
       - Your own vehicle:
           - From numbers to a board: guides/vehicle/index.md
           - Builds: guides/vehicle/builds.md
+          - Record real sensors on Linux: guides/vehicle/hardware.md
       - Making it yours:
           - Parts of your own: guides/extending/parts.md
           - Sources of positions: guides/extending/outside.md
@@ -168,7 +163,7 @@ nav:
           - Fly: reference/config-fly.md
           - Drive: reference/config-drive.md
           - Sail: reference/config-sail.md
-          - Plan: reference/config-plan.md
+          - Flight route file: reference/config-plan.md
           - Mission: reference/config-mission.md
           - Surroundings: reference/config-surroundings.md
       - Flight settings: reference/flight-settings.md

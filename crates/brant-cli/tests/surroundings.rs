@@ -6,7 +6,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use brant_cli::config::{CurrentConfig, DriveFile, FlightConfig, MissionSource, SailConfig, WavesConfig, WindConfig};
+use brant_cli::config::{CurrentConfig, DriveFile, FlightConfig, FlightSource, MissionSource, SailConfig, SailSource, WavesConfig, WindConfig};
 use brant_cli::drive::{self, DriveConfig, DriveError, DriveSummary};
 use brant_cli::fly::{self, BadEnd, FlightError, FlightPart, FlightSummary};
 use brant_cli::sail;
@@ -59,6 +59,14 @@ fn example(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples").join(name)
 }
 
+/// Puts what is in this file around the vehicle.
+fn put_around(source: &mut FlightSource, file: PathBuf) {
+    let FlightSource::Simulator { surroundings, .. } = source else {
+        panic!("not simulated");
+    };
+    *surroundings = Some(file);
+}
+
 /// The multirotor in still air, on the Earth.
 fn flight(folder: &Path) -> FlightConfig {
     let mut config = FlightConfig::read(&example("multirotor.toml")).unwrap();
@@ -67,8 +75,10 @@ fn flight(folder: &Path) -> FlightConfig {
         file: folder.join("mission.toml"),
     });
     config.sensors = None;
-    config.source.wind = WindConfig::None {};
-    config.source.surroundings = Some(folder.join("around.toml"));
+    if let FlightSource::Simulator { wind, .. } = &mut config.source {
+        *wind = WindConfig::None {};
+    }
+    put_around(&mut config.source, folder.join("around.toml"));
     config.output.folder = folder.join("out");
     config
 }
@@ -77,7 +87,10 @@ fn trip(folder: &Path) -> SailConfig {
     let mut config = SailConfig::new(folder.join("mission.toml"), folder.join("out"));
     config.estimator.baro = true;
     config.estimator.mag = true;
-    config.source.surroundings = Some(folder.join("around.toml"));
+    let SailSource::Simulator { surroundings, .. } = &mut config.source else {
+        panic!("not simulated");
+    };
+    *surroundings = Some(folder.join("around.toml"));
     config
 }
 
@@ -148,9 +161,9 @@ fn a_multirotor_in_a_room_flies_round_the_pillar_and_not_through_a_wall() {
     config.mission = Some(MissionSource {
         file: example("room-mission.toml"),
     });
-    config.source.surroundings = Some(example("hall.toml"));
+    put_around(&mut config.source, example("hall.toml"));
     assert!(fly::run(&config).unwrap().mission.unwrap().touchdown.is_some());
-    config.source.surroundings = Some(folder.join("around.toml"));
+    put_around(&mut config.source, folder.join("around.toml"));
     assert_eq!(
         ran_into(fly::run(&config)),
         ("wall 1 (glass)".to_owned(), FlightPart::Item(2))

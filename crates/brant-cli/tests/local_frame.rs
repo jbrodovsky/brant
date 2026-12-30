@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 
 use brant_cli::config::{
     ArmingConfig, BaroConfig, ControllerConfig, ControllerKind, CurrentConfig, Date, EstimatorConfig, EstimatorKind,
-    FlightConfig, GnssConfig, GuidanceConfig, LegConfig, LocalFrameConfig, LocalStartConfig, MissionSource,
-    OdometryKind, OdometrySensorConfig, OutageConfig, Output, PoseSensorConfig, SailConfig, SensorsConfig,
-    SimulatorKind, SimulatorSource, StartConfig, VehicleConfig, VehicleKind, WavesConfig, WindConfig,
+    FlightConfig, FlightSource, GnssConfig, GuidanceConfig, LegConfig, LocalFrameConfig, LocalStartConfig,
+    MissionSource, OdometryKind, OdometrySensorConfig, OutageConfig, Output, PoseSensorConfig, SailConfig, SailSource,
+    SensorsConfig, StartConfig, VehicleConfig, VehicleKind, WavesConfig, WindConfig,
 };
 use brant_cli::fly::{FlightError, FlightSummary};
 use brant_cli::{fly, sail};
@@ -88,8 +88,7 @@ fn in_a_room(name: &str, frame: LocalFrameConfig) -> FlightConfig {
     let mission = folder.join("mission.toml");
     fs::write(&mission, ROOM).unwrap();
     FlightConfig {
-        source: SimulatorSource {
-            kind: SimulatorKind::Simulator,
+        source: FlightSource::Simulator {
             seed: 1,
             date: Some(Date {
                 year: 2026,
@@ -122,6 +121,7 @@ fn in_a_room(name: &str, frame: LocalFrameConfig) -> FlightConfig {
         leg: Vec::new(),
         mission: Some(MissionSource { file: mission }),
         mavlink: None,
+        route: None,
         arming: ArmingConfig::default(),
         local_frame: Some(frame),
         output: Output::new(folder.join("out")),
@@ -134,7 +134,9 @@ fn in_a_harbour(name: &str, frame: LocalFrameConfig) -> SailConfig {
     let mission = folder.join("mission.toml");
     fs::write(&mission, HARBOUR).unwrap();
     let mut config = SailConfig::new(mission, folder.join("out"));
-    config.source.start.as_mut().unwrap().latitude_deg = f64::NAN;
+    if let SailSource::Simulator { start: Some(start), .. } = &mut config.source {
+        start.latitude_deg = f64::NAN;
+    }
     config.local_frame = Some(frame);
     config
 }
@@ -343,11 +345,14 @@ fn a_boat_sails_a_mission_in_a_harbour() {
     ] {
         let mut config = in_a_harbour(name, frame);
         config.sensors = sensors;
-        config.source.current = Some(CurrentConfig {
+        let SailSource::Simulator { current, waves, .. } = &mut config.source else {
+            panic!("expected simulator source");
+        };
+        *current = Some(CurrentConfig {
             to_north_m_s: 0.1,
             to_east_m_s: -0.2,
         });
-        config.source.waves = Some(WavesConfig {
+        *waves = Some(WavesConfig {
             height_m: 0.1,
             period_s: 2.5,
             towards_deg: 90.0,
@@ -456,7 +461,10 @@ fn what_a_flight_in_a_room_cant_use_is_refused() {
             config.sensors = Some(sensors);
         }),
         ("[source]: gnss_outage", |config| {
-            config.source.gnss_outage = Some(OutageConfig {
+            let FlightSource::Simulator { gnss_outage, .. } = &mut config.source else {
+                panic!("expected simulator source");
+            };
+            *gnss_outage = Some(OutageConfig {
                 begin_s: 1.0,
                 duration_s: 1.0,
             });
@@ -471,7 +479,10 @@ fn what_a_flight_in_a_room_cant_use_is_refused() {
             config.estimator.name = Some("truth".to_owned());
         }),
         ("[source.wind]", |config| {
-            config.source.wind = WindConfig::Steady {
+            let FlightSource::Simulator { wind, .. } = &mut config.source else {
+                panic!("expected simulator source");
+            };
+            *wind = WindConfig::Steady {
                 to_north_m_s: 40.0,
                 to_east_m_s: 0.0,
             };

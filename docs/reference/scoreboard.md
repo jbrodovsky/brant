@@ -267,8 +267,8 @@ strapdown at [`ef851c646a66`](https://github.com/jbrodovsky/strapdown-rs/tree/ef
 
 ## Related pages
 
-- [Outage](../guides/cli/outage.md): measure GNSS-outage drift on a log of your own.
-- [Replay](../guides/cli/replay.md): replay a log through alternative navigation filters.
+- [Measure drift without GNSS](../guides/cli/doctor.md#measure-drift-without-gnss) on a log of your own.
+- [Compare filters on a recording](../guides/cli/doctor.md#compare-filters-on-a-recording).
 - [Doctor](../guides/cli/doctor.md): diagnose navigation problems in PX4, ArduPilot and Brant logs.
 - [Frames and units](../concepts/frames-and-units.md): how Brant's Earth-fixed frame and local tangent plane work.
 - [Scoreboard generator](https://github.com/jbrodovsky/brant/tree/main/scoreboard): the scripts, flight list and saved scores that build these tables.

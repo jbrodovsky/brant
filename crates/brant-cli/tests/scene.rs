@@ -7,7 +7,7 @@ use std::f64::consts::SQRT_2;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use brant_cli::config::{DriveFile, FlightConfig, MissionSource, PlaceConfig, SailConfig, WavesConfig};
+use brant_cli::config::{DriveFile, FlightConfig, FlightSource, MissionSource, PlaceConfig, SailConfig, SailSource, WavesConfig};
 use brant_cli::drive::{self, DriveConfig};
 use brant_cli::scene::{Environment, FenceVolumes, Frame, ItemKind, PlannedPath, SceneRecord, WaterSurface};
 use brant_cli::{fly, sail};
@@ -118,6 +118,14 @@ fn in_the_log(frame: &Frame, place: Vector3<f64>) -> Vector3<f64> {
     Vector3::from(frame.origin_m) + axes * Vector3::new(place.x, place.y, -place.z)
 }
 
+/// Puts what is in this file around the vehicle.
+fn put_around(source: &mut FlightSource, file: PathBuf) {
+    let FlightSource::Simulator { surroundings, .. } = source else {
+        panic!("not simulated");
+    };
+    *surroundings = Some(file);
+}
+
 #[test]
 fn a_flight_on_the_earth_has_its_hill_its_fences_and_its_mission_where_it_flew() {
     let folder = new_folder("flight");
@@ -129,7 +137,7 @@ fn a_flight_on_the_earth_has_its_hill_its_fences_and_its_mission_where_it_flew()
     config.mission = Some(MissionSource {
         file: folder.join("mission.toml"),
     });
-    config.source.surroundings = Some(folder.join("around.toml"));
+    put_around(&mut config.source, folder.join("around.toml"));
     config.output.folder = folder.join("out");
     fly::run(&config).unwrap();
 
@@ -174,7 +182,7 @@ fn a_flight_in_a_room_has_the_room_and_its_mission_in_the_same_metres() {
     config.mission = Some(MissionSource {
         file: example("room-mission.toml"),
     });
-    config.source.surroundings = Some(example("hall.toml"));
+    put_around(&mut config.source, example("hall.toml"));
     config.output.folder = folder.clone();
     fly::run(&config).unwrap();
     let drawn = Drawn::read(&folder.join("flight.mcap"));
@@ -203,7 +211,10 @@ fn a_trip_on_waves_has_the_water_that_the_boat_floats_on() {
     let mut config = SailConfig::new(folder.join("mission.toml"), folder.join("out"));
     config.estimator.baro = true;
     config.estimator.mag = true;
-    config.source.waves = Some(WavesConfig {
+    let SailSource::Simulator { waves, .. } = &mut config.source else {
+        panic!("not simulated");
+    };
+    *waves = Some(WavesConfig {
         height_m: 0.4,
         period_s: 4.0,
         towards_deg: 90.0,

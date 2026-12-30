@@ -1,5 +1,7 @@
 //! The simulated world of a flight: the wind, the sensors, and the vehicle in steady flight.
 
+use std::path::Path;
+
 use brant_flight::PathPoint;
 use brant_world::Surroundings;
 use strapdown::nalgebra::{UnitQuaternion, Vector3};
@@ -19,8 +21,48 @@ use super::sensors;
 use super::sources::{ErrorSource, Sources};
 use super::vehicle::{SimulatedVehicle, SteadyFlight};
 use crate::around;
-use crate::config::{Date, FlightConfig, OutageConfig, SimulatorSource, StartConfig, WindConfig};
+use crate::config::{Date, FlightConfig, FlightSource, ImuFailureConfig, OutageConfig, StartConfig, WindConfig};
 use strapdown_cli::magnetic_field::earth_magnetic_field;
+
+/// The fields of a simulated flight source.
+pub(super) struct SimulatorFields<'a> {
+    pub(super) seed: u64,
+    pub(super) date: Option<Date>,
+    pub(super) start: Option<StartConfig>,
+    pub(super) surroundings: Option<&'a Path>,
+    pub(super) wind: WindConfig,
+    pub(super) gnss_outage: Option<OutageConfig>,
+    pub(super) mag_outage: Option<OutageConfig>,
+    pub(super) imu_failure: &'a [ImuFailureConfig],
+}
+
+/// Extracts the simulated world settings from `source`, refusing a recording.
+pub(super) fn simulator_source(source: &FlightSource) -> Result<SimulatorFields<'_>, FlightError> {
+    match source {
+        FlightSource::Simulator {
+            seed,
+            date,
+            start,
+            surroundings,
+            wind,
+            gnss_outage,
+            mag_outage,
+            imu_failure,
+        } => Ok(SimulatorFields {
+            seed: *seed,
+            date: *date,
+            start: *start,
+            surroundings: surroundings.as_deref(),
+            wind: *wind,
+            gnss_outage: *gnss_outage,
+            mag_outage: *mag_outage,
+            imu_failure,
+        }),
+        FlightSource::Recording { .. } | FlightSource::Hardware { .. } => {
+            Err(Section::new("[source]").refuse("kind: a simulated flight needs `kind = \"simulator\"`"))
+        }
+    }
+}
 
 /// The start of a flight as the config has it, checked.
 pub(super) struct Start {
@@ -251,19 +293,19 @@ impl Outages {
 }
 
 /// The air, the Earth and its field around the vehicle that starts at `start`.
-fn environment(config: &SimulatorSource, start: &Start) -> Result<Environment, FlightError> {
-    let magnetic_field = earth_magnetic_field(&start.place.to_ecef(), date(config.date)?)
+fn environment(source: &SimulatorFields<'_>, start: &Start) -> Result<Environment, FlightError> {
+    let magnetic_field = earth_magnetic_field(&start.place.to_ecef(), date(source.date)?)
         .map_err(|error| Section::new("[source]").refuse(error))?;
     Ok(Environment {
         earth: Earth::wgs84(),
-        wind: wind(&config.wind, config.seed)?,
+        wind: wind(&source.wind, source.seed)?,
         magnetic_field,
     })
 }
 
 /// What the vehicle can run into.
-pub(super) fn surroundings(config: &FlightConfig) -> Result<Surroundings, FlightError> {
-    around::read(config.source.surroundings.as_deref())
+pub(super) fn surroundings(source: &SimulatorFields<'_>) -> Result<Surroundings, FlightError> {
+    around::read(source.surroundings)
         .map_err(|error| Section::new("[source]").refuse(format!("surroundings: {error}")))
 }
 
@@ -271,6 +313,7 @@ pub(super) fn surroundings(config: &FlightConfig) -> Result<Surroundings, Flight
 /// which it would never get ready.
 pub(super) fn simulator_at_rest<V: SimulatedVehicle>(
     config: &FlightConfig,
+    source: &SimulatorFields<'_>,
     start: &Start,
     sources: Sources,
 ) -> Result<Simulator<V::Airframe, 4>, FlightError> {
@@ -280,9 +323,9 @@ pub(super) fn simulator_at_rest<V: SimulatedVehicle>(
         .as_ref()
         .is_some_and(|mavlink| mavlink.odometry.is_some());
     sensors::check_for_mission(&on_board, positions_from_outside)?;
-    let sensors = sensors::suite(&on_board, sources, config.source.seed)?;
-    let dynamics = V::at_rest(environment(&config.source, start)?, start)
-        .map_err(|error| Section::new("[source.start]").refuse(error))?;
+    let sensors = sensors::suite(&on_board, sources, source.seed)?;
+    let dynamics =
+        V::at_rest(environment(source, start)?, start).map_err(|error| Section::new("[source.start]").refuse(error))?;
     let off = V::for_airframe(&V::actuators_off());
     Simulator::new(dynamics, sensors, off, SimulatorConfig::default())
         .map_err(|error| Section::new("[source]").refuse(error))
@@ -291,13 +334,14 @@ pub(super) fn simulator_at_rest<V: SimulatedVehicle>(
 /// The vehicle in `steady_flight` from `start`, with everything around it.
 pub(super) fn simulator<V: SimulatedVehicle>(
     config: &FlightConfig,
+    source: &SimulatorFields<'_>,
     start: &Start,
     steady_flight: &SteadyFlight<V>,
     sources: Sources,
 ) -> Result<Simulator<V::Airframe, 4>, FlightError> {
-    let source = Section::new("[source]");
+    let section = Section::new("[source]");
     let position = start.place.to_ecef();
-    let environment = environment(&config.source, start)?;
+    let environment = environment(source, start)?;
     let attitude = start.place.ned_to_ecef() * steady_flight.attitude;
     let state = BodyState {
         position,
@@ -306,11 +350,11 @@ pub(super) fn simulator<V: SimulatedVehicle>(
         // It turns with the Earth.
         rate: attitude.inverse() * earth_rate(),
     };
-    let sensors = sensors::suite(&config.sensors_on_board(), sources, config.source.seed)?;
-    let airframe = V::airframe().map_err(|error| source.refuse(error))?;
+    let sensors = sensors::suite(&config.sensors_on_board(), sources, source.seed)?;
+    let airframe = V::airframe().map_err(|error| section.refuse(error))?;
     let dynamics = FlightDynamics::new(airframe, environment, state, steady_flight.lag, Micros(0));
     let actuators = V::for_airframe(&steady_flight.actuators);
-    Simulator::new(dynamics, sensors, actuators, SimulatorConfig::default()).map_err(|error| source.refuse(error))
+    Simulator::new(dynamics, sensors, actuators, SimulatorConfig::default()).map_err(|error| section.refuse(error))
 }
 
 /// How far the estimator's start may be from the true one, and how large the biases of the sensors are.

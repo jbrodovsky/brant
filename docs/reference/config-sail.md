@@ -4,11 +4,11 @@
 
 ## Purpose
 
-Every key accepted by `brant sail` is listed below. This describes simulation configuration; Brant is simulation only.
+Every key accepted by `brant sail` for simulation, replay or hardware capture is listed below.
 
 ## Format
 
-The input is TOML. Paths are relative to the working directory. Unknown keys are errors. A required key has no default; `null` means omit the key (TOML has no null). Defaults that depend on a vehicle, sensor model or other setting are explained in the description. Schemas check the file shape; the command checks physical limits and relationships between settings.
+The input is TOML. Paths are relative to the working directory. Unknown keys are errors. A required key has no default; `null` means omit the key (TOML has no null). Defaults that depend on a vehicle, sensor model or other setting are explained in the description. Schemas check the file shape and the command checks relationships between settings.
 
 ## Keys
 
@@ -21,15 +21,15 @@ A trip as its file has it, before the estimator is told of the sensors.
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
 | `arming` | ArmingConfig | `{"height_m":5.0,"most_imu_noise":null,"position_m":3.0}` | none | How well the boat has to know where it is before it is let go. Unit: none (dimensionless or a table). Default: `ArmingConfig::default()`. |
-| `estimator` | EstimatorConfig | `required` | none | The estimator with which the autopilot sails. Its defaults are those of a flight. Unit: none (dimensionless or a table). Default: required. |
-| `guidance` | GuidanceConfig | `required` | none | The law that steers along a line. Unit: none (dimensionless or a table). Default: required. |
-| `mavlink` | MavlinkConfig or null | `null` | none | The ground station that plans the mission instead, and commands the boat. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
-| `mission` | MissionSource or null | `null` | none | Where to go. A trip has this or `mavlink`. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
-| `navigation` | NavigationConfig or null | `null` | none | In which frame the boat navigates. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `estimator` | EstimatorConfig or null | `null` | none | The estimator with which the autopilot sails, or that replays a recording. Its defaults are those of a flight. Required when `[source]` is `"simulator"`; when replaying a recording, omitting it selects an EKF with rollback. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `guidance` | GuidanceConfig or null | `null` | none | The law that steers along a line. Required when `[source]` is `"simulator"`; omitted when replaying a recording. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `mission` | MissionSource or null | `null` | none | Where to go, as a mission file. A simulated trip has either `[mission]` or `[route]`, and not both. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `navigation` | NavigationConfig or null | `null` | none | Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `output` | Output | `required` | none | Where the results go. Unit: none (dimensionless or a table). Default: required. |
+| `route` | SailRouteConfig or null | `null` | none | A route to plan automatically around fences on the water, in place of `[mission]`. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `sensors` | SensorsSection or null | `null` | none | The sensors on board. `None` is the usual ones. In a file, `[sensors]` is as in that of a flight. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
-| `source` | WaterSource | `required` | none | The simulated water. Unit: none (dimensionless or a table). Default: required. |
-| `vehicle` | BoatConfig | `required` | none | The boat. Unit: none (dimensionless or a table). Default: required. |
+| `source` | SailSource | `required` | none | The simulated water or a recorded log to replay. Unit: none (dimensionless or a table). Default: required. |
+| `vehicle` | BoatConfig or null | `null` | none | The boat. Required when `[source]` is `"simulator"`; omitted when replaying a recording. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 
 ### AirspeedConfig
 
@@ -154,6 +154,31 @@ An unscented Kalman filter.
 
 ["ukf"]
 
+### FenceConfig
+
+A `Geofence`.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `corners_m` | array of array of number | `required` | m | Its corners, one after the other: how far north each one is, and how far east. Unit: metres. Default: required. |
+| `kind` | FenceKind | `required` | none | On which side of it the vehicle has to be. Unit: none (dimensionless or a table). Default: required. |
+
+### FenceKind
+
+On which side of a fence the vehicle has to be.
+
+### FenceKind variant 1
+
+Inside.
+
+["keep-in"]
+
+### FenceKind variant 2
+
+Outside.
+
+["keep-out"]
+
 ### FrameKind
 
 The frames to choose from.
@@ -204,8 +229,8 @@ Crosses towards the leg at an angle that gets smaller the closer the vehicle is.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
-| `approach_angle_deg` | ["number","null"] | `omit; see description` | degrees | The angle far from the leg, in degrees. Unit: degrees. Default: omitted; see the description for its effect. |
-| `gain_per_m` | ["number","null"] | `omit; see description` | 1/m | How soon the angle gets smaller, per metre. At a distance of 1 over this, it is half of the largest. Unit: 1/m. Default: omitted; see the description for its effect. |
+| `approach_angle_deg` | ["number","null"] | `null` | degrees | The angle far from the leg, in degrees. Unit: degrees. Default: omitted; see the description for its effect. |
+| `gain_per_m` | ["number","null"] | `null` | 1/m | How soon the angle gets smaller, per metre. At a distance of 1 over this, it is half of the largest. Unit: 1/m. Default: omitted; see the description for its effect. |
 | `kind` | ["vector-field"] | `required` | none | Selects this variant. |
 
 ### GuidanceConfig variant 2
@@ -215,7 +240,7 @@ Aims at a point of the leg ahead of the vehicle.
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
 | `kind` | ["line-of-sight"] | `required` | none | Selects this variant. |
-| `lookahead_m` | ["number","null"] | `omit; see description` | m | How far ahead, in metres. Unit: metres. Default: omitted; see the description for its effect. |
+| `lookahead_m` | ["number","null"] | `null` | m | How far ahead, in metres. Unit: metres. Default: omitted; see the description for its effect. |
 
 ### GuidanceConfig variant 3
 
@@ -223,9 +248,9 @@ The same with an integral, which takes out a steady distance from the leg.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
-| `integral_gain_m_s` | ["number","null"] | `omit; see description` | m/s | How quickly the integral grows, in m/s. Unit: m/s. Default: omitted; see the description for its effect. |
+| `integral_gain_m_s` | ["number","null"] | `null` | m/s | How quickly the integral grows, in m/s. Unit: m/s. Default: omitted; see the description for its effect. |
 | `kind` | ["integral-line-of-sight"] | `required` | none | Selects this variant. |
-| `lookahead_m` | ["number","null"] | `omit; see description` | m | How far ahead, in metres. Unit: metres. Default: omitted; see the description for its effect. |
+| `lookahead_m` | ["number","null"] | `null` | m | How far ahead, in metres. Unit: metres. Default: omitted; see the description for its effect. |
 
 ### GuidanceConfig variant 4
 
@@ -234,7 +259,19 @@ Flies an arc to a point of the leg that is a fixed distance away.
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
 | `kind` | ["pure-pursuit"] | `required` | none | Selects this variant. |
-| `lookahead_m` | ["number","null"] | `omit; see description` | m | How far away, in metres. Unit: metres. Default: omitted; see the description for its effect. |
+| `lookahead_m` | ["number","null"] | `null` | m | How far away, in metres. Unit: metres. Default: omitted; see the description for its effect. |
+
+### ImuChipConfig
+
+An ICM-42688-P on an SPI bus.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `bus` | string | `required` | none | The device, such as `/dev/spidev0.0`. Unit: path. Default: required. |
+| `bus_speed_hz` | integer | `8000000` | none | The bits per second on the bus. The chip takes 24 million at most. Unit: Hz. Default: `8000000`. |
+| `rate_hz` | integer | `1000` | none | How many samples it takes in a second: 500, 1000, 2000 or 4000. Unit: Hz. Default: `1000`. |
+| `x_axis` | SensorAxis | `required` | none | Where the x-axis that is printed on the chip points. Unit: none (dimensionless or a table). Default: required. |
+| `y_axis` | SensorAxis | `required` | none | Where its y-axis points. Unit: none (dimensionless or a table). Default: required. |
 
 ### ImuConfig
 
@@ -324,21 +361,6 @@ A PNI RM3100, 100 times a second.
 
 ["rm3100"]
 
-### MavlinkConfig
-
-Opens a flight, a trip or a drive to a ground station that speaks MAVLink, such as QGroundControl.  The vehicle then stands still until somebody sends it a mission and arms it, and the simulated time passes as fast as the real one. So the same config doesn't give the same flight twice.  **MAVLink has no passwords.** Whoever can send to `listen` can command the vehicle. By default, that is only this computer.
-
-| Key | Type / values | Default | Unit | Description |
-| --- | --- | --- | --- | --- |
-| `address` | string | `"127.0.0.1:14550"` | none | Where the ground station listens, as a host and a UDP port. QGroundControl's port is 14550. Unit: none (dimensionless or a table). Default: `"127.0.0.1:14550"`. |
-| `fences` | ["string","null"] | `null` | none | A mission file whose fences and height limits hold for whatever the ground station wants. Its items aren't flown. Over MAVLink itself, no fence can be set. The path is relative to the folder in which the program runs. Unit: path. Default: omitted; see the description for its effect. |
-| `geoid_height_m` | number | `0.0` | m | How far mean sea level is above the ellipsoid, in metres. It only changes the heights that a ground station shows. Unit: metres. Default: `0.0`. |
-| `listen` | string | `"127.0.0.1:14580"` | none | The address and the UDP port that the vehicle listens at. Whoever sends something there hears the vehicle too. Unit: none (dimensionless or a table). Default: `"127.0.0.1:14580"`. |
-| `loiter_radius_m` | number | `120.0` | m | The radius of the circles that a fixed-wing flies where the mission names none, in metres. Unit: metres. Default: `120.0`. |
-| `odometry` | OdometryConfig or null | `null` | none | Where the local frame of `ODOMETRY` messages has its origin, for a vehicle on the Earth. Without it, they are refused. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
-| `speed` | number | `1.0` | none | How many seconds of the flight pass in one real second. Unit: none (dimensionless or a table). Default: `1.0`. |
-| `system_id` | integer | `1` | none | The vehicle's system id. Unit: none (dimensionless or a table). Default: `1`. |
-
 ### MissionSource
 
 Where a flight has its mission from.
@@ -347,9 +369,57 @@ Where a flight has its mission from.
 | --- | --- | --- | --- | --- |
 | `file` | string | `required` | path | The mission file, which `MissionConfig` describes. The path is relative to the folder in which the program runs. Unit: path. Default: required. |
 
+### MocapConfig
+
+OptiTrack motion capture over NatNet, with the origin and axes of the hall on Earth.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `heading_sigma_deg` | number | `1.0` | degrees | The heading standard deviation, including uncertainty in the rigid body's alignment. Unit: degrees. Default: `1.0`. |
+| `height_m` | number | `required` | m | The height of the hall origin above the ellipsoid. Unit: metres. Default: required. |
+| `interface` | string | `required` | none | The IPv4 address of this computer on the network connected to Motive. Unit: IPv4 address. Default: required. |
+| `latitude_deg` | number | `required` | degrees | The latitude of the hall origin, north positive. Unit: degrees. Default: required. |
+| `lever_arm_m` | array of number | `[0.0,0.0,0.0]` | m | From the IMU to the rigid-body pivot, along forward, right and down. Unit: metres. Default: `[0.0, 0.0, 0.0]`. |
+| `longitude_deg` | number | `required` | degrees | The longitude of the hall origin, east positive. Unit: degrees. Default: required. |
+| `motive` | string | `required` | none | The IPv4 address of the computer that runs Motive. Unit: IPv4 address. Default: required. |
+| `motive_port` | integer | `1510` | none | The UDP port on which Motive accepts commands. Unit: none (dimensionless or a table). Default: `1510`. |
+| `position_sigma_m` | number | `0.005` | m | The position standard deviation on each axis. A larger marker error reported by Motive takes precedence. Unit: metres. Default: `0.005`. |
+| `rigid_body` | integer | `required` | none | The Streaming ID of the vehicle's rigid body in Motive. Unit: none (dimensionless or a table). Default: required. |
+| `up` | MocapUp | `"y"` | none | Which of Motive's axes points up. Unit: none (dimensionless or a table). Default: `"y"`. |
+| `x_axis_deg` | number | `required` | degrees | The heading of Motive's x-axis, clockwise from north. Unit: degrees. Default: required. |
+
+### MocapUp
+
+Which axis points up in Motive's streaming settings.
+
+### MocapUp variant 1
+
+The y-axis, as in Motive's default.
+
+["y"]
+
+### MocapUp variant 2
+
+The z-axis.
+
+["z"]
+
+### MountingConfig
+
+Where a camera is on a vehicle: from the point whose place is asked for to the lens.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `down_m` | number | `0.0` | m | Down. Unit: metres. Default: `0.0`. |
+| `forward_m` | number | `0.0` | m | Forward. Unit: metres. Default: `0.0`. |
+| `heading_deg` | number | `0.0` | degrees | How far to the right it looks. Unit: degrees. Default: `0.0`. |
+| `pitch_deg` | number | `0.0` | degrees | How far up it looks. Unit: degrees. Default: `0.0`. |
+| `right_m` | number | `0.0` | m | To the right. Unit: metres. Default: `0.0`. |
+| `roll_deg` | number | `0.0` | degrees | How the camera is turned about its line of sight. Unit: degrees. Default: `0.0`. |
+
 ### NavigationConfig
 
-Whether a vehicle navigates on the Earth or in a frame of its own, and what it needs there.  `frame` chooses. Without it, a flight and a trip are on the Earth, and a drive is in a local frame. On the command line, `--planar` and `--geodetic` win over it.  - In a **local frame**, positions are north, east and up of an origin that somebody has chosen, such as a corner of the room. There   is no GNSS, no magnetic field and no Earth rate. `start`, `pose` and the two outages are for it. - On the **Earth**, a flight and a trip have their place in `[source.start]`, and a drive the one of its floor plan in   `origin`.  What is only for a local frame is an error in a file that navigates on the Earth. If the flag has chosen that, it is left out, with a warning. A place on the Earth isn't used in a local frame, with a warning too. So one file can be for both frames, unless it has something that a local frame refuses: `[sensors.gnss]`, `[sensors.mag]`, `[sensors.airspeed]`, an outage of GNSS or the magnetometer in `[source]`, or `most_imu_noise` in `[arming]`.
+Whether a vehicle navigates on the Earth or in a frame of its own, and what it needs there.  `frame` chooses. Without it, a flight and a trip are on the Earth, and a drive is in a local frame. On the command line, `--planar` and `--geodetic` win over it.  - In a **local frame**, positions are north, east and up of an origin that somebody has chosen, such as a corner of the room. There   is no GNSS, no magnetic field and no Earth rate. `start`, `pose` and the two outages are for it. - On the **Earth**, a flight and a trip have their place in `[source.start]`, and a drive the one of its floor plan in   `origin`.  What is only for a local frame is an error in a file that navigates on the Earth. If the flag has chosen that, it is left out, with a warning. A place on the Earth isn't used in a local frame, with a warning too. So one file can be for both frames, unless it has something that a local frame refuses: `[sensors.gnss]`, `[sensors.mag]`, `[sensors.airspeed]`, an outage of GNSS or the magnetometer in `[source]`, or `most_imu_noise` in `[arming]`.  # Examples  ``` use brant_cli::config::{FrameKind, NavigationConfig, PoseConfig, PoseKind};  let section = r#"     frame = "local"     pose = { kind = "motion-capture" } "#; let config = NavigationConfig {     frame: Some(FrameKind::Local),     pose: Some(PoseConfig::new(PoseKind::MotionCapture)),     ..NavigationConfig::default() }; assert_eq!(toml::from_str::<NavigationConfig>(section)?, config); # Ok::<(), toml::de::Error>(()) ```
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
@@ -371,16 +441,6 @@ Where a vehicle in a local frame is before it sets out, from the origin of the f
 | `ground_m` | number | `0.0` | m | How high the floor or the water is above the origin. A drive has its floor at 0. Unit: metres. Default: `0.0`. |
 | `heading_deg` | number | `required` | degrees | Where the nose points, clockwise from north. From -360 to 360. Unit: degrees. Default: required. |
 | `north_m` | number | `required` | m | How far to the north, in metres. The start is at most 100 km from the origin. Unit: metres. Default: required. |
-
-### OdometryConfig
-
-The place from which `ODOMETRY` messages count, to the north, to the east and down.
-
-| Key | Type / values | Default | Unit | Description |
-| --- | --- | --- | --- | --- |
-| `height_m` | number | `required` | m | The height above the ellipsoid, in metres. Unit: metres. Default: required. |
-| `latitude_deg` | number | `required` | degrees | The latitude, in degrees. Unit: degrees. Default: required. |
-| `longitude_deg` | number | `required` | degrees | The longitude, in degrees. Unit: degrees. Default: required. |
 
 ### OdometryKind
 
@@ -486,6 +546,118 @@ A range finder that looks down.
 | `limit_m` | number | `40.0` | m | From how far away it sees the ground, in metres. Unit: metres. Default: `40.0`. |
 | `noise_m` | number | `0.03` | m | The standard deviation of the noise, in metres. Unit: metres. Default: `0.03`. |
 
+### ReceiverConfig
+
+A GNSS receiver of u-blox, from the ninth generation on.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `baud_rate` | ["integer","null"] | `null` | none | The bits per second of its serial port, as the receiver is set. `None` if it is connected with its own USB port. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `interval_s` | number | `0.2` | s | The time from one fix to the next, in seconds. Unit: seconds. Default: `0.2`. |
+| `latency_s` | number | `0.05` | s | How long the receiver calculates before it sends a fix, in seconds. Unit: seconds. Default: `0.05`. |
+| `port` | string | `required` | none | The device, such as one in `/dev/serial/by-id`. Unit: path. Default: required. |
+
+### SailGoalConfig
+
+Where a boat route goes, and how long it holds its place there.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `east_m` | number | `required` | m | How far east it is, in metres from the mooring. Unit: metres. Default: required. |
+| `loiter_s` | ["number","null"] | `null` | s | How long to hold place there, in seconds. `None` returns straight away. Unit: seconds. Default: omitted; see the description for its effect. |
+| `north_m` | number | `required` | m | How far north it is, in metres from the mooring. Unit: metres. Default: required. |
+
+### SailRouteConfig
+
+A route to plan automatically around fences on the water, in place of `[mission]`.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `clearance_m` | number | `required` | m | How close the boat may come to the border of a fence, in metres. The room it needs to turn comes on top. Unit: metres. Default: required. |
+| `fence` | array of FenceConfig | `[]` | none | Where the boat may be. There can be no fence. The planned mission gets them too. Unit: none (dimensionless or a table). Default: `[]`. |
+| `goal` | SailGoalConfig | `required` | none | Where the boat is to go. Unit: none (dimensionless or a table). Default: required. |
+
+### SailSource
+
+Where a trip gets its measurements from: simulated water, a recorded log or real hardware on Linux. In a config file, `kind` says which.
+
+### SailSource variant 1
+
+The simulated water: its random numbers, its date, the start, how it moves and what goes wrong.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `current` | CurrentConfig | `{"to_east_m_s":0.0,"to_north_m_s":0.0}` | none | How the water flows. By default, it stands still. Unit: none (dimensionless or a table). Default: `{"to_east_m_s":0.0,"to_north_m_s":0.0}`. |
+| `date` | ["string","null"] | `null` | calendar date | The day of the trip, for the Earth's magnetic field. Unit: calendar date. Default: omitted; required for a geodetic simulation. |
+| `gnss_outage` | OutageConfig or null | `null` | none | A time in which the GNSS receiver gives nothing. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `kind` | ["simulator"] | `required` | none | Selects this variant. |
+| `seed` | integer | `required` | none | Which random numbers the sensors and the waves get. The same config with the same seed gives the same trip, bit for bit. Unit: none (dimensionless or a table). Default: required. |
+| `start` | StartConfig or null | `null` | none | Where the boat is moored. Its height is that of the water, its course is where the nose points, and it has no speed. Unit: none (dimensionless or a table). Default: omitted; required for a geodetic simulation. |
+| `waves` | WavesConfig or null | `null` | none | The waves. By default, there are none. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+
+### SailSource variant 2
+
+A recorded `.mcap` log to replay through the estimator.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `align` | boolean | `false` | none | Whether to align the estimator from stationary samples at the start of the recording instead of using its recorded start state. Unit: none (dimensionless or a table). Default: `false`. |
+| `date` | ["string","null"] | `null` | calendar date | The day of the trip, for the Earth's magnetic field, when the estimator uses a magnetometer. Unit: calendar date. Default: omitted; see the description for its effect. |
+| `kind` | ["recording"] | `required` | none | Selects this variant. |
+| `path` | string | `required` | path | The recorded log file, relative to the folder in which the program runs. Unit: path. Default: required. |
+
+### SailSource variant 3
+
+Real sensors connected to a Linux computer, recorded to a `.mcap` log while navigating live.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `gnss` | ReceiverConfig | `required` | none | The GNSS receiver. Unit: none (dimensionless or a table). Default: required. |
+| `imu` | ImuChipConfig | `required` | none | The IMU. Unit: none (dimensionless or a table). Default: required. |
+| `kind` | ["hardware"] | `required` | none | Selects this variant. |
+| `mocap` | MocapConfig or null | `null` | none | Optional OptiTrack motion capture in a surveyed hall. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `start` | StartHeadingConfig or null | `null` | none | Which way the boat points at the start. `None` if nobody knows: the estimator then finds it once the boat moves. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+
+### SensorAxis
+
+A direction of the vehicle.
+
+### SensorAxis variant 1
+
+To the front.
+
+["forward"]
+
+### SensorAxis variant 2
+
+To the back.
+
+["backward"]
+
+### SensorAxis variant 3
+
+To the right.
+
+["right"]
+
+### SensorAxis variant 4
+
+To the left.
+
+["left"]
+
+### SensorAxis variant 5
+
+Downwards.
+
+["down"]
+
+### SensorAxis variant 6
+
+Upwards.
+
+["up"]
+
 ### SensorFile
 
 An external sensor package.
@@ -496,7 +668,7 @@ An external sensor package.
 
 ### SensorsConfig
 
-The sensors that a vehicle carries. One that is `None` isn't there.  Some of them are inputs: they show how the vehicle moves, and move the estimate on from one moment to the next. These are the IMU and odometry from wheels or a camera, and a package needs one of them. The others correct the estimate, or tell the autopilot something that the estimator doesn't use.  **The autopilot of a flight moves on with an IMU, so `run` refuses a package without one.** It simulates and logs odometry, and its estimator leaves that unused. The robot of a drive uses both, in any mix, and no sensor but these and the lidar.  One from the ground also needs the magnetometer and GNSS, to find its heading and its place before it takes off.  In a file, a section without keys is a sensor with the defaults below. A `model` puts the numbers of a datasheet in their place, and a number that is stated wins over both.
+The sensors that a vehicle carries. One that is `None` isn't there.  Some of them are inputs: they show how the vehicle moves, and move the estimate on from one moment to the next. These are the IMU and odometry from wheels or a camera, and a package needs one of them. The others correct the estimate, or tell the autopilot something that the estimator doesn't use.  **The autopilot of a flight moves on with an IMU, so `run` refuses a package without one.** It simulates and logs odometry, and its estimator leaves that unused. The robot of a drive uses both, in any mix, and no sensor but these and the lidar.  One from the ground also needs the magnetometer and GNSS, to find its heading and its place before it takes off.  In a file, a section without keys is a sensor with the defaults below. A `model` puts the numbers of a datasheet in their place, and a number that is stated wins over both.  # Examples  ``` use brant_cli::config::{BaroConfig, BaroModel, GnssConfig, ImuConfig, SensorsConfig};  let file = r#"     [imu]     noise_scale = 3.0      [gnss]     lever_arm_m = [0.1, 0.0, -0.2]      [baro]     model = "bmp388" "#; let package = SensorsConfig {     imu: vec![ImuConfig { noise_scale: 3.0, ..ImuConfig::default() }],     gnss: Some(GnssConfig { lever_arm_m: [0.1, 0.0, -0.2], ..GnssConfig::default() }),     baro: Some(BaroConfig { model: Some(BaroModel::Bmp388), ..BaroConfig::default() }),     ..SensorsConfig::default() }; assert_eq!(toml::from_str::<SensorsConfig>(file)?, package); # Ok::<(), toml::de::Error>(()) ```
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
@@ -508,6 +680,7 @@ The sensors that a vehicle carries. One that is `None` isn't there.  Some of the
 | `mag` | MagConfig or null | `null` | none | The magnetometer. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |
 | `odometry` | array of OdometrySensorConfig | `[]` | none | What shows how the vehicle moves over the ground: up to two, each written `[[odometry]]`. Unit: none (dimensionless or a table). Default: `[]`. |
 | `range` | RangeConfig or null | `null` | none | The range finder that looks down, for a landing. The estimator only uses it in a local frame. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |
+| `tags` | TagsConfig or null | `null` | none | A camera, AprilTags of known places, and optional images to locate in the tag map. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 
 ### SensorsSection
 
@@ -525,16 +698,6 @@ A package file.
 
 SensorFile
 
-### SimulatorKind
-
-The kind of a flight's source.
-
-### SimulatorKind variant 1
-
-The simulator.
-
-["simulator"]
-
 ### StartConfig
 
 Where a flight starts, and how.  With legs, the vehicle is in the air already, in steady flight. With a mission, it stands on the ground: a multirotor on its feet, and a fixed-wing on a launcher.
@@ -547,20 +710,72 @@ Where a flight starts, and how.  With legs, the vehicle is in the air already, i
 | `longitude_deg` | number | `required` | degrees | The longitude, in degrees. Unit: degrees. Default: required. |
 | `speed_m_s` | ["number","null"] | `null` | m/s | The speed, in m/s: over the ground for a multirotor, and through the air for a fixed-wing. `None` is 0 for the first, and 25 for the second.  With a mission, it is how fast a fixed-wing leaves its launcher, over the ground, and `None` is 24. A multirotor has none then. Unit: m/s. Default: omitted; see the description for its effect. |
 
-### WaterSource
+### StartHeadingConfig
 
-The simulated water: its random numbers, its date, the start, how it moves and what goes wrong.
+Which way the vehicle points while it stands at the start.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
-| `current` | CurrentConfig or null | `null` | none | How the water flows. By default, it stands still. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
-| `date` | ["string","null"] | `null` | calendar date | The day of the trip, for the Earth's magnetic field. A trip on the Earth needs it, and one in a local frame doesn't use it. Unit: calendar date. Default: omitted; see the description for its effect. |
-| `gnss_outage` | OutageConfig or null | `null` | none | A time in which the GNSS receiver gives nothing. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
-| `kind` | SimulatorKind | `required` | none | What kind of source it is. A trip has only this one. Unit: none (dimensionless or a table). Default: required. |
-| `seed` | integer | `required` | none | Which random numbers the sensors and the waves get. The same config with the same seed gives the same trip, bit for bit. Unit: none (dimensionless or a table). Default: required. |
-| `start` | StartConfig or null | `null` | none | Where the boat is moored. Its height is that of the water, its course is where the nose points, and it has no speed. A trip on the Earth needs it, and one in a local frame doesn't use it. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
-| `surroundings` | ["string","null"] | `null` | path | A file that says what is around the vehicle: walls, pillars, buildings and hills, and how the water moves. It is a `Surroundings`. The path is relative to the folder in which the program runs.  The trip ends badly if the boat touches something of that. It doesn't see any of it: the fences of its mission are what it knows. Places and heights are measured from where the boat is moored, or in a local frame from its origin. If the file has a `[water]`, leave out `current` and `waves` here. Unit: path. Default: omitted; see the description for its effect. |
-| `waves` | WavesConfig or null | `null` | none | The waves. By default, there are none. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `heading_deg` | number | `required` | degrees | The heading in degrees, clockwise from north. Unit: degrees. Default: required. |
+| `heading_sigma_deg` | number | `required` | degrees | How far off that may be, as a standard deviation in degrees. Unit: degrees. Default: required. |
+
+### Surface
+
+What a tag can be on.
+
+### Surface variant 1
+
+An upright wall, on which the tag is upright, too.
+
+["wall"]
+
+### Surface variant 2
+
+A level floor.
+
+["floor"]
+
+### Surface variant 3
+
+A level ceiling.
+
+["ceiling"]
+
+### TagConfig
+
+A tag of the family tag36h11.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `direction_deg` | number | `required` | degrees | Which way the wall faces, clockwise from north. On a floor or a ceiling, where the upper edge of the tag points. Unit: degrees. Default: required. |
+| `east_m` | number | `required` | m | How far east. Unit: metres. Default: required. |
+| `height_m` | number | `required` | m | How high. Unit: metres. Default: required. |
+| `north_m` | number | `required` | m | How far north its middle is. Unit: metres. Default: required. |
+| `number` | integer | `required` | none | Its number. Unit: none (dimensionless or a table). Default: required. |
+| `on` | Surface | `required` | none | What it is on. Unit: none (dimensionless or a table). Default: required. |
+| `size_m` | number | `required` | m | The length of an edge of its black square. Unit: metres. Default: required. |
+
+### TagUncertaintyConfig
+
+Standard deviations of what the place is worked out from.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `corner_px` | number | `0.3` | none | Of a corner in the picture, along each axis. Unit: px. Default: `0.3`. |
+| `place_m` | number | `0.01` | m | Of the place of a tag, along each axis. Unit: metres. Default: `0.01`. |
+| `turn_deg` | number | `0.5` | degrees | Of how the tags and the camera are turned. Unit: degrees. Default: `0.5`. |
+
+### TagsConfig
+
+A camera on a vehicle and tags of known places.  # Examples  ``` use brant_cli::config::{Surface, TagsConfig};  let file = r#"     calibration = "camera.yaml"      [[tags]]     number = 7     size_m = 0.2     north_m = 5.0     east_m = 0.0     height_m = 1.5     on = "wall"     direction_deg = 180.0 "#; let config: TagsConfig = toml::from_str(file)?; assert_eq!(config.tags[0].on, Surface::Wall); assert_eq!(config.uncertainty.corner_px, 0.3); # Ok::<(), toml::de::Error>(()) ```
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `calibration` | string | `required` | none | The calibration file of the camera, from ROS or `OpenCV`. Unit: path. Default: required. |
+| `mounting` | MountingConfig | `{"down_m":0.0,"forward_m":0.0,"heading_deg":0.0,"pitch_deg":0.0,"right_m":0.0,"roll_deg":0.0}` | none | Where the camera is on the vehicle. Unit: none (dimensionless or a table). Default: `{"down_m":0.0,"forward_m":0.0,"heading_deg":0.0,"pitch_deg":0.0,"right_m":0.0,"roll_deg":0.0}`. |
+| `pictures` | array of string | `[]` | none | PNG or JPEG camera images to locate in the tag map. The vehicle command writes the results to `tags.txt`. Unit: paths. Default: `[]`. |
+| `tags` | array of TagConfig | `required` | none | The tags. Unit: none (dimensionless or a table). Default: required. |
+| `uncertainty` | TagUncertaintyConfig | `{"corner_px":0.3,"place_m":0.01,"turn_deg":0.5}` | none | How exact everything is. Unit: none (dimensionless or a table). Default: `{"corner_px":0.3,"place_m":0.01,"turn_deg":0.5}`. |
 
 ### WavesConfig
 

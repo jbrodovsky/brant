@@ -4,6 +4,7 @@ use strapdown::nalgebra::Vector3;
 use strapdown::{ImuId, ImuIncrement, Micros, SensorEvent, SensorSample, SpareImuSample, Vec3};
 
 use super::error::{FlightError, Section};
+use super::world::simulator_source;
 use crate::config::{FlightConfig, ImuFailureConfig, ImuFailureKind};
 
 /// The IMUs that fail in a flight, for a program that lets another autopilot fly in the same
@@ -34,8 +35,9 @@ impl ImuFailures {
     /// Returns a [`FlightError`] if one of them is of an IMU that the vehicle doesn't have, or has a number that can't be
     /// used.
     pub fn new(config: &FlightConfig) -> Result<Self, FlightError> {
+        let source = simulator_source(&config.source)?;
         let imus = config.sensors_on_board().imu.len();
-        (config.source.imu_failure.iter().zip(1..))
+        (source.imu_failure.iter().zip(1..))
             .map(|(failure, number)| ImuFailure::new(failure, number, imus))
             .collect::<Result<_, _>>()
             .map(Self)

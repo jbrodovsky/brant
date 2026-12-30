@@ -28,7 +28,8 @@ So a `PathPoint` is north and east on the plane, and a height above the ellipsoi
 The two differ by up to about 100 m, depending on the place.
 
 !!! note "Where a height counts from the start"
-    In a mission file, as in one from [`brant plan`](../guides/cli/plan.md), places and heights are in metres from the start. QGroundControl's
+    In a mission file, places and heights are in metres from the start. The same applies to the goal and hills in a
+    [planned flight route](../guides/cli/fly.md#plan-a-route-around-hills-and-fences). QGroundControl's
     heights [have to be](../guides/cli/qgroundcontrol.md#limits) relative to the start, too.
 
 ### Units
@@ -40,8 +41,13 @@ The controllers of regulate and the laws of orientate take plain numbers. Brant 
 
 ### Rooms
 
-A robot in a room has no place on the Earth. Its maps and goals are metres north and east of a point that you choose, so
-`--to 7.5,9.5` is 7.5 m north and 9.5 m east. North is up on the map.
+Maps and goals for [`brant drive`](../guides/cli/drive.md) use a local planar frame with no geographic origin.
+`--to 7.5,9.5` means 7.5 m north and 9.5 m east of the local origin. North is up on the map. The drive command
+keeps this frame when replaying planar odometry and lidar.
+
+Flight and boat simulations use the geodetic frame defined by the latitude, longitude and ellipsoidal height in
+`[source.start]`. Their paths use north and east offsets from that start. For GNSS and IMU hardware recordings,
+position is geodetic regardless of which vehicle command captures the log.
 
 In code, `NavigationFrame` says which of the two a position is in. In the `Local` frame, the three numbers of an `Ecef` position are north,
 east and down of your point, a height is above that point (minus the down coordinate), and nothing turns with the Earth. The numbers alone can't tell the
@@ -68,6 +74,6 @@ well.
 
 - [How the parts fit](parts.md): where `FlightState` sits between the estimator and the controllers.
 - [From numbers to a board](../guides/vehicle/index.md): enter vehicle measurements in SI units.
-- [Plan](../guides/cli/plan.md): mission files with places and heights relative to the start.
+- [Plan a flight route](../guides/cli/fly.md#plan-a-route-around-hills-and-fences) with places and heights relative to the start.
 - [QGroundControl](../guides/cli/qgroundcontrol.md): height conventions when commanding Brant from a ground station.
 - [Scoreboard](../reference/scoreboard.md#what-a-flat-map-costs): measured flat-map error over distance on public flights.

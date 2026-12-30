@@ -128,7 +128,7 @@ top_m = 30
 
 The way back counts, too. A vehicle can turn back from anywhere, and climbs there to its return height, or to the higher end of the line that
 it was on. So it isn't armed for a mission that passes below a volume if one of these heights is in it or above it. A robot on wheels or a boat passes below whatever begins above its
-start. [`brant plan`](../guides/cli/plan.md) finds a way around a volume, and never one over it or under it.
+start. A [planned route](../guides/cli/fly.md#plan-a-route-around-hills-and-fences) goes a way around a volume, and never one over it or under it.
 
 **A vehicle returns in a straight line, and not around a fence.** The check before arming knows where a mission leads, and no more. Whoever
 flies by hand to the other side of a `keep-out` and then asks for a return has the vehicle fly right across it: bring it back first.

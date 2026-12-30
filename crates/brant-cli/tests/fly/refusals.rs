@@ -80,15 +80,32 @@ fn a_part_that_does_not_exist() {
 }
 
 #[test]
-fn the_file_of_a_replay() {
+fn the_file_of_a_recording_reads_without_simulation_sections() {
     let folder = folder("of_a_replay");
-    let replay = "[source]\nkind = \"recording\"\npath = \"drive.mcap\"\n[[estimator]]\nkind = \"ekf\"\n\
-                  [output]\nfolder = \"out\"\n";
+    let replay = "[source]\nkind = \"recording\"\npath = \"drive.mcap\"\n[output]\nfolder = \"out\"\n";
     let path = folder.join("replay.toml");
     fs::write(&path, replay).unwrap();
-    let message = FlightConfig::read(&path).unwrap_err().to_string();
+    let config = FlightConfig::read(&path).unwrap();
+    assert_eq!(
+        config.source,
+        brant_cli::config::FlightSource::Recording {
+            path: "drive.mcap".into(),
+            date: None,
+            align: false,
+        }
+    );
+    assert_eq!(
+        config.estimator.late_measurements,
+        brant_cli::config::LateMeasurements::Rollback
+    );
+    // Multi-filter `[[estimator]]` syntax is still refused for `FlightConfig`.
+    let compare = "[source]\nkind = \"recording\"\npath = \"drive.mcap\"\n[[estimator]]\nkind = \"ekf\"\n\
+                   [output]\nfolder = \"out\"\n";
+    let compare_path = folder.join("compare.toml");
+    fs::write(&compare_path, compare).unwrap();
+    let message = FlightConfig::read(&compare_path).unwrap_err().to_string();
     assert!(
-        message.contains("recording") && message.contains("`strapdown replay`"),
+        message.contains("write `[estimator]`, with single brackets"),
         "{message}"
     );
 }
@@ -148,7 +165,7 @@ fn a_mistake_in_a_part_is_found_where_it_is() {
         (
             "to_north_m_s = 1.5",
             "to_north_m_s = \"1.5\"",
-            "[source.wind]",
+            "in `wind`",
             "`to_north_m_s`",
         ),
     ] {
@@ -169,7 +186,7 @@ fn a_mistake_in_a_leg_is_shown_with_its_line() {
 #[test]
 fn still_air_has_no_speed() {
     let gusts = "kind = \"gusts\"";
-    refused(gusts, "kind = \"none\"", &["[source.wind]", "unknown field"]);
+    refused(gusts, "kind = \"none\"", &["[source]", "in `wind`", "unknown field"]);
 }
 
 #[test]
@@ -190,6 +207,8 @@ fn a_key_that_is_missing() {
     refused("date = 2026-06-21\n", "", &["missing field `date`"]);
     refused("latitude_deg = 45\n", "", &["missing field `latitude_deg`"]);
     refused("turns = 0.1\n", "", &["missing field `turns`"]);
+    refused("[vehicle]\nkind = \"multirotor\"\n", "", &["missing field `vehicle`"]);
+    refused("[controller]\nkind = \"pid\"\n", "", &["missing field `controller`"]);
 }
 
 #[test]

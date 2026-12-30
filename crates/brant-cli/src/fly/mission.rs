@@ -5,7 +5,7 @@
 
 use std::cell::Cell;
 use std::mem;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use brant_flight::{
@@ -43,6 +43,7 @@ use crate::config::{
     ArmingConfig, EstimatorConfig, GuidanceConfig, MavlinkConfig, MissionConfig, MissionSource, Output,
 };
 use crate::scene::{FenceVolumes, PlannedPath, SceneRecord};
+use crate::plan::{PlanError, write_mission};
 use strapdown_cli::log::FlightTruth;
 use strapdown_cli::magnetic_field::earth_magnetic_field;
 
@@ -74,10 +75,12 @@ type AnyCommander<V> = Commander<
 >;
 
 /// Where a vehicle has its mission from, and who arms it.
-#[derive(Clone, Copy, Debug)]
-pub(super) enum Orders<'a> {
+#[derive(Clone, Debug)]
+pub(crate) enum Orders<'a> {
     /// A mission file, which is flown as soon as the vehicle is ready.
     File(&'a MissionSource),
+    /// A mission planned automatically from `[route]`, written to `mission.toml` in the output folder.
+    Planned(std::sync::Arc<MissionConfig>),
     /// Somebody at a ground station, who is told which kind of vehicle it is.
     GroundStation(&'a MavlinkConfig, VehicleKind),
 }
@@ -196,10 +199,12 @@ pub(super) fn expected<V: MissionVehicle>(
     wind_speed: Velocity,
     orders: Orders<'_>,
 ) -> Result<Time, FlightError> {
-    let Orders::File(source) = orders else {
-        return Ok(Time::default());
+    let (mission, _) = match orders {
+        Orders::File(source) => read::<V>(source, origin)?,
+        Orders::Planned(mission) => build::<V>("[route]", &mission, origin)?,
+        Orders::GroundStation(_, _) => return Ok(Time::default()),
     };
-    Ok(duration::<V>(&read::<V>(source, origin)?.0, speed, wind_speed))
+    Ok(duration::<V>(&mission, speed, wind_speed))
 }
 
 /// Refuses what [`fly`] would refuse. Nothing is opened or written.
@@ -207,6 +212,9 @@ pub(super) fn check<V: MissionVehicle>(setup: &Setup<'_, V>, orders: Orders<'_>)
     match orders {
         Orders::File(source) => {
             read::<V>(source, setup.site.origin())?;
+        }
+        Orders::Planned(mission) => {
+            build::<V>("[route]", &mission, setup.site.origin())?;
         }
         Orders::GroundStation(mavlink, _) => {
             Pace::new(mavlink.speed)?;
@@ -255,26 +263,33 @@ impl<V: MissionVehicle> Setup<'_, V> {
 /// The mission in the file of `source`, with its fences. Their corners and their heights are measured from `origin`.
 fn read<V: MissionVehicle>(source: &MissionSource, origin: FenceOrigin) -> Result<(Mission, Fences), FlightError> {
     let file = MissionConfig::read(&source.file)?;
-    let mission = file
+    build::<V>(&source.file.display().to_string(), &file, origin)
+}
+
+/// Converts `config` into a [`Mission`] and [`Fences`] measured from `origin`, naming `section` in errors.
+fn build<V: MissionVehicle>(
+    section: &str,
+    config: &MissionConfig,
+    origin: FenceOrigin,
+) -> Result<(Mission, Fences), FlightError> {
+    let mission = config
         .mission()
-        .map_err(|error| Section::new(&source.file.display().to_string()).refuse(error))?;
-    Ok((
-        mission,
-        fences_of(&file, &source.file, origin, V::mission_style().medium == Medium::Air)?,
-    ))
+        .map_err(|error| Section::new(section).refuse(error))?;
+    let flies = V::mission_style().medium == Medium::Air;
+    Ok((mission, fences_of(config, section, origin, flies)?))
 }
 
 /// The fences and the height limits that the config of a ground station names, if it does.
 pub(crate) fn fences_for(mavlink: &MavlinkConfig, origin: FenceOrigin, flies: bool) -> Result<Fences, FlightError> {
     mavlink.fences.as_ref().map_or_else(
         || Ok(Fences::default()),
-        |path| fences_of(&MissionConfig::read(path)?, path, origin, flies),
+        |path| fences_of(&MissionConfig::read(path)?, &path.display().to_string(), origin, flies),
     )
 }
 
-/// The fences and the height limits in the `file` at `path`.
-fn fences_of(file: &MissionConfig, path: &Path, origin: FenceOrigin, flies: bool) -> Result<Fences, FlightError> {
-    let refuse = |problem: String| Section::new(&path.display().to_string()).refuse(problem);
+/// The fences and the height limits of the `file`, naming `section` in errors.
+fn fences_of(file: &MissionConfig, section: &str, origin: FenceOrigin, flies: bool) -> Result<Fences, FlightError> {
+    let refuse = |problem: String| Section::new(section).refuse(problem);
     let fences = file.geofences().map_err(|error| refuse(error.to_string()))?;
     let fences = origin
         .fences(&fences)
@@ -352,16 +367,24 @@ struct MissionFlight<V: MissionVehicle> {
     /// How long the mission should take. `None` if a ground station decides that.
     expected: Option<Time>,
     part: FlightPart,
+    /// When the mission was planned from `[route]`, written to `mission.toml` in `output_folder` on completion.
+    planned_mission: Option<std::sync::Arc<MissionConfig>>,
+    output_folder: PathBuf,
 }
 
 impl<V: MissionVehicle> MissionFlight<V> {
     /// Makes the parts that are left to make. The vehicle stands still.
     fn prepare(setup: Setup<'_, V>, orders: Orders<'_>) -> Result<Self, FlightError> {
-        let (link, fences, pace, expected) = match orders {
+        let (link, fences, pace, expected, planned_mission) = match orders {
             Orders::File(source) => {
                 let (mission, fences) = read::<V>(source, setup.site.origin())?;
                 let expected = duration::<V>(&mission, setup.speed(), setup.wind_speed);
-                (Link::new(&mission), fences, None, Some(expected))
+                (Link::new(&mission), fences, None, Some(expected), None)
+            }
+            Orders::Planned(config) => {
+                let (mission, fences) = build::<V>("[route]", &config, setup.site.origin())?;
+                let expected = duration::<V>(&mission, setup.speed(), setup.wind_speed);
+                (Link::new(&mission), fences, None, Some(expected), Some(config))
             }
             Orders::GroundStation(mavlink, kind) => {
                 let pace = Pace::new(mavlink.speed)?;
@@ -370,6 +393,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
                     Link::to_ground_station(ground_station),
                     fences_for(mavlink, setup.site.origin(), V::mission_style().medium == Medium::Air)?,
                     Some(pace),
+                    None,
                     None,
                 )
             }
@@ -389,6 +413,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
             sources,
             outages,
             imu_failures,
+            output,
             ..
         } = setup;
         let (style, frame, plane) = (V::mission_style(), site.frame(), site.plane());
@@ -419,6 +444,8 @@ impl<V: MissionVehicle> MissionFlight<V> {
             } else {
                 FlightPart::OnTheGround
             },
+            planned_mission,
+            output_folder: output.folder.clone(),
         })
     }
 
@@ -429,6 +456,12 @@ impl<V: MissionVehicle> MissionFlight<V> {
         match flown {
             Ok(()) => {
                 self.recorder.finish()?;
+                if let Some(mission) = &self.planned_mission {
+                    write_mission(mission, &self.output_folder.join("mission.toml")).map_err(|error| match error {
+                        PlanError::File(file_error) => FlightError::File(file_error),
+                        other => Section::new("[route]").refuse(other),
+                    })?;
+                }
                 Ok(summary)
             }
             Err(cause) => Err(FlightError::EndedBadly {

@@ -1,7 +1,7 @@
 # brant for Python
 
-Reads flight logs of PX4, ArduPilot and Brant, says what is wrong with their navigation, runs them through other filters, and
-flies Brant in its simulator. Results are [Polars](https://pola.rs) data frames, and each column says its unit.
+Reads flight logs of PX4, ArduPilot and Brant, checks their navigation, compares filters, and runs Brant's vehicle
+simulations. Tables are [Polars](https://pola.rs) data frames with units in the column names.
 
 ```python
 import brant
@@ -11,6 +11,11 @@ log["velocity"]  # time_s, north_m_per_s, east_m_per_s, down_m_per_s
 brant.diagnose("flight.ulg").findings
 brant.outage("flight.ulg").drift  # how far off it is without GNSS
 ```
+
+Use `brant.budget(config).parts` to measure each sensor's contribution to error in a simulated flight or boat trip.
+Replay a recording with `brant.fly(None, "out", replay="flight.mcap")`, or use `brant.sail` for a boat recording and
+`brant.drive` for a planar drive log. Pass a config to select the vehicle and estimator settings. To run several
+filters on a flight log, use `brant.compare("flight.mcap", "out", [{"kind": "ekf"}, {"kind": "ukf"}])`.
 
 The package has the program `brant` in it, runs it and reads what it wrote. So it has no binding to Rust code of its own, can do
 what the program can, and gives the same numbers. A wheel needs no Rust compiler. It isn't on PyPI yet, so for now it is built

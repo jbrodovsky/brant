@@ -77,5 +77,5 @@ brant-view --follow target/demo/multirotor/flight.mcap --connect rerun+http://12
 
 ## Limits
 
-- **AprilTags aren't in the log**, since no simulated camera sees them. [`brant tags`](../guides/cli/tags.md) works on pictures.
+- **AprilTags aren't in the log**, since no simulated camera sees them. [`[sensors.tags]`](../guides/extending/tags.md) works on pictures.
 - **A flight of legs has only its own size and no surroundings.**

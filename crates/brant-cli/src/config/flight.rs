@@ -1,4 +1,4 @@
-//! What a flight in the simulator does: the world that it is in, the autopilot's parts, and the legs or the mission to
+//! What a flight does: the world or recording that feeds it, the autopilot's parts, and the legs or the mission to
 //! fly.
 
 use std::path::{Path, PathBuf};
@@ -10,13 +10,18 @@ use strapdown::uom::si::length;
 use super::sections::{numbered_sections, part_section};
 use super::sensors::SensorsSection;
 use super::{
-    ConfigError, Date, EstimatorConfig, EstimatorSection, FrameKind, ImuKey, LocalFrameConfig, MavlinkConfig,
-    NavigationConfig, Output, Read, SensorsConfig, read_flight,
+    ConfigError, Date, EstimatorConfig, EstimatorKind, EstimatorSection, FrameKind, ImuChipConfig, ImuKey,
+    LATE_BY_DEFAULT, LocalFrameConfig, MavlinkConfig, MocapConfig, NavigationConfig, Output, Read, ReceiverConfig,
+    RoutePlanConfig, SensorsConfig, StartHeadingConfig, read_file,
 };
 
-/// The settings of a flight in the simulator.
+/// The settings of a flight in the simulator, a single-estimator replay of a recorded log, or hardware recording on
+/// Linux.
 ///
-/// The parts that a file leaves out, and their settings, are those with which the autopilot is tested.
+/// The parts that a file leaves out, and their settings, are those with which the autopilot is tested. When `[source]`
+/// has `kind = "recording"` or `kind = "hardware"`, simulation-only sections (`[vehicle]`, `[guidance]`, `[controller]`)
+/// and `[estimator]` may be omitted; `[estimator]` then defaults to an EKF with rollback for late measurements (and
+/// the ICM-42688-P noise model for hardware).
 ///
 /// # Examples
 ///
@@ -24,13 +29,13 @@ use super::{
 /// use std::path::PathBuf;
 ///
 /// use brant_cli::config::{
-///     ArmingConfig, ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig,
-///     LateMeasurements, LegConfig, Output, SimulatorKind, SimulatorSource, StartConfig, VehicleConfig, VehicleKind, WindConfig,
+///     ArmingConfig, ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig,
+///     FlightSource, GuidanceConfig, LateMeasurements, LegConfig, Output, StartConfig, VehicleConfig, VehicleKind,
+///     WindConfig,
 /// };
 ///
 /// let config = FlightConfig {
-///     source: SimulatorSource {
-///         kind: SimulatorKind::Simulator,
+///     source: FlightSource::Simulator {
 ///         seed: 1,
 ///         date: Some(Date { year: 2026, month: 6, day: 21 }),
 ///         start: Some(StartConfig {
@@ -57,9 +62,10 @@ use super::{
 ///     controller: ControllerConfig { kind: ControllerKind::Geometric },
 ///     leg: vec![LegConfig::Line { north_m: 200.0, east_m: 0.0, height_m: 260.0, speed_m_s: 5.0 }],
 ///     mission: None,
+///     route: None,
 ///     mavlink: None,
-///     local_frame: None,
 ///     arming: ArmingConfig::default(),
+///     local_frame: None,
 ///     output: Output::new(PathBuf::from("target/flight")),
 /// };
 /// let file = r#"
@@ -107,11 +113,11 @@ use super::{
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(try_from = "FlightFile")]
 pub struct FlightConfig {
-    /// The simulated world.
+    /// The simulated world or a recorded log to replay.
     /// Unit: none (dimensionless or a table). Default: required.
-    pub source: SimulatorSource,
-    /// The vehicle.
-    /// Unit: none (dimensionless or a table). Default: required.
+    pub source: FlightSource,
+    /// The vehicle. Required when `[source]` is `"simulator"`; omitted when replaying a recording.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub vehicle: VehicleConfig,
     /// The sensors that the vehicle carries. `None` is the [standard ones](SensorsConfig::standard) of the vehicle.
     ///
@@ -119,14 +125,16 @@ pub struct FlightConfig {
     /// That path is relative to the folder in which the program runs, and only [`read`](Self::read) follows it.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub sensors: Option<SensorsConfig>,
-    /// The one estimator that the autopilot flies with. To compare it with others, replay the flight's log.
+    /// The one estimator that the autopilot flies with, or that replays a recording. To compare several filters, use
+    /// `brant doctor compare`.
     ///
     /// In a file with `[sensors]`, what this leaves out about them is as they are: the noise of the IMU, the place of the
     /// antenna, and whether there is a barometer and a magnetometer.
     ///
     /// In a file, `late_measurements` is [`Rollback`](crate::config::LateMeasurements::Rollback) by default, because the
-    /// fixes of every real receiver come late. In code, [`EstimatorConfig::new`] doesn't use them.
-    /// Unit: none (dimensionless or a table). Default: required.
+    /// fixes of every real receiver come late. In code, [`EstimatorConfig::new`] doesn't use them. Required when `[source]`
+    /// is `"simulator"`; when replaying a recording, omitting it selects an EKF with rollback.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub estimator: EstimatorConfig,
     /// What [`estimator`](Self::estimator) says about every IMU, if the vehicle has several. For the rest, the estimator of
     /// each spare one is told of its own IMU in [`sensors`](Self::sensors).
@@ -134,11 +142,11 @@ pub struct FlightConfig {
     /// In a file, these are the keys that `[estimator]` has.
     /// Unit: none (dimensionless or a table). Default: empty list.
     pub for_every_imu: Vec<ImuKey>,
-    /// The law that steers along a leg.
-    /// Unit: none (dimensionless or a table). Default: required.
+    /// The law that steers along a leg. Required when `[source]` is `"simulator"`; omitted when replaying a recording.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub guidance: GuidanceConfig,
-    /// What holds the attitude.
-    /// Unit: none (dimensionless or a table). Default: required.
+    /// What holds the attitude. Required when `[source]` is `"simulator"`; omitted when replaying a recording.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub controller: ControllerConfig,
     /// The legs, in the order in which they are flown. A flight has legs or a mission, and not both.
     /// Unit: none (dimensionless or a table). Default: empty list.
@@ -146,14 +154,16 @@ pub struct FlightConfig {
     /// The mission to fly in place of legs, from the ground to the ground.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub mission: Option<MissionSource>,
-    /// Lets a ground station plan the mission and command the vehicle, in place of legs or a mission file.
+    /// A route to plan automatically into a mission, in place of legs, `[mission]` or `[mavlink]`.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub route: Option<RoutePlanConfig>,
+    /// Lets a ground station plan the mission and command the vehicle, in place of legs, `[mission]` or `[route]`.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub mavlink: Option<MavlinkConfig>,
     /// How well the vehicle has to know where it is before it takes off. It isn't for legs, which begin in the air.
     /// Unit: none (dimensionless or a table). Default: `ArmingConfig::default()`.
     pub arming: ArmingConfig,
-    /// A room in place of the Earth, for a flight without GNSS. In a file, that is [`[navigation]`](NavigationConfig) with
-    /// `frame = "local"`.
+    /// Configuration for a simulation in a local frame, if selected.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub local_frame: Option<LocalFrameConfig>,
     /// Where the results go.
@@ -162,27 +172,56 @@ pub struct FlightConfig {
 }
 
 impl FlightConfig {
+    /// A recording replay of `path` with the default EKF estimator and the results in `folder`.
+    pub fn recording(path: PathBuf, folder: PathBuf) -> Self {
+        Self {
+            source: FlightSource::Recording {
+                path,
+                date: None,
+                align: false,
+            },
+            vehicle: VehicleConfig {
+                kind: VehicleKind::Multirotor,
+            },
+            sensors: None,
+            estimator: EstimatorConfig {
+                late_measurements: LATE_BY_DEFAULT,
+                ..EstimatorConfig::new(EstimatorKind::Ekf)
+            },
+            for_every_imu: Vec::new(),
+            guidance: GuidanceConfig::LineOfSight { lookahead_m: None },
+            controller: ControllerConfig {
+                kind: ControllerKind::Geometric,
+            },
+            leg: Vec::new(),
+            mission: None,
+            route: None,
+            mavlink: None,
+            arming: ArmingConfig::default(),
+            local_frame: None,
+            output: Output::new(folder),
+        }
+    }
+
     /// Reads the config file at `path`, and the file of its sensors if it names one.
     ///
     /// # Errors
     ///
-    /// Returns a [`ConfigError`] if a file cannot be read, is not TOML, lacks a key, has a key or a part that is not
-    /// known, is for a replay, or has settings in `[navigation]` that its frame doesn't have. [`run`](crate::fly::run) checks the
-    /// values.
+    /// Returns a [`ConfigError`] if a file cannot be read, is not TOML, lacks a key, or has a key or a part that is not
+    /// known. [`run`](crate::fly::run) checks the values.
     pub fn read(path: &Path) -> Result<Self, ConfigError> {
         Self::read_in(path, None).map(|(config, _)| config)
     }
 
-    /// Reads the config file at `path` as [`read`](Self::read) does, for the frame that somebody `asked` for, whatever its `[navigation]`
-    /// says. Also returns a warning if the file has settings that mean nothing in that frame.
+    /// Reads the config with the optional frame override, and returns any warning about unused settings.
     ///
     /// # Errors
     ///
-    /// As [`read`](Self::read).
+    /// As [`Self::read`].
     pub fn read_in(path: &Path, asked: Option<FrameKind>) -> Read<Self> {
-        let mut file: FlightFile = read_flight(path)?;
+        let mut file: FlightFile = read_file(path)?;
         let sensors = file.sensors.take().map(SensorsSection::read).transpose()?;
-        file.with_sensors(sensors, asked)
+        file.into_config(sensors, asked)
             .map_err(|problem| ConfigError::Navigation {
                 path: path.to_owned(),
                 problem,
@@ -191,7 +230,7 @@ impl FlightConfig {
 
     /// The sensors that the vehicle carries, also if the config doesn't say.
     pub fn sensors_on_board(&self) -> SensorsConfig {
-        let starts_on_the_ground = self.mission.is_some() || self.mavlink.is_some();
+        let starts_on_the_ground = self.mission.is_some() || self.route.is_some() || self.mavlink.is_some();
         let standard = || match self.local_frame {
             Some(_) => SensorsConfig::indoors(),
             None => SensorsConfig::standard(self.vehicle.kind, starts_on_the_ground),
@@ -205,22 +244,25 @@ impl FlightConfig {
 #[serde(deny_unknown_fields)]
 struct FlightFile {
     /// Unit: none (dimensionless or a table). Default: required.
-    source: SimulatorSource,
-    /// In which frame the vehicle navigates.
+    source: FlightSource,
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     navigation: Option<NavigationConfig>,
-    /// Unit: none (dimensionless or a table). Default: required.
-    vehicle: VehicleConfig,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    vehicle: Option<VehicleConfig>,
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     sensors: Option<SensorsSection>,
-    /// Unit: none (dimensionless or a table). Default: required.
-    estimator: EstimatorSection,
-    /// Unit: none (dimensionless or a table). Default: required.
-    guidance: GuidanceConfig,
-    /// Unit: none (dimensionless or a table). Default: required.
-    controller: ControllerConfig,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    estimator: Option<EstimatorSection>,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    guidance: Option<GuidanceConfig>,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    controller: Option<ControllerConfig>,
     #[serde(default, deserialize_with = "leg_sections")]
     /// Unit: none (dimensionless or a table). Default: `[]`.
     leg: Vec<LegConfig>,
@@ -229,44 +271,100 @@ struct FlightFile {
     mission: Option<MissionSource>,
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    route: Option<RoutePlanConfig>,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     mavlink: Option<MavlinkConfig>,
     #[serde(default)]
-    /// Unit: none (dimensionless or a table). Default: `{"height_m":1.5,"most_imu_noise":null,"position_m":1.5}`.
+    /// Unit: none (dimensionless or a table). Default: `{"height_m":1.5,"most_imu_noise":5.0,"position_m":1.5}`.
     arming: ArmingConfig,
     /// Unit: none (dimensionless or a table). Default: required.
     output: Output,
 }
 
 impl FlightFile {
-    /// Also returns what to say about settings that aren't used.
-    fn with_sensors(
+    fn into_config(
         self,
         sensors: Option<SensorsConfig>,
         asked: Option<FrameKind>,
     ) -> Result<(FlightConfig, Option<String>), String> {
-        let (local_frame, unused) = self.navigation.unwrap_or_default().frame_of_a_mission(
-            asked,
-            &[
-                ("`[source.start]`", self.source.start.is_some()),
-                ("`date` in `[source]`", self.source.date.is_some()),
-            ],
-        )?;
-        let config = FlightConfig {
-            source: self.source,
-            vehicle: self.vehicle,
-            for_every_imu: self.estimator.about_every_imu(),
-            estimator: self.estimator.for_flight(sensors.as_ref()),
-            sensors,
-            guidance: self.guidance,
-            controller: self.controller,
-            leg: self.leg,
-            mission: self.mission,
-            mavlink: self.mavlink,
-            arming: self.arming,
-            local_frame,
-            output: self.output,
+        let (local_frame, warning) = match &self.source {
+            FlightSource::Simulator { start, date, .. } => self.navigation.unwrap_or_default().frame_of_a_mission(
+                asked,
+                &[
+                    ("`[source.start]`", start.is_some()),
+                    ("`date` in `[source]`", date.is_some()),
+                ],
+            )?,
+            _ if self.navigation.is_some() || asked.is_some() => {
+                return Err("choose a navigation frame only for a simulation".to_owned());
+            }
+            _ => (None, None),
         };
-        Ok((config, unused))
+        let (vehicle, for_every_imu, estimator, guidance, controller) = match &self.source {
+            FlightSource::Simulator { .. } => {
+                let estimator = self.estimator.ok_or_else(|| "missing field `estimator`".to_owned())?;
+                (
+                    self.vehicle.ok_or_else(|| "missing field `vehicle`".to_owned())?,
+                    estimator.about_every_imu(),
+                    estimator.for_flight(sensors.as_ref()),
+                    self.guidance.ok_or_else(|| "missing field `guidance`".to_owned())?,
+                    self.controller.ok_or_else(|| "missing field `controller`".to_owned())?,
+                )
+            }
+            FlightSource::Recording { .. } => {
+                let estimator = self.estimator.unwrap_or_else(EstimatorSection::default_ekf);
+                (
+                    self.vehicle.unwrap_or(VehicleConfig {
+                        kind: VehicleKind::Multirotor,
+                    }),
+                    estimator.about_every_imu(),
+                    estimator.for_flight(sensors.as_ref()),
+                    self.guidance
+                        .unwrap_or(GuidanceConfig::LineOfSight { lookahead_m: None }),
+                    self.controller.unwrap_or(ControllerConfig {
+                        kind: ControllerKind::Geometric,
+                    }),
+                )
+            }
+            FlightSource::Hardware { .. } => {
+                let for_every_imu = self
+                    .estimator
+                    .as_ref()
+                    .map_or_else(Vec::new, EstimatorSection::about_every_imu);
+                (
+                    self.vehicle.unwrap_or(VehicleConfig {
+                        kind: VehicleKind::Multirotor,
+                    }),
+                    for_every_imu,
+                    EstimatorSection::for_hardware(self.estimator),
+                    self.guidance
+                        .unwrap_or(GuidanceConfig::LineOfSight { lookahead_m: None }),
+                    self.controller.unwrap_or(ControllerConfig {
+                        kind: ControllerKind::Geometric,
+                    }),
+                )
+            }
+        };
+        Ok((
+            FlightConfig {
+                source: self.source,
+                vehicle,
+                for_every_imu,
+                estimator,
+                sensors,
+                guidance,
+                controller,
+                leg: self.leg,
+                mission: self.mission,
+                route: self.route,
+                mavlink: self.mavlink,
+                arming: self.arming,
+                local_frame,
+                output: self.output,
+            },
+            warning,
+        ))
     }
 }
 
@@ -276,7 +374,7 @@ impl TryFrom<FlightFile> for FlightConfig {
     fn try_from(mut file: FlightFile) -> Result<Self, String> {
         let sensors = file.sensors.take();
         let sensors = sensors.map(|sensors| sensors.inline("FlightConfig::read"));
-        file.with_sensors(sensors.transpose()?, None).map(|(config, _)| config)
+        file.into_config(sensors.transpose()?, None).map(|(config, _)| config)
     }
 }
 
@@ -356,63 +454,95 @@ fn leg_sections<'de, D: Deserializer<'de>>(sections: D) -> Result<Vec<LegConfig>
     numbered_sections(sections, "leg")
 }
 
-/// The simulated world: its random numbers, its date, the start, the wind and what goes wrong.
+/// Where a flight gets its measurements from: the simulator, a recorded log or real hardware on Linux. In a config
+/// file, `kind` says which.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SimulatorSource {
-    /// What kind of source it is. A flight has only this one.
-    /// Unit: none (dimensionless or a table). Default: required.
-    pub kind: SimulatorKind,
-    /// Which random numbers the sensors and the gusts get. The same config with the same seed gives the same flight, bit
-    /// for bit.
-    /// Unit: none (dimensionless or a table). Default: required.
-    pub seed: u64,
-    /// The day of the flight, for the [Earth's magnetic field](strapdown_cli::magnetic_field). A flight on the Earth needs it, and one in
-    /// a local frame doesn't use it.
-    #[serde(default)]
-    /// Unit: calendar date. Default: omitted; see the description for its effect.
-    pub date: Option<Date>,
-    /// Where the flight starts, and how. A flight on the Earth needs it, and one in a local frame doesn't use it.
-    #[serde(default)]
-    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
-    pub start: Option<StartConfig>,
-    /// A file that says what is around the vehicle: walls, pillars, buildings and hills, and how the water moves. It is a
-    /// [`Surroundings`](brant_world::Surroundings). The path is relative to the folder in which the program runs.
-    ///
-    /// The flight ends badly if the vehicle touches something of that. It doesn't see any of it: the fences of its mission are what
-    /// it knows. Places and heights are measured as those of the fences are, so from the start, or in a local frame from its origin. A
-    /// flight of `[[leg]]` can't have one.
-    #[serde(default)]
-    /// Unit: path. Default: omitted; see the description for its effect.
-    pub surroundings: Option<PathBuf>,
-    /// The wind.
-    #[serde(default)]
-    /// Unit: none (dimensionless or a table). Default: `{"kind":"none"}`.
-    pub wind: WindConfig,
-    /// A time in which the GNSS receiver gives nothing.
-    #[serde(default)]
-    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
-    pub gnss_outage: Option<OutageConfig>,
-    /// The same for the magnetometer.
-    #[serde(default)]
-    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
-    pub mag_outage: Option<OutageConfig>,
-    /// The failures of IMUs, each written `[[source.imu_failure]]`.
-    #[serde(default, deserialize_with = "imu_failure_sections")]
-    /// Unit: none (dimensionless or a table). Default: `[]`.
-    pub imu_failure: Vec<ImuFailureConfig>,
+#[serde(remote = "Self", rename_all = "lowercase", deny_unknown_fields)]
+pub enum FlightSource {
+    /// The simulated world: its random numbers, its date, the start, the wind and what goes wrong.
+    Simulator {
+        /// Which random numbers the sensors and the gusts get. The same config with the same seed gives the same flight,
+        /// bit for bit.
+        /// Unit: none (dimensionless or a table). Default: required.
+        seed: u64,
+        /// The day of the flight, for the [Earth's magnetic field](strapdown_cli::magnetic_field).
+        #[serde(default)]
+        /// Unit: calendar date. Default: omitted; required for a geodetic simulation.
+        date: Option<Date>,
+        /// Where the flight starts, and how.
+        #[serde(default)]
+        /// Unit: none (dimensionless or a table). Default: omitted; required for a geodetic simulation.
+        start: Option<StartConfig>,
+        /// A file that says what is around the vehicle: walls, pillars, buildings and hills, and how the water moves. It is a
+        /// [`Surroundings`](brant_world::Surroundings). The path is relative to the folder in which the program runs.
+        ///
+        /// The flight ends badly if the vehicle touches something of that. It doesn't see any of it: the fences of its mission
+        /// are what it knows. Places and heights are measured as those of the fences are, so from the start, or in a local frame
+        /// from its origin. A flight of `[[leg]]` can't have one.
+        #[serde(default)]
+        /// Unit: path. Default: omitted; see the description for its effect.
+        surroundings: Option<PathBuf>,
+        /// The wind.
+        #[serde(default)]
+        /// Unit: none (dimensionless or a table). Default: `{"kind":"none"}`.
+        wind: WindConfig,
+        /// A time in which the GNSS receiver gives nothing.
+        #[serde(default)]
+        /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+        gnss_outage: Option<OutageConfig>,
+        /// The same for the magnetometer.
+        #[serde(default)]
+        /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+        mag_outage: Option<OutageConfig>,
+        /// The failures of IMUs, each written `[[source.imu_failure]]`.
+        #[serde(default, deserialize_with = "imu_failure_sections")]
+        /// Unit: none (dimensionless or a table). Default: `[]`.
+        imu_failure: Vec<ImuFailureConfig>,
+    },
+    /// A recorded `.mcap` log to replay through the estimator.
+    Recording {
+        /// The recorded log file, relative to the folder in which the program runs.
+        /// Unit: path. Default: required.
+        path: PathBuf,
+        /// The day of the flight, for the [Earth's magnetic field](strapdown_cli::magnetic_field), when the estimator
+        /// uses a magnetometer.
+        #[serde(default)]
+        /// Unit: calendar date. Default: omitted; see the description for its effect.
+        date: Option<Date>,
+        /// Whether to align the estimator from stationary samples at the start of the recording instead of using its
+        /// recorded start state.
+        #[serde(default)]
+        /// Unit: none (dimensionless or a table). Default: `false`.
+        align: bool,
+    },
+    /// Real sensors connected to a Linux computer, recorded to a `.mcap` log while navigating live.
+    Hardware {
+        /// The GNSS receiver.
+        /// Unit: none (dimensionless or a table). Default: required.
+        gnss: ReceiverConfig,
+        /// The IMU.
+        /// Unit: none (dimensionless or a table). Default: required.
+        imu: ImuChipConfig,
+        /// Which way the vehicle points at the start. `None` if nobody knows: the estimator then finds it once the
+        /// vehicle moves.
+        #[serde(default)]
+        /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+        start: Option<StartHeadingConfig>,
+        /// Optional OptiTrack motion capture in a surveyed hall.
+        #[serde(default)]
+        /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+        mocap: Option<MocapConfig>,
+    },
+}
+
+impl<'de> Deserialize<'de> for FlightSource {
+    fn deserialize<D: Deserializer<'de>>(section: D) -> Result<Self, D::Error> {
+        part_section(section, Self::deserialize)
+    }
 }
 
 fn imu_failure_sections<'de, D: Deserializer<'de>>(sections: D) -> Result<Vec<ImuFailureConfig>, D::Error> {
     numbered_sections(sections, "source.imu_failure")
-}
-
-/// The kind of a flight's source.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum SimulatorKind {
-    /// The simulator.
-    Simulator,
 }
 
 /// Where a flight starts, and how.

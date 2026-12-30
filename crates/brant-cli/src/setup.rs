@@ -29,7 +29,7 @@ pub use route::guide_route;
 pub enum FileKind {
     /// A [`FlightConfig`](crate::config::FlightConfig), for `brant fly`.
     Flight,
-    /// A [`RouteConfig`](crate::config::RouteConfig), for `brant plan`.
+    /// A [`RouteConfig`](crate::config::RouteConfig), for `[route].file`.
     Route,
     /// A [`MissionConfig`](crate::config::MissionConfig), which a flight names.
     Mission,
@@ -37,9 +37,9 @@ pub enum FileKind {
     Drive,
     /// A [`SailConfig`](crate::config::SailConfig), for `brant sail`.
     Sail,
-    /// A [`RecordConfig`](crate::config::RecordConfig), for `brant record`.
+    /// A [`RecordConfig`](crate::config::RecordConfig), for a hardware recording.
     Record,
-    /// A [`TagsConfig`](crate::config::TagsConfig), for `brant tags`.
+    /// A [`TagsConfig`](crate::config::TagsConfig), for AprilTag localization.
     Tags,
 }
 

@@ -20,7 +20,7 @@ const FENCE: &str = "[[fence]]";
 /// More hills than this are easier to write in the file.
 const MOST_HILLS: usize = 20;
 
-/// Asks in `output` for a route, reads the answers from `input`, and writes the file for `brant plan`.
+/// Asks in `output` for a route, reads the answers from `input`, and writes the file for `[route].file`.
 ///
 /// An empty answer takes the default. One that can't be used is asked for again. The file explains each number. If it can't
 /// be written to `file`, or if that is `None`, its name is asked for. Returns the name of the file.
@@ -52,7 +52,7 @@ pub fn guide_route(input: impl BufRead, output: impl Write, file: Option<PathBuf
     };
     guide
         .console
-        .say("This makes a file for `brant plan`. Enter takes what is in [brackets].")?;
+        .say("This makes a file for `[route].file`. Enter takes what is in [brackets].")?;
     guide.ask_everything()?;
     let text = guide.template.to_string();
     guide.console.write_file(file, "The file to write", "route.toml", &text)

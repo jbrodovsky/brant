@@ -66,9 +66,9 @@ It is told this. With `assigned = false`, it isn't, and has to find out by `[nav
 `[source.start]` and `date` can go, because they are about the Earth. So can `[sensors]`: a multirotor then has an IMU, a barometer and a
 range finder, and a boat an IMU. GNSS and a magnetometer are refused.
 
-- **A multirotor needs `[navigation.pose]`,** and a `[mission]` or a `[mavlink]`. A fixed-wing, legs, more than one IMU and
-  [`brant budget`](budget.md) need the Earth.
-- **A boat can go without it,** with an assigned start and `[[sensors.odometry]]`. Its position then gets worse all the time.
+- **A multirotor needs `[navigation.pose]`,** and a `[mission]` or a `[mavlink]`. A fixed-wing, legs, `[route]`, more than one
+  IMU and [`brant doctor budget`](doctor.md) need the Earth.
+- **A boat needs a `[mission]` or a `[mavlink]`, too.** It can go without `[navigation.pose]` if it has an assigned start and `[[sensors.odometry]]`. Its position then gets worse all the time.
 
 `examples/room.toml` is a whole flight, and `examples/harbour.toml` a trip:
 
@@ -89,7 +89,7 @@ brant sail examples/harbour.toml
 
 ### Place the fences
 
-The two kinds of places in a [mission file](plan.md) count from different points in a local frame:
+The two kinds of places in a [mission file](../../concepts/missions.md) count from different points in a local frame:
 
 | In the mission file | On the Earth, from | In a local frame, from |
 |---|---|---|
@@ -165,10 +165,10 @@ error: [source.start]: it is missing. On the Earth, the start needs `latitude_de
   the noise.
 - **Of `[estimator]`, a local frame only uses** the `name`, the noise of the IMU and, for a multirotor, that of the barometer. The `kind` has
   to be `"ekf"`.
-- **[`brant replay`](replay.md) and [`brant outage`](outage.md) refuse a log in a local frame,** because their filters need the Earth. They read
-  that of a drive on the Earth, but say nothing about it: they use neither the lidar nor the wheels.
-- **Recordings and real sensors have no frame to choose.** `[source]` takes `kind = "simulator"` in all three commands, and refuses
-  `"recording"` in both frames.
+- **Log replay uses the frame in the recording.** Use [`brant drive --replay`](drive.md) to replay lidar and odometry from a drive.
+  The filters in [`brant doctor compare`](doctor.md) and the drift analysis in `brant doctor outage` use geodetic flight logs.
+- **Frame overrides apply to simulations.** Hardware recording takes its position from its sensors, and replay takes its frame
+  from the log.
 
 ## Next
 

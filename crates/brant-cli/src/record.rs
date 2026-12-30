@@ -1,8 +1,8 @@
 //! Reads the sensors of a Linux computer, navigates with them, and writes a log that can be replayed.
 //!
-//! [`record`] opens a GNSS receiver and an IMU, as a [`RecordConfig`] says. The vehicle has to stand at first. Once it has
-//! stood for 10 s and the receiver has fixes, an estimator starts. The log has everything that the
-//! estimator gets, so `strapdown replay` can run other filters on it, and what came of it.
+//! [`record`] opens a GNSS receiver and an IMU, and listens for motion capture if [`RecordConfig`] names a Motive server.
+//! The vehicle has to stand at first. Once it has stood for 10 s and the receiver has fixes, an estimator starts. The
+//! log has everything that the estimator gets and what came of it, so `brant doctor compare` can run other filters over it.
 //!
 //! **None of this has read a real device yet**, only simulated ones that send the same bytes.
 //!
@@ -14,6 +14,7 @@
 
 mod devices;
 mod error;
+mod mocap;
 mod navigator;
 mod notes;
 mod summary;
@@ -41,8 +42,8 @@ use notes::Notes;
 ///
 /// # Errors
 ///
-/// Returns a [`RecordError`] if a setting can't be used, if there is a file at `output` already, if the IMU can't be set up
-/// at the start, or if the log can't be written.
+/// Returns a [`RecordError`] if a setting can't be used, if there is a file at `output` already, if the IMU or the
+/// motion-capture socket can't be set up at the start, or if the log can't be written.
 #[cfg(target_os = "linux")]
 pub fn record(
     config: &RecordConfig,
@@ -50,6 +51,11 @@ pub fn record(
     is_over: impl Fn() -> bool,
     tell: impl FnMut(&str),
 ) -> Result<RecordSummary, RecordError> {
+    if output.symlink_metadata().is_ok() {
+        return Err(RecordError::Exists {
+            path: output.to_owned(),
+        });
+    }
     let clock = Clock::start();
     let devices = devices::open(config)?;
     run(config, output, devices, || clock.now(), is_over, tell)
@@ -80,7 +86,9 @@ fn run<L: Line, S: Sensor>(
 ) -> Result<RecordSummary, RecordError> {
     // A chip that doesn't answer leaves no file behind.
     devices.set_up(now())?;
+    devices.open_mocap(config.mocap.as_ref())?;
     let mut navigator = Navigator::new(config, output)?;
+    tell("Let the vehicle stand. Ctrl-C ends the recording.");
     let mut notes = Notes::default();
     while !is_over() {
         for event in devices.read(&now) {

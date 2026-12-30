@@ -10,15 +10,14 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use brant_cli::config::{
-    AirspeedConfig, ArmingConfig, BaroConfig, BoatConfig, ControllerConfig, CurrentConfig, DriveFile, EstimatorConfig,
-    FenceConfig, FlightConfig, GnssConfig, GoalConfig, GroundConfig, GuidanceConfig, HeightsConfig, HillConfig,
-    ImuChipConfig, ImuConfig, ImuFailureConfig, ImuFailureKind, ItemConfig, LegConfig, LidarSensorConfig,
-    LocalFrameConfig, MagConfig, MapConfig, MavlinkConfig, MissionConfig, MissionSource, MountingConfig,
-    NavigationConfig, NavigationStartConfig, OdometryConfig, OdometryKind, OdometrySensorConfig, OriginConfig,
-    OutageConfig, PlaceConfig, PoseConfig, PoseSensorConfig, RangeConfig, ReceiverConfig, RecordConfig, RobotConfig,
-    RoomsSource, RouteConfig, RouteStartConfig, SailConfig, SensorsConfig, SimulatorSource, StartConfig,
-    StartHeadingConfig, TagConfig, TagUncertaintyConfig, TagsConfig, VehicleConfig, WaterSource, WavesConfig,
-    WindConfig, ZoneConfig,
+    AirspeedConfig, ArmingConfig, BaroConfig, BoatConfig, ControllerConfig, CurrentConfig, DriveFile, DriveRouteConfig,
+    DriveSource, EstimatorConfig, FenceConfig, FlightConfig, FlightSource, GnssConfig, GoalConfig, GroundConfig,
+    GuidanceConfig, HeightsConfig, HillConfig, ImuChipConfig, ImuConfig, ImuFailureConfig, ImuFailureKind, ItemConfig,
+    LegConfig, LidarSensorConfig, LocalFrameConfig, MagConfig, MapConfig, MavlinkConfig, MissionConfig, MissionSource,
+    MountingConfig, NavigationConfig, NavigationStartConfig, OdometryConfig, OdometryKind, OdometrySensorConfig,
+    OriginConfig, OutageConfig, PlaceConfig, PoseConfig, PoseSensorConfig, RangeConfig, ReceiverConfig, RecordConfig,
+    RobotConfig, RouteConfig, RouteStartConfig, SailConfig, SailSource, SensorsConfig, StartConfig, StartHeadingConfig,
+    TagConfig, TagUncertaintyConfig, TagsConfig, VehicleConfig, WavesConfig, WindConfig, ZoneConfig,
 };
 use brant_cli::drive::{self, DriveConfig};
 use brant_cli::fly;
@@ -146,7 +145,6 @@ fn the_template_of_a_flight_has_every_key_and_every_choice() {
     let template = FileKind::Flight.template();
     for (section, keys) in [
         ("", keys::<FlightConfig>()),
-        ("source", keys::<SimulatorSource>()),
         ("source.start", keys::<StartConfig>()),
         ("sensors", sensors_without_a_lidar()),
         ("source.imu_failure", keys::<ImuFailureConfig>()),
@@ -171,6 +169,7 @@ fn the_template_of_a_flight_has_every_key_and_every_choice() {
     ] {
         assert_has_keys(template, section, &keys);
     }
+    assert_has_kinds(template, "source", &kinds::<FlightSource>());
     assert_has_kinds(template, "source.wind", &kinds::<WindConfig>());
     assert_has_kinds(template, "guidance", &kinds::<GuidanceConfig>());
     assert_has_kinds(template, "leg", &kinds::<LegConfig>());
@@ -250,7 +249,6 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
     let template = FileKind::Drive.template();
     for (section, keys) in [
         ("", keys::<DriveFile>()),
-        ("source", keys::<RoomsSource>()),
         ("sensors.imu", keys::<ImuConfig>()),
         ("sensors.odometry", keys::<OdometrySensorConfig>()),
         ("sensors.lidar", keys::<LidarSensorConfig>()),
@@ -258,6 +256,7 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
         ("navigation", navigation_of_a_drive()),
         ("navigation.origin", keys::<OriginConfig>()),
         ("map", keys::<MapConfig>()),
+        ("route", keys::<DriveRouteConfig>()),
         ("goal", keys::<PlaceConfig>()),
         ("zone", keys::<ZoneConfig>()),
         ("mavlink", keys::<MavlinkConfig>()),
@@ -265,6 +264,7 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
     ] {
         assert_has_keys(template, section, &keys);
     }
+    assert_has_kinds(template, "source", &kinds::<DriveSource>());
     let lidars = possible::<LidarSensorConfig>("model = 'no_such_lidar'");
     let robots = possible::<RobotConfig>("kind = 'no_such_robot'");
     for kind in lidars.iter().chain(&robots) {
@@ -284,8 +284,18 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
     let config = DriveConfig::try_from(&read::<DriveFile>(template)).unwrap();
     // With `[map]`, the robot has its start from there.
     let options = with(&|section, key| {
-        let has_no_file = ["rooms", "surroundings"].contains(&key);
-        !["sensors", "sensors.imu", "navigation.start"].contains(&section) && !has_no_file
+        ![
+            "sensors",
+            "sensors.imu",
+            "navigation.start",
+            "source.gnss",
+            "source.imu",
+            "source.start",
+            "source.mocap",
+        ]
+        .contains(&section)
+            && !section.starts_with("sensors.tags")
+            && !["rooms", "surroundings", "path"].contains(&key)
     });
     assert!(
         with(&|section, _| section == "navigation.start")
@@ -307,7 +317,6 @@ fn the_template_of_a_trip_has_every_key_and_the_true_defaults() {
     let template = FileKind::Sail.template();
     for (section, keys) in [
         ("", keys::<SailConfig>()),
-        ("source", keys::<WaterSource>()),
         ("source.start", keys::<StartConfig>()),
         ("source.current", keys::<CurrentConfig>()),
         ("source.waves", keys::<WavesConfig>()),
@@ -331,6 +340,7 @@ fn the_template_of_a_trip_has_every_key_and_the_true_defaults() {
     ] {
         assert_has_keys(template, section, &keys);
     }
+    assert_has_kinds(template, "source", &kinds::<SailSource>());
     assert_has_kinds(template, "guidance", &kinds::<GuidanceConfig>());
     // The estimator and the sensors are those of a flight, where they are checked, down to their numbers.
     let of = |template, part: &str| {
@@ -369,7 +379,10 @@ fn the_template_of_a_trip_has_every_key_and_the_true_defaults() {
     is_in(&format!("{:?}", laws.vector_field), "gain", gain_per_m);
     is_in(&format!("{:?}", laws.pure_pursuit), "lookahead", Some(14.4));
     let config: SailConfig = read(template);
-    assert_eq!((config.source.current, config.source.waves), (None, None));
+    let SailSource::Simulator { current, waves, .. } = config.source else {
+        panic!("expected simulator source");
+    };
+    assert_eq!((current, waves), (None, None));
     read::<CurrentConfig>(&section_with(template, "source.current", None));
     read::<WavesConfig>(&section_with(template, "source.waves", None));
 }
@@ -399,6 +412,7 @@ fn the_template_of_a_recording_has_every_key_and_the_true_defaults() {
         ("gnss", keys::<ReceiverConfig>()),
         ("imu", keys::<ImuChipConfig>()),
         ("start", keys::<StartHeadingConfig>()),
+        ("mocap", keys::<brant_cli::config::MocapConfig>()),
         ("estimator", keys::<EstimatorConfig>()),
     ] {
         // No recording has these sensors.
@@ -424,8 +438,9 @@ fn the_template_of_a_recording_has_every_key_and_the_true_defaults() {
         );
     }
     let config: RecordConfig = read(template);
+    let sections = with_sections(template);
     let everything: RecordConfig = read(&with_options(template, |number| {
-        let line = template.lines().nth(number).unwrap();
+        let (section, line) = &sections[number];
         // The noise is that of the chip to two digits, and the rate is only for a serial port.
         let is_default =
             |key: &str| !key.ends_with("noise_m_s2_per_sqrt_hz") && !key.ends_with("noise_rad_s_per_sqrt_hz");
@@ -433,10 +448,16 @@ fn the_template_of_a_recording_has_every_key_and_the_true_defaults() {
         let has_none = |key: &str| ["gnss_lasting_error_ned_m", "unaided_acceleration_m_s2"].contains(&key);
         let is_default = |key: &str| is_default(key) && !has_none(key);
         let is_default = |key: &str| is_default(key) && !key.starts_with("standstill_") && key != "baud_rate";
-        line == "#[start]" || line.starts_with('#') && key_of(line).is_some_and(is_default)
+        section != "mocap" && (*line == "#[start]" || line.starts_with('#') && key_of(line).is_some_and(is_default))
     }));
     assert_eq!((&everything.gnss, &everything.imu), (&config.gnss, &config.imu));
     assert!(everything.start.is_some() && config.start.is_none());
+    assert!(everything.mocap.is_none());
+    let with_mocap: RecordConfig = read(&with_options(template, |number| {
+        let (section, line) = &sections[number];
+        section == "mocap" && (*line == "#[mocap]" || key_of(line).is_some())
+    }));
+    assert!(with_mocap.mocap.is_some());
     let settings = |config: &RecordConfig| format!("{:?}", config.estimator.ins_config().unwrap());
     assert_eq!(settings(&everything), settings(&config));
     assert_eq!(
@@ -480,7 +501,9 @@ fn with_options(template: &str, are_meant: impl Fn(usize) -> bool) -> String {
 
 /// The keys that only some kinds have, so that they can't be taken in by themselves.
 fn is_of_another_kind(section: &str, key: &str) -> bool {
-    section == "source.wind" || (section == "guidance" && key != "lookahead_m")
+    section == "source.wind"
+        || (section == "source" && ["path", "align"].contains(&key))
+        || (section == "guidance" && key != "lookahead_m")
 }
 
 #[test]
@@ -503,9 +526,14 @@ fn each_option_that_is_commented_out_has_its_default() {
             "navigation.start",
             "navigation.pose",
         ];
-        // These need `frame = "local"`.
         let is_in_a_room = section == "navigation" && key.ends_with("_outage");
-        if is_in_a_room || is_another_part.contains(&section.as_str()) || is_of_another_kind(&section, key) {
+        if is_in_a_room
+            || is_another_part.contains(&section.as_str())
+            || is_of_another_kind(&section, key)
+            || ["route", "sensors.tags", "source.gnss", "source.imu", "source.mocap"]
+                .iter()
+                .any(|prefix| section.starts_with(prefix))
+        {
             continue;
         }
         let mut changed: FlightConfig = toml::from_str(&with_options(template, |line| line == number)).unwrap();
@@ -760,7 +788,10 @@ fn the_wind_blows_away_from_where_it_comes() {
         to_north_m_s: 0.0,
         to_east_m_s: 5.0,
     };
-    assert_eq!(config.source.wind, west_wind);
+    let FlightSource::Simulator { wind, .. } = config.source else {
+        panic!("expected simulator source");
+    };
+    assert_eq!(wind, west_wind);
     assert!(!fs::read_to_string(path).unwrap().contains("-0.0\n"));
 }
 
@@ -771,10 +802,10 @@ fn an_outage_of_no_time_is_asked_for_again() {
         &path,
         &["", "", "", "", "", "", "", "Yes", "30", "0", "5", "", "", "", ""],
     );
-    assert_eq!(
-        config.source.gnss_outage.unwrap().duration_s.to_bits(),
-        5.0_f64.to_bits()
-    );
+    let FlightSource::Simulator { gnss_outage, .. } = config.source else {
+        panic!("expected simulator source");
+    };
+    assert_eq!(gnss_outage.unwrap().duration_s.to_bits(), 5.0_f64.to_bits());
     fly::check(&config).unwrap();
 }
 
@@ -788,7 +819,10 @@ fn the_check_finds_what_a_flight_would_refuse() {
     fly::check(&on_the_ground).unwrap();
     for config in [good, on_the_ground] {
         let mut without_time = config.clone();
-        without_time.source.gnss_outage = Some(OutageConfig {
+        let FlightSource::Simulator { gnss_outage, .. } = &mut without_time.source else {
+            panic!("expected simulator source");
+        };
+        *gnss_outage = Some(OutageConfig {
             begin_s: 30.0,
             duration_s: 0.0,
         });
@@ -912,34 +946,66 @@ fn the_command_prints_a_template_or_writes_a_new_file() {
     for (arguments, kind) in [
         (&["setup"][..], FileKind::Flight),
         (&["setup", "flight"], FileKind::Flight),
-        (&["setup", "route"], FileKind::Route),
         (&["setup", "mission"], FileKind::Mission),
         (&["setup", "drive"], FileKind::Drive),
         (&["setup", "sail"], FileKind::Sail),
-        (&["setup", "record"], FileKind::Record),
-        (&["setup", "tags"], FileKind::Tags),
     ] {
         let done = brant(&folder, arguments, "");
         assert!(done.status.success());
         assert_eq!(text(done.stdout), kind.template());
         assert_eq!(text(done.stderr), "");
     }
-    let write = ["setup", "route", "-o", "route.toml"];
+    let write = ["setup", "flight", "-o", "flight.toml"];
     let done = brant(&folder, &write, "");
-    let printed = text(done.stdout);
+    assert!(done.status.success());
     assert_eq!(
-        printed,
-        "route.toml is ready. Plan it with: brant plan route.toml -o mission.toml\n"
+        text(done.stdout),
+        "flight.toml is ready. Fly it with: brant fly flight.toml\n"
     );
     assert_eq!(
-        fs::read_to_string(folder.join("route.toml")).unwrap(),
-        FileKind::Route.template()
+        fs::read_to_string(folder.join("flight.toml")).unwrap(),
+        FileKind::Flight.template()
     );
-    let planned = brant(&folder, &["plan", "route.toml", "-o", "mission.toml"], "");
-    assert!(planned.status.success(), "{}", text(planned.stderr));
+    for kind in ["route", "record", "tags"] {
+        assert_eq!(brant(&folder, &["setup", kind], "").status.code(), Some(2));
+    }
     let again = brant(&folder, &write, "");
     assert_eq!(again.status.code(), Some(1));
-    assert!(text(again.stderr).starts_with("error: route.toml is there already"));
+    assert!(text(again.stderr).starts_with("error: flight.toml is there already"));
+}
+
+#[test]
+fn hardware_sources_use_the_recorder_in_each_vehicle_command() {
+    let folder = folder("hardware-source");
+    fs::write(
+        folder.join("hardware.toml"),
+        r#"
+[source]
+kind = "hardware"
+[source.gnss]
+port = "no-gnss"
+[source.imu]
+bus = "no-spi"
+x_axis = "forward"
+y_axis = "left"
+[output]
+folder = "out"
+"#,
+    )
+    .unwrap();
+    for command in ["fly", "drive", "sail"] {
+        let done = brant(&folder, &[command, "hardware.toml"], "");
+        let error = text(done.stderr);
+        assert_eq!(done.status.code(), Some(1), "{command}: {error}");
+        if cfg!(target_os = "linux") {
+            assert!(error.contains("[imu]: no-spi"), "{command}: {error}");
+        } else {
+            assert!(error.contains("only a Linux computer can record"), "{command}: {error}");
+        }
+        for file in ["flight.mcap", "drive.mcap", "sail.mcap"] {
+            assert!(!folder.join("out").join(file).exists());
+        }
+    }
 }
 
 #[test]
@@ -1176,25 +1242,8 @@ fn a_route_and_a_mission_write_nothing_if_the_answers_end_too_early() {
 }
 
 #[test]
-fn the_guided_route_says_what_is_in_the_way() {
-    let folder = folder("in-the-way");
-    let route = |file: &str, answers: &str| {
-        let done = brant(&folder, &["setup", "route", "--guided", "-o", file], answers);
-        assert!(done.status.success());
-        text(done.stdout)
-    };
-    let said = route("free.toml", &"\n".repeat(13));
-    assert!(
-        said.ends_with("free.toml is ready. Plan it with: brant plan free.toml -o mission.toml\n"),
-        "{said}"
-    );
-    // A fence across the whole ground.
-    let fence = "yes\nkeep-out\n1500\n2000\n-5000\n5000\n\n";
-    let said = route("closed.toml", &format!("{}{fence}", "\n".repeat(12)));
-    assert!(
-        said.contains("there is no way like that") && said.contains("fence"),
-        "{said}"
-    );
+fn the_guided_mission_says_what_to_do_next() {
+    let folder = folder("guided-mission-command");
     let done = brant(
         &folder,
         &["setup", "mission", "--guided", "-o", "m.toml"],

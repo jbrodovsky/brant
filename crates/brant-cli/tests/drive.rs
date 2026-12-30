@@ -8,7 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{self, Command};
 
-use brant_cli::config::{DriveFile, MapConfig, Output, PlaceConfig};
+use brant_cli::config::{DriveFile, DriveRouteConfig, MapConfig, Output, PlaceConfig};
 use brant_cli::drive::{DriveConfig, DriveError, DriveStart, DriveSummary, ScanRecord, Stopped, run, run_with};
 use brant_cli::scene::SceneRecord;
 use brant_devices::{PrintedTag, TagCamera, TagCameraConfig};
@@ -51,6 +51,7 @@ fn folder(name: &str) -> PathBuf {
 
 fn drive(plan: &str, goals: &[[f64; 2]], output: &Path) -> DriveConfig {
     DriveConfig {
+        route: DriveRouteConfig::default(),
         plan: FloorPlan::from_toml(plan).unwrap(),
         surroundings: Surroundings::default(),
         origin: None,
@@ -403,6 +404,7 @@ fn drive_with(sensors: &str, output: &Path) -> Result<DriveConfig, DriveError> {
     );
     let by_file = DriveConfig::try_from(&toml::from_str::<DriveFile>(&text).unwrap())?;
     Ok(DriveConfig {
+        route: DriveRouteConfig::default(),
         motion: by_file.motion,
         lidar: by_file.lidar,
         ..drive(TWO_ROOMS, &[[3.0, 7.0]], output)
@@ -979,4 +981,119 @@ fn a_config_file_names_the_map_and_where_the_robot_stands() {
         assert_eq!(done.status.code(), Some(1), "{error}");
         assert!(error.contains(expected), "no {expected} in: {error}");
     }
+}
+
+/// Extracts all scan poses from a drive or replay log, in order.
+fn scan_poses(log: &Path) -> Vec<strapdown::PlanarPose> {
+    LogReader::open(log)
+        .unwrap()
+        .filter_map(|record| ScanRecord::from_item(&record.unwrap().item).unwrap())
+        .map(|scan| scan.on_the_map)
+        .collect()
+}
+
+#[test]
+fn drive_cli_replays_a_recording_bit_for_bit_including_delayed_odometry() {
+    let folder = folder("cli-replay");
+    let wheels_out = folder.join("wheels");
+    run(&drive(TWO_ROOMS, &[[3.0, 7.0]], &wheels_out)).unwrap();
+    let wheels_log = wheels_out.join("drive.mcap");
+
+    // 1. `--replay` without a config file gives bit-for-bit identical scan poses and all output files.
+    let replayed_out = folder.join("replayed-wheels");
+    let done = brant_drive(&[
+        "--replay",
+        wheels_log.to_str().unwrap(),
+        "-o",
+        replayed_out.to_str().unwrap(),
+    ]);
+    let stdout = String::from_utf8(done.stdout).unwrap();
+    assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
+    assert!(
+        stdout.contains("The replay ran") && stdout.contains("error on the map"),
+        "{stdout}"
+    );
+    for name in ["replay.mcap", "map.yaml", "map.pgm", "track.svg"] {
+        assert!(replayed_out.join(name).is_file(), "missing {name}");
+    }
+    let original_poses = scan_poses(&wheels_log);
+    let replayed_log = replayed_out.join("replay.mcap");
+    assert!(LogReader::open(&replayed_log).unwrap().is_local());
+    let replayed_poses = scan_poses(&replayed_log);
+    assert!(original_poses.len() > 20);
+    assert_eq!(format!("{original_poses:?}"), format!("{replayed_poses:?}"));
+
+    // 2. Delayed visual odometry + IMU gives bit-for-bit identical poses when replayed with the same `[sensors.imu]`.
+    let vio_out = folder.join("vio");
+    let vio_sensors = "[[sensors.odometry]]\nkind = 'visual'\n[sensors.imu]\nmodel = 'icm42688p'\n[sensors.lidar]\n";
+    run(&drive_with(vio_sensors, &vio_out).unwrap()).unwrap();
+    let vio_log = vio_out.join("drive.mcap");
+
+    let vio_cfg = folder.join("vio-replay.toml");
+    let vio_replayed = folder.join("replayed-vio");
+    fs::write(
+        &vio_cfg,
+        format!(
+            "[source]\nkind = \"recording\"\npath = {vio_log:?}\n\n[sensors.imu]\nmodel = \"icm42688p\"\n\n[output]\nfolder = {vio_replayed:?}\n"
+        ),
+    )
+    .unwrap();
+    let done = brant_drive(&[vio_cfg.to_str().unwrap()]);
+    assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
+    let original_vio = scan_poses(&vio_log);
+    let replayed_vio = scan_poses(&vio_replayed.join("replay.mcap"));
+    assert!(original_vio.len() > 20);
+    assert_eq!(format!("{original_vio:?}"), format!("{replayed_vio:?}"));
+
+    // 3. Refuses overwriting the input log itself.
+    let before_bytes = fs::read(replayed_out.join("replay.mcap")).unwrap();
+    for name in ["replay.mcap", "track.svg", "map.yaml", "map.pgm"] {
+        let input_replay = replayed_out.join(name);
+        if name != "replay.mcap" {
+            fs::write(&input_replay, &before_bytes).unwrap();
+        }
+        let refused = brant_drive(&[
+            "--replay",
+            input_replay.to_str().unwrap(),
+            "-o",
+            replayed_out.to_str().unwrap(),
+        ]);
+        assert_eq!(refused.status.code(), Some(1), "{name}");
+        assert!(String::from_utf8_lossy(&refused.stderr).contains("input log"));
+        assert!(fs::read(&input_replay).unwrap() == before_bytes);
+    }
+
+    // 4. Refuses simulation-only flags when replaying.
+    for extra in [&["--seed", "2"][..], &["--to", "1,1"], &["--rooms", "rooms.toml"]] {
+        let mut args = vec!["--replay", wheels_log.to_str().unwrap()];
+        args.extend_from_slice(extra);
+        let refused = brant_drive(&args);
+        assert_eq!(refused.status.code(), Some(1), "{extra:?}");
+        assert!(
+            String::from_utf8_lossy(&refused.stderr).contains(extra[0]),
+            "{extra:?}: {}",
+            String::from_utf8_lossy(&refused.stderr)
+        );
+    }
+
+    // 5. Refuses a log with no lidar scans (such as a flight log).
+    let flight_log = folder.join("no-scans.mcap");
+    let mut writer =
+        strapdown_cli::log::LogWriter::start_local(&flight_log, fs::File::create(&flight_log).unwrap()).unwrap();
+    for record in LogReader::open(&wheels_log).unwrap() {
+        let record = record.unwrap();
+        if matches!(record.item, LogItem::Start(_) | LogItem::Event(_)) {
+            writer.write(record.vehicle, &record.item).unwrap();
+        }
+    }
+    writer.finish().unwrap();
+    let no_scans_out = folder.join("no-scans-out");
+    let refused = brant_drive(&[
+        "--replay",
+        flight_log.to_str().unwrap(),
+        "-o",
+        no_scans_out.to_str().unwrap(),
+    ]);
+    assert_eq!(refused.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("no lidar scans"));
 }

@@ -9,8 +9,8 @@ use strapdown::uom::si::f64::{Length, Velocity};
 use strapdown::uom::si::length::{meter, millimeter};
 use strapdown::uom::si::velocity::meter_per_second;
 
-use super::{GroundError, GroundMap, Hill, RouteError, RouteRequest, abilities_at, plan_route};
-use crate::config::{ConfigError, FenceError, ItemConfig, MissionConfig, RouteConfig, geofences};
+use super::{GroundError, GroundMap, Hill, RouteError, RouteRequest, abilities_at, plan_planar_route, plan_route};
+use crate::config::{ConfigError, FenceError, ItemConfig, MissionConfig, RouteConfig, SailRouteConfig, geofences};
 use crate::fly::mission_style;
 use strapdown_cli::files::{FileError, Unfinished, io_error};
 
@@ -81,6 +81,106 @@ pub fn plan_mission(config: &RouteConfig) -> Result<MissionConfig, PlanError> {
     let mission = with_waypoints(waypoints.collect());
     mission.mission().map_err(PlanError::TooLong)?;
     Ok(mission)
+}
+
+/// Nominal height above the start used in planned boat mission items (the boat ignores heights, while
+/// [`Mission`](brant_flight::Mission) requires a positive take-off height).
+const BOAT_MISSION_HEIGHT_M: f64 = 10.0;
+/// Nominal loiter radius used in planned boat mission items (a boat holds its place rather than circling).
+const BOAT_LOITER_RADIUS_M: f64 = 10.0;
+/// Margin added to a boat's clearance for turning at corners, in metres.
+const BOAT_TURN_SWING_M: f64 = 2.0;
+
+/// Plans a boat mission to the goal of `config` and back around keep-in and keep-out fences on flat water.
+///
+/// The mission casts off, follows waypoints around any fences, optionally holds place at the goal when `loiter_s` is
+/// set, returns along the same waypoints, and moors. The mission gets the fences of `config` too.
+///
+/// # Errors
+///
+/// Returns a [`PlanError`] if a number of `config` can't be used, a fence is invalid, or there is no route.
+pub fn plan_sail_mission(config: &SailRouteConfig) -> Result<MissionConfig, PlanError> {
+    if !(config.clearance_m.is_finite() && config.clearance_m > 0.0) {
+        return Err(RouteError::BadNumber("the clearance has to be a finite number above zero").into());
+    }
+    let with_waypoints = |waypoints: Vec<ItemConfig>| {
+        let mut items = Vec::with_capacity(waypoints.len().saturating_add(4));
+        items.push(ItemConfig::TakeOff {
+            height_m: BOAT_MISSION_HEIGHT_M,
+        });
+        items.extend(waypoints);
+        if let Some(seconds) = config.goal.loiter_s {
+            items.push(ItemConfig::Loiter {
+                seconds,
+                radius_m: BOAT_LOITER_RADIUS_M,
+            });
+        }
+        items.push(ItemConfig::Return {});
+        items.push(ItemConfig::Land {});
+        MissionConfig {
+            item: items,
+            fence: config.fence.clone(),
+        }
+    };
+    let goal_item = ItemConfig::Waypoint {
+        north_m: config.goal.north_m,
+        east_m: config.goal.east_m,
+        height_m: BOAT_MISSION_HEIGHT_M,
+    };
+    with_waypoints(vec![goal_item]).mission()?;
+
+    let fences = geofences(&config.fence)?;
+    let clearance = meters(config.clearance_m);
+    let swing = meters(BOAT_TURN_SWING_M);
+    let water = water_map(config, clearance + swing)?;
+    let height = clearance + meters(BOAT_MISSION_HEIGHT_M);
+    let start = PathPoint {
+        north: Length::default(),
+        east: Length::default(),
+        height,
+    };
+    let goal = PathPoint {
+        north: meters(config.goal.north_m),
+        east: meters(config.goal.east_m),
+        height,
+    };
+    let route = plan_planar_route(&water, fences, start, goal, clearance, swing)?;
+    let waypoints = route.iter().skip(1).map(|place| waypoint(place, clearance));
+    let mission = with_waypoints(waypoints.collect());
+    mission.mission().map_err(PlanError::TooLong)?;
+    Ok(mission)
+}
+
+/// A flat map around the mooring, the goal and all fence corners, padded enough that the search can go round them.
+fn water_map(config: &SailRouteConfig, room: Length) -> Result<GroundMap, GroundError> {
+    let mut bounds = [
+        0.0_f64.min(config.goal.north_m),
+        0.0_f64.max(config.goal.north_m),
+        0.0_f64.min(config.goal.east_m),
+        0.0_f64.max(config.goal.east_m),
+    ];
+    for fence in &config.fence {
+        for &[north, east] in &fence.corners_m {
+            if north.is_finite() && east.is_finite() {
+                bounds[0] = bounds[0].min(north);
+                bounds[1] = bounds[1].max(north);
+                bounds[2] = bounds[2].min(east);
+                bounds[3] = bounds[3].max(east);
+            }
+        }
+    }
+    let span = (bounds[1] - bounds[0]).max(bounds[3] - bounds[2]).max(10.0);
+    let pad = (room.get::<meter>() * 4.0).max(span * 0.5).max(50.0);
+    let place = |north_m, east_m| Place {
+        north: meters(north_m),
+        east: meters(east_m),
+    };
+    GroundMap::with_hills(
+        place(bounds[0] - pad, bounds[2] - pad),
+        place(bounds[1] + pad, bounds[3] + pad),
+        Length::default(),
+        &[],
+    )
 }
 
 /// Writes `mission` to a file at `path`, as TOML. An older file is replaced only once the new one is complete.

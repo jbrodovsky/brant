@@ -1,40 +1,53 @@
-//! What a trip on simulated water does: the water, the boat, the autopilot's parts, and the mission.
+//! What a trip on water does: the water, recording or hardware source, the boat, the autopilot's parts, and the
+//! mission or route.
 
 use std::path::{Path, PathBuf};
 
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 
+use super::mission::fence_sections;
+use super::sections::part_section;
 use super::sensors::SensorsSection;
 use super::{
-    ArmingConfig, ConfigError, Date, EstimatorConfig, EstimatorSection, FrameKind, GuidanceConfig, ImuKey,
-    LocalFrameConfig, MavlinkConfig, MissionSource, NavigationConfig, OutageConfig, Output, Read, SensorsConfig,
-    SimulatorKind, StartConfig, read_flight,
+    ArmingConfig, ConfigError, Date, EstimatorConfig, EstimatorKind, EstimatorSection, FenceConfig, FrameKind,
+    GuidanceConfig, ImuChipConfig, ImuKey, LATE_BY_DEFAULT, LocalFrameConfig, MavlinkConfig, MissionSource, MocapConfig,
+    NavigationConfig, OutageConfig, Output, Read, ReceiverConfig, SensorsConfig, StartConfig, StartHeadingConfig,
+    read_file,
 };
 
-/// The settings of a trip on simulated water. The sections have the names of those of a [`FlightConfig`](super::FlightConfig), and
-/// the mission is in the same kind of file.
+/// The settings of a simulated trip, a replay, or a hardware recording on Linux.
+///
+/// The sections match those of a [`FlightConfig`](super::FlightConfig) and use the same mission file format.
 ///
 /// There is no `[controller]`, because a boat has no attitude to choose one for, and no `[source.wind]`: the simulated boat doesn't
-/// feel the wind.
+/// feel the wind. When `[source]` has `kind = "recording"` or `kind = "hardware"`, simulation-only sections
+/// (`[vehicle]`, `[guidance]`, `[mission]`, `[route]`) and `[estimator]` may be omitted; `[estimator]` then defaults to
+/// an EKF with rollback for late measurements (and the ICM-42688-P noise model for hardware).
 ///
 /// # Examples
 ///
 /// ```
 /// use std::path::PathBuf;
 ///
-/// use brant_cli::config::{CurrentConfig, SailConfig, StartConfig, WavesConfig};
+/// use brant_cli::config::{CurrentConfig, SailConfig, SailSource, WavesConfig};
 ///
 /// let mut config = SailConfig::new(PathBuf::from("mission.toml"), PathBuf::from("target/sail"));
-/// config.source.seed = 7;
-/// config.source.start = Some(StartConfig {
-///     latitude_deg: 45.6,
-///     longitude_deg: 10.6,
-///     height_m: 113.0,
-///     course_deg: 0.0,
-///     speed_m_s: None,
-/// });
-/// config.source.current = Some(CurrentConfig { to_north_m_s: 0.0, to_east_m_s: 0.5 });
-/// config.source.waves = Some(WavesConfig { height_m: 0.2, period_s: 2.5, towards_deg: 90.0 });
+/// if let SailSource::Simulator {
+///     seed,
+///     start,
+///     current,
+///     waves,
+///     ..
+/// } = &mut config.source
+/// {
+///     *seed = 7;
+///     let start = start.as_mut().unwrap();
+///     start.latitude_deg = 45.6;
+///     start.longitude_deg = 10.6;
+///     start.height_m = 113.0;
+///     *current = Some(CurrentConfig { to_north_m_s: 0.0, to_east_m_s: 0.5 });
+///     *waves = Some(WavesConfig { height_m: 0.2, period_s: 2.5, towards_deg: 90.0 });
+/// }
 /// let file = r#"
 ///     [source]
 ///     kind = "simulator"
@@ -77,36 +90,39 @@ use super::{
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(try_from = "SailFile")]
 pub struct SailConfig {
-    /// The simulated water.
+    /// The simulated water or a recorded log to replay.
     /// Unit: none (dimensionless or a table). Default: required.
-    pub source: WaterSource,
-    /// The boat.
-    /// Unit: none (dimensionless or a table). Default: required.
+    pub source: SailSource,
+    /// The boat. Required when `[source]` is `"simulator"`; omitted when replaying a recording.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub vehicle: BoatConfig,
     /// The sensors on board. `None` is [the usual ones](SensorsConfig::afloat). In a file, `[sensors]` is as in that of a flight.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub sensors: Option<SensorsConfig>,
-    /// The estimator with which the autopilot sails. Its defaults are those of a flight.
-    /// Unit: none (dimensionless or a table). Default: required.
+    /// The estimator with which the autopilot sails, or that replays a recording. Its defaults are those of a flight.
+    /// Required when `[source]` is `"simulator"`; when replaying a recording, omitting it selects an EKF with rollback.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub estimator: EstimatorConfig,
     /// What of [`estimator`](Self::estimator) holds for the estimator of every IMU, if there are several. Those of the others are
     /// told of their own IMU for the rest. In a file, that is what `[estimator]` says of the IMU.
-    /// Unit: none (dimensionless or a table). Default: required.
+    /// Unit: none (dimensionless or a table). Default: empty list.
     pub for_every_imu: Vec<ImuKey>,
     /// How well the boat has to know where it is before it is let go.
     /// Unit: none (dimensionless or a table). Default: `ArmingConfig::default()`.
     pub arming: ArmingConfig,
-    /// The law that steers along a line.
-    /// Unit: none (dimensionless or a table). Default: required.
+    /// The law that steers along a line. Required when `[source]` is `"simulator"`; omitted when replaying a recording.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub guidance: GuidanceConfig,
-    /// Where to go. A trip has this or [`mavlink`](Self::mavlink).
+    /// Where to go, as a mission file. A simulated trip has one of `[mission]`, `[route]` and `[mavlink]`.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub mission: Option<MissionSource>,
+    /// A route to plan automatically around fences on the water, in place of `[mission]`.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub route: Option<SailRouteConfig>,
     /// The ground station that plans the mission instead, and commands the boat.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub mavlink: Option<MavlinkConfig>,
-    /// A harbour in place of the Earth, for a trip without GNSS. In a file, that is [`[navigation]`](NavigationConfig) with
-    /// `frame = "local"`.
+    /// Configuration for a simulation in a local frame, if selected.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub local_frame: Option<LocalFrameConfig>,
     /// Where the results go.
@@ -118,8 +134,7 @@ impl SailConfig {
     /// Sails the `mission` in this file in still water, with the results in `folder`.
     pub fn new(mission: PathBuf, folder: PathBuf) -> Self {
         Self {
-            source: WaterSource {
-                kind: SimulatorKind::Simulator,
+            source: SailSource::Simulator {
                 seed: 1,
                 date: Some(Date {
                     year: 2026,
@@ -143,8 +158,8 @@ impl SailConfig {
             },
             sensors: None,
             estimator: EstimatorConfig {
-                late_measurements: super::LATE_BY_DEFAULT,
-                ..EstimatorConfig::new(super::EstimatorKind::Ekf)
+                late_measurements: LATE_BY_DEFAULT,
+                ..EstimatorConfig::new(EstimatorKind::Ekf)
             },
             for_every_imu: Vec::new(),
             arming: ArmingConfig::default(),
@@ -153,9 +168,24 @@ impl SailConfig {
                 integral_gain_m_s: None,
             },
             mission: Some(MissionSource { file: mission }),
+            route: None,
             mavlink: None,
             local_frame: None,
             output: Output::new(folder),
+        }
+    }
+
+    /// A recording replay of `path` with the default EKF estimator and the results in `folder`.
+    pub fn recording(path: PathBuf, folder: PathBuf) -> Self {
+        Self {
+            source: SailSource::Recording {
+                path,
+                date: None,
+                align: false,
+            },
+            mission: None,
+            route: None,
+            ..Self::new(PathBuf::new(), folder)
         }
     }
 
@@ -163,23 +193,21 @@ impl SailConfig {
     ///
     /// # Errors
     ///
-    /// Returns a [`ConfigError`] if a file cannot be read, is not TOML, lacks a key, has a key or a part that is not
-    /// known, is for a replay, or has settings in `[navigation]` that its frame doesn't have. [`run`](crate::sail::run) checks the
-    /// values.
+    /// Returns a [`ConfigError`] if a file cannot be read, is not TOML, lacks a key, or has a key or a part that is not
+    /// known. [`run`](crate::sail::run) checks the values.
     pub fn read(path: &Path) -> Result<Self, ConfigError> {
         Self::read_in(path, None).map(|(config, _)| config)
     }
 
-    /// Reads the config file at `path` as [`read`](Self::read) does, for the frame that somebody `asked` for, whatever its `[navigation]`
-    /// says. Also returns a warning if the file has settings that mean nothing in that frame.
+    /// Reads the config with the optional frame override, and returns any warning about unused settings.
     ///
     /// # Errors
     ///
-    /// As [`read`](Self::read).
+    /// As [`Self::read`].
     pub fn read_in(path: &Path, asked: Option<FrameKind>) -> Read<Self> {
-        let mut file: SailFile = read_flight(path)?;
+        let mut file: SailFile = read_file(path)?;
         let sensors = file.sensors.take().map(SensorsSection::read).transpose()?;
-        file.with_sensors(sensors, asked)
+        file.into_config(sensors, asked)
             .map_err(|problem| ConfigError::Navigation {
                 path: path.to_owned(),
                 problem,
@@ -201,26 +229,31 @@ impl SailConfig {
 #[serde(deny_unknown_fields)]
 struct SailFile {
     /// Unit: none (dimensionless or a table). Default: required.
-    source: WaterSource,
-    /// In which frame the boat navigates.
+    source: SailSource,
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     navigation: Option<NavigationConfig>,
-    /// Unit: none (dimensionless or a table). Default: required.
-    vehicle: BoatConfig,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    vehicle: Option<BoatConfig>,
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     sensors: Option<SensorsSection>,
-    /// Unit: none (dimensionless or a table). Default: required.
-    estimator: EstimatorSection,
     #[serde(default)]
-    /// Unit: none (dimensionless or a table). Default: `{"height_m":1.5,"most_imu_noise":null,"position_m":1.5}`.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    estimator: Option<EstimatorSection>,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: `{"height_m":1.5,"most_imu_noise":5.0,"position_m":1.5}`.
     arming: ArmingConfig,
-    /// Unit: none (dimensionless or a table). Default: required.
-    guidance: GuidanceConfig,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    guidance: Option<GuidanceConfig>,
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     mission: Option<MissionSource>,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    route: Option<SailRouteConfig>,
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     mavlink: Option<MavlinkConfig>,
@@ -229,33 +262,86 @@ struct SailFile {
 }
 
 impl SailFile {
-    /// Also returns what to say about settings that aren't used.
-    fn with_sensors(
+    fn into_config(
         self,
         sensors: Option<SensorsConfig>,
         asked: Option<FrameKind>,
     ) -> Result<(SailConfig, Option<String>), String> {
-        let (local_frame, unused) = self.navigation.unwrap_or_default().frame_of_a_mission(
-            asked,
-            &[
-                ("`[source.start]`", self.source.start.is_some()),
-                ("`date` in `[source]`", self.source.date.is_some()),
-            ],
-        )?;
-        let config = SailConfig {
-            source: self.source,
-            vehicle: self.vehicle,
-            for_every_imu: self.estimator.about_every_imu(),
-            estimator: self.estimator.for_flight(sensors.as_ref()),
-            sensors,
-            arming: self.arming,
-            guidance: self.guidance,
-            mission: self.mission,
-            mavlink: self.mavlink,
-            local_frame,
-            output: self.output,
+        let (local_frame, warning) = match &self.source {
+            SailSource::Simulator { start, date, .. } => self.navigation.unwrap_or_default().frame_of_a_mission(
+                asked,
+                &[
+                    ("`[source.start]`", start.is_some()),
+                    ("`date` in `[source]`", date.is_some()),
+                ],
+            )?,
+            _ if self.navigation.is_some() || asked.is_some() => {
+                return Err("choose a navigation frame only for a simulation".to_owned());
+            }
+            _ => (None, None),
         };
-        Ok((config, unused))
+        let (vehicle, for_every_imu, estimator, guidance) = match &self.source {
+            SailSource::Simulator { .. } => {
+                if self.mission.is_none() && self.route.is_none() && self.mavlink.is_none() {
+                    return Err("missing field `mission` (or `[route]`, or `[mavlink]`)".to_owned());
+                }
+                let estimator = self.estimator.ok_or_else(|| "missing field `estimator`".to_owned())?;
+                (
+                    self.vehicle.ok_or_else(|| "missing field `vehicle`".to_owned())?,
+                    estimator.about_every_imu(),
+                    estimator.for_flight(sensors.as_ref()),
+                    self.guidance.ok_or_else(|| "missing field `guidance`".to_owned())?,
+                )
+            }
+            SailSource::Recording { .. } => {
+                let estimator = self.estimator.unwrap_or_else(EstimatorSection::default_ekf);
+                (
+                    self.vehicle.unwrap_or(BoatConfig {
+                        kind: BoatKind::TwoPropellers,
+                    }),
+                    estimator.about_every_imu(),
+                    estimator.for_flight(sensors.as_ref()),
+                    self.guidance.unwrap_or(GuidanceConfig::IntegralLineOfSight {
+                        lookahead_m: None,
+                        integral_gain_m_s: None,
+                    }),
+                )
+            }
+            SailSource::Hardware { .. } => {
+                let for_every_imu = self
+                    .estimator
+                    .as_ref()
+                    .map_or_else(Vec::new, EstimatorSection::about_every_imu);
+                (
+                    self.vehicle.unwrap_or(BoatConfig {
+                        kind: BoatKind::TwoPropellers,
+                    }),
+                    for_every_imu,
+                    EstimatorSection::for_hardware(self.estimator),
+                    self.guidance.unwrap_or(GuidanceConfig::IntegralLineOfSight {
+                        lookahead_m: None,
+                        integral_gain_m_s: None,
+                    }),
+                )
+            }
+        };
+        Ok((
+            SailConfig {
+                source: self.source,
+                vehicle,
+                for_every_imu,
+                estimator,
+                sensors,
+                arming: self.arming,
+                guidance,
+                mission: self.mission,
+                route: self.route,
+                mavlink: self.mavlink,
+                local_frame,
+                output: self.output,
+            },
+            warning,
+        ))
     }
 }
 
@@ -265,51 +351,124 @@ impl TryFrom<SailFile> for SailConfig {
     fn try_from(mut file: SailFile) -> Result<Self, String> {
         let sensors = file.sensors.take();
         let sensors = sensors.map(|sensors| sensors.inline("SailConfig::read"));
-        file.with_sensors(sensors.transpose()?, None).map(|(config, _)| config)
+        file.into_config(sensors.transpose()?, None).map(|(config, _)| config)
     }
 }
 
-/// The simulated water: its random numbers, its date, the start, how it moves and what goes wrong.
+/// Where a trip gets its measurements from: simulated water, a recorded log or real hardware on Linux. In a config
+/// file, `kind` says which.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(remote = "Self", rename_all = "lowercase", deny_unknown_fields)]
+pub enum SailSource {
+    /// The simulated water: its random numbers, its date, the start, how it moves and what goes wrong.
+    Simulator {
+        /// Which random numbers the sensors and the waves get. The same config with the same seed gives the same trip,
+        /// bit for bit.
+        /// Unit: none (dimensionless or a table). Default: required.
+        seed: u64,
+        /// The day of the trip, for the [Earth's magnetic field](strapdown_cli::magnetic_field).
+        #[serde(default)]
+        /// Unit: calendar date. Default: omitted; required for a geodetic simulation.
+        date: Option<Date>,
+        /// Where the boat is moored. Its height is that of the water, its course is where the nose points, and it has
+        /// no speed.
+        #[serde(default)]
+        /// Unit: none (dimensionless or a table). Default: omitted; required for a geodetic simulation.
+        start: Option<StartConfig>,
+        /// A file that says what is around the vehicle: walls, pillars, buildings and hills, and how the water moves. It is a
+        /// [`Surroundings`](brant_world::Surroundings). The path is relative to the folder in which the program runs.
+        ///
+        /// The trip ends badly if the boat touches something of that. It doesn't see any of it: the fences of its mission are
+        /// what it knows. Places and heights are measured from where the boat is moored, or in a local frame from its origin. If
+        /// the file has a `[water]`, leave out `current` and `waves` here.
+        #[serde(default)]
+        /// Unit: path. Default: omitted; see the description for its effect.
+        surroundings: Option<PathBuf>,
+        /// How the water flows. By default, it stands still.
+        #[serde(default)]
+        /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+        current: Option<CurrentConfig>,
+        /// The waves. By default, there are none.
+        #[serde(default)]
+        /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+        waves: Option<WavesConfig>,
+        /// A time in which the GNSS receiver gives nothing.
+        #[serde(default)]
+        /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+        gnss_outage: Option<OutageConfig>,
+    },
+    /// A recorded `.mcap` log to replay through the estimator.
+    Recording {
+        /// The recorded log file, relative to the folder in which the program runs.
+        /// Unit: path. Default: required.
+        path: PathBuf,
+        /// The day of the trip, for the [Earth's magnetic field](strapdown_cli::magnetic_field), when the estimator uses
+        /// a magnetometer.
+        #[serde(default)]
+        /// Unit: calendar date. Default: omitted; see the description for its effect.
+        date: Option<Date>,
+        /// Whether to align the estimator from stationary samples at the start of the recording instead of using its
+        /// recorded start state.
+        #[serde(default)]
+        /// Unit: none (dimensionless or a table). Default: `false`.
+        align: bool,
+    },
+    /// Real sensors connected to a Linux computer, recorded to a `.mcap` log while navigating live.
+    Hardware {
+        /// The GNSS receiver.
+        /// Unit: none (dimensionless or a table). Default: required.
+        gnss: ReceiverConfig,
+        /// The IMU.
+        /// Unit: none (dimensionless or a table). Default: required.
+        imu: ImuChipConfig,
+        /// Which way the boat points at the start. `None` if nobody knows: the estimator then finds it once the boat
+        /// moves.
+        #[serde(default)]
+        /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+        start: Option<StartHeadingConfig>,
+        /// Optional OptiTrack motion capture in a surveyed hall.
+        #[serde(default)]
+        /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+        mocap: Option<MocapConfig>,
+    },
+}
+
+/// A route to plan automatically around fences on the water, in place of `[mission]`.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct WaterSource {
-    /// What kind of source it is. A trip has only this one.
+pub struct SailRouteConfig {
+    /// How close the boat may come to the border of a fence, in metres. The room it needs to turn comes on top.
+    /// Unit: metres. Default: required.
+    pub clearance_m: f64,
+    /// Where the boat is to go.
     /// Unit: none (dimensionless or a table). Default: required.
-    pub kind: SimulatorKind,
-    /// Which random numbers the sensors and the waves get. The same config with the same seed gives the same trip, bit for bit.
-    /// Unit: none (dimensionless or a table). Default: required.
-    pub seed: u64,
-    /// The day of the trip, for the [Earth's magnetic field](strapdown_cli::magnetic_field). A trip on the Earth needs it, and one in a
-    /// local frame doesn't use it.
+    pub goal: SailGoalConfig,
+    /// Where the boat may be. There can be no fence. The planned mission gets them too.
+    #[serde(default, deserialize_with = "fence_sections")]
+    /// Unit: none (dimensionless or a table). Default: `[]`.
+    pub fence: Vec<FenceConfig>,
+}
+
+/// Where a boat route goes, and how long it holds its place there.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SailGoalConfig {
+    /// How far north it is, in metres from the mooring.
+    /// Unit: metres. Default: required.
+    pub north_m: f64,
+    /// How far east it is, in metres from the mooring.
+    /// Unit: metres. Default: required.
+    pub east_m: f64,
+    /// How long to hold place there, in seconds. `None` returns straight away.
     #[serde(default)]
-    /// Unit: calendar date. Default: omitted; see the description for its effect.
-    pub date: Option<Date>,
-    /// Where the boat is moored. Its height is that of the water, its course is where the nose points, and it has no speed. A trip on
-    /// the Earth needs it, and one in a local frame doesn't use it.
-    #[serde(default)]
-    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
-    pub start: Option<StartConfig>,
-    /// A file that says what is around the vehicle: walls, pillars, buildings and hills, and how the water moves. It is a
-    /// [`Surroundings`](brant_world::Surroundings). The path is relative to the folder in which the program runs.
-    ///
-    /// The trip ends badly if the boat touches something of that. It doesn't see any of it: the fences of its mission are what it knows.
-    /// Places and heights are measured from where the boat is moored, or in a local frame from its origin. If the file has a `[water]`,
-    /// leave out `current` and `waves` here.
-    #[serde(default)]
-    /// Unit: path. Default: omitted; see the description for its effect.
-    pub surroundings: Option<PathBuf>,
-    /// How the water flows. By default, it stands still.
-    #[serde(default)]
-    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
-    pub current: Option<CurrentConfig>,
-    /// The waves. By default, there are none.
-    #[serde(default)]
-    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
-    pub waves: Option<WavesConfig>,
-    /// A time in which the GNSS receiver gives nothing.
-    #[serde(default)]
-    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
-    pub gnss_outage: Option<OutageConfig>,
+    /// Unit: seconds. Default: omitted; see the description for its effect.
+    pub loiter_s: Option<f64>,
+}
+
+impl<'de> Deserialize<'de> for SailSource {
+    fn deserialize<D: Deserializer<'de>>(section: D) -> Result<Self, D::Error> {
+        part_section(section, Self::deserialize)
+    }
 }
 
 /// How the water flows, the same everywhere. It is given by where it flows to.
