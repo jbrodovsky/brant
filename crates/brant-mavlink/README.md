@@ -21,6 +21,8 @@ let mut send = |output| match output {
     Output::Vehicle(message) => to_vehicle.push(message),
     // This goes into a UDP packet, for example.
     Output::Ground(frame) => to_ground.extend_from_slice(frame.as_bytes()),
+    // A ground station wants to set a parameter. It comes only after `set_parameters`.
+    Output::Parameter(_) => {}
 };
 
 // The vehicle says that it has no mission yet.
