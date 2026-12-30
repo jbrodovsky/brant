@@ -2,7 +2,7 @@
 
 `brant-route` brings a robot to a place on a map. It finds the way, drives around things that aren't on the map, and says so when it
 can't get there. In this exercise you drive a robot to six rooms on a map it just built, run a multi-stop `Job` that recovers when
-blocked, add closed and slow zones for a box-shaped robot, keep a robot to the right side of a corridor, and sweep a whole room.
+blocked, add closed and slow zones for a box-shaped robot, keep a robot to the right side of a corridor, sweep a whole room, and drive onto a charger.
 
 ## Before you start
 
@@ -211,6 +211,56 @@ where the rest is.
 A robot that only passes by keeps 25 cm from the furniture if it can. One that sweeps wants to get close, so the example sets
 `margin` to 10 cm.
 
+### Onto a dock
+
+A place on the map is good to a few centimetres, which is too far off for the contacts of a charger. `Docking` drives to a place 60 cm
+before the dock, as a guide does, and turns to it. Then it drives the last stretch slowly, in a straight line, and steers by where it
+sees the dock.
+
+With a lidar, it sees the dock by its shape. A `DockShape` is the line that the lidar sees of the dock, as seen from the robot that
+stands on it:
+
+```rust
+--8<-- "crates/brant-examples/examples/dock.rs:shape"
+```
+
+```rust
+--8<-- "crates/brant-examples/examples/dock.rs:docking"
+```
+
+Ask it for each scan, as a guide:
+
+```rust
+--8<-- "crates/brant-examples/examples/dock.rs:step"
+```
+
+Run the `dock` example. Its robot thinks that it is 5 cm and 1.5° from where it truly is, as after a long drive:
+
+```bash
+cargo run --release -p brant-examples --example dock
+```
+
+```text
+     by its shape:  0.0 cm beside the middle of the charger
+ by the map alone:  4.5 cm beside the middle of the charger
+```
+
+![A robot drives onto a charger twice. By the shape of the charger it comes onto its middle line and ends there. By its place on the map alone it drives beside that line, and ends 4.5 cm off](../../figures/dock.svg)
+
+| `DockProgress` | What it means |
+|---|---|
+| `Approaching` | The robot is on its way to the place before the dock |
+| `Docking` | It is on the last stretch |
+| `Waiting` | Something is in the way. It goes on by itself, and gives up after the patience of its guide |
+| `Missed` | It ended more than 1 cm beside the middle or more than 2° askew, and drives back out to try again |
+| `Docked` | It is on the dock |
+| `GaveUp` | It didn't get before the dock, or it missed three times |
+
+`DockWay::BackIn` backs the robot into the dock instead. Then the shape is behind it, with negative numbers ahead.
+
+If something else sees the dock, such as a camera that [finds a tag](../../guides/extending/tags.md) on it, call `step_seeing` with the pose that the robot
+will have on the dock, by that sight. Only how the dock lies to the robot matters, so it may be wrong about where both are on the map.
+
 ## Check the result
 
 The `driving` example maps the office, then arrives within 3 to 6 cm of all six goals without touching anything:
@@ -242,6 +292,9 @@ behind a shut door; in `zones`, the 70 cm by 40 cm robot stays out of the closed
 - **A closed zone isn't a wall.** The robot plans around it, but nothing stops it if its place on the map is wrong.
 - **Two one-way lanes that fill a corridor leave no room to pass.** If something stands in one of them, the way around it is against the
   other, so the robot gives up. Leave some floor without a lane where it should be able to pass.
+- **A dock needs corners.** A flat plate looks like any wall, and `DockShape` refuses to find it. It looks for the dock within 25 cm of
+  where it should be.
+- **Near the dock, the robot doesn't look ahead.** What is farther than the place where it will stand, less 10 cm, counts as the dock.
 - **A round robot doesn't sweep into corners,** and not along the walls if its tool is narrower than it is. `Coverage` counts only the
   floor that the tool can get over, and it leaves out bits of less than half the size of the tool.
 - **Rows run north or east on the map,** not along the walls of a room that stands at an angle.

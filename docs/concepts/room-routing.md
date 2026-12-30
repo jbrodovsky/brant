@@ -29,6 +29,16 @@ window approach, [Fox and others, 1997](https://doi.org/10.1109/100.580977)). No
 fewer rows, and always drives next the row whose end the robot gets to first, by the same travel-time field. The stops of a row tell the
 robot to point along it, so it drives a straight line.
 
+### The last stretch onto a dock
+
+`DockShape` fits the corners of a dock to the points of a scan: each point is paired with the nearest side of the shape, and the shape
+is turned and shifted so that the squares of the distances across the sides are the least, fifteen times over (an iterative closest
+point with distances to lines, [Chen and Medioni, 1992](https://doi.org/10.1016/0262-8856(92)90066-C)). It counts as seen if points lie on 85 % of its length, on sides of more than one direction.
+With 1 cm of noise, one scan gives the dock to about half a centimetre and one degree, and `Docking` averages over the scans.
+
+On the last stretch, the robot turns by how far it is beside the middle line and how far it is turned from it. Both shrink with the
+distance that it drives, not with time, so it steers the same forwards and backwards, and at any speed.
+
 ## Limits
 
 - **Not a safety device.** Routing acts only on what the 2D lidar sees at lidar height (no table tops, stairs or glass). Put a
@@ -42,7 +52,7 @@ robot to point along it, so it drives a straight line.
 
 ## Related pages
 
-- [Driving to a goal](../learn/rooms/driving.md): run `Guide`, `Job`, `Zone` layers, `Lane`s and `Coverage` in the simulated office.
+- [Driving to a goal](../learn/rooms/driving.md): run `Guide`, `Job`, `Zone` layers, `Lane`s, `Coverage` and `Docking` in the simulated office.
 - [Stopping before a collision](../learn/rooms/guard.md): enforce stopping-distance safety before the motors.
 - [Drive](../guides/cli/drive.md): configure goals and zones from the command line.
 - [Car paths](car-paths.md): planning for vehicles that cannot turn on the spot.

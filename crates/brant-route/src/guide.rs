@@ -388,6 +388,11 @@ impl Guide {
     }
 
     /// How long a full turn takes.
+    /// How long it goes without progress before it gives up, in seconds.
+    pub(crate) fn patience_seconds(&self) -> f64 {
+        self.config.patience.get::<second>()
+    }
+
     pub(crate) const fn seconds_for_a_turn(&self) -> f64 {
         std::f64::consts::TAU / self.limits.turn
     }
