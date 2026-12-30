@@ -130,7 +130,7 @@ impl Fences {
         let Some(from_start) = plane.ok().filter(|_| is_near) else {
             return FencesFromStart {
                 fences: self.fences,
-                heights,
+                heights: self.heights.raised_by(Length::new::<length::meter>(f64::NAN)),
                 are_too_far: true,
                 stays_down: false,
             };
@@ -183,7 +183,7 @@ pub(crate) struct FencesFromStart {
     fences: [Option<Geofence>; MOST_FENCES],
     /// Above the start.
     heights: HeightLimits,
-    /// The fences then forbid every place.
+    /// The fences then forbid every place, and the limits every height.
     are_too_far: bool,
     /// Whether they are for a vehicle that has no height of its own. Then it is always at that of its start.
     stays_down: bool,
@@ -278,12 +278,8 @@ impl FencesFromStart {
     }
 
     /// Checks the way back from anywhere on `mission`, also if that ends with a landing somewhere else: a failsafe may need it.
-    /// Before the first waypoint, the vehicle just lands.
+    /// Before the first waypoint, the vehicle just lands, but it climbs as high to go on after a descent.
     fn check_return(&self, mission: &Mission, return_height: Length) -> Result<(), Obstacle> {
-        let is_waypoint = |item: &MissionItem| matches!(item, MissionItem::Waypoint { .. });
-        if !mission.items().iter().any(is_waypoint) {
-            return Ok(());
-        }
         if self.heights.is_too_high(return_height) {
             return Err(Obstacle::ReturnsAboveCeiling);
         }
@@ -534,16 +530,17 @@ mod tests {
     }
 
     #[test]
-    fn a_vehicle_that_could_return_has_to_return_below_the_ceiling() {
+    fn the_height_of_the_way_back_has_to_be_below_the_ceiling() {
         let below = Fences::default().with_height_limits(heights(None, Some(120.0)));
         let from_start = below.seen_from(&on_earth(45.0, 10.0).to_ecef());
         let check =
             |items: &[MissionItem], height| from_start.check(&Mission::new(items).unwrap(), Some(meters(height)));
         assert_eq!(check(&demo_mission(), 119.0), Ok(()));
         assert_eq!(check(&demo_mission(), 120.0), Err(Obstacle::ReturnsAboveCeiling));
-        // Without a waypoint, it lands where it is.
+        // Without a waypoint it doesn't return, but climbs to the same height after a descent.
         let up_and_down = [MissionItem::TakeOff { height: meters(60.0) }, MissionItem::Land];
-        assert_eq!(check(&up_and_down, 120.0), Ok(()));
+        assert_eq!(check(&up_and_down, 119.0), Ok(()));
+        assert_eq!(check(&up_and_down, 120.0), Err(Obstacle::ReturnsAboveCeiling));
     }
 
     #[test]
@@ -597,16 +594,33 @@ mod tests {
         let (at_the_start, on_the_way) = ([0.0, 0.0], [400.0, 150.0]);
         // The vehicle is 77 to 83 m high there.
         assert_eq!(check(on_the_way, None, Some(75.0), 80.0), Ok(()));
-        assert_eq!(check(on_the_way, Some(85.0), None, 80.0), Ok(()));
+        // It climbs to 100 m, the height of its line, if it had to come down in between.
+        assert_eq!(check(on_the_way, Some(101.0), None, 80.0), Ok(()));
         let crossed = |item| Err(Obstacle::CrossesFence { item, fence: 1 });
         assert_eq!(check(on_the_way, None, Some(78.0), 80.0), crossed(2));
         assert_eq!(check(on_the_way, Some(82.0), None, 80.0), crossed(2));
         // It could be asked to return from right below it.
         let returns_across = |item| Err(Obstacle::ReturnsAcrossFence { item, fence: 1 });
         assert_eq!(check(on_the_way, Some(85.0), Some(95.0), 90.0), returns_across(2));
+        // The way back leads from 100 m down to 80 m, so it is higher there than both the way out and the height of the return.
+        assert_eq!(check(on_the_way, Some(85.0), None, 80.0), returns_across(2));
+        assert_eq!(check(on_the_way, Some(101.0), None, f64::NAN), returns_across(2));
         assert_eq!(check(at_the_start, Some(20.0), Some(30.0), 80.0), crossed(1));
         assert_eq!(check(at_the_start, Some(70.0), Some(75.0), 80.0), returns_across(1));
-        assert_eq!(check(at_the_start, Some(85.0), None, 80.0), Ok(()));
+        assert_eq!(check(at_the_start, Some(101.0), None, 80.0), Ok(()));
+    }
+
+    /// It climbs to 80 m above the start if it had to come down, though its mission leads nowhere.
+    #[test]
+    fn a_mission_without_a_waypoint_has_to_climb_beside_a_volume() {
+        let up_and_down = [MissionItem::TakeOff { height: meters(60.0) }, MissionItem::Land];
+        let mission = Mission::new(&up_and_down).unwrap();
+        let check = |bottom| {
+            let above = Geofence::keep_out_volume(&square(0.0, 0.0), Some(meters(bottom)), None).unwrap();
+            from_origin(&[above]).check(&mission, Some(meters(80.0)))
+        };
+        assert_eq!(check(81.0), Ok(()));
+        assert_eq!(check(70.0), Err(Obstacle::ReturnsAcrossFence { item: 1, fence: 1 }));
     }
 
     /// It lands on its last place, and there is something.
@@ -656,6 +670,24 @@ mod tests {
             (f64::NAN, Some(Breach::Fence(1))),
         ] {
             assert_eq!(from_start.breached_at(at(place(0.0, 0.0), height)), breach, "{height}");
+        }
+    }
+
+    #[test]
+    fn heights_far_from_the_start_forbid_everything() {
+        let origin = on_earth(45.0, 10.0);
+        let local = Fences::local(&[]).unwrap();
+        let here = place(0.0, 0.0);
+        for (floor, ceiling, breach) in [(Some(-1e9), None, Breach::Floor), (None, Some(1e9), Breach::Ceiling)] {
+            let heights = heights(floor, ceiling);
+            let fences = Fences::new(origin, &[]).unwrap().with_height_limits(heights);
+            let from = |east| fences.seen_from(&beside(origin, 0.0, east).to_ecef());
+            assert_eq!(from(99_000.0).breached_at(at(here, 10.0)), None);
+            assert_eq!(from(101_000.0).breached_at(at(here, 10.0)), Some(breach));
+            let far = local
+                .with_height_limits(heights)
+                .seen_from(&Vec3::from_si([101_000.0, 0.0, 0.0].into()));
+            assert_eq!(far.breached_at(at(here, 10.0)), Some(breach));
         }
     }
 

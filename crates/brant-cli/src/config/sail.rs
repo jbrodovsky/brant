@@ -33,7 +33,7 @@ use super::{
 ///     course_deg: 0.0,
 ///     speed_m_s: None,
 /// });
-/// config.source.current = CurrentConfig { to_north_m_s: 0.0, to_east_m_s: 0.5 };
+/// config.source.current = Some(CurrentConfig { to_north_m_s: 0.0, to_east_m_s: 0.5 });
 /// config.source.waves = Some(WavesConfig { height_m: 0.2, period_s: 2.5, towards_deg: 90.0 });
 /// let file = r#"
 ///     [source]
@@ -134,10 +134,7 @@ impl SailConfig {
                     speed_m_s: None,
                 }),
                 surroundings: None,
-                current: CurrentConfig {
-                    to_north_m_s: 0.0,
-                    to_east_m_s: 0.0,
-                },
+                current: None,
                 waves: None,
                 gnss_outage: None,
             },
@@ -303,8 +300,8 @@ pub struct WaterSource {
     pub surroundings: Option<PathBuf>,
     /// How the water flows. By default, it stands still.
     #[serde(default)]
-    /// Unit: none (dimensionless or a table). Default: `{"to_east_m_s":0.0,"to_north_m_s":0.0}`.
-    pub current: CurrentConfig,
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub current: Option<CurrentConfig>,
     /// The waves. By default, there are none.
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.

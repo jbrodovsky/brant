@@ -67,6 +67,12 @@ pub enum DriveError {
     /// A program for a ground station has goals, too.
     #[error("[mavlink]: there are goals too, and a drive has one or the other")]
     GoalsAndGroundStation,
+    /// A program for a ground station has zones, which only count on the way to a goal.
+    #[error(
+        "[mavlink]: there is a `[[zone]]` too, and it only counts on the way to a goal. Name a mission file with a `[[fence]]` as \
+         `fences` in `[mavlink]`"
+    )]
+    ZonesAndGroundStation,
     /// The line between the robot and what speaks to the ground station fails.
     #[error("the line to the ground station: {0}")]
     Line(Box<BadEnd>),

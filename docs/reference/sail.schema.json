@@ -984,7 +984,7 @@
             }
           ],
           "default": null,
-          "description": "Where the local frame of `ODOMETRY` messages has its origin, for a vehicle on the Earth. Without it, they are refused.\nUnit: none (dimensionless or a table). Default: `\"127.0.0.1:14550\"`."
+          "description": "Where the local frame of `ODOMETRY` messages has its origin, for a vehicle on the Earth. Without it, they are refused.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
         },
         "speed": {
           "default": 1.0,
@@ -1666,16 +1666,16 @@
       "description": "The simulated water: its random numbers, its date, the start, how it moves and what goes wrong.",
       "properties": {
         "current": {
-          "allOf": [
+          "anyOf": [
             {
               "$ref": "#/definitions/CurrentConfig"
+            },
+            {
+              "type": "null"
             }
           ],
-          "default": {
-            "to_east_m_s": 0.0,
-            "to_north_m_s": 0.0
-          },
-          "description": "How the water flows. By default, it stands still.\nUnit: none (dimensionless or a table). Default: `{\"to_east_m_s\":0.0,\"to_north_m_s\":0.0}`."
+          "default": null,
+          "description": "How the water flows. By default, it stands still.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
         },
         "date": {
           "default": null,

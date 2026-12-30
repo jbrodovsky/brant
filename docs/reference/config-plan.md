@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Every key accepted by the command of the same name is listed below. This describes simulation configuration; Brant is simulation only.
+Every key accepted by `brant plan` is listed below. This describes simulation configuration; Brant is simulation only.
 
 ## Format
 
@@ -14,7 +14,7 @@ The input is TOML. Paths are relative to the working directory. Unknown keys are
 
 ### Top level
 
-The settings of a plan: fly to a goal, loiter there, and come back.  All places are from the start, and so are all heights but that of the start itself.  # Examples  ``` use brant_cli::config::{RouteConfig, VehicleKind};  let file = r#"     clearance_m = 20     wind_m_s = 5      [vehicle]     kind = "multirotor"      [start]     height_above_ellipsoid_m = 250     take_off_height_m = 60      [goal]     north_m = 800     east_m = 300     height_m = 100     loiter_s = 60     loiter_radius_m = 200      [ground]     south_m = -500     west_m = -800     north_m = 1500     east_m = 1200      [[hill]]     north_m = 450     east_m = 150     height_m = 90     width_m = 400      [[fence]]     kind = "keep-out"     corners_m = [[300, 300], [500, 300], [500, 500], [300, 500]] "#; let config: RouteConfig = toml::from_str(file)?; assert_eq!(config.vehicle.kind, VehicleKind::Multirotor); assert_eq!((config.hill.len(), config.fence.len()), (1, 1)); # Ok::<(), toml::de::Error>(()) ```
+The settings of a plan: fly to a goal, loiter there, and come back.  All places are from the start, and so are all heights but that of the start itself.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |

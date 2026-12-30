@@ -1184,7 +1184,7 @@
             }
           ],
           "default": null,
-          "description": "Where the local frame of `ODOMETRY` messages has its origin, for a vehicle on the Earth. Without it, they are refused.\nUnit: none (dimensionless or a table). Default: `\"127.0.0.1:14550\"`."
+          "description": "Where the local frame of `ODOMETRY` messages has its origin, for a vehicle on the Earth. Without it, they are refused.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
         },
         "speed": {
           "default": 1.0,

@@ -638,9 +638,6 @@ impl<V: MissionVehicle> MissionFlight<V> {
             airspeed: self.world.air()?.velocity.norm(),
         };
         let height = self.frame.height_of(&state.position)?;
-        if let Some(touched) = self.around.touched_by(&state, height) {
-            return Err(BadEnd::RanInto(touched));
-        }
         self.mission
             .add(&self.plane, armed, &truth, height)
             .map_err(BadEnd::Leg)?;
@@ -664,6 +661,9 @@ impl<V: MissionVehicle> MissionFlight<V> {
         self.recorder.add_moment(&moment)?;
         self.record_water(&state)?;
         self.total.add_moment(&moment)?;
+        if let Some(touched) = self.around.touched_by(&state, height) {
+            return Err(BadEnd::RanInto(touched));
+        }
         if let Some(touchdown) = self.world.take_touchdown() {
             self.touch(&touchdown, &armed.stage)?;
         }

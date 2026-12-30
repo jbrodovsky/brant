@@ -106,6 +106,10 @@ fn reference(kind: &str, schema: &Value) -> Result<String, std::fmt::Error> {
         "surroundings" => {
             "in the file that `surroundings` names in a config for `brant fly`, `brant drive` or `brant sail`"
         }
+        "fly" => "by `brant fly`",
+        "drive" => "by `brant drive`",
+        "sail" => "by `brant sail`",
+        "plan" => "by `brant plan`",
         _ => "by the command of the same name",
     };
     let mut text = format!(
@@ -208,8 +212,19 @@ fn type_description(schema: &Value) -> String {
     )
 }
 
+/// The text of a doc comment without its examples, which are code for those who use the crate.
+fn without_examples(text: &str) -> String {
+    let mut is_code = false;
+    let lines = text.lines().filter(|line| {
+        let is_fence = line.trim_start().starts_with("```");
+        is_code ^= is_fence;
+        !(is_code || is_fence || line.trim_start().starts_with("# Examples"))
+    });
+    lines.collect::<Vec<_>>().join("\n").trim().to_owned()
+}
+
 fn clean(text: &str) -> String {
-    let mut text = text.to_owned();
+    let mut text = without_examples(text);
     while let Some(middle) = text.find("](") {
         let Some(start) = text.get(..middle).and_then(|prefix| prefix.rfind('[')) else {
             break;

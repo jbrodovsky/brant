@@ -10,6 +10,7 @@ use brant_cli::config::{CurrentConfig, DriveFile, FlightConfig, MissionSource, S
 use brant_cli::drive::{self, DriveConfig, DriveError, DriveSummary};
 use brant_cli::fly::{self, BadEnd, FlightError, FlightPart, FlightSummary};
 use brant_cli::sail;
+use strapdown_cli::log::{LogItem, LogReader};
 
 /// 40 m to the north and back, 10 m above the start.
 const NORTH: &str = r#"
@@ -97,10 +98,18 @@ fn ran_into(result: Result<FlightSummary, FlightError>) -> (String, FlightPart) 
         Err(FlightError::EndedBadly {
             cause: BadEnd::RanInto(touched),
             part,
+            time,
             log,
             ..
         }) => {
-            assert!(log.unwrap().exists());
+            // The moment in which it touches is part of the log.
+            let truths = LogReader::open(&log.unwrap())
+                .unwrap()
+                .filter_map(|item| match item.unwrap().item {
+                    LogItem::Truth(truth) => Some(truth.time),
+                    _ => None,
+                });
+            assert_eq!(truths.last(), Some(time));
             (touched.to_string(), part)
         }
         Err(error) => panic!("{error}"),
@@ -170,10 +179,10 @@ fn water_can_be_in_either_file() {
     let mut source = around.clone();
     source.source.surroundings = None;
     source.output.folder = folder.join("other");
-    source.source.current = CurrentConfig {
+    source.source.current = Some(CurrentConfig {
         to_north_m_s: 0.1,
         to_east_m_s: 0.3,
-    };
+    });
     source.source.waves = Some(WavesConfig {
         height_m: 0.2,
         period_s: 2.5,
@@ -185,6 +194,43 @@ fn water_can_be_in_either_file() {
     source.source.surroundings = around.source.surroundings;
     let error = sail::check(&source).unwrap_err().to_string();
     assert!(error.contains("leave out `current` and `waves`"), "{error}");
+    // Still water is said, too.
+    source.source.waves = None;
+    source.source.current = Some(CurrentConfig::default());
+    let error = sail::check(&source).unwrap_err().to_string();
+    assert!(error.contains("leave out `current` and `waves`"), "{error}");
+}
+
+/// Its config has no section for the water, so nobody would find the mistake there.
+#[test]
+fn water_that_cannot_be_is_blamed_on_its_file() {
+    for (name, water, part) in [
+        ("fast", "current = { to_north_m_s = -1.4, to_east_m_s = 0 }", "current"),
+        (
+            "turned",
+            "waves = { height_m = 0.2, period_s = 2.5, towards_deg = 400 }",
+            "waves",
+        ),
+    ] {
+        let error = sail::check(&trip(&folder(name, &format!("[water]\n{water}\n")))).unwrap_err();
+        let error = error.to_string();
+        assert!(
+            error.contains(&format!("{part} in [water] of ")) && error.contains("around.toml"),
+            "{error}"
+        );
+        assert!(!error.contains("[source"), "{error}");
+    }
+}
+
+/// Hills mean nothing in a building, whose floor is level.
+#[test]
+fn a_robot_drives_through_a_hill_and_never_starts_in_a_block() {
+    let hill = "[[hill]]\nnorth_m = 2\neast_m = 3\nheight_m = 1\nwidth_m = 20\n";
+    let summary = drive_through(&folder("hill", hill)).unwrap();
+    assert!(summary.is_success(), "{summary}");
+    let block = "[[block]]\ncorners_m = [[0.2, 0.2], [1.8, 0.2], [1.8, 1.8], [0.2, 1.8]]\n";
+    let error = drive_through(&folder("in_a_block", block)).unwrap_err().to_string();
+    assert!(error.contains("[source]") && error.contains("surroundings"), "{error}");
 }
 
 /// The lidar doesn't see what is lower than itself, and the robot passes under a table.

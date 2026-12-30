@@ -53,7 +53,7 @@ impl Settings {
         if !(self.loiter_radius_m.is_finite() && self.loiter_radius_m > 0.0) {
             return Err(SettingsError::LoiterRadius);
         }
-        if !self.full_stick.is_finite() {
+        if !self.full_stick.is_possible() {
             return Err(SettingsError::FullStick);
         }
         Ok(())
@@ -135,7 +135,7 @@ impl fmt::Display for SettingsError {
             Self::SystemId => write!(f, "the system id must be from 1 to 255"),
             Self::GeoidHeight => write!(f, "the height of the sea above the ellipsoid must be finite"),
             Self::LoiterRadius => write!(f, "the radius of a loiter must be finite and more than zero"),
-            Self::FullStick => write!(f, "the speeds of the full stick must be finite"),
+            Self::FullStick => write!(f, "the speeds of the full stick must be finite, and not below zero"),
             Self::OdometryOrigin(error) => write!(f, "the origin of the odometry is no place: {error}"),
         }
     }

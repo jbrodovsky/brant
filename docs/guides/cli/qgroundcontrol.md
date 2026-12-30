@@ -42,14 +42,14 @@ Brant's own actions:
 ### Fly with a joystick
 
 1. In QGroundControl, enable a joystick, or the virtual joystick in the application settings. For its throttle, choose
-   *Full down stick is zero throttle*, so that the middle means neither up nor down.
+   *Full down stick is zero throttle*, so that the middle means neither up nor down. A multirotor ignores the throttle until it has been there once.
 2. Upload a mission and arm. The shortest that leaves time is a take-off and a loiter of ten minutes.
 3. Choose *Hold*, then move the sticks.
 
 A stick is a speed over the ground: 5 m/s and 2 m/s up or down for a multirotor with the stick all the way over, 1.5 m/s
 for a boat and 0.5 m/s for a robot, which its collision guard still stops before a wall. In the
 middle, the vehicle holds its place. **If the link is lost, it brakes after half a second and holds.** *Continue* goes on
-with the mission, and *Return* and *Land* work at any time.
+with the mission, and *Return* and *Land* work at any time. A return is a climb and then a straight line, also across a fence.
 
 ### Positions from another program
 
