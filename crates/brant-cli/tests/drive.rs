@@ -8,7 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{self, Command};
 
-use brant_cli::config::{DriveFile, DriveRouteConfig, MapConfig, Output, PlaceConfig};
+use brant_cli::config::{DriveFile, DriveRouteConfig, DriveSource, MapConfig, Output, PlaceConfig};
 use brant_cli::drive::{
     Area, DriveConfig, DriveError, DriveStart, DriveSummary, ScanRecord, Stopped, Sweep, run, run_extended, run_with,
 };
@@ -64,6 +64,7 @@ fn drive(plan: &str, goals: &[[f64; 2]], output: &Path) -> DriveConfig {
         zones: Vec::new(),
         lanes: Vec::new(),
         cover: None,
+        dock: None,
         mavlink: None,
         motion: MotionSensors::wheels(),
         lidar: LidarConfig::small(),
@@ -158,6 +159,71 @@ fn a_floor_that_cannot_be_swept_is_refused() {
     assert!(matches!(run(&config), Err(DriveError::CoverAndLanes)));
     let line = vec![Vector2::new(1.0, 1.0), Vector2::new(3.0, 1.0)];
     assert!(matches!(Area::new(line), Err(DriveError::CoverArea(_))));
+}
+
+/// The charger stands in the second of the two rooms, at its southern wall.
+const DOCK: &str = r"
+    [dock]
+    north_m = 0.45
+    east_m = 5.3
+    heading_deg = 180.0
+    shape_m = [[0.05, -0.25], [0.15, -0.15], [0.15, 0.15], [0.05, 0.25]]
+";
+
+fn drive_to_dock(dock: &str, folder: &Path) -> Result<DriveConfig, DriveError> {
+    let rooms = folder.with_extension("toml");
+    fs::create_dir_all(folder.parent().unwrap()).unwrap();
+    fs::write(&rooms, TWO_ROOMS).unwrap();
+    let mut file = DriveFile::new(folder.to_owned());
+    file.source = DriveSource::Simulator {
+        seed: 1,
+        rooms: Some(rooms),
+        surroundings: None,
+    };
+    let config: toml::Table = toml::from_str(dock).unwrap();
+    file.dock = Some(config["dock"].clone().try_into().unwrap());
+    DriveConfig::try_from(&file)
+}
+
+#[test]
+fn it_docks_in_the_end() {
+    let folder = folder("dock");
+    let summary = run(&drive_to_dock(DOCK, &folder).unwrap()).unwrap();
+    assert!(summary.is_success(), "{summary}");
+    let docked = summary.docked.unwrap();
+    let [ahead, aside] = docked.off.map(|off| off.get::<centimeter>().abs());
+    assert!(ahead < 2.0 && aside < 1.0, "{summary}");
+    assert!(docked.askew.get::<degree>().abs() < 2.0, "{summary}");
+    assert!(summary.to_string().contains("It docked at "), "{summary}");
+    assert!(folder.join("map.record").exists());
+}
+
+/// By its map alone, and backwards. The lidar would see a dock behind the robot as well.
+#[test]
+fn it_backs_onto_a_dock_that_it_does_not_see() {
+    let folder = folder("dock-by-map");
+    let dock = "[dock]\nnorth_m = 0.5\neast_m = 5.3\nheading_deg = 0.0\nbackwards = true";
+    let summary = run(&drive_to_dock(dock, &folder).unwrap()).unwrap();
+    assert!(summary.is_success(), "{summary}");
+    let docked = summary.docked.unwrap();
+    assert!(
+        docked.off.iter().all(|off| off.get::<centimeter>().abs() < 5.0),
+        "{summary}"
+    );
+}
+
+#[test]
+fn a_dock_without_a_bend_is_refused() {
+    let flat = DOCK.replace(
+        "[[0.05, -0.25], [0.15, -0.15], [0.15, 0.15], [0.05, 0.25]]",
+        "[[0.15, -0.15], [0.15, 0.15]]",
+    );
+    let refused = drive_to_dock(&flat, &folder("dock-flat")).unwrap_err();
+    assert!(matches!(refused, DriveError::DockShape(_)), "{refused}");
+    // In a wall.
+    let config = drive_to_dock(&DOCK.replace("0.45", "-2.0"), &folder("dock-outside")).unwrap();
+    let refused = run(&config).unwrap_err().to_string();
+    assert!(refused.starts_with("[dock]: "), "{refused}");
 }
 
 /// In the corridor of the office, everybody keeps to the right.

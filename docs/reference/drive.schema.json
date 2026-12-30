@@ -110,6 +110,57 @@
       ],
       "type": "object"
     },
+    "DockConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "Where the robot docks, and what its lidar sees of the dock: see [`Docking`](brant_route::Docking).",
+      "properties": {
+        "backwards": {
+          "default": false,
+          "description": "Whether the robot backs onto it. By default it drives on forwards.\nUnit: none (dimensionless or a table). Default: `false`.",
+          "type": "boolean"
+        },
+        "east_m": {
+          "description": "How far to the east it is, in metres.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "heading_deg": {
+          "description": "Where it points then, from north towards east, in degrees.\nUnit: degrees. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "north_m": {
+          "description": "How far to the north the docked robot is on the floor plan, in metres.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "shape_m": {
+          "default": null,
+          "description": "The corners of the line that the lidar sees of the dock, one after the other, as `[ahead, right]` of the docked robot, in metres.\nThe simulated rooms get a dock of this shape. It needs a bend. Without a shape, the robot docks by its map alone, and there is\nno dock in the rooms.\nUnit: metres. Default: omitted; see the description for its effect.",
+          "items": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "north_m",
+        "east_m",
+        "heading_deg"
+      ],
+      "type": "object"
+    },
     "DriveRouteConfig": {
       "additionalProperties": {
         "not": {}
@@ -2271,6 +2322,18 @@
       ],
       "default": null,
       "description": "A tool that the robot brings over the whole floor once it has been at its goals. With it, no goal is needed.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+    },
+    "dock": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/DockConfig"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Where the robot docks in the end, such as on its charger. With it, no goal is needed.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
     },
     "estimator": {
       "anyOf": [

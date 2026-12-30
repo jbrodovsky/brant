@@ -91,8 +91,7 @@ impl Drive<'_> {
             return Ok(summary);
         }
         self.is_guarded = true;
-        self.save_map(&config.output.folder)?;
-        self.finder.keep_map()?;
+        self.keep_map(&config.output.folder)?;
         let mut layers = layers(config);
         layers.extend(sweep.area.clone().map(|area| Arc::new(area) as Arc<dyn Layer>));
         let guide = Guide::new(self.finder.map()?, guide_config(config)?)?.with_layers(layers);

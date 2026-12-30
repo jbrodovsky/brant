@@ -3,8 +3,8 @@
 use std::fmt::{self, Display, Formatter};
 
 use brant_flight::GuardReason;
-use brant_route::Reason;
-use brant_world::{Touched, position};
+use brant_route::{DockProgress, Reason};
+use brant_world::{Touched, position, seen_from};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::angle::{self, radian};
 use strapdown::uom::si::f64::{Angle, Length};
@@ -70,6 +70,57 @@ impl Display for FloorSummary {
             return Ok(());
         }
         write!(f, " It isn't done.")
+    }
+}
+
+/// How the robot came onto its dock.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub struct DockSummary {
+    /// Why the robot gave up, if it did.
+    pub gave_up: Option<Reason>,
+    /// When it was there, or gave up.
+    pub end: Micros,
+    /// How far it truly was from where a docked robot stands: ahead of that, and to the right.
+    pub off: [Length; 2],
+    /// How far it was turned from where it should point, clockwise.
+    pub askew: Angle,
+}
+
+impl DockSummary {
+    /// Of a robot that is at `truth` and should be at `dock`.
+    pub(super) fn new(dock: &PlanarPose, truth: &PlanarPose, progress: DockProgress, end: Micros) -> Self {
+        let off = seen_from(dock, truth);
+        let turned = off.heading.get::<radian>();
+        Self {
+            gave_up: match progress {
+                DockProgress::GaveUp(reason) => Some(reason),
+                _ => None,
+            },
+            end,
+            off: [off.north, off.east],
+            askew: Angle::new::<radian>(turned.sin().atan2(turned.cos())),
+        }
+    }
+}
+
+impl Display for DockSummary {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        let why = match self.gave_up {
+            None => {
+                let [ahead, aside] = self.off.map(|off| off.get::<centimeter>().abs());
+                let askew = self.askew.get::<angle::degree>().abs();
+                return write!(
+                    f,
+                    "It docked at {:.1} s: {aside:.1} cm beside the middle, {ahead:.1} cm too far or too short, and {askew:.1} degrees \
+                     askew.",
+                    self.end.as_seconds()
+                );
+            }
+            Some(Reason::NoWay) => "there is no way",
+            Some(Reason::Blocked) => "something is in the way, or it missed it each time",
+        };
+        write!(f, "It gave up its dock: {why}.")
     }
 }
 
@@ -152,6 +203,10 @@ pub struct DriveSummary {
     pub goals: Vec<GoalSummary>,
     /// How the robot brought a tool over the floor, if it has one and came as far as that.
     pub floor: Option<FloorSummary>,
+    /// Whether it was to dock.
+    pub has_dock: bool,
+    /// How it came onto its dock. `None` if it has none, or if the drive was over before that.
+    pub docked: Option<DockSummary>,
     /// Why the drive was over early or didn't end as it should, if that is so.
     pub stopped: Option<Stopped>,
     /// How far the robot was from where it took itself to be on its map, at the end of each scan.
@@ -199,13 +254,16 @@ impl ErrorTotal {
 }
 
 impl DriveSummary {
-    /// Whether the robot came to every goal, was done with the floor if it has a tool for that, and touched nothing.
+    /// Whether the robot came to every goal, was done with the floor if it has a tool for that, came onto its dock if it has one,
+    /// and touched nothing.
     pub fn is_success(&self) -> bool {
         let has_arrived = self.goals.iter().all(|goal| goal.gave_up.is_none());
         let is_covered = self.floor.as_ref().is_none_or(|floor| floor.is_finished);
+        let is_docked = !self.has_dock || self.docked.is_some_and(|docked| docked.gave_up.is_none());
         self.stopped.is_none()
             && has_arrived
             && is_covered
+            && is_docked
             && self.touched.is_none()
             && self.nearest > Length::default()
     }
@@ -271,7 +329,7 @@ impl Display for DriveSummary {
             "The drive took {duration:.1} s. In the first {mapped:.1} s, the robot {did} \"{}\".\n",
             self.plan
         )?;
-        if self.floor.is_none() || !self.goals.is_empty() {
+        if !self.goals.is_empty() {
             writeln!(f, "{}", self.goals_table())?;
         }
         writeln!(f, "{}", self.errors_table())?;
@@ -284,6 +342,9 @@ impl Display for DriveSummary {
         }
         if let Some(floor) = &self.floor {
             writeln!(f, "{floor}")?;
+        }
+        if let Some(docked) = &self.docked {
+            writeln!(f, "{docked}")?;
         }
         self.write_end(f)?;
         self.write_extension(f)
@@ -304,7 +365,9 @@ impl DriveSummary {
             None => {}
             Some(stopped @ Stopped::StillArmed) => writeln!(f, "The drive has no end: {stopped}.")?,
             Some(stopped) if self.is_commanded => writeln!(f, "It stopped: {stopped}.")?,
-            Some(stopped) if self.floor.is_some() => writeln!(f, "It stopped before it was done: {stopped}.")?,
+            Some(stopped) if self.floor.is_some() || self.has_dock => {
+                writeln!(f, "It stopped before it was done: {stopped}.")?;
+            }
             Some(stopped) => {
                 let next = self.goals.len().saturating_add(1);
                 writeln!(f, "It stopped before it was at goal {next}: {stopped}.")?;

@@ -19,6 +19,7 @@ A drive as its file has it, before the file of the sensors is read.
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
 | `cover` | CoverConfig or null | `null` | none | A tool that the robot brings over the whole floor once it has been at its goals. With it, no goal is needed. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `dock` | DockConfig or null | `null` | none | Where the robot docks in the end, such as on its charger. With it, no goal is needed. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `estimator` | EstimatorConfig or null | `null` | none | The estimator used when recording real hardware (`[source] kind = "hardware"`). Omitted for simulated drives and replays; when recording hardware without it, defaults to an EKF with the ICM-42688-P noise model and rollback. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `goal` | array of PlaceConfig | `[]` | none | Where to go, one after the other. Unit: none (dimensionless or a table). Default: empty list. |
 | `lane` | array of LaneConfig | `[]` | none | Lanes to which the robot keeps on its way to a goal, where there are any. They hold once it has mapped the rooms. Unit: none (dimensionless or a table). Default: empty list. |
@@ -69,6 +70,18 @@ What the robot brings over the whole floor, such as a brush or a sensor that loo
 | --- | --- | --- | --- | --- |
 | `corners_m` | array of array of number | `null` | m | The corners of the part of the floor to cover, in their order around it, each as `[north, east]` on the floor plan, in metres. The robot has to be in there when it begins, so name a goal there. `None` is the whole floor. Unit: metres. Default: omitted; see the description for its effect. |
 | `tool_width_m` | number | `required` | m | How wide the tool is, in metres. It is round and in the middle of the robot. It must not reach farther to the side than the robot and the clearance that it keeps. Unit: metres. Default: required. |
+
+### DockConfig
+
+Where the robot docks, and what its lidar sees of the dock: see `Docking`.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `backwards` | boolean | `false` | none | Whether the robot backs onto it. By default it drives on forwards. Unit: none (dimensionless or a table). Default: `false`. |
+| `east_m` | number | `required` | m | How far to the east it is, in metres. Unit: metres. Default: required. |
+| `heading_deg` | number | `required` | degrees | Where it points then, from north towards east, in degrees. Unit: degrees. Default: required. |
+| `north_m` | number | `required` | m | How far to the north the docked robot is on the floor plan, in metres. Unit: metres. Default: required. |
+| `shape_m` | array of array of number | `null` | m | The corners of the line that the lidar sees of the dock, one after the other, as `[ahead, right]` of the docked robot, in metres. The simulated rooms get a dock of this shape. It needs a bend. Without a shape, the robot docks by its map alone, and there is no dock in the rooms. Unit: metres. Default: omitted; see the description for its effect. |
 
 ### DriveRouteConfig
 

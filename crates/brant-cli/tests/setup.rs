@@ -10,9 +10,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use brant_cli::config::{
-    AirspeedConfig, ArmingConfig, BaroConfig, BoatConfig, ControllerConfig, CoverConfig, CurrentConfig, DriveFile,
-    DriveRouteConfig, DriveSource, EstimatorConfig, FenceConfig, FlightConfig, FlightSource, GnssConfig, GoalConfig,
-    GroundConfig, GuidanceConfig, HeightsConfig, HillConfig, ImuChipConfig, ImuConfig, ImuFailureConfig,
+    AirspeedConfig, ArmingConfig, BaroConfig, BoatConfig, ControllerConfig, CoverConfig, CurrentConfig, DockConfig,
+    DriveFile, DriveRouteConfig, DriveSource, EstimatorConfig, FenceConfig, FlightConfig, FlightSource, GnssConfig,
+    GoalConfig, GroundConfig, GuidanceConfig, HeightsConfig, HillConfig, ImuChipConfig, ImuConfig, ImuFailureConfig,
     ImuFailureKind, ItemConfig, LaneConfig, LegConfig, LidarSensorConfig, LocalFrameConfig, MagConfig, MapConfig,
     MavlinkConfig, MissionConfig, MissionSource, MountingConfig, NavigationConfig, NavigationStartConfig,
     OdometryConfig, OdometryKind, OdometrySensorConfig, OriginConfig, OutageConfig, PlaceConfig, PoseConfig,
@@ -262,6 +262,7 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
         ("zone", keys::<ZoneConfig>()),
         ("lane", keys::<LaneConfig>()),
         ("cover", keys::<CoverConfig>()),
+        ("dock", keys::<DockConfig>()),
         ("mavlink", keys::<MavlinkConfig>()),
         ("output", keys::<brant_cli::config::Output>()),
     ] {

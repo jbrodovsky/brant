@@ -56,6 +56,7 @@
 //!
 //! The same settings give the same files, bit for bit, on the same machine.
 
+mod dock;
 mod drive_record;
 mod error;
 mod finder;
@@ -98,11 +99,12 @@ use crate::extension::{Extension, RunStart, Table};
 use crate::participation::Participation;
 use crate::scene::{Environment, MapCells, PlannedPath, ScannedPoints, SceneRecord};
 
+pub use dock::Dock;
 pub use drive_record::ScanRecord;
 pub use error::DriveError;
 pub use finder::MAP;
 pub use replay::{DriveReplayConfig, DriveReplaySummary};
-pub use summary::{DriveSummary, FloorSummary, GoalSummary, GuardSummary, Stopped};
+pub use summary::{DockSummary, DriveSummary, FloorSummary, GoalSummary, GuardSummary, Stopped};
 pub use sweep::{Area, Sweep};
 
 use finder::{Finder, Fixes};
@@ -156,6 +158,8 @@ pub struct DriveConfig {
     pub lanes: Vec<Lane>,
     /// The floor that the robot sweeps once it has been at its goals, if it has a tool for that, such as a brush.
     pub cover: Option<Sweep>,
+    /// Where it docks after that, such as on its charger.
+    pub dock: Option<Dock>,
     /// The ground station that commands the robot, in place of the goals. It then waits at its start until somebody there arms it, and
     /// drives on a mission or as a joystick says, with its collision guard on. It maps what it sees on the way.
     pub mavlink: Option<MavlinkConfig>,
@@ -263,6 +267,7 @@ impl TryFrom<&DriveFile> for DriveConfig {
         };
         place::check(&file.navigation)?;
         let plan = rooms.as_ref().map_or_else(FloorPlan::office, FloorPlan::load)?;
+        let plan = dock::with_dock(plan, file.dock.as_ref())?;
         let sensors = file.sensors_on_board();
         let surroundings = around::read(surroundings.as_deref())?;
         let route = file.route.unwrap_or_default();
@@ -283,6 +288,7 @@ impl TryFrom<&DriveFile> for DriveConfig {
                 .map(|(number, config)| lane(config).map_err(|source| DriveError::Lane { number, source }))
                 .collect::<Result<_, _>>()?,
             cover: file.cover.as_ref().map(Sweep::try_from).transpose()?,
+            dock: file.dock.as_ref().map(Dock::try_from).transpose()?,
             mavlink: file.mavlink.clone(),
             route,
             motion: sensors::motion(&sensors)?,
@@ -881,7 +887,8 @@ fn pose_at(place: Vector2<f64>) -> PlanarPose {
 /// Drives as `config` says, and writes the results. See the [module](self) for what these are.
 ///
 /// The robot maps the building, or finds itself on the map that it has. Then it drives to its goals, one after the other. It goes on to
-/// the next goal if it gives one up. With a tool to [cover](DriveConfig::cover) the floor, it then drives over all of it.
+/// the next goal if it gives one up. With a tool to [cover](DriveConfig::cover) the floor, it then drives over all of it. In the
+/// end it goes onto its [dock](DriveConfig::dock), if it has one.
 ///
 /// # Errors
 ///
@@ -906,6 +913,7 @@ fn pose_at(place: Vector2<f64>) -> PlanarPose {
 ///     zones: Vec::new(),
 ///     lanes: Vec::new(),
 ///     cover: None,
+///     dock: None,
 ///     mavlink: None,
 ///     route: DriveRouteConfig::default(),
 ///     motion: MotionSensors::wheels(),
@@ -984,6 +992,11 @@ fn run_as<'a>(
         Some(sweep) if goals.len() == config.goals.len() => Some(drive.cover(config, sweep)?),
         _ => None,
     };
+    let is_there = goals.len() == config.goals.len() && drive.stopped.is_none();
+    let docked = match &config.dock {
+        Some(dock) if is_there => drive.dock(config, dock)?,
+        _ => None,
+    };
     drive.land()?;
     let way = Way {
         mapped,
@@ -991,6 +1004,7 @@ fn run_as<'a>(
         places_before,
         goals,
         floor,
+        docked,
     };
     drive.finish(config, way)
 }
@@ -1004,6 +1018,7 @@ struct Way {
     places_before: usize,
     goals: Vec<GoalSummary>,
     floor: Option<FloorSummary>,
+    docked: Option<DockSummary>,
 }
 
 impl Drive<'_> {
@@ -1021,6 +1036,12 @@ impl Drive<'_> {
             map.save(folder.join("map.yaml"))?;
         }
         Ok(())
+    }
+
+    /// Saves the map, and keeps it as it is from then on.
+    fn keep_map(&mut self, folder: &Path) -> Result<(), DriveError> {
+        self.save_map(folder)?;
+        self.finder.keep_map()
     }
 
     /// Writes the results.
@@ -1042,6 +1063,8 @@ impl Drive<'_> {
             had_map: config.start != DriveStart::EmptyMap,
             goals: way.goals,
             floor: way.floor,
+            has_dock: config.dock.is_some(),
+            docked: way.docked,
             stopped: self.stopped,
             position_error: self.errors.position(),
             heading_error: self.errors.heading(),
@@ -1070,6 +1093,9 @@ fn check(config: &DriveConfig) -> Result<(), DriveError> {
         if config.cover.is_some() {
             return Err(DriveError::CoverAndGroundStation);
         }
+        if config.dock.is_some() {
+            return Err(DriveError::DockAndGroundStation);
+        }
         if config.route != DriveRouteConfig::default() {
             return Err(DriveError::RouteAndGroundStation);
         }
@@ -1078,7 +1104,7 @@ fn check(config: &DriveConfig) -> Result<(), DriveError> {
     if config.start == DriveStart::EmptyMap && config.plan.way().is_empty() {
         return Err(DriveError::NoWay);
     }
-    if config.goals.is_empty() && config.cover.is_none() {
+    if config.goals.is_empty() && config.cover.is_none() && config.dock.is_none() {
         return Err(DriveError::NoGoal);
     }
     if config.cover.is_some() && !config.lanes.is_empty() {
@@ -1122,6 +1148,7 @@ mod tests {
             zones: Vec::new(),
             lanes: Vec::new(),
             cover: None,
+            dock: None,
             mavlink: None,
             route: DriveRouteConfig::default(),
             motion: MotionSensors::wheels(),
