@@ -125,7 +125,8 @@ floor_m = 20
 ceiling_m = 120
 ```
 
-The vehicle isn't armed for a mission that leads out of them, or if it would return above its ceiling. `brant fly` returns 80 m
+The vehicle isn't armed for a mission that leads out of them, or if the height of its way back is above its ceiling, even if
+the mission has no waypoint to return from: it climbs there after a descent, too. `brant fly` returns 80 m
 high outdoors, and 1.5 m high in a room. In flight, the limits have no margin, as a fence has none: leave as much room as the
 vehicle may be off its height. The floor doesn't hold while it takes off, climbs back, returns or lands.
 

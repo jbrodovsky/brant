@@ -118,7 +118,7 @@ impl Fences {
         let Some(from_start) = plane.ok().filter(|_| is_near) else {
             return FencesFromStart {
                 fences: self.fences,
-                heights,
+                heights: self.heights.raised_by(Length::new::<length::meter>(f64::NAN)),
                 are_too_far: true,
             };
         };
@@ -167,7 +167,7 @@ pub(crate) struct FencesFromStart {
     fences: [Option<Geofence>; MOST_FENCES],
     /// Above the start.
     heights: HeightLimits,
-    /// The fences then forbid every place.
+    /// The fences then forbid every place, and the limits every height.
     are_too_far: bool,
 }
 
@@ -219,7 +219,7 @@ impl FencesFromStart {
             self.check_height(item, height)?;
             from = to;
         }
-        self.check_return(mission, return_height)
+        self.check_return(return_height)
     }
 
     /// The height changes evenly between two items, so it is allowed on the way if it is at both.
@@ -233,17 +233,13 @@ impl FencesFromStart {
         }
     }
 
-    /// Whatever the mission says, something can go wrong after its first waypoint, and then the vehicle returns.
-    fn check_return(&self, mission: &Mission, return_height: Option<Length>) -> Result<(), Obstacle> {
-        let has_way_back = mission
-            .items()
-            .iter()
-            .any(|item| matches!(item, MissionItem::Waypoint { .. }));
-        let is_too_high = return_height.is_some_and(|height| self.heights.is_too_high(height));
-        if has_way_back && is_too_high {
-            return Err(Obstacle::ReturnsAboveCeiling);
+    /// Whatever the mission says, something can go wrong, and then the vehicle returns, or climbs that high after a descent.
+    fn check_return(&self, return_height: Option<Length>) -> Result<(), Obstacle> {
+        if return_height.is_some_and(|height| self.heights.is_too_high(height)) {
+            Err(Obstacle::ReturnsAboveCeiling)
+        } else {
+            Ok(())
         }
-        Ok(())
     }
 
     /// The number of the first fence whose border is on the way between two places.
@@ -448,16 +444,17 @@ mod tests {
     }
 
     #[test]
-    fn a_vehicle_that_could_return_has_to_return_below_the_ceiling() {
+    fn the_height_of_the_way_back_has_to_be_below_the_ceiling() {
         let below = Fences::default().with_height_limits(heights(None, Some(120.0)));
         let from_start = below.seen_from(&on_earth(45.0, 10.0).to_ecef());
         let check =
             |items: &[MissionItem], height| from_start.check(&Mission::new(items).unwrap(), Some(meters(height)));
         assert_eq!(check(&demo_mission(), 119.0), Ok(()));
         assert_eq!(check(&demo_mission(), 120.0), Err(Obstacle::ReturnsAboveCeiling));
-        // Without a waypoint, it lands where it is.
+        // Without a waypoint it doesn't return, but climbs to the same height after a descent.
         let up_and_down = [MissionItem::TakeOff { height: meters(60.0) }, MissionItem::Land];
-        assert_eq!(check(&up_and_down, 120.0), Ok(()));
+        assert_eq!(check(&up_and_down, 119.0), Ok(()));
+        assert_eq!(check(&up_and_down, 120.0), Err(Obstacle::ReturnsAboveCeiling));
     }
 
     #[test]
@@ -497,6 +494,24 @@ mod tests {
             from_nowhere.breached_at(place(0.0, 0.0), meters(1.0)),
             Some(Breach::Ceiling)
         );
+    }
+
+    #[test]
+    fn heights_far_from_the_start_forbid_everything() {
+        let origin = on_earth(45.0, 10.0);
+        let local = Fences::local(&[]).unwrap();
+        let here = place(0.0, 0.0);
+        for (floor, ceiling, breach) in [(Some(-1e9), None, Breach::Floor), (None, Some(1e9), Breach::Ceiling)] {
+            let heights = heights(floor, ceiling);
+            let fences = Fences::new(origin, &[]).unwrap().with_height_limits(heights);
+            let from = |east| fences.seen_from(&beside(origin, 0.0, east).to_ecef());
+            assert_eq!(from(99_000.0).breached_at(here, meters(10.0)), None);
+            assert_eq!(from(101_000.0).breached_at(here, meters(10.0)), Some(breach));
+            let far = local
+                .with_height_limits(heights)
+                .seen_from(&Vec3::from_si([101_000.0, 0.0, 0.0].into()));
+            assert_eq!(far.breached_at(here, meters(10.0)), Some(breach));
+        }
     }
 
     #[test]

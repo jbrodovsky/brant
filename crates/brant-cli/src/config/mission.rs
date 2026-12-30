@@ -180,7 +180,8 @@ impl MissionConfig {
     /// # Errors
     ///
     /// Returns a [`ConfigError`] if the file cannot be read, is not TOML, lacks a key, or has a key or a part that is not
-    /// known. [`mission`](Self::mission) and [`geofences`](Self::geofences) check the values.
+    /// known. [`mission`](Self::mission), [`geofences`](Self::geofences) and [`height_limits`](Self::height_limits) check the
+    /// values.
     pub fn read(path: &Path) -> Result<Self, ConfigError> {
         super::read_file(path)
     }
