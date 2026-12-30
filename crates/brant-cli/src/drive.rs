@@ -66,6 +66,7 @@ mod recorder;
 pub mod replay;
 mod sensors;
 mod summary;
+mod sweep;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -101,7 +102,8 @@ pub use drive_record::ScanRecord;
 pub use error::DriveError;
 pub use finder::MAP;
 pub use replay::{DriveReplayConfig, DriveReplaySummary};
-pub use summary::{DriveSummary, GoalSummary, GuardSummary, Stopped};
+pub use summary::{DriveSummary, FloorSummary, GoalSummary, GuardSummary, Stopped};
+pub use sweep::{Area, Sweep};
 
 use finder::{Finder, Fixes};
 use pilot::Pilot;
@@ -152,6 +154,8 @@ pub struct DriveConfig {
     pub zones: Vec<Zone>,
     /// Lanes to which the robot keeps on its way to a goal, where there are any.
     pub lanes: Vec<Lane>,
+    /// The floor that the robot sweeps once it has been at its goals, if it has a tool for that, such as a brush.
+    pub cover: Option<Sweep>,
     /// The ground station that commands the robot, in place of the goals. It then waits at its start until somebody there arms it, and
     /// drives on a mission or as a joystick says, with its collision guard on. It maps what it sees on the way.
     pub mavlink: Option<MavlinkConfig>,
@@ -278,6 +282,7 @@ impl TryFrom<&DriveFile> for DriveConfig {
                 .zip(&file.lane)
                 .map(|(number, config)| lane(config).map_err(|source| DriveError::Lane { number, source }))
                 .collect::<Result<_, _>>()?,
+            cover: file.cover.as_ref().map(Sweep::try_from).transpose()?,
             mavlink: file.mavlink.clone(),
             route,
             motion: sensors::motion(&sensors)?,
@@ -339,6 +344,11 @@ fn lane(config: &LaneConfig) -> Result<Lane, NavError> {
         Traffic::BothWays
     };
     Lane::new(points, Length::new::<meter>(config.width_m), traffic)
+}
+
+fn layers(config: &DriveConfig) -> Vec<Arc<dyn Layer>> {
+    let zones = config.zones.iter();
+    zones.map(|zone| Arc::new(zone.clone()) as Arc<dyn Layer>).collect()
 }
 
 /// The last check before the wheels, for the robot with this lidar in its middle.
@@ -693,6 +703,14 @@ impl<'a> Drive<'a> {
         self.go_on()
     }
 
+    /// The same with the speeds of a guide.
+    fn steer_by(&mut self, Speeds { forward, turn_rate }: Speeds) -> Result<Option<View>, DriveError> {
+        self.steer(&SpeedTurn {
+            speed: forward,
+            turn_rate,
+        })
+    }
+
     /// Stands until the commander can be steered.
     fn stand(&mut self) -> Result<(), DriveError> {
         for _ in 0..STEPS_AT_REST {
@@ -754,12 +772,9 @@ impl<'a> Drive<'a> {
             if self.stopped.is_some() {
                 return Ok(None);
             }
-            let Speeds { forward, turn_rate } = progress.speeds();
-            let speeds = SpeedTurn {
-                speed: forward,
-                turn_rate,
+            let Some(view) = self.steer_by(progress.speeds())? else {
+                continue;
             };
-            let Some(view) = self.steer(&speeds)? else { continue };
             if self.finder.corrections() != corrections {
                 corrections = self.finder.corrections();
                 guide.renew_map(self.finder.map()?)?;
@@ -777,6 +792,12 @@ impl<'a> Drive<'a> {
         }))
     }
 
+    /// A guide on its map, with the zones and lanes of `config`.
+    fn guide(&mut self, config: &DriveConfig) -> Result<Guide, DriveError> {
+        let guide = Guide::new(self.finder.map()?, check_route(&config.route)?)?;
+        Ok(guide.with_layers(layers(config)).with_lanes(config.lanes.clone()))
+    }
+
     /// Drives to the goals, one after the other. It goes on to the next if it gives one up.
     fn go_to_all(&mut self, config: &DriveConfig) -> Result<Vec<GoalSummary>, DriveError> {
         let mut reached = Vec::new();
@@ -784,9 +805,7 @@ impl<'a> Drive<'a> {
             return Ok(reached);
         }
         self.is_guarded = true;
-        let zones = config.zones.iter().map(|zone| Arc::new(zone.clone()) as Arc<dyn Layer>);
-        let guide = Guide::new(self.finder.map()?, check_route(&config.route)?)?;
-        let mut guide = guide.with_layers(zones.collect()).with_lanes(config.lanes.clone());
+        let mut guide = self.guide(config)?;
         for goal in &config.goals {
             let Some(summary) = self.go_to(*goal, &mut guide)? else {
                 break;
@@ -862,7 +881,7 @@ fn pose_at(place: Vector2<f64>) -> PlanarPose {
 /// Drives as `config` says, and writes the results. See the [module](self) for what these are.
 ///
 /// The robot maps the building, or finds itself on the map that it has. Then it drives to its goals, one after the other. It goes on to
-/// the next goal if it gives one up.
+/// the next goal if it gives one up. With a tool to [cover](DriveConfig::cover) the floor, it then drives over all of it.
 ///
 /// # Errors
 ///
@@ -886,6 +905,7 @@ fn pose_at(place: Vector2<f64>) -> PlanarPose {
 ///     goals: vec![Vector2::new(7.5, 9.5)],
 ///     zones: Vec::new(),
 ///     lanes: Vec::new(),
+///     cover: None,
 ///     mavlink: None,
 ///     route: DriveRouteConfig::default(),
 ///     motion: MotionSensors::wheels(),
@@ -960,12 +980,17 @@ fn run_as<'a>(
     let (mapped, knows_rooms) = (drive.robot.now(), drive.stopped.is_none());
     let places_before = drive.robot.way().count();
     let goals = drive.go_to_all(config)?;
+    let floor = match &config.cover {
+        Some(sweep) if goals.len() == config.goals.len() => Some(drive.cover(config, sweep)?),
+        _ => None,
+    };
     drive.land()?;
     let way = Way {
         mapped,
         knows_rooms,
         places_before,
         goals,
+        floor,
     };
     drive.finish(config, way)
 }
@@ -978,6 +1003,7 @@ struct Way {
     /// How many places it had been at when it set out for the first goal.
     places_before: usize,
     goals: Vec<GoalSummary>,
+    floor: Option<FloorSummary>,
 }
 
 impl Drive<'_> {
@@ -995,7 +1021,8 @@ impl Drive<'_> {
             map.save(config.output.folder.join("map.yaml"))?;
         }
         let places: Vec<_> = self.robot.way().collect();
-        let picture = picture::svg(map, places.split_at(way.places_before.min(places.len())), config);
+        let left = way.floor.as_ref().map_or(&[][..], |floor| &floor.left);
+        let picture = picture::svg(map, places.split_at(way.places_before.min(places.len())), left, config);
         self.recorder.finish(&picture)?;
         Ok(DriveSummary {
             plan: config.plan.name().to_owned(),
@@ -1005,6 +1032,7 @@ impl Drive<'_> {
             is_commanded: config.mavlink.is_some(),
             had_map: config.start != DriveStart::EmptyMap,
             goals: way.goals,
+            floor: way.floor,
             stopped: self.stopped,
             position_error: self.errors.position(),
             heading_error: self.errors.heading(),
@@ -1030,6 +1058,9 @@ fn check(config: &DriveConfig) -> Result<(), DriveError> {
         if !config.lanes.is_empty() {
             return Err(DriveError::LanesAndGroundStation);
         }
+        if config.cover.is_some() {
+            return Err(DriveError::CoverAndGroundStation);
+        }
         if config.route != DriveRouteConfig::default() {
             return Err(DriveError::RouteAndGroundStation);
         }
@@ -1038,8 +1069,11 @@ fn check(config: &DriveConfig) -> Result<(), DriveError> {
     if config.start == DriveStart::EmptyMap && config.plan.way().is_empty() {
         return Err(DriveError::NoWay);
     }
-    if config.goals.is_empty() {
+    if config.goals.is_empty() && config.cover.is_none() {
         return Err(DriveError::NoGoal);
+    }
+    if config.cover.is_some() && !config.lanes.is_empty() {
+        return Err(DriveError::CoverAndLanes);
     }
     let no_place = |goal: &&Vector2<f64>| goal.iter().any(|number| !number.is_finite());
     if let Some((number, goal)) = (1..).zip(&config.goals).find(|(_, goal)| no_place(goal)) {
@@ -1078,6 +1112,7 @@ mod tests {
             goals: Vec::new(),
             zones: Vec::new(),
             lanes: Vec::new(),
+            cover: None,
             mavlink: None,
             route: DriveRouteConfig::default(),
             motion: MotionSensors::wheels(),

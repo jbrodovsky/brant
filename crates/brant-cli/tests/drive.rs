@@ -62,6 +62,7 @@ fn drive(plan: &str, goals: &[[f64; 2]], output: &Path) -> DriveConfig {
         goals: goals.iter().copied().map(Vector2::from).collect(),
         zones: Vec::new(),
         lanes: Vec::new(),
+        cover: None,
         mavlink: None,
         motion: MotionSensors::wheels(),
         lidar: LidarConfig::small(),

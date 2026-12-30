@@ -23,7 +23,9 @@ pub enum DriveError {
     #[error("the floor plan has no `way`: the places, [north, east], that show a robot all of it")]
     NoWay,
     /// There is nowhere to go.
-    #[error("no goal is given: name one with `--to`, or with `[[goal]]` in the config file")]
+    #[error(
+        "no goal is given: name one with `--to`, or with `[[goal]]` in the config file. Or have it drive over the whole floor with `[cover]`"
+    )]
     NoGoal,
     /// A goal is no place.
     #[error("goal number {number} is {},{}: `north_m` and `east_m` have to be finite", goal.x, goal.y)]
@@ -49,6 +51,15 @@ pub enum DriveError {
         /// Why not.
         source: NavError,
     },
+    /// The robot can't bring its tool over the floor.
+    #[error("[cover]: {0}")]
+    Cover(RouteError),
+    /// The part of the floor to cover is none. Nothing has driven.
+    #[error("[cover]: {0}")]
+    CoverArea(NavError),
+    /// Rows go over the whole floor, and not along lanes.
+    #[error("[cover]: there is a `[[lane]]` too, and a robot that covers the whole floor can't keep to it")]
+    CoverAndLanes,
     /// The robot can't go to a goal.
     #[error("can't go to {},{}: {source}", goal.x, goal.y)]
     Goal {
@@ -88,6 +99,9 @@ pub enum DriveError {
     /// A program for a ground station has lanes, which only count on the way to a goal.
     #[error("[mavlink]: there is a `[[lane]]` too, and it only counts on the way to a goal")]
     LanesAndGroundStation,
+    /// A program for a ground station has a tool for the floor, which only the robot's own drive uses.
+    #[error("[mavlink]: there is a `[cover]` too, and a drive has one or the other")]
+    CoverAndGroundStation,
     /// There is a `[route]` for the way to goals that a ground station leaves no room for.
     #[error("[mavlink]: there is a `[route]` too, and it only counts on the way to a goal")]
     RouteAndGroundStation,
