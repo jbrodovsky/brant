@@ -42,7 +42,7 @@ use crate::around::Around;
 use crate::config::{
     ArmingConfig, EstimatorConfig, GuidanceConfig, MavlinkConfig, MissionConfig, MissionSource, Output,
 };
-use crate::participation::Participation;
+use crate::participation::{Invited, Participation};
 use crate::plan::{PlanError, write_mission};
 use crate::scene::{FenceVolumes, PlannedPath, SceneRecord};
 use strapdown_cli::log::FlightTruth;
@@ -192,10 +192,10 @@ pub(super) struct Setup<'a, V: MissionVehicle> {
 pub(super) fn fly<V: MissionVehicle>(
     setup: Setup<'_, V>,
     orders: Orders<'_>,
-    participation: Participation,
+    invited: Invited<'_>,
 ) -> Result<FlightSummary, FlightError> {
     let mut flight = MissionFlight::<V>::prepare(setup, orders)?;
-    flight.participation = participation;
+    flight.participation = super::take_part(invited)?;
     flight.fly()
 }
 

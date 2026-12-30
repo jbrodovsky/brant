@@ -17,6 +17,9 @@
 //! [`fly::run_extended`](crate::fly::run_extended), [`drive::run_extended`](crate::drive::run_extended) and
 //! [`sail::run_extended`](crate::sail::run_extended).
 //!
+//! What an extension adds is its own: the outages of the config and the hidden height of a room are applied before it gets a
+//! step, and not to what it adds.
+//!
 //! A budget can't be extended yet.
 //!
 //! # Examples
@@ -155,8 +158,9 @@ pub struct Step<'a> {
     ///
     /// `None` while the vehicle of a mission or a trip is disarmed. A flight along legs and a drive have one from their first step.
     pub solution: Option<&'a NavSolution>,
-    /// What the autopilot gets in this step. In a flight or a trip, the sample of the IMU has the [time](Self::time) of the step. It is
-    /// the last one, and comes after whatever is added.
+    /// What the autopilot gets in this step. In a flight or a trip, the sample of the first IMU has the [time](Self::time) of the step.
+    /// It is the last one, and comes after whatever is added. A step in which that IMU has stopped has no such sample. What is added
+    /// then stays behind the samples of the other IMUs, and the autopilot, which goes by the clock with several, takes it as well.
     pub events: &'a mut Vec<SensorEvent>,
     /// The scans that the lidar of a robot has finished in this step. It can take them away. Only a drive has any, and what is
     /// put here in a flight or a trip goes nowhere.
@@ -166,12 +170,16 @@ pub struct Step<'a> {
     pub records: &'a mut Vec<Record>,
 }
 
+/// The fields that the log adds to every record.
+const RESERVED_FIELDS: [&str; 2] = ["vehicle", "time_us"];
+
 /// Something to write to the log.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Record {
     /// Its channel is `/extra/<name of the extension>/<name>`.
     pub name: &'static str,
-    /// The fields of its JSON object. None can be called `vehicle` or `time_us`, which the log adds.
+    /// The fields of its JSON object. None can be called `vehicle` or `time_us`, which the log adds: [`new`](Self::new) refuses them, and a record
+    /// that was made without it is refused when it is on its way to the log.
     pub fields: Map<String, Value>,
 }
 
@@ -180,10 +188,25 @@ impl Record {
     ///
     /// # Errors
     ///
-    /// Returns an error if `content` isn't an object in JSON.
+    /// Returns an error if `content` isn't an object in JSON, or has a field `vehicle` or `time_us`, which the log adds itself.
     pub fn new(name: &'static str, content: &impl Serialize) -> Result<Self, serde_json::Error> {
-        let fields = serde_json::from_value(serde_json::to_value(content)?)?;
-        Ok(Self { name, fields })
+        let record = Self {
+            name,
+            fields: serde_json::from_value(serde_json::to_value(content)?)?,
+        };
+        record.check()?;
+        Ok(record)
+    }
+
+    /// Refuses a field that the log adds itself. Every record passes here once more on its way to the log, since one can be made
+    /// without [`new`](Self::new).
+    pub(crate) fn check(&self) -> Result<(), serde_json::Error> {
+        let Some(taken) = RESERVED_FIELDS.iter().find(|field| self.fields.contains_key(**field)) else {
+            return Ok(());
+        };
+        let name = self.name;
+        let refusal = format!("the record `{name}` can't have a field `{taken}`, which the log adds itself");
+        Err(serde::de::Error::custom(refusal))
     }
 }
 
