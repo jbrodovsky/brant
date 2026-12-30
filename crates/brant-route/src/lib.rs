@@ -2,7 +2,7 @@
 //!
 //! A [`Guide`] looks at each scan, and says how fast the robot should drive and turn. It takes the fastest way that leaves enough
 //! room to the walls, drives around things that aren't on the map, and says so if it can't get there. A [`Job`] sends it to many
-//! places, and tries to get it unstuck. A [`Zone`] or another [`Layer`] keeps it out of places, or slows it down there.
+//! places, and tries to get it unstuck. A [`Zone`] or another [`Layer`] keeps it out of places, or slows it down there. On a [`Lane`], it keeps to its side.
 //!
 //! For a car, which can't turn on the spot, a [`CarPlanner`] finds a path as plain data.
 //!
@@ -15,6 +15,7 @@ mod error;
 mod ground;
 mod guide;
 mod job;
+mod lane;
 mod layer;
 mod shape;
 mod ways;
@@ -26,6 +27,7 @@ pub use driver::Speeds;
 pub use error::RouteError;
 pub use guide::{Guide, GuideConfig, Progress, Reason};
 pub use job::{Attempt, Job, JobProgress, Stop};
+pub use lane::{Lane, Traffic};
 pub use layer::{Layer, Rule, Zone};
 pub use orientate;
 pub use shape::RobotShape;

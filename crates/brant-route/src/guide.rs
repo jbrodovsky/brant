@@ -18,7 +18,8 @@ use strapdown::{NavError, PlanarPose};
 use crate::RouteError;
 use crate::driver::{Drive, Driver, Limits, Speeds};
 use crate::error::check_positive;
-use crate::ground::Ground;
+use crate::ground::{Frame, Ground};
+use crate::lane::{Lane, LaneMap};
 use crate::layer::{Layer, Rules};
 use crate::shape::RobotShape;
 use crate::ways::Ways;
@@ -210,6 +211,9 @@ pub struct Guide {
     /// What the lidar saw lately, whether it is on the map or not.
     seen: OccupancyGrid,
     layers: Vec<Arc<dyn Layer>>,
+    lanes: Vec<Lane>,
+    /// The same, for each cell of the map.
+    lane_map: Arc<LaneMap>,
     /// What the layers said when the robot last looked for a way.
     rules: Rules,
     driver: Driver,
@@ -231,6 +235,8 @@ impl Guide {
             map: map.clone(),
             seen: nothing_seen(map)?,
             layers: Vec::new(),
+            lanes: Vec::new(),
+            lane_map: Arc::default(),
             rules: Ground::new(map, &[]).rules().clone(),
             driver: Driver::new(limits),
             trip: None,
@@ -268,6 +274,19 @@ impl Guide {
         self
     }
 
+    /// Keeps to these lanes where there are any.
+    ///
+    /// The robot leaves a lane to get to a goal beside it, and around something that is in the way, but else only if the way along the
+    /// lanes is several times as long. It may enter and leave a lane from the side anywhere, and turns where lanes cross. **It never
+    /// plans a way against a one-way lane**, not even around something. If that is the only way to a goal, it gives up with [`Reason::NoWay`].
+    /// A [`Job`](crate::Job) doesn't back up against one either.
+    #[must_use]
+    pub fn with_lanes(mut self, lanes: Vec<Lane>) -> Self {
+        self.lane_map = Arc::new(LaneMap::of(&lanes, &Frame::of(&self.map)));
+        self.lanes = lanes;
+        self
+    }
+
     /// Takes a new map, after the old one was corrected or grew. What the lidar saw before is forgotten, and the goal stays.
     ///
     /// # Errors
@@ -276,7 +295,11 @@ impl Guide {
     pub fn renew_map(&mut self, map: &OccupancyGrid) -> Result<(), RouteError> {
         self.seen = nothing_seen(map)?;
         self.map = map.clone();
-        self.rules = Ground::new(map, &self.layers).rules().clone();
+        let ground = Ground::new(map, &self.layers);
+        if !self.lane_map.is_for(ground.frame()) {
+            self.lane_map = Arc::new(LaneMap::of(&self.lanes, ground.frame()));
+        }
+        self.rules = ground.rules().clone();
         if let Some(trip) = &mut self.trip {
             trip.planned = f64::INFINITY;
         }
@@ -294,7 +317,7 @@ impl Guide {
             return Err(NavError::NonFinite { what: "heading" }.into());
         }
         let ground = Ground::new(&self.map, &self.layers);
-        let ways = Ways::to(goal, &ground, &self.limits).ok_or(RouteError::GoalTaken)?;
+        let ways = Ways::on_lanes(goal, &ground, &self.limits, &self.lane_map).ok_or(RouteError::GoalTaken)?;
         self.gave_up = None;
         self.driver.renew_goal();
         self.trip = Some(Trip {
@@ -352,6 +375,12 @@ impl Guide {
         Cow::Owned(scan.points().iter().copied().chain(edges).collect())
     }
 
+    /// Whether the robot wouldn't drive against a lane if it backed up.
+    pub(crate) fn may_back_up(&self, pose: &PlanarPose) -> bool {
+        let ahead = Rotation2::new(pose.heading.get::<radian>()) * Vector2::x();
+        self.lane_map.allows(position(pose), -ahead)
+    }
+
     /// The time from one scan to the next.
     pub(crate) const fn interval(&self) -> Time {
         self.config.interval
@@ -395,7 +424,7 @@ impl Guide {
         if is_new {
             trip.planned = 0.0;
             let ground = Ground::new(&self.map, &self.layers).without(&self.seen);
-            trip.ways = Ways::to(trip.goal, &ground, &self.limits);
+            trip.ways = Ways::on_lanes(trip.goal, &ground, &self.limits, &self.lane_map);
             self.rules = ground.rules().clone();
         }
         let place = position(pose);
