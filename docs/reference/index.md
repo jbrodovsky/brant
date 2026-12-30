@@ -12,5 +12,6 @@ Look up a declaration or compare recorded results here. Reference pages give the
 - [Block diagram reference](diagrams.md): declarations, elementary blocks and compiler diagnostics.
 - [Scoreboard](scoreboard.md): navigation comparisons on public logs, with methodology and limits.
 - [Mapping scoreboard](mapping-scoreboard.md): Brant's maps and those of slam_toolbox, from the same public recordings.
+- [Driving scoreboard](driving-scoreboard.md): Brant and Nav2 drive the same simulated robot from room to room.
 - [Rust API source](https://github.com/jbrodovsky/brant/tree/main/crates): crate interfaces and their documentation.
   For the API of your checkout, `just rustdoc` builds the local rustdoc pages under `target/doc/`.
