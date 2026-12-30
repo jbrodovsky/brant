@@ -27,6 +27,9 @@ pub enum MapError {
     /// There is nothing to save, or no name to save it under.
     #[error("the map can't be saved: {0}")]
     Unsaved(&'static str),
+    /// Two maps can't be joined.
+    #[error("the maps aren't recognized to be of the same place")]
+    Apart,
     /// The map would need more cells than it may have. One wrong pose, far away, does that.
     #[error("the map would have more than {most} cells")]
     TooLarge {
