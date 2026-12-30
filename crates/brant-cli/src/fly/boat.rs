@@ -141,7 +141,7 @@ fn setup(config: &SailConfig) -> Result<Setup<'_, Otter>, FlightError> {
     let surroundings = surroundings(&config.source)?;
     let water = water(
         &surroundings,
-        config.source.seed,
+        &config.source,
         start.plane,
         &Water::sea(start.place.height()),
     )?;
@@ -196,7 +196,7 @@ fn setup_in_a_harbour<'a>(config: &'a SailConfig, frame: &LocalFrame) -> Result<
     let surroundings = surroundings(&config.source)?;
     let water = water(
         &surroundings,
-        config.source.seed,
+        &config.source,
         TangentPlane::local(),
         &Water::fresh(frame.ground),
     )?;

@@ -10,6 +10,7 @@ use brant_cli::config::{CurrentConfig, DriveFile, FlightConfig, MissionSource, S
 use brant_cli::drive::{self, DriveConfig, DriveError, DriveSummary};
 use brant_cli::fly::{self, BadEnd, FlightError, FlightPart, FlightSummary};
 use brant_cli::sail;
+use strapdown_cli::log::{LogItem, LogReader};
 
 /// 40 m to the north and back, 10 m above the start.
 const NORTH: &str = r#"
@@ -98,12 +99,17 @@ fn ran_into(result: Result<FlightSummary, FlightError>) -> (String, FlightPart) 
             cause: BadEnd::RanInto(touched),
             part,
             time,
-            summary,
             log,
+            ..
         }) => {
-            assert!(log.unwrap().exists());
-            // The moment in which it touches is part of the flight.
-            assert_eq!(summary.duration, time);
+            // The moment in which it touches is part of the log.
+            let truths = LogReader::open(&log.unwrap())
+                .unwrap()
+                .filter_map(|item| match item.unwrap().item {
+                    LogItem::Truth(truth) => Some(truth.time),
+                    _ => None,
+                });
+            assert_eq!(truths.last(), Some(time));
             (touched.to_string(), part)
         }
         Err(error) => panic!("{error}"),
