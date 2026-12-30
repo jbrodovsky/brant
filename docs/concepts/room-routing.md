@@ -15,7 +15,8 @@ changing the underlying occupancy map.
 
 A `Lane` makes the floor outside of it count as four times as long, and its edges as twice as long, so the fastest way follows its
 middle. On a one-way lane, the wave spreads only against the traffic: a cell takes no travel time from a neighbour that a robot would
-have to drive to against the lane.
+have to drive to against the lane. The guide also knows how long the way truly takes, and goes by that when it decides whether the robot
+is still getting nearer to its goal.
 
 ### Local arc selection
 

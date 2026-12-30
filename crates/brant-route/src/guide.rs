@@ -18,7 +18,7 @@ use strapdown::{NavError, PlanarPose};
 use crate::RouteError;
 use crate::driver::{Drive, Driver, Limits, Speeds};
 use crate::error::check_positive;
-use crate::ground::Ground;
+use crate::ground::{Frame, Ground};
 use crate::lane::{Lane, LaneMap};
 use crate::layer::{Layer, Rules};
 use crate::shape::RobotShape;
@@ -279,9 +279,10 @@ impl Guide {
     /// The robot leaves a lane to get to a goal beside it, and around something that is in the way, but else only if the way along the
     /// lanes is several times as long. It may enter and leave a lane from the side anywhere, and turns where lanes cross. **It never
     /// plans a way against a one-way lane**, not even around something. If that is the only way to a goal, it gives up with [`Reason::NoWay`].
+    /// A [`Job`](crate::Job) doesn't back up against one either.
     #[must_use]
     pub fn with_lanes(mut self, lanes: Vec<Lane>) -> Self {
-        self.lane_map = Arc::new(LaneMap::of(&lanes, Ground::new(&self.map, &[]).frame()));
+        self.lane_map = Arc::new(LaneMap::of(&lanes, &Frame::of(&self.map)));
         self.lanes = lanes;
         self
     }
@@ -295,7 +296,9 @@ impl Guide {
         self.seen = nothing_seen(map)?;
         self.map = map.clone();
         let ground = Ground::new(map, &self.layers);
-        self.lane_map = Arc::new(LaneMap::of(&self.lanes, ground.frame()));
+        if !self.lane_map.is_for(ground.frame()) {
+            self.lane_map = Arc::new(LaneMap::of(&self.lanes, ground.frame()));
+        }
         self.rules = ground.rules().clone();
         if let Some(trip) = &mut self.trip {
             trip.planned = f64::INFINITY;
@@ -370,6 +373,12 @@ impl Guide {
         let edges = self.rules.edges_near(place, self.limits.view());
         let edges = edges.map(|edge| turned * (edge - place));
         Cow::Owned(scan.points().iter().copied().chain(edges).collect())
+    }
+
+    /// Whether the robot wouldn't drive against a lane if it backed up.
+    pub(crate) fn may_back_up(&self, pose: &PlanarPose) -> bool {
+        let ahead = Rotation2::new(pose.heading.get::<radian>()) * Vector2::x();
+        self.lane_map.allows(position(pose), -ahead)
     }
 
     /// The time from one scan to the next.

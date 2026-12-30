@@ -23,8 +23,10 @@ const NARROW: f64 = 4.0;
 pub(crate) struct Ways {
     frame: Frame,
     goal: Vector2<f64>,
-    /// In seconds. Infinite where no way leads to the goal.
+    /// In seconds, as the wave counts them. Infinite where no way leads to the goal.
     times: Vec<f64>,
+    /// How many seconds the same ways truly take. A way beside a lane counts as longer than it is. Empty without lanes.
+    seconds: Vec<f64>,
     /// In seconds for each metre. Infinite where the robot doesn't fit.
     slowness: Vec<f64>,
     /// The most of those that aren't infinite.
@@ -66,6 +68,7 @@ impl Ways {
             .collect();
         let mut ways = Self {
             times: vec![f64::INFINITY; slowness.len()],
+            seconds: vec![f64::INFINITY; if lanes.is_empty() { 0 } else { slowness.len() }],
             frame: *ground.frame(),
             goal,
             slowest: slowness
@@ -131,6 +134,7 @@ impl Ways {
                 continue;
             };
             *settled = true;
+            self.settle_seconds(index);
             for beside in frame.beside(index).into_iter().flatten() {
                 if is_settled.get(beside).copied().unwrap_or(true) || !self.fits(beside) {
                     continue;
@@ -143,6 +147,36 @@ impl Ways {
                     order.push(Reverse((time.to_bits(), beside)));
                 }
             }
+        }
+    }
+
+    /// Finds out how long the way from a cell truly takes, once that is known of all cells which it leads through.
+    fn settle_seconds(&mut self, index: usize) {
+        if self.seconds.is_empty() {
+            return;
+        }
+        let here = self.time_at(index);
+        let [north, south, east, west] = self.frame.beside(index);
+        let [upwards, sideways] = self.earlier(index);
+        let ends = [(upwards, north, south), (sideways, east, west)];
+        // Each side counts as much as the way goes there.
+        let sides = ends.map(|((time, side), up, down)| {
+            let from = if side > 0.0 { up } else { down };
+            let seconds = from.and_then(|from| self.seconds.get(from)).copied();
+            let share = if time < here { here - time } else { 0.0 };
+            seconds
+                .filter(|_| share > 0.0)
+                .map_or((0.0, 0.0), |seconds| (share, seconds))
+        });
+        let [(one, one_seconds), (other, other_seconds)] = sides;
+        let step = self.slowness_at(index) * self.frame.cell / self.lanes.detour(index);
+        let seconds = if one + other > 0.0 {
+            (one * one_seconds + other * other_seconds + step * one.hypot(other)) / (one + other)
+        } else {
+            0.0
+        };
+        if let Some(settled) = self.seconds.get_mut(index) {
+            *settled = seconds;
         }
     }
 
@@ -192,14 +226,36 @@ impl Ways {
         Vector2::new(north, east).try_normalize(f64::MIN_POSITIVE)
     }
 
-    /// How many seconds it takes from a place to the goal, or `None` if no way leads there. Little room counts as more time.
+    /// How many seconds it takes from a place to the goal, or `None` if no way leads there. Little room counts as more time, but
+    /// lanes don't.
     pub(crate) fn seconds_from(&self, place: Vector2<f64>) -> Option<f64> {
+        let index = self.frame.index(place)?;
+        let seconds = self.seconds.get(index).copied();
+        let seconds = seconds.unwrap_or_else(|| self.time_at(index));
+        self.within_cell(
+            place,
+            index,
+            seconds,
+            self.slowness_at(index) / self.lanes.detour(index),
+        )
+    }
+
+    /// The same, but where there are lanes, a way beside them counts as longer. The least of it leads along the lanes.
+    ///
+    /// It is in seconds as they count where the robot is, at `robot`. So where it is far from every lane, all is as without any.
+    pub(crate) fn cost_from(&self, place: Vector2<f64>, robot: Vector2<f64>) -> Option<f64> {
+        let index = self.frame.index(place)?;
+        let cost = self.within_cell(place, index, self.time_at(index), self.slowness_at(index))?;
+        let here = self.frame.index(robot).map_or(1.0, |index| self.lanes.detour(index));
+        Some(cost / here)
+    }
+
+    /// The time at a place in a cell, if it is `time` in its middle.
+    fn within_cell(&self, place: Vector2<f64>, index: usize, time: f64, slowness: f64) -> Option<f64> {
         let frame = &self.frame;
-        let index = frame.index(place)?;
-        let time = self.time_at(index);
         let off = place - frame.middle(index);
         let nearer = self.direction_at(place).map_or(0.0, |way| way.dot(&off));
-        time.is_finite().then(|| time - nearer * self.slowness_at(index))
+        time.is_finite().then(|| time - nearer * slowness)
     }
 }
 
@@ -309,9 +365,33 @@ mod tests {
         let narrow = Lane::new(points, Length::new::<meter>(1.0), Traffic::OneWay).unwrap();
         let lanes = Arc::new(LaneMap::of(&[narrow], ground.frame()));
         let back = Ways::on_lanes(south, &ground, &LIMITS, &lanes).unwrap();
+        let cost = back.cost_from(north, south).unwrap();
+        assert!((18.0..30.0).contains(&cost), "{cost}");
+        // It truly takes 3 m along the lane, and to its side and back.
         let seconds = back.seconds_from(north).unwrap();
-        assert!((18.0..30.0).contains(&seconds), "{seconds}");
+        assert!((7.0..9.5).contains(&seconds), "{seconds}");
         let first = back.direction_at(north).unwrap();
         assert!(first.x.abs() < 0.1, "{first}");
+    }
+
+    /// Beside the lane, a second is a second, and the driver sees the same as without one.
+    #[test]
+    fn a_lane_elsewhere_changes_no_times() {
+        let ground = room(5.0);
+        let lane = Lane::new(
+            vec![Vector2::new(0.0, 7.0), Vector2::new(5.0, 7.0)],
+            Length::new::<meter>(0.6),
+            Traffic::BothWays,
+        );
+        let lanes = Arc::new(LaneMap::of(&[lane.unwrap()], ground.frame()));
+        let goal = Vector2::new(1.0, 1.0);
+        let free = Ways::to(goal, &ground, &LIMITS).unwrap();
+        let ways = Ways::on_lanes(goal, &ground, &LIMITS, &lanes).unwrap();
+        for place in [[4.0, 2.0], [1.3, 3.0], [2.0, 1.0]].map(Vector2::from) {
+            let seconds = free.seconds_from(place).unwrap();
+            assert_eq!(free.cost_from(place, goal), Some(seconds));
+            assert!((ways.seconds_from(place).unwrap() - seconds).abs() < 1e-9);
+            assert!((ways.cost_from(place, goal).unwrap() - seconds).abs() < 1e-9);
+        }
     }
 }

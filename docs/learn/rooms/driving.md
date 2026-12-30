@@ -157,7 +157,7 @@ cargo run --release -p brant-examples --example lanes
 
 ```text
                  way (m)    right side of corridor   wrong side
-  with lanes        66.9                      43.1          1.2
+  with lanes        65.8                      42.7          1.2
      without        62.4                      20.5         22.5
 ```
 
@@ -165,7 +165,9 @@ cargo run --release -p brant-examples --example lanes
 
 The robot enters and leaves a lane anywhere from the side, and turns where lanes cross. What is left on the wrong side is where it
 crosses one lane between a door and the other. It leaves a lane to get around something, but it never plans a way against a one-way
-lane. If that is the only way, it gives up with `NoWay`.
+lane. If that is the only way, it gives up with `NoWay`. A `Job` leaves out backing up where that would be against the lane.
+
+Where two lanes overlap side by side, the nearer one counts. A one-way lane must not cross itself: make a figure of eight from two.
 
 ## Check the result
 
