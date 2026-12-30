@@ -182,7 +182,7 @@ fn a_flight_in_a_room_has_the_room_and_its_mission_in_the_same_metres() {
     assert_eq!((frame.origin_m, frame.axes_wxyz), ([0.0; 3], [1.0, 0.0, 0.0, 0.0]));
     assert_eq!(
         environment.surroundings,
-        Surroundings::load(example("hall.toml")).unwrap()
+        serde_json::to_value(Surroundings::load(example("hall.toml")).unwrap()).unwrap()
     );
     let (frame, path) = drawn.mission();
     assert!(
@@ -259,7 +259,10 @@ fn a_drive_has_the_walls_its_goal_and_a_map_that_agrees_with_both() {
     drive::run(&config).unwrap();
     let drawn = Drawn::read(&folder.join("drive.mcap"));
     let walls = FloorPlan::office().unwrap().walls().len();
-    assert_eq!(drawn.environment().1.surroundings.wall.len(), walls);
+    assert_eq!(
+        drawn.environment().1.surroundings["wall"].as_array().unwrap().len(),
+        walls
+    );
     let [goal] = drawn.mission().1.items[..] else { panic!() };
     assert_eq!((goal.north_m, goal.east_m), (7.5, 9.5));
 
@@ -323,6 +326,37 @@ fn a_record_of_another_version_or_with_a_number_that_is_none_is_refused() {
     }
     let error = SceneRecord::from_item(&item).unwrap_err().to_string();
     assert!(error.contains("version 2"), "{error}");
+    if let LogItem::Extra { fields, .. } = &mut item {
+        fields.remove("version");
+    }
+    let error = SceneRecord::from_item(&item).unwrap_err().to_string();
+    assert!(error.contains("doesn't say its version"), "{error}");
+}
+
+/// The next Brant may know more things that stand around.
+#[test]
+fn new_keys_of_the_surroundings_are_passed_over() {
+    let mut surroundings = Surroundings::from_toml("[[pillar]]\nnorth_m = 1\neast_m = 2\nradius_m = 0.5").unwrap();
+    let body = Body {
+        footprint: Footprint::Round(Length::new::<meter>(0.2)),
+        below: Length::new::<meter>(0.1),
+        above: Length::new::<meter>(0.1),
+    };
+    let record = |surroundings: &Surroundings| {
+        SceneRecord::Environment(Environment::new(surroundings, None, &body)).to_item(Micros(1), a_frame())
+    };
+    let mut item = record(&surroundings).unwrap();
+    if let LogItem::Extra { fields, .. } = &mut item {
+        fields["surroundings"]["pillar"][0]["colour"] = "red".into();
+        fields["surroundings"]["tree"] = 3.into();
+    }
+    let Some((_, SceneRecord::Environment(read))) = SceneRecord::from_item(&item).unwrap() else {
+        panic!()
+    };
+    assert_eq!(read.surroundings["pillar"][0]["radius_m"], 0.5);
+
+    surroundings.pillar[0].radius_m = f64::NAN;
+    assert!(record(&surroundings).is_err());
 }
 
 #[test]
@@ -334,7 +368,7 @@ fn a_vehicle_is_as_large_as_its_body() {
             below: metres(0.2),
             above: metres(0.3),
         };
-        Environment::new(Surroundings::default(), None, &body).body
+        Environment::new(&Surroundings::default(), None, &body).body
     };
     let boat = of(Footprint::Box {
         ahead: metres(1.0),

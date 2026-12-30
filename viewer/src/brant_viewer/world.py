@@ -19,7 +19,10 @@ WALL_HEIGHT = 2.5
 SKY = 50.0
 """How far above its bottom a fence is drawn that reaches to the sky, in metres."""
 ROOM_AROUND = 50.0
-"""How far beyond the mission and the fences the planes of the floor and the ceiling are drawn, in metres."""
+"""How far beyond the origin and the fences the planes of the floor and the ceiling are drawn, in metres."""
+
+STILL_WATER = 500.0
+"""How far still water is drawn on each side of the origin, in metres."""
 
 WALL = 0x8D99A6B0
 BLOCK = 0xA8B4C0FF
@@ -62,6 +65,11 @@ def add_environment(vehicle: Vehicle, rows: list[Row]) -> None:
         for name, (parts, colour) in meshes.items():
             if parts:
                 _show(vehicle, name, time, frame, shapes.joined(parts), colour)
+        level = row.get("water_level_m")
+        # Waves are drawn around the boat, where they are.
+        if level is not None and not around.get("water", {}).get("waves"):
+            corners = STILL_WATER * np.array([[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]])
+            _show(vehicle, "water", time, frame, shapes.level(corners, level), WATER)
         _show_hull(vehicle, time, row["body"])
 
 
@@ -83,8 +91,7 @@ def add_fences(vehicle: Vehicle, rows: list[Row]) -> None:
         for name in ("floor", "ceiling"):
             height = row[f"{name}_m"]
             if height is not None:
-                plane = np.column_stack([square, np.full(4, height)]), np.array([[0, 1, 2], [0, 2, 3]])
-                _show(vehicle, f"fences/{name}", time, frame, plane, LIMIT)
+                _show(vehicle, f"fences/{name}", time, frame, shapes.level(square, height), LIMIT)
 
 
 def add_mission(vehicle: Vehicle, rows: list[Row]) -> None:
@@ -124,7 +131,7 @@ def add_map(vehicle: Vehicle, rows: list[Row]) -> None:
     """Show the map of a robot on its floor."""
     for row in filter(_is_known, rows):
         cells, frame = row["rows"], _frame(vehicle, row)
-        if not cells:
+        if not cells or not cells[0]:
             continue
         # The picture has the north at its top, and lies with its lower left corner in the south-west.
         letters = np.frombuffer("".join(reversed(cells)).encode("ascii"), dtype=np.uint8)
@@ -167,7 +174,7 @@ HANDLERS: dict[str, Handler] = {
 
 def _is_known(row: Row) -> bool:
     """Whether this program can show the record. A log of a newer Brant still shows all else."""
-    return row["version"] == VERSION
+    return row.get("version") == VERSION
 
 
 def _frame(vehicle: Vehicle, row: Row) -> _Frame:

@@ -15,7 +15,12 @@ def upright(corners: Array, bottom: float, top: float, is_closed: bool = True) -
     sides = [
         [[here, there, here + count], [there, there + count, here + count]] for here, there in pairwise(range(count))
     ]
-    return vertices, np.array(sides).reshape(-1, 3)
+    return vertices, np.array(sides, dtype=np.intp).reshape(-1, 3)
+
+
+def level(corners: Array, height: float) -> tuple[Array, Array]:
+    """A level area between corners whose sides don't cross."""
+    return np.column_stack([corners, np.full(len(corners), height)]), triangulated(corners)
 
 
 def solid(corners: Array, bottom: float, top: float) -> tuple[Array, Array]:
@@ -27,6 +32,8 @@ def solid(corners: Array, bottom: float, top: float) -> tuple[Array, Array]:
 
 def triangulated(corners: Array) -> Array:
     """Triangles between the corners of a polygon whose sides don't cross, by cutting off one ear after another."""
+    if len(corners) < 3:
+        return np.empty((0, 3), dtype=np.intp)
     left = list(range(len(corners)))
     if _turn(corners, left) < 0.0:
         left.reverse()

@@ -421,7 +421,7 @@ impl<'a> Drive<'a> {
     fn record_scene(&mut self, config: &DriveConfig) -> Result<(), DriveError> {
         let (now, plane) = (self.robot.now(), self.plane);
         let surroundings = config.surroundings.clone().with_walls_of(&config.plan);
-        let environment = Environment::new(surroundings, None, &LidarRobot::body());
+        let environment = Environment::new(&surroundings, None, &LidarRobot::body());
         self.recorder
             .add_scene(now, &plane, &SceneRecord::Environment(environment))?;
         let (on, fences) = self.pilot.fences(plane);

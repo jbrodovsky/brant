@@ -436,7 +436,7 @@ impl<V: SimulatedVehicle> Flight<V> {
         )?;
         recorder.start(&estimator_start, &world.state().position, &legs)?;
         // It begins in the air, so nobody knows how high the ground is.
-        let environment = Environment::new(Surroundings::default(), None, &<V as SimulatedVehicle>::body());
+        let environment = Environment::new(&Surroundings::default(), None, &<V as SimulatedVehicle>::body());
         recorder.add_scene(
             estimator_start.time,
             &start.plane,

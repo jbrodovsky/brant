@@ -22,7 +22,7 @@
 //! # Versions
 //!
 //! Each record has the [`VERSION`] of its fields. A program must refuse a newer one than it knows, as [`SceneRecord::from_item`] does.
-//! New fields that can be passed over don't count it up.
+//! New fields that can be passed over don't count it up, and new keys of the surroundings don't either.
 
 use serde::{Deserialize, Serialize, ser};
 use serde_json::{Map, Value};
@@ -108,6 +108,10 @@ impl SceneRecord {
     ///
     /// Returns an error if one of the numbers is not finite, since JSON has no such number.
     pub fn to_item(&self, time: Micros, frame: Frame) -> Result<LogItem, serde_json::Error> {
+        // `serde_json` would write `null` for such a number.
+        if !(are_finite(&frame.origin_m) && are_finite(&frame.axes_wxyz) && self.is_finite()) {
+            return Err(ser::Error::custom("a number is not finite"));
+        }
         let fields = match self {
             Self::Environment(record) => fields(frame, record),
             Self::Fences(record) => fields(frame, record),
@@ -117,11 +121,18 @@ impl SceneRecord {
             Self::Points(record) => fields(frame, record),
         }?;
         let name = self.name().to_owned();
-        let item = LogItem::Extra { name, time, fields };
-        // `serde_json` writes `null` for a number that isn't finite, and that doesn't read back.
-        match Self::from_item(&item)? {
-            Some((read_frame, read)) if read_frame == frame && read == *self => Ok(item),
-            _ => Err(ser::Error::custom("a number is not finite")),
+        Ok(LogItem::Extra { name, time, fields })
+    }
+
+    /// Whether all of its numbers are finite.
+    fn is_finite(&self) -> bool {
+        match self {
+            Self::Environment(record) => record.is_finite(),
+            Self::Fences(record) => record.is_finite(),
+            Self::Mission(record) => record.is_finite(),
+            Self::Water(record) => record.is_finite(),
+            Self::Map(record) => record.is_finite(),
+            Self::Points(record) => record.is_finite(),
         }
     }
 
@@ -162,8 +173,10 @@ fn read<R: serde::de::DeserializeOwned>(
     fields: &Map<String, Value>,
     kind: impl Fn(R) -> SceneRecord,
 ) -> Result<(Frame, SceneRecord), serde_json::Error> {
-    let version = fields.get("version").and_then(Value::as_u64).unwrap_or_default();
-    if version != u64::from(VERSION) {
+    let version = fields
+        .get("version")
+        .ok_or_else(|| ser::Error::custom("it doesn't say its version"))?;
+    if version.as_u64() != Some(u64::from(VERSION)) {
         let problem = format!("it has version {version}, and this program reads version {VERSION}");
         return Err(ser::Error::custom(problem));
     }
@@ -174,6 +187,10 @@ fn read<R: serde::de::DeserializeOwned>(
 /// In metres, to the millimetre: more only makes the log longer.
 fn to_the_millimetre(length: f64) -> f64 {
     (length * 1e3).round() / 1e3
+}
+
+fn are_finite<'a>(numbers: impl IntoIterator<Item = &'a f64>) -> bool {
+    numbers.into_iter().all(|number| number.is_finite())
 }
 
 /// In metres, or `None` if it has no end.

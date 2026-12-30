@@ -23,7 +23,7 @@ channels under `/extra/` have other forms.
 | Field | What it is |
 |---|---|
 | `time_us` | the time of the run in microseconds |
-| `version` | the version of the fields, now 1. Refuse a newer one than you know. New fields that can be passed over don't count it up |
+| `version` | the version of the fields, now 1. Refuse a newer one than you know. New fields that can be passed over don't count it up, and new keys in `surroundings` don't either |
 | `frame.origin_m` | the origin of the record, in the coordinates of the log's positions: fixed to the Earth (ECEF), or [local](../guides/cli/navigation-frame.md) |
 | `frame.axes_wxyz` | the quaternion, real part first, that turns north, east and down into those coordinates |
 
@@ -78,4 +78,4 @@ brant-view --follow target/demo/multirotor/flight.mcap --connect rerun+http://12
 ## Limits
 
 - **AprilTags aren't in the log**, since no simulated camera sees them. [`brant tags`](../guides/cli/tags.md) works on pictures.
-- **A flight of legs has only its own size and no surroundings**, unless it is in a room.
+- **A flight of legs has only its own size and no surroundings.**

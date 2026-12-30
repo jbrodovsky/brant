@@ -37,7 +37,7 @@ impl Around {
             .water
             .as_ref()
             .map(|water| (water.level - self.ground).get::<meter>());
-        Environment::new(self.surroundings.clone(), level, &self.body)
+        Environment::new(&self.surroundings, level, &self.body)
     }
 
     /// The surface of the water around a boat in this `state`, for the log. `None` if there are no waves.

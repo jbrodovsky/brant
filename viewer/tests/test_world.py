@@ -5,7 +5,7 @@ import pytest
 import rerun as rr
 from strapdown_viewer.geometry import Plane
 
-from brant_viewer import world
+from brant_viewer import shapes, world
 
 HERE = {"origin_m": [0.0, 0.0, 0.0], "axes_wxyz": [1.0, 0.0, 0.0, 0.0]}
 
@@ -75,3 +75,49 @@ def test_items_above_one_another_have_one_label():
     places = np.array([[0.0, 0.0, 10.0], [50.0, 0.0, 10.0], [0.0, 0.0, 80.0], [0.0, 0.5, 0.0]])
     labels = world._labels(["take_off", "waypoint", "return", "land"], places)
     assert labels == ["1. take off, 3. return, 4. land", "2. waypoint", "", ""]
+
+
+def environment(**changed) -> dict:
+    body = {"outline_m": [[0.5, 0.2], [-0.5, 0.2], [-0.5, -0.2], [0.5, -0.2]], "below_m": 0.1, "above_m": 0.2}
+    record = {"time_us": 0, "version": 1, "frame": HERE, "surroundings": {}, "hills": [], "water_level_m": None}
+    return record | {"body": body} | changed
+
+
+def test_still_water_is_level():
+    sheet = Sheet()
+    world.add_environment(sheet, [environment(water_level_m=0.5, surroundings={"water": {"current": {}}})])
+    low, high = sheet.corners("water")
+    assert np.allclose([low, high], [[-501.0, -500.0, -0.5], [499.0, 500.0, -0.5]])
+
+
+@pytest.mark.parametrize(
+    "changed", [{}, {"water_level_m": 0.0, "surroundings": {"water": {"waves": {"height_m": 1.0}}}}]
+)
+def test_there_is_no_still_water_on_land_or_among_waves(changed):
+    sheet = Sheet()
+    world.add_environment(sheet, [environment(**changed)])
+    assert "water" not in sheet.shown
+
+
+def test_a_record_without_a_version_is_passed_over():
+    sheet = Sheet()
+    record = fences()
+    del record["version"]
+    world.add_fences(sheet, [record])
+    assert not sheet.shown
+
+
+@pytest.mark.parametrize("count", [0, 1, 2])
+def test_too_few_corners_enclose_nothing(count):
+    corners = np.array([[0.0, 0.0], [1.0, 0.0]]).reshape(-1, 2)[:count]
+    vertices, triangles = shapes.solid(corners, 0.0, 1.0)
+    shapes.mesh(vertices, triangles, world.BLOCK)
+    assert len(shapes.triangulated(corners)) == 0
+
+
+@pytest.mark.parametrize("rows", [[], [""]])
+def test_an_empty_map_is_passed_over(rows):
+    sheet = Sheet()
+    record = {"time_us": 0, "version": 1, "frame": HERE, "south_west_m": [0.0, 0.0], "cell_m": 0.1, "rows": rows}
+    world.add_map(sheet, [record])
+    assert not sheet.shown

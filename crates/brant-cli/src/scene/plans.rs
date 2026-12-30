@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length::meter;
 
-use super::limit;
+use super::{are_finite, limit};
 
 /// Where a vehicle may not go.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -81,6 +81,13 @@ impl From<&Fences> for FenceVolumes {
 }
 
 impl FenceVolumes {
+    pub(super) fn is_finite(&self) -> bool {
+        let is_finite = |fence: &FenceVolume| {
+            are_finite(fence.corners_m.iter().flatten()) && are_finite(fence.bottom_m.iter().chain(&fence.top_m))
+        };
+        self.fences.iter().all(is_finite) && are_finite(self.floor_m.iter().chain(&self.ceiling_m))
+    }
+
     /// Whether the vehicle may go anywhere.
     pub const fn are_none(&self) -> bool {
         self.fences.is_empty() && self.floor_m.is_none() && self.ceiling_m.is_none()
@@ -100,6 +107,17 @@ impl From<&Geofence> for FenceVolume {
 }
 
 impl PlannedPath {
+    pub(super) fn is_finite(&self) -> bool {
+        let is_finite = |item: &PlannedItem| {
+            are_finite(
+                [&item.north_m, &item.east_m, &item.height_m]
+                    .into_iter()
+                    .chain(&item.radius_m),
+            )
+        };
+        self.items.iter().all(is_finite)
+    }
+
     /// The path of a vehicle that is armed at the origin.
     pub fn of(mission: &Mission) -> Self {
         let mut at = PlannedItem {
