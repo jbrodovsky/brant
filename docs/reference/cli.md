@@ -395,13 +395,18 @@ With --watch, a page shows the drawings and marks the mistakes in them, again ea
 
 Without --watch, the exit code is 1 if there is a mistake.
 
+Given the config of a flight, a trip or a drive, it says which control loops the vehicle has and which of them are diagrams. It reads only the vehicle and its controller, so the rest can be unfinished.
+
 Usage: brant diagram [OPTIONS] <FILE>
 
 Arguments:
   <FILE>
-          The Rust file
+          The Rust file, or the config, whose name ends in `.toml`
 
 Options:
+      --json
+          Print what was found as JSON. For a config, that is the record `/extra/loops` of a log
+
   -w, --watch
           Show the drawings in a browser until Ctrl-C
 
