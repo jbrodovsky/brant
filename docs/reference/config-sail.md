@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Every key accepted by the command of the same name is listed below. This describes simulation configuration; Brant is simulation only.
+Every key accepted by `brant sail` is listed below. This describes simulation configuration; Brant is simulation only.
 
 ## Format
 
@@ -349,7 +349,7 @@ Where a flight has its mission from.
 
 ### NavigationConfig
 
-Whether a vehicle navigates on the Earth or in a frame of its own, and what it needs there.  `frame` chooses. Without it, a flight and a trip are on the Earth, and a drive is in a local frame. On the command line, `--planar` and `--geodetic` win over it.  - In a **local frame**, positions are north, east and up of an origin that somebody has chosen, such as a corner of the room. There   is no GNSS, no magnetic field and no Earth rate. `start`, `pose` and the two outages are for it. - On the **Earth**, a flight and a trip have their place in `[source.start]`, and a drive the one of its floor plan in   `origin`.  What is only for a local frame is an error in a file that navigates on the Earth. If the flag has chosen that, it is left out, with a warning. A place on the Earth isn't used in a local frame, with a warning too. So one file can be for both frames, unless it has something that a local frame refuses: `[sensors.gnss]`, `[sensors.mag]`, `[sensors.airspeed]`, an outage of GNSS or the magnetometer in `[source]`, or `most_imu_noise` in `[arming]`.  # Examples  ``` use brant_cli::config::{FrameKind, NavigationConfig, PoseConfig, PoseKind};  let section = r#"     frame = "local"     pose = { kind = "motion-capture" } "#; let config = NavigationConfig {     frame: Some(FrameKind::Local),     pose: Some(PoseConfig::new(PoseKind::MotionCapture)),     ..NavigationConfig::default() }; assert_eq!(toml::from_str::<NavigationConfig>(section)?, config); # Ok::<(), toml::de::Error>(()) ```
+Whether a vehicle navigates on the Earth or in a frame of its own, and what it needs there.  `frame` chooses. Without it, a flight and a trip are on the Earth, and a drive is in a local frame. On the command line, `--planar` and `--geodetic` win over it.  - In a **local frame**, positions are north, east and up of an origin that somebody has chosen, such as a corner of the room. There   is no GNSS, no magnetic field and no Earth rate. `start`, `pose` and the two outages are for it. - On the **Earth**, a flight and a trip have their place in `[source.start]`, and a drive the one of its floor plan in   `origin`.  What is only for a local frame is an error in a file that navigates on the Earth. If the flag has chosen that, it is left out, with a warning. A place on the Earth isn't used in a local frame, with a warning too. So one file can be for both frames, unless it has something that a local frame refuses: `[sensors.gnss]`, `[sensors.mag]`, `[sensors.airspeed]`, an outage of GNSS or the magnetometer in `[source]`, or `most_imu_noise` in `[arming]`.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
@@ -496,7 +496,7 @@ An external sensor package.
 
 ### SensorsConfig
 
-The sensors that a vehicle carries. One that is `None` isn't there.  Some of them are inputs: they show how the vehicle moves, and move the estimate on from one moment to the next. These are the IMU and odometry from wheels or a camera, and a package needs one of them. The others correct the estimate, or tell the autopilot something that the estimator doesn't use.  **The autopilot of a flight moves on with an IMU, so `run` refuses a package without one.** It simulates and logs odometry, and its estimator leaves that unused. The robot of a drive uses both, in any mix, and no sensor but these and the lidar.  One from the ground also needs the magnetometer and GNSS, to find its heading and its place before it takes off.  In a file, a section without keys is a sensor with the defaults below. A `model` puts the numbers of a datasheet in their place, and a number that is stated wins over both.  # Examples  ``` use brant_cli::config::{BaroConfig, BaroModel, GnssConfig, ImuConfig, SensorsConfig};  let file = r#"     [imu]     noise_scale = 3.0      [gnss]     lever_arm_m = [0.1, 0.0, -0.2]      [baro]     model = "bmp388" "#; let package = SensorsConfig {     imu: vec![ImuConfig { noise_scale: 3.0, ..ImuConfig::default() }],     gnss: Some(GnssConfig { lever_arm_m: [0.1, 0.0, -0.2], ..GnssConfig::default() }),     baro: Some(BaroConfig { model: Some(BaroModel::Bmp388), ..BaroConfig::default() }),     ..SensorsConfig::default() }; assert_eq!(toml::from_str::<SensorsConfig>(file)?, package); # Ok::<(), toml::de::Error>(()) ```
+The sensors that a vehicle carries. One that is `None` isn't there.  Some of them are inputs: they show how the vehicle moves, and move the estimate on from one moment to the next. These are the IMU and odometry from wheels or a camera, and a package needs one of them. The others correct the estimate, or tell the autopilot something that the estimator doesn't use.  **The autopilot of a flight moves on with an IMU, so `run` refuses a package without one.** It simulates and logs odometry, and its estimator leaves that unused. The robot of a drive uses both, in any mix, and no sensor but these and the lidar.  One from the ground also needs the magnetometer and GNSS, to find its heading and its place before it takes off.  In a file, a section without keys is a sensor with the defaults below. A `model` puts the numbers of a datasheet in their place, and a number that is stated wins over both.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
@@ -553,7 +553,7 @@ The simulated water: its random numbers, its date, the start, how it moves and w
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
-| `current` | CurrentConfig | `{"to_east_m_s":0.0,"to_north_m_s":0.0}` | none | How the water flows. By default, it stands still. Unit: none (dimensionless or a table). Default: `{"to_east_m_s":0.0,"to_north_m_s":0.0}`. |
+| `current` | CurrentConfig or null | `null` | none | How the water flows. By default, it stands still. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `date` | ["string","null"] | `null` | calendar date | The day of the trip, for the Earth's magnetic field. A trip on the Earth needs it, and one in a local frame doesn't use it. Unit: calendar date. Default: omitted; see the description for its effect. |
 | `gnss_outage` | OutageConfig or null | `null` | none | A time in which the GNSS receiver gives nothing. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `kind` | SimulatorKind | `required` | none | What kind of source it is. A trip has only this one. Unit: none (dimensionless or a table). Default: required. |

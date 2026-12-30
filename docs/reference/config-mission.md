@@ -14,7 +14,7 @@ The input is TOML. Paths are relative to the working directory. Unknown keys are
 
 ### Top level
 
-A mission as a file has it: its items, and the fences around it.  All places and heights are from the start, which is where the vehicle stands when it is armed. Both vehicles can fly the same file, and `brant plan` writes one. Its text as TOML is what `Display` prints.  # Examples  ``` use brant_cli::config::MissionConfig;  let file = r#"     [[item]]     kind = "take-off"     height_m = 60      [[item]]     kind = "waypoint"     north_m = 800     east_m = 300     height_m = 100      [[item]]     kind = "loiter"     seconds = 60     radius_m = 200      [[item]]     kind = "return"      [[item]]     kind = "land"      [[fence]]     kind = "keep-in"     corners_m = [[-1500, -1500], [2500, -1500], [2500, 1500], [-1500, 1500]]      [heights]     ceiling_m = 120 "#; let config: MissionConfig = toml::from_str(file)?; assert_eq!(config.mission()?.items().len(), 5); assert_eq!(config.geofences()?.len(), 1); assert_eq!(toml::from_str::<MissionConfig>(&config.to_string())?, config); # Ok::<(), Box<dyn std::error::Error>>(()) ```
+A mission as a file has it: its items, and the fences around it.  All places and heights are from the start, which is where the vehicle stands when it is armed. Both vehicles can fly the same file, and `brant plan` writes one. Its text as TOML is what `Display` prints.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |

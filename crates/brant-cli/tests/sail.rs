@@ -57,6 +57,13 @@ fn there_and_back(folder: &Path) -> SailConfig {
     config
 }
 
+const fn flowing(to_north_m_s: f64, to_east_m_s: f64) -> CurrentConfig {
+    CurrentConfig {
+        to_north_m_s,
+        to_east_m_s,
+    }
+}
+
 fn brant(arguments: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_brant"))
         .args(arguments)
@@ -81,10 +88,7 @@ fn assert_close(summary: &FlightSummary, limit: f64) {
 fn it_goes_there_and_back_in_a_current_and_waves() {
     let folder = folder("there_and_back");
     let mut config = there_and_back(&folder);
-    config.source.current = CurrentConfig {
-        to_north_m_s: -0.2,
-        to_east_m_s: 0.4,
-    };
+    config.source.current = Some(flowing(-0.2, 0.4));
     config.source.waves = Some(WavesConfig {
         height_m: 0.2,
         period_s: 2.5,
@@ -193,7 +197,7 @@ fn what_it_cannot_do_is_refused() {
     };
     assert_refused(
         "current",
-        |config| config.source.current.to_east_m_s = -1.4,
+        |config| config.source.current = Some(flowing(0.0, -1.4)),
         &["[source.current]", "1.4 m/s", "2.8 m/s"],
     );
     assert_refused(
@@ -203,7 +207,7 @@ fn what_it_cannot_do_is_refused() {
     );
     assert_refused(
         "no number",
-        |config| config.source.current.to_north_m_s = f64::NAN,
+        |config| config.source.current = Some(flowing(f64::NAN, 0.0)),
         &["[source.current]", "to_north_m_s"],
     );
     assert_refused(
@@ -232,6 +236,13 @@ fn what_it_cannot_do_is_refused() {
         "mission",
         |config| config.mission.as_mut().unwrap().file = PathBuf::from("no/such/mission.toml"),
         &["no/such/mission.toml"],
+    );
+    let limited = folder("limited").join("limited.toml");
+    fs::write(&limited, format!("{MISSION}[heights]\nceiling_m = 120\n")).unwrap();
+    assert_refused(
+        "heights",
+        |config| config.mission.file.clone_from(&limited),
+        &["limited.toml", "[heights]", "a boat has no height"],
     );
 }
 

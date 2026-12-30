@@ -668,26 +668,25 @@ impl<'a> Drive<'a> {
 
     /// The least distance from the side of the robot to a wall, or to something else that it could touch, on its whole way.
     fn nearest(&self, config: &DriveConfig) -> Length {
-        let others = config
-            .surroundings
-            .walls_between(Length::default(), LidarRobot::height());
-        let distances = self.robot.way().flat_map(|place| {
-            let walls = config.plan.walls().iter().chain(&others);
-            walls.map(move |wall| (wall.nearest(place) - place).norm())
-        });
-        Length::new::<meter>(distances.fold(f64::INFINITY, f64::min)) - LidarRobot::radius()
+        let scene = LidarRobot::scene_among(config.plan.clone(), &config.surroundings);
+        let clearances = self.robot.way().map(|place| scene.clearance(&pose_at(place)));
+        clearances.fold(Length::new::<meter>(f64::INFINITY), Length::min) - LidarRobot::radius()
     }
 
-    /// What of the `surroundings` the robot touched first on its whole way.
+    /// What of the `surroundings` the robot touched first on its whole way. It is on a level floor, so the hills aren't there.
     fn touched(&self, surroundings: &Surroundings) -> Option<Touched> {
-        self.robot.way().find_map(|place| {
-            let pose = PlanarPose {
-                north: Length::new::<meter>(place.x),
-                east: Length::new::<meter>(place.y),
-                heading: Angle::default(),
-            };
-            surroundings.touched_by(&LidarRobot::body(), &pose, Length::default())
-        })
+        self.robot
+            .way()
+            .find_map(|place| surroundings.solid_touched_by(&LidarRobot::body(), &pose_at(place), Length::default()))
+    }
+}
+
+/// A place of a round robot. Its heading makes no difference to what it touches.
+fn pose_at(place: Vector2<f64>) -> PlanarPose {
+    PlanarPose {
+        north: Length::new::<meter>(place.x),
+        east: Length::new::<meter>(place.y),
+        heading: Angle::default(),
     }
 }
 

@@ -328,7 +328,7 @@ where
             point: before.and_then(|before| before.point),
             at: before.map_or(now, |before| before.at),
         };
-        if let Some(state) = self.state {
+        if let Some(state) = self.state.or_else(|| self.autopilot.last_state()) {
             let command = self.command_by_hand(&mut { by_hand }, state, now);
             let command = command.ok_or(ControlFault::Setting("this vehicle can't be flown by hand"))?;
             self.autopilot.check_command(&command)?;
@@ -574,8 +574,11 @@ where
             if let Some(mut by_hand) = self.by_hand {
                 if let Some(command) = self.command_by_hand(&mut by_hand, state, now) {
                     self.instruct(Instruction::Command(command), now);
+                    self.by_hand = Some(by_hand);
+                } else {
+                    // It can't be flown like that after all, so it holds.
+                    self.end_steering(now);
                 }
-                self.by_hand = Some(by_hand);
             }
             return Progress::InTheAir;
         }

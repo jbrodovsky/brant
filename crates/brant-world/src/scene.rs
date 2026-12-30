@@ -39,15 +39,18 @@ pub struct Scene {
     seen: Vec<Wall>,
     /// What else the robot can touch.
     solid: Vec<Wall>,
+    /// What of that has an inside.
+    filled: Surroundings,
 }
 
 impl Scene {
     /// This building.
-    pub const fn new(plan: FloorPlan) -> Self {
+    pub fn new(plan: FloorPlan) -> Self {
         Self {
             plan,
             seen: Vec::new(),
             solid: Vec::new(),
+            filled: Surroundings::default(),
         }
     }
 
@@ -61,6 +64,7 @@ impl Scene {
             plan,
             seen: surroundings.walls_between(lidar_height, lidar_height),
             solid: surroundings.walls_between(Length::default(), robot_height),
+            filled: surroundings.filled_between(Length::default(), robot_height),
         }
     }
 
@@ -92,10 +96,13 @@ impl Scene {
             .filter(|nearest| *nearest <= reach)
     }
 
-    /// How far it is from this pose to the nearest thing, in any direction. A plan always has walls, so there is one. It isn't a
-    /// number if the position isn't one.
+    /// How far it is from this pose to the nearest thing, in any direction. A plan always has walls, so there is one. Zero
+    /// inside of a pillar or a block. It isn't a number if the position isn't one.
     pub fn clearance(&self, pose: &PlanarPose) -> Length {
         let position = Place::new(pose).position;
+        if self.filled.surround(position) {
+            return Length::default();
+        }
         let walls = self.plan.walls().iter().chain(&self.solid);
         let nearest = walls
             .map(|wall| (wall.nearest(position) - position).norm())
@@ -145,14 +152,47 @@ impl Scene {
         let seen = |point: Vector2<f64>| turned * (point - place.position);
         let (low, high) = (Vector2::new(-rear, -side), Vector2::new(front, side));
         let mut walls = self.plan.walls().iter().chain(&self.solid);
-        Ok(walls.any(|wall| goes_through(seen(wall.from), seen(wall.to), low, high)))
+        Ok(self.filled.surround(place.position)
+            || walls.any(|wall| goes_through(seen(wall.from), seen(wall.to), low, high)))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::goes_through;
+    use super::{Scene, goes_through};
+    use crate::{FloorPlan, Surroundings};
+    use strapdown::PlanarPose;
     use strapdown::nalgebra::Vector2;
+    use strapdown::uom::si::f64::{Angle, Length};
+    use strapdown::uom::si::length::meter;
+
+    /// The robot is far from the sides of what it is in.
+    #[test]
+    fn whatever_is_inside_of_something_solid_touches_it() {
+        let metres = Length::new::<meter>;
+        let around = Surroundings::from_toml(
+            "[[block]]\ncorners_m = [[5, -2], [9, -2], [9, 4], [5, 4]]\n\
+             [[block]]\ncorners_m = [[15, -2], [19, -2], [19, 4], [15, 4]]\nbottom_m = 0.8\n\
+             [[pillar]]\nnorth_m = 25\neast_m = 1\nradius_m = 0.9\n",
+        );
+        let scene = Scene::among(
+            FloorPlan::corridor().unwrap(),
+            &around.unwrap(),
+            metres(0.2),
+            metres(0.3),
+        );
+        for (north, is_touched) in [(3.0, false), (7.0, true), (17.0, false), (25.0, true)] {
+            let pose = PlanarPose {
+                north: metres(north),
+                east: metres(1.0),
+                heading: Angle::default(),
+            };
+            assert_eq!(scene.is_touched_by(metres(0.1), &pose), Ok(is_touched), "{north}");
+            let box_of_robot = scene.is_touched_by_box(metres(0.1), metres(0.1), metres(0.1), &pose);
+            assert_eq!(box_of_robot, Ok(is_touched), "{north}");
+            assert_eq!(scene.clearance(&pose) == Length::default(), is_touched, "{north}");
+        }
+    }
 
     #[test]
     fn a_wall_touches_a_box_if_any_part_of_it_is_inside() {

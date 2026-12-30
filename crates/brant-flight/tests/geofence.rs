@@ -446,7 +446,10 @@ fn a_volume_has_a_bottom_below_its_top() {
         let refused = Geofence::keep_out_volume(&corners, bottom.map(meters), top.map(meters));
         assert_eq!(refused, Err(GeofenceError::NoHeight));
     }
-    assert_eq!(GeofenceError::NoHeight.to_string(), "its bottom isn't below its top");
+    assert_eq!(
+        GeofenceError::NoHeight.to_string(),
+        "its bottom and its top aren't finite heights with room between them"
+    );
     assert_eq!(
         Geofence::keep_out_volume(&corners, None, None),
         Geofence::keep_out(&corners)
