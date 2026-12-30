@@ -12,19 +12,21 @@ Each number is the RMS of the distance to the published places in centimetres, w
 **On the way** is where each program had the robot at each scan, by what it knew then: a robot drives by that. **At the end** is the
 whole way after the last correction: the map is made from that.
 
-**slam_toolbox is better on most of them, and Brant loses its way on two.** Where people walk beside the robot, they drag Brant's map along.
+**Brant is as good as slam_toolbox or better on every recording, but for 3 mm at the end of one.** Until December 2026 it was up to 2.4 m off here: it compared each scan with
+only the one before, so people who walked beside the robot dragged the map along. Now it compares with several, which takes 1.3 to 3 times as long. How
+many was chosen on three of these recordings (both of `2012-01-27` and the first of `2012-04-06`) and in the simulator.
 
 <!-- Errors begins: `just mapping-scoreboard` writes it -->
 
 | Recording | Way | Wheels alone | On the way: Brant | slam_toolbox | At the end: Brant | slam_toolbox |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `2012-01-25-12-14-25-part1` | 348 m | 789 | 26 (87) | **12** (27) | 19 (45) | **9** (28) |
-| `2012-01-25-12-33-29-part1` | 239 m | 432 | 189 (466) | **21** (61) | 181 (492) | **10** (28) |
-| `2012-01-27-07-37-01-part1` | 46 m | 40 | 16 (28) | **10** (18) | 14 (27) | **10** (17) |
-| `2012-01-27-07-37-01-part3` | 47 m | 54 | 6 (21) | **3** (9) | 7 (19) | **3** (7) |
-| `2012-04-02-10-54-41-part1` | 607 m | 3169 | 240 (665) | **21** (58) | 125 (693) | **12** (32) |
-| `2012-04-06-11-15-29-part1` | 203 m | 964 | 27 (63) | **19** (55) | **21** (71) | **21** (49) |
-| `2012-04-06-11-28-12-part1` | 594 m | 2259 | **29** (83) | 47 (125) | **14** (58) | 15 (44) |
+| `2012-01-25-12-14-25-part1` | 348 m | 789 | **8** (20) | 12 (27) | **5** (12) | 9 (28) |
+| `2012-01-25-12-33-29-part1` | 239 m | 432 | **9** (21) | 21 (61) | **7** (19) | 10 (28) |
+| `2012-01-27-07-37-01-part1` | 46 m | 40 | **4** (14) | 10 (18) | **4** (13) | 10 (17) |
+| `2012-01-27-07-37-01-part3` | 47 m | 54 | **3** (12) | **3** (9) | 4 (11) | **3** (7) |
+| `2012-04-02-10-54-41-part1` | 607 m | 3169 | **15** (33) | 21 (58) | **7** (17) | 12 (32) |
+| `2012-04-06-11-15-29-part1` | 203 m | 964 | **10** (17) | 19 (55) | **8** (15) | 21 (49) |
+| `2012-04-06-11-28-12-part1` | 594 m | 2259 | **10** (28) | 47 (125) | **7** (16) | 15 (44) |
 
 <!-- Errors ends -->
 
@@ -38,17 +40,17 @@ The recordings play for as long as they lasted. The time is that of all processo
 
 | Recording | Lasts | Processor time: Brant | slam_toolbox | Memory: Brant | slam_toolbox |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `2012-01-25-12-14-25-part1` | 19 min | 113 s | 78 s | 175 MB | 203 MB |
-| `2012-01-25-12-33-29-part1` | 13 min | 61 s | 51 s | 128 MB | 163 MB |
-| `2012-01-27-07-37-01-part1` | 2 min | 6 s | 8 s | 39 MB | 89 MB |
-| `2012-01-27-07-37-01-part3` | 1 min | 5 s | 6 s | 39 MB | 87 MB |
-| `2012-04-02-10-54-41-part1` | 23 min | 251 s | 116 s | 270 MB | 235 MB |
-| `2012-04-06-11-15-29-part1` | 10 min | 44 s | 43 s | 100 MB | 145 MB |
-| `2012-04-06-11-28-12-part1` | 23 min | 230 s | 124 s | 256 MB | 235 MB |
+| `2012-01-25-12-14-25-part1` | 19 min | 215 s | 78 s | 174 MB | 203 MB |
+| `2012-01-25-12-33-29-part1` | 13 min | 142 s | 51 s | 126 MB | 163 MB |
+| `2012-01-27-07-37-01-part1` | 2 min | 16 s | 8 s | 42 MB | 89 MB |
+| `2012-01-27-07-37-01-part3` | 1 min | 16 s | 6 s | 42 MB | 87 MB |
+| `2012-04-02-10-54-41-part1` | 23 min | 370 s | 116 s | 265 MB | 235 MB |
+| `2012-04-06-11-15-29-part1` | 10 min | 107 s | 43 s | 101 MB | 145 MB |
+| `2012-04-06-11-28-12-part1` | 23 min | 298 s | 124 s | 263 MB | 235 MB |
 
 <!-- Costs ends -->
 
-These two aren't quite alike. slam_toolbox also receives the messages and publishes its map every 5 s, as it does on a robot. Brant reads the
+These two aren't quite alike. Other programs ran beside Brant when this was measured, so it may need less. slam_toolbox also receives the messages and publishes its map every 5 s, as it does on a robot. Brant reads the
 recording from a text file, which counts here, and draws its map once at the end.
 
 ### The recordings
