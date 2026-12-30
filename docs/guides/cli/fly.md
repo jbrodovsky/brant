@@ -207,6 +207,7 @@ reports what blocked it before the simulation starts.
 ## Next
 
 - [Put walls, buildings and hills](surroundings.md) around the vehicle.
+- Use [a sensor of your own](own-parts.md).
 - Configure [a noisier IMU](noisy-imu.md), [several IMUs](multiple-imus.md) or [late GNSS fixes](late-gnss.md).
 - [Look at the flight](view.md) in 3D, including while it runs.
 - [Fly from QGroundControl](qgroundcontrol.md) or [compare filters](doctor.md#compare-filters-on-a-recording) on a

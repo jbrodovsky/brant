@@ -12,7 +12,7 @@ use super::sensors::SensorsSection;
 use super::{
     ConfigError, Date, EstimatorConfig, EstimatorKind, EstimatorSection, FrameKind, ImuChipConfig, ImuKey,
     LATE_BY_DEFAULT, LocalFrameConfig, MavlinkConfig, MocapConfig, NavigationConfig, Output, Read, ReceiverConfig,
-    RoutePlanConfig, SensorsConfig, StartHeadingConfig, read_file, read_file_and,
+    RoutePlanConfig, SensorsConfig, StartHeadingConfig, parts, read_file_and,
 };
 use crate::extension::Extended;
 
@@ -220,7 +220,7 @@ impl FlightConfig {
     ///
     /// As [`Self::read`].
     pub fn read_in(path: &Path, asked: Option<FrameKind>) -> Read<Self> {
-        read_file::<FlightFile>(path)?.read_sensors(path, asked)
+        parts::read_file::<FlightFile>(path)?.read_sensors(path, asked)
     }
 
     /// Reads the config file at `path` as [`read_in`](Self::read_in) does, for a flight in which the
@@ -229,11 +229,16 @@ impl FlightConfig {
     /// # Errors
     ///
     /// As [`read`](Self::read). It is also an error if the name is that of a section of `brant` itself, whether or not the file has it.
-    /// What is in the table isn't checked. If the file has it, an error about another table names the key, but not the line.
+    /// What is in the table isn't checked.
     pub fn read_extended(path: &Path, asked: Option<FrameKind>, name: &str) -> Result<Extended<Self>, ConfigError> {
         let (file, table) = read_file_and::<FlightFile>(path, name)?;
         let (config, unused) = file.read_sensors(path, asked)?;
         Ok(Extended { config, unused, table })
+    }
+
+    /// What the estimator of each IMU is told, in the order of the IMUs.
+    pub fn estimators(&self) -> Vec<EstimatorConfig> {
+        self.sensors_on_board().estimators(&self.estimator, &self.for_every_imu)
     }
 
     /// The sensors that the vehicle carries, also if the config doesn't say.
@@ -253,6 +258,11 @@ impl FlightConfig {
 pub(super) struct FlightFile {
     /// Unit: none (dimensionless or a table). Default: required.
     source: FlightSource,
+    /// A file with sensors of your own, which the config can then name as those that `strapdown parts` lists. Its path is relative
+    /// to the folder in which the program runs.
+    #[serde(default)]
+    /// Unit: path. Default: omitted; see the description for its effect.
+    parts: Option<PathBuf>,
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     navigation: Option<NavigationConfig>,
@@ -338,7 +348,7 @@ impl FlightFile {
                         kind: VehicleKind::Multirotor,
                     }),
                     estimator.about_every_imu(),
-                    estimator.for_flight(sensors.as_ref()),
+                    estimator.for_replay(sensors.as_ref()),
                     self.guidance
                         .unwrap_or(GuidanceConfig::LineOfSight { lookahead_m: None }),
                     self.controller.unwrap_or(ControllerConfig {
@@ -391,6 +401,7 @@ impl TryFrom<FlightFile> for FlightConfig {
     type Error = String;
 
     fn try_from(mut file: FlightFile) -> Result<Self, String> {
+        parts::refuse_unread(file.parts.as_deref(), "FlightConfig::read")?;
         let sensors = file.sensors.take();
         let sensors = sensors.map(|sensors| sensors.inline("FlightConfig::read"));
         file.into_config(sensors.transpose()?, None).map(|(config, _)| config)

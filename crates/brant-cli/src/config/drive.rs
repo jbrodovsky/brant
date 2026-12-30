@@ -10,7 +10,7 @@ use super::sections::{numbered_sections, part_section};
 use super::sensors::SensorsSection;
 use super::{
     ConfigError, EstimatorConfig, EstimatorSection, FrameKind, ImuChipConfig, MavlinkConfig, MocapConfig,
-    NavigationConfig, Output, Read, ReceiverConfig, SensorsConfig, StartHeadingConfig, read_file, read_file_and,
+    NavigationConfig, Output, Read, ReceiverConfig, SensorsConfig, StartHeadingConfig, parts, read_file_and,
 };
 use crate::extension::Extended;
 
@@ -176,7 +176,7 @@ impl DriveFile {
     ///
     /// As [`Self::read`].
     pub fn read_in(path: &Path, asked: Option<FrameKind>) -> Read<Self> {
-        read_file::<DriveSections>(path)?.read_sensors(path, asked)
+        parts::read_file::<DriveSections>(path)?.read_sensors(path, asked)
     }
 
     /// Reads the config file at `path` as [`read_in`](Self::read_in) does, for a drive in which the
@@ -185,7 +185,7 @@ impl DriveFile {
     /// # Errors
     ///
     /// As [`read`](Self::read). It is also an error if the name is that of a section of `brant` itself, whether or not the file has it.
-    /// What is in the table isn't checked. If the file has it, an error about another table names the key, but not the line.
+    /// What is in the table isn't checked.
     pub fn read_extended(path: &Path, asked: Option<FrameKind>, name: &str) -> Result<Extended<Self>, ConfigError> {
         let (file, table) = read_file_and::<DriveSections>(path, name)?;
         let (config, unused) = file.read_sensors(path, asked)?;
@@ -204,6 +204,11 @@ impl DriveFile {
 pub(super) struct DriveSections {
     /// Unit: none (dimensionless or a table). Default: required.
     source: DriveSource,
+    /// A file with sensors of your own, which the config can then name as those that `strapdown parts` lists. Its path is relative
+    /// to the folder in which the program runs.
+    #[serde(default)]
+    /// Unit: path. Default: omitted; see the description for its effect.
+    parts: Option<PathBuf>,
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     navigation: Option<NavigationConfig>,
@@ -260,6 +265,10 @@ impl DriveSections {
     }
 
     fn into_config(self, sensors: Option<SensorsConfig>) -> Result<DriveFile, String> {
+        let mut imus = sensors.iter().flat_map(|sensors| &sensors.imu);
+        if imus.any(|imu| imu.estimator.is_some()) {
+            return Err("`[sensors.imu.estimator]`: the navigation of a drive knows its IMU as it is".to_owned());
+        }
         let (vehicle, estimator) = match &self.source {
             DriveSource::Simulator { .. } => (
                 self.vehicle.ok_or_else(|| "missing field `vehicle`".to_owned())?,
@@ -298,6 +307,7 @@ impl TryFrom<DriveSections> for DriveFile {
     type Error = String;
 
     fn try_from(mut file: DriveSections) -> Result<Self, String> {
+        parts::refuse_unread(file.parts.as_deref(), "DriveFile::read")?;
         let sensors = file.sensors.take();
         let sensors = sensors.map(|sensors| sensors.inline("DriveFile::read"));
         file.into_config(sensors.transpose()?)

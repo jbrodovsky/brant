@@ -21,6 +21,7 @@ mod mavlink;
 mod mission;
 mod navigation;
 mod pace;
+mod parts;
 mod record;
 mod route;
 mod sail;
@@ -65,7 +66,7 @@ pub use sail::{
 pub use sensors::{
     AirspeedConfig, BaroConfig, BaroModel, CameraSensorConfig, GnssConfig, GnssModel, ImuConfig, ImuKey,
     LastingErrorConfig, LidarModel, LidarSensorConfig, MagConfig, MagModel, OdometryKind, OdometrySensorConfig,
-    RangeConfig, SensorsConfig,
+    RangeConfig, SensorsConfig, ToldImuConfig,
 };
 pub use strapdown_cli::config::{Date, EstimatorConfig, EstimatorKind, LateMeasurements, Output};
 pub use tags::{MountingConfig, Surface, TagConfig, TagUncertaintyConfig, TagsConfig};
@@ -92,6 +93,9 @@ pub enum ConfigError {
         /// Where it is wrong, and how.
         cause: toml::de::Error,
     },
+    /// The file that `parts` names can't be used: it can't be read, or a part of it is wrong.
+    #[error(transparent)]
+    Parts(strapdown_cli::config::ConfigError),
     /// The section `[navigation]` can't be used as it is.
     #[error("{}: {problem}", path.display())]
     Navigation {
@@ -142,18 +146,7 @@ fn read_file_and<C: DeserializeOwned>(path: &Path, name: &str) -> Result<(C, Opt
     if taken.concat().contains(&name) {
         return Err(ConfigError::ReservedName { name: name.to_owned() });
     }
-    let text = text_of(path)?;
-    let refuse = |cause| ConfigError::Toml {
-        path: path.to_owned(),
-        cause,
-    };
-    let mut file: Table = from_toml(path, &text)?;
-    let Some(value) = file.remove(name) else {
-        // Its errors name the line.
-        return Ok((from_toml(path, &text)?, None));
-    };
-    let table = value.try_into().map_err(refuse)?;
-    Ok((file.try_into().map_err(refuse)?, Some(table)))
+    parts::read_file_and(path, Some(name))
 }
 
 /// Whether this config describes a boat trip.
@@ -234,6 +227,15 @@ impl EstimatorSection {
         }
         if let Some(sensors) = sensors {
             sensors.describe_to(&mut config, |key| self.is_stated(key));
+        }
+        config
+    }
+
+    /// The same for a replay, which has one estimator: that of the first IMU.
+    fn for_replay(self, sensors: Option<&SensorsConfig>) -> EstimatorConfig {
+        let mut config = self.for_flight(sensors);
+        if let Some(sensors) = sensors {
+            sensors.tell_of_the_first(&mut config);
         }
         config
     }

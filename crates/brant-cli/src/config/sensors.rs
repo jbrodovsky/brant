@@ -8,10 +8,11 @@ use std::path::{Path, PathBuf};
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer};
 use strapdown::{AccelBiasWalk, GyroBiasWalk};
-use strapdown_physics::{ImuErrors, ImuModel};
+use strapdown_cli::parts::ImuPart;
+use strapdown_physics::{BaroErrors, GnssErrors, ImuErrors, ImuModel, MagErrors};
 
 use super::sections::one_or_more_sections;
-use super::{ConfigError, EstimatorConfig, TagsConfig, VehicleKind, read_file};
+use super::{ConfigError, EstimatorConfig, TagsConfig, VehicleKind, parts};
 
 /// The sensors that a vehicle carries. One that is `None` isn't there.
 ///
@@ -93,14 +94,14 @@ pub struct SensorsConfig {
 }
 
 impl SensorsConfig {
-    /// Reads the package in the file at `path`.
+    /// Reads the package in the file at `path`. It can name a file of parts by its own `parts`, as a flight can.
     ///
     /// # Errors
     ///
     /// Returns a [`ConfigError`] if the file cannot be read, is not TOML, or has a key or a model that is not known.
     /// [`run`](crate::fly::run) checks the values.
     pub fn read(path: &Path) -> Result<Self, ConfigError> {
-        read_file(path)
+        parts::read_file(path)
     }
 
     /// What a vehicle carries if its flight doesn't say: an IMU, GNSS, a barometer and a magnetometer. A fixed-wing has an
@@ -182,14 +183,20 @@ impl SensorsConfig {
 /// constant of a day.
 const BARO_BIAS_WALK: f64 = 12.0;
 
+/// How fast the bias of the accelerometer wanders if nothing says so, in m/s^2 per square root of a second.
+const ACCEL_BIAS_WALK: f64 = 1e-4;
+/// The same for the gyroscope, in rad/s per square root of a second.
+const GYRO_BIAS_WALK: f64 = 1e-6;
+
 /// An IMU: its noise, and how its biases wander. The biases with which it starts are those that a calibration leaves.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ImuConfig {
-    /// Which one it is, for its noise. In a config file, its [name](ImuModel::name).
-    #[serde(deserialize_with = "imu_model")]
+    /// Which one it is, for its noise. In a config file, its [name](ImuModel::name), or that of a part from the file that `parts`
+    /// names.
+    #[serde(deserialize_with = "parts::part")]
     /// Unit: none (dimensionless or a table). Default: `"bmi088"`.
-    pub model: ImuModel,
+    pub model: ImuPart,
     /// What the noise of the model is multiplied by, because the vehicle shakes it. 1 is an IMU on a table.
     /// Unit: none (dimensionless or a table). Default: `5.0`.
     pub noise_scale: f64,
@@ -201,40 +208,150 @@ pub struct ImuConfig {
     /// [`noise_scale`](Self::noise_scale).
     /// Unit: rad/s per square root of Hz. Default: the type's `Default` value, listed in the generated reference.
     pub gyro_noise_rad_s_per_sqrt_hz: Option<f64>,
+    /// The random walk of the accelerometer bias, in m/s^2 per square root of a second. `None` is that of a part of your own, if its
+    /// file states one, and 0.0001 for any other.
+    /// Unit: m/s² per square root of s. Default: `0.0001`, or what the file of your own part states.
+    pub accel_bias_walk_m_s2_per_sqrt_s: Option<f64>,
+    /// The random walk of the gyroscope bias, in rad/s per square root of a second. `None` is that of a part of your own, if its file
+    /// states one, and 0.000001 for any other.
+    /// Unit: rad/s per square root of s. Default: `0.000001`, or what the file of your own part states.
+    pub gyro_bias_walk_rad_s_per_sqrt_s: Option<f64>,
+    /// What the estimator of this IMU is told of it in place of what is true, `[sensors.imu.estimator]` in a flight. With several
+    /// IMUs, each can have its own. It wins over what `[estimator]` says about all of them. A drive can't have it.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub estimator: Option<ToldImuConfig>,
+}
+
+/// What the estimator of an IMU is told of it. The keys are those of `[estimator]`, and what is `None` is as if this weren't there.
+///
+/// # Examples
+///
+/// A filter that takes a cheap IMU for a good one:
+///
+/// ```
+/// use brant_cli::config::SensorsConfig;
+///
+/// let file = r#"
+///     [imu]
+///     model = "consumer"
+///
+///     [imu.estimator]
+///     imu = "adis16495"
+/// "#;
+/// let package: SensorsConfig = toml::from_str(file)?;
+/// let told = package.imu[0].estimator.unwrap().imu.unwrap();
+/// assert_ne!(told, package.imu[0].model);
+/// # Ok::<(), toml::de::Error>(())
+/// ```
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ToldImuConfig {
+    /// Which one it is. Its noise is then that of the model, unless this section states that too.
+    #[serde(deserialize_with = "parts::optional_part")]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub imu: Option<ImuPart>,
+    /// What the noise of the model is multiplied by, because the vehicle shakes it.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub imu_noise_scale: Option<f64>,
+    /// The noise of the accelerometer, in m/s^2 per square root of a hertz.
+    /// Unit: m/s² per square root of Hz. Default: omitted; see the description for its effect.
+    pub accel_noise_m_s2_per_sqrt_hz: Option<f64>,
+    /// The noise of the gyroscope, in rad/s per square root of a hertz.
+    /// Unit: rad/s per square root of Hz. Default: omitted; see the description for its effect.
+    pub gyro_noise_rad_s_per_sqrt_hz: Option<f64>,
     /// The random walk of the accelerometer bias, in m/s^2 per square root of a second.
-    /// Unit: m/s² per square root of s. Default: `0.0001`.
-    pub accel_bias_walk_m_s2_per_sqrt_s: f64,
+    /// Unit: m/s² per square root of s. Default: omitted; see the description for its effect.
+    pub accel_bias_walk_m_s2_per_sqrt_s: Option<f64>,
     /// The random walk of the gyroscope bias, in rad/s per square root of a second.
-    /// Unit: rad/s per square root of s. Default: `"bmi088"`.
-    pub gyro_bias_walk_rad_s_per_sqrt_s: f64,
+    /// Unit: rad/s per square root of s. Default: omitted; see the description for its effect.
+    pub gyro_bias_walk_rad_s_per_sqrt_s: Option<f64>,
+}
+
+impl ToldImuConfig {
+    fn tell(&self, estimator: &mut EstimatorConfig) {
+        if self.imu.is_some() {
+            estimator.imu = self.imu;
+            // What was told of the noise so far is of another IMU.
+            estimator.accel_noise_m_s2_per_sqrt_hz = None;
+            estimator.gyro_noise_rad_s_per_sqrt_hz = None;
+        }
+        for (told, stated) in [
+            (&mut estimator.imu_noise_scale, self.imu_noise_scale),
+            (
+                &mut estimator.accel_noise_m_s2_per_sqrt_hz,
+                self.accel_noise_m_s2_per_sqrt_hz,
+            ),
+            (
+                &mut estimator.gyro_noise_rad_s_per_sqrt_hz,
+                self.gyro_noise_rad_s_per_sqrt_hz,
+            ),
+            (
+                &mut estimator.accel_bias_walk_m_s2_per_sqrt_s,
+                self.accel_bias_walk_m_s2_per_sqrt_s,
+            ),
+            (
+                &mut estimator.gyro_bias_walk_rad_s_per_sqrt_s,
+                self.gyro_bias_walk_rad_s_per_sqrt_s,
+            ),
+        ] {
+            *told = stated.or(*told);
+        }
+    }
 }
 
 impl Default for ImuConfig {
     fn default() -> Self {
         Self {
-            model: ImuModel::Bmi088,
+            model: ImuPart::Model(ImuModel::Bmi088),
             noise_scale: 5.0,
             accel_noise_m_s2_per_sqrt_hz: None,
             gyro_noise_rad_s_per_sqrt_hz: None,
-            accel_bias_walk_m_s2_per_sqrt_s: 1e-4,
-            gyro_bias_walk_rad_s_per_sqrt_s: 1e-6,
+            accel_bias_walk_m_s2_per_sqrt_s: None,
+            gyro_bias_walk_rad_s_per_sqrt_s: None,
+            estimator: None,
         }
     }
 }
 
 impl ImuConfig {
+    /// The random walk of the accelerometer bias, in m/s^2 per square root of a second, also if the config doesn't say.
+    pub fn accel_bias_walk(&self) -> f64 {
+        let of_the_part =
+            || self.stated_by_the_part("accel.bias_walk_ug_per_sqrt_s", |errors| errors.accel_bias_walk.si());
+        self.accel_bias_walk_m_s2_per_sqrt_s
+            .or_else(of_the_part)
+            .unwrap_or(ACCEL_BIAS_WALK)
+    }
+
+    /// The same for the gyroscope, in rad/s per square root of a second.
+    pub fn gyro_bias_walk(&self) -> f64 {
+        let of_the_part =
+            || self.stated_by_the_part("gyro.bias_walk_deg_h_per_sqrt_s", |errors| errors.gyro_bias_walk.si());
+        self.gyro_bias_walk_rad_s_per_sqrt_s
+            .or_else(of_the_part)
+            .unwrap_or(GYRO_BIAS_WALK)
+    }
+
+    /// The number that the file of an own part has under `key`.
+    fn stated_by_the_part(&self, key: &str, number: impl Fn(&ImuErrors) -> f64) -> Option<f64> {
+        match &self.model {
+            ImuPart::Own { errors, missing, .. } if !missing.lacks(key) => Some(number(errors)),
+            _ => None,
+        }
+    }
+
     /// Tells an estimator of this IMU, but for the keys that it has. If it names an IMU itself, it has the noise of
     /// that one, on the same vehicle.
     fn describe_to(&self, estimator: &mut EstimatorConfig, is_stated: impl Fn(ImuKey) -> bool) {
         // Some models have a bias that wavers beside the walk. A filter knows only walks, so its walk has to cover both.
         let told = ImuErrors {
-            accel_bias_walk: AccelBiasWalk::from_si(self.accel_bias_walk_m_s2_per_sqrt_s),
-            gyro_bias_walk: GyroBiasWalk::from_si(self.gyro_bias_walk_rad_s_per_sqrt_s),
+            accel_bias_walk: AccelBiasWalk::from_si(self.accel_bias_walk()),
+            gyro_bias_walk: GyroBiasWalk::from_si(self.gyro_bias_walk()),
             ..self.model.errors()
         }
         .filter_noise();
         if !is_stated(ImuKey::Model) {
-            estimator.imu = Some(self.model.into());
+            estimator.imu = Some(self.model);
             if !is_stated(ImuKey::AccelNoise) {
                 estimator.accel_noise_m_s2_per_sqrt_hz = self.accel_noise_m_s2_per_sqrt_hz;
             }
@@ -298,31 +415,37 @@ impl ImuKey {
 }
 
 impl SensorsConfig {
-    /// The settings for the estimator of each IMU, if `estimator` has those for that of the first one.
+    /// Tells an estimator what the section of the first IMU has for it.
+    pub(super) fn tell_of_the_first(&self, estimator: &mut EstimatorConfig) {
+        if let Some(own) = self.imu.first().and_then(|imu| imu.estimator) {
+            own.tell(estimator);
+        }
+    }
+
+    /// The settings for the estimator of each IMU, if `estimator` has those for that of the first one, but for what
+    /// [this IMU's own section](ImuConfig::estimator) says.
     ///
-    /// The estimators of the others are told of their own IMU, but for the keys in `for_every_imu`.
+    /// The estimators of the others are told of their own IMU, but for the keys in `for_every_imu`. The own section of each wins.
     pub(crate) fn estimators(&self, estimator: &EstimatorConfig, for_every_imu: &[ImuKey]) -> Vec<EstimatorConfig> {
         let of_spare = |imu: &ImuConfig| {
             let mut told = estimator.clone();
             imu.describe_to(&mut told, |key| for_every_imu.contains(&key));
+            if let Some(own) = &imu.estimator {
+                own.tell(&mut told);
+            }
             told
         };
-        let first = self.imu.first().map(|_| estimator.clone());
+        let first = self.imu.first().map(|_| {
+            let mut told = estimator.clone();
+            self.tell_of_the_first(&mut told);
+            told
+        });
         first.into_iter().chain(self.imu.iter().skip(1).map(of_spare)).collect()
     }
 }
 
 fn imu_sections<'de, D: Deserializer<'de>>(sections: D) -> Result<Vec<ImuConfig>, D::Error> {
     one_or_more_sections(sections, "imu")
-}
-
-/// The IMU whose name a config has.
-fn imu_model<'de, D: Deserializer<'de>>(name: D) -> Result<ImuModel, D::Error> {
-    let name = String::deserialize(name)?;
-    ImuModel::from_name(&name).ok_or_else(|| {
-        let known = ImuModel::ALL.map(ImuModel::name).join("`, `");
-        D::Error::custom(format!("unknown IMU `{name}`, expected one of `{known}`"))
-    })
 }
 
 /// Something that shows how fast the vehicle moves over the ground, ahead and to the right, and how fast it turns.
@@ -397,6 +520,7 @@ pub struct GnssConfig {
     /// Which one it is. `None` is a simple receiver: one fix a second, good to 1.5 m and 0.1 m/s along north and east, and
     /// to twice that down.
     /// Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference.
+    #[serde(deserialize_with = "parts::optional_part")]
     pub model: Option<GnssModel>,
     /// The standard deviations of a fix's position to the north, to the east and down, in metres.
     /// Unit: metres. Default: the type's `Default` value, listed in the generated reference.
@@ -456,13 +580,16 @@ pub struct LastingErrorConfig {
 }
 
 /// The GNSS receivers to choose from. In a config file, a model is its part number in small letters, without dashes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[non_exhaustive]
 pub enum GnssModel {
     /// A u-blox ZED-F9P [with an RTK fix](strapdown_physics::GnssErrors::zed_f9p_rtk), 8 times a second. It is the best that
     /// this receiver does, and it needs a base station.
     #[serde(rename = "zedf9p-rtk")]
     ZedF9pRtk,
+    /// One of your own. A config names it as it is called in the file that `parts` names.
+    #[serde(skip)]
+    Own(GnssErrors),
 }
 
 /// A barometer. Each number that is `None` is that of the [model](Self::model).
@@ -471,6 +598,7 @@ pub enum GnssModel {
 pub struct BaroConfig {
     /// Which one it is. `None` is one with a noise of 2 Pa, 25 times a second.
     /// Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference.
+    #[serde(deserialize_with = "parts::optional_part")]
     pub model: Option<BaroModel>,
     /// The standard deviation of the noise, in pascals. 1 Pa is 8 cm.
     /// Unit: pascals. Default: the type's `Default` value, listed in the generated reference.
@@ -481,12 +609,15 @@ pub struct BaroConfig {
 }
 
 /// The barometers to choose from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 #[non_exhaustive]
 pub enum BaroModel {
     /// A [Bosch BMP388](strapdown_physics::BaroErrors::bmp388), 50 times a second.
     Bmp388,
+    /// One of your own. A config names it as it is called in the file that `parts` names.
+    #[serde(skip)]
+    Own(BaroErrors),
 }
 
 /// A magnetometer. Each number that is `None` is that of the [model](Self::model).
@@ -495,6 +626,7 @@ pub enum BaroModel {
 pub struct MagConfig {
     /// Which one it is. `None` is one with a noise of 0.5 microteslas, 10 times a second.
     /// Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference.
+    #[serde(deserialize_with = "parts::optional_part")]
     pub model: Option<MagModel>,
     /// The standard deviation of the noise of each axis, in microteslas.
     /// Unit: microteslas. Default: the type's `Default` value, listed in the generated reference.
@@ -505,12 +637,15 @@ pub struct MagConfig {
 }
 
 /// The magnetometers to choose from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 #[non_exhaustive]
 pub enum MagModel {
     /// A [PNI RM3100](strapdown_physics::MagErrors::rm3100), 100 times a second.
     Rm3100,
+    /// One of your own. A config names it as it is called in the file that `parts` names.
+    #[serde(skip)]
+    Own(MagErrors),
 }
 
 /// An airspeed sensor, which measures the pressure of the air that comes from ahead.

@@ -11,6 +11,10 @@
 
 # ------------------------------------------------------------------ The water
 
+# Sensors of your own, in a file of parts as `strapdown parts` reads them. A `model`
+# below can then be one of their names.
+#parts = "my-parts.toml"
+
 # "simulator" simulates water; "recording" replays an existing .mcap log.
 # "hardware" records from Linux devices.
 [source]
@@ -158,8 +162,17 @@ kind = "two-propellers"
 #noise_scale = 5.0
 # The noise, if you know it better than by the model.
 #accel_noise_m_s2_per_sqrt_hz = 8.6e-3
-#gyro_noise_rad_s_per_sqrt_hz = 1.2e-3
+#gyro_noise_rad_s_per_sqrt_hz = 1.22e-3
 # How fast the biases wander.
+#accel_bias_walk_m_s2_per_sqrt_s = 1e-4
+#gyro_bias_walk_rad_s_per_sqrt_s = 1e-6
+# What the estimator of this IMU is told of it in place of the above, if it isn't
+# what you want it to know. It wins over [estimator]. By default, it is the truth.
+#[sensors.imu.estimator]
+#imu = "bmi088"
+#imu_noise_scale = 5.0
+#accel_noise_m_s2_per_sqrt_hz = 8.6e-3
+#gyro_noise_rad_s_per_sqrt_hz = 1.22e-3
 #accel_bias_walk_m_s2_per_sqrt_s = 1e-4
 #gyro_bias_walk_rad_s_per_sqrt_s = 1e-6
 
@@ -274,7 +287,7 @@ kind = "ekf"
 #imu = "bmi088"
 #imu_noise_scale = 5.0
 #accel_noise_m_s2_per_sqrt_hz = 8.6e-3
-#gyro_noise_rad_s_per_sqrt_hz = 1.2e-3
+#gyro_noise_rad_s_per_sqrt_hz = 1.22e-3
 #accel_bias_walk_m_s2_per_sqrt_s = 1e-4
 #gyro_bias_walk_rad_s_per_sqrt_s = 1e-6
 #gnss_lever_arm_m = [0.0, 0.0, -0.1]

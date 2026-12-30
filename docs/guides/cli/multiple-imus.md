@@ -11,7 +11,8 @@ Install `brant` by following [Getting started](../../learn/getting-started.md#in
 ## Steps
 
 1. Declare two or three `[[sensors.imu]]` entries in your flight config. Each IMU has its own errors and its own estimator;
-   IMU-wide keys in `[estimator]`, such as `imu_noise_scale`, apply to all estimators.
+   IMU-wide keys in `[estimator]`, such as `imu_noise_scale`, apply to all estimators. A
+   [`[sensors.imu.estimator]`](own-parts.md#tell-the-estimator-something-else) below one of them says something else to the estimator of that one.
 2. Add a `[[source.imu_failure]]` entry to inject a fault (`"stops"`, `"sticks"`, `"jumps"` or `"drifts"`):
 
    ```toml
