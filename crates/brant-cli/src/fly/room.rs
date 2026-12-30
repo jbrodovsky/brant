@@ -12,6 +12,7 @@ use super::imu_failure::ImuFailures;
 use super::local::{LocalFrame, LocalNavigation, LocalSite, LocalStyle};
 use super::mission::{self, FenceOrigin, Orders, Setup, Site};
 use super::navigation::EstimatorSetup;
+use super::participation::Participation;
 use super::sources::Sources;
 use super::summary::FlightSummary;
 use super::vehicle::{SimulatedVehicle, X500};
@@ -27,6 +28,7 @@ pub(super) fn fly(
     config: &FlightConfig,
     frame: &LocalFrameConfig,
     sources: Sources,
+    participation: Participation,
 ) -> Result<FlightSummary, FlightError> {
     if sources != Sources::All {
         return Err(
@@ -34,7 +36,7 @@ pub(super) fn fly(
         );
     }
     let orders = orders_of(config)?;
-    mission::fly(setup(config, frame)?, orders)
+    mission::fly(setup(config, frame)?, orders, participation)
 }
 
 /// Refuses what [`fly`] would refuse, and too much wind. Nothing is written.

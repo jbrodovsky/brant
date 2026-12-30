@@ -34,6 +34,8 @@ use serde::de::value::MapAccessDeserializer;
 use serde::de::{DeserializeOwned, DeserializeSeed, IntoDeserializer, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 
+use crate::extension::Table;
+
 pub use drive::{DriveFile, MapConfig, PlaceConfig, RobotConfig, RobotKind, RoomsSource, ZoneConfig};
 pub use flight::{
     ArmingConfig, ControllerConfig, ControllerKind, FlightConfig, GuidanceConfig, ImuFailureConfig, ImuFailureKind,
@@ -125,11 +127,31 @@ fn from_toml<C: DeserializeOwned>(path: &Path, text: &str) -> Result<C, ConfigEr
 
 /// Reads the config file of a flight or a drive at `path`. If it is for a replay, the error says so.
 fn read_flight<C: DeserializeOwned>(path: &Path) -> Result<C, ConfigError> {
+    from_toml(path, &text_of_flight(path)?)
+}
+
+/// The same, and the table of this `name`, if there is one. It isn't a part of the flight.
+fn read_flight_and<C: DeserializeOwned>(path: &Path, name: &str) -> Result<(C, Option<Table>), ConfigError> {
+    let text = text_of_flight(path)?;
+    let refuse = |cause| ConfigError::Toml {
+        path: path.to_owned(),
+        cause,
+    };
+    let mut file: Table = from_toml(path, &text)?;
+    let Some(value) = file.remove(name) else {
+        // Its errors name the line.
+        return Ok((from_toml(path, &text)?, None));
+    };
+    let table = value.try_into().map_err(refuse)?;
+    Ok((file.try_into().map_err(refuse)?, Some(table)))
+}
+
+fn text_of_flight(path: &Path) -> Result<String, ConfigError> {
     let text = text_of(path)?;
     if source_kind(&text).as_deref() == Some(REPLAY) {
         return Err(ConfigError::IsAReplay { path: path.to_owned() });
     }
-    from_toml(path, &text)
+    Ok(text)
 }
 
 /// The `kind` in the `[source]` of a config file, if the text has one.

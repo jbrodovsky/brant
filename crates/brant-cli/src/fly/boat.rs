@@ -21,6 +21,7 @@ use super::mission::{self, FenceOrigin, Orders, Setup, Site};
 use super::mission_total::Medium;
 use super::mission_vehicle::{Hold, MissionVehicle};
 use super::navigation::EstimatorSetup;
+use super::participation::Participation;
 use super::sources::Sources;
 use super::summary::FlightSummary;
 use super::vehicle::MissionStyle;
@@ -100,7 +101,7 @@ impl MissionVehicle for Otter {
 /// Sails as `config` says.
 pub(crate) fn run(config: &SailConfig) -> Result<FlightSummary, FlightError> {
     match config.vehicle.kind {
-        BoatKind::TwoPropellers => mission::fly::<Otter>(setup(config)?, orders(config)?),
+        BoatKind::TwoPropellers => mission::fly::<Otter>(setup(config)?, orders(config)?, Participation::default()),
     }
 }
 

@@ -14,7 +14,7 @@ rust-version.workspace = true
 
 [[bin]]
 name = "brant"
-path = "src/main.rs"
+path = "src/bin/brant.rs"
 # Its pages would overwrite those of the library.
 doc = false
 

@@ -11,8 +11,9 @@ use super::sections::{numbered_sections, part_section};
 use super::sensors::SensorsSection;
 use super::{
     ConfigError, Date, EstimatorConfig, EstimatorSection, FrameKind, ImuKey, LocalFrameConfig, MavlinkConfig,
-    NavigationConfig, Output, Read, SensorsConfig, read_flight,
+    NavigationConfig, Output, Read, SensorsConfig, read_flight, read_flight_and,
 };
+use crate::extension::Extended;
 
 /// The settings of a flight in the simulator.
 ///
@@ -180,13 +181,20 @@ impl FlightConfig {
     ///
     /// As [`read`](Self::read).
     pub fn read_in(path: &Path, asked: Option<FrameKind>) -> Read<Self> {
-        let mut file: FlightFile = read_flight(path)?;
-        let sensors = file.sensors.take().map(SensorsSection::read).transpose()?;
-        file.with_sensors(sensors, asked)
-            .map_err(|problem| ConfigError::Navigation {
-                path: path.to_owned(),
-                problem,
-            })
+        read_flight::<FlightFile>(path)?.read_sensors(path, asked)
+    }
+
+    /// Reads the config file at `path` as [`read_in`](Self::read_in) does, for a flight in which the
+    /// [extension](crate::extension) of this `name` can take part. Also returns the table of that name, if the file has it.
+    ///
+    /// # Errors
+    ///
+    /// As [`read`](Self::read). What is in the table isn't checked. If the file has it, an error about another table names the key,
+    /// but not the line.
+    pub fn read_extended(path: &Path, asked: Option<FrameKind>, name: &str) -> Result<Extended, ConfigError> {
+        let (file, table) = read_flight_and::<FlightFile>(path, name)?;
+        let (config, unused) = file.read_sensors(path, asked)?;
+        Ok(Extended { config, unused, table })
     }
 
     /// The sensors that the vehicle carries, also if the config doesn't say.
@@ -238,6 +246,16 @@ struct FlightFile {
 }
 
 impl FlightFile {
+    /// The flight in the file at `path`, with the file of its sensors if it names one.
+    fn read_sensors(mut self, path: &Path, asked: Option<FrameKind>) -> Read<FlightConfig> {
+        let sensors = self.sensors.take().map(SensorsSection::read).transpose()?;
+        self.with_sensors(sensors, asked)
+            .map_err(|problem| ConfigError::Navigation {
+                path: path.to_owned(),
+                problem,
+            })
+    }
+
     /// Also returns what to say about settings that aren't used.
     fn with_sensors(
         self,

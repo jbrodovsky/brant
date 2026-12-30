@@ -46,6 +46,11 @@ impl Start {
         Self::new(config, V::LAUNCH_SPEED.unwrap_or_default())
     }
 
+    /// Where the flight that `config` is about begins, in the air or on the ground.
+    pub(super) fn of_the_flight(config: &StartConfig) -> Result<Self, FlightError> {
+        Self::new(config, 0.0)
+    }
+
     /// The start of a boat that is moored where `config` says.
     pub(super) fn on_the_water(config: &StartConfig) -> Result<Self, FlightError> {
         if config.speed_m_s.is_some_and(|speed| speed != 0.0) {

@@ -36,6 +36,7 @@ mod mission;
 mod mission_total;
 mod mission_vehicle;
 mod navigation;
+mod participation;
 mod parts;
 mod recorder;
 mod room;
@@ -59,6 +60,7 @@ use strapdown_physics::{Multirotor, Simulator};
 
 use crate::around::Around;
 use crate::config::{FlightConfig, Output as OutputConfig, StartConfig, VehicleKind};
+use crate::extension::{Extension, FlightStart, Table};
 use crate::scene::{Environment, SceneRecord};
 use brant_world::Surroundings;
 use strapdown_cli::log::FlightTruth;
@@ -85,6 +87,7 @@ use error::Section;
 use legs::PlannedLeg;
 use mission::{Orders, Setup, Site};
 use navigation::{EstimatorSetup, Navigation};
+use participation::Participation;
 use parts::{AnyAttitudeLaw, AnyCourseLaw};
 use recorder::{Moment, Recorder};
 use summary::FlightTotal;
@@ -131,12 +134,43 @@ pub fn run(config: &FlightConfig) -> Result<FlightSummary, FlightError> {
 
 /// [`run`], with only these `sources` of errors.
 pub(crate) fn run_with(config: &FlightConfig, sources: Sources) -> Result<FlightSummary, FlightError> {
+    run_as(config, sources, Participation::default())
+}
+
+/// [`run`], with an [extension](crate::extension) that takes part. `table` is what the config file has for it, and
+/// [`FlightConfig::read_extended`] reads both.
+///
+/// # Errors
+///
+/// Those of [`run`]. It is also a [`FlightError::Setting`] if the extension can't use its `table`, and a
+/// [`BadEnd::Extension`] if it can't go on.
+pub fn run_extended(
+    config: &FlightConfig,
+    extension: &dyn Extension,
+    table: Table,
+) -> Result<FlightSummary, FlightError> {
+    let plane = match &config.local_frame {
+        Some(_) => TangentPlane::local(),
+        None => Start::of_the_flight(&start_of(config)?)?.plane,
+    };
+    let start = FlightStart {
+        seed: config.source.seed,
+        plane,
+    };
+    let name = extension.name();
+    let participant = extension
+        .begin(table, &start)
+        .map_err(|cause| Section::new(&format!("[{name}]")).refuse(cause))?;
+    run_as(config, Sources::All, Participation::of(name, participant))
+}
+
+fn run_as(config: &FlightConfig, sources: Sources, participation: Participation) -> Result<FlightSummary, FlightError> {
     if let Some(frame) = &config.local_frame {
-        return room::fly(config, frame, sources);
+        return room::fly(config, frame, sources, participation);
     }
     match config.vehicle.kind {
-        VehicleKind::Multirotor => fly::<X500>(config, sources),
-        VehicleKind::FixedWing => fly::<Aerosonde>(config, sources),
+        VehicleKind::Multirotor => fly::<X500>(config, sources, participation),
+        VehicleKind::FixedWing => fly::<Aerosonde>(config, sources, participation),
     }
 }
 
@@ -342,12 +376,18 @@ fn log_bytes(expected: Time, solution_interval_s: f64) -> f64 {
 /// The autopilot of the vehicle `V`, with the parts that a config chooses.
 type AnyAutopilot<V> = Autopilot<Navigation, AnyCourseLaw, AnyAttitudeLaw, <V as SimulatedVehicle>::Control>;
 
-fn fly<V: SimulatedVehicle>(config: &FlightConfig, sources: Sources) -> Result<FlightSummary, FlightError> {
+fn fly<V: SimulatedVehicle>(
+    config: &FlightConfig,
+    sources: Sources,
+    participation: Participation,
+) -> Result<FlightSummary, FlightError> {
     if let Some(orders) = orders_of(config)? {
-        return mission::fly(mission_setup::<V>(config, sources)?, orders);
+        return mission::fly(mission_setup::<V>(config, sources)?, orders, participation);
     }
     let plan = Plan::<V>::new(config)?;
-    Flight::take_off(config, plan, sources)?.fly()
+    let mut flight = Flight::take_off(config, plan, sources)?;
+    flight.participation = participation;
+    flight.fly()
 }
 
 /// The way that a config asks for, which the vehicle can fly.
@@ -391,6 +431,7 @@ struct Flight<V: SimulatedVehicle> {
     sources: Sources,
     outages: Outages,
     imu_failures: ImuFailures,
+    participation: Participation,
     recorder: Recorder,
     total: FlightTotal,
     legs: Vec<PlannedLeg>,
@@ -449,6 +490,7 @@ impl<V: SimulatedVehicle> Flight<V> {
             sources,
             outages,
             imu_failures,
+            participation: Participation::default(),
             recorder,
             total: FlightTotal::new(NavigationFrame::Geodetic, outages.gnss),
             legs,
@@ -459,8 +501,9 @@ impl<V: SimulatedVehicle> Flight<V> {
 
     /// Flies to the end of the last leg, and leaves the results in the output folder.
     fn fly(mut self) -> Result<FlightSummary, FlightError> {
-        let flown = self.fly_legs();
-        let summary = self.total.summary(None);
+        let flown = self.introduce().and_then(|()| self.fly_legs());
+        let mut summary = self.total.summary(None);
+        summary.extension = self.participation.summary();
         match flown {
             Ok(()) => {
                 self.recorder.finish()?;
@@ -474,6 +517,12 @@ impl<V: SimulatedVehicle> Flight<V> {
                 log: self.recorder.keep_failed_log().map_err(Box::new),
             }),
         }
+    }
+
+    /// The log has begun.
+    fn introduce(&mut self) -> Result<(), BadEnd> {
+        let items = self.participation.introduce(self.world.time())?;
+        Ok(self.recorder.add_items(&items)?)
     }
 
     fn fly_legs(&mut self) -> Result<(), BadEnd> {
@@ -508,10 +557,12 @@ impl<V: SimulatedVehicle> Flight<V> {
     fn step(&mut self, leg: &PlannedLeg) -> Result<bool, BadEnd> {
         let time = Micros(self.world.time().0.saturating_add(SAMPLE.0));
         self.world.advance(time)?;
-        let events = events_up_to_sample(&mut self.world, self.sources, &self.outages, &mut self.imu_failures)?;
+        let mut events = events_up_to_sample(&mut self.world, self.sources, &self.outages, &mut self.imu_failures)?;
+        let items = self.participation.step(time, self.world.state(), &mut events)?;
         let mut reports = Vec::new();
         let output = self.autopilot.step(time, &events, &mut |report| reports.push(report));
         self.record(&events, &reports, &output, leg)?;
+        self.recorder.add_items(&items)?;
         self.world.command(&V::for_airframe(&output.actuators))?;
 
         let remaining = output.status.setpoint.and_then(|setpoint| setpoint.remaining);

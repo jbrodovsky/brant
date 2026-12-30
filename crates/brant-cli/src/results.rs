@@ -58,8 +58,9 @@ pub fn flight(summary: &FlightSummary, bad_end: Option<&BadEnd>) -> Value {
         measurements,
         imu_switches,
         failures,
+        extension,
     } = summary;
-    json!({
+    let mut results = json!({
         "format": FORMAT,
         "bad_end": bad_end.map(ToString::to_string),
         "duration_s": duration.as_seconds(),
@@ -107,7 +108,12 @@ pub fn flight(summary: &FlightSummary, bad_end: Option<&BadEnd>) -> Value {
                 "last_cause": failure.fault.to_string(),
             }))
             .collect::<Vec<_>>(),
-    })
+    });
+    // Without an extension, the results don't mention any.
+    if let (Some((name, said)), Some(results)) = (extension, results.as_object_mut()) {
+        results.insert("extension".into(), json!({"name": name, "results": said.results}));
+    }
+    results
 }
 
 fn leg(summary: &LegSummary) -> Value {

@@ -1,4 +1,7 @@
-//! The `brant` command-line tool.
+//! The whole command line of `brant`.
+//!
+//! [`run`] does what the arguments of the program say. With an [extension](crate::extension), a program of another name or place is
+//! `brant` with something added to its flights.
 
 use std::error::Error;
 use std::ffi::OsStr;
@@ -11,25 +14,27 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
-use brant_cli::budget;
-use brant_cli::config::{
+use crate::budget;
+use crate::config::{
     DriveFile, FlightConfig, FrameKind, ItemConfig, MavlinkConfig, MissionConfig, Output, PlaceConfig, RecordConfig,
     RouteConfig, SailConfig, TagsConfig,
 };
-use brant_cli::diagram::{Sheet, Viewer};
-use brant_cli::doctor;
-use brant_cli::drive::{self, DriveConfig, Stopped};
-use brant_cli::fly::{self, FlightError, FlightSummary};
-use brant_cli::outage::{self, OutageConfig};
-use brant_cli::plan::{plan_mission, write_mission};
-use brant_cli::record;
-use brant_cli::reference;
-use brant_cli::results;
-use brant_cli::sail;
-use brant_cli::setup::{self, FileKind};
-use brant_cli::tags::{self, LOCATION_HEADS};
+use crate::diagram::{Sheet, Viewer};
+use crate::doctor;
+use crate::drive::{self, DriveConfig, Stopped};
+use crate::extension::{Extended, Extension, Table};
+use crate::fly::{self, FlightError, FlightSummary};
+use crate::outage::{self, OutageConfig};
+use crate::plan::{plan_mission, write_mission};
+use crate::record;
+use crate::reference;
+use crate::results;
+use crate::sail;
+use crate::setup::{self, FileKind};
+use crate::tags::{self, LOCATION_HEADS};
 use brant_doctor::{Severity, report};
 use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
+use serde_json::{Value, json};
 use strapdown_cli::config::ReplayConfig;
 use strapdown_cli::replay::{self, Summary};
 
@@ -322,6 +327,10 @@ enum Command {
     /// docs/reference/cli.md.
     #[command(hide = true)]
     Reference,
+    /// Print what has been added to this program, as JSON: the name of the extension, which is that of its table in the config of a
+    /// flight, and a JSON Schema of that table. It is `null` if there is nothing.
+    #[command(hide = true)]
+    Extension,
 }
 
 /// The config files that `setup` can make.
@@ -384,8 +393,8 @@ fn place(text: &str) -> Result<PlaceConfig, String> {
     numbers.ok_or_else(|| "it has to be two numbers with a comma between them, such as 7.5,9.5".into())
 }
 
-/// Does what `command` says.
-fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
+/// Does what `command` says. The `extension` can take part in a flight.
+fn execute(command: &Command, extension: Option<&dyn Extension>) -> Result<Results, Box<dyn Error>> {
     Ok(match command {
         Command::Setup { kind, guided, output } => set_up(*kind, *guided, output.as_deref())?.into(),
         Command::Fly {
@@ -397,13 +406,13 @@ fn execute(command: &Command) -> Result<Results, Box<dyn Error>> {
             json,
             pace_from_stdin,
         } => {
-            let (mut config, unused) = FlightConfig::read_in(config, asked_frame(*planar, *geodetic))?;
-            warn_of(unused.as_deref())?;
-            replace(&mut config.source.seed, *seed);
-            replace(&mut config.output.folder, output.clone());
-            obey_stdin(*pace_from_stdin, config.mavlink.as_ref())?;
-            fly_as(&config, json.as_deref())?.into()
+            let mut flight = read_flight(config, asked_frame(*planar, *geodetic), extension)?;
+            replace(&mut flight.config.source.seed, *seed);
+            replace(&mut flight.config.output.folder, output.clone());
+            obey_stdin(*pace_from_stdin, flight.config.mavlink.as_ref())?;
+            fly_as(&flight.config, extension.zip(flight.table), json.as_deref())?.into()
         }
+        Command::Extension => format!("{:#}\n", describe_extension(extension)).into(),
         Command::Reference => reference::markdown(&Arguments::command()).into(),
         Command::Budget { config, runs } => budget::run(&FlightConfig::read(config)?, *runs)?.to_string().into(),
         Command::Plan { route, output } => {
@@ -494,6 +503,34 @@ const fn asked_frame(planar: bool, geodetic: bool) -> Option<FrameKind> {
         (false, true) => Some(FrameKind::Geodetic),
         (false, false) => None,
     }
+}
+
+/// The config of a flight from the file at `path`, in the frame that somebody `asked` for, with the table of the `extension`.
+fn read_flight(
+    path: &Path,
+    asked: Option<FrameKind>,
+    extension: Option<&dyn Extension>,
+) -> Result<Extended, Box<dyn Error>> {
+    let flight = if let Some(extension) = extension {
+        FlightConfig::read_extended(path, asked, extension.name())?
+    } else {
+        let (config, unused) = FlightConfig::read_in(path, asked)?;
+        Extended {
+            config,
+            unused,
+            table: None,
+        }
+    };
+    warn_of(flight.unused.as_deref())?;
+    Ok(flight)
+}
+
+/// What a program can ask about the `extension`.
+fn describe_extension(extension: Option<&dyn Extension>) -> Value {
+    extension.map_or(
+        Value::Null,
+        |extension| json!({"name": extension.name(), "schema": extension.schema()}),
+    )
 }
 
 /// The config of a drive from the file at `path`, or the usual one, in the frame that somebody `asked` for.
@@ -803,10 +840,18 @@ fn describe(mission: &MissionConfig) -> String {
 
 /// Flies as `config` says. If that takes long, it says so first. Returns the summary, or prints how
 /// it went so far if the flight ends badly.
-fn fly_as(config: &FlightConfig, json: Option<&Path>) -> Result<String, Box<dyn Error>> {
+fn fly_as(
+    config: &FlightConfig,
+    extension: Option<(&dyn Extension, Table)>,
+    json: Option<&Path>,
+) -> Result<String, Box<dyn Error>> {
     warn_of(fly::warning(config)?.as_deref())?;
     tell_of(config.mavlink.as_ref())?;
-    report(fly::run(config), json, &config.output)
+    let ended = match extension {
+        Some((extension, table)) => fly::run_extended(config, extension, table),
+        None => fly::run(config),
+    };
+    report(ended, json, &config.output)
 }
 
 /// Says where a ground station finds the vehicle, if one commands it.
@@ -875,8 +920,10 @@ fn print_to(mut stream: impl Write, text: &str) -> io::Result<()> {
     }
 }
 
-fn main() -> ExitCode {
-    let done = execute(&Arguments::parse().command).and_then(|results| {
+/// Does what the arguments of this program say, and prints the results or the error. An `extension` can take part in the flights of
+/// `fly`.
+pub fn run(extension: Option<&dyn Extension>) -> ExitCode {
+    let done = execute(&Arguments::parse().command, extension).and_then(|results| {
         print_to(io::stdout().lock(), &results.text)
             .map_err(|cause| format!("the results are in place, but could not be printed: {cause}"))?;
         Ok(results.code)
