@@ -60,7 +60,6 @@ pub(super) fn generate() -> Result<()> {
                     "AirspeedConfig",
                     "RangeConfig",
                     "LidarSensorConfig",
-                    "CurrentConfig",
                 ]
                 .contains(&name.as_str())
                 {
