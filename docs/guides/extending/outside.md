@@ -272,7 +272,7 @@ cargo run --release -p brant-examples --example indoors
 
 ```text
 how far off, in centimetres:   mean  worst  landing
-  by a lidar and a map          2.9    8.1      3.6
+  by a lidar and a map          2.9    8.1      3.1
   by tags                       2.0   10.6      1.7
 without the lidar from 25 s on:
   after 3.1 s: the navigation is lost: the position is too uncertain, so it comes down

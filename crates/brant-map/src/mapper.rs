@@ -9,7 +9,7 @@ use strapdown::{Micros, NavError, PlanarPose};
 use crate::drift::Drift;
 use crate::error::check_positive;
 use crate::graph::{Graph, Link};
-use crate::matching::{FEWEST, covariance_of, match_points};
+use crate::matching::{FEWEST, WallsFrom, covariance_of, match_points};
 use crate::place::{Place, Uncertain, wrapped};
 use crate::search::{Field, Region};
 use crate::surfaces::{Surface, Surfaces, surfaces_of};
@@ -301,7 +301,7 @@ impl Mapper {
         let fits = Field::new(&ends, CELL)?.search(&points, &region, LEAST_SCORE, CLEARLY, 2);
         // If there are two, nobody knows which one it is.
         let [fit] = fits.as_slice() else { return None };
-        let found = match_points(&points, &Surfaces::new(&walls), fit.place)?;
+        let found = match_points(&points, &Surfaces::new(&walls), WallsFrom::Scans, fit.place)?;
         let (position, heading) = HIDDEN;
         let hidden = Vector3::new(position * position, position * position, heading * heading);
         let link = Link {

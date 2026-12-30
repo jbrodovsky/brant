@@ -1,14 +1,17 @@
 //! How a robot moves, from one lidar scan to the next.
 
+use std::collections::VecDeque;
+use std::num::NonZeroUsize;
+
 use strapdown::nalgebra::{Matrix3, Vector3};
 use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length::{centimeter, meter};
 use strapdown::{Micros, NavError, PlanarPose};
 
 use crate::error::check_positive;
-use crate::matching::{Match, covariance_of, match_points};
+use crate::matching::{Match, WallsFrom, covariance_of, match_points};
 use crate::place::{Place, Uncertain};
-use crate::surfaces::{Surfaces, surfaces_of};
+use crate::surfaces::{Surface, Surfaces, surfaces_of};
 use crate::{LaserScan, ScanPoints};
 
 /// The settings of a [`ScanOdometry`].
@@ -20,15 +23,19 @@ pub struct ScanOdometryConfig {
     pub key_distance: Length,
     /// The same if less than this part of a scan's points is on the walls of the older one.
     pub smallest_overlap: f64,
+    /// Each scan is compared with so many of these older ones together. With only one, a person who walks along with the
+    /// robot drags it: in one scan they look like a wall, but in the ones before they stood somewhere else.
+    pub compared_with: NonZeroUsize,
 }
 
 impl Default for ScanOdometryConfig {
-    /// For a lidar in the middle of a small robot, with a new scan to compare with every 50 cm.
+    /// For a lidar in the middle of a small robot, with a new scan to compare with every 50 cm, and the last ten of these.
     fn default() -> Self {
         Self {
             mounting: PlanarPose::default(),
             key_distance: Length::new::<centimeter>(50.0),
             smallest_overlap: 0.7,
+            compared_with: NonZeroUsize::MIN.saturating_add(9),
         }
     }
 }
@@ -57,10 +64,19 @@ fn bent() -> Matrix3<f64> {
     Matrix3::from_diagonal(&Vector3::new(1e-6, 1e-6, 1e-6))
 }
 
-/// The scan that the next ones are compared with.
+/// What the next scans are compared with.
 #[derive(Clone, Debug, PartialEq)]
 struct Key {
+    /// The walls of the newest key scan and the ones before, as seen from the place of the newest.
     walls: Surfaces,
+    /// Where the robot was at the newest one, in the axes of the first scan.
+    place: Place,
+}
+
+/// A key scan.
+#[derive(Clone, Debug, PartialEq)]
+struct KeyScan {
+    walls: Vec<Surface>,
     /// Where the robot was, in the axes of the first scan.
     place: Place,
 }
@@ -75,18 +91,20 @@ struct Last {
     seen: Uncertain,
 }
 
-/// Measures how a robot moves by laying each lidar scan on an earlier one. It needs a rough source of motion beside
+/// Measures how a robot moves by laying each lidar scan on earlier ones. It needs a rough source of motion beside
 /// it, such as wheels, and drifts much less than that.
 ///
 /// It needs walls. In a long corridor without doors, it knows how the robot turns and moves across it, and says that it doesn't
 /// know how far it went. There it goes by the other source of motion.
 ///
-/// Scans aren't compared with the last one but with a key scan, for as long as the robot is near it. So a robot that stands
-/// still doesn't drift.
+/// Scans aren't compared with the last one but with a few key scans, the newest of which stays the same for as long as the robot is
+/// near it. So a robot that stands still doesn't drift, and who walks along with it doesn't drag it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScanOdometry {
     config: ScanOdometryConfig,
     key: Option<Key>,
+    /// The key scans, the oldest first.
+    key_scans: VecDeque<KeyScan>,
     last: Option<Last>,
 }
 
@@ -105,6 +123,7 @@ impl ScanOdometry {
         Ok(Self {
             config,
             key: None,
+            key_scans: VecDeque::new(),
             last: None,
         })
     }
@@ -147,7 +166,7 @@ impl ScanOdometry {
             });
         }
         let expected = last.seen.place.then(&last.told.to(&told));
-        let found = match_points(points.points(), &key.walls, expected);
+        let found = match_points(points.points(), &key.walls, WallsFrom::Scans, expected);
         Ok(self.take(points, told, found))
     }
 
@@ -193,16 +212,36 @@ impl ScanOdometry {
         place.unwrap_or(Place::HERE)
     }
 
-    /// Makes this scan the first one.
+    /// Makes this scan the first one. Where the robot was before isn't known well enough to use what it saw there.
     fn begin(&mut self, points: &ScanPoints, told: Place) {
+        self.key_scans.clear();
+        self.add_key(points, told);
+    }
+
+    /// Compares the next scans with this one, too.
+    fn add_key(&mut self, points: &ScanPoints, told: Place) {
+        let place = self.place();
+        while self.key_scans.len() >= self.config.compared_with.get() {
+            self.key_scans.pop_front();
+        }
+        self.key_scans.push_back(KeyScan {
+            walls: surfaces_of(points.points()),
+            place,
+        });
+        let walls_from_here = |scan: &KeyScan| {
+            let seen = place.to(&scan.place);
+            let walls = scan.walls.iter().map(|wall| wall.seen_from(&seen));
+            walls.collect::<Vec<_>>()
+        };
+        let walls: Vec<_> = self.key_scans.iter().flat_map(walls_from_here).collect();
         self.key = Some(Key {
-            walls: Surfaces::new(&surfaces_of(points.points())),
-            place: self.place(),
+            walls: Surfaces::new(&walls),
+            place,
         });
         self.last = Some(Last {
             time: points.taken_at(),
             told,
-            // The key is this very scan.
+            // The newest key scan is this very one.
             seen: Uncertain::HERE,
         });
     }
@@ -211,7 +250,7 @@ impl ScanOdometry {
     fn renew_key(&mut self, points: &ScanPoints, told: Place, found: &Match) {
         let is_far = found.place.position.norm() > self.config.key_distance.get::<meter>();
         if is_far || found.overlap < self.config.smallest_overlap {
-            self.begin(points, told);
+            self.add_key(points, told);
         }
     }
 }

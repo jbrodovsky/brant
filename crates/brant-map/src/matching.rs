@@ -14,9 +14,6 @@ const LAST_REACH: f64 = 0.08;
 const SETTLED: f64 = 1e-5;
 /// Points this far from their wall count half, in metres.
 const HALF_WEIGHT: f64 = 0.03;
-/// A direction is known if at least this part of the points speaks for it. The direction of a piece of wall is off by a
-/// few degrees, so even a straight corridor seems to have a few points that speak for the way along it.
-const LEAST_SAY: f64 = 0.012;
 /// Fewer points than this on walls say nothing.
 pub(crate) const FEWEST: usize = 20;
 /// The points of a scan err together to some extent: with the walls that they share, and with their squares. So
@@ -24,6 +21,27 @@ pub(crate) const FEWEST: usize = 20;
 const WORTH: f64 = 0.25;
 /// No point is taken to be better than this, in metres.
 const BEST_POINT: f64 = 0.005;
+
+/// Where walls come from, which says how much to believe of them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum WallsFrom {
+    /// Other scans.
+    Scans,
+    /// The cells of a map. A wall that isn't quite along the cells goes from one row of them to the next in steps, and a step
+    /// looks like the frame of a door.
+    Cells,
+}
+
+impl WallsFrom {
+    /// A direction is known if at least this part of the points speaks for it. The direction of a piece of wall is off by a
+    /// few degrees, so even a straight corridor seems to have a few points that speak for the way along it.
+    const fn least_say(self) -> f64 {
+        match self {
+            Self::Scans => 0.012,
+            Self::Cells => 0.02,
+        }
+    }
+}
 
 /// How a scan lies on what was seen before.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -52,7 +70,7 @@ struct Round {
 ///
 /// It minimizes the distances between points and lines, as Chen and Medioni (1992) and Censi (2008) do. In a direction of which
 /// the walls say nothing, it stays with the guess, as Zhang, Kaess and Singh (2016) do.
-pub(crate) fn match_points(points: &[Vector2<f64>], walls: &Surfaces, guess: Place) -> Option<Match> {
+pub(crate) fn match_points(points: &[Vector2<f64>], walls: &Surfaces, from: WallsFrom, guess: Place) -> Option<Match> {
     let mut place = guess;
     let mut reach = FIRST_REACH;
     for _ in 0..MOST_ROUNDS {
@@ -60,7 +78,7 @@ pub(crate) fn match_points(points: &[Vector2<f64>], walls: &Surfaces, guess: Pla
         if round.count < FEWEST {
             return None;
         }
-        let step = round.known().step(&round);
+        let step = round.known(from.least_say()).step(&round);
         place.position += step.xy();
         place.heading += step.z;
         let is_settled = step.amax() < SETTLED;
@@ -76,7 +94,7 @@ pub(crate) fn match_points(points: &[Vector2<f64>], walls: &Surfaces, guess: Pla
     let variance = (round.squares / round.weight).max(BEST_POINT * BEST_POINT);
     Some(Match {
         place,
-        information: round.known().matrix * (WORTH / variance),
+        information: round.known(from.least_say()).matrix * (WORTH / variance),
         overlap: round.count as f64 / points.len() as f64,
     })
 }
@@ -130,14 +148,14 @@ impl Round {
     }
 
     /// Leaves out the directions of which too few points say anything.
-    fn known(&self) -> Known {
+    fn known(&self, least_say: f64) -> Known {
         // The heading is measured by how far it moves a point at the typical distance, so that all three are in metres.
         let lever = libm::sqrt(self.lever / self.weight).max(0.1);
         let scale = Matrix3::from_diagonal(&Vector3::new(1.0, 1.0, 1.0 / lever));
         let shape = SymmetricEigen::new(scale * self.matrix * scale / self.weight);
         let (mut matrix, mut inverse) = (Matrix3::zeros(), Matrix3::zeros());
         for (say, direction) in shape.eigenvalues.iter().zip(shape.eigenvectors.column_iter()) {
-            if *say > LEAST_SAY {
+            if *say > least_say {
                 let square = direction * direction.transpose();
                 matrix += square * *say;
                 inverse += square * (1.0 / say);

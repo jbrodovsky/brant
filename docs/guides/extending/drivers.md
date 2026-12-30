@@ -37,13 +37,13 @@ cargo run --release -p brant-examples --example lidar_driver
 the driver read 5691 turns, and 1905 packets were broken
 How far off the map's pose of the robot was, in centimetres:
                            worst     end
-       without the bytes    11.4     6.0
-          from the bytes     9.1     3.8
+       without the bytes     7.2     3.1
+          from the bytes     7.0     2.7
 ```
 
-![How far off the robot's pose was over the time, with the scans themselves and with the bytes. Both stay below 12 cm.](../../figures/lidar_driver.svg)
+![How far off the robot's pose was over the time, with the scans themselves and with the bytes. Both stay below 8 cm.](../../figures/lidar_driver.svg)
 
-That the bytes did better is luck. Over seven such drives, the worst error was 7 to 15 cm without them and 4 to 15 cm with them.
+That the bytes did a little better is luck. Over seven such drives, the worst error was 7 to 14 cm without them and 4 to 14 cm with them.
 
 The driver takes byte after byte, and the time when each came. `Turns` puts the points together:
 
@@ -143,17 +143,17 @@ cargo run --release -p brant-examples --example robot_base
 
 ```text
 test drive: 1.49 m and 4.9 turns
-mapped the office in 188 s
+mapped the office in 189 s
 How far off the robot was then, in centimetres:
-     by new wheels, as in the manual     122
-       by wheels from the test drive      71
+     by new wheels, as in the manual     307
+       by wheels from the test drive     162
                   with the lidar too       4
- 188 s: arrived, 2 cm from the goal, touched nothing
- 216 s: arrived, 5 cm from the goal, touched nothing
- 245 s: arrived, 3 cm from the goal, touched nothing
- 264 s: arrived, 5 cm from the goal, touched nothing
- 285 s: arrived, 4 cm from the goal, touched nothing
- 315 s: arrived, 4 cm from the goal, touched nothing
+ 189 s: arrived, 2 cm from the goal, touched nothing
+ 217 s: arrived, 4 cm from the goal, touched nothing
+ 245 s: arrived, 4 cm from the goal, touched nothing
+ 264 s: arrived, 4 cm from the goal, touched nothing
+ 286 s: arrived, 4 cm from the goal, touched nothing
+ 316 s: arrived, 4 cm from the goal, touched nothing
 at 0.3 m/s the program fell silent: the base stopped after 18 cm
 ```
 
@@ -172,7 +172,7 @@ pulled, as soon as it is back.
 
 **Its encoders don't see which way a wheel turns.** They count the way that was asked for. When a wheel changes its way, it rolls on for a
 moment, and the driver counts that by how fast the wheel gets slower. It is up to some 3 mm off each time. Without that, the end of this drive
-would be 2.4 m off by the wheels alone.
+would be 4.8 m off by the wheels alone.
 
 ### Motion capture
 
