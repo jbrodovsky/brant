@@ -595,6 +595,9 @@ impl<V: MissionVehicle> MissionFlight<V> {
         let items = self
             .participation
             .step_to_imu(time, self.world.state(), solution.as_ref(), &mut events)?;
+        if let Some(ranking) = self.participation.take_ranking() {
+            self.commander.rank_sources(ranking);
+        }
         if self.has_log {
             // Armed or not, and first of all, so that a flight that ends here has them.
             self.recorder.add_items(&items)?;

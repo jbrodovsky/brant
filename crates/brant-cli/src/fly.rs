@@ -698,6 +698,9 @@ impl<V: SimulatedVehicle> Flight<V> {
         let items = self
             .participation
             .step_to_imu(time, self.world.state(), Some(&solution), &mut events)?;
+        if let Some(ranking) = self.participation.take_ranking() {
+            self.autopilot.rank_sources(ranking);
+        }
         // First of all, so that a flight that ends here has them.
         self.recorder.add_items(&items)?;
         let mut reports = Vec::new();

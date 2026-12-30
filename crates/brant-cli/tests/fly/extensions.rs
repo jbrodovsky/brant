@@ -4,7 +4,10 @@ use std::fs;
 use std::path::Path;
 
 use brant_cli::config::{ConfigError, DriveFile, FlightConfig, MissionSource, SailConfig, VehicleKind};
-use brant_cli::extension::{Cause, Extended, Extension, ExtensionSummary, Participant, Record, RunStart, Step, Table};
+use brant_cli::extension::{
+    Cause, Extended, Extension, ExtensionSummary, Participant, PositionSource, Record, RunStart, SourceRanking, Step,
+    Table,
+};
 use brant_cli::fly::{BadEnd, FlightError, FlightSummary, run, run_extended};
 use serde_json::json;
 use strapdown::{MeasurementKind, Micros, SensorEvent, SensorSample, SourceId, VelocityFix};
@@ -155,6 +158,68 @@ fn an_extension_changes_what_the_autopilot_gets() {
         brant_cli::results::flight(&summary, None)["extension"]["name"],
         json!("fog")
     );
+}
+
+/// Something that doesn't believe the receiver from one time to another.
+struct Distrust;
+
+struct Distrusting {
+    from: Micros,
+    until: Micros,
+}
+
+impl Extension for Distrust {
+    fn name(&self) -> &'static str {
+        "distrust"
+    }
+
+    fn begin(&self, table: Table, _: &RunStart) -> Result<Box<dyn Participant>, Cause> {
+        let micros = |key| -> Result<_, Cause> { Ok(Micros::from_seconds(number(&table, key)?).ok_or("too long")?) };
+        Ok(Box::new(Distrusting {
+            from: micros("from_s")?,
+            until: micros("until_s")?,
+        }))
+    }
+}
+
+impl Participant for Distrusting {
+    fn step(&mut self, step: &mut Step<'_>) -> Result<(), Cause> {
+        if step.time == self.from {
+            step.ranking = Some(SourceRanking::only(&[PositionSource::Outside(SourceId(9))])?);
+        }
+        if step.time == self.until {
+            step.ranking = Some(SourceRanking::default());
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn an_extension_says_which_source_the_autopilot_trusts() {
+    let config = on_a_line("extension_ranks");
+    let summary = run_extended(&config, &Distrust, fog("from_s = 4.0\nuntil_s = 8.0")).unwrap();
+    assert!(summary.extension.is_none());
+    let log = read_log(&config.output.folder.join("flight.mcap"));
+    // The receiver goes on, but the estimator gets nothing of it while GNSS is left out.
+    let fixes = log.iter().filter(|item| {
+        matches!(item, LogItem::Event(event) if matches!(event.sample, SensorSample::Gnss(_))
+            && (5_000_000..8_000_000).contains(&event.measured_at.0))
+    });
+    assert!(fixes.count() >= 2);
+    let fused: Vec<_> = log
+        .iter()
+        .filter_map(|item| match item {
+            LogItem::Report { report, .. } if report.kind == MeasurementKind::GnssPosition => {
+                Some(report.measured_at.0)
+            }
+            _ => None,
+        })
+        .collect();
+    assert!(
+        !fused.iter().any(|time| (5_000_000..8_000_000).contains(time)),
+        "{fused:?}"
+    );
+    assert!(fused.iter().any(|time| *time < 4_000_000) && fused.iter().any(|time| *time > 9_000_000));
 }
 
 #[test]

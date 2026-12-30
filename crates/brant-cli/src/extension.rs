@@ -7,6 +7,7 @@
 //! - It has a [name](Extension::name). The table of that name in the config file of a flight, a drive or a trip is its own, and it
 //!   checks what is in it. Without the table, the extension takes no part, and the files are the same as without it, bit for bit.
 //! - For each flight, drive or trip, it makes a [`Participant`], which gets every [`Step`] of it.
+//! - It can [say](Step::ranking) which source of positions the autopilot is to trust, as something on board could that watches them.
 //! - What it [records](Record) is in the log on channels that begin with its name, such as `/extra/fog/visibility`. A replay passes
 //!   over them. The changed sensor events are in the log as the autopilot got them, so a replay needs no extension.
 //! - What it has to say [at the end](Participant::summary) is printed below the summary, and written with `--json` where a command
@@ -66,6 +67,7 @@ use serde_json::{Map, Value};
 use strapdown::{Micros, NavSolution, SensorEvent, TangentPlane};
 use strapdown_physics::BodyState;
 
+pub use brant_flight::{PositionSource, SourceRanking};
 pub use toml::Table;
 
 /// Why an extension can't take part, or can't go on.
@@ -152,6 +154,12 @@ pub struct Step<'a> {
     ///
     /// `None` while the vehicle is disarmed, and in a drive.
     pub solution: Option<&'a NavSolution>,
+    /// Put an order here, and the autopilot trusts its sources of positions in that order from this step on. A monitor that finds out
+    /// that a receiver is wrong can leave GNSS out with [`SourceRanking::only`], and take it back in later.
+    /// [The ranking](brant_flight::ranking) says what follows from an order.
+    ///
+    /// A drive goes by its map alone, and passes over this.
+    pub ranking: Option<SourceRanking>,
     /// What the autopilot gets in this step. In a flight or a trip, the sample of the IMU has the [time](Self::time) of the step. It is
     /// the last one, and comes after whatever is added.
     pub events: &'a mut Vec<SensorEvent>,
