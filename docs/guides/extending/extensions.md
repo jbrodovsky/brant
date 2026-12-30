@@ -1,7 +1,8 @@
 # Add to simulated flights
 
 Let a program of your own take part in what `brant fly`, `brant drive` and `brant sail` simulate: change what the sensors measure, add a sensor that Brant doesn't
-simulate, or watch the sensors and record what you make of them. The autopilot doesn't notice. It gets sensor events as always.
+simulate, or watch the sensors and record what you make of them. The autopilot doesn't notice. It gets sensor events as always. An extension can also
+tell it which source of positions to trust, as a program on the vehicle could.
 
 ## Before you start
 
@@ -76,6 +77,10 @@ What your extension says of the flight is at the end of the summary, and for a f
 that begin with its name, here `/extra/fog/lost`. The changed sensor events are there as the autopilot got them, so `strapdown replay`
 gives the same solutions without your program.
 
+That ends once an extension sets `ranking` in a step, to say which sources of positions the autopilot is to trust. The log keeps the fixes that the
+autopilot then passes over, and a replay uses them. Each such order is in the log on `/extra/<name>/ranking`, with the sources that it names, the best first,
+and whether the others count.
+
 A flight, a drive or a trip whose config doesn't have the table is the same as with plain `brant`, bit for bit. Plain `brant` refuses the table.
 
 ## Limits
@@ -87,6 +92,8 @@ A flight, a drive or a trip whose config doesn't have the table is the same as w
 - What it adds comes before the sample of the first IMU, with which the autopilot navigates. When that IMU has stopped, it comes after
   the samples of the others. The autopilot then goes by the clock, and takes it as well.
 - A record can't have a field `vehicle` or `time_us`. The log adds those.
+- An order of the sources of positions lasts until the next one, also into the flights after this one. From the first order on, a replay of the
+  log no longer gives the same solutions. A record can't be called `ranking`: that is the name of the record of each order.
 - What happens before the vehicle is armed for a mission or a trip isn't in the log. What you record after it is disarmed is.
 - If your extension fails, a flight or a trip still leaves its log as that of one that ended badly. A drive leaves none.
 - If the config has the table, an error about another key names it, but not its line.

@@ -4,7 +4,10 @@ use std::fs;
 use std::path::Path;
 
 use brant_cli::config::{ConfigError, DriveFile, FlightConfig, MissionSource, SailConfig, VehicleKind};
-use brant_cli::extension::{Cause, Extended, Extension, ExtensionSummary, Participant, Record, RunStart, Step, Table};
+use brant_cli::extension::{
+    Cause, Extended, Extension, ExtensionSummary, Participant, PositionSource, Record, RunStart, SourceRanking, Step,
+    Table,
+};
 use brant_cli::fly::{BadEnd, FlightError, FlightSummary, run, run_extended};
 use serde_json::json;
 use strapdown::{MeasurementKind, Micros, SensorEvent, SensorSample, SourceId, VelocityFix};
@@ -157,6 +160,68 @@ fn an_extension_changes_what_the_autopilot_gets() {
     );
 }
 
+/// Something that doesn't believe the receiver from one time to another.
+struct Distrust;
+
+struct Distrusting {
+    from: Micros,
+    until: Micros,
+}
+
+impl Extension for Distrust {
+    fn name(&self) -> &'static str {
+        "distrust"
+    }
+
+    fn begin(&self, table: Table, _: &RunStart) -> Result<Box<dyn Participant>, Cause> {
+        let micros = |key| -> Result<_, Cause> { Ok(Micros::from_seconds(number(&table, key)?).ok_or("too long")?) };
+        Ok(Box::new(Distrusting {
+            from: micros("from_s")?,
+            until: micros("until_s")?,
+        }))
+    }
+}
+
+impl Participant for Distrusting {
+    fn step(&mut self, step: &mut Step<'_>) -> Result<(), Cause> {
+        if step.time == self.from {
+            step.ranking = Some(SourceRanking::only(&[PositionSource::Outside(SourceId(9))])?);
+        }
+        if step.time == self.until {
+            step.ranking = Some(SourceRanking::default());
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn an_extension_says_which_source_the_autopilot_trusts() {
+    let config = on_a_line("extension_ranks");
+    let summary = run_extended(&config, &Distrust, fog("from_s = 4.0\nuntil_s = 8.0")).unwrap();
+    assert!(summary.extension.is_none());
+    let log = read_log(&config.output.folder.join("flight.mcap"));
+    // The receiver goes on, but the estimator gets nothing of it while GNSS is left out.
+    let fixes = log.iter().filter(|item| {
+        matches!(item, LogItem::Event(event) if matches!(event.sample, SensorSample::Gnss(_))
+            && (5_000_000..8_000_000).contains(&event.measured_at.0))
+    });
+    assert!(fixes.count() >= 2);
+    let fused: Vec<_> = log
+        .iter()
+        .filter_map(|item| match item {
+            LogItem::Report { report, .. } if report.kind == MeasurementKind::GnssPosition => {
+                Some(report.measured_at.0)
+            }
+            _ => None,
+        })
+        .collect();
+    assert!(
+        !fused.iter().any(|time| (5_000_000..8_000_000).contains(time)),
+        "{fused:?}"
+    );
+    assert!(fused.iter().any(|time| *time < 4_000_000) && fused.iter().any(|time| *time > 9_000_000));
+}
+
 #[test]
 fn an_extension_takes_part_in_a_mission() {
     let output = folder("extension_mission");
@@ -171,6 +236,45 @@ fn an_extension_takes_part_in_a_mission() {
     // The log begins later than the first second.
     assert_eq!(extras(&log, "fog/banks").len(), 1);
     assert_eq!(extras(&log, "fog/visibility").len(), 0);
+}
+
+/// The times of the fixes of the receiver that the estimator used.
+fn fused_fixes(log: &[LogItem]) -> Vec<u64> {
+    let fused = |item: &LogItem| match item {
+        LogItem::Report { report, .. } if report.kind == MeasurementKind::GnssPosition => Some(report.measured_at.0),
+        _ => None,
+    };
+    log.iter().filter_map(fused).collect()
+}
+
+/// A mission gives the order to the autopilot on another way than a flight along legs.
+#[test]
+fn an_extension_says_which_source_the_autopilot_trusts_in_a_mission() {
+    let output = folder("extension_ranks_mission");
+    let mission = output.join("mission.toml");
+    fs::write(&mission, UP_AND_DOWN).unwrap();
+    let mut config = one_line(VehicleKind::Multirotor, 1.0, &output);
+    config.leg.clear();
+    config.mission = Some(MissionSource { file: mission });
+    run_extended(&config, &Distrust, fog("from_s = 30.0\nuntil_s = 35.0")).unwrap();
+    let log = read_log(&output.join("flight.mcap"));
+    let fused = fused_fixes(&log);
+    assert!(
+        !fused.iter().any(|time| (31_000_000..35_000_000).contains(time)),
+        "{fused:?}"
+    );
+    assert!(fused.iter().any(|time| *time < 30_000_000) && fused.iter().any(|time| *time > 36_000_000));
+    // The log says why: it has both orders.
+    let orders = extras(&log, "distrust/ranking");
+    assert_eq!(orders.len(), 2);
+    let LogItem::Extra { time, fields, .. } = orders[0] else {
+        panic!("{:?} is no record", orders[0]);
+    };
+    assert_eq!(time.0, 30_000_000);
+    assert_eq!(
+        json!(fields),
+        json!({ "best_first": ["source 9"], "others_count": false })
+    );
 }
 
 #[test]
