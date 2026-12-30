@@ -76,6 +76,40 @@
         }
       ]
     },
+    "CoverConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "What the robot brings over the whole floor, such as a brush or a sensor that looks down: see [`Coverage`](brant_route::Coverage).",
+      "properties": {
+        "corners_m": {
+          "default": null,
+          "description": "The corners of the part of the floor to cover, in their order around it, each as `[north, east]` on the floor plan, in metres. The\nrobot has to be in there when it begins, so name a goal there. `None` is the whole floor.\nUnit: metres. Default: omitted; see the description for its effect.",
+          "items": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "tool_width_m": {
+          "description": "How wide the tool is, in metres. It is round and in the middle of the robot. It must not reach farther to the side than the robot\nand the clearance that it keeps.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "tool_width_m"
+      ],
+      "type": "object"
+    },
     "DriveRouteConfig": {
       "additionalProperties": {
         "not": {}
@@ -2226,6 +2260,18 @@
   },
   "description": "A drive as its file has it, before the file of the sensors is read.",
   "properties": {
+    "cover": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/CoverConfig"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "A tool that the robot brings over the whole floor once it has been at its goals. With it, no goal is needed.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+    },
     "estimator": {
       "anyOf": [
         {

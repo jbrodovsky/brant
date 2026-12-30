@@ -10,13 +10,14 @@ use std::process::{self, Command};
 
 use brant_cli::config::{DriveFile, DriveRouteConfig, MapConfig, Output, PlaceConfig};
 use brant_cli::drive::{
-    DriveConfig, DriveError, DriveStart, DriveSummary, ScanRecord, Stopped, run, run_extended, run_with,
+    Area, DriveConfig, DriveError, DriveStart, DriveSummary, ScanRecord, Stopped, Sweep, run, run_extended, run_with,
 };
 use brant_cli::extension::{Cause, Extended, Extension, ExtensionSummary, Participant, Record, RunStart, Step, Table};
 use brant_cli::scene::SceneRecord;
 use brant_devices::{PrintedTag, TagCamera, TagCameraConfig};
 use brant_map::{Mapper, MapperConfig, PoseHistory};
 use brant_route::Reason;
+use brant_route::{Lane, Traffic};
 use brant_tags::{Camera, DetectorConfig, Locator, LocatorConfig, Mounting, Picture, Tag, find_tags};
 use brant_world::{FloorPlan, LidarConfig, LidarRobot, MotionSensors, Seen, Surroundings, navigator, position};
 use strapdown::nalgebra::Vector2;
@@ -89,6 +90,74 @@ fn it_maps_two_rooms_and_drives_where_it_is_told() {
     let plot = fs::read_to_string(folder.join("track.svg")).unwrap();
     assert_eq!(plot.matches("<circle").count(), 2);
     assert!(folder.join("map.yaml").exists() && folder.join("map.pgm").exists());
+}
+
+/// After its goal in the second of the two rooms, it sweeps the first half of that, up to the closet.
+#[test]
+fn it_sweeps_the_floor_of_its_config() {
+    let folder = folder("cover");
+    let area = Area::new(
+        [[0.0, 4.1], [0.0, 6.4], [4.0, 6.4], [4.0, 4.1]]
+            .map(Vector2::from)
+            .to_vec(),
+    )
+    .unwrap();
+    let mut config = drive(TWO_ROOMS, &[[2.0, 5.2]], &folder);
+    config.cover = Some(Sweep {
+        tool: Length::new::<centimeter>(20.0),
+        area: Some(area),
+    });
+    let mut way = Vec::new();
+    let summary = run_with(&config, |robot, seen| {
+        way.push((robot.now(), position(&robot.pose())));
+        seen
+    });
+    let summary = summary.unwrap();
+    assert!(summary.is_success(), "{summary}");
+    let floor = summary.floor.as_ref().unwrap();
+    assert!(floor.is_finished && floor.done > 0.97, "{summary}");
+    assert!(
+        summary.to_string().contains("Its tool of 20 cm was over 9"),
+        "{summary}"
+    );
+    way.retain(|(now, _)| *now > summary.goals[0].end && *now < floor.end);
+    assert!(
+        way.iter().all(|(_, place)| (4.1..6.4).contains(&place.y)),
+        "it stays there"
+    );
+    // By the truth, and not by its map: what is 30 cm from the walls and the edge.
+    let steps = |from: f64, to: f64| {
+        (0..)
+            .map(move |step| from + 0.05 * f64::from(step))
+            .take_while(move |at| *at < to)
+    };
+    let missed = steps(0.3, 3.7).flat_map(|north| steps(4.4, 6.1).map(move |east| Vector2::new(north, east)));
+    let missed = missed.filter(|spot| way.iter().all(|(_, place)| (place - spot).norm() > 0.1));
+    let missed: Vec<_> = missed.collect();
+    assert!(missed.len() < 25, "at most 1 % of 2,300 spots: {missed:?}");
+    assert!(folder.join("map.yaml").exists() && folder.join("map.record").exists());
+    let plot = fs::read_to_string(folder.join("track.svg")).unwrap();
+    assert_eq!(plot.matches("fill=\"#d93025\"").count(), floor.left.len());
+}
+
+#[test]
+fn a_floor_that_cannot_be_swept_is_refused() {
+    let sweep = |centimeters| {
+        Some(Sweep {
+            tool: Length::new::<centimeter>(centimeters),
+            area: None,
+        })
+    };
+    let mut config = drive(TWO_ROOMS, &[], &folder("bad-cover"));
+    config.cover = sweep(60.0);
+    let refused = run(&config).unwrap_err().to_string();
+    assert!(refused.starts_with("[cover]: "), "{refused}");
+    config.cover = sweep(20.0);
+    let line = vec![Vector2::new(1.0, 1.0), Vector2::new(3.0, 1.0)];
+    config.lanes = vec![Lane::new(line, Length::new::<meter>(0.8), Traffic::BothWays).unwrap()];
+    assert!(matches!(run(&config), Err(DriveError::CoverAndLanes)));
+    let line = vec![Vector2::new(1.0, 1.0), Vector2::new(3.0, 1.0)];
+    assert!(matches!(Area::new(line), Err(DriveError::CoverArea(_))));
 }
 
 /// In the corridor of the office, everybody keeps to the right.

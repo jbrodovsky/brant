@@ -1007,19 +1007,28 @@ struct Way {
 }
 
 impl Drive<'_> {
+    /// Saves the map if the robot is making one.
+    fn save_map(&mut self, folder: &Path) -> Result<(), DriveError> {
+        if !self.finder.is_mapping() {
+            return Ok(());
+        }
+        if let Some(record) = self.finder.record() {
+            record.save(folder.join("map.record"))?;
+        }
+        let map = self.finder.map()?;
+        // A robot whose lidar never said anything has nothing to save.
+        if map.cells().next().is_some() {
+            map.save(folder.join("map.yaml"))?;
+        }
+        Ok(())
+    }
+
     /// Writes the results.
     fn finish(mut self, config: &DriveConfig, way: Way) -> Result<DriveSummary, DriveError> {
-        let is_mapping = self.finder.is_mapping();
-        if let Some(record) = self.finder.record() {
-            record.save(config.output.folder.join("map.record"))?;
-        }
+        self.save_map(&config.output.folder)?;
         let nearest = self.nearest(config);
         let touched = self.touched(&config.surroundings);
         let map = self.finder.map()?;
-        // A robot whose lidar never said anything has nothing to save.
-        if is_mapping && map.cells().next().is_some() {
-            map.save(config.output.folder.join("map.yaml"))?;
-        }
         let places: Vec<_> = self.robot.way().collect();
         let left = way.floor.as_ref().map_or(&[][..], |floor| &floor.left);
         let picture = picture::svg(map, places.split_at(way.places_before.min(places.len())), left, config);

@@ -21,7 +21,7 @@ Pass `--seed` to vary sensor errors or `--output` to choose another folder. See 
 
 ### Use a config file
 
-Save repeatable goals, zones, lanes and sensor settings in a TOML file (`examples/drive.toml`, or generate one with
+Save repeatable goals, zones, lanes, a floor to sweep and sensor settings in a TOML file (`examples/drive.toml`, or generate one with
 [`brant setup drive`](setup.md)):
 
 ```bash
@@ -122,6 +122,43 @@ brant drive examples/drive-lanes.toml
 
 Lanes are green on `track.svg`, with arrows if they are one-way. They apply during goal driving, as zones do, and the robot drives as usual
 where there are none. See [lanes, some of them one-way](../../learn/rooms/driving.md#lanes-some-of-them-one-way) for details.
+
+### Sweep the floor
+
+With `[cover]`, the robot brings a tool over the floor once it has been at its goals, such as a brush or a sensor that looks down. The tool is
+round and in the middle of the robot. `corners_m` is the part of the floor to do, and the robot has to be in there by then, so name a goal
+there. Without it, the robot does all of the floor that it can get to, and no goal is needed. In `examples/drive-cover.toml` it is one room:
+
+```toml
+[[goal]]
+north_m = 3.0
+east_m = 2.5
+
+[cover]
+tool_width_m = 0.2
+corners_m = [[0.0, 0.0], [0.0, 5.0], [4.5, 5.0], [4.5, 0.0]]
+```
+
+```bash
+brant drive examples/drive-cover.toml
+```
+
+The end of what it prints says how much it has done:
+
+```text
+Its tool of 20 cm was over 99.1 % of the floor that it can reach.
+Times that the collision guard slowed the robot: 0. Stopped it: 1.
+It touched nothing, and was never nearer than 7 cm to a wall.
+```
+
+![The robot drives into the room in the south-west and sweeps it in rows, up to a few dots at its edges](../../figures/drive-cover.svg)
+
+The red dots on `track.svg` are what is left. The robot tries three times to get to all of it, and the drive fails if a part larger than
+half the tool remains that it could get to. Unless `[route]` says otherwise, it keeps 10 cm from the furniture meanwhile, so that it gets
+closer than on its way to a goal. Closed zones stay closed, and lanes can't be combined with `[cover]`.
+
+The map stays as it is once the robot begins to sweep, so `map.yaml` and `map.record` are what it knew by then. See
+[the whole floor](../../learn/rooms/driving.md#over-a-whole-floor) for how the rows are laid.
 
 ### Set route preferences
 

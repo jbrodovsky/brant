@@ -84,13 +84,15 @@ fn guide_config(config: &DriveConfig) -> Result<GuideConfig, DriveError> {
 }
 
 impl Drive<'_> {
-    /// Brings a tool over the floor. If the drive is over before that, the summary says how far it came.
+    /// Brings a tool over the floor. The map stays as it is from then on. If the drive is over before that, the summary says how far it came.
     pub(super) fn cover(&mut self, config: &DriveConfig, sweep: &Sweep) -> Result<FloorSummary, DriveError> {
         let mut summary = FloorSummary::new(sweep.tool);
         if self.stopped.is_some() {
             return Ok(summary);
         }
         self.is_guarded = true;
+        self.save_map(&config.output.folder)?;
+        self.finder.keep_map()?;
         let mut layers = layers(config);
         layers.extend(sweep.area.clone().map(|area| Arc::new(area) as Arc<dyn Layer>));
         let guide = Guide::new(self.finder.map()?, guide_config(config)?)?.with_layers(layers);
@@ -98,7 +100,7 @@ impl Drive<'_> {
         for round in 0..=ROUNDS {
             let stops = match floor.stops(self.place()) {
                 Ok(stops) => stops,
-                // What is new on its map is so near that it can't set out from here.
+                // It was pushed to where it can't set out from.
                 Err(RouteError::StartTaken) => break,
                 Err(source) => return Err(DriveError::Cover(source)),
             };
@@ -123,17 +125,11 @@ impl Drive<'_> {
 
     /// Drives all rows of `job`, but for those that it has to give up.
     fn sweep(&mut self, mut job: Job, floor: &mut Coverage) -> Result<(), DriveError> {
-        job.renew_map(self.finder.map()?)?;
-        let mut corrections = self.finder.corrections();
         let mut progress = JobProgress::Waiting;
         while progress != JobProgress::Done && self.stopped.is_none() {
             let Some(view) = self.steer_by(progress.speeds())? else {
                 continue;
             };
-            if self.finder.corrections() != corrections {
-                corrections = self.finder.corrections();
-                job.renew_map(self.finder.map()?)?;
-            }
             progress = next(&mut job, floor, &view.points, &view.pose)?;
         }
         Ok(())
