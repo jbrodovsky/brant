@@ -275,6 +275,14 @@ fn start_of(config: &SailConfig, source: &WaterFields) -> Result<StartConfig, Fl
     })
 }
 
+/// A boat has no camera yet, because that sees no water.
+fn refuse_camera(on_board: &SensorsConfig) -> Result<(), FlightError> {
+    if on_board.camera.is_none() {
+        return Ok(());
+    }
+    Err(Section::new("[sensors]").refuse("camera: a boat can't use one yet, because it sees no water"))
+}
+
 pub(super) fn setup(config: &SailConfig, sources: Sources) -> Result<Setup<'_, Otter>, FlightError> {
     let source_fields = water_source(&config.source)?;
     if let Some(frame) = &config.local_frame {
@@ -291,6 +299,7 @@ pub(super) fn setup(config: &SailConfig, sources: Sources) -> Result<Setup<'_, O
     let current = water.current.norm();
     check_current(current, Otter::mission_style().speed, &source_fields)?;
     let on_board = config.sensors_on_board();
+    refuse_camera(&on_board)?;
     sensors::check_for_mission(&on_board, false)?;
     let suite = sensors::suite(&on_board, sources, source_fields.seed)?;
     let source = Section::new("[source]");
@@ -328,6 +337,7 @@ pub(super) fn setup(config: &SailConfig, sources: Sources) -> Result<Setup<'_, O
         arming: &config.arming,
         guidance: &config.guidance,
         output: &config.output,
+        seed: source_fields.seed,
     })
 }
 
@@ -341,6 +351,7 @@ fn setup_in_a_harbour<'a>(
     LocalFrame::check_outages(&[("gnss_outage", source_fields.gnss_outage)])?;
     let vehicle = Section::new("[vehicle]");
     let on_board = config.sensors_on_board();
+    refuse_camera(&on_board)?;
     frame.check_afloat(&on_board)?;
     let surroundings = surroundings(source_fields)?;
     let water = water(
@@ -394,6 +405,7 @@ fn setup_in_a_harbour<'a>(
         arming: &config.arming,
         guidance: &config.guidance,
         output: &config.output,
+        seed: source_fields.seed,
     })
 }
 

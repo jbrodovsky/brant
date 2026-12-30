@@ -148,3 +148,17 @@ def test_the_north_of_the_ground_has_the_top_of_its_picture():
     ground = sheet.shown["terrain"]
     assert ground.vertex_texcoords.as_arrow_array().to_pylist() == [[0.0, 1.0], [1.0, 1.0], [0.0, 0.0], [1.0, 0.0]]
     assert len(ground.albedo_texture_buffer.as_arrow_array().to_pylist()[0]) == 3 * 2 * 3
+
+
+def test_a_camera_that_looks_down_is_drawn_so():
+    sheet = Sheet()
+    # Its axes are right, down in the picture and ahead. It looks down with the north at its top.
+    down = {"camera_to_ned_wxyz": [np.sqrt(0.5), 0.0, 0.0, np.sqrt(0.5)], "place_m": [3.0, 2.0, 10.0]}
+    lens = {"size_px": [640, 480], "focal_px": 457.0, "file": "camera/000001.jpg"}
+    world.add_camera(sheet, [{"time_us": 0, "version": 1, "frame": HERE} | down | lens])
+    place = sheet.shown["camera"]
+    # The origin of the view is 1 m to the north.
+    assert place.translation.as_arrow_array().to_pylist() == [[2.0, 2.0, -10.0]]
+    turn = np.array(place.quaternion.as_arrow_array().to_pylist()[0])
+    assert np.allclose(turn, [0.0, 0.0, np.sqrt(0.5), np.sqrt(0.5)])
+    assert sheet.shown["camera/lens"].resolution.as_arrow_array().to_pylist() == [[640.0, 480.0]]

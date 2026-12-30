@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use strapdown::PlanarPose;
-use strapdown::nalgebra::{Rotation2, Vector2};
+use strapdown::nalgebra::{Rotation2, Vector2, Vector3};
 use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length::meter;
 
@@ -249,7 +249,7 @@ pub struct SurroundingsError {
 }
 
 /// Something upright: where it stands, and between which heights.
-struct Upright<'a> {
+pub(crate) struct Upright<'a> {
     kind: &'static str,
     number: usize,
     name: &'a Option<String>,
@@ -295,6 +295,20 @@ impl Upright<'_> {
         }
     }
 
+    /// The same for many rays.
+    pub(crate) fn as_solid(&self) -> Solid {
+        let lid = match self.shape {
+            Shape::Corners(corners, true) => Some(Lid::Corners(corners.to_vec())),
+            Shape::Corners(_, false) => None,
+            Shape::Circle(middle, radius) => Some(Lid::Circle(middle, radius)),
+        };
+        Solid {
+            walls: self.walls(),
+            lid,
+            heights: self.heights,
+        }
+    }
+
     /// Its sides as walls.
     fn walls(&self) -> Vec<Wall> {
         match self.shape {
@@ -308,6 +322,62 @@ impl Upright<'_> {
             kind: self.kind,
             number: self.number,
             name: self.name.clone(),
+        }
+    }
+}
+
+/// Something upright as its sides, its top and its bottom.
+#[derive(Clone, Debug)]
+pub(crate) struct Solid {
+    walls: Vec<Wall>,
+    /// What its top and its bottom look like from above. `None` for a wall without a thickness.
+    lid: Option<Lid>,
+    heights: [f64; 2],
+}
+
+#[derive(Clone, Debug)]
+enum Lid {
+    Corners(Vec<[f64; 2]>),
+    Circle(Vector2<f64>, f64),
+}
+
+impl Solid {
+    /// How far a ray goes until it meets this, the direction that points out of it there, and where that is on its surface. All are in
+    /// metres north, east and up, and `direction` is one metre long.
+    pub(crate) fn first_hit(
+        &self,
+        origin: Vector3<f64>,
+        direction: Vector3<f64>,
+    ) -> Option<(f64, Vector3<f64>, Vector2<f64>)> {
+        let sides = self.walls.iter().zip(1_u32..).filter_map(|(wall, number)| {
+            let level = direction.xy().norm();
+            let distance = wall.distance_along(origin.xy(), direction.xy() / level)? / level;
+            let place = origin + direction * distance;
+            let [bottom, top] = self.heights;
+            let along = wall.to - wall.from;
+            let normal = Vector3::new(-along.y, along.x, 0.0).normalize();
+            let on_surface = Vector2::new((place.xy() - wall.from).norm() + 100.0 * f64::from(number), place.z);
+            // A ray can come from either side.
+            let outwards = -normal * normal.dot(&direction).signum();
+            (bottom..=top)
+                .contains(&place.z)
+                .then_some((distance, outwards, on_surface))
+        });
+        let lids = self.heights.iter().filter_map(|height| {
+            let distance = (height - origin.z) / direction.z;
+            let place = (origin + direction * distance).xy();
+            let is_met = distance.is_finite() && distance >= 0.0 && self.lid.as_ref()?.covers(place);
+            is_met.then(|| (distance, Vector3::z() * -direction.z.signum(), place))
+        });
+        sides.chain(lids).min_by(|one, other| one.0.total_cmp(&other.0))
+    }
+}
+
+impl Lid {
+    fn covers(&self, place: Vector2<f64>) -> bool {
+        match self {
+            Self::Corners(corners) => surrounds(corners, place),
+            Self::Circle(middle, radius) => (place - middle).norm() <= *radius,
         }
     }
 }
@@ -565,6 +635,14 @@ impl Surroundings {
         self.terrain_at(place) + hills.fold(0.0, f64::max)
     }
 
+    /// How much the ground rises over a metre at most, with its hills.
+    pub(crate) fn steepness(&self) -> f64 {
+        // The steepest place of a hill is at 1/sqrt(3) of the way to its foot.
+        let steepest = |hill: &Hill| 16.0 / (3.0 * 3.0f64.sqrt()) * hill.height_m / hill.width_m;
+        let hills = self.hill.iter().map(steepest).fold(0.0, f64::max);
+        self.terrain.as_ref().map_or(0.0, Terrain::steepness) + hills
+    }
+
     /// How high the ground is without the hills.
     fn terrain_at(&self, place: Vector2<f64>) -> f64 {
         self.terrain.as_ref().map_or(0.0, |terrain| terrain.height_at(place))
@@ -581,7 +659,7 @@ impl Surroundings {
     }
 
     /// Whatever stands there, but the hills.
-    fn solids(&self) -> impl Iterator<Item = Upright<'_>> {
+    pub(crate) fn solids(&self) -> impl Iterator<Item = Upright<'_>> {
         let walls = (1..).zip(&self.wall).map(|(number, wall)| Upright {
             kind: "wall",
             number,

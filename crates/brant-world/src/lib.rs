@@ -7,6 +7,8 @@
 //! [`Surroundings`] have heights as well, for whatever flies, drives or sails: walls, pillars, buildings, hills,
 //! real ground from a map of heights, and water.
 //!
+//! A [`Camera`] takes pictures of them.
+//!
 //! A floor plan is flat: everything is as seen from above, and its walls reach up to any height. Only a lidar in the air also sees the
 //! floor, if it [leans](Lean). That is enough to test mapping and
 //! driving, and thousands of times faster than a 3D engine.
@@ -16,6 +18,7 @@
 //!
 //! This is for a simulation on a desktop computer. Unlike the crates that fly, it allocates and reads files.
 
+mod camera;
 mod error;
 mod geometry;
 mod lidar;
@@ -25,6 +28,7 @@ mod scene;
 mod surroundings;
 mod terrain;
 
+pub use camera::{Camera, CameraConfig, Intrinsics, camera_to_body};
 pub use error::WorldError;
 pub use geometry::Wall;
 pub use lidar::{Lean, Lidar, LidarConfig, Scan};

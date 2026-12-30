@@ -63,8 +63,9 @@ pub use sail::{
     BoatConfig, BoatKind, CurrentConfig, SailConfig, SailGoalConfig, SailRouteConfig, SailSource, WavesConfig,
 };
 pub use sensors::{
-    AirspeedConfig, BaroConfig, BaroModel, GnssConfig, GnssModel, ImuConfig, ImuKey, LastingErrorConfig, LidarModel,
-    LidarSensorConfig, MagConfig, MagModel, OdometryKind, OdometrySensorConfig, RangeConfig, SensorsConfig,
+    AirspeedConfig, BaroConfig, BaroModel, CameraSensorConfig, GnssConfig, GnssModel, ImuConfig, ImuKey,
+    LastingErrorConfig, LidarModel, LidarSensorConfig, MagConfig, MagModel, OdometryKind, OdometrySensorConfig,
+    RangeConfig, SensorsConfig,
 };
 pub use strapdown_cli::config::{Date, EstimatorConfig, EstimatorKind, LateMeasurements, Output};
 pub use tags::{MountingConfig, Surface, TagConfig, TagUncertaintyConfig, TagsConfig};

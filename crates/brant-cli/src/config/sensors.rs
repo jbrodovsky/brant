@@ -86,6 +86,10 @@ pub struct SensorsConfig {
     /// A camera, AprilTags of known places, and optional images to locate in the tag map.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub tags: Option<TagsConfig>,
+    /// The camera, whose pictures come beside the log, for whoever works on visual navigation. The estimator doesn't use it, and
+    /// only a flight with a mission or a ground station can have one.
+    /// Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference.
+    pub camera: Option<CameraSensorConfig>,
 }
 
 impl SensorsConfig {
@@ -112,6 +116,7 @@ impl SensorsConfig {
             range: starts_on_the_ground.then(RangeConfig::default),
             lidar: None,
             tags: None,
+            camera: None,
         }
     }
 
@@ -550,6 +555,47 @@ impl Default for RangeConfig {
             noise_m: 0.03,
             limit_m: 40.0,
             interval_s: 0.02,
+        }
+    }
+}
+
+/// A camera that takes pictures of what stands around the vehicle, without distortion or blur.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct CameraSensorConfig {
+    /// How many pixels a picture has from the left to the right.
+    /// Unit: pixels. Default: `640`.
+    pub width_px: u32,
+    /// How many it has from the top to the bottom.
+    /// Unit: pixels. Default: `480`.
+    pub height_px: u32,
+    /// The angle between its left and its right side, in degrees.
+    /// Unit: degrees. Default: `70.0`.
+    pub field_of_view_deg: f64,
+    /// How far down it looks, in degrees: 0 is ahead, and 90 straight down, with the front of the vehicle at the top.
+    /// Unit: degrees. Default: `90.0`.
+    pub tilt_down_deg: f64,
+    /// Where it is on the vehicle: forward, right and down of the centre of mass, in metres.
+    /// Unit: metres. Default: `[0.0, 0.0, 0.0]`.
+    pub position_m: [f64; 3],
+    /// The time from one picture to the next, in seconds.
+    /// Unit: seconds. Default: `0.5`.
+    pub interval_s: f64,
+    /// The standard deviation of the noise of each pixel, in steps of the 256 that there are.
+    /// Unit: none (dimensionless or a table). Default: `2.0`.
+    pub noise: f64,
+}
+
+impl Default for CameraSensorConfig {
+    fn default() -> Self {
+        Self {
+            width_px: 640,
+            height_px: 480,
+            field_of_view_deg: 70.0,
+            tilt_down_deg: 90.0,
+            position_m: [0.0; 3],
+            interval_s: 0.5,
+            noise: 2.0,
         }
     }
 }

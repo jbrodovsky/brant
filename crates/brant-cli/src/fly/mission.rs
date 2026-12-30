@@ -25,6 +25,7 @@ use strapdown::{
 use strapdown_physics::{BodyState, Touchdown};
 
 use super::error::{BadEnd, FlightError, FlightPart, Section};
+use super::film::{self, Film};
 use super::ground_station::{GroundStation, Pace};
 use super::imu_failure::ImuFailures;
 use super::link::{Link, Locates};
@@ -187,6 +188,8 @@ pub(super) struct Setup<'a, V: MissionVehicle> {
     pub(super) arming: &'a ArmingConfig,
     pub(super) guidance: &'a GuidanceConfig,
     pub(super) output: &'a Output,
+    /// For the noise of the camera.
+    pub(super) seed: u64,
 }
 
 /// Flies as `orders` say.
@@ -231,6 +234,9 @@ pub(super) fn check<V: MissionVehicle>(setup: &Setup<'_, V>, orders: Orders<'_>)
     }
     setup.check_room()?;
     setup.check_estimator()?;
+    if let Some(camera) = &setup.estimator.sensors.camera {
+        film::camera(camera, &setup.around, setup.seed)?;
+    }
     commander(setup, Rc::new(Cell::new(None)))?;
     Ok(())
 }
@@ -366,6 +372,7 @@ struct MissionFlight<V: MissionVehicle> {
     recorder: Recorder,
     /// Whether the log has begun.
     has_log: bool,
+    film: Option<Film>,
     /// When the log gets the surface of the water again.
     next_water: Micros,
     total: FlightTotal,
@@ -438,6 +445,9 @@ impl<V: MissionVehicle> MissionFlight<V> {
         } = setup;
         let (style, frame, plane) = (V::mission_style(), site.frame(), site.plane());
         let blind = outages.gnss.or(outages.pose);
+        let recorder = Recorder::create(setup.output, setup.estimator.config.name(), style.medium, frame)?;
+        let film = setup.estimator.sensors.camera.as_ref();
+        let film = film.map(|camera| Film::begin(camera, &around, setup.seed, &setup.output.folder));
         Ok(Self {
             world,
             around,
@@ -453,8 +463,9 @@ impl<V: MissionVehicle> MissionFlight<V> {
             outages,
             imu_failures,
             participation: Participation::default(),
-            recorder: Recorder::create(setup.output, setup.estimator.config.name(), style.medium, frame)?,
+            recorder,
             has_log: false,
+            film: film.transpose()?,
             next_water: Micros(0),
             total: FlightTotal::new(frame, outages.gnss),
             mission: MissionTotal::new(plane, style.medium, style.circles, blind),
@@ -582,6 +593,19 @@ impl<V: MissionVehicle> MissionFlight<V> {
         if let Some(surface) = self.around.water_around(state, now)? {
             self.recorder
                 .add_scene(now, &self.around.plane, &SceneRecord::Water(surface))?;
+        }
+        Ok(())
+    }
+
+    /// Lets the camera take a picture, if there is one and it is time for that.
+    fn record_picture(&mut self, state: &BodyState, height: Length) -> Result<(), BadEnd> {
+        let Some(film) = &mut self.film else {
+            return Ok(());
+        };
+        let now = self.world.time();
+        if let Some(taken) = film.take(now, state, height, &self.around)? {
+            self.recorder
+                .add_scene(now, &self.around.plane, &SceneRecord::Camera(taken))?;
         }
         Ok(())
     }
@@ -764,6 +788,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
         };
         self.recorder.add_moment(&moment)?;
         self.record_water(&state)?;
+        self.record_picture(&state, height)?;
         self.total.add_moment(&moment)?;
         if let Some(touched) = self.around.touched_by(&state, height) {
             return Err(BadEnd::RanInto(touched));

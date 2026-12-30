@@ -4,10 +4,10 @@ use std::path::Path;
 
 use brant_world::{Body, Surroundings, SurroundingsError, Touched, WorldError};
 use strapdown::nalgebra::Vector2;
-use strapdown::uom::si::angle::radian;
+use strapdown::uom::si::angle::{degree, radian};
 use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length::meter;
-use strapdown::{Ecef, Micros, NavError, PlanarPose, Position, TangentPlane, Vec3};
+use strapdown::{Ecef, Geodetic, Micros, NavError, PlanarPose, Position, TangentPlane, Vec3};
 use strapdown_physics::{BodyState, Earth, Incline, Water};
 
 use crate::scene::{Environment, WaterSurface};
@@ -79,6 +79,20 @@ impl Around {
         let [north, east] = terrain.incline_at(place);
         let height = self.ground + Length::new::<meter>(terrain.height_at(place));
         Some((height, Incline { north, east }))
+    }
+
+    /// The latitude and the longitude of the origin in degrees, and its height above the ellipsoid in metres. `None` if it is nowhere
+    /// on the Earth.
+    pub(crate) fn origin_on_the_earth(&self) -> Option<[f64; 3]> {
+        if self.plane.is_local() {
+            return None;
+        }
+        let place = Geodetic::from_ecef(&self.plane.to_ecef(&Vec3::zeros())).ok()?;
+        Some([
+            place.latitude().get::<degree>(),
+            place.longitude().get::<degree>(),
+            place.height().get::<meter>(),
+        ])
     }
 
     /// What the vehicle touches if this is its true `state`, and its true `height`.

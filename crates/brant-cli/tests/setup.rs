@@ -10,14 +10,15 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use brant_cli::config::{
-    AirspeedConfig, ArmingConfig, BaroConfig, BoatConfig, ControllerConfig, CurrentConfig, DriveFile, DriveRouteConfig,
-    DriveSource, EstimatorConfig, FenceConfig, FlightConfig, FlightSource, GnssConfig, GoalConfig, GroundConfig,
-    GuidanceConfig, HeightsConfig, HillConfig, ImuChipConfig, ImuConfig, ImuFailureConfig, ImuFailureKind, ItemConfig,
-    LegConfig, LidarSensorConfig, LocalFrameConfig, MagConfig, MapConfig, MavlinkConfig, MissionConfig, MissionSource,
-    MountingConfig, NavigationConfig, NavigationStartConfig, OdometryConfig, OdometryKind, OdometrySensorConfig,
-    OriginConfig, OutageConfig, PlaceConfig, PoseConfig, PoseSensorConfig, RangeConfig, ReceiverConfig, RecordConfig,
-    RobotConfig, RouteConfig, RouteStartConfig, SailConfig, SailSource, SensorsConfig, StartConfig, StartHeadingConfig,
-    TagConfig, TagUncertaintyConfig, TagsConfig, VehicleConfig, WavesConfig, WindConfig, ZoneConfig,
+    AirspeedConfig, ArmingConfig, BaroConfig, BoatConfig, CameraSensorConfig, ControllerConfig, CurrentConfig,
+    DriveFile, DriveRouteConfig, DriveSource, EstimatorConfig, FenceConfig, FlightConfig, FlightSource, GnssConfig,
+    GoalConfig, GroundConfig, GuidanceConfig, HeightsConfig, HillConfig, ImuChipConfig, ImuConfig, ImuFailureConfig,
+    ImuFailureKind, ItemConfig, LegConfig, LidarSensorConfig, LocalFrameConfig, MagConfig, MapConfig, MavlinkConfig,
+    MissionConfig, MissionSource, MountingConfig, NavigationConfig, NavigationStartConfig, OdometryConfig,
+    OdometryKind, OdometrySensorConfig, OriginConfig, OutageConfig, PlaceConfig, PoseConfig, PoseSensorConfig,
+    RangeConfig, ReceiverConfig, RecordConfig, RobotConfig, RouteConfig, RouteStartConfig, SailConfig, SailSource,
+    SensorsConfig, StartConfig, StartHeadingConfig, TagConfig, TagUncertaintyConfig, TagsConfig, VehicleConfig,
+    WavesConfig, WindConfig, ZoneConfig,
 };
 use brant_cli::drive::{self, DriveConfig};
 use brant_cli::fly;
@@ -119,6 +120,13 @@ fn sensors_without_a_lidar() -> Vec<String> {
     sensors
 }
 
+/// The same without the camera, which sees no water yet.
+fn sensors_of_a_boat() -> Vec<String> {
+    let mut sensors = sensors_without_a_lidar();
+    sensors.retain(|key| key != "camera");
+    sensors
+}
+
 /// The keys of `[navigation]` that a flight or a trip has a use for: a drive alone has an origin.
 fn navigation_of_a_mission() -> Vec<String> {
     let mut keys = keys::<NavigationConfig>();
@@ -160,6 +168,7 @@ fn the_template_of_a_flight_has_every_key_and_every_choice() {
         ("sensors.mag", keys::<MagConfig>()),
         ("sensors.airspeed", keys::<AirspeedConfig>()),
         ("sensors.range", keys::<RangeConfig>()),
+        ("sensors.camera", keys::<CameraSensorConfig>()),
         ("vehicle", keys::<VehicleConfig>()),
         ("estimator", keys_of_an_estimator()),
         ("arming", keys::<ArmingConfig>()),
@@ -325,7 +334,7 @@ fn the_template_of_a_trip_has_every_key_and_the_true_defaults() {
         ("navigation", navigation_of_a_mission()),
         ("navigation.start", keys::<NavigationStartConfig>()),
         ("navigation.pose", keys::<PoseConfig>()),
-        ("sensors", sensors_without_a_lidar()),
+        ("sensors", sensors_of_a_boat()),
         ("sensors.imu", keys::<ImuConfig>()),
         ("sensors.odometry", keys::<OdometrySensorConfig>()),
         ("sensors.gnss", keys::<GnssConfig>()),
@@ -347,7 +356,9 @@ fn the_template_of_a_trip_has_every_key_and_the_true_defaults() {
     // The estimator and the sensors are those of a flight, where they are checked, down to their numbers.
     let of = |template, part: &str| {
         let lines = with_sections(template).into_iter();
-        let lines = lines.filter(|(name, line)| name.starts_with(part) && key_of(line).is_some());
+        // A boat can't have a camera yet.
+        let lines =
+            lines.filter(|(name, line)| name.starts_with(part) && name != "sensors.camera" && key_of(line).is_some());
         lines.map(|(name, line)| (name, line.to_owned())).collect::<Vec<_>>()
     };
     for part in ["estimator", "sensors"] {
@@ -524,6 +535,7 @@ fn each_option_that_is_commented_out_has_its_default() {
             "mavlink.odometry",
             "sensors",
             "sensors.odometry",
+            "sensors.camera",
             "source.imu_failure",
             "navigation.start",
             "navigation.pose",
@@ -552,6 +564,20 @@ fn each_option_that_is_commented_out_has_its_default() {
         count += 1;
     }
     assert!(count > 20, "only {count}");
+}
+
+/// Whoever takes the lines of the camera in gets one with its true numbers, and nothing else changes.
+#[test]
+fn the_defaults_of_the_camera_are_true() {
+    let template = FileKind::Flight.template();
+    let sections = with_sections(template);
+    let text = with_options(template, |number| {
+        let (section, line) = &sections[number];
+        section == "sensors.camera" && (key_of(line).is_some() || line.starts_with("#["))
+    });
+    let mut expected: FlightConfig = read(template);
+    expected.sensors.as_mut().unwrap().camera = Some(CameraSensorConfig::default());
+    assert_eq!(read::<FlightConfig>(&text), expected);
 }
 
 /// Whoever takes the lines of a local frame in gets motion capture with its true numbers, and nothing of the start changes.

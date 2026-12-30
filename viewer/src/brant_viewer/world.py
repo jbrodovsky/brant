@@ -25,6 +25,10 @@ ROOM_AROUND = 50.0
 STILL_WATER = 500.0
 """How far still water is drawn on each side of the origin, in metres."""
 
+CAMERA = f"{WORLD}/camera"
+SEEN = 5.0
+"""How far from the camera its picture is drawn, in metres."""
+
 WALL = 0x8D99A6B0
 BLOCK = 0xA8B4C0FF
 HILL = 0x6E8F5EFF
@@ -166,6 +170,19 @@ def add_points(vehicle: Vehicle, rows: list[Row]) -> None:
         vehicle.show(f"{WORLD}/scan", row["time_us"] / 1e6, shown)
 
 
+def add_camera(vehicle: Vehicle, rows: list[Row]) -> None:
+    """Show from where a camera has taken its pictures, and how much it saw. The pictures are files beside the log."""
+    for row in filter(_is_known, rows):
+        frame, time = _frame(vehicle, row), row["time_us"] / 1e6
+        turned = frame.axes @ geometry.matrices(np.array([row["camera_to_ned_wxyz"]], dtype=np.float64))[0]
+        place = frame.places(np.array([row["place_m"]], dtype=np.float64))[0]
+        vehicle.show(CAMERA, time, rr.Transform3D(translation=place, quaternion=_quaternion(turned)))
+        lens = rr.Pinhole(
+            focal_length=row["focal_px"], resolution=row["size_px"], image_plane_distance=SEEN, color=PLANNED
+        )
+        vehicle.show(f"{CAMERA}/lens", time, lens)
+
+
 HANDLERS: dict[str, Handler] = {
     "/extra/environment": add_environment,
     "/extra/fences": add_fences,
@@ -173,6 +190,7 @@ HANDLERS: dict[str, Handler] = {
     "/extra/water": add_water,
     "/extra/map": add_map,
     "/extra/points": add_points,
+    "/extra/camera": add_camera,
 }
 
 

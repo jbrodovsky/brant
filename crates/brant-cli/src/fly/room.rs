@@ -132,6 +132,7 @@ pub(super) fn setup<'a>(config: &'a FlightConfig, frame: &LocalFrameConfig) -> R
         arming: &config.arming,
         guidance: &config.guidance,
         output: &config.output,
+        seed: source.seed,
     })
 }
 

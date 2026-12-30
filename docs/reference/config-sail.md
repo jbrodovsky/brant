@@ -89,6 +89,20 @@ The Otter, a boat of 2 m with two hulls, which steers with its two propellers.
 
 ["two-propellers"]
 
+### CameraSensorConfig
+
+A camera that takes pictures of what stands around the vehicle, without distortion or blur.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `field_of_view_deg` | number | `70.0` | degrees | The angle between its left and its right side, in degrees. Unit: degrees. Default: `70.0`. |
+| `height_px` | integer | `480` | none | How many it has from the top to the bottom. Unit: pixels. Default: `480`. |
+| `interval_s` | number | `0.5` | s | The time from one picture to the next, in seconds. Unit: seconds. Default: `0.5`. |
+| `noise` | number | `2.0` | none | The standard deviation of the noise of each pixel, in steps of the 256 that there are. Unit: none (dimensionless or a table). Default: `2.0`. |
+| `position_m` | array of number | `[0.0,0.0,0.0]` | m | Where it is on the vehicle: forward, right and down of the centre of mass, in metres. Unit: metres. Default: `[0.0, 0.0, 0.0]`. |
+| `tilt_down_deg` | number | `90.0` | degrees | How far down it looks, in degrees: 0 is ahead, and 90 straight down, with the front of the vehicle at the top. Unit: degrees. Default: `90.0`. |
+| `width_px` | integer | `640` | none | How many pixels a picture has from the left to the right. Unit: pixels. Default: `640`. |
+
 ### CurrentConfig
 
 How the water flows, the same everywhere. It is given by where it flows to.
@@ -709,6 +723,7 @@ The sensors that a vehicle carries. One that is `None` isn't there.  Some of the
 | --- | --- | --- | --- | --- |
 | `airspeed` | AirspeedConfig or null | `null` | none | The airspeed sensor. The fixed-wing holds its speed with it, and the estimator uses it only if its `airspeed` says so. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |
 | `baro` | BaroConfig or null | `null` | none | The barometer. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |
+| `camera` | CameraSensorConfig or null | `null` | none | The camera, whose pictures come beside the log, for whoever works on visual navigation. The estimator doesn't use it, and only a flight with a mission or a ground station can have one. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |
 | `gnss` | GnssConfig or null | `null` | none | The GNSS receiver. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |
 | `imu` | ImuConfig or array of ImuConfig | `[]` | none | The IMUs, which measure 250 times a second: up to three, each written `[[imu]]`. A single one can be written `[imu]` too.  With several, a flight has an estimator for each, and leaves the one whose IMU fails. Unit: none (dimensionless or a table). Default: `[]`. |
 | `lidar` | LidarSensorConfig or null | `null` | none | The lidar that turns level, with which a robot maps rooms. A flight can't use one yet. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |

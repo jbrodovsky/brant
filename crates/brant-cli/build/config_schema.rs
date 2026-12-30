@@ -65,6 +65,7 @@ pub(super) fn generate() -> Result<()> {
                     "MagConfig",
                     "AirspeedConfig",
                     "RangeConfig",
+                    "CameraSensorConfig",
                     "LidarSensorConfig",
                     "DriveRouteConfig",
                     "MountingConfig",
