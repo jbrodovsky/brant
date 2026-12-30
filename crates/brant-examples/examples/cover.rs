@@ -103,7 +103,7 @@ fn main() -> ExampleResult {
     )?;
     for round in 1..=3 {
         // --8<-- [start:round]
-        let stops = floor.stops(position(&robot.pose()));
+        let stops = floor.stops(position(&robot.pose()))?;
         // --8<-- [end:round]
         if stops.is_empty() {
             break;
