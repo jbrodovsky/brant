@@ -42,13 +42,15 @@ pub(super) fn fly(
 /// Refuses what [`fly`] would refuse, and too much wind. Nothing is written.
 pub(super) fn check(config: &FlightConfig, frame: &LocalFrameConfig) -> Result<(), FlightError> {
     let orders = orders_of(config)?;
-    check_wind::<X500>(config, Length::default(), x500::indoor_manoeuvres().line_speed)?;
+    let source = world::simulator_source(&config.source)?;
+    check_wind::<X500>(&source, Length::default(), x500::indoor_manoeuvres().line_speed)?;
     mission::check(&setup(config, frame)?, orders)
 }
 
 /// How long the flight should take.
 pub(super) fn expected(config: &FlightConfig) -> Result<Time, FlightError> {
-    let wind_speed = world::mean_wind(&config.source.wind)?.norm();
+    let source = world::simulator_source(&config.source)?;
+    let wind_speed = world::mean_wind(&source.wind)?.norm();
     let speed = x500::indoor_manoeuvres().line_speed;
     mission::expected::<X500>(FenceOrigin::OfTheFrame, speed, wind_speed, orders_of(config)?)
 }
@@ -76,10 +78,10 @@ pub(super) fn height_warning(config: &FlightConfig, frame: &LocalFrameConfig) ->
 
 /// Whether a flight could be in a room, as far as its `config` for the Earth says. It would still need `[navigation.pose]`.
 pub(super) fn would_do_for(config: &FlightConfig) -> bool {
-    let outages = [
-        ("gnss_outage", config.source.gnss_outage),
-        ("mag_outage", config.source.mag_outage),
-    ];
+    let Ok(source) = world::simulator_source(&config.source) else {
+        return false;
+    };
+    let outages = [("gnss_outage", source.gnss_outage), ("mag_outage", source.mag_outage)];
     orders_of(config).is_ok()
         && LocalFrame::would_take(&config.estimator, &config.arming, config.sensors.as_ref(), &outages)
 }
@@ -95,18 +97,19 @@ pub(super) fn orders_of(config: &FlightConfig) -> Result<Orders<'_>, FlightError
     if !config.leg.is_empty() {
         return Err(Section::new("[[leg]]").refuse("a flight in a local frame has none"));
     }
+    if config.route.is_some() {
+        return Err(Section::new("[route]").refuse("a flight in a local frame needs a mission file"));
+    }
     mission::orders(config.mission.as_ref(), config.mavlink.as_ref(), true, KIND)
 }
 
 pub(super) fn setup<'a>(config: &'a FlightConfig, frame: &LocalFrameConfig) -> Result<Setup<'a, X500>, FlightError> {
-    LocalFrame::check_outages(&[
-        ("gnss_outage", config.source.gnss_outage),
-        ("mag_outage", config.source.mag_outage),
-    ])?;
+    let source = world::simulator_source(&config.source)?;
+    LocalFrame::check_outages(&[("gnss_outage", source.gnss_outage), ("mag_outage", source.mag_outage)])?;
     let frame = LocalFrame::new(frame)?;
     let sensors = config.sensors_on_board();
     frame.check_in_the_air(&sensors)?;
-    let world = at_rest(config, &frame, &sensors)?;
+    let world = at_rest(&source, &frame, &sensors)?;
     let vehicle = Section::new("[vehicle]");
     let style = style(&frame).map_err(|fault| vehicle.refuse(fault))?;
     let site = LocalSite::new(&frame, world.state(), style).map_err(|error| vehicle.refuse(error))?;
@@ -114,7 +117,7 @@ pub(super) fn setup<'a>(config: &'a FlightConfig, frame: &LocalFrameConfig) -> R
         site: Site::Local(Box::new(site)),
         world,
         around: Around {
-            surroundings: world::surroundings(config)?,
+            surroundings: world::surroundings(&source)?,
             plane: TangentPlane::local(),
             ground: Length::default(),
             body: X500::body(),
@@ -124,8 +127,8 @@ pub(super) fn setup<'a>(config: &'a FlightConfig, frame: &LocalFrameConfig) -> R
         sources: Sources::All,
         outages: frame.outages(),
         imu_failures: ImuFailures::new(config)?,
-        wind_speed: world::mean_wind(&config.source.wind)?.norm(),
-        estimator: EstimatorSetup::of(config),
+        wind_speed: world::mean_wind(&source.wind)?.norm(),
+        estimator: EstimatorSetup::of(config, None),
         arming: &config.arming,
         guidance: &config.guidance,
         output: &config.output,
@@ -134,21 +137,21 @@ pub(super) fn setup<'a>(config: &'a FlightConfig, frame: &LocalFrameConfig) -> R
 
 /// It stands on the floor with its rotors off.
 fn at_rest(
-    config: &FlightConfig,
+    source: &world::SimulatorFields<'_>,
     frame: &LocalFrame,
     sensors: &SensorsConfig,
 ) -> Result<Simulator<Multirotor, 4>, FlightError> {
     let section = Section::new("[navigation]");
     let room = Environment {
         earth: Earth::local(),
-        wind: world::wind(&config.source.wind, config.source.seed)?,
+        wind: world::wind(&source.wind, source.seed)?,
         magnetic_field: Vec3::zeros(),
     };
     let airframe = X500::airframe().map_err(|error| section.refuse(error))?;
     let (floor, off) = (Ground::grass(frame.ground), SVector::zeros());
     let dynamics = FlightDynamics::on_ground(airframe, room, floor, frame.place(), frame.heading, off, Micros(0))
         .map_err(|error| section.refuse(error))?;
-    let suite = frame.suite(sensors, config.source.seed)?;
+    let suite = frame.suite(sensors, source.seed)?;
     Simulator::new(dynamics, suite, X500::actuators_off(), SimulatorConfig::default())
         .map_err(|error| section.refuse(error))
 }

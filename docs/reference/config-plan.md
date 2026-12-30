@@ -4,17 +4,17 @@
 
 ## Purpose
 
-Every key accepted by the command of the same name is listed below. This describes simulation configuration; Brant is simulation only.
+This is the flight route file that `brant fly` can load from `[route].file`.
 
 ## Format
 
-The input is TOML. Paths are relative to the working directory. Unknown keys are errors. A required key has no default; `null` means omit the key (TOML has no null). Defaults that depend on a vehicle, sensor model or other setting are explained in the description. Schemas check the file shape; the command checks physical limits and relationships between settings.
+The input is TOML. Paths are relative to the working directory. Unknown keys are errors. A required key has no default; `null` means omit the key (TOML has no null). Defaults that depend on a vehicle, sensor model or other setting are explained in the description. Schemas check the file shape and the command checks relationships between settings.
 
 ## Keys
 
 ### Top level
 
-The settings of a plan: fly to a goal, loiter there, and come back.  All places are from the start, and so are all heights but that of the start itself.  # Examples  ``` use brant_cli::config::{RouteConfig, VehicleKind};  let file = r#"     clearance_m = 20     wind_m_s = 5      [vehicle]     kind = "multirotor"      [start]     height_above_ellipsoid_m = 250     take_off_height_m = 60      [goal]     north_m = 800     east_m = 300     height_m = 100     loiter_s = 60     loiter_radius_m = 200      [ground]     south_m = -500     west_m = -800     north_m = 1500     east_m = 1200      [[hill]]     north_m = 450     east_m = 150     height_m = 90     width_m = 400      [[fence]]     kind = "keep-out"     corners_m = [[300, 300], [500, 300], [500, 500], [300, 500]] "#; let config: RouteConfig = toml::from_str(file)?; assert_eq!(config.vehicle.kind, VehicleKind::Multirotor); assert_eq!((config.hill.len(), config.fence.len()), (1, 1)); # Ok::<(), toml::de::Error>(()) ```
+The settings of a plan: fly to a goal, loiter there, and come back.  All places are from the start, and so are all heights but that of the start itself.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
@@ -36,7 +36,7 @@ A `Geofence`.
 | `bottom_m` | ["number","null"] | `omit; see description` | m | Where a "keep-out" begins, for a volume that the vehicle may fly under. Without it, that is on the ground. Unit: metres. Default: omitted; see the description for its effect. |
 | `corners_m` | array of array of number | `required` | m | Its corners, one after the other: how far north each one is, and how far east. Unit: metres. Default: required. |
 | `kind` | FenceKind | `required` | none | On which side of it the vehicle has to be. Unit: none (dimensionless or a table). Default: required. |
-| `top_m` | ["number","null"] | `omit; see description` | m | Where a "keep-out" ends, for a volume that the vehicle may fly over. Without it, it reaches to the sky.  `brant plan` never flies over a fence or under one, whatever its heights are. Unit: metres. Default: omitted; see the description for its effect. |
+| `top_m` | ["number","null"] | `omit; see description` | m | Where a "keep-out" ends, for a volume that the vehicle may fly over. Without it, it reaches to the sky.  A planned route never flies over a fence or under one, whatever its heights are. Unit: metres. Default: omitted; see the description for its effect. |
 
 ### FenceKind
 

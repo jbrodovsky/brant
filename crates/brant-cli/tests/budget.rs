@@ -3,12 +3,14 @@
 // Says that the helpers are test code too, so that Clippy lets them unwrap.
 #![cfg(test)]
 
-use std::path::Path;
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use brant_cli::budget::{self, Budget, BudgetError, Measure, Part};
-use brant_cli::config::{FlightConfig, LegConfig, OutageConfig, SensorsConfig};
+use brant_cli::budget::{self, Budget, BudgetConfig, BudgetError, Measure, Part};
+use brant_cli::config::{FlightConfig, FlightSource, LegConfig, OutageConfig, SensorsConfig};
 use brant_cli::fly::ErrorSource;
+use serde_json::Value;
 use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length::meter;
 
@@ -23,7 +25,10 @@ fn flight() -> FlightConfig {
         height_m: 260.0,
         speed_m_s: 5.0,
     }];
-    config.source.gnss_outage = Some(OutageConfig {
+    let FlightSource::Simulator { gnss_outage, .. } = &mut config.source else {
+        panic!("expected simulator source");
+    };
+    *gnss_outage = Some(OutageConfig {
         begin_s: 20.0,
         duration_s: 15.0,
     });
@@ -85,7 +90,10 @@ fn what_can_not_be_compared_is_refused() {
     commanded.mavlink = Some(toml::from_str("").unwrap());
     assert!(matches!(budget::run(&commanded, 1), Err(BudgetError::GroundStation)));
     let mut unusable = config;
-    unusable.source.start.as_mut().unwrap().height_m = f64::NAN;
+    let FlightSource::Simulator { start, .. } = &mut unusable.source else {
+        panic!("expected simulator source");
+    };
+    start.as_mut().unwrap().height_m = f64::NAN;
     let error = budget::run(&unusable, 1).unwrap_err().to_string();
     assert!(error.contains("height_m"), "{error}");
 }
@@ -94,7 +102,10 @@ fn what_can_not_be_compared_is_refused() {
 #[test]
 fn a_flight_that_is_over_before_its_outage_is_refused() {
     let mut config = flight();
-    config.source.gnss_outage = Some(OutageConfig {
+    let FlightSource::Simulator { gnss_outage, .. } = &mut config.source else {
+        panic!("expected simulator source");
+    };
+    *gnss_outage = Some(OutageConfig {
         begin_s: 1_000.0,
         duration_s: 15.0,
     });
@@ -109,13 +120,223 @@ fn a_flight_that_is_over_before_its_outage_is_refused() {
 fn the_command_says_why_there_is_no_budget() {
     let config = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/multirotor.toml");
     let output = Command::new(env!("CARGO_BIN_EXE_brant"))
-        .args(["budget", "--runs", "0"])
+        .args(["doctor", "budget", "--runs", "0"])
         .arg(config)
         .output()
         .unwrap();
     assert!(!output.status.success());
     let said = String::from_utf8(output.stderr).unwrap();
     assert!(said.contains("at least one run"), "{said}");
+}
+
+fn new_folder(name: &str) -> PathBuf {
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("budget").join(name);
+    if folder.exists() {
+        fs::remove_dir_all(&folder).unwrap();
+    }
+    fs::create_dir_all(&folder).unwrap();
+    folder
+}
+
+const SHORT_FLIGHT: &str = r#"
+[source]
+kind = "simulator"
+seed = 1
+date = 2026-06-21
+
+[source.start]
+latitude_deg = 45.0
+longitude_deg = 10.0
+height_m = 250.0
+course_deg = 0.0
+
+[vehicle]
+kind = "multirotor"
+
+[estimator]
+kind = "ekf"
+
+[guidance]
+kind = "line-of-sight"
+
+[controller]
+kind = "geometric"
+
+[[leg]]
+kind = "line"
+north_m = 80.0
+east_m = 0.0
+height_m = 250.0
+speed_m_s = 5.0
+
+[output]
+folder = "out-flight"
+"#;
+
+const SHORT_SAIL_MISSION: &str = r#"
+[[item]]
+kind = "take-off"
+height_m = 10.0
+[[item]]
+kind = "waypoint"
+north_m = 20.0
+east_m = 0.0
+height_m = 10.0
+[[item]]
+kind = "loiter"
+seconds = 5.0
+radius_m = 20.0
+[[item]]
+kind = "return"
+[[item]]
+kind = "land"
+"#;
+
+const SHORT_SAIL: &str = r#"
+[source]
+kind = "simulator"
+seed = 3
+date = 2026-06-21
+
+[source.start]
+latitude_deg = 45.6
+longitude_deg = 10.65
+height_m = 112.0
+course_deg = 0.0
+
+[source.current]
+to_north_m_s = 0.0
+to_east_m_s = 0.2
+
+[vehicle]
+kind = "two-propellers"
+
+[estimator]
+kind = "ekf"
+baro = true
+mag = true
+
+[guidance]
+kind = "integral-line-of-sight"
+
+[mission]
+file = "sail-mission.toml"
+
+[output]
+folder = "out-sail"
+"#;
+
+#[test]
+fn doctor_budget_runs_flight_config_and_writes_json() {
+    let folder = new_folder("cli-flight");
+    let flight_path = folder.join("flight.toml");
+    fs::write(&flight_path, SHORT_FLIGHT).unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_brant"))
+        .args([
+            "doctor",
+            "budget",
+            "flight.toml",
+            "--runs",
+            "2",
+            "--json",
+            "flight-budget.json",
+        ])
+        .current_dir(&folder)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let json: Value = serde_json::from_str(&fs::read_to_string(folder.join("flight-budget.json")).unwrap()).unwrap();
+    assert_eq!(json["format"], 1);
+    assert_eq!(json["first_seed"], 1);
+    assert_eq!(json["runs"], 2);
+    assert_eq!(json["measure"], "over_flight");
+    assert!(json["whole_m"].as_f64().unwrap() > 0.0);
+    assert!(json["without_any_m"].as_f64().is_some());
+    assert!(json["left_over_share"].as_f64().is_some());
+    let parts = json["parts"].as_array().unwrap();
+    assert!(parts.iter().any(|part| part["source"] == "start in the air"));
+    for part in parts {
+        assert!(part["source"].as_str().is_some());
+        assert!(part["alone_m"].as_f64().is_some());
+        assert!(part["share"].as_f64().is_some());
+        assert!(part["whole_with_half_m"].as_f64().is_some());
+    }
+
+    // Never overwrite the config file itself.
+    let before = fs::read_to_string(&flight_path).unwrap();
+    let refused = Command::new(env!("CARGO_BIN_EXE_brant"))
+        .args([
+            "doctor",
+            "budget",
+            "flight.toml",
+            "--runs",
+            "1",
+            "--json",
+            "flight.toml",
+        ])
+        .current_dir(&folder)
+        .output()
+        .unwrap();
+    assert_eq!(refused.status.code(), Some(1));
+    assert_eq!(fs::read_to_string(&flight_path).unwrap(), before);
+}
+
+#[test]
+fn doctor_budget_runs_sail_config_and_writes_json() {
+    let folder = new_folder("cli-sail");
+    fs::write(folder.join("sail-mission.toml"), SHORT_SAIL_MISSION).unwrap();
+    fs::write(folder.join("sail.toml"), SHORT_SAIL).unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_brant"))
+        .args([
+            "doctor",
+            "budget",
+            "sail.toml",
+            "--runs",
+            "2",
+            "--json",
+            "sail-budget.json",
+        ])
+        .current_dir(&folder)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let json: Value = serde_json::from_str(&fs::read_to_string(folder.join("sail-budget.json")).unwrap()).unwrap();
+    assert_eq!(json["format"], 1);
+    assert_eq!(json["first_seed"], 3);
+    assert_eq!(json["runs"], 2);
+    assert_eq!(json["measure"], "over_flight");
+    assert!(json["whole_m"].as_f64().unwrap() > 0.0);
+    let parts = json["parts"].as_array().unwrap();
+    assert!(!parts.iter().any(|part| part["source"] == "start in the air"));
+    assert!(parts.iter().any(|part| part["source"] == "GNSS"));
+}
+
+#[test]
+fn budget_config_read_preserves_clear_errors() {
+    let folder = new_folder("config-errors");
+    let replay_path = folder.join("replay.toml");
+    fs::write(
+        &replay_path,
+        "[source]\nkind = \"recording\"\npath = \"flight.mcap\"\n[output]\nfolder = \"out\"\n",
+    )
+    .unwrap();
+    assert!(matches!(
+        BudgetConfig::read(&replay_path),
+        Err(BudgetError::NotSimulated)
+    ));
+    let compare = fs::read_to_string(&replay_path).unwrap() + "\n[[estimator]]\nkind = \"ekf\"\n";
+    fs::write(&replay_path, compare).unwrap();
+    assert!(matches!(
+        BudgetConfig::read(&replay_path),
+        Err(BudgetError::NotSimulated)
+    ));
+
+    let bad_sail = folder.join("bad-sail.toml");
+    fs::write(&bad_sail, SHORT_SAIL.replace("two-propellers", "submarine")).unwrap();
+    let error = BudgetConfig::read(&bad_sail).unwrap_err().to_string();
+    assert!(error.contains("two-propellers"), "{error}");
 }
 
 /// A whole of 5 m, of which 4 m and 3 m are explained, and one of 10 m with the same parts.
@@ -143,4 +364,28 @@ fn it_says_what_is_missing() {
     for words in ["5.00 m", "seeds 3 to 22", "GNSS", "64", "36", "left over"] {
         assert!(text.contains(words), "no {words} in: {text}");
     }
+}
+
+#[test]
+fn budget_refuses_report_that_aliases_the_mission_before_running() {
+    let folder = new_folder("cli-protect-mission");
+    let mission = folder.join("sail-mission.toml");
+    fs::write(&mission, SHORT_SAIL_MISSION).unwrap();
+    fs::write(folder.join("sail.toml"), SHORT_SAIL).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_brant"))
+        .args([
+            "doctor",
+            "budget",
+            "sail.toml",
+            "--runs",
+            "0",
+            "--json",
+            "./sail-mission.toml",
+        ])
+        .current_dir(&folder)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("choose a separate path"));
+    assert_eq!(fs::read_to_string(mission).unwrap(), SHORT_SAIL_MISSION);
 }

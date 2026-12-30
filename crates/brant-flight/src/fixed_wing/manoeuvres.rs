@@ -315,13 +315,18 @@ impl Manoeuvres for FixedWingPilot {
         elapsed: Time,
     ) -> Option<FixedWingCommand> {
         let height = now.state.height;
-        let airspeed = if stick.ahead > Velocity::default() {
-            let slowest = self.aircraft.min_airspeed(height).ok()?;
-            stick.ahead.max(slowest).min(self.aircraft.max_airspeed(height).ok()?)
+        let wanted = if stick.ahead > Velocity::default() {
+            stick.ahead
         } else {
             self.procedures.airspeed
         };
+        // The thinner the air, the faster it stalls. That counts more than how fast it can fly.
+        let airspeed = wanted
+            .min(self.aircraft.max_airspeed(height).ok()?)
+            .max(self.aircraft.min_airspeed(height).ok()?);
         let climb = self.aircraft.max_climb_rate(airspeed, height).ok()? * PART_BY_HAND;
+        // Where it can't even keep its height, it isn't told to sink by a stick in the middle.
+        let climb = climb.max(Velocity::default());
         let descent = self.aircraft.max_descent_rate(airspeed, height).ok()? * PART_BY_HAND;
         let turn = self.aircraft.max_course_rate(airspeed, height).ok()? * PART_BY_HAND;
         let is_high_enough = self.is_high_enough_to_turn(height - now.start.height, now.height_above_ground);
@@ -724,6 +729,23 @@ mod tests {
         );
         assert!(fast.climb_rate <= aircraft.max_climb_rate(fast.airspeed, height).unwrap());
         assert!(slow.course.value < 0.0 && fast.course.value > 0.0);
+    }
+
+    /// So high, it stalls at more than the airspeed of its missions, and has no thrust left to climb.
+    #[test]
+    fn by_hand_it_does_not_stall_in_thin_air() {
+        let aircraft = FixedWing::new(&aerosonde::properties(), &aerosonde::response()).unwrap();
+        let procedures = aerosonde::procedures();
+        let is_thin = |height: &f64| aircraft.min_airspeed(meters(*height)).unwrap() > procedures.airspeed;
+        let height = (0..40).map(|step| f64::from(step) * 500.0).find(is_thin).unwrap();
+        for ahead in [0.0, 1.0, 500.0] {
+            let told = by_hand(&stick(ahead, 0.0, 0.0), height);
+            assert!(
+                told.airspeed >= aircraft.min_airspeed(meters(height)).unwrap(),
+                "{told:?}"
+            );
+            assert_eq!(told.climb_rate.value, 0.0, "{told:?}");
+        }
     }
 
     #[test]

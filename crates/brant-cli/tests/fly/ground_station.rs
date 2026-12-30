@@ -273,9 +273,12 @@ fn a_ground_station_sends_a_mission_and_arms_the_vehicle_which_flies_it_and_land
 fn a_fixed_wing_is_launched_once_a_ground_station_has_armed_it() {
     let mut config = example("demo/fixed-wing.toml");
     config.mission = None;
-    config.source.gnss_outage = None;
-    let place = config.source.start.as_mut().unwrap();
-    (place.latitude_deg, place.longitude_deg) = (f64::from(START.0) / 1e7, f64::from(START.1) / 1e7);
+    let brant_cli::config::FlightSource::Simulator { gnss_outage, start, .. } = &mut config.source else {
+        panic!("expected simulator source");
+    };
+    *gnss_outage = None;
+    let start = start.as_mut().unwrap();
+    (start.latitude_deg, start.longitude_deg) = (f64::from(START.0) / 1e7, f64::from(START.1) / 1e7);
     let (flight, mut ground) = start_with(config, "ground_station_fixed_wing");
     let way = [
         item(0, MavCmd::MAV_CMD_NAV_TAKEOFF, [0.0, 0.0, 60.0]),

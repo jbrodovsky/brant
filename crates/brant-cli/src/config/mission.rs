@@ -16,7 +16,7 @@ use super::sections::{numbered_sections, part_section};
 /// A mission as a file has it: its items, and the fences around it.
 ///
 /// All places and heights are from the start, which is where the vehicle stands when it is armed. Both vehicles can fly
-/// the same file, and `brant plan` writes one. Its text as TOML is what [`Display`](fmt::Display) prints.
+/// the same file, and `brant fly` writes one for a planned route. Its text as TOML is what [`Display`](fmt::Display) prints.
 ///
 /// # Examples
 ///
@@ -132,7 +132,7 @@ pub struct FenceConfig {
     pub bottom_m: Option<f64>,
     /// Where a "keep-out" ends, for a volume that the vehicle may fly over. Without it, it reaches to the sky.
     ///
-    /// `brant plan` never flies over a fence or under one, whatever its heights are.
+    /// A planned route never flies over a fence or under one, whatever its heights are.
     /// Unit: metres. Default: omitted; see the description for its effect.
     pub top_m: Option<f64>,
 }
@@ -199,7 +199,8 @@ impl MissionConfig {
     /// # Errors
     ///
     /// Returns a [`ConfigError`] if the file cannot be read, is not TOML, lacks a key, or has a key or a part that is not
-    /// known. [`mission`](Self::mission) and [`geofences`](Self::geofences) check the values.
+    /// known. [`mission`](Self::mission), [`geofences`](Self::geofences) and [`height_limits`](Self::height_limits) check the
+    /// values.
     pub fn read(path: &Path) -> Result<Self, ConfigError> {
         super::read_file(path)
     }
@@ -364,7 +365,7 @@ impl fmt::Display for FenceConfig {
 
 #[cfg(test)]
 mod tests {
-    use super::{FenceConfig, FenceKind, HeightsConfig, ItemConfig, MissionConfig};
+    use super::{FenceConfig, FenceKind, FenceProblem, HeightsConfig, ItemConfig, MissionConfig};
 
     fn read(text: &str) -> Result<MissionConfig, String> {
         toml::from_str(text).map_err(|error| error.to_string())
@@ -431,6 +432,16 @@ mod tests {
             for part in parts {
                 assert!(message.contains(part), "no {part:?} in: {message}");
             }
+        }
+    }
+
+    #[test]
+    fn a_fence_to_stay_in_has_no_heights() {
+        for height in ["bottom_m = 10", "top_m = 20"] {
+            let fence = "[[fence]]\nkind = \"keep-in\"\ncorners_m = [[0, 0], [9, 0], [0, 9]]";
+            let config = read(&format!("[[item]]\nkind = \"land\"\n{fence}\n{height}")).unwrap();
+            let refused = config.geofences().unwrap_err();
+            assert_eq!((refused.number, refused.cause), (1, FenceProblem::HeightsOfKeepIn));
         }
     }
 

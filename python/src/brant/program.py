@@ -3,11 +3,12 @@
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sysconfig
 import tempfile
 from collections.abc import Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any
 
@@ -50,19 +51,38 @@ def find_program() -> Path:
 def run(*arguments: AnyPath) -> str:
     """Run `brant` with these `arguments`, and give what it printed.
 
-    For the commands that have no function here, such as ``brant.run("plan", "route.toml", "-o", "mission.toml")``.
+    For the commands that have no function here, such as ``brant.run("setup", "flight")``.
 
     Raises:
         BrantError: If the program fails. The text is what it said.
 
     """
     words = [os.fspath(argument) for argument in arguments]
-    done = subprocess.run(
-        [find_program(), *words], capture_output=True, stdin=subprocess.DEVNULL, encoding="utf-8", check=False
-    )
-    if done.returncode != 0:
-        raise BrantError(done.stderr.strip().removeprefix("error: ") or f"brant ended with {done.returncode}")
-    return done.stdout
+    with subprocess.Popen(
+        [find_program(), *words],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        stdin=subprocess.DEVNULL,
+        encoding="utf-8",
+    ) as process:
+        try:
+            stdout, stderr = process.communicate()
+        except KeyboardInterrupt:
+            # The first interrupt asks the recorder to flush and publish its log.
+            # Ignore further terminal delivery while waiting for that shutdown.
+            previous = signal.signal(signal.SIGINT, signal.SIG_IGN)
+            try:
+                if os.name != "nt":
+                    with suppress(ProcessLookupError):
+                        process.send_signal(signal.SIGINT)
+                stdout, stderr = process.communicate()
+                if process.returncode != 0:
+                    raise
+            finally:
+                signal.signal(signal.SIGINT, previous)
+        if process.returncode != 0:
+            raise BrantError(stderr.strip().removeprefix("error: ") or f"brant ended with {process.returncode}")
+    return stdout
 
 
 @contextmanager

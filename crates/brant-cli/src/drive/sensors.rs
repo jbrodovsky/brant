@@ -1,15 +1,34 @@
 //! The sensors of a robot in rooms, from its config.
 
 use brant_world::{LidarConfig, MotionSensors};
+use strapdown_physics::ImuErrors;
 
 use super::DriveError;
 use crate::config::{LidarModel, SensorsConfig};
 use crate::fly::FlightError;
 use crate::fly::sensors::{both_odometry_errors, only_imu_errors};
 
+/// The single optional IMU of a drive replay, if `[sensors]` names one. Also validates `[sensors.tags]` if present.
+pub(super) fn imu(config: &SensorsConfig) -> Result<Option<ImuErrors>, DriveError> {
+    check_tags(config)?;
+    only_imu_errors(&config.imu).map_err(refused)
+}
+
+/// Validates `[sensors.tags]` if present.
+pub(super) fn check_tags(config: &SensorsConfig) -> Result<(), DriveError> {
+    if let Some(tags) = &config.tags {
+        crate::tags::tag_locator(tags).map_err(|error| DriveError::Sensor {
+            section: "[sensors.tags]".to_owned(),
+            problem: error.to_string(),
+        })?;
+    }
+    Ok(())
+}
+
 /// What shows the robot how it moves.
 pub(super) fn motion(config: &SensorsConfig) -> Result<MotionSensors, DriveError> {
     refuse_unused(config)?;
+    check_tags(config)?;
     if config.odometry.is_empty() {
         return Err(problem(
             "odometry: a drive needs it, from wheels or a camera, because a robot with only an IMU gets lost. Add \

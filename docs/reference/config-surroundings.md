@@ -4,17 +4,17 @@
 
 ## Purpose
 
-Every key accepted in the file that `surroundings` names in a config for `brant fly`, `brant drive` or `brant sail` is listed below. This describes simulation configuration; Brant is simulation only.
+Every key accepted in the file that `surroundings` names in a config for `brant fly`, `brant drive` or `brant sail` is listed below.
 
 ## Format
 
-The input is TOML. Paths are relative to the working directory. Unknown keys are errors. A required key has no default; `null` means omit the key (TOML has no null). Defaults that depend on a vehicle, sensor model or other setting are explained in the description. Schemas check the file shape; the command checks physical limits and relationships between settings.
+The input is TOML. Paths are relative to the working directory. Unknown keys are errors. A required key has no default; `null` means omit the key (TOML has no null). Defaults that depend on a vehicle, sensor model or other setting are explained in the description. Schemas check the file shape and the command checks relationships between settings.
 
 ## Keys
 
 ### Top level
 
-What is around a vehicle: walls, pillars, buildings, hills and the water.  A flight, a drive and a trip on the water all take the same description, and each vehicle meets what is in its way.  **Places are metres north and east of an origin, and heights are metres above it.** Whoever uses a description says where its origin is: in a room, that is the origin of the floor plan or of the local frame, and on the Earth, the place where the simulation starts. A `bottom_m` that is left out is below everything, and a `top_m` that is left out is above everything.  # Files  It is a TOML file, in which everything can be left out:  ``` use brant_world::Surroundings;  let yard = Surroundings::from_toml(     r#"     name = "a yard"      [[wall]]        # A line with any number of corners.     name = "fence"     corners_m = [[0, 0], [20, 0], [20, 30]]     top_m = 2      [[pillar]]      # Round.     north_m = 10     east_m = 5     radius_m = 0.3      [[block]]       # An area with straight sides, such as a building, a table or a quay.     corners_m = [[4, 10], [6, 10], [6, 14], [4, 14]]     bottom_m = 0.7     top_m = 0.75      [[hill]]        # Round, and as high as its top in the middle.     north_m = 500     east_m = 200     height_m = 80     width_m = 600      [water]     current = { to_north_m_s = 0.2, to_east_m_s = 0 }     waves = { height_m = 0.3, period_s = 3, towards_deg = 90 }     "#, )?; assert_eq!(yard.block.len(), 1); assert_eq!(Surroundings::from_toml(&yard.to_toml()?)?, yard); # Ok::<(), brant_world::WorldError>(()) ```
+What is around a vehicle: walls, pillars, buildings, hills and the water.  A flight, a drive and a trip on the water all take the same description, and each vehicle meets what is in its way.  **Places are metres north and east of an origin, and heights are metres above it.** Whoever uses a description says where its origin is: in a room, that is the origin of the floor plan or of the local frame, and on the Earth, the place where the simulation starts. A `bottom_m` that is left out is below everything, and a `top_m` that is left out is above everything.  # Files  It is a TOML file, in which everything can be left out:
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |

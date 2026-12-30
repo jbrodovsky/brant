@@ -5,7 +5,7 @@
 //! straight leg from each to the next. An autopilot can follow these legs as they are.
 //!
 //! [`plan_mission`] makes a whole mission of it: a take-off, the route, a loiter at the goal and the way back. This is what
-//! `brant plan` does with a [`RouteConfig`](crate::config::RouteConfig).
+//! `brant fly` does through `[route]` with a [`RouteConfig`](crate::config::RouteConfig).
 //!
 //! **One rule says what the vehicle can fly**, in `plan/rule.rs`. Each step of the search is a leg by this rule, and so is
 //! each leg of the route.
@@ -38,11 +38,11 @@ use crate::fly::Abilities;
 
 pub use error::{Obstacle, PlaceProblem, RouteEnd, RouteError};
 pub use ground::{GroundError, GroundMap, Hill};
-pub use mission::{PlanError, plan_mission, write_mission};
+pub use mission::{PlanError, plan_mission, plan_sail_mission, write_mission};
 
 use ceiling::Ceiling;
 use rule::FlightRule;
-use search::cost_of_route;
+use search::{Search, cost_of_route};
 
 /// What a route is planned for. All places are on one tangent plane, and all heights are above the ellipsoid.
 #[derive(Debug, Clone)]
@@ -301,6 +301,40 @@ fn abilities_at(request: &RouteRequest, height: Length) -> Result<Abilities, Rou
             possible: abilities.speeds,
         })
     }
+}
+
+/// Plans a planar route on flat water between `start` and `goal` around `fences`.
+pub(crate) fn plan_planar_route(
+    water: &GroundMap,
+    fences: Vec<Geofence>,
+    start: PathPoint,
+    goal: PathPoint,
+    clearance: Length,
+    swing: Length,
+) -> Result<Vec<PathPoint>, RouteError> {
+    let rule = FlightRule::planar(fences, water, clearance, swing);
+    let check = |end, place| {
+        rule.check_room(place, place)
+            .map_err(|problem| RouteError::BadPlace { end, problem })
+    };
+    check(RouteEnd::Start, start)?;
+    check(RouteEnd::Goal, goal)?;
+    if way_between(start, goal) == Length::default() {
+        return Err(RouteError::NoLength);
+    }
+    if rule.can_fly_alone(start, goal) {
+        return Ok(vec![start, goal]);
+    }
+    let ends = [start, goal];
+    if let Some(route) = Search::new(&rule, ends, start.height).route() {
+        return Ok(route);
+    }
+    let in_the_way = (1..=rule.fences().len()).find(|number| {
+        let without = rule.without_fence(*number);
+        Search::new(&without, ends, start.height).route().is_some()
+    });
+    let obstacle = in_the_way.map_or(Obstacle::Several, |number| Obstacle::Fence { number });
+    Err(RouteError::NoWay { obstacle })
 }
 
 /// The way over the ground from one place to another.

@@ -10,7 +10,9 @@ that [motion capture](drivers.md#motion-capture) needs.
 
 ## Before you start
 
-Print tags from the `tag36h11` family, prepare a camera calibration tool (ROS `camera_calibration` or OpenCV), and install `brant` to inspect pictures with `brant tags`. To run the simulated flight example, use a source checkout of Brant with Rust installed.
+Print tags from the `tag36h11` family and prepare a camera calibration tool (ROS `camera_calibration` or OpenCV).
+Install [`brant`](../../learn/getting-started.md#install) to inspect pictures. To run the simulated flight example, use
+a source checkout of Brant with Rust installed.
 
 ## Steps
 
@@ -31,10 +33,34 @@ Every lens is a little different. The usual tools find its numbers from pictures
 [OpenCV](https://docs.opencv.org/4.x/d4/d94/tutorial_camera_calibration.html). `Camera::from_calibration` reads the YAML file of either.
 Calibrate at the size of picture that you will use.
 
-### Look at some pictures first
+### Locate pictures from a vehicle config
 
-`brant tags` says where pictures were taken. [Carry the vehicle around](../cli/tags.md) and compare that with a tape measure before
-anything flies by it.
+Add `[sensors.tags]` to a flight, drive or sail config. Choose an origin for the tag map and measure each tag from it.
+Enter the tag's black edge length and the direction its face points, clockwise from map north. For a tag on the
+floor or ceiling, use the direction its top edge points.
+
+```toml
+[sensors.tags]
+calibration = "camera.yaml"
+pictures = ["pictures/first.png", "pictures/second.jpg"]
+
+[sensors.tags.mounting]
+forward_m = 0.1
+
+[[sensors.tags.tags]]
+number = 0
+size_m = 0.2
+north_m = 5.0
+east_m = 0.0
+height_m = 1.5
+on = "wall"
+direction_deg = 180.0
+```
+
+Run the matching vehicle command with that config. The command writes `tags.txt` in the output folder when
+`pictures` contains at least one path and the vehicle command succeeds. Use PNG or JPEG images at the calibration
+resolution from the camera with its original lens distortion. With `[sensors]` in the config, include the other
+sensor sections the vehicle needs for its run.
 
 ### Fly by them
 
@@ -85,12 +111,22 @@ to the next, and the estimator takes them for noise.
 
 ## Check the result
 
-- Carry the vehicle around and compare `brant tags` positions against a tape measure before flying.
+- Carry the vehicle around and compare the reported poses in `tags.txt` against a tape measure.
+- The report gives one pose or a reason per picture:
+
+  ```text
+   north (m)   east (m)     up (m)  heading (°)  +- (m)  tags  picture
+        2.80       0.40       1.30           25    0.03     2  seen.png
+  away.png: no tag of the map is seen
+  ```
+
 - In the simulated `tags` example, 121 of 122 pictures locate the vehicle (mean 1.8 cm and worst 5.4 cm per picture; mean 2.4 cm and worst 9.3 cm for the autopilot) and the vehicle lands 0 cm from its start.
 
 ## Limits
 
 Only simulated pictures have been tested so far; real cameras also experience motion blur, shadows, glare and creased paper.
+Vehicle commands process saved pictures in batches. The [Rust flight example](#fly-by-them) uses observations as
+estimator inputs.
 
 One tag of 20 cm, seen from the side with a focal length of 560 pixels, and the lens and the place of the tag known exactly. The worst of 20
 pictures:
@@ -121,6 +157,5 @@ for another camera. With only one tag in the picture, a wrong place of that tag 
 
 ## Next
 
-- [Tags](../cli/tags.md): test pictures from the command line with `brant tags`.
 - [Sources of positions](outside.md#without-a-magnetometer): start and fly without GNSS or a magnetometer.
 - [Drivers](drivers.md#motion-capture): compare with OptiTrack motion capture.

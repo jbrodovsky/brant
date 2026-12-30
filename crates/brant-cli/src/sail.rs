@@ -74,3 +74,12 @@ pub fn check(config: &SailConfig) -> Result<(), FlightError> {
 pub fn warning(config: &SailConfig) -> Result<Option<String>, FlightError> {
     boat::warning(config)
 }
+
+/// Sails as [`run`] does and calls `warn` before a long simulation.
+///
+/// # Errors
+///
+/// Returns a [`FlightError`] if the trip can't be prepared or completed.
+pub fn run_with_warning(config: &SailConfig, warn: impl FnOnce(&str)) -> Result<FlightSummary, FlightError> {
+    boat::run_with_warning(config, warn)
+}

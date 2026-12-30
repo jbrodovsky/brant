@@ -94,7 +94,10 @@ fn a_vehicle_with_three_imus_flies_on_when_one_fails() {
             (ImuFailureKind::Drifts, ImuTrouble::Disagrees, 4.0),
         ] {
             let mut config = with_imus(vehicle, 3, &format!("failing_imu_{vehicle:?}_{kind:?}"));
-            config.source.imu_failure = vec![failure(kind)];
+            let brant_cli::config::FlightSource::Simulator { imu_failure, .. } = &mut config.source else {
+                panic!("expected simulator source");
+            };
+            *imu_failure = vec![failure(kind)];
             let summary = fly::run(&config).unwrap();
             let [switch] = summary.imu_switches[..] else {
                 panic!("{vehicle:?}, {kind:?}: not one switch: {summary}");
@@ -116,7 +119,10 @@ fn a_vehicle_with_three_imus_flies_on_when_one_fails() {
 #[test]
 fn the_summary_says_which_imu_took_over_and_why() {
     let mut config = with_imus(VehicleKind::Multirotor, 3, "imu_switch_line");
-    config.source.imu_failure = vec![failure(ImuFailureKind::Stops)];
+    let brant_cli::config::FlightSource::Simulator { imu_failure, .. } = &mut config.source else {
+        panic!("expected simulator source");
+    };
+    *imu_failure = vec![failure(ImuFailureKind::Stops)];
     let summary = fly::run(&config).unwrap().to_string();
     assert!(summary.contains("took over from IMU 0, which was silent."), "{summary}");
 }
@@ -124,7 +130,10 @@ fn the_summary_says_which_imu_took_over_and_why() {
 #[test]
 fn of_two_imus_the_one_that_stops_is_left() {
     let mut config = with_imus(VehicleKind::Multirotor, 2, "two_imus");
-    config.source.imu_failure = vec![failure(ImuFailureKind::Stops)];
+    let brant_cli::config::FlightSource::Simulator { imu_failure, .. } = &mut config.source else {
+        panic!("expected simulator source");
+    };
+    *imu_failure = vec![failure(ImuFailureKind::Stops)];
     let summary = fly::run(&config).unwrap();
     assert_eq!(summary.imu_switches.len(), 1, "{summary}");
     assert_flew_well(&summary);
@@ -133,7 +142,10 @@ fn of_two_imus_the_one_that_stops_is_left() {
 #[test]
 fn a_spare_imu_that_fails_changes_nothing() {
     let mut config = with_imus(VehicleKind::Multirotor, 3, "failing_spare_imu");
-    config.source.imu_failure = vec![ImuFailureConfig {
+    let brant_cli::config::FlightSource::Simulator { imu_failure, .. } = &mut config.source else {
+        panic!("expected simulator source");
+    };
+    *imu_failure = vec![ImuFailureConfig {
         imu: 2,
         ..failure(ImuFailureKind::Jumps)
     }];
@@ -180,7 +192,10 @@ fn a_vehicle_does_not_take_off_without_all_its_imus() {
         let mut config = FlightConfig::read(&examples.join("three-imus.toml")).unwrap();
         config.mission.as_mut().unwrap().file = examples.join("demo/mission.toml");
         config.output.folder = folder(&format!("grounded_imu_{imu}_{kind:?}"));
-        config.source.imu_failure = vec![ImuFailureConfig { imu, ..failure(kind) }];
+        let brant_cli::config::FlightSource::Simulator { imu_failure, .. } = &mut config.source else {
+            panic!("expected simulator source");
+        };
+        *imu_failure = vec![ImuFailureConfig { imu, ..failure(kind) }];
         let error = fly::run(&config).unwrap_err().to_string();
         assert!(error.contains(expected), "no {expected} in: {error}");
     }
@@ -210,7 +225,10 @@ fn a_noisy_spare_imu_is_named_and_does_no_harm() {
 fn a_failure_that_cannot_be_is_refused() {
     let with = |failure| {
         let mut config = with_imus(VehicleKind::Multirotor, 1, "refused_imu_failure");
-        config.source.imu_failure = vec![failure];
+        let brant_cli::config::FlightSource::Simulator { imu_failure, .. } = &mut config.source else {
+            panic!("expected simulator source");
+        };
+        *imu_failure = vec![failure];
         fly::run(&config).unwrap_err().to_string()
     };
     let stops = failure(ImuFailureKind::Stops);

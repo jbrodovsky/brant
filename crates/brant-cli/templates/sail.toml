@@ -11,6 +11,8 @@
 
 # ------------------------------------------------------------------ The water
 
+# "simulator" simulates water; "recording" replays an existing .mcap log.
+# "hardware" records from Linux devices.
 [source]
 kind = "simulator"
 # A whole number. Another one gives other errors of the sensors and other waves.
@@ -24,6 +26,10 @@ date = 2026-06-21
 # fails if it touches one. With a [water] in there, leave out the current and the
 # waves below.
 #surroundings = "my-surroundings.toml"
+# Only with `kind = "recording"`: the recorded .mcap log to replay, and whether
+# to align from stationary samples at its start instead of its recorded start.
+#path = "sail.mcap"
+#align = false
 
 # Where the boat is moored. It is let go when it knows where it is.
 [source.start]
@@ -92,6 +98,41 @@ course_deg = 0.0
 
 # "two-propellers" is the Otter, a boat of 2 m with two hulls. It turns because
 # one propeller pushes harder than the other.
+# Only with `kind = "hardware"` on Linux. Replace the simulator or recording
+# settings under [source] and its tables with these device settings.
+#[source.gnss]
+#port = "/dev/ttyACM0"
+#baud_rate = 38400
+#interval_s = 0.2
+#latency_s = 0.05
+
+#[source.imu]
+#bus = "/dev/spidev0.0"
+#bus_speed_hz = 8000000
+#rate_hz = 1000
+#x_axis = "forward"
+#y_axis = "left"
+
+# Optional for hardware. Use this in place of a simulated [source.start].
+# [source.start]
+# heading_deg = 90.0
+# heading_sigma_deg = 5.0
+
+# Optional OptiTrack motion capture, with the hall surveyed in WGS84.
+#[source.mocap]
+#interface = "192.168.1.20"
+#motive = "192.168.1.10"
+#motive_port = 1510
+#rigid_body = 1
+#latitude_deg = 45.0
+#longitude_deg = 10.0
+#height_m = 250.0
+#x_axis_deg = 0.0
+#up = "y"
+#lever_arm_m = [0.0, 0.0, 0.0]
+#position_sigma_m = 0.005
+#heading_sigma_deg = 1.0
+
 [vehicle]
 kind = "two-propellers"
 
@@ -179,6 +220,47 @@ kind = "two-propellers"
 #interval_s = 0.02
 
 # ---------------------------------------------------- The parts of the autopilot
+
+# Locate these pictures in the tag map and write tags.txt. Optional.
+#[sensors.tags]
+#calibration = "camera.yaml"
+#pictures = ["frame.png"]
+
+# From the point whose place you want, usually the IMU, to the lens. With all angles
+# at zero, the camera looks ahead. A pitch of -90 lets it look down.
+#[sensors.tags.mounting]
+#forward_m = 0.0
+#right_m = 0.0
+#down_m = 0.0
+#roll_deg = 0.0
+#pitch_deg = 0.0
+#heading_deg = 0.0
+
+# How exact everything is, as standard deviations.
+#[sensors.tags.uncertainty]
+# Of a corner in the picture. It is more if the vehicle shakes.
+#corner_px = 0.3
+# Of the places of the tags, as you have measured them.
+#place_m = 0.01
+# Of how the tags and the camera are turned.
+#turn_deg = 0.5
+
+# Each tag, of the family tag36h11. North, east and height count from any point that
+# you like.
+#[[sensors.tags.tags]]
+#number = 0
+# One edge of the black square, without the white margin.
+#size_m = 0.2
+#north_m = 5.0
+#east_m = 0.0
+#height_m = 1.5
+# "wall", "floor" or "ceiling".
+#on = "wall"
+# Which way the wall faces, clockwise from north. A tag that you see when you look
+# north faces south, which is 180. On a floor or a ceiling, it is where the upper edge
+# of the tag points.
+#direction_deg = 180.0
+
 
 # What works out where the vehicle is. "ekf" is an extended Kalman filter, and
 # "ukf" an unscented one.
@@ -279,7 +361,7 @@ file = "mission.toml"
 #geoid_height_m = 0.0
 # Only for an aircraft.
 #loiter_radius_m = 120.0
-# A mission file whose fences and heights hold, whatever the ground station wants.
+# A mission file whose fences hold, whatever the ground station wants.
 # Its items aren't flown.
 #fences = "mission.toml"
 
@@ -289,6 +371,17 @@ file = "mission.toml"
 #latitude_deg = 45.0
 #longitude_deg = 10.0
 #height_m = 250.0
+
+# Use [route] in place of [mission] to plan from the mooring around fences.
+#[route]
+#clearance_m = 2.0
+#[route.goal]
+#north_m = 40.0
+#east_m = 20.0
+#loiter_s = 10.0
+#[[route.fence]]
+#kind = "keep-out"
+#corners_m = [[10.0, 0.0], [15.0, 0.0], [15.0, 5.0], [10.0, 5.0]]
 
 # How well the boat has to know where it is before it is let go, as standard
 # deviations; that of the position is for north and east together. An ordinary

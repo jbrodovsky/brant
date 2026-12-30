@@ -476,9 +476,11 @@ fn a_local_frame_is_only_suggested_where_it_works() {
         ("fly", format!("{flight}[arming]\nmost_imu_noise = 5.0\n"), false),
     ] {
         fs::write(&path, &file).unwrap();
-        let output = Command::new(env!("CARGO_BIN_EXE_brant"))
-            .args([command.as_ref(), path.as_os_str()])
-            .output();
+        let mut run = Command::new(env!("CARGO_BIN_EXE_brant"));
+        if command == "budget" {
+            run.arg("doctor");
+        }
+        let output = run.arg(command).arg(&path).output();
         let error = String::from_utf8(output.unwrap().stderr).unwrap();
         assert!(
             error.contains("[source.start]") && error.contains("latitude_deg"),
@@ -594,8 +596,11 @@ fn a_flight_in_a_local_frame_refuses_what_is_only_on_the_earth() {
         ),
         (
             "fly",
-            good.replace("\"simulator\"", "\"recording\""),
-            ["recording", "strapdown replay"],
+            good.replace(
+                "kind = \"simulator\"\nseed = 1",
+                "kind = \"recording\"\npath = \"room.mcap\"",
+            ),
+            ["navigation frame", "simulation"],
         ),
         ("fly", good.replace(&mission, ""), ["[mission]", "[mavlink]"]),
         (
@@ -606,9 +611,11 @@ fn a_flight_in_a_local_frame_refuses_what_is_only_on_the_earth() {
         ("budget", good, ["[navigation]", "budget"]),
     ] {
         fs::write(&path, file).unwrap();
-        let output = Command::new(env!("CARGO_BIN_EXE_brant"))
-            .args([command.as_ref(), path.as_os_str()])
-            .output();
+        let mut run = Command::new(env!("CARGO_BIN_EXE_brant"));
+        if command == "budget" {
+            run.arg("doctor");
+        }
+        let output = run.arg(command).arg(&path).output();
         let error = String::from_utf8(output.unwrap().stderr).unwrap();
         assert!(words.iter().all(|word| error.contains(word)), "{error}");
     }
@@ -754,7 +761,10 @@ fn the_examples_of_local_frames_can_be_read() {
     let flight = FlightConfig::read(&examples.join("room.toml")).unwrap();
     let trip = SailConfig::read(&examples.join("harbour.toml")).unwrap();
     assert!(flight.local_frame.is_some() && trip.local_frame.is_some());
-    assert_eq!(flight.source.start, None);
+    assert!(matches!(
+        flight.source,
+        brant_cli::config::FlightSource::Simulator { start: None, .. }
+    ));
     let (drive, unused) = DriveFile::read_in(&examples.join("drive.toml"), Some(FrameKind::Local)).unwrap();
     assert_eq!((drive.navigation.frame, unused), (Some(FrameKind::Local), None));
 }

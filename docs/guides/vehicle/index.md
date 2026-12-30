@@ -52,7 +52,7 @@ the log and the plot are in target/flight
 ![Seen from above: a square of 30 m. The true track and the one of the navigation are less than a metre apart most of the time, and the fixes are scattered round them.](../../figures/starter.svg)
 
 These numbers are from the true state, which the autopilot never sees. The log is `flight.mcap`, and
-[`brant replay`](../cli/replay.md) can run it
+[`brant fly --replay`](../cli/fly.md#replay-a-flight) can run it
 through other filters.
 
 ### 2. Put in your numbers

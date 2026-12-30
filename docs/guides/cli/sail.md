@@ -10,6 +10,8 @@ starter file with [`brant setup sail`](setup.md).
 
 ## Steps
 
+### Run a boat mission
+
 1. Run `brant sail` with a boat config:
 
    ```bash
@@ -32,6 +34,37 @@ starter file with [`brant setup sail`](setup.md).
 Override `--seed`, `--output` or `--json` on the command line; see the
 [command-line reference](../../reference/cli.md#brant-sail) for all CLI options and the
 [`sail` config reference](../../reference/config-sail.md) for all config keys, units and defaults.
+
+### Plan a route around fences
+
+Replace `[mission]` with `[route]` to set the destination and let Brant plan a route from the mooring and back.
+Coordinates count north and east in metres from the mooring. Use `[[route.fence]]` to describe areas to stay in or
+out of, using the same polygon format as a [mission](../../concepts/missions.md).
+
+```toml
+[route]
+clearance_m = 5.0
+
+[route.goal]
+north_m = 30.0
+east_m = 50.0
+loiter_s = 20.0
+```
+
+### Use a recording or real sensors
+
+Replay a boat log through one estimator:
+
+```bash
+brant sail --replay target/sail/sail.mcap --output target/sail-replay
+```
+
+To specify an estimator and keep the input path in a config, use `[source]` with `kind = "recording"` and `path`,
+`[estimator]`, and `[output]`, as in [flight replay](fly.md#replay-a-flight). Replay writes `replay.mcap` and
+`track.svg` in the output folder.
+
+To record from connected GNSS and IMU devices on Linux, use [`[source] kind = "hardware"`](../vehicle/hardware.md).
+To locate pictures against a surveyed AprilTag map, add [`[sensors.tags]`](../extending/tags.md#locate-pictures-from-a-vehicle-config).
 
 ## Check the result
 
@@ -74,6 +107,8 @@ The log and the plots are in target/sail.
 
 **The same config produces the same files, bit for bit, on the same machine.**
 
+With `[route]`, the output folder also contains the generated `mission.toml`.
+
 The boat cruises at 1.5 m/s over the ground and 2.8 m/s through the water at most, so currents above 1.3 m/s are refused
 before start:
 
@@ -91,8 +126,7 @@ error: [source.current]: it flows at 1.6 m/s. The boat goes 2.8 m/s through the 
 
 ## Next
 
-- Inspect `sail.mcap` with [`brant-view`](view.md), [`brant doctor`](doctor.md), [`brant outage`](outage.md) or
-  [`brant replay`](replay.md).
+- Inspect `sail.mcap` with [`brant-view`](view.md) or [`brant doctor`](doctor.md).
 - Read [Boats](../../learn/flight/boats.md) to program boat missions in Rust.
 - Look up CLI options in the [command-line reference](../../reference/cli.md#brant-sail) and config keys in the
   [`sail` config reference](../../reference/config-sail.md).

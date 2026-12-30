@@ -126,9 +126,12 @@ corners_m = [[300, 0], [340, 0], [340, 40], [300, 40]]
 top_m = 30
 ```
 
-The way back counts, too. A vehicle can turn back from anywhere, and climbs to its return height there. So it isn't armed for a mission
-that passes below a volume if the return height is in it or above it. A robot on wheels or a boat passes below whatever begins above its
-start. [`brant plan`](../guides/cli/plan.md) finds a way around a volume, and never one over it or under it.
+The way back counts, too. A vehicle can turn back from anywhere, and climbs there to its return height, or to the higher end of the line that
+it was on. So it isn't armed for a mission that passes below a volume if one of these heights is in it or above it. A robot on wheels or a boat passes below whatever begins above its
+start. A [planned route](../guides/cli/fly.md#plan-a-route-around-hills-and-fences) goes a way around a volume, and never one over it or under it.
+
+**A vehicle returns in a straight line, and not around a fence.** The check before arming knows where a mission leads, and no more. Whoever
+flies by hand to the other side of a `keep-out` and then asks for a return has the vehicle fly right across it: bring it back first.
 
 #### Floor and ceiling
 
@@ -141,7 +144,8 @@ floor_m = 20
 ceiling_m = 120
 ```
 
-The vehicle isn't armed for a mission that leads out of them, or if it would return above its ceiling. `brant fly` returns 80 m
+The vehicle isn't armed for a mission that leads out of them, or if the height of its way back is above its ceiling, even if
+the mission has no waypoint to return from: it climbs there after a descent, too. `brant fly` returns 80 m
 high outdoors, and 1.5 m high in a room. In flight, the limits have no margin, as a fence has none: leave as much room as the
 vehicle may be off its height. The floor doesn't hold while it takes off, climbs back, returns or lands.
 

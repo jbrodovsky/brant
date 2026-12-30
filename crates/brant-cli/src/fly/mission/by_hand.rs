@@ -6,7 +6,7 @@ use brant_mavlink::mavlink::dialects::common::{MavCmd, MavFrame};
 use strapdown::uom::si::velocity::meter_per_second;
 
 use super::*;
-use crate::config::{FlightConfig, SailConfig};
+use crate::config::{FlightConfig, FlightSource, SailConfig};
 use crate::fly::made_up::scratch;
 use crate::fly::mission_setup;
 use crate::fly::vehicle::X500;
@@ -126,7 +126,8 @@ fn a_joystick_flies_a_multirotor_and_a_lost_link_stops_it() {
     config.output.folder = scratch("by_hand");
     let items = stay(MavFrame::MAV_FRAME_GLOBAL_RELATIVE_ALT);
     let (person, mavlink) = Person::new(items, config.mavlink.as_ref().unwrap());
-    let setup = mission_setup::<X500>(&config, Sources::All).unwrap();
+    let source = crate::fly::world::simulator_source(&config.source).unwrap();
+    let setup = mission_setup::<X500>(&config, &source, Sources::All).unwrap();
     let mut trip = Trip::new(setup, Orders::GroundStation(&mavlink, VehicleKind::Multirotor), person);
     trip.arm_and_hold();
     let start = trip.go_on(5.0, |person| person.hold_sticks([0, 0, 500, 0]));
@@ -154,7 +155,10 @@ fn a_joystick_flies_a_multirotor_through_a_room() {
     let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/room.toml");
     let mut config = FlightConfig::read(&example).unwrap();
     config.output.folder = scratch("by_hand_in_a_room");
-    config.source.surroundings = Some(example.with_file_name("hall.toml"));
+    let FlightSource::Simulator { surroundings, .. } = &mut config.source else {
+        panic!("not simulated");
+    };
+    *surroundings = Some(example.with_file_name("hall.toml"));
     let (person, mavlink) = Person::new(stay(MavFrame::MAV_FRAME_LOCAL_NED), &MavlinkConfig::default());
     config.mission = None;
     config.mavlink = Some(mavlink);
@@ -184,8 +188,8 @@ fn sail(example: &str, folder: &str, frame: MavFrame) {
     config.mission = None;
     config.mavlink = Some(mavlink);
     crate::fly::boat::check(&config).unwrap();
-    let setup = crate::fly::boat::setup(&config).unwrap();
-    let mut trip = Trip::new(setup, crate::fly::boat::orders(&config).unwrap(), person);
+    let setup = crate::fly::boat::setup(&config, crate::fly::sources::Sources::All).unwrap();
+    let mut trip = Trip::new(setup, crate::fly::boat::orders_of(&config).unwrap(), person);
     trip.arm_and_hold();
     let start = trip.go_on(5.0, |_| {});
     let ahead = trip.go_on(15.0, |person| person.hold_sticks([1_000, 0, 500, 0]));

@@ -6,10 +6,14 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use brant_cli::config::{CurrentConfig, DriveFile, FlightConfig, MissionSource, SailConfig, WavesConfig, WindConfig};
+use brant_cli::config::{
+    CurrentConfig, DriveFile, DriveSource, FlightConfig, FlightSource, MissionSource, SailConfig, SailSource,
+    WavesConfig, WindConfig,
+};
 use brant_cli::drive::{self, DriveConfig, DriveError, DriveSummary};
 use brant_cli::fly::{self, BadEnd, FlightError, FlightPart, FlightSummary};
 use brant_cli::sail;
+use strapdown_cli::log::{LogItem, LogReader};
 
 /// 40 m to the north and back, 10 m above the start.
 const NORTH: &str = r#"
@@ -58,6 +62,14 @@ fn example(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples").join(name)
 }
 
+/// Puts what is in this file around the vehicle.
+fn put_around(source: &mut FlightSource, file: PathBuf) {
+    let FlightSource::Simulator { surroundings, .. } = source else {
+        panic!("not simulated");
+    };
+    *surroundings = Some(file);
+}
+
 /// The multirotor in still air, on the Earth.
 fn flight(folder: &Path) -> FlightConfig {
     let mut config = FlightConfig::read(&example("multirotor.toml")).unwrap();
@@ -66,8 +78,10 @@ fn flight(folder: &Path) -> FlightConfig {
         file: folder.join("mission.toml"),
     });
     config.sensors = None;
-    config.source.wind = WindConfig::None {};
-    config.source.surroundings = Some(folder.join("around.toml"));
+    if let FlightSource::Simulator { wind, .. } = &mut config.source {
+        *wind = WindConfig::None {};
+    }
+    put_around(&mut config.source, folder.join("around.toml"));
     config.output.folder = folder.join("out");
     config
 }
@@ -76,14 +90,38 @@ fn trip(folder: &Path) -> SailConfig {
     let mut config = SailConfig::new(folder.join("mission.toml"), folder.join("out"));
     config.estimator.baro = true;
     config.estimator.mag = true;
-    config.source.surroundings = Some(folder.join("around.toml"));
+    let (surroundings, _, _) = water_of(&mut config);
+    *surroundings = Some(folder.join("around.toml"));
     config
+}
+
+/// What a trip says about its surroundings, its current and its waves.
+const fn water_of(
+    config: &mut SailConfig,
+) -> (
+    &mut Option<PathBuf>,
+    &mut Option<CurrentConfig>,
+    &mut Option<WavesConfig>,
+) {
+    let SailSource::Simulator {
+        surroundings,
+        current,
+        waves,
+        ..
+    } = &mut config.source
+    else {
+        panic!("not simulated");
+    };
+    (surroundings, current, waves)
 }
 
 fn drive_through(folder: &Path) -> Result<DriveSummary, DriveError> {
     let mut file = DriveFile::new(folder.join("out"));
-    file.source.rooms = Some(folder.join("rooms.toml"));
-    file.source.surroundings = Some(folder.join("around.toml"));
+    file.source = DriveSource::Simulator {
+        seed: 1,
+        rooms: Some(folder.join("rooms.toml")),
+        surroundings: Some(folder.join("around.toml")),
+    };
     file.goal = vec![brant_cli::config::PlaceConfig {
         north_m: 1.0,
         east_m: 1.0,
@@ -97,10 +135,18 @@ fn ran_into(result: Result<FlightSummary, FlightError>) -> (String, FlightPart) 
         Err(FlightError::EndedBadly {
             cause: BadEnd::RanInto(touched),
             part,
+            time,
             log,
             ..
         }) => {
-            assert!(log.unwrap().exists());
+            // The moment in which it touches is part of the log.
+            let truths = LogReader::open(&log.unwrap())
+                .unwrap()
+                .filter_map(|item| match item.unwrap().item {
+                    LogItem::Truth(truth) => Some(truth.time),
+                    _ => None,
+                });
+            assert_eq!(truths.last(), Some(time));
             (touched.to_string(), part)
         }
         Err(error) => panic!("{error}"),
@@ -139,9 +185,9 @@ fn a_multirotor_in_a_room_flies_round_the_pillar_and_not_through_a_wall() {
     config.mission = Some(MissionSource {
         file: example("room-mission.toml"),
     });
-    config.source.surroundings = Some(example("hall.toml"));
+    put_around(&mut config.source, example("hall.toml"));
     assert!(fly::run(&config).unwrap().mission.unwrap().touchdown.is_some());
-    config.source.surroundings = Some(folder.join("around.toml"));
+    put_around(&mut config.source, folder.join("around.toml"));
     assert_eq!(
         ran_into(fly::run(&config)),
         ("wall 1 (glass)".to_owned(), FlightPart::Item(2))
@@ -168,13 +214,14 @@ fn water_can_be_in_either_file() {
     let folder = folder("water", water);
     let around = trip(&folder);
     let mut source = around.clone();
-    source.source.surroundings = None;
     source.output.folder = folder.join("other");
-    source.source.current = CurrentConfig {
+    let (surroundings, current, waves) = water_of(&mut source);
+    let file = surroundings.take();
+    *current = Some(CurrentConfig {
         to_north_m_s: 0.1,
         to_east_m_s: 0.3,
-    };
-    source.source.waves = Some(WavesConfig {
+    });
+    *waves = Some(WavesConfig {
         height_m: 0.2,
         period_s: 2.5,
         towards_deg: 90.0,
@@ -182,9 +229,46 @@ fn water_can_be_in_either_file() {
     assert_eq!(sail::run(&around).unwrap(), sail::run(&source).unwrap());
     let log = |config: &SailConfig| fs::read(config.output.folder.join("sail.mcap")).unwrap();
     assert!(log(&around) == log(&source));
-    source.source.surroundings = around.source.surroundings;
+    *water_of(&mut source).0 = file;
     let error = sail::check(&source).unwrap_err().to_string();
     assert!(error.contains("leave out `current` and `waves`"), "{error}");
+    // Still water is said, too.
+    let (_, current, waves) = water_of(&mut source);
+    (*current, *waves) = (Some(CurrentConfig::default()), None);
+    let error = sail::check(&source).unwrap_err().to_string();
+    assert!(error.contains("leave out `current` and `waves`"), "{error}");
+}
+
+/// Its config has no section for the water, so nobody would find the mistake there.
+#[test]
+fn water_that_cannot_be_is_blamed_on_its_file() {
+    for (name, water, part) in [
+        ("fast", "current = { to_north_m_s = -1.4, to_east_m_s = 0 }", "current"),
+        (
+            "turned",
+            "waves = { height_m = 0.2, period_s = 2.5, towards_deg = 400 }",
+            "waves",
+        ),
+    ] {
+        let error = sail::check(&trip(&folder(name, &format!("[water]\n{water}\n")))).unwrap_err();
+        let error = error.to_string();
+        assert!(
+            error.contains(&format!("{part} in [water] of ")) && error.contains("around.toml"),
+            "{error}"
+        );
+        assert!(!error.contains("[source"), "{error}");
+    }
+}
+
+/// Hills mean nothing in a building, whose floor is level.
+#[test]
+fn a_robot_drives_through_a_hill_and_never_starts_in_a_block() {
+    let hill = "[[hill]]\nnorth_m = 2\neast_m = 3\nheight_m = 1\nwidth_m = 20\n";
+    let summary = drive_through(&folder("hill", hill)).unwrap();
+    assert!(summary.is_success(), "{summary}");
+    let block = "[[block]]\ncorners_m = [[0.2, 0.2], [1.8, 0.2], [1.8, 1.8], [0.2, 1.8]]\n";
+    let error = drive_through(&folder("in_a_block", block)).unwrap_err().to_string();
+    assert!(error.contains("[source]") && error.contains("surroundings"), "{error}");
 }
 
 /// The lidar doesn't see what is lower than itself, and the robot passes under a table.
@@ -251,7 +335,7 @@ fn what_cannot_be_is_refused_before_anything_is_written() {
         );
     }
     let mut legs = FlightConfig::read(&example("multirotor.toml")).unwrap();
-    legs.source.surroundings = Some(on_the_start.join("around.toml"));
+    put_around(&mut legs.source, on_the_start.join("around.toml"));
     let error = fly::check(&legs).unwrap_err().to_string();
     assert!(error.contains("legs begin in the air"), "{error}");
 }

@@ -57,5 +57,5 @@ fixes reach the filter.
 ## Next
 
 - [Drivers](../extending/drivers.md) for configuring `with_delayed_horizon` in firmware.
-- [Replay a log](replay.md) to compare late-measurement modes on a recorded flight.
+- [Compare filters](doctor.md#compare-filters-on-a-recording) with different late-measurement modes on a recorded flight.
 - Look up `delay_s` and `late_measurements` in the [`fly` config reference](../../reference/config-fly.md).

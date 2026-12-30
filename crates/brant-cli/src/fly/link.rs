@@ -100,6 +100,13 @@ impl Link {
         self.is_closed = true;
     }
 
+    /// Leaves alone what a ground station has sent while the time was held.
+    pub(crate) fn drop_what_waits(&mut self) {
+        if let LinuxEnd::GroundStation(ground_station) = &mut self.linux {
+            ground_station.drop_what_waits();
+        }
+    }
+
     /// Brings to the other end what each side has to say at the time `now`, after the commander's step. Returns what is
     /// for its next step.
     pub(crate) fn exchange(

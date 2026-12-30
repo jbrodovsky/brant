@@ -8,6 +8,8 @@
 # its unit. An unknown key is an error. --to, --planar, --geodetic, --rooms, --seed
 # and --output on the command line win over this file.
 
+# "simulator" simulates rooms; "recording" replays an existing drive .mcap log.
+# "hardware" records from Linux devices.
 [source]
 kind = "simulator"
 # The same seed gives the same drive. Another one gives other errors of the
@@ -17,6 +19,43 @@ seed = 1
 #rooms = "my-rooms.toml"
 # What else stands in the rooms, in a file of its own.
 #surroundings = "my-surroundings.toml"
+# Only with `kind = "recording"`: the recorded .mcap drive log to replay.
+#path = "drive.mcap"
+
+# Only with `kind = "hardware"` on Linux. Replace the simulator or recording
+# settings under [source] and its tables with these device settings.
+#[source.gnss]
+#port = "/dev/ttyACM0"
+#baud_rate = 38400
+#interval_s = 0.2
+#latency_s = 0.05
+
+#[source.imu]
+#bus = "/dev/spidev0.0"
+#bus_speed_hz = 8000000
+#rate_hz = 1000
+#x_axis = "forward"
+#y_axis = "left"
+
+# Optional initial heading for hardware.
+#[source.start]
+#heading_deg = 90.0
+#heading_sigma_deg = 5.0
+
+# Optional OptiTrack motion capture, with the hall surveyed in WGS84.
+#[source.mocap]
+#interface = "192.168.1.20"
+#motive = "192.168.1.10"
+#motive_port = 1510
+#rigid_body = 1
+#latitude_deg = 45.0
+#longitude_deg = 10.0
+#height_m = 250.0
+#x_axis_deg = 0.0
+#up = "y"
+#lever_arm_m = [0.0, 0.0, 0.0]
+#position_sigma_m = 0.005
+#heading_sigma_deg = 1.0
 
 # The frame in which the robot navigates. "local" is that of the floor plan, which
 # is nowhere on the Earth. "geodetic" is the Earth: the log then has places there,
@@ -85,6 +124,47 @@ kind = "wheels"
 # "small", the kind that small robots have, or "ld19".
 #model = "small"
 
+# Locate these pictures in the tag map and write tags.txt. Optional.
+#[sensors.tags]
+#calibration = "camera.yaml"
+#pictures = ["frame.png"]
+
+# From the point whose place you want, usually the IMU, to the lens. With all angles
+# at zero, the camera looks ahead. A pitch of -90 lets it look down.
+#[sensors.tags.mounting]
+#forward_m = 0.0
+#right_m = 0.0
+#down_m = 0.0
+#roll_deg = 0.0
+#pitch_deg = 0.0
+#heading_deg = 0.0
+
+# How exact everything is, as standard deviations.
+#[sensors.tags.uncertainty]
+# Of a corner in the picture. It is more if the vehicle shakes.
+#corner_px = 0.3
+# Of the places of the tags, as you have measured them.
+#place_m = 0.01
+# Of how the tags and the camera are turned.
+#turn_deg = 0.5
+
+# Each tag, of the family tag36h11. North, east and height count from any point that
+# you like.
+#[[sensors.tags.tags]]
+#number = 0
+# One edge of the black square, without the white margin.
+#size_m = 0.2
+#north_m = 5.0
+#east_m = 0.0
+#height_m = 1.5
+# "wall", "floor" or "ceiling".
+#on = "wall"
+# Which way the wall faces, clockwise from north. A tag that you see when you look
+# north faces south, which is 180. On a floor or a ceiling, it is where the upper edge
+# of the tag points.
+#direction_deg = 180.0
+
+
 # A map that the robot has already, from the output folder of another drive. It
 # doesn't map the rooms then. Say where it stands on the map: how far north and east
 # of the origin, and where it points, from north towards east.
@@ -116,7 +196,7 @@ east_m = 1.0
 #corners_m = [[4.6, 5.0], [4.6, 7.0], [6.4, 7.0], [6.4, 5.0]]
 #speed_m_s = 0.2
 
-# In place of goals: a ground station that speaks MAVLink, such as QGroundControl.
+# In place of goals and zones: a ground station that speaks MAVLink, such as QGroundControl.
 # It plans a mission, and a joystick there can steer the robot, which maps the rooms
 # as it goes. MAVLink has no passwords: whoever can send something to `listen` can
 # command it.
@@ -131,7 +211,7 @@ east_m = 1.0
 #geoid_height_m = 0.0
 # Only for an aircraft.
 #loiter_radius_m = 120.0
-# A mission file whose fences and heights hold, whatever the ground station wants.
+# A mission file whose fences hold, whatever the ground station wants.
 # Its items aren't flown.
 #fences = "mission.toml"
 
@@ -141,6 +221,18 @@ east_m = 1.0
 #latitude_deg = 45.0
 #longitude_deg = 10.0
 #height_m = 250.0
+
+# Optional planner preferences for the goals and zones above.
+#[route]
+#clearance_m = 0.05
+#margin_m = 0.25
+#speed_m_s = 0.5
+#patience_s = 10.0
+
+# Optional estimator for a hardware recording.
+#[estimator]
+#kind = "ekf"
+#imu = "icm42688p"
 
 [output]
 # It is made if there is none.

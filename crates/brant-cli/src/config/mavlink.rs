@@ -45,7 +45,7 @@ pub struct MavlinkConfig {
     /// Unit: metres. Default: `120.0`.
     pub loiter_radius_m: f64,
     /// Where the local frame of `ODOMETRY` messages has its origin, for a vehicle on the Earth. Without it, they are refused.
-    /// Unit: none (dimensionless or a table). Default: `"127.0.0.1:14550"`.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub odometry: Option<OdometryConfig>,
     /// A mission file whose fences and height limits hold for whatever the ground station wants. Its items aren't flown. Over MAVLink
     /// itself, no fence can be set. The path is relative to the folder in which the program runs.

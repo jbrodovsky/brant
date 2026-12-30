@@ -23,7 +23,7 @@ class Replay:
     """Where ``replay.mcap`` and ``track.svg`` are."""
 
 
-def replay(
+def compare(
     log: AnyPath,
     output: AnyPath,
     estimators: Sequence[Mapping[str, Any]] = ({"kind": "ekf"},),
@@ -31,10 +31,10 @@ def replay(
 ) -> Replay:
     """Run a `log` through these `estimators`, and put the results into the folder `output`.
 
-    The `log` is one of `fly` or a ``.mcap`` file that `convert` made. The `estimators` and the other `sections`
-    are those of a config for ``brant replay``. This takes the fixes away for 30 s, again and again::
+    The `log` is a geodetic ``.mcap`` file from `fly`, `sail` or `convert`. The `estimators` and the other `sections`
+    are those of a config for ``brant doctor compare``. This takes the fixes away for 30 s, again and again::
 
-        brant.replay(log, "out", withhold={"kind": "outages", "on_s": 60.0, "off_s": 30.0})
+        brant.compare(log, "out", withhold={"kind": "outages", "on_s": 60.0, "off_s": 30.0})
     """
     config = {
         "source": {"kind": "recording", "path": str(Path(log).resolve()), **sections.pop("source", {})},
@@ -43,5 +43,13 @@ def replay(
         **sections,
     }
     with config_file(config) as path, results_file(".json") as results:
-        run("replay", path, "--json", results)
-        return Replay(table(read_json(results)["filters"], "name", "segments"), Path(output))
+        run("doctor", "compare", path, "--json", results)
+        return _replay_results(read_json(results), output)
+
+
+replay = compare
+"""Run a log through navigation filters. See `compare`."""
+
+
+def _replay_results(results: dict[str, Any], output: AnyPath) -> Replay:
+    return Replay(table(results["filters"], "name", "segments"), Path(output))

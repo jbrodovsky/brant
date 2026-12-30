@@ -4,8 +4,8 @@ use std::fs;
 use std::path::Path;
 
 use brant_cli::config::{
-    ArmingConfig, ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GuidanceConfig,
-    LegConfig, Output, SimulatorKind, SimulatorSource, StartConfig, VehicleConfig, VehicleKind, WindConfig,
+    ArmingConfig, ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, FlightSource,
+    GuidanceConfig, LegConfig, Output, StartConfig, VehicleConfig, VehicleKind, WindConfig,
 };
 use strapdown::uom::si::f64::{Angle, Length};
 use strapdown::uom::si::{angle, length};
@@ -31,8 +31,8 @@ fn flight(map: &Map, route: &[[f64; 3]], bearing: f64, guidance: GuidanceConfig,
         speed_m_s: map.speed,
     };
     FlightConfig {
-        source: SimulatorSource {
-            kind: SimulatorKind::Simulator,
+        route: None,
+        source: FlightSource::Simulator {
             seed: 11,
             date: Some(Date {
                 year: 2026,
@@ -82,7 +82,13 @@ fn true_track(map: &Map, config: &FlightConfig) -> Vec<[f64; 3]> {
         latitude: Angle::new::<angle::degree>(LATITUDE),
         longitude: Angle::new::<angle::degree>(LONGITUDE),
     };
-    let height = Length::new::<length::meter>(config.source.start.unwrap().height_m);
+    let FlightSource::Simulator {
+        start: start_config, ..
+    } = &config.source
+    else {
+        panic!("expected simulator source");
+    };
+    let height = Length::new::<length::meter>(start_config.unwrap().height_m);
     let plane = TangentPlane::new(Geodetic::new(start, height).unwrap());
     let log = LogReader::open(&config.output.folder.join("flight.mcap")).unwrap();
     log.filter_map(|record| match record.unwrap().item {

@@ -1,6 +1,6 @@
 # Convert a flight log
 
-Turn a PX4 (`.ulg`) or ArduPilot (`.bin`) flight log into a replayable `.mcap` recording for [`brant replay`](replay.md),
+Turn a PX4 (`.ulg`) or ArduPilot (`.bin`) flight log into an MCAP recording for [flight replay](fly.md#replay-a-flight),
 or export any PX4, ArduPilot or Brant log to a `.parquet` table for data analysis.
 
 ## Before you start
@@ -20,19 +20,13 @@ brant convert flight.ulg -o target/flight.mcap
 Use `--gnss-delay-s` to set a GNSS fix delay explicitly (especially for ArduPilot logs, which often omit it). See the
 [command-line reference](../../reference/cli.md#brant-convert) for all options.
 
-Then point a [`brant replay`](replay.md) config at the converted file:
+Then run one filter on the converted file:
 
-```toml
-[source]
-kind = "recording"
-path = "target/flight.mcap"
-
-[[estimator]]
-kind = "ekf"
-
-[output]
-folder = "target/replay"
+```bash
+brant fly --replay target/flight.mcap --output target/replay
 ```
+
+Use [`brant doctor compare`](doctor.md#compare-filters-on-a-recording) to run several filters on the same file.
 
 The recording includes IMU samples, fixes from the first GNSS receiver, barometer, magnetometer and real airspeed samples
 (synthetic ground-speed-minus-wind or thrust-derived airspeed from PX4 is omitted). Each segment starts 2 s before first
@@ -114,14 +108,15 @@ than ranking filters.
   `SDLOG_PROFILE` for full-rate logs.
 - **No GNSS antenna lever arm is written.** Set `gnss_lever_arm_m` on the estimator if the antenna is offset.
 - **Logs without GNSS cannot initialize replay** (50 of 243 public logs had no fix).
-- **A log in a [local frame](navigation-frame.md) becomes only a table.** It is nowhere on the Earth, where the filters of `replay` need a
-  place. That is the log of a [`drive`](drive.md) unless you chose `--geodetic`, and of `brant fly --planar` and `brant sail --planar`.
+- **Use Parquet to export a log in a [local frame](navigation-frame.md).** The filters of `brant doctor compare` use geodetic logs. That is the log of a [`drive`](drive.md) unless you chose `--geodetic`, and of `brant fly --planar` and `brant sail --planar`.
 - **Parquet tables omit non-numeric events** (resets, faults: use `brant doctor --json`) and Brant logs omit `imu` and
+- **Parquet tables omit non-numeric events** such as resets and faults. Use `brant doctor check LOG --json FILE` for
+  those events. Brant logs omit `imu` and
   `attitude` in Parquet export. Tables are uncompressed (median 0.57× original log size across 269 real logs) and contain
   raw GNSS coordinates, so check before sharing.
 
 ## Next
 
-- [Replay the converted log](replay.md) through EKF, UKF or custom settings.
+- [Replay the converted log](fly.md#replay-a-flight) with your estimator settings.
 - Analyze logs directly [from Python](python.md) as Polars data frames.
 - Look up all `brant convert` options in the [command-line reference](../../reference/cli.md#brant-convert).

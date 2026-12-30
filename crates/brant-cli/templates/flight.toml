@@ -11,6 +11,8 @@
 
 # ------------------------------------------------------------------ The world
 
+# "simulator" simulates the world; "recording" replays an existing .mcap log.
+# "hardware" records from Linux devices.
 [source]
 kind = "simulator"
 # A whole number. Another one gives other errors of the sensors and other gusts.
@@ -25,6 +27,10 @@ date = 2026-06-21
 # Walls, buildings and hills around the vehicle, in a file of their own. The
 # flight fails if it touches one. Only for a flight from the ground.
 #surroundings = "my-surroundings.toml"
+# Only with `kind = "recording"`: the recorded .mcap log to replay, and whether
+# to align from stationary samples at its start instead of its recorded start.
+#path = "flight.mcap"
+#align = false
 
 # Where the flight starts. With legs, the vehicle is in the air already. With a
 # mission or a ground station, it stands on the ground.
@@ -70,6 +76,41 @@ kind = "none"
 # second. One of the two is needed for "jumps" and "drifts" alone.
 #gyro_rad_s = [0.0, 0.0, 0.0]
 #accel_m_s2 = [0.0, 0.0, 0.0]
+
+# Only with `kind = "hardware"` on Linux. Replace the simulator or recording
+# settings under [source] and its tables with these device settings.
+#[source.gnss]
+#port = "/dev/ttyACM0"
+#baud_rate = 38400
+#interval_s = 0.2
+#latency_s = 0.05
+
+#[source.imu]
+#bus = "/dev/spidev0.0"
+#bus_speed_hz = 8000000
+#rate_hz = 1000
+#x_axis = "forward"
+#y_axis = "left"
+
+# Optional for hardware. Use this in place of a simulated [source.start].
+# [source.start]
+# heading_deg = 90.0
+# heading_sigma_deg = 5.0
+
+# Optional OptiTrack motion capture, with the hall surveyed in WGS84.
+#[source.mocap]
+#interface = "192.168.1.20"
+#motive = "192.168.1.10"
+#motive_port = 1510
+#rigid_body = 1
+#latitude_deg = 45.0
+#longitude_deg = 10.0
+#height_m = 250.0
+#x_axis_deg = 0.0
+#up = "y"
+#lever_arm_m = [0.0, 0.0, 0.0]
+#position_sigma_m = 0.005
+#heading_sigma_deg = 1.0
 
 # --------------------------------------------- The frame that it navigates in
 
@@ -210,6 +251,47 @@ kind = "multirotor"
 
 # ---------------------------------------------------- The parts of the autopilot
 
+# Locate these pictures in the tag map and write tags.txt. Optional.
+#[sensors.tags]
+#calibration = "camera.yaml"
+#pictures = ["frame.png"]
+
+# From the point whose place you want, usually the IMU, to the lens. With all angles
+# at zero, the camera looks ahead. A pitch of -90 lets it look down.
+#[sensors.tags.mounting]
+#forward_m = 0.0
+#right_m = 0.0
+#down_m = 0.0
+#roll_deg = 0.0
+#pitch_deg = 0.0
+#heading_deg = 0.0
+
+# How exact everything is, as standard deviations.
+#[sensors.tags.uncertainty]
+# Of a corner in the picture. It is more if the vehicle shakes.
+#corner_px = 0.3
+# Of the places of the tags, as you have measured them.
+#place_m = 0.01
+# Of how the tags and the camera are turned.
+#turn_deg = 0.5
+
+# Each tag, of the family tag36h11. North, east and height count from any point that
+# you like.
+#[[sensors.tags.tags]]
+#number = 0
+# One edge of the black square, without the white margin.
+#size_m = 0.2
+#north_m = 5.0
+#east_m = 0.0
+#height_m = 1.5
+# "wall", "floor" or "ceiling".
+#on = "wall"
+# Which way the wall faces, clockwise from north. A tag that you see when you look
+# north faces south, which is 180. On a floor or a ceiling, it is where the upper edge
+# of the tag points.
+#direction_deg = 180.0
+
+
 # What works out where the vehicle is. "ekf" is an extended Kalman filter, and
 # "ukf" an unscented one.
 [estimator]
@@ -333,9 +415,37 @@ height_m = 250.0
 speed_m_s = 5.0
 
 # A mission from the ground to the ground, in a file of its own. `brant setup
-# mission` prints one, and `brant plan` makes one that goes around obstacles.
+# mission` prints one, or use the route settings below to plan around obstacles.
 #[mission]
 #file = "mission.toml"
+
+# Plan a flight around hills and fences. Use [route] in place of [[leg]],
+# [mission] and [mavlink]. Either name a route file with matching vehicle and
+# start height, or use the inline settings below without `file`.
+#[route]
+#file = "examples/route.toml"
+#clearance_m = 20.0
+#wind_m_s = 5.0
+#take_off_height_m = 60.0
+#[route.goal]
+#north_m = 3500.0
+#east_m = 500.0
+#height_m = 120.0
+#loiter_s = 60.0
+#loiter_radius_m = 200.0
+#[route.ground]
+#south_m = -1500.0
+#west_m = -2500.0
+#north_m = 5000.0
+#east_m = 3000.0
+#[[route.hill]]
+#north_m = 2200.0
+#east_m = -900.0
+#height_m = 150.0
+#width_m = 1200.0
+#[[route.fence]]
+#kind = "keep-out"
+#corners_m = [[10.0, 0.0], [15.0, 0.0], [15.0, 5.0], [10.0, 5.0]]
 
 # How well a vehicle on the ground has to know where it is before it takes off,
 # as standard deviations; that of the position is for north and east together. An

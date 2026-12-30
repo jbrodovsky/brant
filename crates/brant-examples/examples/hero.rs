@@ -3,7 +3,7 @@
 use std::io::{Write, stdout};
 use std::path::Path;
 
-use brant_cli::config::{FlightConfig, WindConfig};
+use brant_cli::config::{FlightConfig, FlightSource, WindConfig};
 use brant_cli::fly;
 use brant_examples::figure::{FlightPoint, HeroFlight};
 use brant_examples::{ExampleResult, wants_figure};
@@ -24,12 +24,15 @@ fn demo() -> Result<f64, Box<dyn std::error::Error>> {
     config.output.folder = root.join("target/hero");
     let summary = fly::run(&config)?;
     let outage = summary.outage.ok_or("demo has no GNSS outage")?;
-    let WindConfig::Steady {
-        to_north_m_s,
-        to_east_m_s,
-    } = config.source.wind
+    let FlightSource::Simulator {
+        wind: WindConfig::Steady {
+            to_north_m_s,
+            to_east_m_s,
+        },
+        ..
+    } = config.source
     else {
-        return Err("demo needs a steady wind".into());
+        return Err("demo needs a simulated flight with a steady wind".into());
     };
     let track = track(&config.output.folder.join("flight.mcap"))?;
     let hero = HeroFlight {
@@ -85,14 +88,14 @@ fn track(path: &Path) -> Result<Vec<FlightPoint>, Box<dyn std::error::Error>> {
 mod tests {
     #[test]
     fn demo_still_matches_the_landing_figure_contract() {
-        use brant_cli::config::FlightConfig;
+        use brant_cli::config::{FlightConfig, FlightSource};
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let config = FlightConfig::read(&root.join("examples/demo/multirotor.toml")).unwrap();
-        let outage = config.source.gnss_outage.unwrap();
-        assert_eq!(
-            (outage.begin_s, outage.duration_s, config.source.seed),
-            (100.0, 30.0, 1)
-        );
+        let FlightSource::Simulator { gnss_outage, seed, .. } = config.source else {
+            panic!("demo must be simulated");
+        };
+        let outage = gnss_outage.unwrap();
+        assert_eq!((outage.begin_s, outage.duration_s, seed), (100.0, 30.0, 1));
         // Run the actual flight too: a guessed error cannot satisfy this check.
         assert_eq!(super::demo().unwrap().round(), 32.0);
     }

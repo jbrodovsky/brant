@@ -463,6 +463,8 @@ where
     /// Returns a [`Refusal`], and the vehicle goes on with what it does:
     ///
     /// - if it doesn't hold, also if that is because a failsafe has ended it;
+    /// - [`OutsideFence`](Refusal::OutsideFence) while it still climbs back to its floor, as for any other
+    ///   [`Request`] to stay out there;
     /// - a [`Fault`](Refusal::Fault) if it can't use the command as it flies now, such as one with a number that isn't finite. The
     ///   command is tried on a copy of its controllers first. Otherwise, it would fail in flight, and the actuators would go off.
     ///   A command that passes can still fail later, if the vehicle flies differently by then.
@@ -471,6 +473,9 @@ where
             return Err(Refusal::Disarmed);
         };
         check_steerable(flight.activity())?;
+        if flight.is_outside_fence() {
+            return Err(Refusal::OutsideFence);
+        }
         flight.steer(command, until, self.now).map_err(Refusal::Fault)
     }
 
@@ -492,6 +497,9 @@ where
             return Err(Refusal::Disarmed);
         };
         check_steerable(flight.activity())?;
+        if flight.is_outside_fence() {
+            return Err(Refusal::OutsideFence);
+        }
         flight.fly_by_stick(stick, until, self.now).map_err(Refusal::Fault)
     }
 
