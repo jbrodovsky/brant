@@ -181,7 +181,9 @@ Count how often and how late each sensor of a config measures, and what the filt
 brant doctor timing examples/multirotor.toml
 ```
 
-The simulated vehicle stands for ten seconds, which takes a moment. `--json` writes the same for a program.
+The simulated vehicle stands for ten seconds, which takes a moment. The last line says how long this computer needs for the
+estimator in each of them. That is no number for the vehicle's own computer, but it says which of two filters is more work. `--json`
+writes the same for a program.
 
 ### Compare filters on a recording
 

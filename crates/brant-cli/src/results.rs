@@ -83,12 +83,14 @@ pub fn states(filters: &[FilterOfImu]) -> Value {
 pub fn timing(timing: &Timing) -> Value {
     let Timing {
         duration_s,
+        estimator_took_s,
         loops,
         sensors,
         measurements,
     } = timing;
     json!({
         "format": FORMAT,
+        "estimator_took_s": estimator_took_s,
         "duration_s": duration_s,
         "loops": loops,
         "sensors": sensors,
