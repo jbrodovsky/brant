@@ -90,7 +90,7 @@ such fixes, and its barometer holds the height, but it can't start from them.
 
 !!! warning "Say what the estimator does with late fixes"
     A real fix comes some 50 to 200 ms after its moment, and a plain `Ins` doesn't use it. On a computer, make it with
-    [`with_rollback`](https://github.com/jbrodovsky/strapdown-rs/blob/v2/crates/strapdown/src/ins.rs), and on a microcontroller
+    [`with_rollback`](https://github.com/jbrodovsky/strapdown-rs/blob/main/crates/strapdown/src/ins.rs), and on a microcontroller
     with `with_delayed_horizon`. [Handle late GNSS fixes](../cli/late-gnss.md) shows what that does in a simulated flight. The starter project
     does this already, and so does `brant fly`.
 
