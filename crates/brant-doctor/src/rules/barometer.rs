@@ -79,6 +79,7 @@ fn follows_load(load: &Load<'_>, points: Vec<(f64, f64)>) -> Option<Finding> {
             points,
             line,
         )),
+        at_s: None,
     })
 }
 
@@ -123,5 +124,6 @@ fn near_ground(flight: &Flight, errors: &Series) -> Result<Option<Finding>, Stri
             flight.logged.start,
             &[("innovation", errors), ("height above the start", &flight.height)],
         )),
+        at_s: None,
     }))
 }

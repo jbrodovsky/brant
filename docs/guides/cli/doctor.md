@@ -39,7 +39,8 @@ brant doctor check flight.ulg --json report.json --fail-on serious
 | `2` | Invalid arguments |
 | `3` | At least one finding reached or exceeded `--fail-on` |
 
-The JSON lists every rule's outcome (`found`, `clear` or `not_checked`) and sensor data regularity; its `format` field
+The JSON lists every rule's outcome (`found`, `clear` or `not_checked`) and sensor data regularity. A finding has `at_s`, the
+seconds from the start of the log to where it shows best, or `null` if it is about the whole flight. The `format` field
 increments when a field changes meaning. See the [command-line reference](../../reference/cli.md#brant-doctor-check) for all
 options.
 
@@ -90,7 +91,7 @@ See the [command-line reference](../../reference/cli.md#brant-doctor-budget) for
 
 Pass `--json` to write machine-readable tables for scripts or `--html` to save the summary. See the
 [command-line reference](../../reference/cli.md#brant-doctor-compare) for CLI options and
-[strapdown's guide](https://github.com/jbrodovsky/strapdown-rs/tree/v2/docs) for every replay config option.
+[strapdown's guide](https://github.com/jbrodovsky/strapdown-rs/tree/main/docs) for every replay config option.
 
 ## Check the result
 

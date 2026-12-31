@@ -11,13 +11,15 @@ use std::process::{Command, Output, Stdio};
 
 use brant_cli::config::{
     AirspeedConfig, ArmingConfig, BaroConfig, BoatConfig, ControllerConfig, CurrentConfig, DriveFile, DriveRouteConfig,
-    DriveSource, EstimatorConfig, FenceConfig, FlightConfig, FlightSource, GnssConfig, GoalConfig, GroundConfig,
-    GuidanceConfig, HeightsConfig, HillConfig, ImuChipConfig, ImuConfig, ImuFailureConfig, ImuFailureKind, ItemConfig,
-    LegConfig, LidarSensorConfig, LocalFrameConfig, MagConfig, MapConfig, MavlinkConfig, MissionConfig, MissionSource,
-    MountingConfig, NavigationConfig, NavigationStartConfig, OdometryConfig, OdometryKind, OdometrySensorConfig,
-    OriginConfig, OutageConfig, PlaceConfig, PoseConfig, PoseSensorConfig, RangeConfig, ReceiverConfig, RecordConfig,
-    RobotConfig, RouteConfig, RouteStartConfig, SailConfig, SailSource, SensorsConfig, StartConfig, StartHeadingConfig,
-    TagConfig, TagUncertaintyConfig, TagsConfig, VehicleConfig, WavesConfig, WindConfig, ZoneConfig,
+    DriveSource, EstimatorConfig, FenceConfig, FixedWingResponseConfig, FlightConfig, FlightSource,
+    FlightVehicleConfig, GnssConfig, GoalConfig, GroundConfig, GuidanceConfig, HeightsConfig, HillConfig,
+    ImuChipConfig, ImuConfig, ImuFailureConfig, ImuFailureKind, ItemConfig, LegConfig, LidarSensorConfig,
+    LocalFrameConfig, MagConfig, MapConfig, MavlinkConfig, MissionConfig, MissionSource, MountingConfig,
+    MultirotorResponseConfig, NavigationConfig, NavigationStartConfig, OdometryConfig, OdometryKind,
+    OdometrySensorConfig, OriginConfig, OutageConfig, PlaceConfig, PoseConfig, PoseSensorConfig, RangeConfig,
+    ReceiverConfig, RecordConfig, RobotConfig, RouteConfig, RouteStartConfig, SailConfig, SailSource, SensorsConfig,
+    SignalsConfig, StartConfig, StartHeadingConfig, SteeringConfig, TagConfig, TagUncertaintyConfig, TagsConfig,
+    VehicleConfig, WavesConfig, WindConfig, ZoneConfig,
 };
 use brant_cli::drive::{self, DriveConfig};
 use brant_cli::fly;
@@ -160,12 +162,13 @@ fn the_template_of_a_flight_has_every_key_and_every_choice() {
         ("sensors.mag", keys::<MagConfig>()),
         ("sensors.airspeed", keys::<AirspeedConfig>()),
         ("sensors.range", keys::<RangeConfig>()),
-        ("vehicle", keys::<VehicleConfig>()),
+        ("vehicle.response", keys::<MultirotorResponseConfig>()),
+        ("vehicle.response", keys::<FixedWingResponseConfig>()),
         ("estimator", keys_of_an_estimator()),
         ("arming", keys::<ArmingConfig>()),
-        ("controller", keys::<ControllerConfig>()),
         ("mission", keys::<MissionSource>()),
         ("mavlink", keys::<MavlinkConfig>()),
+        ("signals", keys::<SignalsConfig>()),
         ("mavlink.odometry", keys::<OdometryConfig>()),
         ("output", keys::<brant_cli::config::Output>()),
     ] {
@@ -174,16 +177,16 @@ fn the_template_of_a_flight_has_every_key_and_every_choice() {
     assert_has_kinds(template, "source", &kinds::<FlightSource>());
     assert_has_kinds(template, "source.wind", &kinds::<WindConfig>());
     assert_has_kinds(template, "guidance", &kinds::<GuidanceConfig>());
+    assert_has_kinds(template, "vehicle", &kinds::<FlightVehicleConfig>());
+    assert_has_kinds(template, "controller", &kinds::<ControllerConfig>());
     assert_has_kinds(template, "leg", &kinds::<LegConfig>());
     for kinds in [
-        possible::<VehicleConfig>("kind = 'no_such_kind'"),
         possible::<EstimatorConfig>("kind = 'no_such_kind'"),
         possible::<EstimatorConfig>("kind = 'ekf'\nimu = 'no_such_imu'"),
         possible::<EstimatorConfig>("kind = 'ekf'\nlate_measurements = 'no_such_way'"),
         possible::<ImuConfig>("model = 'no_such_model'"),
         possible::<OdometrySensorConfig>("kind = 'no_such_kind'"),
         possible::<ImuFailureConfig>("kind = 'no_such_kind'"),
-        possible::<ControllerConfig>("kind = 'no_such_kind'"),
         possible::<NavigationConfig>("frame = 'no_such_frame'"),
         possible::<PoseConfig>("kind = 'no_such_kind'"),
         possible::<LegConfig>(
@@ -262,6 +265,7 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
         ("goal", keys::<PlaceConfig>()),
         ("zone", keys::<ZoneConfig>()),
         ("mavlink", keys::<MavlinkConfig>()),
+        ("signals", keys::<SignalsConfig>()),
         ("output", keys::<brant_cli::config::Output>()),
     ] {
         assert_has_keys(template, section, &keys);
@@ -334,10 +338,12 @@ fn the_template_of_a_trip_has_every_key_and_the_true_defaults() {
         ("sensors.airspeed", keys::<AirspeedConfig>()),
         ("sensors.range", keys::<RangeConfig>()),
         ("vehicle", keys::<BoatConfig>()),
+        ("vehicle.steering", keys::<SteeringConfig>()),
         ("estimator", keys_of_an_estimator()),
         ("arming", keys::<ArmingConfig>()),
         ("mission", keys::<MissionSource>()),
         ("mavlink", keys::<MavlinkConfig>()),
+        ("signals", keys::<SignalsConfig>()),
         ("output", keys::<brant_cli::config::Output>()),
     ] {
         assert_has_keys(template, section, &keys);
@@ -501,11 +507,17 @@ fn with_options(template: &str, are_meant: impl Fn(usize) -> bool) -> String {
     lines.collect::<Vec<_>>().join("\n")
 }
 
+fn possible_for_a_multirotor(key: &str) -> bool {
+    keys::<MultirotorResponseConfig>().iter().any(|known| known == key)
+}
+
 /// The keys that only some kinds have, so that they can't be taken in by themselves.
 fn is_of_another_kind(section: &str, key: &str) -> bool {
     section == "source.wind"
         || (section == "source" && ["path", "align"].contains(&key))
         || (section == "guidance" && key != "lookahead_m")
+        || (section == "controller" && key.starts_with("integral"))
+        || (section == "vehicle.response" && !possible_for_a_multirotor(key))
 }
 
 #[test]
@@ -520,6 +532,7 @@ fn each_option_that_is_commented_out_has_its_default() {
         // Their heads are commented out, too.
         let is_another_part = [
             "mission",
+            "signals",
             "mavlink",
             "mavlink.odometry",
             "sensors",

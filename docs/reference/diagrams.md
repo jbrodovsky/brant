@@ -34,6 +34,7 @@ For `struct Turn`:
 | `TurnInput`, `TurnOutput` | its ports. One alone has no struct, and is the signal itself |
 | `TurnSignals` | what was on every wire |
 | `TurnError` | why a step failed, with the block or the function that refused it |
+| `Diagram`, which `Turn` implements | how it is wired, as data. With the feature `signals` of `brant-blocks`, also what was on every wire in the last step. A diagram with a signal that needs a bound after its `where` never shows any: `keeps_signals` says so, and the bound beside the parameter instead of after `where` helps |
 | `Turn::MERMAID` | the drawing, as text for [Mermaid](https://mermaid.js.org). GitHub and this guide show it as a picture |
 
 ### Elementary blocks

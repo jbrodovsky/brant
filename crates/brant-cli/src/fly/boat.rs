@@ -17,6 +17,7 @@ use strapdown_physics::{
 
 use super::error::{FlightError, Section};
 use super::flight_record::ActuatorSettings;
+use super::gains;
 use super::imu_failure::ImuFailures;
 use super::local::{LocalFrame, LocalNavigation, LocalSite, LocalStyle};
 use super::mission::{self, FenceOrigin, Orders, Setup, Site};
@@ -27,7 +28,7 @@ use super::sources::Sources;
 use super::summary::FlightSummary;
 use super::vehicle::MissionStyle;
 use super::world::{Outages, Start, date, stated};
-use super::{sensors, warning_for};
+use super::{sensors, start_uncertainty, warning_for};
 use crate::around::{self, Around};
 use crate::config::{
     BoatKind, CurrentConfig, Date, OutageConfig, SailConfig, SailSource, SensorsConfig, StartConfig, WavesConfig,
@@ -107,10 +108,6 @@ impl MissionVehicle for Otter {
             below: metres(0.3),
             above: metres(0.8),
         }
-    }
-
-    fn pilot() -> Result<PropellerBoatPilot, ControlFault> {
-        PropellerBoatPilot::new(PropellerBoat::new(&otter::properties())?, otter::manoeuvres())
     }
 
     fn actuators_off() -> PropellerSpeeds {
@@ -275,6 +272,12 @@ fn start_of(config: &SailConfig, source: &WaterFields) -> Result<StartConfig, Fl
     })
 }
 
+/// What steers the boat.
+fn law(config: &SailConfig) -> Result<PidSteering, FlightError> {
+    let tuning = gains::steering(&config.vehicle.steering)?;
+    otter::steering_with(&tuning).map_err(|fault| Section::new("[vehicle.steering]").refuse(fault))
+}
+
 pub(super) fn setup(config: &SailConfig, sources: Sources) -> Result<Setup<'_, Otter>, FlightError> {
     let source_fields = water_source(&config.source)?;
     if let Some(frame) = &config.local_frame {
@@ -315,18 +318,23 @@ pub(super) fn setup(config: &SailConfig, sources: Sources) -> Result<Setup<'_, O
         body: Otter::body(),
         water: Some(water),
     };
+    let pilot = PropellerBoat::new(&otter::properties())
+        .and_then(|boat| PropellerBoatPilot::new(boat, otter::manoeuvres()))
+        .map_err(|fault| Section::new("[vehicle]").refuse(fault))?;
     Ok(Setup {
-        site: Site::OnTheEarth(start),
+        site: Site::OnTheEarth(start, Box::new(pilot)),
         world,
         around,
-        law: otter::steering().map_err(|fault| Section::new("[vehicle]").refuse(fault))?,
+        law: law(config)?,
         sources,
         outages: Outages::new(source_fields.gnss_outage, None)?,
         imu_failures: ImuFailures::default(),
         wind_speed: current,
         estimator: estimator_setup(config, on_board, source_fields.date),
         arming: &config.arming,
+        start_sigmas: start_uncertainty::at_rest(&config.start_uncertainty)?,
         guidance: &config.guidance,
+        signals: config.signals.as_ref(),
         output: &config.output,
     })
 }
@@ -385,14 +393,16 @@ fn setup_in_a_harbour<'a>(
             body: Otter::body(),
             water: Some(water),
         },
-        law: otter::steering().map_err(|fault| vehicle.refuse(fault))?,
+        law: law(config)?,
         sources,
         outages: frame.outages(),
         imu_failures: ImuFailures::default(),
         wind_speed: current,
         estimator: estimator_setup(config, on_board, source_fields.date),
         arming: &config.arming,
+        start_sigmas: start_uncertainty::in_a_harbour(&config.start_uncertainty)?,
         guidance: &config.guidance,
+        signals: config.signals.as_ref(),
         output: &config.output,
     })
 }

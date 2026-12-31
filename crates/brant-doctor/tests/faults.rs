@@ -49,6 +49,30 @@ fn first(fault: Fault, rule: usize) -> (Severity, String, String) {
 }
 
 #[test]
+fn a_finding_says_as_a_number_when_it_shows() {
+    let faults = [
+        Fault::GnssJump,
+        Fault::HeadingReset,
+        Fault::LostSamples,
+        Fault::GnssLoss,
+    ];
+    for fault in faults {
+        let diagnosis = diagnose(&flight(fault, 1));
+        for (rule, finding) in diagnosis.findings() {
+            let seconds = finding.at_s.unwrap().round();
+            let words = format!("{:.0}:{:02.0}", (seconds / 60.0).floor(), seconds % 60.0);
+            assert!(
+                finding.evidence.contains(&words),
+                "{rule}: {words}, {}",
+                finding.evidence
+            );
+        }
+    }
+    let whole = diagnose(&flight(Fault::HeightOffset, 1));
+    assert!(whole.findings().iter().all(|(_, finding)| finding.at_s.is_none()));
+}
+
+#[test]
 fn nothing_is_wrong_with_a_good_flight() {
     assert_found(Fault::None, &[]);
     let diagnosis = diagnose(&flight(Fault::None, 1));

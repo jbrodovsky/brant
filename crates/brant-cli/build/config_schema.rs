@@ -71,6 +71,10 @@ pub(super) fn generate() -> Result<()> {
                     "TagUncertaintyConfig",
                     "TagsConfig",
                     "TagConfig",
+                    "MultirotorResponseConfig",
+                    "FixedWingResponseConfig",
+                    "SteeringConfig",
+                    "StartUncertaintyConfig",
                 ]
                 .contains(&name.as_str())
                 {
@@ -128,6 +132,7 @@ fn source_items(manifest: &Path) -> Result<BTreeMap<String, Item>> {
         "sail",
         "route",
         "sensors",
+        "signals",
         "mavlink",
         "mission",
         "record",

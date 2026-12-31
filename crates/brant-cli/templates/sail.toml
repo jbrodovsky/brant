@@ -136,6 +136,16 @@ course_deg = 0.0
 [vehicle]
 kind = "two-propellers"
 
+# How its autopilot turns it to its heading and keeps its speed. The numbers are
+# those that it has anyway. Remove the # in front of what you change.
+[vehicle.steering]
+# Seconds until an error of the heading is down to a third.
+#heading_time_s = 2.0
+#turn_gain_n_m_s_per_rad = 130.0
+#turn_integral_gain_n_m_per_rad = 100.0
+#speed_gain_n_s_per_m = 90.0
+#speed_integral_gain_n_per_m = 60.0
+
 # ------------------------------------------------- The sensors that it carries
 
 # Each section is a sensor that is on board. To take one away, put a # in front of
@@ -397,6 +407,16 @@ file = "mission.toml"
 # stricter, and doesn't measure any noise.
 #most_imu_noise = 5.0
 
+# How far the estimator's start may be from the truth, as standard deviations that
+# it is told. The simulated start and sensors stay as they are, so this is how to
+# try an estimator that trusts its start too much or too little.
+[start_uncertainty]
+# Of the bias of each sensor. They aren't for a local frame.
+#accel_bias_m_s2 = 0.03
+#gyro_bias_rad_s = 0.001
+#baro_bias_m = 42.0
+#mag_bias_ut = 1.0
+
 # --------------------------------------------------------------- What it leaves
 
 # The folder gets the log, sail.mcap, and two plots.
@@ -404,3 +424,8 @@ file = "mission.toml"
 folder = "sail"
 # The least time between two solutions in the log. 0 writes each of them.
 #solution_interval_s = 0.1
+
+# How often a second the log gets what is on the wires of the control loops, for a
+# program that shows them as a block diagram. By default, it gets nothing of them.
+#[signals]
+#rate_hz = 10.0
