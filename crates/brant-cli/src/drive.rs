@@ -48,13 +48,15 @@
 //!   the [map](MAP) and from what you add. Beside them, it has where the robot was by its motion alone, where its navigation
 //!   (`autopilot`) had it, where it was on its map, and the truth.
 //! - `track.svg`, a plot of the map with the way of the robot and its goals.
-//! - `map.yaml` and `map.pgm`, the map, which other tools can read. Not if it had one already.
+//! - `map.yaml` and `map.pgm`, the map, which other tools can read. Not if it had one already and didn't map on.
+//! - `map.record`, what the map is made of. A later drive can [go on](DriveStart::SavedMap) with it.
 //!
 //! The log and the plot have temporary names, such as `drive.mcap.partial`, until the drive is over. One that ends with an
 //! error removes them, and leaves those of an older drive as they were.
 //!
 //! The same settings give the same files, bit for bit, on the same machine.
 
+mod dock;
 mod drive_record;
 mod error;
 mod finder;
@@ -65,14 +67,15 @@ mod recorder;
 pub mod replay;
 mod sensors;
 mod summary;
+mod sweep;
 pub(crate) mod timing;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use brant_flight::{CollisionGuard, CollisionGuardConfig, ControlFault, Echo, RobotShape, SpeedTurn};
-use brant_map::{OccupancyGrid, PoseHistory, ScanPoints};
-use brant_route::{Guide, GuideConfig, Layer, Progress, Rule, Speeds, Zone};
+use brant_map::{MapRecord, OccupancyGrid, PoseHistory, ScanPoints};
+use brant_route::{Guide, GuideConfig, Lane, Layer, Progress, Rule, Speeds, Traffic, Zone};
 use brant_world::{
     FloorPlan, LidarConfig, LidarRobot, MotionSensors, Scan, Seen, Surroundings, Touched, position, seen_from,
 };
@@ -91,7 +94,7 @@ use strapdown_physics::Seed;
 
 use crate::around;
 use crate::config::{
-    DriveFile, DriveRouteConfig, DriveSource, MapConfig, MavlinkConfig, Output, SignalsConfig, ZoneConfig,
+    DriveFile, DriveRouteConfig, DriveSource, LaneConfig, MapConfig, MavlinkConfig, Output, SignalsConfig, ZoneConfig,
 };
 use crate::extension::{Extension, RunStart, Table};
 use crate::participation::Participation;
@@ -99,11 +102,13 @@ use crate::scene::{Environment, MapCells, PlannedPath, ScannedPoints, SceneRecor
 use crate::score::{Offsets, ScoreTotal};
 use crate::signals::SignalRecorder;
 
+pub use dock::Dock;
 pub use drive_record::ScanRecord;
 pub use error::DriveError;
 pub use finder::MAP;
 pub use replay::{DriveReplayConfig, DriveReplaySummary};
-pub use summary::{DriveSummary, GoalSummary, GuardSummary, Stopped};
+pub use summary::{DockSummary, DriveSummary, FloorSummary, GoalSummary, GuardSummary, Stopped};
+pub use sweep::{Area, Sweep};
 
 use finder::{Finder, Fixes};
 use pilot::Pilot;
@@ -152,6 +157,12 @@ pub struct DriveConfig {
     /// Parts of the floor that are closed, or where the robot has to be slow. Whoever steers it while it maps doesn't look at
     /// them.
     pub zones: Vec<Zone>,
+    /// Lanes to which the robot keeps on its way to a goal, where there are any.
+    pub lanes: Vec<Lane>,
+    /// The floor that the robot sweeps once it has been at all of its goals, if it has a tool for that, such as a brush.
+    pub cover: Option<Sweep>,
+    /// Where it docks after that, such as on its charger, even if it gave up a goal or a part of the floor.
+    pub dock: Option<Dock>,
     /// The ground station that commands the robot, in place of the goals. It then waits at its start until somebody there arms it, and
     /// drives on a mission or as a joystick says, with its collision guard on. It maps what it sees on the way.
     pub mavlink: Option<MavlinkConfig>,
@@ -179,7 +190,7 @@ pub enum DriveStart {
     /// It has a map from another drive, and somebody has said where it stands about. Where it truly stands is the start of the
     /// floor plan.
     SavedMap {
-        /// The `map.yaml` of the map.
+        /// The `map.yaml` of the map, or its `map.record`. With the record, the robot maps on once it knows where it is.
         map: PathBuf,
         /// Where it stands on that map, as far as anybody knows: at most 100 km from the origin along each axis, and with a heading of at
         /// most 360 degrees either way.
@@ -249,7 +260,7 @@ impl From<&MapConfig> for DriveStart {
 impl TryFrom<&DriveFile> for DriveConfig {
     type Error = DriveError;
 
-    /// Reads the floor plan that `file` names, and checks its zones, the frame and the sensors.
+    /// Reads the floor plan that `file` names, and checks its zones and lanes, the frame and the sensors.
     fn try_from(file: &DriveFile) -> Result<Self, DriveError> {
         let DriveSource::Simulator {
             seed,
@@ -261,6 +272,7 @@ impl TryFrom<&DriveFile> for DriveConfig {
         };
         place::check(&file.navigation)?;
         let plan = rooms.as_ref().map_or_else(FloorPlan::office, FloorPlan::load)?;
+        let plan = dock::with_dock(plan, file.dock.as_ref())?;
         let sensors = file.sensors_on_board();
         let surroundings = around::read_on_level_ground(surroundings.as_deref())?;
         let route = file.route.unwrap_or_default();
@@ -276,6 +288,12 @@ impl TryFrom<&DriveFile> for DriveConfig {
                 .zip(&file.zone)
                 .map(|(number, config)| zone(config).map_err(|source| DriveError::Zone { number, source }))
                 .collect::<Result<_, _>>()?,
+            lanes: (1..)
+                .zip(&file.lane)
+                .map(|(number, config)| lane(config).map_err(|source| DriveError::Lane { number, source }))
+                .collect::<Result<_, _>>()?,
+            cover: file.cover.as_ref().map(Sweep::try_from).transpose()?,
+            dock: file.dock.as_ref().map(Dock::try_from).transpose()?,
             mavlink: file.mavlink.clone(),
             route,
             motion: sensors::motion(&sensors)?,
@@ -330,6 +348,21 @@ fn zone(config: &ZoneConfig) -> Result<Zone, NavError> {
     Zone::new(corners, rule)
 }
 
+fn lane(config: &LaneConfig) -> Result<Lane, NavError> {
+    let points = config.points_m.iter().copied().map(Vector2::from).collect();
+    let traffic = if config.one_way {
+        Traffic::OneWay
+    } else {
+        Traffic::BothWays
+    };
+    Lane::new(points, Length::new::<meter>(config.width_m), traffic)
+}
+
+fn layers(config: &DriveConfig) -> Vec<Arc<dyn Layer>> {
+    let zones = config.zones.iter();
+    zones.map(|zone| Arc::new(zone.clone()) as Arc<dyn Layer>).collect()
+}
+
 /// The last check before the wheels, for the robot with this lidar in its middle.
 fn guard(lidar: &LidarConfig) -> Result<CollisionGuard, ControlFault> {
     CollisionGuard::new(&CollisionGuardConfig {
@@ -344,6 +377,11 @@ fn guard(lidar: &LidarConfig) -> Result<CollisionGuard, ControlFault> {
 /// What is wrong with this key of `[map]`.
 fn sigma_error(key: &str, largest: f64) -> DriveError {
     DriveError::Start(format!("{key}: it must be more than zero, and at most {largest}"))
+}
+
+/// Whether this is the record of a map, and not its picture.
+fn is_record(map: &Path) -> bool {
+    map.extension().is_some_and(|extension| extension == "record")
 }
 
 /// How the robot rolls, if that is what the sensor saw: its wheels or a camera.
@@ -438,6 +476,7 @@ impl<'a> Drive<'a> {
         let start = config.start.pose(plan)?;
         let finder = match &config.start {
             DriveStart::EmptyMap => Finder::mapping(&start)?,
+            DriveStart::SavedMap { map, .. } if is_record(map) => Finder::on_a_record(MapRecord::load(map)?, &start)?,
             DriveStart::SavedMap { map, .. } => Finder::on_a_map(OccupancyGrid::load(map)?, &start)?,
         };
         let motion = config.motion.navigator_on(plane, start)?;
@@ -699,6 +738,14 @@ impl<'a> Drive<'a> {
         self.go_on()
     }
 
+    /// The same with the speeds of a guide.
+    fn steer_by(&mut self, Speeds { forward, turn_rate }: Speeds) -> Result<Option<View>, DriveError> {
+        self.steer(&SpeedTurn {
+            speed: forward,
+            turn_rate,
+        })
+    }
+
     /// Stands until the commander can be steered.
     fn stand(&mut self) -> Result<(), DriveError> {
         for _ in 0..STEPS_AT_REST {
@@ -733,10 +780,7 @@ impl<'a> Drive<'a> {
         let mut is_found = false;
         while !is_found && self.stopped.is_none() {
             if let Some(view) = self.steer(&turning)? {
-                is_found = self
-                    .finder
-                    .located()
-                    .is_some_and(|located| agree(&located.pose, &view.pose));
+                is_found = self.is_found(&view);
             }
             let searched = self.robot.now().since(began).unwrap_or_default();
             if !is_found && self.stopped.is_none() && searched > LONGEST_SEARCH {
@@ -744,6 +788,18 @@ impl<'a> Drive<'a> {
             }
         }
         Ok(())
+    }
+
+    /// Whether the lidar has found the robot on its map, and the navigation agrees. If the robot is to map on, it does so from then on.
+    fn is_found(&mut self, view: &View) -> bool {
+        let is_found = self
+            .finder
+            .located()
+            .is_some_and(|located| agree(&located.pose, &view.pose));
+        if is_found {
+            self.finder.notice_found();
+        }
+        is_found
     }
 
     /// Drives to `goal` by its own map, until it is there or gives up. `None` if the whole drive is over before that.
@@ -757,12 +813,9 @@ impl<'a> Drive<'a> {
             if self.stopped.is_some() {
                 return Ok(None);
             }
-            let Speeds { forward, turn_rate } = progress.speeds();
-            let speeds = SpeedTurn {
-                speed: forward,
-                turn_rate,
+            let Some(view) = self.steer_by(progress.speeds())? else {
+                continue;
             };
-            let Some(view) = self.steer(&speeds)? else { continue };
             if self.finder.corrections() != corrections {
                 corrections = self.finder.corrections();
                 guide.renew_map(self.finder.map()?)?;
@@ -780,22 +833,21 @@ impl<'a> Drive<'a> {
         }))
     }
 
-    /// Drives to the `goals`, one after the other. It goes on to the next if it gives one up.
-    fn go_to_all(
-        &mut self,
-        goals: &[Vector2<f64>],
-        zones: &[Zone],
-        config: GuideConfig,
-    ) -> Result<Vec<GoalSummary>, DriveError> {
+    /// A guide on its map, with the zones and lanes of `config`.
+    fn guide(&mut self, config: &DriveConfig) -> Result<Guide, DriveError> {
+        let guide = Guide::new(self.finder.map()?, check_route(&config.route)?)?;
+        Ok(guide.with_layers(layers(config)).with_lanes(config.lanes.clone()))
+    }
+
+    /// Drives to the goals, one after the other. It goes on to the next if it gives one up.
+    fn go_to_all(&mut self, config: &DriveConfig) -> Result<Vec<GoalSummary>, DriveError> {
         let mut reached = Vec::new();
         if self.stopped.is_some() {
             return Ok(reached);
         }
         self.is_guarded = true;
-        let zones = zones.iter().map(|zone| Arc::new(zone.clone()) as Arc<dyn Layer>);
-        let guide = Guide::new(self.finder.map()?, config)?;
-        let mut guide = guide.with_layers(zones.collect());
-        for goal in goals {
+        let mut guide = self.guide(config)?;
+        for goal in &config.goals {
             let Some(summary) = self.go_to(*goal, &mut guide)? else {
                 break;
             };
@@ -808,7 +860,9 @@ impl<'a> Drive<'a> {
     fn obey(&mut self) -> Result<(), DriveError> {
         self.is_guarded = true;
         while self.stopped.is_none() {
-            self.go_on()?;
+            if let Some(view) = self.go_on()? {
+                self.is_found(&view);
+            }
         }
         let before = self.trouble();
         self.pilot.say_goodbye();
@@ -870,7 +924,9 @@ fn pose_at(place: Vector2<f64>) -> PlanarPose {
 /// Drives as `config` says, and writes the results. See the [module](self) for what these are.
 ///
 /// The robot maps the building, or finds itself on the map that it has. Then it drives to its goals, one after the other. It goes on to
-/// the next goal if it gives one up.
+/// the next goal if it gives one up. With a tool to [cover](DriveConfig::cover) the floor, it then drives over all of it, unless
+/// it gave up a goal: it wouldn't begin where it was told to. In the end it goes onto its [dock](DriveConfig::dock), if it has one,
+/// also if it gave up a goal or a part of the floor: it has to get home.
 ///
 /// # Errors
 ///
@@ -893,6 +949,9 @@ fn pose_at(place: Vector2<f64>) -> PlanarPose {
 ///     start: DriveStart::EmptyMap,
 ///     goals: vec![Vector2::new(7.5, 9.5)],
 ///     zones: Vec::new(),
+///     lanes: Vec::new(),
+///     cover: None,
+///     dock: None,
 ///     mavlink: None,
 ///     signals: None,
 ///     route: DriveRouteConfig::default(),
@@ -967,13 +1026,27 @@ fn run_as<'a>(
     }
     let (mapped, knows_rooms) = (drive.robot.now(), drive.stopped.is_none());
     let places_before = drive.robot.way().count();
-    let goals = drive.go_to_all(&config.goals, &config.zones, check_route(&config.route)?)?;
+    let goals = drive.go_to_all(config)?;
+    let floor = match &config.cover {
+        // It is somewhere else than where it was to begin.
+        Some(sweep) if goals.iter().any(|goal| goal.gave_up.is_some()) => Some(FloorSummary::new(sweep.tool)),
+        Some(sweep) if goals.len() == config.goals.len() => Some(drive.cover(config, sweep)?),
+        _ => None,
+    };
+    let is_running = goals.len() == config.goals.len() && drive.stopped.is_none();
+    let docked = match &config.dock {
+        // Even if it gave something up. It has to get home, and the summary still says that not all is well.
+        Some(dock) if is_running => drive.dock(config, dock)?,
+        _ => None,
+    };
     drive.land()?;
     let way = Way {
         mapped,
         knows_rooms,
         places_before,
         goals,
+        floor,
+        docked,
     };
     drive.finish(config, way)
 }
@@ -986,21 +1059,42 @@ struct Way {
     /// How many places it had been at when it set out for the first goal.
     places_before: usize,
     goals: Vec<GoalSummary>,
+    floor: Option<FloorSummary>,
+    docked: Option<DockSummary>,
 }
 
 impl Drive<'_> {
+    /// Saves the map if the robot is making one.
+    fn save_map(&mut self, folder: &Path) -> Result<(), DriveError> {
+        if !self.finder.is_mapping() {
+            return Ok(());
+        }
+        if let Some(record) = self.finder.record() {
+            record.save(folder.join("map.record"))?;
+        }
+        let map = self.finder.map()?;
+        // A robot whose lidar never said anything has nothing to save.
+        if map.cells().next().is_some() {
+            map.save(folder.join("map.yaml"))?;
+        }
+        Ok(())
+    }
+
+    /// Saves the map, and keeps it as it is from then on.
+    fn keep_map(&mut self, folder: &Path) -> Result<(), DriveError> {
+        self.save_map(folder)?;
+        self.finder.keep_map()
+    }
+
     /// Writes the results.
     fn finish(mut self, config: &DriveConfig, way: Way) -> Result<DriveSummary, DriveError> {
-        let is_mapping = config.start == DriveStart::EmptyMap;
+        self.save_map(&config.output.folder)?;
         let nearest = self.nearest(config);
         let touched = self.touched(&config.surroundings);
         let map = self.finder.map()?;
-        // A robot whose lidar never said anything has nothing to save.
-        if is_mapping && map.cells().next().is_some() {
-            map.save(config.output.folder.join("map.yaml"))?;
-        }
         let places: Vec<_> = self.robot.way().collect();
-        let picture = picture::svg(map, places.split_at(way.places_before.min(places.len())), config);
+        let left = way.floor.as_ref().map_or(&[][..], |floor| &floor.left);
+        let picture = picture::svg(map, places.split_at(way.places_before.min(places.len())), left, config);
         self.recorder.finish(&picture)?;
         Ok(DriveSummary {
             plan: config.plan.name().to_owned(),
@@ -1008,8 +1102,11 @@ impl Drive<'_> {
             mapped: way.mapped,
             knows_rooms: way.knows_rooms,
             is_commanded: config.mavlink.is_some(),
-            had_map: !is_mapping,
+            had_map: config.start != DriveStart::EmptyMap,
             goals: way.goals,
+            floor: way.floor,
+            has_dock: config.dock.is_some(),
+            docked: way.docked,
             stopped: self.stopped,
             position_error: self.errors.position(),
             heading_error: self.errors.heading(),
@@ -1033,6 +1130,15 @@ pub(crate) fn check(config: &DriveConfig) -> Result<(), DriveError> {
         if !config.zones.is_empty() {
             return Err(DriveError::ZonesAndGroundStation);
         }
+        if !config.lanes.is_empty() {
+            return Err(DriveError::LanesAndGroundStation);
+        }
+        if config.cover.is_some() {
+            return Err(DriveError::CoverAndGroundStation);
+        }
+        if config.dock.is_some() {
+            return Err(DriveError::DockAndGroundStation);
+        }
         if config.route != DriveRouteConfig::default() {
             return Err(DriveError::RouteAndGroundStation);
         }
@@ -1041,14 +1147,18 @@ pub(crate) fn check(config: &DriveConfig) -> Result<(), DriveError> {
     if config.start == DriveStart::EmptyMap && config.plan.way().is_empty() {
         return Err(DriveError::NoWay);
     }
-    if config.goals.is_empty() {
+    if config.goals.is_empty() && config.cover.is_none() && config.dock.is_none() {
         return Err(DriveError::NoGoal);
+    }
+    if config.cover.is_some() && !config.lanes.is_empty() {
+        return Err(DriveError::CoverAndLanes);
     }
     let no_place = |goal: &&Vector2<f64>| goal.iter().any(|number| !number.is_finite());
     if let Some((number, goal)) = (1..).zip(&config.goals).find(|(_, goal)| no_place(goal)) {
         return Err(DriveError::GoalNotFinite { number, goal: *goal });
     }
-    Ok(())
+    // A drive that stops while it maps would never get to use the settings, and wouldn't say that they are wrong.
+    check_route(&config.route).map(drop)
 }
 
 #[cfg(test)]
@@ -1080,6 +1190,9 @@ mod tests {
             start: DriveStart::EmptyMap,
             goals: Vec::new(),
             zones: Vec::new(),
+            lanes: Vec::new(),
+            cover: None,
+            dock: None,
             mavlink: None,
             route: DriveRouteConfig::default(),
             motion: MotionSensors::wheels(),

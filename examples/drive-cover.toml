@@ -1,0 +1,31 @@
+# The robot of drive.toml sweeps a room of the office with a brush of 20 cm:
+#
+#     brant drive examples/drive-cover.toml
+#
+# Paths are relative to the folder in which the command runs.
+
+[source]
+kind = "simulator"
+seed = 1
+
+[vehicle]
+kind = "differential-drive"
+
+[[sensors.odometry]]
+kind = "wheels"
+
+[sensors.lidar]
+model = "small"
+
+# Into the room in the south-west.
+[[goal]]
+north_m = 3.0
+east_m = 2.5
+
+# Then it sweeps that room. The corners are north and east in metres on the floor plan.
+[cover]
+tool_width_m = 0.2
+corners_m = [[0.0, 0.0], [0.0, 5.0], [4.5, 5.0], [4.5, 0.0]]
+
+[output]
+folder = "target/drive-cover"

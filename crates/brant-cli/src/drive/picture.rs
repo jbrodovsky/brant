@@ -3,7 +3,7 @@
 use std::fmt::Write as _;
 
 use brant_map::{Cell, OccupancyGrid};
-use brant_route::{Rule, Zone};
+use brant_route::{Lane, Rule, Traffic, Zone};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::length::meter;
 
@@ -56,11 +56,12 @@ impl Frame {
     }
 }
 
-/// Draws `map`, the way on which the robot mapped, that on which it drove by itself, and the zones and goals of
-/// `config`.
+/// Draws `map`, the way on which the robot mapped, that on which it drove by itself, what its tool
+/// `left` out of the floor, and the zones, lanes and goals of `config`.
 pub(super) fn svg(
     map: &OccupancyGrid,
     (mapping, driving): (&[Vector2<f64>], &[Vector2<f64>]),
+    left: &[Vector2<f64>],
     config: &DriveConfig,
 ) -> String {
     let frame = Frame::around(map);
@@ -71,12 +72,19 @@ pub(super) fn svg(
          font-size=\"13\">\n<rect width=\"100%\" height=\"100%\" fill=\"#e4e6e9\"/>\n"
     );
     add_cells(&mut text, map, &frame);
+    for lane in &config.lanes {
+        add_lane(&mut text, &frame, lane);
+    }
     for zone in &config.zones {
         add_zone(&mut text, &frame, zone);
     }
     add_axes(&mut text, &frame);
     add_line(&mut text, &frame, mapping, "#9aa0a6");
     add_line(&mut text, &frame, driving, "#1a73e8");
+    for place in left {
+        let (x, y) = (frame.x(place.y), frame.y(place.x));
+        let _ = writeln!(text, "<circle cx=\"{x:.1}\" cy=\"{y:.1}\" r=\"1\" fill=\"#d93025\"/>");
+    }
     for goal in &config.goals {
         let (x, y) = (frame.x(goal.y), frame.y(goal.x));
         // Writing to a string can't fail, here and below.
@@ -131,6 +139,33 @@ fn add_cells(text: &mut String, map: &OccupancyGrid, frame: &Frame) {
                 frame.x(first.y - half),
             );
         }
+    }
+}
+
+/// Draws a lane as a green band, with an arrow in the middle of each piece if it is one-way.
+fn add_lane(text: &mut String, frame: &Frame, lane: &Lane) {
+    let width = lane.width().get::<meter>() * SCALE;
+    let _ = write!(
+        text,
+        "<polyline fill=\"none\" stroke=\"#188038\" stroke-opacity=\"0.18\" stroke-width=\"{width:.1}\" points=\""
+    );
+    for place in lane.middle() {
+        let _ = write!(text, "{:.1},{:.1} ", frame.x(place.y), frame.y(place.x));
+    }
+    text.push_str("\"/>\n");
+    if lane.traffic() == Traffic::BothWays {
+        return;
+    }
+    for (from, to) in lane.middle().iter().zip(lane.middle().iter().skip(1)) {
+        let (middle, way) = ((from + to) / 2.0, to - from);
+        let _ = writeln!(
+            text,
+            "<path d=\"M-5 -5L5 0L-5 5\" fill=\"none\" stroke=\"#188038\" stroke-width=\"2\" \
+             transform=\"translate({:.1} {:.1}) rotate({:.1})\"/>",
+            frame.x(middle.y),
+            frame.y(middle.x),
+            (-way.x).atan2(way.y).to_degrees()
+        );
     }
 }
 
