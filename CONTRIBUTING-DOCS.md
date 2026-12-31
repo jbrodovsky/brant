@@ -225,7 +225,7 @@ reading paths. They link real pages rather than repeat their instructions.
 
 The explanation and how-to pages named in the table's action column follow their own skeletons. #154 owns flight
 explanations and `reference/flight-settings.md`; #155 owns room explanations; #159 owns position-sources; #160 owns
-the failure how-to split. #182 adds `guides/cli/navigation-frame.md`, a how-to that `fly`, `drive` and `sail` share. #186 adds `guides/vehicle/hardware.md`, a how-to for recording from real sensors. #267 adds `guides/extending/visual-odometry.md`, a how-to for poses from another program. Coordinate incoming links when two migration PRs touch the same concept.
+the failure how-to split. #182 adds `guides/cli/navigation-frame.md`, a how-to that `fly`, `drive` and `sail` share. #186 adds `guides/vehicle/hardware.md`, a how-to for recording from real sensors. #267 adds `guides/extending/visual-odometry.md`, a how-to for poses from another program. #268 adds `guides/extending/lidar-odometry.md`, a how-to for the poses of a 3D lidar. Coordinate incoming links when two migration PRs touch the same concept.
 #152/#153 own `reference/cli.md`, `reference/config-{fly,drive,sail,plan}.md` and their JSON schemas. The reference
 index also links the public Rust API through the repository/API locations appropriate to this pre-release project.
 
