@@ -637,11 +637,11 @@ impl<V: MissionVehicle> MissionFlight<V> {
         if self.pace.as_mut().is_some_and(|pace| pace.wait_until(time)) {
             self.link.drop_what_waits();
         }
-        if let Some((height, incline)) = self.around.ground_below(&self.world.state().position) {
-            self.world.move_ground(height, incline)?;
-        }
         if self.is_stopped() {
             return Err(BadEnd::Stopped);
+        }
+        if let Some((height, incline)) = self.around.ground_below(&self.world.state().position) {
+            self.world.move_ground(height, incline)?;
         }
         self.world.advance(time)?;
         // The sample of the IMU has to be the last one.
@@ -999,9 +999,14 @@ fn parts_on_the_earth<V: MissionVehicle>(
 
 /// The estimator of the vehicle that waits as `setup` says, from nearly the state that it is in.
 pub(super) fn estimator_at_rest<V: MissionVehicle>(setup: &Setup<'_, V>) -> Result<Navigation, FlightError> {
-    let start = world::estimator_start(setup.world.state(), &setup.site.plane(), Sources::All);
+    let start = world::estimator_start(
+        setup.world.state(),
+        &setup.site.plane(),
+        Sources::All,
+        setup.start_sigmas,
+    );
     match &setup.site {
-        Site::OnTheEarth(_) => setup.estimator.make(&start),
+        Site::OnTheEarth(..) => setup.estimator.make(&start),
         Site::Local(site) => {
             let parts = parts_in_a_local_frame(setup, site, Rc::default())?;
             (parts.make_estimator)(&Starts::alike(&start, 1)).map_err(|error| Section::new("[estimator]").refuse(error))

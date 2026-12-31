@@ -1053,30 +1053,6 @@ What the estimator of an IMU is told of it. The keys are those of `[estimator]`,
 | `imu` | ["lsm6dso","icm20602","icm20649","icm20689","icm42688p","bmi055","bmi088","adis16448","adis16470","adis16495","consumer","industrial","tactical","navigation","strategic"] or string | `null` | none | Which one it is. Its noise is then that of the model, unless this section states that too. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `imu_noise_scale` | ["number","null"] | `null` | none | What the noise of the model is multiplied by, because the vehicle shakes it. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 
-### VehicleConfig
-
-The vehicle that flies.
-
-| Key | Type / values | Default | Unit | Description |
-| --- | --- | --- | --- | --- |
-| `kind` | VehicleKind | `required` | none | Which one. Unit: none (dimensionless or a table). Default: required. |
-
-### VehicleKind
-
-The vehicles to choose from.
-
-### VehicleKind variant 1
-
-PX4's x500, a quadrotor of 2 kg.
-
-["multirotor"]
-
-### VehicleKind variant 2
-
-The Aerosonde, a small aircraft with a wingspan of 2.9 m.
-
-["fixed-wing"]
-
 ### WindConfig
 
 The wind. In a config file, `kind` says which. It is given by where it blows to, so one that comes from the west has `to_east_m_s` above zero.

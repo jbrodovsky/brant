@@ -11,7 +11,7 @@ use super::navigation::{EstimatorSetup, Navigation};
 use super::sources::Sources;
 use super::vehicle::{Aerosonde, SimulatedVehicle, X500};
 use super::world::{self, Start, simulator_source};
-use super::{SAMPLE, SAMPLES_PER_COMMAND, refuse_camera_on_legs, room, start_of};
+use super::{SAMPLE, SAMPLES_PER_COMMAND, refuse_camera_on_legs, room, start_of, start_uncertainty};
 use crate::config::{FlightConfig, SailConfig, VehicleKind};
 use crate::timing::{DURATION, LoopTiming, SensorKind, Tally, Timing};
 
@@ -24,7 +24,7 @@ pub(crate) fn of_a_flight(config: &FlightConfig) -> Result<Timing, FlightError> 
     if let Some(frame) = &config.local_frame {
         return of_a_setup(room::setup(config, frame)?);
     }
-    match config.vehicle.kind {
+    match config.vehicle.kind() {
         VehicleKind::Multirotor => on_the_earth::<X500>(config),
         VehicleKind::FixedWing => on_the_earth::<Aerosonde>(config),
     }
@@ -50,7 +50,13 @@ fn on_the_earth<V: SimulatedVehicle>(config: &FlightConfig) -> Result<Timing, Fl
         world::standing::<V>(&config.sensors_on_board(), &source, &start, Sources::All)?
     };
     let setup = EstimatorSetup::of(config, source.date);
-    let estimator = setup.make(&world::estimator_start(world.state(), &start.plane, Sources::All))?;
+    let sigmas = if config.leg.is_empty() {
+        start_uncertainty::at_rest(&config.start_uncertainty)?
+    } else {
+        start_uncertainty::in_the_air(&config.start_uncertainty)?
+    };
+    let estimator_start = world::estimator_start(world.state(), &start.plane, Sources::All, sigmas);
+    let estimator = setup.make(&estimator_start)?;
     let shutter = shutter_of(&setup)?;
     run(world, estimator, filter_of(&setup, false)?, shutter)
 }

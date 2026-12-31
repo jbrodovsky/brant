@@ -17,7 +17,7 @@ use std::thread;
 use crate::budget;
 use crate::config::{
     ConfigError, Date, DriveFile, DriveSource, EstimatorConfig, FlightConfig, FlightSource, FrameKind, MavlinkConfig,
-    Output, PlaceConfig, RecordConfig, SailConfig, SailSource, SensorsConfig, files_of, StartUncertaintyConfig,
+    Output, PlaceConfig, RecordConfig, SailConfig, SailSource, SensorsConfig, StartUncertaintyConfig, files_of,
 };
 use crate::diagram::{Sheet, Viewer};
 use crate::doctor;
@@ -30,8 +30,8 @@ use crate::reference;
 use crate::results;
 use crate::sail;
 use crate::setup::{self, FileKind};
-use crate::states;
 use crate::signals::{self, LoopRecord};
+use crate::states;
 use crate::tags::{self, LOCATION_HEADS};
 use crate::timing;
 use brant_doctor::{Severity, report};
