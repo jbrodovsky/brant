@@ -32,7 +32,8 @@ use super::world::{Outages, Start, date, stated};
 use super::{sensors, start_uncertainty, warning_for};
 use crate::around::{self, Around};
 use crate::config::{
-    BoatKind, CurrentConfig, Date, OutageConfig, SailConfig, SailSource, SensorsConfig, StartConfig, WavesConfig,
+    BoatKind, CurrentConfig, Date, MavlinkConfig, OutageConfig, SailConfig, SailSource, SensorsConfig, StartConfig,
+    WavesConfig,
 };
 use crate::extension::{Extension, RunKind, RunStart, Table};
 use crate::participation::Invited;
@@ -274,12 +275,13 @@ fn warning_with(config: &SailConfig, orders: Orders<'_>) -> Result<Option<String
 /// What to say if nothing shows the boat where it is.
 fn no_position_warning(config: &SailConfig) -> Option<String> {
     let sensors = config.sensors_on_board();
+    let from_outside = MavlinkConfig::gives_positions(config.mavlink.as_ref());
     let (is_shown, missing) = match &config.local_frame {
         Some(frame) => (
-            frame.pose.is_some(),
+            frame.pose.is_some() || from_outside,
             "Add `[navigation.pose]`, such as motion capture, tags or a lidar",
         ),
-        None => (sensors.gnss.is_some(), "Add `[sensors.gnss]`"),
+        None => (sensors.gnss.is_some() || from_outside, "Add `[sensors.gnss]`"),
     };
     let log = if sensors.odometry.is_empty() {
         ", or `[[sensors.odometry]]` to get farther"
@@ -318,7 +320,12 @@ fn refuse_camera(on_board: &SensorsConfig) -> Result<(), FlightError> {
 pub(super) fn setup(config: &SailConfig, sources: Sources) -> Result<Setup<'_, Otter>, FlightError> {
     let source_fields = water_source(&config.source)?;
     if let Some(frame) = &config.local_frame {
-        return setup_in_a_harbour(config, &LocalFrame::new(frame)?, &source_fields, sources);
+        return setup_in_a_harbour(
+            config,
+            &LocalFrame::new(frame, config.mavlink.as_ref())?,
+            &source_fields,
+            sources,
+        );
     }
     let start = Start::on_the_water(&start_of(config, &source_fields)?)?;
     let surroundings = surroundings(&source_fields)?;
@@ -332,7 +339,7 @@ pub(super) fn setup(config: &SailConfig, sources: Sources) -> Result<Setup<'_, O
     check_current(current, Otter::mission_style().speed, &source_fields)?;
     let on_board = config.sensors_on_board();
     refuse_camera(&on_board)?;
-    let shown = Shown::on_the_earth(&on_board, false);
+    let shown = Shown::on_the_earth(&on_board, MavlinkConfig::gives_positions(config.mavlink.as_ref()));
     let suite = sensors::suite(&on_board, sources, source_fields.seed)?;
     let source = Section::new("[source]");
     let magnetic_field = earth_magnetic_field(&start.place.to_ecef(), date(source_fields.date)?)

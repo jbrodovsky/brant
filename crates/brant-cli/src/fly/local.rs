@@ -15,8 +15,8 @@ use super::sensors;
 use super::start_uncertainty;
 use super::world::Outages;
 use crate::config::{
-    ArmingConfig, EstimatorConfig, EstimatorKind, LocalFrameConfig, NavigationStartConfig, PoseSensorConfig,
-    SensorsConfig, StartUncertaintyConfig,
+    ArmingConfig, EstimatorConfig, EstimatorKind, LocalFrameConfig, MavlinkConfig, NavigationStartConfig,
+    PoseSensorConfig, SensorsConfig, StartUncertaintyConfig,
 };
 use crate::planar::start_on;
 
@@ -34,11 +34,13 @@ pub(super) struct LocalFrame {
     is_assigned: bool,
     pose: Option<PoseErrors>,
     shows_height: bool,
+    /// Whether a program beside the vehicle tells it where it is.
+    has_outside_source: bool,
     outages: Outages,
 }
 
 impl LocalFrame {
-    pub(super) fn new(config: &LocalFrameConfig) -> Result<Self, FlightError> {
+    pub(super) fn new(config: &LocalFrameConfig, mavlink: Option<&MavlinkConfig>) -> Result<Self, FlightError> {
         let section = Section::new("[navigation.start]");
         let start = &config.start;
         let meters = |key, number| {
@@ -53,6 +55,7 @@ impl LocalFrame {
         ];
         NavigationStartConfig::check_distance([start.north_m, start.east_m, start.ground_m])
             .map_err(|problem| section.refuse(problem))?;
+        let has_outside_source = MavlinkConfig::gives_positions(mavlink);
         let largest = NavigationStartConfig::LARGEST_HEADING_DEG;
         let heading = section.within("heading_deg", start.heading_deg, &(-largest..=largest))?;
         Ok(Self {
@@ -62,7 +65,10 @@ impl LocalFrame {
             heading: Angle::new::<angle::degree>(heading),
             is_assigned: config.is_assigned,
             pose: config.pose.as_ref().map(sensors::pose_errors).transpose()?,
-            shows_height: config.pose.is_some_and(|pose: PoseSensorConfig| pose.shows_height),
+            shows_height: config
+                .pose
+                .map_or(has_outside_source, |pose: PoseSensorConfig| pose.shows_height),
+            has_outside_source,
             outages: Outages::without(config.pose_outage, config.height_outage)?,
         })
     }
@@ -136,7 +142,8 @@ impl LocalFrame {
 
     /// Whether something shows the position and the height in flight.
     const fn has_sources(&self, sensors: &SensorsConfig) -> bool {
-        self.pose.is_some() && (self.shows_height || sensors.range.is_some() || sensors.baro.is_some())
+        (self.pose.is_some() || self.has_outside_source)
+            && (self.shows_height || sensors.range.is_some() || sensors.baro.is_some())
     }
 }
 

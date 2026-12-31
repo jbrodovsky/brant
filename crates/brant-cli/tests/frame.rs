@@ -597,6 +597,11 @@ fn a_flight_in_a_local_frame_refuses_what_is_only_on_the_earth() {
         ),
         (
             "fly",
+            good.replace(&mission, "[mavlink.odometry]\nlatitude_deg = 45.0\n"),
+            ["[mavlink.odometry]", "all three or none"],
+        ),
+        (
+            "fly",
             good.replace(
                 "kind = \"simulator\"\nseed = 1",
                 "kind = \"recording\"\npath = \"room.mcap\"",
