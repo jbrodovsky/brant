@@ -449,6 +449,30 @@ fn a_heading_that_somebody_states_is_known_from_the_start() {
     fs::remove_file(output).unwrap();
 }
 
+/// Somebody drives off at once, so the vehicle never stands for long enough. Its way shows where its nose points.
+#[test]
+fn a_vehicle_that_never_stands_starts_on_its_way() {
+    let output = new_file("on_its_way");
+    let plan = [
+        (2.0, 10.0, 0.0),
+        (12.0, 5.0, 0.2),
+        (20.0, 12.0, 0.0),
+        (30.0, 8.0, -0.3),
+        (36.0, 10.0, 0.0),
+    ];
+    let world = Rc::new(RefCell::new(World::started(&plan)));
+    let (summary, lines) = recorded(&config(), &output, &world, 50.0);
+    let summary = summary.unwrap();
+    assert_eq!(summary.runs, 1, "{lines:#?}");
+    assert!(summary.recorded.as_seconds() > 20.0, "{summary}");
+    let (distance, heading) = errors_at_the_end(&output, &world.borrow().car);
+    assert!(
+        distance < 1.5 && heading < 3.0,
+        "{distance} m, {heading} degrees\n{lines:#?}"
+    );
+    fs::remove_file(output).unwrap();
+}
+
 #[test]
 fn a_receiver_that_loses_its_cable_is_used_again() {
     let output = new_file("cable");
@@ -560,8 +584,10 @@ fn another_chip_or_none_is_an_error_at_once() {
 #[test]
 fn what_was_measured_is_kept_even_if_the_estimator_never_starts() {
     let output = new_file("moving");
-    // It never stands.
-    let world = Rc::new(RefCell::new(World::started(&[(0.0, 10.0, 0.3)])));
+    // It never stands, and most of the time, nothing shows how fast it goes.
+    let mut world = World::started(&[(0.0, 10.0, 0.3)]);
+    world.unplugged = Some([4.0, 100.0]);
+    let world = Rc::new(RefCell::new(world));
     let (summary, lines) = recorded(&config(), &output, &world, 20.0);
     let summary = summary.unwrap();
     assert_eq!(summary.runs, 0, "{lines:#?}");
@@ -571,7 +597,7 @@ fn what_was_measured_is_kept_even_if_the_estimator_never_starts() {
     let events = read_events(&output).unwrap();
     assert_eq!(events.len() as u64, summary.raw_measurements);
     let is_fix = |event: &&SensorEvent| matches!(event.sample, SensorSample::Gnss(_));
-    assert!(events.iter().filter(is_fix).count() > 60, "{lines:#?}");
+    assert!(events.iter().filter(is_fix).count() > 10, "{lines:#?}");
     let measured = events.iter().map(|event| match event.sample {
         SensorSample::Imu(increment) => increment.interval.as_seconds(),
         _ => 0.0,
@@ -579,7 +605,7 @@ fn what_was_measured_is_kept_even_if_the_estimator_never_starts() {
     assert!(measured.sum::<f64>() > 18.0, "{lines:#?}");
     // Somebody who knows where it was can start there.
     let flight = brant_logs::read_flight(&output).unwrap();
-    assert!(flight.gnss[0].len() > 60 && !flight.streams.is_empty());
+    assert!(flight.gnss[0].len() > 10 && !flight.streams.is_empty());
     fs::remove_file(output).unwrap();
 }
 

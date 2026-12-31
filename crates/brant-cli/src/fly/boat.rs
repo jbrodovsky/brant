@@ -358,6 +358,7 @@ pub(super) fn setup(config: &SailConfig, sources: Sources) -> Result<Setup<'_, O
     let pilot = PropellerBoat::new(&otter::properties())
         .and_then(|boat| PropellerBoatPilot::new(boat, otter::manoeuvres()))
         .map_err(|fault| Section::new("[vehicle]").refuse(fault))?;
+    let start_sigmas = start_uncertainty::at_rest(&config.start_uncertainty, shown, &on_board.imu)?;
     Ok(Setup {
         site: Site::OnTheEarth(start, Box::new(pilot)),
         world,
@@ -371,7 +372,7 @@ pub(super) fn setup(config: &SailConfig, sources: Sources) -> Result<Setup<'_, O
         arming: &config.arming,
         failsafe: &config.failsafe,
         shown,
-        start_sigmas: start_uncertainty::at_rest(&config.start_uncertainty, shown)?,
+        start_sigmas,
         guidance: &config.guidance,
         signals: config.signals.as_ref(),
         output: &config.output,

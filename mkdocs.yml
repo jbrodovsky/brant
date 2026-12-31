@@ -157,6 +157,7 @@ nav:
       - Making it yours:
           - Parts of your own: guides/extending/parts.md
           - States of your own: guides/extending/states.md
+          - Start while it moves: guides/extending/alignment.md
           - Sources of positions: guides/extending/outside.md
           - Drivers: guides/extending/drivers.md
           - Add to simulated flights: guides/extending/extensions.md

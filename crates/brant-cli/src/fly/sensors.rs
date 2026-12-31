@@ -125,7 +125,7 @@ fn imu_errors(section: &Section, config: &ImuConfig) -> Result<ImuErrors, Flight
             GyroNoise::per_root_hertz::<angular_velocity::radian_per_second>,
         ),
         accel_turn_on: sigmas.accel_bias,
-        gyro_turn_on: sigmas.gyro_bias,
+        gyro_turn_on: AngularVelocity::new::<angular_velocity::radian_per_second>(config.gyro_bias()),
         accel_bias_walk: AccelBiasWalk::per_root_second::<acceleration::meter_per_second_squared>(accel_walk),
         gyro_bias_walk: GyroBiasWalk::per_root_second::<angular_velocity::radian_per_second>(gyro_walk),
         ..model

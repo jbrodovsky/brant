@@ -111,6 +111,26 @@ fn an_unknown_heading_keeps_a_vehicle_on_the_ground() {
     }
 }
 
+/// A good gyroscope feels how the Earth turns, and that points north.
+#[test]
+fn a_good_gyroscope_finds_the_heading_without_a_magnetometer() {
+    for (grade, kind) in [
+        ("tactical", "multirotor"),
+        ("navigation", "multirotor"),
+        ("navigation", "fixed-wing"),
+    ] {
+        let sections = format!("[sensors.imu]\nmodel = \"{grade}\"\n{BARO}{GNSS}");
+        let config = flight(&format!("north_{grade}_{kind}"), kind, &sections);
+        let summary = fly::run(&config).unwrap_or_else(|error| panic!("{grade}, {kind}: {error}"));
+        println!("{grade}, {kind}: {summary}");
+        let mission = summary.mission.unwrap();
+        assert!(
+            mission.failsafes.is_empty() && mission.touchdown.is_some(),
+            "{grade}, {kind}: {mission:?}"
+        );
+    }
+}
+
 /// With GNSS, it finds its heading as it moves.
 #[test]
 fn it_flies_with_an_unknown_heading_if_the_config_allows_that() {

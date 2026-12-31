@@ -10,8 +10,8 @@ use strapdown::uom::si::angle::degree;
 use strapdown::uom::si::angular_velocity::degree_per_second;
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity};
 use strapdown::{
-    Alignment, AlignmentConfig, BiasSigmas, Estimator, HeadingOrigin, InsConfig, MeasurementReport, Micros, NavError,
-    NavSolution, NotAligned, Outcome, SensorEvent, StatedHeading,
+    Aligner, AlignmentConfig, BiasSigmas, Estimator, HeadingOrigin, InsConfig, MeasurementReport, Micros, NavError,
+    NavSolution, NotAligned, Outcome, SelfAlignment, SensorEvent, StatedHeading,
 };
 use strapdown_cli::config::EstimatorConfig;
 use strapdown_cli::log::{LogItem, LogWriter, SolutionInterval};
@@ -31,10 +31,13 @@ const SOLUTION_INTERVAL: Micros = Micros(100_000);
 const ACCEL_BIAS: f64 = 0.2;
 const GYRO_BIAS: f64 = 0.5;
 
+/// The least time between two searches for a start. Each looks at all of the way.
+const START_INTERVAL: Micros = Micros(500_000);
+
 /// What the recording is doing.
 enum Phase {
-    /// The vehicle has to stand.
-    Waiting(Box<Alignment>),
+    /// The vehicle has to stand, or to speed up and turn.
+    Waiting(Box<SelfAlignment>),
     Running(Box<AnyIns>, SolutionInterval),
 }
 
@@ -44,7 +47,9 @@ pub(super) struct Navigator {
     /// What the log calls the estimator.
     name: String,
     /// One that nothing has been told yet.
-    alignment: Alignment,
+    alignment: Box<SelfAlignment>,
+    /// When a start was looked for.
+    last_search: Option<Micros>,
     phase: Phase,
     log: LogWriter,
     summary: RecordSummary,
@@ -55,7 +60,7 @@ pub(super) struct Navigator {
 impl Navigator {
     pub(super) fn new(config: &RecordConfig, output: &Path) -> Result<Self, RecordError> {
         let settings = config.estimator.clone();
-        let alignment = alignment(config)?;
+        let alignment = Box::new(alignment(config)?);
         if let Some(folder) = output.parent().filter(|folder| !folder.as_os_str().is_empty()) {
             std::fs::create_dir_all(folder).map_err(|cause| RecordError::File {
                 path: folder.to_owned(),
@@ -74,8 +79,9 @@ impl Navigator {
         Ok(Self {
             name: settings.name().to_owned(),
             settings,
-            phase: Phase::Waiting(Box::new(alignment.clone())),
+            phase: Phase::Waiting(alignment.clone()),
             alignment,
+            last_search: None,
             log: LogWriter::start(output, file)?,
             summary: RecordSummary {
                 path: output.to_owned(),
@@ -98,7 +104,7 @@ impl Navigator {
         let mut reports = Vec::new();
         if let Err(failure) = ins.handle(event, &mut |report| reports.push(report)) {
             self.failure = Some(failure);
-            self.phase = Phase::Waiting(Box::new(self.alignment.clone()));
+            self.phase = Phase::Waiting(self.alignment.clone());
             // A replay fails with the event with which the estimator failed, so that isn't one of its run.
             return self.keep(event);
         }
@@ -127,6 +133,11 @@ impl Navigator {
         let Phase::Waiting(alignment) = &self.phase else {
             return Ok(());
         };
+        let is_new = |search: Micros| now.since(search).is_some_and(|age| age < START_INTERVAL);
+        if self.last_search.is_some_and(is_new) {
+            return Ok(());
+        }
+        self.last_search = Some(now);
         let Ok(start) = alignment.start(now) else {
             return Ok(());
         };
@@ -194,8 +205,8 @@ impl Navigator {
     }
 }
 
-/// What finds the start of a vehicle that stands.
-fn alignment(config: &RecordConfig) -> Result<Alignment, RecordError> {
+/// What finds the start of a vehicle, whether it stands or moves.
+fn alignment(config: &RecordConfig) -> Result<SelfAlignment, RecordError> {
     for (is_used, sensor) in [
         (config.estimator.baro, "baro: no barometer"),
         (config.estimator.mag, "mag: no magnetometer"),
@@ -228,5 +239,5 @@ fn alignment(config: &RecordConfig) -> Result<Alignment, RecordError> {
         needs_barometer: false,
         ..AlignmentConfig::new(&ins.noise, biases)
     };
-    Alignment::new(ins, settings).map_err(RecordError::setting("[start]"))
+    SelfAlignment::new(ins, settings).map_err(RecordError::setting("[start]"))
 }
