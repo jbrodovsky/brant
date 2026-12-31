@@ -164,6 +164,12 @@ An unscented Kalman filter.
 
 ["ukf"]
 
+### EstimatorKind variant 3
+
+An extended Kalman filter on the full state, with the attitude as roll, pitch and heading. The other two estimate an error and correct the state with it.
+
+["full_state_ekf"]
+
 ### FrameKind
 
 The frames to choose from.

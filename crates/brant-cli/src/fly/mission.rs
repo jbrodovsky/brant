@@ -610,6 +610,9 @@ impl<V: MissionVehicle> MissionFlight<V> {
         if self.pace.as_mut().is_some_and(|pace| pace.wait_until(time)) {
             self.link.drop_what_waits();
         }
+        if let Some((height, incline)) = self.around.ground_below(&self.world.state().position) {
+            self.world.move_ground(height, incline)?;
+        }
         if self.is_stopped() {
             return Err(BadEnd::Stopped);
         }

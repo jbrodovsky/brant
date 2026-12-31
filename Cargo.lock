@@ -267,6 +267,7 @@ dependencies = [
 name = "brant-cli"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "brant-blocks",
  "brant-blocks-syntax",
  "brant-devices",
@@ -487,13 +488,16 @@ name = "brant-world"
 version = "0.1.0"
 dependencies = [
  "brant-map",
+ "image",
  "libm",
+ "num-traits",
  "rand_chacha",
  "rand_core",
  "rand_distr",
  "serde",
  "strapdown",
  "strapdown-physics",
+ "tempfile",
  "thiserror",
  "toml",
 ]
@@ -814,6 +818,12 @@ dependencies = [
  "regex-automata",
  "regex-syntax",
 ]
+
+[[package]]
+name = "fastrand"
+version = "2.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
 name = "fdeflate"
@@ -2050,8 +2060,8 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
 name = "strapdown"
-version = "0.1.0"
-source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=4b4e0c44417952caceb5698b502cf8f60264076e#4b4e0c44417952caceb5698b502cf8f60264076e"
+version = "0.7.1"
+source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=9224a123944727e441c280c019fbde58cff3bc90#9224a123944727e441c280c019fbde58cff3bc90"
 dependencies = [
  "estimate",
  "libm",
@@ -2061,8 +2071,8 @@ dependencies = [
 
 [[package]]
 name = "strapdown-cli"
-version = "0.1.0"
-source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=4b4e0c44417952caceb5698b502cf8f60264076e#4b4e0c44417952caceb5698b502cf8f60264076e"
+version = "0.7.1"
+source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=9224a123944727e441c280c019fbde58cff3bc90#9224a123944727e441c280c019fbde58cff3bc90"
 dependencies = [
  "clap",
  "csv",
@@ -2083,8 +2093,8 @@ dependencies = [
 
 [[package]]
 name = "strapdown-physics"
-version = "0.1.0"
-source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=4b4e0c44417952caceb5698b502cf8f60264076e#4b4e0c44417952caceb5698b502cf8f60264076e"
+version = "0.7.1"
+source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=9224a123944727e441c280c019fbde58cff3bc90#9224a123944727e441c280c019fbde58cff3bc90"
 dependencies = [
  "libm",
  "rand_chacha",
@@ -2141,6 +2151,19 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "tempfile"
+version = "3.27.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
+dependencies = [
+ "fastrand",
+ "getrandom 0.4.4",
+ "once_cell",
+ "rustix",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

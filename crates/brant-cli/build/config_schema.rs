@@ -22,6 +22,9 @@ use std::process::Command;
 use quote::{ToTokens, quote};
 use syn::{Attribute, Item, Meta, Type};
 
+/// What strapdown says about its own configs, and no config of Brant has.
+const ONLY_IN_A_REPLAY: &str = ", or that of a part from the file that `parts` names";
+
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 pub(super) fn generate() -> Result<()> {
@@ -122,7 +125,7 @@ fn dependency_config() -> Result<PathBuf> {
 fn source_items(manifest: &Path) -> Result<BTreeMap<String, Item>> {
     let mut items = BTreeMap::new();
     let external = dependency_config()?;
-    let surroundings = manifest.join("../brant-world/src/surroundings.rs");
+    let surroundings = ["surroundings", "terrain"].map(|name| manifest.join(format!("../brant-world/src/{name}.rs")));
     for path in [
         "flight",
         "drive",
@@ -138,10 +141,12 @@ fn source_items(manifest: &Path) -> Result<BTreeMap<String, Item>> {
     ]
     .map(|name| manifest.join(format!("src/config/{name}.rs")))
     .into_iter()
-    .chain([external.clone(), surroundings.clone()])
+    .chain([external.clone()])
+    .chain(surroundings.clone())
     {
         writeln!(std::io::stdout(), "cargo:rerun-if-changed={}", path.display())?;
-        for mut item in syn::parse_file(&fs::read_to_string(&path)?)?.items {
+        let source = fs::read_to_string(&path)?.replace(ONLY_IN_A_REPLAY, "");
+        for mut item in syn::parse_file(&source)?.items {
             leave_out_skipped(&mut item)?;
             let name = match &item {
                 Item::Struct(item) => item.ident.to_string(),
@@ -153,7 +158,7 @@ fn source_items(manifest: &Path) -> Result<BTreeMap<String, Item>> {
             {
                 continue;
             }
-            if path == surroundings && !is_read_from_a_file(&item) {
+            if surroundings.contains(&path) && !is_read_from_a_file(&item) {
                 continue;
             }
             items.insert(name, item);
@@ -388,6 +393,8 @@ pub type EstimatorSection = EstimatorConfig;
 pub type Date = String;
 /// An IMU model name.
 pub type ImuModel = String;
+/// An IMU model name, since no config here names a file of parts.
+pub type ImuPart = String;
 ";
 
 /// Keep schema-relevant serde attributes; the custom readers are represented by their file types.
@@ -471,6 +478,11 @@ fn json_expression(ty: &Type, value: &proc_macro2::TokenStream) -> String {
     }
     match name.as_str() {
         "ImuModel" => format!("serde_json::json!(({value}).name())"),
+        "ImuPart" => {
+            format!(
+                "match {value} {{ strapdown_cli::parts::ImuPart::Model(model) => serde_json::json!(model.name()), strapdown_cli::parts::ImuPart::Own {{ .. }} => serde_json::Value::Null }}"
+            )
+        }
         "PathBuf" | "Date" => format!("serde_json::json!(({value}).to_string_lossy())").replace(
             "to_string_lossy()",
             if name == "Date" {

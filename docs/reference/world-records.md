@@ -40,6 +40,7 @@ To place a point `[north, east, height]` in the log's coordinates, turn `[north,
 |---|---|
 | `surroundings` | the walls, pillars, blocks, hills and water, with the keys of [a file of surroundings](config-surroundings.md). The walls of a robot's floor plan are among them |
 | `hills` | the surface of each hill as a grid: `south_west_m`, `step_m` and `heights_m`, row by row from the south and each from the west |
+| `terrain` | [real ground](config-surroundings.md), if there is some: `south_west_m`, the steps to the north and to the east in `step_m`, and `heights_m` as for a hill. `picture_jpeg` is the picture on it, a JPEG in Base64 with the north at the top. Both are coarser than the files that they are from |
 | `water_level_m` | the height of the still water, for a boat |
 | `body` | the outline of the vehicle as corners ahead and to the right in `outline_m`, and how far it reaches down (`below_m`) and up (`above_m`) from its position |
 

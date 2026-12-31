@@ -260,7 +260,7 @@ impl TryFrom<&DriveFile> for DriveConfig {
         place::check(&file.navigation)?;
         let plan = rooms.as_ref().map_or_else(FloorPlan::office, FloorPlan::load)?;
         let sensors = file.sensors_on_board();
-        let surroundings = around::read(surroundings.as_deref())?;
+        let surroundings = around::read_on_level_ground(surroundings.as_deref())?;
         let route = file.route.unwrap_or_default();
         check_route(&route)?;
         let goals = file.goal.iter().map(|goal| Vector2::new(goal.north_m, goal.east_m));

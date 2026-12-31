@@ -61,11 +61,11 @@ To swap a part, change a word in the config file:
 
 | Part | Key | Choices |
 |---|---|---|
-| Filter | `kind` in `[estimator]` | `"ekf"`, `"ukf"` |
+| Filter | `kind` in `[estimator]` | `"ekf"`, `"ukf"`, `"full_state_ekf"` |
 | Law that steers along the path | `kind` in `[guidance]` | `"vector-field"`, `"line-of-sight"`, `"integral-line-of-sight"`, `"pure-pursuit"` |
 | Attitude controller | `kind` in `[controller]` | `"geometric"`, `"pid"` |
 
-All 32 combinations of these with the two vehicles fly in the tests. A part of your own is a trait to implement:
+All 32 combinations of these with the two vehicles and the first two filters fly in the tests. A part of your own is a trait to implement:
 [here is an example of each](crates/brant-flight/README.md#parts-of-your-own).
 
 ## A robot in rooms

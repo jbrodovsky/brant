@@ -313,8 +313,9 @@ kind = "multirotor"
 #direction_deg = 180.0
 
 
-# What works out where the vehicle is. "ekf" is an extended Kalman filter, and
-# "ukf" an unscented one.
+# What works out where the vehicle is. "ekf" is an extended Kalman filter, "ukf" an
+# unscented one, and "full_state_ekf" an extended one that has the attitude as roll,
+# pitch and heading.
 [estimator]
 kind = "ekf"
 # What the plots and the log call it. By default, that is its kind.

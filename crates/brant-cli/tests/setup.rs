@@ -61,6 +61,8 @@ fn possible<C: DeserializeOwned>(text: &str) -> Vec<String> {
         return Vec::new();
     };
     let names = names.lines().next().unwrap();
+    // An IMU can also be a part of one's own, and then the message names the key `parts`. That is no name of an IMU.
+    let names = names.split(", or a part from").next().unwrap();
     names.split('`').skip(1).step_by(2).map(str::to_owned).collect()
 }
 

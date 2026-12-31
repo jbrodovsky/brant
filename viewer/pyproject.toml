@@ -6,7 +6,7 @@ readme = "README.md"
 license = "MIT OR Apache-2.0"
 authors = [{ name = "James Brodovsky" }]
 requires-python = ">=3.11"
-dependencies = ["numpy>=2", "rerun-sdk>=0.47,<0.48", "strapdown-viewer"]
+dependencies = ["numpy>=2", "pillow>=11", "rerun-sdk>=0.47,<0.48", "strapdown-viewer"]
 
 [project.scripts]
 brant-view = "brant_viewer.command:main"
@@ -19,7 +19,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.uv.sources]
-strapdown-viewer = { git = "https://github.com/jbrodovsky/strapdown-rs", subdirectory = "viewer", rev = "4b4e0c44417952caceb5698b502cf8f60264076e" }
+strapdown-viewer = { git = "https://github.com/jbrodovsky/strapdown-rs", subdirectory = "viewer", rev = "9224a123944727e441c280c019fbde58cff3bc90" }
 
 [tool.ruff]
 line-length = 120

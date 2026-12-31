@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use brant_flight::PathPoint;
-use brant_world::Surroundings;
+use brant_world::{Surroundings, WorldError};
 use strapdown::nalgebra::{UnitQuaternion, Vector3};
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Velocity};
 use strapdown::uom::si::magnetic_flux_density::microtesla;
@@ -310,7 +310,16 @@ fn environment(source: &SimulatorFields<'_>, start: &Start) -> Result<Environmen
 
 /// What the vehicle can run into.
 pub(super) fn surroundings(source: &SimulatorFields<'_>) -> Result<Surroundings, FlightError> {
-    around::read(source.surroundings).map_err(|error| Section::new("[source]").refuse(format!("surroundings: {error}")))
+    around::read(source.surroundings).map_err(|error| broken_surroundings(&error))
+}
+
+/// The same for a flight in a room, whose ground is level.
+pub(super) fn surroundings_in_a_room(source: &SimulatorFields<'_>) -> Result<Surroundings, FlightError> {
+    around::read_on_level_ground(source.surroundings).map_err(|error| broken_surroundings(&error))
+}
+
+fn broken_surroundings(error: &WorldError) -> FlightError {
+    Section::new("[source]").refuse(format!("surroundings: {error}"))
 }
 
 /// The vehicle at rest at `start` before its mission, with everything around it. It is refused if it lacks a sensor without

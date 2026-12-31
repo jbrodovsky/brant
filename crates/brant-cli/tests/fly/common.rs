@@ -173,7 +173,7 @@ pub(crate) fn in_code(vehicle: VehicleKind, output: &Path) -> FlightConfig {
             baro: true,
             mag: true,
             // The file leaves the others to the sensors.
-            imu: Some(ImuModel::Bmi088),
+            imu: Some(ImuModel::Bmi088.into()),
             imu_noise_scale: Some(4.0),
             accel_bias_walk_m_s2_per_sqrt_s: Some(1e-4),
             gyro_bias_walk_rad_s_per_sqrt_s: Some(1e-6),

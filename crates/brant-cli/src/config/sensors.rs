@@ -229,7 +229,7 @@ impl ImuConfig {
         }
         .filter_noise();
         if !is_stated(ImuKey::Model) {
-            estimator.imu = Some(self.model);
+            estimator.imu = Some(self.model.into());
             if !is_stated(ImuKey::AccelNoise) {
                 estimator.accel_noise_m_s2_per_sqrt_hz = self.accel_noise_m_s2_per_sqrt_hz;
             }

@@ -10,6 +10,7 @@ use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length::meter;
 
 use crate::geometry::{Place, Wall, goes_through};
+use crate::terrain::Terrain;
 use crate::{FloorPlan, WorldError};
 
 /// What is around a vehicle: walls, pillars, buildings, hills and the water.
@@ -79,6 +80,9 @@ pub struct Surroundings {
     /// Round hills on ground that is level.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hill: Vec<Hill>,
+    /// Real ground in place of the level one, for a flight on the Earth. `None` is level ground.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terrain: Option<Terrain>,
     /// How the water moves. `None` is still water, or none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub water: Option<MovingWater>,
@@ -139,7 +143,8 @@ pub struct Block {
     pub top_m: Option<f64>,
 }
 
-/// A round hill. It gets lower from its top on, and ends level with the ground around it, which is at zero.
+/// A round hill. It gets lower from its top on, and ends level with the ground around it, which is at zero without a
+/// [`Terrain`].
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Hill {
@@ -405,14 +410,24 @@ fn heights(bottom: Option<f64>, top: Option<f64>) -> [f64; 2] {
 }
 
 impl Surroundings {
-    /// Reads a description from the text of a TOML file.
+    /// Reads a description from the text of a TOML file. The files of a [`Terrain`] are then relative to the folder in which the
+    /// program runs.
     ///
     /// # Errors
     ///
-    /// Returns [`WorldError::Toml`] if the text isn't such a description, and otherwise the error of [`check`](Self::check).
+    /// Returns [`WorldError::Toml`] if the text isn't such a description, the errors of [`load`](Self::load) for the files of a
+    /// [`Terrain`], and otherwise the error of [`check`](Self::check).
     pub fn from_toml(text: &str) -> Result<Self, WorldError> {
-        let surroundings: Self = toml::from_str(text)?;
+        Self::from_toml_in(text, Path::new(""))
+    }
+
+    /// The same with the files of a [`Terrain`] relative to `folder`.
+    fn from_toml_in(text: &str, folder: &Path) -> Result<Self, WorldError> {
+        let mut surroundings: Self = toml::from_str(text)?;
         surroundings.check()?;
+        if let Some(terrain) = &mut surroundings.terrain {
+            terrain.read(folder)?;
+        }
         Ok(surroundings)
     }
 
@@ -420,9 +435,12 @@ impl Surroundings {
     ///
     /// # Errors
     ///
-    /// Returns [`WorldError::Read`] if the file can't be read, and otherwise the errors of [`from_toml`](Self::from_toml).
+    /// Returns [`WorldError::Read`] if the file or one that it names can't be read, [`WorldError::Picture`] if such a one isn't a
+    /// picture, and otherwise the errors of [`from_toml`](Self::from_toml).
     pub fn load(path: impl AsRef<Path>) -> Result<Self, WorldError> {
-        Self::from_toml(&crate::error::read(path.as_ref())?)
+        let path = path.as_ref();
+        let folder = path.parent().unwrap_or(path);
+        Self::from_toml_in(&crate::error::read(path)?, folder)
     }
 
     /// The text of a file from which the same description can be read, bit for bit.
@@ -452,6 +470,12 @@ impl Surroundings {
                 problem,
             })?;
         }
+        if let Some(terrain) = &self.terrain {
+            terrain.check().map_err(|problem| SurroundingsError {
+                part: "[terrain]".into(),
+                problem,
+            })?;
+        }
         self.water
             .map_or(Ok(()), |water| water.check())
             .map_err(|problem| SurroundingsError {
@@ -476,7 +500,8 @@ impl Surroundings {
     /// nothing, and also if a number of the pose, the height or the body isn't finite.
     ///
     /// **It only looks at this moment.** So ask often enough that the vehicle can't jump through a wall, such as every 10 ms.
-    /// It takes the vehicle to be level, and looks for a hill only below its middle.
+    /// It takes the vehicle to be level, and looks for a hill only below its middle. The ground itself, with its
+    /// [`terrain`](Self::terrain), is no obstacle: a vehicle can stand on it.
     pub fn touched_by(&self, body: &Body, pose: &PlanarPose, height: Length) -> Option<Touched> {
         self.solid_touched_by(body, pose, height).or_else(|| {
             let [bottom, _] = body.reach_at(height)?;
@@ -520,9 +545,10 @@ impl Surroundings {
 
     /// The first hill that is higher at `place` than `height`. The ground around the hills is none of them.
     fn hill_below(&self, place: Vector2<f64>, height: f64) -> Option<Touched> {
+        let level = self.terrain_at(place);
         let is_higher = |hill: &Hill| {
-            let ground = hill.height_at(place);
-            ground > 0.0 && ground >= height
+            let rise = hill.height_at(place);
+            rise > 0.0 && level + rise >= height
         };
         let (number, hill) = (1..).zip(&self.hill).find(|(_, hill)| is_higher(hill))?;
         Some(Touched {
@@ -532,9 +558,16 @@ impl Surroundings {
         })
     }
 
-    /// How high the ground is at a place, north and east in metres: that of the highest hill there, or zero.
+    /// How high the ground is at a place, north and east in metres: that of the terrain, or zero, and on it the highest hill
+    /// there.
     pub fn ground_at(&self, place: Vector2<f64>) -> f64 {
-        self.hill.iter().map(|hill| hill.height_at(place)).fold(0.0, f64::max)
+        let hills = self.hill.iter().map(|hill| hill.height_at(place));
+        self.terrain_at(place) + hills.fold(0.0, f64::max)
+    }
+
+    /// How high the ground is there without the hills: that of the terrain, or zero.
+    pub fn terrain_at(&self, place: Vector2<f64>) -> f64 {
+        self.terrain.as_ref().map_or(0.0, |terrain| terrain.height_at(place))
     }
 
     /// What of the walls, pillars and blocks is anywhere between two heights, as walls seen from above. A robot in rooms meets

@@ -189,9 +189,9 @@ struct EstimatorSection {
 const HARDWARE_NOISE_KEYS: [&str; 3] = ["imu", "accel_noise_m_s2_per_sqrt_hz", "gyro_noise_rad_s_per_sqrt_hz"];
 
 /// Default estimator for hardware recording: an EKF with the ICM-42688-P noise model and rollback for late fixes.
-pub(crate) const fn default_hardware_estimator() -> EstimatorConfig {
+pub(crate) fn default_hardware_estimator() -> EstimatorConfig {
     let mut config = EstimatorConfig::new(EstimatorKind::Ekf);
-    config.imu = Some(ImuModel::Icm42688p);
+    config.imu = Some(ImuModel::Icm42688p.into());
     config.late_measurements = LATE_BY_DEFAULT;
     config
 }
@@ -211,7 +211,7 @@ impl EstimatorSection {
             let says_noise = HARDWARE_NOISE_KEYS.iter().any(|key| section.is_stated(key));
             let mut config = section.for_flight(None);
             if !says_noise {
-                config.imu = Some(ImuModel::Icm42688p);
+                config.imu = Some(ImuModel::Icm42688p.into());
             }
             config
         })
