@@ -6,7 +6,10 @@ use strapdown::nalgebra::{Matrix3, Vector3};
 use strapdown::uom::si::angle::radian;
 use strapdown::uom::si::f64::{Angle, Length};
 use strapdown::uom::si::length::meter;
-use strapdown::{Micros, PlanarPose, PlanarStart, SensorEvent, SensorSample, SourceId, TangentPlane};
+use strapdown::{
+    MeasurementKind, MeasurementReport, Micros, Outcome, PlanarPose, PlanarStart, SensorEvent, SensorSample, SourceId,
+    TangentPlane,
+};
 
 use super::DriveError;
 
@@ -25,6 +28,9 @@ const KNOWN_TO: (f64, f64) = (0.05, 0.03);
 const ADRIFT: f64 = 0.25 * std::f64::consts::SQRT_2;
 /// For so long after a fix, GNSS counts as there.
 const GNSS_LASTS: Micros = Micros(3_000_000);
+/// It doesn't any more once the navigation has used none of its positions for so long, although the map was kept away. The navigation believes
+/// a source after five rejections in a row, so a receiver that sends a fix a second gets in by then.
+const UNUSED_FOR: Micros = Micros(10_000_000);
 /// After that, the map has to be within so many standard deviations of where GNSS has the robot, and this much more, in metres. Or else the robot
 /// has taken one place for another that looks like it.
 const AGREES: (f64, f64) = (3.0, 0.5);
@@ -67,6 +73,10 @@ pub(super) struct Fixes {
     corrections: u32,
     /// When the last fix of the GNSS receiver was measured.
     gnss_at: Option<Micros>,
+    /// When the last one was measured whose position the navigation used.
+    used_at: Option<Micros>,
+    /// Since when the robot goes by GNSS, or did last.
+    preferred_at: Option<Micros>,
     /// How far the receiver is off for a long time, in metres. That doesn't show in how sure the navigation is.
     gnss_lasting: f64,
     /// Whether the robot goes by GNSS, because its map has drifted.
@@ -238,6 +248,8 @@ impl Fixes {
             last: None,
             corrections: 0,
             gnss_at: None,
+            used_at: None,
+            preferred_at: None,
         }
     }
 
@@ -248,14 +260,27 @@ impl Fixes {
         }
     }
 
-    /// Whether GNSS says where the robot is.
-    pub(super) fn has_gnss(&self, now: Micros) -> bool {
-        let is_recent = |fix: Micros| now.since(fix).is_none_or(|age| age <= GNSS_LASTS);
-        self.gnss_at.is_some_and(is_recent)
+    /// Notices which positions of the receiver the navigation used.
+    pub(super) const fn notice_use(&mut self, report: &MeasurementReport) {
+        let is_used = matches!(report.outcome, Outcome::Accepted | Outcome::Forced);
+        if is_used && matches!(report.kind, MeasurementKind::GnssPosition) {
+            self.used_at = Some(report.measured_at);
+        }
+    }
+
+    /// Whether GNSS says where the robot is, or may do so soon.
+    ///
+    /// As long as a drifted map holds the navigation, it can reject even good fixes. So GNSS has [`UNUSED_FOR`] without the map to get in.
+    /// If the navigation still uses none of its positions then, they don't count.
+    fn has_gnss(&self, now: Micros) -> bool {
+        let is_within =
+            |time: Option<Micros>, limit| time.is_some_and(|time| now.since(time).is_none_or(|age| age <= limit));
+        let has_had_its_chance = self.prefers_gnss && !is_within(self.used_at.max(self.preferred_at), UNUSED_FOR);
+        is_within(self.gnss_at, GNSS_LASTS) && !has_had_its_chance
     }
 
     /// Whether the navigation should believe that the robot is where the map has it `now`, at `located`. Not if there is GNSS and the map has
-    /// a large `drift`. When GNSS goes, the robot goes on by its motion for as long as it knows its place better by that.
+    /// a large `drift`. When GNSS goes, or the navigation can't use it, the robot goes on by its motion for as long as it knows its place better by that.
     ///
     /// When the map has found back, it also has to agree with where the navigation has the robot by then: `here`, which is `known_to` this.
     pub(super) fn trusts(
@@ -269,6 +294,9 @@ impl Fixes {
         if !self.has_gnss(now) {
             self.prefers_gnss &= known_to < drift;
         } else if drift.get::<meter>() > ADRIFT {
+            if !self.prefers_gnss {
+                self.preferred_at = Some(now);
+            }
             self.prefers_gnss = true;
         } else if self.prefers_gnss {
             let (sigmas, more) = AGREES;
@@ -298,7 +326,7 @@ mod tests {
     use strapdown::nalgebra::Matrix3;
     use strapdown::uom::si::f64::Length;
     use strapdown::uom::si::length::meter;
-    use strapdown::{Micros, PlanarPose, TangentPlane};
+    use strapdown::{MeasurementKind, MeasurementReport, Micros, Outcome, PlanarPose, TangentPlane};
 
     /// The robot at so many metres north.
     fn at(north: f64) -> PlanarPose {
@@ -350,6 +378,42 @@ mod tests {
         assert!(!trusts(22, 1.5, false, Some(22)));
         assert!(trusts(23, 1.3, false, Some(23)));
         assert!(trusts(24, 1.5, false, Some(24)));
+    }
+
+    /// A receiver can go on to send positions that the navigation can't use. If those counted for good, neither GNSS nor the map would hold
+    /// the robot.
+    #[test]
+    fn gnss_that_the_navigation_rejects_does_not_keep_the_map_away() {
+        let mut fixes = Fixes::new(TangentPlane::local(), None);
+        let mut trusts = |second: u64, outcome, known_to| {
+            let now = Micros(second * 1_000_000);
+            fixes.gnss_at = Some(now);
+            for (kind, outcome) in [
+                (MeasurementKind::GnssPosition, outcome),
+                (MeasurementKind::GnssVelocity, Outcome::Accepted),
+            ] {
+                fixes.notice_use(&MeasurementReport {
+                    measured_at: now,
+                    kind,
+                    nis: None,
+                    degrees_of_freedom: 2,
+                    outcome,
+                });
+            }
+            let [drift, known_to] = [1.4, known_to].map(Length::new::<meter>);
+            fixes.trusts(now, &at(5.0), drift, &at(0.0), known_to)
+        };
+        // The navigation, which the map has held so far, takes a while to use it.
+        assert!((10..=15).all(|second| !trusts(second, Outcome::Rejected, 1.5)));
+        assert!((16..=20).all(|second| !trusts(second, Outcome::Accepted, 1.5)));
+        // Now it uses none for good.
+        assert!((21..=30).all(|second| !trusts(second, Outcome::Rejected, 1.5)));
+        assert!(!trusts(31, Outcome::Unused, 1.3), "its motion is better than the map");
+        assert!(trusts(32, Outcome::Rejected, 1.5));
+        // The map has helped, and GNSS gets another chance.
+        assert!((33..=43).all(|second| !trusts(second, Outcome::Rejected, 1.5)));
+        assert!(trusts(44, Outcome::Rejected, 1.5));
+        assert!((45..=99).all(|second| !trusts(second, Outcome::Forced, 1.5)));
     }
 
     #[test]
