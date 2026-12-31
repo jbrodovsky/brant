@@ -14,6 +14,8 @@ struct Drive {
     mapper: Mapper,
     /// How far off the pose on the map was after each scan, in metres.
     errors: Vec<f64>,
+    /// How far it may have drifted by then where no walls held it: the standard deviation of north and east together, in metres.
+    adrift: Vec<f64>,
 }
 
 /// Drives through a building that nobody has a map of. The lidar sees this many metres far.
@@ -32,7 +34,7 @@ fn drive(plan: FloorPlan, way: &[Vector2<f64>], reach: f64) -> Drive {
     let mut wheels = navigator(PlanarPose::default()).unwrap();
     let mut history = PoseHistory::new(Micros(500_000));
     let mut mapper = Mapper::new(&start, MapperConfig::default()).unwrap();
-    let mut errors = Vec::new();
+    let (mut errors, mut adrift) = (Vec::new(), Vec::new());
     for seen in seen {
         match seen {
             Seen::Sensor(event) => {
@@ -43,10 +45,12 @@ fn drive(plan: FloorPlan, way: &[Vector2<f64>], reach: f64) -> Drive {
                 mapper.step(&scan.view(), |time| history.at(time).unwrap()).unwrap();
                 let truth = robot.pose_at(scan.view().beams().last().unwrap().time);
                 errors.push((position(&mapper.pose()) - position(&truth)).norm());
+                let covariance = mapper.adrift();
+                adrift.push((covariance.m11 + covariance.m22).sqrt());
             }
         }
     }
-    Drive { mapper, errors }
+    Drive { mapper, errors, adrift }
 }
 
 fn worst(errors: &[f64]) -> f64 {
@@ -80,8 +84,33 @@ fn a_loop_ends_where_it_began_and_walls_are_not_double() {
     assert!(drive.mapper.loops() > 3);
     assert!(worst(&drive.errors) < 0.05, "{}", worst(&drive.errors));
     assert!(*drive.errors.last().unwrap() < 0.01);
+    assert_eq!(worst(&drive.adrift), 0.0, "walls held it all the time");
     let thickest = thickest(&mut drive.mapper, plan.walls());
     assert!(thickest < 0.08, "{thickest}");
+}
+
+/// Out there the lidar sees nothing. The robot goes by its wheels, says so, and is sure again once it is back between the walls that it knows.
+#[test]
+fn on_open_ground_the_robot_says_how_far_it_may_have_drifted() {
+    let shed = "name = \"shed\"\nstart = { north = 2.0, east = 2.0 }\n\
+                walls = [[[6.0, 0.0], [0.0, 0.0], [0.0, 6.0], [4.0, 6.0]], [[2.5, 3.5], [2.5, 4.5], [3.5, 4.5]]]";
+    let way = [
+        [5.0, 2.0],
+        [40.0, 2.0],
+        [40.0, 15.0],
+        [5.0, 3.0],
+        [1.5, 1.5],
+        [1.5, 5.0],
+        [4.0, 2.0],
+    ];
+    let drive = drive(FloorPlan::from_toml(shed).unwrap(), &way.map(Vector2::from), 12.0);
+    let most = worst(&drive.adrift);
+    assert!(most > 1.0, "{most}");
+    for (error, adrift) in drive.errors.iter().zip(&drive.adrift) {
+        assert!(*error < 3.0 * adrift + 0.05, "{error} m off, and it says {adrift} m");
+    }
+    let last = *drive.adrift.last().unwrap();
+    assert!(last < 0.05 && drive.mapper.loops() > 0, "{last}");
 }
 
 /// The robot sweeps one of the rooms of the office, once it has seen them all. The walls between the rooms are 10 cm thick.
