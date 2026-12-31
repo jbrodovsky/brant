@@ -180,7 +180,7 @@ brant drive examples/drive-dock.toml
 ```
 
 ```text
-It docked at 194.4 s: 0.0 cm beside the middle, 0.4 cm too far or too short, and 0.3 degrees askew.
+It docked at 194.3 s: 0.0 cm beside the middle, 0.4 cm too far or too short, and 0.4 degrees askew.
 ```
 
 ![The robot comes from a room in the north through the corridor, and drives onto the charger at the western wall](../../figures/drive-dock.svg)
