@@ -150,9 +150,10 @@ fn a_replay_and_real_sensors_refuse_it() {
     let output = format!("[output]\nfolder = '{}'\n", folder.join("out").display());
     let simulation = "[source]\nkind = 'simulator'\nseed = 1\n[vehicle]\nkind = 'multirotor'\n[estimator]\nkind = 'ekf'\n\
                       [guidance]\nkind = 'line-of-sight'\n[controller]\nkind = 'geometric'\n";
-    let boat = simulation
-        .replace("multirotor", "two-propellers")
-        .replace("[controller]\nkind = 'geometric'\n", "");
+    let boat = simulation.replace("multirotor", "two-propellers").replace(
+        "[controller]\nkind = 'geometric'\n",
+        &format!("[mission]\nfile = '{}'\n", mission_file(&folder).display()),
+    );
     for (command, text, replay) in [
         ("fly", recording, false),
         ("fly", hardware, false),
