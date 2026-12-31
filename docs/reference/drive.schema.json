@@ -47,10 +47,14 @@
             },
             {
               "type": "null"
+            },
+            {
+              "type": "string"
             }
           ],
           "default": null,
-          "description": "Which one it is. `None` is one with a noise of 2 Pa, 25 times a second.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference."
+          "description": "Which one it is. `None` is one with a noise of 2 Pa, 25 times a second.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference.",
+          "x-part": "baro"
         },
         "noise_pa": {
           "default": null,
@@ -75,6 +79,68 @@
           "type": "string"
         }
       ]
+    },
+    "CameraSensorConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "A camera that takes pictures of what stands around the vehicle, without distortion or blur.",
+      "properties": {
+        "field_of_view_deg": {
+          "default": 70.0,
+          "description": "The angle between its left and its right side, in degrees.\nUnit: degrees. Default: `70.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "height_px": {
+          "default": 480,
+          "description": "How many it has from the top to the bottom.\nUnit: pixels. Default: `480`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "interval_s": {
+          "default": 0.5,
+          "description": "The time from one picture to the next, in seconds.\nUnit: seconds. Default: `0.5`.",
+          "format": "double",
+          "type": "number"
+        },
+        "noise": {
+          "default": 2.0,
+          "description": "The standard deviation of the noise of each pixel, in steps of the 256 that there are.\nUnit: none (dimensionless or a table). Default: `2.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "position_m": {
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "description": "Where it is on the vehicle: forward, right and down of the centre of mass, in metres.\nUnit: metres. Default: `[0.0, 0.0, 0.0]`.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "tilt_down_deg": {
+          "default": 90.0,
+          "description": "How far down it looks, in degrees: 0 is ahead, and 90 straight down, with the front of the vehicle at the top.\nUnit: degrees. Default: `90.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "width_px": {
+          "default": 640,
+          "description": "How many pixels a picture has from the left to the right.\nUnit: pixels. Default: `640`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
     },
     "CoverConfig": {
       "additionalProperties": {
@@ -361,13 +427,37 @@
         },
         "airspeed": {
           "default": false,
-          "description": "Whether an airspeed sensor is used. The estimator then also estimates the [wind](strapdown::NavState::wind).",
-          "type": "boolean"
+          "description": "Whether an airspeed sensor is used. The estimator then also estimates the [wind](strapdown::NavState::wind).\nWith it, the filter has these states, too: barometer bias (1), magnetometer bias (3), wind (2).",
+          "type": "boolean",
+          "x-states": [
+            {
+              "block": "barometer bias",
+              "states": 1
+            },
+            {
+              "block": "magnetometer bias",
+              "states": 3
+            },
+            {
+              "block": "wind",
+              "states": 2
+            }
+          ]
         },
         "baro": {
           "default": false,
-          "description": "Whether a barometer corrects the height. The log's start must state how uncertain the\n[bias](strapdown::StartSigmas::baro_bias) is.",
-          "type": "boolean"
+          "description": "Whether a barometer corrects the height. The log's start must state how uncertain the\n[bias](strapdown::StartSigmas::baro_bias) is.\nWith it, the filter has these states, too: barometer bias (1), magnetometer bias (3).",
+          "type": "boolean",
+          "x-states": [
+            {
+              "block": "barometer bias",
+              "states": 1
+            },
+            {
+              "block": "magnetometer bias",
+              "states": 3
+            }
+          ]
         },
         "baro_bias_walk_m_per_sqrt_h": {
           "default": null,
@@ -482,34 +572,48 @@
           "type": "boolean"
         },
         "imu": {
-          "default": null,
-          "description": "Which IMU it is, for its noise: a part, or a typical one of a grade, such as `tactical`. In a config file, its [name](ImuModel::name).",
-          "enum": [
-            "lsm6dso",
-            "icm20602",
-            "icm20649",
-            "icm20689",
-            "icm42688p",
-            "bmi055",
-            "bmi088",
-            "adis16448",
-            "adis16470",
-            "adis16495",
-            "consumer",
-            "industrial",
-            "tactical",
-            "navigation",
-            "strategic"
+          "anyOf": [
+            {
+              "enum": [
+                "lsm6dso",
+                "icm20602",
+                "icm20649",
+                "icm20689",
+                "icm42688p",
+                "bmi055",
+                "bmi088",
+                "adis16448",
+                "adis16470",
+                "adis16495",
+                "consumer",
+                "industrial",
+                "tactical",
+                "navigation",
+                "strategic"
+              ]
+            },
+            {
+              "type": "string"
+            }
           ],
-          "type": [
-            "string",
-            "null"
-          ]
+          "default": null,
+          "description": "Which IMU it is, for its noise: a part, or a typical one of a grade, such as `tactical`. In a config file, its\n[name](strapdown_physics::ImuModel::name), or that of a part from the file that `parts` names.",
+          "x-part": "imu"
         },
         "imu_calibration": {
           "default": false,
-          "description": "Whether the estimator also learns the [scale errors and the misalignment](strapdown::ImuCalibration) of the IMU,\nfrom how the vehicle turns and accelerates while it has fixes. It starts from those that are usual for\n[`imu`](Self::imu), or for a cheap one that nobody has calibrated. That makes 18 states more, and each step of the\nfilter takes about nine times as long.",
-          "type": "boolean"
+          "description": "Whether the estimator also learns the [scale errors and the misalignment](strapdown::ImuCalibration) of the IMU,\nfrom how the vehicle turns and accelerates while it has fixes. It starts from those that are usual for\n[`imu`](Self::imu), or for a cheap one that nobody has calibrated. That makes 18 states more, and each step of the\nfilter takes about nine times as long.\nWith it, the filter has these states, too: accelerometer calibration (9), gyroscope calibration (9).",
+          "type": "boolean",
+          "x-states": [
+            {
+              "block": "accelerometer calibration",
+              "states": 9
+            },
+            {
+              "block": "gyroscope calibration",
+              "states": 9
+            }
+          ]
         },
         "imu_noise_scale": {
           "default": null,
@@ -548,8 +652,18 @@
         },
         "mag": {
           "default": false,
-          "description": "Whether a magnetometer corrects the heading. The log's start must state how uncertain the\n[bias](strapdown::StartSigmas::mag_bias) is, and the source needs a date.",
-          "type": "boolean"
+          "description": "Whether a magnetometer corrects the heading. The log's start must state how uncertain the\n[bias](strapdown::StartSigmas::mag_bias) is, and the source needs a date.\nWith it, the filter has these states, too: barometer bias (1), magnetometer bias (3).",
+          "type": "boolean",
+          "x-states": [
+            {
+              "block": "barometer bias",
+              "states": 1
+            },
+            {
+              "block": "magnetometer bias",
+              "states": 3
+            }
+          ]
         },
         "mag_bias_walk_ut_per_sqrt_h": {
           "default": null,
@@ -653,6 +767,13 @@
             "ukf"
           ],
           "type": "string"
+        },
+        {
+          "description": "An extended Kalman filter on the [full state](strapdown::full_state), with the attitude as roll, pitch and\nheading. The other two estimate an error and correct the state with it.",
+          "enum": [
+            "full_state_ekf"
+          ],
+          "type": "string"
         }
       ]
     },
@@ -730,10 +851,14 @@
             },
             {
               "type": "null"
+            },
+            {
+              "type": "string"
             }
           ],
           "default": null,
-          "description": "Which one it is. `None` is a simple receiver: one fix a second, good to 1.5 m and 0.1 m/s along north and east, and\nto twice that down.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference."
+          "description": "Which one it is. `None` is a simple receiver: one fix a second, good to 1.5 m and 0.1 m/s along north and east, and\nto twice that down.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference.",
+          "x-part": "gnss"
         },
         "position_ned_m": {
           "default": null,
@@ -833,10 +958,14 @@
       "description": "An IMU: its noise, and how its biases wander. The biases with which it starts are those that a calibration leaves.",
       "properties": {
         "accel_bias_walk_m_s2_per_sqrt_s": {
-          "default": 0.0001,
-          "description": "The random walk of the accelerometer bias, in m/s^2 per square root of a second.\nUnit: m/s² per square root of s. Default: `0.0001`.",
+          "default": null,
+          "description": "The random walk of the accelerometer bias, in m/s^2 per square root of a second. `None` is that of a part of your own, if its\nfile states one, and 0.0001 for any other.\nUnit: m/s² per square root of s. Default: `0.0001`, or what the file of your own part states.",
           "format": "double",
-          "type": "number"
+          "type": [
+            "number",
+            "null"
+          ],
+          "x-usual": 0.0001
         },
         "accel_noise_m_s2_per_sqrt_hz": {
           "default": null,
@@ -847,11 +976,27 @@
             "null"
           ]
         },
+        "estimator": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ToldImuConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What the estimator of this IMU is told of it in place of what is true, `[sensors.imu.estimator]` in a flight. With several\nIMUs, each can have its own. It wins over what `[estimator]` says about all of them. A drive can't have it.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+        },
         "gyro_bias_walk_rad_s_per_sqrt_s": {
-          "default": 1e-6,
-          "description": "The random walk of the gyroscope bias, in rad/s per square root of a second.\nUnit: rad/s per square root of s. Default: `\"bmi088\"`.",
+          "default": null,
+          "description": "The random walk of the gyroscope bias, in rad/s per square root of a second. `None` is that of a part of your own, if its file\nstates one, and 0.000001 for any other.\nUnit: rad/s per square root of s. Default: `0.000001`, or what the file of your own part states.",
           "format": "double",
-          "type": "number"
+          "type": [
+            "number",
+            "null"
+          ],
+          "x-usual": 1e-6
         },
         "gyro_noise_rad_s_per_sqrt_hz": {
           "default": null,
@@ -863,26 +1008,33 @@
           ]
         },
         "model": {
-          "default": "bmi088",
-          "description": "Which one it is, for its noise. In a config file, its [name](ImuModel::name).\nUnit: none (dimensionless or a table). Default: `\"bmi088\"`.",
-          "enum": [
-            "lsm6dso",
-            "icm20602",
-            "icm20649",
-            "icm20689",
-            "icm42688p",
-            "bmi055",
-            "bmi088",
-            "adis16448",
-            "adis16470",
-            "adis16495",
-            "consumer",
-            "industrial",
-            "tactical",
-            "navigation",
-            "strategic"
+          "anyOf": [
+            {
+              "enum": [
+                "lsm6dso",
+                "icm20602",
+                "icm20649",
+                "icm20689",
+                "icm42688p",
+                "bmi055",
+                "bmi088",
+                "adis16448",
+                "adis16470",
+                "adis16495",
+                "consumer",
+                "industrial",
+                "tactical",
+                "navigation",
+                "strategic"
+              ]
+            },
+            {
+              "type": "string"
+            }
           ],
-          "type": "string"
+          "default": "bmi088",
+          "description": "Which one it is, for its noise. In a config file, its [name](ImuModel::name), or that of a part from the file that `parts`\nnames.\nUnit: none (dimensionless or a table). Default: `\"bmi088\"`.",
+          "x-part": "imu"
         },
         "noise_scale": {
           "default": 5.0,
@@ -1042,10 +1194,14 @@
             },
             {
               "type": "null"
+            },
+            {
+              "type": "string"
             }
           ],
           "default": null,
-          "description": "Which one it is. `None` is one with a noise of 0.5 microteslas, 10 times a second.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference."
+          "description": "Which one it is. `None` is one with a noise of 0.5 microteslas, 10 times a second.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference.",
+          "x-part": "mag"
         },
         "noise_ut": {
           "default": null,
@@ -1972,6 +2128,18 @@
           "default": null,
           "description": "The barometer.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference."
         },
+        "camera": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/CameraSensorConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The camera, whose pictures come beside the log, for whoever works on visual navigation. The estimator doesn't use it, and\nonly a flight with a mission or a ground station can have one.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference."
+        },
         "gnss": {
           "anyOf": [
             {
@@ -2078,6 +2246,23 @@
         }
       ],
       "description": "An inline sensor package or its external file."
+    },
+    "SignalsConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "Writes the signals of the control loops into the log, for a program that shows them as a block diagram.\n\n[`signals`](mod@crate::signals) says what the log has then. The vehicle does the same with and without it.\n\n# Examples\n\n```\nuse brant_cli::config::SignalsConfig;\n\nlet config: SignalsConfig = toml::from_str(\"rate_hz = 20.0\")?;\nassert_eq!(config, SignalsConfig { rate_hz: 20.0 });\n# Ok::<(), toml::de::Error>(())\n```",
+      "properties": {
+        "rate_hz": {
+          "description": "How many times per second of the run the signals are written. More than the vehicle takes steps is no use: 250 for\none that flies. At 10, a minute of flight adds about 3 MB.\nUnit: hertz. Default: required.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "rate_hz"
+      ],
+      "type": "object"
     },
     "StartHeadingConfig": {
       "additionalProperties": {
@@ -2274,6 +2459,89 @@
       ],
       "type": "object"
     },
+    "ToldImuConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "What the estimator of an IMU is told of it. The keys are those of `[estimator]`, and what is `None` is as if this weren't there.\n\n# Examples\n\nA filter that takes a cheap IMU for a good one:\n\n```\nuse brant_cli::config::SensorsConfig;\n\nlet file = r#\"\n    [imu]\n    model = \"consumer\"\n\n    [imu.estimator]\n    imu = \"adis16495\"\n\"#;\nlet package: SensorsConfig = toml::from_str(file)?;\nlet told = package.imu[0].estimator.unwrap().imu.unwrap();\nassert_ne!(told, package.imu[0].model);\n# Ok::<(), toml::de::Error>(())\n```",
+      "properties": {
+        "accel_bias_walk_m_s2_per_sqrt_s": {
+          "default": null,
+          "description": "The random walk of the accelerometer bias, in m/s^2 per square root of a second.\nUnit: m/s² per square root of s. Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "accel_noise_m_s2_per_sqrt_hz": {
+          "default": null,
+          "description": "The noise of the accelerometer, in m/s^2 per square root of a hertz.\nUnit: m/s² per square root of Hz. Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "gyro_bias_walk_rad_s_per_sqrt_s": {
+          "default": null,
+          "description": "The random walk of the gyroscope bias, in rad/s per square root of a second.\nUnit: rad/s per square root of s. Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "gyro_noise_rad_s_per_sqrt_hz": {
+          "default": null,
+          "description": "The noise of the gyroscope, in rad/s per square root of a hertz.\nUnit: rad/s per square root of Hz. Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "imu": {
+          "anyOf": [
+            {
+              "enum": [
+                "lsm6dso",
+                "icm20602",
+                "icm20649",
+                "icm20689",
+                "icm42688p",
+                "bmi055",
+                "bmi088",
+                "adis16448",
+                "adis16470",
+                "adis16495",
+                "consumer",
+                "industrial",
+                "tactical",
+                "navigation",
+                "strategic"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": null,
+          "description": "Which one it is. Its noise is then that of the model, unless this section states that too.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect.",
+          "x-part": "imu"
+        },
+        "imu_noise_scale": {
+          "default": null,
+          "description": "What the noise of the model is multiplied by, because the vehicle shakes it.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "ZoneConfig": {
       "additionalProperties": {
         "not": {}
@@ -2407,6 +2675,14 @@
       ],
       "description": "Where the results go.\nUnit: none (dimensionless or a table). Default: required."
     },
+    "parts": {
+      "default": null,
+      "description": "A file with sensors of your own, which the config can then name as those that `strapdown parts` lists. Its path is relative\nto the folder in which the program runs.\nUnit: path. Default: omitted; see the description for its effect.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "route": {
       "anyOf": [
         {
@@ -2430,6 +2706,18 @@
       ],
       "default": null,
       "description": "What the robot carries. `None` is [the standard one](SensorsConfig::standard_robot). A file can name another file\nhere, which [`read`](Self::read) reads.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+    },
+    "signals": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/SignalsConfig"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Writes what is on the wires of the control loops into the log, for a program that shows them. Without it, the log\nhas nothing about them.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
     },
     "source": {
       "allOf": [

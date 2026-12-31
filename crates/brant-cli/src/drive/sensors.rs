@@ -60,6 +60,7 @@ fn refuse_unused(config: &SensorsConfig) -> Result<(), DriveError> {
         ("mag", config.mag.is_some()),
         ("airspeed", config.airspeed.is_some()),
         ("range", config.range.is_some()),
+        ("camera", config.camera.is_some()),
     ];
     match unused.iter().find(|(_, is_there)| *is_there) {
         Some((name, _)) => Err(problem(&format!("{name}: a robot in rooms can't use one yet"))),

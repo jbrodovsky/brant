@@ -97,7 +97,7 @@ Options:
           Write how it went as JSON to this file, too. Also if the flight ends badly
 
       --pace-from-stdin
-          Obey lines on the standard input while it runs: `pause`, `go on`, and `speed 4` for four seconds in one. It is for a program that starts this one, and needs `[mavlink]` in the config
+          Obey lines on the standard input while it runs: `pause`, `go on`, `speed 4` for four seconds in one, and `stop`. If the input ends, the run stops, too. It is for a program that starts this one, and needs `[mavlink]` in the config
 
   -h, --help
           Print help (see a summary with '-h')
@@ -141,7 +141,7 @@ Options:
           The folder for the results, instead of the one in the config. Without a config, it is target/drive (or target/replay with --replay)
 
       --pace-from-stdin
-          Obey lines on the standard input while it runs: `pause`, `go on`, and `speed 4` for four seconds in one. It is for a program that starts this one, and needs `[mavlink]` in the config
+          Obey lines on the standard input while it runs: `pause`, `go on`, `speed 4` for four seconds in one, and `stop`. If the input ends, the run stops, too. It is for a program that starts this one, and needs `[mavlink]` in the config
 
   -h, --help
           Print help (see a summary with '-h')
@@ -182,7 +182,7 @@ Options:
           Write how it went as JSON to this file, too. Also if the trip ends badly
 
       --pace-from-stdin
-          Obey lines on the standard input while it runs: `pause`, `go on`, and `speed 4` for four seconds in one. It is for a program that starts this one, and needs `[mavlink]` in the config
+          Obey lines on the standard input while it runs: `pause`, `go on`, `speed 4` for four seconds in one, and `stop`. If the input ends, the run stops, too. It is for a program that starts this one, and needs `[mavlink]` in the config
 
   -h, --help
           Print help (see a summary with '-h')
@@ -204,6 +204,8 @@ Commands:
   check    Say what is wrong with the navigation in a flight log of PX4, ArduPilot or Brant, and how it shows
   outage   Say how far off the navigation in a flight log would have been without GNSS
   budget   Say which error of a sensor costs a simulated flight or boat trip the most
+  states   Say what the navigation filter of a flight, a drive or a trip estimates, and which measurement shows what of it
+  timing   Say how often and how late each sensor of a flight, a drive or a trip measures, and what its filter does with that
   compare  Run a recorded log through the navigation filters that a config file names, and compare how they did
 
 Arguments:
@@ -334,6 +336,48 @@ Options:
           Print help (see a summary with '-h')
 ```
 
+## `brant doctor states`
+
+```text
+Say what the navigation filter of a flight, a drive or a trip estimates, and which measurement shows what of it.
+
+It runs nothing: it makes the filter that the config asks for, one for each IMU, and lists its states with their units, and its measurements with the sensors that give them. So it shows what `baro`, `mag`, `airspeed` or `imu_calibration` in `[estimator]` adds, and what no measurement shows directly.
+
+Usage: brant doctor states [OPTIONS] <CONFIG>
+
+Arguments:
+  <CONFIG>
+          The TOML config file of the flight, drive or trip. Paths in it are relative to the folder in which this command runs
+
+Options:
+      --json <FILE.json>
+          Write the filters as JSON to this file, too
+
+  -h, --help
+          Print help (see a summary with '-h')
+```
+
+## `brant doctor timing`
+
+```text
+Say how often and how late each sensor of a flight, a drive or a trip measures, and what its filter does with that.
+
+It lets the vehicle stand for ten simulated seconds, with the sensors and the filter of the config. So it shows how many measurements the filter gets in a second, and which ones it leaves out, for example because they are later than `late_measurements` in `[estimator]` allows. What a flight would refuse about the sensors is refused here, too.
+
+Usage: brant doctor timing [OPTIONS] <CONFIG>
+
+Arguments:
+  <CONFIG>
+          The TOML config file of the flight, drive or trip. Paths in it are relative to the folder in which this command runs
+
+Options:
+      --json <FILE.json>
+          Write the same as JSON to this file, too
+
+  -h, --help
+          Print help (see a summary with '-h')
+```
+
 ## `brant doctor compare`
 
 ```text
@@ -395,13 +439,18 @@ With --watch, a page shows the drawings and marks the mistakes in them, again ea
 
 Without --watch, the exit code is 1 if there is a mistake.
 
+Given the config of a flight, a trip or a drive, it says which control loops the vehicle has and which of them are diagrams. It reads only the vehicle and its controller, so the rest can be unfinished. A recording or hardware as the source is refused, since Brant steers neither.
+
 Usage: brant diagram [OPTIONS] <FILE>
 
 Arguments:
   <FILE>
-          The Rust file
+          The Rust file, or the config, whose name ends in `.toml`
 
 Options:
+      --json
+          Print what was found as JSON. For a config, that is the record `/extra/loops` of a log
+
   -w, --watch
           Show the drawings in a browser until Ctrl-C
 

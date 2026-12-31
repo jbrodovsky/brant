@@ -9,8 +9,10 @@ Look up a declaration or compare recorded results here. Reference pages give the
   and JSON schemas.
 - [Flight settings](flight-settings.md): preset vehicles, autopilot and commander settings, and manoeuvre thresholds.
 - [What a log says about the world](world-records.md): the records of walls, fences, missions, water and maps for programs that draw them.
+- [What a log says about the control loops](signals.md): how each loop is wired and what is on its wires, for programs that draw them.
 - [Block diagram reference](diagrams.md): declarations, elementary blocks and compiler diagnostics.
 - [Scoreboard](scoreboard.md): navigation comparisons on public logs, with methodology and limits.
 - [Mapping scoreboard](mapping-scoreboard.md): Brant's maps and those of slam_toolbox, from the same public recordings.
+- [Driving scoreboard](driving-scoreboard.md): Brant and Nav2 drive the same simulated robot from room to room.
 - [Rust API source](https://github.com/jbrodovsky/brant/tree/main/crates): crate interfaces and their documentation.
   For the API of your checkout, `just rustdoc` builds the local rustdoc pages under `target/doc/`.

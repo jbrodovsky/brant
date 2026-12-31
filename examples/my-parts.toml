@@ -1,0 +1,19 @@
+# Sensors of your own. A config names this file with `parts = "examples/my-parts.toml"`, above its first section, and
+# then a part of it as one of the catalogue: `model = "my-imu"`. `strapdown parts` lists the catalogue, and all keys.
+#
+# The numbers are in the units of a datasheet. Leave out what yours doesn't state.
+
+[[imu]]
+name = "my-imu"
+source = "made up for this example"             # needed, so that others can check the numbers
+grade = "industrial"
+accel = { range_g = 16, noise_ug_per_sqrt_hz = 60, bias_instability_ug = 20 }
+gyro = { range_deg_s = 500, angular_random_walk_deg_per_sqrt_h = 0.2, bias_instability_deg_h = 3 }
+
+[[gnss]]
+name = "my-gnss"
+source = "made up for this example"
+rate_hz = 5
+horizontal_cep_m = 0.8
+vertical_median_m = 1.2
+velocity_median_m_s = 0.05

@@ -12,6 +12,11 @@ categories.workspace = true
 keywords.workspace = true
 rust-version.workspace = true
 
+[features]
+default = []
+# The control loops keep what was on their wires in the last step, for a viewer. Off, this costs nothing.
+signals = ["brant-blocks/signals"]
+
 [dependencies]
 brant-blocks = { workspace = true, features = ["orientate", "regulate"] }
 libm.workspace = true

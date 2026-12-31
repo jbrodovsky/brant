@@ -54,7 +54,7 @@ impl Starts {
     }
 
     /// The same for all, for estimators that aren't told anything of the biases.
-    fn alike(start: &StartState, imus: usize) -> Self {
+    pub(super) fn alike(start: &StartState, imus: usize) -> Self {
         let start = ImuStart {
             state: *start,
             noise: None,
@@ -347,5 +347,66 @@ impl<'a> EstimatorSetup<'a> {
         let settings = self.settings();
         let starts = Starts::alike(start, settings.len());
         Navigation::new(&settings, &starts, self.date).map_err(|error| section.refuse(error))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use strapdown::StateLayout;
+
+    use crate::fly::Sources;
+    use crate::fly::made_up;
+    use crate::fly::world::{estimator_start, start_sigmas};
+    use crate::states;
+
+    use super::*;
+
+    /// The states of the filters that a flight with this config runs with, IMU by IMU.
+    fn layouts_of(config: &FlightConfig) -> Vec<StateLayout> {
+        let start = estimator_start(
+            &made_up::moment(0).truth.state,
+            &made_up::plane(),
+            Sources::All,
+            start_sigmas(),
+        );
+        let date = Date {
+            year: 2026,
+            month: 6,
+            day: 21,
+        };
+        let navigation = EstimatorSetup::of(config, Some(date)).make(&start).unwrap();
+        let of_imu = |imu: u8| match &navigation {
+            Navigation::One(ins) => (imu == 0).then(|| ins.layout()),
+            Navigation::Two(ins) => ins.estimator(ImuId(imu)).map(AnyIns::layout),
+            Navigation::Three(ins) => ins.estimator(ImuId(imu)).map(AnyIns::layout),
+            Navigation::Local(_) | Navigation::Planar(_) => None,
+        };
+        (0..3).filter_map(of_imu).collect()
+    }
+
+    /// Whoever asks which states there are gets those of the filters that fly, for one IMU and for several.
+    #[test]
+    fn the_states_that_are_told_are_those_of_the_filters_that_run() {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+        for (name, imus) in [("multirotor", 1), ("fixed-wing", 1), ("three-imus", 3)] {
+            let mut config = FlightConfig::read(&folder.join(name).with_extension("toml")).unwrap();
+            for imu_calibration in [false, true] {
+                config.estimator.imu_calibration = imu_calibration;
+                let told = states::of_a_flight(&config).unwrap();
+                let real = layouts_of(&config);
+                assert_eq!((told.len(), real.len()), (imus, imus), "{name}");
+                for (told, real) in told.iter().zip(&real) {
+                    let told: Vec<_> = (told.filter.states.iter())
+                        .map(|state| (state.index, state.block, state.component, state.unit))
+                        .collect();
+                    let real: Vec<_> = (real.states())
+                        .map(|state| (state.index, state.block.name(), state.component, state.unit))
+                        .collect();
+                    assert_eq!(told, real, "{name}");
+                }
+            }
+        }
     }
 }

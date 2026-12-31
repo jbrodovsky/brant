@@ -33,8 +33,9 @@ use strapdown::{RollPitchHeading, Rot, Vec3};
 use super::{GRAVITY, LEAST_THRUST, Multirotor, TrajectoryPoint, is_below};
 use crate::stick::turning_at_most;
 use crate::{
-    Allocated, AttitudeThrust, ControlFault, FlightState, FromPath, Instruction, Leg, Manoeuvre, Manoeuvres,
-    MovingPoint, PathPoint, PathSetpoint, PointLimits, Progress, Situation, StickInput, TorqueThrust, Vehicle,
+    Allocated, AttitudeThrust, ControlFault, ControlLoop, FlightState, FromPath, Instruction, Leg, Manoeuvre,
+    Manoeuvres, MovingPoint, PathPoint, PathSetpoint, PointLimits, Progress, Situation, StickInput, TorqueThrust,
+    Vehicle,
 };
 
 /// How many standard deviations of the height count as the most that it can be off. In a normal distribution, 1 in 740
@@ -580,6 +581,10 @@ impl Vehicle for MultirotorPilot {
 
     fn max_course_rate(&self, speed: Velocity, height: Length) -> Result<AngularVelocity, ControlFault> {
         self.control.max_course_rate(speed, height)
+    }
+
+    fn each_loop(&self, see: &mut dyn FnMut(ControlLoop<'_>)) {
+        self.control.each_loop(see);
     }
 }
 

@@ -23,7 +23,7 @@ use core::fmt::Debug;
 
 use strapdown::uom::si::f64::Time;
 
-use crate::{AttitudeLaw, AttitudeThrust, ControlFault, FlightState, torque_and_thrust};
+use crate::{AttitudeLaw, AttitudeThrust, ControlFault, ControlLoop, FlightState, torque_and_thrust};
 
 /// The motion that a vehicle needs to follow its command, such as an attitude and a thrust. The [module](self) says
 /// which there are.
@@ -68,6 +68,11 @@ pub trait MotionLaw<M: Motion> {
 
     /// Forgets everything, as for a new flight.
     fn start_afresh(&mut self);
+
+    /// Shows `see` the control loops of the law for a viewer. By default, that is one that isn't a diagram.
+    fn each_loop(&self, see: &mut dyn FnMut(ControlLoop<'_>)) {
+        see(ControlLoop::undrawn("steering"));
+    }
 }
 
 impl<L: AttitudeLaw> MotionLaw<AttitudeThrust> for L {
@@ -86,5 +91,9 @@ impl<L: AttitudeLaw> MotionLaw<AttitudeThrust> for L {
 
     fn start_afresh(&mut self) {
         self.reset();
+    }
+
+    fn each_loop(&self, see: &mut dyn FnMut(ControlLoop<'_>)) {
+        AttitudeLaw::each_loop(self, see);
     }
 }

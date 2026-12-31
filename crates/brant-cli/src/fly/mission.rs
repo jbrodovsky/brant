@@ -20,11 +20,12 @@ use strapdown::uom::si::f64::{Length, Time, Velocity};
 use strapdown::uom::si::{length, time, velocity};
 use strapdown::{
     Aligner, Alignment, AlignmentConfig, Estimator, Geodetic, HealthLimits, InsConfig, MeasurementReport, Micros,
-    NavError, Plant, SensorEvent, StartState, TangentPlane, Vec3,
+    NavError, Plant, SensorEvent, StartSigmas, StartState, TangentPlane, Vec3,
 };
 use strapdown_physics::{BodyState, Touchdown};
 
 use super::error::{BadEnd, FlightError, FlightPart, Section};
+use super::film::{self, Film};
 use super::ground_station::{GroundStation, Pace};
 use super::imu_failure::ImuFailures;
 use super::link::{Link, Locates};
@@ -38,14 +39,15 @@ use super::sources::Sources;
 use super::summary::{FlightSummary, FlightTotal};
 use super::tuning::Tuning;
 use super::world::{Outages, Start};
-use super::{EXTRA_TIME, SAMPLE, SAMPLES_PER_COMMAND, TIME_FACTOR, events_up_to_sample, world};
+use super::{EXTRA_TIME, SAMPLE, SAMPLES_PER_COMMAND, TIME_FACTOR, events_up_to_sample, signal_recorder, world};
 use crate::around::Around;
 use crate::config::{
-    ArmingConfig, EstimatorConfig, GuidanceConfig, MavlinkConfig, MissionConfig, MissionSource, Output,
+    ArmingConfig, EstimatorConfig, GuidanceConfig, MavlinkConfig, MissionConfig, MissionSource, Output, SignalsConfig,
 };
 use crate::participation::{Invited, Participation};
 use crate::plan::{PlanError, write_mission};
 use crate::scene::{FenceVolumes, PlannedPath, SceneRecord};
+use crate::signals::SignalRecorder;
 use strapdown_cli::log::FlightTruth;
 use strapdown_cli::magnetic_field::earth_magnetic_field;
 
@@ -121,16 +123,18 @@ pub(crate) fn check_in_a_local_frame(mavlink: &MavlinkConfig) -> Result<(), Flig
 }
 
 /// Where a vehicle waits for its mission.
+///
+/// `P` is how the vehicle goes through a mission there.
 pub(super) enum Site<P> {
-    OnTheEarth(Start),
-    /// In a frame that is nowhere on the Earth. `P` is how the vehicle goes through a mission there.
+    OnTheEarth(Start, Box<P>),
+    /// In a frame that is nowhere on the Earth.
     Local(Box<LocalSite<P>>),
 }
 
 impl<P> Site<P> {
     const fn frame(&self) -> NavigationFrame {
         match self {
-            Self::OnTheEarth(_) => NavigationFrame::Geodetic,
+            Self::OnTheEarth(..) => NavigationFrame::Geodetic,
             Self::Local(_) => NavigationFrame::Local,
         }
     }
@@ -138,14 +142,14 @@ impl<P> Site<P> {
     /// Has its origin where the vehicle truly starts.
     const fn plane(&self) -> TangentPlane {
         match self {
-            Self::OnTheEarth(start) => start.plane,
+            Self::OnTheEarth(start, _) => start.plane,
             Self::Local(site) => site.plane,
         }
     }
 
     const fn origin(&self) -> FenceOrigin {
         match self {
-            Self::OnTheEarth(start) => FenceOrigin::At(start.place),
+            Self::OnTheEarth(start, _) => FenceOrigin::At(start.place),
             Self::Local(_) => FenceOrigin::OfTheFrame,
         }
     }
@@ -185,8 +189,13 @@ pub(super) struct Setup<'a, V: MissionVehicle> {
     pub(super) wind_speed: Velocity,
     pub(super) estimator: EstimatorSetup<'a>,
     pub(super) arming: &'a ArmingConfig,
+    /// How far the estimator's start may be from the truth, as it is told.
+    pub(super) start_sigmas: StartSigmas,
     pub(super) guidance: &'a GuidanceConfig,
+    pub(super) signals: Option<&'a SignalsConfig>,
     pub(super) output: &'a Output,
+    /// For the noise of the camera.
+    pub(super) seed: u64,
 }
 
 /// Flies as `orders` say.
@@ -231,6 +240,9 @@ pub(super) fn check<V: MissionVehicle>(setup: &Setup<'_, V>, orders: Orders<'_>)
     }
     setup.check_room()?;
     setup.check_estimator()?;
+    if let Some(camera) = &setup.estimator.sensors.camera {
+        film::camera(camera, &setup.around, setup.seed)?;
+    }
     commander(setup, Rc::new(Cell::new(None)))?;
     Ok(())
 }
@@ -252,17 +264,17 @@ impl<V: MissionVehicle> Setup<'_, V> {
 
     /// Refuses the settings of an estimator that can't be made. In a local frame, the [`commander`] finds the rest of them.
     fn check_estimator(&self) -> Result<(), FlightError> {
-        let Site::OnTheEarth(start) = &self.site else {
+        let Site::OnTheEarth(start, _) = &self.site else {
             return self.estimator.check_name();
         };
-        let start = world::estimator_start(self.world.state(), &start.plane, Sources::All);
+        let start = world::estimator_start(self.world.state(), &start.plane, Sources::All, self.start_sigmas);
         self.estimator.make(&start).map(|_| ())
     }
 
     /// The speed of the missions.
     fn speed(&self) -> Velocity {
         match &self.site {
-            Site::OnTheEarth(_) => V::mission_style().speed,
+            Site::OnTheEarth(..) => V::mission_style().speed,
             Site::Local(site) => site.style.speed,
         }
     }
@@ -364,8 +376,10 @@ struct MissionFlight<V: MissionVehicle> {
     imu_failures: ImuFailures,
     participation: Participation,
     recorder: Recorder,
+    signals: Option<SignalRecorder>,
     /// Whether the log has begun.
     has_log: bool,
+    film: Option<Film>,
     /// When the log gets the surface of the water again.
     next_water: Micros,
     total: FlightTotal,
@@ -433,11 +447,15 @@ impl<V: MissionVehicle> MissionFlight<V> {
             sources,
             outages,
             imu_failures,
+            signals,
             output,
             ..
         } = setup;
         let (style, frame, plane) = (V::mission_style(), site.frame(), site.plane());
         let blind = outages.gnss.or(outages.pose);
+        let recorder = Recorder::create(setup.output, setup.estimator.config.name(), style.medium, frame)?;
+        let film = setup.estimator.sensors.camera.as_ref();
+        let film = film.map(|camera| Film::begin(camera, &around, setup.seed, &setup.output.folder));
         Ok(Self {
             world,
             around,
@@ -453,8 +471,10 @@ impl<V: MissionVehicle> MissionFlight<V> {
             outages,
             imu_failures,
             participation: Participation::default(),
-            recorder: Recorder::create(setup.output, setup.estimator.config.name(), style.medium, frame)?,
+            recorder,
+            signals: signal_recorder(signals)?,
             has_log: false,
+            film: film.transpose()?,
             next_water: Micros(0),
             total: FlightTotal::new(frame, outages.gnss),
             mission: MissionTotal::new(plane, style.medium, style.circles, blind),
@@ -480,6 +500,9 @@ impl<V: MissionVehicle> MissionFlight<V> {
         match flown {
             Ok(()) => {
                 self.recorder.finish()?;
+                if let Some(film) = self.film {
+                    film.finish()?;
+                }
                 if let Some(mission) = &self.planned_mission {
                     write_mission(mission, &self.output_folder.join("mission.toml")).map_err(|error| match error {
                         PlanError::File(file_error) => FlightError::File(file_error),
@@ -493,7 +516,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
                 time: self.world.time(),
                 cause,
                 summary: Box::new(summary),
-                log: self.recorder.keep_failed_log().map_err(Box::new),
+                log: keep_what_there_is(self.recorder, self.film).map_err(Box::new),
             }),
         }
     }
@@ -533,9 +556,18 @@ impl<V: MissionVehicle> MissionFlight<V> {
         self.link.close();
         let end = Micros(self.world.time().0.saturating_add(GOODBYE.0));
         while self.world.time() < end {
-            self.step()?;
+            match self.step() {
+                // The flight itself is over.
+                Err(BadEnd::Stopped) => break,
+                other => other?,
+            };
         }
         Ok(())
+    }
+
+    /// Whether somebody wants the flight to end.
+    fn is_stopped(&self) -> bool {
+        self.pace.as_ref().is_some_and(Pace::is_stopped)
     }
 
     /// The estimator has just been made, so the log begins.
@@ -586,11 +618,30 @@ impl<V: MissionVehicle> MissionFlight<V> {
         Ok(())
     }
 
+    /// Lets the camera take a picture, if there is one and it is time for that.
+    fn record_picture(&mut self, state: &BodyState, height: Length) -> Result<(), BadEnd> {
+        let Some(film) = &mut self.film else {
+            return Ok(());
+        };
+        let now = self.world.time();
+        if let Some(taken) = film.take(now, state, height, &self.around)? {
+            self.recorder
+                .add_scene(now, &self.around.plane, &SceneRecord::Camera(taken))?;
+        }
+        Ok(())
+    }
+
     /// Flies until the next sample of the IMU, and lets the commander take one step.
     fn step(&mut self) -> Result<CommanderStatus, BadEnd> {
         let time = Micros(self.world.time().0.saturating_add(SAMPLE.0));
         if self.pace.as_mut().is_some_and(|pace| pace.wait_until(time)) {
             self.link.drop_what_waits();
+        }
+        if self.is_stopped() {
+            return Err(BadEnd::Stopped);
+        }
+        if let Some((height, incline)) = self.around.ground_below(&self.world.state().position) {
+            self.world.move_ground(height, incline)?;
         }
         self.world.advance(time)?;
         // The sample of the IMU has to be the last one.
@@ -626,6 +677,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
             self.part = FlightPart::Item(armed.stage.item);
             let said = Status::new(time, &output.status);
             self.record(&events, &reports, armed, &said, &output.actuators)?;
+            self.record_signals(time)?;
         } else {
             self.add_reports(&[], &reports)?;
         }
@@ -712,6 +764,15 @@ impl<V: MissionVehicle> MissionFlight<V> {
         }
     }
 
+    /// Records what is on the wires of the control loops, if somebody asked for that and it is time.
+    fn record_signals(&mut self, now: Micros) -> Result<(), BadEnd> {
+        let Some(signals) = &mut self.signals else {
+            return Ok(());
+        };
+        let items = signals.step(now, |see| self.commander.each_loop(see));
+        Ok(self.recorder.add_items(&items)?)
+    }
+
     /// Records one step of the commander: what it was given, what it did and `said`, and beside it the truth.
     fn record(
         &mut self,
@@ -761,6 +822,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
         };
         self.recorder.add_moment(&moment)?;
         self.record_water(&state)?;
+        self.record_picture(&state, height)?;
         self.total.add_moment(&moment)?;
         if let Some(touched) = self.around.touched_by(&state, height) {
             return Err(BadEnd::RanInto(touched));
@@ -810,6 +872,15 @@ where
             None => Solution::at_start(&self.start_state()?, self.frame()).ok(),
         }
     }
+}
+
+/// Keeps the log and the pictures of a flight that failed, and says where the log is.
+fn keep_what_there_is(recorder: Recorder, film: Option<Film>) -> Result<PathBuf, FlightError> {
+    let log = recorder.keep_failed_log()?;
+    if let Some(film) = film {
+        film.keep_failed()?;
+    }
+    Ok(log)
 }
 
 /// Whether the vehicle was disarmed because it had landed.
@@ -864,7 +935,7 @@ fn commander<V: MissionVehicle>(
     let laws = V::path_laws(setup.speed()).map_err(|fault| guidance.refuse(fault))?;
     let follower = PathFollower::new(AnyCourseLaw::new(setup.guidance, &laws)?);
     let parts = match &setup.site {
-        Site::OnTheEarth(start) => parts_on_the_earth(setup, start, estimator_start)?,
+        Site::OnTheEarth(start, pilot) => parts_on_the_earth(setup, start, pilot, estimator_start)?,
         Site::Local(site) => parts_in_a_local_frame(setup, site, estimator_start)?,
     };
     let settings = CommanderConfig {
@@ -884,9 +955,9 @@ fn commander<V: MissionVehicle>(
 fn parts_on_the_earth<V: MissionVehicle>(
     setup: &Setup<'_, V>,
     start: &Start,
+    pilot: &V::Pilot,
     estimator_start: Rc<Cell<Option<StartState>>>,
 ) -> Result<FrameParts<V::Pilot>, FlightError> {
-    let pilot = V::pilot().map_err(|fault| Section::new("[vehicle]").refuse(fault))?;
     check_most_imu_noise(setup.arming)?;
     let section = Section::new("[estimator]");
     // The alignment finds the heading with it, also for an estimator that doesn't use the magnetometer in flight.
@@ -901,7 +972,7 @@ fn parts_on_the_earth<V: MissionVehicle>(
         let alignment = AlignmentConfig {
             needs_barometer: settings.baro,
             most_noise: setup.arming.most_noise(),
-            ..AlignmentConfig::new(&ins.noise, bias_sigmas())
+            ..AlignmentConfig::new(&ins.noise, bias_sigmas(&setup.start_sigmas))
         };
         Alignment::new(ins, alignment)
     };
@@ -916,7 +987,7 @@ fn parts_on_the_earth<V: MissionVehicle>(
         Ok(estimator)
     });
     Ok(FrameParts {
-        pilot,
+        pilot: pilot.clone(),
         alignment,
         make_estimator,
         health_limits: health_limits(setup.arming)?,
@@ -924,6 +995,23 @@ fn parts_on_the_earth<V: MissionVehicle>(
         return_height: Length::new::<length::meter>(RETURN_HEIGHT),
         outside: OutsideLimits::default(),
     })
+}
+
+/// The estimator of the vehicle that waits as `setup` says, from nearly the state that it is in.
+pub(super) fn estimator_at_rest<V: MissionVehicle>(setup: &Setup<'_, V>) -> Result<Navigation, FlightError> {
+    let start = world::estimator_start(
+        setup.world.state(),
+        &setup.site.plane(),
+        Sources::All,
+        setup.start_sigmas,
+    );
+    match &setup.site {
+        Site::OnTheEarth(..) => setup.estimator.make(&start),
+        Site::Local(site) => {
+            let parts = parts_in_a_local_frame(setup, site, Rc::default())?;
+            (parts.make_estimator)(&Starts::alike(&start, 1)).map_err(|error| Section::new("[estimator]").refuse(error))
+        }
+    }
 }
 
 /// The alignment in a local frame doesn't measure the noise of the IMU, so the limit of it can't do what somebody wants who sets it.
@@ -944,7 +1032,7 @@ fn parts_in_a_local_frame<V: MissionVehicle>(
     let style = &site.style;
     let noise = LocalNavigation::noise(setup.estimator.config)?;
     let alignment = site
-        .alignment(&noise)
+        .alignment(&noise, bias_sigmas(&setup.start_sigmas))
         .map_err(|error| Section::new("[estimator]").refuse(error))?;
     let navigation = style.navigation;
     let make_estimator: MakeEstimator = Box::new(move |starts| {

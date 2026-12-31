@@ -45,6 +45,7 @@ clippy:
 test:
     cargo metadata --locked --format-version 1 > /dev/null
     CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true cargo test --workspace --all-features --release
+    cargo test --release -p brant-blocks -p brant-flight --test drawing --test diagram --test loops
     RUSTC_BOOTSTRAP=1 cargo test --doc --workspace --all-features
 
 # examples: run every program that the user guide quotes (not a CI job).
@@ -93,6 +94,7 @@ serve port="8000":
 # bare metal (thumbv7em-none-eabihf): any use of std in the no_std crates fails to build.
 bare-metal:
     cargo build -p brant-flight -p brant-msgs -p brant-mavlink -p brant-drivers --target thumbv7em-none-eabihf
+    cargo build -p brant-flight --features signals --target thumbv7em-none-eabihf
     cargo build -p brant-drivers --features u-blox --target thumbv7em-none-eabihf
     cargo build -p brant-blocks --target thumbv7em-none-eabihf
     cargo build -p brant-blocks --all-features --target thumbv7em-none-eabihf
@@ -213,6 +215,11 @@ scoreboard:
 # three hours). Needs ROS 2 with slam_toolbox. Outside of its shell, `--ros` says what starts a command in it.
 mapping-scoreboard *ARGS:
     cd scoreboard && uv run --locked brant-scoreboard slam {{ ARGS }}
+
+# Drives a simulated robot from room to room with Brant and with Nav2, and writes docs/reference/driving-scoreboard.md (not a CI job: it takes
+# an hour, on a computer that does nothing else). Needs ROS 2 with Nav2. Outside of its shell, `--ros` says what starts a command in it.
+driving-scoreboard *ARGS:
+    cd scoreboard && uv run --locked brant-scoreboard rooms {{ ARGS }}
 
 # Config references and JSON Schemas, from the config source and its doc comments.
 docs-gen-config:
