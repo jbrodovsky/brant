@@ -149,6 +149,19 @@ fn the_commands_write_what_they_print() {
     assert!(study["errors"]["stated"]["position_m"].as_f64().unwrap() > 0.0);
     assert!(study["over_time"].as_array().unwrap().len() >= 10);
     assert_eq!(study["estimator"]["name"], "ekf");
+    let each_second = study["each_second"].as_array().unwrap();
+    let times: Vec<_> = each_second
+        .iter()
+        .map(|moment| moment["time_s"].as_f64().unwrap())
+        .collect();
+    assert!(
+        times.is_sorted_by(|one, next| (next - one - 1.0).abs() < 1e-9),
+        "{times:?}"
+    );
+    // The moments of the study are some of those.
+    for moment in study["estimator"]["errors_over_time"].as_array().unwrap() {
+        assert!(each_second.contains(moment), "{moment}");
+    }
     assert!(
         fs::read_to_string(folder.join("study.html"))
             .unwrap()

@@ -136,7 +136,7 @@ The first table has the RMS of the errors over the runs at about 20 moments, wit
 second has their squares by what it states (NEES), and the third the same for the measurements of each sensor (NIS). For
 both, 1 is right, a `+` marks a filter that is too sure of itself, and a `-` one that isn't sure enough. The text says which
 range chance explains with so many runs. Runs that end too early are counted apart. `--json` has percentiles over the runs,
-too.
+too, and in `each_second` those of the errors at every second, which show when the largest one was.
 
 ### Find out what a wrong number costs
 

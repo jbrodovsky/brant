@@ -16,7 +16,7 @@ use crate::score::{EVERY, Score, ScoredMoment, sizes};
 use crate::study::{StudyConfig, StudyError, StudyRun, run_many};
 
 /// About so many moments of a run are looked at. With more, chance explains more in each.
-const MOMENTS: u64 = 20;
+const MOMENTS: usize = 20;
 
 /// What many runs of a config say of its estimator. Its `Display` is what `brant doctor consistency` prints.
 #[derive(Clone, Debug, PartialEq)]
@@ -27,6 +27,9 @@ pub struct ConsistencyStudy {
     pub failed: Vec<FailedRun>,
     /// The errors at each of the moments, beside what the estimator said.
     pub over_time: Vec<ErrorsBeside>,
+    /// The same runs at every full second. What a study of them says at so many moments is by chance too often, but their errors show
+    /// when the largest one was.
+    pub each_second: Batch,
 }
 
 /// A run that ended too early.
@@ -90,33 +93,14 @@ impl ConsistencyStudy {
                 StudyError::NoneFinished { seed, cause }
             }));
         }
-        let seconds = common_seconds(&finished);
-        let looks: Vec<_> = finished.iter().map(|(_, score)| at_seconds(score, &seconds)).collect();
-        let over_time = (0..seconds.len())
-            .filter_map(|index| over_runs(&looks, index))
-            .collect();
-        let results = finished.into_iter().zip(&looks).map(|((seed, score), looks)| Run {
-            seed,
-            results: vec![Ok(RunResult {
-                errors: score.errors,
-                nees: looks.iter().map(|moment| moment.nees).collect(),
-                sizes: looks.iter().map(|moment| moment.sizes).collect(),
-                nis: score.measurements,
-            })],
-        });
-        let moments: Vec<_> = seconds
-            .iter()
-            .map(|second| Micros(second.saturating_mul(EVERY.0)))
-            .collect();
+        let every = common_seconds(&finished);
+        let some = evenly_spread(&every);
+        let (batch, looks) = batch_at(name, &finished, &some);
         Ok(Self {
-            batch: Batch {
-                estimators: vec![name.to_owned()],
-                duration: moments.last().copied().unwrap_or_default(),
-                moments,
-                runs: results.collect(),
-            },
+            batch,
             failed,
-            over_time,
+            over_time: (0..some.len()).filter_map(|index| over_runs(&looks, index)).collect(),
+            each_second: batch_at(name, &finished, &every).0,
         })
     }
 
@@ -151,7 +135,7 @@ const fn second_of(moment: &ScoredMoment) -> Option<u64> {
     moment.time.0.checked_div(EVERY.0)
 }
 
-/// Some of the full seconds in which every run was under way, evenly spread.
+/// The full seconds in which every run was under way.
 fn common_seconds(finished: &[(u64, Score)]) -> Vec<u64> {
     let scores = || finished.iter().map(|(_, score)| score.moments.as_slice());
     // The first moment is in the middle of a second.
@@ -160,11 +144,39 @@ fn common_seconds(finished: &[(u64, Score)]) -> Vec<u64> {
     let (Some(begin), Some(end)) = (begin, end) else {
         return Vec::new();
     };
-    let step = end.saturating_sub(begin).div_ceil(MOMENTS).max(1);
-    (1..)
-        .map_while(|index| step.checked_mul(index)?.checked_add(begin))
-        .take_while(|second| *second <= end)
-        .collect()
+    (begin..=end).skip(1).collect()
+}
+
+/// Some of the seconds, with the same number of others between any two.
+fn evenly_spread(seconds: &[u64]) -> Vec<u64> {
+    let step = seconds.len().div_ceil(MOMENTS).max(1);
+    let last = step.saturating_sub(1);
+    seconds.iter().skip(last).step_by(step).copied().collect()
+}
+
+/// The runs at these `seconds`, and the moments of each.
+fn batch_at(name: &str, finished: &[(u64, Score)], seconds: &[u64]) -> (Batch, Vec<Vec<ScoredMoment>>) {
+    let looks: Vec<_> = finished.iter().map(|(_, score)| at_seconds(score, seconds)).collect();
+    let results = finished.iter().zip(&looks).map(|((seed, score), looks)| Run {
+        seed: *seed,
+        results: vec![Ok(RunResult {
+            errors: score.errors,
+            nees: looks.iter().map(|moment| moment.nees).collect(),
+            sizes: looks.iter().map(|moment| moment.sizes).collect(),
+            nis: score.measurements.clone(),
+        })],
+    });
+    let moments: Vec<_> = seconds
+        .iter()
+        .map(|second| Micros(second.saturating_mul(EVERY.0)))
+        .collect();
+    let batch = Batch {
+        estimators: vec![name.to_owned()],
+        duration: moments.last().copied().unwrap_or_default(),
+        moments,
+        runs: results.collect(),
+    };
+    (batch, looks)
 }
 
 /// The moments of `score` in these `seconds`.

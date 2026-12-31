@@ -403,6 +403,8 @@ fn study_of_runs(study: &ConsistencyStudy) -> Value {
         errors
     });
     let report = BatchReport::from(&study.batch);
+    let each_second = BatchReport::from(&study.each_second);
+    let each_second = each_second.estimators.first().map(|one| &one.errors_over_time);
     json!({
         "runs": study.batch.runs.len(),
         "failed": failed.collect::<Vec<_>>(),
@@ -411,6 +413,7 @@ fn study_of_runs(study: &ConsistencyStudy) -> Value {
             json!({ "position": position, "velocity": velocity, "attitude": attitude })
         }),
         "over_time": over_time.collect::<Vec<_>>(),
+        "each_second": each_second,
         "estimator": report.estimators.first(),
     })
 }
