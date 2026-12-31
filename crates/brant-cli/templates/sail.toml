@@ -136,6 +136,16 @@ course_deg = 0.0
 [vehicle]
 kind = "two-propellers"
 
+# How its autopilot turns it to its heading and keeps its speed. The numbers are
+# those that it has anyway. Remove the # in front of what you change.
+[vehicle.steering]
+# Seconds until an error of the heading is down to a third.
+#heading_time_s = 2.0
+#turn_gain_n_m_s_per_rad = 130.0
+#turn_integral_gain_n_m_per_rad = 100.0
+#speed_gain_n_s_per_m = 90.0
+#speed_integral_gain_n_per_m = 60.0
+
 # ------------------------------------------------- The sensors that it carries
 
 # Each section is a sensor that is on board. To take one away, put a # in front of

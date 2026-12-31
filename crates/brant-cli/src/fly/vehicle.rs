@@ -14,11 +14,13 @@ use strapdown::{Body, Geodetic, LinearVelocity, Micros, NavError, Ned, RollPitch
 use strapdown_physics as physics;
 use strapdown_physics::{Airframe, Environment, FlightDynamics, Ground, Launcher};
 
+use super::error::FlightError;
 use super::flight_record::ActuatorSettings;
+use super::gains;
 use super::mission_total::Medium;
 use super::parts::AnyAttitudeLaw;
 use super::world::Start;
-use crate::config::ControllerKind;
+use crate::config::{FlightConfig, FlightVehicleConfig};
 
 /// The least speed over the ground at which an aircraft must be able to fly straight against the wind, in m/s.
 const LEAST_HEADWAY: f64 = 1.0;
@@ -49,15 +51,16 @@ pub(super) trait SimulatedVehicle {
     /// The room that it takes up around its center of mass.
     fn body() -> brant_world::Body;
 
-    fn control() -> Result<Self::Control, ControlFault>;
+    /// Its control, which gets it to where it should be as quickly as `vehicle` says.
+    fn control(vehicle: &FlightVehicleConfig) -> Result<Self::Control, ControlFault>;
 
     fn pilot(control: Self::Control) -> Result<Self::Pilot, ControlFault>;
 
     /// What its actuators are set to while it is disarmed.
     fn actuators_off() -> Actuators<Self>;
 
-    /// The attitude controller of this `kind`, with gains for this vehicle.
-    fn attitude_law(kind: ControllerKind) -> Result<AnyAttitudeLaw, ControlFault>;
+    /// The attitude controller of `config`, with gains for this vehicle where it states none.
+    fn attitude_law(config: &FlightConfig) -> Result<AnyAttitudeLaw, FlightError>;
 
     /// The path laws with settings for this vehicle at `speed`.
     fn path_laws(speed: Velocity) -> Result<PathLaws, ControlFault>;
@@ -169,8 +172,8 @@ impl SimulatedVehicle for X500 {
         }
     }
 
-    fn control() -> Result<Multirotor, ControlFault> {
-        Multirotor::new(&x500::properties(), &x500::response())
+    fn control(vehicle: &FlightVehicleConfig) -> Result<Multirotor, ControlFault> {
+        Multirotor::new(&x500::properties(), &gains::multirotor(vehicle))
     }
 
     fn pilot(control: Multirotor) -> Result<MultirotorPilot, ControlFault> {
@@ -181,11 +184,19 @@ impl SimulatedVehicle for X500 {
         [AngularVelocity::default(); 4]
     }
 
-    fn attitude_law(kind: ControllerKind) -> Result<AnyAttitudeLaw, ControlFault> {
-        match kind {
-            ControllerKind::Geometric => x500::geometric().map(AnyAttitudeLaw::Geometric),
-            ControllerKind::Pid => x500::pid().map(AnyAttitudeLaw::Pid),
-        }
+    fn attitude_law(config: &FlightConfig) -> Result<AnyAttitudeLaw, FlightError> {
+        let limits = gains::Limits {
+            usual: x500::TUNING,
+            inertia_kg_m2: x500::inertia_kg_m2(),
+            response: ("velocity_time_s", gains::multirotor(&config.vehicle).velocity_time),
+            has_wings: false,
+        };
+        gains::attitude_law(
+            &config.controller,
+            &limits,
+            |tuning| x500::geometric_with(tuning).map(AnyAttitudeLaw::Geometric),
+            |tuning| x500::pid_with(tuning).map(AnyAttitudeLaw::Pid),
+        )
     }
 
     fn path_laws(speed: Velocity) -> Result<PathLaws, ControlFault> {
@@ -288,8 +299,8 @@ impl SimulatedVehicle for Aerosonde {
         }
     }
 
-    fn control() -> Result<FixedWing, ControlFault> {
-        FixedWing::new(&aerosonde::properties(), &aerosonde::response())
+    fn control(vehicle: &FlightVehicleConfig) -> Result<FixedWing, ControlFault> {
+        FixedWing::new(&aerosonde::properties(), &gains::fixed_wing(vehicle))
     }
 
     fn pilot(control: FixedWing) -> Result<FixedWingPilot, ControlFault> {
@@ -300,11 +311,19 @@ impl SimulatedVehicle for Aerosonde {
         FixedWingActuators::default()
     }
 
-    fn attitude_law(kind: ControllerKind) -> Result<AnyAttitudeLaw, ControlFault> {
-        match kind {
-            ControllerKind::Geometric => aerosonde::geometric().map(AnyAttitudeLaw::Geometric),
-            ControllerKind::Pid => aerosonde::pid().map(AnyAttitudeLaw::Pid),
-        }
+    fn attitude_law(config: &FlightConfig) -> Result<AnyAttitudeLaw, FlightError> {
+        let limits = gains::Limits {
+            usual: aerosonde::TUNING,
+            inertia_kg_m2: aerosonde::inertia_kg_m2(),
+            response: ("course_time_s", gains::fixed_wing(&config.vehicle).course_time),
+            has_wings: true,
+        };
+        gains::attitude_law(
+            &config.controller,
+            &limits,
+            |tuning| aerosonde::geometric_with(tuning).map(AnyAttitudeLaw::Geometric),
+            |tuning| aerosonde::pid_with(tuning).map(AnyAttitudeLaw::Pid),
+        )
     }
 
     fn path_laws(speed: Velocity) -> Result<PathLaws, ControlFault> {

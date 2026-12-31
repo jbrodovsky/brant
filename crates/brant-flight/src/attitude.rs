@@ -16,7 +16,7 @@ use regulate::geometric::{AttitudeController, AttitudeReference, AttitudeState, 
 use regulate::limits::Saturation;
 use regulate::pid::Pid;
 use regulate::{ControlError, Controller, OutputLimits};
-use strapdown::nalgebra::Vector3;
+use strapdown::nalgebra::{Matrix3, Vector3};
 use strapdown::uom::si::f64::Time;
 use strapdown::uom::si::time;
 use strapdown::{Body, TorqueVector, Vec3};
@@ -217,6 +217,111 @@ fn rate_back(wanted: AttitudeReference<f64>, now: AttitudeState<f64>, time: Time
 /// asked for less.
 pub(crate) fn beyond(missing: f64) -> Saturation {
     Saturation::from_commands(missing, 0.0)
+}
+
+/// The gains of an attitude controller, about all three axes.
+///
+/// Both controllers have the first two: for [`PidAttitude`], the rate gain over the attitude gain is its time constant.
+/// Only the PIDs have the third.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AttitudeTuning {
+    /// How much torque each radian of an attitude error asks for, in N m/rad.
+    pub attitude: f64,
+    /// How much torque each rad/s of a wrong rate asks for, in N m s/rad.
+    pub rate: f64,
+    /// How fast the torque grows for each rad/s of a wrong rate, in N m/rad. Zero leaves out the integral.
+    pub integral: f64,
+}
+
+impl AttitudeTuning {
+    /// The least [damping](Self::damping) that a vehicle needs if nothing but its controller damps it.
+    ///
+    /// In simulated flights of an x500, everything from 0.4 up stays on its way, and at 0.3 some gains make it swing until it falls.
+    pub const LEAST_DAMPING: f64 = 0.4;
+
+    /// The least [gain](Self::attitude) that [`Self::check`] lets a vehicle have, in N m/rad.
+    pub fn least_attitude(inertia_kg_m2: &Matrix3<f64>, response: Time) -> f64 {
+        let needed = 2.0 / response.get::<time::second>();
+        needed * needed * inertia_kg_m2.m11.max(inertia_kg_m2.m22)
+    }
+
+    /// How well the controller damps roll and pitch, the worse of the two: 1 is as quick as it can be without swinging over, and at 0 it
+    /// swings for ever.
+    ///
+    /// The integral takes some of it away. With the inertia `J` and the gains `attitude`, `rate` and `integral`, it is
+    ///
+    /// ```text
+    /// stiffness = attitude + integral
+    /// damper = rate - J * attitude * integral / (rate * stiffness)
+    /// damping = damper / (2 * sqrt(J * stiffness))
+    /// ```
+    ///
+    /// That leaves out what the air damps, and how slowly the motors follow.
+    pub fn damping(&self, inertia_kg_m2: &Matrix3<f64>) -> f64 {
+        let stiffness = self.attitude + self.integral;
+        let about = |inertia: f64| {
+            let lost = inertia * self.attitude * self.integral / (self.rate * stiffness);
+            (self.rate - lost) / (2.0 * libm::sqrt(inertia * stiffness))
+        };
+        about(inertia_kg_m2.m11).min(about(inertia_kg_m2.m22))
+    }
+
+    /// Refuses gains with which a vehicle of this `inertia` would swing, because its controller [damps](Self::damping) it by less than
+    /// [`Self::LEAST_DAMPING`].
+    ///
+    /// This is for a multirotor. The air damps an aircraft with wings, so that one flies with less.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ControlFault::Setting`] that names the gain that can't work.
+    pub fn check_damping(&self, inertia_kg_m2: &Matrix3<f64>) -> Result<(), ControlFault> {
+        // Written so that a NaN is refused, too.
+        if self.damping(inertia_kg_m2) >= Self::LEAST_DAMPING {
+            Ok(())
+        } else {
+            Err(ControlFault::Setting(
+                "the rate gain is too low for the attitude gain and the integral gain",
+            ))
+        }
+    }
+
+    /// Refuses gains with which the attitude follows too slowly for a vehicle of this `inertia` that should get to its velocity,
+    /// or to its course, in the time `response`.
+    ///
+    /// The vehicle has to tilt before it can move. For roll and for pitch, it takes
+    ///
+    /// ```text
+    /// attitude gain / inertia >= (2 / response)^2
+    /// ```
+    ///
+    /// This is only about how stiff the controller is. [`Self::check_damping`] says whether it damps, too. Neither knows of the air: it
+    /// holds the nose of an aircraft with wings, so gains just above this bound can still be too weak for one.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ControlFault::Setting`] that names the gain that can't work: one that isn't finite, isn't more than zero, or is
+    /// below this bound.
+    pub fn check(&self, inertia_kg_m2: &Matrix3<f64>, response: Time) -> Result<(), ControlFault> {
+        let is_positive = |number: f64| number.is_finite() && number > 0.0;
+        if !is_positive(self.attitude) {
+            return Err(ControlFault::Setting("the attitude gain isn't a positive number"));
+        }
+        if !is_positive(self.rate) {
+            return Err(ControlFault::Setting("the rate gain isn't a positive number"));
+        }
+        if !self.integral.is_finite() || self.integral < 0.0 {
+            return Err(ControlFault::Setting(
+                "the integral gain is below zero, or isn't a number",
+            ));
+        }
+        // The margin is for rounding errors.
+        if self.attitude < Self::least_attitude(inertia_kg_m2, response) * (1.0 - 1e-9) {
+            return Err(ControlFault::Setting(
+                "the attitude gain is too low for how quickly the vehicle should respond",
+            ));
+        }
+        Ok(())
+    }
 }
 
 /// Attitude control with three of `regulate`'s [`Pid`] controllers, one for the rate about each body axis.

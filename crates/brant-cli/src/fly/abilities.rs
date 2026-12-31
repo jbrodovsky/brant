@@ -9,7 +9,7 @@ use strapdown::uom::si::velocity;
 use strapdown::{LinearVelocity, Ned, Vec3};
 
 use super::vehicle::{Aerosonde, MissionStyle, SimulatedVehicle, X500};
-use crate::config::VehicleKind;
+use crate::config::{FlightVehicleConfig, VehicleKind};
 
 /// How the `vehicle` flies missions.
 pub(crate) fn mission_style(vehicle: VehicleKind) -> MissionStyle {
@@ -41,13 +41,19 @@ impl Abilities {
         wind_speed: Velocity,
     ) -> Result<Self, ControlFault> {
         match vehicle {
-            VehicleKind::Multirotor => Self::of::<X500>(speed, height, wind_speed),
-            VehicleKind::FixedWing => Self::of::<Aerosonde>(speed, height, wind_speed),
+            VehicleKind::Multirotor => Self::of::<X500>(vehicle, speed, height, wind_speed),
+            VehicleKind::FixedWing => Self::of::<Aerosonde>(vehicle, speed, height, wind_speed),
         }
     }
 
-    fn of<V: SimulatedVehicle>(speed: Velocity, height: Length, wind_speed: Velocity) -> Result<Self, ControlFault> {
-        let control = V::control()?;
+    /// How quickly it responds has no say in what it can do, so that is the usual one.
+    fn of<V: SimulatedVehicle>(
+        vehicle: VehicleKind,
+        speed: Velocity,
+        height: Length,
+        wind_speed: Velocity,
+    ) -> Result<Self, ControlFault> {
+        let control = V::control(&FlightVehicleConfig::of(vehicle))?;
         let north = Angle::default();
         let wind_to_the_north: Vec3<Ned, LinearVelocity> =
             Vec3::from_si(Vector3::x() * wind_speed.get::<velocity::meter_per_second>());

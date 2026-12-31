@@ -107,41 +107,88 @@
       ]
     },
     "ControllerConfig": {
-      "additionalProperties": {
-        "not": {}
-      },
-      "description": "What holds the attitude.",
-      "properties": {
-        "kind": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/ControllerKind"
-            }
-          ],
-          "description": "Which controller.\nUnit: none (dimensionless or a table). Default: required."
-        }
-      },
-      "required": [
-        "kind"
-      ],
-      "type": "object"
-    },
-    "ControllerKind": {
-      "description": "The attitude controllers to choose from.",
+      "description": "What holds the attitude. In a config file, `kind` says which controller.\n\nEach gain has a default that suits the vehicle. The attitude has to follow quicker than the vehicle should\n[respond](FlightVehicleConfig), since it has to tilt before it can move. A gain that is too low for that is refused.",
       "oneOf": [
         {
+          "additionalProperties": {
+            "not": {}
+          },
           "description": "The geometric controller, which knows the inertia and has no integral.",
-          "enum": [
-            "geometric"
+          "properties": {
+            "attitude_gain_n_m_per_rad": {
+              "default": null,
+              "description": "How much torque each radian of an attitude error asks for, in N m/rad.\nUnit: N m/rad. Default: that of the vehicle.",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "kind": {
+              "enum": [
+                "geometric"
+              ],
+              "type": "string"
+            },
+            "rate_gain_n_m_s_per_rad": {
+              "default": null,
+              "description": "How much torque each rad/s of a wrong turn rate asks for, in N m s/rad.\nUnit: N m s/rad. Default: that of the vehicle.",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "kind"
           ],
-          "type": "string"
+          "type": "object"
         },
         {
+          "additionalProperties": {
+            "not": {}
+          },
           "description": "A PID for each axis.",
-          "enum": [
-            "pid"
+          "properties": {
+            "attitude_gain_n_m_per_rad": {
+              "default": null,
+              "description": "How much torque each radian of an attitude error asks for, in N m/rad.\nUnit: N m/rad. Default: that of the vehicle.",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "integral_gain_n_m_per_rad": {
+              "default": null,
+              "description": "How fast the torque grows for each rad/s of a wrong turn rate, in N m/rad. Zero leaves the integral out. An aircraft\nhas none for yaw, whatever this says.\nUnit: N m/rad. Default: that of the vehicle.",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "kind": {
+              "enum": [
+                "pid"
+              ],
+              "type": "string"
+            },
+            "rate_gain_n_m_s_per_rad": {
+              "default": null,
+              "description": "How much torque each rad/s of a wrong turn rate asks for, in N m s/rad.\nUnit: N m s/rad. Default: that of the vehicle.",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "kind"
           ],
-          "type": "string"
+          "type": "object"
         }
       ]
     },
@@ -535,6 +582,60 @@
         }
       ]
     },
+    "FixedWingResponseConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "How quickly the autopilot of a fixed-wing aircraft gets it to where it should be.\n\nShorter times make it quicker, and let noise of the airspeed and of the height move the throttle and the elevator more.",
+      "properties": {
+        "airspeed_time_s": {
+          "default": null,
+          "description": "An error of the airspeed shrinks to about a third in this time, in seconds, if the motor has the power.\nUnit: seconds. Default: 3 s.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "climb_gain": {
+          "default": null,
+          "description": "How much more climb is asked for at once, for each m/s that was asked for before and didn't come. Zero or more. The larger it\nis, the better it holds its climb rate in gusts, until the nose begins to swing.\nUnit: none (dimensionless). Default: 2.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "course_time_s": {
+          "default": null,
+          "description": "An error of the course shrinks to about a third in this time, in seconds.\nUnit: seconds. Default: 2 s.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "height_time_s": {
+          "default": null,
+          "description": "An error of the height shrinks to about a third in this time, in seconds, if the motor has the power.\nUnit: seconds. Default: 4 s.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "learning_time_s": {
+          "default": null,
+          "description": "The time over which it learns its drag and its pitch, where they aren't as expected, in seconds.\nUnit: seconds. Default: 6 s.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "FlightSource": {
       "description": "Where a flight gets its measurements from: the simulator, a recorded log or real hardware on Linux. In a config\nfile, `kind` says which.",
       "oneOf": [
@@ -729,6 +830,76 @@
             "kind",
             "gnss",
             "imu"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "FlightVehicleConfig": {
+      "description": "The vehicle that flies, and how quickly its autopilot gets it to where it should be. In a config file, `kind` says which one.",
+      "oneOf": [
+        {
+          "additionalProperties": {
+            "not": {}
+          },
+          "description": "PX4's x500, a quadrotor of 2 kg.",
+          "properties": {
+            "kind": {
+              "enum": [
+                "multirotor"
+              ],
+              "type": "string"
+            },
+            "response": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/MultirotorResponseConfig"
+                }
+              ],
+              "default": {
+                "approach_speed_m_s": null,
+                "position_time_s": null,
+                "velocity_time_s": null,
+                "wind_time_s": null
+              },
+              "description": "How quickly it gets to where it should be.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": {
+            "not": {}
+          },
+          "description": "The Aerosonde, a small aircraft with a wingspan of 2.9 m.",
+          "properties": {
+            "kind": {
+              "enum": [
+                "fixed-wing"
+              ],
+              "type": "string"
+            },
+            "response": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/FixedWingResponseConfig"
+                }
+              ],
+              "default": {
+                "airspeed_time_s": null,
+                "climb_gain": null,
+                "course_time_s": null,
+                "height_time_s": null,
+                "learning_time_s": null
+              },
+              "description": "How quickly it gets to where it should be.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+            }
+          },
+          "required": [
+            "kind"
           ],
           "type": "object"
         }
@@ -1885,6 +2056,51 @@
       },
       "type": "object"
     },
+    "MultirotorResponseConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "How quickly the autopilot of a multirotor gets it to where it should be.\n\nThe numbers depend on each other, and on the attitude controller. Those that would make the vehicle swing or miss its place are\nrefused.",
+      "properties": {
+        "approach_speed_m_s": {
+          "default": null,
+          "description": "How fast it closes in on a point that is far away, in m/s. So this says how long it takes to get back to its way. It has to\nbe slow enough to stop within `position_time_s`.\nUnit: m/s. Default: 3 m/s.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "position_time_s": {
+          "default": null,
+          "description": "An error of the position shrinks to about a third in this time, in seconds. At least 3 times `velocity_time_s`.\nUnit: seconds. Default: 0.6 s.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "velocity_time_s": {
+          "default": null,
+          "description": "An error of the velocity shrinks to about a third in this time, in seconds.\nUnit: seconds. Default: 0.2 s.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "wind_time_s": {
+          "default": null,
+          "description": "The time over which it learns the force of a steady wind, in seconds. At least 4.5 times `velocity_time_s`.\nUnit: seconds. Default: 2 s.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "NavigationConfig": {
       "additionalProperties": {
         "not": {}
@@ -2878,45 +3094,6 @@
       ],
       "type": "object"
     },
-    "VehicleConfig": {
-      "additionalProperties": {
-        "not": {}
-      },
-      "description": "The vehicle that flies.",
-      "properties": {
-        "kind": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/VehicleKind"
-            }
-          ],
-          "description": "Which one.\nUnit: none (dimensionless or a table). Default: required."
-        }
-      },
-      "required": [
-        "kind"
-      ],
-      "type": "object"
-    },
-    "VehicleKind": {
-      "description": "The vehicles to choose from.",
-      "oneOf": [
-        {
-          "description": "PX4's x500, a quadrotor of 2 kg.",
-          "enum": [
-            "multirotor"
-          ],
-          "type": "string"
-        },
-        {
-          "description": "The Aerosonde, a small aircraft with a wingspan of 2.9 m.",
-          "enum": [
-            "fixed-wing"
-          ],
-          "type": "string"
-        }
-      ]
-    },
     "WindConfig": {
       "description": "The wind. In a config file, `kind` says which. It is given by where it blows to, so one that comes from the west has\n`to_east_m_s` above zero.",
       "oneOf": [
@@ -3169,7 +3346,7 @@
     "vehicle": {
       "anyOf": [
         {
-          "$ref": "#/definitions/VehicleConfig"
+          "$ref": "#/definitions/FlightVehicleConfig"
         },
         {
           "type": "null"

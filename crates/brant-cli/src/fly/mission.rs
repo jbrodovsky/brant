@@ -122,16 +122,18 @@ pub(crate) fn check_in_a_local_frame(mavlink: &MavlinkConfig) -> Result<(), Flig
 }
 
 /// Where a vehicle waits for its mission.
+///
+/// `P` is how the vehicle goes through a mission there.
 pub(super) enum Site<P> {
-    OnTheEarth(Start),
-    /// In a frame that is nowhere on the Earth. `P` is how the vehicle goes through a mission there.
+    OnTheEarth(Start, Box<P>),
+    /// In a frame that is nowhere on the Earth.
     Local(Box<LocalSite<P>>),
 }
 
 impl<P> Site<P> {
     const fn frame(&self) -> NavigationFrame {
         match self {
-            Self::OnTheEarth(_) => NavigationFrame::Geodetic,
+            Self::OnTheEarth(..) => NavigationFrame::Geodetic,
             Self::Local(_) => NavigationFrame::Local,
         }
     }
@@ -139,14 +141,14 @@ impl<P> Site<P> {
     /// Has its origin where the vehicle truly starts.
     const fn plane(&self) -> TangentPlane {
         match self {
-            Self::OnTheEarth(start) => start.plane,
+            Self::OnTheEarth(start, _) => start.plane,
             Self::Local(site) => site.plane,
         }
     }
 
     const fn origin(&self) -> FenceOrigin {
         match self {
-            Self::OnTheEarth(start) => FenceOrigin::At(start.place),
+            Self::OnTheEarth(start, _) => FenceOrigin::At(start.place),
             Self::Local(_) => FenceOrigin::OfTheFrame,
         }
     }
@@ -254,7 +256,7 @@ impl<V: MissionVehicle> Setup<'_, V> {
 
     /// Refuses the settings of an estimator that can't be made. In a local frame, the [`commander`] finds the rest of them.
     fn check_estimator(&self) -> Result<(), FlightError> {
-        let Site::OnTheEarth(start) = &self.site else {
+        let Site::OnTheEarth(start, _) = &self.site else {
             return self.estimator.check_name();
         };
         let start = world::estimator_start(self.world.state(), &start.plane, Sources::All);
@@ -264,7 +266,7 @@ impl<V: MissionVehicle> Setup<'_, V> {
     /// The speed of the missions.
     fn speed(&self) -> Velocity {
         match &self.site {
-            Site::OnTheEarth(_) => V::mission_style().speed,
+            Site::OnTheEarth(..) => V::mission_style().speed,
             Site::Local(site) => site.style.speed,
         }
     }
@@ -891,7 +893,7 @@ fn commander<V: MissionVehicle>(
     let laws = V::path_laws(setup.speed()).map_err(|fault| guidance.refuse(fault))?;
     let follower = PathFollower::new(AnyCourseLaw::new(setup.guidance, &laws)?);
     let parts = match &setup.site {
-        Site::OnTheEarth(start) => parts_on_the_earth(setup, start, estimator_start)?,
+        Site::OnTheEarth(start, pilot) => parts_on_the_earth(setup, start, pilot, estimator_start)?,
         Site::Local(site) => parts_in_a_local_frame(setup, site, estimator_start)?,
     };
     let settings = CommanderConfig {
@@ -911,9 +913,9 @@ fn commander<V: MissionVehicle>(
 fn parts_on_the_earth<V: MissionVehicle>(
     setup: &Setup<'_, V>,
     start: &Start,
+    pilot: &V::Pilot,
     estimator_start: Rc<Cell<Option<StartState>>>,
 ) -> Result<FrameParts<V::Pilot>, FlightError> {
-    let pilot = V::pilot().map_err(|fault| Section::new("[vehicle]").refuse(fault))?;
     check_most_imu_noise(setup.arming)?;
     let section = Section::new("[estimator]");
     // The alignment finds the heading with it, also for an estimator that doesn't use the magnetometer in flight.
@@ -943,7 +945,7 @@ fn parts_on_the_earth<V: MissionVehicle>(
         Ok(estimator)
     });
     Ok(FrameParts {
-        pilot,
+        pilot: pilot.clone(),
         alignment,
         make_estimator,
         health_limits: health_limits(setup.arming)?,

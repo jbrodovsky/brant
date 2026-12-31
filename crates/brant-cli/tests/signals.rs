@@ -8,7 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use brant_cli::config::{
-    ControllerKind, DriveFile, FlightConfig, MissionSource, SailConfig, SignalsConfig, VehicleKind,
+    ControllerConfig, DriveFile, FlightConfig, MissionSource, SailConfig, SignalsConfig, VehicleKind,
 };
 use brant_cli::drive::{self, DriveConfig};
 use brant_cli::signals::{loops_fields, loops_of};
@@ -142,13 +142,13 @@ fn names(expected: &[(&str, bool)]) -> Vec<(String, bool)> {
         .collect()
 }
 
-fn mission(vehicle: VehicleKind, controller: ControllerKind, name: &str) -> FlightConfig {
+fn mission(vehicle: VehicleKind, controller: ControllerConfig, name: &str) -> FlightConfig {
     let example_name = match vehicle {
         VehicleKind::Multirotor => "multirotor.toml",
         VehicleKind::FixedWing => "fixed-wing.toml",
     };
     let mut config = FlightConfig::read(&example(example_name)).unwrap();
-    config.controller.kind = controller;
+    config.controller = controller;
     config.output.folder = folder(name);
     if vehicle == VehicleKind::Multirotor {
         config.leg.clear();
@@ -161,7 +161,7 @@ fn mission(vehicle: VehicleKind, controller: ControllerKind, name: &str) -> Flig
 
 #[test]
 fn a_mission_with_its_signals_is_the_same_mission() {
-    let mut config = mission(VehicleKind::Multirotor, ControllerKind::Pid, "multirotor");
+    let mut config = mission(VehicleKind::Multirotor, ControllerConfig::PID, "multirotor");
     fly::run(&config).unwrap();
     let path = config.output.folder.join("flight.mcap");
     let without = Log::read(&path);
@@ -193,7 +193,7 @@ fn a_mission_with_its_signals_is_the_same_mission() {
 
 #[test]
 fn a_fixed_wing_shows_the_loop_in_its_loop_and_that_its_controller_is_no_diagram() {
-    let mut config = mission(VehicleKind::FixedWing, ControllerKind::Geometric, "fixed_wing");
+    let mut config = mission(VehicleKind::FixedWing, ControllerConfig::GEOMETRIC, "fixed_wing");
     config.signals = Some(SignalsConfig { rate_hz: 5.0 });
     fly::run(&config).unwrap();
     let log = Log::read(&config.output.folder.join("flight.mcap"));
@@ -250,7 +250,7 @@ fn a_robot_shows_that_its_law_is_no_diagram() {
 
 #[test]
 fn a_rate_that_can_not_be_used_is_refused_before_the_flight() {
-    let mut config = mission(VehicleKind::Multirotor, ControllerKind::Pid, "bad_rate");
+    let mut config = mission(VehicleKind::Multirotor, ControllerConfig::PID, "bad_rate");
     config.signals = Some(SignalsConfig { rate_hz: 0.0 });
     let problem = fly::run(&config).unwrap_err().to_string();
     assert!(

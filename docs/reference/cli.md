@@ -395,7 +395,7 @@ With --watch, a page shows the drawings and marks the mistakes in them, again ea
 
 Without --watch, the exit code is 1 if there is a mistake.
 
-Given the config of a flight, a trip or a drive, it says which control loops the vehicle has and which of them are diagrams. It reads only the vehicle and its controller, so the rest can be unfinished.
+Given the config of a flight, a trip or a drive, it says which control loops the vehicle has and which of them are diagrams. It reads only the vehicle and its controller, so the rest can be unfinished. A recording or hardware as the source is refused, since Brant steers neither.
 
 Usage: brant diagram [OPTIONS] <FILE>
 

@@ -119,6 +119,21 @@
             }
           ],
           "description": "Which one.\nUnit: none (dimensionless or a table). Default: required."
+        },
+        "steering": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/SteeringConfig"
+            }
+          ],
+          "default": {
+            "heading_time_s": null,
+            "speed_gain_n_s_per_m": null,
+            "speed_integral_gain_n_per_m": null,
+            "turn_gain_n_m_s_per_rad": null,
+            "turn_integral_gain_n_m_per_rad": null
+          },
+          "description": "How its autopilot turns it to its heading and keeps its speed.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
         }
       },
       "required": [
@@ -2330,6 +2345,60 @@
         "heading_deg",
         "heading_sigma_deg"
       ],
+      "type": "object"
+    },
+    "SteeringConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "How the autopilot of a boat turns it to its heading and keeps its speed: by one PID for the turn and one for the speed.",
+      "properties": {
+        "heading_time_s": {
+          "default": null,
+          "description": "An error of the heading shrinks to about a third in this time, in seconds.\nUnit: seconds. Default: 2 s.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "speed_gain_n_s_per_m": {
+          "default": null,
+          "description": "How much thrust each m/s of a wrong speed asks for, in N s/m.\nUnit: N s/m. Default: 90 N s/m.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "speed_integral_gain_n_per_m": {
+          "default": null,
+          "description": "How fast that thrust grows for each m/s of a wrong speed, in N/m. The drag of the water is steady, so it can't be zero.\nUnit: N/m. Default: 60 N/m.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "turn_gain_n_m_s_per_rad": {
+          "default": null,
+          "description": "How much torque each rad/s of a wrong turn asks for, in N m s/rad.\nUnit: N m s/rad. Default: 130 N m s/rad.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "turn_integral_gain_n_m_per_rad": {
+          "default": null,
+          "description": "How fast that torque grows for each rad/s of a wrong turn, in N m/rad. It can be zero.\nUnit: N m/rad. Default: 100 N m/rad.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
       "type": "object"
     },
     "Surface": {

@@ -158,6 +158,27 @@ kind = "none"
 [vehicle]
 kind = "multirotor"
 
+# How quickly its autopilot gets it to where it should be. The numbers are those
+# that it has anyway. Remove the # in front of what you change.
+# What would make the vehicle swing or miss its place is refused, with the reason.
+[vehicle.response]
+# Seconds until an error of the position is down to a third: at least three times
+# the time for the velocity.
+#position_time_s = 0.6
+#velocity_time_s = 0.2
+# Seconds to learn the force of a steady wind: at least 4.5 times that time.
+#wind_time_s = 2.0
+# How fast it closes in on a place that is far away.
+#approach_speed_m_s = 3.0
+# The same section of a "fixed-wing":
+#course_time_s = 2.0
+#height_time_s = 4.0
+#airspeed_time_s = 3.0
+# Seconds to learn its drag and its pitch.
+#learning_time_s = 6.0
+# How much more climb to ask for, for each m/s that didn't come.
+#climb_gain = 2.0
+
 # ------------------------------------------------- The sensors that it carries
 
 # Each section is a sensor that is on board. To take one away, put a # in front of
@@ -379,6 +400,13 @@ kind = "line-of-sight"
 # What holds the attitude: "geometric" or "pid".
 [controller]
 kind = "geometric"
+# The gains. Without them, it has those of the vehicle: these for a multirotor, and
+# 100, 10 and 10 for a fixed-wing. The attitude has to be quicker than the response
+# of the vehicle, so a gain that is too low for that is refused.
+#attitude_gain_n_m_per_rad = 3.0
+#rate_gain_n_m_s_per_rad = 0.5
+# Only for "pid":
+#integral_gain_n_m_per_rad = 0.5
 
 # ------------------------------------------------------------- Where it flies to
 

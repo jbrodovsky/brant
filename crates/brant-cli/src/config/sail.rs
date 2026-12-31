@@ -158,9 +158,7 @@ impl SailConfig {
                 waves: None,
                 gnss_outage: None,
             },
-            vehicle: BoatConfig {
-                kind: BoatKind::TwoPropellers,
-            },
+            vehicle: BoatConfig::from(BoatKind::TwoPropellers),
             sensors: None,
             estimator: EstimatorConfig {
                 late_measurements: LATE_BY_DEFAULT,
@@ -325,9 +323,8 @@ impl SailFile {
             SailSource::Recording { .. } => {
                 let estimator = self.estimator.unwrap_or_else(EstimatorSection::default_ekf);
                 (
-                    self.vehicle.unwrap_or(BoatConfig {
-                        kind: BoatKind::TwoPropellers,
-                    }),
+                    self.vehicle
+                        .unwrap_or_else(|| BoatConfig::from(BoatKind::TwoPropellers)),
                     estimator.about_every_imu(),
                     estimator.for_flight(sensors.as_ref()),
                     self.guidance.unwrap_or(GuidanceConfig::IntegralLineOfSight {
@@ -342,9 +339,8 @@ impl SailFile {
                     .as_ref()
                     .map_or_else(Vec::new, EstimatorSection::about_every_imu);
                 (
-                    self.vehicle.unwrap_or(BoatConfig {
-                        kind: BoatKind::TwoPropellers,
-                    }),
+                    self.vehicle
+                        .unwrap_or_else(|| BoatConfig::from(BoatKind::TwoPropellers)),
                     for_every_imu,
                     EstimatorSection::for_hardware(self.estimator),
                     self.guidance.unwrap_or(GuidanceConfig::IntegralLineOfSight {
@@ -529,12 +525,47 @@ pub struct WavesConfig {
 }
 
 /// The boat that sails.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BoatConfig {
     /// Which one.
     /// Unit: none (dimensionless or a table). Default: required.
     pub kind: BoatKind,
+    /// How its autopilot turns it to its heading and keeps its speed.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    #[serde(default)]
+    pub steering: SteeringConfig,
+}
+
+impl From<BoatKind> for BoatConfig {
+    /// A boat of this kind with its usual steering.
+    fn from(kind: BoatKind) -> Self {
+        Self {
+            kind,
+            steering: SteeringConfig::default(),
+        }
+    }
+}
+
+/// How the autopilot of a boat turns it to its heading and keeps its speed: by one PID for the turn and one for the speed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SteeringConfig {
+    /// An error of the heading shrinks to about a third in this time, in seconds.
+    /// Unit: seconds. Default: 2 s.
+    pub heading_time_s: Option<f64>,
+    /// How much torque each rad/s of a wrong turn asks for, in N m s/rad.
+    /// Unit: N m s/rad. Default: 130 N m s/rad.
+    pub turn_gain_n_m_s_per_rad: Option<f64>,
+    /// How fast that torque grows for each rad/s of a wrong turn, in N m/rad. It can be zero.
+    /// Unit: N m/rad. Default: 100 N m/rad.
+    pub turn_integral_gain_n_m_per_rad: Option<f64>,
+    /// How much thrust each m/s of a wrong speed asks for, in N s/m.
+    /// Unit: N s/m. Default: 90 N s/m.
+    pub speed_gain_n_s_per_m: Option<f64>,
+    /// How fast that thrust grows for each m/s of a wrong speed, in N/m. The drag of the water is steady, so it can't be zero.
+    /// Unit: N/m. Default: 60 N/m.
+    pub speed_integral_gain_n_per_m: Option<f64>,
 }
 
 /// The boats to choose from.
