@@ -53,6 +53,7 @@ fn schemas() -> Result<Vec<(String, Value)>, Box<dyn Error>> {
             .unwrap_or_default()
             .to_owned();
         enrich(&mut schema, &title);
+        tell_of_states(&mut schema)?;
         if let Some(definitions) = schema.get_mut("definitions").and_then(Value::as_object_mut) {
             for (name, definition) in definitions {
                 enrich(definition, name);
@@ -125,6 +126,30 @@ fn enrich(schema: &mut Value, name: &str) {
             }
         }
     }
+}
+
+/// Says at each switch of an estimator which states it adds to the filter.
+fn tell_of_states(schema: &mut Value) -> Result<(), Box<dyn Error>> {
+    let settings = schema.pointer_mut("/definitions/EstimatorConfig/properties");
+    for (key, property) in settings.and_then(Value::as_object_mut).into_iter().flatten() {
+        if property.get("type").and_then(Value::as_str) != Some("boolean") {
+            continue;
+        }
+        let added = brant_cli::states::added_by(key)?;
+        if added.is_empty() {
+            continue;
+        }
+        let words: Vec<_> = (added.iter())
+            .map(|added| format!("{} ({})", added.block, added.states))
+            .collect();
+        let described = property.get("description").and_then(Value::as_str).unwrap_or_default();
+        property["description"] = json!(format!(
+            "{described}\nWith it, the filter has these states, too: {}.",
+            words.join(", ")
+        ));
+        property["x-states"] = json!(added);
+    }
+    Ok(())
 }
 
 /// The kind of part that this key names, as the table of a file of parts is called.
