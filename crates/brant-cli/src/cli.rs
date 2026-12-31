@@ -926,6 +926,7 @@ fn execute_doctor(command: &DoctorCommand, extension: Option<&dyn Extension>) ->
             text.into()
         }
         DoctorCommand::States { config, json } => {
+            check_config_reports([json.as_deref()], config)?;
             let filters = states::read(config, extension.map(Extension::name))?;
             if let Some(path) = json {
                 results::write_without_replacing(&results::states(&filters), config, path)?;
@@ -957,6 +958,15 @@ fn check_report_paths<const COUNT: usize>(
         }
     }
     Ok(())
+}
+
+/// The same for reports about a `config`, which must not replace the files that it names either.
+fn check_config_reports<const COUNT: usize>(
+    reports: [Option<&Path>; COUNT],
+    config: &Path,
+) -> Result<(), Box<dyn Error>> {
+    let files = files_of(config);
+    check_report_paths(reports, &files.iter().map(PathBuf::as_path).collect::<Vec<_>>())
 }
 
 /// Keeps a generated mission file separate from the `inputs` of the run and the JSON summary.
