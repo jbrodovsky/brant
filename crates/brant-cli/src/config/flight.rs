@@ -468,15 +468,17 @@ pub struct StartUncertaintyConfig {
     /// Unit: degrees. Default: 1 degree.
     pub tilt_deg: Option<f64>,
     /// Of the heading, in degrees. For legs, and for a vehicle that waits for a mission without a magnetometer or another source of
-    /// its heading. On the Earth, its heading is unknown if you leave this out, and `[arming]` keeps it on the ground.
+    /// its heading. If you leave this out on the Earth, a vehicle with a `tactical` IMU or a better one finds north by the rotation
+    /// of the Earth. With any other, its heading is unknown, and `[arming]` keeps it on the ground.
     /// Unit: degrees. Default: 2 degrees for legs, 1 degree in a local frame; otherwise see the description.
     pub heading_deg: Option<f64>,
     /// Of the bias of each accelerometer, in m/s².
     /// Unit: m/s². Default: 0.03 m/s².
     pub accel_bias_m_s2: Option<f64>,
     /// Of the bias of each gyroscope, in rad/s. A vehicle that waits for a mission measures the bias, and uses this
-    /// number to tell a bias from a movement.
-    /// Unit: rad/s. Default: 0.001 rad/s.
+    /// number to tell a bias from a movement. Without a magnetometer, it also says whether the vehicle can find north by the
+    /// rotation of the Earth.
+    /// Unit: rad/s. Default: 0.001 rad/s, or for a vehicle that waits, that of a better grade of IMU.
     pub gyro_bias_rad_s: Option<f64>,
     /// Of the bias of the barometer, as a height in metres. A vehicle that waits for a mission on the Earth measures it.
     /// Unit: metres. Default: 42 m.

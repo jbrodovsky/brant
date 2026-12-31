@@ -1,10 +1,10 @@
 //! Messages there and back, and what is no message.
 
-use brant_msgs::message::{MissionItem, NumberedItem, Request};
+use brant_msgs::message::{Missing, MissionItem, NumberedItem, Request};
 use brant_msgs::{FrameError, LONGEST_FRAME, Message, Reader, ToVehicle, VERSION};
 use crc::{CRC_32_ISCSI, Crc};
 
-use crate::line::{frame, frame_with, read};
+use crate::line::{content, frame, frame_with, read};
 use crate::samples;
 
 /// The README shows this one.
@@ -60,13 +60,13 @@ fn a_number_keeps_all_its_bits() {
 fn the_layout_is_that_of_this_version() {
     let all: Vec<u8> = samples::all().iter().flat_map(frame).collect();
     let checksum = Crc::<u32>::new(&CRC_32_ISCSI).checksum(&all);
-    assert_eq!((VERSION, checksum), (13, 0x486f_50a3), "{checksum:#010x}");
+    assert_eq!((VERSION, checksum), (14, 0x3252_a25b), "{checksum:#010x}");
 }
 
 #[test]
 fn a_frame_is_what_the_readme_says() {
-    // Version 13, to the vehicle, a request, to hold.
-    assert_eq!(frame(&HOLD), frame_with(&[13, 0, 1, 2]));
+    // Version 14, to the vehicle, a request, to hold.
+    assert_eq!(frame(&HOLD), frame_with(&[14, 0, 1, 2]));
     let readme = include_str!("../../README.md");
     let bytes: Vec<String> = frame(&HOLD).iter().map(|byte| format!("{byte:02x}")).collect();
     assert!(readme.contains(&bytes.join(" ")), "{}", bytes.join(" "));
@@ -74,19 +74,38 @@ fn a_frame_is_what_the_readme_says() {
 
 #[test]
 fn another_version_is_refused_and_named() {
-    let later = frame_with(&[14, 0, 1, 2]);
+    let later = frame_with(&[15, 0, 1, 2]);
     let refused = FrameError::OtherVersion {
-        theirs: 14,
+        theirs: 15,
         ours: VERSION,
     };
     assert_eq!(read(&later), [Err(refused)]);
     assert_eq!(
         refused.to_string(),
-        "the other side has version 14 of the protocol, and this side has version 13"
+        "the other side has version 15 of the protocol, and this side has version 14"
     );
     // Even if it says something that this version would understand, or nothing at all.
-    assert_eq!(read(&frame_with(&[14])), [Err(refused)]);
+    assert_eq!(read(&frame_with(&[15])), [Err(refused)]);
     assert_eq!(read(&frame_with(&[0, 0, 0])).len(), 1);
+}
+
+/// Version 13 had five reasons less why an alignment has no start, so its last one has the number of a new one here.
+#[test]
+fn a_reason_of_version_13_is_refused_and_not_taken_for_another() {
+    let [other, mut before] =
+        [Missing::Other, Missing::Velocities].map(|missing| content(&frame(&samples::unaligned(missing))));
+    let differing: Vec<_> = other.iter().zip(&before).filter(|(one, two)| one != two).collect();
+    assert_eq!(differing, [(&23, &18)]);
+
+    // The bytes of `Other` in version 13 are those of `Velocities` now, but for the version.
+    before[0] = 13;
+    let refused = FrameError::OtherVersion {
+        theirs: 13,
+        ours: VERSION,
+    };
+    assert_eq!(read(&frame_with(&before)), [Err(refused)]);
+    // A reader of version 13 refuses what comes from here in the same way, by the first byte.
+    assert_ne!(other.first(), Some(&13));
 }
 
 #[test]

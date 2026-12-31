@@ -88,7 +88,7 @@ fn run<L: Line, S: Sensor>(
     devices.set_up(now())?;
     devices.open_mocap(config.mocap.as_ref())?;
     let mut navigator = Navigator::new(config, output)?;
-    tell("Let the vehicle stand. Ctrl-C ends the recording.");
+    tell("Let the vehicle stand, or speed up and turn if it can't. Ctrl-C ends the recording.");
     let mut notes = Notes::default();
     while !is_over() {
         for event in devices.read(&now) {

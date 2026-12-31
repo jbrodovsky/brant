@@ -191,7 +191,8 @@ fn why_not(reasons: Option<&message::NotReady>) -> String {
              `[estimator]`, or allow more with `most_imu_noise` in `[arming]`",
         ),
         Obstacle::HeadingTooUncertain { .. } => Some(
-            ". Add `[sensors.mag]`, or say how well you know `course_deg` with `heading_deg` in `[start_uncertainty]`. Or allow \
+            ". Add `[sensors.mag]`, or a gyroscope that is good enough to find north, such as `model = \"navigation\"` in \
+             `[sensors.imu]`. Or say how well you know `course_deg` with `heading_deg` in `[start_uncertainty]`. Or allow \
              more with `heading_deg` in both `[arming]` and `[failsafe]`",
         ),
         _ => None,

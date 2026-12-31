@@ -44,10 +44,10 @@ impl Notes {
         }
         if let Some(failure) = navigator.take_failure() {
             lines.push(format!(
-                "The estimator stopped: {failure}. It starts again once the vehicle stands."
+                "The estimator stopped: {failure}. It starts again once the vehicle stands, or speeds up and turns."
             ));
         }
-        let state = navigator.solution(now);
+        let state = navigator.solution();
         let has_changed = state.is_ok() != self.is_running;
         self.is_running = state.is_ok();
         let is_due = now.since(self.told_at).is_some_and(|passed| passed >= INTERVAL);

@@ -4,6 +4,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use brant_cli::states::{self, FilterOfImu};
 use serde_json::Value;
@@ -12,8 +13,10 @@ fn examples() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples")
 }
 
-/// A config like the example of this `name`, with these changes to its text.
+/// A config like the example of this `name`, with these changes to its text. Each call writes a file of its own, since the tests run
+/// at the same time.
 fn changed(name: &str, changes: &[(&str, &str)]) -> PathBuf {
+    static WRITTEN: AtomicUsize = AtomicUsize::new(0);
     let mut text = fs::read_to_string(examples().join(name)).unwrap();
     for (from, to) in changes {
         assert!(text.contains(from), "{name} has no {from}");
@@ -21,7 +24,8 @@ fn changed(name: &str, changes: &[(&str, &str)]) -> PathBuf {
     }
     let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("states");
     fs::create_dir_all(&folder).unwrap();
-    let path = folder.join(format!("{}-{name}", changes.len()));
+    let number = WRITTEN.fetch_add(1, Ordering::Relaxed);
+    let path = folder.join(format!("{number}-{name}"));
     fs::write(&path, text).unwrap();
     path
 }

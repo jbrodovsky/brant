@@ -66,8 +66,8 @@ often larger; this is one of the worst of 24 runs with different noise. If there
   [fences](../../concepts/missions.md#failsafes) around what it has to keep away from.
 - **It needs a speed in reserve.** The Otter's missions are at 1.5 m/s, about half of what it can do. In a current from
   ahead, it needs the rest.
-- **It has to lie still until it is armed**, as every vehicle does, because its navigation begins then. In the simulator,
-  `moored()` holds it. On rough water at a loose rope, that is still untried.
+- **This one has to lie still until it is armed**, because its navigation begins then. In the simulator, `moored()` holds it. A boat that
+  can't lie still [starts while it moves](../../guides/extending/alignment.md).
 - **The waves only rock it.** In the simulation, they are too long and low to swamp or to capsize it, whatever you ask for.
 
 ## Next
