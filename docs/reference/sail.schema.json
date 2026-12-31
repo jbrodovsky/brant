@@ -358,7 +358,7 @@
         },
         "gnss_scale": {
           "default": 1.0,
-          "description": "What the standard deviations that the GNSS receiver states are multiplied by, for position\nand velocity. It must be positive.",
+          "description": "What the standard deviations that each GNSS receiver states are multiplied by, for position\nand velocity. It must be positive.\n\nThe positions and velocities of the sources 1 and 2 are those of the second and the third receiver. Those of other sources\nstay as they are.",
           "format": "double",
           "type": "number"
         },
@@ -394,7 +394,7 @@
         },
         "heading_search": {
           "default": true,
-          "description": "Whether to try several headings at once if the start of a run states its heading to no better than 22.5 degrees.\nSee [`HeadingSearch`](strapdown::HeadingSearch).",
+          "description": "Whether to try several headings at once if the start of a run states its heading to no better than 22.5 degrees.\nSee [`HeadingSearch`](strapdown::HeadingSearch). Only a [single](Scheme::Single) INS does.",
           "type": "boolean"
         },
         "imu": {
@@ -507,7 +507,7 @@
         },
         "name": {
           "default": null,
-          "description": "What the output calls the estimator, or `None` for the name of its kind.",
+          "description": "What the output calls the estimator, or `None` for the name of its scheme if it has several navigators, and otherwise that of\nits kind.",
           "type": [
             "string",
             "null"
@@ -2271,7 +2271,7 @@
       "additionalProperties": {
         "not": {}
       },
-      "description": "The sensors that a vehicle carries. One that is `None` isn't there.\n\nSome of them are inputs: they show how the vehicle moves, and move the estimate on from one moment to the next. These\nare the [IMU](Self::imu) and [odometry](Self::odometry) from wheels or a camera, and a package needs one of them. The\nothers correct the estimate, or tell the autopilot something that the estimator doesn't use.\n\n**The autopilot of a flight moves on with an IMU, so [`run`](crate::fly::run) refuses a package without one.** It\nsimulates and logs odometry, and its estimator leaves that unused. The robot of a [drive](crate::drive::run) uses both,\nin any mix, and no sensor but these and the lidar.\n\nOne from the ground also needs the magnetometer and GNSS, to find its heading and its place before it takes off.\n\nIn a file, a section without keys is a sensor with the defaults below. A `model` puts the numbers of a datasheet in\ntheir place, and a number that is stated wins over both.\n\n# Examples\n\n```\nuse brant_cli::config::{BaroConfig, BaroModel, GnssConfig, ImuConfig, SensorsConfig};\n\nlet file = r#\"\n    [imu]\n    noise_scale = 3.0\n\n    [gnss]\n    lever_arm_m = [0.1, 0.0, -0.2]\n\n    [baro]\n    model = \"bmp388\"\n\"#;\nlet package = SensorsConfig {\n    imu: vec![ImuConfig { noise_scale: 3.0, ..ImuConfig::default() }],\n    gnss: Some(GnssConfig { lever_arm_m: [0.1, 0.0, -0.2], ..GnssConfig::default() }),\n    baro: Some(BaroConfig { model: Some(BaroModel::Bmp388), ..BaroConfig::default() }),\n    ..SensorsConfig::default()\n};\nassert_eq!(toml::from_str::<SensorsConfig>(file)?, package);\n# Ok::<(), toml::de::Error>(())\n```",
+      "description": "The sensors that a vehicle carries. One that is `None` isn't there.\n\nSome of them are inputs: they show how the vehicle moves, and move the estimate on from one moment to the next. These\nare the [IMU](Self::imu) and [odometry](Self::odometry) from wheels or a camera, and a package needs one of them. The\nothers correct the estimate, or tell the autopilot something that the estimator doesn't use.\n\n**The autopilot of a flight moves on with an IMU, so [`run`](crate::fly::run) refuses a package without one.** To\nits estimator, the speeds of odometry are measurements like others. The robot of a [drive](crate::drive::run) uses both,\nin any mix, and no sensor but these and the lidar.\n\nOne from the ground also needs the magnetometer and GNSS, to find its heading and its place before it takes off.\n\nIn a file, a section without keys is a sensor with the defaults below. A `model` puts the numbers of a datasheet in\ntheir place, and a number that is stated wins over both.\n\n# Examples\n\n```\nuse brant_cli::config::{BaroConfig, BaroModel, GnssConfig, ImuConfig, SensorsConfig};\n\nlet file = r#\"\n    [imu]\n    noise_scale = 3.0\n\n    [gnss]\n    lever_arm_m = [0.1, 0.0, -0.2]\n\n    [baro]\n    model = \"bmp388\"\n\"#;\nlet package = SensorsConfig {\n    imu: vec![ImuConfig { noise_scale: 3.0, ..ImuConfig::default() }],\n    gnss: Some(GnssConfig { lever_arm_m: [0.1, 0.0, -0.2], ..GnssConfig::default() }),\n    baro: Some(BaroConfig { model: Some(BaroModel::Bmp388), ..BaroConfig::default() }),\n    ..SensorsConfig::default()\n};\nassert_eq!(toml::from_str::<SensorsConfig>(file)?, package);\n# Ok::<(), toml::de::Error>(())\n```",
       "properties": {
         "airspeed": {
           "anyOf": [
