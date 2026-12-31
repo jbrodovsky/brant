@@ -189,6 +189,7 @@ impl SimulatedVehicle for X500 {
             usual: x500::TUNING,
             inertia_kg_m2: x500::inertia_kg_m2(),
             response: ("velocity_time_s", gains::multirotor(&config.vehicle).velocity_time),
+            has_wings: false,
         };
         gains::attitude_law(
             &config.controller,
@@ -315,6 +316,7 @@ impl SimulatedVehicle for Aerosonde {
             usual: aerosonde::TUNING,
             inertia_kg_m2: aerosonde::inertia_kg_m2(),
             response: ("course_time_s", gains::fixed_wing(&config.vehicle).course_time),
+            has_wings: true,
         };
         gains::attitude_law(
             &config.controller,

@@ -145,7 +145,8 @@ pub fn geometric() -> Result<AttitudeController<f64>, ControlFault> {
     geometric_with(&TUNING)
 }
 
-/// The same with other gains. It has no integral, so that one isn't used. [`AttitudeTuning::check`] says whether they are quick enough.
+/// The same with other gains. It has no integral, so that one isn't used. [`AttitudeTuning::check`] says whether they are quick
+/// enough, and [`AttitudeTuning::check_damping`] whether they damp.
 ///
 /// # Errors
 ///
@@ -168,7 +169,8 @@ pub fn pid() -> Result<PidAttitude, ControlFault> {
     pid_with(&TUNING)
 }
 
-/// The same with other gains. [`AttitudeTuning::check`] says whether they are quick enough.
+/// The same with other gains. [`AttitudeTuning::check`] says whether they are quick enough, and [`AttitudeTuning::check_damping`]
+/// whether they damp.
 ///
 /// # Errors
 ///
