@@ -111,7 +111,7 @@ cameras and an IMU through a room for 141 s, while motion capture watches. It ta
     how far off, in centimetres:     RMS  worst
       Basalt                        10.9   26.4
       Brant                         11.2   24.8
-      Brant, told of 1 % drift      19.8   49.5
+      Brant, told of 1 % drift      19.8   49.6
     ```
 
 ## Check the result
@@ -154,5 +154,6 @@ are under GPL-3.0.
 
 ## Next
 
+- [Connect 3D lidar odometry](lidar-odometry.md): the same for a lidar.
 - [Sources of positions](outside.md): rank the source beside others, and start without a magnetometer.
 - [`brant poses`](../../reference/cli.md#brant-poses) and the [configuration](../../reference/config-fly.md): every option.
