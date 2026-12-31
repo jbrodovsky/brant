@@ -33,6 +33,7 @@ use super::local::{LocalNavigation, LocalSite, bias_sigmas, hide_height};
 use super::mission_total::{Medium, MissionTotal};
 use super::mission_vehicle::{Hold, MissionVehicle, PilotActuators, World};
 use super::navigation::{AnyAligner, EstimatorSetup, Navigation, Starts};
+use super::odometry::check_origin;
 use super::parts::AnyCourseLaw;
 use super::recorder::{Moment, Recorder};
 use super::sources::Sources;
@@ -99,9 +100,7 @@ pub(super) fn orders<'a>(
     match (mission, mavlink) {
         (Some(mission), None) => Ok(Orders::File(mission)),
         (None, Some(mavlink)) => {
-            if is_local {
-                check_in_a_local_frame(mavlink)?;
-            }
+            check_origin(mavlink, is_local)?;
             Ok(Orders::GroundStation(mavlink, kind))
         }
         (Some(_), Some(_)) => {
@@ -111,15 +110,6 @@ pub(super) fn orders<'a>(
             Err(Section::new("[mission]").refuse("name a mission file, or a ground station with `[mavlink]`"))
         }
     }
-}
-
-/// Refuses what a ground station can't be for a vehicle that is nowhere on the Earth.
-pub(crate) fn check_in_a_local_frame(mavlink: &MavlinkConfig) -> Result<(), FlightError> {
-    if mavlink.odometry.is_some() {
-        let problem = "it is a place on the Earth, and a vehicle in a local frame is nowhere there";
-        return Err(Section::new("[mavlink.odometry]").refuse(problem));
-    }
-    Ok(())
 }
 
 /// Where a vehicle waits for its mission.

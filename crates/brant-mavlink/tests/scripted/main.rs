@@ -9,6 +9,7 @@ mod commands;
 mod local;
 mod missions;
 mod odometry;
+mod own_frame;
 mod parameters;
 mod peer;
 mod telemetry;
