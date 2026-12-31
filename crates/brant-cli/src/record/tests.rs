@@ -609,6 +609,43 @@ fn what_was_measured_is_kept_even_if_the_estimator_never_starts() {
     fs::remove_file(output).unwrap();
 }
 
+/// The status is asked for with every turn of the loop, which is far too often to look for a start.
+#[test]
+fn the_status_repeats_what_the_last_search_found() {
+    let output = new_file("status");
+    let world = Rc::new(RefCell::new(World::started(&[])));
+    let chip = Rc::clone(&world.borrow().chip);
+    let config = config();
+    let cable = Cable { world, is_out: false };
+    let mut devices = Devices::new(cable, &config.gnss, ImuBus::new(Rc::clone(&chip)), &config.imu).unwrap();
+    let now = || chip.borrow().now();
+    devices.set_up(now()).unwrap();
+    let mut navigator = Navigator::new(&config, &output).unwrap();
+    assert_eq!(navigator.solution(), Err(None));
+    // It has stood for longer with each search, and says so.
+    let mut changed_at = Vec::new();
+    let mut before = None;
+    while now() < Micros(8_000_000) {
+        for event in devices.read(&now) {
+            navigator.handle(&event).unwrap();
+        }
+        let asked_at = now();
+        navigator.start_if_ready(asked_at).unwrap();
+        let missing = navigator.solution().unwrap_err();
+        assert!(missing.is_some());
+        if missing != before {
+            changed_at.push(asked_at);
+            before = missing;
+        }
+    }
+    assert!(changed_at.len() > 8, "{changed_at:?}");
+    for pair in changed_at.windows(2) {
+        assert!(pair[1].0 - pair[0].0 >= 500_000, "{changed_at:?}");
+    }
+    navigator.finish().unwrap();
+    fs::remove_file(output).unwrap();
+}
+
 #[test]
 fn a_recording_without_any_measurement_leaves_no_file() {
     let output = new_file("nothing");

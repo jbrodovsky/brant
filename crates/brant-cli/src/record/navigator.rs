@@ -50,6 +50,8 @@ pub(super) struct Navigator {
     alignment: Box<SelfAlignment>,
     /// When a start was looked for.
     last_search: Option<Micros>,
+    /// What the start lacked then.
+    missing: Option<NotAligned>,
     phase: Phase,
     log: LogWriter,
     summary: RecordSummary,
@@ -82,6 +84,7 @@ impl Navigator {
             phase: Phase::Waiting(alignment.clone()),
             alignment,
             last_search: None,
+            missing: None,
             log: LogWriter::start(output, file)?,
             summary: RecordSummary {
                 path: output.to_owned(),
@@ -105,6 +108,8 @@ impl Navigator {
         if let Err(failure) = ins.handle(event, &mut |report| reports.push(report)) {
             self.failure = Some(failure);
             self.phase = Phase::Waiting(self.alignment.clone());
+            self.last_search = None;
+            self.missing = None;
             // A replay fails with the event with which the estimator failed, so that isn't one of its run.
             return self.keep(event);
         }
@@ -138,8 +143,12 @@ impl Navigator {
             return Ok(());
         }
         self.last_search = Some(now);
-        let Ok(start) = alignment.start(now) else {
-            return Ok(());
+        let start = match alignment.start(now) {
+            Ok(start) => start,
+            Err(missing) => {
+                self.missing = Some(missing);
+                return Ok(());
+            }
         };
         let ins = AnyIns::new(&self.settings, &start, None).map_err(RecordError::setting("[estimator]"))?;
         self.log.write(VEHICLE, &LogItem::Start(start))?;
@@ -148,10 +157,11 @@ impl Navigator {
         Ok(())
     }
 
-    /// Where the vehicle is, or what the start lacks.
-    pub(super) fn solution(&self, now: Micros) -> Result<NavSolution, Option<NotAligned>> {
+    /// Where the vehicle is, or what the start lacked when [`start_if_ready`](Self::start_if_ready) looked for it last. This never
+    /// searches itself, so it can be asked at any rate.
+    pub(super) fn solution(&self) -> Result<NavSolution, Option<NotAligned>> {
         match &self.phase {
-            Phase::Waiting(alignment) => Err(alignment.start(now).err()),
+            Phase::Waiting(_) => Err(self.missing),
             Phase::Running(ins, _) => Ok(ins.solution()),
         }
     }

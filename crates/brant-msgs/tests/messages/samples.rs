@@ -415,6 +415,14 @@ const fn not_ready(obstacle: Obstacle) -> NotReady {
     NotReady([Some(obstacle), None, None, None, Some(Obstacle::NoMission)])
 }
 
+/// What a vehicle says that can't be armed because its alignment is `missing` something.
+pub(crate) const fn unaligned(missing: Missing) -> Message {
+    answer(
+        Request::Arm,
+        Err(Refusal::NotReady(not_ready(Obstacle::Alignment(missing)))),
+    )
+}
+
 /// What a vehicle says when something goes wrong.
 fn failsafes() -> Vec<Message> {
     let mut all = FAILSAFES
