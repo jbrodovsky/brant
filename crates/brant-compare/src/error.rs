@@ -1,5 +1,6 @@
 //! What can go wrong with a comparison.
 
+use std::error::Error;
 use std::io;
 use std::path::PathBuf;
 
@@ -38,4 +39,7 @@ pub enum CompareError {
     /// The connection to PX4 broke.
     #[error("the connection to PX4: {0}")]
     Connection(#[from] io::Error),
+    /// The program on the computer beside PX4 can't go on.
+    #[error("the companion computer: {0}")]
+    Companion(Box<dyn Error + Send + Sync>),
 }

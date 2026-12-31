@@ -87,6 +87,18 @@ what the config says.
 - Since PX4 starts later, it doesn't meet the same gust at the same waypoint. That is what the many seeds are for.
 - The simulator was made for Brant. PX4's own simulator has the same x500, but this one isn't it.
 
+## A computer beside PX4
+
+A vehicle can carry a second computer that tells PX4 what its own sensors can't, such as a position from a camera. For a program that
+does that, implement `px4::Companion` and give it to `Px4::fly_with`. It gets every measurement when PX4 does, can keep a sensor for
+itself, and sends PX4 any message of MAVLink. This example gives PX4 its position from the 40th second of the flight on, when GNSS is lost:
+
+```sh
+cargo run --release -p brant-compare --example position_from_outside -- <px4>/build/px4_sitl_default
+```
+
+It isn't part of any comparison here, since both autopilots get the same in those.
+
 ## The scores
 
 **First come the flights that flew the whole mission.** An autopilot that gives up early has only its good part in the other
