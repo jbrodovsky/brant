@@ -73,7 +73,7 @@ use std::sync::Arc;
 
 use brant_flight::{CollisionGuard, CollisionGuardConfig, ControlFault, Echo, RobotShape, SpeedTurn};
 use brant_map::{MapRecord, OccupancyGrid, PoseHistory, ScanPoints};
-use brant_route::{Guide, GuideConfig, Layer, Progress, Rule, Speeds, Zone};
+use brant_route::{Guide, GuideConfig, Lane, Layer, Progress, Rule, Speeds, Traffic, Zone};
 use brant_world::{
     FloorPlan, LidarConfig, LidarRobot, MotionSensors, Scan, Seen, Surroundings, Touched, position, seen_from,
 };
@@ -92,7 +92,7 @@ use strapdown_physics::Seed;
 
 use crate::around;
 use crate::config::{
-    DriveFile, DriveRouteConfig, DriveSource, MapConfig, MavlinkConfig, Output, SignalsConfig, ZoneConfig,
+    DriveFile, DriveRouteConfig, DriveSource, LaneConfig, MapConfig, MavlinkConfig, Output, SignalsConfig, ZoneConfig,
 };
 use crate::extension::{Extension, RunStart, Table};
 use crate::participation::Participation;
@@ -152,6 +152,8 @@ pub struct DriveConfig {
     /// Parts of the floor that are closed, or where the robot has to be slow. Whoever steers it while it maps doesn't look at
     /// them.
     pub zones: Vec<Zone>,
+    /// Lanes to which the robot keeps on its way to a goal, where there are any.
+    pub lanes: Vec<Lane>,
     /// The ground station that commands the robot, in place of the goals. It then waits at its start until somebody there arms it, and
     /// drives on a mission or as a joystick says, with its collision guard on. It maps what it sees on the way.
     pub mavlink: Option<MavlinkConfig>,
@@ -249,7 +251,7 @@ impl From<&MapConfig> for DriveStart {
 impl TryFrom<&DriveFile> for DriveConfig {
     type Error = DriveError;
 
-    /// Reads the floor plan that `file` names, and checks its zones, the frame and the sensors.
+    /// Reads the floor plan that `file` names, and checks its zones and lanes, the frame and the sensors.
     fn try_from(file: &DriveFile) -> Result<Self, DriveError> {
         let DriveSource::Simulator {
             seed,
@@ -275,6 +277,10 @@ impl TryFrom<&DriveFile> for DriveConfig {
             zones: (1..)
                 .zip(&file.zone)
                 .map(|(number, config)| zone(config).map_err(|source| DriveError::Zone { number, source }))
+                .collect::<Result<_, _>>()?,
+            lanes: (1..)
+                .zip(&file.lane)
+                .map(|(number, config)| lane(config).map_err(|source| DriveError::Lane { number, source }))
                 .collect::<Result<_, _>>()?,
             mavlink: file.mavlink.clone(),
             route,
@@ -328,6 +334,16 @@ fn zone(config: &ZoneConfig) -> Result<Zone, NavError> {
         Rule::AtMost(Velocity::new::<meter_per_second>(speed))
     });
     Zone::new(corners, rule)
+}
+
+fn lane(config: &LaneConfig) -> Result<Lane, NavError> {
+    let points = config.points_m.iter().copied().map(Vector2::from).collect();
+    let traffic = if config.one_way {
+        Traffic::OneWay
+    } else {
+        Traffic::BothWays
+    };
+    Lane::new(points, Length::new::<meter>(config.width_m), traffic)
 }
 
 /// The last check before the wheels, for the robot with this lidar in its middle.
@@ -781,22 +797,17 @@ impl<'a> Drive<'a> {
         }))
     }
 
-    /// Drives to the `goals`, one after the other. It goes on to the next if it gives one up.
-    fn go_to_all(
-        &mut self,
-        goals: &[Vector2<f64>],
-        zones: &[Zone],
-        config: GuideConfig,
-    ) -> Result<Vec<GoalSummary>, DriveError> {
+    /// Drives to the goals, one after the other. It goes on to the next if it gives one up.
+    fn go_to_all(&mut self, config: &DriveConfig) -> Result<Vec<GoalSummary>, DriveError> {
         let mut reached = Vec::new();
         if self.stopped.is_some() {
             return Ok(reached);
         }
         self.is_guarded = true;
-        let zones = zones.iter().map(|zone| Arc::new(zone.clone()) as Arc<dyn Layer>);
-        let guide = Guide::new(self.finder.map()?, config)?;
-        let mut guide = guide.with_layers(zones.collect());
-        for goal in goals {
+        let zones = config.zones.iter().map(|zone| Arc::new(zone.clone()) as Arc<dyn Layer>);
+        let guide = Guide::new(self.finder.map()?, check_route(&config.route)?)?;
+        let mut guide = guide.with_layers(zones.collect()).with_lanes(config.lanes.clone());
+        for goal in &config.goals {
             let Some(summary) = self.go_to(*goal, &mut guide)? else {
                 break;
             };
@@ -896,6 +907,7 @@ fn pose_at(place: Vector2<f64>) -> PlanarPose {
 ///     start: DriveStart::EmptyMap,
 ///     goals: vec![Vector2::new(7.5, 9.5)],
 ///     zones: Vec::new(),
+///     lanes: Vec::new(),
 ///     mavlink: None,
 ///     signals: None,
 ///     route: DriveRouteConfig::default(),
@@ -970,7 +982,7 @@ fn run_as<'a>(
     }
     let (mapped, knows_rooms) = (drive.robot.now(), drive.stopped.is_none());
     let places_before = drive.robot.way().count();
-    let goals = drive.go_to_all(&config.goals, &config.zones, check_route(&config.route)?)?;
+    let goals = drive.go_to_all(config)?;
     drive.land()?;
     let way = Way {
         mapped,
@@ -1038,6 +1050,9 @@ fn check(config: &DriveConfig) -> Result<(), DriveError> {
         if !config.zones.is_empty() {
             return Err(DriveError::ZonesAndGroundStation);
         }
+        if !config.lanes.is_empty() {
+            return Err(DriveError::LanesAndGroundStation);
+        }
         if config.route != DriveRouteConfig::default() {
             return Err(DriveError::RouteAndGroundStation);
         }
@@ -1053,7 +1068,8 @@ fn check(config: &DriveConfig) -> Result<(), DriveError> {
     if let Some((number, goal)) = (1..).zip(&config.goals).find(|(_, goal)| no_place(goal)) {
         return Err(DriveError::GoalNotFinite { number, goal: *goal });
     }
-    Ok(())
+    // A drive that stops while it maps would never get to use the settings, and wouldn't say that they are wrong.
+    check_route(&config.route).map(drop)
 }
 
 #[cfg(test)]
@@ -1085,6 +1101,7 @@ mod tests {
             start: DriveStart::EmptyMap,
             goals: Vec::new(),
             zones: Vec::new(),
+            lanes: Vec::new(),
             mavlink: None,
             route: DriveRouteConfig::default(),
             motion: MotionSensors::wheels(),

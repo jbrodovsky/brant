@@ -61,6 +61,7 @@ fn drive(plan: &str, goals: &[[f64; 2]], output: &Path) -> DriveConfig {
         start: DriveStart::EmptyMap,
         goals: goals.iter().copied().map(Vector2::from).collect(),
         zones: Vec::new(),
+        lanes: Vec::new(),
         mavlink: None,
         motion: MotionSensors::wheels(),
         lidar: LidarConfig::small(),
@@ -88,6 +89,65 @@ fn it_maps_two_rooms_and_drives_where_it_is_told() {
     let plot = fs::read_to_string(folder.join("track.svg")).unwrap();
     assert_eq!(plot.matches("<circle").count(), 2);
     assert!(folder.join("map.yaml").exists() && folder.join("map.pgm").exists());
+}
+
+/// In the corridor of the office, everybody keeps to the right.
+#[test]
+fn it_keeps_to_the_lanes_of_its_config() {
+    let folder = folder("lanes");
+    let mut file = DriveFile::new(folder.clone());
+    let config: toml::Table = toml::from_str(
+        r"
+        [[lane]]
+        points_m = [[5.05, 0.5], [5.05, 15.5]]
+        width_m = 0.8
+        one_way = true
+        [[lane]]
+        points_m = [[5.95, 15.5], [5.95, 0.5]]
+        width_m = 0.8
+        one_way = true
+        ",
+    )
+    .unwrap();
+    file.lane = config["lane"].clone().try_into().unwrap();
+    file.goal = [[3.0, 13.5], [3.0, 2.5]]
+        .map(|[north_m, east_m]| PlaceConfig { north_m, east_m })
+        .to_vec();
+    let mut way = Vec::new();
+    let summary = run_with(&DriveConfig::try_from(&file).unwrap(), |robot, seen| {
+        way.push((robot.now(), position(&robot.pose())));
+        seen
+    });
+    let summary = summary.unwrap();
+    assert!(summary.is_success(), "{summary}");
+    let there = summary.goals[0].end;
+    // Well inside of the corridor, away from the doors.
+    let is_in_corridor = |place: &Vector2<f64>| (4.6..6.4).contains(&place.x) && (4.0..12.0).contains(&place.y);
+    let in_corridor = |is_back: bool| {
+        let driven = way
+            .iter()
+            .filter(move |(now, _)| *now > summary.mapped && (*now > there) == is_back);
+        driven
+            .map(|(_, place)| *place)
+            .filter(is_in_corridor)
+            .collect::<Vec<_>>()
+    };
+    let (out, back) = (in_corridor(false), in_corridor(true));
+    assert!(out.len() > 1_000 && back.len() > 1_000);
+    assert!(
+        out.iter().all(|place| place.x < 5.5),
+        "to the east in the southern lane"
+    );
+    assert!(
+        back.iter().all(|place| place.x > 5.5),
+        "to the west in the northern one"
+    );
+    let plot = fs::read_to_string(folder.join("track.svg")).unwrap();
+    assert_eq!(plot.matches("stroke=\"#188038\"").count(), 4);
+
+    file.lane[1].width_m = 0.0;
+    let refused = DriveConfig::try_from(&file).unwrap_err().to_string();
+    assert!(refused.starts_with("lane number 2: "), "{refused}");
 }
 
 #[test]
@@ -255,6 +315,13 @@ fn it_says_what_is_wrong_with_the_settings() {
     config.output.solution_interval_s = -1.0;
     let error = run(&config).unwrap_err().to_string();
     assert_eq!(error, "[output]: solution_interval_s: it must be zero or more seconds");
+    let output = folder("route-without-speed");
+    let mut config = drive(TWO_ROOMS, &[[1.0, 1.0]], &output);
+    config.route.speed_m_s = Some(0.0);
+    // Without its lidar, it would stop long before it needs to know a way.
+    let error = run_with(&config, |_, _| Vec::new()).unwrap_err().to_string();
+    assert_eq!(error, "[route]: speed_m_s: it must be finite and more than zero");
+    assert!(!output.exists(), "it says so before it drives");
     let error = run(&drive(TWO_ROOMS, &[[1.0, 4.05]], &folder("in-a-wall"))).unwrap_err();
     assert_eq!(
         error.to_string(),

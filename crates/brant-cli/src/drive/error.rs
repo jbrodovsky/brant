@@ -44,6 +44,14 @@ pub enum DriveError {
         /// Why not.
         source: NavError,
     },
+    /// A lane can't be used.
+    #[error("lane number {number}: {source}")]
+    Lane {
+        /// Which one it is, counted from 1.
+        number: usize,
+        /// Why not.
+        source: NavError,
+    },
     /// The robot can't go to a goal.
     #[error("can't go to {},{}: {source}", goal.x, goal.y)]
     Goal {
@@ -80,6 +88,9 @@ pub enum DriveError {
          `fences` in `[mavlink]`"
     )]
     ZonesAndGroundStation,
+    /// A program for a ground station has lanes, which only count on the way to a goal.
+    #[error("[mavlink]: there is a `[[lane]]` too, and it only counts on the way to a goal")]
+    LanesAndGroundStation,
     /// There is a `[route]` for the way to goals that a ground station leaves no room for.
     #[error("[mavlink]: there is a `[route]` too, and it only counts on the way to a goal")]
     RouteAndGroundStation,
