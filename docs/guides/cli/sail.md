@@ -66,6 +66,18 @@ To specify an estimator and keep the input path in a config, use `[source]` with
 To record from connected GNSS and IMU devices on Linux, use [`[source] kind = "hardware"`](../vehicle/hardware.md).
 To locate pictures against a surveyed AprilTag map, add [`[sensors.tags]`](../extending/tags.md#locate-pictures-from-a-vehicle-config).
 
+To change how the boat turns and keeps its speed, state the gains in `[vehicle.steering]`. What you leave out stays as it is:
+
+```toml
+[vehicle]
+kind = "two-propellers"
+
+[vehicle.steering]
+heading_time_s = 3.0
+turn_gain_n_m_s_per_rad = 130.0
+speed_gain_n_s_per_m = 90.0
+```
+
 ## Check the result
 
 `brant sail` prints per-leg cross-track error (against true position), navigation error and measurement counts, and writes

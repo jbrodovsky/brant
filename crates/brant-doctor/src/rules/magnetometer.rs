@@ -159,6 +159,7 @@ fn step(flight: &Flight, flown: &[Span]) -> Option<(usize, Finding)> {
                 flight.logged.start,
             ),
         ),
+        at_s: None,
     };
     Some((number, finding))
 }
@@ -224,6 +225,7 @@ fn finding(severity: Severity, number: usize, found: Dependence, load: &Load<'_>
             found.points,
             found.line,
         )),
+        at_s: None,
     }
 }
 

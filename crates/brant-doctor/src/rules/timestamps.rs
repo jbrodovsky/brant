@@ -2,7 +2,7 @@
 
 use brant_logs::{Flight, Loss, Span, Stream, is_within};
 
-use super::{Verdict, clock, counted, in_the_air, outcome, owned};
+use super::{Verdict, clock, counted, in_the_air, outcome, owned, since_start};
 use crate::diagnosis::{Finding, Severity};
 use crate::timing::{backwards, gaps, interval};
 
@@ -85,6 +85,7 @@ fn going_backwards(flight: &Flight, stream: &Stream) -> Option<Finding> {
             "Test the SD card, and copy the log again.",
         ]),
         chart: None,
+        at_s: Some(since_start(flight, first.start)),
     })
 }
 
@@ -135,6 +136,7 @@ fn missing(flight: &Flight, stream: &Stream, flown: &[Span]) -> Option<Finding> 
             "If they stay, look at the load of the processor, and switch off what you don't need.",
         ]),
         chart: None,
+        at_s: Some(since_start(flight, longest.start)),
     })
 }
 
@@ -174,5 +176,6 @@ fn logger_losses(flight: &Flight, flown: &[Span]) -> Option<Finding> {
         ]),
         actions: owned(&["Use a fast SD card from a known maker, or log fewer topics."]),
         chart: None,
+        at_s: None,
     })
 }

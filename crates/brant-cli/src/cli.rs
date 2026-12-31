@@ -17,7 +17,7 @@ use std::thread;
 use crate::budget;
 use crate::config::{
     ConfigError, Date, DriveFile, DriveSource, EstimatorConfig, FlightConfig, FlightSource, FrameKind, MavlinkConfig,
-    Output, PlaceConfig, RecordConfig, SailConfig, SailSource, SensorsConfig,
+    Output, PlaceConfig, RecordConfig, SailConfig, SailSource, SensorsConfig, StartUncertaintyConfig, files_of,
 };
 use crate::diagram::{Sheet, Viewer};
 use crate::doctor;
@@ -30,11 +30,13 @@ use crate::reference;
 use crate::results;
 use crate::sail;
 use crate::setup::{self, FileKind};
+use crate::signals::{self, LoopRecord};
 use crate::states;
 use crate::tags::{self, LOCATION_HEADS};
 use crate::timing;
 use brant_doctor::{Severity, report};
 use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum};
+use serde::Serialize;
 use serde_json::{Value, json};
 use strapdown_cli::config::{ReplayConfig, Source};
 use strapdown_cli::replay::{self, Summary};
@@ -107,8 +109,8 @@ enum Command {
         /// Write how it went as JSON to this file, too. Also if the flight ends badly.
         #[arg(long, value_name = "FILE.json")]
         json: Option<PathBuf>,
-        /// Obey lines on the standard input while it runs: `pause`, `go on`, and `speed 4` for four seconds in one. It is for a
-        /// program that starts this one, and needs `[mavlink]` in the config.
+        /// Obey lines on the standard input while it runs: `pause`, `go on`, `speed 4` for four seconds in one, and `stop`. If the
+        /// input ends, the run stops, too. It is for a program that starts this one, and needs `[mavlink]` in the config.
         #[arg(long)]
         pace_from_stdin: bool,
     },
@@ -153,8 +155,8 @@ enum Command {
         /// target/replay with --replay).
         #[arg(short, long, value_name = "FOLDER")]
         output: Option<PathBuf>,
-        /// Obey lines on the standard input while it runs: `pause`, `go on`, and `speed 4` for four seconds in one. It is for a
-        /// program that starts this one, and needs `[mavlink]` in the config.
+        /// Obey lines on the standard input while it runs: `pause`, `go on`, `speed 4` for four seconds in one, and `stop`. If the
+        /// input ends, the run stops, too. It is for a program that starts this one, and needs `[mavlink]` in the config.
         #[arg(long)]
         pace_from_stdin: bool,
     },
@@ -191,8 +193,8 @@ enum Command {
         /// Write how it went as JSON to this file, too. Also if the trip ends badly.
         #[arg(long, value_name = "FILE.json")]
         json: Option<PathBuf>,
-        /// Obey lines on the standard input while it runs: `pause`, `go on`, and `speed 4` for four seconds in one. It is for a
-        /// program that starts this one, and needs `[mavlink]` in the config.
+        /// Obey lines on the standard input while it runs: `pause`, `go on`, `speed 4` for four seconds in one, and `stop`. If the
+        /// input ends, the run stops, too. It is for a program that starts this one, and needs `[mavlink]` in the config.
         #[arg(long)]
         pace_from_stdin: bool,
     },
@@ -246,19 +248,11 @@ enum Command {
     /// It needs no network, and no other computer can reach it. Ctrl-C ends it.
     ///
     /// Without --watch, the exit code is 1 if there is a mistake.
-    Diagram {
-        /// The Rust file.
-        file: PathBuf,
-        /// Show the drawings in a browser until Ctrl-C.
-        #[arg(short, long)]
-        watch: bool,
-        /// The port of the page. Without this, it is 7117, or any that is free if something else has that one.
-        #[arg(long, requires = "watch")]
-        port: Option<u16>,
-        /// Only print the address of the page, and don't open the browser.
-        #[arg(long, requires = "watch")]
-        no_open: bool,
-    },
+    ///
+    /// Given the config of a flight, a trip or a drive, it says which control loops the vehicle has and which of them are diagrams.
+    /// It reads only the vehicle and its controller, so the rest can be unfinished. A recording or hardware as the source is refused,
+    /// since Brant steers neither.
+    Diagram(DiagramOptions),
     /// Print the reference of every command and option, as Markdown, for the user guide.
     ///
     /// It is made from the definitions of the options, so it can't differ from `--help`. `just docs-gen` writes it to
@@ -269,6 +263,25 @@ enum Command {
     /// flight, a drive or a trip, and a JSON Schema of that table. It is `null` if there is nothing.
     #[command(hide = true)]
     Extension,
+}
+
+/// Options of `brant diagram`.
+#[derive(Debug, Args)]
+struct DiagramOptions {
+    /// The Rust file, or the config, whose name ends in `.toml`.
+    file: PathBuf,
+    /// Print what was found as JSON. For a config, that is the record `/extra/loops` of a log.
+    #[arg(long, conflicts_with = "watch")]
+    json: bool,
+    /// Show the drawings in a browser until Ctrl-C.
+    #[arg(short, long)]
+    watch: bool,
+    /// The port of the page. Without this, it is 7117, or any that is free if something else has that one.
+    #[arg(long, requires = "watch")]
+    port: Option<u16>,
+    /// Only print the address of the page, and don't open the browser.
+    #[arg(long, requires = "watch")]
+    no_open: bool,
 }
 
 /// Options shared by `brant doctor <LOG>` and `brant doctor check <LOG>`.
@@ -535,10 +548,7 @@ fn execute(command: &Command, extension: Option<&dyn Extension>) -> Result<Resul
             output,
             gnss_delay_s,
         } => convert(log, output, *gnss_delay_s)?.into(),
-        Command::Diagram { file, watch: false, .. } => check_diagrams(file)?,
-        Command::Diagram {
-            file, port, no_open, ..
-        } => watch_diagrams(file, *port, !no_open)?,
+        Command::Diagram(options) => show_diagrams(options)?,
     })
 }
 
@@ -669,6 +679,9 @@ fn execute_fly(
             align,
         };
     }
+    if !matches!(loaded.source, FlightSource::Simulator { .. }) {
+        refuse_start_uncertainty(&loaded.start_uncertainty)?;
+    }
     replace(&mut loaded.output.folder, output.map(Path::to_owned));
     let route = match &loaded.route {
         Some(crate::config::RoutePlanConfig::File(path)) => Some(path.as_path()),
@@ -679,14 +692,16 @@ fn execute_fly(
         FlightSource::Recording { path, .. } => Some(path.as_path()),
         _ => None,
     };
-    let protected: Vec<_> = [config, route, mission, recording].into_iter().flatten().collect();
+    let own = config.map_or_else(Vec::new, files_of);
+    let files = own.iter().map(PathBuf::as_path);
+    let protected: Vec<_> = files.chain([route, mission, recording].into_iter().flatten()).collect();
     check_report_paths([json], &protected)?;
     let tag_report = prepare_tags(loaded.sensors.as_ref(), &loaded.output, &protected, json)?;
     obey_stdin(simulated.is_paced_from_stdin, loaded.mavlink.as_ref())?;
     let result = match &mut loaded.source {
         FlightSource::Simulator { seed: config_seed, .. } => {
             replace(config_seed, simulated.seed);
-            check_mission_path(loaded.route.is_some(), &loaded.output, config, json)?;
+            check_mission_path(loaded.route.is_some(), &loaded.output, &own, json)?;
             fly_as(&loaded, simulated.extension.zip(table), json)
         }
         FlightSource::Recording { path, date, align } => {
@@ -746,7 +761,8 @@ fn execute_drive(
         DriveSource::Simulator { rooms: configured, .. } => rooms.or(configured.as_deref()),
         DriveSource::Hardware { .. } => None,
     };
-    let protected: Vec<_> = [config, source_file].into_iter().flatten().collect();
+    let own = config.map_or_else(Vec::new, files_of);
+    let protected: Vec<_> = own.iter().map(PathBuf::as_path).chain(source_file).collect();
     let tag_report = prepare_tags(loaded.sensors.as_ref(), &loaded.output, &protected, None)?;
     obey_stdin(simulated.is_paced_from_stdin, loaded.mavlink.as_ref())?;
     let result = match &mut loaded.source {
@@ -775,7 +791,7 @@ fn execute_drive(
                 .map(|name| replay_config.output.folder.join(name))
                 .into_iter()
                 .collect();
-            let protected: Vec<_> = config.into_iter().collect();
+            let protected: Vec<_> = own.iter().map(PathBuf::as_path).collect();
             for path in &outputs {
                 check_report_paths([Some(path.as_path())], &protected)?;
             }
@@ -835,20 +851,25 @@ fn execute_sail(
             align,
         };
     }
+    if !matches!(loaded.source, SailSource::Simulator { .. }) {
+        refuse_start_uncertainty(&loaded.start_uncertainty)?;
+    }
     replace(&mut loaded.output.folder, output.map(Path::to_owned));
     let mission = loaded.mission.as_ref().map(|mission| mission.file.as_path());
     let recording = match &loaded.source {
         SailSource::Recording { path, .. } => Some(path.as_path()),
         _ => None,
     };
-    let protected: Vec<_> = [config, mission, recording].into_iter().flatten().collect();
+    let own = config.map_or_else(Vec::new, files_of);
+    let files = own.iter().map(PathBuf::as_path);
+    let protected: Vec<_> = files.chain([mission, recording].into_iter().flatten()).collect();
     check_report_paths([json], &protected)?;
     let tag_report = prepare_tags(loaded.sensors.as_ref(), &loaded.output, &protected, json)?;
     obey_stdin(simulated.is_paced_from_stdin, loaded.mavlink.as_ref())?;
     let result = match &mut loaded.source {
         SailSource::Simulator { seed: config_seed, .. } => {
             replace(config_seed, simulated.seed);
-            check_mission_path(loaded.route.is_some(), &loaded.output, config, json)?;
+            check_mission_path(loaded.route.is_some(), &loaded.output, &own, json)?;
             sail_as(&loaded, simulated.extension.zip(table), json)
         }
         SailSource::Recording { path, date, align } => {
@@ -918,9 +939,10 @@ fn execute_doctor(command: &DoctorCommand, extension: Option<&dyn Extension>) ->
             html,
             json,
         } => {
-            check_report_paths([html.as_deref(), json.as_deref()], &[config])?;
             let loaded = budget::BudgetConfig::read(config)?;
-            let protected: Vec<_> = loaded.mission_file().into_iter().chain(loaded.route_file()).collect();
+            let own = files_of(config);
+            let files = own.iter().map(PathBuf::as_path);
+            let protected: Vec<_> = files.chain(loaded.mission_file()).chain(loaded.route_file()).collect();
             check_report_paths([html.as_deref(), json.as_deref()], &protected)?;
             let summary = loaded.run(*runs)?;
             let text = summary.to_string();
@@ -933,6 +955,7 @@ fn execute_doctor(command: &DoctorCommand, extension: Option<&dyn Extension>) ->
             text.into()
         }
         DoctorCommand::States { config, json } => {
+            check_config_reports([json.as_deref()], config)?;
             let filters = states::read(config, extension.map(Extension::name))?;
             if let Some(path) = json {
                 results::write_without_replacing(&results::states(&filters), config, path)?;
@@ -940,6 +963,7 @@ fn execute_doctor(command: &DoctorCommand, extension: Option<&dyn Extension>) ->
             states::text_of(&filters).into()
         }
         DoctorCommand::Timing { config, json } => {
+            check_config_reports([json.as_deref()], config)?;
             let timing = timing::read(config, extension.map(Extension::name))?;
             if let Some(path) = json {
                 results::write_without_replacing(&results::timing(&timing), config, path)?;
@@ -948,6 +972,15 @@ fn execute_doctor(command: &DoctorCommand, extension: Option<&dyn Extension>) ->
         }
         DoctorCommand::Compare { config, html, json } => replay(config, html.as_deref(), json.as_deref())?.into(),
     })
+}
+
+/// A replay begins with the start in its log, and real sensors with the first fix. Neither is told of another one, so nobody should
+/// think that it was.
+fn refuse_start_uncertainty(stated: &StartUncertaintyConfig) -> Result<(), Box<dyn Error>> {
+    if *stated == StartUncertaintyConfig::default() {
+        return Ok(());
+    }
+    Err("[start_uncertainty]: only a simulation takes it. A replay begins as its log does, and real sensors with the first fix".into())
 }
 
 /// Checks that reports are separate files and cannot overwrite inputs or automatic outputs.
@@ -973,16 +1006,25 @@ fn check_report_paths<const COUNT: usize>(
     Ok(())
 }
 
-/// Keeps a generated mission file separate from the vehicle config and JSON summary.
+/// The same for reports about a `config`, which must not replace the files that it names either.
+fn check_config_reports<const COUNT: usize>(
+    reports: [Option<&Path>; COUNT],
+    config: &Path,
+) -> Result<(), Box<dyn Error>> {
+    let files = files_of(config);
+    check_report_paths(reports, &files.iter().map(PathBuf::as_path).collect::<Vec<_>>())
+}
+
+/// Keeps a generated mission file separate from the `inputs` of the run and the JSON summary.
 fn check_mission_path(
     planned: bool,
     output: &Output,
-    config: Option<&Path>,
+    inputs: &[PathBuf],
     json: Option<&Path>,
 ) -> Result<(), Box<dyn Error>> {
     if planned {
         let mission = output.folder.join("mission.toml");
-        let inputs: Vec<_> = config.into_iter().collect();
+        let inputs: Vec<_> = inputs.iter().map(PathBuf::as_path).collect();
         check_report_paths([Some(&mission), json], &inputs)?;
     }
     Ok(())
@@ -996,10 +1038,54 @@ fn replace<T>(setting: &mut T, given: Option<T>) {
 }
 
 /// Says what is wrong with the diagrams in `file`.
-fn check_diagrams(file: &Path) -> Result<Results, Box<dyn Error>> {
+fn show_diagrams(options: &DiagramOptions) -> Result<Results, Box<dyn Error>> {
+    let DiagramOptions {
+        file,
+        json,
+        watch,
+        port,
+        no_open,
+    } = options;
+    match (is_config(file), watch) {
+        (true, true) => Err(format!(
+            "{}: --watch shows the diagrams of a Rust file, and not a config",
+            file.display()
+        )
+        .into()),
+        (true, false) => show_loops(file, *json),
+        (false, true) => watch_diagrams(file, *port, !no_open),
+        (false, false) => check_diagrams(file, *json),
+    }
+}
+
+/// Whether `file` is a config and not Rust.
+fn is_config(file: &Path) -> bool {
+    file.extension().is_some_and(|extension| extension == "toml")
+}
+
+fn show_loops(file: &Path, json: bool) -> Result<Results, Box<dyn Error>> {
+    let loops = signals::loops_of(file)?;
+    let text = if json {
+        as_json(&signals::loops_fields(&loops))?
+    } else {
+        let lines: Vec<_> = loops.iter().map(LoopRecord::summary).collect();
+        lines.join("\n") + "\n"
+    };
+    Ok(text.into())
+}
+
+fn as_json(shown: &impl Serialize) -> Result<String, serde_json::Error> {
+    Ok(serde_json::to_string_pretty(shown)? + "\n")
+}
+
+fn check_diagrams(file: &Path, json: bool) -> Result<Results, Box<dyn Error>> {
     let sheet = read_diagrams(file)?;
     Ok(Results {
-        text: sheet.report(&file.to_string_lossy()),
+        text: if json {
+            as_json(&sheet)?
+        } else {
+            sheet.report(&file.to_string_lossy())
+        },
         code: if sheet.has_mistakes() {
             ExitCode::FAILURE
         } else {
@@ -1042,8 +1128,8 @@ fn watch_diagrams(file: &Path, port: Option<u16>, open: bool) -> Result<Results,
     match ended? {}
 }
 
-/// Lets whoever started this program say how fast the time of the vehicle passes, until the standard input ends. A vehicle whose
-/// time is held then goes on. That is, if it `is_asked` for.
+/// Lets whoever started this program say how fast the time of the vehicle passes. The run stops with the standard input. That is,
+/// if it `is_asked` for.
 fn obey_stdin(is_asked: bool, mavlink: Option<&MavlinkConfig>) -> Result<(), Box<dyn Error>> {
     if !is_asked {
         return Ok(());

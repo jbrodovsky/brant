@@ -82,7 +82,7 @@ fn it_goes_on_where_it_was_held() {
         assert_eq!(before.held, None);
 
         bench.commander.request(Request::Hold).unwrap();
-        let output = bench.go_on(3.0);
+        let output = bench.go_on(2.0);
         assert_eq!(output.actuators, Word("stay"));
         let hold = armed(&output.status);
         assert_eq!((hold.stage.mode, hold.stage.item), (Mode::Hold, before.stage.item));
@@ -380,4 +380,33 @@ fn a_doubt_that_lasts_ends_a_take_off_that_is_still_on_the_ground() {
             assert_eq!(in_words(&output.status), "TakeOff 1, take off, in the air");
         }
     }
+}
+
+/// A viewer sees the loops before the flight, too, and what is on their wires as soon as they run.
+#[test]
+fn a_commander_shows_its_loops_from_the_path_to_the_actuators() {
+    let look = |bench: &Bench| {
+        let mut found = Vec::new();
+        bench.commander.each_loop(&mut |shown| {
+            let mut signals = 0;
+            if let Some(diagram) = shown.diagram {
+                diagram.each_signal(&mut |_, _| signals += 1);
+            }
+            found.push((shown.name, shown.diagram.is_some(), signals));
+        });
+        found
+    };
+    let mut bench = Bench::ready();
+    let loops = |on_the_path| {
+        [
+            ("path", true, on_the_path),
+            ("motion", false, 0),
+            ("attitude", false, 0),
+            ("allocation", false, 0),
+        ]
+    };
+    assert_eq!(look(&bench), loops(0));
+    bench.commander.request(Request::Arm).unwrap();
+    bench.go_on(2.0);
+    assert_eq!(look(&bench), loops(if cfg!(feature = "signals") { 8 } else { 0 }));
 }

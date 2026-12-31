@@ -1,6 +1,7 @@
 //! Sensors of one's own: a config names a file of parts, and then a part of it as one of strapdown's catalogue.
 
 use std::fmt;
+use std::fs;
 use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 
@@ -10,7 +11,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use strapdown_cli::parts::{BaroSection, GnssSection, ImuPart, ImuSection, MagSection, Parts};
 use strapdown_physics::ImuModel;
 use toml::de::{DeTable, DeValue, ValueDeserializer};
-use toml::{Spanned, Table};
+use toml::{Spanned, Table, Value};
 
 use super::{BaroModel, ConfigError, GnssModel, MagModel, text_of};
 
@@ -48,6 +49,28 @@ pub(super) fn read_file_and<C: DeserializeOwned>(
     let table = table.transpose().map_err(refuse)?;
     let config = C::deserialize(toml::Deserializer::from(config)).map_err(refuse)?;
     Ok((config, table))
+}
+
+/// The files that decide on a run: the `config` itself, the file of parts that it names, its sensor package, and the file of parts that
+/// the package names. Nothing that the run writes may replace them. Of a file that can't be read, only the path is there.
+pub(crate) fn files_of(config: &Path) -> Vec<PathBuf> {
+    let mut files = vec![config.to_owned()];
+    let named_in = |path: &Path| {
+        fs::read_to_string(path)
+            .ok()
+            .and_then(|text| text.parse::<Table>().ok())
+    };
+    let Some(table) = named_in(config) else {
+        return files;
+    };
+    let file_in = |table: &Table, key: &str| table.get(key).and_then(Value::as_str).map(PathBuf::from);
+    files.extend(file_in(&table, KEY));
+    let sensors = table.get("sensors").and_then(Value::as_table);
+    if let Some(package) = sensors.and_then(|sensors| file_in(sensors, "file")) {
+        files.extend(named_in(&package).and_then(|package| file_in(&package, KEY)));
+        files.push(package);
+    }
+    files
 }
 
 /// Refuses a file of parts that nobody has read, and names the `reader` that does.

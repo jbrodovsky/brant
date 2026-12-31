@@ -43,7 +43,7 @@ When writing a driver that emits IMU samples:
 ### Switch over when an IMU stops for good
 
 A clock bridges short dropouts, not a permanent IMU failure. To survive an IMU that stops completely, put
-[`RedundantIns`](https://github.com/jbrodovsky/strapdown-rs/tree/v2/docs/navigation/several-imus.md) in place of `Ins`
+[`RedundantIns`](https://github.com/jbrodovsky/strapdown-rs/tree/main/docs/navigation/several-imus.md) in place of `Ins`
 and test IMU failure in simulation with [`brant fly`](../cli/multiple-imus.md).
 
 ## Check the result
