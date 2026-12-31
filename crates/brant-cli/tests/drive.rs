@@ -65,6 +65,7 @@ fn drive(plan: &str, goals: &[[f64; 2]], output: &Path) -> DriveConfig {
         motion: MotionSensors::wheels(),
         lidar: LidarConfig::small(),
         seed: 1,
+        signals: None,
         output: Output::new(output.to_owned()),
     }
 }

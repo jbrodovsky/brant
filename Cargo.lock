@@ -267,6 +267,7 @@ dependencies = [
 name = "brant-cli"
 version = "0.1.0"
 dependencies = [
+ "brant-blocks",
  "brant-blocks-syntax",
  "brant-devices",
  "brant-doctor",

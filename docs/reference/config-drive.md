@@ -26,6 +26,7 @@ A drive as its file has it, before the file of the sensors is read.
 | `output` | Output | `required` | none | Where the results go. Unit: none (dimensionless or a table). Default: required. |
 | `route` | DriveRouteConfig or null | `null` | none | Route planning preferences for driving on the map. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `sensors` | SensorsSection or null | `null` | none | What the robot carries. `None` is the standard one. A file can name another file here, which `read` reads. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `signals` | SignalsConfig or null | `null` | none | Writes what is on the wires of the control loops into the log, for a program that shows them. Without it, the log has nothing about them. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `source` | DriveSource | `required` | none | The simulated rooms or a recorded drive log to replay. Unit: none (dimensionless or a table). Default: required. |
 | `vehicle` | RobotConfig or null | `null` | none | The robot. Required when `[source]` is `"simulator"`; omitted when replaying a recording. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `zone` | array of ZoneConfig | `[]` | none | Parts of the floor that are closed, or where the robot has to be slow. They hold once it has mapped the rooms. Unit: none (dimensionless or a table). Default: empty list. |
@@ -635,6 +636,14 @@ SensorsConfig
 A package file.
 
 SensorFile
+
+### SignalsConfig
+
+Writes the signals of the control loops into the log, for a program that shows them as a block diagram.  `signals` says what the log has then. The vehicle does the same with and without it.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `rate_hz` | number | `required` | none | How many times per second of the run the signals are written. More than the vehicle takes steps is no use: 250 for one that flies. At 10, a minute of flight adds about 3 MB. Unit: hertz. Default: required. |
 
 ### StartHeadingConfig
 

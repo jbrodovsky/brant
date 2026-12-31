@@ -124,6 +124,7 @@ fn in_a_room(name: &str, frame: LocalFrameConfig) -> FlightConfig {
         route: None,
         arming: ArmingConfig::default(),
         local_frame: Some(frame),
+        signals: None,
         output: Output::new(folder.join("out")),
     }
 }

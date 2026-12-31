@@ -184,6 +184,15 @@ impl Diagram {
 }
 
 impl Endpoint {
+    /// The port, or the part of a signal, as in `pose.heading`. Empty for all of it.
+    pub fn path(&self) -> String {
+        let names = self.members.iter().map(|member| match member {
+            Member::Named(name) => name.to_string(),
+            Member::Unnamed(slot) => slot.index.to_string(),
+        });
+        names.collect::<Vec<_>>().join(".")
+    }
+
     /// Where to point if something is wrong with this end.
     pub fn span(&self) -> Span {
         let start = self.name.span();

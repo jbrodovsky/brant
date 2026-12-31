@@ -5,10 +5,10 @@ use std::mem;
 
 use brant_flight::orientate::vehicle::path::LineOfSight;
 use brant_flight::{
-    Armed, Commander, CommanderConfig, CommanderStatus, ControlFault, DifferentialRobot, DifferentialRobotManoeuvres,
-    DifferentialRobotPilot, DifferentialRobotProperties, Disarmed, Doubts, Failsafe, HeadingSpeed, LocalPose,
-    LostLimits, Mission, MissionItem, Mode, NavigationFrame, OutsideLimits, PathFollower, PositionSource, Refusal,
-    Request, SourceRanking, SpeedTurn, TurnToHeading, lost_limits,
+    Armed, Commander, CommanderConfig, CommanderStatus, ControlFault, ControlLoop, DifferentialRobot,
+    DifferentialRobotManoeuvres, DifferentialRobotPilot, DifferentialRobotProperties, Disarmed, Doubts, Failsafe,
+    HeadingSpeed, LocalPose, LostLimits, Mission, MissionItem, Mode, NavigationFrame, OutsideLimits, PathFollower,
+    PositionSource, Refusal, Request, SourceRanking, SpeedTurn, TurnToHeading, lost_limits,
 };
 use brant_mavlink::VehicleKind;
 use brant_world::MotionSensors;
@@ -184,6 +184,11 @@ impl Pilot {
             Err(Refusal::Fault(fault)) => Err(fault.into()),
             Ok(()) | Err(_) => Ok(()),
         }
+    }
+
+    /// Shows `see` the control loops of the robot.
+    pub(super) fn each_loop(&self, see: &mut dyn FnMut(ControlLoop<'_>)) {
+        self.commander.each_loop(see);
     }
 
     /// Whether whoever started the drive wants it to end.
