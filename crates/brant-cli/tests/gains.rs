@@ -208,7 +208,11 @@ fn a_multirotor_that_would_swing_is_refused() {
         ("pid", "rate_gain_n_m_s_per_rad = 0.01", "-"),
         ("geometric", "rate_gain_n_m_s_per_rad = 0.15", "0.29"),
         // The rate gain is enough without the integral, but not with it.
-        ("pid", "rate_gain_n_m_s_per_rad = 0.21\nintegral_gain_n_m_per_rad = 2.0", "0.13"),
+        (
+            "pid",
+            "rate_gain_n_m_s_per_rad = 0.21\nintegral_gain_n_m_per_rad = 2.0",
+            "0.13",
+        ),
     ] {
         let refusal = refusal(COPTER, "", controller, gains);
         assert!(
