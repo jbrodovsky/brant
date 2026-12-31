@@ -33,6 +33,9 @@ The output folder has a folder `camera` beside the log:
 | `pictures.csv` | for each its time in `time_us`, as in the log, and where the camera truly was: `north_m`, `east_m` and `up_m` from the origin of the surroundings, and `qw`, `qx`, `qy` and `qz`, which turn the axes of the camera into north, east and down |
 | `camera.toml` | how the camera maps a place to a pixel, the latitude and longitude of the origin, and whom to thank for the picture of the ground |
 
+A new flight replaces the pictures of the older one when it has come to its end, together with the log. The pictures of a flight that fails are in
+`failed-camera`, beside `failed-flight.mcap`.
+
 The axes of the camera are as in OpenCV: to the right in the picture, down in it, and ahead. With `tilt_down_deg = 90`, the front of the
 vehicle is at the top.
 

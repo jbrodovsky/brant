@@ -40,6 +40,8 @@ pub struct Finding {
     pub title: String,
     /// The numbers that show it. Times are counted from the start of the log.
     pub evidence: String,
+    /// When it shows best, in seconds from the start of the log. `None` if it is about the whole flight.
+    pub at_s: Option<f64>,
     /// What could cause it, the most likely first.
     pub causes: Vec<String>,
     /// What to do about it, in this order.

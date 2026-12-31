@@ -7,10 +7,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use brant_cli::config::{
-    ArmingConfig, BaroConfig, ControllerConfig, ControllerKind, CurrentConfig, Date, EstimatorConfig, EstimatorKind,
-    FlightConfig, FlightSource, GnssConfig, GuidanceConfig, LegConfig, LocalFrameConfig, LocalStartConfig,
+    ArmingConfig, BaroConfig, ControllerConfig, CurrentConfig, Date, EstimatorConfig, EstimatorKind, FlightConfig,
+    FlightSource, FlightVehicleConfig, GnssConfig, GuidanceConfig, LegConfig, LocalFrameConfig, LocalStartConfig,
     MissionSource, OdometryKind, OdometrySensorConfig, OutageConfig, Output, PoseSensorConfig, SailConfig, SailSource,
-    SensorsConfig, StartConfig, VehicleConfig, VehicleKind, WavesConfig, WindConfig,
+    SensorsConfig, StartConfig, VehicleKind, WavesConfig, WindConfig,
 };
 use brant_cli::fly::{FlightError, FlightSummary};
 use brant_cli::{fly, sail};
@@ -109,21 +109,19 @@ fn in_a_room(name: &str, frame: LocalFrameConfig) -> FlightConfig {
             imu_failure: Vec::new(),
         },
         sensors: None,
-        vehicle: VehicleConfig {
-            kind: VehicleKind::Multirotor,
-        },
+        vehicle: FlightVehicleConfig::of(VehicleKind::Multirotor),
         estimator: EstimatorConfig::new(EstimatorKind::Ekf),
         for_every_imu: Vec::new(),
         guidance: GuidanceConfig::LineOfSight { lookahead_m: None },
-        controller: ControllerConfig {
-            kind: ControllerKind::Geometric,
-        },
+        controller: ControllerConfig::GEOMETRIC,
         leg: Vec::new(),
         mission: Some(MissionSource { file: mission }),
         mavlink: None,
         route: None,
         arming: ArmingConfig::default(),
+        start_uncertainty: brant_cli::config::StartUncertaintyConfig::default(),
         local_frame: Some(frame),
+        signals: None,
         output: Output::new(folder.join("out")),
     }
 }
@@ -423,7 +421,7 @@ fn what_a_flight_in_a_room_cant_use_is_refused() {
     let seen = LocalFrameConfig::seen_by(PoseSensorConfig::flat_lidar());
     let good = in_a_room("refused", seen);
     fly::check(&good).unwrap();
-    let cases: [(&str, Change); 15] = [
+    let cases: [(&str, Change); 16] = [
         ("[navigation.pose]", |config| {
             config.local_frame = Some(LocalFrameConfig::default());
         }),
@@ -436,8 +434,13 @@ fn what_a_flight_in_a_room_cant_use_is_refused() {
         ("[navigation.pose]: position_m", |config| {
             config.local_frame.as_mut().unwrap().pose.as_mut().unwrap().position_m = 0.0;
         }),
-        ("[vehicle]: kind", |config| config.vehicle.kind = VehicleKind::FixedWing),
+        ("[vehicle]: kind", |config| {
+            config.vehicle = FlightVehicleConfig::of(VehicleKind::FixedWing);
+        }),
         ("[mission]", |config| config.mission = None),
+        ("[start_uncertainty]: mag_bias_ut", |config| {
+            config.start_uncertainty.mag_bias_ut = Some(1.0);
+        }),
         ("[[leg]]", |config| {
             config.leg.push(LegConfig::Line {
                 north_m: 1.0,
@@ -520,4 +523,13 @@ fn a_boat_in_a_harbour_doesnt_measure_the_noise_of_its_imu_either() {
     config.arming.most_imu_noise = Some(1.0);
     let refused = refusal(sail::check(&config));
     assert!(refused.starts_with("[arming]: most_imu_noise"), "{refused}");
+}
+
+/// It moves in the plane, and its navigation has no bias of an accelerometer or a barometer.
+#[test]
+fn a_boat_in_a_harbour_isnt_told_of_biases_that_it_doesnt_estimate() {
+    let mut config = in_a_harbour("biases", LocalFrameConfig::seen_by(PoseSensorConfig::motion_capture()));
+    config.start_uncertainty.baro_bias_m = Some(1.0);
+    let refused = refusal(sail::check(&config));
+    assert!(refused.starts_with("[start_uncertainty]: baro_bias_m"), "{refused}");
 }

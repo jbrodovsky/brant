@@ -116,6 +116,28 @@ fn every_kind_of_vehicle_has_a_timing() {
     }
 }
 
+/// It is no sensor of the filter, and its pictures aren't drawn for this.
+#[test]
+fn the_camera_is_among_the_sensors() {
+    let with_a_camera = |interval_s: &str| {
+        let camera = format!("[sensors.camera]\ninterval_s = {interval_s}\n\n[estimator]\n");
+        timing_of("camera", "room.toml", &[("[estimator]\n", &camera)])
+    };
+    let timing = with_a_camera("0.5").unwrap();
+    let camera = sensor(&timing, "camera");
+    assert_eq!((camera.section, camera.number), ("sensors.camera", 0));
+    assert_near(camera.interval_s.unwrap(), 0.5);
+    assert!(camera.delay_s.abs() < 1e-9);
+    let error = with_a_camera("0.0").unwrap_err().to_string();
+    assert!(error.contains("[sensors.camera]"), "{error}");
+    // A flight along legs can't have one, and says so here as well.
+    let changes = [("[estimator]\n", "[sensors.camera]\n[estimator]\n")];
+    let error = timing_of("camera", "multirotor.toml", &changes)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("camera: only a flight with a mission"), "{error}");
+}
+
 /// It is what a flight would say, too.
 #[test]
 fn a_rate_that_cannot_be_is_refused() {

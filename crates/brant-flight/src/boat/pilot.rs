@@ -34,8 +34,8 @@ use strapdown::uom::si::{acceleration, angle, length};
 use super::{PropellerBoat, PropellerSpeeds};
 use crate::stick::{at_most, turning_at_most};
 use crate::{
-    Allocated, ControlFault, FlightState, HeadingSpeed, Instruction, Leg, Manoeuvre, Manoeuvres, MovingPoint,
-    PathPoint, PointLimits, Progress, Situation, StickInput, Vehicle, YawThrust,
+    Allocated, ControlFault, ControlLoop, FlightState, HeadingSpeed, Instruction, Leg, Manoeuvre, Manoeuvres,
+    MovingPoint, PathPoint, PointLimits, Progress, Situation, StickInput, Vehicle, YawThrust,
 };
 
 /// How fast its speed changes at most while a person steers it by hand, in m/s².
@@ -194,6 +194,10 @@ impl Vehicle for PropellerBoatPilot {
 
     fn max_course_rate(&self, speed: Velocity, height: Length) -> Result<AngularVelocity, ControlFault> {
         self.boat.max_course_rate(speed, height)
+    }
+
+    fn each_loop(&self, see: &mut dyn FnMut(ControlLoop<'_>)) {
+        self.boat.each_loop(see);
     }
 }
 

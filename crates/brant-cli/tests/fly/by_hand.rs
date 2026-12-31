@@ -8,7 +8,7 @@ use std::f64::consts::{FRAC_PI_2, TAU};
 use std::fs;
 
 use brant_cli::config::{
-    ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GnssConfig, GuidanceConfig, ImuConfig,
+    ControllerConfig, Date, EstimatorConfig, EstimatorKind, FlightConfig, GnssConfig, GuidanceConfig, ImuConfig,
     LateMeasurements, Scheme, SensorsConfig, VehicleKind,
 };
 use brant_cli::fly::{self, ActuatorSettings, FlightRecord};
@@ -361,7 +361,7 @@ fn a_fixed_wing() {
         approach_angle_deg: None,
         gain_per_m: None,
     };
-    config.controller.kind = ControllerKind::Pid;
+    config.controller = ControllerConfig::PID;
     let speed = meters_per_second(25.0);
     let vehicle = FixedWing::new(&aerosonde::properties(), &aerosonde::response()).unwrap();
     let law = aerosonde::path_laws(speed).unwrap().vector_field;
@@ -449,7 +449,7 @@ fn assert_no_defaults(config: &FlightConfig) {
     let default = GnssConfig::default();
     assert_ne!(delay_s.to_bits(), default.delay_s.to_bits());
     assert_ne!(lever_arm_m, default.lever_arm_m);
-    let is_multirotor = config.vehicle.kind == VehicleKind::Multirotor;
+    let is_multirotor = config.vehicle.kind() == VehicleKind::Multirotor;
     assert_eq!(lasting.is_some(), is_multirotor);
     assert_eq!(
         (baro.is_some(), mag.is_some(), airspeed.is_some()),

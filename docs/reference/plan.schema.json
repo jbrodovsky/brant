@@ -211,7 +211,7 @@
       "additionalProperties": {
         "not": {}
       },
-      "description": "The vehicle that flies.",
+      "description": "The vehicle that a route is for.",
       "properties": {
         "kind": {
           "allOf": [

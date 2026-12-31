@@ -50,7 +50,7 @@ fixes reach the filter.
 ## Limits
 
 - **A replay leaves late fixes unused unless configured.** Copy `late_measurements` into your
-  [replay](https://github.com/jbrodovsky/strapdown-rs/blob/v2/docs/tool/replay.md) config when replaying logs with delayed
+  [replay](https://github.com/jbrodovsky/strapdown-rs/blob/main/docs/tool/replay.md) config when replaying logs with delayed
   fixes.
 - **Simulated delay is fixed** to `delay_s`; real receivers can have variable latency.
 
