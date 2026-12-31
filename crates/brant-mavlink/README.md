@@ -104,6 +104,13 @@ Some things are left out on purpose:
 - `ODOMETRY` counts from an origin that only the settings give: a place on the Earth, or `OdometryOrigin::Local` for the origin of a
   vehicle's own local frame. Its times have to be on the vehicle's clock, and the
   number of the source is the sender's component id.
+- **A program that counts from where it was started sends `LOCAL_FLU`, or `LOCAL_FRD` if its z axis points down.** The adapter lines its
+  frame up with `OdometrySettings::start`. Without one, or in flight, it takes where the vehicle believes to be. It does so again when
+  `reset_counter` changes, and tells it in a text. Which way is down has to be right in the program: only the heading and the place are
+  lined up. At most four such programs can be connected at a time.
+- **The poses may be those of a sensor.** `OdometrySettings::sensor` says where it sits and how it is turned.
+- **Many programs state no uncertainty, and hardly any says how far it has drifted.** `OdometrySettings::errors` says both. The drift grows with
+  the way, and begins anew when the frame is lined up.
 - A source that knows no height, such as a lidar that scans level, says so with an infinite variance along down, and still sends some number as `z`. That works only from
   the origin of a local frame. The vehicle then needs another sensor for its height, or it doesn't take off.
 

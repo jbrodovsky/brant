@@ -6,14 +6,14 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use brant_mavlink::{
-    Adapter, Frame, OdometryOrigin, OdometrySettings, Origin, Output, Parameter, ParameterRefusal, ParameterWish,
-    ParametersError, Reader, Settings, VehicleKind,
+    Adapter, Frame, Output, Parameter, ParameterRefusal, ParameterWish, ParametersError, Reader, Settings, VehicleKind,
 };
 use brant_msgs::{FromVehicle, ToVehicle};
 use strapdown::Micros;
 
 use super::FlightError;
 use super::error::Section;
+use super::odometry;
 use crate::config::{MavlinkConfig, PaceControl};
 
 /// How many others can listen, besides the one whose address is in the config.
@@ -53,13 +53,7 @@ impl GroundStation {
             system_id: config.system_id,
             geoid_height_m: config.geoid_height_m,
             loiter_radius_m: config.loiter_radius_m,
-            odometry: config.odometry.map(|origin| {
-                OdometrySettings::new(OdometryOrigin::Geodetic(Origin {
-                    latitude_deg: origin.latitude_deg,
-                    longitude_deg: origin.longitude_deg,
-                    height_m: origin.height_m,
-                }))
-            }),
+            odometry: config.odometry.as_ref().map(odometry::settings).transpose()?,
             ..Settings::new(kind)
         };
         let adapter = Adapter::new(settings).map_err(|error| section.refuse(error))?;
