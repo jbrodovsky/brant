@@ -4,6 +4,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use brant_cli::config::{FlightConfig, SailConfig};
@@ -135,4 +136,45 @@ fn a_boat_is_told_of_its_sensors_too() {
     config.start_uncertainty.position_m = Some(1.0);
     let refusal = sail::check(&config).unwrap_err().to_string();
     assert!(refusal.contains("position_m"), "{refusal}");
+}
+
+/// Whoever replays a log with the config of a simulation is told that the numbers don't count there.
+#[test]
+fn a_replay_and_real_sensors_refuse_it() {
+    let folder = new_folder();
+    fs::create_dir_all(&folder).unwrap();
+    let table = "[start_uncertainty]\nposition_m = -1.0\n";
+    let recording = "[source]\nkind = 'recording'\npath = 'nowhere.mcap'\n";
+    let hardware = "[source]\nkind = 'hardware'\n[source.gnss]\nport = '/dev/nowhere'\nbaud_rate = 9600\n";
+    let output = format!("[output]\nfolder = '{}'\n", folder.join("out").display());
+    let simulation = "[source]\nkind = 'simulator'\nseed = 1\n[vehicle]\nkind = 'multirotor'\n[estimator]\nkind = 'ekf'\n\
+                      [guidance]\nkind = 'line-of-sight'\n[controller]\nkind = 'geometric'\n";
+    let boat = simulation
+        .replace("multirotor", "two-propellers")
+        .replace("[controller]\nkind = 'geometric'\n", "");
+    for (command, text, replay) in [
+        ("fly", recording, false),
+        ("fly", hardware, false),
+        ("fly", simulation, true),
+        (
+            "sail",
+            &*recording.replacen("[source]", "[vehicle]\nkind = 'two-propellers'\n[source]", 1),
+            false,
+        ),
+        ("sail", &*boat, true),
+    ] {
+        let path = folder.join("config.toml");
+        fs::write(&path, format!("{text}{table}{output}")).unwrap();
+        let mut brant = Command::new(env!("CARGO_BIN_EXE_brant"));
+        brant.arg(command).arg(&path);
+        if replay {
+            brant.args(["--replay", "nowhere.mcap"]);
+        }
+        let output = brant.output().unwrap();
+        let error = String::from_utf8(output.stderr).unwrap();
+        assert!(
+            !output.status.success() && error.contains("[start_uncertainty]: only a simulation"),
+            "{command} {text}: {error}"
+        );
+    }
 }
