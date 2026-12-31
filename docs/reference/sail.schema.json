@@ -684,21 +684,23 @@
           "properties": {
             "approach_angle_deg": {
               "default": null,
-              "description": "The angle far from the leg, in degrees.\nUnit: degrees. Default: omitted; see the description for its effect.",
+              "description": "The angle far from the leg, in degrees.\nUnit: degrees. Default: omitted; see the description for its effect.\nMAVLink parameter: `GUID_APPROACH`.",
               "format": "double",
               "type": [
                 "number",
                 "null"
-              ]
+              ],
+              "x-parameter": "GUID_APPROACH"
             },
             "gain_per_m": {
               "default": null,
-              "description": "How soon the angle gets smaller, per metre. At a distance of 1 over this, it is half of the largest.\nUnit: 1/m. Default: omitted; see the description for its effect.",
+              "description": "How soon the angle gets smaller, per metre. At a distance of 1 over this, it is half of the largest.\nUnit: 1/m. Default: omitted; see the description for its effect.\nMAVLink parameter: `GUID_GAIN`.",
               "format": "double",
               "type": [
                 "number",
                 "null"
-              ]
+              ],
+              "x-parameter": "GUID_GAIN"
             },
             "kind": {
               "enum": [
@@ -726,12 +728,13 @@
             },
             "lookahead_m": {
               "default": null,
-              "description": "How far ahead, in metres.\nUnit: metres. Default: omitted; see the description for its effect.",
+              "description": "How far ahead, in metres.\nUnit: metres. Default: omitted; see the description for its effect.\nMAVLink parameter: `GUID_LOOKAHEAD`.",
               "format": "double",
               "type": [
                 "number",
                 "null"
-              ]
+              ],
+              "x-parameter": "GUID_LOOKAHEAD"
             }
           },
           "required": [
@@ -747,12 +750,13 @@
           "properties": {
             "integral_gain_m_s": {
               "default": null,
-              "description": "How quickly the integral grows, in m/s.\nUnit: m/s. Default: omitted; see the description for its effect.",
+              "description": "How quickly the integral grows, in m/s.\nUnit: m/s. Default: omitted; see the description for its effect.\nMAVLink parameter: `GUID_INT_GAIN`.",
               "format": "double",
               "type": [
                 "number",
                 "null"
-              ]
+              ],
+              "x-parameter": "GUID_INT_GAIN"
             },
             "kind": {
               "enum": [
@@ -762,12 +766,13 @@
             },
             "lookahead_m": {
               "default": null,
-              "description": "How far ahead, in metres.\nUnit: metres. Default: omitted; see the description for its effect.",
+              "description": "How far ahead, in metres.\nUnit: metres. Default: omitted; see the description for its effect.\nMAVLink parameter: `GUID_LOOKAHEAD`.",
               "format": "double",
               "type": [
                 "number",
                 "null"
-              ]
+              ],
+              "x-parameter": "GUID_LOOKAHEAD"
             }
           },
           "required": [
@@ -789,12 +794,13 @@
             },
             "lookahead_m": {
               "default": null,
-              "description": "How far away, in metres.\nUnit: metres. Default: omitted; see the description for its effect.",
+              "description": "How far away, in metres.\nUnit: metres. Default: omitted; see the description for its effect.\nMAVLink parameter: `GUID_LOOKAHEAD`.",
               "format": "double",
               "type": [
                 "number",
                 "null"
-              ]
+              ],
+              "x-parameter": "GUID_LOOKAHEAD"
             }
           },
           "required": [

@@ -3,6 +3,7 @@
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
+use strapdown::NavError;
 use strapdown::nalgebra::{Matrix3, Rotation2, Vector3};
 
 use crate::matching::covariance_of;
@@ -35,6 +36,33 @@ pub(crate) struct Link {
 }
 
 impl Link {
+    fn between(from: usize, to: usize, seen: &Uncertain) -> Self {
+        Self {
+            from,
+            to,
+            moved: seen.place,
+            information: seen.covariance.try_inverse().unwrap_or_default(),
+        }
+    }
+
+    /// Says so if the covariance is none.
+    fn sure(from: usize, to: usize, seen: &Uncertain) -> Result<Self, NavError> {
+        let is_right = seen.place.is_finite() && seen.covariance.cholesky().is_some();
+        is_right
+            .then(|| Self::between(from, to, seen))
+            .ok_or(NavError::Invalid {
+                what: "covariance of a place on the map",
+            })
+    }
+
+    /// Where `to` is as seen from `from`, and how uncertain that is.
+    fn seen(&self) -> Uncertain {
+        Uncertain {
+            place: self.moved,
+            covariance: covariance_of(&self.information, UNKNOWN),
+        }
+    }
+
     /// How far off it is with these poses, in the axes of the place it is from.
     fn error(&self, from: &Place, to: &Place) -> Vector3<f64> {
         let now = from.to(to);
@@ -43,11 +71,11 @@ impl Link {
     }
 }
 
-/// The way of the robot as places, each linked to the one before, with loops that link places which the robot came to again.
+/// The way of the robot as places, each linked to an earlier one, with loops that link places which the robot came to again.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Graph {
     places: Vec<Place>,
-    /// From each place to the next.
+    /// To each place but the first, from the one before. The first place of another drive is linked to the one that it was near.
     way: Vec<Link>,
     loops: Vec<Link>,
 }
@@ -97,16 +125,120 @@ impl Graph {
         self.places.get(at).copied().unwrap_or(Place::HERE)
     }
 
+    pub(crate) fn way(&self) -> &[Link] {
+        &self.way
+    }
+
+    pub(crate) fn loops(&self) -> &[Link] {
+        &self.loops
+    }
+
+    /// Returns `None` if the links don't fit the places.
+    pub(crate) fn from_parts(places: Vec<Place>, way: Vec<Link>, loops: Vec<Link>) -> Option<Self> {
+        let is_in_order = way.iter().zip(1..).all(|(link, to)| link.to == to && link.from < to);
+        let is_known = |link: &Link| link.from != link.to && link.from.max(link.to) < places.len();
+        let is_right = way.len().checked_add(1) == Some(places.len()) && is_in_order && loops.iter().all(is_known);
+        is_right.then_some(Self { places, way, loops })
+    }
+
+    /// Adds a place that is seen from an earlier one, which doesn't have to be the last.
+    pub(crate) fn push_from(&mut self, from: usize, seen: &Uncertain) -> Result<(), NavError> {
+        let link = Link::sure(from, self.places.len(), seen)?;
+        self.places.push(self.place(from).then(&seen.place));
+        self.way.push(link);
+        Ok(())
+    }
+
+    /// Adds all places of another graph, of which the one with the number `at` is seen from the place `from` of this one.
+    ///
+    /// Returns a link that says so, from there back to `from`. The way only has one to the other graph's first place, which is less
+    /// sure. [Close](Self::close) the one that is returned as long as places are searched for, so that they aren't searched for
+    /// farther away than `seen` says, and [forget](Self::forget) it then, as the way says the same already.
+    pub(crate) fn append(&mut self, other: &Self, from: usize, at: usize, seen: &Uncertain) -> Result<Link, NavError> {
+        let count = self.places.len();
+        let moved = |at: usize| at.saturating_add(count);
+        Link::sure(from, moved(at), seen)?;
+        let other_origin = self
+            .place(from)
+            .then(&seen.place)
+            .then(&other.place(at).to(&Place::HERE));
+        self.places
+            .extend(other.places.iter().map(|place| other_origin.then(place)));
+        // The way needs a link to the first place. It says the same as the one that was found, by way of the other graph.
+        let first = other
+            .seen_from(at)
+            .first()
+            .copied()
+            .flatten()
+            .unwrap_or(Uncertain::HERE);
+        self.way.push(Link::sure(from, count, &seen.then(&first))?);
+        let links = |links: &[Link]| -> Vec<Link> {
+            let moved = |link: &Link| Link {
+                from: moved(link.from),
+                to: moved(link.to),
+                ..*link
+            };
+            links.iter().map(moved).collect()
+        };
+        self.way.extend(links(&other.way));
+        self.loops.extend(links(&other.loops));
+        Ok(Link::between(moved(at), from, &seen.back()))
+    }
+
+    /// Takes a place out. What it was linked to is linked to its neighbour instead, by way of where it was, and a little less sure.
+    /// Loops that aren't believed are forgotten with it.
+    pub(crate) fn remove(&mut self, at: usize) {
+        if at >= self.places.len() || self.way.is_empty() {
+            return;
+        }
+        let is_at = |link: &Link| link.from == at || link.to == at;
+        let mut loops = std::mem::take(&mut self.loops);
+        loops.retain(|link| !is_at(link) || self.weight(link) > 0.5);
+        self.loops = loops;
+        let link = self.way.remove(at.saturating_sub(1));
+        let (heir, heir_seen) = if at == 0 {
+            (link.to, link.seen())
+        } else {
+            (link.from, link.seen().back())
+        };
+        for link in self.way.iter_mut().chain(&mut self.loops) {
+            if link.from == at {
+                *link = Link::between(heir, link.to, &heir_seen.back().then(&link.seen()));
+            } else if link.to == at {
+                *link = Link::between(link.from, heir, &link.seen().then(&heir_seen));
+            }
+            for end in [&mut link.from, &mut link.to] {
+                if *end > at {
+                    *end = end.saturating_sub(1);
+                }
+            }
+        }
+        self.loops.retain(|link| link.from != link.to);
+        self.places.remove(at);
+    }
+
+    /// Keeps only the surest of the loops between the same two places.
+    pub(crate) fn drop_doubles(&mut self) {
+        let mut loops = std::mem::take(&mut self.loops);
+        let ends = |link: &Link| (link.from.min(link.to), link.from.max(link.to));
+        let unsure = |link: &Link| covariance_of(&link.information, UNKNOWN).trace();
+        loops.sort_by(|one, other| (ends(one).cmp(&ends(other))).then(unsure(one).total_cmp(&unsure(other))));
+        loops.dedup_by_key(|link| ends(link));
+        self.loops = loops;
+    }
+
+    /// How many believed loops link a place before `at` with one from there on.
+    pub(crate) fn believed_across(&self, at: usize) -> usize {
+        self.believed_loops()
+            .filter(|link| link.from.min(link.to) < at && link.from.max(link.to) >= at)
+            .count()
+    }
+
     /// Goes on to a new place.
     pub(crate) fn push(&mut self, moved: &Uncertain) {
         let from = self.last();
         self.places.push(self.place(from).then(&moved.place));
-        self.way.push(Link {
-            from,
-            to: from.saturating_add(1),
-            moved: moved.place,
-            information: moved.covariance.try_inverse().unwrap_or_default(),
-        });
+        self.way.push(Link::between(from, from.saturating_add(1), moved));
     }
 
     /// Adds a loop, if it isn't there yet.
@@ -114,6 +246,10 @@ impl Graph {
         if !self.has(&link) {
             self.loops.push(link);
         }
+    }
+
+    pub(crate) fn forget(&mut self, link: &Link) {
+        self.loops.retain(|other| other != link);
     }
 
     pub(crate) fn has(&self, link: &Link) -> bool {
@@ -520,5 +656,54 @@ mod tests {
         let before = graph.places().to_vec();
         graph.settle();
         assert_eq!(graph.places(), before);
+    }
+
+    /// The other robot had gone 80 m when it came to where the two met. That doesn't make it less sure where they met.
+    #[test]
+    fn another_graph_is_as_sure_as_was_said_where_it_was_seen() {
+        let ((mut graph, _), (other, _)) = (twice_around(), twice_around());
+        let seen = Uncertain {
+            place: place(0.5, 0.0, 0.1),
+            covariance: Matrix3::from_diagonal(&Vector3::new(0.04, 0.04, 1e-3)),
+        };
+        let count = graph.places().len();
+        let there = count + 80;
+        let guess = graph.append(&other, 3, 80, &seen).unwrap();
+        assert!(graph.seen_from(3)[there].unwrap().deviation() > 2.0 * seen.deviation());
+        graph.close(guess);
+        let found = graph.seen_from(3)[there].unwrap();
+        assert!((found.covariance - seen.covariance).amax() < 1e-9);
+        assert!((found.place.position - seen.place.position).norm() < 1e-9);
+        // A loop between the same two places still counts, and the guess leaves nothing behind.
+        graph.close(Link::between(3, there, &seen));
+        assert_eq!(graph.believed_across(count), 2);
+        graph.forget(&guess);
+        assert_eq!(graph.believed_across(count), 1);
+    }
+
+    /// Whatever is taken out, the others stay where they are, and still close the loops.
+    #[test]
+    fn places_can_be_taken_out() {
+        let (mut graph, truth) = twice_around();
+        for at in 40..=80 {
+            graph.close(seen(at - 40, at, place(0.0, 0.0, 0.0)));
+        }
+        graph.settle();
+        let off = farthest_off(&graph, &truth);
+        let mut left: Vec<_> = (0..=80).collect();
+        for gone in (0..40).rev().filter(|at| at % 3 != 1) {
+            graph.remove(gone);
+            left.remove(gone);
+        }
+        graph.drop_doubles();
+        let before = graph.places().to_vec();
+        graph.settle();
+        for (before, after) in before.iter().zip(graph.places()) {
+            assert!((before.position - after.position).norm() < 0.01);
+        }
+        let truth: Vec<_> = left.iter().map(|at| truth[*at]).collect();
+        assert!(farthest_off(&graph, &truth) < off + 0.02);
+        assert!(graph.believed() > 30, "{}", graph.believed());
+        assert!(Graph::from_parts(graph.places, graph.way, graph.loops).is_some());
     }
 }

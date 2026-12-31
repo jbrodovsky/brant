@@ -45,9 +45,9 @@ use sail::SailFile;
 
 pub use drive::{DriveFile, DriveRouteConfig, DriveSource, MapConfig, PlaceConfig, RobotConfig, RobotKind, ZoneConfig};
 pub use flight::{
-    ArmingConfig, ControllerConfig, ControllerKind, FlightConfig, FlightSource, GuidanceConfig, ImuFailureConfig,
-    ImuFailureKind, LegConfig, MissionSource, OrbitDirection, OutageConfig, StartConfig, VehicleConfig, VehicleKind,
-    WindConfig,
+    ArmingConfig, ControllerConfig, ControllerKind, FlightConfig, FlightSource, GUIDANCE_PARAMETERS, GuidanceConfig,
+    ImuFailureConfig, ImuFailureKind, LegConfig, MissionSource, OrbitDirection, OutageConfig, StartConfig,
+    VehicleConfig, VehicleKind, WindConfig, guidance_parameter,
 };
 pub use local::{LocalFrameConfig, LocalStartConfig, PoseSensorConfig};
 pub use mavlink::{MavlinkConfig, OdometryConfig};

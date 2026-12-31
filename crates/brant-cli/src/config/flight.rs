@@ -725,6 +725,20 @@ pub enum VehicleKind {
     FixedWing,
 }
 
+/// The keys of `[guidance]` that a ground station can read and set, each with its name as a MAVLink parameter.
+pub const GUIDANCE_PARAMETERS: [(&str, &str); 4] = [
+    ("approach_angle_deg", "GUID_APPROACH"),
+    ("gain_per_m", "GUID_GAIN"),
+    ("lookahead_m", "GUID_LOOKAHEAD"),
+    ("integral_gain_m_s", "GUID_INT_GAIN"),
+];
+
+/// The name of the MAVLink parameter for this key of `[guidance]`, if it has one.
+pub fn guidance_parameter(key: &str) -> Option<&'static str> {
+    let found = GUIDANCE_PARAMETERS.iter().find(|(known, _)| *known == key);
+    found.map(|(_, name)| *name)
+}
+
 /// The law that steers along a leg. In a config file, `kind` says which.
 ///
 /// Each setting has a default that suits the vehicle at the speed of the fastest leg.

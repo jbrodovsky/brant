@@ -8,6 +8,7 @@ use mavlink::types::CharArray;
 use mavlink::{MAVLinkV2MessageRaw, MavHeader, MavlinkVersion, MessageData};
 use strapdown::Micros;
 
+use crate::parameters::ParameterWish;
 use crate::reader::Peer;
 
 /// The component id of an autopilot.
@@ -24,6 +25,8 @@ pub enum Output {
     Vehicle(ToVehicle),
     /// To everybody who speaks MAVLink.
     Ground(Frame),
+    /// To whoever has the vehicle: a ground station wants to set a parameter. It waits for the answer.
+    Parameter(ParameterWish),
 }
 
 /// The bytes of one MAVLink message.

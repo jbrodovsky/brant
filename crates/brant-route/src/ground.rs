@@ -19,6 +19,40 @@ pub(crate) struct Frame {
 }
 
 impl Frame {
+    pub(crate) fn of(map: &OccupancyGrid) -> Self {
+        Self {
+            south_west: map.south_west(),
+            cell: map.config().cell.get::<meter>(),
+            height: map.height(),
+            width: map.width(),
+        }
+    }
+
+    /// The cells whose middles are at most `reach` metres to the north, south, east or west of the box around these points.
+    pub(crate) fn box_around(&self, points: &[Vector2<f64>], reach: f64) -> impl Iterator<Item = usize> {
+        let empty = (Vector2::repeat(f64::INFINITY), Vector2::repeat(f64::NEG_INFINITY));
+        let (least, most) = points
+            .iter()
+            .fold(empty, |(least, most): (Vector2<f64>, Vector2<f64>), point| {
+                (least.inf(point), most.sup(point))
+            });
+        // One more to each side, so that rounding leaves none out.
+        let number = |along: f64, most: usize| {
+            let along = along.clamp(0.0, f64::from(u32::MAX));
+            try_convert::<f64, usize>(along).unwrap_or(most).min(most)
+        };
+        let from = (least - self.south_west).add_scalar(-reach) / self.cell;
+        let to = (most - self.south_west).add_scalar(reach) / self.cell;
+        let rows = number(from.x - 1.0, self.height)..number(to.x + 2.0, self.height);
+        let columns = number(from.y - 1.0, self.width)..number(to.y + 2.0, self.width);
+        let width = self.width;
+        rows.flat_map(move |row| {
+            columns
+                .clone()
+                .map(move |column| row.saturating_mul(width).saturating_add(column))
+        })
+    }
+
     pub(crate) fn index(&self, place: Vector2<f64>) -> Option<usize> {
         let at = (place - self.south_west) / self.cell;
         let number = |along: f64, most: usize| {
@@ -69,12 +103,7 @@ pub(crate) struct Ground {
 impl Ground {
     /// Everything that isn't free on the map is taken, also what nobody has seen and what a layer closes.
     pub(crate) fn new(map: &OccupancyGrid, layers: &[Arc<dyn Layer>]) -> Self {
-        let frame = Frame {
-            south_west: map.south_west(),
-            cell: map.config().cell.get::<meter>(),
-            height: map.height(),
-            width: map.width(),
-        };
+        let frame = Frame::of(map);
         let rules = Rules::of(layers, frame);
         let cells = map.cells().enumerate();
         Self {

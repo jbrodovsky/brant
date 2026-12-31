@@ -406,7 +406,7 @@ impl Driver {
         let (seconds, way) = if to_goal.norm() < 2.0 * self.limits.radius {
             (to_goal.norm() / self.limits.speed, to_goal.try_normalize(BESIDE_GOAL))
         } else {
-            (ways.seconds_from(end)?, ways.direction_at(end))
+            (ways.cost_from(end, robot.position)?, ways.direction_at(end))
         };
         let off = way.map_or(0.0, |way| {
             let way = last.turned.inverse() * (robot.turned.inverse() * way);
