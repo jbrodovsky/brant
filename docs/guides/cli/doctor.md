@@ -260,6 +260,7 @@ gnss_velocity           5.0               5.0
 - Here the filter leaves out every fix, because it can't go back that far. `late_measurements` in `[estimator]` says what it does
   with a late measurement, and `delay_s` in `[sensors.gnss]` how late the fixes come.
 - `filter` is how often the filter takes a step by itself. Each measurement can add one, so the second table shows its load.
+- A camera is in the first table only: its pictures are for whoever looks at them, and the filter gets none.
 - What a flight would refuse about its sensors or its start is refused here, too.
 
 ### Filter results from compare

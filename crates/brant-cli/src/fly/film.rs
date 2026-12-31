@@ -42,15 +42,52 @@ pub(super) struct Film {
     camera_to_body: UnitQuaternion<f64>,
     /// Forward, right and down of the centre of mass, in metres.
     place_on_body: Vector3<f64>,
-    interval: Micros,
-    next: Micros,
+    shutter: Shutter,
     count: u32,
     list: BufWriter<File>,
     folder: UnfinishedFolder,
 }
 
+/// Says when a camera takes its pictures.
+#[derive(Debug)]
+pub(super) struct Shutter {
+    interval: Micros,
+    next: Micros,
+}
+
+impl Shutter {
+    fn of(config: &CameraSensorConfig) -> Result<Self, FlightError> {
+        Ok(Self {
+            interval: interval(&Section::new("[sensors.camera]"), Some(config.interval_s), Micros(0))?,
+            next: Micros(0),
+        })
+    }
+
+    /// Whether there is a picture `now`. Ask at every step of the vehicle.
+    pub(super) fn opens(&mut self, now: Micros) -> bool {
+        let is_due = now >= self.next;
+        if is_due {
+            self.next = Micros(now.0.saturating_add(self.interval.0));
+        }
+        is_due
+    }
+}
+
+/// When the camera of a flight takes its pictures, if its settings can be used.
+pub(super) fn shutter(config: &CameraSensorConfig) -> Result<Shutter, FlightError> {
+    settings(config)?;
+    Shutter::of(config)
+}
+
 /// The camera of a flight in these surroundings, if the settings can be used. Nothing is written.
 pub(super) fn camera(config: &CameraSensorConfig, around: &Around, seed: u64) -> Result<Camera, FlightError> {
+    let section = Section::new("[sensors.camera]");
+    let kind = settings(config)?;
+    Camera::new(around.surroundings.clone(), kind, Seed::single(seed)).map_err(|error| section.refuse(error))
+}
+
+/// What the camera is like, if it can be so.
+fn settings(config: &CameraSensorConfig) -> Result<CameraConfig, FlightError> {
     let section = Section::new("[sensors.camera]");
     for (key, pixels) in [("width_px", config.width_px), ("height_px", config.height_px)] {
         if !(1..=MOST_PIXELS).contains(&pixels) {
@@ -59,17 +96,16 @@ pub(super) fn camera(config: &CameraSensorConfig, around: &Around, seed: u64) ->
     }
     let field_of_view = section.within("field_of_view_deg", config.field_of_view_deg, &(1.0..=170.0))?;
     section.within("tilt_down_deg", config.tilt_down_deg, &(-90.0..=90.0))?;
-    interval(&section, Some(config.interval_s), Micros(0))?;
+    Shutter::of(config)?;
     for part in config.position_m {
         section.finite("position_m", part)?;
     }
-    let kind = CameraConfig {
+    Ok(CameraConfig {
         width: config.width_px,
         height: config.height_px,
         field_of_view: Angle::new::<degree>(field_of_view),
         noise: section.zero_or_more("noise", config.noise)?,
-    };
-    Camera::new(around.surroundings.clone(), kind, Seed::single(seed)).map_err(|error| section.refuse(error))
+    })
 }
 
 impl Film {
@@ -90,8 +126,7 @@ impl Film {
             camera,
             camera_to_body: camera_to_body(Angle::new::<degree>(config.tilt_down_deg)),
             place_on_body: Vector3::from(config.position_m),
-            interval: interval(&Section::new("[sensors.camera]"), Some(config.interval_s), Micros(0))?,
-            next: Micros(0),
+            shutter: Shutter::of(config)?,
             count: 0,
             folder,
             list,
@@ -106,10 +141,9 @@ impl Film {
         height: Length,
         around: &Around,
     ) -> Result<Option<TakenPicture>, FileError> {
-        if now < self.next {
+        if !self.shutter.opens(now) {
             return Ok(None);
         }
-        self.next = Micros(now.0.saturating_add(self.interval.0));
         self.count = self.count.saturating_add(1);
         let body_to_ned = *(around.plane.axes().inverse() * state.attitude).raw();
         let from_body = body_to_ned * self.place_on_body;

@@ -129,6 +129,7 @@ pub(crate) struct SensorKind(&'static str, &'static str);
 
 impl SensorKind {
     pub(crate) const LIDAR: Self = Self("lidar", "sensors.lidar");
+    pub(crate) const CAMERA: Self = Self("camera", "sensors.camera");
     const IMU: Self = Self("IMU", "sensors.imu");
     const GNSS: Self = Self("GNSS receiver", "sensors.gnss");
     const BARO: Self = Self("barometer", "sensors.baro");

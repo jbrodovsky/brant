@@ -4,15 +4,16 @@ use strapdown::{Estimator, LocalConfig, Micros, NavError};
 
 use super::boat::{self, Otter};
 use super::error::{FlightError, Section};
+use super::film::{self, Shutter};
 use super::mission::{Setup, estimator_at_rest};
 use super::mission_vehicle::{MissionVehicle, World};
 use super::navigation::{EstimatorSetup, Navigation};
 use super::sources::Sources;
 use super::vehicle::{Aerosonde, SimulatedVehicle, X500};
 use super::world::{self, Start, simulator_source};
-use super::{SAMPLE, SAMPLES_PER_COMMAND, room, start_of};
+use super::{SAMPLE, SAMPLES_PER_COMMAND, refuse_camera_on_legs, room, start_of};
 use crate::config::{FlightConfig, SailConfig, VehicleKind};
-use crate::timing::{DURATION, LoopTiming, Tally, Timing};
+use crate::timing::{DURATION, LoopTiming, SensorKind, Tally, Timing};
 
 /// The timing of a flight.
 ///
@@ -44,12 +45,14 @@ fn on_the_earth<V: SimulatedVehicle>(config: &FlightConfig) -> Result<Timing, Fl
     let world = if config.leg.is_empty() {
         world::simulator_at_rest::<V>(config, &source, &start, Sources::All)?
     } else {
+        refuse_camera_on_legs(config)?;
         // It is in the air from the start, and needs no sensor to get there.
         world::standing::<V>(&config.sensors_on_board(), &source, &start, Sources::All)?
     };
     let setup = EstimatorSetup::of(config, source.date);
     let estimator = setup.make(&world::estimator_start(world.state(), &start.plane, Sources::All))?;
-    run(world, estimator, filter_of(&setup, false)?)
+    let shutter = shutter_of(&setup)?;
+    run(world, estimator, filter_of(&setup, false)?, shutter)
 }
 
 fn of_a_setup<V: MissionVehicle>(setup: Setup<'_, V>) -> Result<Timing, FlightError> {
@@ -60,7 +63,13 @@ fn of_a_setup<V: MissionVehicle>(setup: Setup<'_, V>) -> Result<Timing, FlightEr
         Navigation::Local(_) => filter_of(&setup.estimator, true)?,
         _ => filter_of(&setup.estimator, false)?,
     };
-    run(setup.world, estimator, filter)
+    let shutter = shutter_of(&setup.estimator)?;
+    run(setup.world, estimator, filter, shutter)
+}
+
+/// When the camera takes its pictures, if there is one.
+fn shutter_of(setup: &EstimatorSetup<'_>) -> Result<Option<Shutter>, FlightError> {
+    setup.sensors.camera.as_ref().map(film::shutter).transpose()
 }
 
 /// The time between two steps of the filter without a measurement.
@@ -75,7 +84,12 @@ fn filter_of(setup: &EstimatorSetup<'_>, is_local: bool) -> Result<Option<Micros
     Ok(Some(interval))
 }
 
-fn run(world: impl World, estimator: Navigation, filter: Option<Micros>) -> Result<Timing, FlightError> {
+fn run(
+    world: impl World,
+    estimator: Navigation,
+    filter: Option<Micros>,
+    shutter: Option<Shutter>,
+) -> Result<Timing, FlightError> {
     let commands = Micros(SAMPLE.0.saturating_mul(SAMPLES_PER_COMMAND.into()));
     let loops = [
         ("attitude control", Some(SAMPLE)),
@@ -85,17 +99,22 @@ fn run(world: impl World, estimator: Navigation, filter: Option<Micros>) -> Resu
     let loops = loops
         .into_iter()
         .filter_map(|(name, interval)| Some(LoopTiming::new(name, interval?)));
-    let tally = tally(world, estimator).map_err(|error| Section::new("[sensors]").refuse(error))?;
+    let tally = tally(world, estimator, shutter).map_err(|error| Section::new("[sensors]").refuse(error))?;
     Ok(tally.timing(loops.collect()))
 }
 
-fn tally(mut world: impl World, mut estimator: Navigation) -> Result<Tally, NavError> {
+fn tally(mut world: impl World, mut estimator: Navigation, mut shutter: Option<Shutter>) -> Result<Tally, NavError> {
     let mut tally = Tally::default();
     while world.time() < DURATION {
         world.advance(Micros(world.time().0.saturating_add(SAMPLE.0)))?;
         while let Some(event) = world.next()? {
             tally.add_event(&event);
             estimator.handle(&event, &mut |report| tally.add_report(&report))?;
+        }
+        // The pictures are for whoever looks at them, and no filter gets them. Nobody has to draw them to count them.
+        let now = world.time();
+        if shutter.as_mut().is_some_and(|shutter| shutter.opens(now)) {
+            tally.add(SensorKind::CAMERA, 0, now, now);
         }
     }
     estimator.finish(&mut |report| tally.add_report(&report))?;

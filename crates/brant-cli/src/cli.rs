@@ -947,6 +947,7 @@ fn execute_doctor(command: &DoctorCommand, extension: Option<&dyn Extension>) ->
             states::text_of(&filters).into()
         }
         DoctorCommand::Timing { config, json } => {
+            check_config_reports([json.as_deref()], config)?;
             let timing = timing::read(config, extension.map(Extension::name))?;
             if let Some(path) = json {
                 results::write_without_replacing(&results::timing(&timing), config, path)?;
