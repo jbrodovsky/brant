@@ -13,6 +13,8 @@ WINDOW_S = 2.0
 DOUBTFUL_M = 0.1
 MARGIN_S = 5.0
 """See [`trusted`]."""
+AROUND = 5
+"""So many places before and after a piece of a way show how the axes of the wheels are turned there."""
 
 
 @dataclass(frozen=True)
@@ -68,17 +70,50 @@ def trusted(times: np.ndarray, reference: np.ndarray, wheels: np.ndarray) -> np.
 
 def laid_over(points: np.ndarray, truth: np.ndarray) -> np.ndarray:
     """`points`, turned and moved so that the squares of the distances to `truth` are as small as possible."""
-    middle, true_middle = points.mean(0), truth.mean(0)
-    left, _, right = np.linalg.svd((points - middle).T @ (truth - true_middle))
+    return (points - points.mean(0)) @ rotation(points, truth) + truth.mean(0)
+
+
+def filled_in(places: np.ndarray, times: np.ndarray, wheels: np.ndarray) -> np.ndarray:
+    """The x and y at `times` of a way of which only some `places` are known, each with its time.
+
+    Before the first and after the last, they aren't numbers. A robot that stands for a minute and then drives to its
+    next place wasn't halfway there after half that time. So in between, it goes as its wheels say, turned and moved so
+    that it comes to both places.
+    """
+    known, there, here = places[:, 1:3], at(places[:, 0], wheels)[:, :2], at(times, wheels)[:, :2]
+    before = np.clip(np.searchsorted(places[:, 0], times, side="right") - 1, 0, len(places) - 2)
+    pieces = [slice(max(0, k - AROUND), k + AROUND + 2) for k in range(len(places) - 1)]
+    turns = np.array([rotation(there[piece], known[piece]) for piece in pieces])
+    # What is left when the wheels have gone from one place to the next is spread over the way between them.
+    left = np.diff(known, axis=0) - np.einsum("ni,nij->nj", np.diff(there, axis=0), turns)
+    gone = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(wheels[:, 1:3], axis=0), axis=1))])
+    now, begin, end = (
+        np.interp(when, wheels[:, 0], gone) for when in (times, places[before, 0], places[before + 1, 0])
+    )
+    share = np.divide(now - begin, end - begin, out=np.zeros(len(times)), where=end > begin)
+    way = np.einsum("ni,nij->nj", here - there[before], turns[before])
+    filled = known[before] + way + share[:, None] * left[before]
+    filled[(times < places[0, 0]) | (times > places[-1, 0])] = np.nan
+    return filled
+
+
+def rotation(points: np.ndarray, onto: np.ndarray) -> np.ndarray:
+    """What turns `points` around their middle so that they lie as well as possible on those of `onto`."""
+    left, _, right = np.linalg.svd((points - points.mean(0)).T @ (onto - onto.mean(0)))
     mirror = np.diag([1.0, np.sign(np.linalg.det(left @ right))])
-    return (points - middle) @ (left @ mirror @ right) + true_middle
+    return left @ mirror @ right
 
 
 def score(poses: np.ndarray, reference: np.ndarray, wheels: np.ndarray) -> WayScore:
     """The score of a way. Each row has the time in s, x and y, and of the reference and the wheels the heading, too."""
     known = poses[trusted(poses[:, 0], reference, wheels)]
-    truth = at(known[:, 0], reference)[:, :2]
-    errors = np.linalg.norm(laid_over(known[:, 1:3], truth) - truth, axis=1)
+    return score_at(known[:, 0], known[:, 1:3], reference)
+
+
+def score_at(times: np.ndarray, points: np.ndarray, reference: np.ndarray) -> WayScore:
+    """The score of the x and y at these times."""
+    truth = at(times, reference)[:, :2]
+    errors = np.linalg.norm(laid_over(points, truth) - truth, axis=1)
     return WayScore(float(np.sqrt(np.mean(errors**2))), float(errors.max()))
 
 
