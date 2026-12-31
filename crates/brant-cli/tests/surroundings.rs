@@ -274,11 +274,52 @@ fn a_camera_takes_pictures_of_the_ground_below() {
     // The ground is white from the start on to the north. High above it, the camera sees both halves, and the white one is on top
     // because the vehicle points there. That is during the climb: once it speeds up, it leans, and the camera looks back.
     let high = taken.iter().find(|taken| taken.place_m[2] > 12.0).unwrap();
-    let picture = image::open(out.join(&high.file)).unwrap().into_luma8();
+    let picture = image::open(out.join("camera").join(&high.file)).unwrap().into_luma8();
     assert_eq!(picture.dimensions(), (160, 120));
     assert!(high.place_m[0].abs() < 3.0, "{high:?}");
     let (top, bottom) = (picture.get_pixel(80, 5).0[0], picture.get_pixel(80, 114).0[0]);
     assert!(top > 200 && bottom < 50, "{top} above {bottom}");
+}
+
+/// The pictures of the last flight that went well belong to its log, which a flight that fails leaves alone as well.
+#[test]
+fn a_flight_that_fails_leaves_the_older_pictures_alone() {
+    let folder = folder("failed_camera", "");
+    fs::write(folder.join("around.toml"), slope(&folder, 18, 300)).unwrap();
+    let out = folder.join("out");
+    fs::create_dir_all(out.join("camera")).unwrap();
+    for file in ["000001.jpg", "900000.jpg", "pictures.csv", "camera.toml"] {
+        fs::write(out.join("camera").join(file), "older").unwrap();
+    }
+    let mut config = flight(&folder);
+    let mut sensors = config.sensors_on_board();
+    sensors.camera = Some(CameraSensorConfig {
+        width_px: 16,
+        height_px: 12,
+        interval_s: 2.0,
+        ..CameraSensorConfig::default()
+    });
+    config.sensors = Some(sensors);
+    let Err(FlightError::EndedBadly { log, .. }) = fly::run(&config) else {
+        panic!()
+    };
+    for file in ["000001.jpg", "900000.jpg", "pictures.csv", "camera.toml"] {
+        assert_eq!(
+            fs::read_to_string(out.join("camera").join(file)).unwrap(),
+            "older",
+            "{file}"
+        );
+    }
+    let taken = pictures(&log.unwrap());
+    assert!(!taken.is_empty());
+    for taken in taken {
+        let picture = image::open(out.join("failed-camera").join(&taken.file)).unwrap();
+        assert_eq!(picture.width(), 16);
+    }
+    let names = fs::read_dir(&out)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap());
+    assert!(!names.into_iter().any(|name| name.contains("unfinished")));
 }
 
 #[test]
