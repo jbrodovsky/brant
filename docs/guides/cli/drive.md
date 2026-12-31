@@ -21,7 +21,7 @@ Pass `--seed` to vary sensor errors or `--output` to choose another folder. See 
 
 ### Use a config file
 
-Save repeatable goals, zones and sensor settings in a TOML file (`examples/drive.toml`, or generate one with
+Save repeatable goals, zones, lanes, a floor to sweep, a dock and sensor settings in a TOML file (`examples/drive.toml`, or generate one with
 [`brant setup drive`](setup.md)):
 
 ```bash
@@ -57,6 +57,23 @@ The pose may be off by about one and a half times what you state. In 20 drives t
 the robot found itself from up to 32 cm and 13 degrees off. Three of the four that were further off found no agreement within 30 s, and the robot stopped
 where it was.
 
+#### Map on
+
+Name the `map.record` of the earlier drive instead of its `map.yaml`, and the robot goes on mapping once it knows where it is. In
+`examples/drive-again.toml`, it comes back to the office on another day, and there is a new box in the corridor:
+
+```bash
+brant drive examples/drive.toml
+brant drive examples/drive-again.toml
+```
+
+It drives to the same three places within 5 cm, in 79 s instead of 212 s, as nobody has to steer it through the rooms first. The box is on the new map:
+
+![The map of the office on the second day. A new box stands in the corridor, and the robot drives around it to its three goals](../../figures/drive-again.svg)
+
+The output folder gets a new `map.yaml`, `map.pgm` and `map.record`. If that is the folder of the earlier drive, the new ones take the place of
+the old. See [Going on with a saved map](../../learn/rooms/saved-map.md) for what a record is.
+
 ### Drive at a place on the Earth
 
 The robot navigates in the frame of the floor plan, which is nowhere on the Earth. If the log has to have places on the Earth, say where the
@@ -78,6 +95,102 @@ speed_m_s = 0.2
 
 Closed zones appear in red on `track.svg` and slow zones in yellow. Zones apply during goal driving (not while mapping).
 See [closed and slow parts](../../learn/rooms/driving.md#closed-parts-slow-parts-and-robots-that-arent-round) for details.
+
+### Keep to lanes
+
+Add a `[[lane]]` for each line on the floor that the robot has to follow, with the points in its middle (`[north, east]` in metres) and its
+width. With `one_way`, the robot only drives from the first point to the last. The lanes of `examples/drive-lanes.toml` make it keep to the
+right in the corridor:
+
+```toml
+[[lane]]
+points_m = [[5.05, 0.5], [5.05, 15.5]]
+width_m = 0.8
+one_way = true
+
+[[lane]]
+points_m = [[5.95, 15.5], [5.95, 0.5]]
+width_m = 0.8
+one_way = true
+```
+
+```bash
+brant drive examples/drive-lanes.toml
+```
+
+![The robot drives to a room in the east in the southern lane of the corridor, and back in the northern one](../../figures/drive-lanes.svg)
+
+Lanes are green on `track.svg`, with arrows if they are one-way. They apply during goal driving, as zones do, and the robot drives as usual
+where there are none. See [lanes, some of them one-way](../../learn/rooms/driving.md#lanes-some-of-them-one-way) for details.
+
+### Sweep the floor
+
+With `[cover]`, the robot brings a tool over the floor once it has been at its goals, such as a brush or a sensor that looks down. The tool is
+round and in the middle of the robot. `corners_m` is the part of the floor to do, and the robot has to be in there by then, so name a goal
+there. The robot stays out of cells of the map that are only partly in there. Without it, the robot does all of the floor that it can get to, and no goal is needed. If
+it gave up a goal, it doesn't sweep, because it would begin at the wrong place. In `examples/drive-cover.toml` it is one room:
+
+```toml
+[[goal]]
+north_m = 3.0
+east_m = 2.5
+
+[cover]
+tool_width_m = 0.2
+corners_m = [[0.0, 0.0], [0.0, 5.0], [4.5, 5.0], [4.5, 0.0]]
+```
+
+```bash
+brant drive examples/drive-cover.toml
+```
+
+The end of what it prints says how much it has done:
+
+```text
+Its tool of 20 cm was over 99.4 % of the floor that it can reach.
+It touched nothing, and was never nearer than 8 cm to a wall.
+```
+
+![The robot drives into the room in the south-west and sweeps it in rows, up to a few dots at its edges](../../figures/drive-cover.svg)
+
+The red dots on `track.svg` are what is left. The robot sets out for it again as long as that brings something, at most ten times.
+The drive fails if a part larger than half the tool remains that it could get to. Unless `[route]` says otherwise, it keeps 10 cm from the furniture meanwhile, so that it gets
+closer than on its way to a goal. Closed zones stay closed, and lanes can't be combined with `[cover]`.
+
+The map stays as it is once the robot begins to sweep, so `map.yaml` and `map.record` are what it knew by then. The robot doesn't sweep what
+it hadn't seen until then, such as the floor behind a cupboard. See
+[the whole floor](../../learn/rooms/driving.md#over-a-whole-floor) for how the rows are laid.
+
+### Go onto a dock
+
+With `[dock]`, the robot goes onto a dock in the end, such as its charger. The pose is that of the docked robot. `shape_m` is what its
+lidar sees of the dock from there: a line of corners, each `[ahead, right]` of the robot in metres. The simulated rooms get a dock of this
+shape. In `examples/drive-dock.toml`, the robot goes to a room and then onto its charger:
+
+```toml
+[dock]
+north_m = 3.0
+east_m = 0.45
+heading_deg = 270.0
+shape_m = [[0.05, -0.25], [0.15, -0.15], [0.15, 0.15], [0.05, 0.25]]
+```
+
+```bash
+brant drive examples/drive-dock.toml
+```
+
+```text
+It docked at 194.3 s: 0.0 cm beside the middle, 0.4 cm too far or too short, and 0.4 degrees askew.
+```
+
+![The robot comes from a room in the north through the corridor, and drives onto the charger at the western wall](../../figures/drive-dock.svg)
+
+These are the true errors. The robot needs a shape with a bend, as a flat plate looks like any wall. Without `shape_m`, it docks by its map
+alone, which is good to a few centimetres. With `backwards = true`, it backs onto the dock.
+
+The collision guard is off on the last stretch, where it would keep the robot from the dock. The robot still stops for what is in its way,
+up to 10 cm before its place. It docks even if it gave up a goal or a part of the floor, but the drive has failed then. As for sweeping, the map stays as it is from then on, and no goal is needed. See
+[onto a dock](../../learn/rooms/driving.md#onto-a-dock) for how it finds the dock.
 
 ### Set route preferences
 
@@ -180,15 +293,15 @@ geodetic recording can be replayed with `brant fly` or `brant sail`.
 appears only when it stepped in):
 
 ```text
-The drive took 177.9 s. In the first 132.6 s, the robot mapped "office".
+The drive took 178.0 s. In the first 132.6 s, the robot mapped "office".
 
 goal  north (m)  east (m)  until (s)  off the goal (m)
 1          7.50      9.50      157.9              0.04
-2          3.00     13.50      176.9              0.06
+2          3.00     13.50      177.0              0.05
 
 error on the map     RMS  largest
-position (m)       0.007    0.021
-heading (degrees)  0.116    0.360
+position (m)       0.005    0.011
+heading (degrees)  0.082    0.298
 
 It touched nothing, and was never nearer than 6 cm to a wall.
 The log and the plots are in target/drive.
@@ -196,8 +309,8 @@ The log and the plots are in target/drive.
 
 ![The map of the office from above. A grey line goes into every room, and a blue one goes to the two goals](../../figures/drive.svg)
 
-The output folder contains `track.svg`, `drive.mcap` and the map that the robot made, `map.yaml` and `map.pgm`. A robot that
-[has a map](#start-on-a-map-of-an-earlier-drive) makes none. **The same command produces the same
+The output folder contains `track.svg`, `drive.mcap` and the map that the robot made, `map.yaml` and `map.pgm`, with
+the `map.record` to [map on](#map-on) another day. A robot that [has the `map.yaml` of a map](#start-on-a-map-of-an-earlier-drive) makes none. **The same command produces the same
 files, bit for bit, on the same machine.**
 
 Goals where the 24 cm-wide robot does not fit are refused:

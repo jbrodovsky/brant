@@ -1,7 +1,12 @@
 //! What finds the robot by its lidar: the map that it makes, or one that it has already.
 
-use brant_map::{LaserScan, Localizer, LocalizerConfig, Located, Mapper, MapperConfig, OccupancyGrid};
+use brant_map::{
+    GridConfig, LaserScan, Localizer, LocalizerConfig, Located, MapRecord, Mapper, MapperConfig, OccupancyGrid,
+};
 use strapdown::nalgebra::{Matrix3, Vector3};
+use strapdown::uom::si::angle::radian;
+use strapdown::uom::si::f64::{Angle, Length};
+use strapdown::uom::si::length::meter;
 use strapdown::{Micros, PlanarPose, PlanarStart, SensorSample, SourceId, TangentPlane};
 
 use super::DriveError;
@@ -14,6 +19,8 @@ pub const MAP: SourceId = SourceId(10);
 const BETWEEN_FIXES: Micros = Micros(1_000_000);
 /// What is taken for the errors of the map that the robot makes, in metres and radians. A [`Mapper`] doesn't say.
 const MAPPED_TO: (f64, f64) = (0.02, 0.01);
+/// How well the robot knows where it is when it stops mapping, in metres and radians.
+const KNOWN_TO: (f64, f64) = (0.05, 0.03);
 
 /// How the lidar knows where the robot is.
 pub(super) enum Finder {
@@ -23,6 +30,10 @@ pub(super) enum Finder {
     OnAMap {
         map: Box<OccupancyGrid>,
         localizer: Box<Localizer>,
+        /// What the map is made of, if the robot is to map on once it has been found.
+        record: Option<Box<MapRecord>>,
+        /// Whether it has been found.
+        is_found: bool,
     },
 }
 
@@ -46,12 +57,46 @@ impl Finder {
 
     /// Looks for the robot on `map`, near `start` at first.
     pub(super) fn on_a_map(map: OccupancyGrid, start: &PlanarStart) -> Result<Self, DriveError> {
+        Self::with(map, None, start)
+    }
+
+    /// The same on the map of this `record`. After [`Self::notice_found`], it maps on.
+    pub(super) fn on_a_record(record: MapRecord, start: &PlanarStart) -> Result<Self, DriveError> {
+        let map = record.map(GridConfig::default())?;
+        Self::with(map, Some(Box::new(record)), start)
+    }
+
+    fn with(map: OccupancyGrid, record: Option<Box<MapRecord>>, start: &PlanarStart) -> Result<Self, DriveError> {
         let mut localizer = Localizer::new(&map, LocalizerConfig::default())?;
         localizer.start_at(&start.pose, start.position_sigma, start.heading_sigma)?;
         Ok(Self::OnAMap {
             map: Box::new(map),
             localizer: Box::new(localizer),
+            record,
+            is_found: false,
         })
+    }
+
+    /// The robot has been found on its map. If it is to map on, it does so from the next scan.
+    pub(super) const fn notice_found(&mut self) {
+        if let Self::OnAMap { is_found, .. } = self {
+            *is_found = true;
+        }
+    }
+
+    /// Keeps the map as it is from now on, and finds the robot on it. A robot that works in one room for long would slowly turn the map
+    /// that it makes.
+    pub(super) fn keep_map(&mut self) -> Result<(), DriveError> {
+        let Self::Mapping(mapper) = self else { return Ok(()) };
+        let (position, heading) = KNOWN_TO;
+        let start = PlanarStart {
+            time: Micros(0),
+            pose: mapper.pose(),
+            position_sigma: Length::new::<meter>(position),
+            heading_sigma: Angle::new::<radian>(heading),
+        };
+        *self = Self::on_a_map(mapper.map()?.clone(), &start)?;
+        Ok(())
     }
 
     /// Takes a scan, and says where the robot was at its end. `None` while it doesn't know. `pose_at` is what else shows how the
@@ -63,8 +108,21 @@ impl Finder {
     ) -> Result<Option<Located>, DriveError> {
         match self {
             Self::Mapping(mapper) => mapper.step(scan, pose_at)?,
-            Self::OnAMap { localizer, .. } => {
-                localizer.step(scan, pose_at)?;
+            Self::OnAMap {
+                localizer,
+                record,
+                is_found,
+                ..
+            } => {
+                let located = localizer.step(scan, &pose_at)?.located();
+                if *is_found
+                    && let Some(located) = located
+                    && let Some(record) = record.take()
+                {
+                    let mut mapper = Mapper::go_on(*record, &located, MapperConfig::default())?;
+                    mapper.step(scan, pose_at)?;
+                    *self = Self::Mapping(Box::new(mapper));
+                }
             }
         }
         Ok(self.located())
@@ -96,6 +154,14 @@ impl Finder {
     /// Whether its map changes.
     pub(super) const fn is_mapping(&self) -> bool {
         matches!(self, Self::Mapping(_))
+    }
+
+    /// Everything that its map is made of, without what is double. Only while it maps, and once it has seen something.
+    pub(super) fn record(&self) -> Option<MapRecord> {
+        let Self::Mapping(mapper) = self else { return None };
+        let mut record = mapper.record()?;
+        record.thin();
+        Some(record)
     }
 
     pub(super) fn map(&mut self) -> Result<&OccupancyGrid, DriveError> {

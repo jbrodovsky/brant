@@ -1,0 +1,886 @@
+{
+ "brant": [
+  {
+   "goals": [
+    {
+     "how": "arrived",
+     "seconds": 24.32,
+     "off_m": 0.0261,
+     "nearest_m": 0.0741
+    },
+    {
+     "how": "arrived",
+     "seconds": 21.78,
+     "off_m": 0.0412,
+     "nearest_m": 0.0543
+    },
+    {
+     "how": "arrived",
+     "seconds": 30.2,
+     "off_m": 0.0352,
+     "nearest_m": 0.0623
+    },
+    {
+     "how": "arrived",
+     "seconds": 15.3,
+     "off_m": 0.0357,
+     "nearest_m": 0.1665
+    },
+    {
+     "how": "arrived",
+     "seconds": 19.62,
+     "off_m": 0.0223,
+     "nearest_m": 0.0528
+    },
+    {
+     "how": "arrived",
+     "seconds": 24.98,
+     "off_m": 0.0428,
+     "nearest_m": 0.1487
+    }
+   ],
+   "cost": {
+    "processor_s": 8.57,
+    "memory_mb": 15.437823999999999
+   }
+  },
+  {
+   "goals": [
+    {
+     "how": "arrived",
+     "seconds": 13.7,
+     "off_m": 0.044,
+     "nearest_m": 0.0576
+    },
+    {
+     "how": "arrived",
+     "seconds": 37.2,
+     "off_m": 0.0311,
+     "nearest_m": 0.0566
+    },
+    {
+     "how": "arrived",
+     "seconds": 34.2,
+     "off_m": 0.0368,
+     "nearest_m": 0.0593
+    },
+    {
+     "how": "arrived",
+     "seconds": 23.3,
+     "off_m": 0.0255,
+     "nearest_m": 0.0713
+    },
+    {
+     "how": "arrived",
+     "seconds": 14.4,
+     "off_m": 0.0268,
+     "nearest_m": 0.0564
+    },
+    {
+     "how": "arrived",
+     "seconds": 23.0,
+     "off_m": 0.0354,
+     "nearest_m": 0.0637
+    }
+   ],
+   "cost": {
+    "processor_s": 9.45,
+    "memory_mb": 14.815232
+   }
+  },
+  {
+   "goals": [
+    {
+     "how": "arrived",
+     "seconds": 25.8,
+     "off_m": 0.0264,
+     "nearest_m": 0.1492
+    },
+    {
+     "how": "arrived",
+     "seconds": 14.3,
+     "off_m": 0.0256,
+     "nearest_m": 0.0589
+    },
+    {
+     "how": "arrived",
+     "seconds": 22.11,
+     "off_m": 0.0329,
+     "nearest_m": 0.0592
+    },
+    {
+     "how": "arrived",
+     "seconds": 33.11,
+     "off_m": 0.041,
+     "nearest_m": 0.0621
+    },
+    {
+     "how": "arrived",
+     "seconds": 15.38,
+     "off_m": 0.0434,
+     "nearest_m": 0.1914
+    },
+    {
+     "how": "arrived",
+     "seconds": 32.9,
+     "off_m": 0.032,
+     "nearest_m": 0.0604
+    }
+   ],
+   "cost": {
+    "processor_s": 8.61,
+    "memory_mb": 15.630336
+   }
+  },
+  {
+   "goals": [
+    {
+     "how": "arrived",
+     "seconds": 32.8,
+     "off_m": 0.0331,
+     "nearest_m": 0.1319
+    },
+    {
+     "how": "arrived",
+     "seconds": 20.5,
+     "off_m": 0.0271,
+     "nearest_m": 0.0564
+    },
+    {
+     "how": "arrived",
+     "seconds": 23.5,
+     "off_m": 0.0326,
+     "nearest_m": 0.0615
+    },
+    {
+     "how": "arrived",
+     "seconds": 33.8,
+     "off_m": 0.0456,
+     "nearest_m": 0.0917
+    },
+    {
+     "how": "arrived",
+     "seconds": 14.8,
+     "off_m": 0.0395,
+     "nearest_m": 0.0774
+    },
+    {
+     "how": "arrived",
+     "seconds": 25.4,
+     "off_m": 0.0267,
+     "nearest_m": 0.0517
+    }
+   ],
+   "cost": {
+    "processor_s": 8.29,
+    "memory_mb": 14.9504
+   }
+  },
+  {
+   "goals": [
+    {
+     "how": "arrived",
+     "seconds": 36.6,
+     "off_m": 0.0337,
+     "nearest_m": 0.0618
+    },
+    {
+     "how": "arrived",
+     "seconds": 23.11,
+     "off_m": 0.0282,
+     "nearest_m": 0.0561
+    },
+    {
+     "how": "arrived",
+     "seconds": 20.79,
+     "off_m": 0.0364,
+     "nearest_m": 0.0621
+    },
+    {
+     "how": "arrived",
+     "seconds": 17.8,
+     "off_m": 0.0226,
+     "nearest_m": 0.06
+    },
+    {
+     "how": "arrived",
+     "seconds": 22.9,
+     "off_m": 0.0386,
+     "nearest_m": 0.1548
+    },
+    {
+     "how": "arrived",
+     "seconds": 15.3,
+     "off_m": 0.0453,
+     "nearest_m": 0.1879
+    }
+   ],
+   "cost": {
+    "processor_s": 7.33,
+    "memory_mb": 14.270463999999999
+   }
+  },
+  {
+   "goals": [
+    {
+     "how": "arrived",
+     "seconds": 13.42,
+     "off_m": 0.0486,
+     "nearest_m": 0.0588
+    },
+    {
+     "how": "arrived",
+     "seconds": 24.99,
+     "off_m": 0.0233,
+     "nearest_m": 0.1499
+    },
+    {
+     "how": "arrived",
+     "seconds": 24.61,
+     "off_m": 0.0395,
+     "nearest_m": 0.0572
+    },
+    {
+     "how": "arrived",
+     "seconds": 22.6,
+     "off_m": 0.025,
+     "nearest_m": 0.0589
+    },
+    {
+     "how": "arrived",
+     "seconds": 21.49,
+     "off_m": 0.036,
+     "nearest_m": 0.1101
+    },
+    {
+     "how": "arrived",
+     "seconds": 15.9,
+     "off_m": 0.0308,
+     "nearest_m": 0.0538
+    }
+   ],
+   "cost": {
+    "processor_s": 6.43,
+    "memory_mb": 14.938111999999999
+   }
+  },
+  {
+   "goals": [
+    {
+     "how": "arrived",
+     "seconds": 32.4,
+     "off_m": 0.0349,
+     "nearest_m": 0.1179
+    },
+    {
+     "how": "arrived",
+     "seconds": 17.9,
+     "off_m": 0.0214,
+     "nearest_m": 0.0602
+    },
+    {
+     "how": "arrived",
+     "seconds": 19.9,
+     "off_m": 0.0389,
+     "nearest_m": 0.0603
+    },
+    {
+     "how": "arrived",
+     "seconds": 34.9,
+     "off_m": 0.0435,
+     "nearest_m": 0.0584
+    },
+    {
+     "how": "arrived",
+     "seconds": 15.0,
+     "off_m": 0.0379,
+     "nearest_m": 0.0806
+    },
+    {
+     "how": "arrived",
+     "seconds": 21.0,
+     "off_m": 0.0264,
+     "nearest_m": 0.0631
+    }
+   ],
+   "cost": {
+    "processor_s": 7.87,
+    "memory_mb": 14.852096
+   }
+  },
+  {
+   "goals": [
+    {
+     "how": "arrived",
+     "seconds": 13.11,
+     "off_m": 0.0501,
+     "nearest_m": 0.0568
+    },
+    {
+     "how": "arrived",
+     "seconds": 22.12,
+     "off_m": 0.0264,
+     "nearest_m": 0.0568
+    },
+    {
+     "how": "arrived",
+     "seconds": 16.48,
+     "off_m": 0.0233,
+     "nearest_m": 0.0624
+    },
+    {
+     "how": "arrived",
+     "seconds": 23.8,
+     "off_m": 0.0421,
+     "nearest_m": 0.0635
+    },
+    {
+     "how": "arrived",
+     "seconds": 32.5,
+     "off_m": 0.0378,
+     "nearest_m": 0.0616
+    },
+    {
+     "how": "arrived",
+     "seconds": 15.9,
+     "off_m": 0.0317,
+     "nearest_m": 0.0617
+    }
+   ],
+   "cost": {
+    "processor_s": 6.59,
+    "memory_mb": 15.007743999999999
+   }
+  },
+  {
+   "goals": [
+    {
+     "how": "arrived",
+     "seconds": 32.51,
+     "off_m": 0.0322,
+     "nearest_m": 0.1246
+    },
+    {
+     "how": "arrived",
+     "seconds": 32.8,
+     "off_m": 0.046,
+     "nearest_m": 0.0607
+    },
+    {
+     "how": "arrived",
+     "seconds": 14.9,
+     "off_m": 0.0396,
+     "nearest_m": 0.082
+    },
+    {
+     "how": "arrived",
+     "seconds": 21.5,
+     "off_m": 0.0302,
+     "nearest_m": 0.0654
+    },
+    {
+     "how": "arrived",
+     "seconds": 14.4,
+     "off_m": 0.0234,
+     "nearest_m": 0.0585
+    },
+    {
+     "how": "arrived",
+     "seconds": 19.2,
+     "off_m": 0.0435,
+     "nearest_m": 0.0571
+    }
+   ],
+   "cost": {
+    "processor_s": 6.77,
+    "memory_mb": 14.319616
+   }
+  },
+  {
+   "goals": [
+    {
+     "how": "arrived",
+     "seconds": 34.91,
+     "off_m": 0.0362,
+     "nearest_m": 0.1446
+    },
+    {
+     "how": "arrived",
+     "seconds": 32.89,
+     "off_m": 0.0395,
+     "nearest_m": 0.0581
+    },
+    {
+     "how": "arrived",
+     "seconds": 15.3,
+     "off_m": 0.0474,
+     "nearest_m": 0.1751
+    },
+    {
+     "how": "arrived",
+     "seconds": 23.7,
+     "off_m": 0.0281,
+     "nearest_m": 0.0637
+    },
+    {
+     "how": "arrived",
+     "seconds": 19.8,
+     "off_m": 0.0383,
+     "nearest_m": 0.1083
+    },
+    {
+     "how": "arrived",
+     "seconds": 19.2,
+     "off_m": 0.0256,
+     "nearest_m": 0.059
+    }
+   ],
+   "cost": {
+    "processor_s": 8.12,
+    "memory_mb": 14.999552
+   }
+  }
+ ],
+ "nav2": [
+  {
+   "goals": [
+    {
+     "how": "arrived",
+     "seconds": 28.91,
+     "off_m": 0.0845,
+     "nearest_m": 0.2257
+    },
+    {
+     "how": "arrived",
+     "seconds": 31.22,
+     "off_m": 0.0989,
+     "nearest_m": 0.1692
+    },
+    {
+     "how": "arrived",
+     "seconds": 42.46,
+     "off_m": 0.1277,
+     "nearest_m": 0.2887
+    },
+    {
+     "how": "arrived",
+     "seconds": 21.26,
+     "off_m": 0.0598,
+     "nearest_m": 0.3467
+    },
+    {
+     "how": "arrived",
+     "seconds": 23.81,
+     "off_m": 0.0343,
+     "nearest_m": 0.3396
+    },
+    {
+     "how": "arrived",
+     "seconds": 32.71,
+     "off_m": 0.0374,
+     "nearest_m": 0.2041
+    }
+   ],
+   "cost": {
+    "processor_s": 115.63,
+    "memory_mb": 261.849088
+   }
+  },
+  {
+   "goals": [
+    {
+     "how": "arrived",
+     "seconds": 15.41,
+     "off_m": 0.0179,
+     "nearest_m": 0.2193
+    },
+    {
+     "how": "arrived",
+     "seconds": 46.71,
+     "off_m": 0.1344,
+     "nearest_m": 0.1117
+    },
+    {
+     "how": "arrived",
+     "seconds": 43.81,
+     "off_m": 0.0658,
+     "nearest_m": 0.0874
+    },
+    {
+     "how": "arrived",
+     "seconds": 32.71,
+     "off_m": 0.1263,
+     "nearest_m": 0.1613
+    },
+    {
+     "how": "arrived",
+     "seconds": 20.26,
+     "off_m": 0.0747,
+     "nearest_m": 0.3119
+    },
+    {
+     "how": "arrived",
+     "seconds": 30.61,
+     "off_m": 0.056,
+     "nearest_m": 0.3353
+    }
+   ],
+   "cost": {
+    "processor_s": 127.92999999999999,
+    "memory_mb": 266.129408
+   }
+  },
+  {
+   "goals": [
+    {
+     "how": "arrived",
+     "seconds": 30.31,
+     "off_m": 0.0973,
+     "nearest_m": 0.167
+    },
+    {
+     "how": "arrived",
+     "seconds": 20.86,
+     "off_m": 0.085,
+     "nearest_m": 0.2977
+    },
+    {
+     "how": "arrived",
+     "seconds": 28.71,
+     "off_m": 0.0571,
+     "nearest_m": 0.3243
+    },
+    {
+     "how": "arrived",
+     "seconds": 46.17,
+     "off_m": 0.0914,
+     "nearest_m": 0.2082
+    },
+    {
+     "how": "arrived",
+     "seconds": 20.61,
+     "off_m": 0.0518,
+     "nearest_m": 0.3306
+    },
+    {
+     "how": "arrived",
+     "seconds": 43.86,
+     "off_m": 0.0931,
+     "nearest_m": 0.1526
+    }
+   ],
+   "cost": {
+    "processor_s": 139.38,
+    "memory_mb": 262.131712
+   }
+  },
+  {
+   "goals": [
+    {
+     "how": "arrived",
+     "seconds": 33.31,
+     "off_m": 0.1373,
+     "nearest_m": 0.2561
+    },
+    {
+     "how": "arrived",
+     "seconds": 28.56,
+     "off_m": 0.0497,
+     "nearest_m": 0.3091
+    },
+    {
+     "how": "arrived",
+     "seconds": 29.91,
+     "off_m": 0.0255,
+     "nearest_m": 0.3138
+    },
+    {
+     "how": "arrived",
+     "seconds": 51.41,
+     "off_m": 0.0519,
+     "nearest_m": 0.215
+    },
+    {
+     "how": "arrived",
+     "seconds": 19.16,
+     "off_m": 0.0227,
+     "nearest_m": 0.3292
+    },
+    {
+     "how": "arrived",
+     "seconds": 37.56,
+     "off_m": 0.0851,
+     "nearest_m": 0.1477
+    }
+   ],
+   "cost": {
+    "processor_s": 147.05999999999997,
+    "memory_mb": 264.925184
+   }
+  },
+  {
+   "goals": [
+    {
+     "how": "arrived",
+     "seconds": 51.14,
+     "off_m": 0.0979,
+     "nearest_m": 0.0735
+    },
+    {
+     "how": "arrived",
+     "seconds": 28.46,
+     "off_m": 0.0586,
+     "nearest_m": 0.0844
+    },
+    {
+     "how": "arrived",
+     "seconds": 24.96,
+     "off_m": 0.1376,
+     "nearest_m": 0.3356
+    },
+    {
+     "how": "arrived",
+     "seconds": 21.91,
+     "off_m": 0.0535,
+     "nearest_m": 0.315
+    },
+    {
+     "how": "arrived",
+     "seconds": 31.01,
+     "off_m": 0.0524,
+     "nearest_m": 0.1887
+    },
+    {
+     "how": "arrived",
+     "seconds": 22.66,
+     "off_m": 0.0511,
+     "nearest_m": 0.321
+    }
+   ],
+   "cost": {
+    "processor_s": 130.07000000000002,
+    "memory_mb": 262.578176
+   }
+  },
+  {
+   "goals": [
+    {
+     "how": "arrived",
+     "seconds": 11.56,
+     "off_m": 0.0191,
+     "nearest_m": 0.3599
+    },
+    {
+     "how": "arrived",
+     "seconds": 36.61,
+     "off_m": 0.0502,
+     "nearest_m": 0.1067
+    },
+    {
+     "how": "arrived",
+     "seconds": 30.26,
+     "off_m": 0.1183,
+     "nearest_m": 0.0589
+    },
+    {
+     "how": "arrived",
+     "seconds": 29.16,
+     "off_m": 0.0731,
+     "nearest_m": 0.054
+    },
+    {
+     "how": "arrived",
+     "seconds": 30.01,
+     "off_m": 0.1107,
+     "nearest_m": 0.3059
+    },
+    {
+     "how": "arrived",
+     "seconds": 20.86,
+     "off_m": 0.1133,
+     "nearest_m": 0.3394
+    }
+   ],
+   "cost": {
+    "processor_s": 114.49,
+    "memory_mb": 264.564736
+   }
+  },
+  {
+   "goals": [
+    {
+     "how": "arrived",
+     "seconds": 36.46,
+     "off_m": 0.1744,
+     "nearest_m": 0.2055
+    },
+    {
+     "how": "arrived",
+     "seconds": 24.41,
+     "off_m": 0.08,
+     "nearest_m": 0.3202
+    },
+    {
+     "how": "arrived",
+     "seconds": 27.51,
+     "off_m": 0.0474,
+     "nearest_m": 0.1927
+    },
+    {
+     "how": "arrived",
+     "seconds": 43.61,
+     "off_m": 0.0703,
+     "nearest_m": 0.2014
+    },
+    {
+     "how": "arrived",
+     "seconds": 22.56,
+     "off_m": 0.0708,
+     "nearest_m": 0.3407
+    },
+    {
+     "how": "arrived",
+     "seconds": 33.21,
+     "off_m": 0.0942,
+     "nearest_m": 0.1967
+    }
+   ],
+   "cost": {
+    "processor_s": 138.72,
+    "memory_mb": 262.20544
+   }
+  },
+  {
+   "goals": [
+    {
+     "how": "arrived",
+     "seconds": 11.41,
+     "off_m": 0.0209,
+     "nearest_m": 0.3631
+    },
+    {
+     "how": "arrived",
+     "seconds": 27.81,
+     "off_m": 0.251,
+     "nearest_m": 0.0511
+    },
+    {
+     "how": "arrived",
+     "seconds": 25.86,
+     "off_m": 0.0505,
+     "nearest_m": 0.1277
+    },
+    {
+     "how": "arrived",
+     "seconds": 35.26,
+     "off_m": 0.1117,
+     "nearest_m": 0.3146
+    },
+    {
+     "how": "arrived",
+     "seconds": 41.51,
+     "off_m": 0.0809,
+     "nearest_m": 0.3297
+    },
+    {
+     "how": "arrived",
+     "seconds": 20.91,
+     "off_m": 0.1458,
+     "nearest_m": 0.3333
+    }
+   ],
+   "cost": {
+    "processor_s": 118.86999999999999,
+    "memory_mb": 266.19494399999996
+   }
+  },
+  {
+   "goals": [
+    {
+     "how": "arrived",
+     "seconds": 32.36,
+     "off_m": 0.1636,
+     "nearest_m": 0.314
+    },
+    {
+     "how": "arrived",
+     "seconds": 42.56,
+     "off_m": 0.0778,
+     "nearest_m": 0.3504
+    },
+    {
+     "how": "arrived",
+     "seconds": 20.21,
+     "off_m": 0.0393,
+     "nearest_m": 0.3216
+    },
+    {
+     "how": "arrived",
+     "seconds": 34.21,
+     "off_m": 0.1077,
+     "nearest_m": 0.1574
+    },
+    {
+     "how": "arrived",
+     "seconds": 16.06,
+     "off_m": 0.0488,
+     "nearest_m": 0.1911
+    },
+    {
+     "how": "arrived",
+     "seconds": 25.72,
+     "off_m": 0.055,
+     "nearest_m": 0.3585
+    }
+   ],
+   "cost": {
+    "processor_s": 124.19999999999999,
+    "memory_mb": 261.79584
+   }
+  },
+  {
+   "goals": [
+    {
+     "how": "arrived",
+     "seconds": 46.96,
+     "off_m": 0.0547,
+     "nearest_m": 0.141
+    },
+    {
+     "how": "arrived",
+     "seconds": 45.61,
+     "off_m": 0.0551,
+     "nearest_m": 0.1178
+    },
+    {
+     "how": "arrived",
+     "seconds": 23.21,
+     "off_m": 0.0535,
+     "nearest_m": 0.328
+    },
+    {
+     "how": "arrived",
+     "seconds": 28.96,
+     "off_m": 0.1083,
+     "nearest_m": 0.129
+    },
+    {
+     "how": "arrived",
+     "seconds": 29.56,
+     "off_m": 0.1332,
+     "nearest_m": 0.2865
+    },
+    {
+     "how": "arrived",
+     "seconds": 29.46,
+     "off_m": 0.1494,
+     "nearest_m": 0.1429
+    }
+   ],
+   "cost": {
+    "processor_s": 116.78999999999999,
+    "memory_mb": 263.766016
+   }
+  }
+ ]
+}

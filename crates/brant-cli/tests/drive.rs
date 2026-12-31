@@ -8,15 +8,16 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{self, Command};
 
-use brant_cli::config::{DriveFile, DriveRouteConfig, MapConfig, MavlinkConfig, Output, PlaceConfig};
+use brant_cli::config::{DriveFile, DriveRouteConfig, DriveSource, MapConfig, MavlinkConfig, Output, PlaceConfig};
 use brant_cli::drive::{
-    DriveConfig, DriveError, DriveStart, DriveSummary, ScanRecord, Stopped, run, run_extended, run_with,
+    Area, DriveConfig, DriveError, DriveStart, DriveSummary, ScanRecord, Stopped, Sweep, run, run_extended, run_with,
 };
 use brant_cli::extension::{Cause, Extended, Extension, ExtensionSummary, Participant, Record, RunStart, Step, Table};
 use brant_cli::scene::SceneRecord;
 use brant_devices::{PrintedTag, TagCamera, TagCameraConfig};
 use brant_map::{Mapper, MapperConfig, PoseHistory};
 use brant_route::Reason;
+use brant_route::{Lane, Traffic};
 use brant_tags::{Camera, DetectorConfig, Locator, LocatorConfig, Mounting, Picture, Tag, find_tags};
 use brant_world::{FloorPlan, LidarConfig, LidarRobot, MotionSensors, Seen, Surroundings, navigator, position};
 use strapdown::nalgebra::Vector2;
@@ -43,6 +44,13 @@ walls = [
 way = [[2.0, 1.0], [2.0, 6.0], [3.0, 6.0]]
 "#;
 
+/// The robot sees into the closet through a gap of 20 cm, but is wider than that.
+fn with_a_gap_in_the_closet() -> String {
+    let wall = "[[0.0, 6.4], [1.6, 6.4], [1.6, 8.0]]";
+    let gap = "[[0.0, 6.4], [1.6, 6.4], [1.6, 7.1]], [[1.6, 7.3], [1.6, 8.0]]";
+    TWO_ROOMS.replace(wall, gap).replace("[3.0, 6.0]]", "[2.0, 7.5]]")
+}
+
 /// A new empty folder for the output of one test.
 fn folder(name: &str) -> PathBuf {
     let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("drive").join(name);
@@ -61,6 +69,9 @@ fn drive(plan: &str, goals: &[[f64; 2]], output: &Path) -> DriveConfig {
         start: DriveStart::EmptyMap,
         goals: goals.iter().copied().map(Vector2::from).collect(),
         zones: Vec::new(),
+        lanes: Vec::new(),
+        cover: None,
+        dock: None,
         mavlink: None,
         motion: MotionSensors::wheels(),
         lidar: LidarConfig::small(),
@@ -88,6 +99,236 @@ fn it_maps_two_rooms_and_drives_where_it_is_told() {
     let plot = fs::read_to_string(folder.join("track.svg")).unwrap();
     assert_eq!(plot.matches("<circle").count(), 2);
     assert!(folder.join("map.yaml").exists() && folder.join("map.pgm").exists());
+}
+
+/// After its goal in the second of the two rooms, it sweeps the first half of that, up to the closet.
+#[test]
+fn it_sweeps_the_floor_of_its_config() {
+    let folder = folder("cover");
+    let area = Area::new(
+        [[0.0, 4.1], [0.0, 6.4], [4.0, 6.4], [4.0, 4.1]]
+            .map(Vector2::from)
+            .to_vec(),
+    )
+    .unwrap();
+    let mut config = drive(TWO_ROOMS, &[[2.0, 5.2]], &folder);
+    config.cover = Some(Sweep {
+        tool: Length::new::<centimeter>(20.0),
+        area: Some(area),
+    });
+    let mut way = Vec::new();
+    let summary = run_with(&config, |robot, seen| {
+        way.push((robot.now(), position(&robot.pose())));
+        seen
+    });
+    let summary = summary.unwrap();
+    assert!(summary.is_success(), "{summary}");
+    let floor = summary.floor.as_ref().unwrap();
+    assert!(floor.is_finished && floor.done > 0.97, "{summary}");
+    assert!(
+        summary.to_string().contains("Its tool of 20 cm was over 9"),
+        "{summary}"
+    );
+    way.retain(|(now, _)| *now > summary.goals[0].end && *now < floor.end);
+    assert!(
+        way.iter().all(|(_, place)| (4.1..6.4).contains(&place.y)),
+        "it stays there"
+    );
+    // By the truth, and not by its map: what is 30 cm from the walls and the edge.
+    let steps = |from: f64, to: f64| {
+        (0..)
+            .map(move |step| from + 0.05 * f64::from(step))
+            .take_while(move |at| *at < to)
+    };
+    let missed = steps(0.3, 3.7).flat_map(|north| steps(4.4, 6.1).map(move |east| Vector2::new(north, east)));
+    let missed = missed.filter(|spot| way.iter().all(|(_, place)| (place - spot).norm() > 0.1));
+    let missed: Vec<_> = missed.collect();
+    assert!(missed.len() < 25, "at most 1 % of 2,300 spots: {missed:?}");
+    assert!(folder.join("map.yaml").exists() && folder.join("map.record").exists());
+    let plot = fs::read_to_string(folder.join("track.svg")).unwrap();
+    assert_eq!(plot.matches("fill=\"#d93025\"").count(), floor.left.len());
+}
+
+/// It would begin somewhere else than it was told to.
+#[test]
+fn it_does_not_sweep_if_it_gave_up_a_goal() {
+    let plan = with_a_gap_in_the_closet();
+    let mut config = drive(&plan, &[[0.8, 7.2], [2.0, 5.2]], &folder("cover-given-up"));
+    config.cover = Some(Sweep {
+        tool: Length::new::<centimeter>(20.0),
+        area: None,
+    });
+    let summary = run(&config).unwrap();
+    assert_eq!(summary.goals.len(), 2, "{summary}");
+    assert_eq!(summary.goals[0].gave_up, Some(Reason::NoWay));
+    let floor = summary.floor.as_ref().unwrap();
+    assert!(floor.done.abs() < 1e-9 && !floor.is_finished && !summary.is_success());
+    assert!(summary.to_string().contains("It isn't done."), "{summary}");
+}
+
+#[test]
+fn a_floor_that_cannot_be_swept_is_refused() {
+    let sweep = |centimeters| {
+        Some(Sweep {
+            tool: Length::new::<centimeter>(centimeters),
+            area: None,
+        })
+    };
+    let mut config = drive(TWO_ROOMS, &[], &folder("bad-cover"));
+    config.cover = sweep(60.0);
+    let refused = run(&config).unwrap_err().to_string();
+    assert!(refused.starts_with("[cover]: "), "{refused}");
+    config.cover = sweep(20.0);
+    let line = vec![Vector2::new(1.0, 1.0), Vector2::new(3.0, 1.0)];
+    config.lanes = vec![Lane::new(line, Length::new::<meter>(0.8), Traffic::BothWays).unwrap()];
+    assert!(matches!(run(&config), Err(DriveError::CoverAndLanes)));
+    let line = vec![Vector2::new(1.0, 1.0), Vector2::new(3.0, 1.0)];
+    assert!(matches!(Area::new(line), Err(DriveError::CoverArea(_))));
+}
+
+/// The charger stands in the second of the two rooms, at its southern wall.
+const DOCK: &str = r"
+    [dock]
+    north_m = 0.45
+    east_m = 5.3
+    heading_deg = 180.0
+    shape_m = [[0.05, -0.25], [0.15, -0.15], [0.15, 0.15], [0.05, 0.25]]
+";
+
+fn drive_to_dock(dock: &str, folder: &Path) -> Result<DriveConfig, DriveError> {
+    drive_to_dock_in(TWO_ROOMS, dock, folder)
+}
+
+fn drive_to_dock_in(plan: &str, dock: &str, folder: &Path) -> Result<DriveConfig, DriveError> {
+    let rooms = folder.with_extension("toml");
+    fs::create_dir_all(folder.parent().unwrap()).unwrap();
+    fs::write(&rooms, plan).unwrap();
+    let mut file = DriveFile::new(folder.to_owned());
+    file.source = DriveSource::Simulator {
+        seed: 1,
+        rooms: Some(rooms),
+        surroundings: None,
+    };
+    let config: toml::Table = toml::from_str(dock).unwrap();
+    file.dock = Some(config["dock"].clone().try_into().unwrap());
+    DriveConfig::try_from(&file)
+}
+
+#[test]
+fn it_docks_in_the_end() {
+    let folder = folder("dock");
+    let summary = run(&drive_to_dock(DOCK, &folder).unwrap()).unwrap();
+    assert!(summary.is_success(), "{summary}");
+    let docked = summary.docked.unwrap();
+    let [ahead, aside] = docked.off.map(|off| off.get::<centimeter>().abs());
+    assert!(ahead < 2.0 && aside < 1.0, "{summary}");
+    assert!(docked.askew.get::<degree>().abs() < 2.0, "{summary}");
+    assert!(summary.to_string().contains("It docked at "), "{summary}");
+    assert!(folder.join("map.record").exists());
+}
+
+/// It has to get home, but the drive has failed.
+#[test]
+fn it_docks_even_if_it_gave_something_up() {
+    let plan = with_a_gap_in_the_closet();
+    let mut config = drive_to_dock_in(&plan, DOCK, &folder("dock-given-up")).unwrap();
+    config.goals = vec![Vector2::new(0.8, 7.2)];
+    config.cover = Some(Sweep {
+        tool: Length::new::<centimeter>(20.0),
+        area: None,
+    });
+    let summary = run(&config).unwrap();
+    assert_eq!(summary.goals[0].gave_up, Some(Reason::NoWay), "{summary}");
+    assert!(!summary.floor.as_ref().unwrap().is_finished, "{summary}");
+    assert_eq!(summary.docked.unwrap().gave_up, None, "{summary}");
+    assert!(!summary.is_success(), "{summary}");
+}
+
+/// By its map alone, and backwards. The lidar would see a dock behind the robot as well.
+#[test]
+fn it_backs_onto_a_dock_that_it_does_not_see() {
+    let folder = folder("dock-by-map");
+    let dock = "[dock]\nnorth_m = 0.5\neast_m = 5.3\nheading_deg = 0.0\nbackwards = true";
+    let summary = run(&drive_to_dock(dock, &folder).unwrap()).unwrap();
+    assert!(summary.is_success(), "{summary}");
+    let docked = summary.docked.unwrap();
+    assert!(
+        docked.off.iter().all(|off| off.get::<centimeter>().abs() < 5.0),
+        "{summary}"
+    );
+}
+
+#[test]
+fn a_dock_without_a_bend_is_refused() {
+    let flat = DOCK.replace(
+        "[[0.05, -0.25], [0.15, -0.15], [0.15, 0.15], [0.05, 0.25]]",
+        "[[0.15, -0.15], [0.15, 0.15]]",
+    );
+    let refused = drive_to_dock(&flat, &folder("dock-flat")).unwrap_err();
+    assert!(matches!(refused, DriveError::DockShape(_)), "{refused}");
+    // In a wall.
+    let config = drive_to_dock(&DOCK.replace("0.45", "-2.0"), &folder("dock-outside")).unwrap();
+    let refused = run(&config).unwrap_err().to_string();
+    assert!(refused.starts_with("[dock]: "), "{refused}");
+}
+
+/// In the corridor of the office, everybody keeps to the right.
+#[test]
+fn it_keeps_to_the_lanes_of_its_config() {
+    let folder = folder("lanes");
+    let mut file = DriveFile::new(folder.clone());
+    let config: toml::Table = toml::from_str(
+        r"
+        [[lane]]
+        points_m = [[5.05, 0.5], [5.05, 15.5]]
+        width_m = 0.8
+        one_way = true
+        [[lane]]
+        points_m = [[5.95, 15.5], [5.95, 0.5]]
+        width_m = 0.8
+        one_way = true
+        ",
+    )
+    .unwrap();
+    file.lane = config["lane"].clone().try_into().unwrap();
+    file.goal = [[3.0, 13.5], [3.0, 2.5]]
+        .map(|[north_m, east_m]| PlaceConfig { north_m, east_m })
+        .to_vec();
+    let mut way = Vec::new();
+    let summary = run_with(&DriveConfig::try_from(&file).unwrap(), |robot, seen| {
+        way.push((robot.now(), position(&robot.pose())));
+        seen
+    });
+    let summary = summary.unwrap();
+    assert!(summary.is_success(), "{summary}");
+    let there = summary.goals[0].end;
+    // Well inside of the corridor, away from the doors.
+    let is_in_corridor = |place: &Vector2<f64>| (4.6..6.4).contains(&place.x) && (4.0..12.0).contains(&place.y);
+    let in_corridor = |is_back: bool| {
+        let driven = way
+            .iter()
+            .filter(move |(now, _)| *now > summary.mapped && (*now > there) == is_back);
+        driven
+            .map(|(_, place)| *place)
+            .filter(is_in_corridor)
+            .collect::<Vec<_>>()
+    };
+    let (out, back) = (in_corridor(false), in_corridor(true));
+    assert!(out.len() > 1_000 && back.len() > 1_000);
+    assert!(
+        out.iter().all(|place| place.x < 5.5),
+        "to the east in the southern lane"
+    );
+    assert!(
+        back.iter().all(|place| place.x > 5.5),
+        "to the west in the northern one"
+    );
+    let plot = fs::read_to_string(folder.join("track.svg")).unwrap();
+    assert_eq!(plot.matches("stroke=\"#188038\"").count(), 4);
+
+    file.lane[1].width_m = 0.0;
+    let refused = DriveConfig::try_from(&file).unwrap_err().to_string();
+    assert!(refused.starts_with("lane number 2: "), "{refused}");
 }
 
 #[test]
@@ -225,10 +466,7 @@ fn a_drive_that_ends_with_an_error_leaves_the_older_log_and_plot() {
 
 #[test]
 fn it_gives_up_a_goal_without_a_way_and_goes_to_the_next() {
-    // It sees into the closet through a gap of 20 cm, but is wider than that.
-    let wall = "[[0.0, 6.4], [1.6, 6.4], [1.6, 8.0]]";
-    let gap = "[[0.0, 6.4], [1.6, 6.4], [1.6, 7.1]], [[1.6, 7.3], [1.6, 8.0]]";
-    let plan = TWO_ROOMS.replace(wall, gap).replace("[3.0, 6.0]]", "[2.0, 7.5]]");
+    let plan = with_a_gap_in_the_closet();
     let summary = run(&drive(&plan, &[[0.8, 7.2], [1.0, 1.0]], &folder("closet")));
     let summary = summary.unwrap();
     assert!(!summary.is_success());
@@ -255,6 +493,13 @@ fn it_says_what_is_wrong_with_the_settings() {
     config.output.solution_interval_s = -1.0;
     let error = run(&config).unwrap_err().to_string();
     assert_eq!(error, "[output]: solution_interval_s: it must be zero or more seconds");
+    let output = folder("route-without-speed");
+    let mut config = drive(TWO_ROOMS, &[[1.0, 1.0]], &output);
+    config.route.speed_m_s = Some(0.0);
+    // Without its lidar, it would stop long before it needs to know a way.
+    let error = run_with(&config, |_, _| Vec::new()).unwrap_err().to_string();
+    assert_eq!(error, "[route]: speed_m_s: it must be finite and more than zero");
+    assert!(!output.exists(), "it says so before it drives");
     let error = run(&drive(TWO_ROOMS, &[[1.0, 4.05]], &folder("in-a-wall"))).unwrap_err();
     assert_eq!(
         error.to_string(),
@@ -736,8 +981,46 @@ fn a_robot_with_a_map_drives_from_where_it_is_told_to_be() {
         );
         // It turns on the spot until it knows where it is.
         assert!(summary.mapped < Micros(15_000_000), "{name}: {summary}");
-        assert!(!folder.join("map.yaml").exists(), "the map is the one that it had");
+        for file in ["map.yaml", "map.record"] {
+            assert!(!folder.join(file).exists(), "the map is the one that it had");
+        }
     }
+}
+
+/// The second drive writes the map anew, with what stands there now, and a third can go on with it.
+#[test]
+fn a_robot_goes_on_with_the_record_of_a_map() {
+    let start = on_the_map_of("record-before", [0.1, -0.1, 5.0]);
+    let DriveStart::SavedMap { mut map, pose, .. } = start else {
+        panic!("{start:?}")
+    };
+    let mut sizes = Vec::new();
+    for name in ["record-second", "record-third"] {
+        map.set_file_name("map.record");
+        let folder = folder(name);
+        let start = DriveStart::SavedMap {
+            map: map.clone(),
+            pose,
+            position_sigma: Length::new::<meter>(0.15),
+            heading_sigma: Angle::new::<degree>(6.0),
+        };
+        let summary = run(&DriveConfig {
+            start,
+            ..drive(ROOMS_AROUND_THE_ROBOT, &GOALS, &folder)
+        })
+        .unwrap();
+        assert!(summary.is_success() && summary.had_map, "{summary}");
+        let error = summary.position_error.largest.get::<centimeter>();
+        assert!(error < 12.0, "{summary}");
+        assert!(folder.join("map.yaml").exists() && folder.join("map.pgm").exists());
+        map = folder.join("map.record");
+        sizes.push(fs::metadata(&map).unwrap().len());
+    }
+    // What is double is taken out, so the same way again doesn't add as much again.
+    let [second, third] = sizes[..] else {
+        panic!("{sizes:?}")
+    };
+    assert!(third < second + second / 10, "{sizes:?}");
 }
 
 /// Without tags and an IMU, too. The lidar alone has to find the error of the start.
