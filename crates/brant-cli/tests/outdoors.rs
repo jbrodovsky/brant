@@ -105,6 +105,23 @@ fn it_crosses_a_yard_that_is_nowhere_on_the_earth() {
     assert!(summary.is_success(), "{summary}");
 }
 
+/// Its map has drifted by then, so it must not go by that: it would jump by metres, and might never fit its fixes again.
+#[test]
+fn it_goes_on_by_its_motion_when_gnss_goes_on_a_field() {
+    let changes = [
+        ["surroundings = \"examples/yard.toml\"\n", ""],
+        ["seed = 1\n", "seed = 3\n"],
+        ["begin_s = 0, duration_s = 12", "begin_s = 120, duration_s = 60"],
+        ["cell_m = 0.1", "cell_m = 0.25"],
+        ["north_m = 40.0\neast_m = 15.0", "north_m = 100.0\neast_m = 20.0"],
+        ["[[goal]]\nnorth_m = 12.0\neast_m = 32.0\n", ""],
+        ["north_m = 8.5\neast_m = 2.5", "north_m = 100.0\neast_m = 100.0"],
+    ];
+    let summary = run(&drive("gone", &changes).unwrap()).unwrap();
+    assert!(summary.is_success(), "{summary}");
+    assert!(farthest_off(&summary) < 1.0, "{summary}");
+}
+
 /// The walls hold the map there, and the map is better than any fix.
 #[test]
 fn gnss_does_not_spoil_a_drive_in_a_building() {

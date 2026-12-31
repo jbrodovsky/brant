@@ -710,12 +710,12 @@ impl<'a> Drive<'a> {
         }
         let corrections = self.finder.corrections();
         // The navigation believes the map before GNSS, so it gets nothing from a map that has drifted.
-        let is_adrift = self.finder.is_adrift();
+        let drift = self.finder.drift();
         let here = self.pose_at(points.taken_at());
         let known_to = self.pilot.known_to();
         let located = located.filter(|located| {
             self.fixes
-                .trusts(points.taken_at(), &located.pose, is_adrift, &here, known_to)
+                .trusts(points.taken_at(), &located.pose, drift, &here, known_to)
         });
         let fix = located.and_then(|located| self.fixes.next(points.taken_at(), &located, corrections));
         for sample in fix.into_iter().flatten() {
