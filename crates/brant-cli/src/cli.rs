@@ -1178,8 +1178,7 @@ fn budget_by_runs(
 ) -> Result<Results, Box<dyn Error>> {
     check_config_reports([html, json], config)?;
     let loaded = budget::BudgetConfig::read(config)?;
-    let protected: Vec<_> = loaded.mission_file().into_iter().chain(loaded.route_file()).collect();
-    check_report_paths([html, json], &protected)?;
+    check_report_paths([html, json], &loaded.files())?;
     let summary = loaded.run(runs)?;
     let text = summary.to_string();
     if let Some(path) = html {

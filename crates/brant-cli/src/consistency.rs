@@ -8,6 +8,7 @@ use std::fmt;
 use std::path::Path;
 
 use strapdown::Micros;
+use strapdown::estimate::consistency::chi_squared_bounds;
 use strapdown::uom::si::{angle, length, velocity};
 use strapdown_cli::simulation::{Batch, Consistency, ErrorSizes, Run, RunResult};
 use strapdown_cli::table::table;
@@ -17,6 +18,10 @@ use crate::study::{StudyConfig, StudyError, StudyRun, run_many};
 
 /// About so many moments of a run are looked at. With more, chance explains more in each.
 const MOMENTS: usize = 20;
+/// How many directions a vehicle has in space.
+const IN_SPACE: u8 = 3;
+/// How often an estimator that is as wrong as it says is called something else, as in strapdown.
+const FALSE_ALARM: f64 = 0.05;
 
 /// What many runs of a config say of its estimator. Its `Display` is what `brant doctor consistency` prints.
 #[derive(Clone, Debug, PartialEq)]
@@ -30,6 +35,8 @@ pub struct ConsistencyStudy {
     /// The same runs at every full second. What a study of them says at so many moments is by chance too often, but their errors show
     /// when the largest one was.
     pub each_second: Batch,
+    /// In how many directions the estimator stated an uncertainty, where that were the fewest. See [`ScoredMoment::directions`].
+    pub directions: u8,
 }
 
 /// A run that ended too early.
@@ -101,12 +108,30 @@ impl ConsistencyStudy {
             failed,
             over_time: (0..some.len()).filter_map(|index| over_runs(&looks, index)).collect(),
             each_second: batch_at(name, &finished, &every).0,
+            directions: looks
+                .iter()
+                .flatten()
+                .map(|moment| moment.directions)
+                .min()
+                .unwrap_or(IN_SPACE),
         })
     }
 
     /// Whether the estimator was as wrong as it said, by the runs that came to their end.
+    ///
+    /// The square of an error in a single direction varies more than the average over three. So the range of chance is that of the number
+    /// with the fewest [`directions`](Self::directions), and a little wide for the others.
     pub fn consistency(&self) -> Option<Consistency> {
-        self.batch.consistency(0)
+        let mut consistency = self.batch.consistency(0)?;
+        if self.directions < IN_SPACE {
+            let runs = u32::try_from(self.batch.runs.len()).ok()?;
+            // As in strapdown, each number has its part of the false alarms: a position, a velocity and an attitude at each moment.
+            let numbers = consistency.moments.len().saturating_mul(3).max(1);
+            let probability = 1.0 - FALSE_ALARM / numbers as f64;
+            let squares = runs.saturating_mul(self.directions.max(1).into());
+            consistency.range = chi_squared_bounds(squares, 1, probability).ok()?;
+        }
+        Some(consistency)
     }
 
     /// How many times as large as stated the errors of the position, the velocity and the attitude were, over all moments: 1 is right.
@@ -410,5 +435,60 @@ impl fmt::Display for Sensitivity {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use strapdown_cli::simulation::{ErrorOverRun, Nees, RunErrors};
+
+    use super::*;
+
+    /// A run whose estimator states something in so many `directions`, with an attitude of this `nees` at each of the `seconds`.
+    fn score(seconds: &[u64], directions: u8, nees: f64) -> Score {
+        let sizes = sizes([1.0; 3]);
+        let moment = |second: &u64| ScoredMoment {
+            time: Micros(second.saturating_mul(EVERY.0)),
+            sizes,
+            stated: sizes,
+            nees: Nees {
+                position: 3.0,
+                velocity: 3.0,
+                attitude: nees,
+                accel_bias: None,
+                gyro_bias: None,
+            },
+            directions,
+        };
+        Score {
+            moments: seconds.iter().map(moment).collect(),
+            errors: RunErrors {
+                horizontal: ErrorOverRun::default(),
+                height: ErrorOverRun::default(),
+                velocity: ErrorOverRun::default(),
+                tilt: ErrorOverRun::default(),
+                heading: ErrorOverRun::default(),
+            },
+            measurements: Vec::new(),
+        }
+    }
+
+    /// The square of an error in one direction varies more than the average over three, so chance explains more of it.
+    #[test]
+    fn chance_explains_more_of_a_heading_than_of_an_attitude() {
+        let is_consistent = |directions| {
+            let runs = (0..20).map(|seed| StudyRun {
+                seed,
+                result: Ok(score(&[0, 1], directions, 3.0 * 1.7)),
+            });
+            let study = ConsistencyStudy::of("one", runs.collect()).unwrap();
+            let is_consistent = study.consistency().unwrap().is_consistent();
+            // A program is told the same.
+            let written = &crate::results::consistency(&study)["estimator"]["consistency"];
+            assert_eq!(written["is_consistent"], is_consistent);
+            is_consistent
+        };
+        assert!(is_consistent(1));
+        assert!(!is_consistent(3));
     }
 }

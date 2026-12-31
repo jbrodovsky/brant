@@ -13,8 +13,8 @@ use super::error::{FlightError, Section};
 use super::sensors;
 use super::world::Outages;
 use crate::config::{
-    ArmingConfig, EstimatorConfig, EstimatorKind, LocalFrameConfig, MavlinkConfig, NavigationStartConfig, OutageConfig,
-    PoseSensorConfig, SensorsConfig,
+    ArmingConfig, BlocksConfig, EstimatorConfig, EstimatorKind, LocalFrameConfig, MavlinkConfig, NavigationStartConfig,
+    OutageConfig, PoseSensorConfig, SensorsConfig,
 };
 use crate::planar::start_on;
 
@@ -249,6 +249,10 @@ impl LocalNavigation {
         let section = Section::new("[estimator]");
         if settings.kind != EstimatorKind::Ekf {
             return Err(section.refuse("kind: in a local frame, there is only `ekf`"));
+        }
+        if settings.blocks != BlocksConfig::NONE {
+            let problem = "blocks: the navigator for a local frame always has the same states. Remove this";
+            return Err(section.refuse(problem));
         }
         settings
             .ins_config()
