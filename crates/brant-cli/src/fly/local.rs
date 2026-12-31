@@ -255,6 +255,12 @@ impl LocalNavigation {
             let problem = "blocks: the navigator for a local frame always has the same states. Remove this";
             return Err(section.refuse(problem));
         }
+        if let Some(own) = &settings.own_states {
+            let name = own.states().name;
+            let problem =
+                format!("blocks: the navigator for a local frame can't have the states of `{name}`. Remove them");
+            return Err(section.refuse(problem));
+        }
         if settings.scheme != Scheme::Single {
             return Err(section.refuse("scheme: a local frame has no GNSS receivers, so there is only `single`"));
         }
