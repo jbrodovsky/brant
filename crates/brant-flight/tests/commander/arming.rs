@@ -435,3 +435,55 @@ fn a_source_that_is_heard_takes_the_place_of_what_was_told() {
         Some(PositionSource::Gnss)
     );
 }
+
+/// Between two checks it repeats the last one, but a request is always checked with what is known now.
+#[test]
+fn it_can_be_checked_less_often_than_it_steps() {
+    let mut bench = Bench::ready();
+    bench.commander.check_every(Micros(1_000_000));
+    assert_eq!(disarmed(&bench.step().status).ready, Ok(()));
+    // The next check is 249 steps after this one.
+    bench.without_imu = true;
+    let changes = (0..500)
+        .map(|_| disarmed(&bench.step().status).ready.is_ok())
+        .collect::<Vec<_>>();
+    let last_ready = changes.iter().rposition(|is_ready| *is_ready).unwrap();
+    assert_eq!(
+        (last_ready + 2) % 250,
+        0,
+        "only a check changes the answer: {last_ready}"
+    );
+    assert!(changes.iter().skip(last_ready + 1).all(|is_ready| !is_ready));
+
+    let mut bench = Bench::ready();
+    bench.commander.check_every(Micros(60_000_000));
+    bench.step();
+    bench.without_imu = true;
+    assert_eq!(disarmed(&bench.go_on(20.0).status).ready, Ok(()));
+    assert!(matches!(
+        bench.commander.request(Request::Arm),
+        Err(Refusal::NotReady(_))
+    ));
+
+    // What it is told to do counts at once.
+    bench.without_imu = false;
+    bench.commander.load(demo_mission_with_radius(50.0)).unwrap();
+    assert!(disarmed(&bench.step().status).ready.is_err());
+}
+
+#[test]
+fn it_can_wait_until_its_heading_is_good_enough_for_the_take_off() {
+    for (sigma, waits, is_ready) in [
+        (20.0, false, true),
+        (20.0, true, false),
+        (14.0, true, false),
+        (13.0, true, true),
+    ] {
+        let limits = allowing_a_heading_of(15.0);
+        let mut bench = Bench::by(StandIn::default(), Micros(0), told(1.0, sigma), limits);
+        bench.commander.load(demo_mission()).unwrap();
+        bench.commander.wait_for_heading(waits);
+        let ready = disarmed(&bench.go_on(20.0).status).ready;
+        assert_eq!(ready.is_ok(), is_ready, "{sigma} degrees, {waits}: {ready:?}");
+    }
+}

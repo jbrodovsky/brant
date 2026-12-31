@@ -38,7 +38,7 @@ use super::odometry::check_origin;
 use super::parts::AnyCourseLaw;
 use super::recorder::{Moment, Recorder};
 use super::sources::{ErrorSource, Sources};
-use super::start_uncertainty::{Shown, unknown_heading};
+use super::start_uncertainty::{LONGEST_SEARCH, Shown, finds_north, unknown_heading};
 use super::summary::{FlightSummary, FlightTotal};
 use super::trust::limits;
 use super::tuning::Tuning;
@@ -56,7 +56,7 @@ use crate::signals::SignalRecorder;
 use strapdown_cli::log::FlightTruth;
 use strapdown_cli::magnetic_field::earth_magnetic_field;
 
-/// How long the vehicle may take until it can be armed. It needs some seconds of fixes for that.
+/// How long the vehicle may take until it can be armed, unless it looks for north. It needs some seconds of fixes for that.
 const LONGEST_WAIT: Micros = Micros(120_000_000);
 /// How long the vehicle is still there after a flight that a ground station commands.
 const GOODBYE: Micros = Micros(5_000_000);
@@ -354,6 +354,8 @@ struct MissionFlight<V: MissionVehicle> {
     world: V::World,
     around: Around,
     commander: AnyCommander<V>,
+    /// How long it may take until it can be armed.
+    longest_wait: Micros,
     /// The law that steers along a leg, which a ground station can tune while the vehicle is disarmed.
     tuning: Tuning,
     link: Link,
@@ -423,7 +425,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
         setup.check_room()?;
         setup.check_estimator()?;
         let estimator_start = Rc::new(Cell::new(None));
-        let mut commander = commander(&setup, Rc::clone(&estimator_start))?;
+        let (mut commander, longest_wait) = commander(&setup, Rc::clone(&estimator_start))?;
         let guidance = Section::new("[guidance]");
         let laws = V::path_laws(setup.speed()).map_err(|fault| guidance.refuse(fault))?;
         let tuning = Tuning::new(*setup.guidance, laws);
@@ -457,6 +459,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
             world,
             around,
             commander,
+            longest_wait,
             tuning,
             link,
             from_outside: Vec::new(),
@@ -521,7 +524,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
     fn wait_and_fly(&mut self) -> Result<(), BadEnd> {
         while self.estimator_start.get().is_none() {
             self.step()?;
-            if self.expected.is_some() && self.world.time() >= LONGEST_WAIT {
+            if self.expected.is_some() && self.world.time() >= self.longest_wait {
                 return Err(BadEnd::NotReady {
                     reasons: self.link.watch().not_ready(),
                 });
@@ -905,18 +908,20 @@ struct FrameParts<P> {
     pilot: P,
     alignment: AnyAligner,
     make_estimator: MakeEstimator,
+    /// Whether its heading comes from the rotation of the Earth, and gets better while it stands.
+    looks_for_north: bool,
     health_limits: HealthLimits,
     lost_limits: LostLimits,
     return_height: Length,
     outside: OutsideLimits,
 }
 
-/// The commander with the parts that `setup` asks for. With every arming, the state that the estimator starts with goes
+/// The commander with the parts that `setup` asks for, and how long it may take until it can be armed. With every arming, the state that the estimator starts with goes
 /// to `estimator_start`.
 fn commander<V: MissionVehicle>(
     setup: &Setup<'_, V>,
     estimator_start: Rc<Cell<Option<StartState>>>,
-) -> Result<AnyCommander<V>, FlightError> {
+) -> Result<(AnyCommander<V>, Micros), FlightError> {
     let guidance = Section::new("[guidance]");
     let laws = V::path_laws(setup.speed()).map_err(|fault| guidance.refuse(fault))?;
     let follower = PathFollower::new(AnyCourseLaw::new(setup.guidance, &laws)?);
@@ -936,10 +941,16 @@ fn commander<V: MissionVehicle>(
     let (alignment, make_estimator, pilot) = (parts.alignment, parts.make_estimator, parts.pilot);
     let mut commander = Commander::new(alignment, make_estimator, follower, setup.law.clone(), pilot, settings)
         .map_err(|fault| Section::new("[vehicle]").refuse(fault))?;
+    commander.wait_for_heading(parts.looks_for_north);
     if let Site::Local(site) = &setup.site {
         commander.go_without_sources(!site.has_sources);
     }
-    Ok(commander)
+    let longest_wait = if parts.looks_for_north {
+        LONGEST_SEARCH
+    } else {
+        LONGEST_WAIT
+    };
+    Ok((commander, longest_wait))
 }
 
 /// Where a vehicle on the Earth has its start from: from its sensors, or else from whoever puts it there.
@@ -951,7 +962,9 @@ struct ToldStart {
 impl ToldStart {
     /// What it is told is wrong by as much as an estimator's start [in the air](world::estimator_start). A heading that nobody knows is
     /// wrong by its standard deviation as well.
-    fn new<V: MissionVehicle>(setup: &Setup<'_, V>, plane: &TangentPlane) -> Self {
+    ///
+    /// Nobody has to tell it a heading if its IMU `finds_north`.
+    fn new<V: MissionVehicle>(setup: &Setup<'_, V>, plane: &TangentPlane, finds_north: bool) -> Self {
         let sigmas = setup.start_sigmas;
         let start = world::estimator_start(setup.world.state(), plane, setup.sources, sigmas);
         let heading = (plane.axes().inverse() * start.attitude).roll_pitch_heading().heading;
@@ -968,6 +981,8 @@ impl ToldStart {
             });
         let heading_from = if setup.shown.heading {
             HeadingOrigin::Magnetometer
+        } else if finds_north && sigmas.heading >= unknown_heading() {
+            HeadingOrigin::EarthRate
         } else {
             HeadingOrigin::Stated(StatedHeading {
                 heading: heading + error,
@@ -994,7 +1009,16 @@ fn parts_on_the_earth<V: MissionVehicle>(
     let field = earth_magnetic_field(&start.place.to_ecef(), world::date(setup.estimator.date)?);
     let field = field.map_err(|error| Section::new("[source]").refuse(error))?;
     let settings = setup.estimator.settings();
-    let told = ToldStart::new(setup, &start.plane);
+    let noises: Result<Vec<_>, _> = settings.iter().map(|imu| Ok(imu.ins_config()?.noise)).collect();
+    let noises = noises.map_err(|error: NavError| section.refuse(error))?;
+    let gyro_bias = setup.start_sigmas.gyro_bias;
+    let latitude = start.place.latitude();
+    let (health_limits, lost_limits) = limits(setup.arming, setup.failsafe, (HealthLimits::default(), V::lost()))?;
+    let most_heading = health_limits.heading;
+    let all_find_north = noises
+        .iter()
+        .all(|noise| finds_north(noise, gyro_bias, latitude, most_heading));
+    let told = ToldStart::new(setup, &start.plane, all_find_north);
     let align = |settings: &EstimatorConfig| {
         let ins = InsConfig {
             magnetic_field: Some(field),
@@ -1019,11 +1043,11 @@ fn parts_on_the_earth<V: MissionVehicle>(
         estimator_start.set(Some(*starts.as_ref()));
         Ok(estimator)
     });
-    let (health_limits, lost_limits) = limits(setup.arming, setup.failsafe, (HealthLimits::default(), V::lost()))?;
     Ok(FrameParts {
         pilot: pilot.clone(),
         alignment,
         make_estimator,
+        looks_for_north: told.heading_from == HeadingOrigin::EarthRate,
         health_limits,
         lost_limits,
         return_height: Length::new::<length::meter>(RETURN_HEIGHT),
@@ -1086,6 +1110,7 @@ fn parts_in_a_local_frame<V: MissionVehicle>(
         pilot: style.pilot.clone(),
         alignment: AnyAligner::Local(Box::new(alignment)),
         make_estimator,
+        looks_for_north: false,
         health_limits,
         lost_limits,
         return_height: style.return_height,

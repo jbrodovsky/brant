@@ -2026,7 +2026,7 @@
         },
         "gyro_bias_walk_rad_s_per_sqrt_s": {
           "default": null,
-          "description": "The random walk of the gyroscope bias, in rad/s per square root of a second. `None` is that of a part of your own, if its file\nstates one, and 0.000001 for any other.\nUnit: rad/s per square root of s. Default: `0.000001`, or what the file of your own part states.",
+          "description": "The random walk of the gyroscope bias, in rad/s per square root of a second. `None` is that of a part of your own, if its file\nstates one, that of a grade such as `tactical` if it is less, and 0.000001 for any other.\nUnit: rad/s per square root of s. Default: `0.000001`, or what a better grade or the file of your own part states.",
           "format": "double",
           "type": [
             "number",
@@ -3941,7 +3941,7 @@
         },
         "gyro_bias_rad_s": {
           "default": null,
-          "description": "Of the bias of each gyroscope, in rad/s. A vehicle that waits for a mission measures the bias, and uses this\nnumber to tell a bias from a movement.\nUnit: rad/s. Default: 0.001 rad/s.",
+          "description": "Of the bias of each gyroscope, in rad/s. A vehicle that waits for a mission measures the bias, and uses this\nnumber to tell a bias from a movement. Without a magnetometer, it also says whether the vehicle can find north by the\nrotation of the Earth.\nUnit: rad/s. Default: 0.001 rad/s, or for a vehicle that waits, that of a better grade of IMU.",
           "format": "double",
           "type": [
             "number",
@@ -3950,7 +3950,7 @@
         },
         "heading_deg": {
           "default": null,
-          "description": "Of the heading, in degrees. For legs, and for a vehicle that waits for a mission without a magnetometer or another source of\nits heading. On the Earth, its heading is unknown if you leave this out, and `[arming]` keeps it on the ground.\nUnit: degrees. Default: 2 degrees for legs, 1 degree in a local frame; otherwise see the description.",
+          "description": "Of the heading, in degrees. For legs, and for a vehicle that waits for a mission without a magnetometer or another source of\nits heading. If you leave this out on the Earth, a vehicle with a `tactical` IMU or a better one finds north by the rotation\nof the Earth. With any other, its heading is unknown, and `[arming]` keeps it on the ground.\nUnit: degrees. Default: 2 degrees for legs, 1 degree in a local frame; otherwise see the description.",
           "format": "double",
           "type": [
             "number",
