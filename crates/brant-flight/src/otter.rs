@@ -37,26 +37,84 @@ pub fn properties() -> PropellerBoatProperties {
     }
 }
 
+/// How a [`PidSteering`] turns a boat to its heading and keeps its speed.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SteeringTuning {
+    /// An error of the heading shrinks to about a third in this time.
+    pub heading_time: Time,
+    /// How much torque each rad/s of a wrong turn asks for, in N m s/rad.
+    pub turn: f64,
+    /// How fast that torque grows for each rad/s of a wrong turn, in N m/rad.
+    pub turn_integral: f64,
+    /// How much thrust each m/s of a wrong speed asks for, in N s/m.
+    pub speed: f64,
+    /// How fast that thrust grows for each m/s of a wrong speed, in N/m.
+    pub speed_integral: f64,
+}
+
 /// How it turns to its heading and keeps its speed.
 ///
 /// With the water that moves along, it takes 86 N to speed it up by 1 m/s in a second, and 43 N m to turn it faster by 1 rad/s in a
 /// second. The gains make its speed follow within about a second, and its turn within a third of that.
 ///
 /// The turn has to be that fast: at 1.5 m/s and more, the boat doesn't hold its course by itself, but turns ever more to one side.
+pub fn tuning() -> SteeringTuning {
+    SteeringTuning {
+        heading_time: Time::new::<time::second>(2.0),
+        turn: 130.0,
+        turn_integral: 100.0,
+        speed: 90.0,
+        speed_integral: 60.0,
+    }
+}
+
+/// What steers it, with its [usual numbers](tuning) and the limits of its propellers.
 ///
 /// # Errors
 ///
 /// None in practice: the numbers are good.
 pub fn steering() -> Result<PidSteering, ControlFault> {
+    steering_with(&tuning())
+}
+
+/// The same with other numbers.
+///
+/// # Errors
+///
+/// Returns a [`ControlFault::Setting`] if a number isn't finite or isn't more than zero, but for the integral of the turn, which can
+/// be zero. The one of the speed can't, because the drag of the water is steady.
+pub fn steering_with(tuning: &SteeringTuning) -> Result<PidSteering, ControlFault> {
+    let is_positive = |number: f64| number.is_finite() && number > 0.0;
+    for (number, reason) in [
+        (
+            tuning.heading_time.value,
+            "the time for the heading isn't a positive number",
+        ),
+        (tuning.turn, "the gain of the turn isn't a positive number"),
+        (tuning.speed, "the gain of the speed isn't a positive number"),
+        (
+            tuning.speed_integral,
+            "the integral gain of the speed isn't a positive number",
+        ),
+    ] {
+        if !is_positive(number) {
+            return Err(ControlFault::Setting(reason));
+        }
+    }
+    if !tuning.turn_integral.is_finite() || tuning.turn_integral < 0.0 {
+        return Err(ControlFault::Setting(
+            "the integral gain of the turn is below zero, or isn't a number",
+        ));
+    }
     let controller = |proportional: f64, integral: f64, most: f64| {
         let gains = Gains::parallel(proportional, integral, 0.0)?;
         Ok::<_, ControlFault>(Pid::new(gains, OutputLimits::symmetric(most)?))
     };
     Ok(PidSteering::new(
-        Time::new::<time::second>(2.0),
+        tuning.heading_time,
         properties().max_turn_rate,
-        controller(130.0, 100.0, MOST_TORQUE)?,
-        controller(90.0, 60.0, MOST_THRUST)?,
+        controller(tuning.turn, tuning.turn_integral, MOST_TORQUE)?,
+        controller(tuning.speed, tuning.speed_integral, MOST_THRUST)?,
     )?)
 }
 

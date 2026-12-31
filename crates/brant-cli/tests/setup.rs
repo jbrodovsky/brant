@@ -10,14 +10,16 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use brant_cli::config::{
-    AirspeedConfig, ArmingConfig, BaroConfig, BoatConfig, ControllerConfig, CurrentConfig, DriveFile, DriveRouteConfig,
-    DriveSource, EstimatorConfig, FenceConfig, FlightConfig, FlightSource, GnssConfig, GoalConfig, GroundConfig,
-    GuidanceConfig, HeightsConfig, HillConfig, ImuChipConfig, ImuConfig, ImuFailureConfig, ImuFailureKind, ItemConfig,
-    LegConfig, LidarSensorConfig, LocalFrameConfig, MagConfig, MapConfig, MavlinkConfig, MissionConfig, MissionSource,
-    MountingConfig, NavigationConfig, NavigationStartConfig, OdometryConfig, OdometryKind, OdometrySensorConfig,
-    OriginConfig, OutageConfig, PlaceConfig, PoseConfig, PoseSensorConfig, RangeConfig, ReceiverConfig, RecordConfig,
-    RobotConfig, RouteConfig, RouteStartConfig, SailConfig, SailSource, SensorsConfig, StartConfig, StartHeadingConfig,
-    TagConfig, TagUncertaintyConfig, TagsConfig, VehicleConfig, WavesConfig, WindConfig, ZoneConfig,
+    AirspeedConfig, ArmingConfig, BaroConfig, BoatConfig, CameraSensorConfig, ControllerConfig, CurrentConfig,
+    DriveFile, DriveRouteConfig, DriveSource, EstimatorConfig, FenceConfig, FixedWingResponseConfig, FlightConfig,
+    FlightSource, FlightVehicleConfig, GnssConfig, GoalConfig, GroundConfig, GuidanceConfig, HeightsConfig, HillConfig,
+    ImuChipConfig, ImuConfig, ImuFailureConfig, ImuFailureKind, ItemConfig, LegConfig, LidarSensorConfig,
+    LocalFrameConfig, MagConfig, MapConfig, MavlinkConfig, MissionConfig, MissionSource, MountingConfig,
+    MultirotorResponseConfig, NavigationConfig, NavigationStartConfig, OdometryConfig, OdometryKind,
+    OdometrySensorConfig, OriginConfig, OutageConfig, PlaceConfig, PoseConfig, PoseSensorConfig, RangeConfig,
+    ReceiverConfig, RecordConfig, RobotConfig, RouteConfig, RouteStartConfig, SailConfig, SailSource, SensorsConfig,
+    SignalsConfig, StartConfig, StartHeadingConfig, SteeringConfig, TagConfig, TagUncertaintyConfig, TagsConfig,
+    ToldImuConfig, VehicleConfig, WavesConfig, WindConfig, ZoneConfig,
 };
 use brant_cli::drive::{self, DriveConfig};
 use brant_cli::fly;
@@ -59,6 +61,8 @@ fn possible<C: DeserializeOwned>(text: &str) -> Vec<String> {
         return Vec::new();
     };
     let names = names.lines().next().unwrap();
+    // An IMU can also be a part of one's own, and then the message names the key `parts`. That is no name of an IMU.
+    let names = names.split(", or a part from").next().unwrap();
     names.split('`').skip(1).step_by(2).map(str::to_owned).collect()
 }
 
@@ -117,6 +121,20 @@ fn sensors_without_a_lidar() -> Vec<String> {
     sensors
 }
 
+/// The keys of an IMU without what its estimator is told, which a drive can't change.
+fn imu_of_a_drive() -> Vec<String> {
+    let mut keys = keys::<ImuConfig>();
+    keys.retain(|key| key != "estimator");
+    keys
+}
+
+/// The same without the camera, which sees no water yet.
+fn sensors_of_a_boat() -> Vec<String> {
+    let mut sensors = sensors_without_a_lidar();
+    sensors.retain(|key| key != "camera");
+    sensors
+}
+
 /// The keys of `[navigation]` that a flight or a trip has a use for: a drive alone has an origin.
 fn navigation_of_a_mission() -> Vec<String> {
     let mut keys = keys::<NavigationConfig>();
@@ -152,18 +170,21 @@ fn the_template_of_a_flight_has_every_key_and_every_choice() {
         ("navigation.start", keys::<NavigationStartConfig>()),
         ("navigation.pose", keys::<PoseConfig>()),
         ("sensors.imu", keys::<ImuConfig>()),
+        ("sensors.imu.estimator", keys::<ToldImuConfig>()),
         ("sensors.odometry", keys::<OdometrySensorConfig>()),
         ("sensors.gnss", keys::<GnssConfig>()),
         ("sensors.baro", keys::<BaroConfig>()),
         ("sensors.mag", keys::<MagConfig>()),
         ("sensors.airspeed", keys::<AirspeedConfig>()),
         ("sensors.range", keys::<RangeConfig>()),
-        ("vehicle", keys::<VehicleConfig>()),
+        ("vehicle.response", keys::<MultirotorResponseConfig>()),
+        ("vehicle.response", keys::<FixedWingResponseConfig>()),
+        ("sensors.camera", keys::<CameraSensorConfig>()),
         ("estimator", keys_of_an_estimator()),
         ("arming", keys::<ArmingConfig>()),
-        ("controller", keys::<ControllerConfig>()),
         ("mission", keys::<MissionSource>()),
         ("mavlink", keys::<MavlinkConfig>()),
+        ("signals", keys::<SignalsConfig>()),
         ("mavlink.odometry", keys::<OdometryConfig>()),
         ("output", keys::<brant_cli::config::Output>()),
     ] {
@@ -172,16 +193,16 @@ fn the_template_of_a_flight_has_every_key_and_every_choice() {
     assert_has_kinds(template, "source", &kinds::<FlightSource>());
     assert_has_kinds(template, "source.wind", &kinds::<WindConfig>());
     assert_has_kinds(template, "guidance", &kinds::<GuidanceConfig>());
+    assert_has_kinds(template, "vehicle", &kinds::<FlightVehicleConfig>());
+    assert_has_kinds(template, "controller", &kinds::<ControllerConfig>());
     assert_has_kinds(template, "leg", &kinds::<LegConfig>());
     for kinds in [
-        possible::<VehicleConfig>("kind = 'no_such_kind'"),
         possible::<EstimatorConfig>("kind = 'no_such_kind'"),
         possible::<EstimatorConfig>("kind = 'ekf'\nimu = 'no_such_imu'"),
         possible::<EstimatorConfig>("kind = 'ekf'\nlate_measurements = 'no_such_way'"),
         possible::<ImuConfig>("model = 'no_such_model'"),
         possible::<OdometrySensorConfig>("kind = 'no_such_kind'"),
         possible::<ImuFailureConfig>("kind = 'no_such_kind'"),
-        possible::<ControllerConfig>("kind = 'no_such_kind'"),
         possible::<NavigationConfig>("frame = 'no_such_frame'"),
         possible::<PoseConfig>("kind = 'no_such_kind'"),
         possible::<LegConfig>(
@@ -249,7 +270,7 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
     let template = FileKind::Drive.template();
     for (section, keys) in [
         ("", keys::<DriveFile>()),
-        ("sensors.imu", keys::<ImuConfig>()),
+        ("sensors.imu", imu_of_a_drive()),
         ("sensors.odometry", keys::<OdometrySensorConfig>()),
         ("sensors.lidar", keys::<LidarSensorConfig>()),
         ("vehicle", keys::<RobotConfig>()),
@@ -260,6 +281,7 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
         ("goal", keys::<PlaceConfig>()),
         ("zone", keys::<ZoneConfig>()),
         ("mavlink", keys::<MavlinkConfig>()),
+        ("signals", keys::<SignalsConfig>()),
         ("output", keys::<brant_cli::config::Output>()),
     ] {
         assert_has_keys(template, section, &keys);
@@ -295,7 +317,7 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
         ]
         .contains(&section)
             && !section.starts_with("sensors.tags")
-            && !["rooms", "surroundings", "path"].contains(&key)
+            && !["parts", "rooms", "surroundings", "path"].contains(&key)
     });
     assert!(
         with(&|section, _| section == "navigation.start")
@@ -309,7 +331,13 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
     assert_eq!((options.zones.len(), config.zones.len()), (1, 0));
     // The noise is that of the IMU's model to two digits.
     let imu = with(&|section, key| section == "sensors.imu" && !key.contains("_noise_"));
-    assert_eq!(imu.sensors.unwrap().imu, vec![ImuConfig::default()]);
+    let default = ImuConfig::default();
+    let stated = ImuConfig {
+        accel_bias_walk_m_s2_per_sqrt_s: Some(default.accel_bias_walk()),
+        gyro_bias_walk_rad_s_per_sqrt_s: Some(default.gyro_bias_walk()),
+        ..default
+    };
+    assert_eq!(imu.sensors.unwrap().imu, vec![stated]);
 }
 
 #[test]
@@ -323,8 +351,9 @@ fn the_template_of_a_trip_has_every_key_and_the_true_defaults() {
         ("navigation", navigation_of_a_mission()),
         ("navigation.start", keys::<NavigationStartConfig>()),
         ("navigation.pose", keys::<PoseConfig>()),
-        ("sensors", sensors_without_a_lidar()),
+        ("sensors", sensors_of_a_boat()),
         ("sensors.imu", keys::<ImuConfig>()),
+        ("sensors.imu.estimator", keys::<ToldImuConfig>()),
         ("sensors.odometry", keys::<OdometrySensorConfig>()),
         ("sensors.gnss", keys::<GnssConfig>()),
         ("sensors.baro", keys::<BaroConfig>()),
@@ -332,10 +361,12 @@ fn the_template_of_a_trip_has_every_key_and_the_true_defaults() {
         ("sensors.airspeed", keys::<AirspeedConfig>()),
         ("sensors.range", keys::<RangeConfig>()),
         ("vehicle", keys::<BoatConfig>()),
+        ("vehicle.steering", keys::<SteeringConfig>()),
         ("estimator", keys_of_an_estimator()),
         ("arming", keys::<ArmingConfig>()),
         ("mission", keys::<MissionSource>()),
         ("mavlink", keys::<MavlinkConfig>()),
+        ("signals", keys::<SignalsConfig>()),
         ("output", keys::<brant_cli::config::Output>()),
     ] {
         assert_has_keys(template, section, &keys);
@@ -345,7 +376,9 @@ fn the_template_of_a_trip_has_every_key_and_the_true_defaults() {
     // The estimator and the sensors are those of a flight, where they are checked, down to their numbers.
     let of = |template, part: &str| {
         let lines = with_sections(template).into_iter();
-        let lines = lines.filter(|(name, line)| name.starts_with(part) && key_of(line).is_some());
+        // A boat can't have a camera yet.
+        let lines =
+            lines.filter(|(name, line)| name.starts_with(part) && name != "sensors.camera" && key_of(line).is_some());
         lines.map(|(name, line)| (name, line.to_owned())).collect::<Vec<_>>()
     };
     for part in ["estimator", "sensors"] {
@@ -499,11 +532,19 @@ fn with_options(template: &str, are_meant: impl Fn(usize) -> bool) -> String {
     lines.collect::<Vec<_>>().join("\n")
 }
 
+fn possible_for_a_multirotor(key: &str) -> bool {
+    keys::<MultirotorResponseConfig>().iter().any(|known| known == key)
+}
+
 /// The keys that only some kinds have, so that they can't be taken in by themselves.
 fn is_of_another_kind(section: &str, key: &str) -> bool {
-    section == "source.wind"
+    // Its file is nowhere, too.
+    (section.is_empty() && key == "parts")
+        || section == "source.wind"
         || (section == "source" && ["path", "align"].contains(&key))
         || (section == "guidance" && key != "lookahead_m")
+        || (section == "controller" && key.starts_with("integral"))
+        || (section == "vehicle.response" && !possible_for_a_multirotor(key))
 }
 
 #[test]
@@ -518,10 +559,13 @@ fn each_option_that_is_commented_out_has_its_default() {
         // Their heads are commented out, too.
         let is_another_part = [
             "mission",
+            "signals",
             "mavlink",
             "mavlink.odometry",
             "sensors",
             "sensors.odometry",
+            "sensors.camera",
+            "sensors.imu.estimator",
             "source.imu_failure",
             "navigation.start",
             "navigation.pose",
@@ -550,6 +594,41 @@ fn each_option_that_is_commented_out_has_its_default() {
         count += 1;
     }
     assert!(count > 20, "only {count}");
+}
+
+/// Whoever takes these lines in tells the estimator what it knew anyway.
+#[test]
+fn what_the_template_tells_the_estimator_of_an_imu_is_the_truth() {
+    for (kind, name) in [(FileKind::Flight, "flight"), (FileKind::Sail, "sail")] {
+        let told: ToldImuConfig = read(&section_with(kind.template(), "sensors.imu.estimator", None));
+        let of_template = ImuConfig::default();
+        let model = of_template.model.errors().with_vibration(of_template.noise_scale);
+        assert_eq!(told.imu, Some(of_template.model), "{name}");
+        assert_eq!(told.imu_noise_scale, Some(of_template.noise_scale), "{name}");
+        let told_and_true = [
+            (told.accel_noise_m_s2_per_sqrt_hz, model.accel_noise.si()),
+            (told.gyro_noise_rad_s_per_sqrt_hz, model.gyro_noise.si()),
+            (told.accel_bias_walk_m_s2_per_sqrt_s, of_template.accel_bias_walk()),
+            (told.gyro_bias_walk_rad_s_per_sqrt_s, of_template.gyro_bias_walk()),
+        ];
+        for (told, is) in told_and_true {
+            assert!((told.unwrap() / is - 1.0).abs() < 0.01, "{name}: {told:?} is {is}");
+        }
+    }
+}
+
+/// Whoever takes the lines of the camera in gets one with its true numbers, and nothing else changes.
+#[test]
+fn the_defaults_of_the_camera_are_true() {
+    let template = FileKind::Flight.template();
+    let sections = with_sections(template);
+    let text = with_options(template, |number| {
+        let (section, line) = &sections[number];
+        section == "sensors.camera" && (key_of(line).is_some() || line.starts_with("#["))
+    });
+    let mut expected: FlightConfig = read(template);
+    expected.sensors.as_mut().unwrap().camera = Some(CameraSensorConfig::default());
+    assert_eq!(read::<FlightConfig>(&text), expected);
 }
 
 /// Whoever takes the lines of a local frame in gets motion capture with its true numbers, and nothing of the start changes.

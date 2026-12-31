@@ -3,7 +3,7 @@
 use strapdown::uom::si::f64::{AngularVelocity, Force, Length, Time, Velocity};
 use strapdown::{AngularRate, Body, Ltp, Rot, TorqueVector, Vec3};
 
-use crate::{ControlFault, FlightState, Motion};
+use crate::{ControlFault, ControlLoop, FlightState, Motion};
 
 /// How much of the course rate that a vehicle can fly a path gets. See [`Vehicle::max_course_rate`].
 pub(crate) const PART_OF_COURSE_RATE: f64 = 0.8;
@@ -159,5 +159,13 @@ pub trait Vehicle {
     /// - [`ControlFault::AirspeedNotBelieved`] with one that the vehicle ignores.
     fn check_airspeed(&self, _now: &FlightState) -> Result<(), ControlFault> {
         Ok(())
+    }
+
+    /// Shows `see` the control loops with which the vehicle finds its [`motion`](Self::motion), for a viewer.
+    ///
+    /// By default, that is one that isn't a diagram. **A type that wraps another vehicle must
+    /// pass this on to it**, or nobody sees the diagrams of that one.
+    fn each_loop(&self, see: &mut dyn FnMut(ControlLoop<'_>)) {
+        see(ControlLoop::undrawn("motion"));
     }
 }

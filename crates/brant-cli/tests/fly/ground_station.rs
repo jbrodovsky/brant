@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use brant_cli::config::{DriveRouteConfig, FlightConfig, MavlinkConfig, MissionSource, Output};
 use brant_cli::drive::{self, DriveConfig, DriveStart};
 use brant_cli::extension::Table;
-use brant_cli::fly::{self, FlightError, FlightSummary};
+use brant_cli::fly::{self, BadEnd, FlightError, FlightSummary};
 use brant_flight::Mode;
 use brant_mavlink::mavlink::dialects::common::{
     COMMAND_LONG_DATA, GLOBAL_POSITION_INT_DATA, MISSION_COUNT_DATA, MISSION_ITEM_INT_DATA, MavCmd, MavFrame,
@@ -382,6 +382,25 @@ fn a_ground_station_reads_the_lookahead_and_sets_it_while_the_vehicle_is_disarme
     assert!(!matches!(answer, Some(Ok(_))), "{answer:?}");
     let mission = flight.join().unwrap().unwrap().mission.unwrap();
     assert_eq!(mission.failsafes, []);
+}
+
+#[test]
+fn a_flight_that_is_stopped_ends_at_once_and_leaves_its_log() {
+    let config = example("qgroundcontrol.toml");
+    let pace = config.mavlink.as_ref().unwrap().pace.clone();
+    let (flight, mut ground) = start_with(config, "ground_station_stopped");
+    assert_eq!(ground.plan(&round_trip()), MavMissionResult::MAV_MISSION_ACCEPTED);
+    ground.arm();
+    ground.wait_for_position(|position| position.relative_alt > 10_000);
+    pace.obey("pause").unwrap();
+    pace.obey("stop").unwrap();
+
+    let ended = flight.join().unwrap().unwrap_err();
+    let FlightError::EndedBadly { cause, log, .. } = ended else {
+        panic!("{ended}");
+    };
+    assert!(matches!(cause, BadEnd::Stopped), "{cause}");
+    assert!(read_log(&log.unwrap()).len() > 1000);
 }
 
 #[test]

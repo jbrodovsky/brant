@@ -42,6 +42,7 @@ fn noise() -> InsNoise {
         baro_bias: BaroBiasWalk::from_si(0.02),
         mag_bias: MagBiasWalk::from_si(0.0),
         wind: WindWalk::from_si(0.0),
+        blocks: strapdown::BlockNoise::DEFAULT,
     }
 }
 

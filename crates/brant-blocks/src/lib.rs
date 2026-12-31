@@ -7,6 +7,7 @@ extern crate std;
 mod block;
 #[cfg(feature = "regulate")]
 pub mod control;
+mod drawing;
 pub mod elements;
 #[cfg(feature = "estimate")]
 pub mod estimation;
@@ -17,6 +18,9 @@ mod rate;
 pub use block::{Atomic, Block, BlockError, Enabled, EnabledInput, StateBlock, is_time_step};
 #[doc(hidden)]
 pub use block::{NoInput, unwired};
+#[doc(hidden)]
+pub use drawing::LastSignals;
+pub use drawing::{Diagram, Drawing, DrawnNode, DrawnRate, DrawnWire, NodeKind};
 #[doc(hidden)]
 pub use rate::{Keepable, Keeper};
 pub use rate::{Kept, Rate, without_age};

@@ -7,6 +7,7 @@ Compares Brant's navigation with PX4's EKF2 on public flight logs, and writes th
 |---|---|
 | `just scoreboard` | downloads the flights, builds and runs both filters, writes `results/scores.json` and the page |
 | `just mapping-scoreboard` | downloads recordings of a lidar, maps them with Brant and slam_toolbox, and writes `results/slam.json` and [its page](../docs/reference/mapping-scoreboard.md) |
+| `just driving-scoreboard` | has Brant and Nav2 drive the same simulated robot, and writes `results/rooms.json` and [its page](../docs/reference/driving-scoreboard.md) |
 | `uv run brant-scoreboard page` | writes the pages from the results again |
 | `uv run brant-scoreboard survey` | reads what PX4 logged of its own position on 150 flights, one log at a time, and writes `results/survey.csv` |
 | `uv run brant-scoreboard pick` | finds flights for the next comparison, and prints rows for `flights.csv` |
@@ -28,6 +29,12 @@ recording to it and writes what it says. The rest of the package only starts tha
 has results in `target/scoreboard/slam_toolbox`.
 
 Brant's side is the example `recording` of `brant-map`.
+
+## Driving
+
+`just driving-scoreboard` needs ROS 2 with Nav2, and takes `--ros` as above. The example `rooms` of `brant-route` simulates the robot and starts the program
+that drives it: itself, or `ros/drive.py`, a script for the Python of ROS 2 that starts Nav2. `src/brant_scoreboard/courses.py` makes the courses
+from their numbers. It runs in real time and needs the computer for itself.
 
 ## ArduPilot
 

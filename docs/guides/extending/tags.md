@@ -31,7 +31,7 @@ a source checkout of Brant with Rust installed.
 Every lens is a little different. The usual tools find its numbers from pictures of a chessboard, such as
 [`camera_calibration`](https://github.com/ros-perception/image_pipeline) of ROS or the calibration sample of
 [OpenCV](https://docs.opencv.org/4.x/d4/d94/tutorial_camera_calibration.html). `Camera::from_calibration` reads the YAML file of either.
-Calibrate at the size of picture that you will use.
+Calibrate at the size of picture that you will use. [The driver for USB cameras](drivers.md#a-usb-camera) gives the pictures, and fixes the exposure.
 
 ### Locate pictures from a vehicle config
 

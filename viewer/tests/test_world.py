@@ -1,8 +1,12 @@
 """Shows records of the world that are written by hand."""
 
+import base64
+from io import BytesIO
+
 import numpy as np
 import pytest
 import rerun as rr
+from PIL import Image
 from strapdown_viewer.geometry import Plane
 
 from brant_viewer import shapes, world
@@ -121,3 +125,40 @@ def test_an_empty_map_is_passed_over(rows):
     record = {"time_us": 0, "version": 1, "frame": HERE, "south_west_m": [0.0, 0.0], "cell_m": 0.1, "rows": rows}
     world.add_map(sheet, [record])
     assert not sheet.shown
+
+
+def terrain(**changed) -> dict:
+    ground = {"south_west_m": [-10.0, -20.0], "step_m": [20.0, 10.0], "heights_m": [[0.0, 0.0], [5.0, 5.0]]}
+    body = {"outline_m": [[0.1, 0.1], [-0.1, 0.1], [-0.1, -0.1]], "above_m": 0.1, "below_m": 0.1}
+    record = {"time_us": 0, "version": 1, "frame": HERE, "surroundings": {}, "hills": [], "body": body}
+    return record | {"terrain": ground | changed}
+
+
+def test_real_ground_lies_where_the_record_says():
+    sheet = Sheet()
+    world.add_environment(sheet, [terrain()])
+    # The origin of the view is 1 m to the north, and down is positive.
+    assert np.allclose(sheet.corners("terrain"), [[-11.0, -20.0, -5.0], [9.0, -10.0, 0.0]])
+
+
+def test_the_north_of_the_ground_has_the_top_of_its_picture():
+    sheet, jpeg = Sheet(), BytesIO()
+    Image.new("RGB", (3, 2)).save(jpeg, "JPEG")
+    world.add_environment(sheet, [terrain(picture_jpeg=base64.b64encode(jpeg.getvalue()).decode())])
+    ground = sheet.shown["terrain"]
+    assert ground.vertex_texcoords.as_arrow_array().to_pylist() == [[0.0, 1.0], [1.0, 1.0], [0.0, 0.0], [1.0, 0.0]]
+    assert len(ground.albedo_texture_buffer.as_arrow_array().to_pylist()[0]) == 3 * 2 * 3
+
+
+def test_a_camera_that_looks_down_is_drawn_so():
+    sheet = Sheet()
+    # Its axes are right, down in the picture and ahead. It looks down with the north at its top.
+    down = {"camera_to_ned_wxyz": [np.sqrt(0.5), 0.0, 0.0, np.sqrt(0.5)], "place_m": [3.0, 2.0, 10.0]}
+    lens = {"size_px": [640, 480], "focal_px": 457.0, "file": "camera/000001.jpg"}
+    world.add_camera(sheet, [{"time_us": 0, "version": 1, "frame": HERE} | down | lens])
+    place = sheet.shown["camera"]
+    # The origin of the view is 1 m to the north.
+    assert place.translation.as_arrow_array().to_pylist() == [[2.0, 2.0, -10.0]]
+    turn = np.array(place.quaternion.as_arrow_array().to_pylist()[0])
+    assert np.allclose(turn, [0.0, 0.0, np.sqrt(0.5), np.sqrt(0.5)])
+    assert sheet.shown["camera/lens"].resolution.as_arrow_array().to_pylist() == [[640.0, 480.0]]

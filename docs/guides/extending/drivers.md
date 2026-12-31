@@ -14,11 +14,12 @@ measurements, and `brant-devices` has the simulated devices.
 | ICM-42688-P, IMU chip | angles and velocities with their times, for `strapdown` | none: an SPI bus of up to 24 MHz |
 | OptiTrack, motion capture | position and heading in a hall, for `strapdown` | none: the network |
 | iRobot Create 2, and Roomba 500 and 600, robot bases | the counts of the wheels, bumpers and wheel drops. It takes speeds | 115200 baud |
+| USB cameras, on Linux | the newest picture in shades of grey, with the time when it was taken | none: USB |
 
 ## Before you start
 
 You need a source checkout of Brant with Rust installed to run the Cargo examples below, or a project depending on
-`brant-drivers` with the feature for your device (`serial`, `u-blox`, or `opti-track`). Read
+`brant-drivers` with the feature for your device (`serial`, `u-blox`, `opti-track`, or `camera`). Read
 [When a part fails](../../concepts/failures.md) for how Brant continues when a sensor stops or sends bad data.
 
 ## Steps
@@ -89,7 +90,7 @@ such fixes, and its barometer holds the height, but it can't start from them.
 
 !!! warning "Say what the estimator does with late fixes"
     A real fix comes some 50 to 200 ms after its moment, and a plain `Ins` doesn't use it. On a computer, make it with
-    [`with_rollback`](https://github.com/jbrodovsky/strapdown-rs/blob/v2/crates/strapdown/src/ins.rs), and on a microcontroller
+    [`with_rollback`](https://github.com/jbrodovsky/strapdown-rs/blob/main/crates/strapdown/src/ins.rs), and on a microcontroller
     with `with_delayed_horizon`. [Handle late GNSS fixes](../cli/late-gnss.md) shows what that does in a simulated flight. The starter project
     does this already, and so does `brant fly`.
 
@@ -249,6 +250,50 @@ Motive streams no rigid body with this number.
 
 **Vicon isn't read yet.** Nobody has asked for it.
 
+### A USB camera
+
+For pictures of [tags](tags.md) or for a recording, on Linux. First try the camera. This is what the simulated one of the Linux kernel, `vivid`,
+gives:
+
+```bash
+cargo run --release -p brant-examples --example camera -- /dev/video0
+```
+
+```text
+640 times 480 pixels
+100 pictures, on average 33.0 ms apart, and between 11.0 and 42.7 ms
+after a pause of 500 ms, a picture that is 52.7 ms old
+after a pause of 500 ms, a picture that is 54.7 ms old
+after a pause of 500 ms, a picture that is 58.0 ms old
+after a pause of 500 ms, a picture that is 60.8 ms old
+after a pause of 500 ms, a picture that is 63.8 ms old
+tags in the last picture: []
+saved it as camera.png
+```
+
+A number at the end fixes the exposure, in milliseconds: `/dev/video0 2`. The simulated camera refuses that, as it has none.
+
+This opens it:
+
+```rust
+--8<-- "crates/brant-examples/examples/camera.rs:open"
+```
+
+- **Fix the exposure** if the vehicle moves. At 1 m/s and 2 m from a tag, with a focal length of 560 pixels, a picture of 2 ms is smeared by
+  half a pixel, and one of 20 ms by six. A short exposure needs more light.
+- **Choose a size that the camera sends without compression.** For most, that is up to 640 by 480 pixels. The driver says so if the camera only
+  has compressed pictures at a size.
+- **Take the path from `/dev/v4l/by-id`,** which stays the same if the cable is plugged in again.
+
+A picture is there as soon as you ask, and it is always the newest. Those that came while your program was busy are gone:
+
+```rust
+--8<-- "crates/brant-examples/examples/camera.rs:newest"
+```
+
+`taken_at` is when the picture came, less `Config::latency`. No camera says how long it takes, and 33 ms is only a guess. To measure it, film
+the clock on a screen that runs to milliseconds, together with the time that the program shows beside it.
+
 ### Both at once, on Linux
 
 [Hardware mode](../vehicle/hardware.md) reads the receiver and the chip on a computer such as a Raspberry Pi, navigates with them and writes a
@@ -291,7 +336,7 @@ No driver has read a real device yet. What a simulated device can't show:
 
 It is only as right as our reading of the manual. Where the LD19's manual says nothing, we guessed: that the time in a packet is that of
 its last point, and that a distance of zero means that nothing came back. The RPLIDAR's doesn't say when it sends a packet, nor whether the angle in it is that
-of its first point. OptiTrack publishes no table of its bytes, so the simulated one follows that of the `natnet` crate, and a mistake in it would be in both. The simulated IMU chip has no noise, no bias and no delay of
+of its first point. The cameras were only tried on the simulated one of the Linux kernel, whose exposure can't be fixed. OptiTrack publishes no table of its bytes, so the simulated one follows that of the `natnet` crate, and a mistake in it would be in both. The simulated IMU chip has no noise, no bias and no delay of
 its filters. The simulated base has the wheels
 of a perfect floor: they don't slip. None of them shows how black, shiny or sunlit walls look, clocks that drift with the temperature, or a supply that is too
 weak for the motor.

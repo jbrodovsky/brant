@@ -21,11 +21,13 @@ mod mavlink;
 mod mission;
 mod navigation;
 mod pace;
+mod parts;
 mod record;
 mod route;
 mod sail;
 mod sections;
 mod sensors;
+mod signals;
 mod tags;
 
 use std::fmt;
@@ -45,9 +47,10 @@ use sail::SailFile;
 
 pub use drive::{DriveFile, DriveRouteConfig, DriveSource, MapConfig, PlaceConfig, RobotConfig, RobotKind, ZoneConfig};
 pub use flight::{
-    ArmingConfig, ControllerConfig, ControllerKind, FlightConfig, FlightSource, GUIDANCE_PARAMETERS, GuidanceConfig,
-    ImuFailureConfig, ImuFailureKind, LegConfig, MissionSource, OrbitDirection, OutageConfig, StartConfig,
-    VehicleConfig, VehicleKind, WindConfig, guidance_parameter,
+    ArmingConfig, ControllerConfig, FixedWingResponseConfig, FlightConfig, FlightSource, FlightVehicleConfig,
+    GUIDANCE_PARAMETERS, GuidanceConfig, ImuFailureConfig, ImuFailureKind, LegConfig, MissionSource,
+    MultirotorResponseConfig, OrbitDirection, OutageConfig, StartConfig, StartUncertaintyConfig, VehicleConfig,
+    VehicleKind, WindConfig, guidance_parameter,
 };
 pub use local::{LocalFrameConfig, LocalStartConfig, PoseSensorConfig};
 pub use mavlink::{MavlinkConfig, OdometryConfig};
@@ -55,17 +58,21 @@ pub(crate) use mission::geofences;
 pub use mission::{FenceConfig, FenceError, FenceKind, FenceProblem, HeightsConfig, ItemConfig, MissionConfig};
 pub use navigation::{FrameKind, NavigationConfig, NavigationStartConfig, OriginConfig, PoseConfig, PoseKind};
 pub use pace::{PaceControl, PaceError};
+pub(crate) use parts::files_of;
 pub use record::{ImuChipConfig, MocapConfig, MocapUp, ReceiverConfig, RecordConfig, SensorAxis, StartHeadingConfig};
 pub use route::{
     GoalConfig, GroundConfig, HillConfig, InlineRouteConfig, RouteConfig, RoutePlanConfig, RouteStartConfig,
 };
 pub use sail::{
-    BoatConfig, BoatKind, CurrentConfig, SailConfig, SailGoalConfig, SailRouteConfig, SailSource, WavesConfig,
+    BoatConfig, BoatKind, CurrentConfig, SailConfig, SailGoalConfig, SailRouteConfig, SailSource, SteeringConfig,
+    WavesConfig,
 };
 pub use sensors::{
-    AirspeedConfig, BaroConfig, BaroModel, GnssConfig, GnssModel, ImuConfig, ImuKey, LastingErrorConfig, LidarModel,
-    LidarSensorConfig, MagConfig, MagModel, OdometryKind, OdometrySensorConfig, RangeConfig, SensorsConfig,
+    AirspeedConfig, BaroConfig, BaroModel, CameraSensorConfig, GnssConfig, GnssModel, ImuConfig, ImuKey,
+    LastingErrorConfig, LidarModel, LidarSensorConfig, MagConfig, MagModel, OdometryKind, OdometrySensorConfig,
+    RangeConfig, SensorsConfig, ToldImuConfig,
 };
+pub use signals::SignalsConfig;
 pub use strapdown_cli::config::{Date, EstimatorConfig, EstimatorKind, LateMeasurements, Output};
 pub use tags::{MountingConfig, Surface, TagConfig, TagUncertaintyConfig, TagsConfig};
 
@@ -91,6 +98,9 @@ pub enum ConfigError {
         /// Where it is wrong, and how.
         cause: toml::de::Error,
     },
+    /// The file that `parts` names can't be used: it can't be read, or a part of it is wrong.
+    #[error(transparent)]
+    Parts(strapdown_cli::config::ConfigError),
     /// The section `[navigation]` can't be used as it is.
     #[error("{}: {problem}", path.display())]
     Navigation {
@@ -141,18 +151,29 @@ fn read_file_and<C: DeserializeOwned>(path: &Path, name: &str) -> Result<(C, Opt
     if taken.concat().contains(&name) {
         return Err(ConfigError::ReservedName { name: name.to_owned() });
     }
-    let text = text_of(path)?;
-    let refuse = |cause| ConfigError::Toml {
-        path: path.to_owned(),
-        cause,
-    };
-    let mut file: Table = from_toml(path, &text)?;
-    let Some(value) = file.remove(name) else {
-        // Its errors name the line.
-        return Ok((from_toml(path, &text)?, None));
-    };
-    let table = value.try_into().map_err(refuse)?;
-    Ok((file.try_into().map_err(refuse)?, Some(table)))
+    parts::read_file_and(path, Some(name))
+}
+
+/// The file at `path`, whatever is in it.
+pub(crate) fn table_of(path: &Path) -> Result<Table, ConfigError> {
+    read_file(path)
+}
+
+/// Whether this config describes the drive of a robot. Only a drive can leave out its vehicle and still be simulated.
+pub(crate) fn looks_like_drive(file: &Table) -> bool {
+    let kind_of = |section: &str| file.get(section)?.get("kind")?.as_str();
+    let has_none = !file.contains_key("vehicle");
+    kind_of("vehicle") == Some("differential-drive") || (has_none && kind_of("source") == Some("simulator"))
+}
+
+/// Whether this config could be that of any vehicle: it plays a recording back and names neither its vehicle nor an estimator, which a drive has no
+/// use for.
+pub(crate) fn fits_every_vehicle(file: &Table) -> bool {
+    let source = file.get("source").and_then(|source| source.get("kind")?.as_str());
+    source == Some("recording")
+        && !["vehicle", "estimator"]
+            .iter()
+            .any(|section| file.contains_key(*section))
 }
 
 /// Whether this config describes a boat trip.
@@ -185,9 +206,9 @@ struct EstimatorSection {
 const HARDWARE_NOISE_KEYS: [&str; 3] = ["imu", "accel_noise_m_s2_per_sqrt_hz", "gyro_noise_rad_s_per_sqrt_hz"];
 
 /// Default estimator for hardware recording: an EKF with the ICM-42688-P noise model and rollback for late fixes.
-pub(crate) const fn default_hardware_estimator() -> EstimatorConfig {
+pub(crate) fn default_hardware_estimator() -> EstimatorConfig {
     let mut config = EstimatorConfig::new(EstimatorKind::Ekf);
-    config.imu = Some(ImuModel::Icm42688p);
+    config.imu = Some(ImuModel::Icm42688p.into());
     config.late_measurements = LATE_BY_DEFAULT;
     config
 }
@@ -207,7 +228,7 @@ impl EstimatorSection {
             let says_noise = HARDWARE_NOISE_KEYS.iter().any(|key| section.is_stated(key));
             let mut config = section.for_flight(None);
             if !says_noise {
-                config.imu = Some(ImuModel::Icm42688p);
+                config.imu = Some(ImuModel::Icm42688p.into());
             }
             config
         })
@@ -233,6 +254,15 @@ impl EstimatorSection {
         }
         if let Some(sensors) = sensors {
             sensors.describe_to(&mut config, |key| self.is_stated(key));
+        }
+        config
+    }
+
+    /// The same for a replay, which has one estimator: that of the first IMU.
+    fn for_replay(self, sensors: Option<&SensorsConfig>) -> EstimatorConfig {
+        let mut config = self.for_flight(sensors);
+        if let Some(sensors) = sensors {
+            sensors.tell_of_the_first(&mut config);
         }
         config
     }

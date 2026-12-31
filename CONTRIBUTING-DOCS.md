@@ -195,6 +195,7 @@ Do not create redirects. Update incoming Markdown links, anchors, snippets, rust
 | `rooms/slam.md` | Tutorial / Learn | `learn/rooms/slam.md` | Move loop-closure/local-frame explanation to concepts/mapping.md; retain API exercise. |
 | `scoreboard.md` | Reference / Reference | `reference/scoreboard.md` | Update scoreboard generator/output paths and checks; preserve provenance and credits. |
 | (new) | Reference / Reference | `reference/mapping-scoreboard.md` | Written by `just mapping-scoreboard`; preserve provenance and credits. |
+| (new) | Reference / Reference | `reference/driving-scoreboard.md` | Written by `just driving-scoreboard`; preserve the settings of both programs. |
 | `tool/budget.md` | How-to / Guides | `guides/cli/doctor.md` | Folded into the page of the command that does it now (#186). |
 | `tool/convert.md` | How-to / Guides | `guides/cli/convert.md` | Keep task steps; replace option/default/key lists with generated reference links where covered. |
 | `tool/diagram.md` | How-to / Guides | `guides/cli/diagram.md` | Keep task steps; replace option/default/key lists with generated reference links where covered. |

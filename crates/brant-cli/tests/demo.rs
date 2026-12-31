@@ -4,13 +4,14 @@
 #![cfg(test)]
 
 use std::fs;
+use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
-use std::{panic, thread};
+use std::thread;
 
 use brant_cli::config::{
-    ArmingConfig, ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, FlightSource,
-    GuidanceConfig, ImuKey, LateMeasurements, MissionSource, OutageConfig, Output, RouteConfig, SensorsConfig,
-    StartConfig, VehicleConfig, VehicleKind, WindConfig,
+    ArmingConfig, ControllerConfig, Date, EstimatorConfig, EstimatorKind, FlightConfig, FlightSource,
+    FlightVehicleConfig, GuidanceConfig, ImuKey, LateMeasurements, MissionSource, OutageConfig, Output, RouteConfig,
+    SensorsConfig, StartConfig, VehicleKind, WindConfig,
 };
 use brant_cli::fly::{self, BadEnd, FlightError, FlightPart, FlightSummary, StageSummary};
 use brant_cli::plan::plan_mission;
@@ -256,7 +257,7 @@ fn the_aircraft_reaches_its_line_on_the_way_there_too() {
     );
 }
 
-type Parts = (VehicleKind, EstimatorKind, GuidanceConfig, ControllerKind);
+type Parts = (VehicleKind, EstimatorKind, GuidanceConfig, ControllerConfig);
 
 fn combinations() -> Vec<Parts> {
     let laws = [
@@ -275,7 +276,7 @@ fn combinations() -> Vec<Parts> {
     for vehicle in VEHICLES {
         for estimator in [EstimatorKind::Ekf, EstimatorKind::Ukf] {
             for law in laws {
-                for controller in [ControllerKind::Geometric, ControllerKind::Pid] {
+                for controller in [ControllerConfig::GEOMETRIC, ControllerConfig::PID] {
                     combinations.push((vehicle, estimator, law, controller));
                 }
             }
@@ -290,13 +291,13 @@ fn fly_combination(parts: &Parts, folder: &Path) -> Option<String> {
     let mut config = demo(vehicle, folder);
     config.estimator.kind = estimator;
     config.guidance = guidance;
-    config.controller.kind = controller;
+    config.controller = controller;
     config.output.solution_interval_s = 10.0;
-    let flight = panic::catch_unwind(|| {
+    let flight = panic::catch_unwind(AssertUnwindSafe(|| {
         let summary = fly::run(&config).unwrap();
         check(vehicle, &summary);
         check_outage(&summary);
-    });
+    }));
     fs::remove_dir_all(folder).unwrap();
     flight.err().map(|_| format!("{parts:?}"))
 }
@@ -350,9 +351,7 @@ fn in_code(output: &Path) -> FlightConfig {
             }),
         },
         sensors: None,
-        vehicle: VehicleConfig {
-            kind: VehicleKind::Multirotor,
-        },
+        vehicle: FlightVehicleConfig::of(VehicleKind::Multirotor),
         estimator: EstimatorConfig {
             accel_noise_m_s2_per_sqrt_hz: Some(8.6e-3),
             gyro_noise_rad_s_per_sqrt_hz: Some(1.2e-3),
@@ -376,16 +375,16 @@ fn in_code(output: &Path) -> FlightConfig {
             approach_angle_deg: None,
             gain_per_m: None,
         },
-        controller: ControllerConfig {
-            kind: ControllerKind::Geometric,
-        },
+        controller: ControllerConfig::GEOMETRIC,
         leg: Vec::new(),
         mission: Some(MissionSource {
             file: demo_folder().join("mission.toml"),
         }),
         mavlink: None,
         arming: ArmingConfig::default(),
+        start_uncertainty: brant_cli::config::StartUncertaintyConfig::default(),
         local_frame: None,
+        signals: None,
         output: Output::new(output.to_owned()),
     }
 }
@@ -410,6 +409,7 @@ fn code_and_file_give_the_same_bytes_and_so_does_a_replay() {
         panic!("expected simulator source");
     };
     replay::run(&ReplayConfig {
+        parts: None,
         withhold: None,
         corrupt: None,
         source: Source::Recording {

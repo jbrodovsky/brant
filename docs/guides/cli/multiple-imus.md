@@ -11,7 +11,8 @@ Install `brant` by following [Getting started](../../learn/getting-started.md#in
 ## Steps
 
 1. Declare two or three `[[sensors.imu]]` entries in your flight config. Each IMU has its own errors and its own estimator;
-   IMU-wide keys in `[estimator]`, such as `imu_noise_scale`, apply to all estimators.
+   IMU-wide keys in `[estimator]`, such as `imu_noise_scale`, apply to all estimators. A
+   [`[sensors.imu.estimator]`](own-parts.md#tell-the-estimator-something-else) below one of them says something else to the estimator of that one.
 2. Add a `[[source.imu_failure]]` entry to inject a fault (`"stops"`, `"sticks"`, `"jumps"` or `"drifts"`):
 
    ```toml
@@ -69,7 +70,7 @@ the vehicle doesn't get ready: nothing usable from IMU 2, but from another one
 - **Three filters cost three times the compute of one.** See [Builds](../vehicle/builds.md#several-imus) for what that
   means on a microcontroller.
 - **Replaying the log uses only the first IMU.** A
-  [replay](https://github.com/jbrodovsky/strapdown-rs/blob/v2/docs/tool/replay.md) of `flight.mcap` follows IMU 0 alone.
+  [replay](https://github.com/jbrodovsky/strapdown-rs/blob/main/docs/tool/replay.md) of `flight.mcap` follows IMU 0 alone.
 - **Results above are from simulation** on the x500 demo mission with BMI088 noise models, not real hardware.
 
 ## Next

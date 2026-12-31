@@ -1,7 +1,7 @@
 # Repository guidelines
 
-Brant is an autopilot on the navigation of [strapdown](https://github.com/jbrodovsky/strapdown-rs/tree/v2). Its design is
-still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-rs/blob/v2/docs/superpowers/specs/2026-12-21-strapdown-v2-design.md).
+Brant is an autopilot on the navigation of [strapdown](https://github.com/jbrodovsky/strapdown-rs). Its design is
+still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-rs/blob/main/docs/superpowers/specs/2026-12-21-strapdown-v2-design.md).
 
 ## Layout
 
@@ -41,7 +41,7 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
   data frames. It has no Rust of its own.
 - `scoreboard/`: compares Brant's navigation with PX4's EKF2 on public flight logs, and writes the tables of `docs/reference/scoreboard.md`. With
   `just mapping-scoreboard` it compares Brant's maps with those of slam_toolbox, which runs in ROS 2 as a program of its own. It is under the LGPL: never
-  read its source, nor link it. A Python package on which nothing depends. EKF2 is C++, so it is built in strapdown's `benchmarks/`, never in this workspace.
+  read its source, nor link it. With `just driving-scoreboard` it compares how Brant and Nav2, also a program of its own, drive a simulated robot. A Python package on which nothing depends. EKF2 is C++, so it is built in strapdown's `benchmarks/`, never in this workspace.
 - `examples/`: config files for `brant fly`, `brant drive`, `brant sail` and `brant doctor compare`.
 - `examples/own-navigation/`: a package outside of this workspace that flies on an estimator of its own. It has a lock file of its
   own: when a dependency moves, run `cargo check` there, too.

@@ -1,13 +1,14 @@
 # Diagnose and compare navigation
 
 Use `brant doctor` to find navigation problems in a flight log, measure drift without GNSS, attribute simulated sensor
-errors, or compare filters on the same recording.
+errors, list what a filter estimates, count what it gets, or compare filters on the same recording.
 
 ## Before you start
 
 Install `brant` by following [Getting started](../../learn/getting-started.md#install). For `check` and `outage`, use a PX4
 (`.ulg`), ArduPilot (`.bin`) or Brant (`.mcap`) flight log. For `budget`, use a simulation config for [flight](fly.md) or
-[sailing](sail.md). For `compare`, use a navigation recording in MCAP format, or [convert](convert.md) a flight log.
+[sailing](sail.md). For `states` and `timing`, use the config of a flight, a [drive](drive.md) or a trip. For `compare`, use a
+navigation recording in MCAP format, or [convert](convert.md) a flight log.
 
 ## Steps
 
@@ -39,7 +40,8 @@ brant doctor check flight.ulg --json report.json --fail-on serious
 | `2` | Invalid arguments |
 | `3` | At least one finding reached or exceeded `--fail-on` |
 
-The JSON lists every rule's outcome (`found`, `clear` or `not_checked`) and sensor data regularity; its `format` field
+The JSON lists every rule's outcome (`found`, `clear` or `not_checked`) and sensor data regularity. A finding has `at_s`, the
+seconds from the start of the log to where it shows best, or `null` if it is about the whole flight. The `format` field
 increments when a field changes meaning. See the [command-line reference](../../reference/cli.md#brant-doctor-check) for all
 options.
 
@@ -73,6 +75,26 @@ It uses all CPU cores. Pass `--runs N` to change the number of seeds, `--json FI
 structured data, or `--html FILE` to save its summary.
 See the [command-line reference](../../reference/cli.md#brant-doctor-budget) for all options.
 
+### See what a filter estimates
+
+List the states of the navigation filter that a config asks for, and what each measurement shows of them. Nothing flies:
+
+```bash
+brant doctor states examples/multirotor.toml
+```
+
+It takes the config of a flight, a drive or a trip. `--json` writes the same for a program.
+
+### See when the sensors measure
+
+Count how often and how late each sensor of a config measures, and what the filter does with that:
+
+```bash
+brant doctor timing examples/multirotor.toml
+```
+
+The simulated vehicle stands for ten seconds, which takes a moment. `--json` writes the same for a program.
+
 ### Compare filters on a recording
 
 1. Create a replay TOML config naming the log and the estimators to compare (for example `examples/demo/replay.toml`):
@@ -90,7 +112,7 @@ See the [command-line reference](../../reference/cli.md#brant-doctor-budget) for
 
 Pass `--json` to write machine-readable tables for scripts or `--html` to save the summary. See the
 [command-line reference](../../reference/cli.md#brant-doctor-compare) for CLI options and
-[strapdown's guide](https://github.com/jbrodovsky/strapdown-rs/tree/v2/docs) for every replay config option.
+[strapdown's guide](https://github.com/jbrodovsky/strapdown-rs/tree/main/docs) for every replay config option.
 
 ## Check the result
 
@@ -189,6 +211,58 @@ Read the columns as follows:
 - **`left over`:** unexplained variance. Mostly Monte Carlo sampling noise: `--runs 80` halves it (at four times the run
   time). If it stays large, errors interact nonlinearly in this flight.
 - **`none of these`:** error with all listed sensor errors disabled.
+
+### States of a filter
+
+```text
+state                        index   unit      needed by
+...
+gyroscope bias, down            14  rad/s      gyroscope
+barometer bias, up              15      m      barometer
+...
+
+measurement         shows        given by  in the scenario
+gnss_position    0-2, 6-8   GNSS receiver              yes
+baro_height       0-2, 15       barometer              yes
+...
+
+No measurement shows 9-11 directly.
+```
+
+- The index is the place of a state in the filter, and so in its covariance. `shows` has the places of the states that change what
+  the sensor should read.
+- What no measurement shows directly is only learnt from how the others move. Here, those are the biases of the accelerometer.
+- `in the scenario` says whether the simulated vehicle carries the sensor. It is `-` for a source of positions outside of the
+  vehicle, such as a ground station. A recording doesn't say.
+- With several IMUs, each has a filter. On the Earth, `[estimator]` decides what is in it: try `imu_calibration`, or `airspeed`.
+  A flight in a [local frame](navigation-frame.md), a boat there and a robot have a filter that no setting changes.
+
+### Rates and delays
+
+This is a config whose GNSS receiver measures five times a second and needs 0.7 s for each fix:
+
+```text
+what                         per second  late by, ms
+attitude control (computed)       250.0            -
+filter (computed)                 100.0            -
+guidance (computed)                50.0            -
+IMU                               250.0            0
+barometer                          25.0            0
+magnetometer                       10.0            0
+GNSS receiver                       5.0          700
+
+the filter gets  per second  of them left out
+baro_height            25.0               0.0
+mag_heading            10.0               0.0
+gnss_position           5.0               5.0
+gnss_velocity           5.0               5.0
+```
+
+- Here the filter leaves out every fix, because it can't go back that far. `late_measurements` in `[estimator]` says what it does
+  with a late measurement, and `delay_s` in `[sensors.gnss]` how late the fixes come.
+- `filter` is how often the filter takes a step by itself. Each measurement can add one, so the second table shows its load.
+- A camera is in the first table only: its pictures are for whoever looks at them, and the filter gets none.
+- What a flight would refuse about its sensors or its start is refused here, too.
 
 ### Filter results from compare
 

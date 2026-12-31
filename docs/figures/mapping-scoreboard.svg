@@ -24,12 +24,12 @@
 <rect x="346.0" y="17.0" width="10" height="10" fill="#e8710a"/>
 <text x="365.0" y="26.0" text-anchor="start" fill="#5f6368">slam_toolbox</text>
 <text x="223.0" y="65.0" text-anchor="end" fill="#5f6368">2012-01-25-12-14-25-part1, 348 m</text>
-<line x1="307.4" x2="374.3" y1="61.0" y2="61.0" stroke="#5f6368" stroke-width="2"/>
-<circle cx="307.4" cy="61.0" r="6" fill="#1a73e8"/>
+<line x1="306.9" x2="374.3" y1="61.0" y2="61.0" stroke="#5f6368" stroke-width="2"/>
+<circle cx="306.9" cy="61.0" r="6" fill="#1a73e8"/>
 <rect x="369.3" y="56.0" width="10" height="10" fill="#e8710a"/>
 <text x="223.0" y="99.0" text-anchor="end" fill="#5f6368">2012-01-25-12-33-29-part1, 239 m</text>
-<line x1="347.3" x2="378.7" y1="95.0" y2="95.0" stroke="#5f6368" stroke-width="2"/>
-<circle cx="347.3" cy="95.0" r="6" fill="#1a73e8"/>
+<line x1="347.5" x2="378.7" y1="95.0" y2="95.0" stroke="#5f6368" stroke-width="2"/>
+<circle cx="347.5" cy="95.0" r="6" fill="#1a73e8"/>
 <rect x="373.7" y="90.0" width="10" height="10" fill="#e8710a"/>
 <text x="223.0" y="133.0" text-anchor="end" fill="#5f6368">2012-01-27-07-37-01-part1, 46 m</text>
 <line x1="296.4" x2="376.8" y1="129.0" y2="129.0" stroke="#5f6368" stroke-width="2"/>
@@ -40,15 +40,15 @@
 <circle cx="277.3" cy="163.0" r="6" fill="#1a73e8"/>
 <rect x="269.7" y="158.0" width="10" height="10" fill="#e8710a"/>
 <text x="223.0" y="201.0" text-anchor="end" fill="#5f6368">2012-04-02-10-54-41-part1, 607 m</text>
-<line x1="335.7" x2="400.5" y1="197.0" y2="197.0" stroke="#5f6368" stroke-width="2"/>
-<circle cx="335.7" cy="197.0" r="6" fill="#1a73e8"/>
+<line x1="335.9" x2="400.5" y1="197.0" y2="197.0" stroke="#5f6368" stroke-width="2"/>
+<circle cx="335.9" cy="197.0" r="6" fill="#1a73e8"/>
 <rect x="395.5" y="192.0" width="10" height="10" fill="#e8710a"/>
 <text x="223.0" y="235.0" text-anchor="end" fill="#5f6368">2012-04-06-11-15-29-part1, 203 m</text>
-<line x1="355.0" x2="427.6" y1="231.0" y2="231.0" stroke="#5f6368" stroke-width="2"/>
-<circle cx="355.0" cy="231.0" r="6" fill="#1a73e8"/>
+<line x1="352.3" x2="427.6" y1="231.0" y2="231.0" stroke="#5f6368" stroke-width="2"/>
+<circle cx="352.3" cy="231.0" r="6" fill="#1a73e8"/>
 <rect x="422.6" y="226.0" width="10" height="10" fill="#e8710a"/>
 <text x="223.0" y="269.0" text-anchor="end" fill="#5f6368">2012-04-06-11-28-12-part1, 594 m</text>
-<line x1="338.0" x2="412.5" y1="265.0" y2="265.0" stroke="#5f6368" stroke-width="2"/>
-<circle cx="338.0" cy="265.0" r="6" fill="#1a73e8"/>
+<line x1="334.3" x2="412.5" y1="265.0" y2="265.0" stroke="#5f6368" stroke-width="2"/>
+<circle cx="334.3" cy="265.0" r="6" fill="#1a73e8"/>
 <rect x="407.5" y="260.0" width="10" height="10" fill="#e8710a"/>
 </svg>

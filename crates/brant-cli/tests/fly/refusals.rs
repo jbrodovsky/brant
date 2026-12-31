@@ -592,10 +592,14 @@ fn a_sensor_or_a_model_that_does_not_exist() {
         "model = \"mpu6000\"",
         &["unknown IMU `mpu6000`", "`bmi088`"],
     );
-    for (sensor, known) in [("gnss", "zedf9p-rtk"), ("baro", "bmp388"), ("mag", "rm3100")] {
+    for (sensor, kind, known) in [
+        ("gnss", "GNSS receiver", "zedf9p-rtk"),
+        ("baro", "barometer", "bmp388"),
+        ("mag", "magnetometer", "rm3100"),
+    ] {
         let section = format!("[sensors.{sensor}]\n");
         let model = format!("{section}model = \"abc\"\n");
-        refused(&section, &model, &["unknown variant `abc`", known, sensor]);
+        refused(&section, &model, &[&format!("unknown {kind} `abc`"), known, sensor]);
     }
 }
 
