@@ -145,7 +145,8 @@ fn a_replay_and_real_sensors_refuse_it() {
     fs::create_dir_all(&folder).unwrap();
     let table = "[start_uncertainty]\nposition_m = -1.0\n";
     let recording = "[source]\nkind = 'recording'\npath = 'nowhere.mcap'\n";
-    let hardware = "[source]\nkind = 'hardware'\n[source.gnss]\nport = '/dev/nowhere'\nbaud_rate = 9600\n";
+    let hardware = "[source]\nkind = 'hardware'\n[source.gnss]\nport = 'no-gnss'\n\
+                    [source.imu]\nbus = 'no-spi'\nx_axis = 'forward'\ny_axis = 'left'\n";
     let output = format!("[output]\nfolder = '{}'\n", folder.join("out").display());
     let simulation = "[source]\nkind = 'simulator'\nseed = 1\n[vehicle]\nkind = 'multirotor'\n[estimator]\nkind = 'ekf'\n\
                       [guidance]\nkind = 'line-of-sight'\n[controller]\nkind = 'geometric'\n";
