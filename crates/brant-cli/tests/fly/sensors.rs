@@ -3,13 +3,14 @@
 use std::fs;
 use std::path::Path;
 
-use brant_cli::config::{FlightConfig, ImuConfig, OdometryKind, OdometrySensorConfig, SensorsConfig, VehicleKind};
+use brant_cli::config::{
+    FlightConfig, ImuConfig, LateMeasurements, OdometryKind, OdometrySensorConfig, SensorsConfig, VehicleKind,
+};
 use brant_cli::fly;
-use strapdown::{MeasurementKind, SensorSample, SourceId};
-use strapdown_cli::log::LogItem;
+use strapdown::{MeasurementKind, SourceId};
 use strapdown_physics::ImuModel;
 
-use crate::common::{change_sensors, file, folder, one_line, read_log};
+use crate::common::{change_sensors, file, folder, one_line};
 
 /// A package that has every kind of sensor, as a file of its own.
 const PACKAGE: &str = r#"
@@ -138,45 +139,28 @@ fn the_estimator_learns_what_it_does_not_say_from_the_sensors() {
     assert_eq!((without.imu, without.baro), (None, false));
 }
 
-/// Until the estimator of a flight can use odometry, it is measured and logged, and changes nothing.
+/// The speeds of odometry are measurements to the estimator of a flight. Those of a camera are late, so it goes back for them.
 #[test]
-fn odometry_is_logged_and_left_unused() {
+fn odometry_shows_the_velocity() {
     let folder = folder("odometry");
     let mut config = one_line(VehicleKind::Multirotor, 3.0, &folder.join("without"));
-    fly::run(&config).unwrap();
-    let solutions = |config: &FlightConfig| {
-        let items = read_log(&config.output.folder.join("flight.mcap"));
-        let is_solution = |item: &LogItem| matches!(item, LogItem::Solution { .. });
-        let solutions: Vec<_> = items.iter().filter(|item| is_solution(item)).cloned().collect();
-        (solutions, items)
-    };
-    let (without, _) = solutions(&config);
-    assert_ne!(without.len(), 0);
-
+    config.estimator.late_measurements = LateMeasurements::Rollback;
+    let without = fly::run(&config).unwrap();
     change_sensors(&mut config, |sensors| {
         sensors.odometry = [OdometryKind::Wheels, OdometryKind::Visual]
             .map(OdometrySensorConfig::new)
             .to_vec();
     });
     config.output.folder = folder.join("with");
-    let summary = fly::run(&config).unwrap();
-    let (with, items) = solutions(&config);
-    assert_eq!(without, with);
+    let with = fly::run(&config).unwrap();
     for source in [1, 2].map(SourceId) {
-        let is_from_it = |item: &&LogItem| {
-            matches!(item, LogItem::Event(event)
-                if matches!(event.sample, SensorSample::Odometry(sample) if sample.source == source))
-        };
-        assert!(items.iter().filter(is_from_it).count() > 50);
         let kind = MeasurementKind::Odometry(source);
-        let counts = summary
-            .measurements
-            .iter()
-            .find(|summary| summary.kind == kind)
-            .unwrap()
-            .counts;
-        assert_eq!(counts.unused, counts.total());
+        let mut measurements = with.measurements.iter();
+        let counts = measurements.find(|summary| summary.kind == kind).unwrap().counts;
+        assert!(counts.accepted > 100, "{source:?}: {counts:?}");
     }
+    let (with, without) = (with.velocity_error.size, without.velocity_error.size);
+    assert!(with.rms < 0.7 * without.rms, "{with:?} is not less than {without:?}");
 }
 
 /// The filter knows how good its IMU is, so it states the right uncertainty with another one, too.

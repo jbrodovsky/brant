@@ -258,8 +258,8 @@ reports what blocked it before the simulation starts.
 
 - **On the Earth, a flight from the ground needs `mag` and `gnss`** to establish heading and position before take-off, and is refused
   without them.
-- **Odometry is not used in flight yet.** `[[sensors.odometry]]` (up to two, such as wheels and a camera) is simulated and
-  logged, but the flight estimator propagates with an IMU and refuses a flight without one.
+- **A flight needs an IMU.** `[[sensors.odometry]]` (up to two, such as wheels and a camera) shows the estimator how fast the
+  vehicle moves, but doesn't replace the IMU as it can in a [drive](drive.md).
 - **The simulator ground is flat.** Hills constrain route planning. The resulting flight runs over flat terrain.
 - **Flight replay uses IMU 0.** See [late GNSS fixes](late-gnss.md) to configure handling of delayed measurements.
 

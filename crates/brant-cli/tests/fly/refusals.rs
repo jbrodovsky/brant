@@ -120,6 +120,15 @@ fn a_section_with_the_brackets_of_a_replay() {
 }
 
 #[test]
+fn an_estimator_for_several_receivers() {
+    refused(
+        "[estimator]",
+        "[estimator]\nscheme = \"federated\"",
+        &["scheme: `federated` is for a vehicle with several GNSS receivers"],
+    );
+}
+
+#[test]
 fn a_key_that_belongs_to_another_part() {
     refused(
         "approach_angle_deg = 50",

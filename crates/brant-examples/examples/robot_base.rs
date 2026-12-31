@@ -309,19 +309,24 @@ fn fall_silent(world: &mut World, program: &mut Program) -> Result<f64> {
     Ok((position(&world.robot.pose()) - from).norm())
 }
 
-fn main() -> ExampleResult {
-    let mut out = stdout().lock();
-    let start = FloorPlan::office()?.start();
-
+/// Finds the wheels with a test drive, for a program that was told the `stated` ones.
+fn find_wheels(stated: DifferentialDrive, start: &PlanarPose, out: &mut impl Write) -> Result<DifferentialDrive> {
     let mut world = World::new()?;
-    let stated = DifferentialDrive::new(wheel_radius(), Length::new::<millimeter>(235.0))?;
-    let test_drive = test_drive(&mut world, &mut Program::new(stated, &start)?)?;
-    let found = test_drive.wheels()?;
+    let test_drive = test_drive(&mut world, &mut Program::new(stated, start)?)?;
     let [distance, turned] = [
         test_drive.distance.get::<meter>(),
         test_drive.turned.get::<revolution>(),
     ];
     writeln!(out, "test drive: {distance:.2} m and {turned:.1} turns")?;
+    Ok(test_drive.wheels()?)
+}
+
+fn main() -> ExampleResult {
+    let mut out = stdout().lock();
+    let start = FloorPlan::office()?.start();
+
+    let stated = DifferentialDrive::new(wheel_radius(), Length::new::<millimeter>(235.0))?;
+    let found = find_wheels(stated, &start, &mut out)?;
 
     let mut world = World::new()?;
     let mut program = Program::new(found, &start)?;
