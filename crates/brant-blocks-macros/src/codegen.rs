@@ -662,6 +662,13 @@ fn diagram_impl(diagram: &Diagram, schedule: &Schedule, names: &Names) -> TokenS
             }
         }
     });
+    let keeps_none = (!names.keeps_signals()).then(|| {
+        quote! {
+            fn keeps_signals(&self) -> bool {
+                false
+            }
+        }
+    });
     quote! {
         #start {
             fn drawing(&self) -> &'static ::brant_blocks::Drawing {
@@ -677,6 +684,8 @@ fn diagram_impl(diagram: &Diagram, schedule: &Schedule, names: &Names) -> TokenS
             fn each_signal(&self, see: &mut dyn ::core::ops::FnMut(&'static str, &dyn ::core::fmt::Debug)) {
                 #see
             }
+
+            #keeps_none
         }
     }
 }

@@ -165,6 +165,8 @@ mod tests {
         diagram.step(0.5, STEP).unwrap();
         assert_eq!(diagram.drawing().nodes.len(), 3);
         assert_eq!(signals_of(&diagram), []);
+        assert!(!diagram.keeps_signals());
+        assert!(through().keeps_signals(), "it has only yet to run");
     }
 
     diagram! {
@@ -197,6 +199,7 @@ mod tests {
         let mut diagram = Through::new(ThroughBlocks {});
         diagram.step(1.0, STEP).unwrap();
         diagram.each_signal(&mut |name, _| panic!("{name}"));
+        assert!(!diagram.keeps_signals());
         assert_eq!(size_of::<Through>(), 0);
     }
 }

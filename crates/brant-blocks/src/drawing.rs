@@ -42,11 +42,20 @@ pub trait Diagram {
     /// Constants and parameters aren't among them, since they don't change. There is nothing to see before the first step
     /// and after a reset. After a step that failed, these are the signals of the one before.
     ///
-    /// A diagram keeps none if they need a bound that stands after its `where`. Whoever has such a diagram can keep what
-    /// `step_with_signals` gives, and implement this trait with it.
+    /// A diagram for which [`Diagram::keeps_signals`] is `false` never shows any.
     ///
     /// **Without the feature `signals`, there is never anything to see**, and the diagram takes no memory for it.
     fn each_signal(&self, see: &mut dyn FnMut(&'static str, &dyn Debug));
+
+    /// Whether [`Diagram::each_signal`] has something to show once the diagram has taken a step. This is the same in every step,
+    /// so a viewer can tell a diagram that will never show anything from one that has yet to run.
+    ///
+    /// It is `false` without the feature `signals`. It is also `false` if a signal needs a bound that stands after the `where` of
+    /// the diagram. Write that bound beside the parameter instead. Where that isn't possible, whoever has the diagram can keep what
+    /// `step_with_signals` gives, and implement this trait with it.
+    fn keeps_signals(&self) -> bool {
+        cfg!(feature = "signals")
+    }
 }
 
 /// How a diagram is wired.
