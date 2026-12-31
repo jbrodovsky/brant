@@ -491,6 +491,9 @@ impl<V: MissionVehicle> MissionFlight<V> {
         match flown {
             Ok(()) => {
                 self.recorder.finish()?;
+                if let Some(film) = self.film {
+                    film.finish()?;
+                }
                 if let Some(mission) = &self.planned_mission {
                     write_mission(mission, &self.output_folder.join("mission.toml")).map_err(|error| match error {
                         PlanError::File(file_error) => FlightError::File(file_error),
@@ -504,7 +507,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
                 time: self.world.time(),
                 cause,
                 summary: Box::new(summary),
-                log: self.recorder.keep_failed_log().map_err(Box::new),
+                log: keep_what_there_is(self.recorder, self.film).map_err(Box::new),
             }),
         }
     }
@@ -838,6 +841,15 @@ where
             None => Solution::at_start(&self.start_state()?, self.frame()).ok(),
         }
     }
+}
+
+/// Keeps the log and the pictures of a flight that failed, and says where the log is.
+fn keep_what_there_is(recorder: Recorder, film: Option<Film>) -> Result<PathBuf, FlightError> {
+    let log = recorder.keep_failed_log()?;
+    if let Some(film) = film {
+        film.keep_failed()?;
+    }
+    Ok(log)
 }
 
 /// Whether the vehicle was disarmed because it had landed.

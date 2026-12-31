@@ -87,7 +87,11 @@ impl Environment {
     /// is a boat.
     pub fn new(surroundings: &Surroundings, water_level_m: Option<f64>, body: &Body) -> Self {
         Self {
-            hills: surroundings.hill.iter().map(HillMesh::from).collect(),
+            hills: surroundings
+                .hill
+                .iter()
+                .map(|hill| HillMesh::new(hill, surroundings))
+                .collect(),
             terrain: surroundings.terrain.as_ref().map(TerrainMesh::from),
             // Without them, `is_finite` says no.
             surroundings: serde_json::to_value(surroundings).unwrap_or_default(),
@@ -115,6 +119,26 @@ fn has_no_null(value: &Value) -> bool {
 }
 
 impl HillMesh {
+    /// The `hill` where it stands in its `surroundings`: on the terrain, if there is one.
+    fn new(hill: &Hill, surroundings: &Surroundings) -> Self {
+        let step = hill.width_m / f64::from(SQUARES);
+        let south_west = Vector2::new(hill.north_m, hill.east_m) - Vector2::repeat(hill.width_m / 2.0);
+        let height = |north: u32, east: u32| {
+            let place = south_west + Vector2::new(f64::from(north), f64::from(east)) * step;
+            surroundings.terrain_at(place) + hill.height_at(place)
+        };
+        let row = |north| {
+            (0..=SQUARES)
+                .map(|east| to_the_millimetre(height(north, east)))
+                .collect()
+        };
+        Self {
+            south_west_m: south_west.into(),
+            step_m: step,
+            heights_m: (0..=SQUARES).map(row).collect(),
+        }
+    }
+
     fn is_finite(&self) -> bool {
         are_finite(self.south_west_m.iter().chain([&self.step_m])) && are_finite(self.heights_m.iter().flatten())
     }
@@ -156,25 +180,6 @@ fn as_text(picture: &image::RgbImage) -> Option<String> {
     let encoder = JpegEncoder::new_with_quality(&mut jpeg, QUALITY);
     smaller.write_with_encoder(encoder).ok()?;
     Some(BASE64_STANDARD.encode(jpeg.into_inner()))
-}
-
-impl From<&Hill> for HillMesh {
-    fn from(hill: &Hill) -> Self {
-        let step = hill.width_m / f64::from(SQUARES);
-        let south_west = Vector2::new(hill.north_m, hill.east_m) - Vector2::repeat(hill.width_m / 2.0);
-        let height =
-            |north: u32, east: u32| hill.height_at(south_west + Vector2::new(f64::from(north), f64::from(east)) * step);
-        let row = |north| {
-            (0..=SQUARES)
-                .map(|east| to_the_millimetre(height(north, east)))
-                .collect()
-        };
-        Self {
-            south_west_m: south_west.into(),
-            step_m: step,
-            heights_m: (0..=SQUARES).map(row).collect(),
-        }
-    }
 }
 
 impl From<&Body> for VehicleShape {

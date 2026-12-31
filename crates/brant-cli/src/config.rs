@@ -56,6 +56,7 @@ pub(crate) use mission::geofences;
 pub use mission::{FenceConfig, FenceError, FenceKind, FenceProblem, HeightsConfig, ItemConfig, MissionConfig};
 pub use navigation::{FrameKind, NavigationConfig, NavigationStartConfig, OriginConfig, PoseConfig, PoseKind};
 pub use pace::{PaceControl, PaceError};
+pub(crate) use parts::files_of;
 pub use record::{ImuChipConfig, MocapConfig, MocapUp, ReceiverConfig, RecordConfig, SensorAxis, StartHeadingConfig};
 pub use route::{
     GoalConfig, GroundConfig, HillConfig, InlineRouteConfig, RouteConfig, RoutePlanConfig, RouteStartConfig,
@@ -159,6 +160,16 @@ pub(crate) fn looks_like_drive(file: &Table) -> bool {
     let kind_of = |section: &str| file.get(section)?.get("kind")?.as_str();
     let has_none = !file.contains_key("vehicle");
     kind_of("vehicle") == Some("differential-drive") || (has_none && kind_of("source") == Some("simulator"))
+}
+
+/// Whether this config could be that of any vehicle: it plays a recording back and names neither its vehicle nor an estimator, which a drive has no
+/// use for.
+pub(crate) fn fits_every_vehicle(file: &Table) -> bool {
+    let source = file.get("source").and_then(|source| source.get("kind")?.as_str());
+    source == Some("recording")
+        && !["vehicle", "estimator"]
+            .iter()
+            .any(|section| file.contains_key(*section))
 }
 
 /// Whether this config describes a boat trip.
