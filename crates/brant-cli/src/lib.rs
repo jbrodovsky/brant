@@ -22,6 +22,7 @@ pub mod budget;
 pub mod cli;
 pub mod config;
 pub mod consistency;
+pub mod covariance;
 pub mod diagram;
 pub mod doctor;
 pub mod drive;

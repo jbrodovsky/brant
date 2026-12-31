@@ -12,11 +12,13 @@ use strapdown::uom::si::f64::{Angle, Length, Velocity};
 use strapdown::uom::si::{angle, length, velocity};
 use strapdown_cli::OutcomeCounts;
 use strapdown_cli::replay::Summary;
-use strapdown_cli::simulation::{BatchReport, ErrorSizes};
+use strapdown_cli::simulation::{BatchReport, BudgetReport, ErrorSizes, Parts};
 use thiserror::Error;
 
 use crate::budget::{Budget, Measure};
 use crate::consistency::{ConsistencyStudy, ErrorsBeside, Sensitivity};
+use crate::covariance::Observed;
+use crate::covariance::section_of;
 use crate::fly::{
     BadEnd, FlightSummary, LegSummary, Medium, MissionSummary, StageSummary, TouchdownSummary, kind_name, what_it_does,
 };
@@ -286,6 +288,65 @@ pub fn budget(budget: &Budget) -> Value {
         "left_over_share": budget.left_over(),
         "parts": parts.collect::<Vec<_>>(),
     })
+}
+
+/// How large the errors are at each time, and what each of them comes from. A `share` is of the variance, and the `section` of its source is that of
+/// the config that has the sensor.
+pub fn budget_over_time(budget: &BudgetReport) -> Value {
+    let moments = budget.moments.iter().map(|moment| {
+        let sources = moment.sources.iter().map(|share| {
+            json!({
+                "source": share.source,
+                "section": section_of(share.source),
+                "share": numbers(&share.parts),
+            })
+        });
+        json!({
+            "time_s": moment.time_s,
+            "real": deviations(&moment.deviations),
+            "stated": deviations(&moment.stated),
+            "sources": sources.collect::<Vec<_>>(),
+        })
+    });
+    json!({
+        "format": FORMAT,
+        "estimator": budget.name,
+        "moments": moments.collect::<Vec<_>>(),
+        "left_out": budget.left_out,
+    })
+}
+
+fn numbers(parts: &Parts) -> Value {
+    json!({
+        "horizontal": parts.horizontal,
+        "height": parts.height,
+        "velocity": parts.velocity,
+        "tilt": parts.tilt,
+        "heading": parts.heading,
+    })
+}
+
+fn deviations(parts: &Parts) -> Value {
+    json!({
+        "horizontal_m": parts.horizontal,
+        "height_m": parts.height,
+        "velocity_m_per_s": parts.velocity,
+        "tilt_deg": parts.tilt,
+        "heading_deg": parts.heading,
+    })
+}
+
+/// Which states of a filter its measurements show, and what the vehicle does that shows them.
+pub fn observability(observed: &Observed) -> Value {
+    let places = observed.places.iter().map(|place| {
+        let [north_m, east_m, down_m] = place.ned_m;
+        json!({ "time_s": place.time.as_seconds(), "north_m": north_m, "east_m": east_m, "down_m": down_m })
+    });
+    let mut results = with_format(json!(observed.report));
+    if let Some(results) = results.as_object_mut() {
+        results.insert("places".to_owned(), json!(places.collect::<Vec<_>>()));
+    }
+    results
 }
 
 /// Whether an estimator knows how wrong it is, by many runs. The percentiles are over the runs.

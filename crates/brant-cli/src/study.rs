@@ -7,12 +7,15 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::{env, fs, process, thread};
 
+use strapdown::Micros;
+use strapdown_cli::simulation::SimulationError;
+
 use crate::config::{
     ConfigError, DriveFile, DriveSource, FlightConfig, FlightSource, RoutePlanConfig, SailConfig, SailSource,
     looks_like_drive, looks_like_sail, table_of,
 };
 use crate::drive::{DriveConfig, DriveError};
-use crate::fly::{FlightError, Orders, Sources, boat, check_with, orders_of, run_with};
+use crate::fly::{FlightError, Medium, Orders, Sources, boat, check_with, file_names, orders_of, run_with};
 use crate::score::Score;
 
 /// Why a config can't be studied.
@@ -34,6 +37,15 @@ pub enum StudyError {
     /// No run of the flight or trip can begin.
     #[error(transparent)]
     Flight(#[from] FlightError),
+    /// The filter isn't one that can be analysed from a single run.
+    #[error(
+        "this analysis is for the filter of a vehicle on the Earth. In a local frame, as a robot has in its rooms, the vehicle has another \
+         one: `brant doctor consistency` and, for a drive, `brant doctor budget` study that"
+    )]
+    OtherFilter,
+    /// The filter or the log of the run can't be analysed.
+    #[error(transparent)]
+    Analysis(#[from] SimulationError),
     /// No run of the drive can begin.
     #[error(transparent)]
     Drive(#[from] DriveError),
@@ -188,6 +200,36 @@ pub(crate) struct StudyRun {
     pub(crate) seed: u64,
     /// How its estimator did, or what ended the run too early.
     pub(crate) result: Result<Score, String>,
+}
+
+/// A run in which nothing was wrong.
+pub(crate) struct RunWithoutErrors {
+    /// Where its log is.
+    pub(crate) log: PathBuf,
+    /// How long it took.
+    pub(crate) duration: Micros,
+}
+
+/// Runs `config` once with sensors that have no errors, and its results in `folder`.
+pub(crate) fn without_errors(config: &StudyConfig, folder: &Path) -> Result<RunWithoutErrors, StudyError> {
+    let ready = Ready::new(config)?;
+    let seed = config.first_seed();
+    let (summary, medium) = match &ready {
+        Ready::Flight(config, orders) => {
+            let config = with_seed(config, seed, folder);
+            (run_with(&config, Sources::None, orders.clone())?, Medium::Air)
+        }
+        Ready::Sail(config, orders) => {
+            let config = trip_with_seed(config, seed, folder);
+            (boat::run_with(&config, Sources::None, orders.clone())?, Medium::Water)
+        }
+        Ready::Drive(_) => return Err(StudyError::OtherFilter),
+    };
+    let [log, ..] = file_names(medium);
+    Ok(RunWithoutErrors {
+        log: folder.join(log),
+        duration: summary.duration,
+    })
 }
 
 /// A config that has been checked, with all that its runs share.
