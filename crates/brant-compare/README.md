@@ -34,7 +34,8 @@ It prints a summary, and leaves this in `target/compare`:
 | `summary.md` | the median and the worst of each score |
 | `brant-<seed>/`, `px4-<seed>/` | the log of each flight, and its true way as `track.csv` |
 
-A flight that crashes or doesn't end stays in all of them.
+A flight that crashes or doesn't end stays in all of them. One with PX4 ends when the vehicle
+lies on its side on the ground, whatever PX4 does next.
 
 The config is that of `brant fly`, with a multirotor and a mission. The mission is a take-off, waypoints with at most one
 loiter among them, and a landing. A `return` is refused, because the two go different ways back, and so is a `[[fence]]`, because PX4 isn't told of it.
@@ -86,6 +87,18 @@ what the config says.
   fewer `--jobs`.
 - Since PX4 starts later, it doesn't meet the same gust at the same waypoint. That is what the many seeds are for.
 - The simulator was made for Brant. PX4's own simulator has the same x500, but this one isn't it.
+
+## A computer beside PX4
+
+A vehicle can carry a second computer that tells PX4 what its own sensors can't, such as a position from a camera. For a program that
+does that, implement `px4::Companion` and give it to `Px4::fly_with`. It gets every measurement when PX4 does, can keep a sensor for
+itself, and sends PX4 any message of MAVLink. This example gives PX4 its position from the 40th second of the flight on, when GNSS is lost:
+
+```sh
+cargo run --release -p brant-compare --example position_from_outside -- <px4>/build/px4_sitl_default
+```
+
+It isn't part of any comparison here, since both autopilots get the same in those.
 
 ## The scores
 

@@ -2,7 +2,7 @@
 
 The command-line tool of [Brant](../../README.md). Use `brant setup` for starter configs and `fly`, `drive` or `sail` to
 run a simulation, replay a recording or record hardware sensors. `doctor` checks logs, measures GNSS-loss drift,
-attributes sensor error and compares filters. `convert` writes MCAP or Parquet from flight logs, and `diagram` checks
+attributes sensor error and compares filters. `convert` writes MCAP or Parquet from flight logs, `poses` sends the poses of another program to a vehicle, and `diagram` checks
 and draws block diagrams from Rust source. Follow the [command-line guide](../../docs/guides/cli/index.md) for each task.
 
 ## Installing
@@ -357,7 +357,9 @@ It goes through [`brant-mavlink`](../brant-mavlink/).
 | `geoid_height_m` | 0 | The height of the sea above the ellipsoid here, for the heights that are shown |
 | `loiter_radius_m` | 120 | The radius of a fixed-wing's circle if the mission doesn't say one |
 | `fences` | none | A mission file whose `[[fence]]` and `[heights]` hold. Its items aren't flown |
-| `[mavlink.odometry]` | none | The origin of `ODOMETRY` messages: `latitude_deg`, `longitude_deg` and `height_m` above the ellipsoid |
+| `[mavlink.odometry]` | none | How the `ODOMETRY` messages of another program fit the vehicle. `latitude_deg`, `longitude_deg` and `height_m` are the origin on the Earth, and a vehicle in a local frame has none of them. `position_sigma_m`, `velocity_sigma_m_s` and `attitude_sigma_deg` are the uncertainties for a program that states none, and `drift_percent` is added to all. `gravity_aligned = false` is for a program that doesn't know which way is down, and `later_s` shifts its times |
+| `[mavlink.odometry.start]` | none | Where the vehicle stands before its flight: `north_m`, `east_m`, `up_m` and `heading_deg`. For a program that counts from where it was started |
+| `[mavlink.odometry.sensor]` | the vehicle's middle | Where the sensor sits and how it is turned: `forward_m`, `right_m`, `down_m`, where its `x_axis` and `z_axis` point (`"ahead"`, `"back"`, `"right"`, `"left"`, `"up"` or `"down"`), and `roll_deg`, `pitch_deg` and `heading_deg` on top of that |
 
 Such a flight can't be repeated bit for bit, because what comes over the network comes when it comes.
 

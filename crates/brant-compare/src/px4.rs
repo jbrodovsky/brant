@@ -10,6 +10,7 @@
 //! **Nothing of PX4 is in this crate.** Whoever wants to compare builds PX4 from its own source; the README says how.
 
 mod cadence;
+mod companion;
 mod frames;
 mod ground_link;
 mod process;
@@ -25,12 +26,14 @@ use strapdown::nalgebra::Vector3;
 use strapdown::{Geodetic, Micros, NavError, Plant, SensorEvent, SensorSample, SensorSource};
 use strapdown_physics::{Multirotor, Simulator};
 
+pub use companion::{Aboard, Believed, Companion};
 pub use settings::{Setting, settings};
 
 use crate::CompareError;
 use crate::degradation::Degradation;
 use crate::flight::{Contact, Contender, EstimateError, Flight, Frame, TruePoint};
-use ground_link::{Believed, GroundLink, Stage};
+use companion::Alone;
+use ground_link::{GroundLink, Stage};
 use process::Process;
 use simulator_link::SimulatorLink;
 
@@ -42,6 +45,8 @@ const LONGEST_WAIT: Micros = Micros(180_000_000);
 const LONGEST_FLIGHT: Micros = Micros(900_000_000);
 /// The vehicle has flown once it was so high, in metres. A contact with the ground counts after that.
 const HAS_FLOWN: f64 = 2.0;
+/// A vehicle that has touched the ground and tilts by more than this, in radians, lies on its side. PX4 limits its tilt to 45°.
+const TIPPED_OVER: f64 = 60.0 * std::f64::consts::PI / 180.0;
 
 /// Where PX4 is, and which of its programs this is.
 #[derive(Clone, Debug)]
@@ -68,6 +73,23 @@ impl Px4 {
         seed: u64,
         folder: &Path,
     ) -> Result<Flight, CompareError> {
+        self.fly_with(&mut Alone, config, mission, degradation, seed, folder)
+    }
+
+    /// As [`fly`](Self::fly), with a `companion` on board.
+    ///
+    /// # Errors
+    ///
+    /// The same as [`fly`](Self::fly), and those of the companion.
+    pub fn fly_with(
+        &self,
+        companion: &mut dyn Companion,
+        config: &FlightConfig,
+        mission: &MissionConfig,
+        degradation: &Degradation,
+        seed: u64,
+        folder: &Path,
+    ) -> Result<Flight, CompareError> {
         let mut config = config.clone();
         if let FlightSource::Simulator { seed: config_seed, .. } = &mut config.source {
             *config_seed = seed;
@@ -76,9 +98,12 @@ impl Px4 {
         let frame = Frame::new(Geodetic::from_ecef(&world.state().position)?);
         let listener = SimulatorLink::listen(self.instance)?;
         let ground = GroundLink::open(self.instance, mission)?;
-        let mut process = Process::start(self, &settings(&config), folder)?;
+        let mut settings = settings(&config);
+        settings.extend(companion.settings());
+        let mut process = Process::start(self, &settings, folder)?;
         let simulator = listener.accept(&mut process)?;
         Px4Flight {
+            companion,
             world,
             frame,
             process,
@@ -104,7 +129,8 @@ impl Px4 {
 }
 
 /// A flight that is under way.
-struct Px4Flight {
+struct Px4Flight<'a> {
+    companion: &'a mut dyn Companion,
     world: Simulator<Multirotor, 4>,
     frame: Frame,
     process: Process,
@@ -120,12 +146,16 @@ struct Px4Flight {
     flight: Flight,
 }
 
-impl Px4Flight {
+impl Px4Flight<'_> {
     fn fly(mut self) -> Result<Flight, CompareError> {
         let mut armed_at = None;
         loop {
             self.step()?;
             let now = self.world.time();
+            if self.has_tipped_over() {
+                self.flight.problems.push("it tipped over on the ground".to_owned());
+                break;
+            }
             match self.ground.stage() {
                 Stage::OnTheGround if now >= LONGEST_WAIT => {
                     self.flight
@@ -166,19 +196,33 @@ impl Px4Flight {
             self.degradation.lose(&mut self.config, now);
             self.imu_failures = ImuFailures::new(&self.config)?;
         }
+        let mut events = Vec::new();
         for event in events_up_to_sample(&mut self.world)? {
             let is_lost = |lift_off| self.degradation.withholds(&event, lift_off);
             if !self.lift_off.is_some_and(is_lost)
                 && let Some(event) = self.imu_failures.change(event)
             {
-                self.simulator.send(&event)?;
+                if let Some(passed) = self.companion.pass_on(&event) {
+                    self.simulator.send(&passed)?;
+                }
+                events.push(event);
             }
         }
         self.simulator.send_imus(now)?;
         let rotors = self.simulator.rotors(now, &mut self.process)?;
         self.world.command(&rotors)?;
-        for believed in self.ground.exchange(now)? {
-            self.add_estimate(&believed)?;
+        let believed = self.ground.exchange(now)?;
+        for believed in &believed {
+            self.add_estimate(believed)?;
+        }
+        let messages = self.companion.step(&Aboard {
+            time: now,
+            events: &events,
+            truth: self.world.state(),
+            believed: &believed,
+        })?;
+        for message in &messages {
+            self.ground.say(message)?;
         }
         Ok(())
     }
@@ -195,6 +239,12 @@ impl Px4Flight {
                 sink_rate: velocity.z,
             });
         }
+    }
+
+    /// Whether it lies on its side after a landing. The flight ends there. PX4 may go on with its mission, and in the simulation,
+    /// where propellers don't break, it would slide over the ground.
+    fn has_tipped_over(&self) -> bool {
+        self.flight.contact.is_some() && self.frame.tilt(self.world.state()) > TIPPED_OVER
     }
 
     /// Compares what PX4 believed with what was true then.

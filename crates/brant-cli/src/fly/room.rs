@@ -112,7 +112,7 @@ pub(super) fn orders_of(config: &FlightConfig) -> Result<Orders<'_>, FlightError
 pub(super) fn setup<'a>(config: &'a FlightConfig, frame: &LocalFrameConfig) -> Result<Setup<'a, X500>, FlightError> {
     let source = world::simulator_source(&config.source)?;
     LocalFrame::check_outages(&[("gnss_outage", source.gnss_outage), ("mag_outage", source.mag_outage)])?;
-    let frame = LocalFrame::new(frame)?;
+    let frame = LocalFrame::new(frame, config.mavlink.as_ref())?;
     let sensors = config.sensors_on_board();
     frame.check_in_the_air(&sensors)?;
     let world = at_rest(&source, &frame, &sensors)?;
