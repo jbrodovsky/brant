@@ -2,7 +2,7 @@
 
 The command-line tool of [Brant](../../README.md). Use `brant setup` for starter configs and `fly`, `drive` or `sail` to
 run a simulation, replay a recording or record hardware sensors. `doctor` checks logs, measures GNSS-loss drift,
-attributes sensor error and compares filters. `convert` writes MCAP or Parquet from flight logs, and `diagram` checks
+attributes sensor error and compares filters. `convert` writes MCAP or Parquet from flight logs, `poses` sends the poses of another program to a vehicle, and `diagram` checks
 and draws block diagrams from Rust source. Follow the [command-line guide](../../docs/guides/cli/index.md) for each task.
 
 ## Installing
