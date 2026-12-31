@@ -2,8 +2,8 @@
 
 use brant_mavlink::mavlink::dialects::common::{MavFrame, ODOMETRY_DATA};
 use brant_mavlink::{
-    Adapter, Direction, OdometryOrigin, OdometrySensor, OdometrySettings, OdometryStart, Settings, SettingsError,
-    VehicleKind,
+    Adapter, Direction, OdometryErrors, OdometryOrigin, OdometrySensor, OdometrySettings, OdometryStart, Settings,
+    SettingsError, VehicleKind,
 };
 use brant_msgs::FromVehicle;
 use brant_msgs::message::{Mode, OutsideFix, OutsideMeasurement, Place, Solution};
@@ -340,4 +340,130 @@ fn a_sensor_that_cannot_be_is_refused() {
     };
     let refused = Adapter::new(settings(Some(start))).map(drop);
     assert_eq!(refused, Err(SettingsError::OdometryStart));
+}
+
+fn with_errors(errors: OdometryErrors, frame: MavFrame) -> (Peer, Program) {
+    let mut settings = settings(Some(START));
+    if let Some(odometry) = &mut settings.odometry {
+        odometry.errors = errors;
+    }
+    let mut peer = Peer::new(settings);
+    peer.say(&disarmed(None));
+    peer.forget();
+    peer.id = (1, 197);
+    let program = Program {
+        frame,
+        ..Program::with_camera()
+    };
+    (peer, program)
+}
+
+fn position_sigma(fixes: &[OutsideFix]) -> [f32; 3] {
+    let sigmas = fixes.iter().find_map(|fix| match fix.measured {
+        OutsideMeasurement::LocalPosition { sigma_ned_m, .. } => Some(sigma_ned_m),
+        _ => None,
+    });
+    sigmas.unwrap_or_else(|| panic!("{fixes:?}"))
+}
+
+/// Most programs that write their poses down say nothing about their errors. Some send zeros instead.
+#[test]
+fn a_program_that_states_no_errors_gets_those_of_the_settings() {
+    let errors = OdometryErrors {
+        position_m: Some(0.05),
+        velocity_m_s: Some(0.2),
+        attitude_deg: Some(1.5),
+        drift: 0.0,
+    };
+    for unknown in [f32::NAN, 0.0] {
+        let (mut peer, program) = with_errors(errors, MavFrame::MAV_FRAME_LOCAL_FLU);
+        let truth = Truth::at_the_start();
+        let mut message = program.see(&peer, &truth);
+        message.pose_covariance = [0.0; 21];
+        message.velocity_covariance = [0.0; 21];
+        message.pose_covariance[0] = unknown;
+        message.velocity_covariance[0] = unknown;
+        let fixes = all_sent(&mut peer, &message);
+        assert_shows(&fixes, &truth);
+        for sigma in position_sigma(&fixes) {
+            assert!((sigma - 0.05).abs() < 1e-4, "{sigma}");
+        }
+        let OutsideMeasurement::Velocity { sigma_ned_m_s, .. } = fixes[1].measured else {
+            panic!("{fixes:?}");
+        };
+        assert!(
+            sigma_ned_m_s.iter().all(|sigma| (sigma - 0.2).abs() < 1e-3),
+            "{sigma_ned_m_s:?}"
+        );
+        let OutsideMeasurement::Heading { sigma_deg, .. } = fixes[2].measured else {
+            panic!("{fixes:?}");
+        };
+        assert!((sigma_deg - 1.5).abs() < 1e-3, "{sigma_deg}");
+    }
+}
+
+/// What nobody knows is refused, and the rest is used.
+#[test]
+fn an_error_that_nobody_states_is_still_missing() {
+    let errors = OdometryErrors {
+        attitude_deg: Some(1.0),
+        velocity_m_s: Some(0.2),
+        ..OdometryErrors::STATED
+    };
+    let (mut peer, program) = with_errors(errors, MavFrame::MAV_FRAME_LOCAL_FLU);
+    let mut message = program.see(&peer, &Truth::at_the_start());
+    message.pose_covariance = [f32::NAN; 21];
+    message.velocity_covariance = [f32::NAN; 21];
+    assert_eq!(all_sent(&mut peer, &message).len(), 2);
+    assert!(peer.texts()[0].contains("how uncertain its position is"));
+}
+
+/// Ten times round a circle of 10 m, and it is where it began, but no longer as sure of it.
+#[test]
+fn the_position_gets_more_uncertain_with_the_way_and_not_with_the_distance() {
+    let errors = OdometryErrors {
+        drift: 0.01,
+        ..OdometryErrors::STATED
+    };
+    for frame in [MavFrame::MAV_FRAME_LOCAL_FLU, MavFrame::MAV_FRAME_LOCAL_NED] {
+        let (mut peer, mut program) = with_errors(errors, frame);
+        if frame == MavFrame::MAV_FRAME_LOCAL_NED {
+            (program.origin, program.heading_rad) = (Vector3::zeros(), 0.0);
+        }
+        let mut last = [0.0; 3];
+        for step in 0..=3_600 {
+            let angle = f64::from(step).to_radians();
+            // It trembles by 2 cm, which is no way.
+            let tremble = if step % 2 == 0 { 0.02 } else { 0.0 };
+            let truth = Truth {
+                place: Vector3::new(10.0 * angle.sin(), 10.0 - 10.0 * angle.cos(), -2.0 - tremble),
+                ..Truth::at_the_start()
+            };
+            let message = program.see(&peer, &truth);
+            last = position_sigma(&all_sent(&mut peer, &message));
+        }
+        // 0.1 m that the program states, and 1 % of 628 m.
+        for sigma in last {
+            assert!((sigma - 0.01 * 628.0).abs() < 0.15, "{last:?}");
+        }
+    }
+}
+
+#[test]
+fn errors_that_cannot_be_are_refused() {
+    let negative = OdometryErrors {
+        position_m: Some(-0.1),
+        ..OdometryErrors::STATED
+    };
+    let endless = OdometryErrors {
+        drift: f64::NAN,
+        ..OdometryErrors::STATED
+    };
+    for errors in [negative, endless] {
+        let mut settings = settings(None);
+        if let Some(odometry) = &mut settings.odometry {
+            odometry.errors = errors;
+        }
+        assert_eq!(Adapter::new(settings).map(drop), Err(SettingsError::OdometryErrors));
+    }
 }

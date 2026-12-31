@@ -938,7 +938,7 @@ impl Adapter {
         let Turned {
             odometry,
             is_after_reset,
-        } = self.line_ups.turn(odometry, source, &settings.sensor, known)?;
+        } = self.line_ups.turn(odometry, source, settings, known)?;
         Ok((fixes(&odometry, source, plane, &settings.sensor), is_after_reset))
     }
 }

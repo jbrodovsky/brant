@@ -91,6 +91,8 @@ pub struct OdometrySettings {
     pub start: Option<OdometryStart>,
     /// The sensor whose poses the program sends.
     pub sensor: OdometrySensor,
+    /// How far off the poses are.
+    pub errors: OdometryErrors,
 }
 
 impl OdometrySettings {
@@ -100,6 +102,7 @@ impl OdometrySettings {
             origin,
             start: None,
             sensor: OdometrySensor::AT_THE_VEHICLE,
+            errors: OdometryErrors::STATED,
         }
     }
 
@@ -113,6 +116,7 @@ impl OdometrySettings {
         if !is_start {
             return Err(SettingsError::OdometryStart);
         }
+        self.errors.check()?;
         self.sensor.check()
     }
 }
@@ -178,6 +182,53 @@ impl OdometrySensor {
 impl Default for OdometrySensor {
     fn default() -> Self {
         Self::AT_THE_VEHICLE
+    }
+}
+
+/// How far off the poses of a program are, for what it doesn't say itself. All but [`drift`](Self::drift) are standard deviations.
+///
+/// A vehicle has to know this. If a message has no covariance and there is nothing here either, that part of it is refused.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OdometryErrors {
+    /// Of the position along each axis, in metres, without the drift.
+    pub position_m: Option<f64>,
+    /// Of the velocity along each axis, in m/s.
+    pub velocity_m_s: Option<f64>,
+    /// Of the attitude about each axis, the heading included.
+    pub attitude_deg: Option<f64>,
+    /// How far the position drifts, as a share of the way that the vehicle has gone since the frame was lined up. 0.01 is 1 m
+    /// in 100 m.
+    ///
+    /// This is added to whatever the program or [`position_m`](Self::position_m) says. Few programs say how far they have
+    /// drifted.
+    pub drift: f64,
+}
+
+impl OdometryErrors {
+    /// The program says all of it, and doesn't drift.
+    pub const STATED: Self = Self {
+        position_m: None,
+        velocity_m_s: None,
+        attitude_deg: None,
+        drift: 0.0,
+    };
+
+    fn check(&self) -> Result<(), SettingsError> {
+        let is_deviation = |sigma: &f64| sigma.is_finite() && *sigma > 0.0;
+        let are_deviations = [self.position_m, self.velocity_m_s, self.attitude_deg]
+            .iter()
+            .flatten()
+            .all(is_deviation);
+        if are_deviations && (0.0..1.0).contains(&self.drift) {
+            return Ok(());
+        }
+        Err(SettingsError::OdometryErrors)
+    }
+}
+
+impl Default for OdometryErrors {
+    fn default() -> Self {
+        Self::STATED
     }
 }
 
@@ -271,6 +322,8 @@ pub enum SettingsError {
     OdometrySensor,
     /// The x and the z axis of the sensor for `ODOMETRY` aren't at right angles.
     OdometryAxes,
+    /// A deviation for `ODOMETRY` isn't above zero, or its drift isn't from 0 to 1.
+    OdometryErrors,
 }
 
 impl fmt::Display for SettingsError {
@@ -285,6 +338,10 @@ impl fmt::Display for SettingsError {
             Self::OdometryAxes => write!(
                 f,
                 "the x and the z axis of the odometry's sensor must be at right angles"
+            ),
+            Self::OdometryErrors => write!(
+                f,
+                "the deviations of the odometry must be finite and more than zero, and its drift from 0 to 1"
             ),
             Self::OdometryOrigin(error) => write!(f, "the origin of the odometry is no place: {error}"),
         }
