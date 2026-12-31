@@ -8,12 +8,13 @@
 //! cargo run --release -p brant-examples --example visual_odometry -- dataset-room1_512_16 trajectory.txt
 //! ```
 
+mod recorded;
+
 use std::error::Error;
 use std::io::{Write, stdout};
 use std::path::Path;
 
 use brant_examples::figure::{Color, Corner, Figure};
-use brant_examples::recorded::{ImuRow, Recording, Row, Trial, Turn, errors, rows, sizes, z_down};
 use brant_examples::setup::{degrees, meters, meters_per_second, start_sigmas};
 use brant_examples::{ExampleResult, wants_figure};
 use brant_mavlink::{Direction, OdometryErrors, OdometryOrigin, OdometrySensor, OdometrySettings, OdometryStart};
@@ -24,6 +25,8 @@ use strapdown::{
     AccelBiasWalk, AccelNoise, BaroBiasWalk, BlockNoise, GyroBiasWalk, GyroNoise, InsNoise, MagBiasWalk, StartSigmas,
     WindWalk,
 };
+
+use recorded::{ImuRow, Recording, Row, Trial, errors, rows, sizes, z_down};
 
 /// The recording counts from a day long ago, and the vehicle's clock from this many seconds before the first pose.
 const BEFORE: f64 = 1.0;
@@ -119,13 +122,10 @@ fn main() -> ExampleResult {
         return Ok(());
     };
     let recording = read(folder.as_ref(), poses.as_ref())?;
-    let basalt = recording.fit(&recording.track_of_poses(0.0), Turn::Heading);
+    let basalt = recording.fit(&recording.track_of_poses(0.0), true);
     let brant = recording.navigate(&trial(odometry(0.0)))?;
     let cautious = recording.navigate(&trial(odometry(0.01)))?;
-    let (fitted, cautious) = (
-        recording.fit(&brant.track, Turn::Heading),
-        recording.fit(&cautious.track, Turn::Heading),
-    );
+    let (fitted, cautious) = (recording.fit(&brant.track, true), recording.fit(&cautious.track, true));
     writeln!(
         out,
         "{} positions and headings, {} of them rejected",

@@ -22,16 +22,16 @@ use strapdown::{
     SensorSample, StartBiases, StartSigmas, StartState, TangentPlane, Vec3,
 };
 
-use crate::setup::meters;
+use brant_examples::setup::meters;
 
 /// A time in seconds and the numbers that belong to it.
-pub type Row<const COUNT: usize> = (f64, [f64; COUNT]);
+pub(crate) type Row<const COUNT: usize> = (f64, [f64; COUNT]);
 
 /// Where something was over the time, in metres.
-pub type Track = Vec<(f64, Vector3<f64>)>;
+pub(crate) type Track = Vec<(f64, Vector3<f64>)>;
 
 /// A track that is fitted to the reference: the time, the place, and where it truly was.
-pub type Fitted = Vec<(f64, Vector3<f64>, Vector3<f64>)>;
+pub(crate) type Fitted = Vec<(f64, Vector3<f64>, Vector3<f64>)>;
 
 /// Reads rows of numbers that are separated by spaces or commas, and passes over lines that begin with a letter or `#`. The times
 /// are multiplied by `unit`, and count from `begin`.
@@ -39,7 +39,7 @@ pub type Fitted = Vec<(f64, Vector3<f64>, Vector3<f64>)>;
 /// # Errors
 ///
 /// Returns an error if the file can't be read, or if a row hasn't `COUNT` numbers after its time.
-pub fn rows<const COUNT: usize>(path: &Path, unit: f64, begin: f64) -> Result<Vec<Row<COUNT>>, Box<dyn Error>> {
+pub(crate) fn rows<const COUNT: usize>(path: &Path, unit: f64, begin: f64) -> Result<Vec<Row<COUNT>>, Box<dyn Error>> {
     let text = fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
     let is_row = |line: &&str| line.starts_with(|first: char| first.is_ascii_digit());
     text.lines()
@@ -56,24 +56,24 @@ pub fn rows<const COUNT: usize>(path: &Path, unit: f64, begin: f64) -> Result<Ve
 
 /// One sample of an IMU, along the axes of the vehicle: x ahead, y to the right and z down.
 #[derive(Clone, Copy, Debug)]
-pub struct ImuRow {
+pub(crate) struct ImuRow {
     /// When it was measured.
-    pub time_s: f64,
+    pub(crate) time_s: f64,
     /// The angular rate, in rad/s.
-    pub rate: Vector3<f64>,
+    pub(crate) rate: Vector3<f64>,
     /// The specific force, in m/s^2.
-    pub force: Vector3<f64>,
+    pub(crate) force: Vector3<f64>,
 }
 
 /// What was recorded, with all times on the vehicle's clock.
 #[derive(Clone, Debug)]
-pub struct Recording {
+pub(crate) struct Recording {
     /// The IMU.
-    pub imu: Vec<ImuRow>,
+    pub(crate) imu: Vec<ImuRow>,
     /// The place as x, y and z, and the turn as x, y, z and w.
-    pub poses: Vec<Row<7>>,
+    pub(crate) poses: Vec<Row<7>>,
     /// Where the vehicle truly was. Down counts positive.
-    pub truth: Track,
+    pub(crate) truth: Track,
 }
 
 impl Recording {
@@ -88,7 +88,7 @@ impl Recording {
 
     /// The places of the poses, `later_s` after their times.
     #[must_use]
-    pub fn track_of_poses(&self, later_s: f64) -> Track {
+    pub(crate) fn track_of_poses(&self, later_s: f64) -> Track {
         let poses = self.poses.iter();
         poses
             .map(|(time, [x, y, z, ..])| (time + later_s, z_down(Vector3::new(*x, *y, *z))))
@@ -100,7 +100,7 @@ impl Recording {
     /// # Errors
     ///
     /// Returns an error if the recording has no IMU, or if the navigation refuses it.
-    pub fn navigate(&self, trial: &Trial) -> Result<Navigation, Box<dyn Error>> {
+    pub(crate) fn navigate(&self, trial: &Trial) -> Result<Navigation, Box<dyn Error>> {
         let mut link = Link::new(trial.odometry)?;
         let mut poses = self.poses.iter().peekable();
         let first = self.imu.first().ok_or("there is no IMU")?;
@@ -132,9 +132,10 @@ impl Recording {
         Ok(result)
     }
 
-    /// The track, turned and moved so that it fits best to the truth, beside that truth.
+    /// The track, turned and moved so that it fits best to the truth, beside that truth. One that `is_level` knows which way is
+    /// down, and is turned about the vertical only.
     #[must_use]
-    pub fn fit(&self, track: &Track, turn: Turn) -> Fitted {
+    pub(crate) fn fit(&self, track: &Track, is_level: bool) -> Fitted {
         let pairs: Vec<_> = track
             .iter()
             .filter_map(|(time, place)| Some((*time, *place, self.truth_at(*time)?)))
@@ -146,7 +147,7 @@ impl Recording {
             .iter()
             .map(|(_, place, truth)| (truth - true_middle) * (place - middle).transpose())
             .sum();
-        let turn = turn.best(together);
+        let turn = best_turn(together, is_level);
         pairs
             .into_iter()
             .map(|(time, place, truth)| (time, turn * (place - middle) + true_middle, truth))
@@ -154,51 +155,40 @@ impl Recording {
     }
 }
 
-/// How a track may be turned to fit.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Turn {
-    /// About the vertical, for one that knows which way is down.
-    Heading,
-    /// In any way.
-    Any,
-}
-
-impl Turn {
-    /// The turn that fits best, by Kabsch and Umeyama. `together` is the sum of each true place times the one of the track.
-    fn best(self, mut together: Matrix3<f64>) -> Rotation3<f64> {
-        if self == Self::Heading {
-            let along = together.m11 + together.m22;
-            let across = together.m21 - together.m12;
-            return Rotation3::from_axis_angle(&Vector3::z_axis(), across.atan2(along));
-        }
-        // Without this, a flat track could be turned over.
-        together /= together.norm();
-        let SVD {
-            u: Some(left),
-            v_t: Some(right),
-            ..
-        } = together.svd(true, true)
-        else {
-            return Rotation3::identity();
-        };
-        let mirror = Matrix3::from_diagonal(&Vector3::new(1.0, 1.0, (left * right).determinant().signum()));
-        Rotation3::from_matrix_unchecked(left * mirror * right)
+/// The turn that fits best, by Kabsch and Umeyama. `together` is the sum of each true place times the one of the track.
+fn best_turn(mut together: Matrix3<f64>, is_level: bool) -> Rotation3<f64> {
+    if is_level {
+        let along = together.m11 + together.m22;
+        let across = together.m21 - together.m12;
+        return Rotation3::from_axis_angle(&Vector3::z_axis(), across.atan2(along));
     }
+    together /= together.norm();
+    let SVD {
+        u: Some(left),
+        v_t: Some(right),
+        ..
+    } = together.svd(true, true)
+    else {
+        return Rotation3::identity();
+    };
+    // Without this, a flat track could be turned over.
+    let mirror = Matrix3::from_diagonal(&Vector3::new(1.0, 1.0, (left * right).determinant().signum()));
+    Rotation3::from_matrix_unchecked(left * mirror * right)
 }
 
 /// What the navigation has to know.
 #[derive(Clone, Copy, Debug)]
-pub struct Trial {
+pub(crate) struct Trial {
     /// What `[mavlink.odometry]` says in a config.
-    pub odometry: OdometrySettings,
+    pub(crate) odometry: OdometrySettings,
     /// A pose comes so long after its time.
-    pub latency_s: f64,
+    pub(crate) latency_s: f64,
     /// The noise of the IMU.
-    pub noise: InsNoise,
+    pub(crate) noise: InsNoise,
     /// How uncertain the start is.
-    pub sigmas: StartSigmas,
+    pub(crate) sigmas: StartSigmas,
     /// The vehicle stands still for so long at first, which shows how it leans.
-    pub at_rest_s: f64,
+    pub(crate) at_rest_s: f64,
 }
 
 impl Trial {
@@ -222,13 +212,13 @@ impl Trial {
 
 /// How the navigation went.
 #[derive(Clone, Debug, Default)]
-pub struct Navigation {
+pub(crate) struct Navigation {
     /// Where it was, from its start.
-    pub track: Track,
+    pub(crate) track: Track,
     /// How many positions and headings came of the poses.
-    pub fixes: usize,
+    pub(crate) fixes: usize,
     /// How many of them it didn't believe.
-    pub rejected: usize,
+    pub(crate) rejected: usize,
 }
 
 /// The MAVLink side of a vehicle that isn't armed.
@@ -309,7 +299,7 @@ impl Link {
 
 /// The same with z down, for a place with x ahead, y to the left and z up.
 #[must_use]
-pub fn z_down(vector: Vector3<f64>) -> Vector3<f64> {
+pub(crate) fn z_down(vector: Vector3<f64>) -> Vector3<f64> {
     Vector3::new(vector.x, -vector.y, -vector.z)
 }
 
@@ -332,7 +322,7 @@ fn increment(before: &ImuRow, now: &ImuRow) -> Result<ImuIncrement, NavError> {
 }
 
 /// The distance to the truth over the time, in centimetres.
-pub fn errors(fitted: &Fitted) -> impl Iterator<Item = (f64, f64)> {
+pub(crate) fn errors(fitted: &Fitted) -> impl Iterator<Item = (f64, f64)> {
     fitted
         .iter()
         .map(|(time, place, truth)| (*time, meters((place - truth).norm()).get::<centimeter>()))
@@ -340,7 +330,7 @@ pub fn errors(fitted: &Fitted) -> impl Iterator<Item = (f64, f64)> {
 
 /// The root of the mean square and the largest distance, in centimetres.
 #[must_use]
-pub fn sizes(fitted: &Fitted) -> (f64, f64) {
+pub(crate) fn sizes(fitted: &Fitted) -> (f64, f64) {
     let count: f64 = fitted.len().as_();
     let square: f64 = errors(fitted).map(|(_, error)| error * error).sum::<f64>() / count;
     (

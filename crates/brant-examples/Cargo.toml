@@ -34,9 +34,6 @@ brant-flight.workspace = true
 brant-map.workspace = true
 brant-route.workspace = true
 brant-world.workspace = true
-# The recordings of `src/recorded.rs` come as they come to a vehicle, over MAVLink.
-brant-mavlink.workspace = true
-brant-msgs.workspace = true
 strapdown-physics.workspace = true
 
 [dev-dependencies]
@@ -50,6 +47,9 @@ toml.workspace = true
 brant-devices.workspace = true
 brant-drivers = { workspace = true, features = ["camera", "opti-track"] }
 brant-tags.workspace = true
+# Poses of a recording, in `examples/recorded/`, come as they come to a vehicle, over MAVLink.
+brant-mavlink.workspace = true
+brant-msgs.workspace = true
 # The example `camera` saves its last picture.
 image = { version = "0.25", default-features = false, features = ["png"] }
 
