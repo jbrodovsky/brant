@@ -878,6 +878,7 @@ impl From<autopilot::OutsideTrouble> for OutsideTrouble {
             autopilot::OutsideTrouble::Refused(_) => Self::Refused,
             autopilot::OutsideTrouble::Rejected => Self::Rejected,
             autopilot::OutsideTrouble::Unused => Self::Unused,
+            autopilot::OutsideTrouble::ContradictsImu => Self::ContradictsImu,
         }
     }
 }

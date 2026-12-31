@@ -63,10 +63,14 @@ We tried neither. FAST-LIO2 is under GPL-2.0: look at the license before you shi
 ### Get through a corridor
 
 In a long corridor or a tunnel, a lidar sees the walls beside it but not how far it has come. Many programs then report too short a way and
-don't say so. Nothing in the vehicle can notice that for long. What helps:
+don't say so. **Brant notices that by the IMU:** the program seems to slow down, and the IMU has felt nothing. The ground station
+then reads `The position of source 197 isn't used: it doesn't move as the IMU says`. The vehicle goes on by its IMU, and lines the program up again
+once that moves as the IMU says.
 
-- Let the program stop its output where it isn't sure, and print `reset` when it goes on. The vehicle flies on its IMU in between, which
-  is good for seconds only.
+The IMU alone is good for seconds only, so this gets the vehicle through a corridor and not through a mine. What helps besides:
+
+- Let the program stop its output where it isn't sure, and print `reset` when it goes on. That is better still, because the vehicle doesn't have to find
+  out first.
 - Give the vehicle a [second source](outside.md) that sees along the corridor, such as [tags](tags.md).
 
 ### Try it with a real recording
@@ -120,23 +124,26 @@ vertical, because it knows which way is down.
 **How far a vehicle gets.** A simulated x500 flew a mission of about 440 m without a GNSS receiver. The poses came 0.2 s late, from a frame that
 isn't level, and drifted by about 1 % of the way:
 
-| Between 40 and 60 m north, the program | At most off |
-|---|---|
-| goes on as everywhere | 4.9 m |
-| misses 10 % of the way | 5.0 m |
-| misses 20 % of the way | 5.2 m |
-| misses half of the way | 11.5 m |
-| misses all of the way | 21.6 m |
-| is silent, and begins anew behind it | 3.6 m |
+| In a corridor, the program | At most off, with 20 m of it | With 40 m | With 60 m |
+|---|---|---|---|
+| goes on as everywhere | 4.9 m | 4.9 m | 4.9 m |
+| misses 10 % of the way | 4.9 m | 5.1 m | 7.0 m |
+| misses half of the way | 4.3 m | 5.4 m | 6.4 m |
+| misses all of the way | 4.3 m | 5.4 m | 6.4 m |
+| is silent, and begins anew behind it | 3.6 m | 4.1 m | 4.5 m |
 
-It landed each time. In a corridor of 40 m, of which the program missed half, the vehicle lost its navigation and came down where it was,
-as its failsafe wants. It then believed to be 1.4 km away.
+It landed each time. The vehicle flew through the corridor at 5 m/s, twice on each flight. Without the comparison with the IMU, it was 11.5 m off with
+half of 20 m missing. With half of 40 m missing, it lost its navigation and came down 1.4 km from where it believed to be.
+
+**Whether the IMU raises false alarms.** The comparison never spoke up on the 354 m of the recording. We then cut a part out of KISS-ICP's way
+between 100 and 150 m, where the car drove at about 8 m/s. With 10 % missing, nothing was noticed. With 15 %, it took 8 m, and with half of it, 3 m.
 
 ## Limits
 
 - **No real vehicle has flown on this.** The lidar, the IMU and the poses of the recording are real, but of a car that somebody drove. The
   flights are simulated.
-- **Brant doesn't notice a corridor.** What the program misses of the way, the vehicle is off.
+- **Some corridors still go unnoticed.** That is so if the program is wrong by less than about 1 m/s, or if it begins to miss it little by little and not at once.
+  A slow robot is always in the first case. Then the vehicle is off by what is missing. The same goes for a rover on flat ground that navigates without height, whose IMU can't tell a slope from braking.
 - **Nothing takes the drift away** but another source that knows the place.
 - What [Connect visual odometry](visual-odometry.md#limits) says about the heading, the start, the mounting and the link holds here, too.
 

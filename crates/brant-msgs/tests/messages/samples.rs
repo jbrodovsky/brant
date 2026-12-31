@@ -251,7 +251,7 @@ const fn outside_status(aids: [Option<OutsideAid>; 6]) -> Message {
     }))
 }
 
-const TROUBLES: [OutsideTrouble; 8] = [
+const TROUBLES: [OutsideTrouble; 9] = [
     OutsideTrouble::Silent,
     OutsideTrouble::FromTheFuture,
     OutsideTrouble::TooOld,
@@ -260,6 +260,7 @@ const TROUBLES: [OutsideTrouble; 8] = [
     OutsideTrouble::Rejected,
     OutsideTrouble::Unused,
     OutsideTrouble::LeftOut,
+    OutsideTrouble::ContradictsImu,
 ];
 
 const fn same_doubts(doubted: Option<Doubted>) -> Doubts {

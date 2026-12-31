@@ -27,7 +27,7 @@ use postcard::ser_flavors::{Cobs, Slice};
 use crate::Message;
 
 /// The version of the protocol. It counts up with every change of the [messages](crate::message).
-pub const VERSION: u8 = 12;
+pub const VERSION: u8 = 13;
 
 /// How many bytes a frame can have, with its two zeros.
 pub const LONGEST_FRAME: usize = 256;

@@ -740,6 +740,8 @@ where
         });
 
         let (added, handled) = self.take_in_motion(now, event, event.measured_at, report);
+        self.listener
+            .follow_imu(event.measured_at, sample, &self.estimator.solution());
         if added > Micros(0) {
             self.newest_sample = Some(*sample);
             self.samples_since_command = self.samples_since_command.saturating_add(1);

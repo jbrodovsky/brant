@@ -1,7 +1,8 @@
 //! Stands between the line to the vehicle and everybody who speaks MAVLink.
 
 use brant_msgs::message::{
-    CommanderStatus, Mode, NotReady, Obstacle, Refusal, Request, RequestAnswer, Solution, Status, Stick,
+    Aid, CommanderStatus, Mode, NotReady, Obstacle, OutsideAid, OutsideStatus, OutsideTrouble, Refusal, Request,
+    RequestAnswer, Solution, Status, Stick,
 };
 use brant_msgs::{FromVehicle, ToVehicle};
 use mavlink::dialects::common::{
@@ -185,6 +186,9 @@ impl Adapter {
             FromVehicle::Solution(solution) => self.hear_solution(now, solution, out),
             FromVehicle::Outside(status) => {
                 let before = self.vehicle.outside.replace(*status);
+                for source in before.iter().flat_map(|before| agreeing_again(before, status)) {
+                    self.line_ups.begin_anew(source);
+                }
                 news::tell_sources(&mut self.voice, &mut self.lately, now, before.as_ref(), status, out);
             }
             FromVehicle::RequestAnswer(answer) => self.hear_answer(answer, out),
@@ -951,6 +955,23 @@ impl Adapter {
         } = self.line_ups.turn(odometry, source, settings, known)?;
         Ok((fixes(&odometry, source, plane, &settings.sensor), is_after_reset))
     }
+}
+
+/// The sources whose positions have contradicted the IMU `before`, and are only compared now because they agree again. What they
+/// have missed in between stays missing in their own frame. If the vehicle uses one again at once, it is because the IMU alone has
+/// become worse than that.
+fn agreeing_again<'a>(before: &'a OutsideStatus, status: &'a OutsideStatus) -> impl Iterator<Item = u8> + 'a {
+    let contradicts = |aid: &OutsideAid| aid.trouble == Some(OutsideTrouble::ContradictsImu);
+    let positions = |status: &'a OutsideStatus| {
+        let aids = status.aids.iter().flatten();
+        aids.filter(|aid| aid.aid == Aid::Position)
+    };
+    let have_contradicted = positions(before).filter(move |aid| contradicts(aid));
+    let is_compared = move |aid: &OutsideAid| aid.is_in_reserve && !contradicts(aid);
+    let agrees = move |source: u8| positions(status).any(|aid| aid.source == source && is_compared(aid));
+    have_contradicted
+        .map(|aid| aid.source)
+        .filter(move |source| agrees(*source))
 }
 
 /// A time in microseconds that is so many seconds later, or earlier if they are negative.
