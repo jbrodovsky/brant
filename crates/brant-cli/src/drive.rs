@@ -1053,7 +1053,8 @@ fn check(config: &DriveConfig) -> Result<(), DriveError> {
     if let Some((number, goal)) = (1..).zip(&config.goals).find(|(_, goal)| no_place(goal)) {
         return Err(DriveError::GoalNotFinite { number, goal: *goal });
     }
-    Ok(())
+    // A drive that stops while it maps would never get to use the settings, and wouldn't say that they are wrong.
+    check_route(&config.route).map(drop)
 }
 
 #[cfg(test)]

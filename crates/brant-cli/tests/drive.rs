@@ -314,6 +314,13 @@ fn it_says_what_is_wrong_with_the_settings() {
     config.output.solution_interval_s = -1.0;
     let error = run(&config).unwrap_err().to_string();
     assert_eq!(error, "[output]: solution_interval_s: it must be zero or more seconds");
+    let output = folder("route-without-speed");
+    let mut config = drive(TWO_ROOMS, &[[1.0, 1.0]], &output);
+    config.route.speed_m_s = Some(0.0);
+    // Without its lidar, it would stop long before it needs to know a way.
+    let error = run_with(&config, |_, _| Vec::new()).unwrap_err().to_string();
+    assert_eq!(error, "[route]: speed_m_s: it must be finite and more than zero");
+    assert!(!output.exists(), "it says so before it drives");
     let error = run(&drive(TWO_ROOMS, &[[1.0, 4.05]], &folder("in-a-wall"))).unwrap_err();
     assert_eq!(
         error.to_string(),
