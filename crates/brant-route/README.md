@@ -27,7 +27,9 @@ fn next(guide: &mut Guide, scan: &ScanPoints, pose: &PlanarPose) -> Result<Speed
 }
 ```
 
-`Guide::with_layers` closes parts of the floor, or makes the robot slow there. A `Job` sends the robot to many places, and tries to get it unstuck. [The guide](../../docs/learn/rooms/driving.md) has more, with a figure.
+`Guide::with_layers` closes parts of the floor, or makes the robot slow there. `Guide::with_lanes` keeps it to lanes, some of them
+one-way. `Coverage` gives the stops that bring a brush or a sensor over a whole floor, and
+`Docking` brings the robot onto a charger by the shape that its lidar sees. A `Job` sends the robot to many places, and tries to get it unstuck. [The guide](../../docs/learn/rooms/driving.md) has more, with a figure.
 
 ## What it doesn't do
 

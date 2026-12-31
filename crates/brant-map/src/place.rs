@@ -1,10 +1,12 @@
 //! Poses in plain metres and radians.
 
-use strapdown::PlanarPose;
 use strapdown::nalgebra::{Matrix3, Rotation2, Vector2};
 use strapdown::uom::si::angle::radian;
 use strapdown::uom::si::f64::{Angle, Length};
 use strapdown::uom::si::length::meter;
+use strapdown::{NavError, PlanarPose};
+
+use crate::Located;
 
 /// Where something is and where it points, in metres and radians.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -86,6 +88,32 @@ impl Uncertain {
         place: Place::HERE,
         covariance: Matrix3::new(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
     };
+
+    /// What is known of where a robot is on the map.
+    pub(crate) fn new(located: &Located) -> Result<Self, NavError> {
+        let seen = Self {
+            place: Place::new(&located.pose),
+            covariance: located.covariance,
+        };
+        let is_finite = seen.place.is_finite() && seen.covariance.iter().all(|number| number.is_finite());
+        is_finite.then_some(seen).ok_or(NavError::NonFinite {
+            what: "place on the map",
+        })
+    }
+
+    /// The larger of the standard deviations of the position, or a little more.
+    pub(crate) fn deviation(&self) -> f64 {
+        libm::sqrt(self.covariance.m11 + self.covariance.m22)
+    }
+
+    /// The same as seen from a place on the map, if this is seen from its origin. That place itself counts as exact.
+    pub(crate) fn on_map_from(&self, from: &Place) -> Self {
+        let axes = Rotation2::new(-from.heading).to_homogeneous();
+        Self {
+            place: from.to(&self.place),
+            covariance: axes * self.covariance * axes.transpose(),
+        }
+    }
 
     /// The place of something that is at `other` as seen from here. The two are off independently of each other.
     pub(crate) fn then(&self, other: &Self) -> Self {

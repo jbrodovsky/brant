@@ -45,8 +45,10 @@ strapdown-cli.workspace = true
 serde_json.workspace = true
 toml.workspace = true
 brant-devices.workspace = true
-brant-drivers = { workspace = true, features = ["opti-track"] }
+brant-drivers = { workspace = true, features = ["camera", "opti-track"] }
 brant-tags.workspace = true
+# The example `camera` saves its last picture.
+image = { version = "0.25", default-features = false, features = ["png"] }
 
 [lints]
 workspace = true

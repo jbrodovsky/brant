@@ -8,7 +8,7 @@ exclude_docs: |
 
 copyright: >-
   brant flies on four crates that work without it, too:
-  <a href="https://github.com/jbrodovsky/strapdown-rs/tree/v2">strapdown</a>, <a href="https://jbrodovsky.github.io/estimate/">estimate</a>, <a href="https://jbrodovsky.github.io/regulate/">regulate</a> and <a href="https://jbrodovsky.github.io/orientate/">orientate</a>. MIT or Apache-2.0.
+  <a href="https://github.com/jbrodovsky/strapdown-rs">strapdown</a>, <a href="https://jbrodovsky.github.io/estimate/">estimate</a>, <a href="https://jbrodovsky.github.io/regulate/">regulate</a> and <a href="https://jbrodovsky.github.io/orientate/">orientate</a>. MIT or Apache-2.0.
 
 # A link to a heading that isn't there fails the build, too.
 validation:
@@ -111,6 +111,7 @@ nav:
           - Maps: learn/rooms/maps.md
           - Mapping an unknown building: learn/rooms/slam.md
           - Finding itself on a saved map: learn/rooms/localize.md
+          - Going on with a saved map: learn/rooms/saved-map.md
           - Driving to a goal: learn/rooms/driving.md
           - A path for a car: learn/rooms/cars.md
           - Stopping before a collision: learn/rooms/guard.md

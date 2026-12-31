@@ -205,7 +205,7 @@ through the air for the aircraft.
 | | `airspeed_m_s` | only with `"gusts"`: how fast the vehicle flies through the air, one for the whole flight. For a multirotor that hovers, that is the speed of the wind | required |
 | `[vehicle]` | `kind` | `"multirotor"` or `"fixed-wing"` | required |
 | `[sensors]` | | the sensors that the vehicle carries, see [below](#the-sensors) | those that it needs |
-| `[estimator]` | | the keys of [`[[estimator]]`](https://github.com/jbrodovsky/strapdown-rs/blob/v2/crates/strapdown-cli/README.md#replaying-a-log) in a replay. What it leaves out about the sensors is as `[sensors]` says. Without `[sensors]`, it has the defaults of a replay, whose noise is that of a phone, and whose receiver has errors that last. For the simulated one, state `gnss_lasting_error_ned_m = [0.0, 0.0, 0.0]`. [`late_measurements`](#fixes-that-come-late) has another default here | |
+| `[estimator]` | | the keys of [`[[estimator]]`](https://github.com/jbrodovsky/strapdown-rs/blob/main/crates/strapdown-cli/README.md#replaying-a-log) in a replay. What it leaves out about the sensors is as `[sensors]` says. Without `[sensors]`, it has the defaults of a replay, whose noise is that of a phone, and whose receiver has errors that last. For the simulated one, state `gnss_lasting_error_ned_m = [0.0, 0.0, 0.0]`. [`late_measurements`](#fixes-that-come-late) has another default here | |
 | `[guidance]` | `kind` | the law that steers along a leg: `"vector-field"`, `"line-of-sight"`, `"integral-line-of-sight"` or `"pure-pursuit"` | required |
 | | `lookahead_m` | not with `"vector-field"`: how far ahead it aims | the way of 1.25 s, or 3 s with `"pure-pursuit"`; for the aircraft always that of 3 s |
 | | `integral_gain_m_s` | only with `"integral-line-of-sight"`: how quickly its integral grows | 0.15 times the speed; for the aircraft half of it |
@@ -219,7 +219,7 @@ through the air for the aircraft.
 | | `radius_m` | only with `"orbit"`: the distance from the centre | required |
 | | `direction` | only with `"orbit"`: `"right"`, clockwise from above, or `"left"` | required |
 | | `turns` | only with `"orbit"`: how often to go round, such as 1.5 | required |
-| `[output]` | | the keys of a [replay](https://github.com/jbrodovsky/strapdown-rs/blob/v2/crates/strapdown-cli/README.md#replaying-a-log) | |
+| `[output]` | | the keys of a [replay](https://github.com/jbrodovsky/strapdown-rs/blob/main/crates/strapdown-cli/README.md#replaying-a-log) | |
 
 #### The sensors
 
@@ -470,7 +470,7 @@ are also on the page.
 
 ## Logs
 
-The log of a flight has the format of [`strapdown-cli`](https://github.com/jbrodovsky/strapdown-rs/blob/v2/crates/strapdown-cli/README.md#logs), an
+The log of a flight has the format of [`strapdown-cli`](https://github.com/jbrodovsky/strapdown-rs/blob/main/crates/strapdown-cli/README.md#logs), an
 [MCAP](https://mcap.dev) file with JSON messages. `brant` adds channels of its own:
 
 | Channel | What it has |
