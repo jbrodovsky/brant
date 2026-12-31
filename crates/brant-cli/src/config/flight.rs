@@ -66,6 +66,7 @@ use crate::extension::Extended;
 ///     route: None,
 ///     mavlink: None,
 ///     arming: ArmingConfig::default(),
+///     start_uncertainty: StartUncertaintyConfig::default(),
 ///     local_frame: None,
 ///     output: Output::new(PathBuf::from("target/flight")),
 /// };
@@ -164,6 +165,9 @@ pub struct FlightConfig {
     /// How well the vehicle has to know where it is before it takes off. It isn't for legs, which begin in the air.
     /// Unit: none (dimensionless or a table). Default: `ArmingConfig::default()`.
     pub arming: ArmingConfig,
+    /// How far the estimator's start may be from the truth, as it is told.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub start_uncertainty: StartUncertaintyConfig,
     /// Configuration for a simulation in a local frame, if selected.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub local_frame: Option<LocalFrameConfig>,
@@ -195,6 +199,7 @@ impl FlightConfig {
             route: None,
             mavlink: None,
             arming: ArmingConfig::default(),
+            start_uncertainty: StartUncertaintyConfig::default(),
             local_frame: None,
             output: Output::new(folder),
         }
@@ -282,6 +287,9 @@ pub(super) struct FlightFile {
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: `{"height_m":1.5,"most_imu_noise":5.0,"position_m":1.5}`.
     arming: ArmingConfig,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    start_uncertainty: StartUncertaintyConfig,
     /// Unit: none (dimensionless or a table). Default: required.
     output: Output,
 }
@@ -369,6 +377,7 @@ impl FlightFile {
                 route: self.route,
                 mavlink: self.mavlink,
                 arming: self.arming,
+                start_uncertainty: self.start_uncertainty,
                 local_frame,
                 output: self.output,
             },
@@ -447,6 +456,40 @@ impl Default for ArmingConfig {
             most_imu_noise: None,
         }
     }
+}
+
+/// How far the estimator's start may be from the truth, as standard deviations that it is told.
+///
+/// It is what the estimator believes. The start and the biases of the simulated sensors stay as they are, so that a study can
+/// tell it too little or too much. Every number is more than zero.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct StartUncertaintyConfig {
+    /// Of the position along each axis, in metres. Only for legs: a vehicle that waits for a mission measures where it is.
+    /// Unit: metres. Default: 2 m.
+    pub position_m: Option<f64>,
+    /// Of the velocity along each axis, in m/s. Only for legs.
+    /// Unit: m/s. Default: 0.2 m/s.
+    pub velocity_m_s: Option<f64>,
+    /// Of how it leans, in degrees. Only for legs.
+    /// Unit: degrees. Default: 1 degree.
+    pub tilt_deg: Option<f64>,
+    /// Of the heading, in degrees. Only for legs.
+    /// Unit: degrees. Default: 2 degrees.
+    pub heading_deg: Option<f64>,
+    /// Of the bias of each accelerometer, in m/s².
+    /// Unit: m/s². Default: 0.03 m/s².
+    pub accel_bias_m_s2: Option<f64>,
+    /// Of the bias of each gyroscope, in rad/s. A vehicle that waits for a mission measures the bias, and uses this
+    /// number to tell a bias from a movement.
+    /// Unit: rad/s. Default: 0.001 rad/s.
+    pub gyro_bias_rad_s: Option<f64>,
+    /// Of the bias of the barometer, as a height in metres. A vehicle that waits for a mission on the Earth measures it.
+    /// Unit: metres. Default: 42 m.
+    pub baro_bias_m: Option<f64>,
+    /// Of the bias of the magnetometer along each axis, in microtesla. Not in a local frame, which has none.
+    /// Unit: microtesla. Default: 1 µT.
+    pub mag_bias_ut: Option<f64>,
 }
 
 /// Where a flight has its mission from.

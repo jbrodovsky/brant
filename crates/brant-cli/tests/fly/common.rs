@@ -208,6 +208,7 @@ pub(crate) fn in_code(vehicle: VehicleKind, output: &Path) -> FlightConfig {
         mission: None,
         mavlink: None,
         arming: ArmingConfig::default(),
+        start_uncertainty: brant_cli::config::StartUncertaintyConfig::default(),
         local_frame: None,
         output: Output::new(output.to_owned()),
     }

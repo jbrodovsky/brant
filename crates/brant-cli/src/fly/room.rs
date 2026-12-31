@@ -15,7 +15,7 @@ use super::navigation::EstimatorSetup;
 use super::sources::Sources;
 use super::summary::FlightSummary;
 use super::vehicle::{SimulatedVehicle, X500};
-use super::{check_wind, world};
+use super::{check_wind, start_uncertainty, world};
 use crate::around::Around;
 use crate::config::{FlightConfig, FlightVehicleConfig, LocalFrameConfig, SensorsConfig, VehicleKind};
 use crate::participation::Invited;
@@ -135,6 +135,7 @@ pub(super) fn setup<'a>(config: &'a FlightConfig, frame: &LocalFrameConfig) -> R
         wind_speed: world::mean_wind(&source.wind)?.norm(),
         estimator: EstimatorSetup::of(config, None),
         arming: &config.arming,
+        start_sigmas: start_uncertainty::in_a_room(&config.start_uncertainty)?,
         guidance: &config.guidance,
         output: &config.output,
     })

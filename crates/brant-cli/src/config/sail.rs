@@ -12,7 +12,7 @@ use super::{
     ArmingConfig, ConfigError, Date, EstimatorConfig, EstimatorKind, EstimatorSection, FenceConfig, FrameKind,
     GuidanceConfig, ImuChipConfig, ImuKey, LATE_BY_DEFAULT, LocalFrameConfig, MavlinkConfig, MissionSource,
     MocapConfig, NavigationConfig, OutageConfig, Output, Read, ReceiverConfig, SensorsConfig, StartConfig,
-    StartHeadingConfig, read_file, read_file_and,
+    StartHeadingConfig, StartUncertaintyConfig, read_file, read_file_and,
 };
 use crate::extension::Extended;
 
@@ -111,6 +111,9 @@ pub struct SailConfig {
     /// How well the boat has to know where it is before it is let go.
     /// Unit: none (dimensionless or a table). Default: `ArmingConfig::default()`.
     pub arming: ArmingConfig,
+    /// How far the estimator's start may be from the truth, as it is told.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub start_uncertainty: StartUncertaintyConfig,
     /// The law that steers along a line. Required when `[source]` is `"simulator"`; omitted when replaying a recording.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub guidance: GuidanceConfig,
@@ -162,6 +165,7 @@ impl SailConfig {
             },
             for_every_imu: Vec::new(),
             arming: ArmingConfig::default(),
+            start_uncertainty: StartUncertaintyConfig::default(),
             guidance: GuidanceConfig::IntegralLineOfSight {
                 lookahead_m: None,
                 integral_gain_m_s: None,
@@ -251,6 +255,9 @@ pub(super) struct SailFile {
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: `{"height_m":1.5,"most_imu_noise":5.0,"position_m":1.5}`.
     arming: ArmingConfig,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    start_uncertainty: StartUncertaintyConfig,
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     guidance: Option<GuidanceConfig>,
@@ -348,6 +355,7 @@ impl SailFile {
                 estimator,
                 sensors,
                 arming: self.arming,
+                start_uncertainty: self.start_uncertainty,
                 guidance,
                 mission: self.mission,
                 route: self.route,

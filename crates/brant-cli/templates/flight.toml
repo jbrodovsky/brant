@@ -488,6 +488,21 @@ speed_m_s = 5.0
 # stricter, and doesn't measure any noise.
 #most_imu_noise = 5.0
 
+# How far the estimator's start may be from the truth, as standard deviations that
+# it is told. The simulated start and sensors stay as they are, so this is how to
+# try an estimator that trusts its start too much or too little.
+[start_uncertainty]
+# Of a start in the air, for `[[leg]]`. On the ground, the vehicle measures these.
+#position_m = 2.0
+#velocity_m_s = 0.2
+#tilt_deg = 1.0
+#heading_deg = 2.0
+# Of the bias of each sensor. That of the magnetometer isn't for a local frame.
+#accel_bias_m_s2 = 0.03
+#gyro_bias_rad_s = 0.001
+#baro_bias_m = 42.0
+#mag_bias_ut = 1.0
+
 # A ground station that speaks MAVLink, such as QGroundControl, plans the mission
 # and commands the vehicle. MAVLink has no passwords: whoever can send something
 # to `listen` can command the vehicle.
