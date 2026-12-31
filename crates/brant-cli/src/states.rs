@@ -13,7 +13,7 @@ use strapdown_cli::states::FilterReport;
 
 use crate::config::{
     ConfigError, DriveFile, DriveSource, FlightConfig, FlightSource, SailConfig, SailSource, SensorsConfig,
-    default_hardware_estimator, from_toml, looks_like_drive, looks_like_sail, table_of,
+    default_hardware_estimator, fits_every_vehicle, from_toml, looks_like_drive, looks_like_sail, table_of,
 };
 
 /// Why the states of a config can't be told.
@@ -22,6 +22,12 @@ pub enum StatesError {
     /// The file can't be read, or isn't a config.
     #[error(transparent)]
     Config(#[from] ConfigError),
+    /// The config plays a recording back, and is the same for a flight, a trip and a drive, whose filters differ.
+    #[error(
+        "this config fits a flight, a trip and a drive, and each has another filter: say whose recording it is, with `kind` in \
+         `[vehicle]`, such as \"multirotor\", \"two-propellers\" or \"differential-drive\""
+    )]
+    WhichVehicle,
     /// A setting of the estimator can't be used.
     #[error("[estimator]: {0}")]
     Estimator(#[from] NavError),
@@ -42,9 +48,12 @@ pub struct FilterOfImu {
 ///
 /// # Errors
 ///
-/// Returns a [`StatesError`] if the file can't be read, isn't such a config, or has an estimator with a setting that can't be used.
+/// Returns a [`StatesError`] if the file can't be read, isn't such a config, doesn't say whose recording it plays back, or has an estimator with a setting that can't be used.
 pub fn read(path: &Path, extension: Option<&str>) -> Result<Vec<FilterOfImu>, StatesError> {
     let file = table_of(path)?;
+    if fits_every_vehicle(&file) {
+        return Err(StatesError::WhichVehicle);
+    }
     if looks_like_sail(&file) {
         let config = match extension {
             Some(name) => SailConfig::read_extended(path, None, name)?.config,
