@@ -57,7 +57,7 @@ pub use flight::{
     VehicleKind, WindConfig, guidance_parameter,
 };
 pub use local::{LocalFrameConfig, LocalStartConfig, PoseSensorConfig};
-pub use mavlink::{MavlinkConfig, OdometryConfig};
+pub use mavlink::{AxisDirection, MavlinkConfig, OdometryConfig, OdometryMountingConfig, OdometryStartConfig};
 pub(crate) use mission::geofences;
 pub use mission::{FenceConfig, FenceError, FenceKind, FenceProblem, HeightsConfig, ItemConfig, MissionConfig};
 pub use navigation::{FrameKind, NavigationConfig, NavigationStartConfig, OriginConfig, PoseConfig, PoseKind};

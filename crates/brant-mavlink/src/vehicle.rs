@@ -88,6 +88,8 @@ pub(crate) struct Vehicle {
     pub(crate) outside: Option<OutsideStatus>,
     /// Where the vehicle starts, or has started, and when it said so last.
     start: Option<(Place, Micros)>,
+    /// Whether it has been armed since it was heard first.
+    pub(crate) has_been_armed: bool,
 }
 
 impl Vehicle {
@@ -95,6 +97,7 @@ impl Vehicle {
     pub(crate) fn hear_status(&mut self, now: Micros, status: &Status) -> Option<Status> {
         self.clock.hear(now, status.time_us);
         let before = self.status.replace((*status, now)).map(|(before, _)| before);
+        self.has_been_armed |= is_armed(status);
         let has_landed = before.is_some_and(|before| is_armed(&before)) && !is_armed(status);
         if has_landed {
             // The next flight starts here, and not where this one did.

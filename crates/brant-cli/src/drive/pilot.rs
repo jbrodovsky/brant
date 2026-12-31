@@ -29,7 +29,7 @@ use super::finder::MAP;
 use super::place::FloorAlignment;
 use super::tuning::to_manoeuvres;
 use crate::config::{ManoeuvresConfig, MapConfig, MavlinkConfig, UnseenGround};
-use crate::fly::{FenceOrigin, FlightError, GroundStation, Link, Pace, check_in_a_local_frame, fences_for};
+use crate::fly::{FenceOrigin, FlightError, GroundStation, Link, Pace, check_origin, fences_for};
 use crate::planar::start_on;
 use crate::scene::{FenceVolumes, PlannedPath};
 use crate::signals::{LoopRecord, LoopsError};
@@ -65,9 +65,7 @@ impl GroundLink {
 /// Refuses a ground station that a robot on this `plane` can't have.
 pub(super) fn check_ground_station(config: &MavlinkConfig, plane: &TangentPlane) -> Result<(), DriveError> {
     let refused = |error| DriveError::GroundStation(Box::new(error));
-    if plane.is_local() {
-        check_in_a_local_frame(config).map_err(refused)?;
-    }
+    check_origin(config, plane.is_local()).map_err(refused)?;
     Pace::new(config).map(drop).map_err(refused)
 }
 

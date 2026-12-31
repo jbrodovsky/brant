@@ -24,8 +24,8 @@ use super::sources::{ErrorSource, Sources};
 use super::vehicle::{SimulatedVehicle, SteadyFlight};
 use crate::around;
 use crate::config::{
-    Date, FlightConfig, FlightSource, GnssDriftConfig, ImuFailureConfig, OutageConfig, SensorsConfig, StartConfig,
-    WindConfig,
+    Date, FlightConfig, FlightSource, GnssDriftConfig, ImuFailureConfig, MavlinkConfig, OutageConfig, SensorsConfig,
+    StartConfig, WindConfig,
 };
 use strapdown_cli::magnetic_field::earth_magnetic_field;
 
@@ -368,10 +368,7 @@ pub(super) fn simulator_at_rest<V: SimulatedVehicle>(
     sources: Sources,
 ) -> Result<Simulator<V::Airframe, 4>, FlightError> {
     let on_board = config.sensors_on_board();
-    let positions_from_outside = config
-        .mavlink
-        .as_ref()
-        .is_some_and(|mavlink| mavlink.odometry.is_some());
+    let positions_from_outside = MavlinkConfig::gives_positions(config.mavlink.as_ref());
     sensors::check_for_mission(&on_board, positions_from_outside)?;
     standing::<V>(&on_board, source, start, sources)
 }

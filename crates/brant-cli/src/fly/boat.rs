@@ -290,7 +290,12 @@ fn refuse_camera(on_board: &SensorsConfig) -> Result<(), FlightError> {
 pub(super) fn setup(config: &SailConfig, sources: Sources) -> Result<Setup<'_, Otter>, FlightError> {
     let source_fields = water_source(&config.source)?;
     if let Some(frame) = &config.local_frame {
-        return setup_in_a_harbour(config, &LocalFrame::new(frame)?, &source_fields, sources);
+        return setup_in_a_harbour(
+            config,
+            &LocalFrame::new(frame, config.mavlink.as_ref())?,
+            &source_fields,
+            sources,
+        );
     }
     let start = Start::on_the_water(&start_of(config, &source_fields)?)?;
     let surroundings = surroundings(&source_fields)?;

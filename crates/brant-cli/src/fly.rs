@@ -41,6 +41,7 @@ mod mission;
 mod mission_total;
 mod mission_vehicle;
 mod navigation;
+mod odometry;
 mod parts;
 mod recorder;
 mod room;
@@ -96,7 +97,8 @@ pub(crate) use world::Outages;
 
 pub(crate) use ground_station::{GroundStation, Pace};
 pub(crate) use link::Link;
-pub(crate) use mission::{FenceOrigin, check_in_a_local_frame, fences_for};
+pub(crate) use mission::{FenceOrigin, fences_for};
+pub(crate) use odometry::check_origin;
 
 use error::Section;
 use legs::PlannedLeg;

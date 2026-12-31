@@ -53,6 +53,8 @@ pub(super) fn generate() -> Result<()> {
                     "ArmingConfig",
                     "MavlinkConfig",
                     "OdometryConfig",
+                    "OdometryMountingConfig",
+                    "OdometryStartConfig",
                     "SensorsConfig",
                     "ImuConfig",
                     "ToldImuConfig",
@@ -539,7 +541,7 @@ fn json_expression(ty: &Type, value: &proc_macro2::TokenStream) -> String {
         _ if is_section(&name) => format!("json_{}(&({value}))", name.to_lowercase()),
         _ if name.ends_with("Model")
             || name.ends_with("Kind")
-            || matches!(name.as_str(), "Surface" | "UnseenGround") =>
+            || matches!(name.as_str(), "Surface" | "UnseenGround" | "AxisDirection") =>
         {
             if value.to_string() == "item" {
                 format!("serde_json::json!(format!(\"{{{value}:?}}\").to_lowercase())")
