@@ -390,6 +390,29 @@ fn budget_refuses_report_that_aliases_the_mission_before_running() {
     assert_eq!(fs::read_to_string(mission).unwrap(), SHORT_SAIL_MISSION);
 }
 
+/// A drive names its rooms and its map. No study may write over them.
+#[test]
+fn no_study_replaces_the_rooms_or_the_map_of_a_drive() {
+    let folder = new_folder("cli-protect-rooms");
+    let config = "[source]\nkind = \"simulator\"\nseed = 1\nrooms = \"floor.toml\"\n[vehicle]\nkind = \"differential-drive\"\n\
+                  [map]\nfile = \"map.yaml\"\nnorth_m = 1.0\neast_m = 1.0\nheading_deg = 0.0\n[output]\nfolder = \"out\"\n";
+    fs::write(folder.join("drive.toml"), config).unwrap();
+    for command in ["budget", "consistency"] {
+        for file in ["floor.toml", "map.yaml"] {
+            fs::write(folder.join(file), "mine").unwrap();
+            let output = Command::new(env!("CARGO_BIN_EXE_brant"))
+                .args(["doctor", command, "drive.toml", "--runs", "1", "--json", file])
+                .current_dir(&folder)
+                .output()
+                .unwrap();
+            assert_eq!(output.status.code(), Some(1));
+            let said = String::from_utf8_lossy(&output.stderr);
+            assert!(said.contains("choose a separate path"), "{command} {file}: {said}");
+            assert_eq!(fs::read_to_string(folder.join(file)).unwrap(), "mine");
+        }
+    }
+}
+
 /// A drive has a budget too. Each source has the section of the config that sets it, and more noise in one of them costs more.
 #[test]
 fn a_drive_has_a_budget_that_names_its_sections() {
