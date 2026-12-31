@@ -395,7 +395,7 @@ An IMU: its noise, and how its biases wander. The biases with which it starts ar
 
 ### KnownStartConfig
 
-What somebody knows of the vehicle while it stands at the start: its heading, its place, or both.  A place needs all of `latitude_deg`, `longitude_deg`, `height_m` and `position_sigma_m`, and a heading both of its keys. What is stated here comes before what a sensor measures.  If the estimator fails while the vehicle moves, this no longer holds, and the next run starts from the sensors.
+What somebody knows of the vehicle while it stands at the start: its heading, its place, or both.  A place needs all of `latitude_deg`, `longitude_deg`, `height_m` and `position_sigma_m`, and a heading both of its keys. What is stated here comes before what a sensor measures.  If the estimator fails and the vehicle may have moved or turned since, this no longer holds, and the next run starts from the sensors.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
