@@ -25,6 +25,7 @@ For every command's full arguments, options and defaults, see the [command-line 
 | [Locate pictures by AprilTags](../extending/tags.md) | estimate poses from pictures and a tag map configured under `[sensors.tags]` |
 | [Doctor](doctor.md) | check logs for faults, measure GNSS-loss drift, attribute sensor errors or compare filters |
 | [Convert](convert.md) | turn a PX4 or ArduPilot log into a replayable log or a Parquet table |
+| [Send poses](../extending/visual-odometry.md) | give a vehicle the poses of a visual odometry program, or of a [3D lidar](../extending/lidar-odometry.md) |
 | [Diagram](diagram.md) | check block diagrams in a Rust file and view them in a browser |
 | [From Python](python.md) | call `brant` from Python and get results as Polars data frames |
 | [QGroundControl](qgroundcontrol.md) | connect a simulated vehicle to QGroundControl over MAVLink |

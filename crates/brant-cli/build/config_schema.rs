@@ -53,6 +53,8 @@ pub(super) fn generate() -> Result<()> {
                     "ArmingConfig",
                     "MavlinkConfig",
                     "OdometryConfig",
+                    "OdometryMountingConfig",
+                    "OdometryStartConfig",
                     "SensorsConfig",
                     "ImuConfig",
                     "ToldImuConfig",
@@ -537,7 +539,10 @@ fn json_expression(ty: &Type, value: &proc_macro2::TokenStream) -> String {
             "serde_json::json!(match {value} {{ brant_cli::config::BlockRole::Estimated => \"estimated\", brant_cli::config::BlockRole::Considered => \"considered\", brant_cli::config::BlockRole::LeftOut => \"left_out\" }})"
         ),
         _ if is_section(&name) => format!("json_{}(&({value}))", name.to_lowercase()),
-        _ if name.ends_with("Model") || name.ends_with("Kind") || name == "Surface" => {
+        _ if name.ends_with("Model")
+            || name.ends_with("Kind")
+            || matches!(name.as_str(), "Surface" | "AxisDirection") =>
+        {
             if value.to_string() == "item" {
                 format!("serde_json::json!(format!(\"{{{value}:?}}\").to_lowercase())")
             } else {
