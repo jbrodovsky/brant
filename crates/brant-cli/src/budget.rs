@@ -149,24 +149,21 @@ impl BudgetConfig {
         }
     }
 
-    /// The separate mission file, if the vehicle uses one.
-    pub fn mission_file(&self) -> Option<&Path> {
-        match self {
-            Self::Flight(config) => config.mission.as_ref().map(|mission| mission.file.as_path()),
-            Self::Sail(config) => config.mission.as_ref().map(|mission| mission.file.as_path()),
-            Self::Drive(_) => None,
-        }
-    }
-
-    /// The separate route file, if the vehicle plans from one.
-    pub fn route_file(&self) -> Option<&Path> {
-        match self {
-            Self::Flight(config) => match &config.route {
-                Some(crate::config::RoutePlanConfig::File(path)) => Some(path),
-                _ => None,
-            },
-            Self::Sail(_) | Self::Drive(_) => None,
-        }
+    /// The other files that the config names, which no report may overwrite.
+    pub fn files(&self) -> Vec<&Path> {
+        let (mission, route) = match self {
+            Self::Flight(config) => {
+                let route = match &config.route {
+                    Some(crate::config::RoutePlanConfig::File(path)) => Some(path.as_path()),
+                    _ => None,
+                };
+                (config.mission.as_ref(), route)
+            }
+            Self::Sail(config) => (config.mission.as_ref(), None),
+            Self::Drive(config) => return config.files(),
+        };
+        let mission = mission.map(|mission| mission.file.as_path());
+        mission.into_iter().chain(route).collect()
     }
 
     /// Runs the error budget for this config with `runs` seeds.

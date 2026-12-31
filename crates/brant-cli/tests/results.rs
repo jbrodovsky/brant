@@ -119,3 +119,34 @@ fn a_flight_that_ends_badly_says_why() {
     assert_eq!(code, Some(1));
     assert_ne!(flight["bad_end"].as_str().unwrap(), "");
 }
+
+/// The summary comes last, so it would replace the log, the plot or the map that the run has just written.
+#[test]
+fn no_summary_replaces_an_output_of_the_run() {
+    let folder = new_folder("aliases");
+    let refused = |arguments: &[&str], json: &str| {
+        let output = Command::new(env!("CARGO_BIN_EXE_brant"))
+            .args(arguments)
+            .args(["--json", json])
+            .current_dir(&folder)
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&output.stderr).into_owned();
+        assert_eq!(output.status.code(), Some(1), "{arguments:?} {json}: {said}");
+        assert!(said.contains("choose a separate path"), "{arguments:?} {json}: {said}");
+        assert!(!folder.join(json).exists(), "{arguments:?} {json}");
+    };
+    let other = |name: &str| example().replace("multirotor.toml", name);
+    for name in ["drive.mcap", "track.svg", "map.yaml", "map.pgm", "map.record"] {
+        refused(&["drive", &other("drive.toml"), "-o", "out"], &format!("out/{name}"));
+    }
+    for name in ["replay.mcap", "track.svg", "map.yaml", "map.pgm"] {
+        refused(&["drive", "--replay", "log.mcap", "-o", "out"], &format!("out/{name}"));
+    }
+    for name in ["flight.mcap", "failed-flight.mcap", "track.svg", "height-airspeed.svg"] {
+        refused(&["fly", &example(), "-o", "out"], &format!("out/{name}"));
+    }
+    for name in ["sail.mcap", "failed-sail.mcap", "track.svg", "speed-heading.svg"] {
+        refused(&["sail", &other("sail.toml"), "-o", "out"], &format!("out/{name}"));
+    }
+}
