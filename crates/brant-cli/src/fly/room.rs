@@ -8,6 +8,7 @@ use strapdown::{Micros, TangentPlane, Vec3};
 use strapdown_physics::{Earth, Environment, FlightDynamics, Ground, Multirotor, Simulator, SimulatorConfig};
 
 use super::error::{FlightError, Section};
+use super::gains;
 use super::imu_failure::ImuFailures;
 use super::local::{LocalFrame, LocalNavigation, LocalSite, LocalStyle};
 use super::mission::{self, FenceOrigin, Orders, Setup, Site};
@@ -116,7 +117,7 @@ pub(super) fn setup<'a>(config: &'a FlightConfig, frame: &LocalFrameConfig) -> R
     frame.check_in_the_air(&sensors)?;
     let world = at_rest(&source, &frame, &sensors)?;
     let vehicle = Section::new("[vehicle]");
-    let style = style(&frame, &config.vehicle).map_err(|fault| vehicle.refuse(fault))?;
+    let style = style(&frame, &config.vehicle).map_err(gains::refuse)?;
     let site = LocalSite::new(&frame, world.state(), style).map_err(|error| vehicle.refuse(error))?;
     Ok(Setup {
         site: Site::Local(Box::new(site)),

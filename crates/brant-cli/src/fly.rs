@@ -459,7 +459,7 @@ fn mission_setup<'a, V: SimulatedVehicle>(
 ) -> Result<Setup<'a, V>, FlightError> {
     let start = Start::on_the_ground::<V>(&start_of(config, source)?)?;
     let pilot = V::control(&config.vehicle).and_then(V::pilot);
-    let pilot = pilot.map_err(|fault| Section::new("[vehicle]").refuse(fault))?;
+    let pilot = pilot.map_err(gains::refuse)?;
     Ok(Setup {
         world: world::simulator_at_rest::<V>(config, source, &start, sources)?,
         around: Around {
@@ -491,7 +491,7 @@ fn check_wind<V: SimulatedVehicle>(
 ) -> Result<(), FlightError> {
     let section = Section::new("[source.wind]");
     let wind_speed = world::mean_wind(&source.wind)?.norm();
-    let control = V::control(vehicle).map_err(|fault| Section::new("[vehicle]").refuse(fault))?;
+    let control = V::control(vehicle).map_err(gains::refuse)?;
     let possible = V::speeds(&control, height, wind_speed).map_err(|fault| section.refuse(fault))?;
     if possible.contains(&speed) {
         return Ok(());
@@ -545,7 +545,7 @@ impl<V: SimulatedVehicle> Plan<V> {
     fn new(config: &FlightConfig, source: &SimulatorFields<'_>) -> Result<Self, FlightError> {
         let start = Start::in_the_air::<V>(&start_of(config, source)?)?;
         let wind = world::mean_wind(&source.wind)?;
-        let control = V::control(&config.vehicle).map_err(|fault| Section::new("[vehicle]").refuse(fault))?;
+        let control = V::control(&config.vehicle).map_err(gains::refuse)?;
         let section = Section::new("[source.start]");
         limits::check_speed::<V>(&control, &section, start.speed, start.place.height(), wind.norm())?;
         let legs = legs::plan(&config.leg, start.point())?;

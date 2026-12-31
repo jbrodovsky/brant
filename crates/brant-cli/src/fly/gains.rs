@@ -1,7 +1,7 @@
 //! From the gains and the response in a config to those of the autopilot: what the config leaves out is that of the vehicle.
 
 use brant_flight::otter::SteeringTuning;
-use brant_flight::{AttitudeTuning, FixedWingResponse, MultirotorResponse, aerosonde, otter, x500};
+use brant_flight::{AttitudeTuning, ControlFault, FixedWingResponse, MultirotorResponse, aerosonde, otter, x500};
 use strapdown::nalgebra::Matrix3;
 use strapdown::uom::si::f64::{Time, Velocity};
 use strapdown::uom::si::time::second;
@@ -25,8 +25,8 @@ pub(super) struct Limits {
 pub(super) fn attitude_law(
     config: &ControllerConfig,
     limits: &Limits,
-    geometric: impl FnOnce(&AttitudeTuning) -> Result<AnyAttitudeLaw, brant_flight::ControlFault>,
-    pid: impl FnOnce(&AttitudeTuning) -> Result<AnyAttitudeLaw, brant_flight::ControlFault>,
+    geometric: impl FnOnce(&AttitudeTuning) -> Result<AnyAttitudeLaw, ControlFault>,
+    pid: impl FnOnce(&AttitudeTuning) -> Result<AnyAttitudeLaw, ControlFault>,
 ) -> Result<AnyAttitudeLaw, FlightError> {
     let section = Section::new("[controller]");
     let (attitude, rate, integral) = match *config {
@@ -106,6 +106,35 @@ pub(super) fn fixed_wing(vehicle: &FlightVehicleConfig) -> FixedWingResponse {
         learning_time: seconds(learning_time_s, usual.learning_time),
         climb_gain: climb_gain.unwrap_or(usual.climb_gain),
     }
+}
+
+/// What the autopilot calls each number of a response, and its key in a config.
+const RESPONSE_KEYS: [(&str, &str); 9] = [
+    ("position_time", "position_time_s"),
+    ("velocity_time", "velocity_time_s"),
+    ("wind_time", "wind_time_s"),
+    ("approach_speed", "approach_speed_m_s"),
+    ("course_time", "course_time_s"),
+    ("height_time", "height_time_s"),
+    ("airspeed_time", "airspeed_time_s"),
+    ("learning_time", "learning_time_s"),
+    ("climb_gain", "climb_gain"),
+];
+
+/// Refuses a vehicle by the key of its response that is wrong, or as a whole if it is something else.
+pub(super) fn refuse(fault: ControlFault) -> FlightError {
+    let key_of = |name: &str| RESPONSE_KEYS.iter().find(|(own, _)| *own == name).map(|(_, key)| *key);
+    if let ControlFault::Setting(reason) = fault
+        && let Some((name, rest)) = reason.split_once(' ')
+        && let Some(key) = key_of(name)
+    {
+        let words: Vec<_> = rest
+            .split(' ')
+            .map(|word| key_of(word).map_or_else(|| word.to_owned(), |key| format!("`{key}`")))
+            .collect();
+        return Section::new("[vehicle.response]").refuse(format!("{key}: it {}", words.join(" ")));
+    }
+    Section::new("[vehicle]").refuse(fault)
 }
 
 /// How the boat of a config steers.

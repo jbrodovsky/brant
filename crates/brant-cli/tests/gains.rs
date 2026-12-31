@@ -160,11 +160,36 @@ fn numbers_that_do_not_go_together_are_refused_by_their_keys() {
             "rate_gain_n_m_s_per_rad = 0.0",
             "[controller]: rate_gain_n_m_s_per_rad: it must be more than zero",
         ),
-        (COPTER, "position_time_s = 0.5", "", "position_time"),
-        (COPTER, "wind_time_s = 0.5", "", "wind_time"),
-        (COPTER, "approach_speed_m_s = 9.0", "", "approach_speed"),
-        (AIRCRAFT, "climb_gain = -1.0", "", "climb_gain"),
-        (AIRCRAFT, "course_time_s = 0.0", "", "course_time"),
+        (
+            COPTER,
+            "velocity_time_s = 1.0",
+            "",
+            "[vehicle.response]: position_time_s: it is less than 3 times `velocity_time_s`",
+        ),
+        (
+            COPTER,
+            "wind_time_s = 0.5",
+            "",
+            "[vehicle.response]: wind_time_s: it is less",
+        ),
+        (
+            COPTER,
+            "approach_speed_m_s = 9.0",
+            "",
+            "[vehicle.response]: approach_speed_m_s: it is too high",
+        ),
+        (
+            AIRCRAFT,
+            "climb_gain = -1.0",
+            "",
+            "[vehicle.response]: climb_gain: it isn't zero or more",
+        ),
+        (
+            AIRCRAFT,
+            "course_time_s = 0.0",
+            "",
+            "[vehicle.response]: course_time_s: it isn't a positive number",
+        ),
     ] {
         let refusal = refusal(vehicle, response, "geometric", gains);
         assert!(refusal.contains(expected), "{refusal}");
