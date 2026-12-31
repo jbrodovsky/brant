@@ -70,6 +70,25 @@ pub enum ItemKind {
     Land,
 }
 
+/// The way that a robot has in mind to its goal, and how much room it wants on it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PlannedWay {
+    /// Places on it, north and east, from the robot to the goal. Empty if it has no way.
+    pub way_m: Vec<[f64; 2]>,
+    /// How far the robot reaches to each side.
+    pub radius_m: f64,
+    /// It never comes nearer to anything than this.
+    pub clearance_m: f64,
+    /// It prefers this much room to each side.
+    pub margin_m: f64,
+}
+
+impl PlannedWay {
+    pub(super) fn is_finite(&self) -> bool {
+        are_finite(self.way_m.iter().flatten()) && are_finite([&self.radius_m, &self.clearance_m, &self.margin_m])
+    }
+}
+
 impl From<&Fences> for FenceVolumes {
     fn from(fences: &Fences) -> Self {
         Self {
