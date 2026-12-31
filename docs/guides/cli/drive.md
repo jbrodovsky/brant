@@ -187,8 +187,8 @@ goal  north (m)  east (m)  until (s)  off the goal (m)
 2          3.00     13.50      176.9              0.06
 
 error on the map     RMS  largest
-position (m)       0.007    0.021
-heading (degrees)  0.116    0.360
+position (m)       0.005    0.011
+heading (degrees)  0.082    0.298
 
 It touched nothing, and was never nearer than 6 cm to a wall.
 The log and the plots are in target/drive.

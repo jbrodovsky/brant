@@ -1,5 +1,7 @@
 //! Finds the robot on a map that it has.
 
+use std::num::NonZeroUsize;
+
 use strapdown::nalgebra::{Matrix3, Vector2, Vector3};
 use strapdown::uom::si::angle::{degree, radian};
 use strapdown::uom::si::f64::{Angle, Length};
@@ -12,7 +14,7 @@ use strapdown::{
 use crate::borders::walls_of;
 use crate::drift::Drift;
 use crate::error::check_positive;
-use crate::matching::{FEWEST, Match, covariance_of, match_points};
+use crate::matching::{FEWEST, Match, WallsFrom, covariance_of, match_points};
 use crate::place::{Place, Uncertain, wrapped};
 use crate::search::{Field, Region};
 use crate::surfaces::Surfaces;
@@ -38,7 +40,11 @@ impl Default for LocalizerConfig {
     /// For wheels that slip a little, a map with cells of 5 cm, and up to half of what the lidar sees not on the map.
     fn default() -> Self {
         Self {
-            odometry: ScanOdometryConfig::default(),
+            // Who walks along can't drag the robot far, as the map corrects each scan.
+            odometry: ScanOdometryConfig {
+                compared_with: NonZeroUsize::MIN,
+                ..ScanOdometryConfig::default()
+            },
             drift: Length::new::<centimeter>(5.0),
             heading_drift: Angle::new::<degree>(1.5),
             map_error: Length::new::<centimeter>(2.0),
@@ -319,7 +325,7 @@ impl Localizer {
         self.guesses = fits
             .iter()
             .filter_map(|fit| {
-                let found = match_points(points.points(), &self.walls, fit.place)?;
+                let found = match_points(points.points(), &self.walls, WallsFrom::Cells, fit.place)?;
                 (found.overlap >= self.config.smallest_overlap).then(|| Guess {
                     at: Uncertain {
                         place: found.place,
@@ -369,7 +375,7 @@ impl Localizer {
 impl Guess {
     /// Compares a scan with the walls around here, and corrects the place.
     fn look(&mut self, points: &ScanPoints, walls: &Surfaces, is_look: bool, smallest_overlap: f64) {
-        let found = match_points(points.points(), walls, self.at.place);
+        let found = match_points(points.points(), walls, WallsFrom::Cells, self.at.place);
         let overlap = found.map_or(0.0, |found| found.overlap);
         if is_look {
             self.support += NEW * (overlap - self.support);

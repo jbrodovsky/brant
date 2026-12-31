@@ -7,7 +7,9 @@ false matches, and why the autopilot steers in the local wheel frame instead of 
 
 ### Scan matching and wheel odometry
 
-From scan to scan, `Mapper` lays each scan on an earlier one, so it drifts much less than the wheels alone. In a long bare corridor the
+From scan to scan, `Mapper` lays each scan on the last few that it kept, one every 50 cm, so it drifts much less than the wheels alone. Several
+are needed because of people: somebody who walks along with the robot looks like a wall in one scan and would drag it, but in the scans before, they were
+somewhere else. In a long bare corridor the
 walls do not show how far along the corridor the robot went; there, `Mapper` relies on wheel odometry until features reappear.
 
 ### Closing loops
@@ -54,7 +56,7 @@ What a place that goes was linked to is linked to its neighbour instead, so the 
 - **Memory grows with distance** during a drive. `Mapper` keeps every scan it needs for the map so it can rebuild after loop closures.
   `thin` takes out what is double after it.
 - **One flat floor.** The 2D model assumes level ground; ramps and stairs bend the map.
-- **Simulation evidence.** The benchmark numbers in [Mapping an unknown building](../learn/rooms/slam.md) (5.3 cm worst-case error with
+- **Simulation evidence.** The benchmark numbers in [Mapping an unknown building](../learn/rooms/slam.md) (7.4 cm worst-case error with
   loop closure vs 359.7 cm on wheels alone) come from one simulated run on a 24 m by 40 m floor.
 
 ## Related pages

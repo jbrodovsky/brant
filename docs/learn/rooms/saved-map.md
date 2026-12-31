@@ -53,17 +53,17 @@ on the map where it is now, and where it was the day before:
 ```text
                                          cells of the shelf
  day  places file (MB)      off by (cm)       now    before
-   0     142       3.5              3.0        44         0
-   1     114       2.8              2.2        30         0
-   2     113       2.9              2.5        37         0
-   3     112       2.8              1.6        37         0
-   4     112       2.8              1.6        30         0
-   5     112       2.8              1.6        42         0
-   6     113       2.9              1.6        33         0
-   7     114       2.9              1.7        38         0
-   8     114       2.9              1.5        29         0
-   9     115       3.0              1.5        38         0
-  10     113       2.9              1.6        28         0
+   0     143       3.5              2.0        40         0
+   1     116       2.8              2.2        35         0
+   2     116       2.9              2.8        25         0
+   3     114       2.8              2.7        33         0
+   4     115       2.8              3.4        23         0
+   5     114       2.8              2.3        38         0
+   6     115       2.9              1.8        22         0
+   7     116       2.9              2.5        38         0
+   8     117       2.9              2.3        27         0
+   9     118       2.9              2.2        34         0
+  10     117       2.9              1.7        21         0
 ```
 
 The map has the shelf where it is, and nothing where it was. The file doesn't grow, and the robot is no farther off on the last

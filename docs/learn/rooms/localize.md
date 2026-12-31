@@ -65,8 +65,8 @@ wheel odometry:
 ```text
 after the first scan it may be at 2 places
 it knows where it is after 12 s and 6 m
-from then on it was unsure after 0 of 2325 scans
-off by 6.3 cm at worst, and by 540 cm with the wheels alone
+from then on it was unsure after 0 of 2330 scans
+off by 5.0 cm at worst, and by 540 cm with the wheels alone
 ```
 
 This is one run on the simulated floor of [Mapping an unknown building](slam.md). The map is the one that a robot made there, so its
