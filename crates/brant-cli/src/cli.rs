@@ -1061,9 +1061,8 @@ fn execute_doctor(command: &DoctorCommand, extension: Option<&dyn Extension>) ->
             json,
         } => {
             let loaded = budget::BudgetConfig::read(config)?;
-            let own = files_of(config);
-            let files = own.iter().map(PathBuf::as_path);
-            let protected: Vec<_> = files.chain(loaded.mission_file()).chain(loaded.route_file()).collect();
+            check_config_reports([html.as_deref(), json.as_deref()], config)?;
+            let protected: Vec<_> = loaded.mission_file().into_iter().chain(loaded.route_file()).collect();
             check_report_paths([html.as_deref(), json.as_deref()], &protected)?;
             let summary = loaded.run(*runs)?;
             let text = summary.to_string();
