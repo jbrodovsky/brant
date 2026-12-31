@@ -3,6 +3,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use brant_cli::config::{
     BaroModel, ConfigError, DriveFile, EstimatorConfig, FlightConfig, GnssModel, MagModel, SailConfig, SensorsConfig,
@@ -272,4 +273,45 @@ fn a_drive_can_not_tell_its_navigation_something_else() {
     );
     let error = error.unwrap_err().to_string();
     assert!(error.contains("[sensors.imu.estimator]"), "{error}");
+}
+
+/// Runs `brant` with a report that would replace `target`, and checks that it doesn't.
+fn refuses_to_replace(arguments: &[&str], config: &Path, target: &Path, victim: &Path) {
+    let before = fs::read(victim).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_brant"))
+        .args(arguments)
+        .arg(config)
+        .arg("--json")
+        .arg(target)
+        .output()
+        .unwrap();
+    let error = String::from_utf8(output.stderr).unwrap();
+    assert!(!output.status.success() && error.contains("separate path"), "{error}");
+    assert_eq!(fs::read(victim).unwrap(), before);
+}
+
+#[test]
+fn no_report_replaces_the_files_that_a_config_names() {
+    let folder = folder("protected");
+    let parts = folder.join("parts.toml");
+    let package = folder.join("package.toml");
+    let of_the_package = folder.join("more_parts.toml");
+    fs::copy(&parts, &of_the_package).unwrap();
+    let text = format!("parts = '{}'\n[imu]\nmodel = 'my-imu'\n", of_the_package.display());
+    fs::write(&package, text).unwrap();
+    let config = write_flight(&folder, &format!("[sensors]\nfile = '{}'", package.display()), "");
+    for file in [&parts, &package, &of_the_package] {
+        refuses_to_replace(&["fly"], &config, file, file);
+        refuses_to_replace(&["doctor", "budget"], &config, file, file);
+    }
+    // The same file by another name.
+    let around = folder.join("out").join("..").join("parts.toml");
+    fs::create_dir_all(folder.join("out")).unwrap();
+    refuses_to_replace(&["fly"], &config, &around, &parts);
+    #[cfg(unix)]
+    {
+        let link = folder.join("link.json");
+        std::os::unix::fs::symlink(&parts, &link).unwrap();
+        refuses_to_replace(&["fly"], &config, &link, &parts);
+    }
 }

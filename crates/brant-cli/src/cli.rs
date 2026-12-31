@@ -17,7 +17,7 @@ use std::thread;
 use crate::budget;
 use crate::config::{
     ConfigError, Date, DriveFile, DriveSource, EstimatorConfig, FlightConfig, FlightSource, FrameKind, MavlinkConfig,
-    Output, PlaceConfig, RecordConfig, SailConfig, SailSource, SensorsConfig,
+    Output, PlaceConfig, RecordConfig, SailConfig, SailSource, SensorsConfig, files_of,
 };
 use crate::diagram::{Sheet, Viewer};
 use crate::doctor;
@@ -653,14 +653,16 @@ fn execute_fly(
         FlightSource::Recording { path, .. } => Some(path.as_path()),
         _ => None,
     };
-    let protected: Vec<_> = [config, route, mission, recording].into_iter().flatten().collect();
+    let own = config.map_or_else(Vec::new, files_of);
+    let files = own.iter().map(PathBuf::as_path);
+    let protected: Vec<_> = files.chain([route, mission, recording].into_iter().flatten()).collect();
     check_report_paths([json], &protected)?;
     let tag_report = prepare_tags(loaded.sensors.as_ref(), &loaded.output, &protected, json)?;
     obey_stdin(simulated.is_paced_from_stdin, loaded.mavlink.as_ref())?;
     let result = match &mut loaded.source {
         FlightSource::Simulator { seed: config_seed, .. } => {
             replace(config_seed, simulated.seed);
-            check_mission_path(loaded.route.is_some(), &loaded.output, config, json)?;
+            check_mission_path(loaded.route.is_some(), &loaded.output, &own, json)?;
             fly_as(&loaded, simulated.extension.zip(table), json)
         }
         FlightSource::Recording { path, date, align } => {
@@ -720,7 +722,8 @@ fn execute_drive(
         DriveSource::Simulator { rooms: configured, .. } => rooms.or(configured.as_deref()),
         DriveSource::Hardware { .. } => None,
     };
-    let protected: Vec<_> = [config, source_file].into_iter().flatten().collect();
+    let own = config.map_or_else(Vec::new, files_of);
+    let protected: Vec<_> = own.iter().map(PathBuf::as_path).chain(source_file).collect();
     let tag_report = prepare_tags(loaded.sensors.as_ref(), &loaded.output, &protected, None)?;
     obey_stdin(simulated.is_paced_from_stdin, loaded.mavlink.as_ref())?;
     let result = match &mut loaded.source {
@@ -749,7 +752,7 @@ fn execute_drive(
                 .map(|name| replay_config.output.folder.join(name))
                 .into_iter()
                 .collect();
-            let protected: Vec<_> = config.into_iter().collect();
+            let protected: Vec<_> = own.iter().map(PathBuf::as_path).collect();
             for path in &outputs {
                 check_report_paths([Some(path.as_path())], &protected)?;
             }
@@ -815,14 +818,16 @@ fn execute_sail(
         SailSource::Recording { path, .. } => Some(path.as_path()),
         _ => None,
     };
-    let protected: Vec<_> = [config, mission, recording].into_iter().flatten().collect();
+    let own = config.map_or_else(Vec::new, files_of);
+    let files = own.iter().map(PathBuf::as_path);
+    let protected: Vec<_> = files.chain([mission, recording].into_iter().flatten()).collect();
     check_report_paths([json], &protected)?;
     let tag_report = prepare_tags(loaded.sensors.as_ref(), &loaded.output, &protected, json)?;
     obey_stdin(simulated.is_paced_from_stdin, loaded.mavlink.as_ref())?;
     let result = match &mut loaded.source {
         SailSource::Simulator { seed: config_seed, .. } => {
             replace(config_seed, simulated.seed);
-            check_mission_path(loaded.route.is_some(), &loaded.output, config, json)?;
+            check_mission_path(loaded.route.is_some(), &loaded.output, &own, json)?;
             sail_as(&loaded, simulated.extension.zip(table), json)
         }
         SailSource::Recording { path, date, align } => {
@@ -892,9 +897,10 @@ fn execute_doctor(command: &DoctorCommand) -> Result<Results, Box<dyn Error>> {
             html,
             json,
         } => {
-            check_report_paths([html.as_deref(), json.as_deref()], &[config])?;
             let loaded = budget::BudgetConfig::read(config)?;
-            let protected: Vec<_> = loaded.mission_file().into_iter().chain(loaded.route_file()).collect();
+            let own = files_of(config);
+            let files = own.iter().map(PathBuf::as_path);
+            let protected: Vec<_> = files.chain(loaded.mission_file()).chain(loaded.route_file()).collect();
             check_report_paths([html.as_deref(), json.as_deref()], &protected)?;
             let summary = loaded.run(*runs)?;
             let text = summary.to_string();
@@ -933,16 +939,16 @@ fn check_report_paths<const COUNT: usize>(
     Ok(())
 }
 
-/// Keeps a generated mission file separate from the vehicle config and JSON summary.
+/// Keeps a generated mission file separate from the `inputs` of the run and the JSON summary.
 fn check_mission_path(
     planned: bool,
     output: &Output,
-    config: Option<&Path>,
+    inputs: &[PathBuf],
     json: Option<&Path>,
 ) -> Result<(), Box<dyn Error>> {
     if planned {
         let mission = output.folder.join("mission.toml");
-        let inputs: Vec<_> = config.into_iter().collect();
+        let inputs: Vec<_> = inputs.iter().map(PathBuf::as_path).collect();
         check_report_paths([Some(&mission), json], &inputs)?;
     }
     Ok(())
