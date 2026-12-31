@@ -472,7 +472,6 @@ impl<V: MissionVehicle> MissionFlight<V> {
             imu_failures,
             participation: Participation::default(),
             recorder,
-            recorder: Recorder::create(setup.output, setup.estimator.config.name(), style.medium, frame)?,
             signals: signal_recorder(signals)?,
             has_log: false,
             film: film.transpose()?,
