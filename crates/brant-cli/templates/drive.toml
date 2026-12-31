@@ -209,7 +209,15 @@ east_m = 1.0
 #width_m = 0.8
 #one_way = true
 
-# In place of goals, zones and lanes: a ground station that speaks MAVLink, such as QGroundControl.
+# A tool in the middle of the robot, such as a brush, that it brings over the whole floor once it
+# has been at its goals. Then no goal is needed. The corners, [north, east] in metres, are those of
+# the part of the floor to do, where the last goal has to be. Without them, it is all of it. There
+# can't be any lanes.
+#[cover]
+#tool_width_m = 0.2
+#corners_m = [[0.0, 0.0], [0.0, 5.0], [4.5, 5.0], [4.5, 0.0]]
+
+# In place of goals, zones, lanes and the tool: a ground station that speaks MAVLink, such as QGroundControl.
 # It plans a mission, and a joystick there can steer the robot, which maps the rooms
 # as it goes. MAVLink has no passwords: whoever can send something to `listen` can
 # command it.

@@ -18,6 +18,7 @@ A drive as its file has it, before the file of the sensors is read.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
+| `cover` | CoverConfig or null | `null` | none | A tool that the robot brings over the whole floor once it has been at its goals. With it, no goal is needed. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `estimator` | EstimatorConfig or null | `null` | none | The estimator used when recording real hardware (`[source] kind = "hardware"`). Omitted for simulated drives and replays; when recording hardware without it, defaults to an EKF with the ICM-42688-P noise model and rollback. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `goal` | array of PlaceConfig | `[]` | none | Where to go, one after the other. Unit: none (dimensionless or a table). Default: empty list. |
 | `lane` | array of LaneConfig | `[]` | none | Lanes to which the robot keeps on its way to a goal, where there are any. They hold once it has mapped the rooms. Unit: none (dimensionless or a table). Default: empty list. |
@@ -75,6 +76,15 @@ A camera that takes pictures of what stands around the vehicle, without distorti
 | `position_m` | array of number | `[0.0,0.0,0.0]` | m | Where it is on the vehicle: forward, right and down of the centre of mass, in metres. Unit: metres. Default: `[0.0, 0.0, 0.0]`. |
 | `tilt_down_deg` | number | `90.0` | degrees | How far down it looks, in degrees: 0 is ahead, and 90 straight down, with the front of the vehicle at the top. Unit: degrees. Default: `90.0`. |
 | `width_px` | integer | `640` | none | How many pixels a picture has from the left to the right. Unit: pixels. Default: `640`. |
+
+### CoverConfig
+
+What the robot brings over the whole floor, such as a brush or a sensor that looks down: see `Coverage`.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `corners_m` | array of array of number | `null` | m | The corners of the part of the floor to cover, in their order around it, each as `[north, east]` on the floor plan, in metres. The robot has to be in there when it begins, so name a goal there. `None` is the whole floor. Unit: metres. Default: omitted; see the description for its effect. |
+| `tool_width_m` | number | `required` | m | How wide the tool is, in metres. It is round and in the middle of the robot. It must not reach farther to the side than the robot and the clearance that it keeps. Unit: metres. Default: required. |
 
 ### DriveRouteConfig
 

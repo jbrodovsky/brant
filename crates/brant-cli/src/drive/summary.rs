@@ -29,6 +29,50 @@ pub struct GoalSummary {
     pub off: Length,
 }
 
+/// How the robot brought its tool over the floor.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct FloorSummary {
+    /// How wide the tool is.
+    pub tool: Length,
+    /// Which part of the floor that the tool can reach it has been over, from 0 to 1, by the map of the robot.
+    pub done: f64,
+    /// Whether nothing is left but what the robot can't get to and bits of less than half the size of the tool.
+    pub is_finished: bool,
+    /// The middles of the cells of the map that are left, north and east in metres.
+    pub left: Vec<Vector2<f64>>,
+    /// When it was done, or stopped.
+    pub end: Micros,
+}
+
+impl FloorSummary {
+    /// Before it has begun.
+    pub(super) const fn new(tool: Length) -> Self {
+        Self {
+            tool,
+            done: 0.0,
+            is_finished: false,
+            left: Vec::new(),
+            end: Micros(0),
+        }
+    }
+}
+
+impl Display for FloorSummary {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "Its tool of {:.0} cm was over {:.1} % of the floor that it can reach.",
+            self.tool.get::<centimeter>(),
+            100.0 * self.done,
+        )?;
+        if self.is_finished {
+            return Ok(());
+        }
+        write!(f, " It isn't done.")
+    }
+}
+
 /// How often the collision guard stepped in. A time is counted from when it does until it lets the guide have its way again.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
@@ -109,6 +153,8 @@ pub struct DriveSummary {
     pub had_map: bool,
     /// One for each goal, in their order. If the robot [stopped](Self::stopped), those that it hasn't come to are missing.
     pub goals: Vec<GoalSummary>,
+    /// How the robot brought a tool over the floor, if it has one and came as far as that.
+    pub floor: Option<FloorSummary>,
     /// Why the drive was over early or didn't end as it should, if that is so.
     pub stopped: Option<Stopped>,
     /// How far the robot was from where it took itself to be on its map, at the end of each scan.
@@ -156,10 +202,15 @@ impl ErrorTotal {
 }
 
 impl DriveSummary {
-    /// Whether the robot came to every goal and touched nothing.
+    /// Whether the robot came to every goal, was done with the floor if it has a tool for that, and touched nothing.
     pub fn is_success(&self) -> bool {
         let has_arrived = self.goals.iter().all(|goal| goal.gave_up.is_none());
-        self.stopped.is_none() && has_arrived && self.touched.is_none() && self.nearest > Length::default()
+        let is_covered = self.floor.as_ref().is_none_or(|floor| floor.is_finished);
+        self.stopped.is_none()
+            && has_arrived
+            && is_covered
+            && self.touched.is_none()
+            && self.nearest > Length::default()
     }
 
     fn goals_table(&self) -> String {
@@ -223,7 +274,9 @@ impl Display for DriveSummary {
             "The drive took {duration:.1} s. In the first {mapped:.1} s, the robot {did} \"{}\".\n",
             self.plan
         )?;
-        writeln!(f, "{}", self.goals_table())?;
+        if self.floor.is_none() || !self.goals.is_empty() {
+            writeln!(f, "{}", self.goals_table())?;
+        }
         writeln!(f, "{}", self.errors_table())?;
         for (number, goal) in (1_usize..).zip(&self.goals) {
             match goal.gave_up {
@@ -231,6 +284,9 @@ impl Display for DriveSummary {
                 Some(Reason::NoWay) => writeln!(f, "It gave up goal {number}: there is no way.")?,
                 Some(Reason::Blocked) => writeln!(f, "It gave up goal {number}: something is in the way.")?,
             }
+        }
+        if let Some(floor) = &self.floor {
+            writeln!(f, "{floor}")?;
         }
         self.write_end(f)?;
         self.write_extension(f)
@@ -251,6 +307,7 @@ impl DriveSummary {
             None => {}
             Some(stopped @ Stopped::StillArmed) => writeln!(f, "The drive has no end: {stopped}.")?,
             Some(stopped) if self.is_commanded => writeln!(f, "It stopped: {stopped}.")?,
+            Some(stopped) if self.floor.is_some() => writeln!(f, "It stopped before it was done: {stopped}.")?,
             Some(stopped) => {
                 let next = self.goals.len().saturating_add(1);
                 writeln!(f, "It stopped before it was at goal {next}: {stopped}.")?;

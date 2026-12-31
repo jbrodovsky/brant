@@ -20,7 +20,7 @@ use crate::extension::Extended;
 ///
 /// [`DriveConfig`](crate::drive::DriveConfig) is what [`run`](crate::drive::run) takes, and this can be turned into it
 /// when `[source]` is simulated. When `[source]` has `kind = "recording"` or `kind = "hardware"`, simulation-only
-/// sections (`[vehicle]`, `[[goal]]`, `[[zone]]`, `[[lane]]`, `[route]`) may be omitted.
+/// sections (`[vehicle]`, `[[goal]]`, `[[zone]]`, `[[lane]]`, `[cover]`, `[route]`) may be omitted.
 ///
 /// # Examples
 ///
@@ -96,6 +96,9 @@ pub struct DriveFile {
     /// Lanes to which the robot keeps on its way to a goal, where there are any. They hold once it has mapped the rooms.
     /// Unit: none (dimensionless or a table). Default: empty list.
     pub lane: Vec<LaneConfig>,
+    /// A tool that the robot brings over the whole floor once it has been at its goals. With it, no goal is needed.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub cover: Option<CoverConfig>,
     /// The ground station that plans a mission or steers the robot, in place of the goals.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub mavlink: Option<MavlinkConfig>,
@@ -137,6 +140,7 @@ impl DriveFile {
             goal: Vec::new(),
             zone: Vec::new(),
             lane: Vec::new(),
+            cover: None,
             mavlink: None,
             route: None,
             signals: None,
@@ -165,6 +169,7 @@ impl DriveFile {
             goal: Vec::new(),
             zone: Vec::new(),
             lane: Vec::new(),
+            cover: None,
             mavlink: None,
             route: None,
             signals: None,
@@ -247,6 +252,9 @@ pub(super) struct DriveSections {
     lane: Vec<LaneConfig>,
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    cover: Option<CoverConfig>,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     mavlink: Option<MavlinkConfig>,
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
@@ -317,6 +325,7 @@ impl DriveSections {
             goal: self.goal,
             zone: self.zone,
             lane: self.lane,
+            cover: self.cover,
             mavlink: self.mavlink,
             route: self.route,
             signals: self.signals,
@@ -481,6 +490,21 @@ pub struct LaneConfig {
     /// Unit: none (dimensionless or a table). Default: `false`.
     #[serde(default)]
     pub one_way: bool,
+}
+
+/// What the robot brings over the whole floor, such as a brush or a sensor that looks down: see [`Coverage`](brant_route::Coverage).
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CoverConfig {
+    /// How wide the tool is, in metres. It is round and in the middle of the robot. It must not reach farther to the side than the robot
+    /// and the clearance that it keeps.
+    /// Unit: metres. Default: required.
+    pub tool_width_m: f64,
+    /// The corners of the part of the floor to cover, in their order around it, each as `[north, east]` on the floor plan, in metres. The
+    /// robot has to be in there when it begins, so name a goal there. `None` is the whole floor.
+    /// Unit: metres. Default: omitted; see the description for its effect.
+    #[serde(default)]
+    pub corners_m: Option<Vec<[f64; 2]>>,
 }
 
 /// A map that a robot has before it sets out, and where it stands on it.

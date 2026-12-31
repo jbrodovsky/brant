@@ -4,6 +4,9 @@ use brant_map::{
     GridConfig, LaserScan, Localizer, LocalizerConfig, Located, MapRecord, Mapper, MapperConfig, OccupancyGrid,
 };
 use strapdown::nalgebra::{Matrix3, Vector3};
+use strapdown::uom::si::angle::radian;
+use strapdown::uom::si::f64::{Angle, Length};
+use strapdown::uom::si::length::meter;
 use strapdown::{Micros, PlanarPose, PlanarStart, SensorSample, SourceId, TangentPlane};
 
 use super::DriveError;
@@ -16,6 +19,8 @@ pub const MAP: SourceId = SourceId(10);
 const BETWEEN_FIXES: Micros = Micros(1_000_000);
 /// What is taken for the errors of the map that the robot makes, in metres and radians. A [`Mapper`] doesn't say.
 const MAPPED_TO: (f64, f64) = (0.02, 0.01);
+/// How well the robot knows where it is when it stops mapping, in metres and radians.
+const KNOWN_TO: (f64, f64) = (0.05, 0.03);
 
 /// How the lidar knows where the robot is.
 pub(super) enum Finder {
@@ -77,6 +82,21 @@ impl Finder {
         if let Self::OnAMap { is_found, .. } = self {
             *is_found = true;
         }
+    }
+
+    /// Keeps the map as it is from now on, and finds the robot on it. A robot that works in one room for long would slowly turn the map
+    /// that it makes.
+    pub(super) fn keep_map(&mut self) -> Result<(), DriveError> {
+        let Self::Mapping(mapper) = self else { return Ok(()) };
+        let (position, heading) = KNOWN_TO;
+        let start = PlanarStart {
+            time: Micros(0),
+            pose: mapper.pose(),
+            position_sigma: Length::new::<meter>(position),
+            heading_sigma: Angle::new::<radian>(heading),
+        };
+        *self = Self::on_a_map(mapper.map()?.clone(), &start)?;
+        Ok(())
     }
 
     /// Takes a scan, and says where the robot was at its end. `None` while it doesn't know. `pose_at` is what else shows how the

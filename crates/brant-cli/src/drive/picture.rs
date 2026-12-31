@@ -56,11 +56,12 @@ impl Frame {
     }
 }
 
-/// Draws `map`, the way on which the robot mapped, that on which it drove by itself, and the zones, lanes
-/// and goals of `config`.
+/// Draws `map`, the way on which the robot mapped, that on which it drove by itself, what its tool
+/// `left` out of the floor, and the zones, lanes and goals of `config`.
 pub(super) fn svg(
     map: &OccupancyGrid,
     (mapping, driving): (&[Vector2<f64>], &[Vector2<f64>]),
+    left: &[Vector2<f64>],
     config: &DriveConfig,
 ) -> String {
     let frame = Frame::around(map);
@@ -80,6 +81,10 @@ pub(super) fn svg(
     add_axes(&mut text, &frame);
     add_line(&mut text, &frame, mapping, "#9aa0a6");
     add_line(&mut text, &frame, driving, "#1a73e8");
+    for place in left {
+        let (x, y) = (frame.x(place.y), frame.y(place.x));
+        let _ = writeln!(text, "<circle cx=\"{x:.1}\" cy=\"{y:.1}\" r=\"1\" fill=\"#d93025\"/>");
+    }
     for goal in &config.goals {
         let (x, y) = (frame.x(goal.y), frame.y(goal.x));
         // Writing to a string can't fail, here and below.
