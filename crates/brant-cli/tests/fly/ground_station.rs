@@ -488,6 +488,7 @@ fn drive_in_the_corridor(start: DriveStart, folder: PathBuf) -> DriveConfig {
         start,
         goals: vec![Vector2::new(0.0, 0.0)],
         zones: Vec::new(),
+        lanes: Vec::new(),
         mavlink: None,
         motion: MotionSensors::wheels(),
         lidar: LidarConfig::small(),
