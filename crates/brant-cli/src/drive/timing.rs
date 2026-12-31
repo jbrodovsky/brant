@@ -7,7 +7,7 @@ use strapdown_physics::Seed;
 
 use super::{DriveConfig, DriveError};
 use crate::config::DriveFile;
-use crate::timing::{DURATION, LoopTiming, Tally, Timing};
+use crate::timing::{DURATION, LoopTiming, SensorKind, Tally, Timing};
 
 /// The timing of a drive.
 ///
@@ -31,7 +31,7 @@ pub(crate) fn of_a_drive(file: &DriveFile) -> Result<Timing, DriveError> {
                     navigator.handle(&event, &mut |report| tally.add_report(&report))?;
                 }
                 Seen::Scan(scan) => tally.add(
-                    "lidar",
+                    SensorKind::LIDAR,
                     0,
                     Micros(scan.view().started_at.0.saturating_add(scan.view().duration.0)),
                     scan.available_at,

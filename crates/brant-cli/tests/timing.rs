@@ -83,6 +83,18 @@ fn what_is_too_late_for_the_filter_is_left_out() {
 }
 
 #[test]
+fn a_sensor_is_known_by_its_section_too() {
+    for (example, name, section) in [
+        ("multirotor.toml", "IMU", "sensors.imu"),
+        ("multirotor.toml", "GNSS receiver", "sensors.gnss"),
+        ("room.toml", "pose", "navigation.pose"),
+    ] {
+        let timing = timing_of("sections", example, &[]).unwrap();
+        assert_eq!(sensor(&timing, name).section, section);
+    }
+}
+
+#[test]
 fn every_kind_of_vehicle_has_a_timing() {
     for (name, given) in [
         ("multirotor.toml", "GNSS receiver"),
