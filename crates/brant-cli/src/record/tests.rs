@@ -2,6 +2,7 @@
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
+use std::convert::Infallible;
 use std::fs;
 use std::io::ErrorKind;
 use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
@@ -10,6 +11,8 @@ use std::rc::Rc;
 
 use brant_devices::{Icm42688, ImuBus, ImuMotion, OptiTrack, OptiTrackConfig, Truth, UBlox, UpAxis};
 use brant_logs::read_events;
+use embedded_hal::delay::DelayNs;
+use embedded_hal::spi::{ErrorType, Operation, SpiDevice};
 use rand_chacha::ChaCha8Rng;
 use rand_core::SeedableRng;
 use rand_distr::{Distribution, StandardNormal};
@@ -20,16 +23,16 @@ use strapdown::uom::si::length::meter;
 use strapdown::uom::si::velocity::meter_per_second;
 use strapdown::{
     Covariance, Estimator, FixVelocity, Geodetic, GnssFix, LatitudeLongitude, Micros, RollPitchHeading, Rot,
-    SensorEvent, SensorSample, SensorSource, Vec3,
+    SensorEvent, SensorSample, SensorSource, StartState, Vec3,
 };
 use strapdown_cli::log::{LogItem, LogReader};
 use strapdown_cli::replay::AnyIns;
 use strapdown_physics::Seed;
 
-use super::devices::{Devices, Line};
+use super::devices::{Devices, Line, Receiver};
 use super::navigator::Navigator;
 use super::{RecordError, RecordSummary, run};
-use crate::config::{RecordConfig, StartHeadingConfig};
+use crate::config::{KnownStartConfig, RecordConfig};
 
 const BAUD_RATE: u32 = 38_400;
 
@@ -45,6 +48,25 @@ const FILE: &str = "
     bus = '/dev/spidev0.0'
     x_axis = 'forward'
     y_axis = 'left'
+";
+
+/// The same without the receiver.
+const WITHOUT_GNSS: &str = "
+    [imu]
+    bus = '/dev/spidev0.0'
+    x_axis = 'forward'
+    y_axis = 'left'
+";
+
+/// Where the car is, and where it points.
+const KNOWN_START: &str = "
+    [start]
+    latitude_deg = 45.0
+    longitude_deg = 10.0
+    height_m = 0.0
+    position_sigma_m = 0.5
+    heading_deg = 70.0
+    heading_sigma_deg = 1.0
 ";
 
 /// A car on a plane, whose speed and turns are given.
@@ -159,7 +181,11 @@ impl World {
 
     /// Lets 4 ms pass.
     fn go_on(&mut self) {
-        let now = Micros(self.chip.borrow().now().0.saturating_add(4_000));
+        self.go_on_for(4_000);
+    }
+
+    fn go_on_for(&mut self, micros: u64) {
+        let now = Micros(self.chip.borrow().now().0.saturating_add(micros));
         let is_connected = !self.is_within(self.disconnected);
         self.chip.borrow_mut().connect(is_connected);
         let car = &mut self.car;
@@ -212,6 +238,45 @@ fn config() -> RecordConfig {
     toml::from_str(FILE).unwrap()
 }
 
+/// The bus of the chip. While its driver waits, the car goes on.
+#[derive(Clone)]
+struct Bus {
+    chip: ImuBus,
+    world: Rc<RefCell<World>>,
+}
+
+impl ErrorType for Bus {
+    type Error = Infallible;
+}
+
+impl SpiDevice for Bus {
+    fn transaction(&mut self, operations: &mut [Operation<'_, u8>]) -> Result<(), Infallible> {
+        self.chip.transaction(operations)
+    }
+}
+
+impl DelayNs for Bus {
+    fn delay_ns(&mut self, nanoseconds: u32) {
+        self.world
+            .borrow_mut()
+            .go_on_for(u64::from(nanoseconds.div_ceil(1_000)));
+    }
+}
+
+/// The chip, and the receiver if `config` has one.
+fn opened(config: &RecordConfig, world: &Rc<RefCell<World>>) -> Result<Devices<Cable, Bus>, RecordError> {
+    let cable = Cable {
+        world: Rc::clone(world),
+        is_out: false,
+    };
+    let receiver = config.gnss.as_ref().map(|gnss| Receiver::new(cable, gnss));
+    let bus = Bus {
+        chip: ImuBus::new(Rc::clone(&world.borrow().chip)),
+        world: Rc::clone(world),
+    };
+    Devices::new(receiver.transpose()?, bus, &config.imu)
+}
+
 /// A path without a file, for the test of this name.
 fn new_file(name: &str) -> PathBuf {
     let path = std::env::temp_dir().join(format!("brant_record_{name}_{}.mcap", std::process::id()));
@@ -227,11 +292,7 @@ fn recorded(
     seconds: f64,
 ) -> (Result<RecordSummary, RecordError>, Vec<String>) {
     let chip = Rc::clone(&world.borrow().chip);
-    let cable = Cable {
-        world: Rc::clone(world),
-        is_out: false,
-    };
-    let devices = Devices::new(cable, &config.gnss, ImuBus::new(Rc::clone(&chip)), &config.imu).unwrap();
+    let devices = opened(config, world).unwrap();
     let now = || chip.borrow().now();
     let mut lines = Vec::new();
     let is_over = || now().as_seconds() >= seconds;
@@ -304,27 +365,51 @@ impl Motive {
     }
 }
 
-#[test]
-fn optitrack_fixes_are_preserved_before_and_after_alignment() {
-    let output = new_file("optitrack");
+/// Records a car that stands in a hall with cameras for 14 s. `devices` are the others in the config.
+fn recorded_in_a_hall(devices: &str, output: &Path) -> (RecordSummary, Vec<String>) {
     let world = Rc::new(RefCell::new(World::started(&[])));
     let chip = Rc::clone(&world.borrow().chip);
-    let cable = Cable { world, is_out: false };
     let motive = RefCell::new(Motive::new());
     let port = motive.borrow().socket.local_addr().unwrap().port();
     let config: RecordConfig = toml::from_str(&format!(
-        "{FILE}\n[mocap]\ninterface = '127.0.0.1'\nmotive = '127.0.0.1'\nmotive_port = {port}\nrigid_body = 7\n\
+        "{devices}\n[mocap]\ninterface = '127.0.0.1'\nmotive = '127.0.0.1'\nmotive_port = {port}\nrigid_body = 7\n\
          latitude_deg = 45.0\nlongitude_deg = 10.0\nheight_m = 0.0\nx_axis_deg = 27.0\nup = 'z'\n"
     ))
     .unwrap();
-    let devices = Devices::new(cable, &config.gnss, ImuBus::new(Rc::clone(&chip)), &config.imu).unwrap();
+    let devices = opened(&config, &world).unwrap();
     let now = || chip.borrow().now();
     let is_over = || {
         let time = now();
         motive.borrow_mut().send_at(time);
         time >= Micros(14_000_000)
     };
-    let summary = run(&config, &output, devices, now, is_over, |_| {}).unwrap();
+    let mut lines = Vec::new();
+    let summary = run(&config, output, devices, now, is_over, |line| {
+        lines.push(line.to_owned());
+    })
+    .unwrap();
+    (summary, lines)
+}
+
+#[test]
+fn cameras_alone_show_where_to_start() {
+    let output = new_file("cameras");
+    let (summary, lines) = recorded_in_a_hall(WITHOUT_GNSS, &output);
+    assert_eq!((summary.runs, summary.gnss_fixes), (1, 0), "{lines:#?}");
+    let said = lines.join("\n");
+    assert!(said.contains("heading 70 deg"), "{said}");
+    assert!(!said.contains("GNSS receiver"), "{said}");
+    let (distance, heading) = errors_at_the_end(&output, &Car::new(&[]));
+    // It stands half a metre to the east and a quarter to the north of where the other tests have it.
+    assert!((distance - 0.25_f64.hypot(0.5)).abs() < 0.02, "{distance} m");
+    assert!(heading < 1.0, "{heading} degrees");
+    fs::remove_file(output).unwrap();
+}
+
+#[test]
+fn optitrack_fixes_are_preserved_before_and_after_alignment() {
+    let output = new_file("optitrack");
+    let (summary, _) = recorded_in_a_hall(FILE, &output);
     assert_eq!(summary.runs, 1);
 
     let start = LogReader::open(&output)
@@ -436,9 +521,10 @@ fn a_heading_that_somebody_states_is_known_from_the_start() {
     let output = new_file("heading");
     let world = Rc::new(RefCell::new(World::new(&[])));
     let mut config = config();
-    config.start = Some(StartHeadingConfig {
-        heading_deg: 72.0,
-        heading_sigma_deg: 3.0,
+    config.start = Some(KnownStartConfig {
+        heading_deg: Some(72.0),
+        heading_sigma_deg: Some(3.0),
+        ..KnownStartConfig::default()
     });
     let (summary, lines) = recorded(&config, &output, &world, 20.0);
     assert_eq!(summary.unwrap().runs, 1);
@@ -447,6 +533,95 @@ fn a_heading_that_somebody_states_is_known_from_the_start() {
         "{lines:#?}"
     );
     fs::remove_file(output).unwrap();
+}
+
+#[test]
+fn a_vehicle_without_gnss_starts_where_somebody_says() {
+    let output = new_file("stated");
+    let world = Rc::new(RefCell::new(World::started(&DRIVE)));
+    let config: RecordConfig = toml::from_str(&format!("{WITHOUT_GNSS}{KNOWN_START}")).unwrap();
+    let (summary, lines) = recorded(&config, &output, &world, 30.0);
+    let summary = summary.unwrap();
+    let said = lines.join("\n");
+    assert_eq!(
+        (summary.runs, summary.gnss_fixes, summary.imu_gaps),
+        (1, 0, 0),
+        "{said}"
+    );
+    assert!(!said.contains("GNSS receiver"), "{said}");
+    // It has driven 75 m since it stood, with an IMU alone.
+    let (distance, heading) = errors_at_the_end(&output, &world.borrow().car);
+    assert!(distance < 20.0, "{distance} m\n{said}");
+    assert!(heading < 3.0, "{heading} degrees\n{said}");
+    fs::remove_file(output).unwrap();
+}
+
+#[test]
+fn without_any_place_the_measurements_are_logged() {
+    let output = new_file("nowhere");
+    let world = Rc::new(RefCell::new(World::started(&[])));
+    let config: RecordConfig = toml::from_str(WITHOUT_GNSS).unwrap();
+    let (summary, lines) = recorded(&config, &output, &world, 15.0);
+    let summary = summary.unwrap();
+    assert_eq!(summary.runs, 0, "{lines:#?}");
+    assert!(summary.raw_measurements > 1_000, "{summary}");
+    assert!(
+        lines.iter().any(|line| line.contains("state latitude_deg")),
+        "{lines:#?}"
+    );
+    fs::remove_file(output).unwrap();
+}
+
+/// Loses an IMU sample after `failure_at` seconds of a drive without GNSS, and gives the starts in the log.
+fn starts_around_a_failure(name: &str, plan: &[(f64, f64, f64)], failure_at: f64) -> Vec<StartState> {
+    let output = new_file(name);
+    let world = Rc::new(RefCell::new(World::started(plan)));
+    let chip = Rc::clone(&world.borrow().chip);
+    let config: RecordConfig = toml::from_str(&format!("{WITHOUT_GNSS}{KNOWN_START}")).unwrap();
+    let mut devices = opened(&config, &world).unwrap();
+    let now = || chip.borrow().now();
+    devices.set_up(now()).unwrap();
+    let mut navigator = Navigator::new(&config, &output).unwrap();
+    let mut failures = 0_u32;
+    while now() < Micros(50_000_000) {
+        for (number, event) in devices.read(&now).into_iter().enumerate() {
+            let is_lost = (failure_at..failure_at + 0.008).contains(&event.measured_at.as_seconds());
+            if number != 0 || !is_lost || failures > 0 {
+                navigator.handle(&event).unwrap();
+            }
+        }
+        navigator.start_if_ready(now()).unwrap();
+        failures = failures.saturating_add(u32::from(navigator.take_failure().is_some()));
+    }
+    assert_eq!(failures, 1);
+    navigator.finish().unwrap();
+    let starts = LogReader::open(&output)
+        .unwrap()
+        .filter_map(|record| match record.unwrap().item {
+            LogItem::Start(start) => Some(start),
+            _ => None,
+        })
+        .collect();
+    fs::remove_file(output).unwrap();
+    starts
+}
+
+#[test]
+fn a_vehicle_that_stood_starts_again_where_it_was() {
+    let starts = starts_around_a_failure("stood", &[], 20.0);
+    let [first, second] = starts.as_slice() else {
+        panic!("{starts:#?}")
+    };
+    let moved = (second.position - first.position).norm().get::<meter>();
+    assert!(moved < 5.0, "{moved} m");
+}
+
+#[test]
+fn a_vehicle_that_moved_does_not_start_again_from_an_old_place() {
+    // It drives while the estimator fails, and stands from the 35th second on.
+    let plan = [(20.0, 10.0, 0.0), (30.0, 0.0, 0.0)];
+    let starts = starts_around_a_failure("moved", &plan, 27.0);
+    assert_eq!(starts.len(), 1, "{starts:#?}");
 }
 
 #[test]
@@ -491,8 +666,7 @@ fn after_the_estimator_fails_the_same_log_has_another_run() {
     let world = Rc::new(RefCell::new(World::started(&[])));
     let chip = Rc::clone(&world.borrow().chip);
     let config = config();
-    let cable = Cable { world, is_out: false };
-    let mut devices = Devices::new(cable, &config.gnss, ImuBus::new(Rc::clone(&chip)), &config.imu).unwrap();
+    let mut devices = opened(&config, &world).unwrap();
     let now = || chip.borrow().now();
     devices.set_up(now()).unwrap();
     let mut navigator = Navigator::new(&config, &output).unwrap();
@@ -603,17 +777,22 @@ fn a_setting_that_cannot_be_used_is_named() {
     ] {
         let config: RecordConfig = toml::from_str(&FILE.replace(from, to)).unwrap();
         let world = Rc::new(RefCell::new(World::new(&[])));
-        let bus = ImuBus::new(Rc::clone(&world.borrow().chip));
-        let cable = Cable { world, is_out: false };
-        let error = Devices::new(cable, &config.gnss, bus, &config.imu)
-            .err()
-            .unwrap()
-            .to_string();
+        let error = opened(&config, &world).err().unwrap().to_string();
         assert!(error.starts_with(expected), "{error}");
     }
     let output = new_file("settings");
     for (more, expected) in [
         ("[start]\nheading_deg = 0\nheading_sigma_deg = -1", "[start]: "),
+        ("[start]\nheading_deg = 0", "[start]: a heading needs"),
+        ("[start]\nlatitude_deg = 45", "[start]: a place needs"),
+        (
+            "[start]\nlatitude_deg = 95\nlongitude_deg = 0\nheight_m = 0\nposition_sigma_m = 1",
+            "[start]: latitude_deg",
+        ),
+        (
+            "[start]\nlatitude_deg = 45\nlongitude_deg = 0\nheight_m = 0\nposition_sigma_m = -1",
+            "[start]: ",
+        ),
         ("[estimator]\nkind = 'ekf'\nbaro = true", "[estimator]: baro"),
         ("[estimator]\nkind = 'ekf'\nmag = true", "[estimator]: mag"),
         (

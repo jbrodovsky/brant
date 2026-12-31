@@ -5,19 +5,15 @@ use std::io::ErrorKind;
 use std::path::Path;
 
 use brant_logs::raw_item;
-use strapdown::uom::si::acceleration::meter_per_second_squared;
-use strapdown::uom::si::angle::degree;
-use strapdown::uom::si::angular_velocity::degree_per_second;
-use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity};
 use strapdown::{
-    Alignment, AlignmentConfig, BiasSigmas, Estimator, HeadingOrigin, InsConfig, MeasurementReport, Micros, NavError,
-    NavSolution, NotAligned, Outcome, SensorEvent, StatedHeading,
+    Alignment, Estimator, MeasurementReport, Micros, NavError, NavSolution, NotAligned, Outcome, SensorEvent,
 };
 use strapdown_cli::config::EstimatorConfig;
 use strapdown_cli::log::{LogItem, LogWriter, SolutionInterval};
 use strapdown_cli::replay::AnyIns;
 use strapdown_physics::VehicleId;
 
+use super::start::Origins;
 use super::{RecordError, RecordSummary};
 use crate::config::RecordConfig;
 
@@ -26,10 +22,6 @@ const VEHICLE: VehicleId = VehicleId(0);
 
 /// The least time between two solutions in the log.
 const SOLUTION_INTERVAL: Micros = Micros(100_000);
-
-/// A chip that nobody calibrated can be off by so much, by its datasheet and after it was soldered.
-const ACCEL_BIAS: f64 = 0.2;
-const GYRO_BIAS: f64 = 0.5;
 
 /// What the recording is doing.
 enum Phase {
@@ -45,6 +37,7 @@ pub(super) struct Navigator {
     name: String,
     /// One that nothing has been told yet.
     alignment: Alignment,
+    origins: Origins,
     phase: Phase,
     log: LogWriter,
     summary: RecordSummary,
@@ -55,7 +48,8 @@ pub(super) struct Navigator {
 impl Navigator {
     pub(super) fn new(config: &RecordConfig, output: &Path) -> Result<Self, RecordError> {
         let settings = config.estimator.clone();
-        let alignment = alignment(config)?;
+        let origins = Origins::new(config)?;
+        let alignment = origins.alignment(config)?;
         if let Some(folder) = output.parent().filter(|folder| !folder.as_os_str().is_empty()) {
             std::fs::create_dir_all(folder).map_err(|cause| RecordError::File {
                 path: folder.to_owned(),
@@ -76,6 +70,7 @@ impl Navigator {
             settings,
             phase: Phase::Waiting(Box::new(alignment.clone())),
             alignment,
+            origins,
             log: LogWriter::start(output, file)?,
             summary: RecordSummary {
                 path: output.to_owned(),
@@ -98,7 +93,7 @@ impl Navigator {
         let mut reports = Vec::new();
         if let Err(failure) = ins.handle(event, &mut |report| reports.push(report)) {
             self.failure = Some(failure);
-            self.phase = Phase::Waiting(Box::new(self.alignment.clone()));
+            self.phase = Phase::Waiting(Box::new(self.origins.again(&self.alignment, &ins.solution())));
             // A replay fails with the event with which the estimator failed, so that isn't one of its run.
             return self.keep(event);
         }
@@ -192,41 +187,4 @@ impl Navigator {
             },
         )?)
     }
-}
-
-/// What finds the start of a vehicle that stands.
-fn alignment(config: &RecordConfig) -> Result<Alignment, RecordError> {
-    for (is_used, sensor) in [
-        (config.estimator.baro, "baro: no barometer"),
-        (config.estimator.mag, "mag: no magnetometer"),
-    ] {
-        if is_used {
-            return Err(RecordError::Setting {
-                section: "[estimator]",
-                problem: format!("{sensor} can be recorded yet"),
-            });
-        }
-    }
-    let refused = RecordError::setting("[estimator]");
-    let ins: InsConfig = config.estimator.ins_config().map_err(&refused)?;
-    let biases = BiasSigmas {
-        accel: Acceleration::new::<meter_per_second_squared>(ACCEL_BIAS),
-        gyro: AngularVelocity::new::<degree_per_second>(GYRO_BIAS),
-        // There is neither.
-        baro: Length::default(),
-        mag: MagneticFluxDensity::default(),
-    };
-    // Nobody knows the heading: any is as good as another.
-    let (heading, sigma) = config
-        .start
-        .map_or((0.0, 180.0), |start| (start.heading_deg, start.heading_sigma_deg));
-    let settings = AlignmentConfig {
-        heading_from: HeadingOrigin::Stated(StatedHeading {
-            heading: Angle::new::<degree>(heading),
-            sigma: Angle::new::<degree>(sigma),
-        }),
-        needs_barometer: false,
-        ..AlignmentConfig::new(&ins.noise, biases)
-    };
-    Alignment::new(ins, settings).map_err(RecordError::setting("[start]"))
 }

@@ -367,7 +367,7 @@ and simulated rooms are unnecessary.
 
 ### Record hardware sensors
 
-Use [`[source] kind = "hardware"`](../vehicle/hardware.md) to capture a GNSS receiver and IMU on Linux. The resulting
+Use [`[source] kind = "hardware"`](../vehicle/hardware.md) to capture an IMU on Linux, with or without a GNSS receiver. The resulting
 geodetic recording can be replayed with `brant fly` or `brant sail`.
 
 ## Check the result

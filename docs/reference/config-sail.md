@@ -406,6 +406,19 @@ An IMU: its noise, and how its biases wander. The biases with which it starts ar
 | `model` | ["lsm6dso","icm20602","icm20649","icm20689","icm42688p","bmi055","bmi088","adis16448","adis16470","adis16495","consumer","industrial","tactical","navigation","strategic"] or string | `"bmi088"` | none | Which one it is, for its noise. In a config file, its name, or that of a part from the file that `parts` names. Unit: none (dimensionless or a table). Default: `"bmi088"`. |
 | `noise_scale` | number | `5.0` | none | What the noise of the model is multiplied by, because the vehicle shakes it. 1 is an IMU on a table. Unit: none (dimensionless or a table). Default: `5.0`. |
 
+### KnownStartConfig
+
+What somebody knows of the vehicle while it stands at the start: its heading, its place, or both.  A place needs all of `latitude_deg`, `longitude_deg`, `height_m` and `position_sigma_m`, and a heading both of its keys. What is stated here comes before what a sensor measures.  If the estimator fails while the vehicle moves, this no longer holds, and the next run starts from the sensors.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `heading_deg` | ["number","null"] | `omit; see description` | degrees | The heading, clockwise from north. `None` if nobody knows. Unit: degrees. Default: omitted; see the description for its effect. |
+| `heading_sigma_deg` | ["number","null"] | `omit; see description` | degrees | How far off that may be, as a standard deviation. Unit: degrees. Default: omitted; required with `heading_deg`. |
+| `height_m` | ["number","null"] | `omit; see description` | m | Its height above the ellipsoid. Unit: metres. Default: omitted; required with `latitude_deg`. |
+| `latitude_deg` | ["number","null"] | `omit; see description` | degrees | The latitude of the IMU, north positive. Unit: degrees. Default: omitted; the position is then measured. |
+| `longitude_deg` | ["number","null"] | `omit; see description` | degrees | Its longitude, east positive. Unit: degrees. Default: omitted; required with `latitude_deg`. |
+| `position_sigma_m` | ["number","null"] | `omit; see description` | m | How far off the place may be along each axis, as a standard deviation. Unit: metres. Default: omitted; required with `latitude_deg`. |
+
 ### LastingErrorConfig
 
 The part of a receiver's error that changes slowly, as from the ionosphere and from reflected signals.  It comes on top of the noise, and the fixes state both together. The estimator is told that this part lasts, unless its `gnss_lasting_error_ned_m` says something else.
@@ -776,11 +789,11 @@ Real sensors connected to a Linux computer, recorded to a `.mcap` log while navi
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
-| `gnss` | ReceiverConfig | `required` | none | The GNSS receiver. Unit: none (dimensionless or a table). Default: required. |
+| `gnss` | ReceiverConfig or null | `null` | none | The GNSS receiver, if there is one. Without it, motion capture shows the position, or `start` says where the boat stands. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `imu` | ImuChipConfig | `required` | none | The IMU. Unit: none (dimensionless or a table). Default: required. |
 | `kind` | ["hardware"] | `required` | none | Selects this variant. |
 | `mocap` | MocapConfig or null | `null` | none | Optional OptiTrack motion capture in a surveyed hall. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
-| `start` | StartHeadingConfig or null | `null` | none | Which way the boat points at the start. `None` if nobody knows: the estimator then finds it once the boat moves. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `start` | KnownStartConfig or null | `null` | none | Where the boat stands at the start and which way it points, as far as somebody knows. A heading that nobody states is taken from motion capture without a receiver, or else found once the boat moves. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 
 ### ScaleBlock
 
@@ -863,7 +876,7 @@ An external sensor package.
 
 ### SensorsConfig
 
-The sensors that a vehicle carries. One that is `None` isn't there.  Some of them are inputs: they show how the vehicle moves, and move the estimate on from one moment to the next. These are the IMU and odometry from wheels or a camera, and a package needs one of them. The others correct the estimate, or tell the autopilot something that the estimator doesn't use.  **The autopilot of a flight moves on with an IMU, so `run` refuses a package without one.** To its estimator, the speeds of odometry are measurements like others. The robot of a drive uses both, in any mix, and no sensor but these and the lidar.  One from the ground also needs the magnetometer and GNSS, to find its heading and its place before it takes off.  In a file, a section without keys is a sensor with the defaults below. A `model` puts the numbers of a datasheet in their place, and a number that is stated wins over both.
+The sensors that a vehicle carries. One that is `None` isn't there.  Some of them are inputs: they show how the vehicle moves, and move the estimate on from one moment to the next. These are the IMU and odometry from wheels or a camera, and a package needs one of them. The others correct the estimate, or tell the autopilot something that the estimator doesn't use.  **The autopilot of a flight moves on with an IMU, so `run` refuses a package without one.** To its estimator, the speeds of odometry are measurements like others. The robot of a drive uses both, in any mix, and no sensor but these and the lidar.  Nothing else is required. A vehicle without a magnetometer or GNSS is told its heading or its place before it takes off.  In a file, a section without keys is a sensor with the defaults below. A `model` puts the numbers of a datasheet in their place, and a number that is stated wins over both.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
@@ -913,15 +926,6 @@ Where a flight starts, and how.  With legs, the vehicle is in the air already, i
 | `latitude_deg` | number | `required` | degrees | The latitude, in degrees. Unit: degrees. Default: required. |
 | `longitude_deg` | number | `required` | degrees | The longitude, in degrees. Unit: degrees. Default: required. |
 | `speed_m_s` | ["number","null"] | `null` | m/s | The speed, in m/s: over the ground for a multirotor, and through the air for a fixed-wing. `None` is 0 for the first, and 25 for the second.  With a mission, it is how fast a fixed-wing leaves its launcher, over the ground, and `None` is 24. A multirotor has none then. Unit: m/s. Default: omitted; see the description for its effect. |
-
-### StartHeadingConfig
-
-Which way the vehicle points while it stands at the start.
-
-| Key | Type / values | Default | Unit | Description |
-| --- | --- | --- | --- | --- |
-| `heading_deg` | number | `required` | degrees | The heading in degrees, clockwise from north. Unit: degrees. Default: required. |
-| `heading_sigma_deg` | number | `required` | degrees | How far off that may be, as a standard deviation in degrees. Unit: degrees. Default: required. |
 
 ### StartUncertaintyConfig
 

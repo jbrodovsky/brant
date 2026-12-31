@@ -63,7 +63,7 @@ To specify an estimator and keep the input path in a config, use `[source]` with
 `[estimator]`, and `[output]`, as in [flight replay](fly.md#replay-a-flight). Replay writes `replay.mcap` and
 `track.svg` in the output folder.
 
-To record from connected GNSS and IMU devices on Linux, use [`[source] kind = "hardware"`](../vehicle/hardware.md).
+To record a connected IMU on Linux, with or without a GNSS receiver, use [`[source] kind = "hardware"`](../vehicle/hardware.md).
 To locate pictures against a surveyed AprilTag map, add [`[sensors.tags]`](../extending/tags.md#locate-pictures-from-a-vehicle-config).
 
 To change how the boat turns and keeps its speed, state the gains in `[vehicle.steering]`. What you leave out stays as it is:
