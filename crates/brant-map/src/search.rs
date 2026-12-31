@@ -15,6 +15,8 @@ const DEVIATION: f64 = 1.2;
 const SPACING: f64 = 3.0;
 /// A field has at most so many cells, 32 MB with all its levels.
 const MOST_CELLS: usize = 1 << 22;
+/// A beam may end so far behind a wall, in metres, without having gone through it.
+const NEAR_END: f64 = 0.25;
 /// How far a second place has to be from the first one to be another, in metres and radians.
 const APART: (f64, f64) = (0.8, 0.5);
 
@@ -135,6 +137,19 @@ impl Field {
                     .unwrap_or(0)
             })
             .collect()
+    }
+
+    /// Whether a beam from here to there goes through a wall. One that ends near the wall doesn't.
+    pub(crate) fn is_wall_between(&self, from: Vector2<f64>, to: Vector2<f64>) -> bool {
+        let way = to - from;
+        let length = (way.norm() - NEAR_END) / self.side;
+        // Two looks in each cell, so that it doesn't slip between two of them.
+        let looks = u32::try_from(cell(length * 2.0)).unwrap_or(0);
+        let step = way.normalize() * (self.side / 2.0);
+        (1..=looks).any(|look| {
+            let at = (from + step * f64::from(look) - self.corner) / self.side;
+            self.value(0, cell(at.x), cell(at.y)) == u8::MAX
+        })
     }
 
     fn value(&self, level: u32, row: i32, column: i32) -> u8 {
@@ -492,5 +507,18 @@ mod tests {
         assert_eq!(field.search(&points, &everywhere(&field), 0.1, 0.5, 3), []);
         let field = Field::new(&room(), 0.05).unwrap();
         assert_eq!(field.search(&[], &everywhere(&field), 0.1, 0.5, 3), []);
+    }
+
+    #[test]
+    fn a_beam_goes_through_a_wall_if_it_ends_well_behind_it() {
+        let wall: Vec<_> = (-40..=40)
+            .map(|east| Vector2::new(2.0, f64::from(east) * 0.05))
+            .collect();
+        let field = Field::new(&wall, 0.05).unwrap();
+        let is_through = |to: [f64; 2]| field.is_wall_between(Vector2::zeros(), Vector2::from(to));
+        assert!(is_through([2.5, 0.0]) && is_through([2.9, 2.4]));
+        assert!(
+            !is_through([1.0, 0.0]) && !is_through([2.1, 0.5]) && !is_through([-3.0, 1.0]) && !is_through([0.0, 0.0])
+        );
     }
 }
