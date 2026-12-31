@@ -4,6 +4,8 @@
 //! the vehicle's is the direction of gravity. So one place and one heading are enough to line the two up. They come from the
 //! settings before the first flight, and from the vehicle afterwards.
 //!
+//! Such programs also drift. The position gets more uncertain with the way that the vehicle has gone since.
+//!
 //! Whatever frame a message is in, it comes out in `LOCAL_NED`, with the attitude of the vehicle in the place of that of the
 //! sensor.
 
@@ -13,7 +15,7 @@ use strapdown::TangentPlane;
 use strapdown::nalgebra::{Matrix3, UnitQuaternion, Vector3};
 
 use super::{Useless, attitude, attitude_variances, block};
-use crate::settings::{OdometrySensor, OdometryStart, Origin};
+use crate::settings::{OdometryErrors, OdometrySensor, OdometrySettings, OdometryStart, Origin};
 
 /// Where the variances of roll, pitch and yaw are among the 21 numbers of a covariance.
 const ATTITUDE_VARIANCES: [usize; 3] = [15, 18, 20];
@@ -91,6 +93,39 @@ struct LineUp {
     shift: Vector3<f64>,
     /// What the frames were lined up with.
     known: KnownPose,
+    way: Way,
+}
+
+/// How far the vehicle has gone.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Way {
+    length_m: f64,
+    /// Where it was when the length was last added to.
+    last: Vector3<f64>,
+}
+
+impl Way {
+    /// A shorter step can be noise, which would add up while the vehicle stands still, in metres.
+    const SHORTEST_STEP: f64 = 0.1;
+
+    const fn from(start: Vector3<f64>) -> Self {
+        Self {
+            length_m: 0.0,
+            last: start,
+        }
+    }
+
+    /// What isn't a number, such as the height of a source without one, adds nothing.
+    fn go_to(&mut self, place: &Vector3<f64>) {
+        let step = (place - self.last).map(|part| if part.is_finite() { part } else { 0.0 });
+        let length = step.norm();
+        if length >= Self::SHORTEST_STEP {
+            *self = Self {
+                length_m: self.length_m + length,
+                last: self.last + step,
+            };
+        }
+    }
 }
 
 /// What became of a message.
@@ -112,34 +147,32 @@ impl LineUps {
         &mut self,
         odometry: &ODOMETRY_DATA,
         source: u8,
-        sensor: &OdometrySensor,
+        settings: &OdometrySettings,
         known: impl FnOnce() -> Option<KnownPose>,
     ) -> Result<Turned, Useless> {
-        let to_level = match odometry.frame_id {
-            MavFrame::MAV_FRAME_LOCAL_NED => {
-                return Ok(Turned {
-                    odometry: of_the_vehicle(odometry, sensor),
-                    is_after_reset: false,
-                });
-            }
-            MavFrame::MAV_FRAME_LOCAL_FRD => UnitQuaternion::identity(),
-            MavFrame::MAV_FRAME_LOCAL_FLU => UnitQuaternion::from_axis_angle(&Vector3::x_axis(), core::f64::consts::PI),
-            _ => return Err(Useless::Frame),
-        };
-        let mut level = of_the_vehicle(&turned(odometry, &to_level), sensor);
-        if odometry.child_frame_id == MavFrame::MAV_FRAME_LOCAL_NED {
-            // The program doesn't know where north is, so this can't be.
-            level.child_frame_id = odometry.frame_id;
+        let has_own_frame = odometry.frame_id != MavFrame::MAV_FRAME_LOCAL_NED;
+        let level = level(&with_errors(odometry, &settings.errors), &settings.sensor)?;
+        if !has_own_frame && settings.errors.drift == 0.0 {
+            return Ok(Turned {
+                odometry: level,
+                is_after_reset: false,
+            });
         }
         let before = self.0.iter().flatten().find(|line_up| line_up.source == source);
-        let line_up = match before {
-            Some(before) if before.reset_counter == odometry.reset_counter => *before,
-            _ => LineUp::new(&level, source, sensor, known().ok_or(Useless::NoLineUp)?)?,
+        let is_after_reset =
+            has_own_frame && before.is_some_and(|before| before.reset_counter != odometry.reset_counter);
+        let mut line_up = match before {
+            Some(before) if !is_after_reset => *before,
+            _ if has_own_frame => {
+                let known = known().ok_or(Useless::NoLineUp)?;
+                LineUp::new(&level, source, &settings.sensor, known)?
+            }
+            _ => LineUp::as_it_is(&level, source),
         };
-        let is_after_reset = before.is_some_and(|before| before.reset_counter != odometry.reset_counter);
+        let odometry = line_up.apply(&level, settings.errors.drift);
         self.keep(line_up)?;
         Ok(Turned {
-            odometry: line_up.apply(&level),
+            odometry,
             is_after_reset,
         })
     }
@@ -170,23 +203,88 @@ impl LineUp {
             turn,
             shift: known.position_ned_m + lever_arm - turn * place,
             known,
+            way: Way::from(known.position_ned_m + lever_arm),
         })
     }
 
-    fn apply(&self, odometry: &ODOMETRY_DATA) -> ODOMETRY_DATA {
+    /// For a program that counts from the vehicle's own origin.
+    fn as_it_is(odometry: &ODOMETRY_DATA, source: u8) -> Self {
+        let place = position(odometry).map(|number| if number.is_finite() { number } else { 0.0 });
+        Self {
+            source,
+            reset_counter: odometry.reset_counter,
+            turn: UnitQuaternion::identity(),
+            shift: Vector3::zeros(),
+            known: KnownPose {
+                position_ned_m: place,
+                heading_rad: 0.0,
+                position_variances: Vector3::zeros(),
+                heading_variance: 0.0,
+            },
+            way: Way::from(place),
+        }
+    }
+
+    fn apply(&mut self, odometry: &ODOMETRY_DATA, drift: f64) -> ODOMETRY_DATA {
         let mut lined_up = turned(odometry, &self.turn);
         let place = position(&lined_up) + self.shift;
         set_position(&mut lined_up, &place);
         // A wrong heading at the start moves the vehicle to the side by the more, the further it goes.
         let way = place - self.known.position_ned_m;
         let aside = self.known.heading_variance * way.xy().norm_squared();
-        let more = self.known.position_variances + Vector3::new(aside, aside, 0.0);
+        self.way.go_to(&place);
+        let drifted = drift * self.way.length_m;
+        let more = self.known.position_variances + Vector3::new(aside, aside, 0.0).add_scalar(drifted * drifted);
         for (place, more) in [0, 6, 11].into_iter().zip(more.iter()) {
             add(&mut lined_up.pose_covariance, place, *more);
         }
         add(&mut lined_up.pose_covariance, 20, self.known.heading_variance);
         lined_up
     }
+}
+
+/// The same message with z down and the attitude of the vehicle, in a frame that isn't lined up yet.
+fn level(odometry: &ODOMETRY_DATA, sensor: &OdometrySensor) -> Result<ODOMETRY_DATA, Useless> {
+    let to_level = match odometry.frame_id {
+        MavFrame::MAV_FRAME_LOCAL_NED => return Ok(of_the_vehicle(odometry, sensor)),
+        MavFrame::MAV_FRAME_LOCAL_FRD => UnitQuaternion::identity(),
+        MavFrame::MAV_FRAME_LOCAL_FLU => UnitQuaternion::from_axis_angle(&Vector3::x_axis(), core::f64::consts::PI),
+        _ => return Err(Useless::Frame),
+    };
+    let mut level = of_the_vehicle(&turned(odometry, &to_level), sensor);
+    if odometry.child_frame_id == MavFrame::MAV_FRAME_LOCAL_NED {
+        // The program doesn't know where north is, so this can't be.
+        level.child_frame_id = odometry.frame_id;
+    }
+    Ok(level)
+}
+
+/// The same message with the errors that the program doesn't state itself.
+fn with_errors(odometry: &ODOMETRY_DATA, errors: &OdometryErrors) -> ODOMETRY_DATA {
+    const POSITION_VARIANCES: [usize; 3] = [0, 6, 11];
+    /// A program that knows nothing has to send a NaN first, and many send zeros.
+    fn is_unknown(covariance: &[f32; 21]) -> bool {
+        covariance.first().is_none_or(|first| first.is_nan()) || covariance.iter().all(|number| *number == 0.0)
+    }
+    /// Zero stands for a deviation that isn't known here either.
+    fn fill(covariance: &mut [f32; 21], places: [usize; 3], sigma: Option<f64>) {
+        let sigma = sigma.unwrap_or(0.0);
+        for place in places {
+            set(covariance, place, sigma * sigma);
+        }
+    }
+    let mut result = odometry.clone();
+    if is_unknown(&odometry.pose_covariance) && (errors.position_m.or(errors.attitude_deg)).is_some() {
+        result.pose_covariance = [0.0; 21];
+        fill(&mut result.pose_covariance, POSITION_VARIANCES, errors.position_m);
+        let attitude = errors.attitude_deg.map(f64::to_radians);
+        fill(&mut result.pose_covariance, ATTITUDE_VARIANCES, attitude);
+    }
+    if is_unknown(&odometry.velocity_covariance) && errors.velocity_m_s.is_some() {
+        result.velocity_covariance = [0.0; 21];
+        fill(&mut result.velocity_covariance, POSITION_VARIANCES, errors.velocity_m_s);
+    }
+    result
 }
 
 /// The same message with the attitude of the vehicle, and with the velocity along the vehicle's axes.

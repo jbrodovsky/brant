@@ -24,7 +24,7 @@ pub use mavlink;
 pub use parameters::{MOST_PARAMETERS, Parameter, ParameterRefusal, ParameterWish, ParametersError};
 pub use reader::{Heard, Peer, Reader};
 pub use settings::{
-    Direction, OdometryOrigin, OdometrySensor, OdometrySettings, OdometryStart, Origin, Settings, SettingsError,
-    VehicleKind,
+    Direction, OdometryErrors, OdometryOrigin, OdometrySensor, OdometrySettings, OdometryStart, Origin, Settings,
+    SettingsError, VehicleKind,
 };
 pub use voice::{Frame, Output};
