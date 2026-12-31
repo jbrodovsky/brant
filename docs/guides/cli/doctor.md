@@ -7,8 +7,7 @@ compare filters on the same recording.
 ## Before you start
 
 Install `brant` by following [Getting started](../../learn/getting-started.md#install). For `check` and `outage`, use a PX4
-(`.ulg`), ArduPilot (`.bin`) or Brant (`.mcap`) flight log. For `budget`, use a simulation config for [flight](fly.md) or
-[sailing](sail.md). For `consistency`, `sensitivity`, `states` and
+(`.ulg`), ArduPilot (`.bin`) or Brant (`.mcap`) flight log. For `budget`, `consistency`, `sensitivity`, `states` and
 `timing`, use the config of a flight, a [drive](drive.md) or a trip. For `compare`, use a
 navigation recording in MCAP format, or [convert](convert.md) a flight log.
 
@@ -65,7 +64,7 @@ See the [command-line reference](../../reference/cli.md#brant-doctor-outage) for
 
 ### Find the biggest sensor error
 
-Run `brant doctor budget` on a flight or boat simulation config:
+Run `brant doctor budget` on the simulation config of a flight, a drive or a trip:
 
 ```bash
 brant doctor budget flight.toml --json target/budget.json
@@ -73,7 +72,8 @@ brant doctor budget flight.toml --json target/budget.json
 
 `budget` runs the config across multiple seeds with all errors enabled, with each error source alone and with no errors.
 It uses all CPU cores. Pass `--runs N` to change the number of seeds, `--json FILE` to save the error budget as
-structured data, or `--html FILE` to save its summary.
+structured data, or `--html FILE` to save its summary. The JSON names the section of the config with each sensor, such as
+`sensors.gnss`.
 See the [command-line reference](../../reference/cli.md#brant-doctor-budget) for all options.
 
 ### Check that a filter knows how wrong it is
@@ -227,7 +227,7 @@ This output is from `examples/multirotor.toml` with a 30 s GNSS outage
 (`gnss_outage = { begin_s = 60.0, duration_s = 30.0 }` in `[source]`):
 
 ```text
-The largest error of the position without GNSS is 33.50 m, the RMS of the flights with seeds 1 to 20.
+The largest error of the position without GNSS is 33.50 m, the RMS of the runs with seeds 1 to 20.
 
 source               alone (m)  share (%)  all, with half of it (m)
 gyroscope noise          25.01         56                     25.55
@@ -245,7 +245,7 @@ left over                              15
 Read the columns as follows:
 
 - **Measured quantity:** largest position error during `gnss_outage` if present, otherwise RMS position error over the
-  whole flight.
+  whole run.
 - **`alone`:** error with only this source enabled (a bias includes both its initial offset and its random walk).
 - **`share`:** that source's fraction of the squared total error. Independent errors add in quadrature, so halving the
   largest contributor (here gyroscope noise, from 33.5 m to 25.6 m) helps far more than halving smaller ones.

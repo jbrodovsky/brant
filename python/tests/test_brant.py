@@ -160,7 +160,7 @@ def test_a_budget_attributes_error_to_the_sensors():
     budget = brant.budget(config, runs=1)
     assert budget.summary["runs"] == 1
     assert budget.summary["whole_m"] > 0
-    assert budget.parts.columns == ["source", "alone_m", "share", "whole_with_half_m"]
+    assert budget.parts.columns == ["source", "section", "number", "alone_m", "share", "whole_with_half_m"]
     assert budget.parts.height > 1
 
 

@@ -203,8 +203,8 @@ enum Command {
     /// Giving a log directly (`brant doctor <LOG>`) is shorthand for `brant doctor check <LOG>`: twelve rules look at a
     /// flight log of PX4, ArduPilot or Brant, and each finding comes with its evidence, likely causes and what to do.
     ///
-    /// Subcommands also measure drift without GNSS (`outage`), find which sensor error costs a simulated flight or boat
-    /// trip the most (`budget`), check over many runs that a filter knows how wrong it is (`consistency`, `sensitivity`), and
+    /// Subcommands also measure drift without GNSS (`outage`), find which sensor error costs a simulated flight,
+    /// drive or trip the most (`budget`), check over many runs that a filter knows how wrong it is (`consistency`, `sensitivity`), and
     /// compare navigation filters on a recorded log (`compare`).
     #[command(
         args_conflicts_with_subcommands = true,
@@ -330,15 +330,15 @@ enum DoctorCommand {
         #[arg(long, value_name = "SECONDS")]
         gnss_delay_s: Option<f64>,
     },
-    /// Say which error of a sensor costs a simulated flight or boat trip the most.
+    /// Say which error of a sensor costs a simulated flight, drive or trip the most.
     ///
     /// It runs the config many times: with all errors, with each source of errors alone, and with none. The table has what
     /// each one costs, and how large the whole error would be with half of it, as with a better sensor. With `gnss_outage`
     /// in the config, that is the largest error of the position in the outage, and otherwise the RMS over the run.
     ///
-    /// It works on flight and sail configs, uses all cores of the computer, and writes reports when `--html` or `--json` is given.
+    /// It uses all cores of the computer, and writes reports when `--html` or `--json` is given.
     Budget {
-        /// The TOML config file of the flight or boat trip. Paths in it are relative to the folder in which this command runs.
+        /// The TOML config file of the flight, drive or trip. Paths in it are relative to the folder in which this command runs.
         config: PathBuf,
         /// How many runs to simulate with each set of errors. The first has the seed of the config, and the next one the next.
         #[arg(long, default_value_t = 20)]

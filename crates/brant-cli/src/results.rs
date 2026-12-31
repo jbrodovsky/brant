@@ -259,7 +259,8 @@ fn touchdown(summary: &TouchdownSummary) -> Value {
     })
 }
 
-/// Which source of errors costs a flight or boat trip how much.
+/// Which source of errors costs a run how much. The `section` of each is that of the config that has the sensor, and the `number` says which of several
+/// it is.
 pub fn budget(budget: &Budget) -> Value {
     let measure = match budget.measure {
         Measure::LargestInOutage => "largest_in_outage",
@@ -268,6 +269,8 @@ pub fn budget(budget: &Budget) -> Value {
     let parts = budget.parts.iter().map(|part| {
         json!({
             "source": part.source.name(),
+            "section": part.source.section(),
+            "number": part.source.number(),
             "alone_m": meters(part.alone),
             "share": budget.share(part),
             "whole_with_half_m": meters(budget.whole_with(part, 0.5)),
