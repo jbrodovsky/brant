@@ -18,9 +18,10 @@
 //! `orientate`'s paths are flat and have no end. The height along a leg and the way that is left are added here.
 
 use core::f64::consts::TAU;
+use core::fmt::Debug;
 
 use brant_blocks::guidance::Guide;
-use brant_blocks::{Block, diagram};
+use brant_blocks::{Block, Diagram, Drawing, LastSignals, diagram};
 use orientate::vehicle::VehicleState;
 use orientate::vehicle::path::{
     CourseRateLimiter, CourseSetpoint, IntegralLineOfSight, Line, LineOfSight, Loiter, LoiterLimit, Orbit,
@@ -457,6 +458,68 @@ pub trait FromPath {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PathFollower<L> {
     steering: PathLoop<L>,
+    last_signals: LastSignals<PathSignals>,
+}
+
+/// What was on the wires of [`PathLoop`].
+///
+/// The loop can't keep that itself, because its bound stands after `where`. The law's output has one type here.
+#[derive(Debug, Clone, Copy)]
+struct PathSignals {
+    now: FlightState,
+    leg: CurrentLeg,
+    motion: GroundMotion,
+    place: PathState<f64>,
+    law: CourseSetpoint<f64>,
+    turning: CourseSetpoint<f64>,
+    turns_flown: f64,
+    along: PathSetpoint,
+}
+
+impl PathSignals {
+    /// This names every field, so it doesn't compile if the diagram gets another signal.
+    const fn of<L: CourseLaw>(signals: &PathLoopSignals<L>) -> Self {
+        let PathLoopSignals {
+            now,
+            leg,
+            motion,
+            place,
+            law,
+            turning,
+            turns_flown,
+            along,
+        } = *signals;
+        Self {
+            now,
+            leg,
+            motion,
+            place,
+            law,
+            turning,
+            turns_flown,
+            along,
+        }
+    }
+}
+
+impl<L: CourseLaw> Diagram for PathFollower<L> {
+    fn drawing(&self) -> &'static Drawing {
+        self.steering.drawing()
+    }
+
+    fn each_signal(&self, see: &mut dyn FnMut(&'static str, &dyn Debug)) {
+        let Some(signals) = self.last_signals.get() else {
+            return;
+        };
+        see("now", &signals.now);
+        see("leg", &signals.leg);
+        see("motion", &signals.motion);
+        see("place", &signals.place);
+        see("law", &signals.law);
+        see("turning", &signals.turning);
+        see("turns_flown", &signals.turns_flown);
+        see("along", &signals.along);
+    }
 }
 
 /// The leg that a [`PathFollower`] is on, and the speed that was given for it.
@@ -671,6 +734,7 @@ impl<L: CourseLaw> PathFollower<L> {
                 },
                 turns_flown: TurnCounter(None),
             }),
+            last_signals: LastSignals::new(),
         }
     }
 
@@ -724,6 +788,7 @@ impl<L: CourseLaw> PathFollower<L> {
     /// course and the integral of the law are old.
     pub fn stop(&mut self) {
         self.steering.reset();
+        self.last_signals = LastSignals::new();
         self.steering.blocks_mut().current = None;
     }
 
@@ -742,7 +807,8 @@ impl<L: CourseLaw> PathFollower<L> {
     /// velocity or the height is not finite or `elapsed` is not positive.
     pub fn update(&mut self, now: &FlightState, elapsed: Time) -> Result<PathSetpoint, ControlFault> {
         let elapsed = elapsed.get::<time::second>();
-        self.steering.step(*now, elapsed).map_err(|error| match error {
+        let step = self.steering.step_with_signals(*now, elapsed);
+        let (setpoint, signals) = step.map_err(|error| match error {
             PathLoopError::TimeStep => guidance_time_step_error(elapsed).into(),
             PathLoopError::Leg(fault) => fault,
             PathLoopError::Motion(error)
@@ -750,7 +816,9 @@ impl<L: CourseLaw> PathFollower<L> {
             | PathLoopError::Law(error)
             | PathLoopError::Turning(error)
             | PathLoopError::TurnsFlown(error) => error.into(),
-        })
+        })?;
+        self.last_signals.set(&PathSignals::of(&signals));
+        Ok(setpoint)
     }
 }
 

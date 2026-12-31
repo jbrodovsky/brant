@@ -3,7 +3,7 @@
 use brant_logs::{Flight, GnssFix, Series, Span, Threat, is_within};
 
 use super::timestamps::is_loggers;
-use super::{Verdict, clock, counted, in_the_air, on_the_earth, outcome, owned};
+use super::{Verdict, clock, counted, in_the_air, on_the_earth, outcome, owned, since_start};
 use crate::chart::Chart;
 use crate::diagnosis::{Finding, Severity};
 use crate::statistics::percentile;
@@ -81,6 +81,15 @@ impl Receiver<'_> {
             causes: owned(causes),
             actions: owned(actions),
             chart,
+            at_s: None,
+        }
+    }
+
+    /// The `finding`, which shows best at this time.
+    fn at(&self, time: f64, finding: Finding) -> Finding {
+        Finding {
+            at_s: Some(since_start(self.flight, time)),
+            ..finding
         }
     }
 
@@ -130,7 +139,7 @@ impl Receiver<'_> {
         } else {
             Severity::Warning
         };
-        Some(self.finding(
+        Some(self.at(longest.start, self.finding(
             severity,
             "stopped sending in the air",
             format!(
@@ -150,7 +159,7 @@ impl Receiver<'_> {
                 "Raise the baud rate, or switch off messages that nothing uses.",
             ],
             None,
-        ))
+        )))
     }
 
     /// The times in the air with messages but without a fix.
@@ -163,22 +172,25 @@ impl Receiver<'_> {
         } else {
             Severity::Warning
         };
-        Some(self.finding(
-            severity,
-            "lost its fix in the air",
-            format!(
-                "{share:.1} % of its messages in the air have no fix in three dimensions. The first one was at {}.",
-                clock(self.flight, first.time)
+        Some(self.at(
+            first.time,
+            self.finding(
+                severity,
+                "lost its fix in the air",
+                format!(
+                    "{share:.1} % of its messages in the air have no fix in three dimensions. The first one was at {}.",
+                    clock(self.flight, first.time)
+                ),
+                &[
+                    "Something hid the sky, such as buildings, trees or the vehicle itself in a turn.",
+                    "Something on board or nearby jams the receiver, such as a video transmitter or a USB 3 cable.",
+                ],
+                &[
+                    "Mount the antenna on top, with a ground plane and a free view.",
+                    "Switch transmitters off one after the other on the ground, and watch the signal strengths.",
+                ],
+                self.satellites(),
             ),
-            &[
-                "Something hid the sky, such as buildings, trees or the vehicle itself in a turn.",
-                "Something on board or nearby jams the receiver, such as a video transmitter or a USB 3 cable.",
-            ],
-            &[
-                "Mount the antenna on top, with a ground plane and a free view.",
-                "Switch transmitters off one after the other on the ground, and watch the signal strengths.",
-            ],
-            self.satellites(),
         ))
     }
 
@@ -200,7 +212,7 @@ impl Receiver<'_> {
         } else {
             Severity::Warning
         };
-        Some(self.finding(
+        Some(self.at(time, self.finding(
             severity,
             "jumped",
             format!(
@@ -218,7 +230,7 @@ impl Receiver<'_> {
                 "Mount the antenna on top, with a ground plane and a free view, and use a receiver with two frequencies.",
             ],
             None,
-        ))
+        )))
     }
 
     fn few_satellites(&self) -> Option<Finding> {
@@ -323,26 +335,29 @@ impl Receiver<'_> {
         .find(|(_, _, times)| !times.is_empty())?;
         let first = times.first()?;
         let share = 100.0 * times.len() as f64 / self.in_air.len() as f64;
-        Some(self.finding(
-            if share > 5.0 {
-                severity
-            } else {
-                severity.min(Severity::Warning)
-            },
-            what,
-            format!(
-                "It says so in {share:.1} % of its messages in the air, first at {}.",
-                clock(self.flight, *first)
+        Some(self.at(
+            *first,
+            self.finding(
+                if share > 5.0 {
+                    severity
+                } else {
+                    severity.min(Severity::Warning)
+                },
+                what,
+                format!(
+                    "It says so in {share:.1} % of its messages in the air, first at {}.",
+                    clock(self.flight, *first)
+                ),
+                &[
+                    "A transmitter, a computer or a USB 3 cable on board is too close to the antenna.",
+                    "Somebody in the area jams or fakes GNSS.",
+                ],
+                &[
+                    "See if the same happens at another place.",
+                    "Switch what transmits on board off, one after the other on the ground, and see when it ends.",
+                ],
+                None,
             ),
-            &[
-                "A transmitter, a computer or a USB 3 cable on board is too close to the antenna.",
-                "Somebody in the area jams or fakes GNSS.",
-            ],
-            &[
-                "See if the same happens at another place.",
-                "Switch what transmits on board off, one after the other on the ground, and see when it ends.",
-            ],
-            None,
         ))
     }
 }

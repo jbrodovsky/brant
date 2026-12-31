@@ -2,7 +2,7 @@
 
 The architectural choices you will notice when using or extending Brant, and why they were made. Many are from
 strapdown's
-[design document](https://github.com/jbrodovsky/strapdown-rs/blob/v2/docs/superpowers/specs/2026-12-21-strapdown-v2-design.md),
+[design document](https://github.com/jbrodovsky/strapdown-rs/blob/main/docs/superpowers/specs/2026-12-21-strapdown-v2-design.md),
 because the autopilot was part of strapdown until December 2026.
 
 ## Explanation
