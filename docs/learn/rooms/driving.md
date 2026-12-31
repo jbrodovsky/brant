@@ -169,6 +169,8 @@ lane. If that is the only way, it gives up with `NoWay`. A `Job` leaves out back
 
 Where two lanes overlap side by side, the nearer one counts. A one-way lane must not cross itself: make a figure of eight from two.
 
+[`brant drive`](../../guides/cli/drive.md#keep-to-lanes) takes lanes from its config file.
+
 ### Over a whole floor
 
 `Coverage` brings a tool over all of the floor that the robot can get to, such as a brush or a sensor that looks down. It needs the
@@ -214,6 +216,8 @@ makes up for a robot that is a little beside its row.
 
 A robot that only passes by keeps 25 cm from the furniture if it can. One that sweeps wants to get close, so the example sets
 `margin` to 10 cm.
+
+[`brant drive`](../../guides/cli/drive.md#sweep-the-floor) sweeps a room or a whole building.
 
 ### Onto a dock
 
@@ -267,18 +271,20 @@ will have on the dock, by that sight. Only how the dock lies to the robot matter
 
 The last stretch keeps to the speed of the guide and to its zones: slower in a slow one, and it stops before a closed one.
 
+[`brant drive`](../../guides/cli/drive.md#go-onto-a-dock) docks at the end of a drive.
+
 ## Check the result
 
 The `driving` example maps the office, then arrives within 3 to 6 cm of all six goals without touching anything:
 
 ```text
 mapped the office in 132 s
- 133 s: arrived, 4 cm from the goal, touched nothing
- 154 s: arrived, 4 cm from the goal, touched nothing
- 177 s: arrived, 3 cm from the goal, touched nothing
- 191 s: arrived, 6 cm from the goal, touched nothing
- 209 s: arrived, 5 cm from the goal, touched nothing
- 232 s: arrived, 5 cm from the goal, touched nothing
+ 133 s: arrived, 5 cm from the goal, touched nothing
+ 154 s: arrived, 5 cm from the goal, touched nothing
+ 176 s: arrived, 5 cm from the goal, touched nothing
+ 191 s: arrived, 4 cm from the goal, touched nothing
+ 209 s: arrived, 4 cm from the goal, touched nothing
+ 233 s: arrived, 5 cm from the goal, touched nothing
 ```
 
 ![A robot drives from room to room of the office, and around two boxes that were put there after it made its map.](../../figures/driving.svg)

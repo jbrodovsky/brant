@@ -1,0 +1,41 @@
+# The robot of drive.toml keeps to the right in the corridor, on two one-way lanes:
+#
+#     brant drive examples/drive-lanes.toml
+#
+# Paths are relative to the folder in which the command runs.
+
+[source]
+kind = "simulator"
+seed = 1
+
+[vehicle]
+kind = "differential-drive"
+
+[[sensors.odometry]]
+kind = "wheels"
+
+[sensors.lidar]
+model = "small"
+
+# To the east along the southern wall. The points are north and east in metres on the floor plan.
+[[lane]]
+points_m = [[5.05, 0.5], [5.05, 15.5]]
+width_m = 0.8
+one_way = true
+
+# And back to the west along the northern one.
+[[lane]]
+points_m = [[5.95, 15.5], [5.95, 0.5]]
+width_m = 0.8
+one_way = true
+
+[[goal]]
+north_m = 3.0
+east_m = 13.5
+
+[[goal]]
+north_m = 3.0
+east_m = 2.5
+
+[output]
+folder = "target/drive-lanes"
