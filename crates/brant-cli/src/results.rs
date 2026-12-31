@@ -400,7 +400,11 @@ fn study_of_runs(study: &ConsistencyStudy) -> Value {
         }
         errors
     });
-    let report = BatchReport::from(&study.batch);
+    let mut report = BatchReport::from(&study.batch);
+    if let Some(estimator) = report.estimators.first_mut() {
+        // With the range of chance for a vehicle on a plane.
+        estimator.consistency = study.consistency().as_ref().map(Into::into);
+    }
     json!({
         "runs": study.batch.runs.len(),
         "failed": failed.collect::<Vec<_>>(),
