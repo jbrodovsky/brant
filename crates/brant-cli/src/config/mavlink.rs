@@ -85,7 +85,7 @@ impl MavlinkConfig {
 /// Messages in `LOCAL_NED` count from the origin: a place on the Earth, or that of the vehicle's own local frame. A program that
 /// counts from where it was started sends `LOCAL_FRD`, or `LOCAL_FLU` if its z axis points up. Its frame is lined up with the
 /// `[mavlink.odometry.start]` before the flight, and in flight with where the vehicle believes to be.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct OdometryConfig {
     /// The latitude of the origin, in degrees. A vehicle on the Earth needs all three, and one in a local frame has none of them.
@@ -111,6 +111,14 @@ pub struct OdometryConfig {
     /// 0.5 to 2 %.
     /// Unit: percent. Default: `0.0`.
     pub drift_percent: f64,
+    /// Whether the program knows which way is down, as every one with an IMU does. State `false` for one that goes by a lidar alone: it
+    /// counts from how its sensor leant at first. Roll and pitch are then lined up with those of the vehicle, too.
+    /// Unit: none (dimensionless or a table). Default: `true`.
+    pub gravity_aligned: bool,
+    /// How much later than their times the poses were. Such as the time that a scan of the lidar takes, if the program sends the
+    /// pose of its end with the time of its beginning.
+    /// Unit: seconds. Default: `0.0`.
+    pub later_s: f64,
     /// Where the vehicle is before its flight. Without it, a program that counts from its own start is lined up with where the
     /// vehicle believes to be, so it can't be the only one that knows.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
@@ -118,6 +126,24 @@ pub struct OdometryConfig {
     /// The sensor whose poses the program sends. By default, it sends those of the vehicle itself.
     /// Unit: none (dimensionless or a table). Default: see the table.
     pub sensor: OdometryMountingConfig,
+}
+
+impl Default for OdometryConfig {
+    fn default() -> Self {
+        Self {
+            latitude_deg: None,
+            longitude_deg: None,
+            height_m: None,
+            position_sigma_m: None,
+            velocity_sigma_m_s: None,
+            attitude_sigma_deg: None,
+            drift_percent: 0.0,
+            gravity_aligned: true,
+            later_s: 0.0,
+            start: None,
+            sensor: OdometryMountingConfig::default(),
+        }
+    }
 }
 
 /// Where the vehicle is before its flight, from the origin of the `ODOMETRY` messages.

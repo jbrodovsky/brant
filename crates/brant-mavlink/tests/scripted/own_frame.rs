@@ -140,14 +140,17 @@ fn peer(start: Option<OdometryStart>) -> Peer {
 
 /// The vehicle says that it is there.
 fn say(peer: &mut Peer, truth: &Truth) {
-    let (_, _, heading) = truth.attitude.euler_angles();
+    let (roll, pitch, heading) = truth.attitude.euler_angles();
+    let [roll_deg, pitch_deg, heading_deg] = single(Vector3::new(roll, pitch, heading).map(f64::to_degrees));
     peer.say(&FromVehicle::Solution(Solution {
         time_us: peer.now.0.saturating_add(AHEAD),
         place: Place::Local {
             position_ned_m: single(truth.place),
         },
         velocity_ned_m_s: single(truth.velocity),
-        heading_deg: single(Vector3::from_element(heading.to_degrees()))[0],
+        roll_deg,
+        pitch_deg,
+        heading_deg,
         position_sigma_ned_m: [0.3, 0.4, 0.5],
         attitude_sigma_ned_deg: [0.1, 0.1, 2.0],
         ..solution(PLACE)
@@ -192,6 +195,59 @@ fn a_camera_that_counts_from_its_own_start_shows_the_vehicle_in_the_room() {
         }
         assert_eq!(peer.texts(), Vec::<String>::new());
     }
+}
+
+/// A lidar without an IMU counts along the axes that it had at first, wherever they point.
+#[test]
+fn a_program_that_does_not_know_which_way_is_down_is_lined_up_with_how_the_vehicle_leans() {
+    let on_a_slope = Truth {
+        attitude: UnitQuaternion::from_euler_angles(0.05, -0.08, START.heading_deg.to_radians()),
+        ..Truth::at_the_start()
+    };
+    // Without a word from the vehicle, it stands level.
+    for (first, says_it) in [(Truth::at_the_start(), false), (on_a_slope, true)] {
+        let mut settings = settings(Some(START));
+        settings.odometry.as_mut().unwrap().is_level = false;
+        let mut peer = Peer::new(settings);
+        peer.say(&disarmed(None));
+        peer.id = (1, 197);
+        if says_it {
+            say(&mut peer, &first);
+        }
+        peer.forget();
+        let program = Program::with_camera();
+        let before = program.see(&peer, &first);
+        let [w, i, j, k] = before.q.map(f64::from);
+        let to_first = UnitQuaternion::from_quaternion(strapdown::nalgebra::Quaternion::new(w, i, j, k)).inverse();
+        for truth in [first, Truth::on_the_way()] {
+            let mut message = program.see(&peer, &truth);
+            let place = to_first * Vector3::new(message.x, message.y, message.z).map(f64::from);
+            [message.x, message.y, message.z] = single(place);
+            let [w, i, j, k] = message.q.map(f64::from);
+            let turn = to_first * UnitQuaternion::from_quaternion(strapdown::nalgebra::Quaternion::new(w, i, j, k));
+            let [i, j, k] = single(turn.imag());
+            message.q = [single(Vector3::from_element(turn.w))[0], i, j, k];
+            assert_shows(&all_sent(&mut peer, &message), &truth);
+        }
+    }
+}
+
+#[test]
+fn the_times_of_a_program_are_shifted_by_what_the_settings_say() {
+    for (later_s, more) in [(0.05, 50_000), (-0.05, -50_000)] {
+        let mut settings = settings(Some(START));
+        settings.odometry.as_mut().unwrap().later_s = later_s;
+        let mut peer = Peer::new(settings);
+        peer.say(&disarmed(None));
+        peer.id = (1, 197);
+        let message = Program::with_camera().see(&peer, &Truth::at_the_start());
+        for fix in all_sent(&mut peer, &message) {
+            assert_eq!(fix.measured_at_us, message.time_usec.saturating_add_signed(more));
+        }
+    }
+    let mut settings = settings(None);
+    settings.odometry.as_mut().unwrap().later_s = 1.5;
+    assert_eq!(Adapter::new(settings).map(drop), Err(SettingsError::OdometryTime));
 }
 
 /// A velocity can also be along the axes of the program's frame.

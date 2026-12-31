@@ -93,6 +93,15 @@ pub struct OdometrySettings {
     pub sensor: OdometrySensor,
     /// How far off the poses are.
     pub errors: OdometryErrors,
+    /// Whether the program knows which way is down, as every one does that has an IMU. One that goes by a lidar alone counts
+    /// from how the sensor was turned at first.
+    ///
+    /// If this is `false`, its frame is lined up in roll and pitch, too, with those that the vehicle believes to have. As long as it
+    /// doesn't know any, it has to stand level.
+    pub is_level: bool,
+    /// How much later than they say the poses were, in seconds. Some programs send the time at which a scan of the lidar
+    /// began, with the pose from its end.
+    pub later_s: f64,
 }
 
 impl OdometrySettings {
@@ -103,6 +112,8 @@ impl OdometrySettings {
             start: None,
             sensor: OdometrySensor::AT_THE_VEHICLE,
             errors: OdometryErrors::STATED,
+            is_level: true,
+            later_s: 0.0,
         }
     }
 
@@ -115,6 +126,9 @@ impl OdometrySettings {
         });
         if !is_start {
             return Err(SettingsError::OdometryStart);
+        }
+        if !(-1.0..=1.0).contains(&self.later_s) {
+            return Err(SettingsError::OdometryTime);
         }
         self.errors.check()?;
         self.sensor.check()
@@ -324,6 +338,8 @@ pub enum SettingsError {
     OdometryAxes,
     /// A deviation for `ODOMETRY` isn't above zero, or its drift isn't from 0 to 1.
     OdometryErrors,
+    /// The times of `ODOMETRY` are shifted by more than a second, or by what is no number.
+    OdometryTime,
 }
 
 impl fmt::Display for SettingsError {
@@ -343,6 +359,7 @@ impl fmt::Display for SettingsError {
                 f,
                 "the deviations of the odometry must be finite and more than zero, and its drift from 0 to 1"
             ),
+            Self::OdometryTime => write!(f, "the times of the odometry can be shifted by one second at most"),
             Self::OdometryOrigin(error) => write!(f, "the origin of the odometry is no place: {error}"),
         }
     }
