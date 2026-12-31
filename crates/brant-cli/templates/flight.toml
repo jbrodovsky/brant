@@ -162,6 +162,27 @@ kind = "none"
 [vehicle]
 kind = "multirotor"
 
+# How quickly its autopilot gets it to where it should be. The numbers are those
+# that it has anyway. Remove the # in front of what you change.
+# What would make the vehicle swing or miss its place is refused, with the reason.
+[vehicle.response]
+# Seconds until an error of the position is down to a third: at least three times
+# the time for the velocity.
+#position_time_s = 0.6
+#velocity_time_s = 0.2
+# Seconds to learn the force of a steady wind: at least 4.5 times that time.
+#wind_time_s = 2.0
+# How fast it closes in on a place that is far away.
+#approach_speed_m_s = 3.0
+# The same section of a "fixed-wing":
+#course_time_s = 2.0
+#height_time_s = 4.0
+#airspeed_time_s = 3.0
+# Seconds to learn its drag and its pitch.
+#learning_time_s = 6.0
+# How much more climb to ask for, for each m/s that didn't come.
+#climb_gain = 2.0
+
 # ------------------------------------------------- The sensors that it carries
 
 # Each section is a sensor that is on board. To take one away, put a # in front of
@@ -407,6 +428,13 @@ kind = "line-of-sight"
 # What holds the attitude: "geometric" or "pid".
 [controller]
 kind = "geometric"
+# The gains. Without them, it has those of the vehicle: these for a multirotor, and
+# 100, 10 and 10 for a fixed-wing. The attitude has to be quicker than the response
+# of the vehicle, so a gain that is too low for that is refused.
+#attitude_gain_n_m_per_rad = 3.0
+#rate_gain_n_m_s_per_rad = 0.5
+# Only for "pid":
+#integral_gain_n_m_per_rad = 0.5
 
 # ------------------------------------------------------------- Where it flies to
 
@@ -488,6 +516,21 @@ speed_m_s = 5.0
 # stricter, and doesn't measure any noise.
 #most_imu_noise = 5.0
 
+# How far the estimator's start may be from the truth, as standard deviations that
+# it is told. The simulated start and sensors stay as they are, so this is how to
+# try an estimator that trusts its start too much or too little.
+[start_uncertainty]
+# Of a start in the air, for `[[leg]]`. On the ground, the vehicle measures these.
+#position_m = 2.0
+#velocity_m_s = 0.2
+#tilt_deg = 1.0
+#heading_deg = 2.0
+# Of the bias of each sensor. That of the magnetometer isn't for a local frame.
+#accel_bias_m_s2 = 0.03
+#gyro_bias_rad_s = 0.001
+#baro_bias_m = 42.0
+#mag_bias_ut = 1.0
+
 # A ground station that speaks MAVLink, such as QGroundControl, plans the mission
 # and commands the vehicle. MAVLink has no passwords: whoever can send something
 # to `listen` can command the vehicle.
@@ -519,3 +562,8 @@ speed_m_s = 5.0
 folder = "flight"
 # The least time between two solutions in the log. 0 writes each of them.
 #solution_interval_s = 0.1
+
+# How often a second the log gets what is on the wires of the control loops, for a
+# program that shows them as a block diagram. By default, it gets nothing of them.
+#[signals]
+#rate_hz = 10.0

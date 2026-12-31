@@ -12,7 +12,7 @@ brant-view target/demo/multirotor/flight.mcap
 [uv](https://docs.astral.sh/uv/) installs what it needs, the viewer included. The guide has [a page about it](../docs/guides/cli/view.md).
 
 This is a Python package beside the Rust crates, and no crate depends on it. It adds one tab to
-[strapdown's viewer](https://github.com/jbrodovsky/strapdown-rs/tree/v2/viewer), which has the options and shows the
+[strapdown's viewer](https://github.com/jbrodovsky/strapdown-rs/tree/main/viewer), which has the options and shows the
 navigation. `flight.py` has a handler for each message of the autopilot, and is the place for more. `drive.py` shows the lidar
 of a robot in its rooms, and `world.py` what is around the vehicle.
 

@@ -32,7 +32,7 @@ In Rust, `Commander::step` takes the same sensor events as an `Autopilot`, and `
 
 ### From arming to disarming
 
-1. **Disarmed.** An [alignment](https://github.com/jbrodovsky/strapdown-rs/blob/v2/docs/navigation/alignment.md) finds how
+1. **Disarmed.** An [alignment](https://github.com/jbrodovsky/strapdown-rs/blob/main/docs/navigation/alignment.md) finds how
    the vehicle stands. `Disarmed::ready` lists everything still preventing arming, and `Disarmed::noisy_imu` warns of an
    IMU noisier than stated. Without a place on the Earth, a
    [local start](../guides/extending/outside.md#start-without-a-place-on-the-earth) takes its place.
