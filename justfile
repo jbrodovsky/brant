@@ -209,6 +209,11 @@ scoreboard-check:
 scoreboard:
     cd scoreboard && uv run --locked brant-scoreboard run
 
+# Maps public recordings of a 2D lidar with Brant and with slam_toolbox, and writes docs/reference/mapping-scoreboard.md (not a CI job: it takes
+# three hours). Needs ROS 2 with slam_toolbox. Outside of its shell, `--ros` says what starts a command in it.
+mapping-scoreboard *ARGS:
+    cd scoreboard && uv run --locked brant-scoreboard slam {{ ARGS }}
+
 # Config references and JSON Schemas, from the config source and its doc comments.
 docs-gen-config:
     cargo run --quiet --locked -p brant-cli --features config-reference --example config_reference
