@@ -5,7 +5,10 @@ use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use brant_mavlink::{Adapter, OdometryOrigin, Origin, Output, Reader, Settings, VehicleKind};
+use brant_mavlink::{
+    Adapter, Frame, OdometryOrigin, Origin, Output, Parameter, ParameterRefusal, ParameterWish, ParametersError,
+    Reader, Settings, VehicleKind,
+};
 use brant_msgs::{FromVehicle, ToVehicle};
 use strapdown::Micros;
 
@@ -37,6 +40,8 @@ pub(crate) struct GroundStation {
     address: SocketAddr,
     listeners: Vec<Listener>,
     packet: Vec<u8>,
+    /// The parameters that somebody wants to set, and that the vehicle hasn't answered yet.
+    wishes: Vec<ParameterWish>,
 }
 
 impl GroundStation {
@@ -77,6 +82,7 @@ impl GroundStation {
             address,
             listeners: Vec::new(),
             packet: vec![0; PACKET],
+            wishes: Vec::new(),
         })
     }
 
@@ -89,9 +95,11 @@ impl GroundStation {
     /// Takes in what the vehicle and everybody else has said, and returns what the vehicle is to hear.
     pub(crate) fn exchange(&mut self, now: Micros, messages: &[FromVehicle]) -> Vec<ToVehicle> {
         let (mut to_vehicle, mut to_ground) = (Vec::new(), Vec::new());
+        let wishes = &mut self.wishes;
         let mut out = |output| match output {
             Output::Vehicle(message) => to_vehicle.push(message),
             Output::Ground(frame) => to_ground.push(frame),
+            Output::Parameter(wish) => wishes.push(wish),
         };
         for message in messages {
             self.adapter.hear_vehicle(now, message, &mut out);
@@ -110,14 +118,45 @@ impl GroundStation {
         self.adapter.step(now, &mut out);
         self.listeners
             .retain(|listener| listener.heard.elapsed() < LONGEST_SILENCE);
-        for frame in to_ground {
+        self.send(&to_ground);
+        to_vehicle
+    }
+
+    /// Sends these to everybody who listens.
+    fn send(&self, frames: &[Frame]) {
+        for frame in frames {
             let listeners = self.listeners.iter().map(|listener| listener.address);
             for address in listeners.chain([self.address]) {
                 // Nobody may be there yet.
                 self.socket.send_to(frame.as_bytes(), address).ok();
             }
         }
-        to_vehicle
+    }
+
+    /// Lets everybody read these settings of the vehicle, and ask for another value while it is disarmed.
+    pub(crate) fn set_parameters(&mut self, parameters: &[Parameter]) -> Result<(), ParametersError> {
+        self.adapter.set_parameters(parameters)
+    }
+
+    /// The parameters that somebody has asked to set since the last call. Each needs an
+    /// [answer](Self::answer_parameter).
+    pub(crate) fn parameter_wishes(&mut self) -> Vec<ParameterWish> {
+        std::mem::take(&mut self.wishes)
+    }
+
+    /// Says that the vehicle has taken the value that `wish` asked for, or why not.
+    pub(crate) fn answer_parameter(&mut self, wish: &ParameterWish, answer: Result<(), ParameterRefusal>) {
+        let mut to_ground = Vec::new();
+        let mut out = |output| {
+            if let Output::Ground(frame) = output {
+                to_ground.push(frame);
+            }
+        };
+        match answer {
+            Ok(()) => self.adapter.accept_parameter(wish, wish.value, &mut out),
+            Err(why) => self.adapter.refuse_parameter(wish, why, &mut out),
+        }
+        self.send(&to_ground);
     }
 }
 
@@ -152,13 +191,21 @@ impl Pace {
         })
     }
 
-    /// Waits until it is `now` in the simulated time. Returns whether the time was held on the way.
+    /// Whether the run has to end.
+    pub(crate) fn is_stopped(&self) -> bool {
+        self.control.is_stopped()
+    }
+
+    /// Waits until it is `now` in the simulated time, unless the run has to end. Returns whether the time was held on the way.
     pub(crate) fn wait_until(&mut self, now: Micros) -> bool {
         /// If the computer is slower than this, the lost time isn't caught up.
         const LONGEST_DELAY: Duration = Duration::from_millis(100);
         let mut was_held = false;
         loop {
             was_held |= self.obey();
+            if self.is_stopped() {
+                return was_held;
+            }
             let (instant, time) = *self.anchor.get_or_insert_with(|| (Instant::now(), now));
             let seconds = now.since(time).unwrap_or(Micros(0)).as_seconds() / self.speed;
             let due = Duration::try_from_secs_f64(seconds).unwrap_or(Duration::MAX);

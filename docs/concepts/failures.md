@@ -28,7 +28,7 @@ calling `step` from a clock, the simulated IMU dropout measurements and the timi
 
 ### With several IMUs
 
-[`RedundantIns`](https://github.com/jbrodovsky/strapdown-rs/tree/v2/docs/navigation/several-imus.md) is an estimator that has one
+[`RedundantIns`](https://github.com/jbrodovsky/strapdown-rs/tree/main/docs/navigation/several-imus.md) is an estimator that has one
 for each IMU, and goes over to another one if an IMU stops or is wrong. The autopilot takes it in the place of an `Ins`. Such an
 estimator goes by the clock: its state is that of the present, whichever sample came last. So the step comes when it always does,
 also after the first IMU has failed. [`brant fly`](../guides/cli/multiple-imus.md) lets IMUs fail in simulation.

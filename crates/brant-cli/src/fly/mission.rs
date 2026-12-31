@@ -13,7 +13,7 @@ use brant_flight::{
     LostLimits, Manoeuvre, Manoeuvres, Mission, MissionItem, Mode, MotionLaw, NavigationFrame, OutsideLimits,
     PathFollower, Stage,
 };
-use brant_mavlink::VehicleKind;
+use brant_mavlink::{ParameterRefusal, VehicleKind};
 use brant_msgs::message::{OutsideStatus, Solution, Status};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::f64::{Length, Time, Velocity};
@@ -36,6 +36,7 @@ use super::parts::AnyCourseLaw;
 use super::recorder::{Moment, Recorder};
 use super::sources::Sources;
 use super::summary::{FlightSummary, FlightTotal};
+use super::tuning::Tuning;
 use super::world::{Outages, Start};
 use super::{EXTRA_TIME, SAMPLE, SAMPLES_PER_COMMAND, TIME_FACTOR, events_up_to_sample, signal_recorder, world};
 use crate::around::Around;
@@ -346,6 +347,8 @@ struct MissionFlight<V: MissionVehicle> {
     world: V::World,
     around: Around,
     commander: AnyCommander<V>,
+    /// The law that steers along a leg, which a ground station can tune while the vehicle is disarmed.
+    tuning: Tuning,
     link: Link,
     /// What has come over the line for the next step.
     from_outside: Vec<SensorEvent>,
@@ -413,6 +416,15 @@ impl<V: MissionVehicle> MissionFlight<V> {
         setup.check_estimator()?;
         let estimator_start = Rc::new(Cell::new(None));
         let mut commander = commander(&setup, Rc::clone(&estimator_start))?;
+        let guidance = Section::new("[guidance]");
+        let laws = V::path_laws(setup.speed()).map_err(|fault| guidance.refuse(fault))?;
+        let tuning = Tuning::new(*setup.guidance, laws);
+        let mut link = link;
+        if let Some(ground_station) = link.ground_station() {
+            let parameters = tuning.parameters()?;
+            let refused = ground_station.set_parameters(&parameters);
+            refused.map_err(|error| guidance.refuse(error))?;
+        }
         let disarmed = "a vehicle that is disarmed takes any fences";
         commander
             .set_fences(fences)
@@ -434,6 +446,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
             world,
             around,
             commander,
+            tuning,
             link,
             from_outside: Vec::new(),
             pace,
@@ -525,9 +538,18 @@ impl<V: MissionVehicle> MissionFlight<V> {
         self.link.close();
         let end = Micros(self.world.time().0.saturating_add(GOODBYE.0));
         while self.world.time() < end {
-            self.step()?;
+            match self.step() {
+                // The flight itself is over.
+                Err(BadEnd::Stopped) => break,
+                other => other?,
+            };
         }
         Ok(())
+    }
+
+    /// Whether somebody wants the flight to end.
+    fn is_stopped(&self) -> bool {
+        self.pace.as_ref().is_some_and(Pace::is_stopped)
     }
 
     /// The estimator has just been made, so the log begins.
@@ -584,6 +606,9 @@ impl<V: MissionVehicle> MissionFlight<V> {
         if self.pace.as_mut().is_some_and(|pace| pace.wait_until(time)) {
             self.link.drop_what_waits();
         }
+        if self.is_stopped() {
+            return Err(BadEnd::Stopped);
+        }
         self.world.advance(time)?;
         // The sample of the IMU has to be the last one.
         let mut events = mem::take(&mut self.from_outside);
@@ -629,9 +654,35 @@ impl<V: MissionVehicle> MissionFlight<V> {
             self.total.note_noise(noisy);
         }
         self.from_outside = self.link.exchange(time, &output.status, &mut self.commander)?;
+        self.tune();
         self.let_go_if_ready(time, &output.status)?;
         self.world.command(&V::for_world(&output.actuators))?;
         Ok(output.status)
+    }
+
+    /// Takes the parameters that a ground station wants to set, if the law can work with them and the vehicle is
+    /// disarmed. The flight that comes is flown with them. After it, nothing uses them any more.
+    fn tune(&mut self) {
+        let is_over = self.link.is_closed();
+        let Some(ground_station) = self.link.ground_station() else {
+            return;
+        };
+        for wish in ground_station.parameter_wishes() {
+            if is_over {
+                ground_station.answer_parameter(&wish, Err(ParameterRefusal::NotNow));
+                continue;
+            }
+            let tuning = self.tuning.with(wish.name, f64::from(wish.value));
+            let law = tuning.and_then(|tuning| Some((tuning, tuning.law().ok()?)));
+            let answer = law.ok_or(ParameterRefusal::Value).and_then(|(tuning, law)| {
+                let taken = self.commander.set_course_law(law);
+                taken.map(|()| tuning).map_err(|_| ParameterRefusal::NotNow)
+            });
+            if let Ok(tuning) = answer {
+                self.tuning = tuning;
+            }
+            ground_station.answer_parameter(&wish, answer.map(|_| ()));
+        }
     }
 
     /// Somebody stands beside the launcher, and goes by what the vehicle said over the line. Or on the pier, and sees that the boat

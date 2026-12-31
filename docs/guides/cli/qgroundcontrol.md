@@ -54,9 +54,10 @@ with the mission, and *Return* and *Land* work at any time. A return is a climb 
 ### Pause it, or let it run faster
 
 `speed` in the section `[mavlink]` says how many seconds of the vehicle pass in one real second. With `--pace-from-stdin`,
-`brant fly`, `brant drive` and `brant sail` also obey lines that are typed while they run: `pause`, `go on` and `speed 4`.
+`brant fly`, `brant drive` and `brant sail` also obey lines that are typed while they run: `pause`, `go on`, `speed 4` and `stop`.
 While the time is held, the vehicle is silent, and QGroundControl says that the connection is lost. It doesn't hear what is sent to
-it then: give an order again after `go on`. If the standard input ends, the time goes on.
+it then: give an order again after `go on`. If the standard input ends, the run stops, so that it doesn't go on for ever when the
+program that started it is gone. The log up to there stays.
 
 A vehicle that is steered by hand brakes after half a second of *its* time without a word from the sticks. At `speed 10`, that is
 50 ms, so stay at 5 or less while you steer.
@@ -106,7 +107,12 @@ Brant refuses unsupported MAVLink commands with a reason shown in QGroundControl
   camera triggers, surveys requiring them and QGroundControl's fixed-wing landing pattern are refused.
 - **No fences over MAVLink.** Name a mission file with `[[fence]]` or `[heights]` as `fences` in `[mavlink]`: those hold,
   and its items aren't flown.
-- **No rally points, "go to" commands or parameter editing.** Settings live in the config file.
+- **No rally points or "go to" commands.**
+- **Only the settings of `[guidance]` are parameters.** A ground station reads them at any time, and sets them while the
+  vehicle is disarmed: `GUID_LOOKAHEAD`, `GUID_INT_GAIN`, `GUID_APPROACH` and `GUID_GAIN`, whichever the chosen law has,
+  in the units of the config file. A value has to be within ten times that of the vehicle or of the config, so that a slip
+  of the finger is refused. Set them before you arm: a run is over after its one flight. They aren't written back to the
+  config file, and the other settings live only there.
 - **Position source priority cannot be changed over MAVLink** so a link peer cannot disable GNSS.
 - **MAVLink has no authentication.** Anyone who can reach `listen` can command the vehicle; the example binds only to
   localhost.

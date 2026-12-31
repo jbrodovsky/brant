@@ -298,8 +298,8 @@ Crosses towards the leg at an angle that gets smaller the closer the vehicle is.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
-| `approach_angle_deg` | ["number","null"] | `null` | degrees | The angle far from the leg, in degrees. Unit: degrees. Default: omitted; see the description for its effect. |
-| `gain_per_m` | ["number","null"] | `null` | 1/m | How soon the angle gets smaller, per metre. At a distance of 1 over this, it is half of the largest. Unit: 1/m. Default: omitted; see the description for its effect. |
+| `approach_angle_deg` | ["number","null"] | `null` | degrees | The angle far from the leg, in degrees. Unit: degrees. Default: omitted; see the description for its effect. MAVLink parameter: `GUID_APPROACH`. |
+| `gain_per_m` | ["number","null"] | `null` | 1/m | How soon the angle gets smaller, per metre. At a distance of 1 over this, it is half of the largest. Unit: 1/m. Default: omitted; see the description for its effect. MAVLink parameter: `GUID_GAIN`. |
 | `kind` | ["vector-field"] | `required` | none | Selects this variant. |
 
 ### GuidanceConfig variant 2
@@ -309,7 +309,7 @@ Aims at a point of the leg ahead of the vehicle.
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
 | `kind` | ["line-of-sight"] | `required` | none | Selects this variant. |
-| `lookahead_m` | ["number","null"] | `null` | m | How far ahead, in metres. Unit: metres. Default: omitted; see the description for its effect. |
+| `lookahead_m` | ["number","null"] | `null` | m | How far ahead, in metres. Unit: metres. Default: omitted; see the description for its effect. MAVLink parameter: `GUID_LOOKAHEAD`. |
 
 ### GuidanceConfig variant 3
 
@@ -317,9 +317,9 @@ The same with an integral, which takes out a steady distance from the leg.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
-| `integral_gain_m_s` | ["number","null"] | `null` | m/s | How quickly the integral grows, in m/s. Unit: m/s. Default: omitted; see the description for its effect. |
+| `integral_gain_m_s` | ["number","null"] | `null` | m/s | How quickly the integral grows, in m/s. Unit: m/s. Default: omitted; see the description for its effect. MAVLink parameter: `GUID_INT_GAIN`. |
 | `kind` | ["integral-line-of-sight"] | `required` | none | Selects this variant. |
-| `lookahead_m` | ["number","null"] | `null` | m | How far ahead, in metres. Unit: metres. Default: omitted; see the description for its effect. |
+| `lookahead_m` | ["number","null"] | `null` | m | How far ahead, in metres. Unit: metres. Default: omitted; see the description for its effect. MAVLink parameter: `GUID_LOOKAHEAD`. |
 
 ### GuidanceConfig variant 4
 
@@ -328,7 +328,7 @@ Flies an arc to a point of the leg that is a fixed distance away.
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
 | `kind` | ["pure-pursuit"] | `required` | none | Selects this variant. |
-| `lookahead_m` | ["number","null"] | `null` | m | How far away, in metres. Unit: metres. Default: omitted; see the description for its effect. |
+| `lookahead_m` | ["number","null"] | `null` | m | How far away, in metres. Unit: metres. Default: omitted; see the description for its effect. MAVLink parameter: `GUID_LOOKAHEAD`. |
 
 ### HillConfig
 

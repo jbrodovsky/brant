@@ -665,7 +665,9 @@ impl<'a> Drive<'a> {
         if self.stopped.is_some() {
             return;
         }
-        if let Some(why) = self.pilot.end() {
+        if self.pilot.is_stopped() {
+            self.stopped = Some(Stopped::Asked);
+        } else if let Some(why) = self.pilot.end() {
             self.stopped = Some(Stopped::Disarmed(why.to_owned()));
         } else if silence > PATIENCE {
             self.stopped = Some(Stopped::NoLidar);

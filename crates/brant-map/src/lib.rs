@@ -8,6 +8,9 @@
 //! first time: SLAM. It uses a [`ScanOdometry`], which measures from scan to scan how the robot moves, and a [`PoseHistory`],
 //! which remembers where wheels or another estimator had the robot a moment ago.
 //!
+//! A [`MapRecord`] is all that a map was made of. With it, a `Mapper` can go on with the map on another day, and two maps of the
+//! same building can be joined.
+//!
 //! Maps grow with the building, so this crate allocates, and is for a Linux computer. It needs no autopilot, and an autopilot
 //! needs nothing from it but plain numbers. If this computer stops, the vehicle goes on without it.
 //!
@@ -21,12 +24,15 @@ mod grid;
 mod history;
 mod image;
 mod localizer;
+mod loops;
 mod mapper;
 mod matching;
 mod odometry;
 mod place;
 mod points;
 mod read;
+mod record;
+mod record_file;
 mod scan;
 mod search;
 mod surfaces;
@@ -38,6 +44,7 @@ pub use localizer::{Localizer, LocalizerConfig, Located, Whereabouts};
 pub use mapper::{Mapper, MapperConfig};
 pub use odometry::{ScanMotion, ScanOdometry, ScanOdometryConfig};
 pub use points::ScanPoints;
+pub use record::MapRecord;
 pub use scan::{Beam, LaserScan};
 pub use strapdown;
 

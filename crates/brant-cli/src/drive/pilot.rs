@@ -191,6 +191,11 @@ impl Pilot {
         self.commander.each_loop(see);
     }
 
+    /// Whether whoever started the drive wants it to end.
+    pub(super) fn is_stopped(&self) -> bool {
+        self.ground.as_ref().is_some_and(|ground| ground.pace.is_stopped())
+    }
+
     /// Goes through the commander once, with all that has come since the last time.
     pub(super) fn step(
         &mut self,

@@ -27,7 +27,7 @@ Feed sensor events into the clock-driven loop:
 
 On a real robot, your drivers make the events: `Odometry` for encoders or visual odometry, `Imu`, and `Position` and
 `Heading` for what sees the robot from outside.
-[strapdown's page on flat ground](https://github.com/jbrodovsky/strapdown-rs/blob/v2/docs/navigation/flat-ground.md)
+[strapdown's page on flat ground](https://github.com/jbrodovsky/strapdown-rs/blob/main/docs/navigation/flat-ground.md)
 says which sensor gives which event. `DifferentialDrive` makes an `Odometry` event from the speeds of two wheels.
 
 ### Compare five sensor sets on a track

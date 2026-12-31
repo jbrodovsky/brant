@@ -76,6 +76,14 @@ fn enrich(schema: &mut Value, name: &str) {
             if key == "date" {
                 property["format"] = json!("date");
             }
+            if name.starts_with("GuidanceConfig::")
+                && let Some(parameter) = brant_cli::config::guidance_parameter(key)
+            {
+                // A ground station reads and sets it under this name.
+                property["x-parameter"] = json!(parameter);
+                let described = property.get("description").and_then(Value::as_str).unwrap_or_default();
+                property["description"] = json!(format!("{described}\nMAVLink parameter: `{parameter}`."));
+            }
             if name == "SensorsConfig" && key == "imu" {
                 *property = json!({"description": property.get("description"), "default": [], "anyOf": [
                     {"$ref": "#/definitions/ImuConfig"},

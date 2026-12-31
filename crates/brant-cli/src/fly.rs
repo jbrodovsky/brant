@@ -43,6 +43,7 @@ mod room;
 pub(crate) mod sensors;
 mod sources;
 mod summary;
+mod tuning;
 mod vehicle;
 mod world;
 
