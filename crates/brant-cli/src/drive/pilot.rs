@@ -386,6 +386,7 @@ fn commander(
         outside: OutsideLimits {
             position: Length::new::<centimeter>(1.0),
             velocity: Velocity::new::<centimeter_per_second>(1.0),
+            ..OutsideLimits::default()
         },
     };
     let commander = Commander::new(

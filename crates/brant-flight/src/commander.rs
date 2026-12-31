@@ -624,7 +624,10 @@ where
     fn align_with(&mut self, event: &SensorEvent) -> Result<(), NavError> {
         let is_left_out = match event.sample {
             SensorSample::Gnss(_) => !self.ranking.allows(PositionSource::Gnss),
-            SensorSample::Position(fix) => !self.ranking.allows(PositionSource::Outside(fix.source)),
+            SensorSample::Position(fix) => {
+                let source = self.config.outside.ranked(PositionSource::Outside(fix.source));
+                !self.ranking.allows(source)
+            }
             _ => false,
         };
         if is_left_out {

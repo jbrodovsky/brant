@@ -35,6 +35,15 @@
 //! This needs an estimator that [reports](MeasurementReport) what became of the positions. Beside one that doesn't, no
 //! source ever leads, so all that have fitted the solution once are used all the time.
 //!
+//! # More receivers
+//!
+//! A vehicle with several GNSS receivers sends the fixes of the first as a [`GnssFix`], and those of the others as a [`PositionFix`]
+//! and a [`VelocityFix`] with the sources 1 and 2. [`OutsideLimits::more_receivers`] says how many there are. They are part of the
+//! vehicle, so nothing of the above holds for them. **Together with the first they are GNSS:** the estimator gets the fixes of all
+//! as long as GNSS isn't held back in the ranking, each of them as a [reference](PositionFix::is_reference). If the first one falls
+//! silent, GNSS goes on leading with the others. It is for the estimator to weigh them, and to leave out one that goes wrong, as a
+//! [`FederatedIns`](strapdown::FederatedIns) does. Something that is no receiver needs another source than these.
+//!
 //! # What it can't see
 //!
 //! **A source that is wrong in a believable way while no better one leads.** If it is slowly led astray, it takes the vehicle
@@ -83,6 +92,9 @@ pub struct OutsideLimits {
     pub position: Length,
     /// Of a velocity.
     pub velocity: Velocity,
+    /// How many GNSS receivers the vehicle has beside the one that sends each [`GnssFix`]. Their positions and velocities have
+    /// the sources from 1 to this number, and are [no messages from outside](self#more-receivers). The default is 0.
+    pub more_receivers: u8,
 }
 
 impl Default for OutsideLimits {
@@ -90,11 +102,25 @@ impl Default for OutsideLimits {
         Self {
             position: Length::new::<length::meter>(SMALLEST_POSITION_DEVIATION),
             velocity: Velocity::new::<velocity::meter_per_second>(SMALLEST_VELOCITY_DEVIATION),
+            more_receivers: 0,
         }
     }
 }
 
 impl OutsideLimits {
+    /// Whether `source` is a GNSS receiver of the vehicle.
+    const fn is_receiver(&self, source: SourceId) -> bool {
+        source.0 > 0 && source.0 <= self.more_receivers
+    }
+
+    /// The place of `source` in the [ranking](crate::ranking), where all receivers of the vehicle count as GNSS.
+    pub(crate) const fn ranked(&self, source: PositionSource) -> PositionSource {
+        match source {
+            PositionSource::Outside(source) if self.is_receiver(source) => PositionSource::Gnss,
+            other => other,
+        }
+    }
+
     /// Checks that both are positive numbers.
     pub(crate) fn check(&self) -> Result<(), ControlFault> {
         let position = self.position.get::<length::meter>();
@@ -444,7 +470,7 @@ impl Listener {
     }
 
     pub(crate) fn start_from(&mut self, start: Micros, source: PositionSource) {
-        self.standings.start_from(start, source);
+        self.standings.start_from(start, self.limits.ranked(source));
     }
 
     pub(crate) fn rank_sources(&mut self, ranking: SourceRanking) {
@@ -472,18 +498,33 @@ impl Listener {
         fix: &GnssFix,
         solution: &NavSolution,
     ) -> bool {
+        self.is_gnss_in_use(now, measured_at, &position_of(fix), solution)
+    }
+
+    /// Looks at a position or a velocity of a further receiver that comes `now`, and gives what the estimator should get.
+    fn hear_receiver(&mut self, now: Micros, event: &SensorEvent, solution: &NavSolution) -> Option<SensorEvent> {
+        let is_in_use = match &event.sample {
+            SensorSample::Position(fix) => self.is_gnss_in_use(now, event.measured_at, fix, solution),
+            _ => self.standings.allows(PositionSource::Gnss) && !self.standings.is_held_back(now, PositionSource::Gnss),
+        };
+        is_in_use.then(|| SensorEvent {
+            sample: as_reference(event.sample, true),
+            ..*event
+        })
+    }
+
+    fn is_gnss_in_use(&mut self, now: Micros, measured_at: Micros, fix: &PositionFix, solution: &NavSolution) -> bool {
         let gnss_use = self.judge_gnss(now, measured_at, fix, solution);
         self.gnss = Some(gnss_use);
         gnss_use == GnssUse::InUse
     }
 
-    fn judge_gnss(&mut self, now: Micros, measured_at: Micros, fix: &GnssFix, solution: &NavSolution) -> GnssUse {
+    fn judge_gnss(&mut self, now: Micros, measured_at: Micros, fix: &PositionFix, solution: &NavSolution) -> GnssUse {
         const GNSS: PositionSource = PositionSource::Gnss;
         if !self.standings.allows(GNSS) {
             return GnssUse::LeftOut;
         }
-        self.standings
-            .hear(now, GNSS, deviation_along_ground(&fix.position_covariance));
+        self.standings.hear(now, GNSS, deviation_along_ground(&fix.covariance));
         if self.standings.is_held_back(now, GNSS) {
             // One that can't be compared, such as one that is too old, says nothing for or against the receiver.
             if let Ok(distance) = self.distance_of_fix(now, measured_at, fix, solution) {
@@ -505,26 +546,14 @@ impl Listener {
         &mut self,
         now: Micros,
         measured_at: Micros,
-        fix: &GnssFix,
+        fix: &PositionFix,
         solution: &NavSolution,
     ) -> Result<f64, OutsideTrouble> {
         self.memory.follow(solution);
-        // Only for the comparison. The estimator never gets it as this.
-        let position = PositionFix {
-            source: SourceId(0),
-            position: fix.position,
-            covariance: if fix.has_height {
-                fix.position_covariance
-            } else {
-                without_height(&fix.position_covariance)
-            },
-            lever_arm: Vec3::zeros(),
-            is_reference: false,
-        };
         let event = SensorEvent {
             measured_at,
             available_at: now,
-            sample: SensorSample::Position(position),
+            sample: SensorSample::Position(*fix),
         };
         let moved = self.memory.bring_forward(&event, solution, &self.limits, self.frame)?;
         Ok(Difference::between(&moved.sample, solution, self.frame)?.distance)
@@ -546,6 +575,9 @@ impl Listener {
         let Some((source, aid)) = sender(&event.sample) else {
             return Ok(Some(*event));
         };
+        if self.limits.is_receiver(source) {
+            return Ok(self.hear_receiver(now, event, solution));
+        }
         let entry = self.aids.hear(now, source, aid).ok_or(NavError::Invalid {
             what: "outside source: there are too many",
         })?;
@@ -612,8 +644,8 @@ impl Listener {
             _ => return,
         };
         if aid == Aid::Position {
-            self.standings
-                .note_judgement(now, PositionSource::Outside(source), report.outcome);
+            let ranked = self.limits.ranked(PositionSource::Outside(source));
+            self.standings.note_judgement(now, ranked, report.outcome);
         }
         let Some(entry) = self.aids.get_mut(source, aid) else {
             return;
@@ -634,6 +666,21 @@ impl Listener {
 pub(crate) fn deviation_along_ground(covariance: &Covariance<Ned, Position>) -> f64 {
     let [north, east, _] = covariance.standard_deviations::<length::meter>();
     north.max(east)
+}
+
+/// The position of a fix of GNSS, only for a comparison: the estimator never gets it as this.
+fn position_of(fix: &GnssFix) -> PositionFix {
+    PositionFix {
+        source: SourceId(0),
+        position: fix.position,
+        covariance: if fix.has_height {
+            fix.position_covariance
+        } else {
+            without_height(&fix.position_covariance)
+        },
+        lever_arm: Vec3::zeros(),
+        is_reference: false,
+    }
 }
 
 /// The covariance of a fix of GNSS whose height is only a stand-in: so uncertain that it says nothing in a comparison.
@@ -1178,6 +1225,96 @@ mod tests {
         }
     }
 
+    /// One with two further receivers, whose numbers are 1 and 2.
+    fn listener_with_receivers() -> Listener {
+        let mut listener = listener();
+        listener.limits.more_receivers = 2;
+        listener
+    }
+
+    /// How good the positions of a receiver with corrections are, in metres. Nobody else is believed to be that good.
+    const RTK: f64 = 0.02;
+
+    fn of_receiver(number: u8, solution: &NavSolution) -> [SensorEvent; 2] {
+        let mut position = position(solution, RTK);
+        if let SensorSample::Position(fix) = &mut position.sample {
+            fix.source = SourceId(number);
+        }
+        let velocity = VelocityFix {
+            source: SourceId(number),
+            velocity: Vec3::north_east_down::<velocity::meter_per_second>(10.0, 0.0, 0.0),
+            covariance: Covariance::from_standard_deviations::<velocity::meter_per_second>([0.01; 3]),
+            lever_arm: Vec3::zeros(),
+        };
+        [position, event(solution.time, SensorSample::Velocity(velocity))]
+    }
+
+    /// They are as good as they say, and a reference as the first one is. No message from outside is.
+    #[test]
+    fn a_further_receiver_is_believed_as_the_first_is() {
+        let mut listener = listener_with_receivers();
+        for number in [1, 2] {
+            let [position, velocity] = of_receiver(number, &solution(5.0));
+            let fix = heard_position(&mut listener, &position);
+            let SensorSample::Position(sent) = position.sample else {
+                panic!("{position:?}");
+            };
+            assert_eq!(
+                fix,
+                PositionFix {
+                    is_reference: true,
+                    ..sent
+                }
+            );
+            assert_eq!(hear(&mut listener, &velocity), Some(velocity.sample));
+        }
+        assert_eq!(listener.gnss(), Some(GnssUse::InUse));
+        assert_eq!(listener.aids().iter().count(), 0);
+        let [other, _] = of_receiver(3, &solution(5.0));
+        assert_ne!(
+            heard_position(&mut listener, &other).covariance,
+            Covariance::from_standard_deviations::<length::meter>([RTK; 3])
+        );
+        assert_eq!(listener.aids().iter().count(), 1);
+    }
+
+    /// Without the first one, GNSS leads by what the estimator makes of the others.
+    #[test]
+    fn a_further_receiver_keeps_gnss_in_the_lead() {
+        let mut listener = listener_with_receivers();
+        let now = solution(5.0);
+        let accepted = report(MeasurementKind::Position(SourceId(2)), Outcome::Accepted);
+        assert!(hear(&mut listener, &of_receiver(2, &now)[0]).is_some());
+        listener.note_report(now.time, &accepted);
+        assert_eq!(listener.leader(now.time), Some(PositionSource::Gnss));
+    }
+
+    #[test]
+    fn a_further_receiver_is_in_reserve_and_left_out_with_gnss() {
+        let now = solution(5.0);
+        let first = SourceRanking::new(&[PositionSource::Outside(SOURCE), PositionSource::Gnss]).unwrap();
+        let only = SourceRanking::only(&[PositionSource::Outside(SOURCE)]).unwrap();
+        for (ranking, expected) in [(first, GnssUse::InReserve), (only, GnssUse::LeftOut)] {
+            let mut listener = listener_with_receivers();
+            listener.rank_sources(ranking);
+            assert!(hear(&mut listener, &position(&now, 1.0)).is_some());
+            let accepted = report(MeasurementKind::Position(SOURCE), Outcome::Accepted);
+            listener.note_report(now.time, &accepted);
+            for event in of_receiver(1, &now) {
+                assert_eq!(hear(&mut listener, &event), None);
+            }
+            assert_eq!(listener.gnss(), Some(expected));
+        }
+    }
+
+    #[test]
+    fn a_start_from_a_further_receiver_is_one_from_gnss() {
+        let mut listener = listener_with_receivers();
+        listener.start_from(Micros(5_000_000), PositionSource::Outside(SourceId(1)));
+        listener.start_from(Micros(5_000_000), PositionSource::Outside(SourceId(2)));
+        assert_eq!(listener.standings.leader(Micros(5_000_000)), Some(PositionSource::Gnss));
+    }
+
     /// Its height says nothing, however wrong it is. Its place still counts.
     #[test]
     fn a_fix_without_a_height_is_compared_by_its_place() {
@@ -1191,7 +1328,11 @@ mod tests {
             velocity: FixVelocity::None,
         };
         let mut listener = listener();
-        let mut distance = |fix| listener.distance_of_fix(now.time, now.time, &fix, &now).unwrap();
+        let mut distance = |fix| {
+            listener
+                .distance_of_fix(now.time, now.time, &position_of(&fix), &now)
+                .unwrap()
+        };
         assert!(distance(fix(now.position + up, true)) > LARGEST_DISTANCE);
         assert!(distance(fix(now.position + up, false)) < 0.1);
         assert!(distance(fix(solution(105.0).position + up, false)) > LARGEST_DISTANCE);
