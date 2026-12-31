@@ -237,6 +237,9 @@ impl ReplayWriter {
     }
 }
 
+/// The names of all files that the replay of a drive writes.
+pub(crate) const OUTPUTS: [&str; 4] = ["replay.mcap", "track.svg", "map.yaml", "map.pgm"];
+
 /// Replays the recorded drive log of `config`, writing `replay.mcap`, `map.yaml`, `map.pgm`, and `track.svg`.
 ///
 /// # Errors
@@ -248,7 +251,7 @@ pub fn run(config: &DriveReplayConfig) -> Result<DriveReplaySummary, DriveError>
     let interval = config.output.solution_interval().ok_or(DriveError::Output(
         "solution_interval_s: it must be zero or more seconds",
     ))?;
-    for name in ["replay.mcap", "track.svg", "map.yaml", "map.pgm"] {
+    for name in OUTPUTS {
         let output = config.output.folder.join(name);
         if is_same_file(&config.path, &output) {
             return Err(DriveError::SameFile(output));

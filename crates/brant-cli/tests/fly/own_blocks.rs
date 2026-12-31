@@ -3,8 +3,12 @@
 use std::fs;
 use std::path::PathBuf;
 
-use brant_cli::config::{ConfigError, FlightConfig, SailConfig, VehicleKind};
+use brant_cli::config::{
+    ConfigError, FlightConfig, LocalFrameConfig, MissionSource, PoseSensorConfig, SailConfig, SensorsConfig,
+    VehicleKind,
+};
 use brant_cli::extension::{BlockKind, Cause, Extension, OwnBlock, Participant, RunStart, Table};
+use brant_cli::fly::check;
 use brant_cli::{settings, states, timing};
 use serde::Deserialize;
 use serde_json::json;
@@ -153,4 +157,27 @@ fn the_lists_of_the_filter_have_it() {
     let settings = settings::read(&path, Some(&DRIFTS)).unwrap();
     assert_eq!(settings[0].own_states.unwrap().name, "drift");
     timing::read(&path, Some(&DRIFTS)).unwrap();
+}
+
+/// The navigator for a room has its own states, so the block would be in the config and in nothing else.
+#[test]
+fn a_vehicle_in_a_room_has_no_use_for_it() {
+    let config = read("own_block_room", "[estimator.blocks.drift]\n").unwrap();
+    let mission = folder("own_block_room_mission").join("mission.toml");
+    let items = "[[item]]\nkind = \"take-off\"\nheight_m = 1.5\n[[item]]\nkind = \"land\"\n";
+    fs::write(&mission, items).unwrap();
+    let mut config = FlightConfig {
+        local_frame: Some(LocalFrameConfig::seen_by(PoseSensorConfig::motion_capture())),
+        sensors: Some(SensorsConfig::indoors()),
+        mission: Some(MissionSource { file: mission }),
+        leg: Vec::new(),
+        ..config
+    };
+    let refused = check(&config).unwrap_err().to_string();
+    assert!(
+        refused.contains("[estimator]: blocks") && refused.contains("`drift`"),
+        "{refused}"
+    );
+    config.estimator.own_states = None;
+    check(&config).unwrap();
 }
