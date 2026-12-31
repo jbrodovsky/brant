@@ -188,14 +188,14 @@ impl Pilot {
         }
     }
 
-    /// Shows `see` the control loops of the robot.
-    pub(super) fn each_loop(&self, see: &mut dyn FnMut(ControlLoop<'_>)) {
-        self.commander.each_loop(see);
-    }
-
     /// Whether whoever started the drive wants it to end.
     pub(super) fn is_stopped(&self) -> bool {
         self.ground.as_ref().is_some_and(|ground| ground.pace.is_stopped())
+    }
+
+    /// Shows `see` the control loops of the robot.
+    pub(super) fn each_loop(&self, see: &mut dyn FnMut(ControlLoop<'_>)) {
+        self.commander.each_loop(see);
     }
 
     /// Goes through the commander once, with all that has come since the last time.

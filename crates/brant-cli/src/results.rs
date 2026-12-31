@@ -22,6 +22,7 @@ use crate::outage::Outages;
 use crate::record::RecordSummary;
 use crate::size::Size;
 use crate::states::FilterOfImu;
+use crate::timing::Timing;
 
 /// The results are there, but couldn't be written.
 #[derive(Debug, Error)]
@@ -72,6 +73,23 @@ pub fn write_without_replacing(results: &Value, input: &Path, path: &Path) -> Re
 /// Which states the filters have, and what each measurement shows of them.
 pub fn states(filters: &[FilterOfImu]) -> Value {
     json!({"format": FORMAT, "filters": filters})
+}
+
+/// What `brant doctor timing` found.
+pub fn timing(timing: &Timing) -> Value {
+    let Timing {
+        duration_s,
+        loops,
+        sensors,
+        measurements,
+    } = timing;
+    json!({
+        "format": FORMAT,
+        "duration_s": duration_s,
+        "loops": loops,
+        "sensors": sensors,
+        "measurements": measurements,
+    })
 }
 
 /// Whether two paths resolve to the same file, including aliases through an existing parent directory.

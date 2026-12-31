@@ -304,6 +304,7 @@ fn no_report_replaces_the_files_that_a_config_names() {
         refuses_to_replace(&["fly"], &config, file, file);
         refuses_to_replace(&["doctor", "budget"], &config, file, file);
         refuses_to_replace(&["doctor", "states"], &config, file, file);
+        refuses_to_replace(&["doctor", "timing"], &config, file, file);
     }
     // The same file by another name.
     let around = folder.join("out").join("..").join("parts.toml");

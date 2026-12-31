@@ -43,6 +43,7 @@ pub mod signals;
 mod size;
 pub mod states;
 pub mod tags;
+pub mod timing;
 
 /// The README, so that its examples are compiled with the documentation tests.
 #[cfg(doctest)]

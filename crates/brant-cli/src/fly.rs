@@ -47,6 +47,7 @@ pub(crate) mod sensors;
 mod sources;
 mod start_uncertainty;
 mod summary;
+pub(crate) mod timing;
 mod tuning;
 mod vehicle;
 mod world;
@@ -387,9 +388,8 @@ pub(crate) fn orders_of(config: &FlightConfig) -> Result<Option<Orders<'_>>, Fli
             let problem = "surroundings: heights are measured from the ground at the start, and legs begin in the air";
             return Err(Section::new("[source]").refuse(problem));
         }
-        if config.mission.is_none() && config.sensors_on_board().camera.is_some() {
-            let problem = "camera: only a flight with a mission or a ground station can use one";
-            return Err(Section::new("[sensors]").refuse(problem));
+        if config.mission.is_none() {
+            refuse_camera_on_legs(config)?;
         }
         return Ok(config.mission.as_ref().map(Orders::File));
     };
@@ -405,6 +405,15 @@ pub(crate) fn orders_of(config: &FlightConfig) -> Result<Option<Orders<'_>>, Fli
         VehicleKind::FixedWing => brant_mavlink::VehicleKind::FixedWing,
     };
     Ok(Some(Orders::GroundStation(mavlink, kind)))
+}
+
+/// Nothing takes pictures on a flight along legs.
+fn refuse_camera_on_legs(config: &FlightConfig) -> Result<(), FlightError> {
+    if config.sensors_on_board().camera.is_none() {
+        return Ok(());
+    }
+    let problem = "camera: only a flight with a mission or a ground station can use one";
+    Err(Section::new("[sensors]").refuse(problem))
 }
 
 /// Plans a mission from `[route]`, deriving `vehicle`, `height_above_ellipsoid_m` and default `wind_m_s` for inline

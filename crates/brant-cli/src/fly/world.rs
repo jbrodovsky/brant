@@ -21,7 +21,9 @@ use super::sensors;
 use super::sources::{ErrorSource, Sources};
 use super::vehicle::{SimulatedVehicle, SteadyFlight};
 use crate::around;
-use crate::config::{Date, FlightConfig, FlightSource, ImuFailureConfig, OutageConfig, StartConfig, WindConfig};
+use crate::config::{
+    Date, FlightConfig, FlightSource, ImuFailureConfig, OutageConfig, SensorsConfig, StartConfig, WindConfig,
+};
 use strapdown_cli::magnetic_field::earth_magnetic_field;
 
 /// The fields of a simulated flight source.
@@ -336,7 +338,17 @@ pub(super) fn simulator_at_rest<V: SimulatedVehicle>(
         .as_ref()
         .is_some_and(|mavlink| mavlink.odometry.is_some());
     sensors::check_for_mission(&on_board, positions_from_outside)?;
-    let sensors = sensors::suite(&on_board, sources, source.seed)?;
+    standing::<V>(&on_board, source, start, sources)
+}
+
+/// The same with the sensors that are `on_board`, whether it would ever get ready with them or not.
+pub(super) fn standing<V: SimulatedVehicle>(
+    on_board: &SensorsConfig,
+    source: &SimulatorFields<'_>,
+    start: &Start,
+    sources: Sources,
+) -> Result<Simulator<V::Airframe, 4>, FlightError> {
+    let sensors = sensors::suite(on_board, sources, source.seed)?;
     let dynamics =
         V::at_rest(environment(source, start)?, start).map_err(|error| Section::new("[source.start]").refuse(error))?;
     let off = V::for_airframe(&V::actuators_off());

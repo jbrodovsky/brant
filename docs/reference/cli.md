@@ -205,6 +205,7 @@ Commands:
   outage   Say how far off the navigation in a flight log would have been without GNSS
   budget   Say which error of a sensor costs a simulated flight or boat trip the most
   states   Say what the navigation filter of a flight, a drive or a trip estimates, and which measurement shows what of it
+  timing   Say how often and how late each sensor of a flight, a drive or a trip measures, and what its filter does with that
   compare  Run a recorded log through the navigation filters that a config file names, and compare how they did
 
 Arguments:
@@ -351,6 +352,27 @@ Arguments:
 Options:
       --json <FILE.json>
           Write the filters as JSON to this file, too
+
+  -h, --help
+          Print help (see a summary with '-h')
+```
+
+## `brant doctor timing`
+
+```text
+Say how often and how late each sensor of a flight, a drive or a trip measures, and what its filter does with that.
+
+It lets the vehicle stand for ten simulated seconds, with the sensors and the filter of the config. So it shows how many measurements the filter gets in a second, and which ones it leaves out, for example because they are later than `late_measurements` in `[estimator]` allows. What a flight would refuse about the sensors is refused here, too.
+
+Usage: brant doctor timing [OPTIONS] <CONFIG>
+
+Arguments:
+  <CONFIG>
+          The TOML config file of the flight, drive or trip. Paths in it are relative to the folder in which this command runs
+
+Options:
+      --json <FILE.json>
+          Write the same as JSON to this file, too
 
   -h, --help
           Print help (see a summary with '-h')

@@ -3426,45 +3426,6 @@
       },
       "type": "object"
     },
-    "VehicleConfig": {
-      "additionalProperties": {
-        "not": {}
-      },
-      "description": "The vehicle that flies.",
-      "properties": {
-        "kind": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/VehicleKind"
-            }
-          ],
-          "description": "Which one.\nUnit: none (dimensionless or a table). Default: required."
-        }
-      },
-      "required": [
-        "kind"
-      ],
-      "type": "object"
-    },
-    "VehicleKind": {
-      "description": "The vehicles to choose from.",
-      "oneOf": [
-        {
-          "description": "PX4's x500, a quadrotor of 2 kg.",
-          "enum": [
-            "multirotor"
-          ],
-          "type": "string"
-        },
-        {
-          "description": "The Aerosonde, a small aircraft with a wingspan of 2.9 m.",
-          "enum": [
-            "fixed-wing"
-          ],
-          "type": "string"
-        }
-      ]
-    },
     "WindConfig": {
       "description": "The wind. In a config file, `kind` says which. It is given by where it blows to, so one that comes from the west has\n`to_east_m_s` above zero.",
       "oneOf": [
