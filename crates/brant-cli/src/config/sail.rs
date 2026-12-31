@@ -11,8 +11,8 @@ use super::sensors::SensorsSection;
 use super::{
     ArmingConfig, ConfigError, Date, EstimatorConfig, EstimatorKind, EstimatorSection, FenceConfig, FrameKind,
     GuidanceConfig, ImuChipConfig, ImuKey, LATE_BY_DEFAULT, LocalFrameConfig, MavlinkConfig, MissionSource,
-    MocapConfig, NavigationConfig, OutageConfig, Output, Read, ReceiverConfig, SensorsConfig, StartConfig,
-    StartHeadingConfig, parts, read_file_and,
+    MocapConfig, NavigationConfig, OutageConfig, Output, Read, ReceiverConfig, SensorsConfig, SignalsConfig,
+    StartConfig, StartHeadingConfig, StartUncertaintyConfig, parts, read_file_and,
 };
 use crate::extension::Extended;
 
@@ -111,6 +111,9 @@ pub struct SailConfig {
     /// How well the boat has to know where it is before it is let go.
     /// Unit: none (dimensionless or a table). Default: `ArmingConfig::default()`.
     pub arming: ArmingConfig,
+    /// How far the estimator's start may be from the truth, as it is told.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub start_uncertainty: StartUncertaintyConfig,
     /// The law that steers along a line. Required when `[source]` is `"simulator"`; omitted when replaying a recording.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub guidance: GuidanceConfig,
@@ -126,6 +129,10 @@ pub struct SailConfig {
     /// Configuration for a simulation in a local frame, if selected.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub local_frame: Option<LocalFrameConfig>,
+    /// Writes what is on the wires of the control loops into the log, for a program that shows them. Without it, the log
+    /// has nothing about them.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub signals: Option<SignalsConfig>,
     /// Where the results go.
     /// Unit: none (dimensionless or a table). Default: required.
     pub output: Output,
@@ -154,9 +161,7 @@ impl SailConfig {
                 waves: None,
                 gnss_outage: None,
             },
-            vehicle: BoatConfig {
-                kind: BoatKind::TwoPropellers,
-            },
+            vehicle: BoatConfig::from(BoatKind::TwoPropellers),
             sensors: None,
             estimator: EstimatorConfig {
                 late_measurements: LATE_BY_DEFAULT,
@@ -164,6 +169,7 @@ impl SailConfig {
             },
             for_every_imu: Vec::new(),
             arming: ArmingConfig::default(),
+            start_uncertainty: StartUncertaintyConfig::default(),
             guidance: GuidanceConfig::IntegralLineOfSight {
                 lookahead_m: None,
                 integral_gain_m_s: None,
@@ -172,6 +178,7 @@ impl SailConfig {
             route: None,
             mavlink: None,
             local_frame: None,
+            signals: None,
             output: Output::new(folder),
         }
     }
@@ -260,6 +267,9 @@ pub(super) struct SailFile {
     arming: ArmingConfig,
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    start_uncertainty: StartUncertaintyConfig,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     guidance: Option<GuidanceConfig>,
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
@@ -270,6 +280,11 @@ pub(super) struct SailFile {
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     mavlink: Option<MavlinkConfig>,
+    #[serde(default)]
+    /// Writes what is on the wires of the control loops into the log, for a program that shows them. Without it, the log
+    /// has nothing about them.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    signals: Option<SignalsConfig>,
     /// Unit: none (dimensionless or a table). Default: required.
     output: Output,
 }
@@ -320,9 +335,8 @@ impl SailFile {
             SailSource::Recording { .. } => {
                 let estimator = self.estimator.unwrap_or_else(EstimatorSection::default_ekf);
                 (
-                    self.vehicle.unwrap_or(BoatConfig {
-                        kind: BoatKind::TwoPropellers,
-                    }),
+                    self.vehicle
+                        .unwrap_or_else(|| BoatConfig::from(BoatKind::TwoPropellers)),
                     estimator.about_every_imu(),
                     estimator.for_replay(sensors.as_ref()),
                     self.guidance.unwrap_or(GuidanceConfig::IntegralLineOfSight {
@@ -337,9 +351,8 @@ impl SailFile {
                     .as_ref()
                     .map_or_else(Vec::new, EstimatorSection::about_every_imu);
                 (
-                    self.vehicle.unwrap_or(BoatConfig {
-                        kind: BoatKind::TwoPropellers,
-                    }),
+                    self.vehicle
+                        .unwrap_or_else(|| BoatConfig::from(BoatKind::TwoPropellers)),
                     for_every_imu,
                     EstimatorSection::for_hardware(self.estimator),
                     self.guidance.unwrap_or(GuidanceConfig::IntegralLineOfSight {
@@ -357,11 +370,13 @@ impl SailFile {
                 estimator,
                 sensors,
                 arming: self.arming,
+                start_uncertainty: self.start_uncertainty,
                 guidance,
                 mission: self.mission,
                 route: self.route,
                 mavlink: self.mavlink,
                 local_frame,
+                signals: self.signals,
                 output: self.output,
             },
             warning,
@@ -524,12 +539,47 @@ pub struct WavesConfig {
 }
 
 /// The boat that sails.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BoatConfig {
     /// Which one.
     /// Unit: none (dimensionless or a table). Default: required.
     pub kind: BoatKind,
+    /// How its autopilot turns it to its heading and keeps its speed.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    #[serde(default)]
+    pub steering: SteeringConfig,
+}
+
+impl From<BoatKind> for BoatConfig {
+    /// A boat of this kind with its usual steering.
+    fn from(kind: BoatKind) -> Self {
+        Self {
+            kind,
+            steering: SteeringConfig::default(),
+        }
+    }
+}
+
+/// How the autopilot of a boat turns it to its heading and keeps its speed: by one PID for the turn and one for the speed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SteeringConfig {
+    /// An error of the heading shrinks to about a third in this time, in seconds.
+    /// Unit: seconds. Default: 2 s.
+    pub heading_time_s: Option<f64>,
+    /// How much torque each rad/s of a wrong turn asks for, in N m s/rad.
+    /// Unit: N m s/rad. Default: 130 N m s/rad.
+    pub turn_gain_n_m_s_per_rad: Option<f64>,
+    /// How fast that torque grows for each rad/s of a wrong turn, in N m/rad. It can be zero.
+    /// Unit: N m/rad. Default: 100 N m/rad.
+    pub turn_integral_gain_n_m_per_rad: Option<f64>,
+    /// How much thrust each m/s of a wrong speed asks for, in N s/m.
+    /// Unit: N s/m. Default: 90 N s/m.
+    pub speed_gain_n_s_per_m: Option<f64>,
+    /// How fast that thrust grows for each m/s of a wrong speed, in N/m. The drag of the water is steady, so it can't be zero.
+    /// Unit: N/m. Default: 60 N/m.
+    pub speed_integral_gain_n_per_m: Option<f64>,
 }
 
 /// The boats to choose from.

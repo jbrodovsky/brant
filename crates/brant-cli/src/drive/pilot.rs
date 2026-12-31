@@ -3,12 +3,13 @@
 use std::f64::consts::SQRT_2;
 use std::mem;
 
+use brant_flight::loops::each_loop_of;
 use brant_flight::orientate::vehicle::path::LineOfSight;
 use brant_flight::{
-    Armed, Commander, CommanderConfig, CommanderStatus, ControlFault, DifferentialRobot, DifferentialRobotManoeuvres,
-    DifferentialRobotPilot, DifferentialRobotProperties, Disarmed, Doubts, Failsafe, HeadingSpeed, LocalPose,
-    LostLimits, Mission, MissionItem, Mode, NavigationFrame, OutsideLimits, PathFollower, PositionSource, Refusal,
-    Request, SourceRanking, SpeedTurn, TurnToHeading, lost_limits,
+    Armed, Commander, CommanderConfig, CommanderStatus, ControlFault, ControlLoop, DifferentialRobot,
+    DifferentialRobotManoeuvres, DifferentialRobotPilot, DifferentialRobotProperties, Disarmed, Doubts, Failsafe,
+    HeadingSpeed, LocalPose, LostLimits, Mission, MissionItem, Mode, NavigationFrame, OutsideLimits, PathFollower,
+    PositionSource, Refusal, Request, SourceRanking, SpeedTurn, TurnToHeading, lost_limits,
 };
 use brant_mavlink::VehicleKind;
 use brant_world::MotionSensors;
@@ -30,6 +31,7 @@ use crate::config::{MapConfig, MavlinkConfig};
 use crate::fly::{FenceOrigin, FlightError, GroundStation, Link, Pace, check_in_a_local_frame, fences_for};
 use crate::planar::start_on;
 use crate::scene::{FenceVolumes, PlannedPath};
+use crate::signals::{LoopRecord, LoopsError};
 
 /// Makes the navigation from where the robot is armed.
 type MakeNavigator = Box<dyn Fn(&StartState) -> Result<PlanarNavigator, NavError>>;
@@ -184,6 +186,16 @@ impl Pilot {
             Err(Refusal::Fault(fault)) => Err(fault.into()),
             Ok(()) | Err(_) => Ok(()),
         }
+    }
+
+    /// Shows `see` the control loops of the robot.
+    pub(super) fn each_loop(&self, see: &mut dyn FnMut(ControlLoop<'_>)) {
+        self.commander.each_loop(see);
+    }
+
+    /// Whether whoever started the drive wants it to end.
+    pub(super) fn is_stopped(&self) -> bool {
+        self.ground.as_ref().is_some_and(|ground| ground.pace.is_stopped())
     }
 
     /// Goes through the commander once, with all that has come since the last time.
@@ -376,17 +388,34 @@ fn commander(
             velocity: Velocity::new::<centimeter_per_second>(1.0),
         },
     };
-    let time_constant = Time::new::<second>(0.4);
-    let fastest_turn = AngularVelocity::new::<radian_per_second>(FASTEST_TURN);
     let commander = Commander::new(
         FloorAlignment::new(plane, assigned)?,
         make_navigator,
-        PathFollower::new(LineOfSight::new(0.25).map_err(ControlFault::from)?),
-        TurnToHeading::new(time_constant, fastest_turn).map_err(ControlFault::from)?,
+        follower()?,
+        law()?,
         vehicle(wheels)?,
         config,
     )?;
     Ok(Box::new(commander))
+}
+
+fn follower() -> Result<PathFollower<LineOfSight<f64>>, ControlFault> {
+    Ok(PathFollower::new(LineOfSight::new(0.25)?))
+}
+
+fn law() -> Result<TurnToHeading, ControlFault> {
+    let fastest_turn = AngularVelocity::new::<radian_per_second>(FASTEST_TURN);
+    Ok(TurnToHeading::new(Time::new::<second>(0.4), fastest_turn)?)
+}
+
+/// The control loops of a robot that doesn't run.
+pub(crate) fn loops() -> Result<Vec<LoopRecord>, LoopsError> {
+    // The wires are the same with all wheels.
+    let wheels = DifferentialDrive::new(Length::new::<centimeter>(3.0), Length::new::<centimeter>(16.0))?;
+    let vehicle = vehicle(wheels)?;
+    let mut loops = Vec::new();
+    each_loop_of(&follower()?, &law()?, &vehicle, &mut |shown| loops.push(shown.into()));
+    Ok(loops)
 }
 
 fn vehicle(wheels: DifferentialDrive) -> Result<DifferentialRobotPilot, ControlFault> {

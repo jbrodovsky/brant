@@ -21,6 +21,8 @@ estimate = ["dep:estimate"]
 orientate = ["dep:orientate"]
 # The controllers, filters and plants of `regulate` as blocks.
 regulate = ["dep:regulate"]
+# Each diagram keeps what was on its wires in its last step, for a viewer. A microcontroller can do without.
+signals = []
 
 [dependencies]
 brant-blocks-macros.workspace = true

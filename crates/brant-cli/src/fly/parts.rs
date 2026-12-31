@@ -12,7 +12,7 @@ use brant_flight::orientate::vehicle::path::{
 use brant_flight::orientate::{Guidance, GuidanceError};
 use brant_flight::regulate::geometric::{AttitudeController, AttitudeReference, AttitudeState};
 use brant_flight::regulate::{ControlError, Controller};
-use brant_flight::{AttitudeLaw, PathLaws, PidAttitude};
+use brant_flight::{AttitudeLaw, ControlLoop, PathLaws, PidAttitude};
 use strapdown::nalgebra::Vector3;
 use strapdown::{Body, TorqueVector, Vec3};
 
@@ -136,6 +136,13 @@ impl AttitudeLaw for AnyAttitudeLaw {
         match self {
             Self::Geometric(law) => law.hold_integrals(missing),
             Self::Pid(law) => law.hold_integrals(missing),
+        }
+    }
+
+    fn each_loop(&self, see: &mut dyn FnMut(ControlLoop<'_>)) {
+        match self {
+            Self::Geometric(law) => AttitudeLaw::each_loop(law, see),
+            Self::Pid(law) => AttitudeLaw::each_loop(law, see),
         }
     }
 }

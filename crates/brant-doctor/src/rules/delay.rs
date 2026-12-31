@@ -173,5 +173,6 @@ fn finding(measured: &Measured, set: &SetDelay) -> Finding {
             "If the delay is above 250 ms, raise the baud rate or switch messages off that nothing uses.".to_owned(),
         ],
         chart: Some(chart),
+        at_s: None,
     }
 }

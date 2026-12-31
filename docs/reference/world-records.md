@@ -16,7 +16,8 @@ draws them all.
 | `/extra/points` | where the beams of the lidar ended | with each scan |
 | `/extra/camera` | a picture of the camera, and from where it was taken | with each picture |
 
-Where the vehicle is and how it is turned is in the log's truth and solutions, and what it is steered to on `/extra/path`. Other
+Where the vehicle is and how it is turned is in the log's truth and solutions, and what it is steered to on `/extra/path`. How
+it is controlled is in [records of their own](signals.md). Other
 channels under `/extra/` have other forms. An [extension](../guides/extending/extensions.md) writes to channels that begin with its name, such
 as `/extra/fog/visibility`. Pass over those that you don't know.
 
