@@ -1290,6 +1290,16 @@ fn a_robot_whose_drive_is_stopped_writes_what_it_has() {
     assert!(LogReader::open(&output.join("drive.mcap")).unwrap().count() > 100);
 }
 
+/// How many places each way has that the log in this `folder` holds.
+fn planned_ways(folder: &Path) -> Vec<usize> {
+    let log = LogReader::open(&folder.join("drive.mcap")).unwrap();
+    let ways = log.filter_map(|record| match SceneRecord::from_item(&record.unwrap().item).unwrap() {
+        Some((_, SceneRecord::Way(way))) => Some(way.way_m.len()),
+        _ => None,
+    });
+    ways.collect()
+}
+
 #[test]
 fn a_robot_that_loses_its_lidar_stands_still_and_gives_up() {
     // While somebody steers it, and on its way to the first goal.
@@ -1313,6 +1323,10 @@ fn a_robot_that_loses_its_lidar_stands_still_and_gives_up() {
         assert!((lost_at + 10.0..lost_at + 13.0).contains(&end), "{name}: {end} s");
         assert!(folder_has_results(name));
     }
+    // It was on its way to a goal, and has none any more. Else a viewer shows the last one up to the end of the log.
+    let ways = planned_ways(&Path::new(env!("CARGO_TARGET_TMPDIR")).join("drive/blind-driving"));
+    assert!(ways.iter().any(|places| *places > 1), "{ways:?}");
+    assert_eq!(ways.last(), Some(&0), "{ways:?}");
     // It has no map then, and not a single number in the plot is one of a map.
     let (summary, _) = drive_without_scans("blind-from-the-start", |_| true);
     assert_eq!(summary.stopped, Some(Stopped::NoLidar), "{summary}");

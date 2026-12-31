@@ -133,6 +133,8 @@ use summary::ErrorTotal;
 
 /// How long the robot stands still at first, in steps of its simulation.
 const STEPS_AT_REST: u32 = 20;
+/// The names of all files that a drive writes.
+pub(crate) const OUTPUTS: [&str; 5] = ["drive.mcap", "track.svg", "map.record", "map.yaml", "map.pgm"];
 /// How long back it knows how it has moved. A turn of the lidar takes a tenth of a second.
 const HISTORY: Micros = Micros(500_000);
 /// What the guide says counts for so long after the last scan. The collision guard waits as long.
@@ -581,13 +583,25 @@ impl<'a> Drive<'a> {
             return Ok(());
         }
         self.planned_at = Some(now);
+        self.add_way(guide, guide.way_from(from))
+    }
+
+    /// Records that the robot has no way any more, now that it is at its goal or stopped before that. The next goal has another one.
+    fn record_no_way(&mut self, guide: &Guide) -> Result<(), DriveError> {
+        self.planned_at = None;
+        self.add_way(guide, Vec::new())
+    }
+
+    fn add_way(&mut self, guide: &Guide, way: Vec<Vector2<f64>>) -> Result<(), DriveError> {
         let way = PlannedWay {
-            way_m: guide.way_from(from).into_iter().map(Into::into).collect(),
+            way_m: way.into_iter().map(Into::into).collect(),
             radius_m: LidarRobot::radius().get::<meter>(),
             clearance_m: guide.config().room.get::<meter>(),
             margin_m: guide.config().margin.get::<meter>(),
         };
-        Ok(self.recorder.add_scene(now, &self.plane, &SceneRecord::Way(way))?)
+        Ok(self
+            .recorder
+            .add_scene(self.robot.now(), &self.plane, &SceneRecord::Way(way))?)
     }
 
     /// Records the `points` of a scan that ended at this `pose` on the map, and the map if it is time for that.
@@ -874,6 +888,7 @@ impl<'a> Drive<'a> {
         let mut corrections = self.finder.corrections();
         while !matches!(progress, Progress::Arrived | Progress::GaveUp(_)) {
             if self.stopped.is_some() {
+                self.record_no_way(guide)?;
                 return Ok(None);
             }
             let Some(view) = self.steer_by(progress.speeds())? else {
@@ -886,10 +901,7 @@ impl<'a> Drive<'a> {
             progress = guide.step(&view.points, &view.pose)?;
             self.record_way(guide, position(&view.pose))?;
         }
-        // It has no way any more, and the next goal has another one.
-        self.planned_at = None;
-        self.record_way(guide, goal)?;
-        self.planned_at = None;
+        self.record_no_way(guide)?;
         Ok(Some(GoalSummary {
             goal,
             gave_up: match progress {

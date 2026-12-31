@@ -87,7 +87,7 @@ pub use flight_record::{ActuatorSettings, FlightRecord};
 pub use imu_failure::ImuFailures;
 pub(crate) use mission_total::what_it_does;
 pub use mission_total::{Medium, MissionSummary, StageSummary, TouchdownSummary};
-pub(crate) use recorder::file_names;
+pub(crate) use recorder::{file_names, outputs};
 pub use sources::ErrorSource;
 pub(crate) use sources::Sources;
 pub(crate) use summary::kind_name;

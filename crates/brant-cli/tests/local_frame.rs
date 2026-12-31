@@ -7,10 +7,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use brant_cli::config::{
-    ArmingConfig, BaroConfig, ControllerConfig, CurrentConfig, Date, EstimatorConfig, EstimatorKind, FailsafeConfig,
-    FlightConfig, FlightSource, FlightVehicleConfig, GnssConfig, GuidanceConfig, LegConfig, LocalFrameConfig,
-    LocalStartConfig, MissionSource, OdometryKind, OdometrySensorConfig, OutageConfig, Output, PoseSensorConfig,
-    SailConfig, SailSource, SensorsConfig, StartConfig, VehicleKind, WavesConfig, WindConfig,
+    ArmingConfig, BaroConfig, BiasBlock, BlockRole, ControllerConfig, CurrentConfig, Date, EstimatorConfig,
+    EstimatorKind, FailsafeConfig, FlightConfig, FlightSource, FlightVehicleConfig, GnssConfig, GuidanceConfig,
+    LegConfig, LocalFrameConfig, LocalStartConfig, MissionSource, OdometryKind, OdometrySensorConfig, OutageConfig,
+    Output, PoseSensorConfig, SailConfig, SailSource, SensorsConfig, StartConfig, VehicleKind, WavesConfig, WindConfig,
 };
 use brant_cli::fly::{FlightError, FlightSummary};
 use brant_cli::{fly, sail};
@@ -423,7 +423,7 @@ fn what_a_flight_in_a_room_cant_use_is_refused() {
     let seen = LocalFrameConfig::seen_by(PoseSensorConfig::flat_lidar());
     let good = in_a_room("refused", seen);
     fly::check(&good).unwrap();
-    let cases: [(&str, Change); 13] = [
+    let cases: [(&str, Change); 14] = [
         ("[navigation.start]: north_m", |config| {
             config.local_frame.as_mut().unwrap().start.north_m = 6e6;
         }),
@@ -473,6 +473,11 @@ fn what_a_flight_in_a_room_cant_use_is_refused() {
         }),
         ("[estimator]: name", |config| {
             config.estimator.name = Some("truth".to_owned());
+        }),
+        ("[estimator]: blocks", |config| {
+            config.estimator.blocks.gyro_bias = Some(BiasBlock {
+                role: BlockRole::Considered,
+            });
         }),
         ("[source.wind]", |config| {
             let FlightSource::Simulator { wind, .. } = &mut config.source else {
