@@ -55,6 +55,7 @@ pub(super) fn generate() -> Result<()> {
                     "OdometryConfig",
                     "SensorsConfig",
                     "ImuConfig",
+                    "ToldImuConfig",
                     "OdometrySensorConfig",
                     "GnssConfig",
                     "LastingErrorConfig",
@@ -62,12 +63,17 @@ pub(super) fn generate() -> Result<()> {
                     "MagConfig",
                     "AirspeedConfig",
                     "RangeConfig",
+                    "CameraSensorConfig",
                     "LidarSensorConfig",
                     "DriveRouteConfig",
                     "MountingConfig",
                     "TagUncertaintyConfig",
                     "TagsConfig",
                     "TagConfig",
+                    "MultirotorResponseConfig",
+                    "FixedWingResponseConfig",
+                    "SteeringConfig",
+                    "StartUncertaintyConfig",
                 ]
                 .contains(&name.as_str())
                 {
@@ -118,13 +124,14 @@ fn dependency_config() -> Result<PathBuf> {
 fn source_items(manifest: &Path) -> Result<BTreeMap<String, Item>> {
     let mut items = BTreeMap::new();
     let external = dependency_config()?;
-    let surroundings = manifest.join("../brant-world/src/surroundings.rs");
+    let surroundings = ["surroundings", "terrain"].map(|name| manifest.join(format!("../brant-world/src/{name}.rs")));
     for path in [
         "flight",
         "drive",
         "sail",
         "route",
         "sensors",
+        "signals",
         "mavlink",
         "mission",
         "record",
@@ -133,10 +140,12 @@ fn source_items(manifest: &Path) -> Result<BTreeMap<String, Item>> {
     ]
     .map(|name| manifest.join(format!("src/config/{name}.rs")))
     .into_iter()
-    .chain([external.clone(), surroundings.clone()])
+    .chain([external.clone()])
+    .chain(surroundings.clone())
     {
         writeln!(std::io::stdout(), "cargo:rerun-if-changed={}", path.display())?;
-        for mut item in syn::parse_file(&fs::read_to_string(&path)?)?.items {
+        let source = fs::read_to_string(&path)?;
+        for mut item in syn::parse_file(&source)?.items {
             leave_out_skipped(&mut item)?;
             let name = match &item {
                 Item::Struct(item) => item.ident.to_string(),
@@ -148,7 +157,7 @@ fn source_items(manifest: &Path) -> Result<BTreeMap<String, Item>> {
             {
                 continue;
             }
-            if path == surroundings && !is_read_from_a_file(&item) {
+            if surroundings.contains(&path) && !is_read_from_a_file(&item) {
                 continue;
             }
             items.insert(name, item);
@@ -157,8 +166,18 @@ fn source_items(manifest: &Path) -> Result<BTreeMap<String, Item>> {
     Ok(items)
 }
 
-/// Takes out the fields that no file can have.
+/// Takes out the fields and the variants that no file can have.
 fn leave_out_skipped(item: &mut Item) -> Result<()> {
+    if let Item::Enum(item) = item {
+        let mut kept = syn::punctuated::Punctuated::new();
+        for variant in &item.variants {
+            if setting(&variant.attrs, "skip")?.is_none() {
+                kept.push(variant.clone());
+            }
+        }
+        item.variants = kept;
+        return Ok(());
+    }
     if let Item::Struct(syn::ItemStruct {
         fields: syn::Fields::Named(fields),
         ..
@@ -381,8 +400,8 @@ pub struct RouteFile {
 pub type EstimatorSection = EstimatorConfig;
 /// A TOML local date.
 pub type Date = String;
-/// An IMU model name.
-pub type ImuModel = String;
+/// An IMU by its name, that of the catalogue or that of a part from a file.
+pub type ImuPart = String;
 ";
 
 /// Keep schema-relevant serde attributes; the custom readers are represented by their file types.
@@ -465,7 +484,11 @@ fn json_expression(ty: &Type, value: &proc_macro2::TokenStream) -> String {
         }
     }
     match name.as_str() {
-        "ImuModel" => format!("serde_json::json!(({value}).name())"),
+        "ImuPart" => {
+            format!(
+                "match {value} {{ strapdown_cli::parts::ImuPart::Model(model) => serde_json::json!(model.name()), strapdown_cli::parts::ImuPart::Own {{ .. }} => serde_json::Value::Null }}"
+            )
+        }
         "PathBuf" | "Date" => format!("serde_json::json!(({value}).to_string_lossy())").replace(
             "to_string_lossy()",
             if name == "Date" {

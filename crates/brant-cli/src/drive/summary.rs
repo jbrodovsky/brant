@@ -102,6 +102,8 @@ impl GuardSummary {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Stopped {
+    /// Whoever started the drive has stopped it, or is gone.
+    Asked,
     /// The lidar said nothing for 10 s. The robot stood still by then.
     NoLidar,
     /// The robot had a map, and didn't find itself where it was told that it is.
@@ -118,6 +120,7 @@ pub enum Stopped {
 impl Display for Stopped {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Asked => write!(f, "somebody stopped it"),
             Self::NoLidar => write!(f, "its lidar was silent"),
             Self::NotFound => write!(f, "it didn't find itself on the map where it was told to be"),
             Self::StillMapping(limit) => write!(

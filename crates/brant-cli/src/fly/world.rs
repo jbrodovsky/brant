@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use brant_flight::PathPoint;
-use brant_world::Surroundings;
+use brant_world::{Surroundings, WorldError};
 use strapdown::nalgebra::{UnitQuaternion, Vector3};
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Velocity};
 use strapdown::uom::si::magnetic_flux_density::microtesla;
@@ -21,7 +21,9 @@ use super::sensors;
 use super::sources::{ErrorSource, Sources};
 use super::vehicle::{SimulatedVehicle, SteadyFlight};
 use crate::around;
-use crate::config::{Date, FlightConfig, FlightSource, ImuFailureConfig, OutageConfig, StartConfig, WindConfig};
+use crate::config::{
+    Date, FlightConfig, FlightSource, ImuFailureConfig, OutageConfig, SensorsConfig, StartConfig, WindConfig,
+};
 use strapdown_cli::magnetic_field::earth_magnetic_field;
 
 /// The fields of a simulated flight source.
@@ -310,7 +312,16 @@ fn environment(source: &SimulatorFields<'_>, start: &Start) -> Result<Environmen
 
 /// What the vehicle can run into.
 pub(super) fn surroundings(source: &SimulatorFields<'_>) -> Result<Surroundings, FlightError> {
-    around::read(source.surroundings).map_err(|error| Section::new("[source]").refuse(format!("surroundings: {error}")))
+    around::read(source.surroundings).map_err(|error| broken_surroundings(&error))
+}
+
+/// The same for a flight in a room, whose ground is level.
+pub(super) fn surroundings_in_a_room(source: &SimulatorFields<'_>) -> Result<Surroundings, FlightError> {
+    around::read_on_level_ground(source.surroundings).map_err(|error| broken_surroundings(&error))
+}
+
+fn broken_surroundings(error: &WorldError) -> FlightError {
+    Section::new("[source]").refuse(format!("surroundings: {error}"))
 }
 
 /// The vehicle at rest at `start` before its mission, with everything around it. It is refused if it lacks a sensor without
@@ -327,7 +338,17 @@ pub(super) fn simulator_at_rest<V: SimulatedVehicle>(
         .as_ref()
         .is_some_and(|mavlink| mavlink.odometry.is_some());
     sensors::check_for_mission(&on_board, positions_from_outside)?;
-    let sensors = sensors::suite(&on_board, sources, source.seed)?;
+    standing::<V>(&on_board, source, start, sources)
+}
+
+/// The same with the sensors that are `on_board`, whether it would ever get ready with them or not.
+pub(super) fn standing<V: SimulatedVehicle>(
+    on_board: &SensorsConfig,
+    source: &SimulatorFields<'_>,
+    start: &Start,
+    sources: Sources,
+) -> Result<Simulator<V::Airframe, 4>, FlightError> {
+    let sensors = sensors::suite(on_board, sources, source.seed)?;
     let dynamics =
         V::at_rest(environment(source, start)?, start).map_err(|error| Section::new("[source.start]").refuse(error))?;
     let off = V::for_airframe(&V::actuators_off());
@@ -361,7 +382,8 @@ pub(super) fn simulator<V: SimulatedVehicle>(
     Simulator::new(dynamics, sensors, actuators, SimulatorConfig::default()).map_err(|error| section.refuse(error))
 }
 
-/// How far the estimator's start may be from the true one, and how large the biases of the sensors are.
+/// How far the estimator's start is from the true one, and how large the biases of the sensors are. The estimator is told the same,
+/// unless `[start_uncertainty]` says otherwise.
 pub(super) fn start_sigmas() -> StartSigmas {
     StartSigmas {
         position: Length::new::<length::meter>(2.0),
@@ -378,7 +400,12 @@ pub(super) fn start_sigmas() -> StartSigmas {
 
 /// Where the estimator starts: one standard deviation away from the true state in each direction. That is the same in
 /// every flight, whatever its seed. Without that source of errors, it starts at the true state.
-pub(super) fn estimator_start(truth: &BodyState, plane: &TangentPlane, sources: Sources) -> StartState {
+pub(super) fn estimator_start(
+    truth: &BodyState,
+    plane: &TangentPlane,
+    sources: Sources,
+    sigmas: StartSigmas,
+) -> StartState {
     let axes = plane.axes();
     let share = if sources.has(ErrorSource::Start) { 1.0 } else { 0.0 };
     let turn = Vector3::new(1.0, -1.0, 2.0).map(f64::to_radians) * share;
@@ -387,7 +414,7 @@ pub(super) fn estimator_start(truth: &BodyState, plane: &TangentPlane, sources: 
         position: truth.position + axes * Vec3::north_east_down::<length::meter>(2.0, -2.0, 2.0) * share,
         velocity: truth.velocity + axes * Vec3::north_east_down::<velocity::meter_per_second>(-0.2, 0.2, 0.2) * share,
         attitude: Rot::from_raw(UnitQuaternion::from_scaled_axis(axes.raw() * turn) * truth.attitude.raw()),
-        sigmas: start_sigmas(),
+        sigmas,
         biases: StartBiases::default(),
     }
 }

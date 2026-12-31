@@ -53,7 +53,7 @@ impl FileKind {
     /// use brant_cli::setup::FileKind;
     ///
     /// let config: FlightConfig = toml::from_str(FileKind::Flight.template())?;
-    /// assert_eq!(config.vehicle.kind, VehicleKind::Multirotor);
+    /// assert_eq!(config.vehicle.kind(), VehicleKind::Multirotor);
     /// # Ok::<(), toml::de::Error>(())
     /// ```
     pub const fn template(self) -> &'static str {

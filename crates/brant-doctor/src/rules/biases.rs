@@ -72,6 +72,7 @@ fn at_limit(flight: &Flight, bias: &Bias, flown: &[Span]) -> Option<Finding> {
         causes: causes(),
         actions: actions(),
         chart: Some(chart),
+        at_s: None,
     })
 }
 
@@ -103,6 +104,7 @@ fn drifting(flight: &Flight, of: BiasOf, flown: &[Span]) -> Option<Finding> {
         causes: causes(),
         actions: actions(),
         chart: Some(chart(flight, of)),
+        at_s: None,
     })
 }
 

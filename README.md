@@ -20,7 +20,7 @@ An autopilot for multirotors and fixed-wing aircraft, in Rust. It is in developm
 It also drives [small robots on wheels](docs/learn/flight/wheels.md), with whatever shows how they move: wheel encoders, visual
 odometry, an IMU or motion capture. And it takes [boats](docs/learn/flight/boats.md) through whole missions.
 
-It is built on four open crates: [`strapdown`](https://github.com/jbrodovsky/strapdown-rs/tree/v2) for navigation and
+It is built on four open crates: [`strapdown`](https://github.com/jbrodovsky/strapdown-rs) for navigation and
 simulation, [`estimate`](https://github.com/jbrodovsky/estimate) for filters,
 [`regulate`](https://github.com/jbrodovsky/regulate) for controllers and
 [`orientate`](https://github.com/jbrodovsky/orientate) for guidance.
@@ -61,11 +61,11 @@ To swap a part, change a word in the config file:
 
 | Part | Key | Choices |
 |---|---|---|
-| Filter | `kind` in `[estimator]` | `"ekf"`, `"ukf"` |
+| Filter | `kind` in `[estimator]` | `"ekf"`, `"ukf"`, `"full_state_ekf"` |
 | Law that steers along the path | `kind` in `[guidance]` | `"vector-field"`, `"line-of-sight"`, `"integral-line-of-sight"`, `"pure-pursuit"` |
 | Attitude controller | `kind` in `[controller]` | `"geometric"`, `"pid"` |
 
-All 32 combinations of these with the two vehicles fly in the tests. A part of your own is a trait to implement:
+All 32 combinations of these with the two vehicles and the first two filters fly in the tests. A part of your own is a trait to implement:
 [here is an example of each](crates/brant-flight/README.md#parts-of-your-own).
 
 ## A robot in rooms

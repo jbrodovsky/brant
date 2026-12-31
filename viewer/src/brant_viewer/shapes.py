@@ -1,9 +1,11 @@
 """Meshes for what a log has to draw, in metres north, east and up of its frame."""
 
+from io import BytesIO
 from itertools import pairwise
 
 import numpy as np
 import rerun as rr
+from PIL import Image
 from strapdown_viewer.geometry import Array
 
 
@@ -45,12 +47,13 @@ def triangulated(corners: Array) -> Array:
     return np.array([*triangles, left])
 
 
-def surface(south_west: Array, step: float, heights: Array) -> tuple[Array, Array]:
+def surface(south_west: Array, step: float | list[float], heights: Array) -> tuple[Array, Array]:
     """The mesh of heights on a grid, row by row from the south, each from the west."""
     rows, columns = heights.shape
+    step_north, step_east = np.broadcast_to(step, 2)
     north, east = np.meshgrid(np.arange(rows), np.arange(columns), indexing="ij")
     vertices = np.column_stack(
-        [south_west[0] + step * north.ravel(), south_west[1] + step * east.ravel(), heights.ravel()]
+        [south_west[0] + step_north * north.ravel(), south_west[1] + step_east * east.ravel(), heights.ravel()]
     )
     corner = (np.arange(rows - 1)[:, None] * columns + np.arange(columns - 1)).ravel()
     lower = np.column_stack([corner, corner + 1, corner + columns])
@@ -83,6 +86,21 @@ def mesh(vertices: Array, triangles: Array, colour: int) -> rr.Mesh3D:
     normals[normals[:, 2] > 0.0] *= -1.0
     return rr.Mesh3D(
         vertex_positions=faces.reshape(-1, 3), vertex_normals=np.repeat(normals, 3, axis=0), albedo_factor=colour
+    )
+
+
+def pictured(vertices: Array, triangles: Array, places_on_it: Array, jpeg: bytes) -> rr.Mesh3D:
+    """A mesh with a picture on it.
+
+    The places on the picture go from 0 to 1, right and down from its upper left. The sun shines on it already, so
+    it gets no more light here.
+    """
+    picture = np.asarray(Image.open(BytesIO(jpeg)).convert("RGB"))
+    return rr.Mesh3D(
+        vertex_positions=vertices,
+        triangle_indices=triangles,
+        vertex_texcoords=places_on_it,
+        albedo_texture=picture,
     )
 
 

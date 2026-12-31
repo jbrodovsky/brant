@@ -18,6 +18,14 @@ pub enum WorldError {
         /// Why not.
         source: io::Error,
     },
+    /// A picture isn't one.
+    #[error("can't read {path}: {source}")]
+    Picture {
+        /// The file.
+        path: PathBuf,
+        /// Why not.
+        source: image::ImageError,
+    },
     /// The TOML of a floor plan or of surroundings isn't right.
     #[error("the file isn't right: {0}")]
     Toml(#[from] toml::de::Error),

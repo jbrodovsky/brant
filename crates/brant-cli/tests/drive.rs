@@ -8,7 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{self, Command};
 
-use brant_cli::config::{DriveFile, DriveRouteConfig, MapConfig, Output, PlaceConfig};
+use brant_cli::config::{DriveFile, DriveRouteConfig, MapConfig, MavlinkConfig, Output, PlaceConfig};
 use brant_cli::drive::{
     Area, DriveConfig, DriveError, DriveStart, DriveSummary, ScanRecord, Stopped, Sweep, run, run_extended, run_with,
 };
@@ -75,6 +75,7 @@ fn drive(plan: &str, goals: &[[f64; 2]], output: &Path) -> DriveConfig {
         motion: MotionSensors::wheels(),
         lidar: LidarConfig::small(),
         seed: 1,
+        signals: None,
         output: Output::new(output.to_owned()),
     }
 }
@@ -1058,6 +1059,31 @@ fn largest_way(places: &[(f64, Vector2<f64>)], from: f64, to: f64) -> f64 {
     let mut within = places.iter().filter(|(time, _)| (from..to).contains(time));
     let (_, first) = within.next().unwrap();
     within.map(|(_, place)| (place - first).norm()).fold(0.0, f64::max)
+}
+
+#[test]
+fn a_robot_whose_drive_is_stopped_writes_what_it_has() {
+    let mut config = drive(TWO_ROOMS, &[], &folder("stopped"));
+    let mavlink = MavlinkConfig {
+        listen: "127.0.0.1:0".to_owned(),
+        speed: 100.0,
+        ..MavlinkConfig::default()
+    };
+    let pace = mavlink.pace.clone();
+    config.mavlink = Some(mavlink);
+    let summary = run_with(&config, |robot, seen| {
+        if robot.now() == Micros(3_000_000) {
+            pace.obey("stop").unwrap();
+        }
+        seen
+    });
+    let summary = summary.unwrap();
+    assert_eq!(summary.stopped, Some(Stopped::Asked), "{summary}");
+    assert!(summary.duration.as_seconds() < 10.0, "{summary}");
+    // A robot that hasn't moved has no map yet.
+    let output = &config.output.folder;
+    assert!(output.join("track.svg").exists());
+    assert!(LogReader::open(&output.join("drive.mcap")).unwrap().count() > 100);
 }
 
 #[test]

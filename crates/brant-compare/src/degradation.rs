@@ -364,7 +364,7 @@ mod tests {
     #[test]
     fn an_estimator_that_knows_its_imu_by_name_is_told_too() {
         let mut config = config();
-        config.estimator.imu = Some(strapdown_physics::ImuModel::Bmi088);
+        config.estimator.imu = Some(strapdown_physics::ImuModel::Bmi088.into());
         config.estimator.accel_noise_m_s2_per_sqrt_hz = None;
         config.estimator.gyro_noise_rad_s_per_sqrt_hz = None;
         config.estimator.imu_noise_scale = Some(5.0);

@@ -139,6 +139,7 @@ pub fn ins_config() -> InsConfig {
             mag_bias: MagBiasWalk::per_root_hour::<magnetic_flux_density::microtesla>(0.0),
             // Only for an airspeed sensor, which this vehicle has not.
             wind: WindWalk::LIGHT_TURBULENCE,
+            blocks: strapdown::BlockNoise::DEFAULT,
         })
     }
 }

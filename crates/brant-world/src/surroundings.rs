@@ -5,11 +5,12 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use strapdown::PlanarPose;
-use strapdown::nalgebra::{Rotation2, Vector2};
+use strapdown::nalgebra::{Rotation2, Vector2, Vector3};
 use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length::meter;
 
 use crate::geometry::{Place, Wall, goes_through};
+use crate::terrain::Terrain;
 use crate::{FloorPlan, WorldError};
 
 /// What is around a vehicle: walls, pillars, buildings, hills and the water.
@@ -79,6 +80,9 @@ pub struct Surroundings {
     /// Round hills on ground that is level.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hill: Vec<Hill>,
+    /// Real ground in place of the level one, for a flight on the Earth. `None` is level ground.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terrain: Option<Terrain>,
     /// How the water moves. `None` is still water, or none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub water: Option<MovingWater>,
@@ -139,7 +143,8 @@ pub struct Block {
     pub top_m: Option<f64>,
 }
 
-/// A round hill. It gets lower from its top on, and ends level with the ground around it, which is at zero.
+/// A round hill. It gets lower from its top on, and ends level with the ground around it, which is at zero without a
+/// [`Terrain`].
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Hill {
@@ -244,7 +249,7 @@ pub struct SurroundingsError {
 }
 
 /// Something upright: where it stands, and between which heights.
-struct Upright<'a> {
+pub(crate) struct Upright<'a> {
     kind: &'static str,
     number: usize,
     name: &'a Option<String>,
@@ -290,6 +295,20 @@ impl Upright<'_> {
         }
     }
 
+    /// The same for many rays.
+    pub(crate) fn as_solid(&self) -> Solid {
+        let lid = match self.shape {
+            Shape::Corners(corners, true) => Some(Lid::Corners(corners.to_vec())),
+            Shape::Corners(_, false) => None,
+            Shape::Circle(middle, radius) => Some(Lid::Circle(middle, radius)),
+        };
+        Solid {
+            walls: self.walls(),
+            lid,
+            heights: self.heights,
+        }
+    }
+
     /// Its sides as walls.
     fn walls(&self) -> Vec<Wall> {
         match self.shape {
@@ -303,6 +322,62 @@ impl Upright<'_> {
             kind: self.kind,
             number: self.number,
             name: self.name.clone(),
+        }
+    }
+}
+
+/// Something upright as its sides, its top and its bottom.
+#[derive(Clone, Debug)]
+pub(crate) struct Solid {
+    walls: Vec<Wall>,
+    /// What its top and its bottom look like from above. `None` for a wall without a thickness.
+    lid: Option<Lid>,
+    heights: [f64; 2],
+}
+
+#[derive(Clone, Debug)]
+enum Lid {
+    Corners(Vec<[f64; 2]>),
+    Circle(Vector2<f64>, f64),
+}
+
+impl Solid {
+    /// How far a ray goes until it meets this, the direction that points out of it there, and where that is on its surface. All are in
+    /// metres north, east and up, and `direction` is one metre long.
+    pub(crate) fn first_hit(
+        &self,
+        origin: Vector3<f64>,
+        direction: Vector3<f64>,
+    ) -> Option<(f64, Vector3<f64>, Vector2<f64>)> {
+        let sides = self.walls.iter().zip(1_u32..).filter_map(|(wall, number)| {
+            let level = direction.xy().norm();
+            let distance = wall.distance_along(origin.xy(), direction.xy() / level)? / level;
+            let place = origin + direction * distance;
+            let [bottom, top] = self.heights;
+            let along = wall.to - wall.from;
+            let normal = Vector3::new(-along.y, along.x, 0.0).normalize();
+            let on_surface = Vector2::new((place.xy() - wall.from).norm() + 100.0 * f64::from(number), place.z);
+            // A ray can come from either side.
+            let outwards = -normal * normal.dot(&direction).signum();
+            (bottom..=top)
+                .contains(&place.z)
+                .then_some((distance, outwards, on_surface))
+        });
+        let lids = self.heights.iter().filter_map(|height| {
+            let distance = (height - origin.z) / direction.z;
+            let place = (origin + direction * distance).xy();
+            let is_met = distance.is_finite() && distance >= 0.0 && self.lid.as_ref()?.covers(place);
+            is_met.then(|| (distance, Vector3::z() * -direction.z.signum(), place))
+        });
+        sides.chain(lids).min_by(|one, other| one.0.total_cmp(&other.0))
+    }
+}
+
+impl Lid {
+    fn covers(&self, place: Vector2<f64>) -> bool {
+        match self {
+            Self::Corners(corners) => surrounds(corners, place),
+            Self::Circle(middle, radius) => (place - middle).norm() <= *radius,
         }
     }
 }
@@ -405,14 +480,24 @@ fn heights(bottom: Option<f64>, top: Option<f64>) -> [f64; 2] {
 }
 
 impl Surroundings {
-    /// Reads a description from the text of a TOML file.
+    /// Reads a description from the text of a TOML file. The files of a [`Terrain`] are then relative to the folder in which the
+    /// program runs.
     ///
     /// # Errors
     ///
-    /// Returns [`WorldError::Toml`] if the text isn't such a description, and otherwise the error of [`check`](Self::check).
+    /// Returns [`WorldError::Toml`] if the text isn't such a description, the errors of [`load`](Self::load) for the files of a
+    /// [`Terrain`], and otherwise the error of [`check`](Self::check).
     pub fn from_toml(text: &str) -> Result<Self, WorldError> {
-        let surroundings: Self = toml::from_str(text)?;
+        Self::from_toml_in(text, Path::new(""))
+    }
+
+    /// The same with the files of a [`Terrain`] relative to `folder`.
+    fn from_toml_in(text: &str, folder: &Path) -> Result<Self, WorldError> {
+        let mut surroundings: Self = toml::from_str(text)?;
         surroundings.check()?;
+        if let Some(terrain) = &mut surroundings.terrain {
+            terrain.read(folder)?;
+        }
         Ok(surroundings)
     }
 
@@ -420,9 +505,12 @@ impl Surroundings {
     ///
     /// # Errors
     ///
-    /// Returns [`WorldError::Read`] if the file can't be read, and otherwise the errors of [`from_toml`](Self::from_toml).
+    /// Returns [`WorldError::Read`] if the file or one that it names can't be read, [`WorldError::Picture`] if such a one isn't a
+    /// picture, and otherwise the errors of [`from_toml`](Self::from_toml).
     pub fn load(path: impl AsRef<Path>) -> Result<Self, WorldError> {
-        Self::from_toml(&crate::error::read(path.as_ref())?)
+        let path = path.as_ref();
+        let folder = path.parent().unwrap_or(path);
+        Self::from_toml_in(&crate::error::read(path)?, folder)
     }
 
     /// The text of a file from which the same description can be read, bit for bit.
@@ -452,6 +540,12 @@ impl Surroundings {
                 problem,
             })?;
         }
+        if let Some(terrain) = &self.terrain {
+            terrain.check().map_err(|problem| SurroundingsError {
+                part: "[terrain]".into(),
+                problem,
+            })?;
+        }
         self.water
             .map_or(Ok(()), |water| water.check())
             .map_err(|problem| SurroundingsError {
@@ -476,7 +570,8 @@ impl Surroundings {
     /// nothing, and also if a number of the pose, the height or the body isn't finite.
     ///
     /// **It only looks at this moment.** So ask often enough that the vehicle can't jump through a wall, such as every 10 ms.
-    /// It takes the vehicle to be level, and looks for a hill only below its middle.
+    /// It takes the vehicle to be level, and looks for a hill only below its middle. The ground itself, with its
+    /// [`terrain`](Self::terrain), is no obstacle: a vehicle can stand on it.
     pub fn touched_by(&self, body: &Body, pose: &PlanarPose, height: Length) -> Option<Touched> {
         self.solid_touched_by(body, pose, height).or_else(|| {
             let [bottom, _] = body.reach_at(height)?;
@@ -520,9 +615,10 @@ impl Surroundings {
 
     /// The first hill that is higher at `place` than `height`. The ground around the hills is none of them.
     fn hill_below(&self, place: Vector2<f64>, height: f64) -> Option<Touched> {
+        let level = self.terrain_at(place);
         let is_higher = |hill: &Hill| {
-            let ground = hill.height_at(place);
-            ground > 0.0 && ground >= height
+            let rise = hill.height_at(place);
+            rise > 0.0 && level + rise >= height
         };
         let (number, hill) = (1..).zip(&self.hill).find(|(_, hill)| is_higher(hill))?;
         Some(Touched {
@@ -532,9 +628,24 @@ impl Surroundings {
         })
     }
 
-    /// How high the ground is at a place, north and east in metres: that of the highest hill there, or zero.
+    /// How high the ground is at a place, north and east in metres: that of the terrain, or zero, and on it the highest hill
+    /// there.
     pub fn ground_at(&self, place: Vector2<f64>) -> f64 {
-        self.hill.iter().map(|hill| hill.height_at(place)).fold(0.0, f64::max)
+        let hills = self.hill.iter().map(|hill| hill.height_at(place));
+        self.terrain_at(place) + hills.fold(0.0, f64::max)
+    }
+
+    /// How much the ground rises over a metre at most, with its hills.
+    pub(crate) fn steepness(&self) -> f64 {
+        // The steepest place of a hill is at 1/sqrt(3) of the way to its foot.
+        let steepest = |hill: &Hill| 16.0 / (3.0 * 3.0f64.sqrt()) * hill.height_m / hill.width_m;
+        let hills = self.hill.iter().map(steepest).fold(0.0, f64::max);
+        self.terrain.as_ref().map_or(0.0, Terrain::steepness) + hills
+    }
+
+    /// How high the ground is there without the hills: that of the terrain, or zero.
+    pub fn terrain_at(&self, place: Vector2<f64>) -> f64 {
+        self.terrain.as_ref().map_or(0.0, |terrain| terrain.height_at(place))
     }
 
     /// What of the walls, pillars and blocks is anywhere between two heights, as walls seen from above. A robot in rooms meets
@@ -548,7 +659,7 @@ impl Surroundings {
     }
 
     /// Whatever stands there, but the hills.
-    fn solids(&self) -> impl Iterator<Item = Upright<'_>> {
+    pub(crate) fn solids(&self) -> impl Iterator<Item = Upright<'_>> {
         let walls = (1..).zip(&self.wall).map(|(number, wall)| Upright {
             kind: "wall",
             number,
