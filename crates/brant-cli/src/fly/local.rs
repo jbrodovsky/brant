@@ -13,7 +13,7 @@ use super::error::{FlightError, Section};
 use super::sensors;
 use super::world::Outages;
 use crate::config::{
-    ArmingConfig, EstimatorConfig, EstimatorKind, LocalFrameConfig, NavigationStartConfig, OutageConfig,
+    ArmingConfig, EstimatorConfig, EstimatorKind, LocalFrameConfig, MavlinkConfig, NavigationStartConfig, OutageConfig,
     PoseSensorConfig, SensorsConfig,
 };
 use crate::planar::start_on;
@@ -32,11 +32,13 @@ pub(super) struct LocalFrame {
     is_assigned: bool,
     pose: Option<PoseErrors>,
     shows_height: bool,
+    /// Whether a program beside the vehicle tells it where it is.
+    has_outside_source: bool,
     outages: Outages,
 }
 
 impl LocalFrame {
-    pub(super) fn new(config: &LocalFrameConfig) -> Result<Self, FlightError> {
+    pub(super) fn new(config: &LocalFrameConfig, mavlink: Option<&MavlinkConfig>) -> Result<Self, FlightError> {
         let section = Section::new("[navigation.start]");
         let start = &config.start;
         let meters = |key, number| {
@@ -51,6 +53,7 @@ impl LocalFrame {
         ];
         NavigationStartConfig::check_distance([start.north_m, start.east_m, start.ground_m])
             .map_err(|problem| section.refuse(problem))?;
+        let has_outside_source = MavlinkConfig::gives_positions(mavlink);
         let largest = NavigationStartConfig::LARGEST_HEADING_DEG;
         let heading = section.within("heading_deg", start.heading_deg, &(-largest..=largest))?;
         Ok(Self {
@@ -60,7 +63,10 @@ impl LocalFrame {
             heading: Angle::new::<angle::degree>(heading),
             is_assigned: config.is_assigned,
             pose: config.pose.as_ref().map(sensors::pose_errors).transpose()?,
-            shows_height: config.pose.is_some_and(|pose: PoseSensorConfig| pose.shows_height),
+            shows_height: config
+                .pose
+                .map_or(has_outside_source, |pose: PoseSensorConfig| pose.shows_height),
+            has_outside_source,
             outages: Outages::without(config.pose_outage, config.height_outage)?,
         })
     }
@@ -127,11 +133,23 @@ impl LocalFrame {
             && Self::check_outages(outages).is_ok()
     }
 
+    /// Refuses a start that nothing shows: the autopilot only looks for it in the poses of the `[navigation.pose]`.
+    fn check_outside_source(&self) -> Result<(), FlightError> {
+        if self.has_outside_source && self.pose.is_none() && !self.is_assigned {
+            let problem = "assigned: with positions from `[mavlink.odometry]`, the vehicle has to be told its start. Remove `assigned = \
+                           false`";
+            return Err(Section::new("[navigation.start]").refuse(problem));
+        }
+        Ok(())
+    }
+
     /// Refuses a vehicle in the air that nothing shows its height or its place. It would never take off.
     pub(super) fn check_in_the_air(&self, sensors: &SensorsConfig) -> Result<(), FlightError> {
-        if self.pose.is_none() {
+        self.check_outside_source()?;
+        if self.pose.is_none() && !self.has_outside_source {
             let problem = "it is missing. In a local frame, a multirotor needs something that shows its position all the time. \
-                           Its `kind` is `motion-capture`, `tags` or `flat-lidar`";
+                           Its `kind` is `motion-capture`, `tags` or `flat-lidar`. Or let another program send the position, with \
+                           `[mavlink.odometry]`";
             return Err(Section::new("[navigation.pose]").refuse(problem));
         }
         if !self.shows_height && sensors.range.is_none() && sensors.baro.is_none() {
@@ -143,13 +161,14 @@ impl LocalFrame {
 
     /// Refuses a boat that can't find its start, or that only has its IMU.
     pub(super) fn check_afloat(&self, sensors: &SensorsConfig) -> Result<(), FlightError> {
+        self.check_outside_source()?;
         if self.pose.is_none() && !self.is_assigned {
             let problem = "it is missing. In a local frame, a boat finds its start with it: its `kind` is `motion-capture`, `tags` \
                            or `flat-lidar`. Or tell the boat its start in `[navigation.start]`, with `assigned = true`, and add \
                            `[[sensors.odometry]]`";
             return Err(Section::new("[navigation.pose]").refuse(problem));
         }
-        if self.pose.is_none() && sensors.odometry.is_empty() {
+        if self.pose.is_none() && sensors.odometry.is_empty() && !self.has_outside_source {
             let problem = "odometry: with an IMU alone, the boat is lost within seconds. Add `[[sensors.odometry]]` \
                            or `[navigation.pose]`";
             return Err(Section::new("[sensors]").refuse(problem));
