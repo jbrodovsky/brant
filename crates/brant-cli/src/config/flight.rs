@@ -29,7 +29,7 @@ use crate::extension::{Extended, Extension};
 /// use std::path::PathBuf;
 ///
 /// use brant_cli::config::{
-///     ArmingConfig, ControllerConfig, Date, EstimatorConfig, EstimatorKind, FlightConfig,
+///     ArmingConfig, ControllerConfig, Date, EstimatorConfig, EstimatorKind, FailsafeConfig, FlightConfig,
 ///     FlightSource, GuidanceConfig, LateMeasurements, LegConfig, Output, StartConfig, StartUncertaintyConfig,
 ///     FlightVehicleConfig, VehicleKind, WindConfig,
 /// };
