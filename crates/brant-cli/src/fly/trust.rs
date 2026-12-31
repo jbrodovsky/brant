@@ -106,7 +106,7 @@ fn lasting(seconds: f64) -> Result<Micros, FlightError> {
 
 /// Refuses a vehicle that could set out and would be lost at once. The usual limits of a vehicle aren't questioned.
 fn check_order([set_out, go_on]: [&Stated; 2], [to_set_out, to_go_on]: [&HealthLimits; 2]) -> Result<(), FlightError> {
-    let is_stated = |key: fn(&Stated) -> Option<f64>| key(set_out).or(key(go_on)).is_some();
+    let is_stated = |key: fn(&Stated) -> Option<f64>| key(set_out).is_some() || key(go_on).is_some();
     let out_of_order = [
         (
             "position_m",

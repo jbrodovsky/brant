@@ -397,6 +397,7 @@ pub(crate) fn all_missing() -> Vec<Missing> {
     });
     all.extend([true, false].map(|is_silent| Missing::Imu { imu: 2, is_silent }));
     all.push(Missing::TooNoisy { accel: 1.0, gyro: 7.5 });
+    all.push(Missing::RestartUncertainty);
     all.push(Missing::Other);
     all
 }

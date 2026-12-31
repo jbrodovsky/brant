@@ -60,7 +60,7 @@ fn a_number_keeps_all_its_bits() {
 fn the_layout_is_that_of_this_version() {
     let all: Vec<u8> = samples::all().iter().flat_map(frame).collect();
     let checksum = Crc::<u32>::new(&CRC_32_ISCSI).checksum(&all);
-    assert_eq!((VERSION, checksum), (13, 0x7d06_8051), "{checksum:#010x}");
+    assert_eq!((VERSION, checksum), (13, 0xed49_cb92), "{checksum:#010x}");
 }
 
 #[test]

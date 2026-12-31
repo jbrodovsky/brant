@@ -204,7 +204,7 @@ where
     ) -> Result<Self, ControlFault> {
         let plane = config.frame.plane_at(&start.position)?;
         check_begins_at(start, &estimator)?;
-        let goes_by = goes_by(&origin, config.frame, parts.vehicle.can_lose_height());
+        let goes_by = goes_by(origin, config.frame, parts.vehicle.can_lose_height());
         let health = HealthWatch::new(config.health_limits, &estimator.solution(), goes_by)?;
         let watch = Watch {
             health: NavHealth::new(config.lost_limits.uncertainty, &estimator.solution())?,
@@ -739,7 +739,7 @@ fn check_begins_at(start: &StartState, estimator: &impl Estimator) -> Result<(),
 
 /// What a vehicle that starts from `origin` goes by. One that has started from a source always needs measurements. In a local
 /// frame, one that can lose height also needs them if it was only told its start, unless it may go without.
-fn goes_by(origin: &Origin, frame: NavigationFrame, can_lose_height: bool) -> GoesBy {
+fn goes_by(origin: Origin, frame: NavigationFrame, can_lose_height: bool) -> GoesBy {
     if can_lose_height && frame == NavigationFrame::Local && !origin.goes_without {
         return GoesBy::Sources;
     }

@@ -1265,7 +1265,10 @@ mod tests {
         Drive, DriveConfig, DriveError, DriveStart, LONGEST_MAPPING, Rule, SpeedTurn, Stopped, Zone, longest_mapping,
         run, run_with,
     };
-    use crate::config::{DriveRouteConfig, LocalizationConfig, ManoeuvresConfig, MappingConfig, MavlinkConfig, Output};
+    use crate::config::{
+        ArmingConfig, DriveRouteConfig, FailsafeConfig, LocalizationConfig, ManoeuvresConfig, MappingConfig,
+        MavlinkConfig, Output,
+    };
     use crate::fly::Sources;
     use crate::person::{Person, stay};
     use brant_mavlink::mavlink::dialects::common::{MavCmd, MavFrame};

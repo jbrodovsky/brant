@@ -510,7 +510,7 @@ fn a_boat_with_only_an_imu_is_warned_and_sets_out() {
     let warning = sail::warning(&config).unwrap().unwrap();
     assert!(warning.contains("[navigation.pose]"), "{warning}");
     let summary = sail::run(&config).unwrap();
-    assert!(summary.mission.unwrap().failsafes.iter().next().is_some());
+    assert_ne!(summary.mission.unwrap().failsafes, []);
 }
 
 #[test]

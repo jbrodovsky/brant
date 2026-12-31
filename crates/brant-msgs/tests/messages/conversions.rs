@@ -55,6 +55,7 @@ fn all_missing() -> Vec<Missing> {
         },
         time(None),
         Missing::MagneticModel,
+        Missing::RestartUncertainty,
         Missing::FieldTooWeak { sigma: degrees(41.0) },
         Missing::MagBiasTooLarge { sigma: degrees(23.0) },
         Missing::Disturbed {

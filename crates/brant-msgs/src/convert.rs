@@ -459,6 +459,7 @@ impl From<strapdown::Missing> for Missing {
                 sigma_deg: degrees(sigma),
             },
             strapdown::Missing::MagneticModel => Self::MagneticModel,
+            strapdown::Missing::RestartUncertainty => Self::RestartUncertainty,
             strapdown::Missing::MagSamples(problem) => Self::MagSamples(problem.into()),
             strapdown::Missing::FieldTooWeak { sigma } => Self::FieldTooWeak {
                 sigma_deg: degrees(sigma),
@@ -528,6 +529,7 @@ impl Missing {
                 sigma: degrees(sigma_deg),
             },
             Self::MagneticModel => strapdown::Missing::MagneticModel,
+            Self::RestartUncertainty => strapdown::Missing::RestartUncertainty,
             Self::MagSamples(problem) => strapdown::Missing::MagSamples(problem.into()),
             Self::FieldTooWeak { sigma_deg } => strapdown::Missing::FieldTooWeak {
                 sigma: degrees(sigma_deg),

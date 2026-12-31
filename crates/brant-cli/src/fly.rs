@@ -833,6 +833,51 @@ fn events_up_to_sample(
     Ok(events)
 }
 
+/// Legs have no commander, which would hold the limits of `[arming]` and `[failsafe]`.
+fn refuse_limits_for_legs(config: &FlightConfig) -> Result<(), FlightError> {
+    if !config.arming.is_usual() {
+        return Err(Section::new("[arming]").refuse("it is for a flight from the ground, and legs begin in the air"));
+    }
+    if config.failsafe != FailsafeConfig::USUAL {
+        return Err(Section::new("[failsafe]").refuse("legs have no failsafe. It is for a mission"));
+    }
+    Ok(())
+}
+
+/// What shows a vehicle that waits on the Earth its start.
+fn shown_at_the_start(config: &FlightConfig) -> Shown {
+    let outside = config.mavlink.as_ref().and_then(|mavlink| mavlink.odometry.as_ref());
+    Shown::on_the_earth(&config.sensors_on_board(), outside.is_some())
+}
+
+/// What to say if nothing shows a flight where it is.
+fn no_position_warning(config: &FlightConfig) -> Option<String> {
+    let is_shown = config
+        .local_frame
+        .as_ref()
+        .map_or_else(|| shown_at_the_start(config).position, |frame| frame.pose.is_some());
+    (!is_shown).then(|| {
+        let missing = if config.local_frame.is_some() {
+            "Add `[navigation.pose]`, such as motion capture, tags or a lidar"
+        } else {
+            "Add `[sensors.gnss]`, or let another program send positions, with `[mavlink.odometry]`"
+        };
+        format!(
+            "nothing shows the vehicle its position, so that gets more uncertain until `[failsafe]` brings the vehicle down. {missing}{}",
+            no_height_warning(config)
+        )
+    })
+}
+
+/// What to add if nothing shows the height either.
+fn no_height_warning(config: &FlightConfig) -> &'static str {
+    let sensors = config.sensors_on_board();
+    if sensors.baro.is_some() || sensors.range.is_some() {
+        return "";
+    }
+    ". Nothing shows its height either, so it doesn't know how fast it comes down, and may never land. Add `[sensors.baro]`"
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -943,49 +988,4 @@ mod tests {
         }
         fs::remove_dir_all(&config.output.folder).unwrap();
     }
-}
-
-/// Legs have no commander, which would hold the limits of `[arming]` and `[failsafe]`.
-fn refuse_limits_for_legs(config: &FlightConfig) -> Result<(), FlightError> {
-    if !config.arming.is_usual() {
-        return Err(Section::new("[arming]").refuse("it is for a flight from the ground, and legs begin in the air"));
-    }
-    if config.failsafe != FailsafeConfig::USUAL {
-        return Err(Section::new("[failsafe]").refuse("legs have no failsafe. It is for a mission"));
-    }
-    Ok(())
-}
-
-/// What shows a vehicle that waits on the Earth its start.
-fn shown_at_the_start(config: &FlightConfig) -> Shown {
-    let outside = config.mavlink.as_ref().and_then(|mavlink| mavlink.odometry.as_ref());
-    Shown::on_the_earth(&config.sensors_on_board(), outside.is_some())
-}
-
-/// What to say if nothing shows a flight where it is.
-fn no_position_warning(config: &FlightConfig) -> Option<String> {
-    let is_shown = config
-        .local_frame
-        .as_ref()
-        .map_or_else(|| shown_at_the_start(config).position, |frame| frame.pose.is_some());
-    (!is_shown).then(|| {
-        let missing = if config.local_frame.is_some() {
-            "Add `[navigation.pose]`, such as motion capture, tags or a lidar"
-        } else {
-            "Add `[sensors.gnss]`, or let another program send positions, with `[mavlink.odometry]`"
-        };
-        format!(
-            "nothing shows the vehicle its position, so that gets more uncertain until `[failsafe]` brings the vehicle down. {missing}{}",
-            no_height_warning(config)
-        )
-    })
-}
-
-/// What to add if nothing shows the height either.
-fn no_height_warning(config: &FlightConfig) -> &'static str {
-    let sensors = config.sensors_on_board();
-    if sensors.baro.is_some() || sensors.range.is_some() {
-        return "";
-    }
-    ". Nothing shows its height either, so it doesn't know how fast it comes down, and may never land. Add `[sensors.baro]`"
 }

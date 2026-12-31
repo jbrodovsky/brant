@@ -485,6 +485,9 @@ pub enum Missing {
         /// The same for its gyroscope.
         gyro: f32,
     },
+    /// The flight before ended without a usable uncertainty of the position or the heading that somebody had stated. They have to
+    /// state it again.
+    RestartUncertainty,
     /// Something for which this version of the protocol has no word. `strapdown` can add reasons.
     Other,
 }
