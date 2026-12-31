@@ -1,6 +1,7 @@
 //! Brings a robot to a goal on a map, from scan to scan.
 
 use std::borrow::Cow;
+use std::ops::RangeInclusive;
 use std::sync::Arc;
 
 use brant_map::{GridConfig, OccupancyGrid, ScanPoints};
@@ -53,7 +54,17 @@ pub struct GuideConfig {
     pub replan: Time,
     /// If it hasn't come nearer to the goal for this long, it gives up.
     pub patience: Time,
+    /// How many speeds it tries in each step, evenly spread over what it can reach until the next scan, from 3 to 100. With many, each
+    /// step takes longer. With few, the robot is slower, and may not get to its goal at all.
+    pub speeds_tried: u32,
+    /// How many turn rates it tries with each of these speeds, from 3 to 100.
+    pub turns_tried: u32,
+    /// How far ahead it follows each of them. The farther, the longer it takes to its goals.
+    pub look_ahead: Time,
 }
+
+/// How many speeds or turn rates can be tried.
+const TRIED: RangeInclusive<u32> = 3..=100;
 
 impl GuideConfig {
     /// For a small robot of this shape that can turn on the spot, with a lidar that turns ten times a second: 0.5 m/s, turns of
@@ -75,7 +86,19 @@ impl GuideConfig {
             interval: Time::new::<second>(0.1),
             replan: Time::new::<second>(0.5),
             patience: Time::new::<second>(10.0),
+            speeds_tried: 7,
+            turns_tried: 21,
+            look_ahead: Time::new::<second>(1.5),
         }
+    }
+
+    /// Whether a robot can be guided with these settings.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`NavError`] that names the setting that is wrong.
+    pub fn check(&self) -> Result<(), NavError> {
+        self.limits().map(drop)
     }
 
     pub(crate) fn limits(&self) -> Result<Limits, NavError> {
@@ -93,6 +116,9 @@ impl GuideConfig {
             nearness: self.nearness.get::<meter>(),
             alignment: self.alignment.get::<radian>(),
             interval: self.interval.get::<second>(),
+            speeds: self.speeds_tried,
+            turns: self.turns_tried,
+            ahead: self.look_ahead.get::<second>(),
         };
         for (number, what) in [
             (limits.speed, "speed of the robot"),
@@ -107,8 +133,14 @@ impl GuideConfig {
             (limits.interval, "time between two scans"),
             (self.replan.get::<second>(), "time between two plans"),
             (self.patience.get::<second>(), "patience"),
+            (limits.ahead, "time to look ahead"),
         ] {
             check_positive(number, what)?;
+        }
+        if !TRIED.contains(&limits.speeds) || !TRIED.contains(&limits.turns) {
+            return Err(NavError::Invalid {
+                what: "number of speeds or turn rates to try: from 3 to 100",
+            });
         }
         if !limits.can_be_checked() {
             return Err(NavError::Invalid {

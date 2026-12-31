@@ -66,6 +66,9 @@ pub(super) fn generate() -> Result<()> {
                     "CameraSensorConfig",
                     "LidarSensorConfig",
                     "DriveRouteConfig",
+                    "MappingConfig",
+                    "LocalizationConfig",
+                    "ManoeuvresConfig",
                     "MountingConfig",
                     "TagUncertaintyConfig",
                     "TagsConfig",
@@ -146,6 +149,7 @@ fn source_items(manifest: &Path) -> Result<BTreeMap<String, Item>> {
         "mavlink",
         "mission",
         "record",
+        "robot",
         "tags",
         "navigation",
     ]

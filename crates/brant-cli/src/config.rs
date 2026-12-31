@@ -23,6 +23,7 @@ mod navigation;
 mod pace;
 mod parts;
 mod record;
+mod robot;
 mod route;
 mod sail;
 mod sections;
@@ -46,8 +47,8 @@ use flight::FlightFile;
 use sail::SailFile;
 
 pub use drive::{
-    CoverConfig, DockConfig, DriveFile, DriveRouteConfig, DriveSource, LaneConfig, MapConfig, PlaceConfig, RobotConfig,
-    RobotKind, ZoneConfig,
+    CoverConfig, DockConfig, DriveFile, DriveSource, LaneConfig, MapConfig, PlaceConfig, RobotConfig, RobotKind,
+    ZoneConfig,
 };
 pub use flight::{
     ArmingConfig, ControllerConfig, FixedWingResponseConfig, FlightConfig, FlightSource, FlightVehicleConfig,
@@ -63,6 +64,7 @@ pub use navigation::{FrameKind, NavigationConfig, NavigationStartConfig, OriginC
 pub use pace::{PaceControl, PaceError};
 pub(crate) use parts::files_of;
 pub use record::{ImuChipConfig, MocapConfig, MocapUp, ReceiverConfig, RecordConfig, SensorAxis, StartHeadingConfig};
+pub use robot::{DriveRouteConfig, LocalizationConfig, ManoeuvresConfig, MappingConfig};
 pub use route::{
     GoalConfig, GroundConfig, HillConfig, InlineRouteConfig, RouteConfig, RoutePlanConfig, RouteStartConfig,
 };

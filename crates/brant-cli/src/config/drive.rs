@@ -9,9 +9,9 @@ use super::navigation::not_on_the_earth;
 use super::sections::{numbered_sections, part_section};
 use super::sensors::SensorsSection;
 use super::{
-    ConfigError, EstimatorConfig, EstimatorSection, FrameKind, HasEstimator, ImuChipConfig, MavlinkConfig, MocapConfig,
-    NavigationConfig, Output, Read, ReceiverConfig, SensorsConfig, SignalsConfig, StartHeadingConfig, parts,
-    read_file_and,
+    ConfigError, DriveRouteConfig, EstimatorConfig, EstimatorSection, FrameKind, HasEstimator, ImuChipConfig,
+    LocalizationConfig, ManoeuvresConfig, MappingConfig, MavlinkConfig, MocapConfig, NavigationConfig, Output, Read,
+    ReceiverConfig, SensorsConfig, SignalsConfig, StartHeadingConfig, parts, read_file_and,
 };
 use crate::extension::{Extended, Extension};
 
@@ -20,7 +20,8 @@ use crate::extension::{Extended, Extension};
 ///
 /// [`DriveConfig`](crate::drive::DriveConfig) is what [`run`](crate::drive::run) takes, and this can be turned into it
 /// when `[source]` is simulated. When `[source]` has `kind = "recording"` or `kind = "hardware"`, simulation-only
-/// sections (`[vehicle]`, `[[goal]]`, `[[zone]]`, `[[lane]]`, `[cover]`, `[dock]`, `[route]`) may be omitted.
+/// sections (`[vehicle]`, `[[goal]]`, `[[zone]]`, `[[lane]]`, `[cover]`, `[dock]`, `[route]`, `[localization]`,
+/// `[manoeuvres]`) may be omitted.
 ///
 /// # Examples
 ///
@@ -105,9 +106,18 @@ pub struct DriveFile {
     /// The ground station that plans a mission or steers the robot, in place of the goals.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub mavlink: Option<MavlinkConfig>,
-    /// Route planning preferences for driving on the map.
+    /// How the robot plans its way on the map and drives along it.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub route: Option<DriveRouteConfig>,
+    /// How it makes its map.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub mapping: Option<MappingConfig>,
+    /// How it finds itself on a map that it has.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub localization: Option<LocalizationConfig>,
+    /// How its autopilot drives the mission of a ground station, and when the robot counts as still.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub manoeuvres: Option<ManoeuvresConfig>,
     /// Writes what is on the wires of the control loops into the log, for a program that shows them. Without it, the log
     /// has nothing about them.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
@@ -147,6 +157,9 @@ impl DriveFile {
             dock: None,
             mavlink: None,
             route: None,
+            mapping: None,
+            localization: None,
+            manoeuvres: None,
             signals: None,
             output: Output::new(folder),
         }
@@ -177,6 +190,9 @@ impl DriveFile {
             dock: None,
             mavlink: None,
             route: None,
+            mapping: None,
+            localization: None,
+            manoeuvres: None,
             signals: None,
             output: Output::new(folder),
         }
@@ -284,6 +300,15 @@ pub(super) struct DriveSections {
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     route: Option<DriveRouteConfig>,
     #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    mapping: Option<MappingConfig>,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    localization: Option<LocalizationConfig>,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    manoeuvres: Option<ManoeuvresConfig>,
+    #[serde(default)]
     /// Writes what is on the wires of the control loops into the log, for a program that shows them. Without it, the log
     /// has nothing about them.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
@@ -363,6 +388,9 @@ impl DriveSections {
             dock: self.dock,
             mavlink: self.mavlink,
             route: self.route,
+            mapping: self.mapping,
+            localization: self.localization,
+            manoeuvres: self.manoeuvres,
             signals: self.signals,
             output: self.output,
         })
@@ -440,26 +468,6 @@ pub enum DriveSource {
         /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
         mocap: Option<MocapConfig>,
     },
-}
-
-/// Route planning preferences for driving on the map.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct DriveRouteConfig {
-    /// How close the robot may come to walls and closed zones, in metres. `None` uses the guide's default (0.05 m).
-    /// Unit: metres. Default: omitted; see the description for its effect.
-    pub clearance_m: Option<f64>,
-    /// How much room to each side the robot prefers when choosing a way, in metres. `None` uses the guide's default
-    /// (0.25 m).
-    /// Unit: metres. Default: omitted; see the description for its effect.
-    pub margin_m: Option<f64>,
-    /// How fast the robot drives at most, in m/s. `None` uses the guide's default (0.5 m/s).
-    /// Unit: m/s. Default: omitted; see the description for its effect.
-    pub speed_m_s: Option<f64>,
-    /// How long the robot tries without getting nearer to a goal before giving it up, in seconds. `None` uses the
-    /// guide's default (10.0 s).
-    /// Unit: seconds. Default: omitted; see the description for its effect.
-    pub patience_s: Option<f64>,
 }
 
 impl<'de> Deserialize<'de> for DriveSource {
