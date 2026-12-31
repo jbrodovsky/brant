@@ -108,7 +108,7 @@ Options:
 ```text
 Let a robot map simulated rooms, or give it a map of them, and have it drive where you say by that map.
 
-It takes a config file with the same sections as that of `fly`, or just --to. The rooms are an office of six, unless there is a floor plan. With the map of an earlier drive in the [map] section of its config, the robot doesn't map them again, but finds itself on it.
+It takes a config file with the same sections as that of `fly`, or just --to. The rooms are an office of six, unless there is a floor plan. With the map of an earlier drive in the [map] section of its config, the robot doesn't map them again, but finds itself on it. With the map.record of that drive, it also maps on.
 
 The folder gets drive.mcap, a log with what the sensors measured, the poses that the robot made of it and the truth, and a plot, track.svg. If the robot has made a map, that is there, too. It is an error if the robot gives a goal up, touches a wall, or stops before its last goal: because its lidar falls silent, it doesn't find itself on its map, or its autopilot gives up. Nor may it fail to come to rest in the end. With `--replay <FILE.mcap>` or `[source] kind = "recording"` in the config, the command replays the recorded drive log through the planar navigator and mapper, writing replay.mcap, map.yaml, map.pgm and track.svg. With `[source] kind = "hardware"`, it reads Linux devices until Ctrl-C and writes a new MCAP log.
 

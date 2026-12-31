@@ -118,7 +118,7 @@ enum Command {
     ///
     /// It takes a config file with the same sections as that of `fly`, or just --to. The rooms are an office of six, unless
     /// there is a floor plan. With the map of an earlier drive in the [map] section of its config, the robot doesn't map them again, but
-    /// finds itself on it.
+    /// finds itself on it. With the map.record of that drive, it also maps on.
     ///
     /// The folder gets drive.mcap, a log with what the sensors measured, the poses that the robot made of it and the truth, and a plot,
     /// track.svg. If the robot has made a map, that is there, too. It is an error if the robot gives a goal up, touches a wall, or stops
