@@ -15,7 +15,7 @@ use super::sensors;
 use super::start_uncertainty;
 use super::world::Outages;
 use crate::config::{
-    ArmingConfig, EstimatorConfig, EstimatorKind, LocalFrameConfig, MavlinkConfig, NavigationStartConfig,
+    ArmingConfig, BlocksConfig, EstimatorConfig, EstimatorKind, LocalFrameConfig, MavlinkConfig, NavigationStartConfig,
     PoseSensorConfig, SensorsConfig, StartUncertaintyConfig,
 };
 use crate::planar::start_on;
@@ -235,6 +235,16 @@ impl LocalNavigation {
         let section = Section::new("[estimator]");
         if settings.kind != EstimatorKind::Ekf {
             return Err(section.refuse("kind: in a local frame, there is only `ekf`"));
+        }
+        if settings.blocks != BlocksConfig::NONE {
+            let problem = "blocks: the navigator for a local frame always has the same states. Remove this";
+            return Err(section.refuse(problem));
+        }
+        if let Some(own) = &settings.own_states {
+            let name = own.states().name;
+            let problem =
+                format!("blocks: the navigator for a local frame can't have the states of `{name}`. Remove them");
+            return Err(section.refuse(problem));
         }
         if settings.scheme != Scheme::Single {
             return Err(section.refuse("scheme: a local frame has no GNSS receivers, so there is only `single`"));

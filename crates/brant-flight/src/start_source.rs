@@ -7,7 +7,7 @@
 
 use strapdown::{Micros, PositionOrigin, SensorSample};
 
-use crate::outside::{MOST_AIDS, deviation_along_ground};
+use crate::outside::{MOST_AIDS, OutsideLimits, deviation_along_ground};
 use crate::ranking::{LARGEST_LEADING_DEVIATION, Rank};
 use crate::{PositionSource, SourceRanking};
 
@@ -76,17 +76,20 @@ impl StartSources {
     }
 
     /// Whether any source that the `ranking` allows is heard `now`.
-    pub(crate) fn hears_any(&self, now: Micros, ranking: &SourceRanking) -> bool {
+    pub(crate) fn hears_any(&self, now: Micros, ranking: &SourceRanking, limits: &OutsideLimits) -> bool {
         let mut recent = self.heard.iter().flatten().filter(|heard| heard.is_recent(now));
-        recent.any(|heard| ranking.allows(heard.source))
+        recent.any(|heard| ranking.allows(limits.ranked(heard.source)))
     }
 
     /// The source to align with `now`. If none is heard, that is the first of the `ranking`, so that the vehicle says
     /// what it waits for. `None` if that names none either: then the alignment knows best what it needs.
-    pub(crate) fn best(&self, now: Micros, ranking: &SourceRanking) -> Option<PositionSource> {
-        let order = |heard: &Heard| -> Option<(bool, bool, Rank)> {
-            let rank = ranking.rank(heard.source)?;
-            Some((!heard.states_good, !heard.is_steady(), rank))
+    /// All receivers of the vehicle in the `limits` have the rank of GNSS, and the first of them comes before the others.
+    pub(crate) fn best(&self, now: Micros, ranking: &SourceRanking, limits: &OutsideLimits) -> Option<PositionSource> {
+        let order = |heard: &Heard| -> Option<(bool, bool, Rank, bool)> {
+            let ranked = limits.ranked(heard.source);
+            let rank = ranking.rank(ranked)?;
+            let is_other_receiver = ranked != heard.source;
+            Some((!heard.states_good, !heard.is_steady(), rank, is_other_receiver))
         };
         let recent = self.heard.iter().flatten().filter(|heard| heard.is_recent(now));
         recent
@@ -143,6 +146,11 @@ mod tests {
         })
     }
 
+    /// The best one for a vehicle with a single receiver.
+    fn best(sources: &StartSources, now: Micros, ranking: &SourceRanking) -> Option<PositionSource> {
+        sources.best(now, ranking, &OutsideLimits::default())
+    }
+
     /// Hears `source` once a second.
     fn hear(sources: &mut StartSources, source: PositionSource, during: core::ops::RangeInclusive<u32>) {
         for second in during {
@@ -157,9 +165,9 @@ mod tests {
     #[test]
     fn if_none_is_heard_it_waits_for_the_first() {
         let sources = StartSources::default();
-        assert_eq!(sources.best(seconds(1.0), &ranking()), Some(FIRST));
+        assert_eq!(best(&sources, seconds(1.0), &ranking()), Some(FIRST));
         assert_eq!(
-            sources.best(seconds(1.0), &SourceRanking::default()),
+            best(&sources, seconds(1.0), &SourceRanking::default()),
             Some(PositionSource::Gnss)
         );
     }
@@ -169,19 +177,19 @@ mod tests {
     fn in_a_local_frame_it_waits_for_no_gnss() {
         let sources = StartSources::default();
         let local = |ranking: SourceRanking| ranking.in_frame(NavigationFrame::Local);
-        assert_eq!(sources.best(seconds(1.0), &local(SourceRanking::default())), None);
+        assert_eq!(best(&sources, seconds(1.0), &local(SourceRanking::default())), None);
         let ranking = SourceRanking::new(&[PositionSource::Gnss, SECOND]).unwrap();
-        assert_eq!(sources.best(seconds(1.0), &local(ranking)), Some(SECOND));
+        assert_eq!(best(&sources, seconds(1.0), &local(ranking)), Some(SECOND));
     }
 
     #[test]
     fn the_best_one_that_is_heard_counts() {
         let mut sources = StartSources::default();
         hear(&mut sources, SECOND, 0..=1);
-        assert_eq!(sources.best(seconds(1.0), &ranking()), Some(SECOND));
+        assert_eq!(best(&sources, seconds(1.0), &ranking()), Some(SECOND));
         // Neither has been heard for long.
         hear(&mut sources, FIRST, 2..=2);
-        assert_eq!(sources.best(seconds(2.0), &ranking()), Some(FIRST));
+        assert_eq!(best(&sources, seconds(2.0), &ranking()), Some(FIRST));
     }
 
     #[test]
@@ -189,9 +197,9 @@ mod tests {
         let mut sources = StartSources::default();
         hear(&mut sources, SECOND, 0..=20);
         hear(&mut sources, FIRST, 16..=20);
-        assert_eq!(sources.best(seconds(20.0), &ranking()), Some(SECOND));
+        assert_eq!(best(&sources, seconds(20.0), &ranking()), Some(SECOND));
         hear(&mut sources, FIRST, 21..=21);
-        assert_eq!(sources.best(seconds(21.0), &ranking()), Some(FIRST));
+        assert_eq!(best(&sources, seconds(21.0), &ranking()), Some(FIRST));
     }
 
     #[test]
@@ -204,7 +212,7 @@ mod tests {
             }
             if second >= 5 {
                 assert_eq!(
-                    sources.best(seconds(second.into()), &ranking()),
+                    best(&sources, seconds(second.into()), &ranking()),
                     Some(SECOND),
                     "{second}"
                 );
@@ -217,8 +225,8 @@ mod tests {
         let mut sources = StartSources::default();
         hear(&mut sources, FIRST, 0..=10);
         hear(&mut sources, SECOND, 0..=20);
-        assert_eq!(sources.best(seconds(15.0), &ranking()), Some(FIRST));
-        assert_eq!(sources.best(seconds(16.0), &ranking()), Some(SECOND));
+        assert_eq!(best(&sources, seconds(15.0), &ranking()), Some(FIRST));
+        assert_eq!(best(&sources, seconds(16.0), &ranking()), Some(SECOND));
     }
 
     /// Nothing can start from it, so a better rank doesn't help it.
@@ -237,8 +245,25 @@ mod tests {
                 };
                 sources.hear(seconds(second.into()), &SensorSample::Gnss(fix));
             }
-            assert_eq!(sources.best(seconds(10.0), &ranking), Some(expected));
+            assert_eq!(best(&sources, seconds(10.0), &ranking), Some(expected));
         }
+    }
+
+    /// The other receivers of the vehicle are GNSS in the ranking, and the alignment still has to know which one it is.
+    #[test]
+    fn a_second_receiver_ranks_as_gnss() {
+        let limits = OutsideLimits {
+            more_receivers: 1,
+            ..OutsideLimits::default()
+        };
+        let only_gnss = SourceRanking::only(&[PositionSource::Gnss]).unwrap();
+        let mut sources = StartSources::default();
+        assert!(!sources.hears_any(seconds(0.0), &only_gnss, &limits));
+        hear(&mut sources, FIRST, 0..=0);
+        assert!(sources.hears_any(seconds(0.0), &only_gnss, &limits));
+        hear(&mut sources, FIRST, 0..=10);
+        hear(&mut sources, SECOND, 0..=10);
+        assert_eq!(sources.best(seconds(10.0), &only_gnss, &limits), Some(FIRST));
     }
 
     #[test]
@@ -248,9 +273,9 @@ mod tests {
         for second in 0..=10 {
             sources.hear(seconds(second.into()), &position(FIRST, 11.0));
         }
-        assert_eq!(sources.best(seconds(10.0), &ranking()), Some(SECOND));
+        assert_eq!(best(&sources, seconds(10.0), &ranking()), Some(SECOND));
         assert_eq!(
-            sources.best(seconds(10.0), &SourceRanking::only(&[FIRST]).unwrap()),
+            best(&sources, seconds(10.0), &SourceRanking::only(&[FIRST]).unwrap()),
             Some(FIRST)
         );
     }
@@ -264,7 +289,7 @@ mod tests {
         }
         let newest = PositionSource::Outside(SourceId(u8::MAX));
         assert_eq!(
-            sources.best(seconds(255.0), &SourceRanking::only(&[newest]).unwrap()),
+            best(&sources, seconds(255.0), &SourceRanking::only(&[newest]).unwrap()),
             Some(newest)
         );
     }

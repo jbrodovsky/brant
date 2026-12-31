@@ -135,6 +135,16 @@ pub struct DriveFile {
 }
 
 impl DriveFile {
+    /// The other files that it reads: its rooms and its map. No report may overwrite them.
+    pub(crate) fn files(&self) -> Vec<&Path> {
+        let rooms = match &self.source {
+            DriveSource::Simulator { rooms, .. } => rooms.as_deref(),
+            DriveSource::Recording { .. } | DriveSource::Hardware { .. } => None,
+        };
+        let map = self.map.as_ref().map(|map| map.file.as_path());
+        rooms.into_iter().chain(map).collect()
+    }
+
     /// A drive through the office with the first seed and the results in `folder`. It has no goal yet.
     pub const fn new(folder: PathBuf) -> Self {
         Self {

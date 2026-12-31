@@ -688,10 +688,14 @@ where
     /// stated counts until a source is heard.
     fn choose_start_source(&mut self) -> bool {
         let is_stated = source_of(self.alignment.position_from()).is_none();
-        if is_stated && !self.start_sources.hears_any(self.now, &self.ranking) {
+        if is_stated
+            && !self
+                .start_sources
+                .hears_any(self.now, &self.ranking, &self.config.outside)
+        {
             return false;
         }
-        let Some(best) = self.start_sources.best(self.now, &self.ranking) else {
+        let Some(best) = self.start_sources.best(self.now, &self.ranking, &self.config.outside) else {
             return false;
         };
         let before = self.alignment.position_from();
