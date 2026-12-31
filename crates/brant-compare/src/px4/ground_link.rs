@@ -15,6 +15,7 @@ use strapdown::uom::si::f64::{Angle, Length};
 use strapdown::uom::si::{angle, length};
 use strapdown::{Geodetic, LatitudeLongitude, Micros};
 
+use super::companion::Believed;
 use super::frames::{Frames, Writer};
 use crate::CompareError;
 use crate::flight::Frame;
@@ -47,17 +48,6 @@ pub(super) enum Stage {
     Armed,
     /// It has been armed, and isn't any more.
     Disarmed,
-}
-
-/// Where PX4 believed that it was at one time.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct Believed {
-    pub(super) time: Micros,
-    pub(super) position: Geodetic,
-    pub(super) position_deviation: Vector3<f64>,
-    /// To the north, to the east and down, in m/s.
-    pub(super) velocity: Vector3<f64>,
-    pub(super) velocity_deviation: Vector3<f64>,
 }
 
 /// The ground station.
@@ -182,7 +172,8 @@ impl GroundLink {
         }))
     }
 
-    fn say(&mut self, message: &MavMessage) -> io::Result<()> {
+    /// Sends `message` to PX4.
+    pub(super) fn say(&mut self, message: &MavMessage) -> io::Result<()> {
         let bytes = self.writer.write(message);
         match self.socket.send(&bytes) {
             // PX4 hasn't opened its port yet.

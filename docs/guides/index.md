@@ -9,7 +9,8 @@ a part. Each guide names the inputs and the result. If you are trying Brant for 
 - [Builds](vehicle/builds.md): build targets, flags and tests.
 - [Record real sensors on Linux](vehicle/hardware.md): log a connected GNSS receiver and IMU.
 - [Making it yours](extending/parts.md): supply control laws, estimators and other parts.
-- [Sources of positions](extending/outside.md), [drivers](extending/drivers.md),
+- [Sources of positions](extending/outside.md), [visual odometry](extending/visual-odometry.md),
+  [3D lidar odometry](extending/lidar-odometry.md), [drivers](extending/drivers.md),
   [timing and driver failures](extending/failures.md), [AprilTags](extending/tags.md) and
   [firmware](extending/firmware.md): connect a vehicle to its surroundings.
 - [Python](cli/python.md) and [QGroundControl](cli/qgroundcontrol.md): use Brant from other tools.
