@@ -383,6 +383,20 @@ where
         Ok(())
     }
 
+    /// Steers along a leg with `law` from now on, in the place of the one before. It starts afresh with every arming, as
+    /// the one before did.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Refusal::Armed`] if the vehicle is armed: the law of a flight stays as it is.
+    pub fn set_course_law(&mut self, law: L) -> Result<(), Refusal> {
+        if self.flight.is_some() {
+            return Err(Refusal::Armed);
+        }
+        self.parts.follower = PathFollower::new(law);
+        Ok(())
+    }
+
     /// The mission that was [loaded](Self::load) last. Its places are measured from where the vehicle is armed.
     pub const fn mission(&self) -> Option<&Mission> {
         self.mission.as_ref()

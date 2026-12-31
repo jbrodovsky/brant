@@ -107,8 +107,8 @@ enum Command {
         /// Write how it went as JSON to this file, too. Also if the flight ends badly.
         #[arg(long, value_name = "FILE.json")]
         json: Option<PathBuf>,
-        /// Obey lines on the standard input while it runs: `pause`, `go on`, and `speed 4` for four seconds in one. It is for a
-        /// program that starts this one, and needs `[mavlink]` in the config.
+        /// Obey lines on the standard input while it runs: `pause`, `go on`, `speed 4` for four seconds in one, and `stop`. If the
+        /// input ends, the run stops, too. It is for a program that starts this one, and needs `[mavlink]` in the config.
         #[arg(long)]
         pace_from_stdin: bool,
     },
@@ -153,8 +153,8 @@ enum Command {
         /// target/replay with --replay).
         #[arg(short, long, value_name = "FOLDER")]
         output: Option<PathBuf>,
-        /// Obey lines on the standard input while it runs: `pause`, `go on`, and `speed 4` for four seconds in one. It is for a
-        /// program that starts this one, and needs `[mavlink]` in the config.
+        /// Obey lines on the standard input while it runs: `pause`, `go on`, `speed 4` for four seconds in one, and `stop`. If the
+        /// input ends, the run stops, too. It is for a program that starts this one, and needs `[mavlink]` in the config.
         #[arg(long)]
         pace_from_stdin: bool,
     },
@@ -191,8 +191,8 @@ enum Command {
         /// Write how it went as JSON to this file, too. Also if the trip ends badly.
         #[arg(long, value_name = "FILE.json")]
         json: Option<PathBuf>,
-        /// Obey lines on the standard input while it runs: `pause`, `go on`, and `speed 4` for four seconds in one. It is for a
-        /// program that starts this one, and needs `[mavlink]` in the config.
+        /// Obey lines on the standard input while it runs: `pause`, `go on`, `speed 4` for four seconds in one, and `stop`. If the
+        /// input ends, the run stops, too. It is for a program that starts this one, and needs `[mavlink]` in the config.
         #[arg(long)]
         pace_from_stdin: bool,
     },
@@ -1056,8 +1056,8 @@ fn watch_diagrams(file: &Path, port: Option<u16>, open: bool) -> Result<Results,
     match ended? {}
 }
 
-/// Lets whoever started this program say how fast the time of the vehicle passes, until the standard input ends. A vehicle whose
-/// time is held then goes on. That is, if it `is_asked` for.
+/// Lets whoever started this program say how fast the time of the vehicle passes. The run stops with the standard input. That is,
+/// if it `is_asked` for.
 fn obey_stdin(is_asked: bool, mavlink: Option<&MavlinkConfig>) -> Result<(), Box<dyn Error>> {
     if !is_asked {
         return Ok(());

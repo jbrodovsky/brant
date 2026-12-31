@@ -2,7 +2,7 @@
 
 The architectural choices you will notice when using or extending Brant, and why they were made. Many are from
 strapdown's
-[design document](https://github.com/jbrodovsky/strapdown-rs/blob/v2/docs/superpowers/specs/2026-12-21-strapdown-v2-design.md),
+[design document](https://github.com/jbrodovsky/strapdown-rs/blob/main/docs/superpowers/specs/2026-12-21-strapdown-v2-design.md),
 because the autopilot was part of strapdown until December 2026.
 
 ## Explanation
@@ -27,7 +27,8 @@ because the autopilot was part of strapdown until December 2026.
 ### Not in Brant
 
 - **A graphical editor for diagrams.** A diagram is written as code, and drawn from it.
-- **Parameters that a ground station can set.** The settings are in the config.
+- **Every setting as a parameter for a ground station.** Only those of `[guidance]` are, and they can be set only while the
+  vehicle is disarmed. The others are in the config.
 - **ROS.** Brant needs none. Maps are saved in files that ROS tools can read.
 - **Dependencies under the GPL, LGPL or AGPL.** Brant itself is under MIT or Apache-2.0, as you like.
 
