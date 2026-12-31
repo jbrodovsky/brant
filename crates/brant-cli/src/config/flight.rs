@@ -31,8 +31,8 @@ use crate::extension::Extended;
 ///
 /// use brant_cli::config::{
 ///     ArmingConfig, ControllerConfig, Date, EstimatorConfig, EstimatorKind, FlightConfig,
-///     FlightSource, GuidanceConfig, LateMeasurements, LegConfig, Output, StartConfig, FlightVehicleConfig, VehicleKind,
-///     WindConfig,
+///     FlightSource, GuidanceConfig, LateMeasurements, LegConfig, Output, StartConfig, StartUncertaintyConfig,
+///     FlightVehicleConfig, VehicleKind, WindConfig,
 /// };
 ///
 /// let config = FlightConfig {
