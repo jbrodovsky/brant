@@ -8,9 +8,7 @@ use strapdown::NavError;
 use toml::Value;
 
 use super::LoopRecord;
-use crate::config::{
-    BoatKind, ConfigError, ControllerConfig, ControllerKind, RobotKind, VehicleKind, from_toml, text_of,
-};
+use crate::config::{BoatKind, ConfigError, ControllerConfig, RobotKind, VehicleKind, from_toml, text_of};
 use crate::{drive, fly};
 
 /// Why there are no control loops to show.
@@ -91,12 +89,13 @@ pub fn loops_of(path: &Path) -> Result<Vec<LoopRecord>, LoopsError> {
         return Err(LoopsError::NotSteered { path, kind });
     }
     let vehicle = parts.vehicle.ok_or_else(|| LoopsError::NoVehicle(path.to_owned()))?;
-    let controller = |controller: Option<ControllerConfig>| -> Result<ControllerKind, LoopsError> {
-        let ControllerConfig { kind } = controller.ok_or_else(|| LoopsError::NoController(path.to_owned()))?;
-        Ok(kind)
+    let controller = || {
+        parts
+            .controller
+            .ok_or_else(|| LoopsError::NoController(path.to_owned()))
     };
     Ok(match vehicle.kind {
-        Kind::Aircraft(kind) => fly::loops::of_an_aircraft(kind, controller(parts.controller)?)?,
+        Kind::Aircraft(kind) => fly::loops::of_an_aircraft(kind, controller()?)?,
         Kind::Boat(BoatKind::TwoPropellers) => fly::loops::of_a_boat()?,
         Kind::Robot(RobotKind::DifferentialDrive) => drive::pilot::loops()?,
     })
