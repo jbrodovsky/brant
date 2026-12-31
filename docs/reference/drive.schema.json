@@ -25,6 +25,53 @@
       },
       "type": "object"
     },
+    "AxisDirection": {
+      "description": "Where an axis of a sensor points, seen from the vehicle.",
+      "oneOf": [
+        {
+          "description": "Where the nose points.",
+          "enum": [
+            "ahead"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "Where the tail is.",
+          "enum": [
+            "back"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "To the right.",
+          "enum": [
+            "right"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "To the left.",
+          "enum": [
+            "left"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "Towards the sky, if the vehicle is level.",
+          "enum": [
+            "up"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "Towards the ground.",
+          "enum": [
+            "down"
+          ],
+          "type": "string"
+        }
+      ]
+    },
     "BaroConfig": {
       "additionalProperties": {
         "not": {}
@@ -1685,7 +1732,7 @@
             }
           ],
           "default": null,
-          "description": "Where the local frame of `ODOMETRY` messages has its origin, for a vehicle on the Earth. Without it, they are refused.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+          "description": "How `ODOMETRY` messages of another program, such as visual odometry, fit the vehicle. Without it, they are refused.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
         },
         "speed": {
           "default": 1.0,
@@ -2017,29 +2064,110 @@
       "additionalProperties": {
         "not": {}
       },
-      "description": "The place from which `ODOMETRY` messages count, to the north, to the east and down.",
+      "description": "How `ODOMETRY` messages of another program, such as visual odometry, fit the vehicle.\n\nMessages in `LOCAL_NED` count from the origin: a place on the Earth, or that of the vehicle's own local frame. A program that\ncounts from where it was started sends `LOCAL_FRD`, or `LOCAL_FLU` if its z axis points up. Its frame is lined up with the\n`[mavlink.odometry.start]` before the flight, and in flight with where the vehicle believes to be.",
       "properties": {
+        "attitude_sigma_deg": {
+          "default": null,
+          "description": "The same for the attitude, and so for the heading.\nUnit: degrees. Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "drift_percent": {
+          "default": 0.0,
+          "description": "How far the position drifts, as a share of the way. It is added to whatever a message says. Visual odometry mostly drifts by\n0.5 to 2 %.\nUnit: percent. Default: `0.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "gravity_aligned": {
+          "default": true,
+          "description": "Whether the program knows which way is down, as every one with an IMU does. State `false` for one that goes by a lidar alone: it\ncounts from how its sensor leant at first. Roll and pitch are then lined up with those of the vehicle, too.\nUnit: none (dimensionless or a table). Default: `true`.",
+          "type": "boolean"
+        },
         "height_m": {
-          "description": "The height above the ellipsoid, in metres.\nUnit: metres. Default: required.",
+          "default": null,
+          "description": "The height of the origin above the ellipsoid, in metres.\nUnit: metres. Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "later_s": {
+          "default": 0.0,
+          "description": "How much later than their times the poses were. Such as the time that a scan of the lidar takes, if the program sends the\npose of its end with the time of its beginning.\nUnit: seconds. Default: `0.0`.",
           "format": "double",
           "type": "number"
         },
         "latitude_deg": {
-          "description": "The latitude, in degrees.\nUnit: degrees. Default: required.",
+          "default": null,
+          "description": "The latitude of the origin, in degrees. A vehicle on the Earth needs all three, and one in a local frame has none of them.\nUnit: degrees. Default: omitted; see the description for its effect.",
           "format": "double",
-          "type": "number"
+          "type": [
+            "number",
+            "null"
+          ]
         },
         "longitude_deg": {
-          "description": "The longitude, in degrees.\nUnit: degrees. Default: required.",
+          "default": null,
+          "description": "The longitude of the origin, in degrees.\nUnit: degrees. Default: omitted; see the description for its effect.",
           "format": "double",
-          "type": "number"
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "position_sigma_m": {
+          "default": null,
+          "description": "How far off a position is along each axis, as a standard deviation, if a message doesn't say it. Without either, no position\nis used.\nUnit: metres. Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "sensor": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/OdometryMountingConfig"
+            }
+          ],
+          "default": {
+            "down_m": 0.0,
+            "forward_m": 0.0,
+            "heading_deg": 0.0,
+            "pitch_deg": 0.0,
+            "right_m": 0.0,
+            "roll_deg": 0.0,
+            "x_axis": "ahead",
+            "z_axis": "down"
+          },
+          "description": "The sensor whose poses the program sends. By default, it sends those of the vehicle itself.\nUnit: none (dimensionless or a table). Default: see the table."
+        },
+        "start": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/OdometryStartConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where the vehicle is before its flight. Without it, a program that counts from its own start is lined up with where the\nvehicle believes to be, so it can't be the only one that knows.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+        },
+        "velocity_sigma_m_s": {
+          "default": null,
+          "description": "The same for a velocity.\nUnit: metres per second. Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
         }
       },
-      "required": [
-        "latitude_deg",
-        "longitude_deg",
-        "height_m"
-      ],
       "type": "object"
     },
     "OdometryKind": {
@@ -2060,6 +2188,69 @@
           "type": "string"
         }
       ]
+    },
+    "OdometryMountingConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "Where the sensor is whose poses a program sends, and how its axes point. That is mostly the IMU in a camera, or the left lens.",
+      "properties": {
+        "down_m": {
+          "default": 0.0,
+          "description": "How far down.\nUnit: metres. Default: `0.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "forward_m": {
+          "default": 0.0,
+          "description": "How far it is ahead of the vehicle's reference point.\nUnit: metres. Default: `0.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "heading_deg": {
+          "default": 0.0,
+          "description": "How far to the right it is turned.\nUnit: degrees. Default: `0.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "pitch_deg": {
+          "default": 0.0,
+          "description": "How far up it is turned. A camera that looks down by 20 degrees has -20.\nUnit: degrees. Default: `0.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "right_m": {
+          "default": 0.0,
+          "description": "How far to the right.\nUnit: metres. Default: `0.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "roll_deg": {
+          "default": 0.0,
+          "description": "How the whole sensor is turned from there about the vehicle's long axis, with its right side down.\nUnit: degrees. Default: `0.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "x_axis": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/AxisDirection"
+            }
+          ],
+          "default": "ahead",
+          "description": "Where its x axis points, seen from the vehicle. For a lens, that is mostly `\"right\"`.\nUnit: none (dimensionless or a table). Default: `\"ahead\"`."
+        },
+        "z_axis": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/AxisDirection"
+            }
+          ],
+          "default": "down",
+          "description": "Where its z axis points. For a lens, that is mostly `\"ahead\"`.\nUnit: none (dimensionless or a table). Default: `\"down\"`."
+        }
+      },
+      "type": "object"
     },
     "OdometrySensorConfig": {
       "additionalProperties": {
@@ -2141,6 +2332,41 @@
       },
       "required": [
         "kind"
+      ],
+      "type": "object"
+    },
+    "OdometryStartConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "Where the vehicle is before its flight, from the origin of the `ODOMETRY` messages.",
+      "properties": {
+        "east_m": {
+          "description": "How far to the east.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "heading_deg": {
+          "description": "Where the nose points, clockwise from north.\nUnit: degrees. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "north_m": {
+          "description": "How far to the north.\nUnit: metres. Default: required.",
+          "format": "double",
+          "type": "number"
+        },
+        "up_m": {
+          "default": 0.0,
+          "description": "How high above the origin.\nUnit: metres. Default: `0.0`.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "north_m",
+        "east_m",
+        "heading_deg"
       ],
       "type": "object"
     },
