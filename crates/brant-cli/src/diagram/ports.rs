@@ -72,16 +72,32 @@ const WITH_ONE: [&str; 25] = [
     "CourseLeaderFollower",
 ];
 
-/// The blocks whose ports are known, by the names of their types.
-pub(super) fn known<'a>(source: &Source, diagrams: impl Iterator<Item = &'a Diagram>) -> BTreeMap<String, Inputs> {
+impl Inputs {
+    /// The names of the ports. One without a name is all of the input.
+    pub(super) fn names(&self) -> Vec<String> {
+        match self {
+            Self::Nothing => Vec::new(),
+            Self::One => vec![String::new()],
+            Self::Named(names) => names.clone(),
+        }
+    }
+}
+
+/// The blocks of the library, by the names of their types.
+pub(super) fn of_library() -> BTreeMap<String, Inputs> {
     let with_ports = WITH_PORTS.iter().map(|(name, ports)| {
         let ports = ports.iter().map(|port| (*port).to_owned()).collect();
         (*name, Inputs::Named(ports))
     });
     let with_one = WITH_ONE.iter().map(|name| (*name, Inputs::One));
     let library = with_ports.chain(with_one).chain([("TimeStep", Inputs::Nothing)]);
-    let library = library.map(|(name, inputs)| (name.to_owned(), inputs));
-    let mut known: BTreeMap<_, _> = library.filter(|(name, _)| !source.own.contains(name)).collect();
+    library.map(|(name, inputs)| (name.to_owned(), inputs)).collect()
+}
+
+/// The blocks whose ports are known, by the names of their types.
+pub(super) fn known<'a>(source: &Source, diagrams: impl Iterator<Item = &'a Diagram>) -> BTreeMap<String, Inputs> {
+    let mut known = of_library();
+    known.retain(|name, _| !source.own.contains(name));
     known.extend(diagrams.map(|diagram| (plain(&diagram.name), inputs_of(diagram))));
     known
 }
@@ -116,7 +132,7 @@ pub(super) fn check(diagram: &Diagram, edges: &[Edge], known: &BTreeMap<String, 
 }
 
 /// The last name in the path of a type, such as `Gain` of `elements::Gain<f64>`.
-fn type_name(block: &Type) -> Option<String> {
+pub(super) fn type_name(block: &Type) -> Option<String> {
     let Type::Path(path) = block else { return None };
     path.path.segments.last().map(|last| last.ident.to_string())
 }
