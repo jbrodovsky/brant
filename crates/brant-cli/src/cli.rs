@@ -24,7 +24,7 @@ use crate::covariance;
 use crate::diagram::{Sheet, Viewer};
 use crate::doctor;
 use crate::drive::{self, DriveConfig, DriveReplayConfig, Stopped};
-use crate::extension::{Extended, Extension, Table};
+use crate::extension::{BlockKind, Extended, Extension, Table};
 use crate::fly::{self, FlightError, FlightSummary};
 use crate::outage::{self, OutageConfig};
 use crate::record;
@@ -265,7 +265,8 @@ enum Command {
     #[command(hide = true)]
     Reference,
     /// Print what has been added to this program, as JSON: the name of the extension, which is that of its table in the config of a
-    /// flight, a drive or a trip, and a JSON Schema of that table. It is `null` if there is nothing.
+    /// flight, a drive or a trip, a JSON Schema of that table, and the blocks of states that `[estimator.blocks]` can have. It is
+    /// `null` if there is nothing.
     #[command(hide = true)]
     Extension,
 }
@@ -640,14 +641,14 @@ const fn asked_frame(planar: bool, geodetic: bool) -> Option<FrameKind> {
     }
 }
 
-/// Reads a config: `with` the name of the `extension` if there is one, and otherwise the `plain` way. Prints what to say about it.
+/// Reads a config: `with` the `extension` if there is one, and otherwise the `plain` way. Prints what to say about it.
 fn read_for<C>(
     extension: Option<&dyn Extension>,
-    with: impl FnOnce(&str) -> Result<Extended<C>, ConfigError>,
+    with: impl FnOnce(&dyn Extension) -> Result<Extended<C>, ConfigError>,
     plain: impl FnOnce() -> Result<(C, Option<String>), ConfigError>,
 ) -> Result<(C, Option<Table>), Box<dyn Error>> {
     let (config, unused, table) = if let Some(extension) = extension {
-        let Extended { config, unused, table } = with(extension.name())?;
+        let Extended { config, unused, table } = with(extension)?;
         (config, unused, table)
     } else {
         let (config, unused) = plain()?;
@@ -659,10 +660,10 @@ fn read_for<C>(
 
 /// What a program can ask about the `extension`.
 fn describe_extension(extension: Option<&dyn Extension>) -> Value {
-    extension.map_or(
-        Value::Null,
-        |extension| json!({"name": extension.name(), "schema": extension.schema()}),
-    )
+    extension.map_or(Value::Null, |extension| {
+        let blocks: Vec<_> = extension.blocks().iter().map(BlockKind::describe).collect();
+        json!({"name": extension.name(), "schema": extension.schema(), "blocks": blocks})
+    })
 }
 
 /// The config of a flight from the file at `path`, in the frame that somebody `asked` for, with the table of the `extension`.
@@ -673,7 +674,7 @@ fn flight_file(
 ) -> Result<(FlightConfig, Option<Table>), Box<dyn Error>> {
     read_for(
         extension,
-        |name| FlightConfig::read_extended(path, asked, name),
+        |extension| FlightConfig::read_extended(path, asked, extension),
         || FlightConfig::read_in(path, asked),
     )
 }
@@ -686,7 +687,7 @@ fn sail_file(
 ) -> Result<(SailConfig, Option<Table>), Box<dyn Error>> {
     read_for(
         extension,
-        |name| SailConfig::read_extended(path, asked, name),
+        |extension| SailConfig::read_extended(path, asked, extension),
         || SailConfig::read_in(path, asked),
     )
 }
@@ -705,7 +706,7 @@ fn drive_file(
     };
     read_for(
         extension,
-        |name| DriveFile::read_extended(path, asked, name),
+        |extension| DriveFile::read_extended(path, asked, extension),
         || DriveFile::read_in(path, asked),
     )
 }
@@ -1063,15 +1064,15 @@ fn execute_doctor(command: &DoctorCommand, extension: Option<&dyn Extension>) ->
             )?
         }
         DoctorCommand::States { config, json } => {
-            let read = states::read(config, extension.map(Extension::name));
+            let read = states::read(config, extension);
             describe(config, json.as_deref(), &*read?, results::states, states::text_of)?
         }
         DoctorCommand::Settings { config, json } => {
-            let read = settings::read(config, extension.map(Extension::name));
+            let read = settings::read(config, extension);
             describe(config, json.as_deref(), &*read?, results::settings, settings::text_of)?
         }
         DoctorCommand::Timing { config, json } => {
-            let read = timing::read(config, extension.map(Extension::name));
+            let read = timing::read(config, extension);
             describe(config, json.as_deref(), &read?, results::timing, Timing::to_string)?
         }
         DoctorCommand::Compare { config, html, json } => replay(config, html.as_deref(), json.as_deref())?.into(),

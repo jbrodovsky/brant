@@ -9,11 +9,11 @@ use super::navigation::not_on_the_earth;
 use super::sections::{numbered_sections, part_section};
 use super::sensors::SensorsSection;
 use super::{
-    ConfigError, EstimatorConfig, EstimatorSection, FrameKind, ImuChipConfig, MavlinkConfig, MocapConfig,
+    ConfigError, EstimatorConfig, EstimatorSection, FrameKind, HasEstimator, ImuChipConfig, MavlinkConfig, MocapConfig,
     NavigationConfig, Output, Read, ReceiverConfig, SensorsConfig, SignalsConfig, StartHeadingConfig, parts,
     read_file_and,
 };
-use crate::extension::Extended;
+use crate::extension::{Extended, Extension};
 
 /// The settings of a drive through simulated rooms, a replay of a recorded drive log, or hardware recording on Linux.
 /// The sections have the names of those of a [`FlightConfig`](super::FlightConfig).
@@ -213,14 +213,19 @@ impl DriveFile {
     }
 
     /// Reads the config file at `path` as [`read_in`](Self::read_in) does, for a drive in which the
-    /// [extension](crate::extension) of this `name` can take part. Also returns the table of that name, if the file has it.
+    /// `extension` can take part and whose filter can have one of its [blocks](Extension::blocks). Also returns the table of the extension, if the file has it.
     ///
     /// # Errors
     ///
-    /// As [`read`](Self::read). It is also an error if the name is that of a section of `brant` itself, whether or not the file has it.
+    /// As [`read`](Self::read). It is also an error if the name of the extension is that of a section of `brant` itself, or the key of a block
+    /// that of a block of `strapdown`, whether or not the file has it.
     /// What is in the table isn't checked.
-    pub fn read_extended(path: &Path, asked: Option<FrameKind>, name: &str) -> Result<Extended<Self>, ConfigError> {
-        let (file, table) = read_file_and::<DriveSections>(path, name)?;
+    pub fn read_extended(
+        path: &Path,
+        asked: Option<FrameKind>,
+        extension: &dyn Extension,
+    ) -> Result<Extended<Self>, ConfigError> {
+        let (file, table) = read_file_and::<DriveSections>(path, extension)?;
         let (config, unused) = file.read_sensors(path, asked)?;
         Ok(Extended { config, unused, table })
     }
@@ -285,6 +290,12 @@ pub(super) struct DriveSections {
     signals: Option<SignalsConfig>,
     /// Unit: none (dimensionless or a table). Default: required.
     output: Output,
+}
+
+impl HasEstimator for DriveSections {
+    fn estimator(&mut self) -> Option<&mut EstimatorSection> {
+        self.estimator.as_mut()
+    }
 }
 
 impl DriveSections {

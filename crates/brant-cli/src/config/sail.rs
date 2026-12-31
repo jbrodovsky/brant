@@ -10,11 +10,11 @@ use super::sections::part_section;
 use super::sensors::SensorsSection;
 use super::{
     ArmingConfig, ConfigError, Date, EstimatorConfig, EstimatorKind, EstimatorSection, FenceConfig, FrameKind,
-    GuidanceConfig, ImuChipConfig, ImuKey, LATE_BY_DEFAULT, LocalFrameConfig, MavlinkConfig, MissionSource,
-    MocapConfig, NavigationConfig, OutageConfig, Output, Read, ReceiverConfig, SensorsConfig, SignalsConfig,
-    StartConfig, StartHeadingConfig, StartUncertaintyConfig, parts, read_file_and,
+    GuidanceConfig, HasEstimator, ImuChipConfig, ImuKey, LATE_BY_DEFAULT, LocalFrameConfig, MavlinkConfig,
+    MissionSource, MocapConfig, NavigationConfig, OutageConfig, Output, Read, ReceiverConfig, SensorsConfig,
+    SignalsConfig, StartConfig, StartHeadingConfig, StartUncertaintyConfig, parts, read_file_and,
 };
-use crate::extension::Extended;
+use crate::extension::{Extended, Extension};
 
 /// The settings of a simulated trip, a replay, or a hardware recording on Linux.
 ///
@@ -228,14 +228,19 @@ impl SailConfig {
     }
 
     /// Reads the config file at `path` as [`read_in`](Self::read_in) does, for a trip in which the
-    /// [extension](crate::extension) of this `name` can take part. Also returns the table of that name, if the file has it.
+    /// `extension` can take part and whose filter can have one of its [blocks](Extension::blocks). Also returns the table of the extension, if the file has it.
     ///
     /// # Errors
     ///
-    /// As [`read`](Self::read). It is also an error if the name is that of a section of `brant` itself, whether or not the file has it.
+    /// As [`read`](Self::read). It is also an error if the name of the extension is that of a section of `brant` itself, or the key of a block
+    /// that of a block of `strapdown`, whether or not the file has it.
     /// What is in the table isn't checked.
-    pub fn read_extended(path: &Path, asked: Option<FrameKind>, name: &str) -> Result<Extended<Self>, ConfigError> {
-        let (file, table) = read_file_and::<SailFile>(path, name)?;
+    pub fn read_extended(
+        path: &Path,
+        asked: Option<FrameKind>,
+        extension: &dyn Extension,
+    ) -> Result<Extended<Self>, ConfigError> {
+        let (file, table) = read_file_and::<SailFile>(path, extension)?;
         let (config, unused) = file.read_sensors(path, asked)?;
         Ok(Extended { config, unused, table })
     }
@@ -298,6 +303,12 @@ pub(super) struct SailFile {
     signals: Option<SignalsConfig>,
     /// Unit: none (dimensionless or a table). Default: required.
     output: Output,
+}
+
+impl HasEstimator for SailFile {
+    fn estimator(&mut self) -> Option<&mut EstimatorSection> {
+        self.estimator.as_mut()
+    }
 }
 
 impl SailFile {

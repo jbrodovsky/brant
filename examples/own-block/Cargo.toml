@@ -1,0 +1,25 @@
+# A block of states of your own, and a `brant` whose configs can name it. README.md says where to begin.
+
+[workspace]
+members = ["ranging", "program"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+# Of what you start from. Your own code can have another.
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+ranging = { path = "ranging" }
+# In a repository of your own, write `{ git = "https://github.com/jbrodovsky/brant", rev = "<commit>" }`.
+brant-cli = { path = "../../crates/brant-cli" }
+# The same commit as in Brant's own Cargo.toml. With another one, there are two copies of each type, and nothing fits.
+strapdown = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "aa5b9e4e995cafe7f46f488cf8cb96d2d0238bdd" }
+strapdown-cli = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "aa5b9e4e995cafe7f46f488cf8cb96d2d0238bdd" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"

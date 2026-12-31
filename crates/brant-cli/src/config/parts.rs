@@ -1,7 +1,7 @@
 //! Sensors of one's own: a config names a file of parts, and then a part of it as one of strapdown's catalogue.
 
 use std::borrow::Cow;
-use std::fmt;
+use std::fmt::{self, Display};
 use std::fs;
 use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
@@ -10,26 +10,88 @@ use serde::de::value::{MapAccessDeserializer, StrDeserializer};
 use serde::de::{DeserializeOwned, Error, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use strapdown_cli::parts::{BaroSection, GnssSection, ImuPart, ImuSection, MagSection, Parts};
+use strapdown_cli::replay::OwnStates;
 use strapdown_physics::ImuModel;
 use toml::de::{DeTable, DeValue, ValueDeserializer};
 use toml::{Spanned, Table, Value};
 
 use super::{BaroModel, ConfigError, GnssModel, MagModel, text_of};
+use crate::extension::BlockKind;
 
 /// The key of a config that names the file.
 const KEY: &str = "parts";
 
-/// Reads the config file at `path`, with the parts from the file that its `parts` names.
-pub(super) fn read_file<C: DeserializeOwned>(path: &Path) -> Result<C, ConfigError> {
-    read_file_and(path, None).map(|(config, _)| config)
+/// What a config file has for the [extension](crate::extension) of the program.
+#[derive(Default)]
+pub(super) struct OfTheExtension {
+    /// Its table.
+    pub table: Option<Table>,
+    /// The states that one of its blocks makes.
+    pub own_states: Option<OwnStates>,
 }
 
-/// The same, and takes out the table of this `name`, if one is asked for and there is one.
+/// What is to be otherwise than in a config file, before it is read.
+#[derive(Clone, Copy)]
+enum Change<'a> {
+    Nothing,
+    /// A `number` is under this `key`.
+    Number {
+        key: &'a str,
+        number: &'a str,
+    },
+    /// The table of this `name` is taken out, and that of one of the `blocks`.
+    Without {
+        name: &'a str,
+        blocks: &'a [BlockKind],
+    },
+}
+
+/// Reads the config file at `path`, with the parts from the file that its `parts` names.
+pub(super) fn read_file<C: DeserializeOwned>(path: &Path) -> Result<C, ConfigError> {
+    read_changed(path, &text_of(path)?, Change::Nothing).map(|(config, _)| config)
+}
+
+/// The same, and takes out the table of this `name`, if there is one, and that of the one block of `[estimator.blocks]` that is one of
+/// `blocks`.
 pub(super) fn read_file_and<C: DeserializeOwned>(
     path: &Path,
-    name: Option<&str>,
-) -> Result<(C, Option<Table>), ConfigError> {
-    read_changed(path, &text_of(path)?, name, None)
+    name: &str,
+    blocks: &[BlockKind],
+) -> Result<(C, OfTheExtension), ConfigError> {
+    read_changed(path, &text_of(path)?, Change::Without { name, blocks })
+}
+
+/// Takes the table `key` out.
+fn take_table(table: &mut DeTable<'_>, key: &str) -> Result<Option<Table>, toml::de::Error> {
+    let taken = table.remove(key);
+    taken
+        .map(|taken| Table::deserialize(ValueDeserializer::from(taken)))
+        .transpose()
+}
+
+/// Takes the tables of these `blocks` out of `[estimator.blocks]`, and makes the states of the only one.
+fn take_block(config: &mut DeTable<'_>, blocks: &[BlockKind]) -> Result<Option<OwnStates>, toml::de::Error> {
+    let within = config.get_mut("estimator").and_then(table_mut);
+    let Some(chosen) = within.and_then(|estimator| table_mut(estimator.get_mut("blocks")?)) else {
+        return Ok(None);
+    };
+    let mut own: Option<(&str, OwnStates)> = None;
+    for block in blocks {
+        let key = block.key();
+        let about_it = |cause: &dyn Display| {
+            let cause = cause.to_string();
+            Error::custom(format!("[estimator.blocks.{key}]: {}", cause.trim_end()))
+        };
+        let Some(settings) = take_table(chosen, key).map_err(|cause| about_it(&cause))? else {
+            continue;
+        };
+        if let Some((other, _)) = own {
+            let refusal = format!("a filter has room for one block of one's own, and `{other}` is one too");
+            return Err(about_it(&refusal));
+        }
+        own = Some((key, block.states(settings).map_err(|cause| about_it(&cause))?));
+    }
+    Ok(own.map(|(_, states)| states))
 }
 
 /// Reads the config file at `path` as [`read_file`] does, with `number` under `key`, which has a point after the name of each section: `estimator.imu_noise_scale`. In a
@@ -37,7 +99,7 @@ pub(super) fn read_file_and<C: DeserializeOwned>(
 pub(super) fn read_file_with<C: DeserializeOwned>(path: &Path, key: &str, number: f64) -> Result<C, ConfigError> {
     // A whole number is written without a point, because it may be meant for a key that counts something.
     let number = number.to_string();
-    read_changed(path, &text_of(path)?, None, Some((key, &number))).map(|(config, _)| config)
+    read_changed(path, &text_of(path)?, Change::Number { key, number: &number }).map(|(config, _)| config)
 }
 
 /// Puts `number` into `table` under `key`. `None` if there is no such section.
@@ -55,13 +117,12 @@ fn put<'a>(table: &mut DeTable<'a>, key: &'a str, number: &Spanned<DeValue<'a>>)
     }
 }
 
-/// Reads the `text` of the config file at `path`, with the number of `change` under its key.
+/// Reads the `text` of the config file at `path`, with the parts and this `change`.
 fn read_changed<C: DeserializeOwned>(
     path: &Path,
     text: &str,
-    name: Option<&str>,
-    change: Option<(&str, &str)>,
-) -> Result<(C, Option<Table>), ConfigError> {
+    change: Change<'_>,
+) -> Result<(C, OfTheExtension), ConfigError> {
     let refuse = |mut cause: toml::de::Error| {
         // So that the message shows the line.
         cause.set_input(Some(text));
@@ -77,16 +138,21 @@ fn read_changed<C: DeserializeOwned>(
     };
     let parts = DeTable::parse(&parts).map_err(refuse)?;
     put_parts(config.get_mut(), parts.get_ref());
-    if let Some((key, number)) = change {
-        let number = DeValue::parse(number).map_err(refuse)?;
-        put(config.get_mut(), key, &number)
-            .ok_or_else(|| refuse(Error::custom(format!("there is no section for `{key}`"))))?;
+    let mut taken = OfTheExtension::default();
+    match change {
+        Change::Nothing => {}
+        Change::Number { key, number } => {
+            let number = DeValue::parse(number).map_err(refuse)?;
+            put(config.get_mut(), key, &number)
+                .ok_or_else(|| refuse(Error::custom(format!("there is no section for `{key}`"))))?;
+        }
+        Change::Without { name, blocks } => {
+            taken.table = take_table(config.get_mut(), name).map_err(refuse)?;
+            taken.own_states = take_block(config.get_mut(), blocks).map_err(refuse)?;
+        }
     }
-    let table = name.and_then(|name| config.get_mut().remove(name));
-    let table = table.map(|table| Table::deserialize(ValueDeserializer::from(table)));
-    let table = table.transpose().map_err(refuse)?;
     let config = C::deserialize(toml::Deserializer::from(config)).map_err(refuse)?;
-    Ok((config, table))
+    Ok((config, taken))
 }
 
 /// The files that decide on a run: the `config` itself, the file of parts that it names, its sensor package, and the file of parts that

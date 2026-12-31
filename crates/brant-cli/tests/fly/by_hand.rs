@@ -668,6 +668,7 @@ fn multirotor<L: CourseLaw>(law: L) -> ByHand<physics::Multirotor, L, impl Attit
         estimator: EstimatorConfig {
             name: Some("mine".to_owned()),
             kind: EstimatorKind::Ukf,
+            own_states: None,
             imu: None,
             imu_noise_scale: None,
             accel_noise_m_s2_per_sqrt_hz: Some(0.02),
@@ -911,6 +912,7 @@ fn every_key_of_a_fixed_wing_arrives() {
         estimator: EstimatorConfig {
             name: Some("mine".to_owned()),
             kind: EstimatorKind::Ukf,
+            own_states: None,
             imu: None,
             imu_noise_scale: None,
             accel_noise_m_s2_per_sqrt_hz: Some(0.03),

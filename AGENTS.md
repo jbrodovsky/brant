@@ -45,6 +45,7 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
 - `examples/`: config files for `brant fly`, `brant drive`, `brant sail` and `brant doctor compare`.
 - `examples/own-navigation/`: a package outside of this workspace that flies on an estimator of its own. It has a lock file of its
   own: when a dependency moves, run `cargo check` there, too.
+- `examples/own-block/`: a workspace outside of this one, too, whose `brant` has a block of states of its own. Its `ranging` crate is `no_std`.
 - `starter/`: what `just new` copies for a vehicle of one's own, with the build settings that we recommend. It is a
   workspace of its own. Work on it in a copy, or with `just starter`: in here, cargo also reads this repository's
   `.cargo/config.toml`.
@@ -72,7 +73,7 @@ just docs-check   # regenerate CLI/config reference and fail on drift; `just doc
 just user-guide   # the guide, strictly; `just serve` shows it
 just bare-metal   # brant-flight, brant-msgs, brant-mavlink, brant-drivers and brant-blocks for thumbv7em
 just no-c         # no dependency may need a C toolchain
-just starter      # `starter/` on three targets: `apt install qemu-system-arm`
+just starter      # `starter/` on three targets, and `examples/own-block/`: `apt install qemu-system-arm`
 just own-navigation   # the example that uses Brant from outside
 just viewer       # format, lint, licenses and tests of viewer/; needs uv
 just python       # the same for python/; needs `cargo install cargo-about --features cli`, too. `just licenses` after a change of dependencies
@@ -82,7 +83,7 @@ just scoreboard-check   # the same for scoreboard/
 ## strapdown
 
 The three strapdown crates are git dependencies, all from one commit, which `Cargo.toml` pins. To move to a newer one,
-change `rev` in all three places, and in the three of `starter/Cargo.toml`. To try a change to strapdown before it is
+change `rev` in all three places, in the three of `starter/Cargo.toml`, and in the two of `examples/own-block/Cargo.toml`. To try a change to strapdown before it is
 merged, give cargo a file with a `[patch."https://github.com/jbrodovsky/strapdown-rs"]` section that names a local
 checkout: `cargo --config <file> ...`. Don't commit the `Cargo.lock` that this makes. `viewer/pyproject.toml` pins
 strapdown's viewer in the same way.

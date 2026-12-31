@@ -336,7 +336,7 @@ fn only_the_table_of_the_extension_is_left_to_it() {
     let plain = file(VehicleKind::Multirotor, &folder);
     let read = |text: &str| {
         fs::write(&path, text).unwrap();
-        FlightConfig::read_extended(&path, None, "fog")
+        FlightConfig::read_extended(&path, None, &Fog)
     };
     let of_plain = FlightConfig::read(&write(&folder.join("plain.toml"), &plain)).unwrap();
 
@@ -590,6 +590,19 @@ fn what_an_extension_adds_counts_when_the_first_imu_has_stopped() {
     assert!(added.counts.accepted > 0 && added.counts.rejected == 0, "{added:?}");
 }
 
+/// An extension of this name that never begins.
+struct Called(&'static str);
+
+impl Extension for Called {
+    fn name(&self) -> &'static str {
+        self.0
+    }
+
+    fn begin(&self, _: Table, _: &RunStart) -> Result<Box<dyn Participant>, Cause> {
+        Err("it only has a name".into())
+    }
+}
+
 #[test]
 fn a_name_that_a_config_file_uses_itself_is_refused() {
     let folder = folder("extension_reserved");
@@ -613,9 +626,9 @@ fn a_name_that_a_config_file_uses_itself_is_refused() {
         "zone",
     ] {
         let errors = [
-            FlightConfig::read_extended(&path, None, name).unwrap_err(),
-            DriveFile::read_extended(&path, None, name).unwrap_err(),
-            SailConfig::read_extended(&path, None, name).unwrap_err(),
+            FlightConfig::read_extended(&path, None, &Called(name)).unwrap_err(),
+            DriveFile::read_extended(&path, None, &Called(name)).unwrap_err(),
+            SailConfig::read_extended(&path, None, &Called(name)).unwrap_err(),
         ];
         for error in errors {
             assert!(

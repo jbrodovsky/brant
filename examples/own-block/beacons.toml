@@ -1,0 +1,74 @@
+# A flight of PX4's x500 that loses GNSS after 20 s and goes on with distances to four beacons. From this folder:
+#
+#     cargo run --release -- fly beacons.toml
+
+[source]
+kind = "simulator"
+seed = 1
+date = 2026-06-21   # for the Earth's magnetic field
+
+[source.start]      # in the air already, with the nose along the course
+latitude_deg = 45.0
+longitude_deg = 10.0
+height_m = 250.0
+course_deg = 0.0
+speed_m_s = 0.0
+
+[source.gnss_outage]
+begin_s = 20.0
+duration_s = 120.0
+
+[vehicle]
+kind = "multirotor"
+
+[sensors.imu]
+model = "bmi088"
+noise_scale = 5.0   # for the vibration
+
+[sensors.gnss]
+
+[sensors.baro]
+
+[sensors.mag]
+
+[estimator]
+kind = "ekf"
+
+# The state of this program: how much too long the radio measures. Without it, the filter has no use for the distances.
+[estimator.blocks.range_offset]
+start_m = 5.0
+
+# The radio of this program, in the simulation. The filter isn't told of the offset.
+[beacons]
+at_ned_m = [[250.0, 0.0, 250.0], [0.0, 250.0, 240.0], [-150.0, -100.0, 250.0], [200.0, 250.0, 230.0]]
+offset_m = 4.0
+
+[guidance]
+kind = "line-of-sight"
+
+[controller]
+kind = "geometric"
+
+[[leg]]
+kind = "line"
+north_m = 100.0
+east_m = 0.0
+height_m = 260.0
+speed_m_s = 5.0
+
+[[leg]]
+kind = "line"
+north_m = 100.0
+east_m = 100.0
+height_m = 260.0
+speed_m_s = 5.0
+
+[[leg]]
+kind = "line"
+north_m = 0.0
+east_m = 0.0
+height_m = 250.0
+speed_m_s = 5.0
+
+[output]
+folder = "target/beacons"

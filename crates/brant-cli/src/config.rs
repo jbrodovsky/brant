@@ -39,7 +39,7 @@ use serde::de::{DeserializeOwned, DeserializeSeed, IntoDeserializer, MapAccess, 
 use serde::{Deserialize, Deserializer};
 use strapdown_physics::sensors::ImuModel;
 
-use crate::extension::Table;
+use crate::extension::{Extension, Table};
 
 use drive::DriveSections;
 use flight::FlightFile;
@@ -115,6 +115,12 @@ pub enum ConfigError {
         /// Which setting, and what to do.
         problem: String,
     },
+    /// A [block](crate::extension::BlockKind) of the program has the name of one that every config can have.
+    #[error("a block of states of one's own can't be called `{key}`: `[estimator.blocks]` has such a block itself")]
+    ReservedBlock {
+        /// The name of the block.
+        key: String,
+    },
     /// The [extension](crate::extension) of the program has the name of a section that a flight, a drive or a trip has anyway.
     #[error("an extension can't be called `{name}`: that is a section of the config files of `brant` itself")]
     ReservedName {
@@ -146,18 +152,39 @@ pub(crate) fn from_toml<C: DeserializeOwned>(path: &Path, text: &str) -> Result<
     })
 }
 
-/// Reads the config file at `path`, and the table of this `name`, if there is one. It isn't a part of the flight. The name can't be that
+/// A config file that can have an `[estimator]`.
+trait HasEstimator {
+    /// The section, if the file has one.
+    fn estimator(&mut self) -> Option<&mut EstimatorSection>;
+}
+
+/// Reads the config file at `path`, and the table of the `extension`, if there is one. It isn't a part of the flight. Its name can't be that
 /// of a section of any file in which an extension can have a table, or the extension would get what is meant for the flight.
-fn read_file_and<C: DeserializeOwned>(path: &Path, name: &str) -> Result<(C, Option<Table>), ConfigError> {
+fn read_file_and<C: DeserializeOwned + HasEstimator>(
+    path: &Path,
+    extension: &dyn Extension,
+) -> Result<(C, Option<Table>), ConfigError> {
     let taken = [
         sections::names::<FlightFile>(),
         sections::names::<DriveSections>(),
         sections::names::<SailFile>(),
     ];
+    let name = extension.name();
     if taken.concat().contains(&name) {
         return Err(ConfigError::ReservedName { name: name.to_owned() });
     }
-    parts::read_file_and(path, Some(name))
+    let blocks = extension.blocks();
+    let reserved = sections::names::<BlocksConfig>();
+    if let Some(block) = blocks.iter().find(|block| reserved.contains(&block.key())) {
+        return Err(ConfigError::ReservedBlock {
+            key: block.key().to_owned(),
+        });
+    }
+    let (mut config, taken) = parts::read_file_and::<C>(path, name, &blocks)?;
+    if let Some(section) = config.estimator() {
+        section.config.own_states = taken.own_states;
+    }
+    Ok((config, taken.table))
 }
 
 /// The file at `path`, whatever is in it.

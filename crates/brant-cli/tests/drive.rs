@@ -1472,7 +1472,7 @@ fn the_config_of_a_drive_can_have_the_table_of_an_extension() {
     let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/drive.toml");
     let plain = fs::read_to_string(&example).unwrap();
     fs::write(&path, format!("{plain}\n[smoke]\nfrom_s = 1.0\n")).unwrap();
-    let Extended { config, table, .. } = DriveFile::read_extended(&path, None, "smoke").unwrap();
+    let Extended { config, table, .. } = DriveFile::read_extended(&path, None, &Smoke).unwrap();
     assert_eq!(config, DriveFile::read(&example).unwrap());
     assert_eq!(table.unwrap()["from_s"].as_float(), Some(1.0));
     let error = DriveFile::read(&path).unwrap_err().to_string();
