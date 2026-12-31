@@ -365,6 +365,7 @@ east (m)
 <circle cx="654" cy="331" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
 <circle cx="772" cy="331" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
 <circle cx="941" cy="331" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
+<circle cx="944" cy="331" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
 <circle cx="1038" cy="331" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
 <circle cx="654" cy="330" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
 <circle cx="770" cy="330" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
@@ -2466,10 +2467,10 @@ east (m)
 <circle cx="962" cy="36" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
 <circle cx="965" cy="36" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
 <circle cx="968" cy="36" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
-<circle cx="972" cy="36" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
-<circle cx="975" cy="36" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
-<circle cx="977" cy="36" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
-<circle cx="980" cy="36" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
+<circle cx="970" cy="36" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
+<circle cx="973" cy="36" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
+<circle cx="976" cy="36" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
+<circle cx="979" cy="36" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
 <circle cx="983" cy="36" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
 <circle cx="986" cy="36" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
 <circle cx="990" cy="36" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
@@ -2993,7 +2994,7 @@ east (m)
 <circle cx="770" cy="780" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
 <circle cx="773" cy="780" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
 <circle cx="941" cy="780" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
-<circle cx="1083" cy="780" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
+<circle cx="1084" cy="780" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
 <circle cx="653" cy="778" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
 <circle cx="770" cy="778" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
 <circle cx="773" cy="778" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
@@ -3441,7 +3442,7 @@ east (m)
 <circle cx="773" cy="687" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
 <circle cx="940" cy="687" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
 <circle cx="943" cy="687" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
-<circle cx="1083" cy="687" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
+<circle cx="1084" cy="687" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
 <circle cx="630" cy="685" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
 <circle cx="770" cy="685" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
 <circle cx="773" cy="685" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
@@ -3462,7 +3463,6 @@ east (m)
 <circle cx="1083" cy="682" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
 <circle cx="630" cy="681" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
 <circle cx="670" cy="681" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
-<circle cx="678" cy="681" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
 <circle cx="681" cy="681" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
 <circle cx="685" cy="681" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>
 <circle cx="716" cy="681" r="3" opacity="1" fill="#1A73E8" stroke="none" stroke-width="1"/>

@@ -150,7 +150,7 @@ How far off the robot was then, in centimetres:
                   with the lidar too       4
  189 s: arrived, 1 cm from the goal, touched nothing
  217 s: arrived, 4 cm from the goal, touched nothing
- 246 s: arrived, 5 cm from the goal, touched nothing
+ 246 s: arrived, 4 cm from the goal, touched nothing
  265 s: arrived, 4 cm from the goal, touched nothing
  286 s: arrived, 4 cm from the goal, touched nothing
  316 s: arrived, 4 cm from the goal, touched nothing

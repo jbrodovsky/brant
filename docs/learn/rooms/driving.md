@@ -277,7 +277,7 @@ mapped the office in 132 s
  154 s: arrived, 5 cm from the goal, touched nothing
  176 s: arrived, 5 cm from the goal, touched nothing
  191 s: arrived, 4 cm from the goal, touched nothing
- 209 s: arrived, 5 cm from the goal, touched nothing
+ 209 s: arrived, 4 cm from the goal, touched nothing
  233 s: arrived, 5 cm from the goal, touched nothing
 ```
 
