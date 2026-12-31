@@ -138,7 +138,7 @@ impl StudyConfig {
                 (config.mission.as_ref(), route)
             }
             Self::Sail(config) => (config.mission.as_ref(), None),
-            Self::Drive(_) => (None, None),
+            Self::Drive(config) => return config.files(),
         };
         let mission = mission.map(|mission| mission.file.as_path());
         mission.into_iter().chain(route).collect()
