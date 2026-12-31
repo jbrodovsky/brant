@@ -6,7 +6,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use brant_cli::config::{DriveFile, FlightConfig, SailConfig};
+use brant_cli::config::{DriveFile, FlightConfig, MavlinkConfig, OdometryConfig, SailConfig};
 use brant_cli::drive::{DriveConfig, Stopped, run as drive};
 use brant_cli::{fly, sail};
 
@@ -161,6 +161,25 @@ fn it_warns_of_a_missing_height_whatever_shows_the_position() {
     let said = on_the_earth("").unwrap();
     assert!(said.contains(may_never_land) && said.contains("its position"), "{said}");
     assert_eq!(on_the_earth(GNSS), None);
+}
+
+/// Another program can show a flight its position and its height as well.
+#[test]
+fn it_warns_of_nothing_missing_if_another_program_shows_it() {
+    let mut config = FlightConfig::read(&example(
+        "no_pose",
+        "room",
+        &[["[sensors.baro]\n", ""], ["[sensors.range]\n", ""]],
+    ))
+    .unwrap();
+    config.local_frame.as_mut().unwrap().pose = None;
+    assert!(fly::warning(&config).unwrap().unwrap().contains("[mavlink.odometry]"));
+    config.mission = None;
+    config.mavlink = Some(MavlinkConfig {
+        odometry: Some(OdometryConfig::default()),
+        ..MavlinkConfig::default()
+    });
+    assert_eq!(fly::warning(&config).unwrap(), None);
 }
 
 /// The multirotor that is allowed less comes down before it has got anywhere.
