@@ -147,9 +147,8 @@ brant drive examples/drive-cover.toml
 The end of what it prints says how much it has done:
 
 ```text
-Its tool of 20 cm was over 99.1 % of the floor that it can reach.
-Times that the collision guard slowed the robot: 0. Stopped it: 1.
-It touched nothing, and was never nearer than 7 cm to a wall.
+Its tool of 20 cm was over 99.4 % of the floor that it can reach.
+It touched nothing, and was never nearer than 8 cm to a wall.
 ```
 
 ![The robot drives into the room in the south-west and sweeps it in rows, up to a few dots at its edges](../../figures/drive-cover.svg)
