@@ -22,9 +22,6 @@ use std::process::Command;
 use quote::{ToTokens, quote};
 use syn::{Attribute, Item, Meta, Type};
 
-/// What strapdown says about its own configs, and no config of Brant has.
-const ONLY_IN_A_REPLAY: &str = ", or that of a part from the file that `parts` names";
-
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 pub(super) fn generate() -> Result<()> {
@@ -58,6 +55,7 @@ pub(super) fn generate() -> Result<()> {
                     "OdometryConfig",
                     "SensorsConfig",
                     "ImuConfig",
+                    "ToldImuConfig",
                     "OdometrySensorConfig",
                     "GnssConfig",
                     "LastingErrorConfig",
@@ -146,7 +144,7 @@ fn source_items(manifest: &Path) -> Result<BTreeMap<String, Item>> {
     .chain(surroundings.clone())
     {
         writeln!(std::io::stdout(), "cargo:rerun-if-changed={}", path.display())?;
-        let source = fs::read_to_string(&path)?.replace(ONLY_IN_A_REPLAY, "");
+        let source = fs::read_to_string(&path)?;
         for mut item in syn::parse_file(&source)?.items {
             leave_out_skipped(&mut item)?;
             let name = match &item {
@@ -168,8 +166,18 @@ fn source_items(manifest: &Path) -> Result<BTreeMap<String, Item>> {
     Ok(items)
 }
 
-/// Takes out the fields that no file can have.
+/// Takes out the fields and the variants that no file can have.
 fn leave_out_skipped(item: &mut Item) -> Result<()> {
+    if let Item::Enum(item) = item {
+        let mut kept = syn::punctuated::Punctuated::new();
+        for variant in &item.variants {
+            if setting(&variant.attrs, "skip")?.is_none() {
+                kept.push(variant.clone());
+            }
+        }
+        item.variants = kept;
+        return Ok(());
+    }
     if let Item::Struct(syn::ItemStruct {
         fields: syn::Fields::Named(fields),
         ..
@@ -392,9 +400,7 @@ pub struct RouteFile {
 pub type EstimatorSection = EstimatorConfig;
 /// A TOML local date.
 pub type Date = String;
-/// An IMU model name.
-pub type ImuModel = String;
-/// An IMU model name, since no config here names a file of parts.
+/// An IMU by its name, that of the catalogue or that of a part from a file.
 pub type ImuPart = String;
 ";
 
@@ -478,7 +484,6 @@ fn json_expression(ty: &Type, value: &proc_macro2::TokenStream) -> String {
         }
     }
     match name.as_str() {
-        "ImuModel" => format!("serde_json::json!(({value}).name())"),
         "ImuPart" => {
             format!(
                 "match {value} {{ strapdown_cli::parts::ImuPart::Model(model) => serde_json::json!(model.name()), strapdown_cli::parts::ImuPart::Own {{ .. }} => serde_json::Value::Null }}"

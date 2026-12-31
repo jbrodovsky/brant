@@ -426,14 +426,16 @@ fn assert_no_defaults(config: &FlightConfig) {
         gyro_noise_rad_s_per_sqrt_hz,
         accel_bias_walk_m_s2_per_sqrt_s,
         gyro_bias_walk_rad_s_per_sqrt_s,
+        // See `own_parts.rs`.
+        estimator: _,
     } = imu[0];
     let default = ImuConfig::default();
     assert_ne!(model, default.model);
     // One flight has the noise of a model, and the other one states it.
     let states_noise = accel_noise_m_s2_per_sqrt_hz.is_some() && gyro_noise_rad_s_per_sqrt_hz.is_some();
     assert_ne!(states_noise, noise_scale.to_bits() != default.noise_scale.to_bits());
-    assert!(accel_bias_walk_m_s2_per_sqrt_s > default.accel_bias_walk_m_s2_per_sqrt_s);
-    assert!(gyro_bias_walk_rad_s_per_sqrt_s > default.gyro_bias_walk_rad_s_per_sqrt_s);
+    assert!(accel_bias_walk_m_s2_per_sqrt_s.unwrap() > default.accel_bias_walk());
+    assert!(gyro_bias_walk_rad_s_per_sqrt_s.unwrap() > default.gyro_bias_walk());
     let GnssConfig {
         model: _,
         position_ned_m,

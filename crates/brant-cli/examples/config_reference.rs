@@ -90,8 +90,12 @@ fn enrich(schema: &mut Value, name: &str) {
                     {"type": "array", "items": {"$ref": "#/definitions/ImuConfig"}}
                 ]});
             }
-            if (name == "ImuConfig" && key == "model") || (name == "EstimatorConfig" && key == "imu") {
-                property["enum"] = json!(strapdown_physics::ImuModel::ALL.map(strapdown_physics::ImuModel::name));
+            if let Some(kind) = part_of(name, key) {
+                allow_own_part(property, kind);
+            }
+            if let Some(usual) = usual_walk(name, key) {
+                // What a part of one's own states wins over it, so that it isn't the `default`.
+                property["x-usual"] = json!(usual);
             }
         }
     }
@@ -120,6 +124,40 @@ fn enrich(schema: &mut Value, name: &str) {
                 enrich(variant, &format!("{name}::{tag}"));
             }
         }
+    }
+}
+
+/// The kind of part that this key names, as the table of a file of parts is called.
+fn part_of(name: &str, key: &str) -> Option<&'static str> {
+    match (name, key) {
+        ("ImuConfig", "model") | ("EstimatorConfig" | "ToldImuConfig", "imu") => Some("imu"),
+        ("GnssConfig", "model") => Some("gnss"),
+        ("BaroConfig", "model") => Some("baro"),
+        ("MagConfig", "model") => Some("mag"),
+        _ => None,
+    }
+}
+
+/// The random walk of a bias for an IMU whose part states none.
+fn usual_walk(name: &str, key: &str) -> Option<f64> {
+    let usual = brant_cli::config::ImuConfig::default();
+    match (name, key) {
+        ("ImuConfig", "accel_bias_walk_m_s2_per_sqrt_s") => Some(usual.accel_bias_walk()),
+        ("ImuConfig", "gyro_bias_walk_rad_s_per_sqrt_s") => Some(usual.gyro_bias_walk()),
+        _ => None,
+    }
+}
+
+/// Lets a key have the name of a part from the file that `parts` names, beside those of the catalogue.
+fn allow_own_part(property: &mut Value, kind: &str) {
+    let of_an_imu = || vec![json!({"enum": strapdown_physics::ImuModel::ALL.map(strapdown_physics::ImuModel::name)})];
+    let known = property.get("anyOf").and_then(Value::as_array);
+    let mut names = known.map_or_else(of_an_imu, Clone::clone);
+    names.push(json!({"type": "string"}));
+    if let Some(property) = property.as_object_mut() {
+        property.remove("type");
+        property.insert("anyOf".to_owned(), json!(names));
+        property.insert("x-part".to_owned(), json!(kind));
     }
 }
 
@@ -523,7 +561,12 @@ mod tests {
             brant_cli::config::LateMeasurements::Rollback
         );
         assert!(parsed.leg.is_empty());
-        for sensors in ["[imu]", "[[imu]]", "[[imu]]\n[[imu]]"] {
+        for sensors in [
+            "[imu]",
+            "[[imu]]",
+            "[[imu]]\n[[imu]]",
+            "[imu]\n[imu.estimator]\nimu = 'bmi088'",
+        ] {
             let package: toml::Value = toml::from_str(sensors)?;
             document
                 .as_table_mut()
@@ -532,6 +575,12 @@ mod tests {
             let _: brant_cli::config::FlightConfig = document.clone().try_into()?;
             assert!(validator.is_valid(&toml_json(&document)));
         }
+        let own = "[imu]\nmodel = 'mine'\n[gnss]\nmodel = 'mine'\n[baro]\nmodel = 'mine'\n[mag]\nmodel = 'mine'";
+        let root = document.as_table_mut().ok_or("missing table")?;
+        root.insert("sensors".to_owned(), toml::from_str(own)?);
+        root.insert("parts".to_owned(), "my-parts.toml".into());
+        assert!(validator.is_valid(&toml_json(&document)));
+        document.as_table_mut().ok_or("missing table")?.remove("parts");
         document
             .as_table_mut()
             .ok_or("missing table")?

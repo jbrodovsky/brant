@@ -14,6 +14,7 @@ For every command's full arguments, options and defaults, see the [command-line 
 | [Choose the frame](navigation-frame.md) | fly, drive or sail on the Earth, or in a room or a harbour without GNSS |
 | [Fly](fly.md) | fly a multirotor or a fixed-wing, plan a mission around hills and fences, or replay a flight |
 | [Handle a noisier IMU](noisy-imu.md) | check and respond when an IMU is noisier than configured |
+| [Use a sensor of your own](own-parts.md) | simulate a sensor by its datasheet, and tell each estimator what you want |
 | [Fly with several IMUs](multiple-imus.md) | run one estimator per IMU and simulate an IMU failure |
 | [Handle late GNSS fixes](late-gnss.md) | configure how the estimator uses delayed GNSS fixes |
 | [Look at a flight](view.md) | inspect a flight, boat or drive log in 3D with Rerun |

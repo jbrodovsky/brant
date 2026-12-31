@@ -137,6 +137,7 @@ nav:
           - Put things in the way: guides/cli/surroundings.md
           - Take pictures from a flight: guides/cli/camera.md
           - Handle a noisier IMU: guides/cli/noisy-imu.md
+          - Use a sensor of your own: guides/cli/own-parts.md
           - Fly with several IMUs: guides/cli/multiple-imus.md
           - Handle late GNSS fixes: guides/cli/late-gnss.md
           - Look at a flight: guides/cli/view.md

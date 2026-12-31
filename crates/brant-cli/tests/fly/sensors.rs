@@ -189,7 +189,7 @@ fn a_flight_with_a_tactical_imu_is_consistent() {
     assert_eq!(
         config.sensors.as_ref().unwrap().imu[0],
         ImuConfig {
-            model: ImuModel::Adis16495,
+            model: ImuModel::Adis16495.into(),
             ..ImuConfig::default()
         }
     );

@@ -29,6 +29,7 @@ A flight as its file has it, before the estimator is told of the sensors.
 | `mission` | MissionSource or null | `null` | none | The mission to fly in place of legs, from the ground to the ground. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `navigation` | NavigationConfig or null | `null` | none | Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `output` | Output | `required` | none | Where the results go. Unit: none (dimensionless or a table). Default: required. |
+| `parts` | ["string","null"] | `null` | none | A file with sensors of your own, which the config can then name as those that `strapdown parts` lists. Its path is relative to the folder in which the program runs. Unit: path. Default: omitted; see the description for its effect. |
 | `route` | RoutePlanConfig or null | `null` | none | A route to plan automatically into a mission, in place of legs, `[mission]` or `[mavlink]`. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `sensors` | SensorsSection or null | `null` | none | The sensors that the vehicle carries. `None` is the standard ones of the vehicle.  In a file, `[sensors]` describes them, or names a file that does: `file = "sensors.toml"`. That path is relative to the folder in which the program runs, and only `read` follows it. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `signals` | SignalsConfig or null | `null` | none | Writes what is on the wires of the control loops into the log, for a program that shows them. Without it, the log has nothing about them. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
@@ -62,7 +63,7 @@ A barometer. Each number that is `None` is that of the model.
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
 | `interval_s` | ["number","null"] | `null` | s | The time from one sample to the next, in seconds. Unit: seconds. Default: the type's `Default` value, listed in the generated reference. |
-| `model` | BaroModel or null | `null` | none | Which one it is. `None` is one with a noise of 2 Pa, 25 times a second. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |
+| `model` | BaroModel or null or string | `null` | none | Which one it is. `None` is one with a noise of 2 Pa, 25 times a second. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |
 | `noise_pa` | ["number","null"] | `null` | Pa | The standard deviation of the noise, in pascals. 1 Pa is 8 cm. Unit: pascals. Default: the type's `Default` value, listed in the generated reference. |
 
 ### BaroModel
@@ -137,7 +138,7 @@ The settings of one estimator. In a config file, everything but the kind has a d
 | `gyro_bias_walk_rad_s_per_sqrt_s` | ["number","null"] | `null` | rad/s/√s | The random walk of the gyroscope bias, in rad/s per square root of a second. `None` is that which suits `imu`, if it is a grade or its datasheet says how stable its bias is, and otherwise 1e-5. |
 | `gyro_noise_rad_s_per_sqrt_hz` | ["number","null"] | `null` | rad/s/√Hz | Gyroscope noise, in rad/s per square root of a hertz. `None` is that of `imu`, or 1e-3 without one. |
 | `heading_search` | boolean | `true` | none | Whether to try several headings at once if the start of a run states its heading to no better than 22.5 degrees. See `HeadingSearch`. |
-| `imu` | ["lsm6dso","icm20602","icm20649","icm20689","icm42688p","bmi055","bmi088","adis16448","adis16470","adis16495","consumer","industrial","tactical","navigation","strategic"] | `null` | none | Which IMU it is, for its noise: a part, or a typical one of a grade, such as `tactical`. In a config file, its name. |
+| `imu` | ["lsm6dso","icm20602","icm20649","icm20689","icm42688p","bmi055","bmi088","adis16448","adis16470","adis16495","consumer","industrial","tactical","navigation","strategic"] or string | `null` | none | Which IMU it is, for its noise: a part, or a typical one of a grade, such as `tactical`. In a config file, its name, or that of a part from the file that `parts` names. |
 | `imu_calibration` | boolean | `false` | none | Whether the estimator also learns the scale errors and the misalignment of the IMU, from how the vehicle turns and accelerates while it has fixes. It starts from those that are usual for `imu`, or for a cheap one that nobody has calibrated. That makes 18 states more, and each step of the filter takes about nine times as long. |
 | `imu_noise_scale` | ["number","null"] | `null` | none | What the noise of `imu` is multiplied by, because the vehicle shakes it. It must be positive. `None` is 1, and the only choice without `imu`. |
 | `kind` | EstimatorKind | `required` | none | Which estimator it is. |
@@ -307,7 +308,7 @@ A GNSS receiver. Each number that is `None` is that of the model.
 | `interval_s` | ["number","null"] | `null` | s | The time from one fix to the next, in seconds. Unit: seconds. Default: the type's `Default` value, listed in the generated reference. |
 | `lasting` | LastingErrorConfig or null | `null` | none | Errors that last from one fix to the next. `None` is a receiver whose fixes only have new errors each time. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |
 | `lever_arm_m` | array of number | `[0.0,0.0,-0.1]` | m | From the centre of mass to the antenna, in metres forward, to the right and down. Unit: metres. Default: `[0.0,0.0,-0.1]`. |
-| `model` | GnssModel or null | `null` | none | Which one it is. `None` is a simple receiver: one fix a second, good to 1.5 m and 0.1 m/s along north and east, and to twice that down. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |
+| `model` | GnssModel or null or string | `null` | none | Which one it is. `None` is a simple receiver: one fix a second, good to 1.5 m and 0.1 m/s along north and east, and to twice that down. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |
 | `position_ned_m` | array of number | `null` | m | The standard deviations of a fix's position to the north, to the east and down, in metres. Unit: metres. Default: the type's `Default` value, listed in the generated reference. |
 | `velocity_ned_m_s` | array of number | `null` | m/s | The standard deviations of its velocity, in m/s. Unit: m/s. Default: the type's `Default` value, listed in the generated reference. |
 
@@ -415,11 +416,12 @@ An IMU: its noise, and how its biases wander. The biases with which it starts ar
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
-| `accel_bias_walk_m_s2_per_sqrt_s` | number | `0.0001` | m/s²/√s | The random walk of the accelerometer bias, in m/s^2 per square root of a second. Unit: m/s² per square root of s. Default: `0.0001`. |
+| `accel_bias_walk_m_s2_per_sqrt_s` | ["number","null"] | `null` | m/s²/√s | The random walk of the accelerometer bias, in m/s^2 per square root of a second. `None` is that of a part of your own, if its file states one, and 0.0001 for any other. Unit: m/s² per square root of s. Default: `0.0001`, or what the file of your own part states. |
 | `accel_noise_m_s2_per_sqrt_hz` | ["number","null"] | `null` | m/s²/√Hz | The noise of the accelerometer, in m/s^2 per square root of a hertz. `None` is that of the model, times `noise_scale`. Unit: m/s² per square root of Hz. Default: the type's `Default` value, listed in the generated reference. |
-| `gyro_bias_walk_rad_s_per_sqrt_s` | number | `1e-6` | rad/s/√s | The random walk of the gyroscope bias, in rad/s per square root of a second. Unit: rad/s per square root of s. Default: `"bmi088"`. |
+| `estimator` | ToldImuConfig or null | `null` | none | What the estimator of this IMU is told of it in place of what is true, `[sensors.imu.estimator]` in a flight. With several IMUs, each can have its own. It wins over what `[estimator]` says about all of them. A drive can't have it. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `gyro_bias_walk_rad_s_per_sqrt_s` | ["number","null"] | `null` | rad/s/√s | The random walk of the gyroscope bias, in rad/s per square root of a second. `None` is that of a part of your own, if its file states one, and 0.000001 for any other. Unit: rad/s per square root of s. Default: `0.000001`, or what the file of your own part states. |
 | `gyro_noise_rad_s_per_sqrt_hz` | ["number","null"] | `null` | rad/s/√Hz | The noise of the gyroscope, in rad/s per square root of a hertz. `None` is that of the model, times `noise_scale`. Unit: rad/s per square root of Hz. Default: the type's `Default` value, listed in the generated reference. |
-| `model` | ["lsm6dso","icm20602","icm20649","icm20689","icm42688p","bmi055","bmi088","adis16448","adis16470","adis16495","consumer","industrial","tactical","navigation","strategic"] | `"bmi088"` | none | Which one it is, for its noise. In a config file, its name. Unit: none (dimensionless or a table). Default: `"bmi088"`. |
+| `model` | ["lsm6dso","icm20602","icm20649","icm20689","icm42688p","bmi055","bmi088","adis16448","adis16470","adis16495","consumer","industrial","tactical","navigation","strategic"] or string | `"bmi088"` | none | Which one it is, for its noise. In a config file, its name, or that of a part from the file that `parts` names. Unit: none (dimensionless or a table). Default: `"bmi088"`. |
 | `noise_scale` | number | `5.0` | none | What the noise of the model is multiplied by, because the vehicle shakes it. 1 is an IMU on a table. Unit: none (dimensionless or a table). Default: `5.0`. |
 
 ### ImuFailureConfig
@@ -570,7 +572,7 @@ A magnetometer. Each number that is `None` is that of the model.
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
 | `interval_s` | ["number","null"] | `null` | s | The time from one sample to the next, in seconds. Unit: seconds. Default: the type's `Default` value, listed in the generated reference. |
-| `model` | MagModel or null | `null` | none | Which one it is. `None` is one with a noise of 0.5 microteslas, 10 times a second. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |
+| `model` | MagModel or null or string | `null` | none | Which one it is. `None` is one with a noise of 0.5 microteslas, 10 times a second. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |
 | `noise_ut` | ["number","null"] | `null` | µT | The standard deviation of the noise of each axis, in microteslas. Unit: microteslas. Default: the type's `Default` value, listed in the generated reference. |
 
 ### MagModel
@@ -1037,6 +1039,43 @@ A camera on a vehicle and tags of known places.
 | `pictures` | array of string | `[]` | none | PNG or JPEG camera images to locate in the tag map. The vehicle command writes the results to `tags.txt`. Unit: paths. Default: `[]`. |
 | `tags` | array of TagConfig | `required` | none | The tags. Unit: none (dimensionless or a table). Default: required. |
 | `uncertainty` | TagUncertaintyConfig | `{"corner_px":0.3,"place_m":0.01,"turn_deg":0.5}` | none | How exact everything is. Unit: none (dimensionless or a table). Default: `{"corner_px":0.3,"place_m":0.01,"turn_deg":0.5}`. |
+
+### ToldImuConfig
+
+What the estimator of an IMU is told of it. The keys are those of `[estimator]`, and what is `None` is as if this weren't there.   A filter that takes a cheap IMU for a good one:
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `accel_bias_walk_m_s2_per_sqrt_s` | ["number","null"] | `null` | m/s²/√s | The random walk of the accelerometer bias, in m/s^2 per square root of a second. Unit: m/s² per square root of s. Default: omitted; see the description for its effect. |
+| `accel_noise_m_s2_per_sqrt_hz` | ["number","null"] | `null` | m/s²/√Hz | The noise of the accelerometer, in m/s^2 per square root of a hertz. Unit: m/s² per square root of Hz. Default: omitted; see the description for its effect. |
+| `gyro_bias_walk_rad_s_per_sqrt_s` | ["number","null"] | `null` | rad/s/√s | The random walk of the gyroscope bias, in rad/s per square root of a second. Unit: rad/s per square root of s. Default: omitted; see the description for its effect. |
+| `gyro_noise_rad_s_per_sqrt_hz` | ["number","null"] | `null` | rad/s/√Hz | The noise of the gyroscope, in rad/s per square root of a hertz. Unit: rad/s per square root of Hz. Default: omitted; see the description for its effect. |
+| `imu` | ["lsm6dso","icm20602","icm20649","icm20689","icm42688p","bmi055","bmi088","adis16448","adis16470","adis16495","consumer","industrial","tactical","navigation","strategic"] or string | `null` | none | Which one it is. Its noise is then that of the model, unless this section states that too. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `imu_noise_scale` | ["number","null"] | `null` | none | What the noise of the model is multiplied by, because the vehicle shakes it. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+
+### VehicleConfig
+
+The vehicle that flies.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `kind` | VehicleKind | `required` | none | Which one. Unit: none (dimensionless or a table). Default: required. |
+
+### VehicleKind
+
+The vehicles to choose from.
+
+### VehicleKind variant 1
+
+PX4's x500, a quadrotor of 2 kg.
+
+["multirotor"]
+
+### VehicleKind variant 2
+
+The Aerosonde, a small aircraft with a wingspan of 2.9 m.
+
+["fixed-wing"]
 
 ### WindConfig
 

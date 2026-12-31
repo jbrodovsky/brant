@@ -8,6 +8,10 @@
 # its unit. An unknown key is an error. --to, --planar, --geodetic, --rooms, --seed
 # and --output on the command line win over this file.
 
+# Sensors of your own, in a file of parts as `strapdown parts` reads them. A `model`
+# below can then be one of their names.
+#parts = "my-parts.toml"
+
 # "simulator" simulates rooms; "recording" replays an existing drive .mcap log.
 # "hardware" records from Linux devices.
 [source]
