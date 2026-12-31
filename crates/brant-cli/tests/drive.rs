@@ -44,6 +44,13 @@ walls = [
 way = [[2.0, 1.0], [2.0, 6.0], [3.0, 6.0]]
 "#;
 
+/// The robot sees into the closet through a gap of 20 cm, but is wider than that.
+fn with_a_gap_in_the_closet() -> String {
+    let wall = "[[0.0, 6.4], [1.6, 6.4], [1.6, 8.0]]";
+    let gap = "[[0.0, 6.4], [1.6, 6.4], [1.6, 7.1]], [[1.6, 7.3], [1.6, 8.0]]";
+    TWO_ROOMS.replace(wall, gap).replace("[3.0, 6.0]]", "[2.0, 7.5]]")
+}
+
 /// A new empty folder for the output of one test.
 fn folder(name: &str) -> PathBuf {
     let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("drive").join(name);
@@ -138,6 +145,23 @@ fn it_sweeps_the_floor_of_its_config() {
     assert!(folder.join("map.yaml").exists() && folder.join("map.record").exists());
     let plot = fs::read_to_string(folder.join("track.svg")).unwrap();
     assert_eq!(plot.matches("fill=\"#d93025\"").count(), floor.left.len());
+}
+
+/// It would begin somewhere else than it was told to.
+#[test]
+fn it_does_not_sweep_if_it_gave_up_a_goal() {
+    let plan = with_a_gap_in_the_closet();
+    let mut config = drive(&plan, &[[0.8, 7.2], [2.0, 5.2]], &folder("cover-given-up"));
+    config.cover = Some(Sweep {
+        tool: Length::new::<centimeter>(20.0),
+        area: None,
+    });
+    let summary = run(&config).unwrap();
+    assert_eq!(summary.goals.len(), 2, "{summary}");
+    assert_eq!(summary.goals[0].gave_up, Some(Reason::NoWay));
+    let floor = summary.floor.as_ref().unwrap();
+    assert!(floor.done.abs() < 1e-9 && !floor.is_finished && !summary.is_success());
+    assert!(summary.to_string().contains("It isn't done."), "{summary}");
 }
 
 #[test]
@@ -354,10 +378,7 @@ fn a_drive_that_ends_with_an_error_leaves_the_older_log_and_plot() {
 
 #[test]
 fn it_gives_up_a_goal_without_a_way_and_goes_to_the_next() {
-    // It sees into the closet through a gap of 20 cm, but is wider than that.
-    let wall = "[[0.0, 6.4], [1.6, 6.4], [1.6, 8.0]]";
-    let gap = "[[0.0, 6.4], [1.6, 6.4], [1.6, 7.1]], [[1.6, 7.3], [1.6, 8.0]]";
-    let plan = TWO_ROOMS.replace(wall, gap).replace("[3.0, 6.0]]", "[2.0, 7.5]]");
+    let plan = with_a_gap_in_the_closet();
     let summary = run(&drive(&plan, &[[0.8, 7.2], [1.0, 1.0]], &folder("closet")));
     let summary = summary.unwrap();
     assert!(!summary.is_success());

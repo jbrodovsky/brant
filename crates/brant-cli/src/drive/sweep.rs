@@ -61,17 +61,21 @@ impl Area {
 
 impl Layer for Area {
     fn rule(&self, place: Vector2<f64>) -> Rule {
-        opposite(self.0.rule(place))
+        if self.0.rule(place) == Rule::Closed {
+            Rule::Free
+        } else {
+            Rule::Closed
+        }
     }
 
     fn rule_in(&self, middle: Vector2<f64>, side: f64) -> Rule {
-        opposite(self.0.rule_in(middle, side))
+        // The robot would leave the area in a cell through which its edge goes.
+        if self.0.has_all_of(middle, side) {
+            Rule::Free
+        } else {
+            Rule::Closed
+        }
     }
-}
-
-/// Closes what is free, and opens what is closed.
-fn opposite(rule: Rule) -> Rule {
-    if rule == Rule::Closed { Rule::Free } else { Rule::Closed }
 }
 
 /// The settings of the route, but nearer to the walls.
@@ -157,4 +161,37 @@ fn next(
         job.carry_on();
     }
     Ok(progress)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Area;
+    use brant_route::{Layer, Rule};
+    use strapdown::nalgebra::Vector2;
+
+    #[test]
+    fn a_cell_that_is_only_partly_in_the_area_is_closed() {
+        // With a slanted edge, and with a corner that points inwards.
+        let corners = [[0.0, 0.0], [3.0, 1.0], [3.0, 3.0], [1.52, 1.52], [0.0, 3.0]];
+        let area = Area::new(corners.map(Vector2::from).to_vec()).unwrap();
+        let side = 0.05;
+        let middles = (0..60).flat_map(|north| (0..60).map(move |east| [north, east]));
+        let (mut free, mut on_the_edge) = (0, 0);
+        for middle in middles {
+            let middle = Vector2::from(middle.map(|cell| (f64::from(cell) + 0.5) * side));
+            let parts = [-0.49, 0.0, 0.49].map(|north| [-0.49, 0.0, 0.49].map(|east| Vector2::new(north, east) * side));
+            let inside = parts
+                .iter()
+                .flatten()
+                .filter(|part| area.rule(middle + **part) == Rule::Free);
+            let inside = inside.count();
+            if area.rule_in(middle, side) == Rule::Free {
+                free += 1;
+                assert_eq!(inside, 9, "{middle}");
+            } else {
+                on_the_edge += u32::from(inside > 0);
+            }
+        }
+        assert!(free > 1500 && on_the_edge > 100, "{free} {on_the_edge}");
+    }
 }

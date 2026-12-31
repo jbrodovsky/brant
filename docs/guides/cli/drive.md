@@ -127,7 +127,8 @@ where there are none. See [lanes, some of them one-way](../../learn/rooms/drivin
 
 With `[cover]`, the robot brings a tool over the floor once it has been at its goals, such as a brush or a sensor that looks down. The tool is
 round and in the middle of the robot. `corners_m` is the part of the floor to do, and the robot has to be in there by then, so name a goal
-there. Without it, the robot does all of the floor that it can get to, and no goal is needed. In `examples/drive-cover.toml` it is one room:
+there. The robot stays out of cells of the map that are only partly in there. Without it, the robot does all of the floor that it can get to, and no goal is needed. If
+it gave up a goal, it doesn't sweep, because it would begin at the wrong place. In `examples/drive-cover.toml` it is one room:
 
 ```toml
 [[goal]]

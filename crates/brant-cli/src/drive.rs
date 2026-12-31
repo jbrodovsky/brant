@@ -154,7 +154,7 @@ pub struct DriveConfig {
     pub zones: Vec<Zone>,
     /// Lanes to which the robot keeps on its way to a goal, where there are any.
     pub lanes: Vec<Lane>,
-    /// The floor that the robot sweeps once it has been at its goals, if it has a tool for that, such as a brush.
+    /// The floor that the robot sweeps once it has been at all of its goals, if it has a tool for that, such as a brush.
     pub cover: Option<Sweep>,
     /// The ground station that commands the robot, in place of the goals. It then waits at its start until somebody there arms it, and
     /// drives on a mission or as a joystick says, with its collision guard on. It maps what it sees on the way.
@@ -889,7 +889,8 @@ fn pose_at(place: Vector2<f64>) -> PlanarPose {
 /// Drives as `config` says, and writes the results. See the [module](self) for what these are.
 ///
 /// The robot maps the building, or finds itself on the map that it has. Then it drives to its goals, one after the other. It goes on to
-/// the next goal if it gives one up. With a tool to [cover](DriveConfig::cover) the floor, it then drives over all of it.
+/// the next goal if it gives one up. With a tool to [cover](DriveConfig::cover) the floor, it then drives over all of it, unless
+/// it gave up a goal: it wouldn't begin where it was told to.
 ///
 /// # Errors
 ///
@@ -989,6 +990,8 @@ fn run_as<'a>(
     let places_before = drive.robot.way().count();
     let goals = drive.go_to_all(config)?;
     let floor = match &config.cover {
+        // It is somewhere else than where it was to begin.
+        Some(sweep) if goals.iter().any(|goal| goal.gave_up.is_some()) => Some(FloorSummary::new(sweep.tool)),
         Some(sweep) if goals.len() == config.goals.len() => Some(drive.cover(config, sweep)?),
         _ => None,
     };
