@@ -755,10 +755,11 @@ impl<'a> Drive<'a> {
         Ok(())
     }
 
-    /// Notes how far off the navigation is after these `reports`.
+    /// Notes how far off the navigation is after these `reports`, and which fixes of GNSS it used.
     fn score(&mut self, reports: &[MeasurementReport]) {
         for report in reports {
             self.score.add_report(report);
+            self.fixes.notice_use(report);
         }
         let solution = self.pilot.solution();
         let truth = self.robot.true_state_at(solution.time);

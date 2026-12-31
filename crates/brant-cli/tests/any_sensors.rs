@@ -140,6 +140,29 @@ fn an_aircraft_without_gnss_flies_until_its_position_is_too_uncertain() {
     }
 }
 
+/// A lidar that scans level shows where the vehicle is, but not how high.
+#[test]
+fn it_warns_of_a_missing_height_whatever_shows_the_position() {
+    let may_never_land = "may never land";
+    let room = |name: &str, pose: &str| {
+        let pose = ["\"motion-capture\"\n", pose];
+        let changes = [pose, ["[sensors.baro]\n", ""], ["[sensors.range]\n", ""]];
+        FlightConfig::read(&example(name, "room", &changes)).unwrap()
+    };
+    let said = fly::warning(&room("flat_lidar", "\"flat-lidar\"\n")).unwrap().unwrap();
+    assert!(said.contains(may_never_land), "{said}");
+    assert!(!said.contains("its position"), "{said}");
+    assert_eq!(fly::warning(&room("cameras", "\"motion-capture\"\n")).unwrap(), None);
+
+    let on_the_earth = |sensors: &str| {
+        let config = flight("no_height", "multirotor", &format!("{IMU}{sensors}{TOLD}"));
+        fly::warning(&config).unwrap()
+    };
+    let said = on_the_earth("").unwrap();
+    assert!(said.contains(may_never_land) && said.contains("its position"), "{said}");
+    assert_eq!(on_the_earth(GNSS), None);
+}
+
 /// The multirotor that is allowed less comes down before it has got anywhere.
 #[test]
 fn the_config_says_when_the_navigation_is_lost() {

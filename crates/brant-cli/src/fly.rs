@@ -272,6 +272,7 @@ fn warning_with(config: &FlightConfig, orders: Option<Orders<'_>>) -> Result<Opt
             .as_ref()
             .and_then(|frame| room::height_warning(config, frame)),
         no_position_warning(config),
+        no_height_warning(config).map(str::to_owned),
         warning_for("flight", expected, &config.output),
     ];
     let warnings: Vec<_> = warnings.into_iter().flatten().collect();
@@ -863,19 +864,22 @@ fn no_position_warning(config: &FlightConfig) -> Option<String> {
             "Add `[sensors.gnss]`, or let another program send positions, with `[mavlink.odometry]`"
         };
         format!(
-            "nothing shows the vehicle its position, so that gets more uncertain until `[failsafe]` brings the vehicle down. {missing}{}",
-            no_height_warning(config)
+            "nothing shows the vehicle its position, so that gets more uncertain until `[failsafe]` brings the vehicle down. {missing}"
         )
     })
 }
 
-/// What to add if nothing shows the height either.
-fn no_height_warning(config: &FlightConfig) -> &'static str {
+/// What to say if nothing shows a flight its height. What shows its position may leave that out.
+fn no_height_warning(config: &FlightConfig) -> Option<&'static str> {
     let sensors = config.sensors_on_board();
-    if sensors.baro.is_some() || sensors.range.is_some() {
-        return "";
-    }
-    ". Nothing shows its height either, so it doesn't know how fast it comes down, and may never land. Add `[sensors.baro]`"
+    let position_has_height = config.local_frame.as_ref().map_or_else(
+        || shown_at_the_start(config).position,
+        |frame| frame.pose.is_some_and(|pose| pose.shows_height),
+    );
+    let is_shown = position_has_height || sensors.baro.is_some() || sensors.range.is_some();
+    (!is_shown).then_some(
+        "nothing shows the vehicle its height, so it doesn't know how fast it comes down, and may never land. Add `[sensors.baro]`",
+    )
 }
 
 #[cfg(test)]
