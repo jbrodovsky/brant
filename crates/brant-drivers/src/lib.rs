@@ -3,6 +3,7 @@
 //! A driver turns the bytes of a device into plain measurements, each with the time when it was measured. It doesn't open
 //! ports, wait or allocate, so the same code runs on a microcontroller, on a computer and on a recording.
 //!
+//! - `camera`, with the feature of that name: USB cameras, on Linux.
 //! - [`create2`]: the robot base iRobot Create 2, which also drives.
 //! - [`icm42688`]: the IMU chip ICM-42688-P, on an SPI bus.
 //! - [`ld19`]: the 2D lidars LD19 and LD06.
@@ -13,7 +14,7 @@
 //! - [`wheels`]: finds the size of the wheels from a test drive.
 //! - [`DeviceClock`]: finds out when something was measured, from the clock of the device.
 //! - [`Link`]: says whether a device is working, silent or sends nonsense.
-//! - `Clock`, with the feature `serial` or `opti-track`: the clock of the computer.
+//! - `Clock`, with the feature `serial`, `opti-track` or `camera`: the clock of the computer.
 //! - `serial`, with the feature of that name: a serial port that goes on after its cable was pulled.
 //!
 //! None of this has run on a real device yet.
@@ -39,11 +40,13 @@
 //! ```
 #![no_std]
 
-#[cfg(any(test, feature = "serial", feature = "opti-track"))]
+#[cfg(any(test, feature = "serial", feature = "opti-track", feature = "camera"))]
 extern crate std;
 
+#[cfg(all(feature = "camera", target_os = "linux"))]
+pub mod camera;
 mod clock;
-#[cfg(any(feature = "serial", feature = "opti-track"))]
+#[cfg(any(feature = "serial", feature = "opti-track", feature = "camera"))]
 mod computer;
 pub mod create2;
 pub mod icm42688;
@@ -62,7 +65,7 @@ pub mod u_blox;
 pub mod wheels;
 
 pub use clock::DeviceClock;
-#[cfg(any(feature = "serial", feature = "opti-track"))]
+#[cfg(any(feature = "serial", feature = "opti-track", feature = "camera"))]
 pub use computer::Clock;
 pub use link::{Link, LinkState};
 
