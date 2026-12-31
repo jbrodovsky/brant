@@ -11,7 +11,8 @@ extension: it simulates the sensor. What a block of states is, and which there a
 [the documentation of strapdown](https://github.com/jbrodovsky/strapdown-rs/blob/main/docs/extending/measurements.md).
 
 The example is [`examples/own-block`](https://github.com/jbrodovsky/brant/tree/main/examples/own-block), a workspace of its own as yours
-would be. Copy the folder to begin with yours, and set the paths in its `Cargo.toml` to a commit of Brant, as it says there.
+would be. Copy the folder to begin with yours, and set the paths in its `Cargo.toml` to a commit of Brant, as it says there. `brant source` prints the commit
+of the `brant` that you have, and its `Cargo.lock`, which begins your own.
 
 | Folder | What is in it | Where it runs |
 |---|---|---|

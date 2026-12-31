@@ -18,6 +18,17 @@ use crate::states::{AnyConfig, StatesError};
 /// The `Cargo.lock` that this program was built with.
 pub const LOCK_FILE: &str = include_str!(concat!(env!("OUT_DIR"), "/Cargo.lock"));
 
+/// The commit of Brant that this program was built from. `None` if nobody knows, or if its files were changed since.
+pub const COMMIT: Option<&str> = {
+    let commit = env!("BRANT_COMMIT");
+    if commit.is_empty() { None } else { Some(commit) }
+};
+
+/// Where the source of this program is, for one that builds on it: Brant's repository, the [`COMMIT`] and the [`LOCK_FILE`].
+pub fn source() -> Value {
+    json!({"repository": env!("CARGO_PKG_REPOSITORY"), "commit": COMMIT, "lock_file": LOCK_FILE})
+}
+
 /// Why the settings of a config can't be told.
 #[derive(Debug, thiserror::Error)]
 pub enum SettingsError {
