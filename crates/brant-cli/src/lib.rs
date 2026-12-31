@@ -11,6 +11,7 @@
 //! The block diagrams in a Rust file are checked and drawn by [`mod@diagram`], without compiling them.
 //! Real sensors of a Linux computer are read, logged and navigated with by [`mod@record`].
 //! Where pictures were taken, by the tags in them, says [`mod@tags`].
+//! The poses of another program, such as visual odometry, are sent to a vehicle by [`mod@poses`].
 //! What such a log has for whoever draws the vehicle and its world is in [`scene`].
 //! What it has about the control loops, if the config asks for that, is in [`signals`].
 //! Another program can take part in flights with an [`extension`], and [`cli`] is the whole command line with one.
@@ -35,6 +36,7 @@ mod participation;
 mod person;
 pub mod plan;
 mod planar;
+pub mod poses;
 pub mod record;
 pub mod reference;
 pub mod results;

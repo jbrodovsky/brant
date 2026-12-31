@@ -123,7 +123,7 @@ const fn faults_on_the_earth(source: &SimulatorFields<'_>) -> [(&'static str, bo
 pub(super) fn setup<'a>(config: &'a FlightConfig, frame: &LocalFrameConfig) -> Result<Setup<'a, X500>, FlightError> {
     let source = world::simulator_source(&config.source)?;
     LocalFrame::check_faults(&faults_on_the_earth(&source))?;
-    let frame = LocalFrame::new(frame)?;
+    let frame = LocalFrame::new(frame, config.mavlink.as_ref())?;
     let sensors = config.sensors_on_board();
     let shown = Shown::all(frame.shows_start());
     let world = at_rest(&source, &frame, &sensors)?;

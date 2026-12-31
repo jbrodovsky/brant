@@ -41,6 +41,7 @@ mod mission;
 mod mission_total;
 mod mission_vehicle;
 mod navigation;
+mod odometry;
 mod parts;
 mod recorder;
 mod room;
@@ -68,8 +69,8 @@ use strapdown_physics::{Multirotor, Simulator};
 
 use crate::around::Around;
 use crate::config::{
-    FailsafeConfig, FlightConfig, FlightSource, FlightVehicleConfig, Output as OutputConfig, RouteConfig,
-    RoutePlanConfig, RouteStartConfig, SignalsConfig, StartConfig, VehicleConfig, VehicleKind,
+    FailsafeConfig, FlightConfig, FlightSource, FlightVehicleConfig, MavlinkConfig, Output as OutputConfig,
+    RouteConfig, RoutePlanConfig, RouteStartConfig, SignalsConfig, StartConfig, VehicleConfig, VehicleKind,
 };
 use crate::extension::{Extension, RunKind, RunStart, Table};
 use crate::participation::{Invited, Participation};
@@ -98,7 +99,8 @@ pub(crate) use world::Outages;
 
 pub(crate) use ground_station::{GroundStation, Pace};
 pub(crate) use link::Link;
-pub(crate) use mission::{FenceOrigin, check_in_a_local_frame, fences_for};
+pub(crate) use mission::{FenceOrigin, fences_for};
+pub(crate) use odometry::check_origin;
 
 use error::Section;
 use legs::PlannedLeg;
@@ -848,19 +850,20 @@ fn refuse_limits_for_legs(config: &FlightConfig) -> Result<(), FlightError> {
 
 /// What shows a vehicle that waits on the Earth its start.
 fn shown_at_the_start(config: &FlightConfig) -> Shown {
-    let outside = config.mavlink.as_ref().and_then(|mavlink| mavlink.odometry.as_ref());
-    Shown::on_the_earth(&config.sensors_on_board(), outside.is_some())
+    let from_outside = MavlinkConfig::gives_positions(config.mavlink.as_ref());
+    Shown::on_the_earth(&config.sensors_on_board(), from_outside)
 }
 
 /// What to say if nothing shows a flight where it is.
 fn no_position_warning(config: &FlightConfig) -> Option<String> {
-    let is_shown = config
-        .local_frame
-        .as_ref()
-        .map_or_else(|| shown_at_the_start(config).position, |frame| frame.pose.is_some());
+    let is_shown = config.local_frame.as_ref().map_or_else(
+        || shown_at_the_start(config).position,
+        |frame| frame.pose.is_some() || MavlinkConfig::gives_positions(config.mavlink.as_ref()),
+    );
     (!is_shown).then(|| {
         let missing = if config.local_frame.is_some() {
-            "Add `[navigation.pose]`, such as motion capture, tags or a lidar"
+            "Add `[navigation.pose]`, such as motion capture, tags or a lidar, or let another program send positions, with \
+             `[mavlink.odometry]`"
         } else {
             "Add `[sensors.gnss]`, or let another program send positions, with `[mavlink.odometry]`"
         };
@@ -875,7 +878,10 @@ fn no_height_warning(config: &FlightConfig) -> Option<&'static str> {
     let sensors = config.sensors_on_board();
     let position_has_height = config.local_frame.as_ref().map_or_else(
         || shown_at_the_start(config).position,
-        |frame| frame.pose.is_some_and(|pose| pose.shows_height),
+        |frame| {
+            let from_outside = MavlinkConfig::gives_positions(config.mavlink.as_ref());
+            frame.pose.map_or(from_outside, |pose| pose.shows_height)
+        },
     );
     let is_shown = position_has_height || sensors.baro.is_some() || sensors.range.is_some();
     (!is_shown).then_some(
