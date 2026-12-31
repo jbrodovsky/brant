@@ -35,6 +35,15 @@ brant drive examples/drive.toml
 Command-line flags override the config file (`--to` replaces all goals in the file). See the
 [`drive` config reference](../../reference/config-drive.md) for all keys and defaults.
 
+### Compare drives
+
+Pass `--json FILE` to write how a drive went for a script: which goals the robot reached and when, how far it drove, how near it came to a
+wall, and how far off it was on its map and in its navigation. A drive that ends badly has the reason in `bad_end`.
+
+```bash
+brant drive examples/drive.toml --json target/drive.json
+```
+
 ### Start on a map of an earlier drive
 
 A robot that has a map doesn't have to be steered through the rooms again. Name the `map.yaml` of an earlier drive, and say where the

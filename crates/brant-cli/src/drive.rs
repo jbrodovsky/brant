@@ -109,6 +109,7 @@ pub use error::DriveError;
 pub use finder::MAP;
 pub use replay::{DriveReplayConfig, DriveReplaySummary};
 pub use summary::{DockSummary, DriveSummary, FloorSummary, GoalSummary, GuardSummary, Stopped};
+pub(crate) use summary::{why_gave_up, why_gave_up_dock};
 pub use sweep::{Area, Sweep};
 
 use finder::{Finder, Fixes};
@@ -922,6 +923,12 @@ impl<'a> Drive<'a> {
     }
 }
 
+/// How long the way through these places is, which are in metres.
+fn driven(places: &[Vector2<f64>]) -> Length {
+    let steps = places.iter().zip(places.iter().skip(1));
+    Length::new::<meter>(steps.map(|(from, to)| (to - from).norm()).sum())
+}
+
 /// A place of a round robot. Its heading makes no difference to what it touches.
 fn pose_at(place: Vector2<f64>) -> PlanarPose {
     PlanarPose {
@@ -1132,6 +1139,7 @@ impl Drive<'_> {
             score: self.score.score(),
             guard: self.guarded,
             extension: self.participation.summary(),
+            driven: driven(&places),
             nearest,
             touched,
         })

@@ -43,7 +43,7 @@ The exit code is `0` if the command succeeded, `1` if it could not complete, and
 [`brant diagram`](diagram.md#in-a-script) exits with `1` when it finds a mistake. Results go to standard output and errors
 to standard error.
 
-`fly`, `sail` and each `doctor` subcommand accept `--json FILE` to write machine-readable results.
+`fly`, `drive`, `sail` and each `doctor` subcommand accept `--json FILE` to write machine-readable results.
 
 ## Reference
 

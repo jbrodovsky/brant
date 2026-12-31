@@ -20,6 +20,8 @@ use crate::budget::{Budget, Measure};
 use crate::consistency::{ConsistencyStudy, ErrorsBeside, Sensitivity};
 use crate::covariance::Observed;
 use crate::covariance::section_of;
+use crate::drive::{DriveReplaySummary, DriveSummary, why_gave_up, why_gave_up_dock};
+use crate::extension::ExtensionSummary;
 use crate::fly::{
     BadEnd, FlightSummary, LegSummary, Medium, MissionSummary, StageSummary, TouchdownSummary, kind_name, what_it_does,
 };
@@ -201,11 +203,81 @@ pub fn flight(summary: &FlightSummary, bad_end: Option<&BadEnd>) -> Value {
             }))
             .collect::<Vec<_>>(),
     });
-    // Without an extension, the results don't mention any.
+    insert_extension(&mut results, extension.as_ref());
+    results
+}
+
+/// How a drive went. If it ended badly, `bad_end` says why, and the rest is about the drive until then.
+///
+/// As in the results of a flight, `position_error` is that of the navigation of the autopilot. `map_position_error` is how far off the
+/// robot was on its map.
+pub fn drive(summary: &DriveSummary) -> Value {
+    let goals = summary.goals.iter().map(|goal| {
+        json!({
+            "north_m": goal.goal.x,
+            "east_m": goal.goal.y,
+            "end_s": goal.end.as_seconds(),
+            "off_m": meters(goal.off),
+            "gave_up": goal.gave_up.map(why_gave_up),
+        })
+    });
+    let reached = summary.goals.iter().filter(|goal| goal.gave_up.is_none()).count();
+    let mut results = json!({
+        "format": FORMAT,
+        "bad_end": summary.bad_end(),
+        "duration_s": summary.duration.as_seconds(),
+        "mapped_s": summary.mapped.as_seconds(),
+        "knows_rooms": summary.knows_rooms,
+        "goals_reached": reached,
+        "goals": goals.collect::<Vec<_>>(),
+        "driven_m": meters(summary.driven),
+        "nearest_m": meters(summary.nearest),
+        "touched": summary.touched.as_ref().map(ToString::to_string),
+        "map_position_error_rms_m": meters(summary.position_error.rms),
+        "map_position_error_largest_m": meters(summary.position_error.largest),
+        "map_heading_error_rms_deg": degrees(summary.heading_error.rms),
+        "map_heading_error_largest_deg": degrees(summary.heading_error.largest),
+        "position_error_rms_m": meters(summary.navigation_position_error.rms),
+        "position_error_largest_m": meters(summary.navigation_position_error.largest),
+        "heading_error_rms_deg": degrees(summary.navigation_heading_error.rms),
+        "heading_error_largest_deg": degrees(summary.navigation_heading_error.largest),
+        "guard": {"slowed": summary.guard.slowed, "stopped": summary.guard.stopped},
+        "floor": summary.floor.as_ref().map(|floor| json!({
+            "tool_width_m": meters(floor.tool),
+            "done": floor.done,
+            "is_finished": floor.is_finished,
+            "end_s": floor.end.as_seconds(),
+        })),
+        "dock": summary.docked.map(|dock| json!({
+            "gave_up": dock.gave_up.map(why_gave_up_dock),
+            "end_s": dock.end.as_seconds(),
+            "ahead_m": meters(dock.off[0]),
+            "right_m": meters(dock.off[1]),
+            "askew_deg": degrees(dock.askew),
+        })),
+    });
+    insert_extension(&mut results, summary.extension.as_ref());
+    results
+}
+
+/// What the mapping made of a recorded drive. Without the truth in the recording, nobody knows the errors.
+pub fn drive_replay(summary: &DriveReplaySummary) -> Value {
+    json!({
+        "format": FORMAT,
+        "duration_s": summary.duration.as_seconds(),
+        "scans": summary.scans,
+        "map_position_error_rms_m": summary.position_error.map(|error| meters(error.rms)),
+        "map_position_error_largest_m": summary.position_error.map(|error| meters(error.largest)),
+        "map_heading_error_rms_deg": summary.heading_error.map(|error| degrees(error.rms)),
+        "map_heading_error_largest_deg": summary.heading_error.map(|error| degrees(error.largest)),
+    })
+}
+
+/// Adds what an extension says. Without one, the results don't mention any.
+fn insert_extension(results: &mut Value, extension: Option<&(&'static str, ExtensionSummary)>) {
     if let (Some((name, said)), Some(results)) = (extension, results.as_object_mut()) {
         results.insert("extension".into(), json!({"name": name, "results": said.results}));
     }
-    results
 }
 
 /// The contents of a live hardware recording.

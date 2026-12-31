@@ -532,6 +532,61 @@ fn the_command_takes_goals_and_rooms_and_says_where_the_results_are() {
     assert!(folder.join("track.svg").exists());
 }
 
+/// Runs `brant drive` in the two rooms with `--json`, and returns what that wrote and whether the command succeeded.
+fn results_of(folder: &Path, plan: &str, goals: &[&str]) -> (serde_json::Value, bool) {
+    fs::create_dir_all(folder).unwrap();
+    let (rooms, json) = (folder.join("rooms.toml"), folder.join("drive.json"));
+    fs::write(&rooms, plan).unwrap();
+    let paths = [&rooms, folder, &json].map(|path| path.to_str().unwrap());
+    let goals = goals.iter().flat_map(|goal| ["--to", goal]);
+    let options = ["--rooms", paths[0], "-o", paths[1], "--json", paths[2]];
+    let done = brant_drive(&goals.chain(options).collect::<Vec<_>>());
+    let results = fs::read_to_string(&json).unwrap_or_else(|_| panic!("{}", String::from_utf8_lossy(&done.stderr)));
+    (serde_json::from_str(&results).unwrap(), done.status.success())
+}
+
+#[test]
+fn the_command_writes_how_it_went_as_json() {
+    let (results, is_success) = results_of(&folder("json"), TWO_ROOMS, &["1,1", "3,7"]);
+    assert!(is_success);
+    let number = |pointer: &str| results.pointer(pointer).unwrap().as_f64().unwrap();
+    assert_eq!(results["bad_end"], serde_json::Value::Null);
+    assert_eq!((number("/goals_reached"), number("/goals/1/north_m")), (2.0, 3.0));
+    assert!(number("/mapped_s") < number("/goals/0/end_s") && number("/goals/1/end_s") < number("/duration_s"));
+    assert!(number("/goals/1/off_m") < 0.1);
+    // Along the way of the plan, back to the first goal and to the second one, it is a bit more than 6, 7 and 6 m.
+    assert!((17.0..25.0).contains(&number("/driven_m")), "{}", number("/driven_m"));
+    assert!((0.05..0.5).contains(&number("/nearest_m")));
+    for error in ["map_position_error", "position_error"] {
+        let [rms, largest] = ["rms", "largest"].map(|size| number(&format!("/{error}_{size}_m")));
+        assert!(0.0 < rms && rms < largest && largest < 0.3, "{error}: {rms}, {largest}");
+    }
+    assert!(number("/map_heading_error_rms_deg") < 3.0 && number("/heading_error_rms_deg") < 3.0);
+    assert_eq!(number("/guard/stopped"), 0.0);
+}
+
+#[test]
+fn the_json_of_a_bad_drive_says_why_it_was_bad() {
+    let plan = with_a_gap_in_the_closet();
+    let (results, is_success) = results_of(&folder("bad-json"), &plan, &["0.8,7.2", "1,1"]);
+    assert!(!is_success);
+    assert_eq!(results["bad_end"], "the robot gave a goal up or touched something");
+    assert_eq!(results["goals_reached"], 1);
+    assert_eq!(results["goals"][0]["gave_up"], "there is no way");
+    assert_eq!(results["goals"][1]["gave_up"], serde_json::Value::Null);
+}
+
+#[test]
+fn the_json_must_not_take_the_place_of_the_config() {
+    let folder = folder("json-over-config");
+    fs::create_dir_all(&folder).unwrap();
+    let file = config_file(&folder);
+    let text = fs::read_to_string(&file).unwrap();
+    let path = file.to_str().unwrap();
+    assert!(!brant_drive(&[path, "--json", path]).status.success());
+    assert_eq!(fs::read_to_string(&file).unwrap(), text);
+}
+
 /// The example names its sensors, so it shows that they are read.
 #[test]
 fn the_example_drives_to_its_goals() {
