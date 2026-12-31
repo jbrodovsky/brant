@@ -206,9 +206,11 @@ fn batch_at(name: &str, finished: &[(u64, Score)], seconds: &[u64]) -> (Batch, V
 
 /// The moments of `score` in these `seconds`.
 fn at_seconds(score: &Score, seconds: &[u64]) -> Vec<ScoredMoment> {
+    // Both are in the order of time, so one pass finds all.
+    let mut moments = score.moments.iter().peekable();
     let in_it = |second: &u64| {
-        let found = score.moments.iter().find(|moment| second_of(moment) == Some(*second));
-        found.copied()
+        while moments.next_if(|moment| second_of(moment) < Some(*second)).is_some() {}
+        moments.next_if(|moment| second_of(moment) == Some(*second)).copied()
     };
     seconds.iter().filter_map(in_it).collect()
 }
@@ -490,5 +492,13 @@ mod tests {
         };
         assert!(is_consistent(1));
         assert!(!is_consistent(3));
+    }
+
+    #[test]
+    fn a_second_without_a_moment_is_left_out() {
+        let score = score(&[2, 3, 5, 6, 9], 3, 3.0);
+        let found = at_seconds(&score, &[1, 3, 4, 5, 7, 9, 10]);
+        let found: Vec<_> = found.iter().filter_map(second_of).collect();
+        assert_eq!(found, [3, 5, 9]);
     }
 }
