@@ -15,7 +15,9 @@ use brant_cli::config::{
 use brant_cli::drive::{
     Area, DriveConfig, DriveError, DriveStart, DriveSummary, ScanRecord, Stopped, Sweep, run, run_extended, run_with,
 };
-use brant_cli::extension::{Cause, Extended, Extension, ExtensionSummary, Participant, Record, RunStart, Step, Table};
+use brant_cli::extension::{
+    Cause, Extended, Extension, ExtensionSummary, Participant, Record, RunKind, RunStart, Step, Table,
+};
 use brant_cli::scene::SceneRecord;
 use brant_devices::{PrintedTag, TagCamera, TagCameraConfig};
 use brant_map::{Mapper, MapperConfig, PoseHistory};
@@ -1437,6 +1439,9 @@ impl Extension for Smoke {
     }
 
     fn begin(&self, table: Table, start: &RunStart) -> Result<Box<dyn Participant>, Cause> {
+        if start.kind != RunKind::Drive {
+            return Err("another command says that it runs this".into());
+        }
         if !start.plane.is_local() {
             return Err("it is only for rooms".into());
         }

@@ -5,8 +5,8 @@ use std::path::Path;
 
 use brant_cli::config::{ConfigError, DriveFile, FlightConfig, MissionSource, SailConfig, VehicleKind};
 use brant_cli::extension::{
-    Cause, Extended, Extension, ExtensionSummary, Participant, PositionSource, Record, RunStart, SourceRanking, Step,
-    Table,
+    Cause, Extended, Extension, ExtensionSummary, Participant, PositionSource, Record, RunKind, RunStart,
+    SourceRanking, Step, Table,
 };
 use brant_cli::fly::{BadEnd, FlightError, FlightSummary, run, run_extended};
 use serde_json::json;
@@ -40,6 +40,9 @@ impl Extension for Fog {
     }
 
     fn begin(&self, table: Table, start: &RunStart) -> Result<Box<dyn Participant>, Cause> {
+        if start.kind != RunKind::Flight {
+            return Err("another command says that it runs this".into());
+        }
         if start.plane.is_local() {
             return Err("there is no fog in a room".into());
         }
