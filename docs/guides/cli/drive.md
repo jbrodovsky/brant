@@ -127,7 +127,8 @@ where there are none. See [lanes, some of them one-way](../../learn/rooms/drivin
 
 With `[cover]`, the robot brings a tool over the floor once it has been at its goals, such as a brush or a sensor that looks down. The tool is
 round and in the middle of the robot. `corners_m` is the part of the floor to do, and the robot has to be in there by then, so name a goal
-there. Without it, the robot does all of the floor that it can get to, and no goal is needed. In `examples/drive-cover.toml` it is one room:
+there. The robot stays out of cells of the map that are only partly in there. Without it, the robot does all of the floor that it can get to, and no goal is needed. If
+it gave up a goal, it doesn't sweep, because it would begin at the wrong place. In `examples/drive-cover.toml` it is one room:
 
 ```toml
 [[goal]]
@@ -189,7 +190,7 @@ These are the true errors. The robot needs a shape with a bend, as a flat plate 
 alone, which is good to a few centimetres. With `backwards = true`, it backs onto the dock.
 
 The collision guard is off on the last stretch, where it would keep the robot from the dock. The robot still stops for what is in its way,
-up to 10 cm before its place. As for sweeping, the map stays as it is from then on, and no goal is needed. See
+up to 10 cm before its place. It docks even if it gave up a goal or a part of the floor, but the drive has failed then. As for sweeping, the map stays as it is from then on, and no goal is needed. See
 [onto a dock](../../learn/rooms/driving.md#onto-a-dock) for how it finds the dock.
 
 ### Set route preferences

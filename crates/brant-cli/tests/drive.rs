@@ -44,6 +44,13 @@ walls = [
 way = [[2.0, 1.0], [2.0, 6.0], [3.0, 6.0]]
 "#;
 
+/// The robot sees into the closet through a gap of 20 cm, but is wider than that.
+fn with_a_gap_in_the_closet() -> String {
+    let wall = "[[0.0, 6.4], [1.6, 6.4], [1.6, 8.0]]";
+    let gap = "[[0.0, 6.4], [1.6, 6.4], [1.6, 7.1]], [[1.6, 7.3], [1.6, 8.0]]";
+    TWO_ROOMS.replace(wall, gap).replace("[3.0, 6.0]]", "[2.0, 7.5]]")
+}
+
 /// A new empty folder for the output of one test.
 fn folder(name: &str) -> PathBuf {
     let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("drive").join(name);
@@ -141,6 +148,23 @@ fn it_sweeps_the_floor_of_its_config() {
     assert_eq!(plot.matches("fill=\"#d93025\"").count(), floor.left.len());
 }
 
+/// It would begin somewhere else than it was told to.
+#[test]
+fn it_does_not_sweep_if_it_gave_up_a_goal() {
+    let plan = with_a_gap_in_the_closet();
+    let mut config = drive(&plan, &[[0.8, 7.2], [2.0, 5.2]], &folder("cover-given-up"));
+    config.cover = Some(Sweep {
+        tool: Length::new::<centimeter>(20.0),
+        area: None,
+    });
+    let summary = run(&config).unwrap();
+    assert_eq!(summary.goals.len(), 2, "{summary}");
+    assert_eq!(summary.goals[0].gave_up, Some(Reason::NoWay));
+    let floor = summary.floor.as_ref().unwrap();
+    assert!(floor.done.abs() < 1e-9 && !floor.is_finished && !summary.is_success());
+    assert!(summary.to_string().contains("It isn't done."), "{summary}");
+}
+
 #[test]
 fn a_floor_that_cannot_be_swept_is_refused() {
     let sweep = |centimeters| {
@@ -171,9 +195,13 @@ const DOCK: &str = r"
 ";
 
 fn drive_to_dock(dock: &str, folder: &Path) -> Result<DriveConfig, DriveError> {
+    drive_to_dock_in(TWO_ROOMS, dock, folder)
+}
+
+fn drive_to_dock_in(plan: &str, dock: &str, folder: &Path) -> Result<DriveConfig, DriveError> {
     let rooms = folder.with_extension("toml");
     fs::create_dir_all(folder.parent().unwrap()).unwrap();
-    fs::write(&rooms, TWO_ROOMS).unwrap();
+    fs::write(&rooms, plan).unwrap();
     let mut file = DriveFile::new(folder.to_owned());
     file.source = DriveSource::Simulator {
         seed: 1,
@@ -196,6 +224,23 @@ fn it_docks_in_the_end() {
     assert!(docked.askew.get::<degree>().abs() < 2.0, "{summary}");
     assert!(summary.to_string().contains("It docked at "), "{summary}");
     assert!(folder.join("map.record").exists());
+}
+
+/// It has to get home, but the drive has failed.
+#[test]
+fn it_docks_even_if_it_gave_something_up() {
+    let plan = with_a_gap_in_the_closet();
+    let mut config = drive_to_dock_in(&plan, DOCK, &folder("dock-given-up")).unwrap();
+    config.goals = vec![Vector2::new(0.8, 7.2)];
+    config.cover = Some(Sweep {
+        tool: Length::new::<centimeter>(20.0),
+        area: None,
+    });
+    let summary = run(&config).unwrap();
+    assert_eq!(summary.goals[0].gave_up, Some(Reason::NoWay), "{summary}");
+    assert!(!summary.floor.as_ref().unwrap().is_finished, "{summary}");
+    assert_eq!(summary.docked.unwrap().gave_up, None, "{summary}");
+    assert!(!summary.is_success(), "{summary}");
 }
 
 /// By its map alone, and backwards. The lidar would see a dock behind the robot as well.
@@ -420,10 +465,7 @@ fn a_drive_that_ends_with_an_error_leaves_the_older_log_and_plot() {
 
 #[test]
 fn it_gives_up_a_goal_without_a_way_and_goes_to_the_next() {
-    // It sees into the closet through a gap of 20 cm, but is wider than that.
-    let wall = "[[0.0, 6.4], [1.6, 6.4], [1.6, 8.0]]";
-    let gap = "[[0.0, 6.4], [1.6, 6.4], [1.6, 7.1]], [[1.6, 7.3], [1.6, 8.0]]";
-    let plan = TWO_ROOMS.replace(wall, gap).replace("[3.0, 6.0]]", "[2.0, 7.5]]");
+    let plan = with_a_gap_in_the_closet();
     let summary = run(&drive(&plan, &[[0.8, 7.2], [1.0, 1.0]], &folder("closet")));
     let summary = summary.unwrap();
     assert!(!summary.is_success());
@@ -450,6 +492,13 @@ fn it_says_what_is_wrong_with_the_settings() {
     config.output.solution_interval_s = -1.0;
     let error = run(&config).unwrap_err().to_string();
     assert_eq!(error, "[output]: solution_interval_s: it must be zero or more seconds");
+    let output = folder("route-without-speed");
+    let mut config = drive(TWO_ROOMS, &[[1.0, 1.0]], &output);
+    config.route.speed_m_s = Some(0.0);
+    // Without its lidar, it would stop long before it needs to know a way.
+    let error = run_with(&config, |_, _| Vec::new()).unwrap_err().to_string();
+    assert_eq!(error, "[route]: speed_m_s: it must be finite and more than zero");
+    assert!(!output.exists(), "it says so before it drives");
     let error = run(&drive(TWO_ROOMS, &[[1.0, 4.05]], &folder("in-a-wall"))).unwrap_err();
     assert_eq!(
         error.to_string(),

@@ -156,9 +156,9 @@ pub struct DriveConfig {
     pub zones: Vec<Zone>,
     /// Lanes to which the robot keeps on its way to a goal, where there are any.
     pub lanes: Vec<Lane>,
-    /// The floor that the robot sweeps once it has been at its goals, if it has a tool for that, such as a brush.
+    /// The floor that the robot sweeps once it has been at all of its goals, if it has a tool for that, such as a brush.
     pub cover: Option<Sweep>,
-    /// Where it docks after that, such as on its charger.
+    /// Where it docks after that, such as on its charger, even if it gave up a goal or a part of the floor.
     pub dock: Option<Dock>,
     /// The ground station that commands the robot, in place of the goals. It then waits at its start until somebody there arms it, and
     /// drives on a mission or as a joystick says, with its collision guard on. It maps what it sees on the way.
@@ -751,13 +751,7 @@ impl<'a> Drive<'a> {
         let mut is_found = false;
         while !is_found && self.stopped.is_none() {
             if let Some(view) = self.steer(&turning)? {
-                is_found = self
-                    .finder
-                    .located()
-                    .is_some_and(|located| agree(&located.pose, &view.pose));
-            }
-            if is_found {
-                self.finder.notice_found();
+                is_found = self.is_found(&view);
             }
             let searched = self.robot.now().since(began).unwrap_or_default();
             if !is_found && self.stopped.is_none() && searched > LONGEST_SEARCH {
@@ -765,6 +759,18 @@ impl<'a> Drive<'a> {
             }
         }
         Ok(())
+    }
+
+    /// Whether the lidar has found the robot on its map, and the navigation agrees. If the robot is to map on, it does so from then on.
+    fn is_found(&mut self, view: &View) -> bool {
+        let is_found = self
+            .finder
+            .located()
+            .is_some_and(|located| agree(&located.pose, &view.pose));
+        if is_found {
+            self.finder.notice_found();
+        }
+        is_found
     }
 
     /// Drives to `goal` by its own map, until it is there or gives up. `None` if the whole drive is over before that.
@@ -825,7 +831,9 @@ impl<'a> Drive<'a> {
     fn obey(&mut self) -> Result<(), DriveError> {
         self.is_guarded = true;
         while self.stopped.is_none() {
-            self.go_on()?;
+            if let Some(view) = self.go_on()? {
+                self.is_found(&view);
+            }
         }
         let before = self.trouble();
         self.pilot.say_goodbye();
@@ -887,8 +895,9 @@ fn pose_at(place: Vector2<f64>) -> PlanarPose {
 /// Drives as `config` says, and writes the results. See the [module](self) for what these are.
 ///
 /// The robot maps the building, or finds itself on the map that it has. Then it drives to its goals, one after the other. It goes on to
-/// the next goal if it gives one up. With a tool to [cover](DriveConfig::cover) the floor, it then drives over all of it. In the
-/// end it goes onto its [dock](DriveConfig::dock), if it has one.
+/// the next goal if it gives one up. With a tool to [cover](DriveConfig::cover) the floor, it then drives over all of it, unless
+/// it gave up a goal: it wouldn't begin where it was told to. In the end it goes onto its [dock](DriveConfig::dock), if it has one,
+/// also if it gave up a goal or a part of the floor: it has to get home.
 ///
 /// # Errors
 ///
@@ -989,12 +998,15 @@ fn run_as<'a>(
     let places_before = drive.robot.way().count();
     let goals = drive.go_to_all(config)?;
     let floor = match &config.cover {
+        // It is somewhere else than where it was to begin.
+        Some(sweep) if goals.iter().any(|goal| goal.gave_up.is_some()) => Some(FloorSummary::new(sweep.tool)),
         Some(sweep) if goals.len() == config.goals.len() => Some(drive.cover(config, sweep)?),
         _ => None,
     };
-    let is_there = goals.len() == config.goals.len() && drive.stopped.is_none();
+    let is_running = goals.len() == config.goals.len() && drive.stopped.is_none();
     let docked = match &config.dock {
-        Some(dock) if is_there => drive.dock(config, dock)?,
+        // Even if it gave something up. It has to get home, and the summary still says that not all is well.
+        Some(dock) if is_running => drive.dock(config, dock)?,
         _ => None,
     };
     drive.land()?;
@@ -1114,7 +1126,8 @@ fn check(config: &DriveConfig) -> Result<(), DriveError> {
     if let Some((number, goal)) = (1..).zip(&config.goals).find(|(_, goal)| no_place(goal)) {
         return Err(DriveError::GoalNotFinite { number, goal: *goal });
     }
-    Ok(())
+    // A drive that stops while it maps would never get to use the settings, and wouldn't say that they are wrong.
+    check_route(&config.route).map(drop)
 }
 
 #[cfg(test)]
