@@ -90,7 +90,7 @@ See the [command-line reference](../../reference/cli.md#brant-doctor-budget) for
 
 Pass `--json` to write machine-readable tables for scripts or `--html` to save the summary. See the
 [command-line reference](../../reference/cli.md#brant-doctor-compare) for CLI options and
-[strapdown's guide](https://github.com/jbrodovsky/strapdown-rs/tree/v2/docs) for every replay config option.
+[strapdown's guide](https://github.com/jbrodovsky/strapdown-rs/tree/main/docs) for every replay config option.
 
 ## Check the result
 

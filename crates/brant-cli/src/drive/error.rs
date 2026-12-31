@@ -22,6 +22,9 @@ pub enum DriveError {
     /// Nobody knows how to steer the robot while it maps.
     #[error("the floor plan has no `way`: the places, [north, east], that show a robot all of it")]
     NoWay,
+    /// The signals of the control loops can't be written like this.
+    #[error("[signals]: {0}")]
+    Signals(&'static str),
     /// There is nowhere to go.
     #[error("no goal is given: name one with `--to`, or with `[[goal]]` in the config file")]
     NoGoal,

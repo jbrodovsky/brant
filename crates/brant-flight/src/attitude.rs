@@ -22,7 +22,7 @@ use strapdown::uom::si::time;
 use strapdown::{Body, TorqueVector, Vec3};
 
 use crate::fault::time_step_error;
-use crate::{AttitudeThrust, ControlFault, FlightState, TorqueThrust};
+use crate::{AttitudeThrust, ControlFault, ControlLoop, FlightState, TorqueThrust};
 
 /// A `regulate` controller from an attitude to a torque.
 ///
@@ -91,6 +91,11 @@ pub trait AttitudeLaw:
     /// afterwards. This counts for the next update only. Without integrals there is nothing to do, and that is the
     /// default.
     fn hold_integrals(&mut self, _missing: &Vec3<Body, TorqueVector>) {}
+
+    /// Shows `see` the control loops of the law for a viewer. By default, that is one that isn't a diagram.
+    fn each_loop(&self, see: &mut dyn FnMut(ControlLoop<'_>)) {
+        see(ControlLoop::undrawn("attitude"));
+    }
 }
 
 impl AttitudeLaw for AttitudeController<f64> {}
@@ -98,6 +103,10 @@ impl AttitudeLaw for AttitudeController<f64> {}
 impl AttitudeLaw for PidAttitude {
     fn hold_integrals(&mut self, missing: &Vec3<Body, TorqueVector>) {
         self.missing = *missing.si();
+    }
+
+    fn each_loop(&self, see: &mut dyn FnMut(ControlLoop<'_>)) {
+        see(ControlLoop::drawn("attitude", &self.loops.0));
     }
 }
 

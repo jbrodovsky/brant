@@ -519,3 +519,8 @@ speed_m_s = 5.0
 folder = "flight"
 # The least time between two solutions in the log. 0 writes each of them.
 #solution_interval_s = 0.1
+
+# How often a second the log gets what is on the wires of the control loops, for a
+# program that shows them as a block diagram. By default, it gets nothing of them.
+#[signals]
+#rate_hz = 10.0

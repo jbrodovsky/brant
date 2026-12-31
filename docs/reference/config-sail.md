@@ -29,6 +29,7 @@ A trip as its file has it, before the estimator is told of the sensors.
 | `output` | Output | `required` | none | Where the results go. Unit: none (dimensionless or a table). Default: required. |
 | `route` | SailRouteConfig or null | `null` | none | A route to plan automatically around fences on the water, in place of `[mission]`. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `sensors` | SensorsSection or null | `null` | none | The sensors on board. `None` is the usual ones. In a file, `[sensors]` is as in that of a flight. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `signals` | SignalsConfig or null | `null` | none | Writes what is on the wires of the control loops into the log, for a program that shows them. Without it, the log has nothing about them. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `source` | SailSource | `required` | none | The simulated water or a recorded log to replay. Unit: none (dimensionless or a table). Default: required. |
 | `vehicle` | BoatConfig or null | `null` | none | The boat. Required when `[source]` is `"simulator"`; omitted when replaying a recording. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 
@@ -727,6 +728,14 @@ SensorsConfig
 A package file.
 
 SensorFile
+
+### SignalsConfig
+
+Writes the signals of the control loops into the log, for a program that shows them as a block diagram.  `signals` says what the log has then. The vehicle does the same with and without it.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `rate_hz` | number | `required` | none | How many times per second of the run the signals are written. More than the vehicle takes steps is no use: 250 for one that flies. At 10, a minute of flight adds about 3 MB. Unit: hertz. Default: required. |
 
 ### StartConfig
 

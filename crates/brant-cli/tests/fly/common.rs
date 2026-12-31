@@ -127,6 +127,7 @@ pub(crate) fn in_code(vehicle: VehicleKind, output: &Path) -> FlightConfig {
     };
     FlightConfig {
         route: None,
+        signals: None,
         source: FlightSource::Simulator {
             seed: 7,
             date: Some(Date {

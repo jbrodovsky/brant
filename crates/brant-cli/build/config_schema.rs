@@ -128,6 +128,7 @@ fn source_items(manifest: &Path) -> Result<BTreeMap<String, Item>> {
         "sail",
         "route",
         "sensors",
+        "signals",
         "mavlink",
         "mission",
         "record",

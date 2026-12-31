@@ -22,7 +22,7 @@ doc = false
 brant-blocks-syntax.workspace = true
 brant-doctor.workspace = true
 brant-drivers = { workspace = true, features = ["opti-track", "serial", "u-blox"] }
-brant-flight.workspace = true
+brant-flight = { workspace = true, features = ["signals"] }
 brant-logs.workspace = true
 brant-map.workspace = true
 brant-mavlink.workspace = true
@@ -62,6 +62,7 @@ name = "config_reference"
 required-features = ["config-reference"]
 
 [dev-dependencies]
+brant-blocks.workspace = true
 brant-devices.workspace = true
 brant-examples.workspace = true
 # The newer validator pulls MIT-0 through fluent-uri; keep the existing license policy.

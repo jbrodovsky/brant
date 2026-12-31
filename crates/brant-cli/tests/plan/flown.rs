@@ -70,6 +70,7 @@ fn flight(map: &Map, route: &[[f64; 3]], bearing: f64, guidance: GuidanceConfig,
         mavlink: None,
         arming: ArmingConfig::default(),
         local_frame: None,
+        signals: None,
         output: Output::new(folder.to_owned()),
     }
 }

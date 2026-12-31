@@ -207,7 +207,9 @@ use strapdown::uom::si::{angle, angular_velocity, force, velocity};
 use strapdown::{Body, TorqueVector, Vec3, standard_atmosphere};
 
 use crate::vehicle::PART_OF_COURSE_RATE;
-use crate::{Allocated, AttitudeThrust, ControlFault, FlightState, FromPath, PathSetpoint, TorqueThrust, Vehicle};
+use crate::{
+    Allocated, AttitudeThrust, ControlFault, ControlLoop, FlightState, FromPath, PathSetpoint, TorqueThrust, Vehicle,
+};
 pub use commands::FixedWingCommand;
 use energy::{EnergyLoop, EnergyNumbers};
 pub use manoeuvres::{FixedWingMemory, FixedWingPilot};
@@ -623,6 +625,11 @@ impl Vehicle for FixedWing {
     fn check_airspeed(&self, now: &FlightState) -> Result<(), ControlFault> {
         let density = density_at(now.height)?;
         self.believed_reading(now, density).map(|_| ())
+    }
+
+    fn each_loop(&self, see: &mut dyn FnMut(ControlLoop<'_>)) {
+        see(ControlLoop::drawn("motion", &self.motion.0));
+        see(ControlLoop::drawn("motion.energy", &self.motion.0.blocks().energy));
     }
 }
 

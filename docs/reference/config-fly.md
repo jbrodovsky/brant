@@ -31,6 +31,7 @@ A flight as its file has it, before the estimator is told of the sensors.
 | `output` | Output | `required` | none | Where the results go. Unit: none (dimensionless or a table). Default: required. |
 | `route` | RoutePlanConfig or null | `null` | none | A route to plan automatically into a mission, in place of legs, `[mission]` or `[mavlink]`. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `sensors` | SensorsSection or null | `null` | none | The sensors that the vehicle carries. `None` is the standard ones of the vehicle.  In a file, `[sensors]` describes them, or names a file that does: `file = "sensors.toml"`. That path is relative to the folder in which the program runs, and only `read` follows it. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `signals` | SignalsConfig or null | `null` | none | Writes what is on the wires of the control loops into the log, for a program that shows them. Without it, the log has nothing about them. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `source` | FlightSource | `required` | none | The simulated world or a recorded log to replay. Unit: none (dimensionless or a table). Default: required. |
 | `vehicle` | FlightVehicleConfig or null | `null` | none | The vehicle. Required when `[source]` is `"simulator"`; omitted when replaying a recording. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 
@@ -912,6 +913,14 @@ SensorsConfig
 A package file.
 
 SensorFile
+
+### SignalsConfig
+
+Writes the signals of the control loops into the log, for a program that shows them as a block diagram.  `signals` says what the log has then. The vehicle does the same with and without it.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `rate_hz` | number | `required` | none | How many times per second of the run the signals are written. More than the vehicle takes steps is no use: 250 for one that flies. At 10, a minute of flight adds about 3 MB. Unit: hertz. Default: required. |
 
 ### StartConfig
 
