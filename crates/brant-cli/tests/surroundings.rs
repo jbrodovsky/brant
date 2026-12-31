@@ -315,7 +315,7 @@ fn a_flight_that_fails_leaves_the_older_pictures_alone() {
         );
     }
     let taken = pictures(&log.unwrap());
-    assert!(!taken.is_empty());
+    assert_ne!(taken.len(), 0);
     for taken in taken {
         let picture = image::open(out.join("failed-camera").join(&taken.file)).unwrap();
         assert_eq!(picture.width(), 16);
