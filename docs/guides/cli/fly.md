@@ -68,6 +68,63 @@ Swap the filter in `[estimator]`, the path law in `[guidance]` or the attitude l
 [`fly` config reference](../../reference/config-fly.md) for all keys, choices, units and defaults. Anything the vehicle
 cannot fly is refused before start with a message stating what is possible.
 
+### Change how quickly the vehicle responds
+
+Two sections have the gains of the autopilot. What you leave out is that of the vehicle, so state only what you want to change:
+
+```toml
+[vehicle]
+kind = "multirotor"
+
+[vehicle.response]
+position_time_s = 0.5
+velocity_time_s = 0.16
+approach_speed_m_s = 2.5
+
+[controller]
+kind = "geometric"
+attitude_gain_n_m_per_rad = 4.0
+rate_gain_n_m_s_per_rad = 0.6
+```
+
+| | Multirotor | Fixed-wing aircraft |
+|---|---|---|
+| `[vehicle.response]` | `position_time_s`, `velocity_time_s`, `wind_time_s`, `approach_speed_m_s` | `course_time_s`, `height_time_s`, `airspeed_time_s`, `learning_time_s`, `climb_gain` |
+| `[controller]` | attitude and rate gain, and with `kind = "pid"` an integral gain | the same |
+
+The numbers depend on each other, because a vehicle has to tilt before it can move. Those that would make it swing or miss its place
+are refused before the start:
+
+```text
+error: [controller]: attitude_gain_n_m_per_rad: 2 is too low for a `velocity_time_s` of 0.2 in `[vehicle.response]`, which takes 2.170. The vehicle has to tilt before it can move
+```
+
+A multirotor also needs enough damping, which its rate gain gives and its integral gain takes away:
+
+```text
+error: [controller]: rate_gain_n_m_s_per_rad: 0.15 is too low beside the other gains. The vehicle would swing, with a damping of 0.29, and it needs 0.4
+```
+
+That is the least that it takes. The checks know nothing of the air, which damps an aircraft with wings and also holds its nose, so
+gains that pass can still be too weak for one. Compare them with the usual gains on your mission.
+
+### Tell the estimator how good its start is
+
+`[start_uncertainty]` has the standard deviations with which the estimator begins. They are only what it believes. The simulated
+start and the biases of the simulated sensors stay the same, so this shows what an estimator does that trusts them too much or too
+little:
+
+```toml
+[start_uncertainty]
+heading_deg = 10.0
+gyro_bias_rad_s = 0.005
+```
+
+`position_m`, `velocity_m_s`, `tilt_deg` and `heading_deg` are for `[[leg]]`, which begins in the air. With a mission, the vehicle
+measures them on the ground, and only the biases of its sensors are left to state. Those of its
+gyroscopes and its barometer it measures, too. What you state for the gyroscopes then helps it to tell a bias from a movement.
+Only a simulation takes this table. A replay begins as its log does, so `brant` refuses the table there, also with `--replay`.
+
 ### Plan a route around hills and fences
 
 In a simulation config, use `[route]` in place of `[mission]`, `[[leg]]` or `[mavlink]`. Brant plans an outbound route

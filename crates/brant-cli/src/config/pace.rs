@@ -26,17 +26,18 @@ pub struct PaceControl(Arc<Mutex<Asked>>);
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Asked {
     is_paused: bool,
+    is_stopped: bool,
     /// In place of the one in the config.
     speed: Option<f64>,
 }
 
 /// A line that asks for nothing that a [`PaceControl`] can do.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("`{0}` isn't `pause`, `go on` or `speed` with a number above zero")]
+#[error("`{0}` isn't `pause`, `go on`, `stop` or `speed` with a number above zero")]
 pub struct PaceError(String);
 
 impl PaceControl {
-    /// Does what a line of text says: `pause`, `go on`, or `speed` and how many seconds of the vehicle pass in one real second.
+    /// Does what a line of text says: `pause`, `go on`, `stop` to end the run, or `speed` and how many seconds of the vehicle pass in one real second.
     ///
     /// # Errors
     ///
@@ -45,8 +46,12 @@ impl PaceControl {
         let refused = || PaceError(line.trim().to_owned());
         let words: Vec<&str> = line.split_whitespace().collect();
         match words.as_slice() {
-            ["pause"] => self.asked().is_paused = true,
+            ["pause"] => {
+                let mut asked = self.asked();
+                asked.is_paused = !asked.is_stopped;
+            }
             ["go", "on"] => self.asked().is_paused = false,
+            ["stop"] => self.stop(),
             ["speed", number] => {
                 let speed: f64 = number.parse().map_err(|_| refused())?;
                 if !(speed.is_finite() && speed > 0.0) {
@@ -59,8 +64,8 @@ impl PaceControl {
         Ok(())
     }
 
-    /// Obeys one line after the other until there are no more. Then nobody could let the time go on, so it does by itself. `refuse`
-    /// gets what isn't understood.
+    /// Obeys one line after the other until there are no more. Then whoever started the run is gone, so it stops. `refuse` gets what
+    /// isn't understood.
     pub fn obey_all(&self, mut lines: impl BufRead, mut refuse: impl FnMut(PaceError)) {
         let mut line = Vec::new();
         // Read as bytes, since one line that isn't text is no reason to stop.
@@ -70,7 +75,19 @@ impl PaceControl {
             }
             line.clear();
         }
-        self.asked().is_paused = false;
+        self.stop();
+    }
+
+    /// Ends the run, whose time can't stand still then.
+    fn stop(&self) {
+        let mut asked = self.asked();
+        (asked.is_stopped, asked.is_paused) = (true, false);
+    }
+
+    /// Whether the run has to end.
+    #[must_use]
+    pub fn is_stopped(&self) -> bool {
+        self.asked().is_stopped
     }
 
     /// Whether the time stands still.
@@ -112,9 +129,16 @@ mod tests {
     }
 
     #[test]
-    fn the_time_goes_on_once_nobody_can_say_so() {
+    fn a_run_stops_when_it_is_told_to_or_nobody_can_say_anything_any_more() {
+        let pace = PaceControl::default();
+        pace.obey("pause").unwrap();
+        assert!(!pace.is_stopped());
+        pace.obey("stop").unwrap();
+        // A held time would keep the run from noticing.
+        assert_eq!((pace.is_stopped(), pace.is_paused()), (true, false));
+
         let pace = PaceControl::default();
         pace.obey_all(&b"pause"[..], |error| panic!("{error}"));
-        assert!(!pace.is_paused());
+        assert_eq!((pace.is_stopped(), pace.is_paused()), (true, false));
     }
 }

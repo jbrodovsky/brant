@@ -30,8 +30,6 @@ pub(super) trait MissionVehicle {
     /// The room that it takes up around its center of mass.
     fn body() -> Body;
 
-    fn pilot() -> Result<Self::Pilot, ControlFault>;
-
     /// What its actuators are set to while it is disarmed.
     fn actuators_off() -> PilotActuators<Self>;
 
@@ -125,10 +123,6 @@ impl<V: SimulatedVehicle> MissionVehicle for V {
 
     fn body() -> Body {
         <V as SimulatedVehicle>::body()
-    }
-
-    fn pilot() -> Result<V::Pilot, ControlFault> {
-        V::control().and_then(<V as SimulatedVehicle>::pilot)
     }
 
     fn actuators_off() -> PilotActuators<V> {

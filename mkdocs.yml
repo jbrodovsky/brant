@@ -8,7 +8,7 @@ exclude_docs: |
 
 copyright: >-
   brant flies on four crates that work without it, too:
-  <a href="https://github.com/jbrodovsky/strapdown-rs/tree/v2">strapdown</a>, <a href="https://jbrodovsky.github.io/estimate/">estimate</a>, <a href="https://jbrodovsky.github.io/regulate/">regulate</a> and <a href="https://jbrodovsky.github.io/orientate/">orientate</a>. MIT or Apache-2.0.
+  <a href="https://github.com/jbrodovsky/strapdown-rs">strapdown</a>, <a href="https://jbrodovsky.github.io/estimate/">estimate</a>, <a href="https://jbrodovsky.github.io/regulate/">regulate</a> and <a href="https://jbrodovsky.github.io/orientate/">orientate</a>. MIT or Apache-2.0.
 
 # A link to a heading that isn't there fails the build, too.
 validation:
@@ -171,6 +171,7 @@ nav:
           - Surroundings: reference/config-surroundings.md
       - Flight settings: reference/flight-settings.md
       - World records in logs: reference/world-records.md
+      - Control loops in logs: reference/signals.md
       - Block diagrams: reference/diagrams.md
       - Scoreboard: reference/scoreboard.md
   - Concepts:

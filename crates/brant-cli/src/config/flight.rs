@@ -12,7 +12,7 @@ use super::sensors::SensorsSection;
 use super::{
     ConfigError, Date, EstimatorConfig, EstimatorKind, EstimatorSection, FrameKind, ImuChipConfig, ImuKey,
     LATE_BY_DEFAULT, LocalFrameConfig, MavlinkConfig, MocapConfig, NavigationConfig, Output, Read, ReceiverConfig,
-    RoutePlanConfig, SensorsConfig, StartHeadingConfig, read_file, read_file_and,
+    RoutePlanConfig, SensorsConfig, SignalsConfig, StartHeadingConfig, read_file, read_file_and,
 };
 use crate::extension::Extended;
 
@@ -30,9 +30,9 @@ use crate::extension::Extended;
 /// use std::path::PathBuf;
 ///
 /// use brant_cli::config::{
-///     ArmingConfig, ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig,
-///     FlightSource, GuidanceConfig, LateMeasurements, LegConfig, Output, StartConfig, VehicleConfig, VehicleKind,
-///     WindConfig,
+///     ArmingConfig, ControllerConfig, Date, EstimatorConfig, EstimatorKind, FlightConfig,
+///     FlightSource, GuidanceConfig, LateMeasurements, LegConfig, Output, StartConfig, StartUncertaintyConfig,
+///     FlightVehicleConfig, VehicleKind, WindConfig,
 /// };
 ///
 /// let config = FlightConfig {
@@ -53,20 +53,22 @@ use crate::extension::Extended;
 ///         imu_failure: Vec::new(),
 ///     },
 ///     sensors: None,
-///     vehicle: VehicleConfig { kind: VehicleKind::Multirotor },
+///     vehicle: FlightVehicleConfig::of(VehicleKind::Multirotor),
 ///     estimator: EstimatorConfig {
 ///         late_measurements: LateMeasurements::Rollback,
 ///         ..EstimatorConfig::new(EstimatorKind::Ekf)
 ///     },
 ///     for_every_imu: Vec::new(),
 ///     guidance: GuidanceConfig::LineOfSight { lookahead_m: None },
-///     controller: ControllerConfig { kind: ControllerKind::Geometric },
+///     controller: ControllerConfig::GEOMETRIC,
 ///     leg: vec![LegConfig::Line { north_m: 200.0, east_m: 0.0, height_m: 260.0, speed_m_s: 5.0 }],
 ///     mission: None,
 ///     route: None,
 ///     mavlink: None,
 ///     arming: ArmingConfig::default(),
+///     start_uncertainty: StartUncertaintyConfig::default(),
 ///     local_frame: None,
+///     signals: None,
 ///     output: Output::new(PathBuf::from("target/flight")),
 /// };
 /// let file = r#"
@@ -119,7 +121,7 @@ pub struct FlightConfig {
     pub source: FlightSource,
     /// The vehicle. Required when `[source]` is `"simulator"`; omitted when replaying a recording.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
-    pub vehicle: VehicleConfig,
+    pub vehicle: FlightVehicleConfig,
     /// The sensors that the vehicle carries. `None` is the [standard ones](SensorsConfig::standard) of the vehicle.
     ///
     /// In a file, `[sensors]` describes them, or names a [file](SensorsConfig::read) that does: `file = "sensors.toml"`.
@@ -164,9 +166,16 @@ pub struct FlightConfig {
     /// How well the vehicle has to know where it is before it takes off. It isn't for legs, which begin in the air.
     /// Unit: none (dimensionless or a table). Default: `ArmingConfig::default()`.
     pub arming: ArmingConfig,
+    /// How far the estimator's start may be from the truth, as it is told.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub start_uncertainty: StartUncertaintyConfig,
     /// Configuration for a simulation in a local frame, if selected.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub local_frame: Option<LocalFrameConfig>,
+    /// Writes what is on the wires of the control loops into the log, for a program that shows them. Without it, the log
+    /// has nothing about them.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub signals: Option<SignalsConfig>,
     /// Where the results go.
     /// Unit: none (dimensionless or a table). Default: required.
     pub output: Output,
@@ -181,9 +190,7 @@ impl FlightConfig {
                 date: None,
                 align: false,
             },
-            vehicle: VehicleConfig {
-                kind: VehicleKind::Multirotor,
-            },
+            vehicle: FlightVehicleConfig::of(VehicleKind::Multirotor),
             sensors: None,
             estimator: EstimatorConfig {
                 late_measurements: LATE_BY_DEFAULT,
@@ -191,15 +198,15 @@ impl FlightConfig {
             },
             for_every_imu: Vec::new(),
             guidance: GuidanceConfig::LineOfSight { lookahead_m: None },
-            controller: ControllerConfig {
-                kind: ControllerKind::Geometric,
-            },
+            controller: ControllerConfig::GEOMETRIC,
             leg: Vec::new(),
             mission: None,
             route: None,
             mavlink: None,
             arming: ArmingConfig::default(),
+            start_uncertainty: StartUncertaintyConfig::default(),
             local_frame: None,
+            signals: None,
             output: Output::new(folder),
         }
     }
@@ -241,7 +248,7 @@ impl FlightConfig {
         let starts_on_the_ground = self.mission.is_some() || self.route.is_some() || self.mavlink.is_some();
         let standard = || match self.local_frame {
             Some(_) => SensorsConfig::indoors(),
-            None => SensorsConfig::standard(self.vehicle.kind, starts_on_the_ground),
+            None => SensorsConfig::standard(self.vehicle.kind(), starts_on_the_ground),
         };
         self.sensors.clone().unwrap_or_else(standard)
     }
@@ -258,7 +265,7 @@ pub(super) struct FlightFile {
     navigation: Option<NavigationConfig>,
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
-    vehicle: Option<VehicleConfig>,
+    vehicle: Option<FlightVehicleConfig>,
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     sensors: Option<SensorsSection>,
@@ -286,6 +293,14 @@ pub(super) struct FlightFile {
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: `{"height_m":1.5,"most_imu_noise":5.0,"position_m":1.5}`.
     arming: ArmingConfig,
+    #[serde(default)]
+    /// Writes what is on the wires of the control loops into the log, for a program that shows them. Without it, the log
+    /// has nothing about them.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    signals: Option<SignalsConfig>,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    start_uncertainty: StartUncertaintyConfig,
     /// Unit: none (dimensionless or a table). Default: required.
     output: Output,
 }
@@ -334,16 +349,13 @@ impl FlightFile {
             FlightSource::Recording { .. } => {
                 let estimator = self.estimator.unwrap_or_else(EstimatorSection::default_ekf);
                 (
-                    self.vehicle.unwrap_or(VehicleConfig {
-                        kind: VehicleKind::Multirotor,
-                    }),
+                    self.vehicle
+                        .unwrap_or_else(|| FlightVehicleConfig::of(VehicleKind::Multirotor)),
                     estimator.about_every_imu(),
                     estimator.for_flight(sensors.as_ref()),
                     self.guidance
                         .unwrap_or(GuidanceConfig::LineOfSight { lookahead_m: None }),
-                    self.controller.unwrap_or(ControllerConfig {
-                        kind: ControllerKind::Geometric,
-                    }),
+                    self.controller.unwrap_or(ControllerConfig::GEOMETRIC),
                 )
             }
             FlightSource::Hardware { .. } => {
@@ -352,16 +364,13 @@ impl FlightFile {
                     .as_ref()
                     .map_or_else(Vec::new, EstimatorSection::about_every_imu);
                 (
-                    self.vehicle.unwrap_or(VehicleConfig {
-                        kind: VehicleKind::Multirotor,
-                    }),
+                    self.vehicle
+                        .unwrap_or_else(|| FlightVehicleConfig::of(VehicleKind::Multirotor)),
                     for_every_imu,
                     EstimatorSection::for_hardware(self.estimator),
                     self.guidance
                         .unwrap_or(GuidanceConfig::LineOfSight { lookahead_m: None }),
-                    self.controller.unwrap_or(ControllerConfig {
-                        kind: ControllerKind::Geometric,
-                    }),
+                    self.controller.unwrap_or(ControllerConfig::GEOMETRIC),
                 )
             }
         };
@@ -379,7 +388,9 @@ impl FlightFile {
                 route: self.route,
                 mavlink: self.mavlink,
                 arming: self.arming,
+                start_uncertainty: self.start_uncertainty,
                 local_frame,
+                signals: self.signals,
                 output: self.output,
             },
             warning,
@@ -457,6 +468,40 @@ impl Default for ArmingConfig {
             most_imu_noise: None,
         }
     }
+}
+
+/// How far the estimator's start may be from the truth, as standard deviations that it is told.
+///
+/// It is what the estimator believes. The start and the biases of the simulated sensors stay as they are, so that a study can
+/// tell it too little or too much. Every number is more than zero.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct StartUncertaintyConfig {
+    /// Of the position along each axis, in metres. Only for legs: a vehicle that waits for a mission measures where it is.
+    /// Unit: metres. Default: 2 m.
+    pub position_m: Option<f64>,
+    /// Of the velocity along each axis, in m/s. Only for legs.
+    /// Unit: m/s. Default: 0.2 m/s.
+    pub velocity_m_s: Option<f64>,
+    /// Of how it leans, in degrees. Only for legs.
+    /// Unit: degrees. Default: 1 degree.
+    pub tilt_deg: Option<f64>,
+    /// Of the heading, in degrees. Only for legs.
+    /// Unit: degrees. Default: 2 degrees.
+    pub heading_deg: Option<f64>,
+    /// Of the bias of each accelerometer, in m/s².
+    /// Unit: m/s². Default: 0.03 m/s².
+    pub accel_bias_m_s2: Option<f64>,
+    /// Of the bias of each gyroscope, in rad/s. A vehicle that waits for a mission measures the bias, and uses this
+    /// number to tell a bias from a movement.
+    /// Unit: rad/s. Default: 0.001 rad/s.
+    pub gyro_bias_rad_s: Option<f64>,
+    /// Of the bias of the barometer, as a height in metres. A vehicle that waits for a mission on the Earth measures it.
+    /// Unit: metres. Default: 42 m.
+    pub baro_bias_m: Option<f64>,
+    /// Of the bias of the magnetometer along each axis, in microtesla. Not in a local frame, which has none.
+    /// Unit: microtesla. Default: 1 µT.
+    pub mag_bias_ut: Option<f64>,
 }
 
 /// Where a flight has its mission from.
@@ -706,13 +751,107 @@ pub enum ImuFailureKind {
     Drifts,
 }
 
-/// The vehicle that flies.
+/// The vehicle that a route is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct VehicleConfig {
     /// Which one.
     /// Unit: none (dimensionless or a table). Default: required.
     pub kind: VehicleKind,
+}
+
+/// The vehicle that flies, and how quickly its autopilot gets it to where it should be. In a config file, `kind` says which one.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(remote = "Self", rename_all = "kebab-case", deny_unknown_fields)]
+pub enum FlightVehicleConfig {
+    /// PX4's x500, a quadrotor of 2 kg.
+    Multirotor {
+        /// How quickly it gets to where it should be.
+        #[serde(default)]
+        /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+        response: MultirotorResponseConfig,
+    },
+    /// The Aerosonde, a small aircraft with a wingspan of 2.9 m.
+    FixedWing {
+        /// How quickly it gets to where it should be.
+        #[serde(default)]
+        /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+        response: FixedWingResponseConfig,
+    },
+}
+
+impl FlightVehicleConfig {
+    /// A vehicle of this kind with its usual response.
+    pub fn of(kind: VehicleKind) -> Self {
+        match kind {
+            VehicleKind::Multirotor => Self::Multirotor {
+                response: MultirotorResponseConfig::default(),
+            },
+            VehicleKind::FixedWing => Self::FixedWing {
+                response: FixedWingResponseConfig::default(),
+            },
+        }
+    }
+
+    /// Which one it is.
+    pub const fn kind(&self) -> VehicleKind {
+        match self {
+            Self::Multirotor { .. } => VehicleKind::Multirotor,
+            Self::FixedWing { .. } => VehicleKind::FixedWing,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for FlightVehicleConfig {
+    fn deserialize<D: Deserializer<'de>>(section: D) -> Result<Self, D::Error> {
+        part_section(section, Self::deserialize)
+    }
+}
+
+/// How quickly the autopilot of a multirotor gets it to where it should be.
+///
+/// The numbers depend on each other, and on the attitude controller. Those that would make the vehicle swing or miss its place are
+/// refused.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct MultirotorResponseConfig {
+    /// An error of the position shrinks to about a third in this time, in seconds. At least 3 times `velocity_time_s`.
+    /// Unit: seconds. Default: 0.6 s.
+    pub position_time_s: Option<f64>,
+    /// An error of the velocity shrinks to about a third in this time, in seconds.
+    /// Unit: seconds. Default: 0.2 s.
+    pub velocity_time_s: Option<f64>,
+    /// The time over which it learns the force of a steady wind, in seconds. At least 4.5 times `velocity_time_s`.
+    /// Unit: seconds. Default: 2 s.
+    pub wind_time_s: Option<f64>,
+    /// How fast it closes in on a point that is far away, in m/s. So this says how long it takes to get back to its way. It has to
+    /// be slow enough to stop within `position_time_s`.
+    /// Unit: m/s. Default: 3 m/s.
+    pub approach_speed_m_s: Option<f64>,
+}
+
+/// How quickly the autopilot of a fixed-wing aircraft gets it to where it should be.
+///
+/// Shorter times make it quicker, and let noise of the airspeed and of the height move the throttle and the elevator more.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct FixedWingResponseConfig {
+    /// An error of the course shrinks to about a third in this time, in seconds.
+    /// Unit: seconds. Default: 2 s.
+    pub course_time_s: Option<f64>,
+    /// An error of the height shrinks to about a third in this time, in seconds, if the motor has the power.
+    /// Unit: seconds. Default: 4 s.
+    pub height_time_s: Option<f64>,
+    /// An error of the airspeed shrinks to about a third in this time, in seconds, if the motor has the power.
+    /// Unit: seconds. Default: 3 s.
+    pub airspeed_time_s: Option<f64>,
+    /// The time over which it learns its drag and its pitch, where they aren't as expected, in seconds.
+    /// Unit: seconds. Default: 6 s.
+    pub learning_time_s: Option<f64>,
+    /// How much more climb is asked for at once, for each m/s that was asked for before and didn't come. Zero or more. The larger it
+    /// is, the better it holds its climb rate in gusts, until the nose begins to swing.
+    /// Unit: none (dimensionless). Default: 2.
+    pub climb_gain: Option<f64>,
 }
 
 /// The vehicles to choose from.
@@ -789,23 +928,60 @@ impl<'de> Deserialize<'de> for GuidanceConfig {
     }
 }
 
-/// What holds the attitude.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ControllerConfig {
-    /// Which controller.
-    /// Unit: none (dimensionless or a table). Default: required.
-    pub kind: ControllerKind,
+/// What holds the attitude. In a config file, `kind` says which controller.
+///
+/// Each gain has a default that suits the vehicle. The attitude has to follow quicker than the vehicle should
+/// [respond](FlightVehicleConfig), since it has to tilt before it can move. A gain that is too low for that is refused.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(remote = "Self", rename_all = "lowercase", deny_unknown_fields)]
+pub enum ControllerConfig {
+    /// The geometric controller, which knows the inertia and has no integral.
+    Geometric {
+        /// How much torque each radian of an attitude error asks for, in N m/rad.
+        #[serde(default)]
+        /// Unit: N m/rad. Default: that of the vehicle.
+        attitude_gain_n_m_per_rad: Option<f64>,
+        /// How much torque each rad/s of a wrong turn rate asks for, in N m s/rad.
+        #[serde(default)]
+        /// Unit: N m s/rad. Default: that of the vehicle.
+        rate_gain_n_m_s_per_rad: Option<f64>,
+    },
+    /// A PID for each axis.
+    Pid {
+        /// How much torque each radian of an attitude error asks for, in N m/rad.
+        #[serde(default)]
+        /// Unit: N m/rad. Default: that of the vehicle.
+        attitude_gain_n_m_per_rad: Option<f64>,
+        /// How much torque each rad/s of a wrong turn rate asks for, in N m s/rad.
+        #[serde(default)]
+        /// Unit: N m s/rad. Default: that of the vehicle.
+        rate_gain_n_m_s_per_rad: Option<f64>,
+        /// How fast the torque grows for each rad/s of a wrong turn rate, in N m/rad. Zero leaves the integral out. An aircraft
+        /// has none for yaw, whatever this says.
+        #[serde(default)]
+        /// Unit: N m/rad. Default: that of the vehicle.
+        integral_gain_n_m_per_rad: Option<f64>,
+    },
 }
 
-/// The attitude controllers to choose from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum ControllerKind {
-    /// The geometric controller, which knows the inertia and has no integral.
-    Geometric,
-    /// A PID for each axis.
-    Pid,
+impl ControllerConfig {
+    /// The geometric controller with the gains of the vehicle.
+    pub const GEOMETRIC: Self = Self::Geometric {
+        attitude_gain_n_m_per_rad: None,
+        rate_gain_n_m_s_per_rad: None,
+    };
+    /// The PIDs with the gains of the vehicle.
+    pub const PID: Self = Self::Pid {
+        attitude_gain_n_m_per_rad: None,
+        rate_gain_n_m_s_per_rad: None,
+        integral_gain_n_m_per_rad: None,
+    };
+}
+
+impl<'de> Deserialize<'de> for ControllerConfig {
+    fn deserialize<D: Deserializer<'de>>(section: D) -> Result<Self, D::Error> {
+        part_section(section, Self::deserialize)
+    }
 }
 
 /// A part of the path. In a config file, `kind` says which.
