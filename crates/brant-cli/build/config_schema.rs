@@ -161,6 +161,9 @@ fn source_items(manifest: &Path) -> Result<BTreeMap<String, Item>> {
     Ok(items)
 }
 
+/// A setting of strapdown's estimators that a vehicle of Brant can't have, because it needs several receivers.
+const NOT_FOR_BRANT: &str = "scheme";
+
 /// Takes out the fields and the variants that no file can have.
 fn leave_out_skipped(item: &mut Item) -> Result<()> {
     if let Item::Enum(item) = item {
@@ -180,7 +183,8 @@ fn leave_out_skipped(item: &mut Item) -> Result<()> {
     {
         let mut kept = syn::punctuated::Punctuated::new();
         for field in &fields.named {
-            if setting(&field.attrs, "skip")?.is_none() {
+            if setting(&field.attrs, "skip")?.is_none() && field.ident.as_ref().is_none_or(|name| name != NOT_FOR_BRANT)
+            {
                 kept.push(field.clone());
             }
         }

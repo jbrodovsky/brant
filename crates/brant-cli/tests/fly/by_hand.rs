@@ -9,7 +9,7 @@ use std::fs;
 
 use brant_cli::config::{
     ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GnssConfig, GuidanceConfig, ImuConfig,
-    LateMeasurements, SensorsConfig, VehicleKind,
+    LateMeasurements, Scheme, SensorsConfig, VehicleKind,
 };
 use brant_cli::fly::{self, ActuatorSettings, FlightRecord};
 use brant_cli::scene::SceneRecord;
@@ -698,6 +698,7 @@ fn multirotor<L: CourseLaw>(law: L) -> ByHand<physics::Multirotor, L, impl Attit
             standstill_gyro_noise_rad_s_per_sqrt_hz: None,
             late_measurements: LateMeasurements::Rollback,
             heading_search: true,
+            scheme: Scheme::Single,
         },
         path_law: law,
         attitude_law: x500::pid().unwrap(),
@@ -939,6 +940,7 @@ fn every_key_of_a_fixed_wing_arrives() {
             standstill_gyro_noise_rad_s_per_sqrt_hz: None,
             late_measurements: LateMeasurements::DelayedHorizon,
             heading_search: true,
+            scheme: Scheme::Single,
         },
         path_law: law,
         attitude_law: aerosonde::geometric().unwrap(),
