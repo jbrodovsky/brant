@@ -1,7 +1,9 @@
 //! The pictures that a camera takes on a flight, as files and in the log.
+//!
+//! They are in a folder of their own until the flight is over. Then they take the place of those of an older flight, as its log does.
 
 use std::fs::{self, File};
-use std::io::{BufWriter, Write as _};
+use std::io::{BufWriter, ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 
 use brant_world::{Camera, CameraConfig, camera_to_body};
@@ -20,8 +22,14 @@ use crate::around::Around;
 use crate::config::CameraSensorConfig;
 use crate::scene::TakenPicture;
 
-/// The folder of the pictures, in that of the flight.
+/// The folder of the pictures of a flight that came to its end, in that of the flight, and that of one that didn't.
 const FOLDER: &str = "camera";
+const FAILED_FOLDER: &str = "failed-camera";
+/// What describes the camera, and the list of the pictures.
+const DESCRIPTION: &str = "camera.toml";
+const LIST: &str = "pictures.csv";
+/// Under how many names a folder for unfinished pictures is tried.
+const MOST_NAMES: u32 = 100;
 /// How good the pictures are as JPEGs, out of 100.
 const QUALITY: u8 = 92;
 /// How many pixels a picture can be wide or high.
@@ -37,8 +45,8 @@ pub(super) struct Film {
     interval: Micros,
     next: Micros,
     count: u32,
-    folder: PathBuf,
     list: BufWriter<File>,
+    folder: UnfinishedFolder,
 }
 
 /// The camera of a flight in these surroundings, if the settings can be used. Nothing is written.
@@ -65,7 +73,7 @@ pub(super) fn camera(config: &CameraSensorConfig, around: &Around, seed: u64) ->
 }
 
 impl Film {
-    /// Makes the folder for the pictures in that of the `flight`, and takes those of an older flight out of it.
+    /// Makes a folder for the pictures in that of the `flight`. Those of an older flight stay as they are.
     pub(super) fn begin(
         config: &CameraSensorConfig,
         around: &Around,
@@ -73,11 +81,9 @@ impl Film {
         flight: &Path,
     ) -> Result<Self, FlightError> {
         let camera = camera(config, around, seed)?;
-        let folder = flight.join(FOLDER);
-        fs::create_dir_all(&folder).map_err(io_error(&folder))?;
-        remove_older_pictures(&folder)?;
-        describe(&camera, around, &folder.join("camera.toml"))?;
-        let path = folder.join("pictures.csv");
+        let folder = UnfinishedFolder::create(flight)?;
+        describe(&camera, around, &folder.path.join(DESCRIPTION))?;
+        let path = folder.path.join(LIST);
         let mut list = BufWriter::new(File::create(&path).map_err(io_error(&path))?);
         writeln!(list, "file,time_us,north_m,east_m,up_m,qw,qx,qy,qz").map_err(io_error(&path))?;
         Ok(Self {
@@ -114,15 +120,16 @@ impl Film {
         let camera_to_ned = body_to_ned * self.camera_to_body;
         let picture = self.camera.take(place, &camera_to_ned);
         let name = format!("{:06}.jpg", self.count);
-        let path = self.folder.join(&name);
+        let path = self.folder.path.join(&name);
         let mut file = BufWriter::new(File::create(&path).map_err(io_error(&path))?);
         let encoder = JpegEncoder::new_with_quality(&mut file, QUALITY);
         picture
             .write_with_encoder(encoder)
             .map_err(|error| io_error(&path)(std::io::Error::other(error)))?;
         file.flush().map_err(io_error(&path))?;
-        let taken = TakenPicture::new(format!("{FOLDER}/{name}"), place, &camera_to_ned, self.camera.config());
-        self.add_to_list(&name, now, &taken).map_err(io_error(&self.folder))?;
+        let taken = TakenPicture::new(name.clone(), place, &camera_to_ned, self.camera.config());
+        self.add_to_list(&name, now, &taken)
+            .map_err(io_error(&self.folder.path))?;
         Ok(Some(taken))
     }
 
@@ -132,15 +139,87 @@ impl Film {
         writeln!(self.list, "{name},{},{north},{east},{up},{w},{x},{y},{z}", now.0)?;
         self.list.flush()
     }
+
+    /// Puts the pictures in the place of those of an older flight that came to its end.
+    pub(super) fn finish(self) -> Result<(), FileError> {
+        self.put_in(FOLDER)
+    }
+
+    /// Keeps the pictures of a flight that failed, where they are in nobody's way.
+    pub(super) fn keep_failed(self) -> Result<(), FileError> {
+        self.put_in(FAILED_FOLDER)
+    }
+
+    fn put_in(self, name: &str) -> Result<(), FileError> {
+        // Some systems don't move an open file.
+        drop(self.list);
+        self.folder.put_in(name, self.count)
+    }
 }
 
-/// Takes out what this program has written there before: files whose name is six digits.
-fn remove_older_pictures(folder: &Path) -> Result<(), FlightError> {
+/// A folder of pictures of a flight that isn't over. If it is dropped before it is put in its place, it is removed.
+#[derive(Debug)]
+struct UnfinishedFolder {
+    path: PathBuf,
+    flight: PathBuf,
+}
+
+impl UnfinishedFolder {
+    /// Makes one in the folder of the `flight`, under a name that isn't taken: another flight may be under way there.
+    fn create(flight: &Path) -> Result<Self, FileError> {
+        fs::create_dir_all(flight).map_err(io_error(flight))?;
+        let path = |number: u32| flight.join(format!("{FOLDER}.unfinished-{number}"));
+        for number in 1..MOST_NAMES {
+            match fs::create_dir(path(number)) {
+                Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
+                Err(error) => return Err(io_error(&path(number))(error)),
+                Ok(()) => {
+                    return Ok(Self {
+                        path: path(number),
+                        flight: flight.to_owned(),
+                    });
+                }
+            }
+        }
+        Err(FileError::NoFreeName {
+            path: path(1),
+            others: MOST_NAMES.saturating_sub(2),
+        })
+    }
+
+    /// Moves its files into the folder of this `name`, and takes what is left there of more pictures than these out of it. Whatever else is in there stays.
+    fn put_in(self, name: &str, count: u32) -> Result<(), FileError> {
+        let folder = self.flight.join(name);
+        fs::create_dir_all(&folder).map_err(io_error(&folder))?;
+        for entry in fs::read_dir(&self.path).map_err(io_error(&self.path))? {
+            let entry = entry.map_err(io_error(&self.path))?;
+            let to = folder.join(entry.file_name());
+            fs::rename(entry.path(), &to).map_err(io_error(&to))?;
+        }
+        remove_pictures_after(count, &folder)
+    }
+}
+
+impl Drop for UnfinishedFolder {
+    fn drop(&mut self) {
+        // There is nobody left to tell.
+        fs::remove_dir_all(&self.path).ok();
+    }
+}
+
+/// Takes the pictures with higher numbers than `count` out of the `folder`. They are of an older and longer flight. A picture is a file whose name is
+/// six digits.
+fn remove_pictures_after(count: u32, folder: &Path) -> Result<(), FileError> {
     for entry in fs::read_dir(folder).map_err(io_error(folder))? {
         let path = entry.map_err(io_error(folder))?.path();
         let name = path.file_name().and_then(|name| name.to_str());
-        let number = name.and_then(|name| name.strip_suffix(".jpg"));
-        if number.is_some_and(|number| number.len() == 6 && number.bytes().all(|byte| byte.is_ascii_digit())) {
+        let digits = name
+            .and_then(|name| name.strip_suffix(".jpg"))
+            .filter(|digits| digits.len() == 6 && digits.bytes().all(|byte| byte.is_ascii_digit()));
+        if digits
+            .and_then(|digits| digits.parse().ok())
+            .is_some_and(|number: u32| number > count)
+        {
             fs::remove_file(&path).map_err(io_error(&path))?;
         }
     }
