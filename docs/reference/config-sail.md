@@ -78,6 +78,7 @@ The boat that sails.
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
 | `kind` | BoatKind | `required` | none | Which one. Unit: none (dimensionless or a table). Default: required. |
+| `steering` | SteeringConfig | `{"heading_time_s":null,"speed_gain_n_s_per_m":null,"speed_integral_gain_n_per_m":null,"turn_gain_n_m_s_per_rad":null,"turn_integral_gain_n_m_per_rad":null}` | none | How its autopilot turns it to its heading and keeps its speed. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 
 ### BoatKind
 
@@ -747,6 +748,18 @@ Which way the vehicle points while it stands at the start.
 | --- | --- | --- | --- | --- |
 | `heading_deg` | number | `required` | degrees | The heading in degrees, clockwise from north. Unit: degrees. Default: required. |
 | `heading_sigma_deg` | number | `required` | degrees | How far off that may be, as a standard deviation in degrees. Unit: degrees. Default: required. |
+
+### SteeringConfig
+
+How the autopilot of a boat turns it to its heading and keeps its speed: by one PID for the turn and one for the speed.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `heading_time_s` | ["number","null"] | `null` | s | An error of the heading shrinks to about a third in this time, in seconds. Unit: seconds. Default: 2 s. |
+| `speed_gain_n_s_per_m` | ["number","null"] | `null` | N s/m | How much thrust each m/s of a wrong speed asks for, in N s/m. Unit: N s/m. Default: 90 N s/m. |
+| `speed_integral_gain_n_per_m` | ["number","null"] | `null` | N/m | How fast that thrust grows for each m/s of a wrong speed, in N/m. The drag of the water is steady, so it can't be zero. Unit: N/m. Default: 60 N/m. |
+| `turn_gain_n_m_s_per_rad` | ["number","null"] | `null` | N m s/rad | How much torque each rad/s of a wrong turn asks for, in N m s/rad. Unit: N m s/rad. Default: 130 N m s/rad. |
+| `turn_integral_gain_n_m_per_rad` | ["number","null"] | `null` | N m/rad | How fast that torque grows for each rad/s of a wrong turn, in N m/rad. It can be zero. Unit: N m/rad. Default: 100 N m/rad. |
 
 ### Surface
 

@@ -7,10 +7,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use brant_cli::config::{
-    ArmingConfig, BaroConfig, ControllerConfig, ControllerKind, CurrentConfig, Date, EstimatorConfig, EstimatorKind,
-    FlightConfig, FlightSource, GnssConfig, GuidanceConfig, LegConfig, LocalFrameConfig, LocalStartConfig,
+    ArmingConfig, BaroConfig, ControllerConfig, CurrentConfig, Date, EstimatorConfig, EstimatorKind, FlightConfig,
+    FlightSource, FlightVehicleConfig, GnssConfig, GuidanceConfig, LegConfig, LocalFrameConfig, LocalStartConfig,
     MissionSource, OdometryKind, OdometrySensorConfig, OutageConfig, Output, PoseSensorConfig, SailConfig, SailSource,
-    SensorsConfig, StartConfig, VehicleConfig, VehicleKind, WavesConfig, WindConfig,
+    SensorsConfig, StartConfig, VehicleKind, WavesConfig, WindConfig,
 };
 use brant_cli::fly::{FlightError, FlightSummary};
 use brant_cli::{fly, sail};
@@ -109,15 +109,11 @@ fn in_a_room(name: &str, frame: LocalFrameConfig) -> FlightConfig {
             imu_failure: Vec::new(),
         },
         sensors: None,
-        vehicle: VehicleConfig {
-            kind: VehicleKind::Multirotor,
-        },
+        vehicle: FlightVehicleConfig::of(VehicleKind::Multirotor),
         estimator: EstimatorConfig::new(EstimatorKind::Ekf),
         for_every_imu: Vec::new(),
         guidance: GuidanceConfig::LineOfSight { lookahead_m: None },
-        controller: ControllerConfig {
-            kind: ControllerKind::Geometric,
-        },
+        controller: ControllerConfig::GEOMETRIC,
         leg: Vec::new(),
         mission: Some(MissionSource { file: mission }),
         mavlink: None,
@@ -436,7 +432,9 @@ fn what_a_flight_in_a_room_cant_use_is_refused() {
         ("[navigation.pose]: position_m", |config| {
             config.local_frame.as_mut().unwrap().pose.as_mut().unwrap().position_m = 0.0;
         }),
-        ("[vehicle]: kind", |config| config.vehicle.kind = VehicleKind::FixedWing),
+        ("[vehicle]: kind", |config| {
+            config.vehicle = FlightVehicleConfig::of(VehicleKind::FixedWing);
+        }),
         ("[mission]", |config| config.mission = None),
         ("[[leg]]", |config| {
             config.leg.push(LegConfig::Line {

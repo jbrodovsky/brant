@@ -14,15 +14,19 @@ use strapdown::uom::si::{angular_velocity, force, length, mass, mass_rate, time,
 use strapdown::{Body, TorqueVector, Vec3};
 
 use crate::{
-    ControlFault, MultirotorManoeuvres, MultirotorProperties, MultirotorResponse, PathLaws, PidAttitude, torque_limits,
+    AttitudeTuning, ControlFault, MultirotorManoeuvres, MultirotorProperties, MultirotorResponse, PathLaws,
+    PidAttitude, torque_limits,
 };
 
-/// How much torque each radian of an attitude error asks for, in N m/rad, and each rad/s of a wrong rate.
+/// The gains of its attitude controllers.
 ///
-/// With the inertia of 0.0217 kg m^2, these gains turn the vehicle at `sqrt(3 / 0.0217)` = 11.8 rad/s, well damped. That
-/// is more than twice the 5 rad/s of the `velocity_time` in [`response`].
-const ATTITUDE_GAIN: f64 = 3.0;
-const RATE_GAIN: f64 = 0.5;
+/// With the inertia of 0.0217 kg m^2, they turn the vehicle at `sqrt(3 / 0.0217)` = 11.8 rad/s, well damped. That is more than
+/// twice the 5 rad/s of the `velocity_time` in [`response`].
+pub const TUNING: AttitudeTuning = AttitudeTuning {
+    attitude: 3.0,
+    rate: 0.5,
+    integral: 0.5,
+};
 
 /// What the control knows about the vehicle.
 pub fn properties() -> MultirotorProperties {
@@ -132,29 +136,47 @@ pub fn inertia_kg_m2() -> Matrix3<f64> {
     Matrix3::from_diagonal(&Vector3::new(0.0217, 0.0217, 0.0400))
 }
 
-/// The geometric attitude controller.
+/// The geometric attitude controller, with its [usual gains](TUNING).
 ///
 /// # Errors
 ///
 /// None in practice: the numbers pass the checks of [`AttitudeController::new`].
 pub fn geometric() -> Result<AttitudeController<f64>, ControlFault> {
+    geometric_with(&TUNING)
+}
+
+/// The same with other gains. It has no integral, so that one isn't used. [`AttitudeTuning::check`] says whether they are quick enough.
+///
+/// # Errors
+///
+/// Returns a [`ControlFault::Control`] if one of the gains isn't finite or can't be used.
+pub fn geometric_with(tuning: &AttitudeTuning) -> Result<AttitudeController<f64>, ControlFault> {
     let gains = AttitudeGains {
-        attitude: ATTITUDE_GAIN,
-        rate: RATE_GAIN,
+        attitude: tuning.attitude,
+        rate: tuning.rate,
     };
     let limits = torque_limits(spare_torque())?;
     Ok(AttitudeController::new(gains, inertia_kg_m2(), limits)?)
 }
 
-/// The attitude controller of three PIDs. It has the gains of [`geometric`], and an integral.
+/// The attitude controller of three PIDs, with its [usual gains](TUNING).
 ///
 /// # Errors
 ///
 /// None in practice: the numbers pass the checks of [`PidAttitude::new`].
 pub fn pid() -> Result<PidAttitude, ControlFault> {
-    let gains = Gains::parallel(RATE_GAIN, 0.5, 0.0)?;
+    pid_with(&TUNING)
+}
+
+/// The same with other gains. [`AttitudeTuning::check`] says whether they are quick enough.
+///
+/// # Errors
+///
+/// Returns a [`ControlFault::Control`] if one of the gains isn't finite or can't be used.
+pub fn pid_with(tuning: &AttitudeTuning) -> Result<PidAttitude, ControlFault> {
+    let gains = Gains::parallel(tuning.rate, tuning.integral, 0.0)?;
     let axes = torque_limits(spare_torque())?.map(|limit| Pid::new(gains, limit));
-    let time_constant = Time::new::<time::second>(RATE_GAIN / ATTITUDE_GAIN);
+    let time_constant = Time::new::<time::second>(tuning.rate / tuning.attitude);
     Ok(PidAttitude::new(time_constant, axes)?)
 }
 

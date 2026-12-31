@@ -4,9 +4,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use brant_cli::config::{
-    AirspeedConfig, ArmingConfig, BaroConfig, ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind,
-    FlightConfig, FlightSource, GnssConfig, GuidanceConfig, ImuConfig, LateMeasurements, LegConfig, MagConfig,
-    OrbitDirection, Output, SensorsConfig, StartConfig, VehicleConfig, VehicleKind, WindConfig,
+    AirspeedConfig, ArmingConfig, BaroConfig, ControllerConfig, Date, EstimatorConfig, EstimatorKind, FlightConfig,
+    FlightSource, FlightVehicleConfig, GnssConfig, GuidanceConfig, ImuConfig, LateMeasurements, LegConfig, MagConfig,
+    OrbitDirection, Output, SensorsConfig, StartConfig, VehicleKind, WindConfig,
 };
 use brant_cli::fly::FlightSummary;
 use strapdown::MeasurementKind;
@@ -167,7 +167,7 @@ pub(crate) fn in_code(vehicle: VehicleKind, output: &Path) -> FlightConfig {
             airspeed: (vehicle == VehicleKind::FixedWing).then(AirspeedConfig::default),
             ..SensorsConfig::default()
         }),
-        vehicle: VehicleConfig { kind: vehicle },
+        vehicle: FlightVehicleConfig::of(vehicle),
         estimator: EstimatorConfig {
             baro: true,
             mag: true,
@@ -187,9 +187,7 @@ pub(crate) fn in_code(vehicle: VehicleKind, output: &Path) -> FlightConfig {
             approach_angle_deg: Some(50.0),
             gain_per_m: None,
         },
-        controller: ControllerConfig {
-            kind: ControllerKind::Pid,
-        },
+        controller: ControllerConfig::PID,
         leg: vec![
             LegConfig::Line {
                 north_m,
@@ -262,7 +260,7 @@ pub(crate) fn one_line(vehicle: VehicleKind, seconds: f64, output: &Path) -> Fli
         ..EstimatorConfig::new(EstimatorKind::Ekf)
     };
     config.guidance = GuidanceConfig::LineOfSight { lookahead_m: None };
-    config.controller.kind = ControllerKind::Geometric;
+    config.controller = ControllerConfig::GEOMETRIC;
     config.leg = vec![LegConfig::Line {
         north_m: speed_m_s * seconds,
         east_m: 0.0,

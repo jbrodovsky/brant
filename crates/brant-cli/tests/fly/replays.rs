@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 
 use brant_cli::config::{
-    ControllerKind, EstimatorConfig, EstimatorKind, FlightConfig, FlightSource, GuidanceConfig, LateMeasurements,
+    ControllerConfig, EstimatorConfig, EstimatorKind, FlightConfig, FlightSource, GuidanceConfig, LateMeasurements,
     Output, VehicleKind,
 };
 use brant_cli::fly;
@@ -184,12 +184,12 @@ fn every_combination_of_parts_flies_its_first_second() {
     for vehicle in VEHICLES {
         for kind in [EstimatorKind::Ekf, EstimatorKind::Ukf] {
             for guidance in laws {
-                for controller in [ControllerKind::Geometric, ControllerKind::Pid] {
+                for controller in [ControllerConfig::GEOMETRIC, ControllerConfig::PID] {
                     let folder = folder(&format!("combination_{}", flown.len()));
                     let mut config = one_line(vehicle, 1.0, &folder);
                     config.estimator.kind = kind;
                     config.guidance = guidance;
-                    config.controller.kind = controller;
+                    config.controller = controller;
                     let summary = fly::run(&config).unwrap();
                     let parts = format!("{vehicle:?}, {kind:?}, {guidance:?}, {controller:?}");
                     assert!(summary.duration >= Micros(900_000), "{parts}: {summary}");

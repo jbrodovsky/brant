@@ -45,9 +45,10 @@ use sail::SailFile;
 
 pub use drive::{DriveFile, DriveRouteConfig, DriveSource, MapConfig, PlaceConfig, RobotConfig, RobotKind, ZoneConfig};
 pub use flight::{
-    ArmingConfig, ControllerConfig, ControllerKind, FlightConfig, FlightSource, GUIDANCE_PARAMETERS, GuidanceConfig,
-    ImuFailureConfig, ImuFailureKind, LegConfig, MissionSource, OrbitDirection, OutageConfig, StartConfig,
-    VehicleConfig, VehicleKind, WindConfig, guidance_parameter,
+    ArmingConfig, ControllerConfig, FixedWingResponseConfig, FlightConfig, FlightSource, FlightVehicleConfig,
+    GUIDANCE_PARAMETERS, GuidanceConfig, ImuFailureConfig, ImuFailureKind, LegConfig, MissionSource,
+    MultirotorResponseConfig, OrbitDirection, OutageConfig, StartConfig, VehicleConfig, VehicleKind, WindConfig,
+    guidance_parameter,
 };
 pub use local::{LocalFrameConfig, LocalStartConfig, PoseSensorConfig};
 pub use mavlink::{MavlinkConfig, OdometryConfig};
@@ -60,7 +61,8 @@ pub use route::{
     GoalConfig, GroundConfig, HillConfig, InlineRouteConfig, RouteConfig, RoutePlanConfig, RouteStartConfig,
 };
 pub use sail::{
-    BoatConfig, BoatKind, CurrentConfig, SailConfig, SailGoalConfig, SailRouteConfig, SailSource, WavesConfig,
+    BoatConfig, BoatKind, CurrentConfig, SailConfig, SailGoalConfig, SailRouteConfig, SailSource, SteeringConfig,
+    WavesConfig,
 };
 pub use sensors::{
     AirspeedConfig, BaroConfig, BaroModel, GnssConfig, GnssModel, ImuConfig, ImuKey, LastingErrorConfig, LidarModel,

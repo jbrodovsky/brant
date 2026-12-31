@@ -68,6 +68,40 @@ Swap the filter in `[estimator]`, the path law in `[guidance]` or the attitude l
 [`fly` config reference](../../reference/config-fly.md) for all keys, choices, units and defaults. Anything the vehicle
 cannot fly is refused before start with a message stating what is possible.
 
+### Change how quickly the vehicle responds
+
+Two sections have the gains of the autopilot. What you leave out is that of the vehicle, so state only what you want to change:
+
+```toml
+[vehicle]
+kind = "multirotor"
+
+[vehicle.response]
+position_time_s = 0.5
+velocity_time_s = 0.16
+approach_speed_m_s = 2.5
+
+[controller]
+kind = "geometric"
+attitude_gain_n_m_per_rad = 4.0
+rate_gain_n_m_s_per_rad = 0.6
+```
+
+| | Multirotor | Fixed-wing aircraft |
+|---|---|---|
+| `[vehicle.response]` | `position_time_s`, `velocity_time_s`, `wind_time_s`, `approach_speed_m_s` | `course_time_s`, `height_time_s`, `airspeed_time_s`, `learning_time_s`, `climb_gain` |
+| `[controller]` | attitude and rate gain, and with `kind = "pid"` an integral gain | the same |
+
+The numbers depend on each other, because a vehicle has to tilt before it can move. Those that would make it swing or miss its place
+are refused before the start:
+
+```text
+error: [controller]: attitude_gain_n_m_per_rad: 2 is too low for a `velocity_time_s` of 0.2 in `[vehicle.response]`, which takes 2.170. The vehicle has to tilt before it can move
+```
+
+That is the least that it takes. A flight that passes the check can still be worse than one with the usual gains, so compare them on
+your mission.
+
 ### Plan a route around hills and fences
 
 In a simulation config, use `[route]` in place of `[mission]`, `[[leg]]` or `[mavlink]`. Brant plans an outbound route

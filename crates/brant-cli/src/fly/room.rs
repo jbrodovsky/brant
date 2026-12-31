@@ -17,7 +17,7 @@ use super::summary::FlightSummary;
 use super::vehicle::{SimulatedVehicle, X500};
 use super::{check_wind, world};
 use crate::around::Around;
-use crate::config::{FlightConfig, LocalFrameConfig, SensorsConfig, VehicleKind};
+use crate::config::{FlightConfig, FlightVehicleConfig, LocalFrameConfig, SensorsConfig, VehicleKind};
 use crate::participation::Invited;
 
 /// How high above the start a return is flown at least, in metres. It has to be below the ceiling.
@@ -43,7 +43,12 @@ pub(super) fn fly(
 pub(super) fn check(config: &FlightConfig, frame: &LocalFrameConfig) -> Result<(), FlightError> {
     let orders = orders_of(config)?;
     let source = world::simulator_source(&config.source)?;
-    check_wind::<X500>(&source, Length::default(), x500::indoor_manoeuvres().line_speed)?;
+    check_wind::<X500>(
+        &config.vehicle,
+        &source,
+        Length::default(),
+        x500::indoor_manoeuvres().line_speed,
+    )?;
     mission::check(&setup(config, frame)?, orders)
 }
 
@@ -91,7 +96,7 @@ const KIND: brant_mavlink::VehicleKind = brant_mavlink::VehicleKind::Multirotor;
 
 /// The mission file, or the ground station.
 pub(super) fn orders_of(config: &FlightConfig) -> Result<Orders<'_>, FlightError> {
-    if config.vehicle.kind != VehicleKind::Multirotor {
+    if config.vehicle.kind() != VehicleKind::Multirotor {
         return Err(Section::new("[vehicle]").refuse("kind: only the multirotor flies in a local frame"));
     }
     if !config.leg.is_empty() {
@@ -111,7 +116,7 @@ pub(super) fn setup<'a>(config: &'a FlightConfig, frame: &LocalFrameConfig) -> R
     frame.check_in_the_air(&sensors)?;
     let world = at_rest(&source, &frame, &sensors)?;
     let vehicle = Section::new("[vehicle]");
-    let style = style(&frame).map_err(|fault| vehicle.refuse(fault))?;
+    let style = style(&frame, &config.vehicle).map_err(|fault| vehicle.refuse(fault))?;
     let site = LocalSite::new(&frame, world.state(), style).map_err(|error| vehicle.refuse(error))?;
     Ok(Setup {
         site: Site::Local(Box::new(site)),
@@ -123,7 +128,7 @@ pub(super) fn setup<'a>(config: &'a FlightConfig, frame: &LocalFrameConfig) -> R
             body: X500::body(),
             water: None,
         },
-        law: X500::attitude_law(config.controller.kind).map_err(|fault| Section::new("[controller]").refuse(fault))?,
+        law: X500::attitude_law(config)?,
         sources: Sources::All,
         outages: frame.outages(),
         imu_failures: ImuFailures::new(config)?,
@@ -156,11 +161,11 @@ fn at_rest(
         .map_err(|error| section.refuse(error))
 }
 
-fn style(frame: &LocalFrame) -> Result<LocalStyle<MultirotorPilot>, ControlFault> {
+fn style(frame: &LocalFrame, vehicle: &FlightVehicleConfig) -> Result<LocalStyle<MultirotorPilot>, ControlFault> {
     let manoeuvres = x500::indoor_manoeuvres();
     Ok(LocalStyle {
         speed: manoeuvres.line_speed,
-        pilot: MultirotorPilot::new(X500::control()?, manoeuvres)?,
+        pilot: MultirotorPilot::new(X500::control(vehicle)?, manoeuvres)?,
         health: indoor_health_limits(),
         lost: indoor_lost_limits(),
         return_height: Length::new::<length::meter>(RETURN_HEIGHT),

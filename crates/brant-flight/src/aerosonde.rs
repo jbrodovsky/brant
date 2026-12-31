@@ -13,15 +13,16 @@ use strapdown::uom::si::{angle, force, length, mass, time, torque, velocity};
 use strapdown::{Body, TorqueVector, Vec3};
 
 use crate::{
-    ControlFault, FixedWingActuators, FixedWingProcedures, FixedWingProperties, FixedWingResponse, LandingProcedure,
-    LevelFlight, PathLaws, PidAttitude, torque_limits,
+    AttitudeTuning, ControlFault, FixedWingActuators, FixedWingProcedures, FixedWingProperties, FixedWingResponse,
+    LandingProcedure, LevelFlight, PathLaws, PidAttitude, torque_limits,
 };
 
-/// How much torque each radian of an attitude error asks for, in N m/rad, and each rad/s of a wrong rate.
-///
-/// These gains use the whole elevator for an error of 0.2 rad, or 11 degrees.
-const ATTITUDE_GAIN: f64 = 100.0;
-const RATE_GAIN: f64 = 10.0;
+/// The gains of its attitude controllers. They use the whole elevator for an error of 0.2 rad, or 11 degrees.
+pub const TUNING: AttitudeTuning = AttitudeTuning {
+    attitude: 100.0,
+    rate: 10.0,
+    integral: 10.0,
+};
 
 /// What the control knows about the aircraft, from the trims and the coefficients of its airframe.
 ///
@@ -129,21 +130,30 @@ pub const fn inertia_kg_m2() -> Matrix3<f64> {
     Matrix3::new(0.8244, 0.0, forward_down, 0.0, 1.135, 0.0, forward_down, 0.0, 1.759)
 }
 
-/// The geometric attitude controller.
+/// The geometric attitude controller, with its [usual gains](TUNING).
 ///
 /// # Errors
 ///
 /// None in practice: the numbers pass the checks of [`AttitudeController::new`].
 pub fn geometric() -> Result<AttitudeController<f64>, ControlFault> {
+    geometric_with(&TUNING)
+}
+
+/// The same with other gains. It has no integral, so that one isn't used. [`AttitudeTuning::check`] says whether they are quick enough.
+///
+/// # Errors
+///
+/// Returns a [`ControlFault::Control`] if one of the gains isn't finite or can't be used.
+pub fn geometric_with(tuning: &AttitudeTuning) -> Result<AttitudeController<f64>, ControlFault> {
     let gains = AttitudeGains {
-        attitude: ATTITUDE_GAIN,
-        rate: RATE_GAIN,
+        attitude: tuning.attitude,
+        rate: tuning.rate,
     };
     let limits = torque_limits(surface_torque())?;
     Ok(AttitudeController::new(gains, inertia_kg_m2(), limits)?)
 }
 
-/// The attitude controller of three PIDs. It has the gains of [`geometric`], and an integral for roll and pitch.
+/// The attitude controller of three PIDs, with its [usual gains](TUNING), and an integral for roll and pitch.
 ///
 /// **The yaw axis has no integral, because the fin already turns the nose into the air that comes from the side.** An
 /// integral would hold the nose where it is, against the fin. After each gust, the aircraft would then slip sideways
@@ -156,15 +166,24 @@ pub fn geometric() -> Result<AttitudeController<f64>, ControlFault> {
 ///
 /// None in practice: the numbers pass the checks of [`PidAttitude::new`].
 pub fn pid() -> Result<PidAttitude, ControlFault> {
+    pid_with(&TUNING)
+}
+
+/// The same with other gains. [`AttitudeTuning::check`] says whether they are quick enough.
+///
+/// # Errors
+///
+/// Returns a [`ControlFault::Control`] if one of the gains isn't finite or can't be used.
+pub fn pid_with(tuning: &AttitudeTuning) -> Result<PidAttitude, ControlFault> {
     let [roll, pitch, yaw] = torque_limits(surface_torque())?;
-    let with_integral = Gains::parallel(RATE_GAIN, 10.0, 0.0)?;
-    let without_integral = Gains::parallel(RATE_GAIN, 0.0, 0.0)?;
+    let with_integral = Gains::parallel(tuning.rate, tuning.integral, 0.0)?;
+    let without_integral = Gains::parallel(tuning.rate, 0.0, 0.0)?;
     let axes = [
         Pid::new(with_integral, roll),
         Pid::new(with_integral, pitch),
         Pid::new(without_integral, yaw),
     ];
-    Ok(PidAttitude::new(seconds(RATE_GAIN / ATTITUDE_GAIN), axes)?)
+    Ok(PidAttitude::new(seconds(tuning.rate / tuning.attitude), axes)?)
 }
 
 /// The path laws for legs that are flown at `airspeed`.

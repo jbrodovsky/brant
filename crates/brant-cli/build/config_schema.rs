@@ -68,6 +68,9 @@ pub(super) fn generate() -> Result<()> {
                     "TagUncertaintyConfig",
                     "TagsConfig",
                     "TagConfig",
+                    "MultirotorResponseConfig",
+                    "FixedWingResponseConfig",
+                    "SteeringConfig",
                 ]
                 .contains(&name.as_str())
                 {

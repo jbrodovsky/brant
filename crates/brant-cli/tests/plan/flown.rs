@@ -4,8 +4,8 @@ use std::fs;
 use std::path::Path;
 
 use brant_cli::config::{
-    ArmingConfig, ControllerConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, FlightSource,
-    GuidanceConfig, LegConfig, Output, StartConfig, VehicleConfig, VehicleKind, WindConfig,
+    ArmingConfig, ControllerConfig, Date, EstimatorConfig, EstimatorKind, FlightConfig, FlightSource,
+    FlightVehicleConfig, GuidanceConfig, LegConfig, Output, StartConfig, VehicleKind, WindConfig,
 };
 use strapdown::uom::si::f64::{Angle, Length};
 use strapdown::uom::si::{angle, length};
@@ -56,7 +56,7 @@ fn flight(map: &Map, route: &[[f64; 3]], bearing: f64, guidance: GuidanceConfig,
             imu_failure: Vec::new(),
         },
         sensors: None,
-        vehicle: VehicleConfig { kind: map.vehicle },
+        vehicle: FlightVehicleConfig::of(map.vehicle),
         estimator: EstimatorConfig {
             baro: true,
             mag: true,
@@ -64,9 +64,7 @@ fn flight(map: &Map, route: &[[f64; 3]], bearing: f64, guidance: GuidanceConfig,
         },
         for_every_imu: Vec::new(),
         guidance,
-        controller: ControllerConfig {
-            kind: ControllerKind::Geometric,
-        },
+        controller: ControllerConfig::GEOMETRIC,
         leg: route[1..].iter().map(line).collect(),
         mission: None,
         mavlink: None,

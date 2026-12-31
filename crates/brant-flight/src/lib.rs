@@ -108,7 +108,7 @@ pub mod wheels;
 pub mod x500;
 
 pub use arming::{NotReady, Obstacle};
-pub use attitude::{AttitudeLaw, PidAttitude, torque_and_thrust, torque_limits};
+pub use attitude::{AttitudeLaw, AttitudeTuning, PidAttitude, torque_and_thrust, torque_limits};
 pub use autopilot::{Autopilot, AutopilotConfig, Failure, Output, Status};
 pub use boat::pilot::{PropellerBoatManoeuvres, PropellerBoatMemory, PropellerBoatPilot};
 pub use boat::{PropellerBoat, PropellerBoatProperties, PropellerSpeeds};
