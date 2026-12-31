@@ -584,6 +584,7 @@ fn each_option_that_is_commented_out_has_its_default() {
             "source.imu_failure",
             "navigation.start",
             "navigation.pose",
+            "estimator.blocks",
         ];
         let is_in_a_room = section == "navigation" && key.ends_with("_outage");
         if is_in_a_room
@@ -609,6 +610,26 @@ fn each_option_that_is_commented_out_has_its_default() {
         count += 1;
     }
     assert!(count > 20, "only {count}");
+}
+
+/// Whoever takes in the biases gets what the filter has anyway.
+#[test]
+fn the_biases_of_the_filter_have_their_defaults() {
+    for kind in [FileKind::Flight, FileKind::Sail] {
+        let sections = with_sections(kind.template());
+        let text = with_options(kind.template(), |number| {
+            let (section, line) = &sections[number];
+            let is_bias = key_of(line).is_some_and(|key| key.ends_with("_bias"));
+            section == "estimator.blocks" && (is_bias || *line == "#[estimator.blocks]")
+        });
+        let blocks = match kind {
+            FileKind::Flight => read::<FlightConfig>(&text).estimator.blocks,
+            _ => read::<SailConfig>(&text).estimator.blocks,
+        };
+        let default = Some(BiasBlock::default());
+        let biases = [blocks.accel_bias, blocks.gyro_bias, blocks.baro_bias, blocks.mag_bias];
+        assert_eq!(biases, [default; 4], "{kind:?}");
+    }
 }
 
 /// Whoever takes these lines in tells the estimator what it knew anyway.
