@@ -306,6 +306,10 @@ pub fn run(config: &FlightConfig, runs: u32) -> Result<Budget, BudgetError> {
             *seed = next_seed;
         }
         folder.clone_into(&mut copy.output.folder);
+        // Its pictures take time, and nothing here looks at them.
+        if let Some(sensors) = &mut copy.sensors {
+            sensors.camera = None;
+        }
         run_with(&copy, sources, orders.clone())
     })
 }

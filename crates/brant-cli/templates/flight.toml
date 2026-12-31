@@ -270,6 +270,20 @@ kind = "multirotor"
 #limit_m = 40.0
 #interval_s = 0.02
 
+# A camera that takes pictures of the surroundings, for work on visual navigation.
+# They come into the folder of the log, and the estimator doesn't use them.
+#[sensors.camera]
+#width_px = 640
+#height_px = 480
+#field_of_view_deg = 70.0
+# 0 is ahead, and 90 straight down.
+#tilt_down_deg = 90.0
+# Forward, right and down of the centre of mass.
+#position_m = [0.0, 0.0, 0.0]
+#interval_s = 0.5
+# Of each pixel, in steps of the 256 that there are.
+#noise = 2.0
+
 # ---------------------------------------------------- The parts of the autopilot
 
 # Locate these pictures in the tag map and write tags.txt. Optional.

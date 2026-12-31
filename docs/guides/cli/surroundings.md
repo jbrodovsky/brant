@@ -104,6 +104,7 @@ A drive goes on, but it counts as failed, and its summary says `It touched block
 
 ## Next
 
+- [Take pictures](camera.md) of them from a flight.
 - [Plan a mission](fly.md#plan-a-route-around-hills-and-fences) around fences and over hills.
 - Look up every key of the file and its JSON schema in the [surroundings reference](../../reference/config-surroundings.md).
 - Look up `surroundings` for [`fly`](../../reference/config-fly.md), [`drive`](../../reference/config-drive.md) and

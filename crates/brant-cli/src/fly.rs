@@ -24,6 +24,7 @@
 mod abilities;
 pub(crate) mod boat;
 mod error;
+mod film;
 mod flight_record;
 mod gains;
 mod ground_station;
@@ -386,6 +387,10 @@ pub(crate) fn orders_of(config: &FlightConfig) -> Result<Option<Orders<'_>>, Fli
             let problem = "surroundings: heights are measured from the ground at the start, and legs begin in the air";
             return Err(Section::new("[source]").refuse(problem));
         }
+        if config.mission.is_none() && config.sensors_on_board().camera.is_some() {
+            let problem = "camera: only a flight with a mission or a ground station can use one";
+            return Err(Section::new("[sensors]").refuse(problem));
+        }
         return Ok(config.mission.as_ref().map(Orders::File));
     };
     let section = Section::new("[mavlink]");
@@ -485,6 +490,7 @@ fn mission_setup<'a, V: SimulatedVehicle>(
         guidance: &config.guidance,
         signals: config.signals.as_ref(),
         output: &config.output,
+        seed: source.seed,
     })
 }
 

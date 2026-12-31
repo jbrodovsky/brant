@@ -153,6 +153,68 @@
         }
       ]
     },
+    "CameraSensorConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "A camera that takes pictures of what stands around the vehicle, without distortion or blur.",
+      "properties": {
+        "field_of_view_deg": {
+          "default": 70.0,
+          "description": "The angle between its left and its right side, in degrees.\nUnit: degrees. Default: `70.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "height_px": {
+          "default": 480,
+          "description": "How many it has from the top to the bottom.\nUnit: pixels. Default: `480`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "interval_s": {
+          "default": 0.5,
+          "description": "The time from one picture to the next, in seconds.\nUnit: seconds. Default: `0.5`.",
+          "format": "double",
+          "type": "number"
+        },
+        "noise": {
+          "default": 2.0,
+          "description": "The standard deviation of the noise of each pixel, in steps of the 256 that there are.\nUnit: none (dimensionless or a table). Default: `2.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "position_m": {
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "description": "Where it is on the vehicle: forward, right and down of the centre of mass, in metres.\nUnit: metres. Default: `[0.0, 0.0, 0.0]`.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "tilt_down_deg": {
+          "default": 90.0,
+          "description": "How far down it looks, in degrees: 0 is ahead, and 90 straight down, with the front of the vehicle at the top.\nUnit: degrees. Default: `90.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "width_px": {
+          "default": 640,
+          "description": "How many pixels a picture has from the left to the right.\nUnit: pixels. Default: `640`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
     "CurrentConfig": {
       "additionalProperties": {
         "not": {}
@@ -2162,6 +2224,18 @@
           ],
           "default": null,
           "description": "The barometer.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference."
+        },
+        "camera": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/CameraSensorConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The camera, whose pictures come beside the log, for whoever works on visual navigation. The estimator doesn't use it, and\nonly a flight with a mission or a ground station can have one.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference."
         },
         "gnss": {
           "anyOf": [

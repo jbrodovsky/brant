@@ -140,6 +140,7 @@ pub(super) fn setup<'a>(config: &'a FlightConfig, frame: &LocalFrameConfig) -> R
         guidance: &config.guidance,
         signals: config.signals.as_ref(),
         output: &config.output,
+        seed: source.seed,
     })
 }
 

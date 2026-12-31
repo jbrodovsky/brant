@@ -162,6 +162,25 @@ impl Terrain {
         self.relief.0.as_ref().map_or([0; 2], |read| read.size)
     }
 
+    /// How much the ground rises over a metre at most.
+    pub(crate) fn steepness(&self) -> f64 {
+        let Some(read) = &self.relief.0 else {
+            return 0.0;
+        };
+        let [rows, columns] = read.size;
+        let [north, east] = self.size_m;
+        let steepest = |rises: &mut dyn Iterator<Item = f64>, step: f64| rises.fold(0.0, f64::max) / step;
+        let rise = |(one, next): (&f64, &f64)| (next - one).abs();
+        let from_row_to_row = &mut read.heights.iter().zip(read.heights.iter().skip(columns)).map(rise);
+        let along_each_row = &mut read
+            .heights
+            .chunks(columns.max(1))
+            .flat_map(|row| row.iter().zip(row.iter().skip(1)).map(rise));
+        let to_north = steepest(from_row_to_row, north / as_number(rows));
+        let to_east = steepest(along_each_row, east / as_number(columns));
+        to_north.hypot(to_east)
+    }
+
     pub(crate) fn check(&self) -> Result<(), &'static str> {
         let numbers = self
             .south_west_m

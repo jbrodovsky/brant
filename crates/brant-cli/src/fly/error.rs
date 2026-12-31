@@ -167,6 +167,9 @@ pub enum BadEnd {
         /// What it said.
         cause: Cause,
     },
+    /// A picture of the camera can't be written.
+    #[error("a picture can't be kept: {0}")]
+    Picture(#[from] FileError),
     /// Something can't be written to the log, such as a number that is not finite.
     #[error("the log refused what happened: {0}")]
     Log(#[from] LogError),

@@ -346,7 +346,7 @@ const VISUAL: OdometryNumbers = OdometryNumbers {
 };
 
 /// The `interval_s` that a sensor is stated to have, or else its `default`.
-fn interval(section: &Section, stated: Option<f64>, default: Micros) -> Result<Micros, FlightError> {
+pub(super) fn interval(section: &Section, stated: Option<f64>, default: Micros) -> Result<Micros, FlightError> {
     let Some(seconds) = stated else {
         return Ok(default);
     };
