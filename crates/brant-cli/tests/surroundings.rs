@@ -13,8 +13,12 @@ use brant_cli::config::{
 use brant_cli::drive::{self, DriveConfig, DriveError, DriveSummary};
 use brant_cli::fly::{self, BadEnd, FlightError, FlightPart, FlightSummary};
 use brant_cli::sail;
+use brant_cli::scene::Environment;
+use brant_world::{Body, Footprint, Surroundings};
 use strapdown::Geodetic;
+use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::angle::degree;
+use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length::meter;
 use strapdown_cli::log::{LogItem, LogReader};
 
@@ -226,6 +230,38 @@ fn a_multirotor_lands_on_real_ground() {
     assert!((4.0..6.0).contains(&climb), "it stands {climb} m above the start");
     // A fifth is 11.3 degrees.
     assert!((10.8..11.8).contains(&pitch), "its nose is {pitch} degrees up");
+}
+
+/// What is drawn of a hill is where the vehicle touches it: on the slope, and not in it.
+#[test]
+fn a_hill_on_real_ground_is_drawn_on_it() {
+    let folder = folder("hill_on_slope", "");
+    let hill = "[[hill]]\nnorth_m = 20\neast_m = 0\nheight_m = 6\nwidth_m = 40\n";
+    let path = folder.join("around.toml");
+    fs::write(&path, format!("{hill}{}", slope(&folder, 40, 100))).unwrap();
+    let surroundings = Surroundings::load(&path).unwrap();
+    let body = Body {
+        footprint: Footprint::Round(Length::new::<meter>(0.2)),
+        below: Length::new::<meter>(0.1),
+        above: Length::new::<meter>(0.1),
+    };
+    let environment = Environment::new(&surroundings, None, &body);
+    let [mesh] = &environment.hills[..] else { panic!() };
+    for (row, heights) in mesh.heights_m.iter().enumerate() {
+        for (column, height) in heights.iter().enumerate() {
+            let place = Vector2::from(mesh.south_west_m) + Vector2::new(row as f64, column as f64) * mesh.step_m;
+            assert!(
+                (height - surroundings.ground_at(place)).abs() < 1e-3,
+                "{height} at {place}"
+            );
+        }
+    }
+    // The slope alone is 4 m up there.
+    assert!(
+        (mesh.heights_m[12][12] - 10.0).abs() < 0.3,
+        "{}",
+        mesh.heights_m[12][12]
+    );
 }
 
 #[test]
