@@ -13,6 +13,8 @@ keywords = ["robotics", "driver", "sensor", "lidar"]
 rust-version.workspace = true
 
 [features]
+# USB cameras. Only on Linux: elsewhere it adds nothing.
+camera = ["dep:linuxvideo", "dep:rustix"]
 # Motion capture of OptiTrack, over the network. For a computer.
 opti-track = ["dep:natnet"]
 # Serial ports of a computer. Without it the crate is `no_std` and takes bytes from wherever they come.
@@ -29,6 +31,10 @@ num-traits.workspace = true
 serial2 = { workspace = true, optional = true }
 strapdown.workspace = true
 ublox = { workspace = true, optional = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+linuxvideo = { workspace = true, optional = true }
+rustix = { workspace = true, features = ["event"], optional = true }
 
 [lints]
 workspace = true

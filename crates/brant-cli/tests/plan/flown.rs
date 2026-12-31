@@ -71,6 +71,7 @@ fn flight(map: &Map, route: &[[f64; 3]], bearing: f64, guidance: GuidanceConfig,
         arming: ArmingConfig::default(),
         start_uncertainty: brant_cli::config::StartUncertaintyConfig::default(),
         local_frame: None,
+        signals: None,
         output: Output::new(folder.to_owned()),
     }
 }

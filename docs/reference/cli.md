@@ -97,7 +97,7 @@ Options:
           Write how it went as JSON to this file, too. Also if the flight ends badly
 
       --pace-from-stdin
-          Obey lines on the standard input while it runs: `pause`, `go on`, and `speed 4` for four seconds in one. It is for a program that starts this one, and needs `[mavlink]` in the config
+          Obey lines on the standard input while it runs: `pause`, `go on`, `speed 4` for four seconds in one, and `stop`. If the input ends, the run stops, too. It is for a program that starts this one, and needs `[mavlink]` in the config
 
   -h, --help
           Print help (see a summary with '-h')
@@ -141,7 +141,7 @@ Options:
           The folder for the results, instead of the one in the config. Without a config, it is target/drive (or target/replay with --replay)
 
       --pace-from-stdin
-          Obey lines on the standard input while it runs: `pause`, `go on`, and `speed 4` for four seconds in one. It is for a program that starts this one, and needs `[mavlink]` in the config
+          Obey lines on the standard input while it runs: `pause`, `go on`, `speed 4` for four seconds in one, and `stop`. If the input ends, the run stops, too. It is for a program that starts this one, and needs `[mavlink]` in the config
 
   -h, --help
           Print help (see a summary with '-h')
@@ -182,7 +182,7 @@ Options:
           Write how it went as JSON to this file, too. Also if the trip ends badly
 
       --pace-from-stdin
-          Obey lines on the standard input while it runs: `pause`, `go on`, and `speed 4` for four seconds in one. It is for a program that starts this one, and needs `[mavlink]` in the config
+          Obey lines on the standard input while it runs: `pause`, `go on`, `speed 4` for four seconds in one, and `stop`. If the input ends, the run stops, too. It is for a program that starts this one, and needs `[mavlink]` in the config
 
   -h, --help
           Print help (see a summary with '-h')
@@ -395,13 +395,18 @@ With --watch, a page shows the drawings and marks the mistakes in them, again ea
 
 Without --watch, the exit code is 1 if there is a mistake.
 
+Given the config of a flight, a trip or a drive, it says which control loops the vehicle has and which of them are diagrams. It reads only the vehicle and its controller, so the rest can be unfinished. A recording or hardware as the source is refused, since Brant steers neither.
+
 Usage: brant diagram [OPTIONS] <FILE>
 
 Arguments:
   <FILE>
-          The Rust file
+          The Rust file, or the config, whose name ends in `.toml`
 
 Options:
+      --json
+          Print what was found as JSON. For a config, that is the record `/extra/loops` of a log
+
   -w, --watch
           Show the drawings in a browser until Ctrl-C
 

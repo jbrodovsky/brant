@@ -38,14 +38,15 @@ use super::sources::Sources;
 use super::summary::{FlightSummary, FlightTotal};
 use super::tuning::Tuning;
 use super::world::{Outages, Start};
-use super::{EXTRA_TIME, SAMPLE, SAMPLES_PER_COMMAND, TIME_FACTOR, events_up_to_sample, world};
+use super::{EXTRA_TIME, SAMPLE, SAMPLES_PER_COMMAND, TIME_FACTOR, events_up_to_sample, signal_recorder, world};
 use crate::around::Around;
 use crate::config::{
-    ArmingConfig, EstimatorConfig, GuidanceConfig, MavlinkConfig, MissionConfig, MissionSource, Output,
+    ArmingConfig, EstimatorConfig, GuidanceConfig, MavlinkConfig, MissionConfig, MissionSource, Output, SignalsConfig,
 };
 use crate::participation::{Invited, Participation};
 use crate::plan::{PlanError, write_mission};
 use crate::scene::{FenceVolumes, PlannedPath, SceneRecord};
+use crate::signals::SignalRecorder;
 use strapdown_cli::log::FlightTruth;
 use strapdown_cli::magnetic_field::earth_magnetic_field;
 
@@ -190,6 +191,7 @@ pub(super) struct Setup<'a, V: MissionVehicle> {
     /// How far the estimator's start may be from the truth, as it is told.
     pub(super) start_sigmas: StartSigmas,
     pub(super) guidance: &'a GuidanceConfig,
+    pub(super) signals: Option<&'a SignalsConfig>,
     pub(super) output: &'a Output,
 }
 
@@ -368,6 +370,7 @@ struct MissionFlight<V: MissionVehicle> {
     imu_failures: ImuFailures,
     participation: Participation,
     recorder: Recorder,
+    signals: Option<SignalRecorder>,
     /// Whether the log has begun.
     has_log: bool,
     /// When the log gets the surface of the water again.
@@ -437,6 +440,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
             sources,
             outages,
             imu_failures,
+            signals,
             output,
             ..
         } = setup;
@@ -458,6 +462,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
             imu_failures,
             participation: Participation::default(),
             recorder: Recorder::create(setup.output, setup.estimator.config.name(), style.medium, frame)?,
+            signals: signal_recorder(signals)?,
             has_log: false,
             next_water: Micros(0),
             total: FlightTotal::new(frame, outages.gnss),
@@ -537,9 +542,18 @@ impl<V: MissionVehicle> MissionFlight<V> {
         self.link.close();
         let end = Micros(self.world.time().0.saturating_add(GOODBYE.0));
         while self.world.time() < end {
-            self.step()?;
+            match self.step() {
+                // The flight itself is over.
+                Err(BadEnd::Stopped) => break,
+                other => other?,
+            };
         }
         Ok(())
+    }
+
+    /// Whether somebody wants the flight to end.
+    fn is_stopped(&self) -> bool {
+        self.pace.as_ref().is_some_and(Pace::is_stopped)
     }
 
     /// The estimator has just been made, so the log begins.
@@ -596,6 +610,9 @@ impl<V: MissionVehicle> MissionFlight<V> {
         if self.pace.as_mut().is_some_and(|pace| pace.wait_until(time)) {
             self.link.drop_what_waits();
         }
+        if self.is_stopped() {
+            return Err(BadEnd::Stopped);
+        }
         self.world.advance(time)?;
         // The sample of the IMU has to be the last one.
         let mut events = mem::take(&mut self.from_outside);
@@ -630,6 +647,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
             self.part = FlightPart::Item(armed.stage.item);
             let said = Status::new(time, &output.status);
             self.record(&events, &reports, armed, &said, &output.actuators)?;
+            self.record_signals(time)?;
         } else {
             self.add_reports(&[], &reports)?;
         }
@@ -714,6 +732,15 @@ impl<V: MissionVehicle> MissionFlight<V> {
         if let Some(estimator) = self.commander.estimator() {
             self.total.add_imus(self.world.time(), estimator);
         }
+    }
+
+    /// Records what is on the wires of the control loops, if somebody asked for that and it is time.
+    fn record_signals(&mut self, now: Micros) -> Result<(), BadEnd> {
+        let Some(signals) = &mut self.signals else {
+            return Ok(());
+        };
+        let items = signals.step(now, |see| self.commander.each_loop(see));
+        Ok(self.recorder.add_items(&items)?)
     }
 
     /// Records one step of the commander: what it was given, what it did and `said`, and beside it the truth.

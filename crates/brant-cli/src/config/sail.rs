@@ -11,8 +11,8 @@ use super::sensors::SensorsSection;
 use super::{
     ArmingConfig, ConfigError, Date, EstimatorConfig, EstimatorKind, EstimatorSection, FenceConfig, FrameKind,
     GuidanceConfig, ImuChipConfig, ImuKey, LATE_BY_DEFAULT, LocalFrameConfig, MavlinkConfig, MissionSource,
-    MocapConfig, NavigationConfig, OutageConfig, Output, Read, ReceiverConfig, SensorsConfig, StartConfig,
-    StartHeadingConfig, StartUncertaintyConfig, read_file, read_file_and,
+    MocapConfig, NavigationConfig, OutageConfig, Output, Read, ReceiverConfig, SensorsConfig, SignalsConfig,
+    StartConfig, StartHeadingConfig, StartUncertaintyConfig, read_file, read_file_and,
 };
 use crate::extension::Extended;
 
@@ -129,6 +129,10 @@ pub struct SailConfig {
     /// Configuration for a simulation in a local frame, if selected.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub local_frame: Option<LocalFrameConfig>,
+    /// Writes what is on the wires of the control loops into the log, for a program that shows them. Without it, the log
+    /// has nothing about them.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub signals: Option<SignalsConfig>,
     /// Where the results go.
     /// Unit: none (dimensionless or a table). Default: required.
     pub output: Output,
@@ -174,6 +178,7 @@ impl SailConfig {
             route: None,
             mavlink: None,
             local_frame: None,
+            signals: None,
             output: Output::new(folder),
         }
     }
@@ -270,6 +275,11 @@ pub(super) struct SailFile {
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     mavlink: Option<MavlinkConfig>,
+    #[serde(default)]
+    /// Writes what is on the wires of the control loops into the log, for a program that shows them. Without it, the log
+    /// has nothing about them.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    signals: Option<SignalsConfig>,
     /// Unit: none (dimensionless or a table). Default: required.
     output: Output,
 }
@@ -361,6 +371,7 @@ impl SailFile {
                 route: self.route,
                 mavlink: self.mavlink,
                 local_frame,
+                signals: self.signals,
                 output: self.output,
             },
             warning,

@@ -115,7 +115,8 @@ use strapdown::{LinearAcceleration, LinearVelocity, Ltp, Position, Vec3};
 use crate::fault::time_step_error;
 use crate::vehicle::PART_OF_COURSE_RATE;
 use crate::{
-    Allocated, AttitudeThrust, ControlFault, FlightState, FromPath, PathPoint, PathSetpoint, TorqueThrust, Vehicle,
+    Allocated, AttitudeThrust, ControlFault, ControlLoop, FlightState, FromPath, PathPoint, PathSetpoint, TorqueThrust,
+    Vehicle,
 };
 
 /// The acceleration of a falling body, in m/s^2. The real one differs by up to 0.3 % from place to place, and the
@@ -571,6 +572,14 @@ impl Vehicle for Multirotor {
         Ok(AngularVelocity::new::<angular_velocity::radian_per_second>(
             push / self.mass / speed.value,
         ))
+    }
+
+    fn each_loop(&self, see: &mut dyn FnMut(ControlLoop<'_>)) {
+        see(ControlLoop::drawn("position", &self.position.0));
+        see(ControlLoop::drawn(
+            "position.against_wind",
+            &self.position.0.blocks().against_wind,
+        ));
     }
 }
 

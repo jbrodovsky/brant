@@ -26,6 +26,7 @@ mod route;
 mod sail;
 mod sections;
 mod sensors;
+mod signals;
 mod tags;
 
 use std::fmt;
@@ -68,6 +69,7 @@ pub use sensors::{
     AirspeedConfig, BaroConfig, BaroModel, GnssConfig, GnssModel, ImuConfig, ImuKey, LastingErrorConfig, LidarModel,
     LidarSensorConfig, MagConfig, MagModel, OdometryKind, OdometrySensorConfig, RangeConfig, SensorsConfig,
 };
+pub use signals::SignalsConfig;
 pub use strapdown_cli::config::{Date, EstimatorConfig, EstimatorKind, LateMeasurements, Output};
 pub use tags::{MountingConfig, Surface, TagConfig, TagUncertaintyConfig, TagsConfig};
 

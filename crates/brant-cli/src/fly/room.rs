@@ -138,6 +138,7 @@ pub(super) fn setup<'a>(config: &'a FlightConfig, frame: &LocalFrameConfig) -> R
         arming: &config.arming,
         start_sigmas: start_uncertainty::in_a_room(&config.start_uncertainty)?,
         guidance: &config.guidance,
+        signals: config.signals.as_ref(),
         output: &config.output,
     })
 }

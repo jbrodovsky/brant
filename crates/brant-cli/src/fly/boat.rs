@@ -334,6 +334,7 @@ pub(super) fn setup(config: &SailConfig, sources: Sources) -> Result<Setup<'_, O
         arming: &config.arming,
         start_sigmas: start_uncertainty::at_rest(&config.start_uncertainty)?,
         guidance: &config.guidance,
+        signals: config.signals.as_ref(),
         output: &config.output,
     })
 }
@@ -401,6 +402,7 @@ fn setup_in_a_harbour<'a>(
         arming: &config.arming,
         start_sigmas: start_uncertainty::in_a_harbour(&config.start_uncertainty)?,
         guidance: &config.guidance,
+        signals: config.signals.as_ref(),
         output: &config.output,
     })
 }

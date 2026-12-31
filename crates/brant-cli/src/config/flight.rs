@@ -12,7 +12,7 @@ use super::sensors::SensorsSection;
 use super::{
     ConfigError, Date, EstimatorConfig, EstimatorKind, EstimatorSection, FrameKind, ImuChipConfig, ImuKey,
     LATE_BY_DEFAULT, LocalFrameConfig, MavlinkConfig, MocapConfig, NavigationConfig, Output, Read, ReceiverConfig,
-    RoutePlanConfig, SensorsConfig, StartHeadingConfig, read_file, read_file_and,
+    RoutePlanConfig, SensorsConfig, SignalsConfig, StartHeadingConfig, read_file, read_file_and,
 };
 use crate::extension::Extended;
 
@@ -68,6 +68,7 @@ use crate::extension::Extended;
 ///     arming: ArmingConfig::default(),
 ///     start_uncertainty: StartUncertaintyConfig::default(),
 ///     local_frame: None,
+///     signals: None,
 ///     output: Output::new(PathBuf::from("target/flight")),
 /// };
 /// let file = r#"
@@ -171,6 +172,10 @@ pub struct FlightConfig {
     /// Configuration for a simulation in a local frame, if selected.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub local_frame: Option<LocalFrameConfig>,
+    /// Writes what is on the wires of the control loops into the log, for a program that shows them. Without it, the log
+    /// has nothing about them.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub signals: Option<SignalsConfig>,
     /// Where the results go.
     /// Unit: none (dimensionless or a table). Default: required.
     pub output: Output,
@@ -201,6 +206,7 @@ impl FlightConfig {
             arming: ArmingConfig::default(),
             start_uncertainty: StartUncertaintyConfig::default(),
             local_frame: None,
+            signals: None,
             output: Output::new(folder),
         }
     }
@@ -287,6 +293,11 @@ pub(super) struct FlightFile {
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: `{"height_m":1.5,"most_imu_noise":5.0,"position_m":1.5}`.
     arming: ArmingConfig,
+    #[serde(default)]
+    /// Writes what is on the wires of the control loops into the log, for a program that shows them. Without it, the log
+    /// has nothing about them.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    signals: Option<SignalsConfig>,
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     start_uncertainty: StartUncertaintyConfig,
@@ -379,6 +390,7 @@ impl FlightFile {
                 arming: self.arming,
                 start_uncertainty: self.start_uncertainty,
                 local_frame,
+                signals: self.signals,
                 output: self.output,
             },
             warning,
