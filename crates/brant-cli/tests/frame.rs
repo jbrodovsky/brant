@@ -360,27 +360,7 @@ fn what_is_missing_is_named() {
         assert_refused(vehicle, place, "", "", "[source]|date|2026-06-21");
         let room = section(LOCAL, SEEN);
         assert_refused(vehicle, "", &room, GEODETIC, "[source.start]|longitude_deg");
-        let kinds = "[navigation.pose]|motion-capture|tags|flat-lidar";
-        assert_refused(vehicle, ON_THE_EARTH, "", PLANAR, kinds);
     }
-    let to_be_told = "[navigation.pose]|[navigation.start]|[[sensors.odometry]]";
-    assert_refused(Sail, ON_THE_EARTH, "", PLANAR, to_be_told);
-    assert_refused(
-        Sail,
-        "",
-        &section(LOCAL, ASSIGNED),
-        "",
-        "[[sensors.odometry]]|[navigation.pose]",
-    );
-    let not_told = ASSIGNED.replace(" }", ", assigned = false }");
-    assert_refused(
-        Sail,
-        "",
-        &section(LOCAL, &not_told),
-        "",
-        "[navigation.pose]|assigned = true",
-    );
-    assert_refused(Fly, "", &section(LOCAL, ASSIGNED), "", "[navigation.pose]|kind");
     assert_refused(Drive, "", "", GEODETIC, "[navigation.origin]|latitude_deg|--planar");
     assert_refused(
         Drive,
@@ -389,6 +369,27 @@ fn what_is_missing_is_named() {
         "",
         "[navigation.origin]|longitude_deg",
     );
+}
+
+/// Nothing is missing then: the vehicle goes by its motion for as long as that is good enough.
+#[test]
+fn a_vehicle_whose_position_nothing_shows_sets_out_with_a_warning() {
+    let not_told = ASSIGNED.replace(" }", ", assigned = false }");
+    for vehicle in [Fly, Sail] {
+        for (name, source, more, flags) in [
+            ("on_a_plane", ON_THE_EARTH, String::new(), vec![PLANAR]),
+            ("assigned", "", section(LOCAL, ASSIGNED), vec![]),
+            ("not_assigned", "", section(LOCAL, &not_told), vec![]),
+        ] {
+            let done = vehicle.run(&format!("unseen_{name}"), source, &more, &flags);
+            assert!(done.is_success, "{vehicle:?} {name}: {}", done.error);
+            assert!(
+                done.error.contains("[navigation.pose]"),
+                "{vehicle:?} {name}: {}",
+                done.error
+            );
+        }
+    }
 }
 
 /// Without a flag, nothing is left out in silence: a file that says two things has to be put right.
