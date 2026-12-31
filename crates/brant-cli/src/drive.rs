@@ -65,7 +65,7 @@
 //! something is. Its navigation takes in the fixes all the time. As soon as the map may have drifted by more than 25 cm, where
 //! no wall held it, the navigation goes by GNSS and no longer by the map, until the two agree again.
 //!
-//! A robot that leaves a building needs [`UnseenGround::Open`](crate::config::UnseenGround::Open), or its guide refuses
+//! A robot that leaves a building needs [`UnseenGround::Open`], or its guide refuses
 //! goals that aren't on the map.
 
 mod dock;
