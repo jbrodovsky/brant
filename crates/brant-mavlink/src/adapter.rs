@@ -230,6 +230,7 @@ impl Adapter {
                 | Obstacle::FencesInOtherFrame
                 | Obstacle::StartInOtherFrame
                 | Obstacle::StartUnknown
+                | Obstacle::HeadingTooUncertain { .. }
                 | Obstacle::ReturnsAboveCeiling => {}
             }
         }

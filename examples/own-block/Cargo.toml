@@ -17,8 +17,8 @@ ranging = { path = "ranging" }
 # In a repository of your own, write `{ git = "https://github.com/jbrodovsky/brant", rev = "<commit>" }`.
 brant-cli = { path = "../../crates/brant-cli" }
 # The same commit as in Brant's own Cargo.toml. With another one, there are two copies of each type, and nothing fits.
-strapdown = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "aa5b9e4e995cafe7f46f488cf8cb96d2d0238bdd" }
-strapdown-cli = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "aa5b9e4e995cafe7f46f488cf8cb96d2d0238bdd" }
+strapdown = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "4d2be89db1027272a16046a2e50aeb179c53b728" }
+strapdown-cli = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "4d2be89db1027272a16046a2e50aeb179c53b728" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

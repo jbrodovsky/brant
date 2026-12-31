@@ -386,6 +386,13 @@ pub enum Obstacle {
         /// The number of the fence.
         fence: u8,
     },
+    /// Its heading at the start is too uncertain.
+    HeadingTooUncertain {
+        /// Its standard deviation.
+        sigma_deg: f32,
+        /// The largest that is allowed.
+        limit_deg: f32,
+    },
 }
 
 /// One thing that the alignment of a vehicle lacks. `strapdown::Missing` explains each of them.

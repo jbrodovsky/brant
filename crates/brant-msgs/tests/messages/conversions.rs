@@ -140,6 +140,10 @@ fn a_fence_reads_the_same_on_the_other_side() {
         Obstacle::FencesInOtherFrame,
         Obstacle::StartInOtherFrame,
         Obstacle::StartUnknown,
+        Obstacle::HeadingTooUncertain {
+            sigma: Angle::new::<angle::degree>(104.0),
+            limit: Angle::new::<angle::degree>(30.0),
+        },
         Obstacle::BelowFloor { item: 3 },
         Obstacle::AboveCeiling { item: 3 },
         Obstacle::ReturnsAboveCeiling,

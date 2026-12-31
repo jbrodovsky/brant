@@ -409,6 +409,10 @@ impl From<autopilot::Obstacle> for Obstacle {
             autopilot::Obstacle::FencesInOtherFrame => Self::FencesInOtherFrame,
             autopilot::Obstacle::StartInOtherFrame => Self::StartInOtherFrame,
             autopilot::Obstacle::StartUnknown => Self::StartUnknown,
+            autopilot::Obstacle::HeadingTooUncertain { sigma, limit } => Self::HeadingTooUncertain {
+                sigma_deg: degrees(sigma),
+                limit_deg: degrees(limit),
+            },
             autopilot::Obstacle::BelowFloor { item } => Self::BelowFloor {
                 item: item_number(item),
             },

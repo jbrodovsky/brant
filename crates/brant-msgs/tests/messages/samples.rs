@@ -446,6 +446,11 @@ fn failsafes() -> Vec<Message> {
     })));
     all.push(disarmed(Err(not_ready(Obstacle::StartInOtherFrame)), None));
     all.push(disarmed(Err(not_ready(Obstacle::StartUnknown)), None));
+    let heading = Obstacle::HeadingTooUncertain {
+        sigma_deg: 104.0,
+        limit_deg: 30.0,
+    };
+    all.push(disarmed(Err(not_ready(heading)), None));
     all
 }
 

@@ -75,6 +75,12 @@ impl StartSources {
         }
     }
 
+    /// Whether any source that the `ranking` allows is heard `now`.
+    pub(crate) fn hears_any(&self, now: Micros, ranking: &SourceRanking) -> bool {
+        let mut recent = self.heard.iter().flatten().filter(|heard| heard.is_recent(now));
+        recent.any(|heard| ranking.allows(heard.source))
+    }
+
     /// The source to align with `now`. If none is heard, that is the first of the `ranking`, so that the vehicle says
     /// what it waits for. `None` if that names none either: then the alignment knows best what it needs.
     pub(crate) fn best(&self, now: Micros, ranking: &SourceRanking) -> Option<PositionSource> {
@@ -99,12 +105,12 @@ impl From<PositionSource> for PositionOrigin {
     }
 }
 
-impl From<PositionOrigin> for PositionSource {
-    fn from(origin: PositionOrigin) -> Self {
-        match origin {
-            PositionOrigin::Gnss => Self::Gnss,
-            PositionOrigin::Other(source) => Self::Outside(source),
-        }
+/// The source that `origin` names. `None` if it is a place that was only stated.
+pub(crate) const fn source_of(origin: PositionOrigin) -> Option<PositionSource> {
+    match origin {
+        PositionOrigin::Gnss => Some(PositionSource::Gnss),
+        PositionOrigin::Other(source) => Some(PositionSource::Outside(source)),
+        PositionOrigin::Stated(_) => None,
     }
 }
 

@@ -2,22 +2,24 @@
 
 use brant_flight::orientate::vehicle::path::LineOfSight;
 use brant_flight::{
-    Commander, CommanderConfig, ControlFault, Fences, Geofence, LocalAlignment, LocalAlignmentConfig, LocalPose,
-    LostLimits, Mission, MissionItem, NavigationFrame, Obstacle, OutsideLimits, PathFollower, Place, Refusal, Request,
-    lost_limits,
+    Commander, CommanderConfig, CommanderStatus, ControlFault, Fences, Geofence, LocalAlignment, LocalAlignmentConfig,
+    LocalPose, LostLimits, Mission, MissionItem, NavigationFrame, Obstacle, OutsideLimits, PathFollower, Place,
+    PositionSource, Refusal, Request, lost_limits,
 };
 use strapdown::nalgebra::Vector3;
+use strapdown::uom::si::f64::Angle;
 use strapdown::uom::si::{angle, length, velocity};
 use strapdown::{
-    Covariance, Doubt, Estimator, HealthLimits, MeasurementReport, Micros, NavError, NavSolution, PositionFix,
-    SensorEvent, SensorSample, SourceId, StartState, Vec3,
+    Alignment, AlignmentConfig, Covariance, Doubt, Estimator, HeadingOrigin, HealthLimits, MeasurementReport, Micros,
+    NavError, NavSolution, PositionFix, PositionOrigin, SensorEvent, SensorSample, SourceId, StartState, StatedHeading,
+    StatedPosition, Vec3,
 };
 
 use crate::bench::{
-    Belief, Bench, MakeEstimator, NoTorque, after, alignment, armed, config, demo_mission, demo_mission_with_radius,
-    disarmed, is_disarmed, meters, place, waypoint,
+    Belief, Bench, HEADING, MakeEstimator, NoTorque, after, alignment, armed, biases, config, demo_mission,
+    demo_mission_with_radius, disarmed, ins_config, is_disarmed, meters, place, waypoint,
 };
-use crate::stand_in::StandIn;
+use crate::stand_in::{StandIn, Word};
 
 const NO_FIX: &str = "nothing from GNSS in the last 5 s";
 const NO_MISSION: &str = "there is no mission";
@@ -341,4 +343,95 @@ fn another_course_law_is_taken_only_while_disarmed() {
     assert_eq!(bench.commander.set_course_law(law), Ok(()));
     bench.commander.request(Request::Arm).unwrap();
     assert_eq!(bench.commander.set_course_law(law), Err(Refusal::Armed));
+}
+
+/// Nothing but an IMU, for a vehicle that was told where it is and where it points.
+fn told(position_sigma: f64, heading_sigma: f64) -> Alignment {
+    let ins = ins_config();
+    let config = AlignmentConfig {
+        position_from: PositionOrigin::Stated(StatedPosition {
+            place: place(),
+            sigma: meters(position_sigma),
+        }),
+        heading_from: HeadingOrigin::Stated(StatedHeading {
+            heading: Angle::new::<angle::degree>(HEADING),
+            sigma: Angle::new::<angle::degree>(heading_sigma),
+        }),
+        needs_barometer: false,
+        ..AlignmentConfig::new(&ins.noise, biases())
+    };
+    Alignment::new(ins, config).unwrap()
+}
+
+fn allowing_a_heading_of(degrees: f64) -> CommanderConfig<Word> {
+    CommanderConfig {
+        health_limits: HealthLimits {
+            heading: Angle::new::<angle::degree>(degrees),
+            ..HealthLimits::default()
+        },
+        ..config()
+    }
+}
+
+#[test]
+fn a_vehicle_with_nothing_but_an_imu_flies_from_where_it_was_told_to_be() {
+    // With GNSS at the start, it would be doubted after so long without a fix.
+    let silence = Micros(1_500_000);
+    let config = CommanderConfig {
+        health_limits: HealthLimits {
+            silence,
+            attitude_silence: silence,
+            ..HealthLimits::default()
+        },
+        ..config()
+    };
+    let mut bench = Bench::by(StandIn::default(), Micros(0), told(1.0, 5.0), config);
+    bench.without_gnss = Micros(0)..Micros(u64::MAX);
+    bench.commander.load(demo_mission()).unwrap();
+    bench.get_ready();
+    assert_eq!(disarmed(&bench.step().status).starts_from, None);
+    bench.commander.request(Request::Arm).unwrap();
+    bench.step();
+    let armed_at = bench.time;
+    let mut has_flown = false;
+    let end = loop {
+        let status = bench.step().status;
+        let CommanderStatus::Armed(armed) = status else {
+            break status;
+        };
+        assert_eq!(armed.doubts.iter().next(), None);
+        has_flown |= !armed.is_on_the_ground;
+    };
+    let end = disarmed(&end);
+    assert_eq!((end.gave_up, end.failed, has_flown), (None, None, true));
+    let flew = bench.time.since(armed_at).unwrap();
+    assert!(flew > Micros(2 * silence.0), "{flew:?}");
+}
+
+#[test]
+fn an_unknown_heading_keeps_it_on_the_ground_unless_the_limits_allow_it() {
+    let refused = |allowed: f64| {
+        let limits = allowing_a_heading_of(allowed);
+        let mut bench = Bench::by(StandIn::default(), Micros(0), told(1.0, 104.0), limits);
+        bench.without_gnss = Micros(0)..Micros(u64::MAX);
+        bench.commander.load(demo_mission()).unwrap();
+        bench.go_on(20.0);
+        bench.commander.request(Request::Arm).err()
+    };
+    let refusal = refused(15.0).unwrap().to_string();
+    let expected = "the vehicle isn't ready: the heading at the start is uncertain by 104 degrees, and 30 are allowed";
+    assert_eq!(refusal, expected);
+    assert_eq!(refused(110.0), None);
+}
+
+/// It was told a place, but GNSS knows better.
+#[test]
+fn a_source_that_is_heard_takes_the_place_of_what_was_told() {
+    let mut bench = Bench::by(StandIn::default(), Micros(0), told(1.0, 5.0), config());
+    bench.commander.load(demo_mission()).unwrap();
+    bench.get_ready();
+    assert_eq!(
+        disarmed(&bench.go_on(8.0).status).starts_from,
+        Some(PositionSource::Gnss)
+    );
 }
