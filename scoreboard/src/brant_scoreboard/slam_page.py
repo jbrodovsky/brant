@@ -36,7 +36,16 @@ def errors(drives: list[Drive]) -> str:
         "At the end: Brant",
         "slam_toolbox",
     ]
-    return table(heading, rows)
+    return f"{table(heading, rows)}\n\n{coverage(drives)}"
+
+
+def coverage(drives: list[Drive]) -> str:
+    """How much of the way at the end each program knows."""
+    parts = []
+    for program, name in PROGRAMS.items():
+        covered = [100 * drive.results[program].covered for drive in drives]
+        parts.append(f"that of {name} {min(covered):.1f} to {max(covered):.1f}%")
+    return f"Of the times that count in a recording, the finished way covers these parts: {' and '.join(parts)}."
 
 
 def costs(drives: list[Drive]) -> str:

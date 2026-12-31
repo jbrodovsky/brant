@@ -30,7 +30,9 @@ class Result:
     live: WayScore
     """Where it had the robot at each scan, as it knew then."""
     final: WayScore
-    """Where it had the places of the way at the end, after its last correction."""
+    """Where it had the places of the way at the end, after its last correction. At the same times for all programs."""
+    covered: float
+    """At which part of the times that count its way at the end says where the robot was, from 0 to 1."""
     cost: Cost
 
 
@@ -91,16 +93,26 @@ def score(folder: Path, name: str) -> Drive:
     """Scores one recording."""
     reference = ways.middle_of(recordings.read_poses(folder / "recordings" / name / "reference.csv"))
     wheels = table(folder / "recordings" / name / "odometry.csv")
-    results = {}
-    for program in PROGRAMS:
-        out = folder / program / name
-        live, final = (ways.score(table(out / file), reference, wheels) for file in ("live.csv", "final.csv"))
-        results[program] = Result(live, final, Cost(**json.loads((out / "cost.json").read_text())))
+    counts = ways.trusted(reference[:, 0], reference, wheels)
+    times = reference[counts, 0]
+    outs = {program: folder / program / name for program in PROGRAMS}
+    finals = {program: ways.filled_in(table(out / "final.csv"), times, wheels) for program, out in outs.items()}
+    known = {program: np.isfinite(final[:, 0]) for program, final in finals.items()}
+    by_all = np.logical_and.reduce(list(known.values()))
+    results = {
+        program: Result(
+            live=ways.score(table(out / "live.csv"), reference, wheels),
+            final=ways.score_at(times[by_all], finals[program][by_all], reference),
+            covered=float(known[program].mean()),
+            cost=Cost(**json.loads((out / "cost.json").read_text())),
+        )
+        for program, out in outs.items()
+    }
     return Drive(
         name,
         minutes=float(reference[-1, 0] - reference[0, 0]) / 60,
         way_m=float(np.linalg.norm(np.diff(wheels[:, 1:3], axis=0), axis=1).sum()),
-        trusted=float(ways.trusted(reference[:, 0], reference, wheels).mean()),
+        trusted=float(counts.mean()),
         wheels=ways.score(wheels, reference, wheels),
         results=results,
     )
@@ -117,7 +129,7 @@ def load(path: Path = RESULTS) -> list[Drive]:
     for drive in drives:
         drive["wheels"] = WayScore(**drive["wheels"])
         drive["results"] = {
-            name: Result(WayScore(**of["live"]), WayScore(**of["final"]), Cost(**of["cost"]))
+            name: Result(WayScore(**of["live"]), WayScore(**of["final"]), of["covered"], Cost(**of["cost"]))
             for name, of in drive["results"].items()
         }
     return [Drive(**drive) for drive in drives]
