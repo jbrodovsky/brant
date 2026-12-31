@@ -14,9 +14,6 @@ const LAST_REACH: f64 = 0.08;
 const SETTLED: f64 = 1e-5;
 /// Points this far from their wall count half, in metres.
 const HALF_WEIGHT: f64 = 0.03;
-/// A direction is known if at least this part of the points speaks for it. The direction of a piece of wall is off by a
-/// few degrees, so even a straight corridor seems to have a few points that speak for the way along it.
-const LEAST_SAY: f64 = 0.012;
 /// Fewer points than this on walls say nothing.
 pub(crate) const FEWEST: usize = 20;
 /// The points of a scan err together to some extent: with the walls that they share, and with their squares. So
@@ -24,6 +21,35 @@ pub(crate) const FEWEST: usize = 20;
 const WORTH: f64 = 0.25;
 /// No point is taken to be better than this, in metres.
 const BEST_POINT: f64 = 0.005;
+
+/// Where walls come from, which says how much to believe of them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum WallsFrom {
+    /// The scans just before.
+    Scans,
+    /// Scans from when the robot was there before. It may have come around the other side of a wall, which is a few centimetres away
+    /// from this one. So only the sides that it sees count.
+    ///
+    /// The scans just before don't need that. Behind a wall without thickness, as some simulated ones are, the robot would know nothing at first.
+    Earlier {
+        /// Where the lidar was, forward and to the right of the robot. The rays begin there.
+        lidar: Vector2<f64>,
+    },
+    /// The cells of a map. A wall that isn't quite along the cells goes from one row of them to the next in steps, and a step
+    /// looks like the frame of a door.
+    Cells,
+}
+
+impl WallsFrom {
+    /// A direction is known if at least this part of the points speaks for it. The direction of a piece of wall is off by a
+    /// few degrees, so even a straight corridor seems to have a few points that speak for the way along it.
+    const fn least_say(self) -> f64 {
+        match self {
+            Self::Scans | Self::Earlier { .. } => 0.012,
+            Self::Cells => 0.02,
+        }
+    }
+}
 
 /// How a scan lies on what was seen before.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -52,15 +78,15 @@ struct Round {
 ///
 /// It minimizes the distances between points and lines, as Chen and Medioni (1992) and Censi (2008) do. In a direction of which
 /// the walls say nothing, it stays with the guess, as Zhang, Kaess and Singh (2016) do.
-pub(crate) fn match_points(points: &[Vector2<f64>], walls: &Surfaces, guess: Place) -> Option<Match> {
+pub(crate) fn match_points(points: &[Vector2<f64>], walls: &Surfaces, from: WallsFrom, guess: Place) -> Option<Match> {
     let mut place = guess;
     let mut reach = FIRST_REACH;
     for _ in 0..MOST_ROUNDS {
-        let round = Round::new(points, walls, place, reach);
+        let round = Round::new(points, walls, from, place, reach);
         if round.count < FEWEST {
             return None;
         }
-        let step = round.known().step(&round);
+        let step = round.known(from.least_say()).step(&round);
         place.position += step.xy();
         place.heading += step.z;
         let is_settled = step.amax() < SETTLED;
@@ -69,14 +95,14 @@ pub(crate) fn match_points(points: &[Vector2<f64>], walls: &Surfaces, guess: Pla
         }
         reach = (reach * 0.7).max(LAST_REACH);
     }
-    let round = Round::new(points, walls, place, LAST_REACH);
+    let round = Round::new(points, walls, from, place, LAST_REACH);
     if round.count < FEWEST || !place.is_finite() {
         return None;
     }
     let variance = (round.squares / round.weight).max(BEST_POINT * BEST_POINT);
     Some(Match {
         place,
-        information: round.known().matrix * (WORTH / variance),
+        information: round.known(from.least_say()).matrix * (WORTH / variance),
         overlap: round.count as f64 / points.len() as f64,
     })
 }
@@ -94,7 +120,7 @@ impl Known {
 }
 
 impl Round {
-    fn new(points: &[Vector2<f64>], walls: &Surfaces, place: Place, reach: f64) -> Self {
+    fn new(points: &[Vector2<f64>], walls: &Surfaces, from: WallsFrom, place: Place, reach: f64) -> Self {
         let mut round = Self {
             matrix: Matrix3::zeros(),
             vector: Vector3::zeros(),
@@ -105,9 +131,13 @@ impl Round {
         };
         let axes = Rotation2::new(place.heading);
         for point in points {
+            let seen = match from {
+                WallsFrom::Earlier { lidar } => Some(axes * (point - lidar)),
+                WallsFrom::Scans | WallsFrom::Cells => None,
+            };
             let arm = axes * point;
             let point = place.position + arm;
-            let Some(wall) = walls.nearest(point, reach) else {
+            let Some(wall) = walls.nearest(point, reach, seen) else {
                 continue;
             };
             let distance = wall.normal.dot(&(point - wall.point));
@@ -130,14 +160,14 @@ impl Round {
     }
 
     /// Leaves out the directions of which too few points say anything.
-    fn known(&self) -> Known {
+    fn known(&self, least_say: f64) -> Known {
         // The heading is measured by how far it moves a point at the typical distance, so that all three are in metres.
         let lever = libm::sqrt(self.lever / self.weight).max(0.1);
         let scale = Matrix3::from_diagonal(&Vector3::new(1.0, 1.0, 1.0 / lever));
         let shape = SymmetricEigen::new(scale * self.matrix * scale / self.weight);
         let (mut matrix, mut inverse) = (Matrix3::zeros(), Matrix3::zeros());
         for (say, direction) in shape.eigenvalues.iter().zip(shape.eigenvectors.column_iter()) {
-            if *say > LEAST_SAY {
+            if *say > least_say {
                 let square = direction * direction.transpose();
                 matrix += square * *say;
                 inverse += square * (1.0 / say);
@@ -157,4 +187,33 @@ pub(crate) fn covariance_of(information: &Matrix3<f64>, unknown: f64) -> Matrix3
     let shape = SymmetricEigen::new(*information);
     let inverse = shape.eigenvalues.map(|value| 1.0 / value.max(least));
     shape.eigenvectors * Matrix3::from_diagonal(&inverse) * shape.eigenvectors.transpose()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{WallsFrom, match_points};
+    use crate::place::Place;
+    use crate::points::ScanPoints;
+    use crate::surfaces::{Surfaces, surfaces_of};
+    use strapdown::Micros;
+    use strapdown::nalgebra::Vector2;
+
+    #[test]
+    fn the_side_of_a_wall_that_counts_is_the_one_that_the_lidar_sees() {
+        // Both times, the lidar at the front of the robot has just passed a door, and its middle hasn't.
+        let wall: Vec<_> = (0..40)
+            .map(|step| Vector2::new(0.3, f64::from(step) * 0.05 + 0.5))
+            .collect();
+        let lidar = Vector2::new(0.6, 0.0);
+        let walls = Surfaces::new(&surfaces_of(&ScanPoints::from_parts(Micros(0), lidar, wall.clone())));
+        let overlap = |lidar| {
+            let found = match_points(&wall, &walls, WallsFrom::Earlier { lidar }, Place::HERE);
+            found.map_or(0.0, |found| found.overlap)
+        };
+        assert!(overlap(lidar) > 0.9);
+        assert!(
+            overlap(Vector2::zeros()) < 0.1,
+            "from its other side, it is another wall"
+        );
+    }
 }

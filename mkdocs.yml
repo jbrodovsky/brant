@@ -172,6 +172,7 @@ nav:
       - World records in logs: reference/world-records.md
       - Block diagrams: reference/diagrams.md
       - Scoreboard: reference/scoreboard.md
+      - Mapping scoreboard: reference/mapping-scoreboard.md
   - Concepts:
       - concepts/index.md
       - How the parts fit: concepts/parts.md

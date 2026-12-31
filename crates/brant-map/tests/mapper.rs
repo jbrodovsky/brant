@@ -84,6 +84,22 @@ fn a_loop_ends_where_it_began_and_walls_are_not_double() {
     assert!(thickest < 0.08, "{thickest}");
 }
 
+/// The robot sweeps one of the rooms of the office, once it has seen them all. The walls between the rooms are 10 cm thick.
+#[test]
+fn long_work_in_one_room_does_not_turn_the_map() {
+    let plan = FloorPlan::office().unwrap();
+    let rows = (0..26).flat_map(|row| {
+        let north = 0.15_f64.mul_add(-f64::from(row), 4.2);
+        let ends = [[north, 1.1], [north, 4.7]];
+        if row % 2 == 0 { ends } else { [ends[1], ends[0]] }
+    });
+    let to_the_room = [[5.5, 2.5], [3.0, 2.5]];
+    let way = to_the_room.into_iter().chain(rows).map(Vector2::from);
+    let way: Vec<_> = plan.way().iter().copied().chain(way).collect();
+    let drive = drive(plan, &way, 12.0);
+    assert!(worst(&drive.errors) < 0.03, "{}", worst(&drive.errors));
+}
+
 /// A floor whose long corridors have the same niche every 3 m, half way around it and back to the start.
 #[test]
 fn corridors_that_look_alike_do_not_bend_the_map() {
