@@ -23,7 +23,7 @@ const WORTH: f64 = 0.25;
 const BEST_POINT: f64 = 0.005;
 
 /// Where walls come from, which says how much to believe of them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum WallsFrom {
     /// The scans just before.
     Scans,
@@ -31,7 +31,10 @@ pub(crate) enum WallsFrom {
     /// from this one. So only the sides that it sees count.
     ///
     /// The scans just before don't need that. Behind a wall without thickness, as some simulated ones are, the robot would know nothing at first.
-    Earlier,
+    Earlier {
+        /// Where the lidar was, forward and to the right of the robot. The rays begin there.
+        lidar: Vector2<f64>,
+    },
     /// The cells of a map. A wall that isn't quite along the cells goes from one row of them to the next in steps, and a step
     /// looks like the frame of a door.
     Cells,
@@ -42,7 +45,7 @@ impl WallsFrom {
     /// few degrees, so even a straight corridor seems to have a few points that speak for the way along it.
     const fn least_say(self) -> f64 {
         match self {
-            Self::Scans | Self::Earlier => 0.012,
+            Self::Scans | Self::Earlier { .. } => 0.012,
             Self::Cells => 0.02,
         }
     }
@@ -128,9 +131,12 @@ impl Round {
         };
         let axes = Rotation2::new(place.heading);
         for point in points {
+            let seen = match from {
+                WallsFrom::Earlier { lidar } => Some(axes * (point - lidar)),
+                WallsFrom::Scans | WallsFrom::Cells => None,
+            };
             let arm = axes * point;
             let point = place.position + arm;
-            let seen = (from == WallsFrom::Earlier).then_some(arm);
             let Some(wall) = walls.nearest(point, reach, seen) else {
                 continue;
             };
@@ -181,4 +187,33 @@ pub(crate) fn covariance_of(information: &Matrix3<f64>, unknown: f64) -> Matrix3
     let shape = SymmetricEigen::new(*information);
     let inverse = shape.eigenvalues.map(|value| 1.0 / value.max(least));
     shape.eigenvectors * Matrix3::from_diagonal(&inverse) * shape.eigenvectors.transpose()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{WallsFrom, match_points};
+    use crate::place::Place;
+    use crate::points::ScanPoints;
+    use crate::surfaces::{Surfaces, surfaces_of};
+    use strapdown::Micros;
+    use strapdown::nalgebra::Vector2;
+
+    #[test]
+    fn the_side_of_a_wall_that_counts_is_the_one_that_the_lidar_sees() {
+        // Both times, the lidar at the front of the robot has just passed a door, and its middle hasn't.
+        let wall: Vec<_> = (0..40)
+            .map(|step| Vector2::new(0.3, f64::from(step) * 0.05 + 0.5))
+            .collect();
+        let lidar = Vector2::new(0.6, 0.0);
+        let walls = Surfaces::new(&surfaces_of(&ScanPoints::from_parts(Micros(0), lidar, wall.clone())));
+        let overlap = |lidar| {
+            let found = match_points(&wall, &walls, WallsFrom::Earlier { lidar }, Place::HERE);
+            found.map_or(0.0, |found| found.overlap)
+        };
+        assert!(overlap(lidar) > 0.9);
+        assert!(
+            overlap(Vector2::zeros()) < 0.1,
+            "from its other side, it is another wall"
+        );
+    }
 }

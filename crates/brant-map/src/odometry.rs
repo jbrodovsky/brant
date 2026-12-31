@@ -225,7 +225,7 @@ impl ScanOdometry {
             self.key_scans.pop_front();
         }
         self.key_scans.push_back(KeyScan {
-            walls: surfaces_of(points.points()),
+            walls: surfaces_of(points),
             place,
         });
         let walls_from_here = |scan: &KeyScan| {

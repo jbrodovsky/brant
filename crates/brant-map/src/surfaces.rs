@@ -3,6 +3,7 @@
 use strapdown::nalgebra::{Matrix2, Rotation2, SymmetricEigen, Vector2, try_convert};
 
 use crate::place::Place;
+use crate::points::ScanPoints;
 
 /// Which way a wall runs is found from the points within this many metres, or from two on each side if they are farther apart.
 const PIECE: f64 = 0.2;
@@ -29,9 +30,9 @@ pub(crate) struct Surface {
 }
 
 impl Surface {
-    /// The same piece with its normal towards the origin.
-    fn towards_origin(self) -> Self {
-        let is_away = self.normal.dot(&self.point) > 0.0;
+    /// The same piece with its normal towards the `lidar` that saw it.
+    fn towards(self, lidar: Vector2<f64>) -> Self {
+        let is_away = self.normal.dot(&(self.point - lidar)) > 0.0;
         Self {
             normal: if is_away { -self.normal } else { self.normal },
             ..self
@@ -64,9 +65,11 @@ pub(crate) struct Surfaces {
     surfaces: Vec<Surface>,
 }
 
-/// The pieces of wall that a scan saw. The points are in the order in which they were measured, as seen from the lidar.
-pub(crate) fn surfaces_of(points: &[Vector2<f64>]) -> Vec<Surface> {
-    let one = |at| Some(surface_at(points, at)?.towards_origin());
+/// The pieces of wall that a scan saw.
+pub(crate) fn surfaces_of(scan: &ScanPoints) -> Vec<Surface> {
+    // They are in the order in which they were measured.
+    let points = scan.points();
+    let one = |at| Some(surface_at(points, at)?.towards(scan.sensor()));
     (0..points.len()).filter_map(one).collect()
 }
 
@@ -204,8 +207,19 @@ fn number(of: f64) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Surfaces, surfaces_of};
+    use super::{Surface, Surfaces};
+    use crate::points::ScanPoints;
+    use strapdown::Micros;
     use strapdown::nalgebra::Vector2;
+
+    /// What a lidar in the middle of the robot sees.
+    fn surfaces_of(points: &[Vector2<f64>]) -> Vec<Surface> {
+        seen_by(Vector2::zeros(), points)
+    }
+
+    fn seen_by(lidar: Vector2<f64>, points: &[Vector2<f64>]) -> Vec<Surface> {
+        super::surfaces_of(&ScanPoints::from_parts(Micros(0), lidar, points.to_vec()))
+    }
 
     /// Two walls that meet at a right angle, a point each 5 cm.
     fn corner() -> Vec<Vector2<f64>> {
@@ -266,6 +280,21 @@ mod tests {
         let from = |direction| sorted.nearest(Vector2::new(2.05, 0.0), 0.2, Some(direction)).is_some();
         assert!(from(Vector2::new(1.0, 0.5)) && !from(Vector2::new(-1.0, 0.5)));
         assert!(from(Vector2::new(-0.05, 1.0)), "along it, nobody can tell");
+    }
+
+    #[test]
+    fn the_side_of_a_wall_is_the_one_that_the_lidar_sees_and_not_the_middle_of_the_robot() {
+        // The robot is halfway through a door, in line with the wall beside it: the lidar at its front is 30 cm past the wall.
+        let wall: Vec<_> = (0..40)
+            .map(|step| Vector2::new(0.1, f64::from(step) * 0.05 + 0.5))
+            .collect();
+        let sees_south = |lidar| {
+            let surfaces = seen_by(lidar, &wall);
+            assert_ne!(surfaces, []);
+            surfaces.iter().all(|surface| surface.normal.x < 0.0)
+        };
+        assert!(sees_south(Vector2::zeros()));
+        assert!(!sees_south(Vector2::new(0.4, 0.0)));
     }
 
     #[test]
