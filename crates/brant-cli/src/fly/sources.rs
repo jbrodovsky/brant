@@ -5,6 +5,8 @@ use strapdown::uom::si::{acceleration, angular_velocity};
 use strapdown::{AccelBiasWalk, AccelNoise, Covariance, FixVelocity, GyroBiasWalk, GyroNoise, SensorSample};
 use strapdown_physics::{ImuErrors, OdometryErrors, SensorErrors};
 
+use super::local::POSE;
+
 /// Something that makes the estimator of a vehicle wrong.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorSource {
@@ -144,7 +146,8 @@ impl Sources {
         for imu in errors.spare_imus.iter_mut().flatten() {
             self.limit_imu(imu);
         }
-        if let Some(gnss) = errors.gnss.as_mut().filter(|_| !self.has(ErrorSource::Gnss)) {
+        let receivers = errors.gnss.iter_mut().chain(errors.more_gnss.iter_mut().flatten());
+        for gnss in receivers.filter(|_| !self.has(ErrorSource::Gnss)) {
             gnss.position_ned = gnss.position_ned.map(|sigma| sigma * NOISE_LEFT);
             gnss.velocity_ned = gnss.velocity_ned.map(|sigma| sigma * NOISE_LEFT);
         }
@@ -202,6 +205,12 @@ impl Sources {
                         *covariance = Covariance::from_si(covariance.si() * factor);
                     }
                 }
+            }
+            SensorSample::Position(fix) if !self.has(ErrorSource::Gnss) && fix.source != POSE => {
+                fix.covariance = Covariance::from_si(fix.covariance.si() * NOISE_LEFT.powi(-2));
+            }
+            SensorSample::Velocity(fix) if !self.has(ErrorSource::Gnss) => {
+                fix.covariance = Covariance::from_si(fix.covariance.si() * NOISE_LEFT.powi(-2));
             }
             SensorSample::Baro(baro) if !self.has(ErrorSource::Baro) => baro.sigma /= NOISE_LEFT,
             SensorSample::Mag(mag) if !self.has(ErrorSource::Mag) => mag.sigma /= NOISE_LEFT,

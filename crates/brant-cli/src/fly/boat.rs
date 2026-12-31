@@ -266,9 +266,9 @@ fn warning_with(config: &SailConfig, orders: Orders<'_>) -> Result<Option<String
 
 /// Where the boat is moored on the Earth.
 fn start_of(config: &SailConfig, source: &WaterFields) -> Result<StartConfig, FlightError> {
-    let outages = [("gnss_outage", source.gnss_outage)];
+    let faults = [("gnss_outage", source.gnss_outage.is_some())];
     stated(source.start, || {
-        LocalFrame::would_take(&config.estimator, &config.arming, config.sensors.as_ref(), &outages)
+        LocalFrame::would_take(&config.estimator, &config.arming, config.sensors.as_ref(), &faults)
     })
 }
 
@@ -356,7 +356,7 @@ fn setup_in_a_harbour<'a>(
     source_fields: &WaterFields,
     sources: Sources,
 ) -> Result<Setup<'a, Otter>, FlightError> {
-    LocalFrame::check_outages(&[("gnss_outage", source_fields.gnss_outage)])?;
+    LocalFrame::check_faults(&[("gnss_outage", source_fields.gnss_outage.is_some())])?;
     let vehicle = Section::new("[vehicle]");
     let on_board = config.sensors_on_board();
     refuse_camera(&on_board)?;

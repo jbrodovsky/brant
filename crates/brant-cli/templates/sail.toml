@@ -220,6 +220,8 @@ kind = "two-propellers"
 #delay_s = 0.0
 # From the centre of mass to the antenna, forward, to the right and down.
 #lever_arm_m = [0.0, 0.0, -0.1]
+# How many such receivers there are, from 1 to 3. The estimator uses all of them.
+#receivers = 1
 
 [sensors.baro]
 # By default, it is no particular one.
@@ -292,6 +294,12 @@ kind = "two-propellers"
 kind = "ekf"
 # What the plots and the log call it. By default, that is its kind.
 #name = "ekf"
+# How many navigators there are, for a vehicle with one IMU and several GNSS
+# receivers, as `[sensors.gnss]` says. "single" has all receivers in one.
+# "federated" has one for each of three receivers, joins them, and leaves out one that
+# contradicts the others. "cascaded" has one with the first receiver, and an "ekf"
+# that joins its solution with the other receivers.
+#scheme = "single"
 # What it believes of the sensors. By default, that is what `[sensors]` says. State
 # it here for an estimator that is wrong about them.
 #imu = "bmi088"

@@ -283,6 +283,10 @@ with them before it takes off. With `[mavlink.odometry]`, another program can gi
 **With two or three `[[sensors.imu]]`**, there is an estimator for each. The flight goes by one of them, and if its IMU fails,
 by another. The summary has a line for each such switch. [`examples/three-imus.toml`](../../examples/three-imus.toml) shows it.
 
+**With `receivers = 2` or `3` in `[sensors.gnss]`**, the estimator has the fixes of all of them. Its `scheme` says how: `"single"` is one
+filter for all, `"federated"` has one for each of three receivers and leaves out one that contradicts the others, and `"cascaded"` has two
+in a row. [`examples/three-receivers.toml`](../../examples/three-receivers.toml) has a receiver that goes wrong.
+
 **A flight needs an IMU**, because its estimator can't move on with odometry yet. Odometry is simulated and logged, and the
 estimator leaves it unused.
 

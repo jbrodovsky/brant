@@ -155,6 +155,11 @@ impl SensorsConfig {
         }
     }
 
+    /// How many GNSS receivers there are.
+    pub(crate) fn receivers(&self) -> u8 {
+        self.gnss.as_ref().map_or(0, |gnss| gnss.receivers)
+    }
+
     /// Tells an estimator of these sensors, but for the keys that its section has: `is_stated` says whether it has one.
     /// If there are several IMUs, this is about the first.
     pub(super) fn describe_to(&self, estimator: &mut EstimatorConfig, is_stated: impl Fn(&str) -> bool) {
@@ -550,6 +555,11 @@ pub struct GnssConfig {
     /// From the centre of mass to the antenna, in metres forward, to the right and down.
     /// Unit: metres. Default: `[0.0,0.0,-0.1]`.
     pub lever_arm_m: [f64; 3],
+    /// How many such receivers the vehicle has, from 1 to 3, each with errors of its own. The estimator uses all of them, and its
+    /// `scheme` says whether together or each by itself. In the log, the first one sends fixes, and the others send positions and
+    /// velocities with the sources 1 and 2.
+    /// Unit: receivers. Default: `1`.
+    pub receivers: u8,
 }
 
 impl Default for GnssConfig {
@@ -562,6 +572,7 @@ impl Default for GnssConfig {
             interval_s: None,
             delay_s: 0.0,
             lever_arm_m: [0.0, 0.0, -0.1],
+            receivers: 1,
         }
     }
 }

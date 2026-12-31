@@ -164,7 +164,14 @@ fn source_items(manifest: &Path) -> Result<BTreeMap<String, Item>> {
                 _ => continue,
             };
             if external.contains(&path)
-                && !["EstimatorConfig", "EstimatorKind", "LateMeasurements", "Output"].contains(&name.as_str())
+                && ![
+                    "EstimatorConfig",
+                    "EstimatorKind",
+                    "LateMeasurements",
+                    "Scheme",
+                    "Output",
+                ]
+                .contains(&name.as_str())
                 && !(name.starts_with("Block") || name.ends_with("Block"))
             {
                 continue;
@@ -177,9 +184,6 @@ fn source_items(manifest: &Path) -> Result<BTreeMap<String, Item>> {
     }
     Ok(items)
 }
-
-/// A setting of strapdown's estimators that a vehicle of Brant can't have, because it needs several receivers.
-const NOT_FOR_BRANT: &str = "scheme";
 
 /// Takes out the fields and the variants that no file can have.
 fn leave_out_skipped(item: &mut Item) -> Result<()> {
@@ -200,8 +204,7 @@ fn leave_out_skipped(item: &mut Item) -> Result<()> {
     {
         let mut kept = syn::punctuated::Punctuated::new();
         for field in &fields.named {
-            if setting(&field.attrs, "skip")?.is_none() && field.ident.as_ref().is_none_or(|name| name != NOT_FOR_BRANT)
-            {
+            if setting(&field.attrs, "skip")?.is_none() {
                 kept.push(field.clone());
             }
         }
@@ -522,6 +525,7 @@ fn json_expression(ty: &Type, value: &proc_macro2::TokenStream) -> String {
                 "to_string_lossy()"
             },
         ),
+        "Scheme" => format!("serde_json::json!({value}.name())"),
         "LateMeasurements" => format!(
             "serde_json::json!(match {value} {{ brant_cli::config::LateMeasurements::Unused => \"unused\", brant_cli::config::LateMeasurements::Rollback => \"rollback\", brant_cli::config::LateMeasurements::DelayedHorizon => \"delayed_horizon\" }})"
         ),

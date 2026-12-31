@@ -444,6 +444,8 @@ fn assert_no_defaults(config: &FlightConfig) {
         interval_s,
         delay_s,
         lever_arm_m,
+        // See `receivers.rs`.
+        receivers: _,
     } = gnss.unwrap();
     assert!(position_ned_m.is_some() && velocity_ned_m_s.is_some() && interval_s.is_some());
     let default = GnssConfig::default();

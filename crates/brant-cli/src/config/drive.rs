@@ -316,6 +316,10 @@ impl DriveSections {
         if imus.any(|imu| imu.estimator.is_some()) {
             return Err("`[sensors.imu.estimator]`: the navigation of a drive knows its IMU as it is".to_owned());
         }
+        let refused = self.estimator.as_ref().and_then(EstimatorSection::refuse_scheme);
+        if let Some(problem) = refused {
+            return Err(problem);
+        }
         let (vehicle, estimator) = match &self.source {
             DriveSource::Simulator { .. } => (
                 self.vehicle.ok_or_else(|| "missing field `vehicle`".to_owned())?,
@@ -331,7 +335,7 @@ impl DriveSections {
                 self.vehicle.unwrap_or(RobotConfig {
                     kind: RobotKind::DifferentialDrive,
                 }),
-                Some(EstimatorSection::for_hardware(self.estimator)),
+                Some(EstimatorSection::for_hardware(self.estimator)?),
             ),
         };
         Ok(DriveFile {

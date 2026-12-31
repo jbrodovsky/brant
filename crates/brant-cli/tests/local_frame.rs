@@ -107,6 +107,7 @@ fn in_a_room(name: &str, frame: LocalFrameConfig) -> FlightConfig {
             gnss_outage: None,
             mag_outage: None,
             imu_failure: Vec::new(),
+            gnss_drift: None,
         },
         sensors: None,
         vehicle: FlightVehicleConfig::of(VehicleKind::Multirotor),

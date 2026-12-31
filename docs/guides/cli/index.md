@@ -16,6 +16,7 @@ For every command's full arguments, options and defaults, see the [command-line 
 | [Handle a noisier IMU](noisy-imu.md) | check and respond when an IMU is noisier than configured |
 | [Use a sensor of your own](own-parts.md) | simulate a sensor by its datasheet, and tell each estimator what you want |
 | [Fly with several IMUs](multiple-imus.md) | run one estimator per IMU and simulate an IMU failure |
+| [Fly with several GNSS receivers](multiple-receivers.md) | choose how filters share the receivers, and simulate one that goes wrong |
 | [Handle late GNSS fixes](late-gnss.md) | configure how the estimator uses delayed GNSS fixes |
 | [Look at a flight](view.md) | inspect a flight, boat or drive log in 3D with Rerun |
 | [Drive](drive.md) | map rooms and drive to goals, or replay planar odometry and lidar |

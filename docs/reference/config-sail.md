@@ -201,6 +201,7 @@ The settings of one estimator. In a config file, everything but the kind has a d
 | `mag_bias_walk_ut_per_sqrt_h` | ["number","null"] | `null` | µT/√h | The random walk of the magnetometer's bias, in microteslas per square root of an hour. `None` is 0, for a bias that stays the same, and the only choice without `mag`. |
 | `moves_nose_first` | boolean | `false` | none | Whether the vehicle only moves along its nose, as a rover and most boats do. The estimator then learns how much it accelerates. It needs `unaided_acceleration_m_s2`. See `InsConfig::moves_nose_first`. |
 | `name` | ["string","null"] | `null` | none | What the output calls the estimator, or `None` for the name of its scheme if it has several navigators, and otherwise that of its kind. |
+| `scheme` | Scheme | `"single"` | none | Whether it is one INS, or several that work together. The settings here are then those of each. |
 | `sideslip_deg` | ["number","null"] | `null` | degrees | For an **aircraft that flies on its wings**: how far its nose is off from where it flies to through the air, as a standard deviation in degrees. `None` makes no use of that, as it has to be for a multirotor, and is the only choice without `airspeed`. See `InsConfig::sideslip`. |
 | `standstill` | boolean | `false` | none | For a vehicle on the ground: whether to make use of it when it stands still. The noise at rest and the deviations of the biases at the start say what counts as standing. |
 | `standstill_accel_noise_m_s2_per_sqrt_hz` | ["number","null"] | `null` | m/s²/√Hz | Accelerometer noise while the vehicle stands with its engine running, in m/s^2 per square root of a hertz. `None` is 0.006, which suits a phone in a car, and the only choice without `standstill`. With too much, a car that creeps passes for one that stands. |
@@ -286,6 +287,7 @@ A GNSS receiver. Each number that is `None` is that of the model.
 | `lever_arm_m` | array of number | `[0.0,0.0,-0.1]` | m | From the centre of mass to the antenna, in metres forward, to the right and down. Unit: metres. Default: `[0.0,0.0,-0.1]`. |
 | `model` | GnssModel or null or string | `null` | none | Which one it is. `None` is a simple receiver: one fix a second, good to 1.5 m and 0.1 m/s along north and east, and to twice that down. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |
 | `position_ned_m` | array of number | `null` | m | The standard deviations of a fix's position to the north, to the east and down, in metres. Unit: metres. Default: the type's `Default` value, listed in the generated reference. |
+| `receivers` | integer | `1` | none | How many such receivers the vehicle has, from 1 to 3, each with errors of its own. The estimator uses all of them, and its `scheme` says whether together or each by itself. In the log, the first one sends fixes, and the others send positions and velocities with the sources 1 and 2. Unit: receivers. Default: `1`. |
 | `velocity_ned_m_s` | array of number | `null` | m/s | The standard deviations of its velocity, in m/s. Unit: m/s. Default: the type's `Default` value, listed in the generated reference. |
 
 ### GnssDelayBlock
@@ -771,6 +773,28 @@ Errors in proportion to what is measured. They stay the same.
 | --- | --- | --- | --- | --- |
 | `role` | BlockRole | `"estimated"` | none | What the filter does with it. |
 | `start_ratio` | ["number","null"] | `null` | none | The standard deviation at the start, as a ratio: 0.01 is one percent. `None` is that of the IMU of the config, or 0.02 for an odometer. |
+
+### Scheme
+
+How many navigators an estimator has, and how they work together.  Those with several are for a vehicle with several GNSS receivers. The first receiver sends each `GnssFix`. The others send a `PositionFix` and a `VelocityFix` with the source 1 and 2.
+
+### Scheme variant 1
+
+One INS, which gets all measurements.
+
+["single"]
+
+### Scheme variant 2
+
+An INS for each of three receivers, and a solution from all of them. One that contradicts the others is left out: see `FederatedIns`. The barometer, the magnetometer and the airspeed sensor are for all three.
+
+["federated"]
+
+### Scheme variant 3
+
+An INS with the first receiver and all other sensors, which gives its solution once a second to another with the other receivers: see `CascadedIns`. The second one is an EKF with 15 states.
+
+["cascaded"]
 
 ### SensorAxis
 

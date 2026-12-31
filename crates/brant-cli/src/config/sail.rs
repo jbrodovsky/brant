@@ -365,7 +365,7 @@ impl SailFile {
                     self.vehicle
                         .unwrap_or_else(|| BoatConfig::from(BoatKind::TwoPropellers)),
                     for_every_imu,
-                    EstimatorSection::for_hardware(self.estimator),
+                    EstimatorSection::for_hardware(self.estimator)?,
                     self.guidance.unwrap_or(GuidanceConfig::IntegralLineOfSight {
                         lookahead_m: None,
                         integral_gain_m_s: None,

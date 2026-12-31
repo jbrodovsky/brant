@@ -13,6 +13,7 @@ Install `brant` by following [Getting started](../../learn/getting-started.md#in
 | `examples/demo/multirotor.toml` | the x500 through a mission, from the ground, with a GNSS outage |
 | `examples/demo/fixed-wing.toml` | the Aerosonde through the same mission |
 | `examples/three-imus.toml` | the x500 through the same mission with [three IMUs](multiple-imus.md), of which one fails |
+| `examples/three-receivers.toml` | the same with [three GNSS receivers](multiple-receivers.md), of which one goes wrong |
 | `examples/multirotor.toml` | the x500 along three lines and an orbit, from the air, in gusts |
 | `examples/fixed-wing.toml` | the Aerosonde along two lines and one and a half circles |
 | `examples/room.toml` | the x500 round a square in a [room](navigation-frame.md), without GNSS |
@@ -265,7 +266,7 @@ reports what blocked it before the simulation starts.
 
 - [Put walls, buildings and hills](surroundings.md) around the vehicle.
 - Use [a sensor of your own](own-parts.md).
-- Configure [a noisier IMU](noisy-imu.md), [several IMUs](multiple-imus.md) or [late GNSS fixes](late-gnss.md).
+- Configure [a noisier IMU](noisy-imu.md), [several IMUs](multiple-imus.md), [several GNSS receivers](multiple-receivers.md) or [late GNSS fixes](late-gnss.md).
 - [Look at the flight](view.md) in 3D, including while it runs.
 - [Fly from QGroundControl](qgroundcontrol.md) or [compare filters](doctor.md#compare-filters-on-a-recording) on a
   recording.

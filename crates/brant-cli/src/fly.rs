@@ -27,6 +27,7 @@ mod error;
 mod film;
 mod flight_record;
 mod gains;
+mod gnss_drift;
 mod ground_station;
 mod imu_failure;
 mod legs;
@@ -54,7 +55,7 @@ mod world;
 
 use std::mem;
 
-use brant_flight::{Autopilot, AutopilotConfig, NavigationFrame, Output, OutsideLimits, PathFollower};
+use brant_flight::{Autopilot, AutopilotConfig, NavigationFrame, Output, PathFollower};
 use brant_msgs::message::OutsideStatus;
 use strapdown::uom::si::f64::{Length, Time, Velocity};
 use strapdown::uom::si::{time, velocity};
@@ -336,7 +337,7 @@ fn check_for<V: SimulatedVehicle>(config: &FlightConfig, orders: Option<Orders<'
         Sources::All,
         start_uncertainty::in_the_air(&config.start_uncertainty)?,
     ))?;
-    Outages::new(source.gnss_outage, source.mag_outage)?;
+    Outages::of(&source, config.sensors_on_board().receivers())?;
     ImuFailures::new(config)?;
     Ok(())
 }
@@ -491,7 +492,7 @@ fn mission_setup<'a, V: SimulatedVehicle>(
         site: Site::OnTheEarth(start, Box::new(pilot)),
         law: V::attitude_law(config)?,
         sources,
-        outages: Outages::new(source.gnss_outage, source.mag_outage)?,
+        outages: Outages::of(source, config.sensors_on_board().receivers())?,
         imu_failures: ImuFailures::new(config)?,
         wind_speed: world::mean_wind(&source.wind)?.norm(),
         estimator: EstimatorSetup::of(config, source.date),
@@ -630,11 +631,11 @@ impl<V: SimulatedVehicle> Flight<V> {
             plane: start.plane,
             start_actuators: steady_flight.actuators,
             samples_per_command: SAMPLES_PER_COMMAND,
-            outside: OutsideLimits::default(),
+            outside: EstimatorSetup::of(config, source.date).outside(),
         };
         let autopilot = Autopilot::new(estimator, follower, attitude_law, control, settings)
             .map_err(|fault| Section::new("[vehicle]").refuse(fault))?;
-        let outages = Outages::new(source.gnss_outage, source.mag_outage)?;
+        let outages = Outages::of(source, config.sensors_on_board().receivers())?;
         let imu_failures = ImuFailures::new(config)?;
 
         let signals = signal_recorder(config.signals.as_ref())?;
@@ -807,7 +808,7 @@ fn signal_recorder(config: Option<&SignalsConfig>) -> Result<Option<SignalRecord
 ///
 /// One that becomes available together with the sample, but comes after it, waits for the next step. So the solution after
 /// a step is the one after its sample, which is the one that a replay writes. What a sensor would measure in one of its
-/// `outages` is left out, and an IMU that has failed sends what its failure makes of a sample.
+/// `outages` is left out, a receiver that drifts sends what that makes of a fix, and an IMU that has failed sends what its failure makes of a sample.
 /// The `sources` are those of the errors in `world`.
 fn events_up_to_sample(
     world: &mut impl SensorSource<Error = NavError>,
@@ -818,9 +819,7 @@ fn events_up_to_sample(
     let mut events = Vec::new();
     while let Some(mut event) = world.next()? {
         sources.restate(&mut event.sample);
-        if !outages.withhold(&event) {
-            events.extend(imu_failures.change(event));
-        }
+        events.extend(outages.change(event).and_then(|event| imu_failures.change(event)));
         if matches!(event.sample, SensorSample::Imu(_)) {
             break;
         }

@@ -1,17 +1,18 @@
 //! The estimator of a flight: one for each IMU, and the choice between them if there are several.
 
-use brant_flight::LocalAlignment;
+use brant_flight::{LocalAlignment, OutsideLimits};
 use strapdown::uom::si::f64::Length;
 use strapdown::{
     Aligner, Alignment, AngularRate, Body, Estimator, ExcessNoise, ImuId, ImuTrouble, InsNoise, LocalNavigator,
     MeasurementReport, Micros, NavError, NavSolution, NotAligned, PlanarNavigator, PositionOrigin, RedundancyConfig,
     RedundantAlignment, RedundantIns, SensorEvent, StartState, Vec3,
 };
-use strapdown_cli::config::Date;
-use strapdown_cli::replay::AnyIns;
+use strapdown_cli::config::{Date, Scheme};
+use strapdown_cli::replay::{AnyIns, AnyScheme};
 
 use super::error::{FlightError, Section};
 use super::recorder;
+use super::sensors::MOST_RECEIVERS;
 use crate::config::{EstimatorConfig, FlightConfig, ImuKey, SensorsConfig};
 
 /// What the estimators begin with, one for each IMU.
@@ -185,6 +186,8 @@ impl Aligner for AnyAligner {
 pub(super) enum Navigation {
     /// It is nothing but the one estimator, so a flight with one IMU is as if there was no choice.
     One(Box<AnyIns>),
+    /// Several of them that share an IMU, with several GNSS receivers.
+    Several(Box<AnyScheme>),
     Two(Box<RedundantIns<AnyIns, 1>>),
     Three(Box<RedundantIns<AnyIns, 2>>),
     /// In three dimensions, nowhere on the Earth.
@@ -202,6 +205,10 @@ impl Navigation {
         let config = RedundancyConfig::default();
         let first = &starts.first;
         match (settings, starts.spares.as_slice()) {
+            ([one], []) if one.scheme != Scheme::Single => {
+                let config = with_noise(one, first.noise.as_ref());
+                Ok(Self::Several(Box::new(AnyScheme::new(&config, &first.state, date)?)))
+            }
             ([one], []) => Ok(Self::One(Box::new(make(one, first)?))),
             ([one, two], [second]) => Ok(Self::Two(Box::new(RedundantIns::new(
                 make(one, first)?,
@@ -223,7 +230,7 @@ impl Navigation {
     /// Which IMU the solution goes by.
     pub(super) fn selected(&self) -> ImuId {
         match self {
-            Self::One(_) | Self::Local(_) | Self::Planar(_) => ImuId::FIRST,
+            Self::One(_) | Self::Several(_) | Self::Local(_) | Self::Planar(_) => ImuId::FIRST,
             Self::Two(ins) => ins.selected(),
             Self::Three(ins) => ins.selected(),
         }
@@ -232,7 +239,7 @@ impl Navigation {
     /// What is wrong with an IMU, if it is known.
     pub(super) fn trouble(&self, imu: ImuId) -> Option<ImuTrouble> {
         match self {
-            Self::One(_) | Self::Local(_) | Self::Planar(_) => None,
+            Self::One(_) | Self::Several(_) | Self::Local(_) | Self::Planar(_) => None,
             Self::Two(ins) => ins.trouble(imu),
             Self::Three(ins) => ins.trouble(imu),
         }
@@ -241,6 +248,7 @@ impl Navigation {
     fn estimator(&self) -> &dyn Estimator {
         match self {
             Self::One(ins) => ins.as_ref(),
+            Self::Several(ins) => ins.as_ref(),
             Self::Two(ins) => ins.as_ref(),
             Self::Three(ins) => ins.as_ref(),
             Self::Local(navigator) => navigator.as_ref(),
@@ -251,6 +259,7 @@ impl Navigation {
     fn estimator_mut(&mut self) -> &mut dyn Estimator {
         match self {
             Self::One(ins) => ins.as_mut(),
+            Self::Several(ins) => ins.as_mut(),
             Self::Two(ins) => ins.as_mut(),
             Self::Three(ins) => ins.as_mut(),
             Self::Local(navigator) => navigator.as_mut(),
@@ -331,9 +340,42 @@ impl<'a> EstimatorSetup<'a> {
         Ok(())
     }
 
+    /// What the autopilot believes of the messages from outside. The further GNSS receivers of the vehicle are none.
+    pub(super) fn outside(&self) -> OutsideLimits {
+        OutsideLimits {
+            more_receivers: self.sensors.receivers().saturating_sub(1),
+            ..OutsideLimits::default()
+        }
+    }
+
+    /// Refuses several navigators for a vehicle that lacks the sensors for them.
+    pub(super) fn check_scheme(&self) -> Result<(), FlightError> {
+        let scheme = self.config.scheme;
+        let fewest = match scheme {
+            Scheme::Single => return Ok(()),
+            Scheme::Cascaded => 2,
+            Scheme::Federated => MOST_RECEIVERS,
+        };
+        let (section, name) = (Section::new("[estimator]"), scheme.name());
+        let receivers = self.sensors.receivers();
+        if receivers < fewest {
+            return Err(section.refuse(format!(
+                "scheme: `{name}` needs {fewest} GNSS receivers, and the vehicle has {receivers}. Say so with `receivers` in \
+                 `[sensors.gnss]`"
+            )));
+        }
+        if self.sensors.imu.len() > 1 {
+            return Err(section.refuse(format!(
+                "scheme: `{name}` is for one IMU. With several, each has a navigator of its own already"
+            )));
+        }
+        Ok(())
+    }
+
     /// The estimators, which all begin at `start`.
     pub(super) fn make(&self, start: &StartState) -> Result<Navigation, FlightError> {
         self.check_name()?;
+        self.check_scheme()?;
         let section = Section::new("[estimator]");
         for (sensor, is_used, exists) in [
             ("baro", self.config.baro, self.sensors.baro.is_some()),
@@ -381,7 +423,7 @@ mod tests {
             Navigation::One(ins) => (imu == 0).then(|| ins.layout()),
             Navigation::Two(ins) => ins.estimator(ImuId(imu)).map(AnyIns::layout),
             Navigation::Three(ins) => ins.estimator(ImuId(imu)).map(AnyIns::layout),
-            Navigation::Local(_) | Navigation::Planar(_) => None,
+            Navigation::Several(_) | Navigation::Local(_) | Navigation::Planar(_) => None,
         };
         (0..3).filter_map(of_imu).collect()
     }

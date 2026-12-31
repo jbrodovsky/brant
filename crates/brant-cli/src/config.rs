@@ -51,7 +51,7 @@ pub use drive::{
 };
 pub use flight::{
     ArmingConfig, ControllerConfig, FixedWingResponseConfig, FlightConfig, FlightSource, FlightVehicleConfig,
-    GUIDANCE_PARAMETERS, GuidanceConfig, ImuFailureConfig, ImuFailureKind, LegConfig, MissionSource,
+    GUIDANCE_PARAMETERS, GnssDriftConfig, GuidanceConfig, ImuFailureConfig, ImuFailureKind, LegConfig, MissionSource,
     MultirotorResponseConfig, OrbitDirection, OutageConfig, StartConfig, StartUncertaintyConfig, VehicleConfig,
     VehicleKind, WindConfig, guidance_parameter,
 };
@@ -229,14 +229,33 @@ impl EstimatorSection {
     }
 
     /// Estimator settings for a `[source] kind = "hardware"` recording, matching [`RecordConfig`].
-    pub(super) fn for_hardware(section: Option<Self>) -> EstimatorConfig {
-        section.map_or_else(default_hardware_estimator, |section| {
+    ///
+    /// # Errors
+    ///
+    /// Says so if the section asks for several navigators, which need more receivers than a recording has.
+    pub(super) fn for_hardware(section: Option<Self>) -> Result<EstimatorConfig, String> {
+        if let Some(problem) = section.as_ref().and_then(Self::refuse_scheme) {
+            return Err(problem);
+        }
+        Ok(section.map_or_else(default_hardware_estimator, |section| {
             let says_noise = HARDWARE_NOISE_KEYS.iter().any(|key| section.is_stated(key));
             let mut config = section.for_flight(None);
             if !says_noise {
                 config.imu = Some(ImuModel::Icm42688p.into());
             }
             config
+        }))
+    }
+
+    /// What is wrong with the `scheme` for something that has one GNSS receiver at most. `None` if nothing is.
+    pub(super) fn refuse_scheme(&self) -> Option<String> {
+        let scheme = self.config.scheme;
+        (scheme != Scheme::Single).then(|| {
+            format!(
+                "scheme in `[estimator]`: `{}` is for a vehicle with several GNSS receivers, and this one can't have them. \
+                 Remove it",
+                scheme.name()
+            )
         })
     }
 
@@ -255,7 +274,8 @@ impl EstimatorSection {
     /// The settings for a flight. What the section leaves out is as the `sensors` are, if the flight describes them.
     fn for_flight(self, sensors: Option<&SensorsConfig>) -> EstimatorConfig {
         let mut config = self.config.clone();
-        if !self.is_stated(LATE_MEASUREMENTS) {
+        // A cascade refuses them.
+        if !self.is_stated(LATE_MEASUREMENTS) && config.scheme != Scheme::Cascaded {
             config.late_measurements = LATE_BY_DEFAULT;
         }
         if let Some(sensors) = sensors {
@@ -314,13 +334,6 @@ impl<'de> Deserialize<'de> for EstimatorSection {
                     stated: &mut stated,
                 };
                 let config = EstimatorConfig::deserialize(MapAccessDeserializer::new(keys))?;
-                if config.scheme != Scheme::Single {
-                    return Err(serde::de::Error::custom(format_args!(
-                        "scheme: `{}` is for a vehicle with several GNSS receivers, and Brant's have one. Remove it, or use \
-                         `strapdown` for such a study",
-                        config.scheme.name()
-                    )));
-                }
                 Ok(EstimatorSection { config, stated })
             }
         }

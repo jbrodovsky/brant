@@ -11,7 +11,7 @@ use std::thread;
 use brant_cli::config::{
     ArmingConfig, ControllerConfig, Date, EstimatorConfig, EstimatorKind, FlightConfig, FlightSource,
     FlightVehicleConfig, GuidanceConfig, ImuKey, LateMeasurements, MissionSource, OutageConfig, Output, RouteConfig,
-    SensorsConfig, StartConfig, VehicleKind, WindConfig,
+    Scheme, SensorsConfig, StartConfig, VehicleKind, WindConfig,
 };
 use brant_cli::fly::{self, BadEnd, FlightError, FlightPart, FlightSummary, StageSummary};
 use brant_cli::plan::plan_mission;
@@ -302,20 +302,72 @@ fn fly_combination(parts: &Parts, folder: &Path) -> Option<String> {
     flight.err().map(|_| format!("{parts:?}"))
 }
 
+/// What is wrong with the flights of all `parts`, each into a folder of its own whose name begins with `name`. Four at most fly
+/// at once.
+fn problems_of<P: Sync>(parts: &[P], name: &str, fly: impl Fn(&P, &Path) -> Option<String> + Sync) -> Vec<String> {
+    let threads = thread::available_parallelism().map_or(1, |threads| threads.get().min(4));
+    let fly = &fly;
+    thread::scope(|scope| {
+        // Every worker is started before the first is waited for.
+        let mut workers = Vec::new();
+        for first in 0..threads {
+            let mine = parts.iter().enumerate().skip(first).step_by(threads);
+            let fly = move |(number, parts)| fly(parts, &folder(&format!("{name}_{number}")));
+            workers.push(scope.spawn(move || mine.filter_map(fly).collect::<Vec<_>>()));
+        }
+        workers.into_iter().flat_map(|worker| worker.join().unwrap()).collect()
+    })
+}
+
 #[test]
 fn all_32_combinations_fly_the_demo_within_the_limits() {
     let combinations = combinations();
     assert_eq!(combinations.len(), 32);
-    let threads = thread::available_parallelism().map_or(1, |threads| threads.get().min(4));
-    let failed: Vec<String> = thread::scope(|scope| {
-        // Every worker is started before the first is waited for.
-        let mut workers = Vec::new();
-        for first in 0..threads {
-            let mine = combinations.iter().enumerate().skip(first).step_by(threads);
-            let fly = |(number, parts)| fly_combination(parts, &folder(&format!("combination_{number}")));
-            workers.push(scope.spawn(move || mine.filter_map(fly).collect::<Vec<_>>()));
-        }
-        workers.into_iter().flat_map(|worker| worker.join().unwrap()).collect()
+    let failed = problems_of(&combinations, "combination", fly_combination);
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+type Architecture = (VehicleKind, EstimatorKind, Scheme, u8);
+
+/// Flies the demo with this estimator and so many GNSS receivers, and says what is wrong with the flight.
+fn fly_architecture(architecture: Architecture, folder: &Path) -> Option<String> {
+    let (vehicle, kind, scheme, receivers) = architecture;
+    let mut config = demo(vehicle, folder);
+    config.estimator.kind = kind;
+    config.estimator.scheme = scheme;
+    if scheme == Scheme::Cascaded {
+        config.estimator.late_measurements = LateMeasurements::Unused;
+    }
+    let mut sensors = config.sensors_on_board();
+    sensors.gnss.as_mut().unwrap().receivers = receivers;
+    config.sensors = Some(sensors);
+    config.output.solution_interval_s = 10.0;
+    let flight = panic::catch_unwind(AssertUnwindSafe(|| {
+        let summary = fly::run(&config).unwrap();
+        check(vehicle, &summary);
+        check_outage(&summary);
+    }));
+    fs::remove_dir_all(folder).unwrap();
+    flight.err().map(|_| format!("{architecture:?}"))
+}
+
+/// Those that the flights above don't have.
+#[test]
+fn each_architecture_flies_the_demo_within_the_limits() {
+    let mut architectures = Vec::new();
+    for vehicle in VEHICLES {
+        architectures.extend([
+            (vehicle, EstimatorKind::FullStateEkf, Scheme::Single, 1),
+            (vehicle, EstimatorKind::Ekf, Scheme::Single, 3),
+            (vehicle, EstimatorKind::Ekf, Scheme::Federated, 3),
+            (vehicle, EstimatorKind::Ukf, Scheme::Federated, 3),
+            (vehicle, EstimatorKind::FullStateEkf, Scheme::Federated, 3),
+            (vehicle, EstimatorKind::Ekf, Scheme::Cascaded, 2),
+            (vehicle, EstimatorKind::Ekf, Scheme::Cascaded, 3),
+        ]);
+    }
+    let failed = problems_of(&architectures, "architecture", |architecture, folder| {
+        fly_architecture(*architecture, folder)
     });
     assert!(failed.is_empty(), "{failed:#?}");
 }
@@ -345,6 +397,7 @@ fn in_code(output: &Path) -> FlightConfig {
             },
             mag_outage: None,
             imu_failure: Vec::new(),
+            gnss_drift: None,
             gnss_outage: Some(OutageConfig {
                 begin_s: 100.0,
                 duration_s: 30.0,

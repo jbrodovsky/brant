@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use brant_cli::config::{FlightConfig, LegConfig, VehicleKind};
+use brant_cli::config::{DriveFile, FlightConfig, LegConfig, RecordConfig, VehicleKind};
 use brant_cli::fly;
 
 use crate::common::{file, folder, in_code};
@@ -124,8 +124,25 @@ fn an_estimator_for_several_receivers() {
     refused(
         "[estimator]",
         "[estimator]\nscheme = \"federated\"",
-        &["scheme: `federated` is for a vehicle with several GNSS receivers"],
+        &["scheme: `federated` needs 3 GNSS receivers, and the vehicle has 1"],
     );
+}
+
+/// They have one receiver, or none.
+#[test]
+fn several_navigators_for_a_recording_or_a_drive() {
+    let estimator = "[estimator]\nkind = \"ekf\"\nscheme = \"cascaded\"\n";
+    let devices =
+        "[gnss]\nport = \"/dev/ttyACM0\"\n[imu]\nbus = \"/dev/spidev0.0\"\nx_axis = \"forward\"\ny_axis = \"left\"\n";
+    let recording = toml::from_str::<RecordConfig>(&format!("{devices}{estimator}")).unwrap_err();
+    let drive = "[source]\nkind = \"recording\"\npath = \"drive.mcap\"\n[output]\nfolder = \"out\"\n";
+    let drive = toml::from_str::<DriveFile>(&format!("{drive}{estimator}")).unwrap_err();
+    for problem in [recording.to_string(), drive.to_string()] {
+        assert!(
+            problem.contains("`cascaded` is for a vehicle with several GNSS receivers"),
+            "{problem}"
+        );
+    }
 }
 
 /// Before the flight, and with the reason.
