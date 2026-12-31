@@ -215,7 +215,7 @@ mapping-scoreboard *ARGS:
     cd scoreboard && uv run --locked brant-scoreboard slam {{ ARGS }}
 
 # Drives a simulated robot from room to room with Brant and with Nav2, and writes docs/reference/driving-scoreboard.md (not a CI job: it takes
-# an hour and a half, on a computer that does nothing else). Needs ROS 2 with Nav2. Outside of its shell, `--ros` says what starts a command in it.
+# an hour, on a computer that does nothing else). Needs ROS 2 with Nav2. Outside of its shell, `--ros` says what starts a command in it.
 driving-scoreboard *ARGS:
     cd scoreboard && uv run --locked brant-scoreboard rooms {{ ARGS }}
 

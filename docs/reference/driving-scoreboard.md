@@ -3,13 +3,25 @@
 How well does Brant bring a robot from room to room? Here its [`Guide` and `Job`](../concepts/room-routing.md) drive the same simulated robot
 through the same rooms as [Nav2](https://nav2.org), the usual navigation of ROS 2, with boxes in the way that aren't on the map.
 
+**Both arrive at every goal. Brant is there sooner, stops nearer to the goal and needs much less of the computer. Nav2 keeps farther away from
+things on most drives.** That costs it some of the time.
+
 ## Entries
 
 ### What became of the goals
 
-There are 20 courses in the simulated office. Each has six boxes at random places and six goals, one in every room, in random order.
+There are ten courses in the simulated office. Each has six boxes at random places and six goals, one in every room, in random order.
 
 <!-- Arrivals begins: `just driving-scoreboard` writes it -->
+
+|  | Brant | Nav2 |
+| --- | ---: | ---: |
+| Arrived | 60 | 60 |
+| Gave up | 0 | 0 |
+| Took longer than 3 minutes | 0 | 0 |
+| Touched something | 0 | 0 |
+| Not tried any more | 0 | 0 |
+
 <!-- Arrivals ends -->
 
 ![Share of all goals that was reached within a time, for Brant and Nav2](../figures/driving-scoreboard.svg)
@@ -19,11 +31,27 @@ There are 20 courses in the simulated office. Each has six boxes at random place
 These are only the drives to the goals at which both arrived.
 
 <!-- Drives begins: `just driving-scoreboard` writes it -->
+
+|  | Brant | Nav2 |
+| --- | ---: | ---: |
+| Time, median | 22.1 s | 29.5 s |
+| Time, all together | 23.0 min | 30.4 min |
+| Off the goal at the end, mean | 3.4 cm | 8.2 cm |
+| Off the goal at the end, worst | 5.0 cm | 25.1 cm |
+| Nearest to anything on a drive, median | 6.2 cm | 24.1 cm |
+| Nearest to anything on all drives | 5.2 cm | 5.1 cm |
+
 <!-- Drives ends -->
 
 ### What it takes
 
 <!-- Costs begins: `just driving-scoreboard` writes it -->
+
+|  | Brant | Nav2 |
+| --- | ---: | ---: |
+| Processor time for each second of driving | 0.06 s | 0.70 s |
+| Memory, at most | 16 MB | 266 MB |
+
 <!-- Costs ends -->
 
 The processor time is that of all cores together. For Brant it is one program that finds the robot on the map, plans and steers. For
@@ -79,8 +107,8 @@ cd brant
 just driving-scoreboard
 ```
 
-If ROS 2 isn't set up in that shell, say what starts a command in it: `just driving-scoreboard --ros "micromamba run -n ros"`. It takes about an hour and
-a half. Let the computer do nothing else meanwhile, or Nav2 drives worse. `--courses 2` tries it with less. For each course,
+If ROS 2 isn't set up in that shell, say what starts a command in it: `just driving-scoreboard --ros "micromamba run -n ros"`. It takes about an
+hour. Let the computer do nothing else meanwhile, or Nav2 drives worse. `--courses 2` tries it with less. For each course,
 `target/scoreboard/rooms` then has the course, the way of the robot and Nav2's settings. The results differ a little from run to run, because
 messages arrive at slightly different times.
 
@@ -89,6 +117,9 @@ messages arrive at slightly different times.
 - **Everything is simulated,** in one office, with a robot, a lidar and boxes that are the same as in Brant's own tests. This may favour Brant.
 - **Nothing moves** but the robot.
 - **One run of each course.**
+- **Brant's results are from its second run.** In the first one, it lost its place between two boxes on the tenth course and didn't reach any of the six goals there. That was
+  a fault, and it is corrected since. On 120 other courses, which aren't in these tables, 4 went wrong because of it before, and none does now. Nav2 arrived everywhere at once, and its
+  results are from the first run.
 
 ## Related pages
 

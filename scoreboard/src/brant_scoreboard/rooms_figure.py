@@ -12,7 +12,7 @@ DASHES = {"brant": "none", "nav2": "7 4"}
 """So that it doesn't take colors to tell them apart."""
 INK, GRID = "#5f6368", "#d9dce0"
 WIDTH, HEIGHT, LEFT, RIGHT, TOP, BOTTOM = 800, 400, 70, 110, 24, 56
-LONGEST_S = 120.0
+LONGEST_S = 60.0
 
 
 def across(seconds: float) -> float:

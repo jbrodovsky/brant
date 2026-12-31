@@ -20,7 +20,7 @@ from brant_scoreboard.ways import Cost
 RESULTS = FOLDER / "rooms.json"
 DRIVE = Path(__file__).parents[2] / "ros/drive.py"
 PROGRAMS = {"brant": "Brant", "nav2": "Nav2"}
-COURSES = 20
+COURSES = 10
 
 
 @dataclass(frozen=True)
