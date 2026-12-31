@@ -2195,7 +2195,7 @@ MIT License
   binrw_derive 0.15.2, jam1garner <jam@jam1.re>, Colin Snover <github.com@zetafleet.com>, Kitlith <kitlith@kitl.pw>, roblabla <robinlambertz+dev@gmail.com>: https://github.com/jam1garner/binrw
   chrono 0.4.46: https://github.com/chronotope/chrono
   deprecate-until 1.1.0, Samuel Tardieu <sam@rfc1149.net>: https://github.com/samueltardieu/deprecate-until
-  estimate 0.6.0, James Brodovsky: https://github.com/jbrodovsky/estimate
+  estimate 0.6.2, James Brodovsky: https://github.com/jbrodovsky/estimate
   libm 0.2.16, Alex Crichton <alex@alexcrichton.com>, Amanieu d'Antras <amanieu@gmail.com>, Jorge Aparicio <japaricious@gmail.com>, Trevor Gross <tg@trevorgross.com>: https://github.com/rust-lang/compiler-builtins
   mavlink-core 0.21.0, Todd Stellanova, Michal Podhradsky, Kevin Mehall, Tim Ryan, Patrick José Pereira, Ibiyemi Abiodun: https://github.com/mavlink/rust-mavlink
   mavlink 0.21.0, Todd Stellanova, Michal Podhradsky, Kevin Mehall, Tim Ryan, Patrick José Pereira, Ibiyemi Abiodun: https://github.com/mavlink/rust-mavlink

@@ -20,8 +20,8 @@ use super::{ConfigError, EstimatorConfig, TagsConfig, VehicleKind, parts};
 /// are the [IMU](Self::imu) and [odometry](Self::odometry) from wheels or a camera, and a package needs one of them. The
 /// others correct the estimate, or tell the autopilot something that the estimator doesn't use.
 ///
-/// **The autopilot of a flight moves on with an IMU, so [`run`](crate::fly::run) refuses a package without one.** It
-/// simulates and logs odometry, and its estimator leaves that unused. The robot of a [drive](crate::drive::run) uses both,
+/// **The autopilot of a flight moves on with an IMU, so [`run`](crate::fly::run) refuses a package without one.** To
+/// its estimator, the speeds of odometry are measurements like others. The robot of a [drive](crate::drive::run) uses both,
 /// in any mix, and no sensor but these and the lidar.
 ///
 /// One from the ground also needs the magnetometer and GNSS, to find its heading and its place before it takes off.

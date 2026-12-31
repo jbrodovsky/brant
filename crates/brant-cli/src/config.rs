@@ -76,7 +76,7 @@ pub use sensors::{
     RangeConfig, SensorsConfig, ToldImuConfig,
 };
 pub use signals::SignalsConfig;
-pub use strapdown_cli::config::{Date, EstimatorConfig, EstimatorKind, LateMeasurements, Output};
+pub use strapdown_cli::config::{Date, EstimatorConfig, EstimatorKind, LateMeasurements, Output, Scheme};
 pub use tags::{MountingConfig, Surface, TagConfig, TagUncertaintyConfig, TagsConfig};
 
 /// Why a config file cannot be used. A command checks the values after it has read them, and has its own errors for
@@ -311,6 +311,13 @@ impl<'de> Deserialize<'de> for EstimatorSection {
                     stated: &mut stated,
                 };
                 let config = EstimatorConfig::deserialize(MapAccessDeserializer::new(keys))?;
+                if config.scheme != Scheme::Single {
+                    return Err(serde::de::Error::custom(format_args!(
+                        "scheme: `{}` is for a vehicle with several GNSS receivers, and Brant's have one. Remove it, or use \
+                         `strapdown` for such a study",
+                        config.scheme.name()
+                    )));
+                }
                 Ok(EstimatorSection { config, stated })
             }
         }
