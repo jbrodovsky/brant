@@ -44,7 +44,8 @@ A velocity is a `SensorSample::Velocity`, and a heading a `SensorSample::Heading
 `VehicleEnd::receive` makes the event of it. Such a fix has a `Position` on the Earth or a `LocalPosition` in the
 [vehicle's own frame](#start-without-a-place-on-the-earth), and one for the other frame is refused. If a `LocalPosition` has no height, as from
 a flat lidar, let its deviation along down be infinite. A program that speaks MAVLink can
-[send `ODOMETRY`](../cli/qgroundcontrol.md#positions-from-another-program).
+[send `ODOMETRY`](../cli/qgroundcontrol.md#positions-from-another-program). For one that counts from where it was started, see
+[Connect visual odometry](visual-odometry.md).
 
 ### Set the source ranking
 
@@ -341,6 +342,7 @@ Checks find what is implausible, not prove that a source is right: a leader that
 ## Next
 
 - [Position sources and ranking](../../concepts/position-sources.md): how messages are checked and how Brant decides which source leads.
+- [Connect visual odometry](visual-odometry.md): send the poses of a program of your own.
 - [Drivers](drivers.md#motion-capture): connect OptiTrack motion capture.
 - [A camera and AprilTags](tags.md): locate a vehicle indoors with AprilTags.
 - [Missions and failsafes](../../concepts/missions.md#in-a-room-or-a-harbour): what a vehicle does indoors when it sees nothing any more.

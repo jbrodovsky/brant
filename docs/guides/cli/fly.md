@@ -16,6 +16,7 @@ Install `brant` by following [Getting started](../../learn/getting-started.md#in
 | `examples/multirotor.toml` | the x500 along three lines and an orbit, from the air, in gusts |
 | `examples/fixed-wing.toml` | the Aerosonde along two lines and one and a half circles |
 | `examples/room.toml` | the x500 round a square in a [room](navigation-frame.md), without GNSS |
+| `examples/visual-odometry.toml` | the x500 waits in that room for the poses of [another program](../extending/visual-odometry.md) |
 
 ## Steps
 
