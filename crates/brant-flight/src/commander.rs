@@ -650,7 +650,7 @@ where
 
     /// Has the alignment take the position from the best source, and says whether that is another one than before.
     fn choose_start_source(&mut self) -> bool {
-        let Some(best) = self.start_sources.best(self.now, &self.ranking) else {
+        let Some(best) = self.start_sources.best(self.now, &self.ranking, &self.config.outside) else {
             return false;
         };
         let before = self.alignment.position_from();
