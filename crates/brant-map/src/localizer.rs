@@ -31,8 +31,9 @@ pub struct LocalizerConfig {
     pub heading_drift: Angle,
     /// How far the walls of the map may be off, as a standard deviation. No position is said to be better than this.
     pub map_error: Length,
-    /// At least this part of what the lidar sees has to be on the walls of the map, from 0 to 1. The more furniture isn't on the
-    /// map, the lower this has to be. The lower it is, the later the robot notices that it was carried away.
+    /// At least this part of what the lidar sees has to be on the walls of the map, from 0 to 1, for the robot to find itself or to
+    /// correct its place. The more furniture isn't on the map, the lower this has to be. The lower it is, the more easily the robot takes
+    /// a place for another.
     pub smallest_overlap: f64,
 }
 
@@ -162,8 +163,10 @@ const NEARLY: f64 = 0.8;
 const NEW: f64 = 0.25;
 /// If it fits so badly that many scans in a row, it isn't there.
 const MOST_MISFITS: u32 = 10;
-/// Fewer than that don't matter, as somebody may have walked past.
+/// Fewer than that don't matter.
 const BRIEF: u32 = 4;
+/// If at least this part of the beams would have to go through walls, the robot isn't there.
+const MOST_THROUGH: f64 = 0.1;
 /// How far a match may be off, as the square of standard deviations. One in a thousand is off by more.
 const TOO_FAR: f64 = 16.3;
 /// The deviation in a direction of which the walls say nothing, in metres and radians.
@@ -190,7 +193,8 @@ struct Guess {
 /// doesn't change the map.
 ///
 /// Without a [start](Self::start_at) it looks everywhere. If several places fit, it keeps all of them until what it sees on its way leaves only one. So
-/// it needs to move to be sure. If nothing fits any more, somebody has carried the robot away, and it begins anew.
+/// it needs to move to be sure. If beams go through walls of the map, somebody has carried the robot away, and it begins anew. If people or boxes
+/// hide the walls, it goes on by its motion alone until it sees enough of them again.
 #[derive(Clone, Debug)]
 pub struct Localizer {
     config: LocalizerConfig,
@@ -288,7 +292,7 @@ impl Localizer {
         for guess in &mut self.guesses {
             guess.at = guess.at.then(&moved);
             if is_seeing {
-                guess.look(&points, &self.walls, is_look, self.config.smallest_overlap);
+                guess.look(&points, &self.walls, &self.field, is_look, &self.config);
             }
         }
         self.leave_out();
@@ -374,33 +378,52 @@ impl Localizer {
 
 impl Guess {
     /// Compares a scan with the walls around here, and corrects the place.
-    fn look(&mut self, points: &ScanPoints, walls: &Surfaces, is_look: bool, smallest_overlap: f64) {
+    fn look(&mut self, points: &ScanPoints, walls: &Surfaces, field: &Field, is_look: bool, config: &LocalizerConfig) {
         let found = match_points(points.points(), walls, WallsFrom::Cells, self.at.place);
         let overlap = found.map_or(0.0, |found| found.overlap);
         if is_look {
             self.support += NEW * (overlap - self.support);
         }
-        let is_taken = found.is_some_and(|found| found.overlap >= smallest_overlap && self.correct(&found));
-        if is_taken {
-            self.misfits = 0;
-            if is_look {
-                self.looks = self.looks.saturating_add(1);
+        let fit = match found.filter(|found| found.overlap >= config.smallest_overlap) {
+            Some(found) => self.correct(&found, &config.map_covariance()),
+            None => self.hidden(points, field),
+        };
+        match fit {
+            Fit::Taken => {
+                self.misfits = 0;
+                if is_look {
+                    self.looks = self.looks.saturating_add(1);
+                }
             }
-        } else {
-            self.misfits = self.misfits.saturating_add(1);
+            Fit::Off | Fit::Hidden => {}
+            Fit::Not => self.misfits = self.misfits.saturating_add(1),
         }
     }
 
-    /// Takes the match into account, or says that it is too far off to be true.
-    fn correct(&mut self, found: &Match) -> bool {
+    /// What it means that too few points are on walls: something is in front of them, or the beams go through walls.
+    fn hidden(&self, points: &ScanPoints, field: &Field) -> Fit {
+        let from = self.at.place.position;
+        let through = points
+            .points()
+            .iter()
+            .filter(|point| field.is_wall_between(from, self.at.place.out_of(**point)));
+        let share = through.count() as f64 / points.points().len() as f64;
+        if share < MOST_THROUGH { Fit::Hidden } else { Fit::Not }
+    }
+
+    /// Takes the match into account, unless it is too far off.
+    fn correct(&mut self, found: &Match, map: &Matrix3<f64>) -> Fit {
         let off = found.place.position - self.at.place.position;
         let off = Vector3::new(off.x, off.y, wrapped(found.place.heading - self.at.place.heading));
         let measured = covariance_of(&found.information, UNKNOWN);
-        let Some(inverse) = (self.at.covariance + measured).try_inverse() else {
-            return false;
+        let both = self.at.covariance + measured;
+        let Some(inverse) = both.try_inverse() else {
+            return Fit::Not;
         };
         if off.dot(&(inverse * off)) > TOO_FAR {
-            return false;
+            let with_map = (both + map).try_inverse();
+            let is_near = with_map.is_some_and(|inverse| off.dot(&(inverse * off)) <= TOO_FAR);
+            return if is_near { Fit::Off } else { Fit::Not };
         }
         let gain = self.at.covariance * inverse;
         let step = gain * off;
@@ -408,8 +431,23 @@ impl Guess {
         self.at.place.heading += step.z;
         let left = Matrix3::identity() - gain;
         self.at.covariance = left * self.at.covariance * left.transpose() + gain * measured * gain.transpose();
-        true
+        Fit::Taken
     }
+}
+
+/// How a match fits to a guess.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Fit {
+    /// It has corrected the place.
+    Taken,
+    /// It is off by more than the two say that they can be, but not by more than the walls of the map can be. Scans that see the same wall, or
+    /// the same box beside it, are all off by the same, so the guess is less sure than it says. It isn't taken, but the guess may
+    /// still be right. If it goes on like that, the guess gets less sure from scan to scan, until a match is taken.
+    Off,
+    /// It says nothing, because something that isn't on the map hides the walls.
+    Hidden,
+    /// The robot isn't there.
+    Not,
 }
 
 fn is_beyond(moved: &Place, (way, turn): (f64, f64)) -> bool {
@@ -446,4 +484,43 @@ fn field_of(points: &[Vector2<f64>]) -> Result<(Field, Region), NavError> {
         what: "map that is too large",
     })?;
     Ok((field, everywhere))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Fit, Guess, LocalizerConfig};
+    use crate::matching::Match;
+    use crate::place::{Place, Uncertain};
+    use strapdown::nalgebra::{Matrix3, Vector2};
+
+    /// A robot that has matched many scans to the same walls, and so is sure to a few millimetres.
+    fn sure() -> Guess {
+        Guess {
+            at: Uncertain {
+                place: Place::HERE,
+                covariance: Matrix3::from_diagonal_element(4e-6),
+            },
+            support: 0.8,
+            looks: 10,
+            misfits: 0,
+        }
+    }
+
+    fn match_at(north: f64) -> Match {
+        Match {
+            place: Place {
+                position: Vector2::new(north, 0.0),
+                heading: 0.0,
+            },
+            information: Matrix3::from_diagonal_element(1.0 / 4e-6),
+            overlap: 0.8,
+        }
+    }
+
+    #[test]
+    fn a_match_that_is_off_by_the_error_of_the_map_does_not_speak_against_the_place() {
+        let map = LocalizerConfig::default().map_covariance();
+        let fit = |north| sure().correct(&match_at(north), &map);
+        assert_eq!([0.005, 0.04, 0.2].map(fit), [Fit::Taken, Fit::Off, Fit::Not]);
+    }
 }

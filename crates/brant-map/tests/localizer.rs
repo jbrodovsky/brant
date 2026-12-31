@@ -428,3 +428,32 @@ fn an_estimator_gets_the_place_as_a_source() {
     assert!(sent > 100, "{sent}");
     assert!(worst < 0.1, "{worst}");
 }
+
+#[test]
+fn it_stays_in_its_room_after_somebody_stood_around_it() {
+    let plan = twins();
+    let mut drive = Drive::new(&map_of(&plan));
+    let part = |start, way: &[[f64; 2]], walls: Vec<Wall>| {
+        let way = way.iter().copied().map(Vector2::from).collect();
+        FloorPlan::new("twins", start, walls).unwrap().with_way(way).unwrap()
+    };
+    // From the niche, which only the eastern end has, into the room there.
+    let way = [[4.0, 9.0], [4.0, 6.6], [2.0, 6.6]];
+    drive.along(&part(pose(4.0, 6.0, 90.0), &way, plan.walls().to_vec()), 8);
+    let here = drive.said.last().unwrap();
+    assert!(here.off().unwrap().norm() < 0.06);
+    let here = here.truth;
+    let crowded = with_boxes(&plan, &[position(&here).into()]);
+    let before = drive.said.len();
+    drive.along(
+        &part(here, &[[2.0, 6.5], [2.0, 6.7], [2.0, 6.5]], crowded.walls().to_vec()),
+        9,
+    );
+    // Much longer than it may see walls that aren't there.
+    assert!(drive.said.len() - before > 30);
+    let here = drive.said.last().unwrap().truth;
+    drive.along(&part(here, &[[1.0, 7.1], [2.0, 8.0]], plan.walls().to_vec()), 10);
+    // It never thinks that it may be in the other room, which looks just the same.
+    let after = &drive.said[before..];
+    assert!(after.iter().all(|said| said.off().is_some_and(|off| off.norm() < 0.08)));
+}
