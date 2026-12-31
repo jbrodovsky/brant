@@ -34,7 +34,7 @@ use crate::around::{self, Around};
 use crate::config::{
     BoatKind, CurrentConfig, Date, OutageConfig, SailConfig, SailSource, SensorsConfig, StartConfig, WavesConfig,
 };
-use crate::extension::{Extension, RunStart, Table};
+use crate::extension::{Extension, RunKind, RunStart, Table};
 use crate::participation::Invited;
 use crate::plan::{PlanError, plan_sail_mission};
 use strapdown_cli::magnetic_field::earth_magnetic_field;
@@ -193,6 +193,7 @@ pub(crate) fn run_extended(
         None => Start::on_the_water(&start_of(config, &source)?)?.plane,
     };
     let start = RunStart {
+        kind: RunKind::Trip,
         seed: source.seed,
         plane,
     };

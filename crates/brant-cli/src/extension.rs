@@ -123,10 +123,24 @@ pub struct Extended<C> {
     pub table: Option<Table>,
 }
 
+/// Which command simulates the vehicle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum RunKind {
+    /// `brant fly`.
+    Flight,
+    /// `brant drive`.
+    Drive,
+    /// `brant sail`.
+    Trip,
+}
+
 /// What an [`Extension`] is told of a flight, a drive or a trip before it begins.
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
 pub struct RunStart {
+    /// So that an extension can refuse a vehicle that it isn't made for.
+    pub kind: RunKind,
     /// The seed of the run. The same one has to give the same run.
     pub seed: u64,
     /// Touches the Earth where the vehicle starts, at its height. For a drive, it is the floor, with the origin and the axes of the floor
