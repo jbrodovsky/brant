@@ -26,7 +26,7 @@ use crate::diagram::{Sheet, Viewer};
 use crate::doctor;
 use crate::drive::{self, DriveConfig, DriveReplayConfig};
 use crate::extension::{BlockKind, Extended, Extension, Table};
-use crate::fly::{self, FlightError, FlightSummary};
+use crate::fly::{self, FlightError, FlightSummary, Medium};
 use crate::outage::{self, OutageConfig};
 use crate::poses::{self, PoseAxes, PoseTiming, PosesConfig};
 use crate::record;
@@ -869,6 +869,7 @@ fn execute_fly(
         FlightSource::Simulator { seed: config_seed, .. } => {
             replace(config_seed, simulated.seed);
             check_mission_path(loaded.route.is_some(), &loaded.output, &own, json)?;
+            check_outputs(json, &loaded.output, &fly::outputs(Medium::Air))?;
             fly_as(&loaded, simulated.extension.zip(table), json)
         }
         FlightSource::Recording { path, date, align } => {
@@ -930,7 +931,9 @@ fn execute_drive(
         DriveSource::Hardware { .. } => None,
     };
     let own = config.map_or_else(Vec::new, files_of);
-    let protected: Vec<_> = own.iter().map(PathBuf::as_path).chain(source_file).collect();
+    let map = loaded.map.as_ref().map(|map| map.file.as_path());
+    let files = own.iter().map(PathBuf::as_path);
+    let protected: Vec<_> = files.chain(source_file).chain(map).collect();
     check_report_paths([json], &protected)?;
     let tag_report = prepare_tags(loaded.sensors.as_ref(), &loaded.output, &protected, json)?;
     obey_stdin(simulated.is_paced_from_stdin, loaded.mavlink.as_ref())?;
@@ -943,6 +946,7 @@ fn execute_drive(
             replace(&mut loaded.goal, (!to.is_empty()).then(|| to.to_vec()));
             replace(config_seed, simulated.seed);
             *config_rooms = rooms.map(Path::to_owned).or_else(|| config_rooms.take());
+            check_outputs(json, &loaded.output, &drive::OUTPUTS)?;
             drive_as(&DriveConfig::try_from(&loaded)?, simulated.extension.zip(table), json)
         }
         DriveSource::Recording { .. } => {
@@ -956,14 +960,11 @@ fn execute_drive(
                 return Err("--seed is only for a simulated drive".into());
             }
             let replay_config = DriveReplayConfig::try_from(&loaded)?;
-            let outputs: Vec<_> = ["replay.mcap", "track.svg", "map.yaml", "map.pgm"]
-                .map(|name| replay_config.output.folder.join(name))
-                .into_iter()
-                .collect();
             let protected: Vec<_> = own.iter().map(PathBuf::as_path).collect();
-            for path in &outputs {
-                check_report_paths([Some(path.as_path())], &protected)?;
+            for name in drive::replay::OUTPUTS {
+                check_report_paths([Some(&replay_config.output.folder.join(name))], &protected)?;
             }
+            check_outputs(json, &replay_config.output, &drive::replay::OUTPUTS)?;
             let summary = drive::replay::run(&replay_config)?;
             if let Some(path) = json {
                 results::write(&results::drive_replay(&summary), path)?;
@@ -1042,6 +1043,7 @@ fn execute_sail(
         SailSource::Simulator { seed: config_seed, .. } => {
             replace(config_seed, simulated.seed);
             check_mission_path(loaded.route.is_some(), &loaded.output, &own, json)?;
+            check_outputs(json, &loaded.output, &fly::outputs(Medium::Water))?;
             sail_as(&loaded, simulated.extension.zip(table), json)
         }
         SailSource::Recording { path, date, align } => {
@@ -1314,6 +1316,12 @@ fn check_config_reports<const COUNT: usize>(
 ) -> Result<(), Box<dyn Error>> {
     let files = files_of(config);
     check_report_paths(reports, &files.iter().map(PathBuf::as_path).collect::<Vec<_>>())
+}
+
+/// Checks that the `report` replaces none of the files with these `names` that the run itself writes.
+fn check_outputs(report: Option<&Path>, output: &Output, names: &[&str]) -> Result<(), Box<dyn Error>> {
+    let files: Vec<_> = names.iter().map(|name| output.folder.join(name)).collect();
+    check_report_paths([report], &files.iter().map(PathBuf::as_path).collect::<Vec<_>>())
 }
 
 /// Keeps a generated mission file separate from the `inputs` of the run and the JSON summary.
