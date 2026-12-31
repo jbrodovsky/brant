@@ -343,7 +343,15 @@ fn unit(key: &str) -> &'static str {
     if key == "date" {
         return "calendar date";
     }
-    if key.ends_with("_m_s2_per_sqrt_hz") {
+    if key.ends_with("_n_m_s_per_rad") {
+        "N m s/rad"
+    } else if key.ends_with("_n_m_per_rad") {
+        "N m/rad"
+    } else if key.ends_with("_n_s_per_m") {
+        "N s/m"
+    } else if key.ends_with("_n_per_m") {
+        "N/m"
+    } else if key.ends_with("_m_s2_per_sqrt_hz") {
         "m/s²/√Hz"
     } else if key.ends_with("_rad_s_per_sqrt_hz") {
         "rad/s/√Hz"

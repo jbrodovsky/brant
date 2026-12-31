@@ -2,7 +2,7 @@
 
 use brant_logs::{Event, EventKind, Flight, Span, State, is_within};
 
-use super::{Verdict, clock, counted, in_the_air, outcome, owned};
+use super::{Verdict, clock, counted, in_the_air, outcome, owned, since_start};
 use crate::diagnosis::{Finding, Severity};
 
 /// How long after a take-off an estimator may still align its heading, in seconds.
@@ -113,6 +113,7 @@ fn jumps(
             "Check how the controllers took it. A jump of the position can make the vehicle dash to a place.",
         ]),
         chart: None,
+        at_s: Some(since_start(flight, time)),
     })
 }
 
@@ -175,6 +176,7 @@ fn repeated(flight: &Flight, events: &[&Event], flown: &[Span]) -> Option<Findin
         causes: owned(causes),
         actions: owned(actions),
         chart: None,
+        at_s: in_the_air.first().map(|event| since_start(flight, event.time)),
     })
 }
 

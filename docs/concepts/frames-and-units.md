@@ -1,7 +1,7 @@
 # Frames and units
 
 A number means nothing until you know its axes and its unit. Brant takes both from strapdown, whose types say them, so a mistake
-doesn't compile. [strapdown's page](https://github.com/jbrodovsky/strapdown-rs/blob/v2/docs/concepts/frames-and-units.md) explains the
+doesn't compile. [strapdown's page](https://github.com/jbrodovsky/strapdown-rs/blob/main/docs/concepts/frames-and-units.md) explains the
 types. This page says what the autopilot does with them.
 
 ## Explanation

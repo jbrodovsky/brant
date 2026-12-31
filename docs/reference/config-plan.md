@@ -99,7 +99,7 @@ The place where a mission begins and ends.
 
 ### VehicleConfig
 
-The vehicle that flies.
+The vehicle that a route is for.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |

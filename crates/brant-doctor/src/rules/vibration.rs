@@ -134,6 +134,7 @@ fn shaking(flight: &Flight, worst: &Shaking<'_>, limits: &Limits) -> Option<Find
             "Fly again and compare this number.",
         ]),
         chart: Some(chart),
+        at_s: None,
     })
 }
 
@@ -173,5 +174,6 @@ fn clipping(flight: &Flight, vibration: &Vibration, clipped: f64) -> Option<Find
             flight.logged.start,
             &[(&format!("IMU {imu}"), &vibration.clipped)],
         )),
+        at_s: None,
     })
 }

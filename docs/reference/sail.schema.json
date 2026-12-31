@@ -344,6 +344,21 @@
             }
           ],
           "description": "Which one.\nUnit: none (dimensionless or a table). Default: required."
+        },
+        "steering": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/SteeringConfig"
+            }
+          ],
+          "default": {
+            "heading_time_s": null,
+            "speed_gain_n_s_per_m": null,
+            "speed_integral_gain_n_per_m": null,
+            "turn_gain_n_m_s_per_rad": null,
+            "turn_integral_gain_n_m_per_rad": null
+          },
+          "description": "How its autopilot turns it to its heading and keeps its speed.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
         }
       },
       "required": [
@@ -2819,6 +2834,23 @@
       ],
       "description": "An inline sensor package or its external file."
     },
+    "SignalsConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "Writes the signals of the control loops into the log, for a program that shows them as a block diagram.\n\n[`signals`](mod@crate::signals) says what the log has then. The vehicle does the same with and without it.\n\n# Examples\n\n```\nuse brant_cli::config::SignalsConfig;\n\nlet config: SignalsConfig = toml::from_str(\"rate_hz = 20.0\")?;\nassert_eq!(config, SignalsConfig { rate_hz: 20.0 });\n# Ok::<(), toml::de::Error>(())\n```",
+      "properties": {
+        "rate_hz": {
+          "description": "How many times per second of the run the signals are written. More than the vehicle takes steps is no use: 250 for\none that flies. At 10, a minute of flight adds about 3 MB.\nUnit: hertz. Default: required.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "rate_hz"
+      ],
+      "type": "object"
+    },
     "StartConfig": {
       "additionalProperties": {
         "not": {}
@@ -2884,6 +2916,141 @@
         "heading_deg",
         "heading_sigma_deg"
       ],
+      "type": "object"
+    },
+    "StartUncertaintyConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "How far the estimator's start may be from the truth, as standard deviations that it is told.\n\nIt is what the estimator believes. The start and the biases of the simulated sensors stay as they are, so that a study can\ntell it too little or too much. Every number is more than zero.",
+      "properties": {
+        "accel_bias_m_s2": {
+          "default": null,
+          "description": "Of the bias of each accelerometer, in m/s².\nUnit: m/s². Default: 0.03 m/s².",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "baro_bias_m": {
+          "default": null,
+          "description": "Of the bias of the barometer, as a height in metres. A vehicle that waits for a mission on the Earth measures it.\nUnit: metres. Default: 42 m.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "gyro_bias_rad_s": {
+          "default": null,
+          "description": "Of the bias of each gyroscope, in rad/s. A vehicle that waits for a mission measures the bias, and uses this\nnumber to tell a bias from a movement.\nUnit: rad/s. Default: 0.001 rad/s.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "heading_deg": {
+          "default": null,
+          "description": "Of the heading, in degrees. Only for legs.\nUnit: degrees. Default: 2 degrees.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "mag_bias_ut": {
+          "default": null,
+          "description": "Of the bias of the magnetometer along each axis, in microtesla. Not in a local frame, which has none.\nUnit: microtesla. Default: 1 µT.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "position_m": {
+          "default": null,
+          "description": "Of the position along each axis, in metres. Only for legs: a vehicle that waits for a mission measures where it is.\nUnit: metres. Default: 2 m.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "tilt_deg": {
+          "default": null,
+          "description": "Of how it leans, in degrees. Only for legs.\nUnit: degrees. Default: 1 degree.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "velocity_m_s": {
+          "default": null,
+          "description": "Of the velocity along each axis, in m/s. Only for legs.\nUnit: m/s. Default: 0.2 m/s.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "SteeringConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "How the autopilot of a boat turns it to its heading and keeps its speed: by one PID for the turn and one for the speed.",
+      "properties": {
+        "heading_time_s": {
+          "default": null,
+          "description": "An error of the heading shrinks to about a third in this time, in seconds.\nUnit: seconds. Default: 2 s.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "speed_gain_n_s_per_m": {
+          "default": null,
+          "description": "How much thrust each m/s of a wrong speed asks for, in N s/m.\nUnit: N s/m. Default: 90 N s/m.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "speed_integral_gain_n_per_m": {
+          "default": null,
+          "description": "How fast that thrust grows for each m/s of a wrong speed, in N/m. The drag of the water is steady, so it can't be zero.\nUnit: N/m. Default: 60 N/m.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "turn_gain_n_m_s_per_rad": {
+          "default": null,
+          "description": "How much torque each rad/s of a wrong turn asks for, in N m s/rad.\nUnit: N m s/rad. Default: 130 N m s/rad.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "turn_integral_gain_n_m_per_rad": {
+          "default": null,
+          "description": "How fast that torque grows for each rad/s of a wrong turn, in N m/rad. It can be zero.\nUnit: N m/rad. Default: 100 N m/rad.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
       "type": "object"
     },
     "Surface": {
@@ -3358,6 +3525,18 @@
       "default": null,
       "description": "The sensors on board. `None` is [the usual ones](SensorsConfig::afloat). In a file, `[sensors]` is as in that of a flight.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
     },
+    "signals": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/SignalsConfig"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Writes what is on the wires of the control loops into the log, for a program that shows them. Without it, the log\nhas nothing about them.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+    },
     "source": {
       "allOf": [
         {
@@ -3365,6 +3544,24 @@
         }
       ],
       "description": "The simulated water or a recorded log to replay.\nUnit: none (dimensionless or a table). Default: required."
+    },
+    "start_uncertainty": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/StartUncertaintyConfig"
+        }
+      ],
+      "default": {
+        "accel_bias_m_s2": null,
+        "baro_bias_m": null,
+        "gyro_bias_rad_s": null,
+        "heading_deg": null,
+        "mag_bias_ut": null,
+        "position_m": null,
+        "tilt_deg": null,
+        "velocity_m_s": null
+      },
+      "description": "How far the estimator's start may be from the truth, as it is told.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
     },
     "vehicle": {
       "anyOf": [

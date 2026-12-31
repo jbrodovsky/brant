@@ -59,7 +59,7 @@ mod drive_record;
 mod error;
 mod finder;
 mod picture;
-mod pilot;
+pub(crate) mod pilot;
 mod place;
 mod recorder;
 pub mod replay;
@@ -90,11 +90,14 @@ use strapdown::{
 use strapdown_physics::Seed;
 
 use crate::around;
-use crate::config::{DriveFile, DriveRouteConfig, DriveSource, MapConfig, MavlinkConfig, Output, ZoneConfig};
+use crate::config::{
+    DriveFile, DriveRouteConfig, DriveSource, MapConfig, MavlinkConfig, Output, SignalsConfig, ZoneConfig,
+};
 use crate::extension::{Extension, RunStart, Table};
 use crate::participation::Participation;
 use crate::scene::{Environment, MapCells, PlannedPath, ScannedPoints, SceneRecord};
 use crate::score::{Offsets, ScoreTotal};
+use crate::signals::SignalRecorder;
 
 pub use drive_record::ScanRecord;
 pub use error::DriveError;
@@ -160,6 +163,8 @@ pub struct DriveConfig {
     pub lidar: LidarConfig,
     /// What sets the errors of the sensors.
     pub seed: u64,
+    /// Writes what is on the wires of the control loops into the log.
+    pub signals: Option<SignalsConfig>,
     /// Where the results go.
     pub output: Output,
 }
@@ -276,6 +281,7 @@ impl TryFrom<&DriveFile> for DriveConfig {
             motion: sensors::motion(&sensors)?,
             lidar: sensors::lidar(&sensors)?,
             seed: *seed,
+            signals: file.signals,
             output: file.output.clone(),
         })
     }
@@ -418,6 +424,7 @@ struct Drive<'a> {
     map_until: Option<Micros>,
     stopped: Option<Stopped>,
     recorder: Recorder,
+    signals: Option<SignalRecorder>,
     /// How far the robot was wrong about its place on the map.
     errors: ErrorTotal,
     /// How far its navigation was.
@@ -459,6 +466,7 @@ impl<'a> Drive<'a> {
                 .then(|| longest_mapping(plan)),
             stopped: None,
             recorder,
+            signals: SignalRecorder::new(config.signals.as_ref()).map_err(DriveError::Signals)?,
             errors: ErrorTotal::default(),
             navigation_errors: ErrorTotal::default(),
             score: ScoreTotal::default(),
@@ -638,7 +646,12 @@ impl<'a> Drive<'a> {
             self.recorder
                 .add_scene(self.robot.now(), &plane, &SceneRecord::Mission(path))?;
         }
-        Ok(self.recorder.add_autopilot(self.pilot.solution(), &reports)?)
+        self.recorder.add_autopilot(self.pilot.solution(), &reports)?;
+        if let Some(signals) = &mut self.signals {
+            let items = signals.step(self.robot.now(), |see| self.pilot.each_loop(see));
+            self.recorder.add_items(&items)?;
+        }
+        Ok(())
     }
 
     /// Notes how far off the navigation is after these `reports`.
@@ -668,7 +681,9 @@ impl<'a> Drive<'a> {
         if self.stopped.is_some() {
             return;
         }
-        if let Some(why) = self.pilot.end() {
+        if self.pilot.is_stopped() {
+            self.stopped = Some(Stopped::Asked);
+        } else if let Some(why) = self.pilot.end() {
             self.stopped = Some(Stopped::Disarmed(why.to_owned()));
         } else if silence > PATIENCE {
             self.stopped = Some(Stopped::NoLidar);
@@ -879,6 +894,7 @@ fn pose_at(place: Vector2<f64>) -> PlanarPose {
 ///     goals: vec![Vector2::new(7.5, 9.5)],
 ///     zones: Vec::new(),
 ///     mavlink: None,
+///     signals: None,
 ///     route: DriveRouteConfig::default(),
 ///     motion: MotionSensors::wheels(),
 ///     lidar: LidarConfig::small(),
@@ -1069,6 +1085,7 @@ mod tests {
             motion: MotionSensors::wheels(),
             lidar: LidarConfig::small(),
             seed: 1,
+            signals: None,
             output: Output::new(folder),
         }
     }

@@ -10,7 +10,8 @@ use super::sections::{numbered_sections, part_section};
 use super::sensors::SensorsSection;
 use super::{
     ConfigError, EstimatorConfig, EstimatorSection, FrameKind, ImuChipConfig, MavlinkConfig, MocapConfig,
-    NavigationConfig, Output, Read, ReceiverConfig, SensorsConfig, StartHeadingConfig, parts, read_file_and,
+    NavigationConfig, Output, Read, ReceiverConfig, SensorsConfig, SignalsConfig, StartHeadingConfig, parts,
+    read_file_and,
 };
 use crate::extension::Extended;
 
@@ -98,6 +99,10 @@ pub struct DriveFile {
     /// Route planning preferences for driving on the map.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub route: Option<DriveRouteConfig>,
+    /// Writes what is on the wires of the control loops into the log, for a program that shows them. Without it, the log
+    /// has nothing about them.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub signals: Option<SignalsConfig>,
     /// Where the results go.
     /// Unit: none (dimensionless or a table). Default: required.
     pub output: Output,
@@ -130,6 +135,7 @@ impl DriveFile {
             zone: Vec::new(),
             mavlink: None,
             route: None,
+            signals: None,
             output: Output::new(folder),
         }
     }
@@ -156,6 +162,7 @@ impl DriveFile {
             zone: Vec::new(),
             mavlink: None,
             route: None,
+            signals: None,
             output: Output::new(folder),
         }
     }
@@ -247,6 +254,11 @@ pub(super) struct DriveSections {
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     route: Option<DriveRouteConfig>,
+    #[serde(default)]
+    /// Writes what is on the wires of the control loops into the log, for a program that shows them. Without it, the log
+    /// has nothing about them.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    signals: Option<SignalsConfig>,
     /// Unit: none (dimensionless or a table). Default: required.
     output: Output,
 }
@@ -309,6 +321,7 @@ impl DriveSections {
             zone: self.zone,
             mavlink: self.mavlink,
             route: self.route,
+            signals: self.signals,
             output: self.output,
         })
     }

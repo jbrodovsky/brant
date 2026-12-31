@@ -34,8 +34,8 @@ use strapdown::uom::si::{acceleration, angle, length, velocity};
 use super::{DifferentialRobot, SpeedTurn, WheelMotion};
 use crate::stick::{at_most, turning_at_most};
 use crate::{
-    Allocated, ControlFault, FlightState, HeadingSpeed, Instruction, Leg, Manoeuvre, Manoeuvres, MovingPoint,
-    PathPoint, PointLimits, Progress, Situation, StickInput, Vehicle,
+    Allocated, ControlFault, ControlLoop, FlightState, HeadingSpeed, Instruction, Leg, Manoeuvre, Manoeuvres,
+    MovingPoint, PathPoint, PointLimits, Progress, Situation, StickInput, Vehicle,
 };
 
 /// How fast its speed changes at most while a person steers it by hand, in m/s².
@@ -199,6 +199,10 @@ impl Vehicle for DifferentialRobotPilot {
 
     fn max_course_rate(&self, speed: Velocity, height: Length) -> Result<AngularVelocity, ControlFault> {
         self.robot.max_course_rate(speed, height)
+    }
+
+    fn each_loop(&self, see: &mut dyn FnMut(ControlLoop<'_>)) {
+        self.robot.each_loop(see);
     }
 }
 

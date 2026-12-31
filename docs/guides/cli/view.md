@@ -61,7 +61,7 @@ Switch to the Navigation tab to inspect position, velocity and attitude errors a
 
 A [`sail`](sail.md) log has the same tabs. A [`drive`](drive.md) log omits the autopilot tab and adds the map and the lidar's
 points to its tracks. The remaining tabs are described in
-[strapdown's guide](https://github.com/jbrodovsky/strapdown-rs/blob/v2/docs/tool/view.md).
+[strapdown's guide](https://github.com/jbrodovsky/strapdown-rs/blob/main/docs/tool/view.md).
 
 ## See the world around the vehicle
 

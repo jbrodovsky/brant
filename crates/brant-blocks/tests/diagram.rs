@@ -251,6 +251,8 @@ mod tests {
     fn a_diagram_is_no_larger_than_its_parts() {
         // The rate, and the last output of the only slow block.
         let parts = size_of::<SpeedControlBlocks>() + size_of::<Rate>() + size_of::<Option<f64>>();
+        let signals = size_of::<Option<SpeedControlSignals>>();
+        let parts = parts + if cfg!(feature = "signals") { signals } else { 0 };
         assert!(size_of::<SpeedControl>() <= parts);
     }
 

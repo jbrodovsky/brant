@@ -30,7 +30,9 @@ A trip as its file has it, before the estimator is told of the sensors.
 | `parts` | ["string","null"] | `null` | none | A file with sensors of your own, which the config can then name as those that `strapdown parts` lists. Its path is relative to the folder in which the program runs. Unit: path. Default: omitted; see the description for its effect. |
 | `route` | SailRouteConfig or null | `null` | none | A route to plan automatically around fences on the water, in place of `[mission]`. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `sensors` | SensorsSection or null | `null` | none | The sensors on board. `None` is the usual ones. In a file, `[sensors]` is as in that of a flight. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `signals` | SignalsConfig or null | `null` | none | Writes what is on the wires of the control loops into the log, for a program that shows them. Without it, the log has nothing about them. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `source` | SailSource | `required` | none | The simulated water or a recorded log to replay. Unit: none (dimensionless or a table). Default: required. |
+| `start_uncertainty` | StartUncertaintyConfig | `{"accel_bias_m_s2":null,"baro_bias_m":null,"gyro_bias_rad_s":null,"heading_deg":null,"mag_bias_ut":null,"position_m":null,"tilt_deg":null,"velocity_m_s":null}` | none | How far the estimator's start may be from the truth, as it is told. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `vehicle` | BoatConfig or null | `null` | none | The boat. Required when `[source]` is `"simulator"`; omitted when replaying a recording. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 
 ### AirspeedConfig
@@ -130,6 +132,7 @@ The boat that sails.
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
 | `kind` | BoatKind | `required` | none | Which one. Unit: none (dimensionless or a table). Default: required. |
+| `steering` | SteeringConfig | `{"heading_time_s":null,"speed_gain_n_s_per_m":null,"speed_integral_gain_n_per_m":null,"turn_gain_n_m_s_per_rad":null,"turn_integral_gain_n_m_per_rad":null}` | none | How its autopilot turns it to its heading and keeps its speed. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 
 ### BoatKind
 
@@ -850,6 +853,14 @@ A package file.
 
 SensorFile
 
+### SignalsConfig
+
+Writes the signals of the control loops into the log, for a program that shows them as a block diagram.  `signals` says what the log has then. The vehicle does the same with and without it.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `rate_hz` | number | `required` | none | How many times per second of the run the signals are written. More than the vehicle takes steps is no use: 250 for one that flies. At 10, a minute of flight adds about 3 MB. Unit: hertz. Default: required. |
+
 ### StartConfig
 
 Where a flight starts, and how.  With legs, the vehicle is in the air already, in steady flight. With a mission, it stands on the ground: a multirotor on its feet, and a fixed-wing on a launcher.
@@ -870,6 +881,33 @@ Which way the vehicle points while it stands at the start.
 | --- | --- | --- | --- | --- |
 | `heading_deg` | number | `required` | degrees | The heading in degrees, clockwise from north. Unit: degrees. Default: required. |
 | `heading_sigma_deg` | number | `required` | degrees | How far off that may be, as a standard deviation in degrees. Unit: degrees. Default: required. |
+
+### StartUncertaintyConfig
+
+How far the estimator's start may be from the truth, as standard deviations that it is told.  It is what the estimator believes. The start and the biases of the simulated sensors stay as they are, so that a study can tell it too little or too much. Every number is more than zero.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `accel_bias_m_s2` | ["number","null"] | `null` | m/s² | Of the bias of each accelerometer, in m/s². Unit: m/s². Default: 0.03 m/s². |
+| `baro_bias_m` | ["number","null"] | `null` | m | Of the bias of the barometer, as a height in metres. A vehicle that waits for a mission on the Earth measures it. Unit: metres. Default: 42 m. |
+| `gyro_bias_rad_s` | ["number","null"] | `null` | rad/s | Of the bias of each gyroscope, in rad/s. A vehicle that waits for a mission measures the bias, and uses this number to tell a bias from a movement. Unit: rad/s. Default: 0.001 rad/s. |
+| `heading_deg` | ["number","null"] | `null` | degrees | Of the heading, in degrees. Only for legs. Unit: degrees. Default: 2 degrees. |
+| `mag_bias_ut` | ["number","null"] | `null` | µT | Of the bias of the magnetometer along each axis, in microtesla. Not in a local frame, which has none. Unit: microtesla. Default: 1 µT. |
+| `position_m` | ["number","null"] | `null` | m | Of the position along each axis, in metres. Only for legs: a vehicle that waits for a mission measures where it is. Unit: metres. Default: 2 m. |
+| `tilt_deg` | ["number","null"] | `null` | degrees | Of how it leans, in degrees. Only for legs. Unit: degrees. Default: 1 degree. |
+| `velocity_m_s` | ["number","null"] | `null` | m/s | Of the velocity along each axis, in m/s. Only for legs. Unit: m/s. Default: 0.2 m/s. |
+
+### SteeringConfig
+
+How the autopilot of a boat turns it to its heading and keeps its speed: by one PID for the turn and one for the speed.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `heading_time_s` | ["number","null"] | `null` | s | An error of the heading shrinks to about a third in this time, in seconds. Unit: seconds. Default: 2 s. |
+| `speed_gain_n_s_per_m` | ["number","null"] | `null` | N s/m | How much thrust each m/s of a wrong speed asks for, in N s/m. Unit: N s/m. Default: 90 N s/m. |
+| `speed_integral_gain_n_per_m` | ["number","null"] | `null` | N/m | How fast that thrust grows for each m/s of a wrong speed, in N/m. The drag of the water is steady, so it can't be zero. Unit: N/m. Default: 60 N/m. |
+| `turn_gain_n_m_s_per_rad` | ["number","null"] | `null` | N m s/rad | How much torque each rad/s of a wrong turn asks for, in N m s/rad. Unit: N m s/rad. Default: 130 N m s/rad. |
+| `turn_integral_gain_n_m_per_rad` | ["number","null"] | `null` | N m/rad | How fast that torque grows for each rad/s of a wrong turn, in N m/rad. It can be zero. Unit: N m/rad. Default: 100 N m/rad. |
 
 ### Surface
 
