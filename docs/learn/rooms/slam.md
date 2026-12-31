@@ -44,7 +44,7 @@ How far off it was, in centimetres:
                            worst     end
                   wheels   359.7   230.8
         wheels and scans    14.5    12.9
-       with closed loops     7.4     2.6
+       with closed loops     7.5     2.7
 the map was corrected 3 times, with 361 loops
 ```
 
@@ -52,7 +52,7 @@ This is one run on a simulated floor of 24 m by 40 m, whose corridors are mostly
 
 ![The map of the floor, and how far off the robot's pose on it was.](../../figures/slam.svg)
 
-With loop closure, the map aligns with the floor walls and pose error stays within 7.4 cm at worst (2.6 cm at the end), compared to
+With loop closure, the map aligns with the floor walls and pose error stays within 7.5 cm at worst (2.7 cm at the end), compared to
 359.7 cm at worst on wheel odometry alone.
 
 ## Limits

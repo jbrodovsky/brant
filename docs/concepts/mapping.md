@@ -23,6 +23,9 @@ A place that only looks like an earlier one must not bend the map. A match count
 - the robot could have reached that place given its motion, and
 - several scans in a row agree.
 
+A wall between two rooms has two sides, a few centimetres apart. If the robot was on the other side before, that side doesn't count, or the
+map would turn a little with each loop.
+
 If later scans contradict a match, it is taken back.
 
 ### Keeping the autopilot free of jumps
@@ -56,7 +59,7 @@ What a place that goes was linked to is linked to its neighbour instead, so the 
 - **Memory grows with distance** during a drive. `Mapper` keeps every scan it needs for the map so it can rebuild after loop closures.
   `thin` takes out what is double after it.
 - **One flat floor.** The 2D model assumes level ground; ramps and stairs bend the map.
-- **Simulation evidence.** The benchmark numbers in [Mapping an unknown building](../learn/rooms/slam.md) (7.4 cm worst-case error with
+- **Simulation evidence.** The benchmark numbers in [Mapping an unknown building](../learn/rooms/slam.md) (7.5 cm worst-case error with
   loop closure vs 359.7 cm on wheels alone) come from one simulated run on a 24 m by 40 m floor.
 
 ## Related pages

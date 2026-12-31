@@ -273,13 +273,13 @@ cargo run --release -p brant-examples --example indoors
 ```text
 how far off, in centimetres:   mean  worst  landing
   by a lidar and a map          2.9    8.1      3.1
-  by tags                       2.0   10.6      1.7
+  by tags                       2.1   11.9      2.3
 without the lidar from 25 s on:
   after 3.1 s: the navigation is lost: the position is too uncertain, so it comes down
   after 6.4 s: it stands on the floor
 ```
 
-![How far off the position was over the time, by a lidar and by tags. Both stay below 11 cm, and are worst at the corners.](../../figures/indoors.svg)
+![How far off the position was over the time, by a lidar and by tags. Both stay below 12 cm, and are worst at the corners.](../../figures/indoors.svg)
 
 [Missions and failsafes](../../concepts/missions.md#in-a-room-or-a-harbour) says what happens when a sensor stops, and how much room that takes.
 

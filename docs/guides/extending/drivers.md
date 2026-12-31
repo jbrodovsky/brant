@@ -37,8 +37,8 @@ cargo run --release -p brant-examples --example lidar_driver
 the driver read 5691 turns, and 1905 packets were broken
 How far off the map's pose of the robot was, in centimetres:
                            worst     end
-       without the bytes     7.2     3.1
-          from the bytes     7.0     2.7
+       without the bytes     7.4     3.2
+          from the bytes     7.1     2.8
 ```
 
 ![How far off the robot's pose was over the time, with the scans themselves and with the bytes. Both stay below 8 cm.](../../figures/lidar_driver.svg)
@@ -145,13 +145,13 @@ cargo run --release -p brant-examples --example robot_base
 test drive: 1.49 m and 4.9 turns
 mapped the office in 189 s
 How far off the robot was then, in centimetres:
-     by new wheels, as in the manual     307
-       by wheels from the test drive     162
+     by new wheels, as in the manual     323
+       by wheels from the test drive     178
                   with the lidar too       4
- 189 s: arrived, 2 cm from the goal, touched nothing
+ 189 s: arrived, 1 cm from the goal, touched nothing
  217 s: arrived, 4 cm from the goal, touched nothing
- 245 s: arrived, 4 cm from the goal, touched nothing
- 264 s: arrived, 4 cm from the goal, touched nothing
+ 246 s: arrived, 5 cm from the goal, touched nothing
+ 265 s: arrived, 4 cm from the goal, touched nothing
  286 s: arrived, 4 cm from the goal, touched nothing
  316 s: arrived, 4 cm from the goal, touched nothing
 at 0.3 m/s the program fell silent: the base stopped after 18 cm

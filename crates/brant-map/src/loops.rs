@@ -164,7 +164,7 @@ fn compare(record: &MapRecord, at: usize, newest: usize, end: usize, seen: &Unce
     let fits = Field::new(&ends, CELL)?.search(&points, &region, LEAST_SCORE, CLEARLY, 2);
     // If there are two, nobody knows which one it is.
     let [fit] = fits.as_slice() else { return None };
-    let found = match_points(&points, &Surfaces::new(&walls), WallsFrom::Scans, fit.place)?;
+    let found = match_points(&points, &Surfaces::new(&walls), WallsFrom::Earlier, fit.place)?;
     let (position, heading) = HIDDEN;
     let hidden = Vector3::new(position * position, position * position, heading * heading);
     let link = Link {

@@ -273,11 +273,11 @@ The `driving` example maps the office, then arrives within 3 to 6 cm of all six 
 
 ```text
 mapped the office in 132 s
- 133 s: arrived, 4 cm from the goal, touched nothing
- 154 s: arrived, 4 cm from the goal, touched nothing
+ 133 s: arrived, 5 cm from the goal, touched nothing
+ 154 s: arrived, 5 cm from the goal, touched nothing
  176 s: arrived, 5 cm from the goal, touched nothing
  191 s: arrived, 4 cm from the goal, touched nothing
- 210 s: arrived, 4 cm from the goal, touched nothing
+ 209 s: arrived, 5 cm from the goal, touched nothing
  233 s: arrived, 5 cm from the goal, touched nothing
 ```
 

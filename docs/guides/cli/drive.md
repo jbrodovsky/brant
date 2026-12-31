@@ -180,11 +180,11 @@ geodetic recording can be replayed with `brant fly` or `brant sail`.
 appears only when it stepped in):
 
 ```text
-The drive took 177.9 s. In the first 132.6 s, the robot mapped "office".
+The drive took 178.0 s. In the first 132.6 s, the robot mapped "office".
 
 goal  north (m)  east (m)  until (s)  off the goal (m)
 1          7.50      9.50      157.9              0.04
-2          3.00     13.50      176.9              0.06
+2          3.00     13.50      177.0              0.05
 
 error on the map     RMS  largest
 position (m)       0.005    0.011
