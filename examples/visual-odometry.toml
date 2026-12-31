@@ -1,0 +1,61 @@
+# A quadrotor stands in a room and finds out where it is from another program, such as visual odometry:
+#
+#     brant fly examples/visual-odometry.toml
+#     brant poses trajectory.txt
+#
+# Give the second command in another terminal, with a file of poses. The vehicle then waits for a mission over MAVLink. Paths are
+# relative to the folder in which the command runs. `brant setup` prints a file with every option.
+
+[source]
+kind = "simulator"
+seed = 1
+surroundings = "examples/hall.toml"
+
+[navigation]
+frame = "local"
+
+# Where the vehicle truly stands in the simulation.
+[navigation.start]
+north_m = 2.0
+east_m = 2.0
+heading_deg = 90.0
+
+[vehicle]
+kind = "multirotor"
+
+[sensors.imu]
+
+[sensors.baro]
+
+[sensors.range]
+
+[estimator]
+kind = "ekf"
+
+[guidance]
+kind = "line-of-sight"
+
+[controller]
+kind = "geometric"
+
+[mavlink]
+
+# --8<-- [start:odometry]
+[mavlink.odometry]
+position_sigma_m = 0.05      # the program states no uncertainty
+attitude_sigma_deg = 2.0
+
+# Where the vehicle stands when the program begins, in the frame of the room.
+[mavlink.odometry.start]
+north_m = 2.0
+east_m = 2.0
+heading_deg = 90.0
+
+# The poses are those of a sensor in the middle of the vehicle, whose z axis points up.
+[mavlink.odometry.sensor]
+x_axis = "ahead"
+z_axis = "up"
+# --8<-- [end:odometry]
+
+[output]
+folder = "target/visual-odometry"
