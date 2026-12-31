@@ -216,6 +216,11 @@ scoreboard:
 mapping-scoreboard *ARGS:
     cd scoreboard && uv run --locked brant-scoreboard slam {{ ARGS }}
 
+# Drives a simulated robot from room to room with Brant and with Nav2, and writes docs/reference/driving-scoreboard.md (not a CI job: it takes
+# an hour, on a computer that does nothing else). Needs ROS 2 with Nav2. Outside of its shell, `--ros` says what starts a command in it.
+driving-scoreboard *ARGS:
+    cd scoreboard && uv run --locked brant-scoreboard rooms {{ ARGS }}
+
 # Config references and JSON Schemas, from the config source and its doc comments.
 docs-gen-config:
     cargo run --quiet --locked -p brant-cli --features config-reference --example config_reference
