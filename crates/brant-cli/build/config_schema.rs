@@ -51,6 +51,7 @@ pub(super) fn generate() -> Result<()> {
                 defaults.push_str(&default_fields(item)?);
                 if [
                     "ArmingConfig",
+                    "FailsafeConfig",
                     "MavlinkConfig",
                     "OdometryConfig",
                     "SensorsConfig",
@@ -152,6 +153,7 @@ fn source_items(manifest: &Path) -> Result<BTreeMap<String, Item>> {
         "robot",
         "tags",
         "navigation",
+        "limits",
     ]
     .map(|name| manifest.join(format!("src/config/{name}.rs")))
     .into_iter()

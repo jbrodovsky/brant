@@ -450,23 +450,40 @@ file = "mission.toml"
 #kind = "keep-out"
 #corners_m = [[10.0, 0.0], [15.0, 0.0], [15.0, 5.0], [10.0, 5.0]]
 
-# How well the boat has to know where it is before it is let go, as standard
-# deviations; that of the position is for north and east together. An ordinary
-# receiver is good enough for these. For a worse one, allow for it here.
+# How well a vehicle that waits has to know its own state before it sets out, as
+# standard deviations; that of the position is for north and east together. Nothing
+# asks which sensors it has. An ordinary receiver is good enough for these. For a
+# worse one, or for none, allow for it here. In a local frame, the vehicle has limits of
+# its own, which are much stricter, for what you leave out.
 [arming]
 #position_m = 3.0
 #height_m = 5.0
+#velocity_m_s = 0.5
+#tilt_deg = 2.0
+#heading_deg = 15.0
 # An IMU that is noisier than `[estimator]` says would look like a boat that
 # moves. Up to so many times the noise, the boat measures it while it is moored,
 # tells the estimator and warns.
-# Not in a local frame, where the boat has limits of its own, which these can only make
-# stricter, and doesn't measure any noise.
+# Not in a local frame, where the boat doesn't measure any noise.
 #most_imu_noise = 5.0
+
+# How uncertain its navigation can get on the way. Beyond that for so many seconds,
+# the boat stops its propellers. These are for open water.
+[failsafe]
+#position_m = 10.0
+#height_m = 20.0
+#velocity_m_s = 5.0
+#tilt_deg = 5.0
+#heading_deg = 45.0
+#lasting_s = 5.0
 
 # How far the estimator's start may be from the truth, as standard deviations that
 # it is told. The simulated start and sensors stay as they are, so this is how to
 # try an estimator that trusts its start too much or too little.
 [start_uncertainty]
+# If nothing shows the boat its position or its heading, it is told them.
+#position_m = 2.0
+#heading_deg = 2.0
 # Of the bias of each sensor. They aren't for a local frame.
 #accel_bias_m_s2 = 0.03
 #gyro_bias_rad_s = 0.001

@@ -133,6 +133,7 @@ nav:
           - guides/cli/index.md
           - Set up: guides/cli/setup.md
           - Choose the frame: guides/cli/navigation-frame.md
+          - Choose any sensors: guides/cli/any-sensors.md
           - Fly: guides/cli/fly.md
           - Put things in the way: guides/cli/surroundings.md
           - Take pictures from a flight: guides/cli/camera.md

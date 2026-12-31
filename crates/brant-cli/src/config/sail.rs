@@ -9,8 +9,8 @@ use super::mission::fence_sections;
 use super::sections::part_section;
 use super::sensors::SensorsSection;
 use super::{
-    ArmingConfig, ConfigError, Date, EstimatorConfig, EstimatorKind, EstimatorSection, FenceConfig, FrameKind,
-    GuidanceConfig, HasEstimator, ImuChipConfig, ImuKey, LATE_BY_DEFAULT, LocalFrameConfig, MavlinkConfig,
+    ArmingConfig, ConfigError, Date, EstimatorConfig, EstimatorKind, EstimatorSection, FailsafeConfig, FenceConfig,
+    FrameKind, GuidanceConfig, HasEstimator, ImuChipConfig, ImuKey, LATE_BY_DEFAULT, LocalFrameConfig, MavlinkConfig,
     MissionSource, MocapConfig, NavigationConfig, OutageConfig, Output, Read, ReceiverConfig, SensorsConfig,
     SignalsConfig, StartConfig, StartHeadingConfig, StartUncertaintyConfig, parts, read_file_and,
 };
@@ -111,6 +111,9 @@ pub struct SailConfig {
     /// How well the boat has to know where it is before it is let go.
     /// Unit: none (dimensionless or a table). Default: `ArmingConfig::default()`.
     pub arming: ArmingConfig,
+    /// How uncertain its navigation can get on the way before it stops.
+    /// Unit: none (dimensionless or a table). Default: `FailsafeConfig::default()`.
+    pub failsafe: FailsafeConfig,
     /// How far the estimator's start may be from the truth, as it is told.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub start_uncertainty: StartUncertaintyConfig,
@@ -169,6 +172,7 @@ impl SailConfig {
             },
             for_every_imu: Vec::new(),
             arming: ArmingConfig::default(),
+            failsafe: FailsafeConfig::default(),
             start_uncertainty: StartUncertaintyConfig::default(),
             guidance: GuidanceConfig::IntegralLineOfSight {
                 lookahead_m: None,
@@ -283,6 +287,9 @@ pub(super) struct SailFile {
     arming: ArmingConfig,
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    failsafe: FailsafeConfig,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     start_uncertainty: StartUncertaintyConfig,
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
@@ -392,6 +399,7 @@ impl SailFile {
                 estimator,
                 sensors,
                 arming: self.arming,
+                failsafe: self.failsafe,
                 start_uncertainty: self.start_uncertainty,
                 guidance,
                 mission: self.mission,

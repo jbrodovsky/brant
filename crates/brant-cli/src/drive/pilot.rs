@@ -24,12 +24,15 @@ use strapdown::{
     PlanarNavigator, PlanarPose, PlanarStart, SensorEvent, StartState, TangentPlane, Vec3, WheelRates,
 };
 
-use super::DriveError;
 use super::finder::MAP;
 use super::place::FloorAlignment;
+use super::sensors::refused;
 use super::tuning::to_manoeuvres;
+use super::{DriveConfig, DriveError};
 use crate::config::{ManoeuvresConfig, MapConfig, MavlinkConfig, UnseenGround};
-use crate::fly::{FenceOrigin, FlightError, GroundStation, Link, Pace, check_in_a_local_frame, fences_for};
+use crate::fly::{
+    FenceOrigin, FlightError, GroundStation, Link, Pace, check_in_a_local_frame, fences_for, limits_of_a_robot,
+};
 use crate::planar::start_on;
 use crate::scene::{FenceVolumes, PlannedPath};
 use crate::signals::{LoopRecord, LoopsError};
@@ -110,19 +113,15 @@ struct End {
 
 impl Pilot {
     /// Arms the robot on these `wheels` at the `start` on the floor `plane`, which nothing has measured. What its motion
-    /// `sensors` are like, its navigation is told. How well it has to know its place depends on whether it keeps off `unseen` ground.
+    /// `sensors` are like, its navigation is told. How well it has to know its state, `limits` says.
     pub(super) fn arm(
         manoeuvres: DifferentialRobotManoeuvres,
         wheels: DifferentialDrive,
         sensors: &MotionSensors,
         plane: TangentPlane,
         start: &PlanarStart,
-        unseen: UnseenGround,
+        limits: Limits,
     ) -> Result<Self, DriveError> {
-        let limits = match unseen {
-            UnseenGround::Closed => limits_to_stop(),
-            UnseenGround::Open => lost_limits(),
-        };
         let mut commander = commander(manoeuvres, wheels, sensors, plane, start, limits)?;
         // Goals are places on the map, so that is what the navigation has to fit first. Tags and all else are in reserve.
         commander.rank_sources(SourceRanking::new(&[PositionSource::Outside(MAP)])?);
@@ -139,6 +138,7 @@ impl Pilot {
         sensors: &MotionSensors,
         plane: TangentPlane,
         start: &PlanarStart,
+        limits: Limits,
     ) -> Result<Self, DriveError> {
         let refused = |error| DriveError::GroundStation(Box::new(error));
         let origin = if plane.is_local() {
@@ -147,7 +147,7 @@ impl Pilot {
             FenceOrigin::At(Geodetic::from_ecef(&plane.to_ecef(&Vec3::zeros()))?)
         };
         let fences = fences_for(config, origin, false).map_err(refused)?;
-        let mut commander = commander(manoeuvres, wheels, sensors, plane, start, limits_to_stop())?;
+        let mut commander = commander(manoeuvres, wheels, sensors, plane, start, limits)?;
         commander.rank_sources(SourceRanking::new(&[PositionSource::Outside(MAP)])?);
         commander.set_fences(fences)?;
         let ground = GroundLink::open(config).map_err(refused)?;
@@ -379,13 +379,25 @@ fn limits_to_stop() -> LostLimits {
     })
 }
 
+/// From when on a robot doesn't set out, and from when on it stops.
+pub(super) type Limits = (HealthLimits, LostLimits);
+
+/// Those of `config`. What it doesn't say depends on whether the robot keeps off unseen ground.
+pub(super) fn limits_of(config: &DriveConfig) -> Result<Limits, DriveError> {
+    let lost = match config.route.unseen_ground {
+        UnseenGround::Closed => limits_to_stop(),
+        UnseenGround::Open => lost_limits(),
+    };
+    limits_of_a_robot(&config.arming, &config.failsafe, (health_limits(), lost)).map_err(refused)
+}
+
 fn commander(
     manoeuvres: DifferentialRobotManoeuvres,
     wheels: DifferentialDrive,
     sensors: &MotionSensors,
     plane: TangentPlane,
     start: &PlanarStart,
-    lost_limits: LostLimits,
+    (health_limits, lost_limits): Limits,
 ) -> Result<Box<RobotCommander>, DriveError> {
     let assigned = LocalPose {
         position: Vec3::north_east_down::<meter>(start.pose.north.get::<meter>(), start.pose.east.get::<meter>(), 0.0),
@@ -399,7 +411,7 @@ fn commander(
         frame: NavigationFrame::of(&plane),
         actuators_off: WheelRates::default(),
         samples_per_command: 1,
-        health_limits: health_limits(),
+        health_limits,
         lost_limits,
         return_height: Length::default(),
         outside: OutsideLimits {

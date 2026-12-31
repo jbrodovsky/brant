@@ -4,15 +4,14 @@
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Deserializer};
-use strapdown::HealthLimits;
-use strapdown::uom::si::length;
 
 use super::sections::{numbered_sections, part_section};
 use super::sensors::SensorsSection;
 use super::{
-    ConfigError, Date, EstimatorConfig, EstimatorKind, EstimatorSection, FrameKind, HasEstimator, ImuChipConfig,
-    ImuKey, LATE_BY_DEFAULT, LocalFrameConfig, MavlinkConfig, MocapConfig, NavigationConfig, Output, Read,
-    ReceiverConfig, RoutePlanConfig, SensorsConfig, SignalsConfig, StartHeadingConfig, parts, read_file_and,
+    ArmingConfig, ConfigError, Date, EstimatorConfig, EstimatorKind, EstimatorSection, FailsafeConfig, FrameKind,
+    HasEstimator, ImuChipConfig, ImuKey, LATE_BY_DEFAULT, LocalFrameConfig, MavlinkConfig, MocapConfig,
+    NavigationConfig, Output, Read, ReceiverConfig, RoutePlanConfig, SensorsConfig, SignalsConfig, StartHeadingConfig,
+    parts, read_file_and,
 };
 use crate::extension::{Extended, Extension};
 
@@ -67,6 +66,7 @@ use crate::extension::{Extended, Extension};
 ///     route: None,
 ///     mavlink: None,
 ///     arming: ArmingConfig::default(),
+///     failsafe: FailsafeConfig::default(),
 ///     start_uncertainty: StartUncertaintyConfig::default(),
 ///     local_frame: None,
 ///     signals: None,
@@ -167,6 +167,9 @@ pub struct FlightConfig {
     /// How well the vehicle has to know where it is before it takes off. It isn't for legs, which begin in the air.
     /// Unit: none (dimensionless or a table). Default: `ArmingConfig::default()`.
     pub arming: ArmingConfig,
+    /// How uncertain its navigation can get in flight before it comes down.
+    /// Unit: none (dimensionless or a table). Default: `FailsafeConfig::default()`.
+    pub failsafe: FailsafeConfig,
     /// How far the estimator's start may be from the truth, as it is told.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub start_uncertainty: StartUncertaintyConfig,
@@ -205,6 +208,7 @@ impl FlightConfig {
             route: None,
             mavlink: None,
             arming: ArmingConfig::default(),
+            failsafe: FailsafeConfig::default(),
             start_uncertainty: StartUncertaintyConfig::default(),
             local_frame: None,
             signals: None,
@@ -321,6 +325,9 @@ pub(super) struct FlightFile {
     /// Unit: none (dimensionless or a table). Default: `{"height_m":1.5,"most_imu_noise":5.0,"position_m":1.5}`.
     arming: ArmingConfig,
     #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    failsafe: FailsafeConfig,
+    #[serde(default)]
     /// Writes what is on the wires of the control loops into the log, for a program that shows them. Without it, the log
     /// has nothing about them.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
@@ -421,6 +428,7 @@ impl FlightFile {
                 route: self.route,
                 mavlink: self.mavlink,
                 arming: self.arming,
+                failsafe: self.failsafe,
                 start_uncertainty: self.start_uncertainty,
                 local_frame,
                 signals: self.signals,
@@ -442,68 +450,6 @@ impl TryFrom<FlightFile> for FlightConfig {
     }
 }
 
-/// How well a vehicle on the ground has to know where it is, by its own account, before it takes off.
-///
-/// The defaults are those of [`HealthLimits`], which an ordinary receiver meets. A worse one is off by more for minutes on
-/// end. The estimator states that, by its `gnss_lasting_error_ned_m`, and then the vehicle only takes off if these numbers
-/// allow for it.
-///
-/// It also says how much noisier than stated the IMU may be.
-///
-/// In a local frame, the vehicle has limits of its own, which are those of a room or a harbour. `position_m` and `height_m` only count
-/// there if they are stricter than these.
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct ArmingConfig {
-    /// The largest standard deviation of the position on the level, to the north and to the east together, in metres.
-    /// Unit: metres. Default: from `HealthLimits::default()`.
-    pub position_m: f64,
-    /// The largest standard deviation of the height, in metres.
-    /// Unit: metres. Default: from `HealthLimits::default()`.
-    pub height_m: f64,
-    /// How many times the noise that `[estimator]` states each IMU may have, while the vehicle stands. The estimator is
-    /// told the noise that was measured then, if that is more. With 1, no noise is measured, and an IMU that
-    /// is clearly noisier keeps the vehicle on the ground. `None` is [5](Self::USUAL_MOST_IMU_NOISE).
-    ///
-    /// It can't be set in a local frame, because no noise is measured there.
-    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
-    pub most_imu_noise: Option<f64>,
-}
-
-impl ArmingConfig {
-    /// The [`most_imu_noise`](Self::most_imu_noise) on the Earth if nobody says another.
-    pub const USUAL_MOST_IMU_NOISE: f64 = 5.0;
-
-    /// How many times its stated noise an IMU may have on the Earth.
-    pub(crate) fn most_noise(&self) -> f64 {
-        self.most_imu_noise.unwrap_or(Self::USUAL_MOST_IMU_NOISE)
-    }
-
-    /// Whether every number is the usual one, also if it is written out.
-    pub(crate) fn is_usual(&self) -> bool {
-        let written_out = Self {
-            most_imu_noise: Some(self.most_noise()),
-            ..*self
-        };
-        let usual = Self {
-            most_imu_noise: Some(Self::USUAL_MOST_IMU_NOISE),
-            ..Self::default()
-        };
-        written_out == usual
-    }
-}
-
-impl Default for ArmingConfig {
-    fn default() -> Self {
-        let limits = HealthLimits::default();
-        Self {
-            position_m: limits.position.get::<length::meter>(),
-            height_m: limits.height.get::<length::meter>(),
-            most_imu_noise: None,
-        }
-    }
-}
-
 /// How far the estimator's start may be from the truth, as standard deviations that it is told.
 ///
 /// It is what the estimator believes. The start and the biases of the simulated sensors stay as they are, so that a study can
@@ -511,8 +457,9 @@ impl Default for ArmingConfig {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct StartUncertaintyConfig {
-    /// Of the position along each axis, in metres. Only for legs: a vehicle that waits for a mission measures where it is.
-    /// Unit: metres. Default: 2 m.
+    /// Of the position along each axis, in metres. For legs, and for a vehicle that waits for a mission and that nothing shows where it
+    /// is. Any other one measures that.
+    /// Unit: metres. Default: 2 m, or 1 cm in a local frame.
     pub position_m: Option<f64>,
     /// Of the velocity along each axis, in m/s. Only for legs.
     /// Unit: m/s. Default: 0.2 m/s.
@@ -520,8 +467,9 @@ pub struct StartUncertaintyConfig {
     /// Of how it leans, in degrees. Only for legs.
     /// Unit: degrees. Default: 1 degree.
     pub tilt_deg: Option<f64>,
-    /// Of the heading, in degrees. Only for legs.
-    /// Unit: degrees. Default: 2 degrees.
+    /// Of the heading, in degrees. For legs, and for a vehicle that waits for a mission without a magnetometer or another source of
+    /// its heading. On the Earth, its heading is unknown if you leave this out, and `[arming]` keeps it on the ground.
+    /// Unit: degrees. Default: 2 degrees for legs, 1 degree in a local frame; otherwise see the description.
     pub heading_deg: Option<f64>,
     /// Of the bias of each accelerometer, in m/s².
     /// Unit: m/s². Default: 0.03 m/s².

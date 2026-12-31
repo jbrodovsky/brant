@@ -45,8 +45,8 @@
 //! - **If a source is heard before the vehicle is armed, that one shows the start.** From then on the vehicle waits for it if it is
 //!   silent.
 //! - **A heading that is too uncertain keeps it on the ground** ([`Obstacle::HeadingTooUncertain`]), unless the `health_limits` allow it.
-//!   If they do, a vehicle whose heading is unknown can fly. But don't give it GNSS then: the filters of strapdown can only correct
-//!   an error of up to some 30 degrees.
+//!   If they do, a vehicle whose heading is unknown sets out all the same, **in any direction**. With GNSS it usually finds its heading
+//!   once it moves, but it can be tens of metres off its way until then.
 //! - After a flight, the next one starts where that one ended, as uncertain as the estimator was.
 //!
 //! # In a local frame

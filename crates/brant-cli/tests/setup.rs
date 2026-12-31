@@ -12,15 +12,15 @@ use std::process::{Command, Output, Stdio};
 use brant_cli::config::{
     AirspeedConfig, ArmingConfig, BaroConfig, BiasBlock, BlocksConfig, BoatConfig, CameraSensorConfig,
     ControllerConfig, CoverConfig, CurrentConfig, DockConfig, DriveFile, DriveRouteConfig, DriveSource,
-    EstimatorConfig, FenceConfig, FixedWingResponseConfig, FlightConfig, FlightSource, FlightVehicleConfig, GnssConfig,
-    GoalConfig, GroundConfig, GuidanceConfig, HeightsConfig, HillConfig, ImuChipConfig, ImuConfig, ImuFailureConfig,
-    ImuFailureKind, ItemConfig, LaneConfig, LegConfig, LidarSensorConfig, LocalFrameConfig, LocalizationConfig,
-    MagConfig, ManoeuvresConfig, MapConfig, MappingConfig, MavlinkConfig, MissionConfig, MissionSource, MountingConfig,
-    MultirotorResponseConfig, NavigationConfig, NavigationStartConfig, OdometryConfig, OdometryKind,
-    OdometrySensorConfig, OriginConfig, OutageConfig, PlaceConfig, PoseConfig, PoseSensorConfig, RangeConfig,
-    ReceiverConfig, RecordConfig, RobotConfig, RouteConfig, RouteStartConfig, SailConfig, SailSource, SensorsConfig,
-    SignalsConfig, StartConfig, StartHeadingConfig, SteeringConfig, TagConfig, TagUncertaintyConfig, TagsConfig,
-    ToldImuConfig, VehicleConfig, WavesConfig, WindConfig, ZoneConfig,
+    EstimatorConfig, FailsafeConfig, FenceConfig, FixedWingResponseConfig, FlightConfig, FlightSource,
+    FlightVehicleConfig, GnssConfig, GoalConfig, GroundConfig, GuidanceConfig, HeightsConfig, HillConfig,
+    ImuChipConfig, ImuConfig, ImuFailureConfig, ImuFailureKind, ItemConfig, LaneConfig, LegConfig, LidarSensorConfig,
+    LocalFrameConfig, LocalizationConfig, MagConfig, ManoeuvresConfig, MapConfig, MappingConfig, MavlinkConfig,
+    MissionConfig, MissionSource, MountingConfig, MultirotorResponseConfig, NavigationConfig, NavigationStartConfig,
+    OdometryConfig, OdometryKind, OdometrySensorConfig, OriginConfig, OutageConfig, PlaceConfig, PoseConfig,
+    PoseSensorConfig, RangeConfig, ReceiverConfig, RecordConfig, RobotConfig, RouteConfig, RouteStartConfig,
+    SailConfig, SailSource, SensorsConfig, SignalsConfig, StartConfig, StartHeadingConfig, SteeringConfig, TagConfig,
+    TagUncertaintyConfig, TagsConfig, ToldImuConfig, VehicleConfig, WavesConfig, WindConfig, ZoneConfig,
 };
 use brant_cli::drive::{self, DriveConfig};
 use brant_cli::fly;
@@ -129,6 +129,12 @@ fn sensors_without_a_lidar() -> Vec<String> {
     sensors
 }
 
+/// The limits without those that mean nothing on wheels.
+fn of_a_robot(mut limits: Vec<String>) -> Vec<String> {
+    limits.retain(|key| !["height_m", "tilt_deg", "most_imu_noise"].contains(&key.as_str()));
+    limits
+}
+
 /// The keys of an IMU without what its estimator is told, which a drive can't change.
 fn imu_of_a_drive() -> Vec<String> {
     let mut keys = keys::<ImuConfig>();
@@ -191,6 +197,7 @@ fn the_template_of_a_flight_has_every_key_and_every_choice() {
         ("estimator", keys_of_an_estimator()),
         ("estimator.blocks", keys::<BlocksConfig>()),
         ("arming", keys::<ArmingConfig>()),
+        ("failsafe", keys::<FailsafeConfig>()),
         ("mission", keys::<MissionSource>()),
         ("mavlink", keys::<MavlinkConfig>()),
         ("signals", keys::<SignalsConfig>()),
@@ -291,6 +298,8 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
         ("mapping", keys::<MappingConfig>()),
         ("localization", keys::<LocalizationConfig>()),
         ("manoeuvres", keys::<ManoeuvresConfig>()),
+        ("arming", of_a_robot(keys::<ArmingConfig>())),
+        ("failsafe", of_a_robot(keys::<FailsafeConfig>())),
         ("goal", keys::<PlaceConfig>()),
         ("zone", keys::<ZoneConfig>()),
         ("lane", keys::<LaneConfig>()),
@@ -384,6 +393,7 @@ fn the_template_of_a_trip_has_every_key_and_the_true_defaults() {
         ("estimator", keys_of_an_estimator()),
         ("estimator.blocks", keys::<BlocksConfig>()),
         ("arming", keys::<ArmingConfig>()),
+        ("failsafe", keys::<FailsafeConfig>()),
         ("mission", keys::<MissionSource>()),
         ("mavlink", keys::<MavlinkConfig>()),
         ("signals", keys::<SignalsConfig>()),

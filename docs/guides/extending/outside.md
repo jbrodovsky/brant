@@ -76,6 +76,10 @@ are different then:
 - **The vehicle still needs a heading.** That comes from its magnetometer, unless you
   [name another source](#without-a-magnetometer).
 
+**It can also go without any source.** Tell the alignment where the vehicle is, with `PositionOrigin::Stated`, and its heading with
+`HeadingOrigin::Stated`. Then only the uncertainty of its navigation keeps it on the ground, or brings it down. In a local frame, an
+aircraft also needs `Commander::go_without_sources(true)`, or it waits for a source.
+
 While something is missing, `Disarmed::ready` says so, for instance "nothing from position source 1 in the last 5 s". `Disarmed::starts_from` is the source that it would start
 from now, or `None` at a [pose that you assign](#start-without-a-place-on-the-earth). **Look at it before you arm:** if the best source is silent, that is the next one.
 

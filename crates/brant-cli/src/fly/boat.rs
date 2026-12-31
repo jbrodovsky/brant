@@ -25,6 +25,7 @@ use super::mission_total::Medium;
 use super::mission_vehicle::{Hold, MissionVehicle};
 use super::navigation::EstimatorSetup;
 use super::sources::Sources;
+use super::start_uncertainty::Shown;
 use super::summary::FlightSummary;
 use super::vehicle::MissionStyle;
 use super::world::{Outages, Start, date, stated};
@@ -261,7 +262,34 @@ fn warning_with(config: &SailConfig, orders: Orders<'_>) -> Result<Option<String
     let expected: Time = match config.vehicle.kind {
         BoatKind::TwoPropellers => mission::expected::<Otter>(origin, speed, still, orders)?,
     };
-    Ok(warning_for("trip", expected, &config.output))
+    let warnings = [
+        no_position_warning(config),
+        warning_for("trip", expected, &config.output),
+    ];
+    let warnings: Vec<_> = warnings.into_iter().flatten().collect();
+    Ok((!warnings.is_empty()).then(|| warnings.join(". Also, ")))
+}
+
+/// What to say if nothing shows the boat where it is.
+fn no_position_warning(config: &SailConfig) -> Option<String> {
+    let sensors = config.sensors_on_board();
+    let (is_shown, missing) = match &config.local_frame {
+        Some(frame) => (
+            frame.pose.is_some(),
+            "Add `[navigation.pose]`, such as motion capture, tags or a lidar",
+        ),
+        None => (sensors.gnss.is_some(), "Add `[sensors.gnss]`"),
+    };
+    let log = if sensors.odometry.is_empty() {
+        ", or `[[sensors.odometry]]` to get farther"
+    } else {
+        ""
+    };
+    (!is_shown).then(|| {
+        format!(
+            "nothing shows the boat its position, so that gets more uncertain until `[failsafe]` stops the boat. {missing}{log}"
+        )
+    })
 }
 
 /// Where the boat is moored on the Earth.
@@ -303,7 +331,7 @@ pub(super) fn setup(config: &SailConfig, sources: Sources) -> Result<Setup<'_, O
     check_current(current, Otter::mission_style().speed, &source_fields)?;
     let on_board = config.sensors_on_board();
     refuse_camera(&on_board)?;
-    sensors::check_for_mission(&on_board, false)?;
+    let shown = Shown::on_the_earth(&on_board, false);
     let suite = sensors::suite(&on_board, sources, source_fields.seed)?;
     let source = Section::new("[source]");
     let magnetic_field = earth_magnetic_field(&start.place.to_ecef(), date(source_fields.date)?)
@@ -341,7 +369,9 @@ pub(super) fn setup(config: &SailConfig, sources: Sources) -> Result<Setup<'_, O
         wind_speed: current,
         estimator: estimator_setup(config, on_board, source_fields.date),
         arming: &config.arming,
-        start_sigmas: start_uncertainty::at_rest(&config.start_uncertainty)?,
+        failsafe: &config.failsafe,
+        shown,
+        start_sigmas: start_uncertainty::at_rest(&config.start_uncertainty, shown)?,
         guidance: &config.guidance,
         signals: config.signals.as_ref(),
         output: &config.output,
@@ -360,7 +390,7 @@ fn setup_in_a_harbour<'a>(
     let vehicle = Section::new("[vehicle]");
     let on_board = config.sensors_on_board();
     refuse_camera(&on_board)?;
-    frame.check_afloat(&on_board)?;
+    let shown = Shown::all(frame.shows_start());
     let surroundings = surroundings(source_fields)?;
     let water = water(
         &surroundings,
@@ -393,7 +423,9 @@ fn setup_in_a_harbour<'a>(
     let suite = frame.suite(&on_board, source_fields.seed)?;
     let world = Simulator::new(moored, suite, BoatActuators::default(), SimulatorConfig::default())
         .map_err(|error| section.refuse(error))?;
-    let site = LocalSite::new(frame, world.state(), style).map_err(|error| section.refuse(error))?;
+    let site = LocalSite::new(frame, &on_board, world.state(), style)
+        .map_err(|error| section.refuse(error))?
+        .told_by(&config.start_uncertainty);
     Ok(Setup {
         site: Site::Local(Box::new(site)),
         world,
@@ -411,7 +443,9 @@ fn setup_in_a_harbour<'a>(
         wind_speed: current,
         estimator: estimator_setup(config, on_board, source_fields.date),
         arming: &config.arming,
-        start_sigmas: start_uncertainty::in_a_harbour(&config.start_uncertainty)?,
+        failsafe: &config.failsafe,
+        shown,
+        start_sigmas: start_uncertainty::in_a_harbour(&config.start_uncertainty, shown)?,
         guidance: &config.guidance,
         signals: config.signals.as_ref(),
         output: &config.output,

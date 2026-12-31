@@ -122,7 +122,8 @@ gyro_bias_rad_s = 0.005
 ```
 
 `position_m`, `velocity_m_s`, `tilt_deg` and `heading_deg` are for `[[leg]]`, which begins in the air. With a mission, the vehicle
-measures them on the ground, and only the biases of its sensors are left to state. Those of its
+measures them on the ground, and only the biases of its sensors are left to state. Without GNSS or a magnetometer it can't, and
+[is told](any-sensors.md#say-what-nothing-measures) its position or its heading. Those of its
 gyroscopes and its barometer it measures, too. What you state for the gyroscopes then helps it to tell a bias from a movement.
 Only a simulation takes this table. A replay begins as its log does, so `brant` refuses the table there, also with `--replay`.
 

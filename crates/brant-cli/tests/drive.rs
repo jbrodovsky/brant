@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 use std::process::{self, Command};
 
 use brant_cli::config::{
-    DriveFile, DriveRouteConfig, DriveSource, LocalizationConfig, ManoeuvresConfig, MapConfig, MappingConfig,
-    MavlinkConfig, Output, PlaceConfig,
+    ArmingConfig, DriveFile, DriveRouteConfig, DriveSource, FailsafeConfig, LocalizationConfig, ManoeuvresConfig,
+    MapConfig, MappingConfig, MavlinkConfig, Output, PlaceConfig,
 };
 use brant_cli::drive::{
     Area, DriveConfig, DriveError, DriveStart, DriveSummary, ScanRecord, Stopped, Sweep, run, run_extended, run_with,
@@ -69,6 +69,8 @@ fn drive(plan: &str, goals: &[[f64; 2]], output: &Path) -> DriveConfig {
         mapping: MappingConfig::default(),
         localization: LocalizationConfig::default(),
         manoeuvres: ManoeuvresConfig::default(),
+        arming: ArmingConfig::default(),
+        failsafe: FailsafeConfig::default(),
         plan: FloorPlan::from_toml(plan).unwrap(),
         surroundings: Surroundings::default(),
         origin: None,
@@ -765,6 +767,8 @@ fn drive_with(sensors: &str, output: &Path) -> Result<DriveConfig, DriveError> {
         mapping: MappingConfig::default(),
         localization: LocalizationConfig::default(),
         manoeuvres: ManoeuvresConfig::default(),
+        arming: ArmingConfig::default(),
+        failsafe: FailsafeConfig::default(),
         motion: by_file.motion,
         lidar: by_file.lidar,
         ..drive(TWO_ROOMS, &[[3.0, 7.0]], output)

@@ -12,10 +12,11 @@ use strapdown_physics::{BodyState, PoseErrors, SensorSuite, StartPlace};
 
 use super::error::{FlightError, Section};
 use super::sensors;
+use super::start_uncertainty;
 use super::world::Outages;
 use crate::config::{
     ArmingConfig, EstimatorConfig, EstimatorKind, LocalFrameConfig, NavigationStartConfig, PoseSensorConfig,
-    SensorsConfig,
+    SensorsConfig, StartUncertaintyConfig,
 };
 use crate::planar::start_on;
 
@@ -128,34 +129,14 @@ impl LocalFrame {
             && Self::check_faults(faults).is_ok()
     }
 
-    /// Refuses a vehicle in the air that nothing shows its height or its place. It would never take off.
-    pub(super) fn check_in_the_air(&self, sensors: &SensorsConfig) -> Result<(), FlightError> {
-        if self.pose.is_none() {
-            let problem = "it is missing. In a local frame, a multirotor needs something that shows its position all the time. \
-                           Its `kind` is `motion-capture`, `tags` or `flat-lidar`";
-            return Err(Section::new("[navigation.pose]").refuse(problem));
-        }
-        if !self.shows_height && sensors.range.is_none() && sensors.baro.is_none() {
-            let problem = "range: nothing shows the height. Add `[sensors.range]` or `[sensors.baro]`";
-            return Err(Section::new("[sensors]").refuse(problem));
-        }
-        Ok(())
+    /// Whether the vehicle finds its start with a source. If there is none, or the config says so, it is told.
+    pub(super) const fn shows_start(&self) -> bool {
+        self.pose.is_some() && !self.is_assigned
     }
 
-    /// Refuses a boat that can't find its start, or that only has its IMU.
-    pub(super) fn check_afloat(&self, sensors: &SensorsConfig) -> Result<(), FlightError> {
-        if self.pose.is_none() && !self.is_assigned {
-            let problem = "it is missing. In a local frame, a boat finds its start with it: its `kind` is `motion-capture`, `tags` \
-                           or `flat-lidar`. Or tell the boat its start in `[navigation.start]`, with `assigned = true`, and add \
-                           `[[sensors.odometry]]`";
-            return Err(Section::new("[navigation.pose]").refuse(problem));
-        }
-        if self.pose.is_none() && sensors.odometry.is_empty() {
-            let problem = "odometry: with an IMU alone, the boat is lost within seconds. Add `[[sensors.odometry]]` \
-                           or `[navigation.pose]`";
-            return Err(Section::new("[sensors]").refuse(problem));
-        }
-        Ok(())
+    /// Whether something shows the position and the height in flight.
+    const fn has_sources(&self, sensors: &SensorsConfig) -> bool {
+        self.pose.is_some() && (self.shows_height || sensors.range.is_some() || sensors.baro.is_some())
     }
 }
 
@@ -174,7 +155,7 @@ pub(super) struct LocalStyle<P> {
     pub(super) pilot: P,
     /// Of the missions.
     pub(super) speed: Velocity,
-    /// `[arming]` can only make them stricter.
+    /// From when on it doesn't set out, unless `[arming]` says something else.
     pub(super) health: HealthLimits,
     pub(super) lost: LostLimits,
     /// How high above the start it returns at least.
@@ -193,11 +174,18 @@ pub(super) struct LocalSite<P> {
     /// Which source shows the start, if the autopilot isn't told.
     source: Option<SourceId>,
     pub(super) hides_height: bool,
+    /// Whether something shows the position and the height in flight. If not, the vehicle doesn't wait for that.
+    pub(super) has_sources: bool,
 }
 
 impl<P> LocalSite<P> {
     /// That of a vehicle which is at `truth`.
-    pub(super) fn new(frame: &LocalFrame, truth: &BodyState, style: LocalStyle<P>) -> Result<Self, NavError> {
+    pub(super) fn new(
+        frame: &LocalFrame,
+        sensors: &SensorsConfig,
+        truth: &BodyState,
+        style: LocalStyle<P>,
+    ) -> Result<Self, NavError> {
         let plane = TangentPlane::local();
         Ok(Self {
             style,
@@ -207,9 +195,18 @@ impl<P> LocalSite<P> {
                 heading: (plane.axes().inverse() * truth.attitude).roll_pitch_heading().heading,
                 ..LocalPose::default()
             },
-            source: (!frame.is_assigned).then_some(POSE),
+            source: frame.shows_start().then_some(POSE),
             hides_height: !frame.shows_height,
+            has_sources: frame.has_sources(sensors),
         })
+    }
+
+    /// The same whose start is as uncertain as the config says.
+    pub(super) fn told_by(self, uncertainty: &StartUncertaintyConfig) -> Self {
+        Self {
+            pose: start_uncertainty::told(uncertainty, self.pose),
+            ..self
+        }
     }
 
     pub(super) fn alignment(&self, noise: &InsNoise, biases: BiasSigmas) -> Result<LocalAlignment, NavError> {

@@ -66,9 +66,12 @@ It is told this. With `assigned = false`, it isn't, and has to find out by `[nav
 `[source.start]` and `date` can go, because they are about the Earth. So can `[sensors]`: a multirotor then has an IMU, a barometer and a
 range finder, and a boat an IMU. GNSS and a magnetometer are refused.
 
-- **A multirotor needs `[navigation.pose]`,** and a `[mission]` or a `[mavlink]`. A fixed-wing, legs, `[route]`, more than one
+- **A multirotor needs a `[mission]` or a `[mavlink]`.** Without `[navigation.pose]` it is lost, and comes down, within seconds. A fixed-wing, legs, `[route]`, more than one
   IMU and [`brant doctor budget`](doctor.md) need the Earth.
-- **A boat needs a `[mission]` or a `[mavlink]`, too.** It can go without `[navigation.pose]` if it has an assigned start and `[[sensors.odometry]]`. Its position then gets worse all the time.
+- **A boat needs a `[mission]` or a `[mavlink]`, too.** Without `[navigation.pose]`, its position gets worse all the time, and much slower with
+  `[[sensors.odometry]]`.
+- **Without `[navigation.pose]`, the vehicle is told its start,** whatever `assigned` says. [Choose any sensors](any-sensors.md) has the limits
+  on how uncertain it can be.
 
 `examples/room.toml` is a whole flight, and `examples/harbour.toml` a trip:
 
@@ -162,9 +165,7 @@ error: [source.start]: it is missing. On the Earth, the start needs `latitude_de
 ## Limits
 
 - **Only simulated vehicles have moved in either frame.** The errors of a real source of poses last longer than from one fix to the next.
-- **The limits in `[arming]` only count in a local frame if they are stricter** than those
-  [for a room or a harbour](../../concepts/missions.md#in-a-room-or-a-harbour). `most_imu_noise` is refused there, because nothing measures
-  the noise.
+- **`most_imu_noise` in `[arming]` is refused in a local frame,** because nothing measures the noise there.
 - **Of `[estimator]`, a local frame only uses** the `name`, the noise of the IMU and, for a multirotor, that of the barometer. The `kind` has
   to be `"ekf"`.
 - **Log replay uses the frame in the recording.** Use [`brant drive --replay`](drive.md) to replay lidar and odometry from a drive.

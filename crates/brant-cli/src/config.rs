@@ -16,6 +16,7 @@
 
 mod drive;
 mod flight;
+mod limits;
 mod local;
 mod mavlink;
 mod mission;
@@ -51,11 +52,12 @@ pub use drive::{
     ZoneConfig,
 };
 pub use flight::{
-    ArmingConfig, ControllerConfig, FixedWingResponseConfig, FlightConfig, FlightSource, FlightVehicleConfig,
-    GUIDANCE_PARAMETERS, GnssDriftConfig, GuidanceConfig, ImuFailureConfig, ImuFailureKind, LegConfig, MissionSource,
+    ControllerConfig, FixedWingResponseConfig, FlightConfig, FlightSource, FlightVehicleConfig, GUIDANCE_PARAMETERS,
+    GnssDriftConfig, GuidanceConfig, ImuFailureConfig, ImuFailureKind, LegConfig, MissionSource,
     MultirotorResponseConfig, OrbitDirection, OutageConfig, StartConfig, StartUncertaintyConfig, VehicleConfig,
     VehicleKind, WindConfig, guidance_parameter,
 };
+pub use limits::{ArmingConfig, FailsafeConfig};
 pub use local::{LocalFrameConfig, LocalStartConfig, PoseSensorConfig};
 pub use mavlink::{MavlinkConfig, OdometryConfig};
 pub(crate) use mission::geofences;

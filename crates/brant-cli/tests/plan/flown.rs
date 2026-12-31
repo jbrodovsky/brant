@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 
 use brant_cli::config::{
-    ArmingConfig, ControllerConfig, Date, EstimatorConfig, EstimatorKind, FlightConfig, FlightSource,
+    ArmingConfig, ControllerConfig, Date, EstimatorConfig, EstimatorKind, FailsafeConfig, FlightConfig, FlightSource,
     FlightVehicleConfig, GuidanceConfig, LegConfig, Output, StartConfig, VehicleKind, WindConfig,
 };
 use strapdown::uom::si::f64::{Angle, Length};
@@ -70,6 +70,7 @@ fn flight(map: &Map, route: &[[f64; 3]], bearing: f64, guidance: GuidanceConfig,
         mission: None,
         mavlink: None,
         arming: ArmingConfig::default(),
+        failsafe: FailsafeConfig::default(),
         start_uncertainty: brant_cli::config::StartUncertaintyConfig::default(),
         local_frame: None,
         signals: None,

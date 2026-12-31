@@ -9,9 +9,10 @@ use super::navigation::not_on_the_earth;
 use super::sections::{numbered_sections, part_section};
 use super::sensors::SensorsSection;
 use super::{
-    ConfigError, DriveRouteConfig, EstimatorConfig, EstimatorSection, FrameKind, HasEstimator, ImuChipConfig,
-    LocalizationConfig, ManoeuvresConfig, MappingConfig, MavlinkConfig, MocapConfig, NavigationConfig, OutageConfig,
-    Output, Read, ReceiverConfig, SensorsConfig, SignalsConfig, StartHeadingConfig, parts, read_file_and,
+    ArmingConfig, ConfigError, DriveRouteConfig, EstimatorConfig, EstimatorSection, FailsafeConfig, FrameKind,
+    HasEstimator, ImuChipConfig, LocalizationConfig, ManoeuvresConfig, MappingConfig, MavlinkConfig, MocapConfig,
+    NavigationConfig, OutageConfig, Output, Read, ReceiverConfig, SensorsConfig, SignalsConfig, StartHeadingConfig,
+    parts, read_file_and,
 };
 use crate::extension::{Extended, Extension};
 
@@ -118,6 +119,12 @@ pub struct DriveFile {
     /// How its autopilot drives the mission of a ground station, and when the robot counts as still.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub manoeuvres: Option<ManoeuvresConfig>,
+    /// How well the robot has to know where it is before it sets out.
+    /// Unit: none (dimensionless or a table). Default: `ArmingConfig::default()`.
+    pub arming: ArmingConfig,
+    /// How uncertain its navigation can get on the way before it stops.
+    /// Unit: none (dimensionless or a table). Default: `FailsafeConfig::default()`.
+    pub failsafe: FailsafeConfig,
     /// Writes what is on the wires of the control loops into the log, for a program that shows them. Without it, the log
     /// has nothing about them.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
@@ -161,6 +168,8 @@ impl DriveFile {
             mapping: None,
             localization: None,
             manoeuvres: None,
+            arming: ArmingConfig::USUAL,
+            failsafe: FailsafeConfig::USUAL,
             signals: None,
             output: Output::new(folder),
         }
@@ -194,6 +203,8 @@ impl DriveFile {
             mapping: None,
             localization: None,
             manoeuvres: None,
+            arming: ArmingConfig::USUAL,
+            failsafe: FailsafeConfig::USUAL,
             signals: None,
             output: Output::new(folder),
         }
@@ -310,6 +321,12 @@ pub(super) struct DriveSections {
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     manoeuvres: Option<ManoeuvresConfig>,
     #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    arming: ArmingConfig,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    failsafe: FailsafeConfig,
+    #[serde(default)]
     /// Writes what is on the wires of the control loops into the log, for a program that shows them. Without it, the log
     /// has nothing about them.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
@@ -392,6 +409,8 @@ impl DriveSections {
             mapping: self.mapping,
             localization: self.localization,
             manoeuvres: self.manoeuvres,
+            arming: self.arming,
+            failsafe: self.failsafe,
             signals: self.signals,
             output: self.output,
         })

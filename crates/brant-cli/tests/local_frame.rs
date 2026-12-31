@@ -7,10 +7,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use brant_cli::config::{
-    ArmingConfig, BaroConfig, ControllerConfig, CurrentConfig, Date, EstimatorConfig, EstimatorKind, FlightConfig,
-    FlightSource, FlightVehicleConfig, GnssConfig, GuidanceConfig, LegConfig, LocalFrameConfig, LocalStartConfig,
-    MissionSource, OdometryKind, OdometrySensorConfig, OutageConfig, Output, PoseSensorConfig, SailConfig, SailSource,
-    SensorsConfig, StartConfig, VehicleKind, WavesConfig, WindConfig,
+    ArmingConfig, BaroConfig, ControllerConfig, CurrentConfig, Date, EstimatorConfig, EstimatorKind, FailsafeConfig,
+    FlightConfig, FlightSource, FlightVehicleConfig, GnssConfig, GuidanceConfig, LegConfig, LocalFrameConfig,
+    LocalStartConfig, MissionSource, OdometryKind, OdometrySensorConfig, OutageConfig, Output, PoseSensorConfig,
+    SailConfig, SailSource, SensorsConfig, StartConfig, VehicleKind, WavesConfig, WindConfig,
 };
 use brant_cli::fly::{FlightError, FlightSummary};
 use brant_cli::{fly, sail};
@@ -120,6 +120,7 @@ fn in_a_room(name: &str, frame: LocalFrameConfig) -> FlightConfig {
         mavlink: None,
         route: None,
         arming: ArmingConfig::default(),
+        failsafe: FailsafeConfig::default(),
         start_uncertainty: brant_cli::config::StartUncertaintyConfig::default(),
         local_frame: Some(frame),
         signals: None,
@@ -357,7 +358,7 @@ fn a_boat_sails_a_mission_in_a_harbour() {
             towards_deg: 90.0,
         });
         sail::check(&config).unwrap();
-        assert_eq!(sail::warning(&config).unwrap(), None);
+        assert_eq!(sail::warning(&config).unwrap().is_some(), name == "log");
         let summary = sail::run(&config).unwrap();
         assert_went_well(&summary);
         assert!(
@@ -422,13 +423,7 @@ fn what_a_flight_in_a_room_cant_use_is_refused() {
     let seen = LocalFrameConfig::seen_by(PoseSensorConfig::flat_lidar());
     let good = in_a_room("refused", seen);
     fly::check(&good).unwrap();
-    let cases: [(&str, Change); 16] = [
-        ("[navigation.pose]", |config| {
-            config.local_frame = Some(LocalFrameConfig::default());
-        }),
-        ("[navigation.pose]", |config| {
-            config.local_frame = Some(LocalFrameConfig::assigned(LocalStartConfig::default()));
-        }),
+    let cases: [(&str, Change); 13] = [
         ("[navigation.start]: north_m", |config| {
             config.local_frame.as_mut().unwrap().start.north_m = 6e6;
         }),
@@ -455,9 +450,6 @@ fn what_a_flight_in_a_room_cant_use_is_refused() {
                 gnss: Some(GnssConfig::default()),
                 ..SensorsConfig::indoors()
             });
-        }),
-        ("[sensors]: range", |config| {
-            config.sensors = Some(SensorsConfig::only_imu());
         }),
         ("[sensors]: imu", |config| {
             let mut sensors = SensorsConfig::indoors();
@@ -511,11 +503,14 @@ fn what_a_flight_in_a_room_cant_use_is_refused() {
     fly::check(&config).unwrap();
 }
 
+/// Its navigation is lost after a while, and then it stops its propellers.
 #[test]
-fn a_boat_with_only_an_imu_is_refused() {
+fn a_boat_with_only_an_imu_is_warned_and_sets_out() {
     let config = in_a_harbour("only_imu", LocalFrameConfig::assigned(LocalStartConfig::default()));
-    let refused = refusal(sail::check(&config));
-    assert!(refused.starts_with("[sensors]: odometry"), "{refused}");
+    let warning = sail::warning(&config).unwrap().unwrap();
+    assert!(warning.contains("[navigation.pose]"), "{warning}");
+    let summary = sail::run(&config).unwrap();
+    assert!(summary.mission.unwrap().failsafes.iter().next().is_some());
 }
 
 #[test]
