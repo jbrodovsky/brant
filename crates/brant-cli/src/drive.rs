@@ -120,6 +120,8 @@ use summary::ErrorTotal;
 
 /// How long the robot stands still at first, in steps of its simulation.
 const STEPS_AT_REST: u32 = 20;
+/// The names of all files that a drive writes.
+pub(crate) const OUTPUTS: [&str; 5] = ["drive.mcap", "track.svg", "map.record", "map.yaml", "map.pgm"];
 /// How long back it knows how it has moved. A turn of the lidar takes a tenth of a second.
 const HISTORY: Micros = Micros(500_000);
 /// What the guide says counts for so long after the last scan. The collision guard waits as long.
