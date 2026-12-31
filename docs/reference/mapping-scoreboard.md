@@ -18,13 +18,15 @@ whole way after the last correction: the map is made from that.
 
 | Recording | Way | Wheels alone | On the way: Brant | slam_toolbox | At the end: Brant | slam_toolbox |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `2012-01-25-12-14-25-part1` | 348 m | 789 | 26 (87) | **12** (27) | 19 (45) | **9** (28) |
-| `2012-01-25-12-33-29-part1` | 239 m | 432 | 189 (466) | **21** (61) | 181 (492) | **10** (28) |
-| `2012-01-27-07-37-01-part1` | 46 m | 40 | 16 (28) | **10** (18) | 14 (27) | **10** (17) |
-| `2012-01-27-07-37-01-part3` | 47 m | 54 | 6 (21) | **3** (9) | 7 (19) | **3** (7) |
-| `2012-04-02-10-54-41-part1` | 607 m | 3169 | 240 (665) | **21** (58) | 125 (693) | **12** (32) |
-| `2012-04-06-11-15-29-part1` | 203 m | 964 | 27 (63) | **19** (55) | **21** (71) | **21** (49) |
-| `2012-04-06-11-28-12-part1` | 594 m | 2259 | **29** (83) | 47 (125) | **14** (58) | 15 (44) |
+| `2012-01-25-12-14-25-part1` | 348 m | 789 | 26 (87) | **12** (27) | 19 (45) | **10** (29) |
+| `2012-01-25-12-33-29-part1` | 239 m | 432 | 189 (466) | **21** (61) | 188 (460) | **11** (27) |
+| `2012-01-27-07-37-01-part1` | 46 m | 40 | 16 (28) | **10** (18) | 16 (28) | **10** (18) |
+| `2012-01-27-07-37-01-part3` | 47 m | 54 | 6 (21) | **3** (9) | 6 (20) | **3** (8) |
+| `2012-04-02-10-54-41-part1` | 607 m | 3169 | 240 (665) | **21** (58) | 227 (625) | **14** (29) |
+| `2012-04-06-11-15-29-part1` | 203 m | 964 | 27 (63) | **19** (55) | 28 (66) | **19** (55) |
+| `2012-04-06-11-28-12-part1` | 594 m | 2259 | **29** (83) | 47 (125) | **15** (58) | 16 (45) |
+
+Of the times that count in a recording, the finished way covers these parts: that of Brant 97.1 to 100.0% and that of slam_toolbox 96.9 to 99.7%.
 
 <!-- Errors ends -->
 
@@ -71,7 +73,11 @@ drift by metres.
 - **Both get the same:** every scan, and the poses of the wheels. slam_toolbox gets these 100 times a second, as on the robot, and both know where the lidar is on
   the robot.
 - **Both have the settings that they come with.** For slam_toolbox 2.8.5 these are `mapper_params_online_sync.yaml`, with which it leaves out no scan.
-- **Both are scored alike.** The way is laid over the published one as well as possible, turned and moved but not stretched.
+- **Both are scored alike.** The way is laid over the published one as well as possible, turned and moved but not stretched. On the way, that is
+  at each scan.
+- **At the end, both are scored at the same times:** those of the published places that both ways cover. A finished way has only a place every half metre with Brant and
+  every metre with slam_toolbox, and it ends at the last of them. In between, the robot goes as its wheels say, turned and moved so that it comes to both places. That is off by 0.5 to 2 cm (RMS) of its own:
+  so far off is the published way itself if only those places of it are kept.
 - **slam_toolbox runs as a program of its own,** in ROS 2 Jazzy. It is under the LGPL. Nothing of it or of ROS is in Brant, and Brant doesn't need either.
 
 ### Run it yourself

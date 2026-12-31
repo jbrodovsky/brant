@@ -114,6 +114,48 @@ def test_places_that_slide_and_jump_back_count_for_nobody():
     assert ways.score(way(), reference, way()).worst < 1e-9
 
 
+def test_between_two_places_the_robot_goes_as_its_wheels_say():
+    # It stands for a minute in the middle, and the wheels turn away. The program has axes of its own, and few places.
+    going, standing = way(), way()[299]
+    stands = np.column_stack([np.arange(29.95, 90.0, 0.1), np.tile(standing[1:], (601, 1))])
+    truth = np.concatenate([going[:300], stands, going[300:] + np.array([60.0, 0, 0, 0])])
+    steps = np.diff(truth[:, 1:3], axis=0, prepend=truth[:1, 1:3])
+    turn = 0.003 * np.cumsum(np.linalg.norm(steps, axis=1))
+    x, y = steps.T
+    steps = np.column_stack([np.cos(turn) * x - np.sin(turn) * y, np.sin(turn) * x + np.cos(turn) * y])
+    wheels = np.column_stack([truth[:, 0], np.cumsum(steps, axis=0), truth[:, 3] + turn])
+    places = np.concatenate([truth[5:300:10], truth[901:-5:10]])[:, :3] @ np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]])
+    filled = ways.filled_in(places, truth[:, 0], wheels)
+    known = np.isfinite(filled[:, 0])
+    assert (known == ((truth[:, 0] >= places[0, 0]) & (truth[:, 0] <= places[-1, 0]))).all()
+    assert ways.score_at(truth[known, 0], filled[known], truth).worst < 0.03
+    straight = ways.at(truth[known, 0], np.column_stack([places, places[:, 0]]))[:, :2]
+    assert ways.score_at(truth[known, 0], straight, truth).worst > 0.25
+
+
+def test_all_programs_are_scored_at_the_same_times(tmp_path):
+    truth = way()
+    of = tmp_path / "recordings/one"
+    of.mkdir(parents=True)
+    np.savetxt(of / "odometry.csv", truth, delimiter=",")
+    lidar = truth + ways.FORWARD_M * np.column_stack(
+        [0 * truth[:, 0], np.cos(truth[:, 3]), np.sin(truth[:, 3]), 0 * truth[:, 0]]
+    )
+    np.savetxt(of / "reference.csv", lidar * np.array([1e6, 1, 1, 1]), delimiter=",")
+    # One is far off at the end, but the other doesn't know anything of that part.
+    off = truth.copy()
+    off[500:, 1] += 5
+    for program, final in (("brant", off), ("slam_toolbox", truth[:500])):
+        out = tmp_path / program / "one"
+        out.mkdir(parents=True)
+        np.savetxt(out / "live.csv", truth, delimiter=",")
+        np.savetxt(out / "final.csv", final, delimiter=",")
+        (out / "cost.json").write_text('{"processor_s": 1, "memory_mb": 1}')
+    results = slam.score(tmp_path, "one").results
+    assert results["brant"].covered == 1.0 and results["slam_toolbox"].covered == pytest.approx(5 / 6, abs=0.01)
+    assert all(result.final.worst < 1e-6 for result in results.values())
+
+
 def test_a_program_that_fails_is_no_result():
     assert ways.measure(["true"]).memory_mb > 0
     with pytest.raises(ways.subprocess.CalledProcessError):
