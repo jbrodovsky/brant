@@ -261,7 +261,7 @@ impl AttitudeTuning {
         let stiffness = self.attitude + self.integral;
         let about = |inertia: f64| {
             let lost = inertia * self.attitude * self.integral / (self.rate * stiffness);
-            (self.rate - lost) / (2.0 * (inertia * stiffness).sqrt())
+            (self.rate - lost) / (2.0 * libm::sqrt(inertia * stiffness))
         };
         about(inertia_kg_m2.m11).min(about(inertia_kg_m2.m22))
     }
