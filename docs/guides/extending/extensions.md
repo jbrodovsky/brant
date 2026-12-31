@@ -33,6 +33,9 @@ that needs a first guess, such as one that compares what it sees with a map, sta
 The solution is in the frame of `RunStart::plane`: on the Earth, or in the local frame of a room or a field. A mission and a trip
 have none until the vehicle is armed.
 
+`RunStart::kind` says whether the vehicle flies, drives or sails. If your extension isn't made for one of them, return an error from
+`begin`.
+
 ### Make it a program
 
 `cli::run` is the whole command line of `brant`, so your program takes the same commands and options:
