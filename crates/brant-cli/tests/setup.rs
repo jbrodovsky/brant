@@ -11,15 +11,16 @@ use std::process::{Command, Output, Stdio};
 
 use brant_cli::config::{
     AirspeedConfig, ArmingConfig, BaroConfig, BiasBlock, BlocksConfig, BoatConfig, CameraSensorConfig,
-    ControllerConfig, CurrentConfig, DriveFile, DriveRouteConfig, DriveSource, EstimatorConfig, FenceConfig,
-    FixedWingResponseConfig, FlightConfig, FlightSource, FlightVehicleConfig, GnssConfig, GoalConfig, GroundConfig,
-    GuidanceConfig, HeightsConfig, HillConfig, ImuChipConfig, ImuConfig, ImuFailureConfig, ImuFailureKind, ItemConfig,
-    LegConfig, LidarSensorConfig, LocalFrameConfig, MagConfig, MapConfig, MavlinkConfig, MissionConfig, MissionSource,
-    MountingConfig, MultirotorResponseConfig, NavigationConfig, NavigationStartConfig, OdometryConfig, OdometryKind,
-    OdometrySensorConfig, OriginConfig, OutageConfig, PlaceConfig, PoseConfig, PoseSensorConfig, RangeConfig,
-    ReceiverConfig, RecordConfig, RobotConfig, RouteConfig, RouteStartConfig, SailConfig, SailSource, SensorsConfig,
-    SignalsConfig, StartConfig, StartHeadingConfig, SteeringConfig, TagConfig, TagUncertaintyConfig, TagsConfig,
-    ToldImuConfig, VehicleConfig, WavesConfig, WindConfig, ZoneConfig,
+    ControllerConfig, CoverConfig, CurrentConfig, DockConfig, DriveFile, DriveRouteConfig, DriveSource,
+    EstimatorConfig, FenceConfig, FixedWingResponseConfig, FlightConfig, FlightSource, FlightVehicleConfig, GnssConfig,
+    GoalConfig, GroundConfig, GuidanceConfig, HeightsConfig, HillConfig, ImuChipConfig, ImuConfig, ImuFailureConfig,
+    ImuFailureKind, ItemConfig, LaneConfig, LegConfig, LidarSensorConfig, LocalFrameConfig, MagConfig, MapConfig,
+    MavlinkConfig, MissionConfig, MissionSource, MountingConfig, MultirotorResponseConfig, NavigationConfig,
+    NavigationStartConfig, OdometryConfig, OdometryKind, OdometrySensorConfig, OriginConfig, OutageConfig, PlaceConfig,
+    PoseConfig, PoseSensorConfig, RangeConfig, ReceiverConfig, RecordConfig, RobotConfig, RouteConfig,
+    RouteStartConfig, SailConfig, SailSource, SensorsConfig, SignalsConfig, StartConfig, StartHeadingConfig,
+    SteeringConfig, TagConfig, TagUncertaintyConfig, TagsConfig, ToldImuConfig, VehicleConfig, WavesConfig, WindConfig,
+    ZoneConfig,
 };
 use brant_cli::drive::{self, DriveConfig};
 use brant_cli::fly;
@@ -286,6 +287,9 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
         ("route", keys::<DriveRouteConfig>()),
         ("goal", keys::<PlaceConfig>()),
         ("zone", keys::<ZoneConfig>()),
+        ("lane", keys::<LaneConfig>()),
+        ("cover", keys::<CoverConfig>()),
+        ("dock", keys::<DockConfig>()),
         ("mavlink", keys::<MavlinkConfig>()),
         ("signals", keys::<SignalsConfig>()),
         ("output", keys::<brant_cli::config::Output>()),

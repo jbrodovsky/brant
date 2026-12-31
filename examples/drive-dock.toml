@@ -1,0 +1,35 @@
+# The robot of drive.toml comes to a goal in the office, and then goes onto its charger:
+#
+#     brant drive examples/drive-dock.toml
+#
+# Paths are relative to the folder in which the command runs.
+
+[source]
+kind = "simulator"
+seed = 1
+
+[vehicle]
+kind = "differential-drive"
+
+[[sensors.odometry]]
+kind = "wheels"
+
+[sensors.lidar]
+model = "small"
+
+[[goal]]
+north_m = 7.5
+east_m = 9.5
+
+# The charger is in the room in the south-west, at its western wall. This is where the robot is when it charges, in metres and degrees
+# on the floor plan.
+[dock]
+north_m = 3.0
+east_m = 0.45
+heading_deg = 270.0
+# What the lidar sees of the charger: a plate of 30 cm, 15 cm ahead of the middle of the docked robot, with two wings. Each corner is
+# [ahead, right] of the robot, in metres.
+shape_m = [[0.05, -0.25], [0.15, -0.15], [0.15, 0.15], [0.05, 0.25]]
+
+[output]
+folder = "target/drive-dock"

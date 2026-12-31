@@ -13,7 +13,7 @@ from brant_scoreboard.scores import CONDITIONS, EVERY_FIX, OUTAGES, Score, bette
 from brant_scoreboard.survey import LONG_S, Survey
 
 PAGE = BRANT / "docs/reference/scoreboard.md"
-BEGIN = "<!-- {} begins: `just scoreboard` writes it -->"
+BEGIN = "<!-- {} begins: `{}` writes it -->"
 END = "<!-- {} ends -->"
 
 Scores = dict[tuple[str, tuple[str, ...]], FlightScores]
@@ -159,10 +159,10 @@ def revision() -> str:
     return f"strapdown at [`{STRAPDOWN_REVISION[:12]}`]({STRAPDOWN}/tree/{STRAPDOWN_REVISION})."
 
 
-def fill(text: str, parts: dict[str, str]) -> str:
-    """Puts each of `parts` between its marks in `text`."""
+def fill(text: str, parts: dict[str, str], command: str = "just scoreboard") -> str:
+    """Puts each of `parts` between its marks in `text`, which name the command that writes it."""
     for name, part in parts.items():
-        begin, end = BEGIN.format(name), END.format(name)
+        begin, end = BEGIN.format(name, command), END.format(name)
         if text.count(begin) != 1 or text.count(end) != 1:
             raise ValueError(f"the page needs one place for {name!r}")
         before, rest = text.split(begin)

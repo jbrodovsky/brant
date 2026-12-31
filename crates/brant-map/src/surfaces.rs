@@ -3,6 +3,7 @@
 use strapdown::nalgebra::{Matrix2, Rotation2, SymmetricEigen, Vector2, try_convert};
 
 use crate::place::Place;
+use crate::points::ScanPoints;
 
 /// Which way a wall runs is found from the points within this many metres, or from two on each side if they are farther apart.
 const PIECE: f64 = 0.2;
@@ -12,6 +13,8 @@ const LARGEST_GAP: f64 = 0.6;
 const ROUGHEST: f64 = 0.03;
 /// How many times longer than thick a piece of wall has to be.
 const STRAIGHTEST: f64 = 4.0;
+/// Within this sine of its angle to a wall, a ray may see either side. The direction of a piece is off by a few degrees.
+const SIDEWAYS: f64 = 0.1;
 /// The side of the squares in which pieces are looked up.
 const SQUARE: f64 = 0.25;
 /// Larger rooms get larger squares, so that there are never more than this many along a side.
@@ -22,11 +25,25 @@ const MOST_SQUARES: f64 = 512.0;
 pub(crate) struct Surface {
     /// A point on it.
     pub(crate) point: Vector2<f64>,
-    /// The unit vector across it.
+    /// The unit vector across it. If a scan saw it, this points to the side from which that was.
     pub(crate) normal: Vector2<f64>,
 }
 
 impl Surface {
+    /// The same piece with its normal towards the `lidar` that saw it.
+    fn towards(self, lidar: Vector2<f64>) -> Self {
+        let is_away = self.normal.dot(&(self.point - lidar)) > 0.0;
+        Self {
+            normal: if is_away { -self.normal } else { self.normal },
+            ..self
+        }
+    }
+
+    /// Whether something that looks in this direction sees the side of it that was seen before. Along the wall, that may be so.
+    fn faces(&self, direction: Vector2<f64>) -> bool {
+        self.normal.dot(&direction) < SIDEWAYS * direction.norm()
+    }
+
     /// The same piece, as seen from where the robot that saw it is at `robot`.
     pub(crate) fn seen_from(&self, robot: &Place) -> Self {
         Self {
@@ -48,9 +65,11 @@ pub(crate) struct Surfaces {
     surfaces: Vec<Surface>,
 }
 
-/// The pieces of wall that a scan saw. The points are in the order in which they were measured.
-pub(crate) fn surfaces_of(points: &[Vector2<f64>]) -> Vec<Surface> {
-    let one = |at| surface_at(points, at);
+/// The pieces of wall that a scan saw.
+pub(crate) fn surfaces_of(scan: &ScanPoints) -> Vec<Surface> {
+    // They are in the order in which they were measured.
+    let points = scan.points();
+    let one = |at| Some(surface_at(points, at)?.towards(scan.sensor()));
     (0..points.len()).filter_map(one).collect()
 }
 
@@ -169,9 +188,12 @@ impl Surfaces {
             .filter(move |(_, distance)| *distance < reach * reach)
     }
 
-    /// The piece of wall that is nearest to a point, if one is within `reach`, which is at most the side of a square.
-    pub(crate) fn nearest(&self, point: Vector2<f64>, reach: f64) -> Option<&Surface> {
+    /// The piece of wall that is nearest to a point, if one is within `reach`, which is at most the side of a square. If the point was
+    /// `seen` in some direction, pieces that were seen from their other side don't count: a wall between two rooms has two sides, a few
+    /// centimetres apart.
+    pub(crate) fn nearest(&self, point: Vector2<f64>, reach: f64, seen: Option<Vector2<f64>>) -> Option<&Surface> {
         self.within(point, reach)
+            .filter(|(surface, _)| seen.is_none_or(|direction| surface.faces(direction)))
             .min_by(|(_, one), (_, other)| one.total_cmp(other))
             .map(|(surface, _)| surface)
     }
@@ -185,8 +207,19 @@ fn number(of: f64) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Surfaces, surfaces_of};
+    use super::{Surface, Surfaces};
+    use crate::points::ScanPoints;
+    use strapdown::Micros;
     use strapdown::nalgebra::Vector2;
+
+    /// What a lidar in the middle of the robot sees.
+    fn surfaces_of(points: &[Vector2<f64>]) -> Vec<Surface> {
+        seen_by(Vector2::zeros(), points)
+    }
+
+    fn seen_by(lidar: Vector2<f64>, points: &[Vector2<f64>]) -> Vec<Surface> {
+        super::surfaces_of(&ScanPoints::from_parts(Micros(0), lidar, points.to_vec()))
+    }
 
     /// Two walls that meet at a right angle, a point each 5 cm.
     fn corner() -> Vec<Vector2<f64>> {
@@ -232,13 +265,40 @@ mod tests {
                 .iter()
                 .map(|surface| distance(surface.point))
                 .fold(f64::INFINITY, f64::min);
-            let found = sorted.nearest(point, 0.25).map(|surface| distance(surface.point));
+            let found = sorted.nearest(point, 0.25, None).map(|surface| distance(surface.point));
             assert_eq!(found, Some(nearest).filter(|nearest| *nearest < 0.25), "{point}");
         }
     }
 
     #[test]
+    fn a_wall_is_only_found_from_the_side_from_which_it_was_seen() {
+        // Two metres ahead of the lidar.
+        let wall: Vec<_> = (0..40)
+            .map(|step| Vector2::new(2.0, f64::from(step) * 0.05 - 1.0))
+            .collect();
+        let sorted = Surfaces::new(&surfaces_of(&wall));
+        let from = |direction| sorted.nearest(Vector2::new(2.05, 0.0), 0.2, Some(direction)).is_some();
+        assert!(from(Vector2::new(1.0, 0.5)) && !from(Vector2::new(-1.0, 0.5)));
+        assert!(from(Vector2::new(-0.05, 1.0)), "along it, nobody can tell");
+    }
+
+    #[test]
+    fn the_side_of_a_wall_is_the_one_that_the_lidar_sees_and_not_the_middle_of_the_robot() {
+        // The robot is halfway through a door, in line with the wall beside it: the lidar at its front is 30 cm past the wall.
+        let wall: Vec<_> = (0..40)
+            .map(|step| Vector2::new(0.1, f64::from(step) * 0.05 + 0.5))
+            .collect();
+        let sees_south = |lidar| {
+            let surfaces = seen_by(lidar, &wall);
+            assert_ne!(surfaces, []);
+            surfaces.iter().all(|surface| surface.normal.x < 0.0)
+        };
+        assert!(sees_south(Vector2::zeros()));
+        assert!(!sees_south(Vector2::new(0.4, 0.0)));
+    }
+
+    #[test]
     fn nothing_is_near_if_there_is_nothing() {
-        assert_eq!(Surfaces::new(&[]).nearest(Vector2::zeros(), 0.2), None);
+        assert_eq!(Surfaces::new(&[]).nearest(Vector2::zeros(), 0.2, None), None);
     }
 }

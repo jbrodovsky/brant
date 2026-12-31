@@ -18,8 +18,11 @@ A drive as its file has it, before the file of the sensors is read.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
+| `cover` | CoverConfig or null | `null` | none | A tool that the robot brings over the whole floor once it has been at its goals. With it, no goal is needed. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `dock` | DockConfig or null | `null` | none | Where the robot docks in the end, such as on its charger. With it, no goal is needed. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `estimator` | EstimatorConfig or null | `null` | none | The estimator used when recording real hardware (`[source] kind = "hardware"`). Omitted for simulated drives and replays; when recording hardware without it, defaults to an EKF with the ICM-42688-P noise model and rollback. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `goal` | array of PlaceConfig | `[]` | none | Where to go, one after the other. Unit: none (dimensionless or a table). Default: empty list. |
+| `lane` | array of LaneConfig | `[]` | none | Lanes to which the robot keeps on its way to a goal, where there are any. They hold once it has mapped the rooms. Unit: none (dimensionless or a table). Default: empty list. |
 | `map` | MapConfig or null | `null` | none | A previously saved map, and optionally the robot's start on it. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `mavlink` | MavlinkConfig or null | `null` | none | The ground station that plans a mission or steers the robot, in place of the goals. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `navigation` | NavigationConfig or null | `null` | none | The frame of the simulation. By default this is the local frame of the floor plan. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
@@ -125,6 +128,27 @@ A camera that takes pictures of what stands around the vehicle, without distorti
 | `position_m` | array of number | `[0.0,0.0,0.0]` | m | Where it is on the vehicle: forward, right and down of the centre of mass, in metres. Unit: metres. Default: `[0.0, 0.0, 0.0]`. |
 | `tilt_down_deg` | number | `90.0` | degrees | How far down it looks, in degrees: 0 is ahead, and 90 straight down, with the front of the vehicle at the top. Unit: degrees. Default: `90.0`. |
 | `width_px` | integer | `640` | none | How many pixels a picture has from the left to the right. Unit: pixels. Default: `640`. |
+
+### CoverConfig
+
+What the robot brings over the whole floor, such as a brush or a sensor that looks down: see `Coverage`.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `corners_m` | array of array of number | `null` | m | The corners of the part of the floor to cover, in their order around it, each as `[north, east]` on the floor plan, in metres. The robot has to be in there when it begins, so name a goal there. `None` is the whole floor. Unit: metres. Default: omitted; see the description for its effect. |
+| `tool_width_m` | number | `required` | m | How wide the tool is, in metres. It is round and in the middle of the robot. It must not reach farther to the side than the robot and the clearance that it keeps. Unit: metres. Default: required. |
+
+### DockConfig
+
+Where the robot docks, and what its lidar sees of the dock: see `Docking`.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `backwards` | boolean | `false` | none | Whether the robot backs onto it. By default it drives on forwards. Unit: none (dimensionless or a table). Default: `false`. |
+| `east_m` | number | `required` | m | How far to the east it is, in metres. Unit: metres. Default: required. |
+| `heading_deg` | number | `required` | degrees | Where it points then, from north towards east, in degrees. Unit: degrees. Default: required. |
+| `north_m` | number | `required` | m | How far to the north the docked robot is on the floor plan, in metres. Unit: metres. Default: required. |
+| `shape_m` | array of array of number | `null` | m | The corners of the line that the lidar sees of the dock, one after the other, as `[ahead, right]` of the docked robot, in metres. The simulated rooms get a dock of this shape. It needs a bend. Without a shape, the robot docks by its map alone, and there is no dock in the rooms. Unit: metres. Default: omitted; see the description for its effect. |
 
 ### DriveRouteConfig
 
@@ -324,6 +348,16 @@ An IMU: its noise, and how its biases wander. The biases with which it starts ar
 | `model` | ["lsm6dso","icm20602","icm20649","icm20689","icm42688p","bmi055","bmi088","adis16448","adis16470","adis16495","consumer","industrial","tactical","navigation","strategic"] or string | `"bmi088"` | none | Which one it is, for its noise. In a config file, its name, or that of a part from the file that `parts` names. Unit: none (dimensionless or a table). Default: `"bmi088"`. |
 | `noise_scale` | number | `5.0` | none | What the noise of the model is multiplied by, because the vehicle shakes it. 1 is an IMU on a table. Unit: none (dimensionless or a table). Default: `5.0`. |
 
+### LaneConfig
+
+A line on the floor that the robot follows: a `Lane`.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `one_way` | boolean | `false` | none | Whether robots may only drive in the direction of the points. By default they may drive both ways. Unit: none (dimensionless or a table). Default: `false`. |
+| `points_m` | array of array of number | `required` | m | The points of the line in its middle, each as `[north, east]` on the floor plan, in metres. Robots drive from the first to the last if it is one-way. Such a lane must not cross itself. Unit: metres. Default: required. |
+| `width_m` | number | `required` | m | How wide it is, in metres. Unit: metres. Default: required. |
+
 ### LastingErrorConfig
 
 The part of a receiver's error that changes slowly, as from the ionosphere and from reflected signals.  It comes on top of the noise, and the fixes state both together. The estimator is told that this part lasts, unless its `gnss_lasting_error_ned_m` says something else.
@@ -415,7 +449,7 @@ A map that a robot has before it sets out, and where it stands on it.
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
 | `east_m` | number | `required` | m | How far to the east of it, in metres. Unit: metres. Default: required. |
-| `file` | string | `required` | path | The `map.yaml` of another drive, or of a tool that writes the same format. The path is relative to the folder in which the program runs. Unit: path. Default: required. |
+| `file` | string | `required` | path | The `map.yaml` of another drive, or of a tool that writes the same format. Or the `map.record` of another drive: then the robot maps on once it knows where it is, and writes a new map. The path is relative to the folder in which the program runs. Unit: path. Default: required. |
 | `heading_deg` | number | `required` | degrees | Where it points, from north towards east. From -360 to 360. Unit: degrees. Default: required. |
 | `heading_sigma_deg` | number | `5.0` | degrees | How far the heading may be off, as a standard deviation. At most 10. Unit: degrees. Default: `5.0`. |
 | `north_m` | number | `required` | m | How far to the north of the origin of the map the robot stands, in metres, as far as you know. Unit: metres. Default: required. |

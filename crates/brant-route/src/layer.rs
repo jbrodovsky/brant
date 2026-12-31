@@ -125,6 +125,11 @@ impl Zone {
         self.rule
     }
 
+    /// Whether all of a cell of the map is in it: a square around `middle` whose sides are `side` metres long.
+    pub fn has_all_of(&self, middle: Vector2<f64>, side: f64) -> bool {
+        self.has(middle) && !self.has_edge_in(middle, side)
+    }
+
     /// Whether a line from the place to the north crosses the edge an odd number of times.
     fn has(&self, place: Vector2<f64>) -> bool {
         let next = self.corners.iter().cycle().skip(1);

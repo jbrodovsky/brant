@@ -62,7 +62,7 @@ impl View {
         Self {
             drive,
             way,
-            walls: surfaces_of(points.points()),
+            walls: surfaces_of(&points),
             scans: vec![Kept {
                 points,
                 seen: Place::HERE,
@@ -73,6 +73,13 @@ impl View {
     /// The points of the first scan, from the place itself.
     pub(crate) fn points(&self) -> &[Vector2<f64>] {
         self.scans.first().map_or(&[], |scan| scan.points.points())
+    }
+
+    /// Where the lidar was during the first scan, from the place itself.
+    pub(crate) fn lidar(&self) -> Vector2<f64> {
+        self.scans
+            .first()
+            .map_or_else(Vector2::zeros, |scan| scan.points.sensor())
     }
 
     /// Compares this view with an earlier one. This one is from `there`, as seen from the earlier.

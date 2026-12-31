@@ -20,7 +20,7 @@ use crate::extension::Extended;
 ///
 /// [`DriveConfig`](crate::drive::DriveConfig) is what [`run`](crate::drive::run) takes, and this can be turned into it
 /// when `[source]` is simulated. When `[source]` has `kind = "recording"` or `kind = "hardware"`, simulation-only
-/// sections (`[vehicle]`, `[[goal]]`, `[[zone]]`, `[route]`) may be omitted.
+/// sections (`[vehicle]`, `[[goal]]`, `[[zone]]`, `[[lane]]`, `[cover]`, `[dock]`, `[route]`) may be omitted.
 ///
 /// # Examples
 ///
@@ -93,6 +93,15 @@ pub struct DriveFile {
     /// Parts of the floor that are closed, or where the robot has to be slow. They hold once it has mapped the rooms.
     /// Unit: none (dimensionless or a table). Default: empty list.
     pub zone: Vec<ZoneConfig>,
+    /// Lanes to which the robot keeps on its way to a goal, where there are any. They hold once it has mapped the rooms.
+    /// Unit: none (dimensionless or a table). Default: empty list.
+    pub lane: Vec<LaneConfig>,
+    /// A tool that the robot brings over the whole floor once it has been at its goals. With it, no goal is needed.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub cover: Option<CoverConfig>,
+    /// Where the robot docks in the end, such as on its charger. With it, no goal is needed.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub dock: Option<DockConfig>,
     /// The ground station that plans a mission or steers the robot, in place of the goals.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub mavlink: Option<MavlinkConfig>,
@@ -133,6 +142,9 @@ impl DriveFile {
             estimator: None,
             goal: Vec::new(),
             zone: Vec::new(),
+            lane: Vec::new(),
+            cover: None,
+            dock: None,
             mavlink: None,
             route: None,
             signals: None,
@@ -160,6 +172,9 @@ impl DriveFile {
             estimator: None,
             goal: Vec::new(),
             zone: Vec::new(),
+            lane: Vec::new(),
+            cover: None,
+            dock: None,
             mavlink: None,
             route: None,
             signals: None,
@@ -248,6 +263,15 @@ pub(super) struct DriveSections {
     #[serde(default, deserialize_with = "zone_sections")]
     /// Unit: none (dimensionless or a table). Default: `[]`.
     zone: Vec<ZoneConfig>,
+    #[serde(default, deserialize_with = "lane_sections")]
+    /// Unit: none (dimensionless or a table). Default: `[]`.
+    lane: Vec<LaneConfig>,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    cover: Option<CoverConfig>,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    dock: Option<DockConfig>,
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     mavlink: Option<MavlinkConfig>,
@@ -319,6 +343,9 @@ impl DriveSections {
             estimator,
             goal: self.goal,
             zone: self.zone,
+            lane: self.lane,
+            cover: self.cover,
+            dock: self.dock,
             mavlink: self.mavlink,
             route: self.route,
             signals: self.signals,
@@ -344,6 +371,10 @@ fn goal_sections<'de, D: Deserializer<'de>>(sections: D) -> Result<Vec<PlaceConf
 
 fn zone_sections<'de, D: Deserializer<'de>>(sections: D) -> Result<Vec<ZoneConfig>, D::Error> {
     numbered_sections(sections, "zone")
+}
+
+fn lane_sections<'de, D: Deserializer<'de>>(sections: D) -> Result<Vec<LaneConfig>, D::Error> {
+    numbered_sections(sections, "lane")
 }
 
 /// Where a drive gets its measurements from: simulated rooms, a recorded log or real hardware on Linux. In a config
@@ -464,12 +495,69 @@ pub struct ZoneConfig {
     pub speed_m_s: Option<f64>,
 }
 
+/// A line on the floor that the robot follows: a [`Lane`](brant_route::Lane).
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LaneConfig {
+    /// The points of the line in its middle, each as `[north, east]` on the floor plan, in metres. Robots drive from the first to the
+    /// last if it is one-way. Such a lane must not cross itself.
+    /// Unit: metres. Default: required.
+    pub points_m: Vec<[f64; 2]>,
+    /// How wide it is, in metres.
+    /// Unit: metres. Default: required.
+    pub width_m: f64,
+    /// Whether robots may only drive in the direction of the points. By default they may drive both ways.
+    /// Unit: none (dimensionless or a table). Default: `false`.
+    #[serde(default)]
+    pub one_way: bool,
+}
+
+/// What the robot brings over the whole floor, such as a brush or a sensor that looks down: see [`Coverage`](brant_route::Coverage).
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CoverConfig {
+    /// How wide the tool is, in metres. It is round and in the middle of the robot. It must not reach farther to the side than the robot
+    /// and the clearance that it keeps.
+    /// Unit: metres. Default: required.
+    pub tool_width_m: f64,
+    /// The corners of the part of the floor to cover, in their order around it, each as `[north, east]` on the floor plan, in metres. The
+    /// robot has to be in there when it begins, so name a goal there. `None` is the whole floor.
+    /// Unit: metres. Default: omitted; see the description for its effect.
+    #[serde(default)]
+    pub corners_m: Option<Vec<[f64; 2]>>,
+}
+
+/// Where the robot docks, and what its lidar sees of the dock: see [`Docking`](brant_route::Docking).
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DockConfig {
+    /// How far to the north the docked robot is on the floor plan, in metres.
+    /// Unit: metres. Default: required.
+    pub north_m: f64,
+    /// How far to the east it is, in metres.
+    /// Unit: metres. Default: required.
+    pub east_m: f64,
+    /// Where it points then, from north towards east, in degrees.
+    /// Unit: degrees. Default: required.
+    pub heading_deg: f64,
+    /// The corners of the line that the lidar sees of the dock, one after the other, as `[ahead, right]` of the docked robot, in metres.
+    /// The simulated rooms get a dock of this shape. It needs a bend. Without a shape, the robot docks by its map alone, and there is
+    /// no dock in the rooms.
+    /// Unit: metres. Default: omitted; see the description for its effect.
+    #[serde(default)]
+    pub shape_m: Option<Vec<[f64; 2]>>,
+    /// Whether the robot backs onto it. By default it drives on forwards.
+    /// Unit: none (dimensionless or a table). Default: `false`.
+    #[serde(default)]
+    pub backwards: bool,
+}
+
 /// A map that a robot has before it sets out, and where it stands on it.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MapConfig {
-    /// The `map.yaml` of another drive, or of a tool that writes the same format. The path is relative to the folder in which the
-    /// program runs.
+    /// The `map.yaml` of another drive, or of a tool that writes the same format. Or the `map.record` of another drive: then the robot
+    /// maps on once it knows where it is, and writes a new map. The path is relative to the folder in which the program runs.
     /// Unit: path. Default: required.
     pub file: PathBuf,
     /// How far to the north of the origin of the map the robot stands, in metres, as far as you know.

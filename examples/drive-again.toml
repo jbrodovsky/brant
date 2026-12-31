@@ -1,0 +1,43 @@
+# The robot of drive.toml comes back on another day, and somebody has put a box into the corridor. It finds itself on its map, drives to the
+# same places, and the box gets onto the map:
+#
+#     brant drive examples/drive.toml
+#     brant drive examples/drive-again.toml
+#
+# Paths are relative to the folder in which the command runs.
+
+[source]
+kind = "simulator"
+seed = 2
+surroundings = "examples/new-box.toml"
+
+[vehicle]
+kind = "differential-drive"
+
+[[sensors.odometry]]
+kind = "wheels"
+
+[sensors.lidar]
+model = "small"
+
+# With a `map.yaml` here, the robot would keep the map as it is. It truly stands at 5.5, 1.0 and points to 90 degrees.
+[map]
+file = "target/drive/map.record"
+north_m = 5.6
+east_m = 0.9
+heading_deg = 95.0
+
+[[goal]]
+north_m = 7.5
+east_m = 9.5
+
+[[goal]]
+north_m = 3.0
+east_m = 13.5
+
+[[goal]]
+north_m = 5.5
+east_m = 1.0
+
+[output]
+folder = "target/drive-again"
