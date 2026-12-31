@@ -20,10 +20,10 @@ use crate::hangar::{Hangar, Loading};
 use crate::mission::{Next, Refused, Transfer};
 use crate::modes::{listed, mode_of};
 use crate::news;
-use crate::odometry::fixes;
+use crate::odometry::{Fixes, KnownPose, LineUps, Turned, Useless, check, fixes};
 use crate::parameters::{Parameter, ParameterRefusal, ParameterWish, Parameters, ParametersError, SYSTEM_ID};
 use crate::reader::{Content, Heard, Peer};
-use crate::settings::{OdometryOrigin, Settings, SettingsError};
+use crate::settings::{Settings, SettingsError};
 use crate::vehicle::{Vehicle, version};
 use crate::voice::{AUTOPILOT, Lately, Output, Voice};
 
@@ -54,6 +54,7 @@ pub struct Adapter {
     settings: Settings,
     /// Touches the Earth at the origin of the `ODOMETRY` messages.
     odometry_plane: Option<TangentPlane>,
+    line_ups: LineUps,
     voice: Voice,
     lately: Lately,
     vehicle: Vehicle,
@@ -76,10 +77,11 @@ impl Adapter {
     /// Returns a [`SettingsError`] if one of the `settings` can't be used.
     pub fn new(settings: Settings) -> Result<Self, SettingsError> {
         settings.check()?;
-        let plane = settings.odometry_origin.map(OdometryOrigin::to_plane).transpose();
+        let plane = settings.odometry.map(|odometry| odometry.origin.to_plane()).transpose();
         Ok(Self {
             settings,
             odometry_plane: plane.map_err(SettingsError::OdometryOrigin)?,
+            line_ups: LineUps::default(),
             voice: Voice::new(settings.system_id),
             lately: Lately::default(),
             vehicle: Vehicle::default(),
@@ -895,13 +897,16 @@ impl Adapter {
             return;
         };
         let source = from.component;
-        let fixes = fixes(
-            odometry,
-            source,
-            clock,
-            self.odometry_plane.as_ref(),
-            self.vehicle.known_local(),
-        );
+        let fixes = match self.line_up(clock, source, odometry) {
+            Ok((fixes, is_after_reset)) => {
+                if is_after_reset {
+                    let words = format_args!("ODOMETRY from {source} began anew: lined up with the vehicle again");
+                    self.voice.tell(MavSeverity::MAV_SEVERITY_NOTICE, words, out);
+                }
+                fixes
+            }
+            Err(useless) => Fixes::none(useless),
+        };
         for fix in [fixes.position, fixes.velocity, fixes.heading].into_iter().flatten() {
             out(Output::Vehicle(ToVehicle::Outside(fix)));
         }
@@ -916,6 +921,25 @@ impl Adapter {
             let words = format_args!("{what} from {source} isn't used: {useless}");
             self.complain(now, number, words, out);
         }
+    }
+
+    /// Turns a message of odometry into what the vehicle can use, and says whether its program has begun anew.
+    fn line_up(&mut self, clock: u64, source: u8, odometry: &ODOMETRY_DATA) -> Result<(Fixes, bool), Useless> {
+        let (Some(settings), Some(plane)) = (&self.settings.odometry, &self.odometry_plane) else {
+            return Err(Useless::NoOrigin);
+        };
+        check(odometry, clock, plane, self.vehicle.known_local())?;
+        let vehicle = &self.vehicle;
+        let known = || {
+            let start = settings.start.filter(|_| !vehicle.has_been_armed);
+            let believed = || KnownPose::of_the_vehicle(vehicle.solution.as_ref()?, odometry.time_usec, plane);
+            start.map(KnownPose::from).or_else(believed)
+        };
+        let Turned {
+            odometry,
+            is_after_reset,
+        } = self.line_ups.turn(odometry, source, &settings.sensor, known)?;
+        Ok((fixes(&odometry, source, plane, &settings.sensor), is_after_reset))
     }
 }
 

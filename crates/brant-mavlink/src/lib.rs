@@ -23,5 +23,8 @@ pub use by_hand::FullStick;
 pub use mavlink;
 pub use parameters::{MOST_PARAMETERS, Parameter, ParameterRefusal, ParameterWish, ParametersError};
 pub use reader::{Heard, Peer, Reader};
-pub use settings::{OdometryOrigin, Origin, Settings, SettingsError, VehicleKind};
+pub use settings::{
+    Direction, OdometryOrigin, OdometrySensor, OdometrySettings, OdometryStart, Origin, Settings, SettingsError,
+    VehicleKind,
+};
 pub use voice::{Frame, Output};

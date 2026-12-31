@@ -6,8 +6,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use brant_mavlink::{
-    Adapter, Frame, OdometryOrigin, Origin, Output, Parameter, ParameterRefusal, ParameterWish, ParametersError,
-    Reader, Settings, VehicleKind,
+    Adapter, Frame, OdometryOrigin, OdometrySettings, Origin, Output, Parameter, ParameterRefusal, ParameterWish,
+    ParametersError, Reader, Settings, VehicleKind,
 };
 use brant_msgs::{FromVehicle, ToVehicle};
 use strapdown::Micros;
@@ -53,12 +53,12 @@ impl GroundStation {
             system_id: config.system_id,
             geoid_height_m: config.geoid_height_m,
             loiter_radius_m: config.loiter_radius_m,
-            odometry_origin: config.odometry.map(|origin| {
-                OdometryOrigin::Geodetic(Origin {
+            odometry: config.odometry.map(|origin| {
+                OdometrySettings::new(OdometryOrigin::Geodetic(Origin {
                     latitude_deg: origin.latitude_deg,
                     longitude_deg: origin.longitude_deg,
                     height_m: origin.height_m,
-                })
+                }))
             }),
             ..Settings::new(kind)
         };
