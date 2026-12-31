@@ -1,5 +1,6 @@
 """What is around a vehicle: walls, hills and water, its fences, its mission, and the map that it makes."""
 
+import base64
 from dataclasses import dataclass
 
 import numpy as np
@@ -24,9 +25,14 @@ ROOM_AROUND = 50.0
 STILL_WATER = 500.0
 """How far still water is drawn on each side of the origin, in metres."""
 
+CAMERA = f"{WORLD}/camera"
+SEEN = 5.0
+"""How far from the camera its picture is drawn, in metres."""
+
 WALL = 0x8D99A6B0
 BLOCK = 0xA8B4C0FF
 HILL = 0x6E8F5EFF
+GROUND = 0x7C8B6AFF
 WATER = 0x3F7FB0A0
 BODY = 0x257DE0FF
 KEEP_IN = 0x00B89430
@@ -70,6 +76,8 @@ def add_environment(vehicle: Vehicle, rows: list[Row]) -> None:
         if level is not None and not around.get("water", {}).get("waves"):
             corners = STILL_WATER * np.array([[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]])
             _show(vehicle, "water", time, frame, shapes.level(corners, level), WATER)
+        if row.get("terrain"):
+            _show_terrain(vehicle, time, frame, row["terrain"])
         _show_hull(vehicle, time, row["body"])
 
 
@@ -162,6 +170,19 @@ def add_points(vehicle: Vehicle, rows: list[Row]) -> None:
         vehicle.show(f"{WORLD}/scan", row["time_us"] / 1e6, shown)
 
 
+def add_camera(vehicle: Vehicle, rows: list[Row]) -> None:
+    """Show from where a camera has taken its pictures, and how much it saw. The pictures are files beside the log."""
+    for row in filter(_is_known, rows):
+        frame, time = _frame(vehicle, row), row["time_us"] / 1e6
+        turned = frame.axes @ geometry.matrices(np.array([row["camera_to_ned_wxyz"]], dtype=np.float64))[0]
+        place = frame.places(np.array([row["place_m"]], dtype=np.float64))[0]
+        vehicle.show(CAMERA, time, rr.Transform3D(translation=place, quaternion=_quaternion(turned)))
+        lens = rr.Pinhole(
+            focal_length=row["focal_px"], resolution=row["size_px"], image_plane_distance=SEEN, color=PLANNED
+        )
+        vehicle.show(f"{CAMERA}/lens", time, lens)
+
+
 HANDLERS: dict[str, Handler] = {
     "/extra/environment": add_environment,
     "/extra/fences": add_fences,
@@ -169,6 +190,7 @@ HANDLERS: dict[str, Handler] = {
     "/extra/water": add_water,
     "/extra/map": add_map,
     "/extra/points": add_points,
+    "/extra/camera": add_camera,
 }
 
 
@@ -185,6 +207,22 @@ def _frame(vehicle: Vehicle, row: Row) -> _Frame:
 def _show(vehicle: Vehicle, name: str, time: float, frame: _Frame, parts: tuple[Array, Array], colour: int) -> None:
     vertices, triangles = parts
     vehicle.show(f"{WORLD}/{name}", time, shapes.mesh(frame.places(vertices), triangles, colour))
+
+
+def _show_terrain(vehicle: Vehicle, time: float, frame: _Frame, terrain: Row) -> None:
+    """Real ground, with the picture that lies on it."""
+    heights = np.array(terrain["heights_m"], dtype=np.float64)
+    vertices, triangles = shapes.surface(np.array(terrain["south_west_m"]), terrain["step_m"], heights)
+    places, picture = frame.places(vertices), terrain.get("picture_jpeg")
+    if picture is None:
+        ground = shapes.mesh(places, triangles, GROUND)
+    else:
+        # The first row of a picture is in the north.
+        north, east = np.meshgrid(*(np.linspace(0.0, 1.0, count) for count in heights.shape), indexing="ij")
+        ground = shapes.pictured(
+            places, triangles, np.column_stack([east.ravel(), 1.0 - north.ravel()]), base64.b64decode(picture)
+        )
+    vehicle.show(f"{WORLD}/terrain", time, ground)
 
 
 def _show_hull(vehicle: Vehicle, time: float, shape: Row) -> None:

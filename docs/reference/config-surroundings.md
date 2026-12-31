@@ -22,6 +22,7 @@ What is around a vehicle: walls, pillars, buildings, hills and the water.  A fli
 | `hill` | array of Hill | `[]` | none | Round hills on ground that is level. |
 | `name` | string | `""` | none | What they are called. |
 | `pillar` | array of Pillar | `[]` | none | Round things that stand upright. |
+| `terrain` | Terrain or null | `null` | none | Real ground in place of the level one, for a flight on the Earth. `None` is level ground. |
 | `wall` | array of Screen | `[]` | none | Walls that are too thin for a thickness. |
 | `water` | MovingWater or null | `null` | none | How the water moves. `None` is still water, or none. |
 
@@ -47,7 +48,7 @@ Water that flows everywhere alike.
 
 ### Hill
 
-A round hill. It gets lower from its top on, and ends level with the ground around it, which is at zero.
+A round hill. It gets lower from its top on, and ends level with the ground around it, which is at zero without a `Terrain`.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
@@ -89,6 +90,19 @@ A thin wall along a line with any number of corners.
 | `corners_m` | array of array of number | `required` | m | How far north and how far east each corner is. |
 | `name` | ["string","null"] | `null` | none | What it is called. |
 | `top_m` | ["number","null"] | `null` | m | Where it ends. |
+
+### Terrain
+
+Real ground, as a map of its heights and, if there is one, a picture from above that lies on it.  It takes the place of the level ground. **Heights count from the ground at the origin**, so the vehicle stands on the ground where it starts, whatever the map says is the height there. Outside of the map, the ground goes on as high as at its edge.  The files are named relative to the one that describes the surroundings.  The heights are a PNG with one channel of 16 bits. Its rows go from the north to the south and its columns from the west to the east, as on any map. The height of a pixel is that of the ground in its middle, and between them the ground is even.  The picture is a PNG or a JPEG that covers the same area, with the north at the top. It can have more or fewer pixels.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `credit` | string | `""` | none | Whom to thank for the map and the picture. Many licenses ask to show that. |
+| `height_step_m` | number | `required` | m | How much higher the ground is where the value of a pixel is one more. |
+| `heights` | string | `required` | none | The file with the heights. |
+| `picture` | ["string","null"] | `null` | none | The file with the picture. |
+| `size_m` | array of number | `required` | m | How far they reach from there to the north and to the east. |
+| `south_west_m` | array of number | `required` | m | How far north and how far east the south-west corner of both is. |
 
 ### WavesTowards
 

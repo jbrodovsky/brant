@@ -8,7 +8,7 @@ exclude_docs: |
 
 copyright: >-
   brant flies on four crates that work without it, too:
-  <a href="https://github.com/jbrodovsky/strapdown-rs/tree/v2">strapdown</a>, <a href="https://jbrodovsky.github.io/estimate/">estimate</a>, <a href="https://jbrodovsky.github.io/regulate/">regulate</a> and <a href="https://jbrodovsky.github.io/orientate/">orientate</a>. MIT or Apache-2.0.
+  <a href="https://github.com/jbrodovsky/strapdown-rs">strapdown</a>, <a href="https://jbrodovsky.github.io/estimate/">estimate</a>, <a href="https://jbrodovsky.github.io/regulate/">regulate</a> and <a href="https://jbrodovsky.github.io/orientate/">orientate</a>. MIT or Apache-2.0.
 
 # A link to a heading that isn't there fails the build, too.
 validation:
@@ -135,7 +135,9 @@ nav:
           - Choose the frame: guides/cli/navigation-frame.md
           - Fly: guides/cli/fly.md
           - Put things in the way: guides/cli/surroundings.md
+          - Take pictures from a flight: guides/cli/camera.md
           - Handle a noisier IMU: guides/cli/noisy-imu.md
+          - Use a sensor of your own: guides/cli/own-parts.md
           - Fly with several IMUs: guides/cli/multiple-imus.md
           - Handle late GNSS fixes: guides/cli/late-gnss.md
           - Look at a flight: guides/cli/view.md
@@ -170,9 +172,11 @@ nav:
           - Surroundings: reference/config-surroundings.md
       - Flight settings: reference/flight-settings.md
       - World records in logs: reference/world-records.md
+      - Control loops in logs: reference/signals.md
       - Block diagrams: reference/diagrams.md
       - Scoreboard: reference/scoreboard.md
       - Mapping scoreboard: reference/mapping-scoreboard.md
+      - Driving scoreboard: reference/driving-scoreboard.md
   - Concepts:
       - concepts/index.md
       - How the parts fit: concepts/parts.md

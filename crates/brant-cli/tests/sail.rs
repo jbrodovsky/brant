@@ -150,6 +150,7 @@ fn a_replay_gives_the_same_navigation() {
         panic!("expected simulator source");
     };
     replay::run(&ReplayConfig {
+        parts: None,
         withhold: None,
         corrupt: None,
         source: Source::Recording {

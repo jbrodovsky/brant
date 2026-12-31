@@ -17,6 +17,7 @@ use strapdown_physics::{
 
 use super::error::{FlightError, Section};
 use super::flight_record::ActuatorSettings;
+use super::gains;
 use super::imu_failure::ImuFailures;
 use super::local::{LocalFrame, LocalNavigation, LocalSite, LocalStyle};
 use super::mission::{self, FenceOrigin, Orders, Setup, Site};
@@ -27,7 +28,7 @@ use super::sources::Sources;
 use super::summary::FlightSummary;
 use super::vehicle::MissionStyle;
 use super::world::{Outages, Start, date, stated};
-use super::{sensors, warning_for};
+use super::{sensors, start_uncertainty, warning_for};
 use crate::around::{self, Around};
 use crate::config::{
     BoatKind, CurrentConfig, Date, OutageConfig, SailConfig, SailSource, SensorsConfig, StartConfig, WavesConfig,
@@ -107,10 +108,6 @@ impl MissionVehicle for Otter {
             below: metres(0.3),
             above: metres(0.8),
         }
-    }
-
-    fn pilot() -> Result<PropellerBoatPilot, ControlFault> {
-        PropellerBoatPilot::new(PropellerBoat::new(&otter::properties())?, otter::manoeuvres())
     }
 
     fn actuators_off() -> PropellerSpeeds {
@@ -275,6 +272,20 @@ fn start_of(config: &SailConfig, source: &WaterFields) -> Result<StartConfig, Fl
     })
 }
 
+/// What steers the boat.
+fn law(config: &SailConfig) -> Result<PidSteering, FlightError> {
+    let tuning = gains::steering(&config.vehicle.steering)?;
+    otter::steering_with(&tuning).map_err(|fault| Section::new("[vehicle.steering]").refuse(fault))
+}
+
+/// A boat has no camera yet, because that sees no water.
+fn refuse_camera(on_board: &SensorsConfig) -> Result<(), FlightError> {
+    if on_board.camera.is_none() {
+        return Ok(());
+    }
+    Err(Section::new("[sensors]").refuse("camera: a boat can't use one yet, because it sees no water"))
+}
+
 pub(super) fn setup(config: &SailConfig, sources: Sources) -> Result<Setup<'_, Otter>, FlightError> {
     let source_fields = water_source(&config.source)?;
     if let Some(frame) = &config.local_frame {
@@ -291,6 +302,7 @@ pub(super) fn setup(config: &SailConfig, sources: Sources) -> Result<Setup<'_, O
     let current = water.current.norm();
     check_current(current, Otter::mission_style().speed, &source_fields)?;
     let on_board = config.sensors_on_board();
+    refuse_camera(&on_board)?;
     sensors::check_for_mission(&on_board, false)?;
     let suite = sensors::suite(&on_board, sources, source_fields.seed)?;
     let source = Section::new("[source]");
@@ -315,19 +327,25 @@ pub(super) fn setup(config: &SailConfig, sources: Sources) -> Result<Setup<'_, O
         body: Otter::body(),
         water: Some(water),
     };
+    let pilot = PropellerBoat::new(&otter::properties())
+        .and_then(|boat| PropellerBoatPilot::new(boat, otter::manoeuvres()))
+        .map_err(|fault| Section::new("[vehicle]").refuse(fault))?;
     Ok(Setup {
-        site: Site::OnTheEarth(start),
+        site: Site::OnTheEarth(start, Box::new(pilot)),
         world,
         around,
-        law: otter::steering().map_err(|fault| Section::new("[vehicle]").refuse(fault))?,
+        law: law(config)?,
         sources,
         outages: Outages::new(source_fields.gnss_outage, None)?,
         imu_failures: ImuFailures::default(),
         wind_speed: current,
         estimator: estimator_setup(config, on_board, source_fields.date),
         arming: &config.arming,
+        start_sigmas: start_uncertainty::at_rest(&config.start_uncertainty)?,
         guidance: &config.guidance,
+        signals: config.signals.as_ref(),
         output: &config.output,
+        seed: source_fields.seed,
     })
 }
 
@@ -341,6 +359,7 @@ fn setup_in_a_harbour<'a>(
     LocalFrame::check_outages(&[("gnss_outage", source_fields.gnss_outage)])?;
     let vehicle = Section::new("[vehicle]");
     let on_board = config.sensors_on_board();
+    refuse_camera(&on_board)?;
     frame.check_afloat(&on_board)?;
     let surroundings = surroundings(source_fields)?;
     let water = water(
@@ -385,15 +404,18 @@ fn setup_in_a_harbour<'a>(
             body: Otter::body(),
             water: Some(water),
         },
-        law: otter::steering().map_err(|fault| vehicle.refuse(fault))?,
+        law: law(config)?,
         sources,
         outages: frame.outages(),
         imu_failures: ImuFailures::default(),
         wind_speed: current,
         estimator: estimator_setup(config, on_board, source_fields.date),
         arming: &config.arming,
+        start_sigmas: start_uncertainty::in_a_harbour(&config.start_uncertainty)?,
         guidance: &config.guidance,
+        signals: config.signals.as_ref(),
         output: &config.output,
+        seed: source_fields.seed,
     })
 }
 
@@ -422,7 +444,7 @@ fn harbour_style() -> Result<LocalStyle<PropellerBoatPilot>, ControlFault> {
 /// What is around the boat, with the current and the waves of the `source`, whichever file says them.
 fn surroundings(source: &WaterFields) -> Result<Surroundings, FlightError> {
     let section = Section::new("[source]");
-    let mut surroundings = around::read(source.surroundings.as_deref())
+    let mut surroundings = around::read_on_level_ground(source.surroundings.as_deref())
         .map_err(|error| section.refuse(format!("surroundings: {error}")))?;
     if surroundings.water.is_some() && states_water(source) {
         let problem = "surroundings: the file has a `[water]` too, so leave out `current` and `waves` here";

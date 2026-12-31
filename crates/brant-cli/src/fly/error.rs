@@ -102,6 +102,9 @@ pub enum BadEnd {
         /// How long the flight could take.
         limit: Time,
     },
+    /// Whoever started the run has stopped it, or is gone.
+    #[error("it was stopped")]
+    Stopped,
     /// The autopilot has bridged a hole in the IMU data, so a replay of the log would not give what the autopilot's
     /// estimator gave. The simulator loses no data, but the estimator refuses them if it can't compute with them.
     #[error("the estimator had no IMU data for {} us. The simulator loses none, so it refused them: \
@@ -164,6 +167,9 @@ pub enum BadEnd {
         /// What it said.
         cause: Cause,
     },
+    /// A picture of the camera can't be written.
+    #[error("a picture can't be kept: {0}")]
+    Picture(#[from] FileError),
     /// Something can't be written to the log, such as a number that is not finite.
     #[error("the log refused what happened: {0}")]
     Log(#[from] LogError),

@@ -8,7 +8,7 @@ use std::f64::consts::{FRAC_PI_2, TAU};
 use std::fs;
 
 use brant_cli::config::{
-    ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GnssConfig, GuidanceConfig, ImuConfig,
+    ControllerConfig, Date, EstimatorConfig, EstimatorKind, FlightConfig, GnssConfig, GuidanceConfig, ImuConfig,
     LateMeasurements, SensorsConfig, VehicleKind,
 };
 use brant_cli::fly::{self, ActuatorSettings, FlightRecord};
@@ -361,7 +361,7 @@ fn a_fixed_wing() {
         approach_angle_deg: None,
         gain_per_m: None,
     };
-    config.controller.kind = ControllerKind::Pid;
+    config.controller = ControllerConfig::PID;
     let speed = meters_per_second(25.0);
     let vehicle = FixedWing::new(&aerosonde::properties(), &aerosonde::response()).unwrap();
     let law = aerosonde::path_laws(speed).unwrap().vector_field;
@@ -417,6 +417,7 @@ fn assert_no_defaults(config: &FlightConfig) {
         // A flight refuses it.
         lidar: _,
         tags: _,
+        camera: _,
     } = config.sensors.clone().unwrap();
     let ImuConfig {
         model,
@@ -425,14 +426,16 @@ fn assert_no_defaults(config: &FlightConfig) {
         gyro_noise_rad_s_per_sqrt_hz,
         accel_bias_walk_m_s2_per_sqrt_s,
         gyro_bias_walk_rad_s_per_sqrt_s,
+        // See `own_parts.rs`.
+        estimator: _,
     } = imu[0];
     let default = ImuConfig::default();
     assert_ne!(model, default.model);
     // One flight has the noise of a model, and the other one states it.
     let states_noise = accel_noise_m_s2_per_sqrt_hz.is_some() && gyro_noise_rad_s_per_sqrt_hz.is_some();
     assert_ne!(states_noise, noise_scale.to_bits() != default.noise_scale.to_bits());
-    assert!(accel_bias_walk_m_s2_per_sqrt_s > default.accel_bias_walk_m_s2_per_sqrt_s);
-    assert!(gyro_bias_walk_rad_s_per_sqrt_s > default.gyro_bias_walk_rad_s_per_sqrt_s);
+    assert!(accel_bias_walk_m_s2_per_sqrt_s.unwrap() > default.accel_bias_walk());
+    assert!(gyro_bias_walk_rad_s_per_sqrt_s.unwrap() > default.gyro_bias_walk());
     let GnssConfig {
         model: _,
         position_ned_m,
@@ -446,7 +449,7 @@ fn assert_no_defaults(config: &FlightConfig) {
     let default = GnssConfig::default();
     assert_ne!(delay_s.to_bits(), default.delay_s.to_bits());
     assert_ne!(lever_arm_m, default.lever_arm_m);
-    let is_multirotor = config.vehicle.kind == VehicleKind::Multirotor;
+    let is_multirotor = config.vehicle.kind() == VehicleKind::Multirotor;
     assert_eq!(lasting.is_some(), is_multirotor);
     assert_eq!(
         (baro.is_some(), mag.is_some(), airspeed.is_some()),

@@ -135,6 +135,6 @@ The [milestones](https://github.com/jbrodovsky/brant/milestones) say what comes 
 ## Scope
 
 Brant has what depends on the kind of vehicle and flies it. What is of use without an autopilot is in four crates of its own,
-and each works alone: navigation and vehicle physics in [strapdown](https://github.com/jbrodovsky/strapdown-rs/tree/v2), filters in
+and each works alone: navigation and vehicle physics in [strapdown](https://github.com/jbrodovsky/strapdown-rs), filters in
 [estimate](https://jbrodovsky.github.io/estimate/), controllers in [regulate](https://jbrodovsky.github.io/regulate/), and
 guidance laws in [orientate](https://jbrodovsky.github.io/orientate/).

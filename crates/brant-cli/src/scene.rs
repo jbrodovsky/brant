@@ -11,6 +11,7 @@
 //! | `/extra/water` | The [`WaterSurface`] around a boat | Every 0.2 s if there are waves |
 //! | `/extra/map` | The [`MapCells`] | Every 2 s while the map changes |
 //! | `/extra/points` | The [`ScannedPoints`] | With each scan |
+//! | `/extra/camera` | A [`TakenPicture`] | With each picture of a camera |
 //!
 //! Where the vehicle is, the log has as its truth and its solutions, and what it is steered to on `/extra/path`.
 //!
@@ -31,11 +32,13 @@ use strapdown::uom::si::length::meter;
 use strapdown::{Micros, TangentPlane, Vec3};
 use strapdown_cli::log::LogItem;
 
+mod camera;
 mod environment;
 mod map;
 mod plans;
 
-pub use environment::{Environment, HillMesh, VehicleShape, WaterSurface};
+pub use camera::TakenPicture;
+pub use environment::{Environment, HillMesh, TerrainMesh, VehicleShape, WaterSurface};
 pub use map::{MapCells, ScannedPoints};
 pub use plans::{FenceVolume, FenceVolumes, ItemKind, PlannedItem, PlannedPath};
 
@@ -78,6 +81,8 @@ pub enum SceneRecord {
     Map(MapCells),
     /// What its lidar has seen.
     Points(ScannedPoints),
+    /// What its camera has seen.
+    Camera(TakenPicture),
 }
 
 /// The fields of the JSON object that every record has.
@@ -99,6 +104,7 @@ impl SceneRecord {
             Self::Water(_) => WATER,
             Self::Map(_) => MAP,
             Self::Points(_) => POINTS,
+            Self::Camera(_) => CAMERA,
         }
     }
 
@@ -119,6 +125,7 @@ impl SceneRecord {
             Self::Water(record) => fields(frame, record),
             Self::Map(record) => fields(frame, record),
             Self::Points(record) => fields(frame, record),
+            Self::Camera(record) => fields(frame, record),
         }?;
         let name = self.name().to_owned();
         Ok(LogItem::Extra { name, time, fields })
@@ -133,6 +140,7 @@ impl SceneRecord {
             Self::Water(record) => record.is_finite(),
             Self::Map(record) => record.is_finite(),
             Self::Points(record) => record.is_finite(),
+            Self::Camera(record) => record.is_finite(),
         }
     }
 
@@ -152,6 +160,7 @@ impl SceneRecord {
             WATER => Some(read(fields, Self::Water)?),
             MAP => Some(read(fields, Self::Map)?),
             POINTS => Some(read(fields, Self::Points)?),
+            CAMERA => Some(read(fields, Self::Camera)?),
             _ => None,
         })
     }
@@ -163,6 +172,7 @@ const MISSION: &str = "mission";
 const WATER: &str = "water";
 const MAP: &str = "map";
 const POINTS: &str = "points";
+const CAMERA: &str = "camera";
 
 fn fields<R: Serialize>(frame: Frame, record: &R) -> Result<Map<String, Value>, serde_json::Error> {
     let version = VERSION;

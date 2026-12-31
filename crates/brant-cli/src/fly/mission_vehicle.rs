@@ -2,9 +2,9 @@
 
 use brant_flight::{ControlFault, FromPath, LostLimits, Manoeuvres, MotionLaw, PathLaws, Vehicle, lost_limits};
 use brant_world::Body;
-use strapdown::uom::si::f64::Velocity;
+use strapdown::uom::si::f64::{Length, Velocity};
 use strapdown::{Micros, NavError, Plant, SensorSource};
-use strapdown_physics::{AirRelative, Airframe, BodyState, Simulator, Touchdown};
+use strapdown_physics::{AirRelative, Airframe, BodyState, Incline, Simulator, Touchdown};
 
 use super::flight_record::ActuatorSettings;
 use super::parts::AnyAttitudeLaw;
@@ -29,8 +29,6 @@ pub(super) trait MissionVehicle {
 
     /// The room that it takes up around its center of mass.
     fn body() -> Body;
-
-    fn pilot() -> Result<Self::Pilot, ControlFault>;
 
     /// What its actuators are set to while it is disarmed.
     fn actuators_off() -> PilotActuators<Self>;
@@ -74,6 +72,9 @@ pub(super) trait World: Plant + SensorSource<Error = NavError> {
     /// Lets go of a vehicle that something holds.
     fn launch(&mut self) -> Result<(), NavError>;
 
+    /// Says how high the ground below it is from now on.
+    fn move_ground(&mut self, height: Length, incline: Incline) -> Result<(), NavError>;
+
     /// How it came down onto the ground, if it has since the last call.
     fn take_touchdown(&mut self) -> Option<Touchdown>;
 }
@@ -93,6 +94,10 @@ impl<F: Airframe<A>, const A: usize> World for Simulator<F, A> {
 
     fn launch(&mut self) -> Result<(), NavError> {
         self.launch()
+    }
+
+    fn move_ground(&mut self, height: Length, incline: Incline) -> Result<(), NavError> {
+        self.move_ground(height, incline)
     }
 
     fn take_touchdown(&mut self) -> Option<Touchdown> {
@@ -118,10 +123,6 @@ impl<V: SimulatedVehicle> MissionVehicle for V {
 
     fn body() -> Body {
         <V as SimulatedVehicle>::body()
-    }
-
-    fn pilot() -> Result<V::Pilot, ControlFault> {
-        V::control().and_then(<V as SimulatedVehicle>::pilot)
     }
 
     fn actuators_off() -> PilotActuators<V> {

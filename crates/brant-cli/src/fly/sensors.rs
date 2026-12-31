@@ -125,14 +125,8 @@ fn imu_errors(section: &Section, config: &ImuConfig) -> Result<ImuErrors, Flight
     let stated = |key, number: Option<f64>| number.map(|number| section.zero_or_more(key, number)).transpose();
     let accel_noise = stated("accel_noise_m_s2_per_sqrt_hz", config.accel_noise_m_s2_per_sqrt_hz)?;
     let gyro_noise = stated("gyro_noise_rad_s_per_sqrt_hz", config.gyro_noise_rad_s_per_sqrt_hz)?;
-    let accel_walk = section.zero_or_more(
-        "accel_bias_walk_m_s2_per_sqrt_s",
-        config.accel_bias_walk_m_s2_per_sqrt_s,
-    )?;
-    let gyro_walk = section.zero_or_more(
-        "gyro_bias_walk_rad_s_per_sqrt_s",
-        config.gyro_bias_walk_rad_s_per_sqrt_s,
-    )?;
+    let accel_walk = section.zero_or_more("accel_bias_walk_m_s2_per_sqrt_s", config.accel_bias_walk())?;
+    let gyro_walk = section.zero_or_more("gyro_bias_walk_rad_s_per_sqrt_s", config.gyro_bias_walk())?;
     let model = config.model.errors().with_vibration(scale);
     let sigmas = start_sigmas();
     Ok(ImuErrors {
@@ -163,6 +157,7 @@ fn gnss_errors(config: &GnssConfig) -> Result<GnssErrors, FlightError> {
             ..GnssErrors::zed_f9p_rtk()
         },
         Some(GnssModel::ZedF9pRtk) => GnssErrors::zed_f9p_rtk(),
+        Some(GnssModel::Own(errors)) => errors,
     };
     let sigmas = |key, numbers: Option<[f64; 3]>| {
         numbers
@@ -218,15 +213,31 @@ fn baro_errors(config: &BaroConfig) -> Result<BaroErrors, FlightError> {
         first_at: Micros(1_000),
         delay: Micros(0),
     };
-    let model = config.model.map(|BaroModel::Bmp388| BaroErrors::bmp388());
-    let (noise, model_interval) = model.map_or((standard.noise, standard.interval), |model| {
-        (model.noise, model.interval)
-    });
+    let model = match config.model {
+        None => standard,
+        Some(BaroModel::Bmp388) => BaroErrors {
+            noise: BaroErrors::bmp388().noise,
+            interval: BaroErrors::bmp388().interval,
+            ..standard
+        },
+        // A file that doesn't state the accuracy leaves the bias of a usual one.
+        Some(BaroModel::Own(own)) => BaroErrors {
+            noise: own.noise,
+            interval: own.interval,
+            limit: own.limit,
+            bias: if own.bias > pascals(0.0) {
+                own.bias
+            } else {
+                standard.bias
+            },
+            ..standard
+        },
+    };
     let stated = config.noise_pa.map(|noise| section.zero_or_more("noise_pa", noise));
     Ok(BaroErrors {
-        noise: stated.transpose()?.map_or(noise, pascals),
-        interval: interval(&section, config.interval_s, model_interval)?,
-        ..standard
+        noise: stated.transpose()?.map_or(model.noise, pascals),
+        interval: interval(&section, config.interval_s, model.interval)?,
+        ..model
     })
 }
 
@@ -241,10 +252,12 @@ fn mag_errors(config: &MagConfig) -> Result<MagErrors, FlightError> {
         first_at: Micros(3_000),
         delay: Micros(0),
     };
-    let model = config.model.map(|MagModel::Rm3100| MagErrors::rm3100());
-    let (noise, limit, model_interval) = model.map_or((standard.noise, standard.limit, standard.interval), |model| {
-        (model.noise, model.limit, model.interval)
-    });
+    let of_the_part = |part: MagErrors| (part.noise, part.limit, part.interval);
+    let (noise, limit, model_interval) = match config.model {
+        None => of_the_part(standard),
+        Some(MagModel::Rm3100) => of_the_part(MagErrors::rm3100()),
+        Some(MagModel::Own(own)) => of_the_part(own),
+    };
     let stated = config.noise_ut.map(|noise| section.zero_or_more("noise_ut", noise));
     Ok(MagErrors {
         noise: stated
@@ -346,7 +359,7 @@ const VISUAL: OdometryNumbers = OdometryNumbers {
 };
 
 /// The `interval_s` that a sensor is stated to have, or else its `default`.
-fn interval(section: &Section, stated: Option<f64>, default: Micros) -> Result<Micros, FlightError> {
+pub(super) fn interval(section: &Section, stated: Option<f64>, default: Micros) -> Result<Micros, FlightError> {
     let Some(seconds) = stated else {
         return Ok(default);
     };
