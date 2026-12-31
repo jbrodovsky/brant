@@ -11,6 +11,7 @@ use brant_cli::config::{
     ControllerKind, DriveFile, FlightConfig, MissionSource, SailConfig, SignalsConfig, VehicleKind,
 };
 use brant_cli::drive::{self, DriveConfig};
+use brant_cli::signals::{loops_fields, loops_of};
 use brant_cli::{fly, sail};
 use serde_json::{Map, Value};
 use strapdown_cli::log::{LogItem, LogReader};
@@ -78,6 +79,23 @@ impl Log {
             .iter()
             .map(|shown| (shown["name"].as_str().unwrap().to_owned(), !shown["diagram"].is_null()))
             .collect()
+    }
+
+    /// It has the loops that the `example` shows without a run.
+    fn check_loops(&self, example_name: &str, change: &[(&str, &str)]) {
+        let mut text = fs::read_to_string(example(example_name)).unwrap();
+        for (old, new) in change {
+            assert!(text.contains(old), "{old}");
+            text = text.replace(old, new);
+        }
+        let path = folder("shown").join(example_name);
+        fs::write(&path, text).unwrap();
+        let shown = Value::Object(loops_fields(&loops_of(&path).unwrap()));
+        let (_, record) = self.loops.first().unwrap();
+        assert_eq!(
+            (&record["version"], &record["loops"]),
+            (&shown["version"], &shown["loops"])
+        );
     }
 
     /// Each loop that is a diagram once had a signal for every node that a wire with a value starts at, and no other. All of
@@ -162,6 +180,7 @@ fn a_mission_with_its_signals_is_the_same_mission() {
         ("allocation", false),
     ];
     assert_eq!(with.names(), names(&expected));
+    with.check_loops("multirotor.toml", &[("kind = \"geometric\"", "kind = \"pid\"")]);
     with.check_signals();
     let times: Vec<_> = with.signals.iter().map(|(time, _)| *time).collect();
     // The steps are 4 ms apart, so 50 ms are 12 or 13 of them.
@@ -186,6 +205,7 @@ fn a_fixed_wing_shows_the_loop_in_its_loop_and_that_its_controller_is_no_diagram
         ("allocation", false),
     ];
     assert_eq!(log.names(), names(&expected));
+    log.check_loops("fixed-wing.toml", &[("kind = \"pid\"", "kind = \"geometric\"")]);
     log.check_signals();
 }
 
@@ -206,6 +226,7 @@ fn a_boat_shows_how_it_steers() {
         ("allocation", false),
     ];
     assert_eq!(log.names(), names(&expected));
+    log.check_loops("sail.toml", &[]);
     log.check_signals();
 }
 
@@ -224,6 +245,7 @@ fn a_robot_shows_that_its_law_is_no_diagram() {
         ("allocation", false),
     ];
     assert_eq!(log.names(), names(&expected));
+    log.check_loops("drive.toml", &[]);
 }
 
 #[test]

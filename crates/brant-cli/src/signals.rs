@@ -8,10 +8,12 @@
 //!
 //! `docs/reference/signals.md` describes their fields.
 
+mod of_config;
 mod value;
 
 use brant_flight::ControlLoop;
 use brant_flight::brant_blocks::{Drawing, NodeKind};
+pub use of_config::{LoopsError, loops_of};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use strapdown::Micros;
@@ -34,6 +36,20 @@ pub struct LoopRecord {
     pub name: &'static str,
     /// How it is wired, or `None` if it isn't a diagram yet.
     pub diagram: Option<DiagramRecord>,
+}
+
+impl LoopRecord {
+    /// What `brant diagram` prints about it.
+    pub fn summary(&self) -> String {
+        let Self { name, diagram } = self;
+        diagram.as_ref().map_or_else(
+            || format!("{name}: not a diagram"),
+            |diagram| {
+                let (blocks, wires) = (diagram.nodes.len(), diagram.wires.len());
+                format!("{name}: `{}` with {blocks} nodes and {wires} wires", diagram.name)
+            },
+        )
+    }
 }
 
 /// How a control loop is wired. The names are those that `brant diagram` gives.
@@ -175,6 +191,11 @@ impl SignalRecorder {
     }
 }
 
+/// The fields of `/extra/loops` for these `loops`, but for its time.
+pub fn loops_fields(loops: &[LoopRecord]) -> Map<String, Value> {
+    fields(json!(loops))
+}
+
 fn loops_item(time: Micros, look: impl Fn(&mut dyn FnMut(ControlLoop<'_>))) -> LogItem {
     let mut loops = Vec::new();
     look(&mut |shown| loops.push(LoopRecord::from(shown)));
@@ -198,12 +219,16 @@ fn signals_item(time: Micros, look: impl Fn(&mut dyn FnMut(ControlLoop<'_>))) ->
 }
 
 fn item(name: &str, time: Micros, loops: Value) -> LogItem {
-    let fields = [("version".to_owned(), VERSION.into()), ("loops".to_owned(), loops)];
     LogItem::Extra {
         name: name.to_owned(),
         time,
-        fields: fields.into_iter().collect(),
+        fields: fields(loops),
     }
+}
+
+fn fields(loops: Value) -> Map<String, Value> {
+    let fields = [("version".to_owned(), VERSION.into()), ("loops".to_owned(), loops)];
+    fields.into_iter().collect()
 }
 
 #[cfg(test)]
