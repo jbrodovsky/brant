@@ -228,7 +228,11 @@ class Costs:
         self.before = dict(self.now)
 
     def total(self) -> dict[str, float]:
-        """The processor time since the beginning, and the most memory."""
+        """The processor time since the beginning, and the most memory of each process, added up.
+
+        That is more than they ever have at one time: their peaks come at different times, and what they
+        share counts for each.
+        """
         used = sum(time - self.before.get(process, 0.0) for process, time in self.now.items())
         return {"processor_s": used, "memory_mb": sum(self.memory.values())}
 

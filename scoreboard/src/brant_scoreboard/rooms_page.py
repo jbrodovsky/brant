@@ -49,7 +49,10 @@ def costs(runs: Runs) -> str:
     used = {name: sum(run.cost.processor_s for run in of) for name, of in runs.items()}
     rows = [
         ["Processor time for each second of driving", *(f"{used[name] / driven[name]:.2f} s" for name in runs)],
-        ["Memory, at most", *(f"{max(run.cost.memory_mb for run in of):.0f} MB" for of in runs.values())],
+        [
+            "Memory: the most of each process, added up",
+            *(f"{max(run.cost.memory_mb for run in of):.0f} MB" for of in runs.values()),
+        ],
     ]
     return table(HEADING, rows)
 

@@ -50,13 +50,17 @@ These are only the drives to the goals at which both arrived.
 |  | Brant | Nav2 |
 | --- | ---: | ---: |
 | Processor time for each second of driving | 0.06 s | 0.70 s |
-| Memory, at most | 16 MB | 266 MB |
+| Memory: the most of each process, added up | 16 MB | 266 MB |
 
 <!-- Costs ends -->
 
 The processor time is that of all cores together. For Brant it is one program that finds the robot on the map, plans and steers. For
 Nav2 it is all of its programs, with those that check speeds or wait for a dock and have nothing to do here. The simulator, and the script that
 passes its messages on to ROS, don't count.
+
+The memory is the peak of each process (`VmHWM` of Linux), added up over the processes, for the course with the most. Brant is one process, so that is its true peak. Nav2 is
+several: their peaks come at different times, and libraries that they share count for each of them. So Nav2 needs less at any one time than the table
+says. How much less wasn't measured.
 
 ### How they are compared
 
@@ -67,7 +71,8 @@ passes its messages on to ROS, don't count.
 - **Every goal can be reached.** The boxes leave a way to each that is at least 44 cm wide.
 - **Arrived** is what the program says. A goal counts as reached for both within 5 cm of where they think that they are, whichever way the robot points.
   Where it truly was then is in the second table.
-- **A drive ends** when the program arrives or gives up, after three minutes, or when the robot touches something. A touch ends the whole course.
+- **A drive ends** when the program arrives or gives up, after three minutes, or when the robot touches something. A touch ends the whole course,
+  also if the program says at that moment that it has arrived.
 - **The simulator runs at the pace of a clock,** because Nav2 needs that. Both run alone on the computer, one after the other.
 - **Nav2 runs as a program of its own,** in ROS 2 Jazzy, with a script that passes on what the simulator and Nav2 say. It isn't a bridge
   between Brant and ROS 2: nothing of ROS is in Brant, and Brant doesn't need it.

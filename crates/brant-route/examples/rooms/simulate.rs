@@ -228,13 +228,7 @@ impl Simulation {
             let room = self.robot.scene().clearance(&pose) - LidarRobot::radius();
             nearest = nearest.min(room.get::<meter>());
             let seconds = self.robot.now().as_seconds() - from;
-            let how = said.iter().find_map(|line| match line.as_str() {
-                "arrived" => Some("arrived"),
-                "gave-up" => Some("gave-up"),
-                _ => None,
-            });
-            let how = how.or_else(|| (nearest <= 0.0).then_some("touched"));
-            if let Some(how) = how.or_else(|| (seconds > LONGEST).then_some("too-long")) {
+            if let Some(how) = outcome(&said, nearest, seconds) {
                 let off = (position(&pose) - goal).norm();
                 return Ok(Went {
                     how,
@@ -245,6 +239,20 @@ impl Simulation {
             }
         }
     }
+}
+
+/// What became of the drive to a goal, once it is over. A touch counts first: a robot that says that it has arrived while it touches
+/// something has lost the course.
+fn outcome(said: &[String], nearest: f64, seconds: f64) -> Option<&'static str> {
+    if nearest <= 0.0 {
+        return Some("touched");
+    }
+    let how = said.iter().find_map(|line| match line.as_str() {
+        "arrived" => Some("arrived"),
+        "gave-up" => Some("gave-up"),
+        _ => None,
+    });
+    how.or_else(|| (seconds > LONGEST).then_some("too-long"))
 }
 
 fn speeds(numbers: &[f64]) -> Result<Speeds> {
@@ -286,4 +294,21 @@ pub(crate) fn simulate(course: &Path, out: &Path, program: &OsString, more: &[Os
     std::fs::write(out.join("goals.csv"), rows)?;
     std::fs::write(out.join("way.csv"), &simulation.way)?;
     simulation.program.end()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::outcome;
+
+    #[test]
+    fn a_touch_counts_before_what_the_program_says_at_the_same_time() {
+        for says in ["arrived", "gave-up"] {
+            let said = [says.to_owned()];
+            assert_eq!(outcome(&said, 0.05, 20.0), Some(says));
+            assert_eq!(outcome(&said, 0.0, 20.0), Some("touched"));
+            assert_eq!(outcome(&said, -0.01, 200.0), Some("touched"));
+        }
+        assert_eq!(outcome(&[], 0.05, 20.0), None);
+        assert_eq!(outcome(&[], 0.05, 200.0), Some("too-long"));
+    }
 }

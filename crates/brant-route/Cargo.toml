@@ -23,5 +23,10 @@ thiserror.workspace = true
 brant-world.workspace = true
 strapdown-physics.workspace = true
 
+# It has a test of how it scores.
+[[example]]
+name = "rooms"
+test = true
+
 [lints]
 workspace = true
