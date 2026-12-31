@@ -13,20 +13,20 @@ Each number is the RMS of the distance to the published places in centimetres, w
 whole way after the last correction: the map is made from that.
 
 **Brant is as good as slam_toolbox or better on every recording, but for 1 mm at the end of one.** Until December 2026 it was up to 2.4 m off here: it compared each scan with
-only the one before, so people who walked beside the robot dragged the map along. Now it compares with several, which takes 1.3 to 3 times as long. How
+only the one before, so people who walked beside the robot dragged the map along. Now it compares with several, which takes 1.1 to 2.4 times as long. How
 many was chosen on three of these recordings (both of `2012-01-27` and the first of `2012-04-06`) and in the simulator.
 
 <!-- Errors begins: `just mapping-scoreboard` writes it -->
 
 | Recording | Way | Wheels alone | On the way: Brant | slam_toolbox | At the end: Brant | slam_toolbox |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `2012-01-25-12-14-25-part1` | 348 m | 789 | **8** (20) | 12 (27) | **5** (12) | 10 (29) |
-| `2012-01-25-12-33-29-part1` | 239 m | 432 | **9** (21) | 21 (61) | **7** (19) | 11 (27) |
+| `2012-01-25-12-14-25-part1` | 348 m | 789 | **8** (21) | 12 (27) | **5** (12) | 10 (29) |
+| `2012-01-25-12-33-29-part1` | 239 m | 432 | **9** (22) | 21 (61) | **7** (19) | 11 (27) |
 | `2012-01-27-07-37-01-part1` | 46 m | 40 | **4** (14) | 10 (18) | **4** (13) | 10 (18) |
 | `2012-01-27-07-37-01-part3` | 47 m | 54 | **3** (12) | **3** (9) | **3** (12) | **3** (8) |
-| `2012-04-02-10-54-41-part1` | 607 m | 3169 | **15** (33) | 21 (58) | **6** (17) | 14 (29) |
+| `2012-04-02-10-54-41-part1` | 607 m | 3169 | **16** (34) | 21 (58) | **6** (17) | 14 (29) |
 | `2012-04-06-11-15-29-part1` | 203 m | 964 | **10** (17) | 19 (55) | **8** (17) | 19 (55) |
-| `2012-04-06-11-28-12-part1` | 594 m | 2259 | **10** (28) | 47 (125) | **7** (16) | 16 (45) |
+| `2012-04-06-11-28-12-part1` | 594 m | 2259 | **10** (27) | 47 (125) | **6** (16) | 16 (45) |
 
 Of the times that count in a recording, the finished way covers these parts: that of Brant 97.1 to 99.9% and that of slam_toolbox 96.9 to 99.7%.
 
@@ -42,13 +42,13 @@ The recordings play for as long as they lasted. The time is that of all processo
 
 | Recording | Lasts | Processor time: Brant | slam_toolbox | Memory: Brant | slam_toolbox |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `2012-01-25-12-14-25-part1` | 19 min | 215 s | 78 s | 174 MB | 203 MB |
-| `2012-01-25-12-33-29-part1` | 13 min | 142 s | 51 s | 126 MB | 163 MB |
-| `2012-01-27-07-37-01-part1` | 2 min | 16 s | 8 s | 42 MB | 89 MB |
-| `2012-01-27-07-37-01-part3` | 1 min | 16 s | 6 s | 42 MB | 87 MB |
-| `2012-04-02-10-54-41-part1` | 23 min | 370 s | 116 s | 265 MB | 235 MB |
-| `2012-04-06-11-15-29-part1` | 10 min | 107 s | 43 s | 101 MB | 145 MB |
-| `2012-04-06-11-28-12-part1` | 23 min | 298 s | 124 s | 263 MB | 235 MB |
+| `2012-01-25-12-14-25-part1` | 19 min | 174 s | 78 s | 160 MB | 203 MB |
+| `2012-01-25-12-33-29-part1` | 13 min | 116 s | 51 s | 117 MB | 163 MB |
+| `2012-01-27-07-37-01-part1` | 2 min | 13 s | 8 s | 37 MB | 89 MB |
+| `2012-01-27-07-37-01-part3` | 1 min | 12 s | 6 s | 37 MB | 87 MB |
+| `2012-04-02-10-54-41-part1` | 23 min | 285 s | 116 s | 244 MB | 235 MB |
+| `2012-04-06-11-15-29-part1` | 10 min | 90 s | 43 s | 94 MB | 145 MB |
+| `2012-04-06-11-28-12-part1` | 23 min | 274 s | 124 s | 243 MB | 235 MB |
 
 <!-- Costs ends -->
 

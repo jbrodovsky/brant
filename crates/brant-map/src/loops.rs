@@ -150,7 +150,8 @@ fn near(record: &MapRecord, newest: usize, end: usize) -> Vec<(usize, Uncertain)
 /// Looks for the newest place near an earlier one.
 fn compare(record: &MapRecord, at: usize, newest: usize, end: usize, seen: &Uncertain) -> Option<Link> {
     let is_near = |point: &Vector2<f64>| point.norm() < FARTHEST;
-    let mut points = record.views.get(newest)?.points().to_vec();
+    let view = record.views.get(newest)?;
+    let mut points = view.points().to_vec();
     points.retain(is_near);
     let mut walls = walls_around(record, at, end);
     walls.retain(|wall| is_near(&wall.point));
@@ -164,7 +165,8 @@ fn compare(record: &MapRecord, at: usize, newest: usize, end: usize, seen: &Unce
     let fits = Field::new(&ends, CELL)?.search(&points, &region, LEAST_SCORE, CLEARLY, 2);
     // If there are two, nobody knows which one it is.
     let [fit] = fits.as_slice() else { return None };
-    let found = match_points(&points, &Surfaces::new(&walls), WallsFrom::Scans, fit.place)?;
+    let from = WallsFrom::Earlier { lidar: view.lidar() };
+    let found = match_points(&points, &Surfaces::new(&walls), from, fit.place)?;
     let (position, heading) = HIDDEN;
     let hidden = Vector3::new(position * position, position * position, heading * heading);
     let link = Link {
