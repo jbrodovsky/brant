@@ -509,7 +509,9 @@ How `ODOMETRY` messages of another program, such as visual odometry, fit the veh
 | --- | --- | --- | --- | --- |
 | `attitude_sigma_deg` | ["number","null"] | `null` | degrees | The same for the attitude, and so for the heading. Unit: degrees. Default: omitted; see the description for its effect. |
 | `drift_percent` | number | `0.0` | none | How far the position drifts, as a share of the way. It is added to whatever a message says. Visual odometry mostly drifts by 0.5 to 2 %. Unit: percent. Default: `0.0`. |
+| `gravity_aligned` | boolean | `true` | none | Whether the program knows which way is down, as every one with an IMU does. State `false` for one that goes by a lidar alone: it counts from how its sensor leant at first. Roll and pitch are then lined up with those of the vehicle, too. Unit: none (dimensionless or a table). Default: `true`. |
 | `height_m` | ["number","null"] | `null` | m | The height of the origin above the ellipsoid, in metres. Unit: metres. Default: omitted; see the description for its effect. |
+| `later_s` | number | `0.0` | s | How much later than their times the poses were. Such as the time that a scan of the lidar takes, if the program sends the pose of its end with the time of its beginning. Unit: seconds. Default: `0.0`. |
 | `latitude_deg` | ["number","null"] | `null` | degrees | The latitude of the origin, in degrees. A vehicle on the Earth needs all three, and one in a local frame has none of them. Unit: degrees. Default: omitted; see the description for its effect. |
 | `longitude_deg` | ["number","null"] | `null` | degrees | The longitude of the origin, in degrees. Unit: degrees. Default: omitted; see the description for its effect. |
 | `position_sigma_m` | ["number","null"] | `null` | m | How far off a position is along each axis, as a standard deviation, if a message doesn't say it. Without either, no position is used. Unit: metres. Default: omitted; see the description for its effect. |

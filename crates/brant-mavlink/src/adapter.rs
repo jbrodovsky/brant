@@ -928,12 +928,22 @@ impl Adapter {
         let (Some(settings), Some(plane)) = (&self.settings.odometry, &self.odometry_plane) else {
             return Err(Useless::NoOrigin);
         };
+        let odometry = &ODOMETRY_DATA {
+            time_usec: later(odometry.time_usec, settings.later_s),
+            ..odometry.clone()
+        };
         check(odometry, clock, plane, self.vehicle.known_local())?;
         let vehicle = &self.vehicle;
         let known = || {
             let start = settings.start.filter(|_| !vehicle.has_been_armed);
-            let believed = || KnownPose::of_the_vehicle(vehicle.solution.as_ref()?, odometry.time_usec, plane);
-            start.map(KnownPose::from).or_else(believed)
+            let solution = vehicle.solution.as_ref();
+            let believed = solution.and_then(|solution| KnownPose::of_the_vehicle(solution, odometry.time_usec, plane));
+            let Some(start) = start.map(KnownPose::from) else {
+                return believed;
+            };
+            // Nobody has said how it leans.
+            let lean_rad = believed.map_or(start.lean_rad, |believed| believed.lean_rad);
+            Some(KnownPose { lean_rad, ..start })
         };
         let Turned {
             odometry,
@@ -941,6 +951,12 @@ impl Adapter {
         } = self.line_ups.turn(odometry, source, settings, known)?;
         Ok((fixes(&odometry, source, plane, &settings.sensor), is_after_reset))
     }
+}
+
+/// A time in microseconds that is so many seconds later, or earlier if they are negative.
+fn later(time_us: u64, seconds: f64) -> u64 {
+    let more = num_traits::cast(seconds * 1e6).unwrap_or(0_i64);
+    time_us.saturating_add_signed(more)
 }
 
 fn is_over(since: Micros, now: Micros) -> bool {

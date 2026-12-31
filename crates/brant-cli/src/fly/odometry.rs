@@ -37,6 +37,8 @@ pub(super) fn settings(config: &OdometryConfig) -> Result<OdometrySettings, Flig
             attitude_deg: config.attitude_sigma_deg,
             drift: config.drift_percent / 100.0,
         },
+        is_level: config.gravity_aligned,
+        later_s: config.later_s,
     })
 }
 

@@ -2,7 +2,8 @@
 //!
 //! Such a program begins to count where it was started, and doesn't know where north is. All that its frame has in common with
 //! the vehicle's is the direction of gravity. So one place and one heading are enough to line the two up. They come from the
-//! settings before the first flight, and from the vehicle afterwards.
+//! settings before the first flight, and from the vehicle afterwards. A program without an IMU doesn't even know that direction. Then
+//! roll and pitch are lined up, too.
 //!
 //! Such programs also drift. The position gets more uncertain with the way that the vehicle has gone since.
 //!
@@ -28,6 +29,8 @@ const MOST_SOURCES: usize = 4;
 pub(crate) struct KnownPose {
     pub(crate) position_ned_m: Vector3<f64>,
     pub(crate) heading_rad: f64,
+    /// Its roll and pitch.
+    pub(crate) lean_rad: [f64; 2],
     /// How uncertain that is. Zero if somebody has set it.
     pub(crate) position_variances: Vector3<f64>,
     pub(crate) heading_variance: f64,
@@ -66,6 +69,7 @@ impl KnownPose {
         Some(Self {
             position_ned_m: position + Vector3::from(solution.velocity_ned_m_s.map(f64::from)) * later,
             heading_rad: f64::from(solution.heading_deg).to_radians(),
+            lean_rad: [solution.roll_deg, solution.pitch_deg].map(|angle| f64::from(angle).to_radians()),
             position_variances: Vector3::from(solution.position_sigma_ned_m.map(square)),
             heading_variance: square(heading_sigma_deg.to_radians()),
         })
@@ -77,6 +81,7 @@ impl From<OdometryStart> for KnownPose {
         Self {
             position_ned_m: Vector3::from(start.position_ned_m),
             heading_rad: start.heading_deg.to_radians(),
+            lean_rad: [0.0; 2],
             position_variances: Vector3::zeros(),
             heading_variance: 0.0,
         }
@@ -165,7 +170,7 @@ impl LineUps {
             Some(before) if !is_after_reset => *before,
             _ if has_own_frame => {
                 let known = known().ok_or(Useless::NoLineUp)?;
-                LineUp::new(&level, source, &settings.sensor, known)?
+                LineUp::new(&level, source, settings, known)?
             }
             _ => LineUp::as_it_is(&level, source),
         };
@@ -188,15 +193,25 @@ impl LineUps {
 
 impl LineUp {
     /// Lines the frame up so that the vehicle is where it is `known` to be. In `odometry`, z points down.
-    fn new(odometry: &ODOMETRY_DATA, source: u8, sensor: &OdometrySensor, known: KnownPose) -> Result<Self, Useless> {
+    fn new(
+        odometry: &ODOMETRY_DATA,
+        source: u8,
+        settings: &OdometrySettings,
+        known: KnownPose,
+    ) -> Result<Self, Useless> {
         let attitude = attitude(odometry).ok_or(Useless::NoLineUpWithoutAttitude)?;
-        let (_, _, heading) = attitude.euler_angles();
-        let turn = UnitQuaternion::from_axis_angle(&Vector3::z_axis(), known.heading_rad - heading);
+        let turn = if settings.is_level {
+            let (_, _, heading) = attitude.euler_angles();
+            UnitQuaternion::from_axis_angle(&Vector3::z_axis(), known.heading_rad - heading)
+        } else {
+            let [roll, pitch] = known.lean_rad;
+            UnitQuaternion::from_euler_angles(roll, pitch, known.heading_rad) * attitude.inverse()
+        };
         let place = position(odometry);
         if !place.iter().all(|number| number.is_finite()) {
             return Err(Useless::Position);
         }
-        let lever_arm = turn * attitude * Vector3::from(sensor.position_frd_m);
+        let lever_arm = turn * attitude * Vector3::from(settings.sensor.position_frd_m);
         Ok(Self {
             source,
             reset_counter: odometry.reset_counter,
@@ -218,6 +233,7 @@ impl LineUp {
             known: KnownPose {
                 position_ned_m: place,
                 heading_rad: 0.0,
+                lean_rad: [0.0; 2],
                 position_variances: Vector3::zeros(),
                 heading_variance: 0.0,
             },

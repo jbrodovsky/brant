@@ -106,8 +106,8 @@ Some things are left out on purpose:
   number of the source is the sender's component id.
 - **A program that counts from where it was started sends `LOCAL_FLU`, or `LOCAL_FRD` if its z axis points down.** The adapter lines its
   frame up with `OdometrySettings::start`. Without one, or in flight, it takes where the vehicle believes to be. It does so again when
-  `reset_counter` changes, and tells it in a text. Which way is down has to be right in the program: only the heading and the place are
-  lined up. At most four such programs can be connected at a time.
+  `reset_counter` changes, and tells it in a text. Only the heading and the place are lined up, so the program has
+  to know which way is down. If it doesn't, as without an IMU, set `OdometrySettings::is_level` to `false`: roll and pitch are lined up then, too. At most four such programs can be connected at a time.
 - **The poses may be those of a sensor.** `OdometrySettings::sensor` says where it sits and how it is turned.
 - **Many programs state no uncertainty, and hardly any says how far it has drifted.** `OdometrySettings::errors` says both. The drift grows with
   the way, and begins anew when the frame is lined up.

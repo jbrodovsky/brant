@@ -356,7 +356,7 @@ It goes through [`brant-mavlink`](../brant-mavlink/).
 | `geoid_height_m` | 0 | The height of the sea above the ellipsoid here, for the heights that are shown |
 | `loiter_radius_m` | 120 | The radius of a fixed-wing's circle if the mission doesn't say one |
 | `fences` | none | A mission file whose `[[fence]]` and `[heights]` hold. Its items aren't flown |
-| `[mavlink.odometry]` | none | How the `ODOMETRY` messages of another program fit the vehicle. `latitude_deg`, `longitude_deg` and `height_m` are the origin on the Earth, and a vehicle in a local frame has none of them. `position_sigma_m`, `velocity_sigma_m_s` and `attitude_sigma_deg` are the uncertainties for a program that states none, and `drift_percent` is added to all |
+| `[mavlink.odometry]` | none | How the `ODOMETRY` messages of another program fit the vehicle. `latitude_deg`, `longitude_deg` and `height_m` are the origin on the Earth, and a vehicle in a local frame has none of them. `position_sigma_m`, `velocity_sigma_m_s` and `attitude_sigma_deg` are the uncertainties for a program that states none, and `drift_percent` is added to all. `gravity_aligned = false` is for a program that doesn't know which way is down, and `later_s` shifts its times |
 | `[mavlink.odometry.start]` | none | Where the vehicle stands before its flight: `north_m`, `east_m`, `up_m` and `heading_deg`. For a program that counts from where it was started |
 | `[mavlink.odometry.sensor]` | the vehicle's middle | Where the sensor sits and how it is turned: `forward_m`, `right_m`, `down_m`, where its `x_axis` and `z_axis` point (`"ahead"`, `"back"`, `"right"`, `"left"`, `"up"` or `"down"`), and `roll_deg`, `pitch_deg` and `heading_deg` on top of that |
 

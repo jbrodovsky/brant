@@ -260,6 +260,10 @@ east_m = 1.0
 #attitude_sigma_deg = 1.0
 # How far it drifts, as a share of the way.
 #drift_percent = 0.0
+# Whether the program knows which way is down. One that goes by a lidar alone doesn't.
+#gravity_aligned = true
+# How much later than their times the poses were.
+#later_s = 0.0
 
 # Where the vehicle is at first, for a program that counts from its own start.
 #[mavlink.odometry.start]

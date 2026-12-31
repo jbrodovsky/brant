@@ -2,6 +2,7 @@
 //!
 //! The plots of the tracks, which are left in the temporary folder, are those of the guide.
 
+use std::collections::VecDeque;
 use std::net::{SocketAddr, UdpSocket};
 use std::path::Path;
 
@@ -44,6 +45,8 @@ struct Others {
     ahead: Option<u64>,
     /// The camera, if the source counts from its own start.
     camera: Option<Camera>,
+    /// Its poses that are still being worked out, each with the time when it comes.
+    coming: VecDeque<(Micros, ODOMETRY_DATA)>,
     has_planned: bool,
     texts: Vec<String>,
 }
@@ -129,7 +132,15 @@ impl Others {
         let velocity = state.attitude.inverse().raw() * state.velocity.si();
         if let Some(camera) = &mut self.camera {
             let message = camera.see(own_time.saturating_add(ahead), now, &place, &attitude);
-            self.send(SOURCE, &MavMessage::ODOMETRY(message));
+            if camera.drift.in_corridor == InCorridor::IsSilent && is_in_corridor(&place) {
+                camera.drift.restart = Some(now);
+                return;
+            }
+            let ready_at = Micros(now.0.saturating_add(camera.drift.late.0));
+            self.coming.push_back((ready_at, message));
+            while let Some((_, message)) = self.coming.pop_front_if(|(ready_at, _)| *ready_at <= now) {
+                self.send(SOURCE, &MavMessage::ODOMETRY(message));
+            }
             return;
         }
         let [x, y, z] = self.with_errors(place, POSITION_SIGMA);
@@ -182,7 +193,23 @@ fn items_in_a_room() -> Vec<MISSION_ITEM_INT_DATA> {
     (0..).zip(ways).map(item).collect()
 }
 
-/// How visual odometry goes wrong.
+/// What odometry does in a corridor. That is 20 m long, on the first leg, which goes north.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum InCorridor {
+    /// It isn't misled.
+    #[default]
+    Goes,
+    /// It misses this share of each step along the corridor, and doesn't notice.
+    Misses(f64),
+    /// It notices, says nothing, and begins anew behind it.
+    IsSilent,
+}
+
+fn is_in_corridor(place: &Vector3<f64>) -> bool {
+    (40.0..60.0).contains(&place.x) && place.y.abs() < 3.0
+}
+
+/// How visual or lidar odometry goes wrong.
 #[derive(Clone, Copy, Debug, Default)]
 struct Drift {
     /// By how much each step is too long, as a share of it.
@@ -191,6 +218,12 @@ struct Drift {
     turn_per_m: f64,
     /// When it loses its track and begins anew.
     restart: Option<Micros>,
+    /// How long it takes to work a pose out.
+    late: Micros,
+    /// Whether it doesn't know which way is down, and so counts along the axes that the sensor had at first.
+    is_without_imu: bool,
+    /// What it does in a corridor, along which everything looks the same.
+    in_corridor: InCorridor,
 }
 
 /// Visual odometry that counts from where it was started, with z up, from the pose of a lens. It states no errors.
@@ -203,6 +236,8 @@ struct Camera {
     last: Option<(Vector3<f64>, Vector3<f64>)>,
     /// How far it has turned away from north.
     turned: f64,
+    /// The axes along which it counts, if that isn't up and level.
+    first: Option<UnitQuaternion<f64>>,
     reset_counter: u8,
 }
 
@@ -215,6 +250,7 @@ impl Camera {
             drift,
             last: None,
             turned: Self::HEADING,
+            first: None,
             reset_counter: 0,
         }
     }
@@ -234,7 +270,12 @@ impl Camera {
         }
         let place = vehicle + attitude * Vector3::new(0.2, 0.0, -0.05);
         let (before, believed) = self.last.unwrap_or_else(|| (place, Vector3::zeros()));
-        let step = place - before;
+        let mut step = place - before;
+        if let InCorridor::Misses(share) = self.drift.in_corridor
+            && is_in_corridor(&place)
+        {
+            step.x *= 1.0 - share;
+        }
         self.turned += self.drift.turn_per_m * step.norm();
         let to_own = UnitQuaternion::from_euler_angles(0.0, 0.0, self.turned).inverse();
         let believed = believed + to_own * step * (1.0 + self.drift.scale);
@@ -244,8 +285,13 @@ impl Camera {
         let looks_down = UnitQuaternion::from_euler_angles(0.0, -30_f64.to_radians(), 0.0);
         // The lens has x to the right, y down and z ahead.
         let axes = UnitQuaternion::from_quaternion(Quaternion::new(0.5, 0.5, 0.5, 0.5));
-        let turn = up * to_own * attitude * looks_down * axes;
-        let [x, y, z] = (up * believed).map(AsPrimitive::as_).into();
+        let mut turn = up * to_own * attitude * looks_down * axes;
+        let mut place = up * believed;
+        if self.drift.is_without_imu {
+            let to_first = self.first.get_or_insert(turn).inverse();
+            (turn, place) = (to_first * turn, to_first * place);
+        }
+        let [x, y, z] = place.map(AsPrimitive::as_).into();
         ODOMETRY_DATA {
             time_usec,
             x,
@@ -272,6 +318,7 @@ fn of_the_camera(origin: OdometryConfig, drift: Drift) -> OdometryConfig {
         attitude_sigma_deg: Some(1.0),
         // Nobody knows it better than this.
         drift_percent: if drift.scale == 0.0 { 0.0 } else { 1.0 },
+        gravity_aligned: !drift.is_without_imu,
         // In a room, the vehicle knows it already.
         start: origin.latitude_deg.map(|_| OdometryStartConfig {
             north_m: 0.0,
@@ -415,6 +462,7 @@ fn fly(mut config: FlightConfig, source: Source) -> Flown {
         noise: ChaCha8Rng::seed_from_u64(7),
         ahead: None,
         camera,
+        coming: VecDeque::new(),
         has_planned: false,
         texts: Vec::new(),
     };
@@ -484,6 +532,16 @@ const TYPICAL: Drift = Drift {
     scale: 0.006,
     turn_per_m: 0.5 * std::f64::consts::PI / 180.0 / 100.0,
     restart: None,
+    late: Micros(0),
+    is_without_imu: false,
+    in_corridor: InCorridor::Goes,
+};
+
+/// Odometry of a lidar ten times a second, without an IMU: the scan takes 0.1 s, and matching it another 0.1 s.
+const LIDAR: Drift = Drift {
+    late: Micros(200_000),
+    is_without_imu: true,
+    ..TYPICAL
 };
 
 /// So whatever is off on the other flights comes from the drift.
@@ -512,6 +570,43 @@ fn visual_odometry_that_begins_anew_in_flight_does_no_harm() {
     assert!(flown.worst < 5.0, "{} m, {:?}", flown.worst, flown.texts);
     let news = flown.texts.iter().filter(|text| text.contains("began anew")).count();
     assert_eq!(news, 1, "{:?}", flown.texts);
+}
+
+/// The poses are 0.2 s old when they come, have no velocities, and count from a sensor that looks down by 30 degrees.
+#[test]
+fn late_poses_of_a_lidar_that_knows_no_down_carry_a_vehicle_without_a_receiver() {
+    let flown = fly_without_a_receiver("lidar", Source::Camera(LIDAR));
+    assert_eq!(flown.end, Ok(()), "{:?}", flown.texts);
+    assert!(flown.worst < 5.5, "{} m, {:?}", flown.worst, flown.texts);
+}
+
+/// The IMU can't tell for long that the vehicle goes faster than the lidar says.
+#[test]
+fn a_corridor_shifts_the_vehicle_by_what_the_lidar_misses() {
+    let drift = Drift {
+        in_corridor: InCorridor::Misses(0.5),
+        ..LIDAR
+    };
+    let flown = fly_without_a_receiver("corridor", Source::Camera(drift));
+    assert_eq!(flown.end, Ok(()), "{:?}", flown.texts);
+    // It misses 10 m.
+    assert!(
+        (8.0..15.0).contains(&flown.worst),
+        "{} m, {:?}",
+        flown.worst,
+        flown.texts
+    );
+}
+
+#[test]
+fn a_lidar_that_is_silent_in_a_corridor_and_then_begins_anew_does_no_harm() {
+    let drift = Drift {
+        in_corridor: InCorridor::IsSilent,
+        ..LIDAR
+    };
+    let flown = fly_without_a_receiver("silent_in_corridor", Source::Camera(drift));
+    assert_eq!(flown.end, Ok(()), "{:?}", flown.texts);
+    assert!(flown.worst < 5.5, "{} m, {:?}", flown.worst, flown.texts);
 }
 
 /// Nothing but the camera and the IMU, and the vehicle is told where it starts. The camera is lined up with that.
