@@ -206,6 +206,7 @@ through the air for the aircraft.
 | `[vehicle]` | `kind` | `"multirotor"` or `"fixed-wing"` | required |
 | `[sensors]` | | the sensors that the vehicle carries, see [below](#the-sensors) | those that it needs |
 | `[estimator]` | | the keys of [`[[estimator]]`](https://github.com/jbrodovsky/strapdown-rs/blob/v2/crates/strapdown-cli/README.md#replaying-a-log) in a replay. What it leaves out about the sensors is as `[sensors]` says. Without `[sensors]`, it has the defaults of a replay, whose noise is that of a phone, and whose receiver has errors that last. For the simulated one, state `gnss_lasting_error_ned_m = [0.0, 0.0, 0.0]`. [`late_measurements`](#fixes-that-come-late) has another default here | |
+| `[estimator.blocks]` | `gnss_error`, `gyro_bias` and 12 more | which states an EKF has, if not those that its sensors need, and whether each is `"estimated"`, `"considered"` or `"left_out"`. Without its own numbers, `gnss_error` is told of `lasting` in `[sensors.gnss]`. `brant setup` prints all of them, and `brant doctor states` lists what the filter has | none |
 | `[guidance]` | `kind` | the law that steers along a leg: `"vector-field"`, `"line-of-sight"`, `"integral-line-of-sight"` or `"pure-pursuit"` | required |
 | | `lookahead_m` | not with `"vector-field"`: how far ahead it aims | the way of 1.25 s, or 3 s with `"pure-pursuit"`; for the aircraft always that of 3 s |
 | | `integral_gain_m_s` | only with `"integral-line-of-sight"`: how quickly its integral grows | 0.15 times the speed; for the aircraft half of it |

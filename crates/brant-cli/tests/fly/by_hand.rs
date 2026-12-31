@@ -8,8 +8,8 @@ use std::f64::consts::{FRAC_PI_2, TAU};
 use std::fs;
 
 use brant_cli::config::{
-    ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GnssConfig, GuidanceConfig, ImuConfig,
-    LateMeasurements, Scheme, SensorsConfig, VehicleKind,
+    BlocksConfig, ControllerKind, Date, EstimatorConfig, EstimatorKind, FlightConfig, GnssConfig, GuidanceConfig,
+    ImuConfig, LateMeasurements, Scheme, SensorsConfig, VehicleKind,
 };
 use brant_cli::fly::{self, ActuatorSettings, FlightRecord};
 use brant_cli::scene::SceneRecord;
@@ -699,6 +699,7 @@ fn multirotor<L: CourseLaw>(law: L) -> ByHand<physics::Multirotor, L, impl Attit
             late_measurements: LateMeasurements::Rollback,
             heading_search: true,
             scheme: Scheme::Single,
+            blocks: BlocksConfig::NONE,
         },
         path_law: law,
         attitude_law: x500::pid().unwrap(),
@@ -941,6 +942,7 @@ fn every_key_of_a_fixed_wing_arrives() {
             late_measurements: LateMeasurements::DelayedHorizon,
             heading_search: true,
             scheme: Scheme::Single,
+            blocks: BlocksConfig::NONE,
         },
         path_law: law,
         attitude_law: aerosonde::geometric().unwrap(),

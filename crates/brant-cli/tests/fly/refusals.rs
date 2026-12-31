@@ -128,6 +128,29 @@ fn an_estimator_for_several_receivers() {
     );
 }
 
+/// Before the flight, and with the reason.
+#[test]
+fn blocks_of_states_that_do_not_go_together() {
+    refused(
+        "kind = \"ukf\"",
+        "kind = \"ekf\"\nblocks = { baro_bias = { role = \"left_out\" } }",
+        &[
+            "[estimator]",
+            "blocks.baro_bias: it can't be left out with `baro = true`",
+        ],
+    );
+    refused(
+        "kind = \"ukf\"",
+        "kind = \"ekf\"\ngnss_lasting_error_ned_m = [1.0, 1.0, 1.0]\nblocks = { gnss_error = {} }",
+        &["gnss_lasting_error_ned_m: it has no use with `blocks.gnss_error`"],
+    );
+    refused(
+        "kind = \"ukf\"",
+        "kind = \"ekf\"\nblocks = { sideslip = {} }",
+        &["unknown field `sideslip`"],
+    );
+}
+
 #[test]
 fn a_key_that_belongs_to_another_part() {
     refused(

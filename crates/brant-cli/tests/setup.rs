@@ -10,15 +10,15 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use brant_cli::config::{
-    AirspeedConfig, ArmingConfig, BaroConfig, BoatConfig, CameraSensorConfig, ControllerConfig, CurrentConfig,
-    DriveFile, DriveRouteConfig, DriveSource, EstimatorConfig, FenceConfig, FlightConfig, FlightSource, GnssConfig,
-    GoalConfig, GroundConfig, GuidanceConfig, HeightsConfig, HillConfig, ImuChipConfig, ImuConfig, ImuFailureConfig,
-    ImuFailureKind, ItemConfig, LegConfig, LidarSensorConfig, LocalFrameConfig, MagConfig, MapConfig, MavlinkConfig,
-    MissionConfig, MissionSource, MountingConfig, NavigationConfig, NavigationStartConfig, OdometryConfig,
-    OdometryKind, OdometrySensorConfig, OriginConfig, OutageConfig, PlaceConfig, PoseConfig, PoseSensorConfig,
-    RangeConfig, ReceiverConfig, RecordConfig, RobotConfig, RouteConfig, RouteStartConfig, SailConfig, SailSource,
-    SensorsConfig, StartConfig, StartHeadingConfig, TagConfig, TagUncertaintyConfig, TagsConfig, ToldImuConfig,
-    VehicleConfig, WavesConfig, WindConfig, ZoneConfig,
+    AirspeedConfig, ArmingConfig, BaroConfig, BiasBlock, BlocksConfig, BoatConfig, CameraSensorConfig,
+    ControllerConfig, CurrentConfig, DriveFile, DriveRouteConfig, DriveSource, EstimatorConfig, FenceConfig,
+    FlightConfig, FlightSource, GnssConfig, GoalConfig, GroundConfig, GuidanceConfig, HeightsConfig, HillConfig,
+    ImuChipConfig, ImuConfig, ImuFailureConfig, ImuFailureKind, ItemConfig, LegConfig, LidarSensorConfig,
+    LocalFrameConfig, MagConfig, MapConfig, MavlinkConfig, MissionConfig, MissionSource, MountingConfig,
+    NavigationConfig, NavigationStartConfig, OdometryConfig, OdometryKind, OdometrySensorConfig, OriginConfig,
+    OutageConfig, PlaceConfig, PoseConfig, PoseSensorConfig, RangeConfig, ReceiverConfig, RecordConfig, RobotConfig,
+    RouteConfig, RouteStartConfig, SailConfig, SailSource, SensorsConfig, StartConfig, StartHeadingConfig, TagConfig,
+    TagUncertaintyConfig, TagsConfig, ToldImuConfig, VehicleConfig, WavesConfig, WindConfig, ZoneConfig,
 };
 use brant_cli::drive::{self, DriveConfig};
 use brant_cli::fly;
@@ -184,6 +184,7 @@ fn the_template_of_a_flight_has_every_key_and_every_choice() {
         ("sensors.camera", keys::<CameraSensorConfig>()),
         ("vehicle", keys::<VehicleConfig>()),
         ("estimator", keys_of_an_estimator()),
+        ("estimator.blocks", keys::<BlocksConfig>()),
         ("arming", keys::<ArmingConfig>()),
         ("controller", keys::<ControllerConfig>()),
         ("mission", keys::<MissionSource>()),
@@ -364,6 +365,7 @@ fn the_template_of_a_trip_has_every_key_and_the_true_defaults() {
         ("sensors.range", keys::<RangeConfig>()),
         ("vehicle", keys::<BoatConfig>()),
         ("estimator", keys_of_an_estimator()),
+        ("estimator.blocks", keys::<BlocksConfig>()),
         ("arming", keys::<ArmingConfig>()),
         ("mission", keys::<MissionSource>()),
         ("mavlink", keys::<MavlinkConfig>()),
@@ -447,10 +449,11 @@ fn the_template_of_a_recording_has_every_key_and_the_true_defaults() {
         ("start", keys::<StartHeadingConfig>()),
         ("mocap", keys::<brant_cli::config::MocapConfig>()),
         ("estimator", estimator()),
+        ("estimator.blocks", keys::<BlocksConfig>()),
     ] {
         // No recording has these sensors.
         let of_another = |key: &String| {
-            ["baro", "mag", "airspeed", "wind", "sideslip"]
+            ["baro", "mag", "airspeed", "wind", "sideslip", "odometer", "water"]
                 .iter()
                 .any(|word| key.contains(word))
         };
@@ -481,7 +484,9 @@ fn the_template_of_a_recording_has_every_key_and_the_true_defaults() {
         let has_none = |key: &str| ["gnss_lasting_error_ned_m", "unaided_acceleration_m_s2"].contains(&key);
         let is_default = |key: &str| is_default(key) && !has_none(key);
         let is_default = |key: &str| is_default(key) && !key.starts_with("standstill_") && key != "baud_rate";
-        section != "mocap" && (*line == "#[start]" || line.starts_with('#') && key_of(line).is_some_and(is_default))
+        // A filter with chosen blocks is another kind of filter.
+        let is_meant = section != "mocap" && section != "estimator.blocks";
+        is_meant && (*line == "#[start]" || line.starts_with('#') && key_of(line).is_some_and(is_default))
     }));
     assert_eq!((&everything.gnss, &everything.imu), (&config.gnss, &config.imu));
     assert!(everything.start.is_some() && config.start.is_none());
@@ -491,6 +496,11 @@ fn the_template_of_a_recording_has_every_key_and_the_true_defaults() {
         section == "mocap" && (*line == "#[mocap]" || key_of(line).is_some())
     }));
     assert!(with_mocap.mocap.is_some());
+    let with_blocks: RecordConfig = read(&with_options(template, |number| {
+        sections[number].0 == "estimator.blocks" && key_of(sections[number].1).is_some()
+            || sections[number].1 == "#[estimator.blocks]"
+    }));
+    assert_eq!(with_blocks.estimator.blocks.accel_bias, Some(BiasBlock::default()));
     let settings = |config: &RecordConfig| format!("{:?}", config.estimator.ins_config().unwrap());
     assert_eq!(settings(&everything), settings(&config));
     assert_eq!(

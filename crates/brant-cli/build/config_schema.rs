@@ -70,6 +70,15 @@ pub(super) fn generate() -> Result<()> {
                     "TagUncertaintyConfig",
                     "TagsConfig",
                     "TagConfig",
+                    "BlocksConfig",
+                    "BiasBlock",
+                    "WindBlock",
+                    "ScaleBlock",
+                    "MisalignmentBlock",
+                    "LeverArmBlock",
+                    "GnssErrorBlock",
+                    "WaterCurrentBlock",
+                    "GnssDelayBlock",
                 ]
                 .contains(&name.as_str())
                 {
@@ -93,7 +102,8 @@ pub(super) fn generate() -> Result<()> {
     Ok(())
 }
 
-fn dependency_config() -> Result<PathBuf> {
+/// The folder of the source of `strapdown-cli`.
+fn dependency_source() -> Result<PathBuf> {
     let output = Command::new(std::env::var("CARGO")?)
         .args(["metadata", "--format-version", "1", "--locked", "--offline"])
         .output()?;
@@ -114,12 +124,13 @@ fn dependency_config() -> Result<PathBuf> {
     Ok(Path::new(dependency)
         .parent()
         .ok_or("missing dependency folder")?
-        .join("src/config.rs"))
+        .join("src"))
 }
 
 fn source_items(manifest: &Path) -> Result<BTreeMap<String, Item>> {
     let mut items = BTreeMap::new();
-    let external = dependency_config()?;
+    let source = dependency_source()?;
+    let external = ["config.rs", "config/blocks.rs"].map(|name| source.join(name));
     let surroundings = ["surroundings", "terrain"].map(|name| manifest.join(format!("../brant-world/src/{name}.rs")));
     for path in [
         "flight",
@@ -135,7 +146,7 @@ fn source_items(manifest: &Path) -> Result<BTreeMap<String, Item>> {
     ]
     .map(|name| manifest.join(format!("src/config/{name}.rs")))
     .into_iter()
-    .chain([external.clone()])
+    .chain(external.clone())
     .chain(surroundings.clone())
     {
         writeln!(std::io::stdout(), "cargo:rerun-if-changed={}", path.display())?;
@@ -147,8 +158,9 @@ fn source_items(manifest: &Path) -> Result<BTreeMap<String, Item>> {
                 Item::Enum(item) => item.ident.to_string(),
                 _ => continue,
             };
-            if path == external
+            if external.contains(&path)
                 && !["EstimatorConfig", "EstimatorKind", "LateMeasurements", "Output"].contains(&name.as_str())
+                && !(name.starts_with("Block") || name.ends_with("Block"))
             {
                 continue;
             }
@@ -255,7 +267,8 @@ fn default_fields(item: &syn::ItemStruct) -> Result<String> {
     let whole_default = setting(&item.attrs, "default")?.is_some();
     let mut output = format!("{name:?}: {{");
     if whole_default {
-        let borrow = if name == "LidarSensorConfig" { "" } else { "&" };
+        let is_small = SMALL_SECTIONS.contains(&name.as_str());
+        let borrow = if is_small { "" } else { "&" };
         write!(
             output,
             "\"__whole\": json_{}({borrow}brant_cli::config::{name}::default()),",
@@ -443,6 +456,14 @@ fn setting(attributes: &[Attribute], key: &str) -> Result<Option<String>> {
     Ok(None)
 }
 
+/// Those that are so small that Clippy wants them by value.
+const SMALL_SECTIONS: [&str; 2] = ["LidarSensorConfig", "BiasBlock"];
+
+/// Whether the type of this name is a table in a file.
+fn is_section(name: &str) -> bool {
+    name.ends_with("Config") || name.ends_with("Block")
+}
+
 fn type_name(ty: &Type) -> String {
     ty.to_token_stream().to_string()
 }
@@ -468,9 +489,9 @@ fn json_expression(ty: &Type, value: &proc_macro2::TokenStream) -> String {
     if let Some(inner) = inner_type(ty) {
         let converted = json_expression(inner, &quote!(item));
         let inner_name = type_name(inner);
-        let converter = if inner_name == "LidarSensorConfig" {
-            "|item| json_lidarsensorconfig(*item)".to_owned()
-        } else if inner_name.ends_with("Config") {
+        let converter = if SMALL_SECTIONS.contains(&inner_name.as_str()) {
+            format!("|item| json_{}(*item)", inner_name.to_lowercase())
+        } else if is_section(&inner_name) {
             format!("json_{}", inner_name.to_lowercase())
         } else {
             format!("|item| {converted}")
@@ -499,7 +520,10 @@ fn json_expression(ty: &Type, value: &proc_macro2::TokenStream) -> String {
         "LateMeasurements" => format!(
             "serde_json::json!(match {value} {{ brant_cli::config::LateMeasurements::Unused => \"unused\", brant_cli::config::LateMeasurements::Rollback => \"rollback\", brant_cli::config::LateMeasurements::DelayedHorizon => \"delayed_horizon\" }})"
         ),
-        _ if name.ends_with("Config") => format!("json_{}(&({value}))", name.to_lowercase()),
+        "BlockRole" => format!(
+            "serde_json::json!(match {value} {{ brant_cli::config::BlockRole::Estimated => \"estimated\", brant_cli::config::BlockRole::Considered => \"considered\", brant_cli::config::BlockRole::LeftOut => \"left_out\" }})"
+        ),
+        _ if is_section(&name) => format!("json_{}(&({value}))", name.to_lowercase()),
         _ if name.ends_with("Model") || name.ends_with("Kind") || name == "Surface" => {
             if value.to_string() == "item" {
                 format!("serde_json::json!(format!(\"{{{value}:?}}\").to_lowercase())")
@@ -513,7 +537,8 @@ fn json_expression(ty: &Type, value: &proc_macro2::TokenStream) -> String {
 
 fn serializer(item: &syn::ItemStruct) -> Result<String> {
     let name = &item.ident;
-    let borrow = if name == "LidarSensorConfig" { "" } else { "&" };
+    let is_small = SMALL_SECTIONS.contains(&name.to_string().as_str());
+    let borrow = if is_small { "" } else { "&" };
     let mut code = format!(
         "fn json_{}(value: {borrow}brant_cli::config::{name}) -> serde_json::Value {{ serde_json::json!({{",
         name.to_string().to_lowercase()
@@ -540,7 +565,7 @@ fn default_expression(ty: &Type) -> String {
     } else if name == "MocapUp" {
         let value = quote!(brant_cli::config::MocapUp::default());
         format!("serde_json::json!(format!(\"{{:?}}\", {value}).to_lowercase())")
-    } else if name.ends_with("Config") {
+    } else if is_section(&name) {
         format!("json_{}(&brant_cli::config::{name}::default())", name.to_lowercase())
     } else {
         format!("serde_json::json!(<{name}>::default())")

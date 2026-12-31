@@ -80,6 +80,227 @@
         }
       ]
     },
+    "BiasBlock": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "A block whose numbers are elsewhere: the start says how uncertain it is there, and the config has its random walk as\n`accel_bias_walk_m_s2_per_sqrt_s` and so on.",
+      "properties": {
+        "role": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/BlockRole"
+            }
+          ],
+          "default": "estimated",
+          "description": "What the filter does with it."
+        }
+      },
+      "type": "object"
+    },
+    "BlockRole": {
+      "description": "What the filter does with a block of states.",
+      "oneOf": [
+        {
+          "description": "It estimates them.",
+          "enum": [
+            "estimated"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "It knows how uncertain they are and what that does to the others, and never corrects them. For a parameter that is too weakly\nobserved to be estimated well.",
+          "enum": [
+            "considered"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "It doesn't know of them. What they stand for counts as zero, and as sure.",
+          "enum": [
+            "left_out"
+          ],
+          "type": "string"
+        }
+      ]
+    },
+    "BlocksConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "The [blocks of states](strapdown::blocks) of a filter that are to be otherwise than its sensors ask for.\n\nA block that isn't here is as without this section: the filter estimates the biases of the IMU, those of a barometer and a\nmagnetometer if it uses one of these or an airspeed sensor, the wind if it uses the latter, and the calibration of the IMU if\nthe config says `imu_calibration`. It has none of the others. A block that is here is [estimated](BlockRole::Estimated) unless\nits `role` says otherwise.\n\n**Without any, the filter is the one that it has always been, bit for bit.** With one, it is an\n[`EstimatorKind::Ekf`] with room for all blocks, in which those that it doesn't have are held at zero. That is the same\nfilter up to the last digits, and needs room and time for all of them: twice the time of the\nusual 15 states. For a vehicle, build one [with its own list](strapdown::NavState).",
+      "properties": {
+        "accel_bias": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/BiasBlock"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The bias of the accelerometer."
+        },
+        "accel_misalignment": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/MisalignmentBlock"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The misalignment of the accelerometer."
+        },
+        "accel_scale": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ScaleBlock"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The scale errors of the accelerometer."
+        },
+        "baro_bias": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/BiasBlock"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The bias of the barometer."
+        },
+        "gnss_delay": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/GnssDelayBlock"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The delay of the GNSS receiver."
+        },
+        "gnss_error": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/GnssErrorBlock"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The error of the GNSS position that lasts."
+        },
+        "gnss_lever_arm": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/LeverArmBlock"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The error of the lever arm of the GNSS antenna."
+        },
+        "gyro_bias": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/BiasBlock"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The bias of the gyroscope."
+        },
+        "gyro_misalignment": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/MisalignmentBlock"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The misalignment of the gyroscope."
+        },
+        "gyro_scale": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ScaleBlock"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The scale errors of the gyroscope."
+        },
+        "mag_bias": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/BiasBlock"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The bias of the magnetometer."
+        },
+        "odometer_scale": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ScaleBlock"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The scale error of an odometer."
+        },
+        "water_current": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/WaterCurrentBlock"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The current of the water."
+        },
+        "wind": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/WindBlock"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The wind."
+        }
+      },
+      "type": "object"
+    },
     "CameraSensorConfig": {
       "additionalProperties": {
         "not": {}
@@ -383,6 +604,30 @@
             "null"
           ]
         },
+        "blocks": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/BlocksConfig"
+            }
+          ],
+          "default": {
+            "accel_bias": null,
+            "accel_misalignment": null,
+            "accel_scale": null,
+            "baro_bias": null,
+            "gnss_delay": null,
+            "gnss_error": null,
+            "gnss_lever_arm": null,
+            "gyro_bias": null,
+            "gyro_misalignment": null,
+            "gyro_scale": null,
+            "mag_bias": null,
+            "odometer_scale": null,
+            "water_current": null,
+            "wind": null
+          },
+          "description": "The blocks of states of the filter that are to be otherwise than its sensors ask for, such as\n`[estimator.blocks.gnss_error]`. Only an [`Ekf`](EstimatorKind::Ekf) has the choice."
+        },
         "gate": {
           "default": true,
           "description": "Whether measurements that look wrong are rejected, as [`GateConfig`] describes.",
@@ -447,7 +692,7 @@
         },
         "gnss_scale": {
           "default": 1.0,
-          "description": "What the standard deviations that the GNSS receiver states are multiplied by, for position\nand velocity. It must be positive.",
+          "description": "What the standard deviations that each GNSS receiver states are multiplied by, for position\nand velocity. It must be positive.\n\nThe positions and velocities of the sources 1 and 2 are those of the second and the third receiver. Those of other sources\nstay as they are.",
           "format": "double",
           "type": "number"
         },
@@ -483,7 +728,7 @@
         },
         "heading_search": {
           "default": true,
-          "description": "Whether to try several headings at once if the start of a run states its heading to no better than 22.5 degrees.\nSee [`HeadingSearch`](strapdown::HeadingSearch).",
+          "description": "Whether to try several headings at once if the start of a run states its heading to no better than 22.5 degrees.\nSee [`HeadingSearch`](strapdown::HeadingSearch). Only a [single](Scheme::Single) INS does.",
           "type": "boolean"
         },
         "imu": {
@@ -596,7 +841,7 @@
         },
         "name": {
           "default": null,
-          "description": "What the output calls the estimator, or `None` for the name of its kind.",
+          "description": "What the output calls the estimator, or `None` for the name of its scheme if it has several navigators, and otherwise that of\nits kind.",
           "type": [
             "string",
             "null"
@@ -800,6 +1045,83 @@
           "minItems": 3,
           "type": [
             "array",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "GnssDelayBlock": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "How much later than the config says the GNSS receiver measures. It stays the same.",
+      "properties": {
+        "role": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/BlockRole"
+            }
+          ],
+          "default": "estimated",
+          "description": "What the filter does with it."
+        },
+        "start_s": {
+          "default": null,
+          "description": "The standard deviation at the start, in seconds. `None` is 0.05.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "GnssErrorBlock": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "The error of the GNSS position that lasts from fix to fix, along north, east and down. It wanders about zero.\n\nSee [`BlockNoise::gnss_error`] for which receivers this suits.",
+      "properties": {
+        "deviation_m": {
+          "default": null,
+          "description": "The standard deviation in the long run along each axis, in metres. It has to be less than what the receiver states of\na fix. `None` is 1.5.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "role": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/BlockRole"
+            }
+          ],
+          "default": "estimated",
+          "description": "What the filter does with it."
+        },
+        "start_m": {
+          "default": null,
+          "description": "The standard deviation at the start along each axis, in metres. `None` is `deviation_m`.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "starts_from_a_fix": {
+          "default": false,
+          "description": "Whether the position at the start is that of a fix, and so has this error too. See [`BlockSigmas::starts_from_a_fix`].",
+          "type": "boolean"
+        },
+        "time_constant_s": {
+          "default": null,
+          "description": "How long it takes until 37 % of an error are left, in seconds. `None` is 300.",
+          "format": "double",
+          "type": [
+            "number",
             "null"
           ]
         }
@@ -1014,6 +1336,33 @@
         }
       ]
     },
+    "LeverArmBlock": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "What the GNSS antenna is away from where the config says it is. It stays the same.",
+      "properties": {
+        "role": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/BlockRole"
+            }
+          ],
+          "default": "estimated",
+          "description": "What the filter does with it."
+        },
+        "start_m": {
+          "default": null,
+          "description": "The standard deviation at the start along each axis of the body, in metres. `None` is 0.1.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "LidarModel": {
       "description": "The lidars to choose from.",
       "oneOf": [
@@ -1213,6 +1562,33 @@
           "maximum": 255,
           "minimum": 0,
           "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "MisalignmentBlock": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "How far the axes of a sensor lean towards each other. It stays the same.",
+      "properties": {
+        "role": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/BlockRole"
+            }
+          ],
+          "default": "estimated",
+          "description": "What the filter does with it."
+        },
+        "start_deg": {
+          "default": null,
+          "description": "The standard deviation at the start, in degrees. `None` is that of the IMU of the config.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
         }
       },
       "type": "object"
@@ -1914,6 +2290,33 @@
         }
       ]
     },
+    "ScaleBlock": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "Errors in proportion to what is measured. They stay the same.",
+      "properties": {
+        "role": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/BlockRole"
+            }
+          ],
+          "default": "estimated",
+          "description": "What the filter does with it."
+        },
+        "start_ratio": {
+          "default": null,
+          "description": "The standard deviation at the start, as a ratio: 0.01 is one percent. `None` is that of the IMU of the config, or 0.02 for an\nodometer.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "SensorAxis": {
       "description": "A direction of the vehicle.",
       "oneOf": [
@@ -1981,7 +2384,7 @@
       "additionalProperties": {
         "not": {}
       },
-      "description": "The sensors that a vehicle carries. One that is `None` isn't there.\n\nSome of them are inputs: they show how the vehicle moves, and move the estimate on from one moment to the next. These\nare the [IMU](Self::imu) and [odometry](Self::odometry) from wheels or a camera, and a package needs one of them. The\nothers correct the estimate, or tell the autopilot something that the estimator doesn't use.\n\n**The autopilot of a flight moves on with an IMU, so [`run`](crate::fly::run) refuses a package without one.** It\nsimulates and logs odometry, and its estimator leaves that unused. The robot of a [drive](crate::drive::run) uses both,\nin any mix, and no sensor but these and the lidar.\n\nOne from the ground also needs the magnetometer and GNSS, to find its heading and its place before it takes off.\n\nIn a file, a section without keys is a sensor with the defaults below. A `model` puts the numbers of a datasheet in\ntheir place, and a number that is stated wins over both.\n\n# Examples\n\n```\nuse brant_cli::config::{BaroConfig, BaroModel, GnssConfig, ImuConfig, SensorsConfig};\n\nlet file = r#\"\n    [imu]\n    noise_scale = 3.0\n\n    [gnss]\n    lever_arm_m = [0.1, 0.0, -0.2]\n\n    [baro]\n    model = \"bmp388\"\n\"#;\nlet package = SensorsConfig {\n    imu: vec![ImuConfig { noise_scale: 3.0, ..ImuConfig::default() }],\n    gnss: Some(GnssConfig { lever_arm_m: [0.1, 0.0, -0.2], ..GnssConfig::default() }),\n    baro: Some(BaroConfig { model: Some(BaroModel::Bmp388), ..BaroConfig::default() }),\n    ..SensorsConfig::default()\n};\nassert_eq!(toml::from_str::<SensorsConfig>(file)?, package);\n# Ok::<(), toml::de::Error>(())\n```",
+      "description": "The sensors that a vehicle carries. One that is `None` isn't there.\n\nSome of them are inputs: they show how the vehicle moves, and move the estimate on from one moment to the next. These\nare the [IMU](Self::imu) and [odometry](Self::odometry) from wheels or a camera, and a package needs one of them. The\nothers correct the estimate, or tell the autopilot something that the estimator doesn't use.\n\n**The autopilot of a flight moves on with an IMU, so [`run`](crate::fly::run) refuses a package without one.** To\nits estimator, the speeds of odometry are measurements like others. The robot of a [drive](crate::drive::run) uses both,\nin any mix, and no sensor but these and the lidar.\n\nOne from the ground also needs the magnetometer and GNSS, to find its heading and its place before it takes off.\n\nIn a file, a section without keys is a sensor with the defaults below. A `model` puts the numbers of a datasheet in\ntheir place, and a number that is stated wins over both.\n\n# Examples\n\n```\nuse brant_cli::config::{BaroConfig, BaroModel, GnssConfig, ImuConfig, SensorsConfig};\n\nlet file = r#\"\n    [imu]\n    noise_scale = 3.0\n\n    [gnss]\n    lever_arm_m = [0.1, 0.0, -0.2]\n\n    [baro]\n    model = \"bmp388\"\n\"#;\nlet package = SensorsConfig {\n    imu: vec![ImuConfig { noise_scale: 3.0, ..ImuConfig::default() }],\n    gnss: Some(GnssConfig { lever_arm_m: [0.1, 0.0, -0.2], ..GnssConfig::default() }),\n    baro: Some(BaroConfig { model: Some(BaroModel::Bmp388), ..BaroConfig::default() }),\n    ..SensorsConfig::default()\n};\nassert_eq!(toml::from_str::<SensorsConfig>(file)?, package);\n# Ok::<(), toml::de::Error>(())\n```",
       "properties": {
         "airspeed": {
           "anyOf": [
@@ -2395,6 +2798,78 @@
         "imu_noise_scale": {
           "default": null,
           "description": "What the noise of the model is multiplied by, because the vehicle shakes it.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "WaterCurrentBlock": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "The current of the water towards the north and the east. It wanders about zero.",
+      "properties": {
+        "deviation_m_s": {
+          "default": null,
+          "description": "The standard deviation in the long run along each axis, in m/s. `None` is 0.5.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "role": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/BlockRole"
+            }
+          ],
+          "default": "estimated",
+          "description": "What the filter does with it."
+        },
+        "start_m_s": {
+          "default": null,
+          "description": "The standard deviation at the start along each axis, in m/s. `None` is `deviation_m_s`.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "time_constant_s": {
+          "default": null,
+          "description": "How long it takes until 37 % of a current are left, in seconds. `None` is 3600.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "WindBlock": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "The wind towards the north and the east. Its random walk is `wind_walk_m_s_per_sqrt_s`.",
+      "properties": {
+        "role": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/BlockRole"
+            }
+          ],
+          "default": "estimated",
+          "description": "What the filter does with it."
+        },
+        "start_m_s": {
+          "default": null,
+          "description": "The standard deviation at the start along each axis, in m/s. `None` is 10.",
           "format": "double",
           "type": [
             "number",

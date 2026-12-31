@@ -340,6 +340,41 @@ kind = "ekf"
 # Which failure in a row it uses all the same. 0 is never.
 #gate_forced_after = 5
 
+# Which states the filter has, for `kind = "ekf"` alone. If a block is off, the options
+# above decide. `brant doctor states <this file>` lists what the filter has. `role` is
+# "estimated", "considered" (the filter knows how uncertain it is, and never corrects
+# it) or "left_out" (the filter counts it as zero). `start_` is the standard deviation
+# at the start. Such a filter takes about twice as long.
+#[estimator.blocks]
+# The biases of the sensors, which the filter has by default. The options above say how
+# fast they wander.
+#accel_bias = { role = "estimated" }
+#gyro_bias = { role = "estimated" }
+#baro_bias = { role = "estimated" }
+#mag_bias = { role = "estimated" }
+# The wind along north and east. By default, the filter has it with an airspeed sensor.
+#wind = { role = "estimated", start_m_s = 10.0 }
+# The scale errors and the misalignment of the IMU. By default, the filter has them with
+# `imu_calibration`, and starts them as is usual for its IMU.
+#accel_scale = { role = "estimated", start_ratio = 0.003 }
+#accel_misalignment = { role = "estimated", start_deg = 0.17 }
+#gyro_scale = { role = "estimated", start_ratio = 0.005 }
+#gyro_misalignment = { role = "estimated", start_deg = 0.29 }
+# The error of `gnss_lever_arm_m`. This and the rest are off by default.
+#gnss_lever_arm = { role = "estimated", start_m = 0.1 }
+# The error of the receiver that lasts for longer than one fix: how large it is in the
+# long run, and after how long 37 % of it are left. The defaults are those of `lasting`
+# in `[sensors.gnss]`. It takes the place of `gnss_lasting_error_ned_m`.
+# With `starts_from_a_fix = true`, the position at the start has this error too.
+#gnss_error = { start_m = 1.5, deviation_m = 1.5, time_constant_s = 300.0 }
+# The scale error of an odometer.
+#odometer_scale = { role = "estimated", start_ratio = 0.02 }
+# The current of the water along north and east, for a boat that measures its speed
+# through the water.
+#water_current = { start_m_s = 0.5, deviation_m_s = 0.5, time_constant_s = 3600.0 }
+# How much later than it says the receiver measures.
+#gnss_delay = { role = "estimated", start_s = 0.05 }
+
 # The law that steers along a leg: "line-of-sight", "integral-line-of-sight",
 # "pure-pursuit" or "vector-field". The defaults of its numbers suit the boat.
 [guidance]

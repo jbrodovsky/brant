@@ -56,6 +56,25 @@ fn a_setting_of_the_estimator_adds_its_states() {
 }
 
 #[test]
+fn a_config_chooses_the_states() {
+    let config = changed(
+        "multirotor.toml",
+        &[(
+            "kind = \"ekf\"",
+            "blocks = { accel_bias = { role = \"considered\" }, gnss_error = {}, mag_bias = {} }\nkind = \"ekf\"",
+        )],
+    );
+    let filters = states::read(&config, None).unwrap();
+    assert!(blocks(&filters[0]).contains(&"GNSS error"));
+    let states = filters[0].filter.states.iter();
+    let considered: Vec<_> = states
+        .filter(|state| state.considered)
+        .map(|state| state.block)
+        .collect();
+    assert_eq!(considered, ["accelerometer bias"; 3]);
+}
+
+#[test]
 fn a_vehicle_in_a_room_a_boat_there_and_a_robot_have_the_filters_for_that() {
     let room = states::read(&examples().join("room.toml"), None).unwrap();
     assert_eq!((room[0].filter.name.as_str(), room[0].imu), ("local", None));
