@@ -478,8 +478,11 @@ way = [[3.5, 0.0]]
 "#;
 
 fn drive_in_the_corridor(start: DriveStart, folder: PathBuf) -> DriveConfig {
-    let [latitude, longitude] = [START.0, START.1].map(|degrees| Angle::new::<degree>(f64::from(degrees) / 1e7));
-    let origin = LatitudeLongitude { latitude, longitude };
+    let degrees = |scaled: i32| Angle::new::<degree>(f64::from(scaled) / 1e7);
+    let origin = LatitudeLongitude {
+        latitude: degrees(START.0),
+        longitude: degrees(START.1),
+    };
     DriveConfig {
         route: DriveRouteConfig::default(),
         plan: FloorPlan::from_toml(CORRIDOR).unwrap(),
