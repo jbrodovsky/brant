@@ -310,6 +310,7 @@ The simulated receiver works everywhere, even in a building. `gnss_outage` in `[
 | Where walls surround the robot | the map leads, to a few centimetres | the same |
 | Where the lidar sees nothing | the robot goes by its wheels, and drifts without a limit | it is as good as its receiver |
 | Where it comes back to what is on its map | it finds itself on the map again | the same, if GNSS agrees |
+| When GNSS goes, on open ground | | it goes on by its motion, for as long as that is better than its map |
 
 We recommend GNSS, or another source of positions such as [motion capture or tags](../extending/outside.md), wherever the robot drives far
 from anything that its lidar can see. In the yard above it makes no difference: with and without GNSS, the robot was at most 0.7 m off its goals in eight

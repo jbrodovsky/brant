@@ -21,8 +21,8 @@ const MAPPED_TO: (f64, f64) = (0.02, 0.01);
 /// How well the robot knows where it is when it stops mapping, in metres and radians.
 const KNOWN_TO: (f64, f64) = (0.05, 0.03);
 /// If the robot may have drifted by more than this where no walls held it, in metres, GNSS knows better where it is. That is the
-/// standard deviation along north or east.
-const ADRIFT: f64 = 0.25;
+/// standard deviation of north and east together, 25 cm along each.
+const ADRIFT: f64 = 0.25 * std::f64::consts::SQRT_2;
 /// For so long after a fix, GNSS counts as there.
 const GNSS_LASTS: Micros = Micros(3_000_000);
 /// After that, the map has to be within so many standard deviations of where GNSS has the robot, and this much more, in metres. Or else the robot
@@ -178,16 +178,17 @@ impl Finder {
         }
     }
 
-    /// Whether the robot may be far from where its map has it, because it came over open ground where its lidar saw too little.
+    /// How far the robot may be from where its map has it, because it came over open ground where its lidar saw too little. That is the
+    /// standard deviation of north and east together.
     ///
     /// Without GNSS that makes no difference: then the map is all that says where things are, and the robot goes by it.
-    pub(super) fn is_adrift(&self) -> bool {
+    pub(super) fn drift(&self) -> Length {
         match self {
             Self::Mapping { mapper, .. } => {
                 let covariance = mapper.adrift();
-                f64::midpoint(covariance.m11, covariance.m22) > ADRIFT * ADRIFT
+                Length::new::<meter>((covariance.m11 + covariance.m22).sqrt())
             }
-            Self::OnAMap { .. } => false,
+            Self::OnAMap { .. } => Length::default(),
         }
     }
 
@@ -253,19 +254,21 @@ impl Fixes {
         self.gnss_at.is_some_and(is_recent)
     }
 
-    /// Whether the navigation should believe that the robot is where the map has it `now`, at `located`. Not if the map has drifted and there is
-    /// GNSS. When the map has found back, it also has to agree with where the navigation has the robot by then: `here`, which is `known_to` this.
+    /// Whether the navigation should believe that the robot is where the map has it `now`, at `located`. Not if there is GNSS and the map has
+    /// a large `drift`. When GNSS goes, the robot goes on by its motion for as long as it knows its place better by that.
+    ///
+    /// When the map has found back, it also has to agree with where the navigation has the robot by then: `here`, which is `known_to` this.
     pub(super) fn trusts(
         &mut self,
         now: Micros,
         located: &PlanarPose,
-        is_adrift: bool,
+        drift: Length,
         here: &PlanarPose,
         known_to: Length,
     ) -> bool {
         if !self.has_gnss(now) {
-            self.prefers_gnss = false;
-        } else if is_adrift {
+            self.prefers_gnss &= known_to < drift;
+        } else if drift.get::<meter>() > ADRIFT {
             self.prefers_gnss = true;
         } else if self.prefers_gnss {
             let (sigmas, more) = AGREES;
@@ -305,14 +308,37 @@ mod tests {
         }
     }
 
+    /// Otherwise, it would jump to where the drifted map has it as soon as somebody jams its receiver.
+    #[test]
+    fn when_gnss_goes_the_robot_goes_by_its_motion_until_the_map_knows_better() {
+        let mut fixes = Fixes::new(TangentPlane::local(), None);
+        let mut trusts = |now: u64, known_to| {
+            fixes.gnss_at = Some(Micros(10_000_000));
+            let known_to = Length::new::<meter>(known_to);
+            fixes.trusts(
+                Micros(now * 1_000_000),
+                &at(5.0),
+                Length::new::<meter>(1.4),
+                &at(0.0),
+                known_to,
+            )
+        };
+        assert!(!trusts(10, 0.3));
+        assert!(!trusts(20, 0.3));
+        assert!(!trusts(30, 1.3));
+        assert!(trusts(40, 1.5));
+        assert!(trusts(41, 0.9));
+    }
+
     #[test]
     fn a_map_that_has_drifted_makes_room_for_gnss_until_it_fits_again() {
         let mut fixes = Fixes::new(TangentPlane::local(), None);
         let known_to = Length::new::<meter>(0.3);
         let second = |second: u64| Micros(second * 1_000_000);
         let mut trusts = |now, map, is_adrift, gnss: Option<u64>| {
+            let drift = Length::new::<meter>(if is_adrift { 1.0 } else { 0.0 });
             fixes.gnss_at = gnss.map(second);
-            fixes.trusts(second(now), &at(map), is_adrift, &at(0.0), known_to)
+            fixes.trusts(second(now), &at(map), drift, &at(0.0), known_to)
         };
         // Without GNSS, the map is all that there is.
         assert!(trusts(10, 5.0, true, None));
