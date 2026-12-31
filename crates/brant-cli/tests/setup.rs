@@ -16,10 +16,11 @@ use brant_cli::config::{
     GuidanceConfig, HeightsConfig, HillConfig, ImuChipConfig, ImuConfig, ImuFailureConfig, ImuFailureKind, ItemConfig,
     LaneConfig, LegConfig, LidarSensorConfig, LocalFrameConfig, MagConfig, MapConfig, MavlinkConfig, MissionConfig,
     MissionSource, MountingConfig, MultirotorResponseConfig, NavigationConfig, NavigationStartConfig, OdometryConfig,
-    OdometryKind, OdometrySensorConfig, OriginConfig, OutageConfig, PlaceConfig, PoseConfig, PoseSensorConfig,
-    RangeConfig, ReceiverConfig, RecordConfig, RobotConfig, RouteConfig, RouteStartConfig, SailConfig, SailSource,
-    SensorsConfig, SignalsConfig, StartConfig, StartHeadingConfig, SteeringConfig, TagConfig, TagUncertaintyConfig,
-    TagsConfig, ToldImuConfig, VehicleConfig, WavesConfig, WindConfig, ZoneConfig,
+    OdometryKind, OdometryMountingConfig, OdometrySensorConfig, OdometryStartConfig, OriginConfig, OutageConfig,
+    PlaceConfig, PoseConfig, PoseSensorConfig, RangeConfig, ReceiverConfig, RecordConfig, RobotConfig, RouteConfig,
+    RouteStartConfig, SailConfig, SailSource, SensorsConfig, SignalsConfig, StartConfig, StartHeadingConfig,
+    SteeringConfig, TagConfig, TagUncertaintyConfig, TagsConfig, ToldImuConfig, VehicleConfig, WavesConfig, WindConfig,
+    ZoneConfig,
 };
 use brant_cli::drive::{self, DriveConfig};
 use brant_cli::fly;
@@ -191,6 +192,8 @@ fn the_template_of_a_flight_has_every_key_and_every_choice() {
         ("mavlink", keys::<MavlinkConfig>()),
         ("signals", keys::<SignalsConfig>()),
         ("mavlink.odometry", keys::<OdometryConfig>()),
+        ("mavlink.odometry.start", keys::<OdometryStartConfig>()),
+        ("mavlink.odometry.sensor", keys::<OdometryMountingConfig>()),
         ("output", keys::<brant_cli::config::Output>()),
     ] {
         assert_has_keys(template, section, &keys);
@@ -570,6 +573,8 @@ fn each_option_that_is_commented_out_has_its_default() {
             "signals",
             "mavlink",
             "mavlink.odometry",
+            "mavlink.odometry.start",
+            "mavlink.odometry.sensor",
             "sensors",
             "sensors.odometry",
             "sensors.camera",
@@ -741,6 +746,9 @@ fn what_belongs_to_another_choice_can_be_used_as_it_is() {
         };
         assert_eq!(without_fences, MavlinkConfig::default());
         read::<OdometryConfig>(&section_with(template, "mavlink.odometry", None));
+        read::<OdometryStartConfig>(&section_with(template, "mavlink.odometry.start", None));
+        let sensor: OdometryMountingConfig = read(&section_with(template, "mavlink.odometry.sensor", None));
+        assert_eq!(sensor, OdometryMountingConfig::default());
     }
     read::<MissionSource>(&section_with(template, "mission", None));
     let visual: OdometrySensorConfig = read(&section_with(template, "sensors.odometry", None));

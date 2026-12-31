@@ -389,12 +389,43 @@ file = "mission.toml"
 # Its items aren't flown.
 #fences = "mission.toml"
 
-# Where ODOMETRY messages count from, for a vehicle on the Earth. By default, they
-# are refused.
+# Another program, such as visual odometry, sends the vehicle's position as
+# ODOMETRY messages. By default, they are refused. On the Earth, they count from
+# this place. In a local frame, leave these three out.
 #[mavlink.odometry]
 #latitude_deg = 45.0
 #longitude_deg = 10.0
 #height_m = 250.0
+# Standard deviations, for a program that doesn't state them.
+#position_sigma_m = 0.1
+#velocity_sigma_m_s = 0.1
+#attitude_sigma_deg = 1.0
+# How far it drifts, as a share of the way.
+#drift_percent = 0.0
+# Whether the program knows which way is down. One that goes by a lidar alone doesn't.
+#gravity_aligned = true
+# How much later than their times the poses were.
+#later_s = 0.0
+
+# Where the vehicle is at first, for a program that counts from its own start.
+#[mavlink.odometry.start]
+#north_m = 0.0
+#east_m = 0.0
+#up_m = 0.0
+#heading_deg = 0.0
+
+# Where the program's sensor is, and where its axes point: "ahead", "back",
+# "right", "left", "up" or "down". A lens mostly has x "right" and z "ahead".
+#[mavlink.odometry.sensor]
+#forward_m = 0.0
+#right_m = 0.0
+#down_m = 0.0
+#x_axis = "ahead"
+#z_axis = "down"
+# How the whole sensor is turned from there.
+#roll_deg = 0.0
+#pitch_deg = 0.0
+#heading_deg = 0.0
 
 # Use [route] in place of [mission] to plan from the mooring around fences.
 #[route]

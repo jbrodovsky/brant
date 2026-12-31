@@ -56,6 +56,46 @@ How well a vehicle on the ground has to know where it is, by its own account, be
 | `most_imu_noise` | ["number","null"] | `null` | none | How many times the noise that `[estimator]` states each IMU may have, while the vehicle stands. The estimator is told the noise that was measured then, if that is more. With 1, no noise is measured, and an IMU that is clearly noisier keeps the vehicle on the ground. `None` is 5.  It can't be set in a local frame, because no noise is measured there. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `position_m` | number | `3.0` | m | The largest standard deviation of the position on the level, to the north and to the east together, in metres. Unit: metres. Default: from `HealthLimits::default()`. |
 
+### AxisDirection
+
+Where an axis of a sensor points, seen from the vehicle.
+
+### AxisDirection variant 1
+
+Where the nose points.
+
+["ahead"]
+
+### AxisDirection variant 2
+
+Where the tail is.
+
+["back"]
+
+### AxisDirection variant 3
+
+To the right.
+
+["right"]
+
+### AxisDirection variant 4
+
+To the left.
+
+["left"]
+
+### AxisDirection variant 5
+
+Towards the sky, if the vehicle is level.
+
+["up"]
+
+### AxisDirection variant 6
+
+Towards the ground.
+
+["down"]
+
 ### BaroConfig
 
 A barometer. Each number that is `None` is that of the model.
@@ -596,7 +636,7 @@ Opens a flight, a trip or a drive to a ground station that speaks MAVLink, such 
 | `geoid_height_m` | number | `0.0` | m | How far mean sea level is above the ellipsoid, in metres. It only changes the heights that a ground station shows. Unit: metres. Default: `0.0`. |
 | `listen` | string | `"127.0.0.1:14580"` | none | The address and the UDP port that the vehicle listens at. Whoever sends something there hears the vehicle too. Unit: none (dimensionless or a table). Default: `"127.0.0.1:14580"`. |
 | `loiter_radius_m` | number | `120.0` | m | The radius of the circles that a fixed-wing flies where the mission names none, in metres. Unit: metres. Default: `120.0`. |
-| `odometry` | OdometryConfig or null | `null` | none | Where the local frame of `ODOMETRY` messages has its origin, for a vehicle on the Earth. Without it, they are refused. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `odometry` | OdometryConfig or null | `null` | none | How `ODOMETRY` messages of another program, such as visual odometry, fit the vehicle. Without it, they are refused. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `speed` | number | `1.0` | none | How many seconds of the flight pass in one real second. Unit: none (dimensionless or a table). Default: `1.0`. |
 | `system_id` | integer | `1` | none | The vehicle's system id. Unit: none (dimensionless or a table). Default: `1`. |
 
@@ -694,13 +734,21 @@ Where a vehicle in a local frame is before it sets out, from the origin of the f
 
 ### OdometryConfig
 
-The place from which `ODOMETRY` messages count, to the north, to the east and down.
+How `ODOMETRY` messages of another program, such as visual odometry, fit the vehicle.  Messages in `LOCAL_NED` count from the origin: a place on the Earth, or that of the vehicle's own local frame. A program that counts from where it was started sends `LOCAL_FRD`, or `LOCAL_FLU` if its z axis points up. Its frame is lined up with the `[mavlink.odometry.start]` before the flight, and in flight with where the vehicle believes to be.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
-| `height_m` | number | `required` | m | The height above the ellipsoid, in metres. Unit: metres. Default: required. |
-| `latitude_deg` | number | `required` | degrees | The latitude, in degrees. Unit: degrees. Default: required. |
-| `longitude_deg` | number | `required` | degrees | The longitude, in degrees. Unit: degrees. Default: required. |
+| `attitude_sigma_deg` | ["number","null"] | `null` | degrees | The same for the attitude, and so for the heading. Unit: degrees. Default: omitted; see the description for its effect. |
+| `drift_percent` | number | `0.0` | none | How far the position drifts, as a share of the way. It is added to whatever a message says. Visual odometry mostly drifts by 0.5 to 2 %. Unit: percent. Default: `0.0`. |
+| `gravity_aligned` | boolean | `true` | none | Whether the program knows which way is down, as every one with an IMU does. State `false` for one that goes by a lidar alone: it counts from how its sensor leant at first. Roll and pitch are then lined up with those of the vehicle, too. Unit: none (dimensionless or a table). Default: `true`. |
+| `height_m` | ["number","null"] | `null` | m | The height of the origin above the ellipsoid, in metres. Unit: metres. Default: omitted; see the description for its effect. |
+| `later_s` | number | `0.0` | s | How much later than their times the poses were. Such as the time that a scan of the lidar takes, if the program sends the pose of its end with the time of its beginning. Unit: seconds. Default: `0.0`. |
+| `latitude_deg` | ["number","null"] | `null` | degrees | The latitude of the origin, in degrees. A vehicle on the Earth needs all three, and one in a local frame has none of them. Unit: degrees. Default: omitted; see the description for its effect. |
+| `longitude_deg` | ["number","null"] | `null` | degrees | The longitude of the origin, in degrees. Unit: degrees. Default: omitted; see the description for its effect. |
+| `position_sigma_m` | ["number","null"] | `null` | m | How far off a position is along each axis, as a standard deviation, if a message doesn't say it. Without either, no position is used. Unit: metres. Default: omitted; see the description for its effect. |
+| `sensor` | OdometryMountingConfig | `{"down_m":0.0,"forward_m":0.0,"heading_deg":0.0,"pitch_deg":0.0,"right_m":0.0,"roll_deg":0.0,"x_axis":"ahead","z_axis":"down"}` | none | The sensor whose poses the program sends. By default, it sends those of the vehicle itself. Unit: none (dimensionless or a table). Default: see the table. |
+| `start` | OdometryStartConfig or null | `null` | none | Where the vehicle is before its flight. Without it, a program that counts from its own start is lined up with where the vehicle believes to be, so it can't be the only one that knows. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `velocity_sigma_m_s` | ["number","null"] | `null` | m/s | The same for a velocity. Unit: metres per second. Default: omitted; see the description for its effect. |
 
 ### OdometryKind
 
@@ -718,6 +766,21 @@ A camera, with an IMU of its own or without, 20 times a second and 40 ms late.
 
 ["visual"]
 
+### OdometryMountingConfig
+
+Where the sensor is whose poses a program sends, and how its axes point. That is mostly the IMU in a camera, or the left lens.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `down_m` | number | `0.0` | m | How far down. Unit: metres. Default: `0.0`. |
+| `forward_m` | number | `0.0` | m | How far it is ahead of the vehicle's reference point. Unit: metres. Default: `0.0`. |
+| `heading_deg` | number | `0.0` | degrees | How far to the right it is turned. Unit: degrees. Default: `0.0`. |
+| `pitch_deg` | number | `0.0` | degrees | How far up it is turned. A camera that looks down by 20 degrees has -20. Unit: degrees. Default: `0.0`. |
+| `right_m` | number | `0.0` | m | How far to the right. Unit: metres. Default: `0.0`. |
+| `roll_deg` | number | `0.0` | degrees | How the whole sensor is turned from there about the vehicle's long axis, with its right side down. Unit: degrees. Default: `0.0`. |
+| `x_axis` | AxisDirection | `"ahead"` | none | Where its x axis points, seen from the vehicle. For a lens, that is mostly `"right"`. Unit: none (dimensionless or a table). Default: `"ahead"`. |
+| `z_axis` | AxisDirection | `"down"` | none | Where its z axis points. For a lens, that is mostly `"ahead"`. Unit: none (dimensionless or a table). Default: `"down"`. |
+
 ### OdometrySensorConfig
 
 Something that shows how fast the vehicle moves over the ground, ahead and to the right, and how fast it turns.  Each number that is `None` is that of its kind.
@@ -732,6 +795,17 @@ Something that shows how fast the vehicle moves over the ground, ahead and to th
 | `speed_scale` | ["number","null"] | `null` | none | The standard deviation of the scale of both speeds, which stays the same for a whole run: 0.01 is one percent. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `turn_rate_rad_s` | ["number","null"] | `null` | rad/s | The standard deviation of the turn rate, in rad/s. Unit: rad/s. Default: omitted; see the description for its effect. |
 | `turn_scale` | ["number","null"] | `null` | none | The same for the turn rate. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+
+### OdometryStartConfig
+
+Where the vehicle is before its flight, from the origin of the `ODOMETRY` messages.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `east_m` | number | `required` | m | How far to the east. Unit: metres. Default: required. |
+| `heading_deg` | number | `required` | degrees | Where the nose points, clockwise from north. Unit: degrees. Default: required. |
+| `north_m` | number | `required` | m | How far to the north. Unit: metres. Default: required. |
+| `up_m` | number | `0.0` | m | How high above the origin. Unit: metres. Default: `0.0`. |
 
 ### OrbitDirection
 
