@@ -736,8 +736,46 @@ fn a_robot_with_a_map_drives_from_where_it_is_told_to_be() {
         );
         // It turns on the spot until it knows where it is.
         assert!(summary.mapped < Micros(15_000_000), "{name}: {summary}");
-        assert!(!folder.join("map.yaml").exists(), "the map is the one that it had");
+        for file in ["map.yaml", "map.record"] {
+            assert!(!folder.join(file).exists(), "the map is the one that it had");
+        }
     }
+}
+
+/// The second drive writes the map anew, with what stands there now, and a third can go on with it.
+#[test]
+fn a_robot_goes_on_with_the_record_of_a_map() {
+    let start = on_the_map_of("record-before", [0.1, -0.1, 5.0]);
+    let DriveStart::SavedMap { mut map, pose, .. } = start else {
+        panic!("{start:?}")
+    };
+    let mut sizes = Vec::new();
+    for name in ["record-second", "record-third"] {
+        map.set_file_name("map.record");
+        let folder = folder(name);
+        let start = DriveStart::SavedMap {
+            map: map.clone(),
+            pose,
+            position_sigma: Length::new::<meter>(0.15),
+            heading_sigma: Angle::new::<degree>(6.0),
+        };
+        let summary = run(&DriveConfig {
+            start,
+            ..drive(ROOMS_AROUND_THE_ROBOT, &GOALS, &folder)
+        })
+        .unwrap();
+        assert!(summary.is_success() && summary.had_map, "{summary}");
+        let error = summary.position_error.largest.get::<centimeter>();
+        assert!(error < 12.0, "{summary}");
+        assert!(folder.join("map.yaml").exists() && folder.join("map.pgm").exists());
+        map = folder.join("map.record");
+        sizes.push(fs::metadata(&map).unwrap().len());
+    }
+    // What is double is taken out, so the same way again doesn't add as much again.
+    let [second, third] = sizes[..] else {
+        panic!("{sizes:?}")
+    };
+    assert!(third < second + second / 10, "{sizes:?}");
 }
 
 /// Without tags and an IMU, too. The lidar alone has to find the error of the start.

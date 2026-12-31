@@ -457,8 +457,8 @@ pub struct ZoneConfig {
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MapConfig {
-    /// The `map.yaml` of another drive, or of a tool that writes the same format. The path is relative to the folder in which the
-    /// program runs.
+    /// The `map.yaml` of another drive, or of a tool that writes the same format. Or the `map.record` of another drive: then the robot
+    /// maps on once it knows where it is, and writes a new map. The path is relative to the folder in which the program runs.
     /// Unit: path. Default: required.
     pub file: PathBuf,
     /// How far to the north of the origin of the map the robot stands, in metres, as far as you know.

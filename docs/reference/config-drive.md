@@ -333,7 +333,7 @@ A map that a robot has before it sets out, and where it stands on it.
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
 | `east_m` | number | `required` | m | How far to the east of it, in metres. Unit: metres. Default: required. |
-| `file` | string | `required` | path | The `map.yaml` of another drive, or of a tool that writes the same format. The path is relative to the folder in which the program runs. Unit: path. Default: required. |
+| `file` | string | `required` | path | The `map.yaml` of another drive, or of a tool that writes the same format. Or the `map.record` of another drive: then the robot maps on once it knows where it is, and writes a new map. The path is relative to the folder in which the program runs. Unit: path. Default: required. |
 | `heading_deg` | number | `required` | degrees | Where it points, from north towards east. From -360 to 360. Unit: degrees. Default: required. |
 | `heading_sigma_deg` | number | `5.0` | degrees | How far the heading may be off, as a standard deviation. At most 10. Unit: degrees. Default: `5.0`. |
 | `north_m` | number | `required` | m | How far to the north of the origin of the map the robot stands, in metres, as far as you know. Unit: metres. Default: required. |

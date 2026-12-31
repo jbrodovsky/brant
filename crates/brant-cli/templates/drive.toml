@@ -171,7 +171,8 @@ kind = "wheels"
 
 # A map that the robot has already, from the output folder of another drive. It
 # doesn't map the rooms then. Say where it stands on the map: how far north and east
-# of the origin, and where it points, from north towards east.
+# of the origin, and where it points, from north towards east. With the map.record of that
+# drive in place of its map.yaml, it maps on.
 #[map]
 #file = "map.yaml"
 #north_m = 5.5
