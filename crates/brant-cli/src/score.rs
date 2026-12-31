@@ -34,6 +34,8 @@ pub struct ScoredMoment {
     pub stated: ErrorSizes,
     /// The squares of its errors by the uncertainties that it stated.
     pub nees: Nees,
+    /// In how many directions it stated an uncertainty, where that were the fewest: 3 in space, and 1 for the heading of a vehicle on a plane.
+    pub directions: u8,
 }
 
 /// The errors of a solution along north, east and down, in SI units.
@@ -98,6 +100,15 @@ pub(crate) fn normalize(error: &Vector3<f64>, covariance: &Matrix3<f64>) -> (Vec
     (error, normalized)
 }
 
+/// In how many directions an estimator with this `covariance` states an uncertainty.
+fn directions(covariance: &Matrix3<f64>) -> u8 {
+    covariance
+        .diagonal()
+        .iter()
+        .map(|variance| u8::from(*variance != 0.0))
+        .sum()
+}
+
 /// The sizes of a position, a velocity and an attitude in SI units.
 pub(crate) fn sizes([position, velocity, attitude]: [f64; 3]) -> ErrorSizes {
     ErrorSizes {
@@ -145,6 +156,9 @@ impl ScoreTotal {
                     solution.attitude_covariance.si().trace().sqrt(),
                 ]),
                 nees,
+                directions: directions(solution.position_covariance.si())
+                    .min(directions(solution.velocity_covariance.si()))
+                    .min(directions(solution.attitude_covariance.si())),
             });
         }
     }
@@ -208,6 +222,7 @@ mod tests {
     fn what_a_plane_leaves_out_is_no_error() {
         let covariance = Matrix3::from_diagonal(&Vector3::new(25.0, 25.0, 0.0));
         let (error, normalized) = normalize(&Vector3::new(5.0, 0.0, 1000.0), &covariance);
+        assert_eq!(directions(&covariance), 2);
         assert_eq!(error, Vector3::new(5.0, 0.0, 0.0));
         assert!((normalized - 0.5_f64.sqrt()).abs() < 1e-12);
     }
