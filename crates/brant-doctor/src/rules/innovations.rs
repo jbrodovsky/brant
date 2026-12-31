@@ -77,6 +77,7 @@ fn too_large(flight: &Flight, innovations: &Innovations, severity: Severity, spr
             "Then raise the noise that is set for this sensor by about the factor above, and fly again.",
         ]),
         chart: Some(normalized_chart(flight, innovations, &name)),
+        at_s: None,
     }
 }
 
@@ -176,6 +177,7 @@ fn off_to_one_side(
         causes: owned(causes),
         actions: owned(actions),
         chart: Some(normalized_chart(flight, innovations, &name).with_limit(offset, "mean")),
+        at_s: None,
     }
 }
 
@@ -216,6 +218,7 @@ fn with_memory(flight: &Flight, innovations: &Innovations, memory: f64) -> Findi
             "By itself, this is no reason for alarm. With a finding of rule 1 or 2 for the same sensor, start there.",
         ]),
         chart: Some(normalized_chart(flight, innovations, &name)),
+        at_s: None,
     }
 }
 
