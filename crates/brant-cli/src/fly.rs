@@ -70,7 +70,7 @@ use crate::config::{
     FlightConfig, FlightSource, FlightVehicleConfig, Output as OutputConfig, RouteConfig, RoutePlanConfig,
     RouteStartConfig, SignalsConfig, StartConfig, VehicleConfig, VehicleKind,
 };
-use crate::extension::{Extension, RunStart, Table};
+use crate::extension::{Extension, RunKind, RunStart, Table};
 use crate::participation::{Invited, Participation};
 use crate::plan::{PlanError, plan_mission};
 use crate::scene::{Environment, SceneRecord};
@@ -179,6 +179,7 @@ pub fn run_extended(
         None => Start::of_the_flight(&start_of(config, &source)?)?.plane,
     };
     let start = RunStart {
+        kind: RunKind::Flight,
         seed: source.seed,
         plane,
     };

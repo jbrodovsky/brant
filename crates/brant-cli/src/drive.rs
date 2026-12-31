@@ -109,7 +109,7 @@ use crate::config::{
     DriveFile, DriveRouteConfig, DriveSource, LaneConfig, LocalizationConfig, ManoeuvresConfig, MapConfig,
     MappingConfig, MavlinkConfig, OutageConfig, Output, SignalsConfig, UnseenGround, ZoneConfig,
 };
-use crate::extension::{Extension, RunStart, Table};
+use crate::extension::{Extension, RunKind, RunStart, Table};
 use crate::fly::{Outages, Sources};
 use crate::participation::Participation;
 use crate::scene::{Environment, MapCells, PlannedPath, PlannedWay, ScannedPoints, SceneRecord};
@@ -1048,6 +1048,7 @@ pub fn run(config: &DriveConfig) -> Result<DriveSummary, DriveError> {
 pub fn run_extended(config: &DriveConfig, extension: &dyn Extension, table: Table) -> Result<DriveSummary, DriveError> {
     check(config)?;
     let start = RunStart {
+        kind: RunKind::Drive,
         seed: config.seed,
         plane: config.plane(),
     };
