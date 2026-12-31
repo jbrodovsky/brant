@@ -61,7 +61,7 @@ for heard in &heard {
 | `TIMESYNC` | It gets the time of the vehicle's clock |
 | `MANUAL_CONTROL`, the joystick of a ground station, while the vehicle is in Hold | The vehicle moves as it says, at `Settings::full_stick` with the stick all the way over |
 | `SET_POSITION_TARGET_LOCAL_NED` with a velocity, alone or with a yaw rate, while the vehicle is in Hold | The vehicle moves like that |
-| `ODOMETRY`, if `Settings::odometry_origin` is set | The position, the velocity and the heading go to the vehicle, with their uncertainty |
+| `ODOMETRY`, if `Settings::odometry` is set | The position, the velocity and the heading go to the vehicle, with their uncertainty |
 
 **What isn't supported is refused, and never ignored.** A command gets `UNSUPPORTED`, a mission an answer with the item
 that is wrong, a parameter `PARAM_ERROR`, and any other wish a text that a ground station shows. Each refusal that needs
@@ -104,6 +104,13 @@ Some things are left out on purpose:
 - `ODOMETRY` counts from an origin that only the settings give: a place on the Earth, or `OdometryOrigin::Local` for the origin of a
   vehicle's own local frame. Its times have to be on the vehicle's clock, and the
   number of the source is the sender's component id.
+- **A program that counts from where it was started sends `LOCAL_FLU`, or `LOCAL_FRD` if its z axis points down.** The adapter lines its
+  frame up with `OdometrySettings::start`. Without one, or in flight, it takes where the vehicle believes to be. It does so again when
+  `reset_counter` changes, and tells it in a text. Only the heading and the place are lined up, so the program has
+  to know which way is down. If it doesn't, as without an IMU, set `OdometrySettings::is_level` to `false`: roll and pitch are lined up then, too. At most four such programs can be connected at a time.
+- **The poses may be those of a sensor.** `OdometrySettings::sensor` says where it sits and how it is turned.
+- **Many programs state no uncertainty, and hardly any says how far it has drifted.** `OdometrySettings::errors` says both. The drift grows with
+  the way, and begins anew when the frame is lined up.
 - A source that knows no height, such as a lidar that scans level, says so with an infinite variance along down, and still sends some number as `z`. That works only from
   the origin of a local frame. The vehicle then needs another sensor for its height, or it doesn't take off.
 

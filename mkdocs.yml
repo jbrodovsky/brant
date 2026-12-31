@@ -156,6 +156,8 @@ nav:
       - Making it yours:
           - Parts of your own: guides/extending/parts.md
           - Sources of positions: guides/extending/outside.md
+          - Connect visual odometry: guides/extending/visual-odometry.md
+          - Connect 3D lidar odometry: guides/extending/lidar-odometry.md
           - Drivers: guides/extending/drivers.md
           - Add to simulated flights: guides/extending/extensions.md
           - Timing and driver failures: guides/extending/failures.md

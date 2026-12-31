@@ -18,6 +18,7 @@ Commands:
   sail     Sail a boat through a mission in a simulator, or replay a recorded log, and print how it went
   doctor   Diagnose flight logs, GNSS outages, sensor error budgets and filter comparisons
   convert  Turn a flight log into one that `brant fly --replay` or `brant doctor compare` can run through filters, or into a table for analysis
+  poses    Send the poses of another program, such as visual or lidar odometry, to a vehicle that has `[mavlink.odometry]`
   diagram  Check the block diagrams in a Rust file without compiling it, and show them in a browser while you write
 
 Options:
@@ -540,6 +541,56 @@ Options:
 
       --gnss-delay-s <SECONDS>
           How long before the autopilot got a fix it was measured, in seconds, instead of what the log says. Only for a .mcap file: a table has the times at which the autopilot got them
+
+  -h, --help
+          Print help (see a summary with '-h')
+```
+
+## `brant poses`
+
+```text
+Send the poses of another program, such as visual or lidar odometry, to a vehicle that has `[mavlink.odometry]`.
+
+It reads lines of `time x y z qx qy qz qw` from a file, or from the standard input while the program writes them, and sends each one as MAVLink's ODOMETRY. The time is in seconds, of any clock, and the place in metres. The quaternion turns from the axes of the sensor to those of the program's frame. This is the format of the TUM RGB-D benchmark.
+
+Where the vehicle starts, where its sensor is and how far off the poses are is in the config of the vehicle. The line `reset` says that the program has begun anew. A time that is more than a second before the last one says so, too.
+
+Usage: brant poses [OPTIONS] [FILE]
+
+Arguments:
+  [FILE]
+          The file with the poses of a recording, which begins now. Without it, they come from the standard input as they are worked out
+
+Options:
+      --to <HOST:PORT>
+          Where the vehicle listens: `listen` in its `[mavlink]`
+
+          [default: 127.0.0.1:14580]
+
+      --axes <AXES>
+          Which way the axes of the program's frame point
+
+          Possible values:
+          - z-up:            z points up, and the program counts from where it was started
+          - z-down:          z points down, and the program counts from where it was started
+          - north-east-down: x points north, y east and z down, from the origin in the vehicle's config
+
+          [default: z-up]
+
+      --delay-s <SECONDS>
+          How long the quickest pose takes from the measurement until its line is here, in seconds. The later ones are found by their times
+
+          [default: 0]
+
+      --source <NUMBER>
+          The number by which the vehicle tells this source from others: a component id of MAVLink
+
+          [default: 197]
+
+      --system-id <NUMBER>
+          The system id of the vehicle
+
+          [default: 1]
 
   -h, --help
           Print help (see a summary with '-h')

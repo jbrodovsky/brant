@@ -82,6 +82,12 @@ impl Frame {
         (self.plane.axes().inverse() * *velocity).get::<velocity::meter_per_second>()
     }
 
+    /// The angle in radians from straight up to the up axis of the body.
+    pub fn tilt(&self, state: &BodyState) -> f64 {
+        let attitude = self.plane.axes().inverse() * state.attitude;
+        (attitude.raw() * Vector3::z()).z.clamp(-1.0, 1.0).acos()
+    }
+
     /// What `state` is as a [`TruePoint`].
     ///
     /// # Errors
@@ -156,4 +162,39 @@ pub struct Flight {
     pub problems: Vec<String>,
     /// What the autopilot warned of, although it may have flown on as if nothing were wrong.
     pub warnings: Vec<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use strapdown::nalgebra::UnitQuaternion;
+    use strapdown::uom::si::angle::degree;
+    use strapdown::uom::si::f64::Angle;
+    use strapdown::{LatitudeLongitude, Rot};
+
+    use super::*;
+
+    #[test]
+    fn a_tilt_is_the_same_for_every_heading() {
+        let below = LatitudeLongitude {
+            latitude: Angle::new::<degree>(47.0),
+            longitude: Angle::new::<degree>(8.0),
+        };
+        let start = Geodetic::new(below, Length::new::<length::meter>(400.0)).unwrap();
+        let frame = Frame::new(start);
+        for (roll, pitch, heading, tilt) in [
+            (0.0, 0.0, 1.0, 0.0),
+            (0.5, 0.0, 2.0, 0.5),
+            (0.0, -1.4, -3.0, 1.4),
+            (3.0, 0.0, 0.3, 3.0),
+        ] {
+            let attitude = Rot::from_raw(UnitQuaternion::from_euler_angles(roll, pitch, heading));
+            let state = BodyState {
+                position: start.to_ecef(),
+                velocity: Vec3::zeros(),
+                attitude: frame.plane.axes() * attitude,
+                rate: Vec3::zeros(),
+            };
+            assert!((frame.tilt(&state) - tilt).abs() < 1e-6, "{}", frame.tilt(&state));
+        }
+    }
 }
