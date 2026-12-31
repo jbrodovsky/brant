@@ -1,13 +1,15 @@
 # Diagnose and compare navigation
 
 Use `brant doctor` to find navigation problems in a flight log, measure drift without GNSS, attribute simulated sensor
-errors, list what a filter estimates, count what it gets, or compare filters on the same recording.
+errors, check over many runs that a filter knows how wrong it is, list what a filter estimates, count what it gets, or
+compare filters on the same recording.
 
 ## Before you start
 
 Install `brant` by following [Getting started](../../learn/getting-started.md#install). For `check` and `outage`, use a PX4
 (`.ulg`), ArduPilot (`.bin`) or Brant (`.mcap`) flight log. For `budget`, use a simulation config for [flight](fly.md) or
-[sailing](sail.md). For `states` and `timing`, use the config of a flight, a [drive](drive.md) or a trip. For `compare`, use a
+[sailing](sail.md). For `consistency`, `sensitivity`, `states` and
+`timing`, use the config of a flight, a [drive](drive.md) or a trip. For `compare`, use a
 navigation recording in MCAP format, or [convert](convert.md) a flight log.
 
 ## Steps
@@ -73,6 +75,46 @@ brant doctor budget flight.toml --json target/budget.json
 It uses all CPU cores. Pass `--runs N` to change the number of seeds, `--json FILE` to save the error budget as
 structured data, or `--html FILE` to save its summary.
 See the [command-line reference](../../reference/cli.md#brant-doctor-budget) for all options.
+
+### Check that a filter knows how wrong it is
+
+A filter states how large its errors may be, and it weighs each measurement by that. A single run can't show whether it is
+right, so run the config many times with other random numbers:
+
+```bash
+brant doctor consistency examples/multirotor.toml --runs 20 --json target/consistency.json
+```
+
+The first table has the RMS of the errors over the runs at about 20 moments, with what the filter states in brackets. The
+second has their squares by what it states (NEES), and the third the same for the measurements of each sensor (NIS). For
+both, 1 is right, a `+` marks a filter that is too sure of itself, and a `-` one that isn't sure enough. The text says which
+range chance explains with so many runs. Runs that end too early are counted apart. `--json` has percentiles over the runs,
+too.
+
+### Find out what a wrong number costs
+
+Give the filter several values of one number, with the same seeds for each:
+
+```bash
+brant doctor sensitivity examples/multirotor.toml --sweep estimator.imu_noise_scale=0.5,1,2,5,10,20
+```
+
+```text
+estimator.imu_noise_scale  runs   position (m)  velocity (m/s)  attitude (degrees)              ratios
+0.5                          20  1.266 (1.195)   0.252 (0.124)       2.134 (0.917)  1.20 / 2.24 / 5.87
+1                            20  0.938 (1.004)   0.195 (0.113)       1.443 (0.941)  0.97 / 1.86 / 3.39
+2                            20  0.876 (0.935)   0.152 (0.112)       1.076 (0.976)  0.94 / 1.40 / 1.87
+5                            20  0.868 (0.934)   0.135 (0.133)       0.887 (1.089)  0.93 / 1.01 / 0.95
+10                           20  0.867 (0.938)   0.141 (0.161)       0.874 (1.244)  0.93 / 0.87 / 0.68
+20                           20  0.866 (0.942)   0.162 (0.208)       0.932 (1.560)  0.92 / 0.78 / 0.55
+
+The estimator is most nearly as wrong as it says with estimator.imu_noise_scale = 5.
+```
+
+The simulated IMU of this example has five times the noise of its datasheet, for the vibration, and the study finds that. A
+ratio above 1 is an error larger than the filter says. Any number in a section of the config works. One in `[estimator]`
+changes only what the filter is told, and one in `[sensors]` changes the sensor. In a list of sections, such as
+`[[sensors.imu]]`, each gets the number.
 
 ### See what a filter estimates
 

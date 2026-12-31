@@ -13,6 +13,7 @@ use super::navigation::Navigation;
 use super::recorder::Moment;
 use super::world::Outage;
 use crate::extension::ExtensionSummary;
+use crate::score::{Offsets, Score, ScoreTotal, normalize};
 use crate::size::{Size, SizeTotal};
 use strapdown_cli::OutcomeCounts;
 use strapdown_cli::table::table;
@@ -44,6 +45,8 @@ pub struct FlightSummary {
     pub measurements: Vec<MeasurementSummary>,
     /// The parts of the autopilot that failed, if any.
     pub failures: Vec<PartFailure>,
+    /// How the estimator did over time. That is for a study of many flights, and isn't printed.
+    pub score: Score,
     /// What the [extension](crate::extension) that took part says of the flight, with its name.
     pub extension: Option<(&'static str, ExtensionSummary)>,
 }
@@ -139,20 +142,8 @@ struct ErrorTotal {
 impl ErrorTotal {
     /// Adds an `error` that the estimator took to have this `covariance`, both in SI units.
     fn add(&mut self, error: &Vector3<f64>, covariance: &Matrix3<f64>) {
-        // An estimator on a plane states a variance of zero in the directions that it doesn't estimate. They don't count.
-        let ignored = covariance.diagonal().map(|variance| f64::from(variance == 0.0));
-        let error = error.component_mul(&ignored.map(|ignored| 1.0 - ignored));
-        let covariance = covariance + Matrix3::from_diagonal(&ignored);
-        let directions = 3.0 - ignored.sum();
+        let (error, normalized) = normalize(error, covariance);
         self.size.add(error.norm());
-        // The square of a normalised error averages 1 for each of the directions.
-        let normalized = if directions > 0.0 {
-            covariance
-                .try_inverse()
-                .map_or(f64::NAN, |inverse| (error.dot(&(inverse * error)) / directions).sqrt())
-        } else {
-            0.0
-        };
         self.normalized.add(normalized);
     }
 
@@ -205,6 +196,7 @@ pub(super) struct FlightTotal {
     position: ErrorTotal,
     velocity: ErrorTotal,
     attitude: ErrorTotal,
+    score: ScoreTotal,
     noisy_imu: Option<NoisyImu>,
     /// The IMU that the solution went by in the last step.
     imu: Option<ImuId>,
@@ -246,21 +238,20 @@ impl FlightTotal {
         self.end = moment.truth.time;
         let (truth, solution) = (&moment.truth.state, &moment.solution);
         let to_ned = self.frame.ned_to_ecef(&truth.position)?.inverse();
-        let position = to_ned * (solution.position - truth.position);
-        let velocity = to_ned * (solution.velocity - truth.velocity);
-        let turned = solution.attitude.raw() * truth.attitude.raw().inverse();
-        let attitude = to_ned.raw() * turned.scaled_axis();
-        self.position.add(position.si(), solution.position_covariance.si());
+        let offsets = Offsets::new(&to_ned, truth, solution);
+        self.position.add(&offsets.position, solution.position_covariance.si());
         if let Some(outage) = &mut self.outage {
-            outage.add(self.end, position.si(), solution.position_covariance.si());
+            outage.add(self.end, &offsets.position, solution.position_covariance.si());
         }
-        self.velocity.add(velocity.si(), solution.velocity_covariance.si());
-        self.attitude.add(&attitude, solution.attitude_covariance.si());
+        self.velocity.add(&offsets.velocity, solution.velocity_covariance.si());
+        self.attitude.add(&offsets.attitude, solution.attitude_covariance.si());
+        self.score.add(self.end, &offsets, solution);
         Ok(())
     }
 
     /// Counts the measurement that `report` is about.
     pub(super) fn add_report(&mut self, report: &MeasurementReport) {
+        self.score.add_report(report);
         let mut summaries = self.measurements.iter_mut();
         if let Some(of_this_kind) = summaries.find(|summary| summary.kind == report.kind) {
             of_this_kind.counts.add(report.outcome);
@@ -334,6 +325,7 @@ impl FlightTotal {
             imu_switches: self.imu_switches.clone(),
             measurements: self.measurements.clone(),
             failures: self.failures.clone(),
+            score: self.score.score(),
             extension: None,
         }
     }
@@ -565,18 +557,6 @@ mod tests {
             cross_track: Length::new::<length::meter>(right),
             above: Length::new::<length::meter>(above),
         }
-    }
-
-    /// An estimator on a plane is 5 m wrong to the north, with a deviation of 5 m to the north and to the east. It says nothing of the
-    /// height, which is 1 km off.
-    #[test]
-    fn what_a_plane_leaves_out_is_no_error() {
-        let mut total = ErrorTotal::default();
-        let covariance = Matrix3::from_diagonal(&Vector3::new(25.0, 25.0, 0.0));
-        total.add(&Vector3::new(5.0, 0.0, 1000.0), &covariance);
-        let summary = total.summary(|size| size);
-        assert!((summary.size.largest - 5.0).abs() < 1e-12);
-        assert!((summary.standard_deviations - 0.5_f64.sqrt()).abs() < 1e-12);
     }
 
     /// Adds `count` measurements of `kind` with this `outcome`.

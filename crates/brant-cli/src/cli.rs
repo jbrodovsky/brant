@@ -19,6 +19,7 @@ use crate::config::{
     ConfigError, Date, DriveFile, DriveSource, EstimatorConfig, FlightConfig, FlightSource, FrameKind, MavlinkConfig,
     Output, PlaceConfig, RecordConfig, SailConfig, SailSource, SensorsConfig,
 };
+use crate::consistency;
 use crate::diagram::{Sheet, Viewer};
 use crate::doctor;
 use crate::drive::{self, DriveConfig, DriveReplayConfig, Stopped};
@@ -31,6 +32,7 @@ use crate::results;
 use crate::sail;
 use crate::setup::{self, FileKind};
 use crate::states;
+use crate::study::StudyConfig;
 use crate::tags::{self, LOCATION_HEADS};
 use crate::timing;
 use brant_doctor::{Severity, report};
@@ -202,7 +204,8 @@ enum Command {
     /// flight log of PX4, ArduPilot or Brant, and each finding comes with its evidence, likely causes and what to do.
     ///
     /// Subcommands also measure drift without GNSS (`outage`), find which sensor error costs a simulated flight or boat
-    /// trip the most (`budget`), and compare navigation filters on a recorded log (`compare`).
+    /// trip the most (`budget`), check over many runs that a filter knows how wrong it is (`consistency`, `sensitivity`), and
+    /// compare navigation filters on a recorded log (`compare`).
     #[command(
         args_conflicts_with_subcommands = true,
         subcommand_negates_reqs = true,
@@ -344,6 +347,47 @@ enum DoctorCommand {
         #[arg(long, value_name = "FILE.html")]
         html: Option<PathBuf>,
         /// Write the error budget as JSON to this file, too.
+        #[arg(long, value_name = "FILE.json")]
+        json: Option<PathBuf>,
+    },
+    /// Say whether the navigation filter of a flight, a drive or a trip knows how wrong it is.
+    ///
+    /// It runs the config many times with other random numbers and compares the errors with what the filter says of them. A filter that is
+    /// too sure of itself looks good in a single run and refuses good measurements in another one. The tables have the errors over time, how many
+    /// times as large as stated they are, and the same for the measurements of each sensor, with what chance explains.
+    ///
+    /// It uses all cores of the computer, and leaves the output folder of the config alone.
+    Consistency {
+        /// The TOML config file of the flight, drive or trip. Paths in it are relative to the folder in which this command runs.
+        config: PathBuf,
+        /// How many runs to simulate. The first has the seed of the config, and the next one the next.
+        #[arg(long, default_value_t = 20)]
+        runs: u32,
+        /// Write the summary as an HTML page.
+        #[arg(long, value_name = "FILE.html")]
+        html: Option<PathBuf>,
+        /// Write the same as JSON to this file, too, with percentiles over the runs.
+        #[arg(long, value_name = "FILE.json")]
+        json: Option<PathBuf>,
+    },
+    /// Say what it costs to tell the navigation filter a wrong number, and with which one it knows how wrong it is.
+    ///
+    /// It does what `doctor consistency` does for several values of one number in the config, with the same seeds for each. The table has
+    /// the errors beside what the filter says of them. A key in `[estimator]` changes only what the filter is told, and one in `[sensors]` changes the
+    /// sensor.
+    Sensitivity {
+        /// The TOML config file of the flight, drive or trip. Paths in it are relative to the folder in which this command runs.
+        config: PathBuf,
+        /// The number, and the values that it gets one after the other, such as `estimator.imu_noise_scale=1,2,5,10`.
+        #[arg(long, value_name = "SECTION.KEY=NUMBER,...", value_parser = values_of_a_key)]
+        sweep: (String, Vec<f64>),
+        /// How many runs to simulate for each value.
+        #[arg(long, default_value_t = 20)]
+        runs: u32,
+        /// Write the summary as an HTML page.
+        #[arg(long, value_name = "FILE.html")]
+        html: Option<PathBuf>,
+        /// Write the same as JSON to this file, too, with the errors over time.
         #[arg(long, value_name = "FILE.json")]
         json: Option<PathBuf>,
     },
@@ -932,6 +976,37 @@ fn execute_doctor(command: &DoctorCommand, extension: Option<&dyn Extension>) ->
             }
             text.into()
         }
+        DoctorCommand::Consistency {
+            config,
+            runs,
+            html,
+            json,
+        } => {
+            let loaded = StudyConfig::read(config)?;
+            let reports = Reports::new(config, &loaded, html.as_deref(), json.as_deref())?;
+            let study = consistency::consistency(&loaded, *runs)?;
+            reports.write(
+                "Consistency over many runs",
+                study.to_string(),
+                &results::consistency(&study),
+            )?
+        }
+        DoctorCommand::Sensitivity {
+            config,
+            sweep: (key, numbers),
+            runs,
+            html,
+            json,
+        } => {
+            let loaded = StudyConfig::read(config)?;
+            let reports = Reports::new(config, &loaded, html.as_deref(), json.as_deref())?;
+            let study = consistency::sensitivity(config, key, numbers, *runs)?;
+            reports.write(
+                "Sensitivity to a number",
+                study.to_string(),
+                &results::sensitivity(&study),
+            )?
+        }
         DoctorCommand::States { config, json } => {
             let filters = states::read(config, extension.map(Extension::name))?;
             if let Some(path) = json {
@@ -948,6 +1023,51 @@ fn execute_doctor(command: &DoctorCommand, extension: Option<&dyn Extension>) ->
         }
         DoctorCommand::Compare { config, html, json } => replay(config, html.as_deref(), json.as_deref())?.into(),
     })
+}
+
+/// Where the results of a study go beside the terminal.
+struct Reports<'a> {
+    config: &'a Path,
+    html: Option<&'a Path>,
+    json: Option<&'a Path>,
+}
+
+impl<'a> Reports<'a> {
+    /// Checks that no report would overwrite the `config`, a file that it names, or the other report.
+    fn new(
+        config: &'a Path,
+        loaded: &StudyConfig,
+        html: Option<&'a Path>,
+        json: Option<&'a Path>,
+    ) -> Result<Self, Box<dyn Error>> {
+        check_report_paths([html, json], &[config])?;
+        check_report_paths([html, json], &loaded.files())?;
+        Ok(Self { config, html, json })
+    }
+
+    /// Writes the `text` as a page and the `results` as JSON, if they are wanted, and gives the text back to print it.
+    fn write(&self, title: &str, text: String, results: &Value) -> Result<Results, Box<dyn Error>> {
+        if let Some(path) = self.html {
+            doctor::write_summary_html(title, &text, self.config, path)?;
+        }
+        if let Some(path) = self.json {
+            results::write_without_replacing(results, self.config, path)?;
+        }
+        Ok(text.into())
+    }
+}
+
+/// The key and the numbers in a text such as `estimator.imu_noise_scale=1,2,5`.
+fn values_of_a_key(text: &str) -> Result<(String, Vec<f64>), String> {
+    let (key, numbers) = text
+        .split_once('=')
+        .ok_or("it needs a key and numbers, as in estimator.imu_noise_scale=1,2,5")?;
+    let number = |text: &str| match text.trim().parse::<f64>() {
+        Ok(number) if number.is_finite() => Ok(number),
+        _ => Err(format!("`{}` is no number", text.trim())),
+    };
+    let numbers = numbers.split(',').map(number).collect::<Result<_, _>>()?;
+    Ok((key.trim().to_owned(), numbers))
 }
 
 /// Checks that reports are separate files and cannot overwrite inputs or automatic outputs.
