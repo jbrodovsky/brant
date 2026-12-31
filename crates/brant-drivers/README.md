@@ -10,8 +10,9 @@ Turns the bytes of a device into plain measurements, each with the time when it 
 | ICM-42688-P, IMU chip on SPI | `icm42688` | **no**, only on a simulated one |
 | OptiTrack, motion capture over the network | `opti_track`, with the feature `opti-track` | **no**, only on a simulated one |
 | iRobot Create 2, and Roomba 500 and 600, robot bases | `create2` | **no**, only on a simulated one |
+| USB cameras, on Linux | `camera`, with the feature `camera` | **no**, only on the simulated one of the Linux kernel, which has no exposure to fix |
 
-A driver doesn't open ports, wait or allocate. Only that of OptiTrack does the first and the last, as it is for a computer. You give it bytes and the time when they came, and it gives back what they say. So the
+A driver doesn't open ports, wait or allocate. Only that of OptiTrack does the first and the last, and that of the cameras all three, as they are for a computer. You give it bytes and the time when they came, and it gives back what they say. So the
 same code runs on a microcontroller, on a computer and on a recording.
 
 On a computer, the feature `serial` has a serial port that goes on after its cable was pulled:
