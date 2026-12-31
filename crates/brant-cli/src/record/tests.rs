@@ -572,8 +572,34 @@ fn without_any_place_the_measurements_are_logged() {
     fs::remove_file(output).unwrap();
 }
 
-/// Loses an IMU sample after `failure_at` seconds of a drive without GNSS, and gives the starts in the log.
-fn starts_around_a_failure(name: &str, plan: &[(f64, f64, f64)], failure_at: f64) -> Vec<StartState> {
+/// A failure on a drive without GNSS: the starts in the log, and the headings that the car then truly had, in degrees.
+struct Failed {
+    starts: Vec<StartState>,
+    headings: Vec<f64>,
+}
+
+impl Failed {
+    /// How far the second start is from the first, in metres.
+    fn moved(&self) -> f64 {
+        (self.starts[1].position - self.starts[0].position)
+            .norm()
+            .get::<meter>()
+    }
+
+    /// How far the second start is off the true heading, and what it says of that, in degrees.
+    fn heading_error(&self) -> (f64, f64) {
+        let start = &self.starts[1];
+        let place = Geodetic::from_ecef(&start.position).unwrap();
+        let heading = (place.ned_to_ecef().inverse() * start.attitude)
+            .roll_pitch_heading()
+            .heading;
+        let off = (heading.get::<degree>() - self.headings[1] + 180.0).rem_euclid(360.0) - 180.0;
+        (off.abs(), start.sigmas.heading.get::<degree>())
+    }
+}
+
+/// Loses an IMU sample after `failure_at` seconds.
+fn fail(name: &str, plan: &[(f64, f64, f64)], failure_at: f64) -> Failed {
     let output = new_file(name);
     let world = Rc::new(RefCell::new(World::started(plan)));
     let chip = Rc::clone(&world.borrow().chip);
@@ -582,8 +608,8 @@ fn starts_around_a_failure(name: &str, plan: &[(f64, f64, f64)], failure_at: f64
     let now = || chip.borrow().now();
     devices.set_up(now()).unwrap();
     let mut navigator = Navigator::new(&config, &output).unwrap();
-    let mut failures = 0_u32;
-    while now() < Micros(50_000_000) {
+    let (mut failures, mut headings, mut was_running) = (0_u32, Vec::new(), false);
+    while now() < Micros(60_000_000) {
         for (number, event) in devices.read(&now).into_iter().enumerate() {
             let is_lost = (failure_at..failure_at + 0.008).contains(&event.measured_at.as_seconds());
             if number != 0 || !is_lost || failures > 0 {
@@ -591,6 +617,11 @@ fn starts_around_a_failure(name: &str, plan: &[(f64, f64, f64)], failure_at: f64
             }
         }
         navigator.start_if_ready(now()).unwrap();
+        let is_running = navigator.solution(now()).is_ok();
+        if is_running && !was_running {
+            headings.push(world.borrow().car.heading.to_degrees());
+        }
+        was_running = is_running;
         failures = failures.saturating_add(u32::from(navigator.take_failure().is_some()));
     }
     assert_eq!(failures, 1);
@@ -603,25 +634,38 @@ fn starts_around_a_failure(name: &str, plan: &[(f64, f64, f64)], failure_at: f64
         })
         .collect();
     fs::remove_file(output).unwrap();
-    starts
+    Failed { starts, headings }
 }
 
 #[test]
 fn a_vehicle_that_stood_starts_again_where_it_was() {
-    let starts = starts_around_a_failure("stood", &[], 20.0);
-    let [first, second] = starts.as_slice() else {
-        panic!("{starts:#?}")
-    };
-    let moved = (second.position - first.position).norm().get::<meter>();
-    assert!(moved < 5.0, "{moved} m");
+    let failed = fail("stood", &[], 20.0);
+    assert_eq!(failed.starts.len(), 2);
+    assert!(failed.moved() < 5.0, "{} m", failed.moved());
+    let (off, sigma) = failed.heading_error();
+    assert!(off < 1.0 && sigma < 2.0, "{off} degrees off, +-{sigma}");
 }
 
 #[test]
 fn a_vehicle_that_moved_does_not_start_again_from_an_old_place() {
     // It drives while the estimator fails, and stands from the 35th second on.
-    let plan = [(20.0, 10.0, 0.0), (30.0, 0.0, 0.0)];
-    let starts = starts_around_a_failure("moved", &plan, 27.0);
-    assert_eq!(starts.len(), 1, "{starts:#?}");
+    let failed = fail("moved", &[(20.0, 10.0, 0.0), (30.0, 0.0, 0.0)], 27.0);
+    assert_eq!(failed.starts.len(), 1);
+    // It stood then, and drives to another place before the next start.
+    let failed = fail("moved_later", &[(23.0, 2.0, 0.0), (28.0, 0.0, 0.0)], 20.0);
+    assert_eq!(failed.starts.len(), 1);
+}
+
+/// It still is where it was, if that took no time to speak of, but nobody knows where it points.
+#[test]
+fn a_vehicle_that_turned_on_the_spot_does_not_start_again_with_an_old_heading() {
+    let failed = fail("turned_briefly", &[(20.0, 0.0, 0.3), (22.5, 0.0, 0.0)], 22.0);
+    assert_eq!(failed.starts.len(), 2);
+    let (off, sigma) = failed.heading_error();
+    assert!(sigma > 90.0, "{off} degrees off, +-{sigma}");
+    // With a turn that goes on, it could as well have driven somewhere.
+    let failed = fail("turned", &[(20.0, 0.0, 0.3), (30.0, 0.0, 0.0)], 22.0);
+    assert_eq!(failed.starts.len(), 1);
 }
 
 #[test]

@@ -251,7 +251,7 @@ pub enum SensorAxis {
 /// A place needs all of `latitude_deg`, `longitude_deg`, `height_m` and `position_sigma_m`, and a heading both of its keys.
 /// What is stated here comes before what a sensor measures.
 ///
-/// If the estimator fails while the vehicle moves, this no longer holds, and the next run starts from the sensors.
+/// If the estimator fails and the vehicle may have moved or turned since, this no longer holds, and the next run starts from the sensors.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KnownStartConfig {

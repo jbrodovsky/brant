@@ -13,7 +13,7 @@ use strapdown_cli::log::{LogItem, LogWriter, SolutionInterval};
 use strapdown_cli::replay::AnyIns;
 use strapdown_physics::VehicleId;
 
-use super::start::Origins;
+use super::start::{Origins, SinceFailure};
 use super::{RecordError, RecordSummary};
 use crate::config::RecordConfig;
 
@@ -41,6 +41,8 @@ pub(super) struct Navigator {
     phase: Phase,
     log: LogWriter,
     summary: RecordSummary,
+    /// What the vehicle has done since the last run ended, until the next begins.
+    since_failure: Option<SinceFailure>,
     /// Why the last run ended, until somebody asks.
     failure: Option<NavError>,
 }
@@ -76,6 +78,7 @@ impl Navigator {
                 path: output.to_owned(),
                 ..RecordSummary::default()
             },
+            since_failure: None,
             failure: None,
         })
     }
@@ -86,6 +89,9 @@ impl Navigator {
             Phase::Waiting(alignment) => {
                 // What it can't use, it leaves out, and says later what is missing.
                 alignment.handle(event).ok();
+                if let Some(since) = &mut self.since_failure {
+                    since.handle(event);
+                }
                 return self.keep(event);
             }
             Phase::Running(ins, interval) => (ins, interval),
@@ -93,7 +99,9 @@ impl Navigator {
         let mut reports = Vec::new();
         if let Err(failure) = ins.handle(event, &mut |report| reports.push(report)) {
             self.failure = Some(failure);
-            self.phase = Phase::Waiting(Box::new(self.origins.again(&self.alignment, &ins.solution())));
+            let end = ins.solution();
+            self.since_failure = Some(SinceFailure::new(&end, event));
+            self.phase = Phase::Waiting(Box::new(self.origins.again(&self.alignment, &end)));
             // A replay fails with the event with which the estimator failed, so that isn't one of its run.
             return self.keep(event);
         }
@@ -119,15 +127,19 @@ impl Navigator {
 
     /// Starts the estimator if everything for it is known.
     pub(super) fn start_if_ready(&mut self, now: Micros) -> Result<(), RecordError> {
-        let Phase::Waiting(alignment) = &self.phase else {
+        let Phase::Waiting(alignment) = &mut self.phase else {
             return Ok(());
         };
+        if let Some(since) = &mut self.since_failure {
+            since.check(now, &self.origins, alignment);
+        }
         let Ok(start) = alignment.start(now) else {
             return Ok(());
         };
         let ins = AnyIns::new(&self.settings, &start, None).map_err(RecordError::setting("[estimator]"))?;
         self.log.write(VEHICLE, &LogItem::Start(start))?;
         self.summary.runs = self.summary.runs.saturating_add(1);
+        self.since_failure = None;
         self.phase = Phase::Running(Box::new(ins), SolutionInterval::new(SOLUTION_INTERVAL));
         Ok(())
     }

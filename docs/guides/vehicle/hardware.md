@@ -132,8 +132,10 @@ folder = "target/replay"
 - **`latency_s` is an estimate** until measured: a 50 ms error shifts position by 0.5 m at 10 m/s.
 - **With an IMU alone, the position drifts within seconds.** Nothing corrects it, and the stated standard deviation grows with it.
 - **Without a receiver, motion capture or a stated place, nothing navigates.** The recorder says so and logs the raw measurements.
-- **A stated place holds until the vehicle moves.** If the estimator fails on the way and no sensor shows the position, end the
-  recording and start another one from a known place.
+- **A stated place holds until the vehicle moves.** If the estimator fails on the way, or the vehicle doesn't stand still right after
+  that, and no sensor shows the position, end the recording and start another one from a known place.
+- **A stated heading holds until the vehicle turns.** If it turns by more than 1 degree after the estimator failed, or samples of the
+  IMU are missing, the next run doesn't use the old heading. It says `heading not known yet` until motion shows it.
 - **No barometer, magnetometer or lidar** recording is supported yet.
 
 ## Next

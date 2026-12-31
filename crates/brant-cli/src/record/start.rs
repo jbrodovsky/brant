@@ -1,13 +1,14 @@
 //! Where a recording has its start from: from the config, from the receiver or from motion capture.
 
+use strapdown::nalgebra::Vector3;
 use strapdown::uom::si::acceleration::meter_per_second_squared;
 use strapdown::uom::si::angle::degree;
 use strapdown::uom::si::angular_velocity::degree_per_second;
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity};
 use strapdown::uom::si::length::meter;
 use strapdown::{
-    Alignment, AlignmentConfig, BiasSigmas, Geodetic, HeadingOrigin, InsConfig, LatitudeLongitude, NavSolution,
-    PositionOrigin, StatedHeading, StatedPosition,
+    Alignment, AlignmentConfig, BiasSigmas, Geodetic, HeadingOrigin, ImuIncrement, InsConfig, LatitudeLongitude,
+    Micros, NavSolution, PositionOrigin, SensorEvent, SensorSample, StatedHeading, StatedPosition,
 };
 
 use super::RecordError;
@@ -20,6 +21,12 @@ const GYRO_BIAS: f64 = 0.5;
 
 /// A vehicle whose navigation says that it is faster, in m/s, moves. An estimator says less of one that stands.
 const MOVING: f64 = 0.5;
+/// So long after its estimator failed, a vehicle that has stood since can start again, with some time to spare.
+const STOOD_ALL_THE_TIME: Micros = Micros(13_000_000);
+/// A vehicle that has turned by more than this many degrees since then doesn't point where it did.
+const TURNED: f64 = 1.0;
+/// In a hole of this length in the data of the IMU, the vehicle can have done anything.
+const LONG_HOLE: Micros = Micros(50_000);
 
 /// What to tell somebody whose vehicle nothing gives a place to start from.
 pub(super) fn warning(config: &RecordConfig) -> Option<&'static str> {
@@ -95,29 +102,119 @@ impl Origins {
         Alignment::new(ins, settings).map_err(RecordError::setting("[start]"))
     }
 
-    /// The `first` alignment again, after a run that ended with `end`.
-    ///
-    /// A vehicle that stood is still where the run left it. One that moved has gone on without an estimator, so what was stated
-    /// doesn't hold any more, and only a sensor can say where it is.
+    /// The `first` alignment again, after a run that ended with `end`. What was stated counts for the place and the heading that the run
+    /// left the vehicle with, as long as [`SinceFailure`] doesn't show that it has moved.
     pub(super) fn again(&self, first: &Alignment, end: &NavSolution) -> Alignment {
         let mut alignment = first.clone();
         alignment.start_over_after(end);
-        // Also if the speed isn't a number.
-        let stood = end.velocity.si().norm() <= MOVING;
-        let is_lost = |sigma: f64| !stood || !sigma.is_finite();
         if let PositionOrigin::Stated(stated) = alignment.position_from()
-            && is_lost(stated.sigma.value)
+            && !stated.sigma.value.is_finite()
         {
-            alignment.take_positions_from(self.measured_position.unwrap_or_else(|| nowhere(stated)));
+            self.forget_place(&mut alignment);
         }
         if let HeadingOrigin::Stated(stated) = alignment.heading_from()
-            && is_lost(stated.sigma.value)
+            && !stated.sigma.value.is_finite()
         {
-            // Its numbers are ours or none, so none is refused.
-            alignment.take_heading_from(self.measured_heading).ok();
+            self.forget_heading(&mut alignment);
         }
         alignment
     }
+
+    /// The vehicle isn't where it was, so only a sensor can say where it is. Without one, the alignment waits and says why.
+    pub(super) fn forget_place(&self, alignment: &mut Alignment) {
+        if let PositionOrigin::Stated(stated) = alignment.position_from() {
+            alignment.take_positions_from(self.measured_position.unwrap_or_else(|| nowhere(stated)));
+        }
+    }
+
+    /// The vehicle may have turned, so the heading is measured, or else any is as good as another.
+    pub(super) fn forget_heading(&self, alignment: &mut Alignment) {
+        if matches!(alignment.heading_from(), HeadingOrigin::Stated(_)) {
+            // Its numbers are ours or none, so none is refused.
+            alignment.take_heading_from(self.measured_heading).ok();
+        }
+    }
+}
+
+/// What the vehicle may have done since its estimator failed. No estimator follows it then, but the IMU goes on.
+pub(super) struct SinceFailure {
+    failed_at: Micros,
+    /// How far it has turned since, about each axis, in radians.
+    turned: Vector3<f64>,
+    gyro_bias: Vector3<f64>,
+    may_have_moved: bool,
+    may_have_turned: bool,
+}
+
+impl SinceFailure {
+    /// The run ended with `end`, and the estimator failed with `event`.
+    pub(super) fn new(end: &NavSolution, event: &SensorEvent) -> Self {
+        let moved = exceeds(end.velocity.si().norm(), MOVING);
+        let mut since = Self {
+            failed_at: event.measured_at,
+            turned: Vector3::zeros(),
+            gyro_bias: *end.gyro_bias.si(),
+            may_have_moved: moved,
+            may_have_turned: moved,
+        };
+        since.add_hole(end.time, event);
+        since.handle(event);
+        since
+    }
+
+    /// Before the failure, samples may be missing. The vehicle can have turned in that time as fast as it did after it.
+    fn add_hole(&mut self, last: Micros, event: &SensorEvent) {
+        let SensorSample::Imu(increment) = &event.sample else {
+            return;
+        };
+        let covered = Micros(last.0.saturating_add(increment.interval.0));
+        let hole = event.measured_at.since(covered).unwrap_or_default();
+        self.turned += self.turn(increment) * (hole.as_seconds() / increment.interval.as_seconds());
+        self.may_have_turned |= hole > LONG_HOLE;
+        self.may_have_moved |= hole > LONG_HOLE;
+    }
+
+    /// Without the bias of the gyroscope. The Earth turns by too little to matter.
+    fn turn(&self, increment: &ImuIncrement) -> Vector3<f64> {
+        increment.angle.si() - self.gyro_bias * increment.interval.as_seconds()
+    }
+
+    pub(super) fn handle(&mut self, event: &SensorEvent) {
+        match &event.sample {
+            SensorSample::Imu(increment) => {
+                self.turned += self.turn(increment);
+                self.may_have_turned |= exceeds(self.turned.norm().to_degrees(), TURNED);
+            }
+            SensorSample::ImuGap { .. } => {
+                self.may_have_moved = true;
+                self.may_have_turned = true;
+            }
+            _ => {}
+        }
+    }
+
+    /// Makes `alignment` forget what doesn't hold for certain any more. A vehicle that stands all the time can start after 10 s. If that
+    /// takes longer, it has moved.
+    pub(super) fn check(&mut self, now: Micros, origins: &Origins, alignment: &mut Alignment) {
+        if now
+            .since(self.failed_at)
+            .is_none_or(|waited| waited > STOOD_ALL_THE_TIME)
+        {
+            self.may_have_moved = true;
+            self.may_have_turned = true;
+        }
+        if self.may_have_moved {
+            origins.forget_place(alignment);
+        }
+        if self.may_have_turned {
+            origins.forget_heading(alignment);
+        }
+    }
+}
+
+/// Whether it is more than the limit. What isn't a number could be.
+fn exceeds(value: f64, limit: f64) -> bool {
+    value.is_nan() || value > limit
 }
 
 /// A place that can't be used, so that the alignment waits and says why.
