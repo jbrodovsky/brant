@@ -7,7 +7,8 @@ use std::error::Error;
 use std::ffi::OsStr;
 use std::fmt::{Display, Write as _};
 use std::fs;
-use std::io::{self, Write};
+use std::io::{self, BufReader, Write};
+use std::net::ToSocketAddrs;
 use std::path::{Path, PathBuf};
 use std::process::{self, ExitCode, Stdio};
 use std::sync::Arc;
@@ -27,6 +28,7 @@ use crate::drive::{self, DriveConfig, DriveReplayConfig, Stopped};
 use crate::extension::{Extended, Extension, Table};
 use crate::fly::{self, FlightError, FlightSummary};
 use crate::outage::{self, OutageConfig};
+use crate::poses::{self, PoseAxes, PoseTiming, PosesConfig};
 use crate::record;
 use crate::reference;
 use crate::results;
@@ -242,6 +244,15 @@ enum Command {
         #[arg(long, value_name = "SECONDS")]
         gnss_delay_s: Option<f64>,
     },
+    /// Send the poses of another program, such as visual or lidar odometry, to a vehicle that has `[mavlink.odometry]`.
+    ///
+    /// It reads lines of `time x y z qx qy qz qw` from a file, or from the standard input while the program writes them, and
+    /// sends each one as MAVLink's ODOMETRY. The time is in seconds, of any clock, and the place in metres. The quaternion turns
+    /// from the axes of the sensor to those of the program's frame. This is the format of the TUM RGB-D benchmark.
+    ///
+    /// Where the vehicle starts, where its sensor is and how far off the poses are is in the config of the vehicle. The line
+    /// `reset` says that the program has begun anew. A time that is more than a second before the last one says so, too.
+    Poses(PosesOptions),
     /// Check the block diagrams in a Rust file without compiling it, and show them in a browser while you write.
     ///
     /// It reads each `diagram!` in the file and says which wires are wrong: a wrong name, an open port, a loop without a
@@ -267,6 +278,41 @@ enum Command {
     /// flight, a drive or a trip, and a JSON Schema of that table. It is `null` if there is nothing.
     #[command(hide = true)]
     Extension,
+}
+
+/// Options of `brant poses`.
+#[derive(Debug, Args)]
+struct PosesOptions {
+    /// The file with the poses of a recording, which begins now. Without it, they come from the standard input as they are worked
+    /// out.
+    file: Option<PathBuf>,
+    /// Where the vehicle listens: `listen` in its `[mavlink]`.
+    #[arg(long, value_name = "HOST:PORT", default_value = "127.0.0.1:14580")]
+    to: String,
+    /// Which way the axes of the program's frame point.
+    #[arg(long, value_enum, default_value_t = AxesArgument::ZUp)]
+    axes: AxesArgument,
+    /// How long the quickest pose takes from the measurement until its line is here, in seconds. The later ones are found by
+    /// their times.
+    #[arg(long, value_name = "SECONDS", default_value_t = 0.0, conflicts_with = "file")]
+    delay_s: f64,
+    /// The number by which the vehicle tells this source from others: a component id of MAVLink.
+    #[arg(long, value_name = "NUMBER", default_value_t = 197, value_parser = clap::value_parser!(u8).range(1..))]
+    source: u8,
+    /// The system id of the vehicle.
+    #[arg(long, value_name = "NUMBER", default_value_t = 1, value_parser = clap::value_parser!(u8).range(1..))]
+    system_id: u8,
+}
+
+/// Which way the axes of a program's frame point.
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum AxesArgument {
+    /// z points up, and the program counts from where it was started.
+    ZUp,
+    /// z points down, and the program counts from where it was started.
+    ZDown,
+    /// x points north, y east and z down, from the origin in the vehicle's config.
+    NorthEastDown,
 }
 
 /// Options of `brant diagram`.
@@ -614,8 +660,39 @@ fn execute(command: &Command, extension: Option<&dyn Extension>) -> Result<Resul
             output,
             gnss_delay_s,
         } => convert(log, output, *gnss_delay_s)?.into(),
+        Command::Poses(options) => send_poses(options)?.into(),
         Command::Diagram(options) => show_diagrams(options)?,
     })
+}
+
+/// Runs `brant poses`.
+fn send_poses(options: &PosesOptions) -> Result<String, Box<dyn Error>> {
+    let mut addresses = options.to.to_socket_addrs().map_err(|error| format!("--to: {error}"))?;
+    let config = PosesConfig {
+        vehicle: addresses.next().ok_or("--to: there is no such address")?,
+        axes: match options.axes {
+            AxesArgument::ZUp => PoseAxes::ZUp,
+            AxesArgument::ZDown => PoseAxes::ZDown,
+            AxesArgument::NorthEastDown => PoseAxes::NorthEastDown,
+        },
+        source: options.source,
+        system_id: options.system_id,
+        timing: match options.file {
+            Some(_) => PoseTiming::Recording,
+            None => PoseTiming::Live {
+                delay_s: options.delay_s,
+            },
+        },
+    };
+    let tell = |line: &str| drop(print_to(io::stderr().lock(), &format!("{line}\n")));
+    let summary = match &options.file {
+        Some(path) => {
+            let file = fs::File::open(path).map_err(|error| format!("{}: {error}", path.display()))?;
+            poses::send(&config, BufReader::new(file), tell)?
+        }
+        None => poses::send(&config, BufReader::new(io::stdin()), tell)?,
+    };
+    Ok(summary.to_string())
 }
 
 /// The frame that somebody asked for with `--planar` or `--geodetic`.

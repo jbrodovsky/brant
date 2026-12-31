@@ -20,10 +20,10 @@ use crate::hangar::{Hangar, Loading};
 use crate::mission::{Next, Refused, Transfer};
 use crate::modes::{listed, mode_of};
 use crate::news;
-use crate::odometry::fixes;
+use crate::odometry::{Fixes, KnownPose, LineUps, Turned, Useless, check, fixes};
 use crate::parameters::{Parameter, ParameterRefusal, ParameterWish, Parameters, ParametersError, SYSTEM_ID};
 use crate::reader::{Content, Heard, Peer};
-use crate::settings::{OdometryOrigin, Settings, SettingsError};
+use crate::settings::{Settings, SettingsError};
 use crate::vehicle::{Vehicle, version};
 use crate::voice::{AUTOPILOT, Lately, Output, Voice};
 
@@ -54,6 +54,7 @@ pub struct Adapter {
     settings: Settings,
     /// Touches the Earth at the origin of the `ODOMETRY` messages.
     odometry_plane: Option<TangentPlane>,
+    line_ups: LineUps,
     voice: Voice,
     lately: Lately,
     vehicle: Vehicle,
@@ -76,10 +77,11 @@ impl Adapter {
     /// Returns a [`SettingsError`] if one of the `settings` can't be used.
     pub fn new(settings: Settings) -> Result<Self, SettingsError> {
         settings.check()?;
-        let plane = settings.odometry_origin.map(OdometryOrigin::to_plane).transpose();
+        let plane = settings.odometry.map(|odometry| odometry.origin.to_plane()).transpose();
         Ok(Self {
             settings,
             odometry_plane: plane.map_err(SettingsError::OdometryOrigin)?,
+            line_ups: LineUps::default(),
             voice: Voice::new(settings.system_id),
             lately: Lately::default(),
             vehicle: Vehicle::default(),
@@ -895,13 +897,16 @@ impl Adapter {
             return;
         };
         let source = from.component;
-        let fixes = fixes(
-            odometry,
-            source,
-            clock,
-            self.odometry_plane.as_ref(),
-            self.vehicle.known_local(),
-        );
+        let fixes = match self.line_up(clock, source, odometry) {
+            Ok((fixes, is_after_reset)) => {
+                if is_after_reset {
+                    let words = format_args!("ODOMETRY from {source} began anew: lined up with the vehicle again");
+                    self.voice.tell(MavSeverity::MAV_SEVERITY_NOTICE, words, out);
+                }
+                fixes
+            }
+            Err(useless) => Fixes::none(useless),
+        };
         for fix in [fixes.position, fixes.velocity, fixes.heading].into_iter().flatten() {
             out(Output::Vehicle(ToVehicle::Outside(fix)));
         }
@@ -917,6 +922,41 @@ impl Adapter {
             self.complain(now, number, words, out);
         }
     }
+
+    /// Turns a message of odometry into what the vehicle can use, and says whether its program has begun anew.
+    fn line_up(&mut self, clock: u64, source: u8, odometry: &ODOMETRY_DATA) -> Result<(Fixes, bool), Useless> {
+        let (Some(settings), Some(plane)) = (&self.settings.odometry, &self.odometry_plane) else {
+            return Err(Useless::NoOrigin);
+        };
+        let odometry = &ODOMETRY_DATA {
+            time_usec: later(odometry.time_usec, settings.later_s),
+            ..odometry.clone()
+        };
+        check(odometry, clock, plane, self.vehicle.known_local())?;
+        let vehicle = &self.vehicle;
+        let known = || {
+            let start = settings.start.filter(|_| !vehicle.has_been_armed);
+            let solution = vehicle.solution.as_ref();
+            let believed = solution.and_then(|solution| KnownPose::of_the_vehicle(solution, odometry.time_usec, plane));
+            let Some(start) = start.map(KnownPose::from) else {
+                return believed;
+            };
+            // Nobody has said how it leans.
+            let lean_rad = believed.map_or(start.lean_rad, |believed| believed.lean_rad);
+            Some(KnownPose { lean_rad, ..start })
+        };
+        let Turned {
+            odometry,
+            is_after_reset,
+        } = self.line_ups.turn(odometry, source, settings, known)?;
+        Ok((fixes(&odometry, source, plane, &settings.sensor), is_after_reset))
+    }
+}
+
+/// A time in microseconds that is so many seconds later, or earlier if they are negative.
+fn later(time_us: u64, seconds: f64) -> u64 {
+    let more = num_traits::cast(seconds * 1e6).unwrap_or(0_i64);
+    time_us.saturating_add_signed(more)
 }
 
 fn is_over(since: Micros, now: Micros) -> bool {

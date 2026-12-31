@@ -376,6 +376,8 @@ dependencies = [
  "brant-drivers",
  "brant-flight",
  "brant-map",
+ "brant-mavlink",
+ "brant-msgs",
  "brant-route",
  "brant-tags",
  "brant-world",
