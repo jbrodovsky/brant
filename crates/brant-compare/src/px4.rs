@@ -45,6 +45,8 @@ const LONGEST_WAIT: Micros = Micros(180_000_000);
 const LONGEST_FLIGHT: Micros = Micros(900_000_000);
 /// The vehicle has flown once it was so high, in metres. A contact with the ground counts after that.
 const HAS_FLOWN: f64 = 2.0;
+/// A vehicle that has touched the ground and tilts by more than this, in radians, lies on its side. PX4 limits its tilt to 45°.
+const TIPPED_OVER: f64 = 60.0 * std::f64::consts::PI / 180.0;
 
 /// Where PX4 is, and which of its programs this is.
 #[derive(Clone, Debug)]
@@ -150,6 +152,10 @@ impl Px4Flight<'_> {
         loop {
             self.step()?;
             let now = self.world.time();
+            if self.has_tipped_over() {
+                self.flight.problems.push("it tipped over on the ground".to_owned());
+                break;
+            }
             match self.ground.stage() {
                 Stage::OnTheGround if now >= LONGEST_WAIT => {
                     self.flight
@@ -233,6 +239,12 @@ impl Px4Flight<'_> {
                 sink_rate: velocity.z,
             });
         }
+    }
+
+    /// Whether it lies on its side after a landing. The flight ends there. PX4 may go on with its mission, and in the simulation,
+    /// where propellers don't break, it would slide over the ground.
+    fn has_tipped_over(&self) -> bool {
+        self.flight.contact.is_some() && self.frame.tilt(self.world.state()) > TIPPED_OVER
     }
 
     /// Compares what PX4 believed with what was true then.

@@ -34,7 +34,8 @@ It prints a summary, and leaves this in `target/compare`:
 | `summary.md` | the median and the worst of each score |
 | `brant-<seed>/`, `px4-<seed>/` | the log of each flight, and its true way as `track.csv` |
 
-A flight that crashes or doesn't end stays in all of them.
+A flight that crashes or doesn't end stays in all of them. One with PX4 ends when the vehicle
+lies on its side on the ground, whatever PX4 does next.
 
 The config is that of `brant fly`, with a multirotor and a mission. The mission is a take-off, waypoints with at most one
 loiter among them, and a landing. A `return` is refused, because the two go different ways back, and so is a `[[fence]]`, because PX4 isn't told of it.
