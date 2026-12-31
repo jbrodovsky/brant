@@ -522,6 +522,7 @@ fn drive_in_the_corridor(start: DriveStart, folder: PathBuf) -> DriveConfig {
         mavlink: None,
         signals: None,
         motion: MotionSensors::wheels(),
+        gnss_outage: None,
         lidar: LidarConfig::small(),
         seed: 1,
         output: Output::new(folder),

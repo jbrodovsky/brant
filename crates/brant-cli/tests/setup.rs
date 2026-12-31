@@ -281,6 +281,7 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
         ("", keys::<DriveFile>()),
         ("sensors.imu", imu_of_a_drive()),
         ("sensors.odometry", keys::<OdometrySensorConfig>()),
+        ("sensors.gnss", keys::<GnssConfig>()),
         ("sensors.lidar", keys::<LidarSensorConfig>()),
         ("vehicle", keys::<RobotConfig>()),
         ("navigation", navigation_of_a_drive()),

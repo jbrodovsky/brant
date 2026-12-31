@@ -92,6 +92,7 @@ pub(crate) use summary::kind_name;
 pub use summary::{
     FlightSummary, ImuSwitch, LegSummary, MeasurementSummary, NavigationError, OutageSummary, PartFailure,
 };
+pub(crate) use world::Outages;
 
 pub(crate) use ground_station::{GroundStation, Pace};
 pub(crate) use link::Link;
@@ -106,7 +107,7 @@ use parts::{AnyAttitudeLaw, AnyCourseLaw};
 use recorder::{Moment, Recorder};
 use summary::FlightTotal;
 use vehicle::{Actuators, Aerosonde, SimulatedVehicle, X500};
-use world::{Outages, SimulatorFields, Start, simulator_source};
+use world::{SimulatorFields, Start, simulator_source};
 
 /// The time from one sample of the IMU to the next, which is also that from one step of the autopilot to the next.
 const SAMPLE: Micros = Micros(4_000);

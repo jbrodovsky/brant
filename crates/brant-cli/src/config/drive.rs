@@ -10,8 +10,8 @@ use super::sections::{numbered_sections, part_section};
 use super::sensors::SensorsSection;
 use super::{
     ConfigError, DriveRouteConfig, EstimatorConfig, EstimatorSection, FrameKind, HasEstimator, ImuChipConfig,
-    LocalizationConfig, ManoeuvresConfig, MappingConfig, MavlinkConfig, MocapConfig, NavigationConfig, Output, Read,
-    ReceiverConfig, SensorsConfig, SignalsConfig, StartHeadingConfig, parts, read_file_and,
+    LocalizationConfig, ManoeuvresConfig, MappingConfig, MavlinkConfig, MocapConfig, NavigationConfig, OutageConfig,
+    Output, Read, ReceiverConfig, SensorsConfig, SignalsConfig, StartHeadingConfig, parts, read_file_and,
 };
 use crate::extension::{Extended, Extension};
 
@@ -34,7 +34,7 @@ use crate::extension::{Extended, Extension};
 /// };
 ///
 /// let mut config = DriveFile::new(PathBuf::from("target/drive"));
-/// config.source = DriveSource::Simulator { seed: 7, rooms: None, surroundings: None };
+/// config.source = DriveSource::Simulator { seed: 7, rooms: None, surroundings: None, gnss_outage: None };
 /// config.sensors = Some(SensorsConfig {
 ///     odometry: vec![OdometrySensorConfig::new(OdometryKind::Visual)],
 ///     lidar: Some(LidarSensorConfig { model: LidarModel::Ld19 }),
@@ -135,6 +135,7 @@ impl DriveFile {
                 seed: 1,
                 rooms: None,
                 surroundings: None,
+                gnss_outage: None,
             },
             vehicle: RobotConfig {
                 kind: RobotKind::DifferentialDrive,
@@ -443,6 +444,10 @@ pub enum DriveSource {
         #[serde(default)]
         /// Unit: path. Default: omitted; see the description for its effect.
         surroundings: Option<PathBuf>,
+        /// A time without fixes of the GNSS receiver, such as in a building. Without `[sensors.gnss]` there are none at any time.
+        #[serde(default)]
+        /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+        gnss_outage: Option<OutageConfig>,
     },
     /// A recorded `.mcap` drive log (with odometry and lidar scans) to replay through the planar navigator and mapper.
     Recording {

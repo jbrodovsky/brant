@@ -69,7 +69,7 @@ cargo run --release -p brant-examples --example fog -- fly flight.toml
 The table goes into the config of a drive or a trip in the same way, and `drive` and `sail` take the place of `fly`. Two things differ:
 
 - A drive has 100 steps a second, and the others have 250. Its steps also have the scans of the lidar, which you can take away.
-- The robot of a drive has no GNSS receiver, so this fog takes nothing from it.
+- The robot of a drive only has a GNSS receiver with `[sensors.gnss]`. Without it, this fog takes nothing from it.
 
 ## Check the result
 

@@ -28,7 +28,7 @@ use super::DriveError;
 use super::finder::MAP;
 use super::place::FloorAlignment;
 use super::tuning::to_manoeuvres;
-use crate::config::{ManoeuvresConfig, MapConfig, MavlinkConfig};
+use crate::config::{ManoeuvresConfig, MapConfig, MavlinkConfig, UnseenGround};
 use crate::fly::{FenceOrigin, FlightError, GroundStation, Link, Pace, check_in_a_local_frame, fences_for};
 use crate::planar::start_on;
 use crate::scene::{FenceVolumes, PlannedPath};
@@ -110,15 +110,20 @@ struct End {
 
 impl Pilot {
     /// Arms the robot on these `wheels` at the `start` on the floor `plane`, which nothing has measured. What its motion
-    /// `sensors` are like, its navigation is told.
+    /// `sensors` are like, its navigation is told. How well it has to know its place depends on whether it keeps off `unseen` ground.
     pub(super) fn arm(
         manoeuvres: DifferentialRobotManoeuvres,
         wheels: DifferentialDrive,
         sensors: &MotionSensors,
         plane: TangentPlane,
         start: &PlanarStart,
+        unseen: UnseenGround,
     ) -> Result<Self, DriveError> {
-        let mut commander = commander(manoeuvres, wheels, sensors, plane, start)?;
+        let limits = match unseen {
+            UnseenGround::Closed => limits_to_stop(),
+            UnseenGround::Open => lost_limits(),
+        };
+        let mut commander = commander(manoeuvres, wheels, sensors, plane, start, limits)?;
         // Goals are places on the map, so that is what the navigation has to fit first. Tags and all else are in reserve.
         commander.rank_sources(SourceRanking::new(&[PositionSource::Outside(MAP)])?);
         commander.load(stay()?)?;
@@ -142,7 +147,7 @@ impl Pilot {
             FenceOrigin::At(Geodetic::from_ecef(&plane.to_ecef(&Vec3::zeros()))?)
         };
         let fences = fences_for(config, origin, false).map_err(refused)?;
-        let mut commander = commander(manoeuvres, wheels, sensors, plane, start)?;
+        let mut commander = commander(manoeuvres, wheels, sensors, plane, start, limits_to_stop())?;
         commander.rank_sources(SourceRanking::new(&[PositionSource::Outside(MAP)])?);
         commander.set_fences(fences)?;
         let ground = GroundLink::open(config).map_err(refused)?;
@@ -299,6 +304,12 @@ impl Pilot {
         &self.solution
     }
 
+    /// How well the navigation knows where the robot is: the standard deviation of north and east together.
+    pub(super) fn known_to(&self) -> Length {
+        let covariance = self.solution.position_covariance.si();
+        Length::new::<meter>((covariance.m11 + covariance.m22).sqrt())
+    }
+
     /// Whether the robot can be steered.
     pub(super) const fn is_holding(&self) -> bool {
         self.is_holding
@@ -355,6 +366,9 @@ fn health_limits() -> HealthLimits {
 
 /// It stops where it is once it has been this uncertain for 5 s, until something finds it: 51 cm and 20 degrees. The limits for aircraft are 50 m and 45 degrees. A
 /// robot that doesn't know its place to half a metre could be on the other side of a wall, or miss a door that is 1 m wide.
+///
+/// On open ground, there is neither, and half a metre is what an ordinary receiver is good to. There the limits for aircraft hold, and
+/// what the lidar sees keeps the robot from whatever stands around.
 fn limits_to_stop() -> LostLimits {
     let (position, heading) = largest_at_start();
     LostLimits::from(HealthLimits {
@@ -371,6 +385,7 @@ fn commander(
     sensors: &MotionSensors,
     plane: TangentPlane,
     start: &PlanarStart,
+    lost_limits: LostLimits,
 ) -> Result<Box<RobotCommander>, DriveError> {
     let assigned = LocalPose {
         position: Vec3::north_east_down::<meter>(start.pose.north.get::<meter>(), start.pose.east.get::<meter>(), 0.0),
@@ -385,7 +400,7 @@ fn commander(
         actuators_off: WheelRates::default(),
         samples_per_command: 1,
         health_limits: health_limits(),
-        lost_limits: limits_to_stop(),
+        lost_limits,
         return_height: Length::default(),
         outside: OutsideLimits {
             position: Length::new::<centimeter>(1.0),

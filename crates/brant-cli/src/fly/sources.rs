@@ -3,7 +3,7 @@
 use brant_world::{LidarConfig, MotionSensors};
 use strapdown::uom::si::{acceleration, angular_velocity};
 use strapdown::{AccelBiasWalk, AccelNoise, Covariance, FixVelocity, GyroBiasWalk, GyroNoise, SensorSample};
-use strapdown_physics::{ImuErrors, OdometryErrors, SensorErrors};
+use strapdown_physics::{GnssErrors, ImuErrors, OdometryErrors, SensorErrors};
 
 use super::local::POSE;
 
@@ -147,9 +147,8 @@ impl Sources {
             self.limit_imu(imu);
         }
         let receivers = errors.gnss.iter_mut().chain(errors.more_gnss.iter_mut().flatten());
-        for gnss in receivers.filter(|_| !self.has(ErrorSource::Gnss)) {
-            gnss.position_ned = gnss.position_ned.map(|sigma| sigma * NOISE_LEFT);
-            gnss.velocity_ned = gnss.velocity_ned.map(|sigma| sigma * NOISE_LEFT);
+        for gnss in receivers {
+            self.limit_gnss(gnss);
         }
         if let Some(baro) = errors.baro.as_mut().filter(|_| !self.has(ErrorSource::Baro)) {
             baro.noise *= NOISE_LEFT;
@@ -161,6 +160,13 @@ impl Sources {
         }
         self.limit_odometry(&mut errors.odometry);
         errors
+    }
+
+    fn limit_gnss(self, gnss: &mut GnssErrors) {
+        if !self.has(ErrorSource::Gnss) {
+            gnss.position_ned = gnss.position_ned.map(|sigma| sigma * NOISE_LEFT);
+            gnss.velocity_ned = gnss.velocity_ned.map(|sigma| sigma * NOISE_LEFT);
+        }
     }
 
     fn limit_odometry(self, both: &mut [Option<OdometryErrors>; 2]) {
@@ -182,6 +188,9 @@ impl Sources {
             self.limit_imu(imu);
         }
         self.limit_odometry(&mut motion.odometry);
+        if let Some(receiver) = &mut motion.gnss {
+            self.limit_gnss(&mut receiver.errors);
+        }
         if !self.has(ErrorSource::Lidar) {
             lidar.noise *= 0.0;
             lidar.missing = 0.0;

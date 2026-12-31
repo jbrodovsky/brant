@@ -2780,7 +2780,7 @@
             }
           ],
           "default": null,
-          "description": "The GNSS receiver.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference."
+          "description": "The GNSS receiver. A drive can have one if it is at a place on the Earth.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference."
         },
         "imu": {
           "anyOf": [

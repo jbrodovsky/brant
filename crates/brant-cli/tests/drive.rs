@@ -80,6 +80,7 @@ fn drive(plan: &str, goals: &[[f64; 2]], output: &Path) -> DriveConfig {
         dock: None,
         mavlink: None,
         motion: MotionSensors::wheels(),
+        gnss_outage: None,
         lidar: LidarConfig::small(),
         seed: 1,
         signals: None,
@@ -214,6 +215,7 @@ fn drive_to_dock_in(plan: &str, dock: &str, folder: &Path) -> Result<DriveConfig
         seed: 1,
         rooms: Some(rooms),
         surroundings: None,
+        gnss_outage: None,
     };
     let config: toml::Table = toml::from_str(dock).unwrap();
     file.dock = Some(config["dock"].clone().try_into().unwrap());
@@ -838,8 +840,8 @@ fn it_says_what_is_wrong_with_the_sensors() {
         ),
         (wheels.to_owned(), "[sensors]: lidar: a drive needs one"),
         (
-            format!("{wheels}{lidar}[sensors.gnss]\n"),
-            "[sensors]: gnss: a robot in rooms can't use one yet",
+            format!("{wheels}{lidar}[sensors.mag]\n"),
+            "[sensors]: mag: a robot can't use one yet",
         ),
         (
             format!("{wheels}speed_scale = -1\n{lidar}"),

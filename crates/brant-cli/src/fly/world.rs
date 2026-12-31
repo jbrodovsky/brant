@@ -231,7 +231,7 @@ pub(super) fn wind(config: &WindConfig, seed: u64) -> Result<Wind, FlightError> 
 
 /// When a sensor gives nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Outage {
+pub(crate) struct Outage {
     pub(super) begin: Micros,
     pub(super) end: Micros,
 }
@@ -258,7 +258,7 @@ impl Outage {
 
 /// The outages of a flight, and a receiver that goes wrong.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(super) struct Outages {
+pub(crate) struct Outages {
     pub(super) gnss: Option<Outage>,
     pub(super) mag: Option<Outage>,
     /// Of what shows the position and the heading in a local frame.
@@ -271,7 +271,7 @@ pub(super) struct Outages {
 
 impl Outages {
     /// Those of a config, which has them as `gnss_outage` and `mag_outage`.
-    pub(super) fn new(gnss: Option<OutageConfig>, mag: Option<OutageConfig>) -> Result<Self, FlightError> {
+    pub(crate) fn new(gnss: Option<OutageConfig>, mag: Option<OutageConfig>) -> Result<Self, FlightError> {
         let section = Section::new("[source]");
         let outage =
             |key, config: Option<OutageConfig>| config.map(|config| Outage::new(&section, key, config)).transpose();
@@ -311,7 +311,8 @@ impl Outages {
         (!self.withhold(&event)).then_some(event)
     }
 
-    fn withhold(&self, event: &SensorEvent) -> bool {
+    /// Whether the sensor of an `event` had an outage when it measured.
+    pub(crate) fn withhold(&self, event: &SensorEvent) -> bool {
         let outage = match event.sample {
             SensorSample::Gnss(_) => self.gnss,
             sample if is_from_a_further_receiver(&sample) => self.gnss,

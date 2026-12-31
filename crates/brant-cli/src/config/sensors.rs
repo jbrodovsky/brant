@@ -68,7 +68,7 @@ pub struct SensorsConfig {
     /// What shows how the vehicle moves over the ground: up to two, each written `[[odometry]]`.
     /// Unit: none (dimensionless or a table). Default: `[]`.
     pub odometry: Vec<OdometrySensorConfig>,
-    /// The GNSS receiver.
+    /// The GNSS receiver. A drive can have one if it is at a place on the Earth.
     /// Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference.
     pub gnss: Option<GnssConfig>,
     /// The barometer.

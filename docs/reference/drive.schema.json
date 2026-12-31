@@ -542,6 +542,15 @@
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
+        },
+        "unseen_ground": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/UnseenGround"
+            }
+          ],
+          "default": "closed",
+          "description": "What the robot makes of ground of which its map says nothing.\n\n- `\"closed\"`: it never goes there. That is right in a building, whose rooms it has seen before it sets out.\n- `\"open\"`: it goes there, and around what its lidar sees on the way. That is right outdoors, where there is nothing around the\n  robot that a lidar could see. It then needs no `way` in the floor plan, and a goal may be far beyond the map. Nothing tells it of a\n  ditch or a slope: close such places with a `[[zone]]`.\n\nUnit: none (dimensionless or a table). Default: `\"closed\"`."
         }
       },
       "type": "object"
@@ -555,6 +564,18 @@
           },
           "description": "The simulated rooms, with their random numbers.",
           "properties": {
+            "gnss_outage": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/OutageConfig"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "A time without fixes of the GNSS receiver, such as in a building. Without `[sensors.gnss]` there are none at any time.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+            },
             "kind": {
               "enum": [
                 "simulator"
@@ -2784,7 +2805,7 @@
             }
           ],
           "default": null,
-          "description": "The GNSS receiver.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference."
+          "description": "The GNSS receiver. A drive can have one if it is at a place on the Earth.\nUnit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference."
         },
         "imu": {
           "anyOf": [
@@ -3175,6 +3196,25 @@
         }
       },
       "type": "object"
+    },
+    "UnseenGround": {
+      "description": "What a robot makes of ground that nobody has seen.",
+      "oneOf": [
+        {
+          "description": "It never goes there.",
+          "enum": [
+            "closed"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "It goes there, and around what it sees on the way.",
+          "enum": [
+            "open"
+          ],
+          "type": "string"
+        }
+      ]
     },
     "WaterCurrentBlock": {
       "additionalProperties": {
