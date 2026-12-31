@@ -54,7 +54,7 @@ impl Starts {
     }
 
     /// The same for all, for estimators that aren't told anything of the biases.
-    fn alike(start: &StartState, imus: usize) -> Self {
+    pub(super) fn alike(start: &StartState, imus: usize) -> Self {
         let start = ImuStart {
             state: *start,
             noise: None,
@@ -358,14 +358,19 @@ mod tests {
 
     use crate::fly::Sources;
     use crate::fly::made_up;
-    use crate::fly::world::estimator_start;
+    use crate::fly::world::{estimator_start, start_sigmas};
     use crate::states;
 
     use super::*;
 
     /// The states of the filters that a flight with this config runs with, IMU by IMU.
     fn layouts_of(config: &FlightConfig) -> Vec<StateLayout> {
-        let start = estimator_start(&made_up::moment(0).truth.state, &made_up::plane(), Sources::All);
+        let start = estimator_start(
+            &made_up::moment(0).truth.state,
+            &made_up::plane(),
+            Sources::All,
+            start_sigmas(),
+        );
         let date = Date {
             year: 2026,
             month: 6,
