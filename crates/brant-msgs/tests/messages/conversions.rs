@@ -37,6 +37,7 @@ fn all_missing() -> Vec<Missing> {
         SensorProblem::HeardFor(Micros(3_000_000)),
         SensorProblem::Disagrees(meters(40.4)),
         SensorProblem::DisagreesOnHeading(degrees(25.6)),
+        SensorProblem::DisagreesOnVelocity(Velocity::new::<velocity::meter_per_second>(3.45)),
     ];
     let time = |after| Missing::Time {
         stood: Micros(7_654_321),

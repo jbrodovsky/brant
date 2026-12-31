@@ -609,6 +609,9 @@ impl From<strapdown::SensorProblem> for SensorProblem {
             strapdown::SensorProblem::DisagreesOnHeading(angle) => Self::DisagreesOnHeading {
                 angle_deg: degrees(angle),
             },
+            strapdown::SensorProblem::DisagreesOnVelocity(speed) => Self::DisagreesOnVelocity {
+                speed_m_s: meters_per_second(speed),
+            },
         }
     }
 }
@@ -623,6 +626,9 @@ impl From<SensorProblem> for strapdown::SensorProblem {
             }
             SensorProblem::DisagreesOnHeading { angle_deg } => {
                 Self::DisagreesOnHeading(Angle::new::<angle::degree>(f64::from(angle_deg)))
+            }
+            SensorProblem::DisagreesOnVelocity { speed_m_s } => {
+                Self::DisagreesOnVelocity(Velocity::new::<velocity::meter_per_second>(f64::from(speed_m_s)))
             }
         }
     }

@@ -358,11 +358,12 @@ const MOVEMENTS: [HiddenMovement; 5] = [
     HiddenMovement::Turn { turn_deg: 4.5 },
 ];
 
-const PROBLEMS: [SensorProblem; 4] = [
+const PROBLEMS: [SensorProblem; 5] = [
     SensorProblem::Silent,
     SensorProblem::HeardFor { heard_us: 3_000_000 },
     SensorProblem::Disagrees { distance_m: 40.0 },
     SensorProblem::DisagreesOnHeading { angle_deg: 25.0 },
+    SensorProblem::DisagreesOnVelocity { speed_m_s: 3.0 },
 ];
 
 /// Every reason that an alignment can give, and [`Missing::Other`] as the last one.

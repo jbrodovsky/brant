@@ -542,6 +542,11 @@ pub enum SensorProblem {
         /// How far.
         angle_deg: f32,
     },
+    /// The same for the velocities while the vehicle moves.
+    DisagreesOnVelocity {
+        /// How far.
+        speed_m_s: f32,
+    },
 }
 
 /// What can't be trusted of the navigation. `None` is trusted.
