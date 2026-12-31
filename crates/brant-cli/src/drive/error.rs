@@ -27,7 +27,7 @@ pub enum DriveError {
     Signals(&'static str),
     /// There is nowhere to go.
     #[error(
-        "no goal is given: name one with `--to`, or with `[[goal]]` in the config file. Or have it drive over the whole floor with `[cover]`"
+        "no goal is given: name one with `--to`, or with `[[goal]]` in the config file. Or have it sweep the floor with `[cover]`, or dock with `[dock]`"
     )]
     NoGoal,
     /// A goal is no place.
@@ -63,6 +63,12 @@ pub enum DriveError {
     /// Rows go over the whole floor, and not along lanes.
     #[error("[cover]: there is a `[[lane]]` too, and a robot that covers the whole floor can't keep to it")]
     CoverAndLanes,
+    /// The robot can't go onto its dock.
+    #[error("[dock]: {0}")]
+    Dock(RouteError),
+    /// The dock has no shape that a robot can go by, or it is nowhere. Nothing has driven.
+    #[error("[dock]: {0}")]
+    DockShape(NavError),
     /// The robot can't go to a goal.
     #[error("can't go to {},{}: {source}", goal.x, goal.y)]
     Goal {
@@ -105,6 +111,9 @@ pub enum DriveError {
     /// A program for a ground station has a tool for the floor, which only the robot's own drive uses.
     #[error("[mavlink]: there is a `[cover]` too, and a drive has one or the other")]
     CoverAndGroundStation,
+    /// A program for a ground station has a dock, which only the robot's own drive goes to.
+    #[error("[mavlink]: there is a `[dock]` too, and a drive has one or the other")]
+    DockAndGroundStation,
     /// There is a `[route]` for the way to goals that a ground station leaves no room for.
     #[error("[mavlink]: there is a `[route]` too, and it only counts on the way to a goal")]
     RouteAndGroundStation,

@@ -512,6 +512,7 @@ fn drive_in_the_corridor(start: DriveStart, folder: PathBuf) -> DriveConfig {
         zones: Vec::new(),
         lanes: Vec::new(),
         cover: None,
+        dock: None,
         mavlink: None,
         signals: None,
         motion: MotionSensors::wheels(),

@@ -46,8 +46,8 @@ use flight::FlightFile;
 use sail::SailFile;
 
 pub use drive::{
-    CoverConfig, DriveFile, DriveRouteConfig, DriveSource, LaneConfig, MapConfig, PlaceConfig, RobotConfig, RobotKind,
-    ZoneConfig,
+    CoverConfig, DockConfig, DriveFile, DriveRouteConfig, DriveSource, LaneConfig, MapConfig, PlaceConfig, RobotConfig,
+    RobotKind, ZoneConfig,
 };
 pub use flight::{
     ArmingConfig, ControllerConfig, FixedWingResponseConfig, FlightConfig, FlightSource, FlightVehicleConfig,

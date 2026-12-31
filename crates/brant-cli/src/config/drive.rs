@@ -20,7 +20,7 @@ use crate::extension::Extended;
 ///
 /// [`DriveConfig`](crate::drive::DriveConfig) is what [`run`](crate::drive::run) takes, and this can be turned into it
 /// when `[source]` is simulated. When `[source]` has `kind = "recording"` or `kind = "hardware"`, simulation-only
-/// sections (`[vehicle]`, `[[goal]]`, `[[zone]]`, `[[lane]]`, `[cover]`, `[route]`) may be omitted.
+/// sections (`[vehicle]`, `[[goal]]`, `[[zone]]`, `[[lane]]`, `[cover]`, `[dock]`, `[route]`) may be omitted.
 ///
 /// # Examples
 ///
@@ -99,6 +99,9 @@ pub struct DriveFile {
     /// A tool that the robot brings over the whole floor once it has been at its goals. With it, no goal is needed.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub cover: Option<CoverConfig>,
+    /// Where the robot docks in the end, such as on its charger. With it, no goal is needed.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub dock: Option<DockConfig>,
     /// The ground station that plans a mission or steers the robot, in place of the goals.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub mavlink: Option<MavlinkConfig>,
@@ -141,6 +144,7 @@ impl DriveFile {
             zone: Vec::new(),
             lane: Vec::new(),
             cover: None,
+            dock: None,
             mavlink: None,
             route: None,
             signals: None,
@@ -170,6 +174,7 @@ impl DriveFile {
             zone: Vec::new(),
             lane: Vec::new(),
             cover: None,
+            dock: None,
             mavlink: None,
             route: None,
             signals: None,
@@ -255,6 +260,9 @@ pub(super) struct DriveSections {
     cover: Option<CoverConfig>,
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    dock: Option<DockConfig>,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     mavlink: Option<MavlinkConfig>,
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
@@ -326,6 +334,7 @@ impl DriveSections {
             zone: self.zone,
             lane: self.lane,
             cover: self.cover,
+            dock: self.dock,
             mavlink: self.mavlink,
             route: self.route,
             signals: self.signals,
@@ -505,6 +514,31 @@ pub struct CoverConfig {
     /// Unit: metres. Default: omitted; see the description for its effect.
     #[serde(default)]
     pub corners_m: Option<Vec<[f64; 2]>>,
+}
+
+/// Where the robot docks, and what its lidar sees of the dock: see [`Docking`](brant_route::Docking).
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DockConfig {
+    /// How far to the north the docked robot is on the floor plan, in metres.
+    /// Unit: metres. Default: required.
+    pub north_m: f64,
+    /// How far to the east it is, in metres.
+    /// Unit: metres. Default: required.
+    pub east_m: f64,
+    /// Where it points then, from north towards east, in degrees.
+    /// Unit: degrees. Default: required.
+    pub heading_deg: f64,
+    /// The corners of the line that the lidar sees of the dock, one after the other, as `[ahead, right]` of the docked robot, in metres.
+    /// The simulated rooms get a dock of this shape. It needs a bend. Without a shape, the robot docks by its map alone, and there is
+    /// no dock in the rooms.
+    /// Unit: metres. Default: omitted; see the description for its effect.
+    #[serde(default)]
+    pub shape_m: Option<Vec<[f64; 2]>>,
+    /// Whether the robot backs onto it. By default it drives on forwards.
+    /// Unit: none (dimensionless or a table). Default: `false`.
+    #[serde(default)]
+    pub backwards: bool,
 }
 
 /// A map that a robot has before it sets out, and where it stands on it.

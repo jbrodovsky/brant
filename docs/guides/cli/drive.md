@@ -21,7 +21,7 @@ Pass `--seed` to vary sensor errors or `--output` to choose another folder. See 
 
 ### Use a config file
 
-Save repeatable goals, zones, lanes, a floor to sweep and sensor settings in a TOML file (`examples/drive.toml`, or generate one with
+Save repeatable goals, zones, lanes, a floor to sweep, a dock and sensor settings in a TOML file (`examples/drive.toml`, or generate one with
 [`brant setup drive`](setup.md)):
 
 ```bash
@@ -160,6 +160,37 @@ closer than on its way to a goal. Closed zones stay closed, and lanes can't be c
 The map stays as it is once the robot begins to sweep, so `map.yaml` and `map.record` are what it knew by then. The robot doesn't sweep what
 it hadn't seen until then, such as the floor behind a cupboard. See
 [the whole floor](../../learn/rooms/driving.md#over-a-whole-floor) for how the rows are laid.
+
+### Go onto a dock
+
+With `[dock]`, the robot goes onto a dock in the end, such as its charger. The pose is that of the docked robot. `shape_m` is what its
+lidar sees of the dock from there: a line of corners, each `[ahead, right]` of the robot in metres. The simulated rooms get a dock of this
+shape. In `examples/drive-dock.toml`, the robot goes to a room and then onto its charger:
+
+```toml
+[dock]
+north_m = 3.0
+east_m = 0.45
+heading_deg = 270.0
+shape_m = [[0.05, -0.25], [0.15, -0.15], [0.15, 0.15], [0.05, 0.25]]
+```
+
+```bash
+brant drive examples/drive-dock.toml
+```
+
+```text
+It docked at 194.3 s: 0.0 cm beside the middle, 0.4 cm too far or too short, and 0.4 degrees askew.
+```
+
+![The robot comes from a room in the north through the corridor, and drives onto the charger at the western wall](../../figures/drive-dock.svg)
+
+These are the true errors. The robot needs a shape with a bend, as a flat plate looks like any wall. Without `shape_m`, it docks by its map
+alone, which is good to a few centimetres. With `backwards = true`, it backs onto the dock.
+
+The collision guard is off on the last stretch, where it would keep the robot from the dock. The robot still stops for what is in its way,
+up to 10 cm before its place. It docks even if it gave up a goal or a part of the floor, but the drive has failed then. As for sweeping, the map stays as it is from then on, and no goal is needed. See
+[onto a dock](../../learn/rooms/driving.md#onto-a-dock) for how it finds the dock.
 
 ### Set route preferences
 

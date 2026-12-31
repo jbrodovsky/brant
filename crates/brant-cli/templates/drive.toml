@@ -217,7 +217,18 @@ east_m = 1.0
 #tool_width_m = 0.2
 #corners_m = [[0.0, 0.0], [0.0, 5.0], [4.5, 5.0], [4.5, 0.0]]
 
-# In place of goals, zones, lanes and the tool: a ground station that speaks MAVLink, such as QGroundControl.
+# Where it docks in the end, such as on its charger: the pose of the docked robot in metres and
+# degrees. The shape is what the lidar sees of the dock, a line of corners that lie [ahead, right]
+# of the docked robot. The simulated rooms get such a dock. Without a shape, the robot docks by its
+# map alone.
+#[dock]
+#north_m = 3.0
+#east_m = 0.45
+#heading_deg = 270.0
+#shape_m = [[0.05, -0.25], [0.15, -0.15], [0.15, 0.15], [0.05, 0.25]]
+#backwards = false
+
+# In place of goals, zones, lanes, the tool and the dock: a ground station that speaks MAVLink, such as QGroundControl.
 # It plans a mission, and a joystick there can steer the robot, which maps the rooms
 # as it goes. MAVLink has no passwords: whoever can send something to `listen` can
 # command it.
