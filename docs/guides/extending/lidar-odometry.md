@@ -71,6 +71,8 @@ The IMU alone is good for seconds only, so this gets the vehicle through a corri
 
 - Let the program stop its output where it isn't sure, and print `reset` when it goes on. That is better still, because the vehicle doesn't have to find
   out first.
+- Don't send poses with a large uncertainty along the corridor instead. The vehicle takes the errors of two poses for independent, and these are all
+  wrong in the same way. In simulation, that was always worse than silence, and in 40 m the vehicle lost its navigation.
 - Give the vehicle a [second source](outside.md) that sees along the corridor, such as [tags](tags.md).
 
 ### Try it with a real recording
