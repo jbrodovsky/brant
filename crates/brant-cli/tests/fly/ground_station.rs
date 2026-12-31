@@ -2,11 +2,12 @@
 
 use std::fs;
 use std::net::{SocketAddr, UdpSocket};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use brant_cli::config::{FlightConfig, MavlinkConfig, MissionSource};
+use brant_cli::config::{DriveRouteConfig, FlightConfig, MavlinkConfig, MissionSource, Output};
+use brant_cli::drive::{self, DriveConfig, DriveStart};
 use brant_cli::extension::Table;
 use brant_cli::fly::{self, FlightError, FlightSummary};
 use brant_flight::Mode;
@@ -16,8 +17,13 @@ use brant_mavlink::mavlink::dialects::common::{
     PARAM_SET_DATA,
 };
 use brant_mavlink::mavlink::{MAVLinkV2MessageRaw, MavHeader, MavlinkVersion, Message as _};
+use brant_world::{FloorPlan, LidarConfig, MotionSensors, Surroundings};
 use num_traits::AsPrimitive;
+use strapdown::nalgebra::Vector2;
+use strapdown::uom::si::angle::degree;
+use strapdown::uom::si::f64::{Angle, Length};
 use strapdown::uom::si::length;
+use strapdown::{Geodetic, LatitudeLongitude, PlanarPose};
 use strapdown_cli::log::LogItem;
 
 use crate::common::{folder, read_log};
@@ -213,21 +219,28 @@ fn start_extended(name: &str) -> (Flight, Ground) {
     start_as(example("qgroundcontrol.toml"), name, fly)
 }
 
+/// The settings for a ground station at a new socket, and where the vehicle listens.
+fn link_to(config: MavlinkConfig) -> (MavlinkConfig, UdpSocket, SocketAddr) {
+    let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let listen = free_address();
+    let config = MavlinkConfig {
+        address: socket.local_addr().unwrap().to_string(),
+        listen: listen.to_string(),
+        // The answers come in real time, and wait for nobody.
+        speed: 30.0,
+        ..config
+    };
+    (config, socket, listen)
+}
+
 fn start_as(
     mut config: FlightConfig,
     name: &str,
     fly: impl FnOnce(FlightConfig) -> Result<FlightSummary, FlightError> + Send + 'static,
 ) -> (Flight, Ground) {
     config.output.folder = folder(name);
-    let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
-    let listen = free_address();
-    config.mavlink = Some(MavlinkConfig {
-        address: socket.local_addr().unwrap().to_string(),
-        listen: listen.to_string(),
-        // The answers come in real time, and wait for nobody.
-        speed: 30.0,
-        ..config.mavlink.unwrap_or_default()
-    });
+    let (mavlink, socket, listen) = link_to(config.mavlink.unwrap_or_default());
+    config.mavlink = Some(mavlink);
     let flight = thread::spawn(move || fly(config));
     (flight, Ground::new(socket, listen))
 }
@@ -452,6 +465,69 @@ fn a_ground_station_holds_the_vehicle_lets_it_go_on_and_brings_it_back() {
         Mode::Land,
     ];
     assert_eq!(modes, expected);
+}
+
+/// A corridor of 6 by 2 m with a niche. The robot starts at one end.
+const CORRIDOR: &str = r#"
+name = "corridor"
+start = { north = 0.0, east = 0.0 }
+walls = [
+    [[-1.0, -1.0], [5.0, -1.0], [5.0, 1.0], [3.0, 1.0], [3.0, 1.5], [2.0, 1.5], [2.0, 1.0], [-1.0, 1.0], [-1.0, -1.0]],
+]
+way = [[3.5, 0.0]]
+"#;
+
+fn drive_in_the_corridor(start: DriveStart, folder: PathBuf) -> DriveConfig {
+    let [latitude, longitude] = [START.0, START.1].map(|degrees| Angle::new::<degree>(f64::from(degrees) / 1e7));
+    let origin = LatitudeLongitude { latitude, longitude };
+    DriveConfig {
+        route: DriveRouteConfig::default(),
+        plan: FloorPlan::from_toml(CORRIDOR).unwrap(),
+        surroundings: Surroundings::default(),
+        origin: Some(Geodetic::new(origin, Length::default()).unwrap()),
+        start,
+        goals: vec![Vector2::new(0.0, 0.0)],
+        zones: Vec::new(),
+        mavlink: None,
+        motion: MotionSensors::wheels(),
+        lidar: LidarConfig::small(),
+        seed: 1,
+        output: Output::new(folder),
+    }
+}
+
+/// While somebody else drives it, it finds itself on its map as well, and maps on from there.
+#[test]
+fn a_robot_that_a_ground_station_commands_goes_on_with_the_record_of_its_map() {
+    let before = folder("ground_station_map_before");
+    drive::run(&drive_in_the_corridor(DriveStart::EmptyMap, before.clone())).unwrap();
+    let start = DriveStart::SavedMap {
+        map: before.join("map.record"),
+        pose: PlanarPose::default(),
+        position_sigma: Length::new::<length::meter>(0.1),
+        heading_sigma: Angle::new::<degree>(3.0),
+    };
+    let after = folder("ground_station_map");
+    let mut config = drive_in_the_corridor(start, after.clone());
+    config.goals.clear();
+    let (mavlink, socket, listen) = link_to(MavlinkConfig::default());
+    config.mavlink = Some(mavlink);
+    let robot = thread::spawn(move || drive::run(&config).unwrap());
+
+    let mut ground = Ground::new(socket, listen);
+    let mission = [
+        item(0, MavCmd::MAV_CMD_NAV_TAKEOFF, [0.0, 0.0, 1.0]),
+        item(1, MavCmd::MAV_CMD_NAV_WAYPOINT, [3.0, 0.0, 1.0]),
+        item(2, MavCmd::MAV_CMD_NAV_RETURN_TO_LAUNCH, [0.0; 3]),
+    ];
+    assert_eq!(ground.plan(&mission), MavMissionResult::MAV_MISSION_ACCEPTED);
+    ground.arm();
+    ground.wait_for_the_end();
+    let summary = robot.join().unwrap();
+    assert!(summary.is_success(), "{summary}");
+    for file in ["map.record", "map.yaml"] {
+        assert!(after.join(file).exists(), "{file}: {summary}");
+    }
 }
 
 type Change = fn(&mut MavlinkConfig);

@@ -709,13 +709,7 @@ impl<'a> Drive<'a> {
         let mut is_found = false;
         while !is_found && self.stopped.is_none() {
             if let Some(view) = self.steer(&turning)? {
-                is_found = self
-                    .finder
-                    .located()
-                    .is_some_and(|located| agree(&located.pose, &view.pose));
-            }
-            if is_found {
-                self.finder.notice_found();
+                is_found = self.is_found(&view);
             }
             let searched = self.robot.now().since(began).unwrap_or_default();
             if !is_found && self.stopped.is_none() && searched > LONGEST_SEARCH {
@@ -723,6 +717,18 @@ impl<'a> Drive<'a> {
             }
         }
         Ok(())
+    }
+
+    /// Whether the lidar has found the robot on its map, and the navigation agrees. If the robot is to map on, it does so from then on.
+    fn is_found(&mut self, view: &View) -> bool {
+        let is_found = self
+            .finder
+            .located()
+            .is_some_and(|located| agree(&located.pose, &view.pose));
+        if is_found {
+            self.finder.notice_found();
+        }
+        is_found
     }
 
     /// Drives to `goal` by its own map, until it is there or gives up. `None` if the whole drive is over before that.
@@ -787,7 +793,9 @@ impl<'a> Drive<'a> {
     fn obey(&mut self) -> Result<(), DriveError> {
         self.is_guarded = true;
         while self.stopped.is_none() {
-            self.go_on()?;
+            if let Some(view) = self.go_on()? {
+                self.is_found(&view);
+            }
         }
         let before = self.trouble();
         self.pilot.say_goodbye();
