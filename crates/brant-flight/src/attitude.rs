@@ -225,10 +225,55 @@ pub struct AttitudeTuning {
 }
 
 impl AttitudeTuning {
+    /// The least [damping](Self::damping) that a vehicle needs if nothing but its controller damps it.
+    ///
+    /// In simulated flights of an x500, everything from 0.4 up stays on its way, and at 0.3 some gains make it swing until it falls.
+    pub const LEAST_DAMPING: f64 = 0.4;
+
     /// The least [gain](Self::attitude) that [`Self::check`] lets a vehicle have, in N m/rad.
     pub fn least_attitude(inertia_kg_m2: &Matrix3<f64>, response: Time) -> f64 {
         let needed = 2.0 / response.get::<time::second>();
         needed * needed * inertia_kg_m2.m11.max(inertia_kg_m2.m22)
+    }
+
+    /// How well the controller damps roll and pitch, the worse of the two: 1 is as quick as it can be without swinging over, and at 0 it
+    /// swings for ever.
+    ///
+    /// The integral takes some of it away. With the inertia `J` and the gains `attitude`, `rate` and `integral`, it is
+    ///
+    /// ```text
+    /// stiffness = attitude + integral
+    /// damper = rate - J * attitude * integral / (rate * stiffness)
+    /// damping = damper / (2 * sqrt(J * stiffness))
+    /// ```
+    ///
+    /// That leaves out what the air damps, and how slowly the motors follow.
+    pub fn damping(&self, inertia_kg_m2: &Matrix3<f64>) -> f64 {
+        let stiffness = self.attitude + self.integral;
+        let about = |inertia: f64| {
+            let lost = inertia * self.attitude * self.integral / (self.rate * stiffness);
+            (self.rate - lost) / (2.0 * (inertia * stiffness).sqrt())
+        };
+        about(inertia_kg_m2.m11).min(about(inertia_kg_m2.m22))
+    }
+
+    /// Refuses gains with which a vehicle of this `inertia` would swing, because its controller [damps](Self::damping) it by less than
+    /// [`Self::LEAST_DAMPING`].
+    ///
+    /// This is for a multirotor. The air damps an aircraft with wings, so that one flies with less.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`ControlFault::Setting`] that names the gain that can't work.
+    pub fn check_damping(&self, inertia_kg_m2: &Matrix3<f64>) -> Result<(), ControlFault> {
+        // Written so that a NaN is refused, too.
+        if self.damping(inertia_kg_m2) >= Self::LEAST_DAMPING {
+            Ok(())
+        } else {
+            Err(ControlFault::Setting(
+                "the rate gain is too low for the attitude gain and the integral gain",
+            ))
+        }
     }
 
     /// Refuses gains with which the attitude follows too slowly for a vehicle of this `inertia` that should get to its velocity,
@@ -239,6 +284,9 @@ impl AttitudeTuning {
     /// ```text
     /// attitude gain / inertia >= (2 / response)^2
     /// ```
+    ///
+    /// This is only about how stiff the controller is. [`Self::check_damping`] says whether it damps, too. Neither knows of the air: it
+    /// holds the nose of an aircraft with wings, so gains just above this bound can still be too weak for one.
     ///
     /// # Errors
     ///

@@ -201,6 +201,27 @@ fn numbers_that_do_not_go_together_are_refused_by_their_keys() {
     );
 }
 
+/// With too little damping, a multirotor swings more and more until it falls. An aircraft with wings has the air for that.
+#[test]
+fn a_multirotor_that_would_swing_is_refused() {
+    for (controller, gains, damping) in [
+        ("pid", "rate_gain_n_m_s_per_rad = 0.01", "-"),
+        ("geometric", "rate_gain_n_m_s_per_rad = 0.15", "0.29"),
+        // The rate gain is enough without the integral, but not with it.
+        ("pid", "rate_gain_n_m_s_per_rad = 0.21\nintegral_gain_n_m_per_rad = 2.0", "0.13"),
+    ] {
+        let refusal = refusal(COPTER, "", controller, gains);
+        assert!(
+            refusal.contains("[controller]: rate_gain_n_m_s_per_rad: ")
+                && refusal.contains(&format!("with a damping of {damping}")),
+            "{refusal}"
+        );
+    }
+    let enough = "rate_gain_n_m_s_per_rad = 0.21\nintegral_gain_n_m_per_rad = 0.0";
+    log_of(COPTER, "", "pid", enough);
+    log_of(AIRCRAFT, "", "pid", "rate_gain_n_m_s_per_rad = 3.0");
+}
+
 #[test]
 fn a_vehicle_has_only_its_own_response() {
     let read = |vehicle: &str, controller: &str, key: &str, gain: &str| {

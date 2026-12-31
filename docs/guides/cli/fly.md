@@ -99,8 +99,14 @@ are refused before the start:
 error: [controller]: attitude_gain_n_m_per_rad: 2 is too low for a `velocity_time_s` of 0.2 in `[vehicle.response]`, which takes 2.170. The vehicle has to tilt before it can move
 ```
 
-That is the least that it takes. A flight that passes the check can still be worse than one with the usual gains, so compare them on
-your mission.
+A multirotor also needs enough damping, which its rate gain gives and its integral gain takes away:
+
+```text
+error: [controller]: rate_gain_n_m_s_per_rad: 0.15 is too low beside the other gains. The vehicle would swing, with a damping of 0.29, and it needs 0.4
+```
+
+That is the least that it takes. The checks know nothing of the air, which damps an aircraft with wings and also holds its nose, so
+gains that pass can still be too weak for one. Compare them with the usual gains on your mission.
 
 ### Plan a route around hills and fences
 

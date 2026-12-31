@@ -36,6 +36,24 @@ fn an_attitude_that_is_slower_than_the_position_is_refused() {
     assert_eq!(problem(check(3.0, 0.15)), reason);
 }
 
+/// The rate gain damps, and the integral gain takes some of that away. With no integral it is `rate / (2 * sqrt(J * attitude))`.
+#[test]
+fn a_multirotor_needs_damping() {
+    let inertia = x500::inertia_kg_m2();
+    let tuning = |rate, integral| AttitudeTuning {
+        rate,
+        integral,
+        ..x500::TUNING
+    };
+    x500::TUNING.check_damping(&inertia).unwrap();
+    let expected = 0.5 / (2.0 * (0.0217_f64 * 3.0).sqrt());
+    assert!((tuning(0.5, 0.0).damping(&inertia) - expected).abs() < 1e-12);
+    tuning(0.21, 0.0).check_damping(&inertia).unwrap();
+    for bad in [tuning(0.2, 0.0), tuning(0.21, 2.0), tuning(0.01, 0.5), tuning(f64::NAN, 0.5)] {
+        assert!(problem(bad.check_damping(&inertia)).contains("rate gain is too low"));
+    }
+}
+
 #[test]
 fn a_gain_that_is_no_gain_is_refused_by_its_name() {
     let usual = x500::TUNING;

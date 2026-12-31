@@ -19,6 +19,8 @@ pub(super) struct Limits {
     pub(super) inertia_kg_m2: Matrix3<f64>,
     /// How quickly the attitude has to follow, and the key that says so.
     pub(super) response: (&'static str, Time),
+    /// Whether the air damps the vehicle, too, as it does with wings.
+    pub(super) has_wings: bool,
 }
 
 /// Makes the controller that `config` chooses. `geometric` and `pid` make those of the vehicle.
@@ -47,7 +49,12 @@ pub(super) fn attitude_law(
     let tuning = AttitudeTuning {
         attitude: positive(&section, "attitude_gain_n_m_per_rad", attitude, limits.usual.attitude)?,
         rate: positive(&section, "rate_gain_n_m_s_per_rad", rate, limits.usual.rate)?,
-        integral: not_negative(&section, "integral_gain_n_m_per_rad", integral, limits.usual.integral)?,
+        integral: match config {
+            ControllerConfig::Geometric { .. } => 0.0,
+            ControllerConfig::Pid { .. } => {
+                not_negative(&section, "integral_gain_n_m_per_rad", integral, limits.usual.integral)?
+            }
+        },
     };
     let (key, response) = limits.response;
     tuning.check(&limits.inertia_kg_m2, response).map_err(|_| {
@@ -59,6 +66,17 @@ pub(super) fn attitude_law(
             AttitudeTuning::least_attitude(&limits.inertia_kg_m2, response),
         ))
     })?;
+    if !limits.has_wings {
+        tuning.check_damping(&limits.inertia_kg_m2).map_err(|_| {
+            section.refuse(format!(
+                "rate_gain_n_m_s_per_rad: {} is too low beside the other gains. The vehicle would swing, with a damping of {:.2}, and \
+                 it needs {}",
+                tuning.rate,
+                tuning.damping(&limits.inertia_kg_m2),
+                AttitudeTuning::LEAST_DAMPING,
+            ))
+        })?;
+    }
     let law = match config {
         ControllerConfig::Geometric { .. } => geometric(&tuning),
         ControllerConfig::Pid { .. } => pid(&tuning),
