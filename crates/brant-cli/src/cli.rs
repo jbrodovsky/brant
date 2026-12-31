@@ -248,7 +248,8 @@ enum Command {
     /// Without --watch, the exit code is 1 if there is a mistake.
     ///
     /// Given the config of a flight, a trip or a drive, it says which control loops the vehicle has and which of them are diagrams.
-    /// It reads only the vehicle and its controller, so the rest can be unfinished.
+    /// It reads only the vehicle and its controller, so the rest can be unfinished. A recording or hardware as the source is refused,
+    /// since Brant steers neither.
     Diagram(DiagramOptions),
     /// Print the reference of every command and option, as Markdown, for the user guide.
     ///

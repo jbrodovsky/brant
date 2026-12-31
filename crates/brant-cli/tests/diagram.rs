@@ -102,8 +102,8 @@ fn a_config_shows_the_loops_of_its_vehicle_even_if_the_rest_is_unfinished() {
 fn a_config_without_a_vehicle_or_a_controller_says_what_is_missing() {
     for (name, text, problem) in [
         (
-            "replay",
-            "[source]\nkind = 'recording'",
+            "no_vehicle",
+            "[source]\nkind = 'simulator'",
             "[vehicle]: there is no `kind`",
         ),
         (
@@ -121,6 +121,23 @@ fn a_config_without_a_vehicle_or_a_controller_says_what_is_missing() {
         assert_eq!(output.status.code(), Some(1));
         let error = String::from_utf8(output.stderr).unwrap();
         assert!(error.starts_with("error: ") && error.contains(problem), "{error}");
+    }
+}
+
+/// The same vehicle has control loops only while it is simulated: nobody steers a recording.
+#[test]
+fn a_vehicle_that_is_not_steered_has_no_loops() {
+    let vehicle = "[vehicle]\nkind = 'multirotor'\n[controller]\nkind = 'pid'\n[source]\n";
+    for kind in ["recording", "hardware"] {
+        let output = config(kind, &format!("{vehicle}kind = '{kind}'"), &["--json"]);
+        assert_eq!(output.status.code(), Some(1));
+        assert!(output.stdout.is_empty());
+        let error = String::from_utf8(output.stderr).unwrap();
+        assert!(error.contains("[source]") && error.contains(kind), "{error}");
+    }
+    // A source that isn't finished yet is no reason to refuse.
+    for unfinished in ["kind = 'simulator'", "seed = 'x'", "kind = 5"] {
+        assert!(config("steered", &format!("{vehicle}{unfinished}"), &[]).status.success());
     }
 }
 
