@@ -57,7 +57,7 @@ pub struct LoopTiming {
 }
 
 impl LoopTiming {
-    pub(crate) fn new(name: &'static str, interval: Micros) -> Self {
+    pub(crate) const fn new(name: &'static str, interval: Micros) -> Self {
         Self {
             name,
             interval_s: interval.as_seconds(),
