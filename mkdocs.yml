@@ -175,6 +175,7 @@ nav:
       - Control loops in logs: reference/signals.md
       - Block diagrams: reference/diagrams.md
       - Scoreboard: reference/scoreboard.md
+      - Mapping scoreboard: reference/mapping-scoreboard.md
   - Concepts:
       - concepts/index.md
       - How the parts fit: concepts/parts.md
