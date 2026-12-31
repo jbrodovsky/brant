@@ -1,5 +1,5 @@
 use brant_mavlink::mavlink::dialects::common::{MavFrame, MavMessage, ODOMETRY_DATA};
-use brant_mavlink::{OdometryOrigin, Origin, Settings, VehicleKind};
+use brant_mavlink::{OdometryOrigin, OdometrySettings, Origin, Settings, VehicleKind};
 use brant_msgs::ToVehicle;
 use brant_msgs::message::{OutsideFix, OutsideMeasurement};
 
@@ -20,7 +20,7 @@ fn peer() -> Peer {
 /// The same with another origin.
 fn peer_from(origin: OdometryOrigin) -> Peer {
     let mut peer = Peer::new(Settings {
-        odometry_origin: Some(origin),
+        odometry: Some(OdometrySettings::new(origin)),
         ..Settings::new(VehicleKind::Multirotor)
     });
     peer.say(&armed(Mode::Mission, 2));
@@ -64,7 +64,7 @@ fn sent(peer: &mut Peer, odometry: &ODOMETRY_DATA) -> (Vec<OutsideFix>, Vec<Stri
     (fixes, peer.texts())
 }
 
-fn all_sent(peer: &mut Peer, odometry: &ODOMETRY_DATA) -> Vec<OutsideFix> {
+pub(crate) fn all_sent(peer: &mut Peer, odometry: &ODOMETRY_DATA) -> Vec<OutsideFix> {
     peer.send(&MavMessage::ODOMETRY(odometry.clone()));
     let fixes = peer.at_the_vehicle().into_iter().map(|message| match message {
         ToVehicle::Outside(fix) => fix,
@@ -304,12 +304,7 @@ fn a_velocity_can_be_along_north_too_and_either_part_can_be_missing() {
 #[test]
 fn what_cannot_be_used_is_refused_with_a_reason_and_not_every_time() {
     type Change = fn(&mut ODOMETRY_DATA);
-    let cases: [(Change, usize, &str); 15] = [
-        (
-            |message| message.frame_id = MavFrame::MAV_FRAME_LOCAL_FRD,
-            0,
-            "its frame has to be LOCAL_NED",
-        ),
+    let cases: [(Change, usize, &str); 14] = [
         (
             |message| message.frame_id = MavFrame::MAV_FRAME_LOCAL_ENU,
             0,

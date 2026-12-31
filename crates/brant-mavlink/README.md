@@ -61,7 +61,7 @@ for heard in &heard {
 | `TIMESYNC` | It gets the time of the vehicle's clock |
 | `MANUAL_CONTROL`, the joystick of a ground station, while the vehicle is in Hold | The vehicle moves as it says, at `Settings::full_stick` with the stick all the way over |
 | `SET_POSITION_TARGET_LOCAL_NED` with a velocity, alone or with a yaw rate, while the vehicle is in Hold | The vehicle moves like that |
-| `ODOMETRY`, if `Settings::odometry_origin` is set | The position, the velocity and the heading go to the vehicle, with their uncertainty |
+| `ODOMETRY`, if `Settings::odometry` is set | The position, the velocity and the heading go to the vehicle, with their uncertainty |
 
 **What isn't supported is refused, and never ignored.** A command gets `UNSUPPORTED`, a mission an answer with the item
 that is wrong, a parameter `PARAM_ERROR`, and any other wish a text that a ground station shows. Each refusal that needs
