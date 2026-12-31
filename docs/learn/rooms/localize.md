@@ -35,7 +35,7 @@ Each update returns a `Whereabouts`:
 
 If you know about where it starts, tell it with `start_at`. If the scans don't fit there, it looks everywhere all the same.
 
-If somebody carries the robot to another room, it says so after a second or so, and looks for itself anew. **In that second it's
+If somebody carries the robot to another room, its beams would go through walls. It says so after a second or so, and looks for itself anew. **In that second it's
 wrong without knowing.**
 
 ### Give it to an autopilot
@@ -64,9 +64,9 @@ wheel odometry:
 
 ```text
 after the first scan it may be at 2 places
-it knows where it is after 12 s and 6 m
-from then on it was unsure after 0 of 2325 scans
-off by 6.3 cm at worst, and by 540 cm with the wheels alone
+it knows where it is after 11 s and 5 m
+from then on it was unsure after 0 of 2334 scans
+off by 6.0 cm at worst, and by 540 cm with the wheels alone
 ```
 
 This is one run on the simulated floor of [Mapping an unknown building](slam.md). The map is the one that a robot made there, so its
@@ -79,8 +79,9 @@ to tell.
 
 ## Limits
 
-- **Up to half of what the lidar sees may be missing on the map**, such as people and furniture. If it is more, the robot
-  doesn't recognize the place. `smallest_overlap` says how much has to be there.
+- **At least half of what the lidar sees has to be on the map** when the robot looks for itself. `smallest_overlap` says how much. Once it knows
+  where it is, people and furniture may hide more than that for a while. It then goes on by its motion alone, which is off by about 5 cm after a
+  metre and 10 cm after four.
 - **Two rooms that are the same** stay two guesses until the robot leaves the room.
 - **Looking everywhere takes time**: about a second on a floor of 24 m by 40 m on a desktop computer. Following a robot takes 2 ms a scan.
 - **It has only been tried in simulation**, with walls that are where the map has them.
