@@ -402,11 +402,11 @@ impl Guess {
 
     /// What it means that too few points are on walls: something is in front of them, or the beams go through walls.
     fn hidden(&self, points: &ScanPoints, field: &Field) -> Fit {
-        let from = self.at.place.position;
+        let lidar = self.at.place.out_of(points.sensor());
         let through = points
             .points()
             .iter()
-            .filter(|point| field.is_wall_between(from, self.at.place.out_of(**point)));
+            .filter(|point| field.is_wall_between(lidar, self.at.place.out_of(**point)));
         let share = through.count() as f64 / points.points().len() as f64;
         if share < MOST_THROUGH { Fit::Hidden } else { Fit::Not }
     }
@@ -488,9 +488,12 @@ fn field_of(points: &[Vector2<f64>]) -> Result<(Field, Region), NavError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Fit, Guess, LocalizerConfig};
+    use super::{CELL, Fit, Guess, LocalizerConfig};
+    use crate::ScanPoints;
     use crate::matching::Match;
     use crate::place::{Place, Uncertain};
+    use crate::search::Field;
+    use strapdown::Micros;
     use strapdown::nalgebra::{Matrix3, Vector2};
 
     /// A robot that has matched many scans to the same walls, and so is sure to a few millimetres.
@@ -522,5 +525,18 @@ mod tests {
         let map = LocalizerConfig::default().map_covariance();
         let fit = |north| sure().correct(&match_at(north), &map);
         assert_eq!([0.005, 0.04, 0.2].map(fit), [Fit::Taken, Fit::Off, Fit::Not]);
+    }
+
+    #[test]
+    fn beams_begin_at_the_lidar_and_not_in_the_middle_of_the_robot() {
+        // The front of the robot looks out of a door. A wall is to the right of the door, and a box farther to the right in the corridor.
+        let wall: Vec<_> = (4..60).map(|east| Vector2::new(0.3, f64::from(east) * 0.05)).collect();
+        let field = Field::new(&wall, CELL).unwrap();
+        let on_box: Vec<_> = (0..30)
+            .map(|north| Vector2::new(0.6 + f64::from(north) * 0.02, 1.5))
+            .collect();
+        let seen_from = |ahead| ScanPoints::from_parts(Micros(0), Vector2::new(ahead, 0.0), on_box.clone());
+        assert_eq!(sure().hidden(&seen_from(0.5), &field), Fit::Hidden);
+        assert_eq!(sure().hidden(&seen_from(0.0), &field), Fit::Not);
     }
 }
