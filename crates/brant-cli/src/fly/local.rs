@@ -5,13 +5,13 @@ use strapdown::uom::si::f64::{Angle, Length, Velocity};
 use strapdown::uom::si::{angle, length};
 use strapdown::{
     BiasSigmas, Covariance, HealthLimits, InsNoise, LocalConfig, LocalNavigator, NavError, PlanarNavigator,
-    SensorEvent, SensorSample, SourceId, StartState, TangentPlane,
+    SensorEvent, SensorSample, SourceId, StartSigmas, StartState, TangentPlane,
 };
 use strapdown_physics::{BodyState, PoseErrors, SensorSuite, StartPlace};
 
 use super::error::{FlightError, Section};
 use super::sensors;
-use super::world::{Outages, start_sigmas};
+use super::world::Outages;
 use crate::config::{
     ArmingConfig, EstimatorConfig, EstimatorKind, LocalFrameConfig, NavigationStartConfig, OutageConfig,
     PoseSensorConfig, SensorsConfig,
@@ -211,9 +211,9 @@ impl<P> LocalSite<P> {
         })
     }
 
-    pub(super) fn alignment(&self, noise: &InsNoise) -> Result<LocalAlignment, NavError> {
+    pub(super) fn alignment(&self, noise: &InsNoise, biases: BiasSigmas) -> Result<LocalAlignment, NavError> {
         let assigned = match self.style.navigation {
-            LocalNavigation::AboveFloor(_) => LocalAlignmentConfig::spatial(self.pose, noise, bias_sigmas()),
+            LocalNavigation::AboveFloor(_) => LocalAlignmentConfig::spatial(self.pose, noise, biases),
             LocalNavigation::OnWater => LocalAlignmentConfig::planar(self.pose),
         };
         LocalAlignment::new(LocalAlignmentConfig {
@@ -253,9 +253,8 @@ impl LocalNavigation {
     }
 }
 
-/// How large the biases of the sensors are at the start.
-pub(super) fn bias_sigmas() -> BiasSigmas {
-    let sigmas = start_sigmas();
+/// Those of the biases among the `sigmas` of a start.
+pub(super) const fn bias_sigmas(sigmas: &StartSigmas) -> BiasSigmas {
     BiasSigmas {
         accel: sigmas.accel_bias,
         gyro: sigmas.gyro_bias,

@@ -72,7 +72,9 @@ rand_distr = { version = "0.6", default-features = false }
 # Control, which is part of the autopilot's public API. `std` would leave out microcontrollers, and without it,
 # the attitude controller needs `libm`.
 regulate = { version = "=0.8.0", default-features = false, features = ["libm"] }
-# Pseudo-terminals for simulated devices, without `unsafe` here.
+# USB cameras on Linux. It is plain Rust over the kernel, without the C headers that others need.
+linuxvideo = "0.3.5"
+# Pseudo-terminals for simulated devices, and waiting for a camera, without `unsafe` here.
 rustix = { version = "1.1", default-features = false, features = ["pty", "std", "termios"] }
 # The messages of OptiTrack's motion capture. Its `net` stays off: `brant-drivers` opens the sockets itself, so that nothing waits.
 natnet = { version = "0.1", default-features = false }

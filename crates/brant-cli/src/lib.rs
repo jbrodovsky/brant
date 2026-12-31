@@ -12,6 +12,7 @@
 //! Real sensors of a Linux computer are read, logged and navigated with by [`mod@record`].
 //! Where pictures were taken, by the tags in them, says [`mod@tags`].
 //! What such a log has for whoever draws the vehicle and its world is in [`scene`].
+//! What it has about the control loops, if the config asks for that, is in [`signals`].
 //! Another program can take part in flights with an [`extension`], and [`cli`] is the whole command line with one.
 //! What these found is written as JSON by [`results`].
 //! A config file to start from is made by [`setup`].
@@ -41,6 +42,7 @@ pub mod sail;
 pub mod scene;
 pub mod score;
 pub mod setup;
+pub mod signals;
 mod size;
 pub mod states;
 pub mod study;

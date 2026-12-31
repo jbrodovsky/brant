@@ -2,7 +2,7 @@
 
 How well does Brant know where it is, compared with PX4 and [ArduPilot](#rovers-and-boats-with-ardupilot-too)? Brant's and PX4's
 navigation filters run on the same public flight logs, with the same
-sensors: Brant's, which is [strapdown](https://github.com/jbrodovsky/strapdown-rs/tree/v2)'s EKF, and EKF2 from PX4 1.18.0.
+sensors: Brant's, which is [strapdown](https://github.com/jbrodovsky/strapdown-rs)'s EKF, and EKF2 from PX4 1.18.0.
 
 ## Entries
 
@@ -131,7 +131,7 @@ The errors, in metres:
 <!-- Drives ends -->
 
 - **Brant is told that a rover and a boat move along their nose,** with the setting
-  [`moves_nose_first`](https://github.com/jbrodovsky/strapdown-rs/blob/v2/docs/navigation/outages.md#rovers-and-boats). It then learns with fixes how
+  [`moves_nose_first`](https://github.com/jbrodovsky/strapdown-rs/blob/main/docs/navigation/outages.md#rovers-and-boats). It then learns with fixes how
   much the vehicle accelerates, and in a turn it learns its speed from the force. EKF2 has no such setting.
 - **It lost to EKF2 without that.** With its settings for aircraft, it was 0 : 12 on twelve earlier rovers by RMS, and 4 : 8 on these. The
   setting was made because of those earlier drives. These here were recorded after it was settled.

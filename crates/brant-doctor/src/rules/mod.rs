@@ -91,9 +91,14 @@ fn outcome(mut findings: Vec<Finding>, checked: String) -> Outcome {
     Outcome::Found { findings }
 }
 
+/// The seconds from the start of the log to `time`.
+fn since_start(flight: &Flight, time: f64) -> f64 {
+    (time - flight.logged.start).max(0.0)
+}
+
 /// The time since the start of the log in minutes and seconds, such as `2:05`.
 fn clock(flight: &Flight, time: f64) -> String {
-    let seconds = libm::round((time - flight.logged.start).max(0.0));
+    let seconds = libm::round(since_start(flight, time));
     format!("{:.0}:{:02.0}", libm::floor(seconds / 60.0), seconds % 60.0)
 }
 
