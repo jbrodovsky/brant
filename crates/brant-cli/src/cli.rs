@@ -31,12 +31,13 @@ use crate::record;
 use crate::reference;
 use crate::results;
 use crate::sail;
+use crate::settings;
 use crate::setup::{self, FileKind};
 use crate::signals::{self, LoopRecord};
 use crate::states;
 use crate::study::StudyConfig;
 use crate::tags::{self, LOCATION_HEADS};
-use crate::timing;
+use crate::timing::{self, Timing};
 use brant_doctor::{Severity, report};
 use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum};
 use serde::Serialize;
@@ -435,6 +436,18 @@ enum DoctorCommand {
         /// The TOML config file of the flight, drive or trip. Paths in it are relative to the folder in which this command runs.
         config: PathBuf,
         /// Write the filters as JSON to this file, too.
+        #[arg(long, value_name = "FILE.json")]
+        json: Option<PathBuf>,
+    },
+    /// Say every number that the navigation filter of a flight, a drive or a trip works with, for a filter of your own that does the same.
+    ///
+    /// Most of them aren't in the config: they are defaults, or come from the data sheets of the sensors. It runs nothing. As JSON, the numbers
+    /// have all their digits, and `lock_file` is the `Cargo.lock` that this program was built with: a filter that is made of these numbers
+    /// with the same versions of all crates gives the same solutions, to the last bit.
+    Settings {
+        /// The TOML config file of the flight, drive or trip. Paths in it are relative to the folder in which this command runs.
+        config: PathBuf,
+        /// Write the same as JSON to this file, too.
         #[arg(long, value_name = "FILE.json")]
         json: Option<PathBuf>,
     },
@@ -1050,23 +1063,34 @@ fn execute_doctor(command: &DoctorCommand, extension: Option<&dyn Extension>) ->
             )?
         }
         DoctorCommand::States { config, json } => {
-            check_config_reports([json.as_deref()], config)?;
-            let filters = states::read(config, extension.map(Extension::name))?;
-            if let Some(path) = json {
-                results::write_without_replacing(&results::states(&filters), config, path)?;
-            }
-            states::text_of(&filters).into()
+            let read = states::read(config, extension.map(Extension::name));
+            describe(config, json.as_deref(), &*read?, results::states, states::text_of)?
+        }
+        DoctorCommand::Settings { config, json } => {
+            let read = settings::read(config, extension.map(Extension::name));
+            describe(config, json.as_deref(), &*read?, results::settings, settings::text_of)?
         }
         DoctorCommand::Timing { config, json } => {
-            check_config_reports([json.as_deref()], config)?;
-            let timing = timing::read(config, extension.map(Extension::name))?;
-            if let Some(path) = json {
-                results::write_without_replacing(&results::timing(&timing), config, path)?;
-            }
-            timing.to_string().into()
+            let read = timing::read(config, extension.map(Extension::name));
+            describe(config, json.as_deref(), &read?, results::timing, Timing::to_string)?
         }
         DoctorCommand::Compare { config, html, json } => replay(config, html.as_deref(), json.as_deref())?.into(),
     })
+}
+
+/// What was `found` in `config`, as text, and as JSON in the file at `json`.
+fn describe<T: ?Sized>(
+    config: &Path,
+    json: Option<&Path>,
+    found: &T,
+    as_json: impl FnOnce(&T) -> Value,
+    as_text: impl FnOnce(&T) -> String,
+) -> Result<Results, Box<dyn Error>> {
+    check_config_reports([json], config)?;
+    if let Some(path) = json {
+        results::write_without_replacing(&as_json(found), config, path)?;
+    }
+    Ok(as_text(found).into())
 }
 
 /// Replays `log` without GNSS for a while, again and again. The `reports` are the plot, the HTML page and the JSON file.

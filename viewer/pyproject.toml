@@ -19,7 +19,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.uv.sources]
-strapdown-viewer = { git = "https://github.com/jbrodovsky/strapdown-rs", subdirectory = "viewer", rev = "44e5a764535eda299dcd0379127dacd0e6bfe37b" }
+strapdown-viewer = { git = "https://github.com/jbrodovsky/strapdown-rs", subdirectory = "viewer", rev = "5d3fd58e3630ca3c5b3621de4e6e9d01119f1f79" }
 
 [tool.ruff]
 line-length = 120

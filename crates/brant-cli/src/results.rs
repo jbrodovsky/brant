@@ -12,6 +12,7 @@ use strapdown::uom::si::f64::{Angle, Length, Velocity};
 use strapdown::uom::si::{angle, length, velocity};
 use strapdown_cli::OutcomeCounts;
 use strapdown_cli::replay::Summary;
+use strapdown_cli::settings::EstimatorSettings;
 use strapdown_cli::simulation::{BatchReport, BudgetReport, ErrorSizes, Parts};
 use thiserror::Error;
 
@@ -24,6 +25,7 @@ use crate::fly::{
 };
 use crate::outage::Outages;
 use crate::record::RecordSummary;
+use crate::settings::LOCK_FILE;
 use crate::size::Size;
 use crate::states::FilterOfImu;
 use crate::timing::Timing;
@@ -77,6 +79,11 @@ pub fn write_without_replacing(results: &Value, input: &Path, path: &Path) -> Re
 /// Which states the filters have, and what each measurement shows of them.
 pub fn states(filters: &[FilterOfImu]) -> Value {
     json!({"format": FORMAT, "filters": filters})
+}
+
+/// What the filters work with, and the [`Cargo.lock`](crate::settings::LOCK_FILE) of the program that says so.
+pub fn settings(filters: &[EstimatorSettings]) -> Value {
+    json!({"format": FORMAT, "filters": filters, "lock_file": LOCK_FILE})
 }
 
 /// What `brant doctor timing` found.

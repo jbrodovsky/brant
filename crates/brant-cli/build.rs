@@ -4,16 +4,37 @@
 #[path = "build/config_schema.rs"]
 mod config_schema;
 
-use std::env;
+use std::path::Path;
 use std::process::ExitCode;
+use std::{env, fs, io};
 
 /// Without it, Rust 1.99 and later compile some comparisons of enums wrongly.
 const NEEDED: &str = "-enable-dfa-jump-thread=false";
+
+/// Copies the `Cargo.lock` of the workspace, or that of a package, to where `brant doctor settings` has it from.
+fn copy_lock_file() -> io::Result<()> {
+    let folder = |variable| env::var_os(variable).ok_or_else(|| io::Error::other(format!("{variable} isn't set")));
+    let own = folder("CARGO_MANIFEST_DIR")?;
+    let places = [
+        Path::new(&own).join("Cargo.lock"),
+        Path::new(&own).join("../../Cargo.lock"),
+    ];
+    let lock_file = places
+        .iter()
+        .find(|place| place.is_file())
+        .ok_or(io::ErrorKind::NotFound)?;
+    println!("cargo::rerun-if-changed={}", lock_file.display());
+    fs::copy(lock_file, Path::new(&folder("OUT_DIR")?).join("Cargo.lock")).map(|_| ())
+}
 
 fn main() -> ExitCode {
     println!("cargo::rerun-if-changed=build.rs");
     let flags = env::var("CARGO_ENCODED_RUSTFLAGS").unwrap_or_default();
     if flags.contains(NEEDED) {
+        if let Err(error) = copy_lock_file() {
+            println!("cargo::error=Cargo.lock: {error}");
+            return ExitCode::FAILURE;
+        }
         if env::var_os("CARGO_FEATURE_CONFIG_REFERENCE").is_some()
             && let Err(error) = config_schema::generate()
         {
