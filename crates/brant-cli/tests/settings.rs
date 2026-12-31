@@ -48,9 +48,9 @@ fn brant(arguments: &[&str]) -> String {
     String::from_utf8(output.stdout).unwrap()
 }
 
-/// The settings of the example as another program gets them.
-fn settings_of_the_multirotor() -> Value {
-    let json = folder().join("settings.json");
+/// The settings of the example as another program gets them, by way of a file of this name, which no other test may use.
+fn settings_of_the_multirotor(file: &str) -> Value {
+    let json = folder().join(file);
     brant(&[
         "doctor",
         "settings",
@@ -127,7 +127,7 @@ fn a_filter_made_of_the_settings_gives_the_solutions_of_the_flight() {
 }
 
 fn compare_with_the_flight() {
-    let said = settings_of_the_multirotor();
+    let said = settings_of_the_multirotor("flight.json");
     let filter = &said["filters"][0];
     let kind = ["kind", "states", "late_measurements", "other_headings"].map(|key| filter[key].clone());
     let late = json!({"kind": "rollback", "steps": 64});
@@ -156,7 +156,7 @@ fn compare_with_the_flight() {
 
 #[test]
 fn it_says_which_versions_the_numbers_are_for() {
-    let said = settings_of_the_multirotor();
+    let said = settings_of_the_multirotor("versions.json");
     let lock_file = said["lock_file"].as_str().unwrap();
     assert_eq!(lock_file, fs::read_to_string(root().join("Cargo.lock")).unwrap());
     assert!(lock_file.contains("name = \"strapdown\""));
