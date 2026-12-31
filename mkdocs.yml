@@ -157,6 +157,7 @@ nav:
       - Making it yours:
           - Parts of your own: guides/extending/parts.md
           - States of your own: guides/extending/states.md
+          - Start while it moves: guides/extending/alignment.md
           - Sources of positions: guides/extending/outside.md
           - Connect visual odometry: guides/extending/visual-odometry.md
           - Connect 3D lidar odometry: guides/extending/lidar-odometry.md

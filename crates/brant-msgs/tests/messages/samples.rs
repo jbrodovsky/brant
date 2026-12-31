@@ -399,12 +399,28 @@ pub(crate) fn all_missing() -> Vec<Missing> {
     all.extend([true, false].map(|is_silent| Missing::Imu { imu: 2, is_silent }));
     all.push(Missing::TooNoisy { accel: 1.0, gyro: 7.5 });
     all.push(Missing::RestartUncertainty);
+    all.push(Missing::Velocities);
+    all.extend(PROBLEMS.map(Missing::Carrier));
+    all.push(Missing::GyroTooCoarse { sigma_deg: 90.0 });
+    all.push(Missing::NotTheEarthRate {
+        horizontal_deg_h: 40.5,
+        vertical_deg_h: -3.5,
+    });
+    all.push(Missing::HeadingHidden { sigma_deg: 104.0 });
     all.push(Missing::Other);
     all
 }
 
 const fn not_ready(obstacle: Obstacle) -> NotReady {
     NotReady([Some(obstacle), None, None, None, Some(Obstacle::NoMission)])
+}
+
+/// What a vehicle says that can't be armed because its alignment is `missing` something.
+pub(crate) const fn unaligned(missing: Missing) -> Message {
+    answer(
+        Request::Arm,
+        Err(Refusal::NotReady(not_ready(Obstacle::Alignment(missing)))),
+    )
 }
 
 /// What a vehicle says when something goes wrong.

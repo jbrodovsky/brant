@@ -6,7 +6,8 @@ use std::path::Path;
 
 use brant_logs::raw_item;
 use strapdown::{
-    Alignment, Estimator, MeasurementReport, Micros, NavError, NavSolution, NotAligned, Outcome, SensorEvent,
+    Aligner, Estimator, MeasurementReport, Micros, NavError, NavSolution, NotAligned, Outcome, SelfAlignment,
+    SensorEvent,
 };
 use strapdown_cli::config::EstimatorConfig;
 use strapdown_cli::log::{LogItem, LogWriter, SolutionInterval};
@@ -23,10 +24,13 @@ const VEHICLE: VehicleId = VehicleId(0);
 /// The least time between two solutions in the log.
 const SOLUTION_INTERVAL: Micros = Micros(100_000);
 
+/// The least time between two searches for a start. Each looks at all of the way.
+const START_INTERVAL: Micros = Micros(500_000);
+
 /// What the recording is doing.
 enum Phase {
-    /// The vehicle has to stand.
-    Waiting(Box<Alignment>),
+    /// The vehicle has to stand, or to speed up and turn.
+    Waiting(Box<SelfAlignment>),
     Running(Box<AnyIns>, SolutionInterval),
 }
 
@@ -36,7 +40,11 @@ pub(super) struct Navigator {
     /// What the log calls the estimator.
     name: String,
     /// One that nothing has been told yet.
-    alignment: Alignment,
+    alignment: Box<SelfAlignment>,
+    /// When a start was looked for.
+    last_search: Option<Micros>,
+    /// What the start lacked then.
+    missing: Option<NotAligned>,
     origins: Origins,
     phase: Phase,
     log: LogWriter,
@@ -51,7 +59,7 @@ impl Navigator {
     pub(super) fn new(config: &RecordConfig, output: &Path) -> Result<Self, RecordError> {
         let settings = config.estimator.clone();
         let origins = Origins::new(config)?;
-        let alignment = origins.alignment(config)?;
+        let alignment = Box::new(origins.alignment(config)?);
         if let Some(folder) = output.parent().filter(|folder| !folder.as_os_str().is_empty()) {
             std::fs::create_dir_all(folder).map_err(|cause| RecordError::File {
                 path: folder.to_owned(),
@@ -70,9 +78,11 @@ impl Navigator {
         Ok(Self {
             name: settings.name().to_owned(),
             settings,
-            phase: Phase::Waiting(Box::new(alignment.clone())),
+            phase: Phase::Waiting(alignment.clone()),
             alignment,
             origins,
+            last_search: None,
+            missing: None,
             log: LogWriter::start(output, file)?,
             summary: RecordSummary {
                 path: output.to_owned(),
@@ -102,6 +112,8 @@ impl Navigator {
             let end = ins.solution();
             self.since_failure = Some(SinceFailure::new(&end, event));
             self.phase = Phase::Waiting(Box::new(self.origins.again(&self.alignment, &end)));
+            self.last_search = None;
+            self.missing = None;
             // A replay fails with the event with which the estimator failed, so that isn't one of its run.
             return self.keep(event);
         }
@@ -133,8 +145,17 @@ impl Navigator {
         if let Some(since) = &mut self.since_failure {
             since.check(now, &self.origins, alignment);
         }
-        let Ok(start) = alignment.start(now) else {
+        let is_new = |search: Micros| now.since(search).is_some_and(|age| age < START_INTERVAL);
+        if self.last_search.is_some_and(is_new) {
             return Ok(());
+        }
+        self.last_search = Some(now);
+        let start = match alignment.start(now) {
+            Ok(start) => start,
+            Err(missing) => {
+                self.missing = Some(missing);
+                return Ok(());
+            }
         };
         let ins = AnyIns::new(&self.settings, &start, None).map_err(RecordError::setting("[estimator]"))?;
         self.log.write(VEHICLE, &LogItem::Start(start))?;
@@ -144,10 +165,11 @@ impl Navigator {
         Ok(())
     }
 
-    /// Where the vehicle is, or what the start lacks.
-    pub(super) fn solution(&self, now: Micros) -> Result<NavSolution, Option<NotAligned>> {
+    /// Where the vehicle is, or what the start lacked when [`start_if_ready`](Self::start_if_ready) looked for it last. This never
+    /// searches itself, so it can be asked at any rate.
+    pub(super) fn solution(&self) -> Result<NavSolution, Option<NotAligned>> {
         match &self.phase {
-            Phase::Waiting(alignment) => Err(alignment.start(now).err()),
+            Phase::Waiting(_) => Err(self.missing),
             Phase::Running(ins, _) => Ok(ins.solution()),
         }
     }

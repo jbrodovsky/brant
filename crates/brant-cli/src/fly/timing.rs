@@ -50,7 +50,8 @@ fn on_the_earth<V: SimulatedVehicle>(config: &FlightConfig) -> Result<Timing, Fl
     let world = world::standing::<V>(&config.sensors_on_board(), &source, &start, Sources::All)?;
     let setup = EstimatorSetup::of(config, source.date);
     let sigmas = if config.leg.is_empty() {
-        start_uncertainty::at_rest(&config.start_uncertainty, shown_at_the_start(config))?
+        let imus = config.sensors_on_board().imu;
+        start_uncertainty::at_rest(&config.start_uncertainty, shown_at_the_start(config), &imus)?
     } else {
         start_uncertainty::in_the_air(&config.start_uncertainty)?
     };

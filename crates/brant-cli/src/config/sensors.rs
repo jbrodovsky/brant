@@ -201,6 +201,8 @@ const BARO_BIAS_WALK: f64 = 12.0;
 const ACCEL_BIAS_WALK: f64 = 1e-4;
 /// The same for the gyroscope, in rad/s per square root of a second.
 const GYRO_BIAS_WALK: f64 = 1e-6;
+/// The usual deviation of the bias of a gyroscope when it is switched on, in rad/s.
+pub(crate) const GYRO_BIAS: f64 = 1e-3;
 
 /// An IMU: its noise, and how its biases wander. The biases with which it starts are those that a calibration leaves.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
@@ -227,8 +229,8 @@ pub struct ImuConfig {
     /// Unit: m/s² per square root of s. Default: `0.0001`, or what the file of your own part states.
     pub accel_bias_walk_m_s2_per_sqrt_s: Option<f64>,
     /// The random walk of the gyroscope bias, in rad/s per square root of a second. `None` is that of a part of your own, if its file
-    /// states one, and 0.000001 for any other.
-    /// Unit: rad/s per square root of s. Default: `0.000001`, or what the file of your own part states.
+    /// states one, that of a grade such as `tactical` if it is less, and 0.000001 for any other.
+    /// Unit: rad/s per square root of s. Default: `0.000001`, or what a better grade or the file of your own part states.
     pub gyro_bias_walk_rad_s_per_sqrt_s: Option<f64>,
     /// What the estimator of this IMU is told of it in place of what is true, `[sensors.imu.estimator]` in a flight. With several
     /// IMUs, each can have its own. It wins over what `[estimator]` says about all of them. A drive can't have it.
@@ -343,7 +345,27 @@ impl ImuConfig {
             || self.stated_by_the_part("gyro.bias_walk_deg_h_per_sqrt_s", |errors| errors.gyro_bias_walk.si());
         self.gyro_bias_walk_rad_s_per_sqrt_s
             .or_else(of_the_part)
-            .unwrap_or(GYRO_BIAS_WALK)
+            .unwrap_or_else(|| self.of_a_grade(|errors| errors.gyro_bias_walk.si(), GYRO_BIAS_WALK))
+    }
+
+    /// How large the bias of the gyroscope can be when it is switched on, as a standard deviation in rad/s: that of a grade, or
+    /// 0.001 if that is less.
+    pub fn gyro_bias(&self) -> f64 {
+        self.of_a_grade(|errors| errors.gyro_turn_on.value, GYRO_BIAS)
+    }
+
+    /// How large the bias can be at any time while the vehicle stands, in rad/s. With a grade, that is what it is when it is switched
+    /// on, how it wanders, and what gravity does to it.
+    pub(crate) fn gyro_bias_at_rest(&self) -> f64 {
+        self.of_a_grade(|errors| errors.filter_noise().gyro_bias.value, GYRO_BIAS)
+    }
+
+    /// The `number` of a grade such as `tactical`, but no more than the `usual` one, which holds for any other IMU.
+    fn of_a_grade(&self, number: impl Fn(&ImuErrors) -> f64, usual: f64) -> f64 {
+        match &self.model {
+            ImuPart::Model(model @ ImuModel::Typical(_)) => number(&model.errors()).min(usual),
+            _ => usual,
+        }
     }
 
     /// The number that the file of an own part has under `key`.

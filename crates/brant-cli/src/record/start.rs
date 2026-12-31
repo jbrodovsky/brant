@@ -7,8 +7,8 @@ use strapdown::uom::si::angular_velocity::degree_per_second;
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity};
 use strapdown::uom::si::length::meter;
 use strapdown::{
-    Alignment, AlignmentConfig, BiasSigmas, Geodetic, HeadingOrigin, ImuIncrement, InsConfig, LatitudeLongitude,
-    Micros, NavSolution, PositionOrigin, SensorEvent, SensorSample, StatedHeading, StatedPosition,
+    Aligner, AlignmentConfig, BiasSigmas, Geodetic, HeadingOrigin, ImuIncrement, InsConfig, LatitudeLongitude, Micros,
+    NavSolution, PositionOrigin, SelfAlignment, SensorEvent, SensorSample, StatedHeading, StatedPosition,
 };
 
 use super::RecordError;
@@ -21,8 +21,9 @@ const GYRO_BIAS: f64 = 0.5;
 
 /// A vehicle whose navigation says that it is faster, in m/s, moves. An estimator says less of one that stands.
 const MOVING: f64 = 0.5;
-/// So long after its estimator failed, a vehicle that has stood since can start again, with some time to spare.
-const STOOD_ALL_THE_TIME: Micros = Micros(13_000_000);
+/// So long after its estimator failed, a vehicle that has stood since can start again, with some time to spare and
+/// half a second until somebody looks for the start.
+const STOOD_ALL_THE_TIME: Micros = Micros(13_500_000);
 /// A vehicle that has turned by more than this many degrees since then doesn't point where it did.
 const TURNED: f64 = 1.0;
 /// In a hole of this length in the data of the IMU, the vehicle can have done anything.
@@ -71,8 +72,8 @@ impl Origins {
         })
     }
 
-    /// What finds the start of a vehicle that stands.
-    pub(super) fn alignment(&self, config: &RecordConfig) -> Result<Alignment, RecordError> {
+    /// What finds the start of a vehicle, whether it stands or moves.
+    pub(super) fn alignment(&self, config: &RecordConfig) -> Result<SelfAlignment, RecordError> {
         for (is_used, sensor) in [
             (config.estimator.baro, "baro: no barometer"),
             (config.estimator.mag, "mag: no magnetometer"),
@@ -99,12 +100,12 @@ impl Origins {
             needs_barometer: false,
             ..AlignmentConfig::new(&ins.noise, biases)
         };
-        Alignment::new(ins, settings).map_err(RecordError::setting("[start]"))
+        SelfAlignment::new(ins, settings).map_err(RecordError::setting("[start]"))
     }
 
     /// The `first` alignment again, after a run that ended with `end`. What was stated counts for the place and the heading that the run
     /// left the vehicle with, as long as [`SinceFailure`] doesn't show that it has moved.
-    pub(super) fn again(&self, first: &Alignment, end: &NavSolution) -> Alignment {
+    pub(super) fn again(&self, first: &SelfAlignment, end: &NavSolution) -> SelfAlignment {
         let mut alignment = first.clone();
         alignment.start_over_after(end);
         if let PositionOrigin::Stated(stated) = alignment.position_from()
@@ -112,7 +113,7 @@ impl Origins {
         {
             self.forget_place(&mut alignment);
         }
-        if let HeadingOrigin::Stated(stated) = alignment.heading_from()
+        if let HeadingOrigin::Stated(stated) = alignment.at_rest().heading_from()
             && !stated.sigma.value.is_finite()
         {
             self.forget_heading(&mut alignment);
@@ -121,15 +122,15 @@ impl Origins {
     }
 
     /// The vehicle isn't where it was, so only a sensor can say where it is. Without one, the alignment waits and says why.
-    pub(super) fn forget_place(&self, alignment: &mut Alignment) {
+    pub(super) fn forget_place(&self, alignment: &mut SelfAlignment) {
         if let PositionOrigin::Stated(stated) = alignment.position_from() {
             alignment.take_positions_from(self.measured_position.unwrap_or_else(|| nowhere(stated)));
         }
     }
 
     /// The vehicle may have turned, so the heading is measured, or else any is as good as another.
-    pub(super) fn forget_heading(&self, alignment: &mut Alignment) {
-        if matches!(alignment.heading_from(), HeadingOrigin::Stated(_)) {
+    pub(super) fn forget_heading(&self, alignment: &mut SelfAlignment) {
+        if matches!(alignment.at_rest().heading_from(), HeadingOrigin::Stated(_)) {
             // Its numbers are ours or none, so none is refused.
             alignment.take_heading_from(self.measured_heading).ok();
         }
@@ -194,8 +195,8 @@ impl SinceFailure {
     }
 
     /// Makes `alignment` forget what doesn't hold for certain any more. A vehicle that stands all the time can start after 10 s. If that
-    /// takes longer, it has moved.
-    pub(super) fn check(&mut self, now: Micros, origins: &Origins, alignment: &mut Alignment) {
+    /// takes longer, it has moved, and starts by what the sensors show at rest or on the way.
+    pub(super) fn check(&mut self, now: Micros, origins: &Origins, alignment: &mut SelfAlignment) {
         if now
             .since(self.failed_at)
             .is_none_or(|waited| waited > STOOD_ALL_THE_TIME)

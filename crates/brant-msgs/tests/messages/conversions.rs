@@ -2,6 +2,7 @@
 
 use brant_flight::{ControlFault, Failsafe, GnssUse, Mode, NavigationFrame, Obstacle, PositionSource, Refusal, Status};
 use brant_msgs::message;
+use strapdown::units::degree_per_hour;
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Velocity};
 use strapdown::uom::si::{acceleration, angle, angular_velocity, length, magnetic_flux_density, velocity};
 use strapdown::{
@@ -83,6 +84,14 @@ fn all_missing() -> Vec<Missing> {
     });
     all.extend([ImuTrouble::Silent, ImuTrouble::Disagrees].map(|trouble| Missing::Imu { imu: ImuId(2), trouble }));
     all.push(Missing::TooNoisy(ExcessNoise { accel: 1.0, gyro: 7.5 }));
+    all.push(Missing::Velocities);
+    all.extend(problems.map(Missing::Carrier));
+    all.push(Missing::GyroTooCoarse { sigma: degrees(91.0) });
+    all.push(Missing::NotTheEarthRate {
+        horizontal: AngularVelocity::new::<degree_per_hour>(40.6),
+        vertical: AngularVelocity::new::<degree_per_hour>(-3.7),
+    });
+    all.push(Missing::HeadingHidden { sigma: degrees(103.0) });
     all
 }
 

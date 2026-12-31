@@ -35,10 +35,33 @@ Without `heading_deg`, the heading is unknown: 104 degrees is the standard devia
 The vehicle then stays on the ground, and says why:
 
 ```text
-error: on the ground, at 120.000 s: the vehicle doesn't get ready: the heading at the start is uncertain by 104 degrees, and 30 are allowed. Add `[sensors.mag]`, or say how well you know `course_deg` with `heading_deg` in `[start_uncertainty]`. Or allow more with `heading_deg` in both `[arming]` and `[failsafe]`.
+error: on the ground, at 120.000 s: the vehicle doesn't get ready: the heading at the start is uncertain by 104 degrees, and 30 are allowed. Add `[sensors.mag]`, or a gyroscope that is good enough to find north, such as `model = "navigation"` in `[sensors.imu]`. Or say how well you know `course_deg` with `heading_deg` in `[start_uncertainty]`. Or allow more with `heading_deg` in both `[arming]` and `[failsafe]`.
 ```
 
 The limit for that is 30 degrees or that of `[arming]`, whichever is more, because GNSS can bring less than 30 degrees down while the vehicle waits.
+
+### Find north with a good gyroscope
+
+A gyroscope of the `tactical`, `navigation` or `strategic` grade feels how the Earth turns, and that shows the vehicle where north is while
+it stands. It needs neither a magnetometer nor a stated heading:
+
+```toml
+[sensors.imu]
+model = "navigation"
+
+[sensors.gnss]
+```
+
+The better the gyroscope, the sooner it is ready. This is how long simulated multirotors at 45° north waited until they took off:
+
+| `model` | `noise_scale` | Ready after |
+|---|---|---|
+| `navigation` | 5, the default | 13 s |
+| `tactical` | 1, on a mount that doesn't shake | 18 s |
+| `tactical` | 5 | 398 s |
+
+It waits for up to 10 minutes, until the heading is a tenth better than `heading_deg` in `[arming]`. A gyroscope that couldn't get there is
+not used for this, and the heading is then unknown, as above. That is so for every small MEMS gyroscope, and for others near the poles.
 
 ### Set the limits
 
@@ -118,6 +141,7 @@ the times count from the take-off:
 
 ## Next
 
+- [Start while it moves](../extending/alignment.md), if the vehicle can't stand still.
 - [Sources of positions](../extending/outside.md) for motion capture and other programs.
 - [Choose the frame](navigation-frame.md) for a room or a harbour, which are nowhere on the Earth.
 - [Drive outdoors](drive.md#drive-outdoors), with GNSS or without.

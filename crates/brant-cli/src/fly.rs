@@ -507,7 +507,7 @@ fn mission_setup<'a, V: SimulatedVehicle>(
         arming: &config.arming,
         failsafe: &config.failsafe,
         shown,
-        start_sigmas: start_uncertainty::at_rest(&config.start_uncertainty, shown)?,
+        start_sigmas: start_uncertainty::at_rest(&config.start_uncertainty, shown, &config.sensors_on_board().imu)?,
         guidance: &config.guidance,
         signals: config.signals.as_ref(),
         output: &config.output,
