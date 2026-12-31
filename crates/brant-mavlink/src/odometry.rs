@@ -4,6 +4,8 @@
 //! the line to the vehicle has room for three standard deviations. These are chosen so that they claim **no more** than
 //! the covariance does, in any direction.
 
+mod line_up;
+
 use core::fmt;
 
 use brant_msgs::message::{OutsideFix, OutsideMeasurement};
@@ -11,6 +13,10 @@ use mavlink::dialects::common::{MavFrame, ODOMETRY_DATA};
 use strapdown::nalgebra::{Matrix3, Quaternion, UnitQuaternion, Vector3};
 use strapdown::uom::si::{angle, length};
 use strapdown::{Body, Geodetic, Ned, Rot, TangentPlane, Vec3};
+
+pub(crate) use line_up::{KnownPose, LineUps, Turned};
+
+use crate::settings::OdometrySensor;
 
 /// How far the time of a message can be off the vehicle's clock, in microseconds. The vehicle itself is stricter. This
 /// is only for clocks that count from another day.
@@ -30,6 +36,9 @@ pub(crate) enum Useless {
     VelocityFrame,
     VelocityUncertainty,
     Attitude,
+    NoLineUp,
+    NoLineUpWithoutAttitude,
+    TooMany,
 }
 
 impl fmt::Display for Useless {
@@ -37,15 +46,18 @@ impl fmt::Display for Useless {
         f.write_str(match self {
             Self::NoOrigin => "no origin is set for it",
             Self::OtherFrame => "its origin isn't in the vehicle's frame",
-            Self::Frame => "its frame has to be LOCAL_NED",
+            Self::Frame => "its frame has to be LOCAL_NED, LOCAL_FRD or LOCAL_FLU",
             Self::Failed => "it says that it has failed",
             Self::Clock => "its time isn't on the vehicle's clock, which TIMESYNC tells",
             Self::PositionUncertainty => "it doesn't say how uncertain its position is",
             Self::Position => "its position is no place",
             Self::Velocity => "its velocity isn't finite",
-            Self::VelocityFrame => "the frame of its velocity has to be BODY_FRD or LOCAL_NED",
+            Self::VelocityFrame => "the frame of its velocity has to be BODY_FRD or that of its position",
             Self::VelocityUncertainty => "it doesn't say how uncertain its velocity is",
             Self::Attitude => "its velocity needs an attitude, with its uncertainty",
+            Self::NoLineUp => "the vehicle doesn't know yet where its frame begins",
+            Self::NoLineUpWithoutAttitude => "its frame can't be lined up without an attitude",
+            Self::TooMany => "too many programs have a frame of their own",
         })
     }
 }
@@ -61,7 +73,7 @@ pub(crate) struct Fixes {
 }
 
 impl Fixes {
-    fn none(useless: Useless) -> Self {
+    pub(crate) fn none(useless: Useless) -> Self {
         Self {
             useless: Some(useless),
             ..Self::default()
@@ -69,33 +81,32 @@ impl Fixes {
     }
 }
 
-/// Turns the message of `source` into fixes. The `clock` is that of the vehicle, in microseconds.
-pub(crate) fn fixes(
+/// Why nothing in a message of odometry can be used, whatever its numbers are. The `clock` is that of the vehicle, in
+/// microseconds.
+pub(crate) fn check(
     odometry: &ODOMETRY_DATA,
-    source: u8,
     clock: u64,
-    plane: Option<&TangentPlane>,
+    plane: &TangentPlane,
     vehicle_is_local: Option<bool>,
-) -> Fixes {
-    let Some(plane) = plane else {
-        return Fixes::none(Useless::NoOrigin);
-    };
+) -> Result<(), Useless> {
     if vehicle_is_local.is_some_and(|is_local| is_local != plane.is_local()) {
-        return Fixes::none(Useless::OtherFrame);
-    }
-    if odometry.frame_id != MavFrame::MAV_FRAME_LOCAL_NED {
-        return Fixes::none(Useless::Frame);
+        return Err(Useless::OtherFrame);
     }
     if odometry.quality < 0 {
-        return Fixes::none(Useless::Failed);
+        return Err(Useless::Failed);
     }
     if odometry.time_usec.abs_diff(clock) > LONGEST_GAP {
-        return Fixes::none(Useless::Clock);
+        return Err(Useless::Clock);
     }
+    Ok(())
+}
+
+/// Turns the message of `source` into fixes. It has to be in `LOCAL_NED`, and [checked](check).
+pub(crate) fn fixes(odometry: &ODOMETRY_DATA, source: u8, plane: &TangentPlane, sensor: &OdometrySensor) -> Fixes {
     let fix = |measured| OutsideFix {
         source,
         measured_at_us: odometry.time_usec,
-        lever_arm_frd_m: [0.0; 3],
+        lever_arm_frd_m: sensor.position_frd_m.map(strapdown::nalgebra::convert),
         measured,
     };
     let position = position(odometry, plane).transpose();

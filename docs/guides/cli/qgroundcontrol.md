@@ -74,10 +74,17 @@ longitude_deg = 8.545594
 height_m = 488.0            # above the ellipsoid
 ```
 
-Send `LOCAL_NED` positions, `BODY_FRD` or `LOCAL_NED` velocities, valid covariances (messages without covariances are
-refused; heading is used when its covariance is given, allowing a vehicle
-[without a magnetometer](../extending/outside.md#without-a-magnetometer) to start), timestamps synced via `TIMESYNC`
-and a component ID matching the source's [ranking](../../concepts/position-sources.md#which-source-goes-first).
+A vehicle in a [local frame](navigation-frame.md) needs no such origin: `[mavlink.odometry]` alone is enough. Send:
+
+- **Positions** in `LOCAL_NED`, from that origin. A program that counts from where it was started sends `LOCAL_FLU` with z up, or
+  `LOCAL_FRD` with z down, and needs a `[mavlink.odometry.start]`: see [Connect visual odometry](../extending/visual-odometry.md).
+- **Velocities** in `BODY_FRD` or in the frame of the positions, if you have them.
+- **Covariances.** For a program that has none, state `position_sigma_m`, `velocity_sigma_m_s` and `attitude_sigma_deg`. What has no
+  uncertainty from either isn't used. The heading is used when it has one, and allows a vehicle
+  [without a magnetometer](../extending/outside.md#without-a-magnetometer) to start.
+- **Times** on the vehicle's clock, which `TIMESYNC` tells.
+- **A component ID** that matches the [ranking](../../concepts/position-sources.md#which-source-goes-first) of the source.
+- **A new `reset_counter`** when the program begins anew.
 
 ## Check the result
 
