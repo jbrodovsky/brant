@@ -28,6 +28,37 @@ impl Frame {
         }
     }
 
+    /// Its other corner.
+    pub(crate) fn north_east(&self) -> Vector2<f64> {
+        self.south_west + Vector2::new(self.height as f64, self.width as f64) * self.cell
+    }
+
+    /// The same cells with as many more as it takes to have `room` metres around `place`. `None` if that would be more than `most`, or if
+    /// the place isn't finite.
+    pub(crate) fn reaching(&self, place: Vector2<f64>, room: f64, most: usize) -> Option<Self> {
+        let from = place - self.south_west;
+        if !(from.x.is_finite() && from.y.is_finite()) {
+            return None;
+        }
+        let cells =
+            |metres: f64| try_convert::<f64, u32>(libm::ceil(metres / self.cell).clamp(0.0, f64::from(u32::MAX)));
+        let count = |number: u32| usize::try_from(number).ok();
+        // Beyond the first and the last row and column.
+        let south = cells(room - from.x)?;
+        let west = cells(room - from.y)?;
+        let north = cells(from.x + room)?;
+        let east = cells(from.y + room)?;
+        let height = self.height.max(count(north)?).checked_add(count(south)?)?;
+        let width = self.width.max(count(east)?).checked_add(count(west)?)?;
+        let is_small = height.checked_mul(width).is_some_and(|cells| cells <= most);
+        is_small.then(|| Self {
+            south_west: self.south_west - Vector2::new(f64::from(south), f64::from(west)) * self.cell,
+            height,
+            width,
+            ..*self
+        })
+    }
+
     /// The cells whose middles are at most `reach` metres to the north, south, east or west of the box around these points.
     pub(crate) fn box_around(&self, points: &[Vector2<f64>], reach: f64) -> impl Iterator<Item = usize> {
         let empty = (Vector2::repeat(f64::INFINITY), Vector2::repeat(f64::NEG_INFINITY));
@@ -113,6 +144,18 @@ impl Ground {
             frame,
             rules,
         }
+    }
+
+    /// The same, but what nobody has seen is free. `frame` has all cells of the map, and may have more.
+    pub(crate) fn with_unseen(map: &OccupancyGrid, layers: &[Arc<dyn Layer>], frame: Frame) -> Self {
+        let rules = Rules::of(layers, frame);
+        let cells = frame.height.saturating_mul(frame.width);
+        let open = Self {
+            is_taken: (0..cells).map(|index| rules.fastest(index) <= 0.0).collect(),
+            frame,
+            rules,
+        };
+        open.without(map)
     }
 
     /// What the layers say.
@@ -232,6 +275,29 @@ impl Envelope {
 mod tests {
     use super::{Frame, clearance};
     use strapdown::nalgebra::Vector2;
+
+    #[test]
+    fn a_frame_grows_to_a_place_and_its_cells_stay_where_they_are() {
+        let frame = Frame {
+            south_west: Vector2::new(-3.0, 2.0),
+            cell: 0.1,
+            height: 40,
+            width: 20,
+        };
+        // In the middle nothing has to be added.
+        assert_eq!(frame.reaching(Vector2::new(-1.0, 3.0), 0.5, 1_000), Some(frame));
+        assert_eq!(frame.reaching(Vector2::new(-1.0, 3.0), 0.5, 799), None);
+        assert_eq!(frame.reaching(Vector2::new(f64::NAN, 3.0), 0.5, 1_000), None);
+        for place in [[-9.0, 3.0], [9.0, 3.0], [0.0, -7.0], [0.0, 17.0], [20.0, 30.0]].map(Vector2::from) {
+            let larger = frame.reaching(place, 2.0, 1_000_000).unwrap();
+            for corner in [[1.95, 1.95], [-1.95, -1.95]].map(Vector2::from) {
+                assert!(larger.index(place + corner).is_some(), "{place}");
+            }
+            let middle = frame.middle(333);
+            let same = larger.index(middle).unwrap();
+            assert!((larger.middle(same) - middle).norm() < 1e-9, "{place}");
+        }
+    }
 
     #[test]
     fn distances_are_as_by_looking_at_every_cell() {
