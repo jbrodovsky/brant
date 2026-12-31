@@ -131,13 +131,17 @@ fn a_vehicle_that_is_not_steered_has_no_loops() {
     for kind in ["recording", "hardware"] {
         let output = config(kind, &format!("{vehicle}kind = '{kind}'"), &["--json"]);
         assert_eq!(output.status.code(), Some(1));
-        assert!(output.stdout.is_empty());
+        assert_eq!(output.stdout.len(), 0);
         let error = String::from_utf8(output.stderr).unwrap();
         assert!(error.contains("[source]") && error.contains(kind), "{error}");
     }
     // A source that isn't finished yet is no reason to refuse.
     for unfinished in ["kind = 'simulator'", "seed = 'x'", "kind = 5"] {
-        assert!(config("steered", &format!("{vehicle}{unfinished}"), &[]).status.success());
+        assert!(
+            config("steered", &format!("{vehicle}{unfinished}"), &[])
+                .status
+                .success()
+        );
     }
 }
 

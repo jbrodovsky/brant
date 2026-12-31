@@ -54,7 +54,9 @@ impl Parts {
     /// The kind of source with which nothing is steered, if it is one of those. Without a source, a vehicle is simulated.
     fn unsteered_source(&self) -> Option<&'static str> {
         let kind = self.source.as_ref()?.get("kind")?.as_str()?;
-        ["recording", "hardware"].into_iter().find(|unsteered| *unsteered == kind)
+        ["recording", "hardware"]
+            .into_iter()
+            .find(|unsteered| *unsteered == kind)
     }
 }
 
