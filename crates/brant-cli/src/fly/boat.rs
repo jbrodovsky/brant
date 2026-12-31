@@ -28,7 +28,7 @@ use super::sources::Sources;
 use super::summary::FlightSummary;
 use super::vehicle::MissionStyle;
 use super::world::{Outages, Start, date, stated};
-use super::{sensors, warning_for};
+use super::{sensors, start_uncertainty, warning_for};
 use crate::around::{self, Around};
 use crate::config::{
     BoatKind, CurrentConfig, Date, OutageConfig, SailConfig, SailSource, SensorsConfig, StartConfig, WavesConfig,
@@ -332,6 +332,7 @@ pub(super) fn setup(config: &SailConfig, sources: Sources) -> Result<Setup<'_, O
         wind_speed: current,
         estimator: estimator_setup(config, on_board, source_fields.date),
         arming: &config.arming,
+        start_sigmas: start_uncertainty::at_rest(&config.start_uncertainty)?,
         guidance: &config.guidance,
         signals: config.signals.as_ref(),
         output: &config.output,
@@ -399,6 +400,7 @@ fn setup_in_a_harbour<'a>(
         wind_speed: current,
         estimator: estimator_setup(config, on_board, source_fields.date),
         arming: &config.arming,
+        start_sigmas: start_uncertainty::in_a_harbour(&config.start_uncertainty)?,
         guidance: &config.guidance,
         signals: config.signals.as_ref(),
         output: &config.output,

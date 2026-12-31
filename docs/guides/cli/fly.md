@@ -108,6 +108,23 @@ error: [controller]: rate_gain_n_m_s_per_rad: 0.15 is too low beside the other g
 That is the least that it takes. The checks know nothing of the air, which damps an aircraft with wings and also holds its nose, so
 gains that pass can still be too weak for one. Compare them with the usual gains on your mission.
 
+### Tell the estimator how good its start is
+
+`[start_uncertainty]` has the standard deviations with which the estimator begins. They are only what it believes. The simulated
+start and the biases of the simulated sensors stay the same, so this shows what an estimator does that trusts them too much or too
+little:
+
+```toml
+[start_uncertainty]
+heading_deg = 10.0
+gyro_bias_rad_s = 0.005
+```
+
+`position_m`, `velocity_m_s`, `tilt_deg` and `heading_deg` are for `[[leg]]`, which begins in the air. With a mission, the vehicle
+measures them on the ground, and only the biases of its sensors are left to state. Those of its
+gyroscopes and its barometer it measures, too. What you state for the gyroscopes then helps it to tell a bias from a movement.
+Only a simulation takes this table. A replay begins as its log does, so `brant` refuses the table there, also with `--replay`.
+
 ### Plan a route around hills and fences
 
 In a simulation config, use `[route]` in place of `[mission]`, `[[leg]]` or `[mavlink]`. Brant plans an outbound route

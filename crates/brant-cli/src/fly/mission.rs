@@ -20,7 +20,7 @@ use strapdown::uom::si::f64::{Length, Time, Velocity};
 use strapdown::uom::si::{length, time, velocity};
 use strapdown::{
     Aligner, Alignment, AlignmentConfig, Estimator, Geodetic, HealthLimits, InsConfig, MeasurementReport, Micros,
-    NavError, Plant, SensorEvent, StartState, TangentPlane, Vec3,
+    NavError, Plant, SensorEvent, StartSigmas, StartState, TangentPlane, Vec3,
 };
 use strapdown_physics::{BodyState, Touchdown};
 
@@ -188,6 +188,8 @@ pub(super) struct Setup<'a, V: MissionVehicle> {
     pub(super) wind_speed: Velocity,
     pub(super) estimator: EstimatorSetup<'a>,
     pub(super) arming: &'a ArmingConfig,
+    /// How far the estimator's start may be from the truth, as it is told.
+    pub(super) start_sigmas: StartSigmas,
     pub(super) guidance: &'a GuidanceConfig,
     pub(super) signals: Option<&'a SignalsConfig>,
     pub(super) output: &'a Output,
@@ -259,7 +261,7 @@ impl<V: MissionVehicle> Setup<'_, V> {
         let Site::OnTheEarth(start, _) = &self.site else {
             return self.estimator.check_name();
         };
-        let start = world::estimator_start(self.world.state(), &start.plane, Sources::All);
+        let start = world::estimator_start(self.world.state(), &start.plane, Sources::All, self.start_sigmas);
         self.estimator.make(&start).map(|_| ())
     }
 
@@ -930,7 +932,7 @@ fn parts_on_the_earth<V: MissionVehicle>(
         let alignment = AlignmentConfig {
             needs_barometer: settings.baro,
             most_noise: setup.arming.most_noise(),
-            ..AlignmentConfig::new(&ins.noise, bias_sigmas())
+            ..AlignmentConfig::new(&ins.noise, bias_sigmas(&setup.start_sigmas))
         };
         Alignment::new(ins, alignment)
     };
@@ -973,7 +975,7 @@ fn parts_in_a_local_frame<V: MissionVehicle>(
     let style = &site.style;
     let noise = LocalNavigation::noise(setup.estimator.config)?;
     let alignment = site
-        .alignment(&noise)
+        .alignment(&noise, bias_sigmas(&setup.start_sigmas))
         .map_err(|error| Section::new("[estimator]").refuse(error))?;
     let navigation = style.navigation;
     let make_estimator: MakeEstimator = Box::new(move |starts| {

@@ -381,6 +381,7 @@ fn in_code(output: &Path) -> FlightConfig {
         }),
         mavlink: None,
         arming: ArmingConfig::default(),
+        start_uncertainty: brant_cli::config::StartUncertaintyConfig::default(),
         local_frame: None,
         signals: None,
         output: Output::new(output.to_owned()),

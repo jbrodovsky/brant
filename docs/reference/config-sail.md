@@ -31,6 +31,7 @@ A trip as its file has it, before the estimator is told of the sensors.
 | `sensors` | SensorsSection or null | `null` | none | The sensors on board. `None` is the usual ones. In a file, `[sensors]` is as in that of a flight. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `signals` | SignalsConfig or null | `null` | none | Writes what is on the wires of the control loops into the log, for a program that shows them. Without it, the log has nothing about them. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `source` | SailSource | `required` | none | The simulated water or a recorded log to replay. Unit: none (dimensionless or a table). Default: required. |
+| `start_uncertainty` | StartUncertaintyConfig | `{"accel_bias_m_s2":null,"baro_bias_m":null,"gyro_bias_rad_s":null,"heading_deg":null,"mag_bias_ut":null,"position_m":null,"tilt_deg":null,"velocity_m_s":null}` | none | How far the estimator's start may be from the truth, as it is told. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `vehicle` | BoatConfig or null | `null` | none | The boat. Required when `[source]` is `"simulator"`; omitted when replaying a recording. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 
 ### AirspeedConfig
@@ -757,6 +758,21 @@ Which way the vehicle points while it stands at the start.
 | --- | --- | --- | --- | --- |
 | `heading_deg` | number | `required` | degrees | The heading in degrees, clockwise from north. Unit: degrees. Default: required. |
 | `heading_sigma_deg` | number | `required` | degrees | How far off that may be, as a standard deviation in degrees. Unit: degrees. Default: required. |
+
+### StartUncertaintyConfig
+
+How far the estimator's start may be from the truth, as standard deviations that it is told.  It is what the estimator believes. The start and the biases of the simulated sensors stay as they are, so that a study can tell it too little or too much. Every number is more than zero.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `accel_bias_m_s2` | ["number","null"] | `null` | m/s² | Of the bias of each accelerometer, in m/s². Unit: m/s². Default: 0.03 m/s². |
+| `baro_bias_m` | ["number","null"] | `null` | m | Of the bias of the barometer, as a height in metres. A vehicle that waits for a mission on the Earth measures it. Unit: metres. Default: 42 m. |
+| `gyro_bias_rad_s` | ["number","null"] | `null` | rad/s | Of the bias of each gyroscope, in rad/s. A vehicle that waits for a mission measures the bias, and uses this number to tell a bias from a movement. Unit: rad/s. Default: 0.001 rad/s. |
+| `heading_deg` | ["number","null"] | `null` | degrees | Of the heading, in degrees. Only for legs. Unit: degrees. Default: 2 degrees. |
+| `mag_bias_ut` | ["number","null"] | `null` | µT | Of the bias of the magnetometer along each axis, in microtesla. Not in a local frame, which has none. Unit: microtesla. Default: 1 µT. |
+| `position_m` | ["number","null"] | `null` | m | Of the position along each axis, in metres. Only for legs: a vehicle that waits for a mission measures where it is. Unit: metres. Default: 2 m. |
+| `tilt_deg` | ["number","null"] | `null` | degrees | Of how it leans, in degrees. Only for legs. Unit: degrees. Default: 1 degree. |
+| `velocity_m_s` | ["number","null"] | `null` | m/s | Of the velocity along each axis, in m/s. Only for legs. Unit: m/s. Default: 0.2 m/s. |
 
 ### SteeringConfig
 

@@ -361,7 +361,8 @@ pub(super) fn simulator<V: SimulatedVehicle>(
     Simulator::new(dynamics, sensors, actuators, SimulatorConfig::default()).map_err(|error| section.refuse(error))
 }
 
-/// How far the estimator's start may be from the true one, and how large the biases of the sensors are.
+/// How far the estimator's start is from the true one, and how large the biases of the sensors are. The estimator is told the same,
+/// unless `[start_uncertainty]` says otherwise.
 pub(super) fn start_sigmas() -> StartSigmas {
     StartSigmas {
         position: Length::new::<length::meter>(2.0),
@@ -378,7 +379,12 @@ pub(super) fn start_sigmas() -> StartSigmas {
 
 /// Where the estimator starts: one standard deviation away from the true state in each direction. That is the same in
 /// every flight, whatever its seed. Without that source of errors, it starts at the true state.
-pub(super) fn estimator_start(truth: &BodyState, plane: &TangentPlane, sources: Sources) -> StartState {
+pub(super) fn estimator_start(
+    truth: &BodyState,
+    plane: &TangentPlane,
+    sources: Sources,
+    sigmas: StartSigmas,
+) -> StartState {
     let axes = plane.axes();
     let share = if sources.has(ErrorSource::Start) { 1.0 } else { 0.0 };
     let turn = Vector3::new(1.0, -1.0, 2.0).map(f64::to_radians) * share;
@@ -387,7 +393,7 @@ pub(super) fn estimator_start(truth: &BodyState, plane: &TangentPlane, sources: 
         position: truth.position + axes * Vec3::north_east_down::<length::meter>(2.0, -2.0, 2.0) * share,
         velocity: truth.velocity + axes * Vec3::north_east_down::<velocity::meter_per_second>(-0.2, 0.2, 0.2) * share,
         attitude: Rot::from_raw(UnitQuaternion::from_scaled_axis(axes.raw() * turn) * truth.attitude.raw()),
-        sigmas: start_sigmas(),
+        sigmas,
         biases: StartBiases::default(),
     }
 }

@@ -44,6 +44,7 @@ mod recorder;
 mod room;
 pub(crate) mod sensors;
 mod sources;
+mod start_uncertainty;
 mod summary;
 mod tuning;
 mod vehicle;
@@ -330,6 +331,7 @@ fn check_for<V: SimulatedVehicle>(config: &FlightConfig, orders: Option<Orders<'
         world.state(),
         &plan.start.plane,
         Sources::All,
+        start_uncertainty::in_the_air(&config.start_uncertainty)?,
     ))?;
     Outages::new(source.gnss_outage, source.mag_outage)?;
     ImuFailures::new(config)?;
@@ -479,6 +481,7 @@ fn mission_setup<'a, V: SimulatedVehicle>(
         wind_speed: world::mean_wind(&source.wind)?.norm(),
         estimator: EstimatorSetup::of(config, source.date),
         arming: &config.arming,
+        start_sigmas: start_uncertainty::at_rest(&config.start_uncertainty)?,
         guidance: &config.guidance,
         signals: config.signals.as_ref(),
         output: &config.output,
@@ -602,9 +605,10 @@ impl<V: SimulatedVehicle> Flight<V> {
             expected,
         } = plan;
         let attitude_law = V::attitude_law(config)?;
+        let sigmas = start_uncertainty::in_the_air(&config.start_uncertainty)?;
         let steady_flight = V::steady_flight(&control, start.course, start.speed, wind);
         let world = world::simulator(config, source, &start, &steady_flight, sources)?;
-        let estimator_start = world::estimator_start(world.state(), &start.plane, sources);
+        let estimator_start = world::estimator_start(world.state(), &start.plane, sources, sigmas);
         let estimator = EstimatorSetup::of(config, source.date).make(&estimator_start)?;
         let settings = AutopilotConfig {
             plane: start.plane,

@@ -17,7 +17,7 @@ use std::thread;
 use crate::budget;
 use crate::config::{
     ConfigError, Date, DriveFile, DriveSource, EstimatorConfig, FlightConfig, FlightSource, FrameKind, MavlinkConfig,
-    Output, PlaceConfig, RecordConfig, SailConfig, SailSource, SensorsConfig,
+    Output, PlaceConfig, RecordConfig, SailConfig, SailSource, SensorsConfig, StartUncertaintyConfig,
 };
 use crate::diagram::{Sheet, Viewer};
 use crate::doctor;
@@ -653,6 +653,9 @@ fn execute_fly(
             align,
         };
     }
+    if !matches!(loaded.source, FlightSource::Simulator { .. }) {
+        refuse_start_uncertainty(&loaded.start_uncertainty)?;
+    }
     replace(&mut loaded.output.folder, output.map(Path::to_owned));
     let route = match &loaded.route {
         Some(crate::config::RoutePlanConfig::File(path)) => Some(path.as_path()),
@@ -819,6 +822,9 @@ fn execute_sail(
             align,
         };
     }
+    if !matches!(loaded.source, SailSource::Simulator { .. }) {
+        refuse_start_uncertainty(&loaded.start_uncertainty)?;
+    }
     replace(&mut loaded.output.folder, output.map(Path::to_owned));
     let mission = loaded.mission.as_ref().map(|mission| mission.file.as_path());
     let recording = match &loaded.source {
@@ -918,6 +924,15 @@ fn execute_doctor(command: &DoctorCommand) -> Result<Results, Box<dyn Error>> {
         }
         DoctorCommand::Compare { config, html, json } => replay(config, html.as_deref(), json.as_deref())?.into(),
     })
+}
+
+/// A replay begins with the start in its log, and real sensors with the first fix. Neither is told of another one, so nobody should
+/// think that it was.
+fn refuse_start_uncertainty(stated: &StartUncertaintyConfig) -> Result<(), Box<dyn Error>> {
+    if *stated == StartUncertaintyConfig::default() {
+        return Ok(());
+    }
+    Err("[start_uncertainty]: only a simulation takes it. A replay begins as its log does, and real sensors with the first fix".into())
 }
 
 /// Checks that reports are separate files and cannot overwrite inputs or automatic outputs.
