@@ -643,8 +643,8 @@ impl Surroundings {
         self.terrain.as_ref().map_or(0.0, Terrain::steepness) + hills
     }
 
-    /// How high the ground is without the hills.
-    fn terrain_at(&self, place: Vector2<f64>) -> f64 {
+    /// How high the ground is there without the hills: that of the terrain, or zero.
+    pub fn terrain_at(&self, place: Vector2<f64>) -> f64 {
         self.terrain.as_ref().map_or(0.0, |terrain| terrain.height_at(place))
     }
 

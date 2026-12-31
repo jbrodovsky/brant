@@ -3,7 +3,7 @@
 use std::fmt::Write;
 
 use quote::ToTokens;
-use syn::{GenericArgument, Ident, Member, PathArguments, Type};
+use syn::{GenericArgument, Ident, PathArguments, Type};
 
 use crate::graph::Edge;
 use crate::syntax::{Diagram, Endpoint, Kind, Node, plain};
@@ -88,16 +88,11 @@ fn arrow(edge: &Edge) -> String {
 }
 
 fn members(end: &Endpoint) -> Option<String> {
-    let names = end.members.iter().map(|member| match member {
-        Member::Named(name) => name.to_string(),
-        Member::Unnamed(slot) => slot.index.to_string(),
-    });
-    let names: Vec<_> = names.collect();
-    (!names.is_empty()).then(|| names.join("."))
+    (!end.members.is_empty()).then(|| end.path())
 }
 
 /// The type without the modules that it is in, nor the kind of number that it works with.
-fn short(block: &Type) -> String {
+pub fn short(block: &Type) -> String {
     let Type::Path(path) = block else {
         return block.to_token_stream().to_string();
     };

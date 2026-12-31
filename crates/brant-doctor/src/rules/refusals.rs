@@ -2,7 +2,7 @@
 
 use brant_logs::{Event, EventKind, Flight, Refusals, Series, Span};
 
-use super::{Verdict, capitalized, clock, counted, in_the_air, outcome, owned};
+use super::{Verdict, capitalized, clock, counted, in_the_air, outcome, owned, since_start};
 use crate::chart::Chart;
 use crate::diagnosis::{Finding, Severity};
 
@@ -98,6 +98,7 @@ fn finding(flight: &Flight, refusals: &Refusals, refused: &Series, runs: &[Span]
             "If they last, see what the sensor said at that time, and don't widen the limit before you know why.",
         ]),
         chart: Some(chart(flight, refusals, runs)),
+        at_s: longest.map(|run| since_start(flight, run.start)),
     }
 }
 

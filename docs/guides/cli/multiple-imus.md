@@ -70,7 +70,7 @@ the vehicle doesn't get ready: nothing usable from IMU 2, but from another one
 - **Three filters cost three times the compute of one.** See [Builds](../vehicle/builds.md#several-imus) for what that
   means on a microcontroller.
 - **Replaying the log uses only the first IMU.** A
-  [replay](https://github.com/jbrodovsky/strapdown-rs/blob/v2/docs/tool/replay.md) of `flight.mcap` follows IMU 0 alone.
+  [replay](https://github.com/jbrodovsky/strapdown-rs/blob/main/docs/tool/replay.md) of `flight.mcap` follows IMU 0 alone.
 - **Results above are from simulation** on the x500 demo mission with BMI088 noise models, not real hardware.
 
 ## Next

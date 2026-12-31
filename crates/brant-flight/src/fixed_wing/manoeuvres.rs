@@ -26,8 +26,9 @@ use super::wind::Wind;
 use super::{FixedWing, FixedWingActuators, FixedWingCommand, FixedWingProcedures};
 use crate::stick::turning_at_most;
 use crate::{
-    Allocated, AttitudeThrust, ControlFault, CourseSpeedHeight, FlightState, Instruction, Leg, Manoeuvre, Manoeuvres,
-    MovingPoint, PathPoint, PathSetpoint, PointLimits, Progress, Situation, StickInput, TorqueThrust, Turn, Vehicle,
+    Allocated, AttitudeThrust, ControlFault, ControlLoop, CourseSpeedHeight, FlightState, Instruction, Leg, Manoeuvre,
+    Manoeuvres, MovingPoint, PathPoint, PathSetpoint, PointLimits, Progress, Situation, StickInput, TorqueThrust, Turn,
+    Vehicle,
 };
 
 /// How a person can fly it by hand: with this part of what it could climb, sink and turn, with this change of its climb rate in m/s²,
@@ -388,6 +389,10 @@ impl Vehicle for FixedWingPilot {
 
     fn check_airspeed(&self, now: &FlightState) -> Result<(), ControlFault> {
         self.aircraft.check_airspeed(now)
+    }
+
+    fn each_loop(&self, see: &mut dyn FnMut(ControlLoop<'_>)) {
+        self.aircraft.each_loop(see);
     }
 }
 

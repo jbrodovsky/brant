@@ -1,7 +1,7 @@
 # Repository guidelines
 
-Brant is an autopilot on the navigation of [strapdown](https://github.com/jbrodovsky/strapdown-rs/tree/v2). Its design is
-still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-rs/blob/v2/docs/superpowers/specs/2026-12-21-strapdown-v2-design.md).
+Brant is an autopilot on the navigation of [strapdown](https://github.com/jbrodovsky/strapdown-rs). Its design is
+still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-rs/blob/main/docs/superpowers/specs/2026-12-21-strapdown-v2-design.md).
 
 ## Layout
 

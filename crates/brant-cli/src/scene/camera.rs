@@ -9,7 +9,7 @@ use super::{are_finite, to_the_millimetre};
 /// A picture, and from where it was taken.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TakenPicture {
-    /// The JPEG, relative to the folder of the log.
+    /// The JPEG. It is in the folder `camera` beside the log, or for a log whose name begins with `failed-`, in `failed-camera`.
     pub file: String,
     /// Where the camera truly was: north, east and up.
     pub place_m: [f64; 3],

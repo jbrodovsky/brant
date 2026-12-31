@@ -18,9 +18,10 @@ use crate::mode::Activity;
 use crate::pose_memory::PoseMemory;
 use crate::route::Route;
 use crate::{
-    Autopilot, AutopilotConfig, CommanderConfig, ControlFault, CourseLaw, Doubts, Failsafe, Failure, FlightState,
-    FromPath, Instruction, LASTING_DOUBT, Leg, Manoeuvre, Manoeuvres, Mode, MotionLaw, MovingPoint, NavigationFrame,
-    Output, PathFollower, PathPoint, PositionSource, Progress, Situation, SourceRanking, Stage, Status, StickInput,
+    Autopilot, AutopilotConfig, CommanderConfig, ControlFault, ControlLoop, CourseLaw, Doubts, Failsafe, Failure,
+    FlightState, FromPath, Instruction, LASTING_DOUBT, Leg, Manoeuvre, Manoeuvres, Mode, MotionLaw, MovingPoint,
+    NavigationFrame, Output, PathFollower, PathPoint, PositionSource, Progress, Situation, SourceRanking, Stage,
+    Status, StickInput,
 };
 
 /// How far from its start an estimator may begin, in metres. The height and a lever arm can make a small difference.
@@ -266,6 +267,10 @@ where
 
     pub(crate) const fn estimator(&self) -> &E {
         self.autopilot.estimator()
+    }
+
+    pub(crate) fn each_loop(&self, see: &mut dyn FnMut(ControlLoop<'_>)) {
+        self.autopilot.each_loop(see);
     }
 
     /// Whether the vehicle was on the wrong side of a fence, or too high or too low, in the last step.

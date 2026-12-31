@@ -151,3 +151,28 @@ fn a_switch_of_the_estimator_says_which_states_it_adds() {
     );
     assert!(states::added_by("no_such_key").is_err());
 }
+
+/// The replays of a flight and of a drive can be written with the same words. Their filters differ, so the vehicle has to be named.
+#[test]
+fn a_recording_needs_its_vehicle() {
+    let read = |name: &str, sections: &str| {
+        let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("states");
+        fs::create_dir_all(&folder).unwrap();
+        let path = folder.join(format!("{name}-recording.toml"));
+        let text = format!(
+            "[source]\nkind = \"recording\"\npath = \"log.mcap\"\n\n[output]\nfolder = \"replay\"\n\n{sections}"
+        );
+        fs::write(&path, text).unwrap();
+        states::read(&path, None)
+    };
+    let error = read("any", "").unwrap_err().to_string();
+    assert!(error.contains("`kind` in `[vehicle]`"), "{error}");
+    let states = |filters: Vec<FilterOfImu>| filters[0].filter.states.len();
+    let of_a_drive = states(read("drive", "[vehicle]\nkind = \"differential-drive\"\n").unwrap());
+    let of_a_flight = states(read("flight", "[vehicle]\nkind = \"multirotor\"\n").unwrap());
+    assert!(of_a_drive < of_a_flight);
+    assert_eq!(
+        states(read("estimator", "[estimator]\nkind = \"ekf\"\n").unwrap()),
+        of_a_flight
+    );
+}

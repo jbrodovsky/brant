@@ -14,7 +14,7 @@ use strapdown::uom::si::{angle, angular_velocity, force, time, torque, velocity}
 
 use crate::attitude::beyond;
 use crate::fault::time_step_error;
-use crate::{ControlFault, FlightState, FromPath, Motion, MotionLaw, PathSetpoint};
+use crate::{ControlFault, ControlLoop, FlightState, FromPath, Motion, MotionLaw, PathSetpoint};
 
 /// Below this speed ahead, in m/s, a vehicle corrects less for its drift. At rest, the direction in which it moves says
 /// nothing.
@@ -254,6 +254,10 @@ impl MotionLaw<HeadingSpeed> for PidSteering {
     fn start_afresh(&mut self) {
         self.loops.reset();
         self.missing = YawThrust::default();
+    }
+
+    fn each_loop(&self, see: &mut dyn FnMut(ControlLoop<'_>)) {
+        see(ControlLoop::drawn("steering", &self.loops.0));
     }
 }
 
