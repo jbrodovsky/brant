@@ -2,10 +2,13 @@
 // Says that the helpers are test code too, so that Clippy lets them unwrap.
 #![cfg(test)]
 
-use brant_map::{LaserScan, PoseHistory, ScanMotion, ScanOdometry, ScanOdometryConfig};
+use std::num::NonZeroUsize;
+
+use brant_map::{Beam, LaserScan, PoseHistory, ScanMotion, ScanOdometry, ScanOdometryConfig};
 use brant_world::{FloorPlan, LidarConfig, LidarRobot, Scan, Seen, navigator, seen_from};
-use strapdown::nalgebra::Vector3;
+use strapdown::nalgebra::{Vector2, Vector3};
 use strapdown::uom::si::f64::Length;
+use strapdown::uom::si::length::meter;
 use strapdown::{Estimator, Micros, NavError, PlanarNavigator, PlanarPose};
 use strapdown_physics::Seed;
 
@@ -173,4 +176,60 @@ fn a_scan_that_shows_nothing_begins_anew_and_one_from_the_past_is_refused() {
     };
     assert_eq!(odometry.step(&dark, still).unwrap(), None);
     assert_eq!(odometry.step(&scans[3].view(), still).unwrap(), None);
+}
+
+/// How far a beam goes, to the first of what it hits anyhow and somebody who walks along with the robot.
+fn beside(beam: &Beam) -> Option<Length> {
+    let time = beam.time.as_seconds();
+    // An arm's length to the right, now a little ahead and now a little behind.
+    let middle = Vector2::new(0.3 * (1.3 * time).sin(), 0.8);
+    let sight = Vector2::new(beam.angle.value.cos(), beam.angle.value.sin());
+    let nearest = middle.dot(&sight);
+    let half = 0.25_f64.powi(2) - (middle - sight * nearest).norm_squared();
+    let is_hit = nearest > 0.0 && half > 0.0;
+    let person = is_hit.then(|| Length::new::<meter>(nearest - half.sqrt()));
+    [beam.range, person].into_iter().flatten().reduce(Length::min)
+}
+
+/// How far off the scans are at the end if somebody walks along, in metres, when each is compared with this many.
+fn error_in_company(plan: &FloorPlan, seed: u64, compared_with: usize) -> f64 {
+    let mut robot = LidarRobot::new(plan.clone(), LidarConfig::small(), Seed::single(seed)).unwrap();
+    let mut wheels = navigator(robot.pose()).unwrap();
+    let mut history = PoseHistory::new(Micros(500_000));
+    let mut odometry = ScanOdometry::new(ScanOdometryConfig {
+        compared_with: NonZeroUsize::new(compared_with).unwrap(),
+        ..ScanOdometryConfig::default()
+    })
+    .unwrap();
+    let mut ends = Vec::new();
+    for seen in plan.way().iter().flat_map(|place| robot.drive_to(*place).unwrap()) {
+        match seen {
+            Seen::Sensor(event) => {
+                wheels.handle(&event, &mut |_| {}).unwrap();
+                history.push(event.available_at, wheels.pose()).unwrap();
+            }
+            Seen::Scan(scan) => {
+                let ranges: Vec<_> = scan.view().beams().map(|beam| beside(&beam)).collect();
+                let scan = LaserScan {
+                    ranges: &ranges,
+                    ..scan.view()
+                };
+                odometry.step(&scan, |time| history.at(time).unwrap()).unwrap();
+                ends.push(scan.beams().last().unwrap().time);
+            }
+        }
+    }
+    let [first, last] = [ends.first(), ends.last()].map(|time| robot.pose_at(*time.unwrap()));
+    (numbers(&odometry.pose()) - numbers(&seen_from(&first, &last)))
+        .xy()
+        .norm()
+}
+
+#[test]
+fn who_walks_along_does_not_drag_the_robot() {
+    let plan = FloorPlan::office().unwrap();
+    for seed in 0..3 {
+        let [one, ten] = [1, 10].map(|compared_with| error_in_company(&plan, seed, compared_with));
+        assert!(ten < 0.03 && ten < one / 2.0, "{seed}: {one} {ten}");
+    }
 }

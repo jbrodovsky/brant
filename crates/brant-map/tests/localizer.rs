@@ -3,7 +3,8 @@
 #![cfg(test)]
 
 use brant_map::{
-    GridConfig, LaserScan, Localizer, LocalizerConfig, OccupancyGrid, PoseHistory, ScanPoints, Whereabouts,
+    GridConfig, LaserScan, Localizer, LocalizerConfig, Mapper, MapperConfig, OccupancyGrid, PoseHistory, ScanPoints,
+    Whereabouts,
 };
 use brant_world::{FloorPlan, LidarConfig, LidarRobot, Seen, Wall, navigator, position, seen_from};
 use strapdown::nalgebra::Vector2;
@@ -30,6 +31,26 @@ fn map_of(plan: &FloorPlan) -> OccupancyGrid {
         }
     }
     map
+}
+
+/// A map from a robot that had to find out where it is while it made it.
+fn made_map_of(plan: &FloorPlan, seed: u64) -> OccupancyGrid {
+    let mut robot = LidarRobot::new(plan.clone(), LidarConfig::small(), Seed::single(seed)).unwrap();
+    let mut mapper = Mapper::new(&robot.pose(), MapperConfig::default()).unwrap();
+    let mut wheels = navigator(PlanarPose::default()).unwrap();
+    let mut history = PoseHistory::new(Micros(500_000));
+    for seen in plan.way().iter().flat_map(|place| robot.drive_to(*place).unwrap()) {
+        match seen {
+            Seen::Sensor(event) => {
+                wheels.handle(&event, &mut |_| {}).unwrap();
+                history.push(event.available_at, wheels.pose()).unwrap();
+            }
+            Seen::Scan(scan) => mapper
+                .step(&scan.view(), |time| history.at(time).unwrap_or_default())
+                .unwrap(),
+        }
+    }
+    mapper.map().unwrap().clone()
 }
 
 fn pose(north: f64, east: f64, heading: f64) -> PlanarPose {
@@ -167,6 +188,21 @@ fn it_finds_itself_and_keeps_that_over_a_long_drive() {
     let squares: Vec<_> = squares.collect();
     let mean = squares.iter().sum::<f64>() / squares.len() as f64;
     assert!((0.3..1.2).contains(&mean), "{mean}");
+}
+
+/// Such a map is a little off, and its walls aren't quite along its cells. They go from one row of cells to the next in
+/// steps, which looked like the frames of doors to the robot in this corridor. It then was off by 40 cm.
+#[test]
+fn it_is_not_misled_on_a_map_that_it_made() {
+    let plan = FloorPlan::floor().unwrap();
+    let mut drive = Drive::new(&made_map_of(&plan, 2));
+    let around = [[1.0, 1.0], [23.0, 1.0], [23.0, 39.0], [1.0, 39.0], [1.0, 20.0]];
+    let from_the_other_side = FloorPlan::new("floor", pose(1.0, 20.0, -90.0), plan.walls().to_vec()).unwrap();
+    let way = around.map(Vector2::from).to_vec();
+    drive.along(&from_the_other_side.with_way(way).unwrap(), 102);
+    let (_, worst) = drive.found();
+    // The map itself is off by up to 7 cm.
+    assert!(worst < 0.12, "{worst}");
 }
 
 #[test]
@@ -391,4 +427,33 @@ fn an_estimator_gets_the_place_as_a_source() {
     }
     assert!(sent > 100, "{sent}");
     assert!(worst < 0.1, "{worst}");
+}
+
+#[test]
+fn it_stays_in_its_room_after_somebody_stood_around_it() {
+    let plan = twins();
+    let mut drive = Drive::new(&map_of(&plan));
+    let part = |start, way: &[[f64; 2]], walls: Vec<Wall>| {
+        let way = way.iter().copied().map(Vector2::from).collect();
+        FloorPlan::new("twins", start, walls).unwrap().with_way(way).unwrap()
+    };
+    // From the niche, which only the eastern end has, into the room there.
+    let way = [[4.0, 9.0], [4.0, 6.6], [2.0, 6.6]];
+    drive.along(&part(pose(4.0, 6.0, 90.0), &way, plan.walls().to_vec()), 8);
+    let here = drive.said.last().unwrap();
+    assert!(here.off().unwrap().norm() < 0.06);
+    let here = here.truth;
+    let crowded = with_boxes(&plan, &[position(&here).into()]);
+    let before = drive.said.len();
+    drive.along(
+        &part(here, &[[2.0, 6.5], [2.0, 6.7], [2.0, 6.5]], crowded.walls().to_vec()),
+        9,
+    );
+    // Much longer than it may see walls that aren't there.
+    assert!(drive.said.len() - before > 30);
+    let here = drive.said.last().unwrap().truth;
+    drive.along(&part(here, &[[1.0, 7.1], [2.0, 8.0]], plan.walls().to_vec()), 10);
+    // It never thinks that it may be in the other room, which looks just the same.
+    let after = &drive.said[before..];
+    assert!(after.iter().all(|said| said.off().is_some_and(|off| off.norm() < 0.08)));
 }
