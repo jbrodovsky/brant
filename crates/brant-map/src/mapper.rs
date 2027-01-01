@@ -408,10 +408,14 @@ fn is_beyond(moved: &Place, (way, turn): (f64, f64)) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{Mapper, MapperConfig};
+    use crate::graph::Link;
     use crate::loops::walls_around;
-    use crate::place::Place;
+    use crate::matching::{WallsFrom, match_points};
+    use crate::place::{Place, Uncertain};
+    use crate::points::ScanPoints;
+    use crate::surfaces::{Surfaces, surfaces_of};
     use crate::{GridConfig, LaserScan, MapError};
-    use strapdown::nalgebra::Vector2;
+    use strapdown::nalgebra::{Matrix3, Vector2, Vector3};
     use strapdown::uom::si::angle::degree;
     use strapdown::uom::si::f64::{Angle, Length};
     use strapdown::uom::si::length::meter;
@@ -463,6 +467,38 @@ mod tests {
         };
         assert_eq!(walls_around(&mapper.record, 3, 4).len(), walls(0..4));
         assert_eq!(walls_around(&mapper.record, 3, 6).len(), walls(0..6));
+    }
+
+    /// The variances of north and east that a robot has after it drifted by 20 m, and then recognized an earlier place by these `points`.
+    fn left_after_return(points: &[Vector2<f64>]) -> (f64, f64) {
+        let lidar = Vector2::zeros();
+        let scan = ScanPoints::from_parts(Micros(0), lidar, points.to_vec());
+        let walls = Surfaces::new(&surfaces_of(&scan));
+        let found = match_points(points, &walls, WallsFrom::Earlier { lidar }, Place::HERE).unwrap();
+        let mut mapper = Mapper::new(&PlanarPose::default(), MapperConfig::default()).unwrap();
+        mapper.adrift.covariance = Matrix3::from_diagonal(&Vector3::new(400.0, 400.0, 0.01));
+        mapper.record.graph.push(&mapper.adrift);
+        mapper.adrift_at.push(mapper.adrift.covariance);
+        mapper.record.graph.close(Link {
+            from: 0,
+            to: 1,
+            moved: found.place,
+            information: found.information,
+        });
+        mapper.notice_return();
+        let Uncertain { covariance, .. } = mapper.adrift;
+        (covariance.m11, covariance.m22)
+    }
+
+    #[test]
+    fn a_single_wall_does_not_say_how_far_along_it_the_robot_is() {
+        let steps = || (-40..40).map(|step| f64::from(step) * 0.05);
+        let mut points: Vec<_> = steps().map(|north| Vector2::new(north, 2.0)).collect();
+        let (along, across) = left_after_return(&points);
+        assert!(along > 50.0 && across < 0.01, "{along} and {across} m²");
+        points.extend(steps().map(|east| Vector2::new(2.0, east)));
+        let (north, east) = left_after_return(&points);
+        assert!(north < 0.01 && east < 0.01, "{north} and {east} m²");
     }
 
     #[test]
