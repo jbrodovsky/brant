@@ -6,7 +6,9 @@ use brant_mavlink::{
     SettingsError, VehicleKind,
 };
 use brant_msgs::FromVehicle;
-use brant_msgs::message::{Mode, OutsideFix, OutsideMeasurement, Place, Solution};
+use brant_msgs::message::{
+    Aid, Mode, OutsideAid, OutsideFix, OutsideMeasurement, OutsideStatus, OutsideTrouble, Place, Solution,
+};
 use strapdown::nalgebra::{UnitQuaternion, Vector3};
 
 use crate::odometry::all_sent;
@@ -309,6 +311,59 @@ fn a_program_that_begins_anew_goes_on_from_where_the_vehicle_believes_to_be() {
     let message = program.see(&peer, &truth);
     all_sent(&mut peer, &message);
     assert_eq!(peer.texts(), Vec::<String>::new());
+}
+
+/// What the vehicle says of the positions of the program.
+fn say_of_the_program(peer: &mut Peer, is_in_reserve: bool, trouble: Option<OutsideTrouble>) {
+    let mut aids = [None; 6];
+    aids[0] = Some(OutsideAid {
+        source: 197,
+        aid: Aid::Position,
+        is_in_reserve,
+        used_at_us: None,
+        trouble,
+        since_us: 0,
+    });
+    peer.say(&FromVehicle::Outside(OutsideStatus {
+        time_us: 0,
+        position_source: None,
+        gnss: None,
+        aids,
+    }));
+}
+
+/// In a corridor, a lidar misses a part of the way. The program goes on counting without it, and doesn't know.
+#[test]
+fn a_program_that_agrees_with_the_imu_again_is_lined_up_again() {
+    const CONTRADICTS: Option<OutsideTrouble> = Some(OutsideTrouble::ContradictsImu);
+    let begun = "ODOMETRY from 197 began anew: lined up with the vehicle again";
+    // Whether the vehicle only compares it afterwards. If it uses it at once, it knows no better.
+    for (is_in_reserve, is_lined_up) in [(true, true), (false, false)] {
+        let mut program = Program::with_camera();
+        let mut peer = peer(Some(START));
+        let start = program.see(&peer, &Truth::at_the_start());
+        all_sent(&mut peer, &start);
+        peer.say(&armed(Mode::Mission, 2));
+        let truth = Truth::on_the_way();
+        say(&mut peer, &truth);
+        // It has missed 4 m.
+        program.origin.x += 4.0;
+        let message = program.see(&peer, &truth);
+        say_of_the_program(&mut peer, true, CONTRADICTS);
+        peer.forget();
+        all_sent(&mut peer, &message);
+        assert_eq!(peer.texts(), Vec::<String>::new(), "it still misses something");
+
+        say_of_the_program(&mut peer, is_in_reserve, None);
+        peer.forget();
+        let fixes = all_sent(&mut peer, &message);
+        assert_eq!(peer.texts().iter().any(|text| text == begun), is_lined_up);
+        if is_lined_up {
+            assert_shows(&fixes, &truth);
+        }
+        all_sent(&mut peer, &message);
+        assert_eq!(peer.texts(), Vec::<String>::new(), "once is enough");
+    }
 }
 
 #[test]

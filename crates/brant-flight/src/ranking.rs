@@ -454,6 +454,21 @@ impl Standings {
         }
     }
 
+    /// Doubts `source`, whether or not its positions fit.
+    pub(crate) fn doubt(&mut self, source: PositionSource) {
+        if let Some(standing) = self.get_mut(source) {
+            standing.trust = Trust::Doubted;
+        }
+    }
+
+    /// What made it doubt `source` is over: it counts as one that has been away.
+    pub(crate) fn believe_again(&mut self, source: PositionSource) {
+        if let Some(standing) = self.get_mut(source) {
+            standing.trust = Trust::ComingBack;
+            standing.good_at = None;
+        }
+    }
+
     /// Whether the last position of `source` may correct the solution.
     pub(crate) fn may_correct(&self, source: PositionSource) -> bool {
         self.get(source)

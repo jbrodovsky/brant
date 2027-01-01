@@ -186,6 +186,7 @@ fn tell_aid(voice: &mut Voice, aid: &OutsideAid, out: &mut impl FnMut(Output)) {
         OutsideTrouble::Refused => "it can't be true",
         OutsideTrouble::Rejected => "it doesn't fit what the vehicle knows",
         OutsideTrouble::Unused => "the estimator doesn't take it",
+        OutsideTrouble::ContradictsImu => "it doesn't move as the IMU says",
         OutsideTrouble::LeftOut => "the vehicle's settings leave this source out",
     };
     let words = format_args!("The {what} of source {source} isn't used: {why}");

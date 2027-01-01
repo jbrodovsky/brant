@@ -35,6 +35,22 @@
 //! This needs an estimator that [reports](MeasurementReport) what became of the positions. Beside one that doesn't, no
 //! source ever leads, so all that have fitted the solution once are used all the time.
 //!
+//! # A source that misses a part of the way
+//!
+//! In a bare corridor or a tunnel, the odometry of a lidar or a camera can report too short a way, and doesn't know. It then
+//! seems to slow down when it gets there, and the IMU has felt nothing of that. So the listener compares how much further a source
+//! came in the last second than in the one before with what the IMU has measured. If the source falls behind by more than the
+//! errors of both explain, it is [in trouble](OutsideTrouble::ContradictsImu), and neither its positions nor its velocities
+//! are used. That goes on until it has the speed back that it was missing, and for another second and a half in reserve. Then it counts as a source that
+//! comes back.
+//!
+//! - **The IMU has the last word only for a while,** because its own errors grow with the square of the time. The less a source
+//!   misses, the sooner it is believed again although it still does, and after half a minute in any case.
+//! - **A jump is no such contradiction.** Odometry that is lined up anew jumps, and goes on as before.
+//! - **It takes an IMU, and an attitude that is good to about a degree,** or gravity looks like motion. An estimator on a plane, which doesn't
+//!   know how the ground leans, has no such check. Nor has an estimator with several
+//!   IMUs, a source of which only velocities come, or a fourth one.
+//!
 //! # More receivers
 //!
 //! A vehicle with several GNSS receivers sends the fixes of the first as a [`GnssFix`], and those of the others as a [`PositionFix`]
@@ -47,7 +63,7 @@
 //! # What it can't see
 //!
 //! **A source that is wrong in a believable way while no better one leads.** If it is slowly led astray, it takes the vehicle
-//! with it. Nor does the estimator know that the errors of a source stay the same from one message to the next: it takes
+//! with it. That includes one that begins to miss a part of the way little by little, and one that is wrong by less than about 1 m/s. Nor does the estimator know that the errors of a source stay the same from one message to the next: it takes
 //! them for noise. So state a deviation that has these errors in it, and send no more messages than there is news.
 
 use core::fmt;
@@ -56,10 +72,12 @@ use strapdown::nalgebra::{Matrix3, UnitQuaternion, Vector3};
 use strapdown::uom::si::f64::{Length, Velocity};
 use strapdown::uom::si::{length, velocity};
 use strapdown::{
-    Covariance, Ecef, GnssFix, LinearVelocity, MeasurementKind, MeasurementReport, Micros, NavError, NavSolution, Ned,
-    Outcome, Position, PositionFix, Quantity, Rot, SensorEvent, SensorSample, SourceId, Vec3, VelocityFix,
+    Covariance, Ecef, GnssFix, ImuIncrement, LinearVelocity, MeasurementKind, MeasurementReport, Micros, NavError,
+    NavSolution, Ned, Outcome, Position, PositionFix, Quantity, Rot, SensorEvent, SensorSample, SourceId, Vec3,
+    VelocityFix,
 };
 
+use crate::motion_check::{MotionCheck, Verdict};
 use crate::ranking::{PositionSource, SourceRanking, Standings};
 use crate::{ControlFault, NavigationFrame};
 
@@ -178,6 +196,8 @@ pub enum OutsideTrouble {
     Refused(NavError),
     /// The last message didn't fit the rest of the navigation.
     Rejected,
+    /// The source [moves in another way](self#a-source-that-misses-a-part-of-the-way) than the IMU has measured.
+    ContradictsImu,
     /// The estimator hasn't used the last message, for another reason. It may not know how.
     Unused,
 }
@@ -192,6 +212,7 @@ impl fmt::Display for OutsideTrouble {
             Self::OutOfOrder => write!(f, "it is no newer than the one before"),
             Self::Refused(error) => write!(f, "it can't be used: {error}"),
             Self::Rejected => write!(f, "it doesn't fit the rest of the navigation"),
+            Self::ContradictsImu => write!(f, "it moves in another way than the IMU says"),
             Self::Unused => write!(f, "the estimator doesn't use it"),
         }
     }
@@ -429,6 +450,7 @@ pub(crate) struct Listener {
     limits: OutsideLimits,
     memory: Memory,
     standings: Standings,
+    motion: MotionCheck,
     gnss: Option<GnssUse>,
 }
 
@@ -451,6 +473,7 @@ impl Listener {
             limits,
             memory: Memory::new(solution),
             standings,
+            motion: MotionCheck::default(),
             gnss: None,
         }
     }
@@ -488,6 +511,19 @@ impl Listener {
                 entry.note(now, Some(OutsideTrouble::Silent));
             }
         }
+    }
+
+    /// Remembers what the IMU has measured until `end`. `solution` is for that time.
+    pub(crate) fn follow_imu(&mut self, end: Micros, sample: &ImuIncrement, solution: &NavSolution) {
+        if let Ok(to_ned) = self.frame.ned_to_ecef(&solution.position).map(Rot::inverse) {
+            self.motion.follow(end, sample, solution, to_ned);
+        }
+    }
+
+    /// How far the vehicle has come by the IMU alone, and when that was.
+    #[cfg(test)]
+    pub(crate) fn imu_way(&self) -> std::string::String {
+        self.motion.latest()
     }
 
     /// Looks at a fix of GNSS that comes `now`, and says whether the estimator should get it.
@@ -591,6 +627,23 @@ impl Listener {
         let usable = entry
             .check_time(now, event.measured_at)
             .and_then(|()| self.memory.bring_forward(event, solution, &self.limits, self.frame));
+        let verdict = if usable.is_ok() {
+            self.memory
+                .compare_motion(&mut self.motion, event, solution, self.frame)
+        } else {
+            Verdict::Agrees
+        };
+        match verdict {
+            Verdict::Agrees => {}
+            Verdict::Cleared => self.standings.believe_again(ranked),
+            Verdict::Contradicts | Verdict::Proving => {
+                self.standings.doubt(ranked);
+                entry.is_in_reserve = true;
+                let trouble = (verdict == Verdict::Contradicts).then_some(OutsideTrouble::ContradictsImu);
+                entry.note(now, trouble);
+                return Ok(None);
+            }
+        }
         let checked = usable.and_then(|event| {
             if let SensorSample::Position(fix) = &event.sample {
                 self.standings
@@ -848,6 +901,27 @@ impl Memory {
             available_at: event.available_at.max(measured_at),
             sample,
         })
+    }
+
+    /// Whether the source of `event` moves as the IMU says. The memory has to reach until `solution`.
+    fn compare_motion(
+        &self,
+        motion: &mut MotionCheck,
+        event: &SensorEvent,
+        solution: &NavSolution,
+        frame: NavigationFrame,
+    ) -> Verdict {
+        let fix = match &event.sample {
+            SensorSample::Position(fix) => fix,
+            SensorSample::Velocity(fix) => return motion.last_verdict(fix.source),
+            _ => return Verdict::Agrees,
+        };
+        let to_ned = frame.ned_to_ecef(&solution.position).map(Rot::inverse);
+        let Some((then, to_ned)) = self.at(event.measured_at).zip(to_ned.ok()) else {
+            return Verdict::Agrees;
+        };
+        let place = fix.position - Rot::from_raw(then.attitude) * fix.lever_arm;
+        motion.hear(fix.source, event.measured_at, place, solution, to_ned)
     }
 
     /// Adds the way since `then`, also that of the sensor around the vehicle.
