@@ -5,6 +5,8 @@ use brant_route::{Guide, GuideConfig, Progress, Reason, RouteError, Rule, Speeds
 use brant_world::{FloorPlan, LidarConfig, LidarRobot, position};
 use std::sync::Arc;
 use strapdown::nalgebra::Vector2;
+use strapdown::uom::si::f64::Length;
+use strapdown::uom::si::length::meter;
 use strapdown_physics::Seed;
 
 use super::{Drive, config};
@@ -39,6 +41,28 @@ fn it_goes_far_beyond_its_map_and_around_what_it_sees() {
     for goal in [[25.0, 0.0], [-3.0, -4.0]] {
         assert_eq!(drive.go_to(goal, None), Progress::Arrived);
         assert!(off(&drive, goal) < 0.06, "{}", off(&drive, goal));
+    }
+}
+
+/// The goals are in the corner of a cell that is the farthest from where the robot comes from. The cell has the time to its middle, which
+/// is none at all, and so doesn't say that the robot has to go on.
+#[test]
+fn it_gets_across_a_large_cell_to_its_goal() {
+    let cells = GridConfig {
+        cell: Length::new::<meter>(0.25),
+        ..GridConfig::default()
+    };
+    let config = GuideConfig {
+        unseen: Unseen::Open,
+        ..config()
+    };
+    let mut drive = Drive {
+        guide: Guide::new(&OccupancyGrid::new(cells).unwrap(), config).unwrap(),
+        ..drive(Unseen::Open, Vec::new())
+    };
+    for goal in [[3.24, 3.24], [1.01, 1.01], [3.01, -0.76], [1.24, -2.99]] {
+        assert_eq!(drive.go_to(goal, None), Progress::Arrived, "{goal:?}");
+        assert!(off(&drive, goal) < 0.06, "{goal:?}");
     }
 }
 

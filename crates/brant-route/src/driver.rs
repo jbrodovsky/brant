@@ -1,5 +1,7 @@
 //! Follows a way, and drives around what the lidar sees.
 
+use std::f64::consts::{SQRT_2, TAU};
+
 use strapdown::PlanarPose;
 use strapdown::nalgebra::{Rotation2, Vector2, try_convert};
 use strapdown::uom::si::angle::radian;
@@ -408,8 +410,9 @@ impl Driver {
         }
         let end = robot.out_of(last.position);
         let to_goal = ways.goal() - end;
-        // The cells of the map are too coarse to say which way leads on right beside the goal.
-        let (seconds, way) = if to_goal.norm() < 2.0 * self.limits.radius {
+        // The cells of the map are too coarse to say which way leads on right beside the goal. In the same cell, they say that the robot is there.
+        let beside = (2.0 * self.limits.radius).max(ways.frame().cell * SQRT_2);
+        let (seconds, way) = if to_goal.norm() < beside {
             (to_goal.norm() / self.limits.speed, to_goal.try_normalize(BESIDE_GOAL))
         } else {
             (ways.cost_from(end, robot.position)?, ways.direction_at(end))
@@ -426,7 +429,7 @@ impl Driver {
 /// How far the robot has to turn to the right to point where it should, in radians, at most half a turn.
 fn off_heading(heading: Option<Angle>, robot: &Robot) -> f64 {
     heading.map_or(0.0, |heading| {
-        libm::remainder(heading.get::<radian>() - robot.heading, std::f64::consts::TAU)
+        libm::remainder(heading.get::<radian>() - robot.heading, TAU)
     })
 }
 

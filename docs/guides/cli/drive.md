@@ -284,7 +284,6 @@ cell_m = 0.1
 - **`unseen_ground = "open"` lets the robot go where its map says nothing.** On open ground a lidar has nothing to see, so the map never says that the
   ground is free. The robot heads for its goal, and plans a new way around whatever turns up. It also sets out without being steered around first if the floor plan has no `way`.
 - **A larger `cell_m` saves time.** The robot plans on a grid that covers everything from itself to its goal. Cells of 10 cm are enough for a yard.
-  Set `nearness_m` in `[route]` to at least the size of a cell if that is larger, or the robot can circle around its goal and give up.
 - **The robot goes on when it isn't sure of its place.** In a building, it stops if its position is good to less than 51 cm. On open ground it may
   be 50 m, as for an aircraft.
 
