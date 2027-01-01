@@ -53,6 +53,8 @@ Then put the two together, for the filters that a config makes:
 --8<-- "examples/own-block/ranging/src/lib.rs:config"
 ```
 
+`SOURCES` names the measurements that show the state, so that `brant doctor states` lists them.
+
 ### Offer it to config files
 
 The extension of your program lists the block with its key. It also simulates the sensor:
