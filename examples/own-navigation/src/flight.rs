@@ -3,8 +3,6 @@
 use std::error::Error;
 use std::iter;
 
-use brant_examples::setup::{meters, meters_per_second, place, start_sigmas};
-use brant_examples::x500::{SAMPLE, World, navigation_config, position, standing};
 use brant::strapdown::uom::si::f64::AngularVelocity;
 use brant::strapdown::uom::si::length;
 use brant::strapdown::{
@@ -15,6 +13,8 @@ use brant::{
     Commander, CommanderConfig, CommanderStatus, Disarmed, Failsafe, Mission, MissionItem, Mode, Multirotor,
     MultirotorPilot, NavigationFrame, OutsideLimits, PathFollower, Request, lost_limits, x500,
 };
+use brant_examples::setup::{meters, meters_per_second, place, start_sigmas};
+use brant_examples::x500::{SAMPLE, World, navigation_config, position, standing};
 use rand_chacha::ChaCha12Rng;
 use rand_core::SeedableRng;
 use rand_distr::{Distribution, StandardNormal};

@@ -231,9 +231,9 @@ impl Observer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use brant_examples::x500::{navigation_config, standing};
     use brant::strapdown::uom::si::f64::MagneticFluxDensity;
     use brant::strapdown::uom::si::magnetic_flux_density;
+    use brant_examples::x500::{navigation_config, standing};
 
     /// An observer of a vehicle that stands still, from the time zero on.
     fn at_rest() -> Observer {

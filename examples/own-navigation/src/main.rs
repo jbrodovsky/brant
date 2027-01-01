@@ -3,8 +3,8 @@
 use std::error::Error;
 use std::io::{Write, stdout};
 
-use brant_examples::x500::navigation_config;
 use brant::strapdown::Micros;
+use brant_examples::x500::navigation_config;
 use own_navigation::beacons::{Radio, WithBeacons};
 use own_navigation::flight::{Flight, Losses, fly};
 use own_navigation::observer::Observer;
