@@ -751,12 +751,16 @@
           "description": "Real sensors connected to a Linux computer, recorded to a `.mcap` log while navigating live.",
           "properties": {
             "gnss": {
-              "allOf": [
+              "anyOf": [
                 {
                   "$ref": "#/definitions/ReceiverConfig"
+                },
+                {
+                  "type": "null"
                 }
               ],
-              "description": "The GNSS receiver.\nUnit: none (dimensionless or a table). Default: required."
+              "default": null,
+              "description": "The GNSS receiver, if there is one. Without it, motion capture shows the position, or `start` says where the robot stands.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
             },
             "imu": {
               "allOf": [
@@ -787,19 +791,18 @@
             "start": {
               "anyOf": [
                 {
-                  "$ref": "#/definitions/StartHeadingConfig"
+                  "$ref": "#/definitions/KnownStartConfig"
                 },
                 {
                   "type": "null"
                 }
               ],
               "default": null,
-              "description": "Which way the robot points at the start. `None` if nobody knows: the estimator then finds it once the robot\nmoves.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+              "description": "Where the robot stands at the start and which way it points, as far as somebody knows. A heading that nobody states is\ntaken from motion capture without a receiver, or else found once the robot moves.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
             }
           },
           "required": [
             "kind",
-            "gnss",
             "imu"
           ],
           "type": "object"
@@ -1627,6 +1630,63 @@
           "description": "What the noise of the model is multiplied by, because the vehicle shakes it. 1 is an IMU on a table.\nUnit: none (dimensionless or a table). Default: `5.0`.",
           "format": "double",
           "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "KnownStartConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "What somebody knows of the vehicle while it stands at the start: its heading, its place, or both.\n\nA place needs all of `latitude_deg`, `longitude_deg`, `height_m` and `position_sigma_m`, and a heading both of its keys.\nWhat is stated here comes before what a sensor measures.\n\nIf the estimator fails and the vehicle may have moved or turned since, this no longer holds, and the next run starts from the sensors.",
+      "properties": {
+        "heading_deg": {
+          "description": "The heading, clockwise from north. `None` if nobody knows.\nUnit: degrees. Default: omitted; see the description for its effect.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "heading_sigma_deg": {
+          "description": "How far off that may be, as a standard deviation.\nUnit: degrees. Default: omitted; required with `heading_deg`.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "height_m": {
+          "description": "Its height above the ellipsoid.\nUnit: metres. Default: omitted; required with `latitude_deg`.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "latitude_deg": {
+          "description": "The latitude of the IMU, north positive.\nUnit: degrees. Default: omitted; the position is then measured.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "longitude_deg": {
+          "description": "Its longitude, east positive.\nUnit: degrees. Default: omitted; required with `latitude_deg`.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "position_sigma_m": {
+          "description": "How far off the place may be along each axis, as a standard deviation.\nUnit: metres. Default: omitted; required with `latitude_deg`.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
         }
       },
       "type": "object"
@@ -3109,7 +3169,7 @@
       "additionalProperties": {
         "not": {}
       },
-      "description": "The sensors that a vehicle carries. One that is `None` isn't there.\n\nSome of them are inputs: they show how the vehicle moves, and move the estimate on from one moment to the next. These\nare the [IMU](Self::imu) and [odometry](Self::odometry) from wheels or a camera, and a package needs one of them. The\nothers correct the estimate, or tell the autopilot something that the estimator doesn't use.\n\n**The autopilot of a flight moves on with an IMU, so [`run`](crate::fly::run) refuses a package without one.** To\nits estimator, the speeds of odometry are measurements like others. The robot of a [drive](crate::drive::run) uses both,\nin any mix, and no sensor but these and the lidar.\n\nOne from the ground also needs the magnetometer and GNSS, to find its heading and its place before it takes off.\n\nIn a file, a section without keys is a sensor with the defaults below. A `model` puts the numbers of a datasheet in\ntheir place, and a number that is stated wins over both.\n\n# Examples\n\n```\nuse brant_cli::config::{BaroConfig, BaroModel, GnssConfig, ImuConfig, SensorsConfig};\n\nlet file = r#\"\n    [imu]\n    noise_scale = 3.0\n\n    [gnss]\n    lever_arm_m = [0.1, 0.0, -0.2]\n\n    [baro]\n    model = \"bmp388\"\n\"#;\nlet package = SensorsConfig {\n    imu: vec![ImuConfig { noise_scale: 3.0, ..ImuConfig::default() }],\n    gnss: Some(GnssConfig { lever_arm_m: [0.1, 0.0, -0.2], ..GnssConfig::default() }),\n    baro: Some(BaroConfig { model: Some(BaroModel::Bmp388), ..BaroConfig::default() }),\n    ..SensorsConfig::default()\n};\nassert_eq!(toml::from_str::<SensorsConfig>(file)?, package);\n# Ok::<(), toml::de::Error>(())\n```",
+      "description": "The sensors that a vehicle carries. One that is `None` isn't there.\n\nSome of them are inputs: they show how the vehicle moves, and move the estimate on from one moment to the next. These\nare the [IMU](Self::imu) and [odometry](Self::odometry) from wheels or a camera, and a package needs one of them. The\nothers correct the estimate, or tell the autopilot something that the estimator doesn't use.\n\n**The autopilot of a flight moves on with an IMU, so [`run`](crate::fly::run) refuses a package without one.** To\nits estimator, the speeds of odometry are measurements like others. The robot of a [drive](crate::drive::run) uses both,\nin any mix, and no sensor but these and the lidar.\n\nNothing else is required. A vehicle without a magnetometer or GNSS is told its heading or its place before it takes off.\n\nIn a file, a section without keys is a sensor with the defaults below. A `model` puts the numbers of a datasheet in\ntheir place, and a number that is stated wins over both.\n\n# Examples\n\n```\nuse brant_cli::config::{BaroConfig, BaroModel, GnssConfig, ImuConfig, SensorsConfig};\n\nlet file = r#\"\n    [imu]\n    noise_scale = 3.0\n\n    [gnss]\n    lever_arm_m = [0.1, 0.0, -0.2]\n\n    [baro]\n    model = \"bmp388\"\n\"#;\nlet package = SensorsConfig {\n    imu: vec![ImuConfig { noise_scale: 3.0, ..ImuConfig::default() }],\n    gnss: Some(GnssConfig { lever_arm_m: [0.1, 0.0, -0.2], ..GnssConfig::default() }),\n    baro: Some(BaroConfig { model: Some(BaroModel::Bmp388), ..BaroConfig::default() }),\n    ..SensorsConfig::default()\n};\nassert_eq!(toml::from_str::<SensorsConfig>(file)?, package);\n# Ok::<(), toml::de::Error>(())\n```",
       "properties": {
         "airspeed": {
           "anyOf": [
@@ -3268,29 +3328,6 @@
       },
       "required": [
         "rate_hz"
-      ],
-      "type": "object"
-    },
-    "StartHeadingConfig": {
-      "additionalProperties": {
-        "not": {}
-      },
-      "description": "Which way the vehicle points while it stands at the start.",
-      "properties": {
-        "heading_deg": {
-          "description": "The heading in degrees, clockwise from north.\nUnit: degrees. Default: required.",
-          "format": "double",
-          "type": "number"
-        },
-        "heading_sigma_deg": {
-          "description": "How far off that may be, as a standard deviation in degrees.\nUnit: degrees. Default: required.",
-          "format": "double",
-          "type": "number"
-        }
-      },
-      "required": [
-        "heading_deg",
-        "heading_sigma_deg"
       ],
       "type": "object"
     },

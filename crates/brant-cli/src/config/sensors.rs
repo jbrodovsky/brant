@@ -26,7 +26,7 @@ use super::{ConfigError, EstimatorConfig, TagsConfig, VehicleKind, parts};
 /// its estimator, the speeds of odometry are measurements like others. The robot of a [drive](crate::drive::run) uses both,
 /// in any mix, and no sensor but these and the lidar.
 ///
-/// One from the ground also needs the magnetometer and GNSS, to find its heading and its place before it takes off.
+/// Nothing else is required. A vehicle without a magnetometer or GNSS is told its heading or its place before it takes off.
 ///
 /// In a file, a section without keys is a sensor with the defaults below. A `model` puts the numbers of a datasheet in
 /// their place, and a number that is stated wins over both.

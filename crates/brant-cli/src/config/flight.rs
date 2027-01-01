@@ -9,9 +9,9 @@ use super::sections::{numbered_sections, part_section};
 use super::sensors::SensorsSection;
 use super::{
     ArmingConfig, ConfigError, Date, EstimatorConfig, EstimatorKind, EstimatorSection, FailsafeConfig, FrameKind,
-    HasEstimator, ImuChipConfig, ImuKey, LATE_BY_DEFAULT, LocalFrameConfig, MavlinkConfig, MocapConfig,
-    NavigationConfig, Output, Read, ReceiverConfig, RoutePlanConfig, SensorsConfig, SignalsConfig, StartHeadingConfig,
-    parts, read_file_and,
+    HasEstimator, ImuChipConfig, ImuKey, KnownStartConfig, LATE_BY_DEFAULT, LocalFrameConfig, MavlinkConfig,
+    MocapConfig, NavigationConfig, Output, Read, ReceiverConfig, RoutePlanConfig, SensorsConfig, SignalsConfig, parts,
+    read_file_and,
 };
 use crate::extension::{Extended, Extension};
 
@@ -569,17 +569,18 @@ pub enum FlightSource {
     },
     /// Real sensors connected to a Linux computer, recorded to a `.mcap` log while navigating live.
     Hardware {
-        /// The GNSS receiver.
-        /// Unit: none (dimensionless or a table). Default: required.
-        gnss: ReceiverConfig,
+        /// The GNSS receiver, if there is one. Without it, motion capture shows the position, or `start` says where the vehicle stands.
+        #[serde(default)]
+        /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+        gnss: Option<ReceiverConfig>,
         /// The IMU.
         /// Unit: none (dimensionless or a table). Default: required.
         imu: ImuChipConfig,
-        /// Which way the vehicle points at the start. `None` if nobody knows: the estimator then finds it once the
-        /// vehicle moves.
+        /// Where the vehicle stands at the start and which way it points, as far as somebody knows. A heading that nobody states is
+        /// taken from motion capture without a receiver, or else found once the vehicle moves.
         #[serde(default)]
         /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
-        start: Option<StartHeadingConfig>,
+        start: Option<KnownStartConfig>,
         /// Optional OptiTrack motion capture in a surveyed hall.
         #[serde(default)]
         /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.

@@ -65,7 +65,7 @@ pub use mission::{FenceConfig, FenceError, FenceKind, FenceProblem, HeightsConfi
 pub use navigation::{FrameKind, NavigationConfig, NavigationStartConfig, OriginConfig, PoseConfig, PoseKind};
 pub use pace::{PaceControl, PaceError};
 pub(crate) use parts::files_of;
-pub use record::{ImuChipConfig, MocapConfig, MocapUp, ReceiverConfig, RecordConfig, SensorAxis, StartHeadingConfig};
+pub use record::{ImuChipConfig, KnownStartConfig, MocapConfig, MocapUp, ReceiverConfig, RecordConfig, SensorAxis};
 pub use robot::{DriveRouteConfig, LocalizationConfig, ManoeuvresConfig, MappingConfig, UnseenGround};
 pub use route::{
     GoalConfig, GroundConfig, HillConfig, InlineRouteConfig, RouteConfig, RoutePlanConfig, RouteStartConfig,

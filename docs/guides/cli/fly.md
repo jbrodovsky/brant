@@ -233,7 +233,7 @@ recording or withhold fixes, use [`brant doctor compare`](doctor.md#compare-filt
 
 ### Record hardware sensors
 
-Use [`[source] kind = "hardware"`](../vehicle/hardware.md) to record a connected GNSS receiver and IMU on Linux.
+Use [`[source] kind = "hardware"`](../vehicle/hardware.md) to record a connected IMU on Linux, with or without a GNSS receiver.
 
 ## Check the result
 

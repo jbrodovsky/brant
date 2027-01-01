@@ -136,7 +136,8 @@ the times count from the take-off:
   be.
 - **A robot on wheels can't use a magnetometer or a barometer yet,** and needs its lidar and something that shows how it moves. An aircraft in a local frame has no use for visual
   odometry yet.
-- **A recording from real hardware still needs a GNSS receiver** in `[source]`.
+- **A recording from real hardware needs an IMU**, and to navigate also a receiver, motion capture or a stated place. See
+  [Record real sensors](../vehicle/hardware.md).
 
 ## Next
 

@@ -1,7 +1,8 @@
 //! Reads the sensors of a Linux computer, navigates with them, and writes a log that can be replayed.
 //!
-//! [`record`] opens a GNSS receiver and an IMU, and listens for motion capture if [`RecordConfig`] names a Motive server.
-//! The vehicle has to stand at first. Once it has stood for 10 s and the receiver has fixes, an estimator starts. The
+//! [`record`] opens an IMU, and a GNSS receiver and motion capture if [`RecordConfig`] names them.
+//! The vehicle has to stand at first. Once it has stood for 10 s and its place is known, from a sensor or from the config, an
+//! estimator starts. The
 //! log has everything that the estimator gets and what came of it, so `brant doctor compare` can run other filters over it.
 //!
 //! **None of this has read a real device yet**, only simulated ones that send the same bytes.
@@ -17,6 +18,7 @@ mod error;
 mod mocap;
 mod navigator;
 mod notes;
+mod start;
 mod summary;
 #[cfg(test)]
 mod tests;
@@ -89,6 +91,9 @@ fn run<L: Line, S: Sensor>(
     devices.open_mocap(config.mocap.as_ref())?;
     let mut navigator = Navigator::new(config, output)?;
     tell("Let the vehicle stand, or speed up and turn if it can't. Ctrl-C ends the recording.");
+    if let Some(warning) = start::warning(config) {
+        tell(warning);
+    }
     let mut notes = Notes::default();
     while !is_over() {
         for event in devices.read(&now) {
