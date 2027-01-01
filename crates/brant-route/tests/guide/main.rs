@@ -69,8 +69,15 @@ impl Drive {
     /// Drives until the robot has arrived or given up. It never touches a wall on the way, and keeps its limits.
     fn go_to(&mut self, goal: [f64; 2], heading: Option<Angle>) -> Progress {
         self.guide.go_to(goal.into(), heading).unwrap();
+        self.go_on(|_| {})
+    }
+
+    /// Drives on until the robot has arrived or has given up, and shows itself to `watch` after each step.
+    fn go_on(&mut self, mut watch: impl FnMut(&LidarRobot)) -> Progress {
         for _ in 0..30_000 {
-            let Some(progress) = self.tick() else { continue };
+            let progress = self.tick();
+            watch(&self.robot);
+            let Some(progress) = progress else { continue };
             if matches!(progress, Progress::Arrived | Progress::GaveUp(_)) {
                 return progress;
             }
@@ -319,10 +326,11 @@ fn a_robot_with_a_wider_margin_stays_farther_from_walls() {
         drive.guide = Guide::new(&OFFICE, GuideConfig { margin, ..config() }).unwrap();
         drive.guide.go_to(ROOMS[4].into(), None).unwrap();
         let mut nearest = f64::INFINITY;
-        while drive.tick() != Some(Progress::Arrived) {
-            let clearance = drive.robot.scene().clearance(&drive.robot.pose()) - LidarRobot::radius();
+        let progress = drive.go_on(|robot| {
+            let clearance = robot.scene().clearance(&robot.pose()) - LidarRobot::radius();
             nearest = nearest.min(clearance.get::<meter>());
-        }
+        });
+        assert_eq!(progress, Progress::Arrived, "with a margin of {margin:?}");
         nearest
     };
     // The door on its way leaves 38 cm to each side.
