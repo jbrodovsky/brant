@@ -49,6 +49,7 @@ pub(crate) mod sensors;
 mod sources;
 mod start_uncertainty;
 mod summary;
+mod tape;
 pub(crate) mod timing;
 mod trust;
 mod tuning;
@@ -112,6 +113,7 @@ use parts::{AnyAttitudeLaw, AnyCourseLaw};
 use recorder::{Moment, Recorder};
 use start_uncertainty::Shown;
 use summary::FlightTotal;
+pub(crate) use tape::Recorded;
 use vehicle::{Actuators, Aerosonde, SimulatedVehicle, X500};
 use world::{SimulatorFields, Start, simulator_source};
 
@@ -226,6 +228,36 @@ fn run_as(
         VehicleKind::Multirotor => fly::<X500>(config, sources, orders, invited),
         VehicleKind::FixedWing => fly::<Aerosonde>(config, sources, orders, invited),
     }
+}
+
+/// [`run`] for a mission, which also keeps all that the autopilot is given, for a microcontroller that flies on the same.
+pub(crate) fn run_on_tape(config: &FlightConfig) -> Result<(FlightSummary, Recorded), FlightError> {
+    if config.local_frame.is_some() {
+        return Err(
+            Section::new("[navigation]").refuse("the program for a board flies on the Earth, and not in a room")
+        );
+    }
+    let Some(orders) = orders_of(config)? else {
+        let problem = "the program for a board flies from the ground to the ground, so name a mission file";
+        return Err(Section::new("[mission]").refuse(problem));
+    };
+    match config.vehicle.kind() {
+        VehicleKind::Multirotor => fly_on_tape::<X500>(config, orders),
+        VehicleKind::FixedWing => fly_on_tape::<Aerosonde>(config, orders),
+    }
+}
+
+fn fly_on_tape<V: SimulatedVehicle>(
+    config: &FlightConfig,
+    orders: Orders<'_>,
+) -> Result<(FlightSummary, Recorded), FlightError> {
+    let source = simulator_source(&config.source)?;
+    let start = Start::on_the_ground::<V>(&start_of(config, &source)?)?;
+    let setup = mission_setup::<V>(config, &source, Sources::All)?;
+    let briefing = mission::brief(&setup, &orders, &start)?;
+    let settings = tape::settings(config, &start, &briefing)?;
+    let (summary, tape) = mission::fly_on_tape(setup, orders)?;
+    Ok((summary, tape.finish(settings, config)?))
 }
 
 /// The simulated world of `config` before a mission: its x500 stands on the ground with its rotors off, in the same wind

@@ -1,0 +1,39 @@
+[package]
+name = "brant-board"
+description = "Flies a mission again on a microcontroller that was flown on a desktop computer, to compare every step."
+readme = "README.md"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+categories.workspace = true
+keywords.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "brant-board"
+test = false
+bench = false
+doc = false
+
+[features]
+# For the board that QEMU emulates instead of an STM32H743. It has the memory for a filter that goes back in time.
+emulator = []
+
+[dependencies]
+brant-flight.workspace = true
+brant-msgs.workspace = true
+postcard.workspace = true
+serde.workspace = true
+strapdown.workspace = true
+
+[target.'cfg(target_os = "none")'.dependencies]
+cortex-m = { version = "0.7", features = ["critical-section-single-core"] }
+cortex-m-rt = "0.7"
+# Reads and writes files of the computer at the other end of the debug probe.
+semihosting = { version = "0.1.27", features = ["fs", "panic-handler", "stdio"] }
+
+[lints]
+workspace = true

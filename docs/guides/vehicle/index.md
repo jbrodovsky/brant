@@ -152,4 +152,5 @@ your hardware before attempting flight, as the board step describes.
 ## Next
 
 - [Builds](builds.md): the settings behind these commands, and why.
+- [Check a mission on a board](same-on-a-board.md): the same for a config of `brant fly`, on every number of every step.
 - [Missions and failsafes](../../concepts/missions.md).
