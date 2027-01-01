@@ -19,7 +19,9 @@ use crate::config::{
     looks_like_drive, looks_like_sail, text_of,
 };
 use crate::drive::{self, DriveConfig, DriveError};
+use crate::extension::{Extended, Extension, Table};
 use crate::fly::{ErrorSource, FlightError, FlightSummary, Sources, boat, run_with};
+use crate::participation::Guest;
 use crate::study::{OwnFolder, in_parallel, trip_with_seed, with_seed};
 
 /// Why there is no budget.
@@ -131,6 +133,20 @@ impl BudgetConfig {
     ///
     /// Returns [`BudgetError::Config`] for an unreadable or invalid config, or [`BudgetError::NotSimulated`] for a recording or hardware source.
     pub fn read(path: &Path) -> Result<Self, BudgetError> {
+        Self::read_as(path, None).map(|read| read.config)
+    }
+
+    /// The same for a config in which the `extension` can have a table and a [block](crate::extension::BlockKind) of states. Also returns the
+    /// table, if the file has it.
+    ///
+    /// # Errors
+    ///
+    /// As [`read`](Self::read), and if the extension or a block has a name that is taken.
+    pub fn read_extended(path: &Path, extension: &dyn Extension) -> Result<Extended<Self>, BudgetError> {
+        Self::read_as(path, Some(extension))
+    }
+
+    fn read_as(path: &Path, extension: Option<&dyn Extension>) -> Result<Extended<Self>, BudgetError> {
         let text = text_of(path)?;
         let file: toml::Table = from_toml(path, &text)?;
         let kind = file
@@ -140,13 +156,13 @@ impl BudgetConfig {
         if matches!(kind, Some("recording" | "hardware")) {
             return Err(BudgetError::NotSimulated);
         }
-        if looks_like_sail(&file) {
-            Ok(Self::Sail(SailConfig::read(path)?))
+        Ok(if looks_like_sail(&file) {
+            SailConfig::read_as(path, None, None, extension)?.map(Self::Sail)
         } else if looks_like_drive(&file) {
-            Ok(Self::Drive(DriveFile::read(path)?))
+            DriveFile::read_as(path, None, None, extension)?.map(Self::Drive)
         } else {
-            Ok(Self::Flight(FlightConfig::read(path)?))
-        }
+            FlightConfig::read_as(path, None, None, extension)?.map(Self::Flight)
+        })
     }
 
     /// The other files that the config names, which no report may overwrite.
@@ -173,10 +189,23 @@ impl BudgetConfig {
     /// Returns a [`BudgetError`] if there are no runs, if a ground station is to command the vehicle, if a run cannot
     /// finish, or if one is over before its GNSS outage begins.
     pub fn run(&self, runs: u32) -> Result<Budget, BudgetError> {
+        self.run_as(runs, None)
+    }
+
+    /// The same with an `extension` that takes part in each run with its `table`. It is a [source of errors](ErrorSource::Extension), too.
+    ///
+    /// # Errors
+    ///
+    /// As [`run`](Self::run), and if the extension can't use its table or can't go on.
+    pub fn run_extended(&self, runs: u32, extension: &dyn Extension, table: Table) -> Result<Budget, BudgetError> {
+        self.run_as(runs, Some(&Guest { extension, table }))
+    }
+
+    fn run_as(&self, runs: u32, guest: Option<&Guest<'_>>) -> Result<Budget, BudgetError> {
         match self {
-            Self::Flight(config) => run(config, runs),
-            Self::Sail(config) => run_sail(config, runs),
-            Self::Drive(config) => run_drive(config, runs),
+            Self::Flight(config) => fly(config, runs, guest),
+            Self::Sail(config) => sail(config, runs, guest),
+            Self::Drive(config) => drive(config, runs, guest),
         }
     }
 }
@@ -332,6 +361,10 @@ impl fmt::Display for Budget {
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 pub fn run(config: &FlightConfig, runs: u32) -> Result<Budget, BudgetError> {
+    fly(config, runs, None)
+}
+
+fn fly(config: &FlightConfig, runs: u32, guest: Option<&Guest<'_>>) -> Result<Budget, BudgetError> {
     if runs == 0 {
         return Err(BudgetError::NoRuns);
     }
@@ -355,11 +388,12 @@ pub fn run(config: &FlightConfig, runs: u32) -> Result<Budget, BudgetError> {
     let sources = sources_of(
         &config.sensors_on_board(),
         config.mission.is_some() || config.route.is_some(),
+        guest.is_some(),
     );
     let measure = Measure::for_outage(gnss_outage.is_some());
     compute(first_seed, runs, measure, sources, |sources, next_seed, folder| {
         let copy = with_seed(config, next_seed, folder);
-        let summary = run_with(&copy, sources, orders.clone()).map_err(Failure::Flight);
+        let summary = run_with(&copy, sources, orders.clone(), guest).map_err(Failure::Flight);
         summary.map(PositionErrors::from)
     })
 }
@@ -374,6 +408,10 @@ pub fn run(config: &FlightConfig, runs: u32) -> Result<Budget, BudgetError> {
 /// Returns a [`BudgetError`] if there are no runs, if the config is not simulated, if a trip can't be sailed to its end,
 /// or if one is over before its GNSS outage begins.
 pub fn run_sail(config: &SailConfig, runs: u32) -> Result<Budget, BudgetError> {
+    sail(config, runs, None)
+}
+
+fn sail(config: &SailConfig, runs: u32, guest: Option<&Guest<'_>>) -> Result<Budget, BudgetError> {
     if runs == 0 {
         return Err(BudgetError::NoRuns);
     }
@@ -390,11 +428,11 @@ pub fn run_sail(config: &SailConfig, runs: u32) -> Result<Budget, BudgetError> {
     }
     let orders = boat::orders_of(config).map_err(BudgetError::Unusable)?;
     boat::check_with(config, orders.clone()).map_err(BudgetError::Unusable)?;
-    let sources = sources_of(&config.sensors_on_board(), true);
+    let sources = sources_of(&config.sensors_on_board(), true, guest.is_some());
     let measure = Measure::for_outage(gnss_outage.is_some());
     compute(first_seed, runs, measure, sources, |sources, next_seed, folder| {
         let copy = trip_with_seed(config, next_seed, folder);
-        let summary = boat::run_with(&copy, sources, orders.clone()).map_err(Failure::Flight);
+        let summary = boat::run_with(&copy, sources, orders.clone(), guest).map_err(Failure::Flight);
         summary.map(PositionErrors::from)
     })
 }
@@ -409,6 +447,10 @@ pub fn run_sail(config: &SailConfig, runs: u32) -> Result<Budget, BudgetError> {
 /// Returns a [`BudgetError`] if there are no runs, if the config is not simulated, if a ground station is to command the robot, or if a drive doesn't come to
 /// its end.
 pub fn run_drive(config: &DriveFile, runs: u32) -> Result<Budget, BudgetError> {
+    drive(config, runs, None)
+}
+
+fn drive(config: &DriveFile, runs: u32, guest: Option<&Guest<'_>>) -> Result<Budget, BudgetError> {
     if runs == 0 {
         return Err(BudgetError::NoRuns);
     }
@@ -421,7 +463,7 @@ pub fn run_drive(config: &DriveFile, runs: u32) -> Result<Budget, BudgetError> {
     let on_board = config.sensors_on_board();
     let config = DriveConfig::try_from(config).map_err(BudgetError::UnusableDrive)?;
     drive::check(&config).map_err(BudgetError::UnusableDrive)?;
-    let sources = sources_of(&on_board, true);
+    let sources = sources_of(&on_board, true, guest.is_some());
     compute(
         first_seed,
         runs,
@@ -431,7 +473,7 @@ pub fn run_drive(config: &DriveFile, runs: u32) -> Result<Budget, BudgetError> {
             let mut copy = config.clone();
             copy.seed = seed;
             folder.clone_into(&mut copy.output.folder);
-            let summary = drive::run_from(&copy, sources).map_err(|cause| Failure::Drive(cause.to_string()))?;
+            let summary = drive::run_from(&copy, sources, guest).map_err(|cause| Failure::Drive(cause.to_string()))?;
             match summary.stopped {
                 Some(why) => Err(Failure::Drive(why.to_string())),
                 None => Ok(PositionErrors {
@@ -481,7 +523,7 @@ fn compute(
 }
 
 /// The sources of errors that the estimator of a vehicle can suffer from.
-fn sources_of(on_board: &SensorsConfig, starts_on_the_ground: bool) -> Vec<ErrorSource> {
+fn sources_of(on_board: &SensorsConfig, starts_on_the_ground: bool, has_guest: bool) -> Vec<ErrorSource> {
     ErrorSource::ALL
         .into_iter()
         .filter(|source| match source {
@@ -495,6 +537,7 @@ fn sources_of(on_board: &SensorsConfig, starts_on_the_ground: bool) -> Vec<Error
             ErrorSource::SecondOdometry => on_board.odometry.len() > 1,
             ErrorSource::Lidar => on_board.lidar.is_some(),
             ErrorSource::Start => !starts_on_the_ground,
+            ErrorSource::Extension => has_guest,
         })
         .collect()
 }

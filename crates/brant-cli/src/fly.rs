@@ -74,7 +74,7 @@ use crate::config::{
     RouteConfig, RoutePlanConfig, RouteStartConfig, SignalsConfig, StartConfig, VehicleConfig, VehicleKind,
 };
 use crate::extension::{Extension, RunKind, RunStart, Table};
-use crate::participation::{Invited, Participation};
+use crate::participation::{Guest, Invited, Participation};
 use crate::plan::{PlanError, plan_mission};
 use crate::scene::{Environment, SceneRecord};
 use crate::signals::SignalRecorder;
@@ -153,7 +153,7 @@ const SHORT_FLIGHT: f64 = 1.0;
 /// ```
 pub fn run(config: &FlightConfig) -> Result<FlightSummary, FlightError> {
     let orders = orders_of(config)?;
-    run_with(config, Sources::All, orders)
+    run_with(config, Sources::All, orders, None)
 }
 
 /// Flies as [`run`] does and calls `warn` before a long simulation.
@@ -166,7 +166,7 @@ pub fn run_with_warning(config: &FlightConfig, warn: impl FnOnce(&str)) -> Resul
     if let Some(text) = warning_with(config, orders.clone())? {
         warn(&text);
     }
-    run_with(config, Sources::All, orders)
+    run_with(config, Sources::All, orders, None)
 }
 
 /// [`run`], with an [extension](crate::extension) that takes part. `table` is what the config file has for it, and
@@ -181,6 +181,15 @@ pub fn run_extended(
     extension: &dyn Extension,
     table: Table,
 ) -> Result<FlightSummary, FlightError> {
+    let guest = Guest { extension, table };
+    run_with(config, Sources::All, orders_of(config)?, Some(&guest))
+}
+
+/// Asks the `guest` to take part in the flight of `config`, if there is one.
+fn invite<'a>(config: &FlightConfig, sources: Sources, guest: Option<&Guest<'a>>) -> Result<Invited<'a>, FlightError> {
+    let Some(guest) = guest else {
+        return Ok(Invited::default());
+    };
     let source = simulator_source(&config.source)?;
     let plane = match &config.local_frame {
         Some(_) => TangentPlane::local(),
@@ -190,13 +199,9 @@ pub fn run_extended(
         kind: RunKind::Flight,
         seed: source.seed,
         plane,
+        has_errors: sources.has(ErrorSource::Extension),
     };
-    run_as(
-        config,
-        Sources::All,
-        orders_of(config)?,
-        Invited::new(extension, table, start),
-    )
+    Ok(Invited::new(guest, start))
 }
 
 /// Lets who is `invited` begin. That is for when the run is prepared, and nothing but the extension can refuse it any more.
@@ -206,13 +211,14 @@ fn take_part(invited: Invited<'_>) -> Result<Participation, FlightError> {
         .map_err(|(name, cause)| Section::new(&format!("[{name}]")).refuse(cause))
 }
 
-/// [`run`], with only these `sources` of errors and the mission already chosen.
+/// [`run`], with only these `sources` of errors, the mission already chosen, and a `guest` that takes part.
 pub(crate) fn run_with(
     config: &FlightConfig,
     sources: Sources,
     orders: Option<Orders<'_>>,
+    guest: Option<&Guest<'_>>,
 ) -> Result<FlightSummary, FlightError> {
-    run_as(config, sources, orders, Invited::default())
+    run_as(config, sources, orders, invite(config, sources, guest)?)
 }
 
 fn run_as(

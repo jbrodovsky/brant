@@ -38,7 +38,7 @@ use crate::settings;
 use crate::setup::{self, FileKind};
 use crate::signals::{self, LoopRecord};
 use crate::states;
-use crate::study::StudyConfig;
+use crate::study::Study;
 use crate::tags::{self, LOCATION_HEADS};
 use crate::timing::{self, Timing};
 use brant_doctor::{Severity, report};
@@ -1200,14 +1200,14 @@ fn execute_doctor(command: &DoctorCommand, extension: Option<&dyn Extension>) ->
             json,
             ..
         } => {
-            let loaded = StudyConfig::read(config)?;
+            let loaded = Study::read(config, extension)?;
             let reports = Reports::new(config, &loaded, html.as_deref(), json.as_deref())?;
             let budget = covariance::error_budget(&loaded)?;
             let text = covariance::text_of(&budget);
             reports.write("Error budget over time", text, &results::budget_over_time(&budget))?
         }
         DoctorCommand::Observe { config, html, json } => {
-            let loaded = StudyConfig::read(config)?;
+            let loaded = Study::read(config, extension)?;
             let reports = Reports::new(config, &loaded, html.as_deref(), json.as_deref())?;
             let observed = covariance::observe(&loaded)?;
             reports.write(
@@ -1222,14 +1222,14 @@ fn execute_doctor(command: &DoctorCommand, extension: Option<&dyn Extension>) ->
             runs,
             html,
             json,
-        } => budget_by_runs(config, *runs, html.as_deref(), json.as_deref())?,
+        } => budget_by_runs(config, *runs, html.as_deref(), json.as_deref(), extension)?,
         DoctorCommand::Consistency {
             config,
             runs,
             html,
             json,
         } => {
-            let loaded = StudyConfig::read(config)?;
+            let loaded = Study::read(config, extension)?;
             let reports = Reports::new(config, &loaded, html.as_deref(), json.as_deref())?;
             let study = consistency::consistency(&loaded, *runs)?;
             reports.write(
@@ -1245,9 +1245,9 @@ fn execute_doctor(command: &DoctorCommand, extension: Option<&dyn Extension>) ->
             html,
             json,
         } => {
-            let loaded = StudyConfig::read(config)?;
+            let loaded = Study::read(config, extension)?;
             let reports = Reports::new(config, &loaded, html.as_deref(), json.as_deref())?;
-            let study = consistency::sensitivity(config, key, numbers, *runs)?;
+            let study = consistency::sensitivity(config, key, numbers, *runs, extension)?;
             reports.write(
                 "Sensitivity to a number",
                 study.to_string(),
@@ -1314,11 +1314,21 @@ fn budget_by_runs(
     runs: u32,
     html: Option<&Path>,
     json: Option<&Path>,
+    extension: Option<&dyn Extension>,
 ) -> Result<Results, Box<dyn Error>> {
     check_config_reports([html, json], config)?;
-    let loaded = budget::BudgetConfig::read(config)?;
+    let (loaded, table) = match extension {
+        Some(extension) => {
+            let read = budget::BudgetConfig::read_extended(config, extension)?;
+            (read.config, read.table)
+        }
+        None => (budget::BudgetConfig::read(config)?, None),
+    };
     check_report_paths([html, json], &loaded.files())?;
-    let summary = loaded.run(runs)?;
+    let summary = match extension.zip(table) {
+        Some((extension, table)) => loaded.run_extended(runs, extension, table)?,
+        None => loaded.run(runs)?,
+    };
     let text = summary.to_string();
     if let Some(path) = html {
         doctor::write_summary_html("Sensor error budget", &text, config, path)?;
@@ -1340,12 +1350,12 @@ impl<'a> Reports<'a> {
     /// Checks that no report would overwrite the `config`, a file that it names, or the other report.
     fn new(
         config: &'a Path,
-        loaded: &StudyConfig,
+        loaded: &Study<'_>,
         html: Option<&'a Path>,
         json: Option<&'a Path>,
     ) -> Result<Self, Box<dyn Error>> {
         check_config_reports([html, json], config)?;
-        check_report_paths([html, json], &loaded.files())?;
+        check_report_paths([html, json], &loaded.config().files())?;
         Ok(Self { config, html, json })
     }
 

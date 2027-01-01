@@ -87,7 +87,10 @@ impl Extension for Beacons {
         if start.plane.is_local() {
             return Err("the beacons need the Earth, and not a local frame".into());
         }
-        let settings: Settings = table.try_into()?;
+        let mut settings: Settings = table.try_into()?;
+        if !start.has_errors {
+            settings.offset_m = 0.0;
+        }
         let interval = Micros::from_seconds(settings.interval_s).filter(|interval| interval.0 > 0);
         let beacon = |[north, east, down]: &[f64; 3]| {
             start
@@ -100,6 +103,7 @@ impl Extension for Beacons {
             next: Micros(0),
             turn: 0,
             random: ChaCha12Rng::seed_from_u64(start.seed),
+            has_noise: start.has_errors,
             settings,
         }))
     }
@@ -114,6 +118,7 @@ struct Radio {
     /// The place in the list of the beacon that comes next.
     turn: usize,
     random: ChaCha12Rng,
+    has_noise: bool,
     settings: Settings,
 }
 
@@ -128,7 +133,11 @@ impl Participant for Radio {
             return Ok(());
         };
         self.turn = (self.turn + 1) % self.beacons.len();
-        let noise: f64 = StandardNormal.sample(&mut self.random);
+        let noise: f64 = if self.has_noise {
+            StandardNormal.sample(&mut self.random)
+        } else {
+            0.0
+        };
         let distance = (step.state.position - *beacon).si().norm();
         let range = Range {
             beacon: *beacon,
