@@ -24,9 +24,9 @@ use crate::consistency;
 use crate::covariance;
 use crate::diagram::{Sheet, Viewer};
 use crate::doctor;
-use crate::drive::{self, DriveConfig, DriveReplayConfig, Stopped};
+use crate::drive::{self, DriveConfig, DriveReplayConfig};
 use crate::extension::{BlockKind, Extended, Extension, Table};
-use crate::fly::{self, FlightError, FlightSummary};
+use crate::fly::{self, FlightError, FlightSummary, Medium};
 use crate::outage::{self, OutageConfig};
 use crate::poses::{self, PoseAxes, PoseTiming, PosesConfig};
 use crate::record;
@@ -161,6 +161,9 @@ enum Command {
         /// target/replay with --replay).
         #[arg(short, long, value_name = "FOLDER")]
         output: Option<PathBuf>,
+        /// Write how it went as JSON to this file, too. Also if the drive ends badly.
+        #[arg(long, value_name = "FILE.json")]
+        json: Option<PathBuf>,
         /// Obey lines on the standard input while it runs: `pause`, `go on`, `speed 4` for four seconds in one, and `stop`. If the
         /// input ends, the run stops, too. It is for a program that starts this one, and needs `[mavlink]` in the config.
         #[arg(long)]
@@ -623,6 +626,7 @@ fn execute(command: &Command, extension: Option<&dyn Extension>) -> Result<Resul
             rooms,
             seed,
             output,
+            json,
             pace_from_stdin,
         } => execute_drive(
             config.as_deref(),
@@ -636,6 +640,7 @@ fn execute(command: &Command, extension: Option<&dyn Extension>) -> Result<Resul
             to,
             rooms.as_deref(),
             output.as_deref(),
+            json.as_deref(),
         )?
         .into(),
         Command::Sail {
@@ -864,6 +869,7 @@ fn execute_fly(
         FlightSource::Simulator { seed: config_seed, .. } => {
             replace(config_seed, simulated.seed);
             check_mission_path(loaded.route.is_some(), &loaded.output, &own, json)?;
+            check_outputs(json, &loaded.output, &fly::outputs(Medium::Air))?;
             fly_as(&loaded, simulated.extension.zip(table), json)
         }
         FlightSource::Recording { path, date, align } => {
@@ -902,6 +908,7 @@ fn execute_drive(
     to: &[PlaceConfig],
     rooms: Option<&Path>,
     output: Option<&Path>,
+    json: Option<&Path>,
 ) -> Result<String, Box<dyn Error>> {
     if simulated.frame.is_some() && replay.is_some() {
         return Err("choose a navigation frame only for a simulation".into());
@@ -924,8 +931,11 @@ fn execute_drive(
         DriveSource::Hardware { .. } => None,
     };
     let own = config.map_or_else(Vec::new, files_of);
-    let protected: Vec<_> = own.iter().map(PathBuf::as_path).chain(source_file).collect();
-    let tag_report = prepare_tags(loaded.sensors.as_ref(), &loaded.output, &protected, None)?;
+    let map = loaded.map.as_ref().map(|map| map.file.as_path());
+    let files = own.iter().map(PathBuf::as_path);
+    let protected: Vec<_> = files.chain(source_file).chain(map).collect();
+    check_report_paths([json], &protected)?;
+    let tag_report = prepare_tags(loaded.sensors.as_ref(), &loaded.output, &protected, json)?;
     obey_stdin(simulated.is_paced_from_stdin, loaded.mavlink.as_ref())?;
     let result = match &mut loaded.source {
         DriveSource::Simulator {
@@ -936,7 +946,8 @@ fn execute_drive(
             replace(&mut loaded.goal, (!to.is_empty()).then(|| to.to_vec()));
             replace(config_seed, simulated.seed);
             *config_rooms = rooms.map(Path::to_owned).or_else(|| config_rooms.take());
-            drive_as(&DriveConfig::try_from(&loaded)?, simulated.extension.zip(table))
+            check_outputs(json, &loaded.output, &drive::OUTPUTS)?;
+            drive_as(&DriveConfig::try_from(&loaded)?, simulated.extension.zip(table), json)
         }
         DriveSource::Recording { .. } => {
             if !to.is_empty() {
@@ -949,15 +960,15 @@ fn execute_drive(
                 return Err("--seed is only for a simulated drive".into());
             }
             let replay_config = DriveReplayConfig::try_from(&loaded)?;
-            let outputs: Vec<_> = ["replay.mcap", "track.svg", "map.yaml", "map.pgm"]
-                .map(|name| replay_config.output.folder.join(name))
-                .into_iter()
-                .collect();
             let protected: Vec<_> = own.iter().map(PathBuf::as_path).collect();
-            for path in &outputs {
-                check_report_paths([Some(path.as_path())], &protected)?;
+            for name in drive::replay::OUTPUTS {
+                check_report_paths([Some(&replay_config.output.folder.join(name))], &protected)?;
             }
+            check_outputs(json, &replay_config.output, &drive::replay::OUTPUTS)?;
             let summary = drive::replay::run(&replay_config)?;
+            if let Some(path) = json {
+                results::write(&results::drive_replay(&summary), path)?;
+            }
             Ok(with_folder(summary, &replay_config.output))
         }
         DriveSource::Hardware {
@@ -976,7 +987,7 @@ fn execute_drive(
                 mocap: *mocap,
                 estimator: loaded.estimator.ok_or("hardware drive needs an estimator")?,
             };
-            record_vehicle(&devices, &loaded.output, "drive.mcap", config, None)
+            record_vehicle(&devices, &loaded.output, "drive.mcap", config, json)
         }
     };
     finish_vehicle(result, tag_report)
@@ -1032,6 +1043,7 @@ fn execute_sail(
         SailSource::Simulator { seed: config_seed, .. } => {
             replace(config_seed, simulated.seed);
             check_mission_path(loaded.route.is_some(), &loaded.output, &own, json)?;
+            check_outputs(json, &loaded.output, &fly::outputs(Medium::Water))?;
             sail_as(&loaded, simulated.extension.zip(table), json)
         }
         SailSource::Recording { path, date, align } => {
@@ -1306,6 +1318,12 @@ fn check_config_reports<const COUNT: usize>(
     check_report_paths(reports, &files.iter().map(PathBuf::as_path).collect::<Vec<_>>())
 }
 
+/// Checks that the `report` replaces none of the files with these `names` that the run itself writes.
+fn check_outputs(report: Option<&Path>, output: &Output, names: &[&str]) -> Result<(), Box<dyn Error>> {
+    let files: Vec<_> = names.iter().map(|name| output.folder.join(name)).collect();
+    check_report_paths([report], &files.iter().map(PathBuf::as_path).collect::<Vec<_>>())
+}
+
 /// Keeps a generated mission file separate from the `inputs` of the run and the JSON summary.
 fn check_mission_path(
     planned: bool,
@@ -1557,25 +1575,25 @@ fn examine(
 }
 
 /// Drives as `config` says. Returns the summary, or prints it if the robot didn't get everywhere without touching something.
-fn drive_as(config: &DriveConfig, extension: Option<(&dyn Extension, Table)>) -> Result<String, Box<dyn Error>> {
+fn drive_as(
+    config: &DriveConfig,
+    extension: Option<(&dyn Extension, Table)>,
+    json: Option<&Path>,
+) -> Result<String, Box<dyn Error>> {
     tell_of(config.mavlink.as_ref())?;
     let summary = match extension {
         Some((extension, table)) => drive::run_extended(config, extension, table),
         None => drive::run(config),
     }?;
+    if let Some(path) = json {
+        results::write(&results::drive(&summary), path)?;
+    }
     let text = with_folder(&summary, &config.output);
-    if summary.is_success() {
+    let Some(bad_end) = summary.bad_end() else {
         return Ok(text);
-    }
+    };
     print_to(io::stdout().lock(), &text)?;
-    Err(match &summary.stopped {
-        Some(why @ Stopped::StillArmed) => format!("the drive has no end: {why}"),
-        Some(why) if summary.is_commanded => format!("the robot stopped: {why}"),
-        Some(why) => format!("the robot stopped before its last goal: {why}"),
-        None if summary.is_commanded => "the robot touched something".to_owned(),
-        None => "the robot gave a goal up or touched something".to_owned(),
-    }
-    .into())
+    Err(bad_end.into())
 }
 
 /// Locates the vehicle in each configured picture before running the vehicle command.

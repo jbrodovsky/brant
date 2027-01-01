@@ -109,6 +109,7 @@ pub use error::DriveError;
 pub use finder::MAP;
 pub use replay::{DriveReplayConfig, DriveReplaySummary};
 pub use summary::{DockSummary, DriveSummary, FloorSummary, GoalSummary, GuardSummary, Stopped};
+pub(crate) use summary::{why_gave_up, why_gave_up_dock};
 pub use sweep::{Area, Sweep};
 
 use finder::{Finder, Fixes};
@@ -118,6 +119,8 @@ use summary::ErrorTotal;
 
 /// How long the robot stands still at first, in steps of its simulation.
 const STEPS_AT_REST: u32 = 20;
+/// The names of all files that a drive writes.
+pub(crate) const OUTPUTS: [&str; 5] = ["drive.mcap", "track.svg", "map.record", "map.yaml", "map.pgm"];
 /// How long back it knows how it has moved. A turn of the lidar takes a tenth of a second.
 const HISTORY: Micros = Micros(500_000);
 /// What the guide says counts for so long after the last scan. The collision guard waits as long.
@@ -922,6 +925,12 @@ impl<'a> Drive<'a> {
     }
 }
 
+/// How long the way through these places is, which are in metres.
+fn driven(places: &[Vector2<f64>]) -> Length {
+    let steps = places.iter().zip(places.iter().skip(1));
+    Length::new::<meter>(steps.map(|(from, to)| (to - from).norm()).sum())
+}
+
 /// A place of a round robot. Its heading makes no difference to what it touches.
 fn pose_at(place: Vector2<f64>) -> PlanarPose {
     PlanarPose {
@@ -1132,6 +1141,7 @@ impl Drive<'_> {
             score: self.score.score(),
             guard: self.guarded,
             extension: self.participation.summary(),
+            driven: driven(&places),
             nearest,
             touched,
         })

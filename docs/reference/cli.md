@@ -141,6 +141,9 @@ Options:
   -o, --output <FOLDER>
           The folder for the results, instead of the one in the config. Without a config, it is target/drive (or target/replay with --replay)
 
+      --json <FILE.json>
+          Write how it went as JSON to this file, too. Also if the drive ends badly
+
       --pace-from-stdin
           Obey lines on the standard input while it runs: `pause`, `go on`, `speed 4` for four seconds in one, and `stop`. If the input ends, the run stops, too. It is for a program that starts this one, and needs `[mavlink]` in the config
 
