@@ -75,16 +75,16 @@ cargo run --release -p brant-examples --example job
   59 s: drives
   69 s: stuck: forgets what it saw
   69 s: drives
-  82 s: stuck: backs up
+  83 s: stuck: backs up
   84 s: drives
   94 s: stuck: looks around
- 100 s: drives
- 110 s: stuck: waits 10 s
- 120 s: drives
- 130 s: stuck: waits 30 s
- 160 s: drives
- 170 s: leaves out stop 2: NoWay
- 170 s: drives
+ 101 s: drives
+ 111 s: stuck: waits 10 s
+ 121 s: drives
+ 131 s: stuck: waits 30 s
+ 161 s: drives
+ 171 s: leaves out stop 2: NoWay
+ 171 s: drives
  190 s: is at stop 3
  190 s: is done
 ```
@@ -201,7 +201,7 @@ cargo run --release -p brant-examples --example cover
 ```text
 round   stops   given up    done     time
     1      84          0  97.5 %    517 s
-    2      10          0  98.4 %    586 s
+    2      10          0  98.5 %    586 s
 drove 119 m
 ```
 
