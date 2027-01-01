@@ -3,7 +3,7 @@
 //! The vehicle stands still until it knows how it is turned and where it is. Then the program at the other end of the
 //! [line](super::link) has it armed. The log begins there, because that is where the flight's estimator begins.
 
-use std::cell::Cell;
+use std::cell::RefCell;
 use std::mem;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -35,11 +35,12 @@ use super::mission_total::{Medium, MissionTotal};
 use super::mission_vehicle::{Hold, MissionVehicle, PilotActuators, World};
 use super::navigation::{AnyAligner, EstimatorSetup, Navigation, Starts};
 use super::odometry::check_origin;
-use super::parts::AnyCourseLaw;
+use super::parts::{AnyCourseLaw, course_law};
 use super::recorder::{Moment, Recorder};
 use super::sources::{ErrorSource, Sources};
 use super::start_uncertainty::{LONGEST_SEARCH, Shown, finds_north, unknown_heading};
 use super::summary::{FlightSummary, FlightTotal};
+use super::tape::Tape;
 use super::trust::limits;
 use super::tuning::Tuning;
 use super::world::{Outages, Start};
@@ -49,10 +50,12 @@ use crate::config::{
     ArmingConfig, EstimatorConfig, FailsafeConfig, GuidanceConfig, MavlinkConfig, MissionConfig, MissionSource, Output,
     SignalsConfig,
 };
+use crate::imu_noise::ImuNoiseRecord;
 use crate::participation::{Invited, Participation};
 use crate::plan::{PlanError, write_mission};
 use crate::scene::{FenceVolumes, PlannedPath, SceneRecord};
 use crate::signals::SignalRecorder;
+use brant_board::Plain as _;
 use strapdown_cli::log::FlightTruth;
 use strapdown_cli::magnetic_field::earth_magnetic_field;
 
@@ -206,6 +209,57 @@ pub(super) fn fly<V: MissionVehicle>(
     flight.fly()
 }
 
+/// Flies as `orders` say, and also returns the law by which the vehicle followed its paths and all that its autopilot was
+/// given.
+pub(super) fn fly_on_tape<V: MissionVehicle>(
+    setup: Setup<'_, V>,
+    orders: Orders<'_>,
+) -> Result<(FlightSummary, Tape), FlightError> {
+    let tape = Rc::new(RefCell::new(Tape::default()));
+    let mut flight = MissionFlight::<V>::prepare(setup, orders)?;
+    tape.borrow_mut().keep_fences(flight.commander.fences());
+    flight.tape = Some(Rc::clone(&tape));
+    let summary = flight.fly()?;
+    Ok((summary, tape.take()))
+}
+
+/// What a commander on the Earth is told before a mission, beside what the config says.
+pub(super) struct Briefing {
+    pub(super) fences: Fences,
+    pub(super) law: AnyCourseLaw,
+    pub(super) start: ToldStart,
+    pub(super) start_sigmas: StartSigmas,
+    pub(super) health_limits: HealthLimits,
+    pub(super) lost_limits: LostLimits,
+}
+
+/// That for what `orders` say, where the vehicle starts on the ground at `start`.
+pub(super) fn brief<V: MissionVehicle>(
+    setup: &Setup<'_, V>,
+    orders: &Orders<'_>,
+    start: &Start,
+) -> Result<Briefing, FlightError> {
+    let fences = match orders {
+        Orders::File(source) => read::<V>(source, setup.site.origin())?.1,
+        Orders::Planned(mission) => build::<V>("[route]", mission, setup.site.origin())?.1,
+        Orders::GroundStation(..) => {
+            return Err(Section::new("[mavlink]").refuse("nobody can say twice the same over it: name a mission file"));
+        }
+    };
+    let guidance = Section::new("[guidance]");
+    let laws = V::path_laws(setup.speed()).map_err(|fault| guidance.refuse(fault))?;
+    let law = course_law(setup.guidance, &laws)?;
+    let (start, health_limits, lost_limits) = start_and_limits(setup, start)?;
+    Ok(Briefing {
+        fences,
+        law,
+        start,
+        start_sigmas: setup.start_sigmas,
+        health_limits,
+        lost_limits,
+    })
+}
+
 /// How long the mission should take at this `speed`. That of a ground station isn't known, and counts as none.
 pub(super) fn expected<V: MissionVehicle>(
     origin: FenceOrigin,
@@ -240,7 +294,7 @@ pub(super) fn check<V: MissionVehicle>(setup: &Setup<'_, V>, orders: Orders<'_>)
     if let Some(camera) = &setup.estimator.sensors.camera {
         film::camera(camera, &setup.around, setup.seed)?;
     }
-    commander(setup, Rc::new(Cell::new(None)))?;
+    commander(setup, EstimatorStart::default())?;
     Ok(())
 }
 
@@ -367,8 +421,8 @@ struct MissionFlight<V: MissionVehicle> {
     is_free: bool,
     /// When the vehicle said for the last time that it stands on the ground.
     last_on_the_ground: Micros,
-    /// Where the estimator of the flight started.
-    estimator_start: Rc<Cell<Option<StartState>>>,
+    /// What the estimator of the flight began with, until the log has it.
+    estimator_start: EstimatorStart,
     /// Which errors the sensors have.
     sources: Sources,
     outages: Outages,
@@ -394,6 +448,8 @@ struct MissionFlight<V: MissionVehicle> {
     /// When the mission was planned from `[route]`, written to `mission.toml` in `output_folder` on completion.
     planned_mission: Option<std::sync::Arc<MissionConfig>>,
     output_folder: PathBuf,
+    /// Keeps what the autopilot is given, if somebody wants that.
+    tape: Option<Rc<RefCell<Tape>>>,
 }
 
 impl<V: MissionVehicle> MissionFlight<V> {
@@ -424,7 +480,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
         };
         setup.check_room()?;
         setup.check_estimator()?;
-        let estimator_start = Rc::new(Cell::new(None));
+        let estimator_start = EstimatorStart::default();
         let (mut commander, longest_wait) = commander(&setup, Rc::clone(&estimator_start))?;
         let guidance = Section::new("[guidance]");
         let laws = V::path_laws(setup.speed()).map_err(|fault| guidance.refuse(fault))?;
@@ -489,6 +545,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
             },
             planned_mission,
             output_folder: output.folder.clone(),
+            tape: None,
         })
     }
 
@@ -522,7 +579,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
     }
 
     fn wait_and_fly(&mut self) -> Result<(), BadEnd> {
-        while self.estimator_start.get().is_none() {
+        while self.estimator_start.borrow().is_none() {
             self.step()?;
             if self.expected.is_some() && self.world.time() >= self.longest_wait {
                 return Err(BadEnd::NotReady {
@@ -572,13 +629,19 @@ impl<V: MissionVehicle> MissionFlight<V> {
 
     /// The estimator has just been made, so the log begins.
     fn begin_log(&mut self) -> Result<(), BadEnd> {
-        let Some(start) = self.estimator_start.get() else {
+        let Some(Begun { start, noise }) = self.estimator_start.take() else {
             return Ok(());
         };
         self.plane = self.frame.plane_at(&start.position)?;
         self.total.begin(start.time);
         self.recorder.start(&start, &self.world.state().position, &[])?;
         self.has_log = true;
+        if let Some(tape) = &self.tape {
+            tape.borrow_mut().begin(start);
+        }
+        if let Some(noise) = &noise {
+            self.recorder.add_noise(noise)?;
+        }
         self.record_scene(start.time)?;
         let items = self.participation.introduce(start.time)?;
         Ok(self.recorder.add_items(&items)?)
@@ -673,6 +736,13 @@ impl<V: MissionVehicle> MissionFlight<V> {
         }
         let mut reports = Vec::new();
         let output = self.commander.step(time, &events, &mut |report| reports.push(report));
+        if let Some(tape) = &self.tape {
+            let solution = self.commander.estimator().map(Estimator::solution);
+            let actuators = V::for_log(&output.actuators).plain();
+            let mut tape = tape.borrow_mut();
+            tape.give(time, &events);
+            tape.take(time, &output.status, actuators, solution.as_ref());
+        }
         if let CommanderStatus::Armed(armed) = &output.status {
             self.part = FlightPart::Item(armed.stage.item);
             let said = brant::msgs::status(time, &output.status);
@@ -688,6 +758,9 @@ impl<V: MissionVehicle> MissionFlight<V> {
             self.total.note_noise(noisy);
         }
         self.from_outside = self.link.exchange(time, &output.status, &mut self.commander)?;
+        if let Some(tape) = &self.tape {
+            tape.borrow_mut().hear(self.link.heard());
+        }
         self.tune();
         self.let_go_if_ready(time, &output.status)?;
         self.world.command(&V::for_world(&output.actuators))?;
@@ -903,6 +976,16 @@ fn check_most_imu_noise(config: &ArmingConfig) -> Result<(), FlightError> {
     Ok(())
 }
 
+/// What an estimator began with.
+struct Begun {
+    start: StartState,
+    /// The noise of the IMUs that it was told. `None` in a local frame, where it is the stated one.
+    noise: Option<ImuNoiseRecord>,
+}
+
+/// What the newest estimator began with, for whoever begins the log.
+type EstimatorStart = Rc<RefCell<Option<Begun>>>;
+
 /// What of a commander isn't the same on the Earth and in a local frame.
 struct FrameParts<P> {
     pilot: P,
@@ -920,11 +1003,11 @@ struct FrameParts<P> {
 /// to `estimator_start`.
 fn commander<V: MissionVehicle>(
     setup: &Setup<'_, V>,
-    estimator_start: Rc<Cell<Option<StartState>>>,
+    estimator_start: EstimatorStart,
 ) -> Result<(AnyCommander<V>, Micros), FlightError> {
     let guidance = Section::new("[guidance]");
     let laws = V::path_laws(setup.speed()).map_err(|fault| guidance.refuse(fault))?;
-    let follower = PathFollower::new(AnyCourseLaw::new(setup.guidance, &laws)?);
+    let follower = PathFollower::new(course_law(setup.guidance, &laws)?);
     let parts = match &setup.site {
         Site::OnTheEarth(start, pilot) => parts_on_the_earth(setup, start, pilot, estimator_start)?,
         Site::Local(site) => parts_in_a_local_frame(setup, site, estimator_start)?,
@@ -954,9 +1037,9 @@ fn commander<V: MissionVehicle>(
 }
 
 /// Where a vehicle on the Earth has its start from: from its sensors, or else from whoever puts it there.
-struct ToldStart {
-    position_from: PositionOrigin,
-    heading_from: HeadingOrigin,
+pub(super) struct ToldStart {
+    pub(super) position_from: PositionOrigin,
+    pub(super) heading_from: HeadingOrigin,
 }
 
 impl ToldStart {
@@ -996,18 +1079,12 @@ impl ToldStart {
     }
 }
 
-fn parts_on_the_earth<V: MissionVehicle>(
+/// What a vehicle on the Earth is told of its start, and how uncertain it may be there and in flight.
+fn start_and_limits<V: MissionVehicle>(
     setup: &Setup<'_, V>,
     start: &Start,
-    pilot: &V::Pilot,
-    estimator_start: Rc<Cell<Option<StartState>>>,
-) -> Result<FrameParts<V::Pilot>, FlightError> {
-    check_most_imu_noise(setup.arming)?;
-    setup.estimator.check_scheme()?;
+) -> Result<(ToldStart, HealthLimits, LostLimits), FlightError> {
     let section = Section::new("[estimator]");
-    // The alignment finds the heading with it, also for an estimator that doesn't use the magnetometer in flight.
-    let field = earth_magnetic_field(&start.place.to_ecef(), world::date(setup.estimator.date)?);
-    let field = field.map_err(|error| Section::new("[source]").refuse(error))?;
     let settings = setup.estimator.settings();
     let noises: Result<Vec<_>, _> = settings.iter().map(|imu| Ok(imu.ins_config()?.noise)).collect();
     let noises = noises.map_err(|error: NavError| section.refuse(error))?;
@@ -1019,6 +1096,23 @@ fn parts_on_the_earth<V: MissionVehicle>(
         .iter()
         .all(|noise| finds_north(noise, gyro_bias, latitude, most_heading));
     let told = ToldStart::new(setup, &start.plane, all_find_north);
+    Ok((told, health_limits, lost_limits))
+}
+
+fn parts_on_the_earth<V: MissionVehicle>(
+    setup: &Setup<'_, V>,
+    start: &Start,
+    pilot: &V::Pilot,
+    estimator_start: EstimatorStart,
+) -> Result<FrameParts<V::Pilot>, FlightError> {
+    check_most_imu_noise(setup.arming)?;
+    setup.estimator.check_scheme()?;
+    let section = Section::new("[estimator]");
+    // The alignment finds the heading with it, also for an estimator that doesn't use the magnetometer in flight.
+    let field = earth_magnetic_field(&start.place.to_ecef(), world::date(setup.estimator.date)?);
+    let field = field.map_err(|error| Section::new("[source]").refuse(error))?;
+    let settings = setup.estimator.settings();
+    let (told, health_limits, lost_limits) = start_and_limits(setup, start)?;
     let align = |settings: &EstimatorConfig| {
         let ins = InsConfig {
             magnetic_field: Some(field),
@@ -1040,7 +1134,10 @@ fn parts_on_the_earth<V: MissionVehicle>(
     let date = setup.estimator.date;
     let make_estimator: MakeEstimator = Box::new(move |starts| {
         let estimator = Navigation::new(&settings, starts, date)?;
-        estimator_start.set(Some(*starts.as_ref()));
+        estimator_start.replace(Some(Begun {
+            start: *starts.as_ref(),
+            noise: Some(starts.noise(&settings)?),
+        }));
         Ok(estimator)
     });
     Ok(FrameParts {
@@ -1085,7 +1182,7 @@ fn check_noise_is_stated(config: &ArmingConfig) -> Result<(), FlightError> {
 fn parts_in_a_local_frame<V: MissionVehicle>(
     setup: &Setup<'_, V>,
     site: &LocalSite<V::Pilot>,
-    estimator_start: Rc<Cell<Option<StartState>>>,
+    estimator_start: EstimatorStart,
 ) -> Result<FrameParts<V::Pilot>, FlightError> {
     let style = &site.style;
     let noise = LocalNavigation::noise(setup.estimator.config)?;
@@ -1101,7 +1198,10 @@ fn parts_in_a_local_frame<V: MissionVehicle>(
             }
             LocalNavigation::OnWater => Navigation::Planar(Box::new(LocalNavigation::on_water(start)?)),
         };
-        estimator_start.set(Some(*start));
+        estimator_start.replace(Some(Begun {
+            start: *start,
+            noise: None,
+        }));
         Ok(navigation)
     });
     check_noise_is_stated(setup.arming)?;

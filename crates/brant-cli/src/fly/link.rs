@@ -4,6 +4,8 @@
 //! and has the vehicle armed when that is ready. In its place, a [`GroundStation`] can bring what a person wants. Here both run in one program, but **every message goes over the line as
 //! bytes**, as it would on a real vehicle.
 
+use std::mem;
+
 use brant::msgs::{Decides, Received, VehicleEnd, upload};
 use brant::{CommanderStatus, Mission};
 use brant_msgs::message::{self, Doubts, Manoeuvre, Refusal, Request, RequestAnswer, Solution};
@@ -59,6 +61,8 @@ pub(crate) struct Link {
     reader: Reader,
     watch: Watch,
     to_linux: Vec<u8>,
+    /// What came for the vehicle at the last exchange.
+    heard: Vec<u8>,
     status: Timer,
     solution: Timer,
     outside: Timer,
@@ -83,6 +87,7 @@ impl Link {
             reader: Reader::new(),
             watch: Watch::default(),
             to_linux: Vec::new(),
+            heard: Vec::new(),
             status: Timer::default(),
             solution: Timer::default(),
             outside: Timer::default(),
@@ -93,6 +98,11 @@ impl Link {
     /// What is known of the vehicle at the other end.
     pub(crate) const fn watch(&self) -> &Watch {
         &self.watch
+    }
+
+    /// The bytes that the vehicle got at the last [`exchange`](Self::exchange).
+    pub(crate) fn heard(&self) -> &[u8] {
+        &self.heard
     }
 
     /// From now on, the vehicle only speaks.
@@ -140,21 +150,23 @@ impl Link {
             LinuxEnd::Companion(companion) => companion.listen(now, &messages)?,
             LinuxEnd::GroundStation(ground_station) => ground_station.exchange(now, &messages),
         };
-        let mut to_vehicle = Vec::new();
+        self.heard.clear();
+        if self.is_closed {
+            return Ok(Vec::new());
+        }
         for message in answers {
-            send(&Message::ToVehicle(message), &mut to_vehicle)?;
+            send(&Message::ToVehicle(message), &mut self.heard)?;
         }
         let mut events = Vec::new();
-        if self.is_closed {
-            return Ok(events);
-        }
-        for byte in to_vehicle {
-            match self.vehicle.receive(byte, now, commander)? {
+        let heard = mem::take(&mut self.heard);
+        for byte in &heard {
+            match self.vehicle.receive(*byte, now, commander)? {
                 Some(Received::Answer(answer)) => self.answer(&answer)?,
                 Some(Received::Outside(event)) => events.push(event),
                 None => {}
             }
         }
+        self.heard = heard;
         Ok(events)
     }
 

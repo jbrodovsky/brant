@@ -18,6 +18,7 @@ rust-version = "1.100"
 
 [workspace.dependencies]
 brant = { path = "crates/brant" }
+brant-board = { path = "crates/brant-board" }
 brant-blocks = { path = "crates/brant-blocks" }
 brant-blocks-macros = { path = "crates/brant-blocks-macros" }
 brant-blocks-syntax = { path = "crates/brant-blocks-syntax" }

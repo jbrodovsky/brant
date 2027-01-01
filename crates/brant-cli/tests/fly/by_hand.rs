@@ -17,6 +17,7 @@ use brant_cli::config::{
     ImuConfig, LateMeasurements, Scheme, SensorsConfig, VehicleKind,
 };
 use brant_cli::fly::{self, ActuatorSettings, FlightRecord};
+use brant_cli::imu_noise::ImuNoiseRecord;
 use brant_cli::scene::SceneRecord;
 use strapdown::nalgebra::{SVector, UnitQuaternion, Vector3};
 use strapdown::uom::si::angle::{degree, radian};
@@ -210,7 +211,9 @@ fn check<F, L, A, V>(
         .iter()
         .filter(|item| !matches!(item, LogItem::Start(_) | LogItem::Event(_) | LogItem::Report { .. }))
         // What is there to be drawn. Nothing flies by that.
-        .filter(|item| SceneRecord::from_item(item).unwrap().is_none());
+        .filter(|item| SceneRecord::from_item(item).unwrap().is_none())
+        // What the estimators were told, which is as stated here.
+        .filter(|item| ImuNoiseRecord::from_item(item).unwrap().is_none());
 
     let ByHand { plane, state, .. } = by_hand;
     let environment = Environment {

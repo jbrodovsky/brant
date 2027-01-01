@@ -36,14 +36,31 @@ impl fmt::Debug for Participation {
     }
 }
 
+/// An extension with what a config has for it. It takes part in every run of a study.
+#[derive(Clone)]
+pub(crate) struct Guest<'a> {
+    pub(crate) extension: &'a dyn Extension,
+    pub(crate) table: Table,
+}
+
+impl fmt::Debug for Guest<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self { extension, table } = self;
+        f.debug_struct("Guest")
+            .field("extension", &extension.name())
+            .field("table", table)
+            .finish()
+    }
+}
+
 /// An extension that is asked to take part, or nobody. It begins once the run is prepared, so that it opens and prints nothing for a
 /// run that can't start.
 #[derive(Default)]
 pub(crate) struct Invited<'a>(Option<(&'a dyn Extension, Table, RunStart)>);
 
 impl<'a> Invited<'a> {
-    pub(crate) const fn new(extension: &'a dyn Extension, table: Table, start: RunStart) -> Self {
-        Self(Some((extension, table, start)))
+    pub(crate) fn new(guest: &Guest<'a>, start: RunStart) -> Self {
+        Self(Some((guest.extension, guest.table.clone(), start)))
     }
 
     /// Lets it begin. The error has its name, and is about its table.

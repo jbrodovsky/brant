@@ -276,6 +276,7 @@ mod tests {
             setpoint: None,
             height_above_ground: range.map(meters),
             height_deviation: meters(0.0),
+            sink_rate_deviation: Velocity::default(),
             start: place(),
             start_heading: Angle::default(),
             elapsed: seconds(elapsed),

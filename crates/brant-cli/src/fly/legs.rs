@@ -10,7 +10,7 @@ use strapdown::{LinearVelocity, Ned, Vec3};
 
 use super::error::{FlightError, Section};
 use super::limits::{check_climb, check_speed};
-use super::parts::AnyCourseLaw;
+use super::parts::{AnyCourseLaw, course_law};
 use super::vehicle::SimulatedVehicle;
 use crate::config::{GuidanceConfig, LegConfig, OrbitDirection};
 
@@ -197,7 +197,7 @@ pub(super) fn follower<V: SimulatedVehicle>(
     }
     let section = Section::new("[guidance]");
     let laws = V::path_laws(fastest).map_err(|fault| section.refuse(fault))?;
-    let law = AnyCourseLaw::new(guidance, &laws)?;
+    let law = course_law(guidance, &laws)?;
     let follower = PathFollower::new(law);
     for (leg, number) in legs.iter().zip(1..) {
         let course_rate = control

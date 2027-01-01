@@ -95,7 +95,7 @@ impl GuideConfig {
             acceleration: Acceleration::new::<meter_per_second_squared>(0.5),
             braking: Acceleration::new::<meter_per_second_squared>(1.0),
             turn_acceleration: AngularAcceleration::new::<radian_per_second_squared>(3.0),
-            margin: Length::new::<centimeter>(25.0),
+            margin: Length::new::<centimeter>(50.0),
             room: Length::new::<centimeter>(5.0),
             nearness: Length::new::<centimeter>(5.0),
             alignment: Angle::new::<degree>(3.0),

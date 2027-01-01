@@ -15,6 +15,7 @@ use brant_cli::config::{
     Scheme, SensorsConfig, StartConfig, VehicleKind, WindConfig,
 };
 use brant_cli::fly::{self, BadEnd, FlightError, FlightPart, FlightSummary, StageSummary};
+use brant_cli::imu_noise;
 use brant_cli::plan::plan_mission;
 use strapdown::uom::si::f64::{Length, Velocity};
 use strapdown::uom::si::{angle, length, velocity};
@@ -458,7 +459,13 @@ fn code_and_file_give_the_same_bytes_and_so_does_a_replay() {
         assert!(same, "{name} differs");
     }
 
-    let flown = from_file.join("flight.mcap");
+    assert_replays_alike(&config, config.estimator.clone());
+}
+
+/// A replay of the log of the flight of this `config` with the `estimator` gives the same solutions and reports.
+fn assert_replays_alike(config: &FlightConfig, estimator: EstimatorConfig) {
+    let folder = &config.output.folder;
+    let flown = folder.join("flight.mcap");
     let FlightSource::Simulator { date, .. } = config.source else {
         panic!("expected simulator source");
     };
@@ -471,7 +478,7 @@ fn code_and_file_give_the_same_bytes_and_so_does_a_replay() {
             date,
             align: false,
         },
-        estimator: vec![config.estimator],
+        estimator: vec![estimator],
         output: Output::new(folder.join("replay")),
     })
     .unwrap();
@@ -667,6 +674,29 @@ fn a_vehicle_with_an_imu_that_is_noisier_than_stated_flies_with_a_warning() {
     assert!(summary.attitude_error.standard_deviations < 1.5, "{summary}");
     let text = summary.to_string();
     assert!(text.contains("Warning: IMU 0 is noisier than stated"), "{text}");
+}
+
+/// The log has the noise that the estimator was told, and the estimator of a replay is told the same.
+#[test]
+fn a_flight_with_a_noisier_imu_replays_alike() {
+    let config = with_noisy_imu(4.0, "noisy_imu_again");
+    fly::run(&config).unwrap();
+    let log = config.output.folder.join("flight.mcap");
+    let stated = config.estimator.ins_config().unwrap().noise;
+
+    let logged = imu_noise::in_log(&log).unwrap().imus;
+    let [noise] = logged.as_slice() else {
+        panic!("{logged:?}");
+    };
+    assert!(noise.is_measured);
+    let times = noise.gyro_noise_rad_s_per_sqrt_hz / stated.gyro.si();
+    assert!((times / 4.0 - 1.0).abs() < 0.15, "{times}");
+
+    let mut filters = [config.estimator.clone()];
+    assert_eq!(imu_noise::told(&log, &mut filters).unwrap(), Some(*noise));
+    let [told] = filters;
+    assert_ne!(told, config.estimator);
+    assert_replays_alike(&config, told);
 }
 
 #[test]

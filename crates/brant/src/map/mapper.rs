@@ -9,7 +9,8 @@ use strapdown::{Micros, NavError, PlanarPose};
 use crate::map::drift::Drift;
 use crate::map::error::check_positive;
 use crate::map::graph::Graph;
-use crate::map::loops::LoopSearch;
+use crate::map::loops::{LoopSearch, UNKNOWN};
+use crate::map::matching::covariance_of;
 use crate::map::place::{Place, Uncertain};
 use crate::map::record::{Kept, View};
 use crate::map::{
@@ -90,7 +91,7 @@ const JUST_NOW: usize = 3;
 /// it was before, it recognizes the walls, and spreads the error that has built up over the whole way. So the map changes then.
 ///
 /// A place that only looks like an earlier one must not bend the map. So a match counts only if it is clearly the best one, if
-/// the robot can have got there, and if several in a row agree. If later ones contradict it, it is taken back.
+/// the robot can have got there, if several in a row agree, and if nowhere else fits as well. If later ones contradict it, it is taken back.
 ///
 /// # The autopilot sees no jump
 ///
@@ -202,7 +203,8 @@ impl Mapper {
     /// Takes the next scan. `pose_at` says where another source of motion has the robot at a time, as for
     /// [`ScanOdometry::step`].
     ///
-    /// On an ordinary computer, a scan takes 2 ms on average, and up to 0.1 s where the robot may be back at an earlier place.
+    /// On an ordinary computer, a scan takes 2 ms on average, and up to 0.1 s where the robot may be back at an earlier place, or 0.25 s
+    /// where that may be one of many.
     ///
     /// # Errors
     ///
@@ -252,12 +254,24 @@ impl Mapper {
         });
     }
 
-    /// Where the robot has recognized an earlier place, it is as sure of where it is as it was there.
+    /// Where the robot has recognized an earlier place, it is as sure of where it is as it was there, but for what the walls don't
+    /// show: along a single wall, it may still be anywhere.
     fn notice_return(&mut self) {
         let newest = self.record.graph.last();
         let oldest = newest.saturating_sub(JUST_NOW);
-        let known = self.record.graph.loops().iter().filter(|link| link.to >= oldest);
-        let known = known.filter_map(|link| self.adrift_at.get(link.from)).copied();
+        let graph = &self.record.graph;
+        let known = graph.believed_loops().filter(|link| link.to >= oldest);
+        let known = known.filter_map(|link| {
+            let earlier = Uncertain {
+                place: graph.place(link.from),
+                covariance: *self.adrift_at.get(link.from)?,
+            };
+            let seen = Uncertain {
+                place: link.moved,
+                covariance: covariance_of(&link.information, UNKNOWN),
+            };
+            Some(earlier.then(&seen).covariance)
+        });
         let surest = known.fold(self.adrift.covariance, |surest, other| {
             if other.trace() < surest.trace() { other } else { surest }
         });
@@ -394,10 +408,14 @@ fn is_beyond(moved: &Place, (way, turn): (f64, f64)) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{Mapper, MapperConfig};
+    use crate::map::graph::Link;
     use crate::map::loops::walls_around;
-    use crate::map::place::Place;
+    use crate::map::matching::{WallsFrom, match_points};
+    use crate::map::place::{Place, Uncertain};
+    use crate::map::points::ScanPoints;
+    use crate::map::surfaces::{Surfaces, surfaces_of};
     use crate::map::{GridConfig, LaserScan, MapError};
-    use strapdown::nalgebra::Vector2;
+    use strapdown::nalgebra::{Matrix3, Vector2, Vector3};
     use strapdown::uom::si::angle::degree;
     use strapdown::uom::si::f64::{Angle, Length};
     use strapdown::uom::si::length::meter;
@@ -449,6 +467,38 @@ mod tests {
         };
         assert_eq!(walls_around(&mapper.record, 3, 4).len(), walls(0..4));
         assert_eq!(walls_around(&mapper.record, 3, 6).len(), walls(0..6));
+    }
+
+    /// The variances of north and east that a robot has after it drifted by 20 m, and then recognized an earlier place by these `points`.
+    fn left_after_return(points: &[Vector2<f64>]) -> (f64, f64) {
+        let lidar = Vector2::zeros();
+        let scan = ScanPoints::from_parts(Micros(0), lidar, points.to_vec());
+        let walls = Surfaces::new(&surfaces_of(&scan));
+        let found = match_points(points, &walls, WallsFrom::Earlier { lidar }, Place::HERE).unwrap();
+        let mut mapper = Mapper::new(&PlanarPose::default(), MapperConfig::default()).unwrap();
+        mapper.adrift.covariance = Matrix3::from_diagonal(&Vector3::new(400.0, 400.0, 0.01));
+        mapper.record.graph.push(&mapper.adrift);
+        mapper.adrift_at.push(mapper.adrift.covariance);
+        mapper.record.graph.close(Link {
+            from: 0,
+            to: 1,
+            moved: found.place,
+            information: found.information,
+        });
+        mapper.notice_return();
+        let Uncertain { covariance, .. } = mapper.adrift;
+        (covariance.m11, covariance.m22)
+    }
+
+    #[test]
+    fn a_single_wall_does_not_say_how_far_along_it_the_robot_is() {
+        let steps = || (-40..40).map(|step| f64::from(step) * 0.05);
+        let mut points: Vec<_> = steps().map(|north| Vector2::new(north, 2.0)).collect();
+        let (along, across) = left_after_return(&points);
+        assert!(along > 50.0 && across < 0.01, "{along} and {across} m²");
+        points.extend(steps().map(|east| Vector2::new(2.0, east)));
+        let (north, east) = left_after_return(&points);
+        assert!(north < 0.01 && east < 0.01, "{north} and {east} m²");
     }
 
     #[test]

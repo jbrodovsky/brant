@@ -13,8 +13,9 @@ use strapdown::uom::si::{angle, length, velocity};
 use strapdown_cli::simulation::{Batch, Consistency, ErrorSizes, Run, RunResult};
 use strapdown_cli::table::table;
 
+use crate::extension::Extension;
 use crate::score::{EVERY, Score, ScoredMoment, sizes};
-use crate::study::{StudyConfig, StudyError, StudyRun, run_many};
+use crate::study::{Study, StudyError, StudyRun, run_many};
 
 /// About so many moments of a run are looked at. With more, chance explains more in each.
 const MOMENTS: usize = 20;
@@ -59,7 +60,7 @@ pub struct ErrorsBeside {
     pub stated: ErrorSizes,
 }
 
-/// Runs `config` with so many seeds, from its own on, and says whether the estimator was as wrong as it said.
+/// Runs the config of `study` with so many seeds, from its own on, and says whether the estimator was as wrong as it said.
 ///
 /// It uses all cores of the computer, and the result is the same with any number of them. It leaves the output folder of the config alone. A run that
 /// ends too early is in the result, but its errors don't count.
@@ -74,14 +75,14 @@ pub struct ErrorsBeside {
 /// use std::path::Path;
 ///
 /// use brant_cli::consistency::consistency;
-/// use brant_cli::study::StudyConfig;
+/// use brant_cli::study::Study;
 ///
-/// let study = consistency(&StudyConfig::read(Path::new("flight.toml"))?, 20)?;
+/// let study = consistency(&Study::read(Path::new("flight.toml"), None)?, 20)?;
 /// println!("{study}");
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
-pub fn consistency(config: &StudyConfig, runs: u32) -> Result<ConsistencyStudy, StudyError> {
-    ConsistencyStudy::of(config.estimator_name(), run_many(config, runs)?)
+pub fn consistency(study: &Study<'_>, runs: u32) -> Result<ConsistencyStudy, StudyError> {
+    ConsistencyStudy::of(study.config().estimator_name(), run_many(study, runs)?)
 }
 
 impl ConsistencyStudy {
@@ -336,14 +337,20 @@ pub struct SensitivityPoint {
 ///
 /// Returns a [`StudyError`] if there are no runs or no numbers, or if the config can't be used with one of them. That no run comes to its end with one of the
 /// numbers is a result.
-pub fn sensitivity(path: &Path, key: &str, numbers: &[f64], runs: u32) -> Result<Sensitivity, StudyError> {
+pub fn sensitivity(
+    path: &Path,
+    key: &str,
+    numbers: &[f64],
+    runs: u32,
+    extension: Option<&dyn Extension>,
+) -> Result<Sensitivity, StudyError> {
     if numbers.is_empty() {
         return Err(StudyError::NoRuns);
     }
     // First all of them, so that a number that can't be used is found before anything runs.
     let configs: Vec<_> = numbers
         .iter()
-        .map(|number| StudyConfig::read_with(path, key, *number))
+        .map(|number| Study::read_with(path, key, *number, extension))
         .collect::<Result<_, _>>()?;
     let mut points = Vec::new();
     for (number, config) in numbers.iter().zip(&configs) {

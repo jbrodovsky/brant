@@ -3,7 +3,7 @@
 use core::mem;
 
 use strapdown::uom::si::f64::{Angle, Length, Velocity};
-use strapdown::uom::si::length;
+use strapdown::uom::si::{length, velocity};
 use strapdown::{
     Body, Estimator, Ltp, MeasurementReport, Micros, NavError, NavHealth, RangeSample, Rot, SensorEvent, SensorSample,
     StartState,
@@ -602,12 +602,15 @@ where
     fn situation(&self, state: FlightState, now: Micros) -> Situation {
         // If there is no leg, or a refused one, the autopilot's setpoint is still that of a leg before.
         let follows_leg = self.leg.is_some() && self.refused_leg.is_none();
-        let deviations = self.estimator().solution().position_covariance;
-        let [_, _, height_deviation] = deviations.standard_deviations::<length::meter>();
+        let solution = self.estimator().solution();
+        let [_, _, height_deviation] = solution.position_covariance.standard_deviations::<length::meter>();
+        let [_, _, sink_rate_deviation] =
+            (solution.velocity_covariance).standard_deviations::<velocity::meter_per_second>();
         Situation {
             state,
             setpoint: self.autopilot_status.setpoint.filter(|_| follows_leg),
             height_deviation: Length::new::<length::meter>(height_deviation),
+            sink_rate_deviation: Velocity::new::<velocity::meter_per_second>(sink_rate_deviation),
             height_above_ground: self.ground.above(now, state.height),
             start: self.start,
             start_heading: self.start_heading,

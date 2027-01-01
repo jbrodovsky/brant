@@ -31,34 +31,33 @@ pub(super) struct OfTheExtension {
 }
 
 /// What is to be otherwise than in a config file, before it is read.
-#[derive(Clone, Copy)]
-enum Change<'a> {
-    Nothing,
-    /// A `number` is under this `key`.
-    Number {
-        key: &'a str,
-        number: &'a str,
-    },
-    /// The table of this `name` is taken out, and that of one of the `blocks`.
-    Without {
-        name: &'a str,
-        blocks: &'a [BlockKind],
-    },
+#[derive(Clone, Copy, Default)]
+struct Change<'a> {
+    /// A number is under this key. It comes first, so the key can be one of a table that is taken out.
+    number: Option<(&'a str, &'a str)>,
+    /// The table of this name is taken out, and that of one of the blocks.
+    without: Option<(&'a str, &'a [BlockKind])>,
 }
 
 /// Reads the config file at `path`, with the parts from the file that its `parts` names.
 pub(super) fn read_file<C: DeserializeOwned>(path: &Path) -> Result<C, ConfigError> {
-    read_changed(path, &text_of(path)?, Change::Nothing).map(|(config, _)| config)
+    read_changed(path, &text_of(path)?, Change::default()).map(|(config, _)| config)
 }
 
-/// The same, and takes out the table of this `name`, if there is one, and that of the one block of `[estimator.blocks]` that is one of
-/// `blocks`.
+/// The same with a `number` under its key, which has a point after the name of each section: `estimator.imu_noise_scale`. In a list of
+/// sections, each gets the number.
+///
+/// What is `without` is taken out: the table of this name, if there is one, and that of the one block of `[estimator.blocks]` that is
+/// one of the blocks.
 pub(super) fn read_file_and<C: DeserializeOwned>(
     path: &Path,
-    name: &str,
-    blocks: &[BlockKind],
+    number: Option<(&str, f64)>,
+    without: Option<(&str, &[BlockKind])>,
 ) -> Result<(C, OfTheExtension), ConfigError> {
-    read_changed(path, &text_of(path)?, Change::Without { name, blocks })
+    // A whole number is written without a point, because it may be meant for a key that counts something.
+    let number = number.map(|(key, number)| (key, number.to_string()));
+    let number = number.as_ref().map(|(key, number)| (*key, number.as_str()));
+    read_changed(path, &text_of(path)?, Change { number, without })
 }
 
 /// Takes the table `key` out.
@@ -92,14 +91,6 @@ fn take_block(config: &mut DeTable<'_>, blocks: &[BlockKind]) -> Result<Option<O
         own = Some((key, block.states(settings).map_err(|cause| about_it(&cause))?));
     }
     Ok(own.map(|(_, states)| states))
-}
-
-/// Reads the config file at `path` as [`read_file`] does, with `number` under `key`, which has a point after the name of each section: `estimator.imu_noise_scale`. In a
-/// list of sections, each gets the number.
-pub(super) fn read_file_with<C: DeserializeOwned>(path: &Path, key: &str, number: f64) -> Result<C, ConfigError> {
-    // A whole number is written without a point, because it may be meant for a key that counts something.
-    let number = number.to_string();
-    read_changed(path, &text_of(path)?, Change::Number { key, number: &number }).map(|(config, _)| config)
 }
 
 /// Puts `number` into `table` under `key`. `None` if there is no such section.
@@ -139,17 +130,14 @@ fn read_changed<C: DeserializeOwned>(
     let parts = DeTable::parse(&parts).map_err(refuse)?;
     put_parts(config.get_mut(), parts.get_ref());
     let mut taken = OfTheExtension::default();
-    match change {
-        Change::Nothing => {}
-        Change::Number { key, number } => {
-            let number = DeValue::parse(number).map_err(refuse)?;
-            put(config.get_mut(), key, &number)
-                .ok_or_else(|| refuse(Error::custom(format!("there is no section for `{key}`"))))?;
-        }
-        Change::Without { name, blocks } => {
-            taken.table = take_table(config.get_mut(), name).map_err(refuse)?;
-            taken.own_states = take_block(config.get_mut(), blocks).map_err(refuse)?;
-        }
+    if let Some((key, number)) = change.number {
+        let number = DeValue::parse(number).map_err(refuse)?;
+        put(config.get_mut(), key, &number)
+            .ok_or_else(|| refuse(Error::custom(format!("there is no section for `{key}`"))))?;
+    }
+    if let Some((name, blocks)) = change.without {
+        taken.table = take_table(config.get_mut(), name).map_err(refuse)?;
+        taken.own_states = take_block(config.get_mut(), blocks).map_err(refuse)?;
     }
     let config = C::deserialize(toml::Deserializer::from(config)).map_err(refuse)?;
     Ok((config, taken))

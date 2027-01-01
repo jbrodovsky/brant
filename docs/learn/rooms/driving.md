@@ -72,21 +72,21 @@ cargo run --release -p brant-examples --example job
   32 s: stuck: looks around
   38 s: drives
   58 s: is at stop 1
-  58 s: drives
-  68 s: stuck: forgets what it saw
-  68 s: drives
-  81 s: stuck: backs up
-  83 s: drives
-  93 s: stuck: looks around
-  99 s: drives
- 109 s: stuck: waits 10 s
- 119 s: drives
- 129 s: stuck: waits 30 s
- 159 s: drives
- 169 s: leaves out stop 2: NoWay
- 170 s: drives
- 187 s: is at stop 3
- 187 s: is done
+  59 s: drives
+  69 s: stuck: forgets what it saw
+  69 s: drives
+  83 s: stuck: backs up
+  84 s: drives
+  94 s: stuck: looks around
+ 101 s: drives
+ 111 s: stuck: waits 10 s
+ 121 s: drives
+ 131 s: stuck: waits 30 s
+ 161 s: drives
+ 171 s: leaves out stop 2: NoWay
+ 171 s: drives
+ 190 s: is at stop 3
+ 190 s: is done
 ```
 
 ![A robot in the office. It waits until a cart in the corridor is gone, goes to two of its three stops, and leaves out the one behind a shut door](../../figures/job.svg)
@@ -120,12 +120,12 @@ cargo run --release -p brant-examples --example zones
 
 ```text
   10 s: arrived, touched nothing
-  31 s: arrived, touched nothing
+  32 s: arrived, touched nothing
   61 s: arrived, touched nothing
   76 s: arrived, touched nothing
- 101 s: arrived, touched nothing
- 125 s: arrived, touched nothing
-fastest in the slow zone: 0.20 m/s
+ 102 s: arrived, touched nothing
+ 127 s: arrived, touched nothing
+fastest in the slow zone: 0.21 m/s
 fastest elsewhere: 0.50 m/s
 ```
 
@@ -157,8 +157,8 @@ cargo run --release -p brant-examples --example lanes
 
 ```text
                  way (m)    right side of corridor   wrong side
-  with lanes        65.8                      42.7          1.2
-     without        62.4                      20.5         22.5
+  with lanes        66.0                      43.4          1.2
+     without        63.4                      22.4         21.9
 ```
 
 ![A robot drives to six rooms. With lanes it keeps to the right side of the corridor, and without them it cuts across](../../figures/lanes.svg)
@@ -201,7 +201,7 @@ cargo run --release -p brant-examples --example cover
 ```text
 round   stops   given up    done     time
     1      84          0  97.5 %    517 s
-    2      10          0  98.4 %    586 s
+    2      10          0  98.5 %    586 s
 drove 119 m
 ```
 
@@ -214,7 +214,7 @@ of the floor it has, and `left` where the rest is, with small bits that aren't w
 Only a cell of the map that was under the brush as a whole counts. So a brush of 20 cm on cells of 5 cm gets rows 15 cm apart. That also
 makes up for a robot that is a little beside its row.
 
-A robot that only passes by keeps 25 cm from the furniture if it can. One that sweeps wants to get close, so the example sets
+A robot that only passes by keeps 50 cm from the furniture if it can. One that sweeps wants to get close, so the example sets
 `margin` to 10 cm.
 
 [`brant drive`](../../guides/cli/drive.md#sweep-the-floor) sweeps a room or a whole building.
@@ -281,17 +281,18 @@ The `driving` example maps the office, then arrives within 3 to 6 cm of all six 
 mapped the office in 132 s
  133 s: arrived, 5 cm from the goal, touched nothing
  154 s: arrived, 5 cm from the goal, touched nothing
- 176 s: arrived, 5 cm from the goal, touched nothing
- 191 s: arrived, 4 cm from the goal, touched nothing
- 209 s: arrived, 4 cm from the goal, touched nothing
- 233 s: arrived, 5 cm from the goal, touched nothing
+ 177 s: arrived, 5 cm from the goal, touched nothing
+ 192 s: arrived, 4 cm from the goal, touched nothing
+ 210 s: arrived, 4 cm from the goal, touched nothing
+ 234 s: arrived, 5 cm from the goal, touched nothing
 ```
 
 ![A robot drives from room to room of the office, and around two boxes that were put there after it made its map.](../../figures/driving.svg)
 
 First somebody steers the robot through the office once, and it [makes a map](slam.md). Then it drives to all six rooms by that map.
 Nothing tells it where it is but its wheels and its lidar. In `job`, the robot clears a temporary cart and skips the unreachable stop
-behind a shut door; in `zones`, the 70 cm by 40 cm robot stays out of the closed region and holds 0.20 m/s in the slow zone.
+behind a shut door; in `zones`, the 70 cm by 40 cm robot stays out of the closed region and is down to 0.20 m/s within 7 cm
+of the edge of the slow zone.
 
 ## Limits
 

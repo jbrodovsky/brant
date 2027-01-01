@@ -188,6 +188,7 @@
 //! # Ok::<(), brant::ControlFault>(())
 //! ```
 
+pub mod blind;
 mod commands;
 mod energy;
 pub mod landing;

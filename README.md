@@ -116,6 +116,7 @@ The [milestones](https://github.com/jbrodovsky/brant/milestones) say what comes 
 | [`brant-drivers`](crates/brant-drivers/) | Reads what sensors send. So far 2D lidars, a GNSS receiver, an IMU chip, motion capture and a robot base, tried only in simulation | yes |
 | [`brant-tags`](crates/brant-tags/) | Finds AprilTags in the pictures of a camera, and where the vehicle is by them | no |
 | [`brant-cli`](crates/brant-cli/) | The `brant` command: fly in the simulator, plan routes, drive a robot through rooms, sail a boat, and examine logs | no |
+| [`brant-board`](crates/brant-board/) | The program that flies a recorded mission again on a microcontroller, for `brant board` | yes |
 | [`brant-compare`](crates/brant-compare/) | Flies the same missions with Brant and with PX4, and compares them | no |
 | [`brant-examples`](crates/brant-examples/) | The programs that the guide quotes | no |
 
@@ -154,7 +155,7 @@ commands are for Ubuntu, and the recipes need a Linux with bash and coreutils, f
 | [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) 0.19 or newer | `just deny`, `just audit` | `cargo install --locked cargo-deny` |
 | [uv](https://docs.astral.sh/uv/) | `just user-guide`, `just viewer`, `just python`, `just scoreboard-check`, `just serve`, `just view`, `just scoreboard`, `just fmt-fix` | from its site |
 | [cargo-about](https://github.com/EmbarkStudios/cargo-about) | `just python` | `cargo install --locked cargo-about --features cli` |
-| [QEMU](https://www.qemu.org) | `just starter`: the starter's flight on an emulated Cortex-M7 | `sudo apt install --no-install-recommends qemu-system-arm` |
+| [QEMU](https://www.qemu.org) | `just starter` and `just board`: flights on an emulated Cortex-M7 | `sudo apt install --no-install-recommends qemu-system-arm` |
 
 The ARM builds need no cross compiler: [`rust-toolchain.toml`](rust-toolchain.toml) adds the `thumbv7em-none-eabihf`
 target with the first `cargo` command, `just bare-metal` builds libraries, which no linker touches, Rust's own linker

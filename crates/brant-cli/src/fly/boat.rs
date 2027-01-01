@@ -24,7 +24,7 @@ use super::mission::{self, FenceOrigin, Orders, Setup, Site};
 use super::mission_total::Medium;
 use super::mission_vehicle::{Hold, MissionVehicle};
 use super::navigation::EstimatorSetup;
-use super::sources::Sources;
+use super::sources::{ErrorSource, Sources};
 use super::start_uncertainty::Shown;
 use super::summary::FlightSummary;
 use super::vehicle::MissionStyle;
@@ -36,7 +36,7 @@ use crate::config::{
     WavesConfig,
 };
 use crate::extension::{Extension, RunKind, RunStart, Table};
-use crate::participation::Invited;
+use crate::participation::{Guest, Invited};
 use crate::plan::{PlanError, plan_sail_mission};
 use strapdown_cli::magnetic_field::earth_magnetic_field;
 
@@ -171,7 +171,7 @@ pub(crate) fn orders_of(config: &SailConfig) -> Result<Orders<'_>, FlightError> 
 
 /// Sails as `config` says.
 pub(crate) fn run(config: &SailConfig) -> Result<FlightSummary, FlightError> {
-    run_with(config, Sources::All, orders_of(config)?)
+    run_with(config, Sources::All, orders_of(config)?, None)
 }
 
 pub(crate) fn run_with_warning(config: &SailConfig, warn: impl FnOnce(&str)) -> Result<FlightSummary, FlightError> {
@@ -179,7 +179,7 @@ pub(crate) fn run_with_warning(config: &SailConfig, warn: impl FnOnce(&str)) -> 
     if let Some(text) = warning_with(config, orders.clone())? {
         warn(&text);
     }
-    run_with(config, Sources::All, orders)
+    run_with(config, Sources::All, orders, None)
 }
 
 /// [`run`], with an `extension` that takes part.
@@ -188,6 +188,15 @@ pub(crate) fn run_extended(
     extension: &dyn Extension,
     table: Table,
 ) -> Result<FlightSummary, FlightError> {
+    let guest = Guest { extension, table };
+    run_with(config, Sources::All, orders_of(config)?, Some(&guest))
+}
+
+/// Asks the `guest` to take part in the trip of `config`, if there is one.
+fn invite<'a>(config: &SailConfig, sources: Sources, guest: Option<&Guest<'a>>) -> Result<Invited<'a>, FlightError> {
+    let Some(guest) = guest else {
+        return Ok(Invited::default());
+    };
     let source = water_source(&config.source)?;
     let plane = match &config.local_frame {
         Some(_) => TangentPlane::local(),
@@ -197,22 +206,19 @@ pub(crate) fn run_extended(
         kind: RunKind::Trip,
         seed: source.seed,
         plane,
+        has_errors: sources.has(ErrorSource::Extension),
     };
-    run_as(
-        config,
-        Sources::All,
-        orders_of(config)?,
-        Invited::new(extension, table, start),
-    )
+    Ok(Invited::new(guest, start))
 }
 
-/// [`run`], with only these `sources` of errors and the mission already chosen.
+/// [`run`], with only these `sources` of errors, the mission already chosen, and a `guest` that takes part.
 pub(crate) fn run_with(
     config: &SailConfig,
     sources: Sources,
     orders: Orders<'_>,
+    guest: Option<&Guest<'_>>,
 ) -> Result<FlightSummary, FlightError> {
-    run_as(config, sources, orders, Invited::default())
+    run_as(config, sources, orders, invite(config, sources, guest)?)
 }
 
 fn run_as(

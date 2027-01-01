@@ -69,8 +69,15 @@ impl Drive {
     /// Drives until the robot has arrived or given up. It never touches a wall on the way, and keeps its limits.
     fn go_to(&mut self, goal: [f64; 2], heading: Option<Angle>) -> Progress {
         self.guide.go_to(goal.into(), heading).unwrap();
+        self.go_on(|_| {})
+    }
+
+    /// Drives on until the robot has arrived or has given up, and shows itself to `watch` after each step.
+    fn go_on(&mut self, mut watch: impl FnMut(&LidarRobot)) -> Progress {
         for _ in 0..30_000 {
-            let Some(progress) = self.tick() else { continue };
+            let progress = self.tick();
+            watch(&self.robot);
+            let Some(progress) = progress else { continue };
             if matches!(progress, Progress::Arrived | Progress::GaveUp(_)) {
                 return progress;
             }
@@ -309,7 +316,26 @@ fn a_robot_that_tries_fewer_ways_or_looks_farther_ahead_takes_longer() {
     let usual = seconds_with(|_| {});
     assert!(seconds_with(|settings| settings.turns_tried = 5) > usual + 0.2);
     assert!(seconds_with(|settings| settings.speeds_tried = 4) > usual + 0.2);
-    assert!(seconds_with(|settings| settings.look_ahead = Time::new::<second>(3.0)) > usual + 5.0);
+    assert!(seconds_with(|settings| settings.look_ahead = Time::new::<second>(3.0)) > usual + 4.0);
+}
+
+#[test]
+fn a_robot_with_a_wider_margin_stays_farther_from_walls() {
+    let nearest_with = |margin: Length| {
+        let mut drive = Drive::new(office(), 7);
+        drive.guide = Guide::new(&OFFICE, GuideConfig { margin, ..config() }).unwrap();
+        drive.guide.go_to(ROOMS[4].into(), None).unwrap();
+        let mut nearest = f64::INFINITY;
+        let progress = drive.go_on(|robot| {
+            let clearance = robot.scene().clearance(&robot.pose()) - LidarRobot::radius();
+            nearest = nearest.min(clearance.get::<meter>());
+        });
+        assert_eq!(progress, Progress::Arrived, "with a margin of {margin:?}");
+        nearest
+    };
+    // The door on its way leaves 38 cm to each side.
+    let (usual, narrow) = (nearest_with(config().margin), nearest_with(Length::new::<meter>(0.25)));
+    assert!(usual > 0.15 && usual > narrow + 0.03, "{usual} and {narrow} m");
 }
 
 /// Nothing here knows where the robot truly is: it maps the office, and then drives by its own map.

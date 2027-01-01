@@ -87,7 +87,9 @@ pub use toml::Table;
 pub type Cause = Box<dyn Error + Send + Sync>;
 
 /// Something that takes part in simulated flights, drives and trips. The [module](self) says how.
-pub trait Extension {
+///
+/// A study of `brant doctor`, such as `brant doctor consistency`, makes many runs at the same time, and calls [`begin`](Self::begin) for each.
+pub trait Extension: Sync {
     /// The name of its table in a config file, and the beginning of its channels in the log. It can't be that of a section of a flight,
     /// a drive or a trip, such as `mission` or `map`: the config isn't read then.
     fn name(&self) -> &'static str;
@@ -123,6 +125,17 @@ pub struct Extended<C> {
     pub table: Option<Table>,
 }
 
+impl<C> Extended<C> {
+    /// The same with what `change` makes of the config.
+    pub(crate) fn map<D>(self, change: impl FnOnce(C) -> D) -> Extended<D> {
+        Extended {
+            config: change(self.config),
+            unused: self.unused,
+            table: self.table,
+        }
+    }
+}
+
 /// Which command simulates the vehicle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -146,6 +159,9 @@ pub struct RunStart {
     /// Touches the Earth where the vehicle starts, at its height. For a drive, it is the floor, with the origin and the axes of the floor
     /// plan. In a local frame, it is that frame, and [`TangentPlane::is_local`] says so.
     pub plane: TangentPlane,
+    /// Whether what it simulates has errors. `brant doctor budget` also makes runs without them, to find out what each sensor costs:
+    /// then leave out noise and offsets, but state the same uncertainty as ever.
+    pub has_errors: bool,
 }
 
 /// An [`Extension`] in one flight, drive or trip.

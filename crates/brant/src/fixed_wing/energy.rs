@@ -76,7 +76,7 @@ diagram! {
     pub(super) struct EnergyLoop {
         input goal: Goal;
         /// How fast the aircraft climbs, in m/s.
-        input present_climb: f64;
+        input believed_climb: f64;
         input air: Airflow;
         /// How far the nose should be above the horizon, in rad.
         output pitch: f64;
@@ -84,7 +84,6 @@ diagram! {
         output thrust: f64;
 
         parameter aircraft: EnergyNumbers;
-        constant zero: f64 = 0.0;
         block elapsed: TimeStep;
 
         // Step 1: the drag in N and the pitch in rad that have to be added to what the numbers of the aircraft say.
@@ -93,6 +92,7 @@ diagram! {
         // the nose has to be higher. Limits don't disturb this, since what was asked for is always within them.
         state last_asked: Delay<Option<Asked>>;
         function asked: unless_it_flares(goal: Goal, asked: Option<Asked>) -> Option<Asked>;
+        function present_climb: climb_to_go_by(goal: Goal, asked: Option<Asked>, believed: f64) -> f64;
         function missing_climb: climb_that_is_missing(asked: Option<Asked>, present_climb: f64) -> f64;
         function missing_slope: slope(climb: f64, air: Airflow) -> f64;
         function missing_thrust: EnergyNumbers::thrust_that_is_missing(
@@ -103,9 +103,15 @@ diagram! {
         ) -> EnabledInput<ControlInput<f64, f64>>;
         // These only integrate.
         block learned_drag: Enabled<Pid<f64>, f64>;
-        block learned_pitch: Pid<f64>;
+        function pitch_to_learn: while_the_climb_is_known(
+            goal: Goal, missing_slope: f64
+        ) -> EnabledInput<ControlInput<f64, f64>>;
+        block learned_pitch: Enabled<Pid<f64>, f64>;
         wire goal -> asked.goal;
         wire last_asked -> asked.asked;
+        wire goal -> present_climb.goal;
+        wire asked -> present_climb.asked;
+        wire believed_climb -> present_climb.believed;
         wire asked -> missing_climb.asked;
         wire present_climb -> missing_climb.present_climb;
         wire missing_climb -> missing_slope.climb;
@@ -118,8 +124,9 @@ diagram! {
         wire air -> drag_to_learn.air;
         wire missing_thrust -> drag_to_learn.missing_thrust;
         wire drag_to_learn -> learned_drag;
-        wire missing_slope -> learned_pitch.setpoint;
-        wire zero -> learned_pitch.measurement;
+        wire goal -> pitch_to_learn.goal;
+        wire missing_slope -> pitch_to_learn.missing_slope;
+        wire pitch_to_learn -> learned_pitch;
 
         // Step 2: the climb rate that makes up the height, and the power that brings the airspeed to the wanted one.
         function wanted_climb: EnergyNumbers::climb_for_height(aircraft: EnergyNumbers, goal: Goal) -> f64;
@@ -216,7 +223,7 @@ impl EnergyLoop {
             elapsed: TimeStep,
             last_asked: Delay::new(None),
             learned_drag: Enabled::new(Pid::new(learn, most_drag), 0.0),
-            learned_pitch: Pid::new(learn, most_pitch),
+            learned_pitch: Enabled::new(Pid::new(learn, most_pitch), 0.0),
             flare: Enabled::new(Pid::new(flare, most_flare), 0.0),
         }))
     }
@@ -237,6 +244,9 @@ pub(super) struct Goal {
     pub(super) most_thrust: f64,
     /// Whether only `climb_rate` counts, in straight flight, whatever this does to the airspeed.
     pub(super) is_flaring: bool,
+    /// Whether the navigation knows how fast the aircraft climbs. If not, the nose goes where the numbers of the aircraft say, and
+    /// nothing is learned or corrected.
+    pub(super) knows_climb: bool,
 }
 
 /// What one call asked for, and how the air came at the aircraft then. The next call compares it with what came of it.
@@ -354,6 +364,12 @@ impl EnergyNumbers {
         airspeed * (brake / self.weight).min(STEEPEST)
     }
 
+    /// The thrust in N that holds this `airspeed` in a steady descent at `sink_rate`, both in m/s.
+    pub(super) fn thrust_to_sink(&self, sink_rate: f64, airspeed: f64, density: f64) -> f64 {
+        let thrust = self.drag_at(airspeed, density) - self.weight * sink_rate / airspeed;
+        thrust.max(0.0).min(self.full_thrust(density))
+    }
+
     /// The drag in level flight at this `airspeed`, in N.
     fn drag_at(&self, airspeed: f64, density: f64) -> f64 {
         self.drag.at(pressure_at(airspeed, density))
@@ -461,6 +477,15 @@ fn unless_it_flares(goal: Goal, asked: Option<Asked>) -> Option<Asked> {
     asked.filter(|_| !goal.is_flaring)
 }
 
+/// The climb rate that the navigation shows or, if that isn't to be believed, the one that was asked for.
+fn climb_to_go_by(goal: Goal, asked: Option<Asked>, believed: f64) -> f64 {
+    if goal.knows_climb {
+        believed
+    } else {
+        asked.map_or(goal.climb_rate, |asked| asked.climb)
+    }
+}
+
 fn climb_that_is_missing(asked: Option<Asked>, present_climb: f64) -> f64 {
     asked.map_or(0.0, |asked| asked.climb - present_climb)
 }
@@ -482,9 +507,20 @@ const fn while_measured(air: Airflow, missing_thrust: f64) -> EnabledInput<Contr
     }
 }
 
+/// What was learned from a climb rate that was wrong is wrong, too. So it doesn't count any more either.
+const fn while_the_climb_is_known(goal: Goal, missing_slope: f64) -> EnabledInput<ControlInput<f64, f64>> {
+    EnabledInput {
+        enabled: goal.knows_climb,
+        input: ControlInput {
+            setpoint: missing_slope,
+            measurement: 0.0,
+        },
+    }
+}
+
 const fn while_it_flares(goal: Goal, present_climb: f64) -> EnabledInput<ControlInput<f64, f64>> {
     EnabledInput {
-        enabled: goal.is_flaring,
+        enabled: goal.is_flaring && goal.knows_climb,
         input: ControlInput {
             setpoint: goal.climb_rate,
             measurement: present_climb,

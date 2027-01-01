@@ -2180,6 +2180,7 @@ MIT License
   brant-blocks 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
   brant-blocks-macros 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
   brant-blocks-syntax 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
+  brant-board 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
   brant-cli 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
   brant-drivers 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
   brant-msgs 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant

@@ -150,11 +150,11 @@ How far off the robot was then, in centimetres:
        by wheels from the test drive     178
                   with the lidar too       4
  189 s: arrived, 1 cm from the goal, touched nothing
- 217 s: arrived, 4 cm from the goal, touched nothing
- 246 s: arrived, 4 cm from the goal, touched nothing
- 265 s: arrived, 4 cm from the goal, touched nothing
- 286 s: arrived, 4 cm from the goal, touched nothing
- 316 s: arrived, 4 cm from the goal, touched nothing
+ 219 s: arrived, 4 cm from the goal, touched nothing
+ 248 s: arrived, 5 cm from the goal, touched nothing
+ 268 s: arrived, 4 cm from the goal, touched nothing
+ 291 s: arrived, 4 cm from the goal, touched nothing
+ 322 s: arrived, 4 cm from the goal, touched nothing
 at 0.3 m/s the program fell silent: the base stopped after 18 cm
 ```
 
