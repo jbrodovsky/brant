@@ -7,21 +7,21 @@ use brant_flight::orientate::vehicle::path::{IntegralLineOfSight, LineOfSight, P
 use brant_flight::regulate::ControlError;
 use brant_flight::{
     Commander, CommanderConfig, ControlFault, Fences, FixedWing, FixedWingActuators, FixedWingPilot, FromPath,
-    Geofence, GeofenceError, HeightLimits, HeightLimitsError, MOST_FENCES, Manoeuvres, MeasuredAlignment,
+    Geofence, GeofenceError, HeightLimits, HeightLimitsError, LostLimits, MOST_FENCES, Manoeuvres, MeasuredAlignment,
     MeasuredStart, MotionLaw, Multirotor, MultirotorPilot, NavigationFrame, OutsideLimits, PathFollower, Vehicle,
-    aerosonde, lost_limits, x500,
+    aerosonde, x500,
 };
 use brant_msgs::VehicleEnd;
-use strapdown::uom::si::angle::radian;
-use strapdown::uom::si::f64::{Angle, AngularVelocity, Length};
+use strapdown::uom::si::f64::{AngularVelocity, Length};
 use strapdown::uom::si::length::meter;
 use strapdown::{
-    Alignment, AlignmentConfig, Estimator, Geodetic, HealthLimits, LatitudeLongitude, Micros, NavError, SensorEvent,
+    Alignment, AlignmentConfig, Estimator, HeadingOrigin, Micros, NavError, PositionOrigin, SensorEvent, StatedPosition,
 };
 
 use crate::laws::{AnyAttitudeLaw, AnyCourseLaw};
 use crate::settings::{
-    ControllerSettings, FenceSettings, GuidanceSettings, Settings, fixed_wing_response, multirotor_response,
+    ControllerSettings, FenceSettings, GuidanceSettings, Settings, ToldPosition, fixed_wing_response,
+    multirotor_response, place,
 };
 use crate::step_values::StepValues;
 
@@ -120,23 +120,25 @@ where
         make_navigation: F,
     ) -> Result<Self, SetupError> {
         let metres = Length::new::<meter>;
-        let estimator = &settings.estimator;
+        let (estimator, arming) = (&settings.estimator, &settings.arming);
+        let heading_from = arming.heading.origin();
         let ins = estimator.at_rest();
         let alignment = AlignmentConfig {
-            needs_barometer: settings.arming.needs_barometer,
-            most_noise: settings.arming.most_imu_noise,
+            needs_barometer: arming.needs_barometer,
+            most_noise: arming.most_imu_noise,
+            position_from: position_from(arming.position.as_ref())?,
+            heading_from,
             ..AlignmentConfig::new(&ins.noise, estimator.bias_sigmas())
         };
         let config = CommanderConfig {
             frame: NavigationFrame::Geodetic,
             actuators_off: parts.actuators_off,
             samples_per_command: SAMPLES_PER_COMMAND,
-            health_limits: HealthLimits {
-                position: metres(settings.arming.position_m),
-                height: metres(settings.arming.height_m),
-                ..HealthLimits::default()
+            health_limits: arming.to_take_off.limits(),
+            lost_limits: LostLimits {
+                uncertainty: arming.to_go_on.limits(),
+                lasting: Micros(arming.lasting_us),
             },
-            lost_limits: lost_limits(),
             return_height: metres(RETURN_HEIGHT_M),
             outside: OutsideLimits::default(),
         };
@@ -148,6 +150,7 @@ where
             parts.pilot,
             config,
         )?;
+        commander.wait_for_heading(heading_from == HeadingOrigin::EarthRate);
         commander.set_fences(fences).map_err(|_| SetupError::Unsupported)?;
         Ok(Self {
             commander,
@@ -264,6 +267,16 @@ pub(crate) fn fixed_wing(
     })
 }
 
+/// The GNSS receiver, or the place that the vehicle is `told`.
+fn position_from(told: Option<&ToldPosition>) -> Result<PositionOrigin, NavError> {
+    told.map_or(Ok(PositionOrigin::Gnss), |told| {
+        Ok(PositionOrigin::Stated(StatedPosition {
+            place: place(told.place)?,
+            sigma: Length::new::<meter>(told.sigma),
+        }))
+    })
+}
+
 fn course_law(settings: &GuidanceSettings) -> Result<AnyCourseLaw, GuidanceError> {
     Ok(match *settings {
         GuidanceSettings::VectorField { approach_angle, gain } => {
@@ -293,12 +306,7 @@ impl FenceList {
 
     /// All of them, with the limits of the height.
     pub(crate) fn finish(&self, settings: &Settings) -> Result<Fences, SetupError> {
-        let [latitude, longitude, height] = settings.origin;
-        let below = LatitudeLongitude {
-            latitude: Angle::new::<radian>(latitude),
-            longitude: Angle::new::<radian>(longitude),
-        };
-        let origin = Geodetic::new(below, Length::new::<meter>(height))?;
+        let origin = place(settings.origin)?;
         let mut fences = Fences::default();
         // `Fences` takes a list without holes, and there is no heap to make one of any length on.
         if let Some(first) = self.fences.iter().flatten().next() {

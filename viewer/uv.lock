@@ -38,7 +38,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=2" },
     { name = "pillow", specifier = ">=11" },
     { name = "rerun-sdk", specifier = ">=0.47,<0.48" },
-    { name = "strapdown-viewer", git = "https://github.com/jbrodovsky/strapdown-rs?subdirectory=viewer&rev=3d6e0fed34486d5c9ee5b2a4a0a6fcd3ca078c32" },
+    { name = "strapdown-viewer", git = "https://github.com/jbrodovsky/strapdown-rs?subdirectory=viewer&rev=9c6fefa62c2db81515d8a7e03ec1a54e244f4e22" },
 ]
 
 [package.metadata.requires-dev]
@@ -550,7 +550,7 @@ wheels = [
 [[package]]
 name = "strapdown-viewer"
 version = "0.1.0"
-source = { git = "https://github.com/jbrodovsky/strapdown-rs?subdirectory=viewer&rev=3d6e0fed34486d5c9ee5b2a4a0a6fcd3ca078c32#3d6e0fed34486d5c9ee5b2a4a0a6fcd3ca078c32" }
+source = { git = "https://github.com/jbrodovsky/strapdown-rs?subdirectory=viewer&rev=9c6fefa62c2db81515d8a7e03ec1a54e244f4e22#9c6fefa62c2db81515d8a7e03ec1a54e244f4e22" }
 dependencies = [
     { name = "mcap" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },

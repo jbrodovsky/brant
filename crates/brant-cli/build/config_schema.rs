@@ -51,6 +51,7 @@ pub(super) fn generate() -> Result<()> {
                 defaults.push_str(&default_fields(item)?);
                 if [
                     "ArmingConfig",
+                    "FailsafeConfig",
                     "MavlinkConfig",
                     "OdometryConfig",
                     "OdometryMountingConfig",
@@ -154,6 +155,7 @@ fn source_items(manifest: &Path) -> Result<BTreeMap<String, Item>> {
         "robot",
         "tags",
         "navigation",
+        "limits",
     ]
     .map(|name| manifest.join(format!("src/config/{name}.rs")))
     .into_iter()
@@ -541,7 +543,7 @@ fn json_expression(ty: &Type, value: &proc_macro2::TokenStream) -> String {
         _ if is_section(&name) => format!("json_{}(&({value}))", name.to_lowercase()),
         _ if name.ends_with("Model")
             || name.ends_with("Kind")
-            || matches!(name.as_str(), "Surface" | "AxisDirection") =>
+            || matches!(name.as_str(), "Surface" | "UnseenGround" | "AxisDirection") =>
         {
             if value.to_string() == "item" {
                 format!("serde_json::json!(format!(\"{{{value}:?}}\").to_lowercase())")

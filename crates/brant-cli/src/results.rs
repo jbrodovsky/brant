@@ -234,6 +234,7 @@ pub fn drive(summary: &DriveSummary) -> Value {
         "duration_s": summary.duration.as_seconds(),
         "mapped_s": summary.mapped.as_seconds(),
         "knows_rooms": summary.knows_rooms,
+        "has_gnss": summary.has_gnss,
         "goals_reached": reached,
         "goals": goals.collect::<Vec<_>>(),
         "driven_m": meters(summary.driven),

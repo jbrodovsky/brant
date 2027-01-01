@@ -9,10 +9,10 @@ use super::mission::fence_sections;
 use super::sections::part_section;
 use super::sensors::SensorsSection;
 use super::{
-    ArmingConfig, ConfigError, Date, EstimatorConfig, EstimatorKind, EstimatorSection, FenceConfig, FrameKind,
-    GuidanceConfig, HasEstimator, ImuChipConfig, ImuKey, LATE_BY_DEFAULT, LocalFrameConfig, MavlinkConfig,
-    MissionSource, MocapConfig, NavigationConfig, OutageConfig, Output, Read, ReceiverConfig, SensorsConfig,
-    SignalsConfig, StartConfig, StartHeadingConfig, StartUncertaintyConfig, parts, read_file_and,
+    ArmingConfig, ConfigError, Date, EstimatorConfig, EstimatorKind, EstimatorSection, FailsafeConfig, FenceConfig,
+    FrameKind, GuidanceConfig, HasEstimator, ImuChipConfig, ImuKey, KnownStartConfig, LATE_BY_DEFAULT,
+    LocalFrameConfig, MavlinkConfig, MissionSource, MocapConfig, NavigationConfig, OutageConfig, Output, Read,
+    ReceiverConfig, SensorsConfig, SignalsConfig, StartConfig, StartUncertaintyConfig, parts, read_file_and,
 };
 use crate::extension::{Extended, Extension};
 
@@ -111,6 +111,9 @@ pub struct SailConfig {
     /// How well the boat has to know where it is before it is let go.
     /// Unit: none (dimensionless or a table). Default: `ArmingConfig::default()`.
     pub arming: ArmingConfig,
+    /// How uncertain its navigation can get on the way before it stops.
+    /// Unit: none (dimensionless or a table). Default: `FailsafeConfig::default()`.
+    pub failsafe: FailsafeConfig,
     /// How far the estimator's start may be from the truth, as it is told.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub start_uncertainty: StartUncertaintyConfig,
@@ -169,6 +172,7 @@ impl SailConfig {
             },
             for_every_imu: Vec::new(),
             arming: ArmingConfig::default(),
+            failsafe: FailsafeConfig::default(),
             start_uncertainty: StartUncertaintyConfig::default(),
             guidance: GuidanceConfig::IntegralLineOfSight {
                 lookahead_m: None,
@@ -283,6 +287,9 @@ pub(super) struct SailFile {
     arming: ArmingConfig,
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    failsafe: FailsafeConfig,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     start_uncertainty: StartUncertaintyConfig,
     #[serde(default)]
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
@@ -392,6 +399,7 @@ impl SailFile {
                 estimator,
                 sensors,
                 arming: self.arming,
+                failsafe: self.failsafe,
                 start_uncertainty: self.start_uncertainty,
                 guidance,
                 mission: self.mission,
@@ -477,17 +485,18 @@ pub enum SailSource {
     },
     /// Real sensors connected to a Linux computer, recorded to a `.mcap` log while navigating live.
     Hardware {
-        /// The GNSS receiver.
-        /// Unit: none (dimensionless or a table). Default: required.
-        gnss: ReceiverConfig,
+        /// The GNSS receiver, if there is one. Without it, motion capture shows the position, or `start` says where the boat stands.
+        #[serde(default)]
+        /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+        gnss: Option<ReceiverConfig>,
         /// The IMU.
         /// Unit: none (dimensionless or a table). Default: required.
         imu: ImuChipConfig,
-        /// Which way the boat points at the start. `None` if nobody knows: the estimator then finds it once the boat
-        /// moves.
+        /// Where the boat stands at the start and which way it points, as far as somebody knows. A heading that nobody states is
+        /// taken from motion capture without a receiver, or else found once the boat moves.
         #[serde(default)]
         /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
-        start: Option<StartHeadingConfig>,
+        start: Option<KnownStartConfig>,
         /// Optional OptiTrack motion capture in a surveyed hall.
         #[serde(default)]
         /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.

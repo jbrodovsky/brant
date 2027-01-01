@@ -418,6 +418,14 @@ mod tests {
     }
 
     #[test]
+    fn a_vehicle_that_is_told_its_heading_and_has_other_limits_flies_the_same() {
+        assert_same("multirotor", |text| {
+            let told = "[start_uncertainty]\nheading_deg = 5\n[arming]\nposition_m = 4\n[failsafe]\nlasting_s = 2\n";
+            text.replace("mag = true", "mag = false") + told
+        });
+    }
+
+    #[test]
     fn the_first_number_that_differs_is_named() {
         let (steps, mut answers) = fly_twice("fixed-wing", |text| text);
         let changed = &mut answers[20_000].values.0;
@@ -472,6 +480,8 @@ mod tests {
             with_estimator(&text, "late_measurements = \"unused\"")
         });
         assert!(unused.contains("late_measurements"), "{unused}");
+        let unknown = why_refused("multirotor", |text| text.replace("mag = true", "mag = false"));
+        assert!(unknown.contains("heading_search"), "{unknown}");
     }
 
     #[test]

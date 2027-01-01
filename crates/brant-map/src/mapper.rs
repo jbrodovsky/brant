@@ -13,7 +13,8 @@ use crate::loops::LoopSearch;
 use crate::place::{Place, Uncertain};
 use crate::record::{Kept, View};
 use crate::{
-    GridConfig, LaserScan, Located, MapError, MapRecord, OccupancyGrid, ScanOdometry, ScanOdometryConfig, ScanPoints,
+    GridConfig, LaserScan, Located, MapError, MapRecord, OccupancyGrid, ScanMotion, ScanOdometry, ScanOdometryConfig,
+    ScanPoints,
 };
 
 /// The settings of a [`Mapper`].
@@ -77,6 +78,12 @@ const NEXT_PLACE: (f64, f64) = (0.5, 0.5);
 const NEXT_SCAN: (f64, f64) = (0.1, 0.1);
 /// A wall this far away, in metres, moves by half a cell with the smallest turn that counts as a correction.
 const FAR: f64 = 5.0;
+/// The walls hold the robot if a scan shows its motion to these deviations in every direction, in metres and radians.
+const HELD: (f64, f64) = (0.1, 0.1);
+
+/// A place that was recognized so many places ago still counts as recognized now.
+const JUST_NOW: usize = 3;
+
 /// Makes a map of a building while the robot drives through it for the first time, and finds the robot on that map.
 ///
 /// This is SLAM. From scan to scan it goes on with a [`ScanOdometry`], which drifts slowly. When the robot comes back to where
@@ -109,6 +116,10 @@ pub struct Mapper {
     map: OccupancyGrid,
     /// How many views are on the map already.
     mapped: usize,
+    /// Where the robot is, and how far it may have drifted where no walls held it.
+    adrift: Uncertain,
+    /// The same at each place, without where that was.
+    adrift_at: Vec<Matrix3<f64>>,
 }
 
 impl Mapper {
@@ -154,6 +165,11 @@ impl Mapper {
             config,
             odometry: ScanOdometry::new(config.odometry)?,
             told: record.graph.places().to_vec(),
+            adrift: Uncertain {
+                place: record.graph.place(record.graph.last()),
+                ..Uncertain::HERE
+            },
+            adrift_at: vec![Matrix3::zeros(); record.graph.places().len()],
             record,
             drive,
             since: Uncertain::HERE,
@@ -201,6 +217,7 @@ impl Mapper {
             return Ok(());
         }
         let moved = self.config.drift().moved(motion.as_ref(), &self.there.to(&there));
+        self.drift(motion.as_ref(), &moved);
         self.there = there;
         self.since = self.since.then(&moved);
         self.since_scan = self.since_scan.then(&moved.place);
@@ -208,16 +225,49 @@ impl Mapper {
             self.record.graph.push(&self.since);
             self.since = Uncertain::HERE;
             self.told.push(self.place());
+            self.adrift_at.push(self.adrift.covariance);
             self.see(points);
             let newest = self.record.graph.last();
             let end = self.loops.left_before(&self.record, newest);
             if self.loops.look(&mut self.record, newest, end) {
                 self.notice_correction();
+                self.notice_return();
             }
         } else if is_beyond(&self.since_scan, NEXT_SCAN) {
             self.keep(points);
         }
         Ok(())
+    }
+
+    /// Goes on with how far the robot may have drifted. That grows only where the walls don't hold it.
+    fn drift(&mut self, motion: Option<&ScanMotion>, moved: &Uncertain) {
+        let covariance = if motion.is_some_and(is_held) {
+            Matrix3::zeros()
+        } else {
+            moved.covariance
+        };
+        self.adrift = self.adrift.then(&Uncertain {
+            place: moved.place,
+            covariance,
+        });
+    }
+
+    /// Where the robot has recognized an earlier place, it is as sure of where it is as it was there.
+    fn notice_return(&mut self) {
+        let newest = self.record.graph.last();
+        let oldest = newest.saturating_sub(JUST_NOW);
+        let known = self.record.graph.loops().iter().filter(|link| link.to >= oldest);
+        let known = known.filter_map(|link| self.adrift_at.get(link.from)).copied();
+        let surest = known.fold(self.adrift.covariance, |surest, other| {
+            if other.trace() < surest.trace() { other } else { surest }
+        });
+        self.adrift = Uncertain {
+            place: self.place(),
+            covariance: surest,
+        };
+        if let Some(newest) = self.adrift_at.last_mut() {
+            *newest = surest;
+        }
     }
 
     /// Takes a scan as the view from the last place of the graph.
@@ -251,6 +301,16 @@ impl Mapper {
             self.told = self.record.graph.places().to_vec();
             self.mapped = 0;
         }
+    }
+
+    /// How far the robot may have drifted where no walls held it, such as on open ground: the covariance of north, east and heading, in
+    /// metres and radians.
+    ///
+    /// Zero in a building, where only the small errors of the map are left. The robot goes by the other source of motion alone where
+    /// its lidar sees nothing, and by that along a wall which has no end. This stays when it sees walls again, because nobody
+    /// knows by how much those are in the wrong place on the map, until the robot recognizes a place where it was before.
+    pub const fn adrift(&self) -> Matrix3<f64> {
+        self.adrift.covariance
     }
 
     /// Where the robot is on the map, at the end of the last scan.
@@ -317,6 +377,14 @@ impl Mapper {
         self.mapped = done;
         Ok(&self.map)
     }
+}
+
+/// Whether the walls show in every direction how the robot moved.
+fn is_held(motion: &ScanMotion) -> bool {
+    let (position, heading) = HELD;
+    let covariance = &motion.covariance;
+    // The larger of the two is never more than their sum.
+    covariance.m11 + covariance.m22 < position * position && covariance.m33 < heading * heading
 }
 
 fn is_beyond(moved: &Place, (way, turn): (f64, f64)) -> bool {

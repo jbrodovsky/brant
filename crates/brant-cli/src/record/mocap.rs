@@ -12,7 +12,7 @@ use super::{RecordError, devices::described};
 use crate::config::{MocapConfig, MocapUp};
 
 /// The source of both the position and heading measured by the cameras.
-const CAMERA: SourceId = SourceId(1);
+pub(super) const CAMERA: SourceId = SourceId(1);
 
 /// The most frames that we read before the other devices get a turn.
 const MAX_FRAMES: usize = 32;

@@ -8,10 +8,10 @@ use strapdown::uom::si::length::meter;
 use strapdown::uom::si::velocity::meter_per_second;
 use strapdown::{
     DifferentialDrive, Micros, NavError, PlanarConfig, PlanarNavigator, PlanarPose, PlanarStart, Plant, Rot,
-    SensorEvent, SensorSource, SourceId, TangentPlane, WheelRates,
+    SensorEvent, SensorSource, SourceId, TangentPlane, Vec3, WheelRates,
 };
 use strapdown_physics::{
-    BodyState, DifferentialRover, ImuErrors, OdometryErrors, RoverConfig, Seed, SensorErrors, SensorSuite,
+    BodyState, DifferentialRover, GnssErrors, ImuErrors, OdometryErrors, RoverConfig, Seed, SensorErrors, SensorSuite,
     SimulatedPlant,
 };
 
@@ -48,7 +48,17 @@ pub fn navigator(start: PlanarPose) -> Result<PlanarNavigator, NavError> {
     MotionSensors::wheels().navigator(start)
 }
 
-/// What shows a robot how it moves, with the errors of each: an IMU, up to two odometry sensors, or any mix of them.
+/// A GNSS receiver on a robot.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GnssReceiver {
+    /// Its errors, how often it measures, and where its antenna is.
+    pub errors: GnssErrors,
+    /// How long after it was measured a fix is available.
+    pub delay: Micros,
+}
+
+/// What shows a robot how it moves, with the errors of each: an IMU, up to two odometry sensors, or any mix of them. Outdoors, a GNSS
+/// receiver can show it where it is.
 ///
 /// # Examples
 ///
@@ -69,6 +79,9 @@ pub struct MotionSensors {
     pub imu: Option<ImuErrors>,
     /// What shows how fast the robot moves and turns.
     pub odometry: [Option<OdometryErrors>; 2],
+    /// The GNSS receiver. It says nothing about a place that is nowhere on the Earth, so with one the floor has to be
+    /// [there](LidarRobot::on_plane).
+    pub gnss: Option<GnssReceiver>,
 }
 
 impl MotionSensors {
@@ -78,6 +91,7 @@ impl MotionSensors {
         Self {
             imu: None,
             odometry: [Some(encoders()), None],
+            gnss: None,
         }
     }
 
@@ -108,9 +122,14 @@ impl MotionSensors {
     ///
     /// # Errors
     ///
-    /// As for [`navigator_from`](Self::navigator_from).
+    /// As for [`navigator_from`](Self::navigator_from). It is also an error to have GNSS on a local plane.
     pub fn navigator_on(&self, plane: TangentPlane, start: PlanarStart) -> Result<PlanarNavigator, NavError> {
-        let config = PlanarConfig::new(plane);
+        self.check_on(&plane)?;
+        let lever_arm = self.gnss.map_or_else(Vec3::zeros, |gnss| gnss.errors.lever_arm);
+        let config = PlanarConfig {
+            gnss_lever_arm: lever_arm,
+            ..PlanarConfig::new(plane)
+        };
         let config = self.imu.map_or(config, |imu| PlanarConfig {
             accel_noise: imu.accel_noise,
             gyro_noise: imu.gyro_noise,
@@ -121,10 +140,22 @@ impl MotionSensors {
         PlanarNavigator::new(config, start)
     }
 
+    /// Refuses a GNSS receiver on a plane that is nowhere on the Earth.
+    const fn check_on(&self, plane: &TangentPlane) -> Result<(), NavError> {
+        if self.gnss.is_some() && plane.is_local() {
+            return Err(NavError::Invalid {
+                what: "GNSS receiver: the floor is nowhere on the Earth",
+            });
+        }
+        Ok(())
+    }
+
     /// The simulated sensors. Those of a robot without an IMU have one too, which nobody asks.
     fn suite(&self, seed: Seed) -> Result<SensorSuite, NavError> {
         let errors = SensorErrors {
             odometry: self.odometry,
+            gnss: self.gnss.map(|gnss| gnss.errors),
+            gnss_delay: self.gnss.map_or(Micros(0), |gnss| gnss.delay),
             ..SensorErrors::new(self.imu.unwrap_or_else(ImuErrors::bmi088))
         };
         SensorSuite::new(errors, seed)
@@ -288,6 +319,7 @@ impl LidarRobot {
         sensors: &MotionSensors,
         seed: Seed,
     ) -> Result<Self, NavError> {
+        sensors.check_on(&plane)?;
         let config = RoverConfig {
             imu_interval: sensors.imu.map(|_| IMU_INTERVAL),
             ..RoverConfig::new(plane, wheels)

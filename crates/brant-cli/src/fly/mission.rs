@@ -16,11 +16,12 @@ use brant_flight::{
 use brant_mavlink::{ParameterRefusal, VehicleKind};
 use brant_msgs::message::{OutsideStatus, Solution, Status};
 use strapdown::nalgebra::Vector2;
-use strapdown::uom::si::f64::{Length, Time, Velocity};
+use strapdown::uom::si::f64::{Angle, Length, Time, Velocity};
 use strapdown::uom::si::{length, time, velocity};
 use strapdown::{
-    Aligner, Alignment, AlignmentConfig, Estimator, Geodetic, HealthLimits, InsConfig, MeasurementReport, Micros,
-    NavError, Plant, SensorEvent, StartSigmas, StartState, TangentPlane, Vec3,
+    Aligner, Alignment, AlignmentConfig, Estimator, Geodetic, HeadingOrigin, HealthLimits, InsConfig,
+    MeasurementReport, Micros, NavError, Plant, PositionOrigin, SensorEvent, StartSigmas, StartState, StatedHeading,
+    StatedPosition, TangentPlane, Vec3,
 };
 use strapdown_physics::{BodyState, Touchdown};
 
@@ -36,15 +37,18 @@ use super::navigation::{AnyAligner, EstimatorSetup, Navigation, Starts};
 use super::odometry::check_origin;
 use super::parts::{AnyCourseLaw, course_law};
 use super::recorder::{Moment, Recorder};
-use super::sources::Sources;
+use super::sources::{ErrorSource, Sources};
+use super::start_uncertainty::{LONGEST_SEARCH, Shown, finds_north, unknown_heading};
 use super::summary::{FlightSummary, FlightTotal};
 use super::tape::Tape;
+use super::trust::limits;
 use super::tuning::Tuning;
 use super::world::{Outages, Start};
 use super::{EXTRA_TIME, SAMPLE, SAMPLES_PER_COMMAND, TIME_FACTOR, events_up_to_sample, signal_recorder, world};
 use crate::around::Around;
 use crate::config::{
-    ArmingConfig, EstimatorConfig, GuidanceConfig, MavlinkConfig, MissionConfig, MissionSource, Output, SignalsConfig,
+    ArmingConfig, EstimatorConfig, FailsafeConfig, GuidanceConfig, MavlinkConfig, MissionConfig, MissionSource, Output,
+    SignalsConfig,
 };
 use crate::participation::{Invited, Participation};
 use crate::plan::{PlanError, write_mission};
@@ -54,7 +58,7 @@ use brant_board::Plain as _;
 use strapdown_cli::log::FlightTruth;
 use strapdown_cli::magnetic_field::earth_magnetic_field;
 
-/// How long the vehicle may take until it can be armed. It needs some seconds of fixes for that.
+/// How long the vehicle may take until it can be armed, unless it looks for north. It needs some seconds of fixes for that.
 const LONGEST_WAIT: Micros = Micros(120_000_000);
 /// How long the vehicle is still there after a flight that a ground station commands.
 const GOODBYE: Micros = Micros(5_000_000);
@@ -181,6 +185,9 @@ pub(super) struct Setup<'a, V: MissionVehicle> {
     pub(super) wind_speed: Velocity,
     pub(super) estimator: EstimatorSetup<'a>,
     pub(super) arming: &'a ArmingConfig,
+    pub(super) failsafe: &'a FailsafeConfig,
+    /// What of its start something shows it.
+    pub(super) shown: Shown,
     /// How far the estimator's start may be from the truth, as it is told.
     pub(super) start_sigmas: StartSigmas,
     pub(super) guidance: &'a GuidanceConfig,
@@ -215,11 +222,22 @@ pub(super) fn fly_on_tape<V: MissionVehicle>(
     Ok((summary, tape.take()))
 }
 
-/// The fences and the law of the paths for what `orders` say.
-pub(super) fn fences_and_law<V: MissionVehicle>(
+/// What a commander on the Earth is told before a mission, beside what the config says.
+pub(super) struct Briefing {
+    pub(super) fences: Fences,
+    pub(super) law: AnyCourseLaw,
+    pub(super) start: ToldStart,
+    pub(super) start_sigmas: StartSigmas,
+    pub(super) health_limits: HealthLimits,
+    pub(super) lost_limits: LostLimits,
+}
+
+/// That for what `orders` say, where the vehicle starts on the ground at `start`.
+pub(super) fn brief<V: MissionVehicle>(
     setup: &Setup<'_, V>,
     orders: &Orders<'_>,
-) -> Result<(Fences, AnyCourseLaw), FlightError> {
+    start: &Start,
+) -> Result<Briefing, FlightError> {
     let fences = match orders {
         Orders::File(source) => read::<V>(source, setup.site.origin())?.1,
         Orders::Planned(mission) => build::<V>("[route]", mission, setup.site.origin())?.1,
@@ -229,7 +247,16 @@ pub(super) fn fences_and_law<V: MissionVehicle>(
     };
     let guidance = Section::new("[guidance]");
     let laws = V::path_laws(setup.speed()).map_err(|fault| guidance.refuse(fault))?;
-    Ok((fences, course_law(setup.guidance, &laws)?))
+    let law = course_law(setup.guidance, &laws)?;
+    let (start, health_limits, lost_limits) = start_and_limits(setup, start)?;
+    Ok(Briefing {
+        fences,
+        law,
+        start,
+        start_sigmas: setup.start_sigmas,
+        health_limits,
+        lost_limits,
+    })
 }
 
 /// How long the mission should take at this `speed`. That of a ground station isn't known, and counts as none.
@@ -380,6 +407,8 @@ struct MissionFlight<V: MissionVehicle> {
     world: V::World,
     around: Around,
     commander: AnyCommander<V>,
+    /// How long it may take until it can be armed.
+    longest_wait: Micros,
     /// The law that steers along a leg, which a ground station can tune while the vehicle is disarmed.
     tuning: Tuning,
     link: Link,
@@ -451,7 +480,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
         setup.check_room()?;
         setup.check_estimator()?;
         let estimator_start = Rc::new(Cell::new(None));
-        let mut commander = commander(&setup, Rc::clone(&estimator_start))?;
+        let (mut commander, longest_wait) = commander(&setup, Rc::clone(&estimator_start))?;
         let guidance = Section::new("[guidance]");
         let laws = V::path_laws(setup.speed()).map_err(|fault| guidance.refuse(fault))?;
         let tuning = Tuning::new(*setup.guidance, laws);
@@ -485,6 +514,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
             world,
             around,
             commander,
+            longest_wait,
             tuning,
             link,
             from_outside: Vec::new(),
@@ -550,7 +580,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
     fn wait_and_fly(&mut self) -> Result<(), BadEnd> {
         while self.estimator_start.get().is_none() {
             self.step()?;
-            if self.expected.is_some() && self.world.time() >= LONGEST_WAIT {
+            if self.expected.is_some() && self.world.time() >= self.longest_wait {
                 return Err(BadEnd::NotReady {
                     reasons: self.link.watch().not_ready(),
                 });
@@ -933,17 +963,6 @@ fn how_it_ended(disarmed: &Disarmed) -> Result<(), BadEnd> {
     Ok(())
 }
 
-/// From when on the vehicle doesn't trust its navigation enough to take off.
-fn health_limits(config: &ArmingConfig) -> Result<HealthLimits, FlightError> {
-    let section = Section::new("[arming]");
-    let limit = |key, metres| section.more_than_zero(key, metres).map(Length::new::<length::meter>);
-    Ok(HealthLimits {
-        position: limit("position_m", config.position_m)?,
-        height: limit("height_m", config.height_m)?,
-        ..HealthLimits::default()
-    })
-}
-
 /// Refuses a limit below the stated noise, which would keep every vehicle on the ground.
 fn check_most_imu_noise(config: &ArmingConfig) -> Result<(), FlightError> {
     let section = Section::new("[arming]");
@@ -958,18 +977,20 @@ struct FrameParts<P> {
     pilot: P,
     alignment: AnyAligner,
     make_estimator: MakeEstimator,
+    /// Whether its heading comes from the rotation of the Earth, and gets better while it stands.
+    looks_for_north: bool,
     health_limits: HealthLimits,
     lost_limits: LostLimits,
     return_height: Length,
     outside: OutsideLimits,
 }
 
-/// The commander with the parts that `setup` asks for. With every arming, the state that the estimator starts with goes
+/// The commander with the parts that `setup` asks for, and how long it may take until it can be armed. With every arming, the state that the estimator starts with goes
 /// to `estimator_start`.
 fn commander<V: MissionVehicle>(
     setup: &Setup<'_, V>,
     estimator_start: Rc<Cell<Option<StartState>>>,
-) -> Result<AnyCommander<V>, FlightError> {
+) -> Result<(AnyCommander<V>, Micros), FlightError> {
     let guidance = Section::new("[guidance]");
     let laws = V::path_laws(setup.speed()).map_err(|fault| guidance.refuse(fault))?;
     let follower = PathFollower::new(course_law(setup.guidance, &laws)?);
@@ -987,8 +1008,81 @@ fn commander<V: MissionVehicle>(
         outside: parts.outside,
     };
     let (alignment, make_estimator, pilot) = (parts.alignment, parts.make_estimator, parts.pilot);
-    Commander::new(alignment, make_estimator, follower, setup.law.clone(), pilot, settings)
-        .map_err(|fault| Section::new("[vehicle]").refuse(fault))
+    let mut commander = Commander::new(alignment, make_estimator, follower, setup.law.clone(), pilot, settings)
+        .map_err(|fault| Section::new("[vehicle]").refuse(fault))?;
+    commander.wait_for_heading(parts.looks_for_north);
+    if let Site::Local(site) = &setup.site {
+        commander.go_without_sources(!site.has_sources);
+    }
+    let longest_wait = if parts.looks_for_north {
+        LONGEST_SEARCH
+    } else {
+        LONGEST_WAIT
+    };
+    Ok((commander, longest_wait))
+}
+
+/// Where a vehicle on the Earth has its start from: from its sensors, or else from whoever puts it there.
+pub(super) struct ToldStart {
+    pub(super) position_from: PositionOrigin,
+    pub(super) heading_from: HeadingOrigin,
+}
+
+impl ToldStart {
+    /// What it is told is wrong by as much as an estimator's start [in the air](world::estimator_start). A heading that nobody knows is
+    /// wrong by its standard deviation as well.
+    ///
+    /// Nobody has to tell it a heading if its IMU `finds_north`.
+    fn new<V: MissionVehicle>(setup: &Setup<'_, V>, plane: &TangentPlane, finds_north: bool) -> Self {
+        let sigmas = setup.start_sigmas;
+        let start = world::estimator_start(setup.world.state(), plane, setup.sources, sigmas);
+        let heading = (plane.axes().inverse() * start.attitude).roll_pitch_heading().heading;
+        let is_unknown = sigmas.heading >= unknown_heading() && setup.sources.has(ErrorSource::Start);
+        let error = if is_unknown { sigmas.heading } else { Angle::default() };
+        let position_from = Geodetic::from_ecef(&start.position)
+            .ok()
+            .filter(|_| !setup.shown.position)
+            .map_or(PositionOrigin::Gnss, |place| {
+                PositionOrigin::Stated(StatedPosition {
+                    place,
+                    sigma: sigmas.position,
+                })
+            });
+        let heading_from = if setup.shown.heading {
+            HeadingOrigin::Magnetometer
+        } else if finds_north && sigmas.heading >= unknown_heading() {
+            HeadingOrigin::EarthRate
+        } else {
+            HeadingOrigin::Stated(StatedHeading {
+                heading: heading + error,
+                sigma: sigmas.heading,
+            })
+        };
+        Self {
+            position_from,
+            heading_from,
+        }
+    }
+}
+
+/// What a vehicle on the Earth is told of its start, and how uncertain it may be there and in flight.
+fn start_and_limits<V: MissionVehicle>(
+    setup: &Setup<'_, V>,
+    start: &Start,
+) -> Result<(ToldStart, HealthLimits, LostLimits), FlightError> {
+    let section = Section::new("[estimator]");
+    let settings = setup.estimator.settings();
+    let noises: Result<Vec<_>, _> = settings.iter().map(|imu| Ok(imu.ins_config()?.noise)).collect();
+    let noises = noises.map_err(|error: NavError| section.refuse(error))?;
+    let gyro_bias = setup.start_sigmas.gyro_bias;
+    let latitude = start.place.latitude();
+    let (health_limits, lost_limits) = limits(setup.arming, setup.failsafe, (HealthLimits::default(), V::lost()))?;
+    let most_heading = health_limits.heading;
+    let all_find_north = noises
+        .iter()
+        .all(|noise| finds_north(noise, gyro_bias, latitude, most_heading));
+    let told = ToldStart::new(setup, &start.plane, all_find_north);
+    Ok((told, health_limits, lost_limits))
 }
 
 fn parts_on_the_earth<V: MissionVehicle>(
@@ -1004,6 +1098,7 @@ fn parts_on_the_earth<V: MissionVehicle>(
     let field = earth_magnetic_field(&start.place.to_ecef(), world::date(setup.estimator.date)?);
     let field = field.map_err(|error| Section::new("[source]").refuse(error))?;
     let settings = setup.estimator.settings();
+    let (told, health_limits, lost_limits) = start_and_limits(setup, start)?;
     let align = |settings: &EstimatorConfig| {
         let ins = InsConfig {
             magnetic_field: Some(field),
@@ -1012,6 +1107,8 @@ fn parts_on_the_earth<V: MissionVehicle>(
         let alignment = AlignmentConfig {
             needs_barometer: settings.baro,
             most_noise: setup.arming.most_noise(),
+            position_from: told.position_from,
+            heading_from: told.heading_from,
             ..AlignmentConfig::new(&ins.noise, bias_sigmas(&setup.start_sigmas))
         };
         Alignment::new(ins, alignment)
@@ -1030,8 +1127,9 @@ fn parts_on_the_earth<V: MissionVehicle>(
         pilot: pilot.clone(),
         alignment,
         make_estimator,
-        health_limits: health_limits(setup.arming)?,
-        lost_limits: V::lost(),
+        looks_for_north: told.heading_from == HeadingOrigin::EarthRate,
+        health_limits,
+        lost_limits,
         return_height: Length::new::<length::meter>(RETURN_HEIGHT),
         outside: setup.estimator.outside(),
     })
@@ -1087,17 +1185,14 @@ fn parts_in_a_local_frame<V: MissionVehicle>(
         Ok(navigation)
     });
     check_noise_is_stated(setup.arming)?;
-    let asked = health_limits(setup.arming)?;
+    let (health_limits, lost_limits) = limits(setup.arming, setup.failsafe, (style.health, style.lost))?;
     Ok(FrameParts {
         pilot: style.pilot.clone(),
         alignment: AnyAligner::Local(Box::new(alignment)),
         make_estimator,
-        health_limits: HealthLimits {
-            position: asked.position.min(style.health.position),
-            height: asked.height.min(style.health.height),
-            ..style.health
-        },
-        lost_limits: style.lost,
+        looks_for_north: false,
+        health_limits,
+        lost_limits,
         return_height: style.return_height,
         // The fixes of the cameras are better than those that the default is for.
         outside: OutsideLimits {

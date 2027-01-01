@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use brant_cli::config::{CurrentConfig, FlightConfig, OutageConfig, SailConfig, SailSource, WavesConfig};
-use brant_cli::extension::{Cause, Extended, Extension, ExtensionSummary, Participant, Record, RunStart, Step, Table};
+use brant_cli::extension::{
+    Cause, Extended, Extension, ExtensionSummary, Participant, Record, RunKind, RunStart, Step, Table,
+};
 use brant_cli::fly::{FlightError, FlightSummary, Medium};
 use brant_cli::sail;
 use strapdown::uom::si::f64::Length;
@@ -221,7 +223,7 @@ fn what_it_cannot_do_is_refused() {
     );
     assert_refused(
         "arming",
-        |config| config.arming.position_m = 0.0,
+        |config| config.arming.position_m = Some(0.0),
         &["[arming]", "position_m"],
     );
     assert_refused(
@@ -361,6 +363,9 @@ impl Extension for Fog {
     }
 
     fn begin(&self, table: Table, start: &RunStart) -> Result<Box<dyn Participant>, Cause> {
+        if start.kind != RunKind::Trip {
+            return Err("another command says that it runs this".into());
+        }
         if start.plane.is_local() {
             return Err("there is no fog in this harbour".into());
         }

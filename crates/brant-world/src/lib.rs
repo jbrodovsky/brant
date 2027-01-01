@@ -33,7 +33,7 @@ pub use error::WorldError;
 pub use geometry::Wall;
 pub use lidar::{Lean, Lidar, LidarConfig, Scan};
 pub use plan::FloorPlan;
-pub use robot::{LidarRobot, MotionSensors, Seen, WHEELS, navigator, position, seen_from};
+pub use robot::{GnssReceiver, LidarRobot, MotionSensors, Seen, WHEELS, navigator, position, seen_from};
 pub use scene::Scene;
 pub use surroundings::{
     Block, Body, Current, Footprint, Hill, MovingWater, Pillar, Screen, Surroundings, SurroundingsError, Touched,

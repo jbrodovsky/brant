@@ -64,7 +64,7 @@ If several conditions trigger at once, the first row in the table wins. Everythi
 
 - **Without GNSS, it flies on** until position uncertainty reaches 50 m. In the demo it flies for 30 s without GNSS,
   drifts 32 m, and returns to its line. With [another source of positions](../guides/extending/outside.md), it can finish its
-  mission.
+  mission. The [`[failsafe]`](../guides/cli/any-sensors.md#set-the-limits) section of a config changes the 50 m.
 - **If the receiver knows position but not height, it flies on** and finishes its mission; the barometer holds height.
 - **If the companion computer falls silent, it flies on.** The mission is stored in the vehicle.
 

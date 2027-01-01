@@ -2,20 +2,21 @@
 //! step.
 
 use brant_board::{
-    ArmingSettings, ControllerSettings, EstimatorSettings, FenceSettings, GuidanceSettings, InsSettings, Item,
-    LONGEST_ITEM, LateMeasurements, Measured, Plain, Sensors, Settings, StepValues, VehicleSettings, write_item,
+    ArmingSettings, ControllerSettings, EstimatorSettings, FenceSettings, GuidanceSettings, HeadingSettings,
+    InsSettings, Item, LONGEST_ITEM, LateMeasurements, LimitSettings, Measured, Plain, Sensors, Settings, StepValues,
+    ToldPosition, VehicleSettings, write_item,
 };
 use brant_flight::{AttitudeTuning, CommanderStatus, Fences, aerosonde, x500};
 use strapdown::uom::si::angle::degree;
 use strapdown::uom::si::f64::Angle;
-use strapdown::{Micros, NavSolution, SensorEvent, StartState};
+use strapdown::{Geodetic, HeadingOrigin, Micros, NavSolution, PositionOrigin, SensorEvent, StartState};
 use strapdown_cli::config::{EstimatorKind, LateMeasurements as Late, Scheme};
 use strapdown_cli::magnetic_field::earth_magnetic_field;
 
 use super::error::{FlightError, Section};
 use super::flight_record::ActuatorSettings;
 use super::gains;
-use super::parts::AnyCourseLaw;
+use super::mission::Briefing;
 use super::world;
 use super::world::Start;
 use crate::config::{ControllerConfig, EstimatorConfig, FlightConfig, VehicleKind};
@@ -142,15 +143,9 @@ fn field_at(
     Ok((*field.si()).into())
 }
 
-/// What the autopilot for `config` is told before a mission that begins at `start`, where it follows paths by `law` and its
-/// fences are `fences`.
-pub(super) fn settings(
-    config: &FlightConfig,
-    start: &Start,
-    law: &AnyCourseLaw,
-    fences: &Fences,
-) -> Result<Settings, FlightError> {
-    let estimator = EstimatorSetupForABoard::of(config)?.settings(config, start)?;
+/// What the autopilot for `config` is told before a mission that begins at `start`.
+pub(super) fn settings(config: &FlightConfig, start: &Start, briefing: &Briefing) -> Result<Settings, FlightError> {
+    let estimator = EstimatorSetupForABoard::of(config)?.settings(config, start, briefing)?;
     let (vehicle, usual) = match config.vehicle.kind() {
         VehicleKind::Multirotor => (
             VehicleSettings::of_multirotor(&gains::multirotor(&config.vehicle)),
@@ -161,25 +156,51 @@ pub(super) fn settings(
             aerosonde::TUNING,
         ),
     };
-    let heights = fences.height_limits();
+    let heights = briefing.fences.height_limits();
     Ok(Settings {
         vehicle,
         controller: controller(&config.controller, &usual)?,
-        guidance: GuidanceSettings::of(law),
+        guidance: GuidanceSettings::of(&briefing.law),
         estimator,
-        arming: ArmingSettings {
-            position_m: config.arming.position_m,
-            height_m: config.arming.height_m,
-            most_imu_noise: config.arming.most_noise(),
-            needs_barometer: config.estimator.baro,
-        },
-        origin: [
-            start.place.latitude().value,
-            start.place.longitude().value,
-            start.place.height().value,
-        ],
+        arming: arming(config, briefing),
+        origin: plain_place(&start.place),
         heights_m: [heights.floor(), heights.ceiling()].map(|height| height.map(|height| height.value)),
     })
+}
+
+fn arming(config: &FlightConfig, briefing: &Briefing) -> ArmingSettings {
+    let Briefing {
+        start,
+        health_limits,
+        lost_limits,
+        ..
+    } = briefing;
+    ArmingSettings {
+        to_take_off: LimitSettings::of(health_limits),
+        to_go_on: LimitSettings::of(&lost_limits.uncertainty),
+        lasting_us: lost_limits.lasting.0,
+        most_imu_noise: config.arming.most_noise(),
+        needs_barometer: config.estimator.baro,
+        position: match &start.position_from {
+            PositionOrigin::Stated(stated) => Some(ToldPosition {
+                place: plain_place(&stated.place),
+                sigma: stated.sigma.value,
+            }),
+            _ => None,
+        },
+        heading: match &start.heading_from {
+            HeadingOrigin::Stated(stated) => HeadingSettings::Told {
+                heading: stated.heading.value,
+                sigma: stated.sigma.value,
+            },
+            HeadingOrigin::EarthRate => HeadingSettings::EarthRate,
+            _ => HeadingSettings::Magnetometer,
+        },
+    }
+}
+
+fn plain_place(place: &Geodetic) -> [f64; 3] {
+    [place.latitude().value, place.longitude().value, place.height().value]
 }
 
 fn controller(config: &ControllerConfig, usual: &AttitudeTuning) -> Result<ControllerSettings, FlightError> {
@@ -231,12 +252,20 @@ impl EstimatorSetupForABoard {
         reason.map_or(Ok(Self(estimator)), |reason| Err(section.refuse(reason)))
     }
 
-    fn settings(&self, config: &FlightConfig, start: &Start) -> Result<EstimatorSettings, FlightError> {
+    fn settings(
+        &self,
+        config: &FlightConfig,
+        start: &Start,
+        briefing: &Briefing,
+    ) -> Result<EstimatorSettings, FlightError> {
         let section = Section::new("[estimator]");
         let estimator = &self.0;
         let ins = estimator.ins_config().map_err(|error| section.refuse(error))?;
-        let sigmas = super::start_uncertainty::at_rest(&config.start_uncertainty)?;
-        if !estimator.mag && estimator.heading_search && sigmas.heading > Angle::new::<degree>(MOST_HEADING_DEG) {
+        let sigmas = &briefing.start_sigmas;
+        let most = Angle::new::<degree>(MOST_HEADING_DEG);
+        if estimator.heading_search
+            && matches!(&briefing.start.heading_from, HeadingOrigin::Stated(stated) if stated.sigma > most)
+        {
             return Err(section.refuse("heading_search: the program for a board tries only one heading"));
         }
         Ok(EstimatorSettings {

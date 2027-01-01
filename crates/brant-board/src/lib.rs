@@ -15,7 +15,7 @@ pub use navigator::{LateMeasurements, Sensors};
 pub use program::{Answer, ProgramError, Read, Write, run};
 pub use record::{Item, LONGEST_ITEM, MOST_BYTES, Measured, Unsupported, write_item};
 pub use settings::{
-    ArmingSettings, ControllerSettings, EstimatorSettings, FenceSettings, GuidanceSettings, InsSettings, Settings,
-    VehicleSettings,
+    ArmingSettings, ControllerSettings, EstimatorSettings, FenceSettings, GuidanceSettings, HeadingSettings,
+    InsSettings, LimitSettings, Settings, ToldPosition, VehicleSettings,
 };
 pub use step_values::{STEP_BYTES, StepValues, VALUE_NAMES, VALUES};

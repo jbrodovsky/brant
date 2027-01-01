@@ -131,7 +131,7 @@ pub enum BadEnd {
     /// The vehicle gave up its take-off, because it couldn't trust its navigation any more.
     #[error(
         "the vehicle gave up its take-off, because it couldn't trust its navigation: {doubts}. `[arming]` in the \
-        config says how well it has to know its position and its height"
+        config says how well it has to know its state"
     )]
     GaveUp {
         /// What it couldn't trust, and why.
@@ -185,13 +185,19 @@ fn why_not(reasons: Option<&message::NotReady>) -> String {
     let Some(reasons) = reasons else {
         return "it didn't say why".to_owned();
     };
-    let is_noisy = |obstacle: &Obstacle| matches!(obstacle, Obstacle::Alignment(Missing::TooNoisy { .. }));
-    let hint = if reasons.0.iter().flatten().any(is_noisy) {
-        ". If it isn't broken, state its noise with `accel_noise_m_s2_per_sqrt_hz` and `gyro_noise_rad_s_per_sqrt_hz` in \
-         `[estimator]`, or allow more with `most_imu_noise` in `[arming]`"
-    } else {
-        ""
-    };
+    let hints = reasons.0.iter().flatten().filter_map(|obstacle| match obstacle {
+        Obstacle::Alignment(Missing::TooNoisy { .. }) => Some(
+            ". If it isn't broken, state its noise with `accel_noise_m_s2_per_sqrt_hz` and `gyro_noise_rad_s_per_sqrt_hz` in \
+             `[estimator]`, or allow more with `most_imu_noise` in `[arming]`",
+        ),
+        Obstacle::HeadingTooUncertain { .. } => Some(
+            ". Add `[sensors.mag]`, or a gyroscope that is good enough to find north, such as `model = \"navigation\"` in \
+             `[sensors.imu]`. Or say how well you know `course_deg` with `heading_deg` in `[start_uncertainty]`. Or allow \
+             more with `heading_deg` in both `[arming]` and `[failsafe]`",
+        ),
+        _ => None,
+    });
+    let hint = hints.collect::<String>();
     format!("{reasons}{hint}")
 }
 

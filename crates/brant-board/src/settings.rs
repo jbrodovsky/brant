@@ -8,8 +8,9 @@ use strapdown::nalgebra::Vector3;
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Time, Velocity};
 use strapdown::uom::si::{acceleration, angle, angular_velocity, length, magnetic_flux_density, time, velocity};
 use strapdown::{
-    AccelBiasWalk, AccelNoise, BaroBiasWalk, BiasSigmas, BlockNoise, GateConfig, GyroBiasWalk, GyroNoise, InsConfig,
-    InsNoise, LastingGnssError, MagBiasWalk, Micros, Vec3, WindWalk,
+    AccelBiasWalk, AccelNoise, BaroBiasWalk, BiasSigmas, BlockNoise, GateConfig, Geodetic, GyroBiasWalk, GyroNoise,
+    HeadingOrigin, HealthLimits, InsConfig, InsNoise, LastingGnssError, LatitudeLongitude, MagBiasWalk, Micros,
+    NavError, StatedHeading, Vec3, WindWalk,
 };
 
 use crate::laws::AnyCourseLaw;
@@ -195,17 +196,109 @@ impl GuidanceSettings {
     }
 }
 
-/// When the vehicle can be armed.
+/// When the vehicle can be armed, and when it is lost.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ArmingSettings {
-    /// How uncertain its position may be over the ground, in metres.
-    pub position_m: f64,
-    /// How uncertain its height may be, in metres.
-    pub height_m: f64,
+    /// How uncertain it may be to take off.
+    pub to_take_off: LimitSettings,
+    /// How uncertain it may be to go on.
+    pub to_go_on: LimitSettings,
+    /// For how long it may be more uncertain than that, in microseconds.
+    pub lasting_us: u64,
     /// How many times the stated noise its IMU may have.
     pub most_imu_noise: f64,
     /// Whether it waits for a barometer.
     pub needs_barometer: bool,
+    /// Where it stands, if nothing shows it that.
+    pub position: Option<ToldPosition>,
+    /// Where its heading comes from.
+    pub heading: HeadingSettings,
+}
+
+/// Limits of the uncertainty, as [`HealthLimits`].
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LimitSettings {
+    /// Of the position and the height in metres, the velocity in m/s, and the tilt and the heading in radians.
+    sigmas: [f64; 5],
+    /// For how long the position and the attitude are good without a measurement, in microseconds.
+    silences_us: [u64; 2],
+}
+
+impl LimitSettings {
+    /// The numbers of `limits`.
+    pub const fn of(limits: &HealthLimits) -> Self {
+        Self {
+            sigmas: [
+                limits.position.value,
+                limits.height.value,
+                limits.velocity.value,
+                limits.tilt.value,
+                limits.heading.value,
+            ],
+            silences_us: [limits.silence.0, limits.attitude_silence.0],
+        }
+    }
+
+    pub(crate) fn limits(&self) -> HealthLimits {
+        let [position, height, velocity, tilt, heading] = self.sigmas;
+        let [silence, attitude_silence] = self.silences_us.map(Micros);
+        HealthLimits {
+            position: Length::new::<length::meter>(position),
+            height: Length::new::<length::meter>(height),
+            velocity: Velocity::new::<velocity::meter_per_second>(velocity),
+            tilt: Angle::new::<angle::radian>(tilt),
+            heading: Angle::new::<angle::radian>(heading),
+            silence,
+            attitude_silence,
+        }
+    }
+}
+
+/// A place that the vehicle is told.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ToldPosition {
+    /// The latitude and the longitude in radians, and the height above the ellipsoid in metres.
+    pub place: [f64; 3],
+    /// How far off that may be, in metres.
+    pub sigma: f64,
+}
+
+/// Where the heading at the start comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum HeadingSettings {
+    /// The magnetometer.
+    Magnetometer,
+    /// The rotation of the Earth, by a good gyroscope.
+    EarthRate,
+    /// The vehicle is told.
+    Told {
+        /// The heading in radians.
+        heading: f64,
+        /// How far off that may be, in radians.
+        sigma: f64,
+    },
+}
+
+impl HeadingSettings {
+    pub(crate) fn origin(self) -> HeadingOrigin {
+        match self {
+            Self::Magnetometer => HeadingOrigin::Magnetometer,
+            Self::EarthRate => HeadingOrigin::EarthRate,
+            Self::Told { heading, sigma } => HeadingOrigin::Stated(StatedHeading {
+                heading: Angle::new::<angle::radian>(heading),
+                sigma: Angle::new::<angle::radian>(sigma),
+            }),
+        }
+    }
+}
+
+/// The latitude and the longitude in radians and the height in metres, as a place.
+pub(crate) fn place([latitude, longitude, height]: [f64; 3]) -> Result<Geodetic, NavError> {
+    let below = LatitudeLongitude {
+        latitude: Angle::new::<angle::radian>(latitude),
+        longitude: Angle::new::<angle::radian>(longitude),
+    };
+    Geodetic::new(below, Length::new::<length::meter>(height))
 }
 
 /// The navigation, which is an extended Kalman filter.

@@ -33,6 +33,9 @@ that needs a first guess, such as one that compares what it sees with a map, sta
 The solution is in the frame of `RunStart::plane`: on the Earth, or in the local frame of a room or a field. A mission and a trip
 have none until the vehicle is armed.
 
+`RunStart::kind` says whether the vehicle flies, drives or sails. If your extension isn't made for one of them, return an error from
+`begin`.
+
 ### Make it a program
 
 `cli::run` is the whole command line of `brant`, so your program takes the same commands and options:
@@ -69,7 +72,7 @@ cargo run --release -p brant-examples --example fog -- fly flight.toml
 The table goes into the config of a drive or a trip in the same way, and `drive` and `sail` take the place of `fly`. Two things differ:
 
 - A drive has 100 steps a second, and the others have 250. Its steps also have the scans of the lidar, which you can take away.
-- The robot of a drive has no GNSS receiver, so this fog takes nothing from it.
+- The robot of a drive only has a GNSS receiver with `[sensors.gnss]`. Without it, this fog takes nothing from it.
 
 ## Check the result
 
