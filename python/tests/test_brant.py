@@ -306,7 +306,8 @@ def test_drive_replay_preserves_config(tmp_path):
     folder = tmp_path / "original"
     brant.drive(EXAMPLES / "drive.toml", folder)
     config = tmp_path / "map.yaml"
-    text = f'[source]\nkind="recording"\npath="{folder / "drive.mcap"}"\n[output]\nfolder="{tmp_path}"\n'
+    recording = (folder / "drive.mcap").as_posix()
+    text = f'[source]\nkind="recording"\npath="{recording}"\n[output]\nfolder="{tmp_path.as_posix()}"\n'
     config.write_text(text)
     with pytest.raises(brant.BrantError, match="separate path"):
         brant.drive(config, tmp_path)
@@ -318,7 +319,7 @@ def test_planned_flight_preserves_route(tmp_path):
     original = (EXAMPLES / "route.toml").read_text()
     route.write_text(original)
     config = tmp_path / "flight.toml"
-    config.write_text((EXAMPLES / "planned-flight.toml").read_text().replace("examples/route.toml", str(route)))
+    config.write_text((EXAMPLES / "planned-flight.toml").read_text().replace("examples/route.toml", route.as_posix()))
     with pytest.raises(brant.BrantError, match="separate path"):
         brant.run("fly", config, "--output", tmp_path / "out", "--json", route)
     assert route.read_text() == original
