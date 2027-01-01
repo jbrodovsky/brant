@@ -176,6 +176,7 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.0
       - run: cargo run --release -p brant-cli -- fly examples/demo/multirotor.toml
       - run: cargo run --release -p brant-cli -- fly examples/demo/fixed-wing.toml
+      - run: cargo run --release -p brant-cli -- drive --to 7.5,9.5 --to 3,13.5 --output target/demo/drive
       - run: uv run --locked ruff format --check
         working-directory: viewer
       - run: uv run --locked ruff check
