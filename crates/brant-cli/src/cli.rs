@@ -1196,7 +1196,12 @@ fn describe<T: ?Sized>(
     as_json: impl FnOnce(&T) -> Value,
     as_text: impl FnOnce(&T) -> String,
 ) -> Result<Results, Box<dyn Error>> {
-    check_config_reports([json], config)?;
+    // A log names no other files, and may be far too large to read for that.
+    if is_log(config) {
+        check_report_paths([json], &[config])?;
+    } else {
+        check_config_reports([json], config)?;
+    }
     if let Some(path) = json {
         results::write_without_replacing(&as_json(found), config, path)?;
     }
