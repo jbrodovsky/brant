@@ -329,6 +329,7 @@ fn say_of_the_program(peer: &mut Peer, is_in_reserve: bool, trouble: Option<Outs
         position_source: None,
         gnss: None,
         aids,
+        receivers_left_out_us: [None; 3],
     }));
 }
 

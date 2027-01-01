@@ -15,8 +15,8 @@ use strapdown::{
 
 use crate::message::{
     Aid, Armed, CommanderStatus, Disarmed, Doubt, Doubted, Doubts, Failsafe, Failure, Failures, Fault, GnssUse,
-    HiddenMovement, MOST_AIDS, MOST_OBSTACLES, Manoeuvre, Missing, MissionItem, MissionRefusal, Mode, NoisyImu,
-    NotReady, Obstacle, OutsideAid, OutsideFix, OutsideMeasurement, OutsideStatus, OutsideTrouble, Place,
+    HiddenMovement, MOST_AIDS, MOST_OBSTACLES, MOST_RECEIVERS, Manoeuvre, Missing, MissionItem, MissionRefusal, Mode,
+    NoisyImu, NotReady, Obstacle, OutsideAid, OutsideFix, OutsideMeasurement, OutsideStatus, OutsideTrouble, Place,
     PositionSource, Refusal, Request, SensorProblem, Solution, Stage, Status, Stick,
 };
 
@@ -863,7 +863,7 @@ impl OutsideFix {
 }
 
 impl OutsideStatus {
-    /// What to send of an autopilot's `status` at the time `now`.
+    /// What to send of an autopilot's `status` at the time `now`. That a receiver is [left out](Self::with_receivers_left_out) isn't in it.
     pub fn new(now: Micros, status: &autopilot::Status) -> Self {
         let mut all = status.outside.iter().map(OutsideAid::from);
         Self {
@@ -871,6 +871,16 @@ impl OutsideStatus {
             position_source: status.position_source.map(Into::into),
             gnss: status.gnss.map(Into::into),
             aids: [(); MOST_AIDS].map(|()| all.next()),
+            receivers_left_out_us: [None; MOST_RECEIVERS],
+        }
+    }
+
+    /// This, with the time since when each GNSS receiver has been left out. Only the navigator knows that, and not the autopilot.
+    #[must_use]
+    pub fn with_receivers_left_out(self, since: [Option<Micros>; MOST_RECEIVERS]) -> Self {
+        Self {
+            receivers_left_out_us: since.map(|since| since.map(|time| time.0)),
+            ..self
         }
     }
 }

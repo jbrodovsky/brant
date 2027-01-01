@@ -53,7 +53,7 @@ of a message, and a `Reader` finds the messages in what comes back.
 damage, the next zero is a border again. This asks the vehicle to hold:
 
 ```text
-00 02 0f 07 01 02 6b 78 ba 55 00
+00 02 10 07 01 02 7a 12 9a 53 00
 ```
 
 - **Damage is noticed:** the tests flip each bit of each kind of message, and cut frames at each byte. About one in
@@ -80,7 +80,7 @@ proposals: this crate sends nothing by itself.
 | Answer to a mission | 16 | 113 | now and then | |
 | Status | 36 | 244 | 2 times a second | 1.2 % |
 | Solution | 96 | 101 | 5 times a second | 8.3 % |
-| Outside status | 39 | 182 | once a second | 0.7 % |
+| Outside status | 47 | 215 | once a second | 0.8 % |
 
 A frame has at most 256 bytes. The longest mission has 32 items, which take a quarter of a second.
 
