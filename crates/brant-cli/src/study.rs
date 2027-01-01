@@ -14,9 +14,11 @@ use crate::config::{
     ConfigError, DriveFile, DriveSource, FlightConfig, FlightSource, RoutePlanConfig, SailConfig, SailSource,
     looks_like_drive, looks_like_sail, table_of,
 };
-use crate::drive::{DriveConfig, DriveError};
+use crate::drive::{DriveConfig, DriveError, DriveSummary};
 use crate::extension::{Extended, Extension};
-use crate::fly::{FlightError, Medium, Orders, Sources, boat, check_with, file_names, orders_of, run_with};
+use crate::fly::{
+    FlightError, FlightSummary, Medium, Orders, Sources, boat, check_with, file_names, orders_of, run_with,
+};
 use crate::participation::Guest;
 use crate::score::Score;
 
@@ -301,31 +303,46 @@ impl<'a> Ready<'a> {
         })
     }
 
-    /// The run with this `seed`, in which the `guest` takes part, with its results in `folder`.
-    fn run(&self, seed: u64, folder: &Path, guest: Option<&Guest<'_>>) -> Result<Score, String> {
+    /// The run with this `seed`, in which the `guest` takes part, with its results in `folder`. That it ends too early is a result, and that
+    /// it can't begin is an error.
+    fn run(&self, seed: u64, folder: &Path, guest: Option<&Guest<'_>>) -> Result<Result<Score, String>, StudyError> {
         match self {
             Self::Flight(config, orders) => {
                 let config = with_seed(config, seed, folder);
-                let summary = run_with(&config, Sources::All, orders.clone(), guest);
-                summary.map(|summary| summary.score).map_err(|error| error.to_string())
+                score_of(run_with(&config, Sources::All, orders.clone(), guest))
             }
             Self::Sail(config, orders) => {
                 let config = trip_with_seed(config, seed, folder);
-                let summary = boat::run_with(&config, Sources::All, orders.clone(), guest);
-                summary.map(|summary| summary.score).map_err(|error| error.to_string())
+                score_of(boat::run_with(&config, Sources::All, orders.clone(), guest))
             }
             Self::Drive(config) => {
                 let mut config = config.as_ref().clone();
                 config.seed = seed;
                 folder.clone_into(&mut config.output.folder);
-                let summary =
-                    crate::drive::run_from(&config, Sources::All, guest).map_err(|error| error.to_string())?;
-                match summary.stopped {
-                    Some(why) => Err(format!("the drive was over early: {why}")),
-                    None => Ok(summary.score),
-                }
+                score_of_drive(crate::drive::run_from(&config, Sources::All, guest))
             }
         }
+    }
+}
+
+/// How a flight or a trip went, or the error if a setting can't be used. Only an extension still refuses one of its own by now.
+fn score_of(run: Result<FlightSummary, FlightError>) -> Result<Result<Score, String>, StudyError> {
+    match run {
+        Ok(summary) => Ok(Ok(summary.score)),
+        Err(refusal @ (FlightError::Config(_) | FlightError::Setting { .. })) => Err(refusal.into()),
+        Err(error) => Ok(Err(error.to_string())),
+    }
+}
+
+/// [`score_of`] for a drive.
+fn score_of_drive(run: Result<DriveSummary, DriveError>) -> Result<Result<Score, String>, StudyError> {
+    match run {
+        Ok(summary) => Ok(match summary.stopped {
+            Some(why) => Err(format!("the drive was over early: {why}")),
+            None => Ok(summary.score),
+        }),
+        Err(refusal @ DriveError::ExtensionSetting { .. }) => Err(refusal.into()),
+        Err(error) => Ok(Err(error.to_string())),
     }
 }
 
@@ -366,7 +383,7 @@ pub(crate) fn run_many(study: &Study<'_>, runs: u32) -> Result<Vec<StudyRun>, St
         let folder = OwnFolder::new();
         Ok(StudyRun {
             seed: *seed,
-            result: ready.run(*seed, folder.path(), study.guest.as_ref()),
+            result: ready.run(*seed, folder.path(), study.guest.as_ref())?,
         })
     })
 }
