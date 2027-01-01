@@ -34,7 +34,7 @@ model = "small"
 
 [route]
 speed_m_s = 1.0
-nearness_m = 0.3            # The way is planned on cells of 25 cm, so 5 cm would be too near.
+nearness_m = 0.3            # Nearer makes no sense on a field: GNSS itself is off by more.
 unseen_ground = "open"      # A lidar sees nothing on open ground, so the map never says that it is free.
 
 [mapping]

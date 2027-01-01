@@ -1,5 +1,7 @@
 //! The estimator of a flight: one for each IMU, and the choice between them if there are several.
 
+use std::iter;
+
 use brant_flight::{LocalAlignment, OutsideLimits};
 use strapdown::uom::si::f64::Length;
 use strapdown::{
@@ -11,9 +13,11 @@ use strapdown_cli::config::{Date, Scheme};
 use strapdown_cli::replay::{AnyIns, AnyScheme};
 
 use super::error::{FlightError, Section};
+use super::link::LeavesOut;
 use super::recorder;
 use super::sensors::MOST_RECEIVERS;
 use crate::config::{EstimatorConfig, FlightConfig, ImuKey, SensorsConfig};
+use crate::imu_noise::{ImuNoise, ImuNoiseRecord};
 
 /// What the estimators begin with, one for each IMU.
 #[derive(Clone, Debug)]
@@ -64,6 +68,17 @@ impl Starts {
             first: start,
             spares: vec![start; imus.saturating_sub(1)],
         }
+    }
+
+    /// The noise that the estimators with these `settings` are told, one for each IMU.
+    pub(super) fn noise(&self, settings: &[EstimatorConfig]) -> Result<ImuNoiseRecord, NavError> {
+        let starts = iter::once(&self.first).chain(&self.spares);
+        let imus = (0..).map(ImuId).zip(settings).zip(starts);
+        let noise = imus.map(|((imu, settings), start)| ImuNoise::new(imu, settings, start.noise.as_ref()));
+        Ok(ImuNoiseRecord {
+            time: self.first.state.time,
+            imus: noise.collect::<Result<_, _>>()?,
+        })
     }
 }
 
@@ -298,6 +313,15 @@ impl Estimator for Navigation {
     }
 }
 
+impl LeavesOut for Navigation {
+    fn receivers_left_out(&self) -> [Option<Micros>; 3] {
+        match self {
+            Self::Several(ins) => [0, 1, 2].map(|receiver| ins.left_out_since(receiver)),
+            _ => [None; 3],
+        }
+    }
+}
+
 /// What the estimators of a vehicle are made of, one for each of its IMUs.
 #[derive(Clone, Debug)]
 pub(super) struct EstimatorSetup<'a> {
@@ -370,6 +394,13 @@ impl<'a> EstimatorSetup<'a> {
             )));
         }
         Ok(())
+    }
+
+    /// The noise that the estimators are told which [`make`](Self::make) makes.
+    pub(super) fn noise(&self, start: &StartState) -> Result<ImuNoiseRecord, FlightError> {
+        let settings = self.settings();
+        let noise = Starts::alike(start, settings.len()).noise(&settings);
+        noise.map_err(|error| Section::new("[estimator]").refuse(error))
     }
 
     /// The estimators, which all begin at `start`.

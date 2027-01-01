@@ -49,6 +49,7 @@ pub(crate) mod sensors;
 mod sources;
 mod start_uncertainty;
 mod summary;
+mod tape;
 pub(crate) mod timing;
 mod trust;
 mod tuning;
@@ -94,6 +95,7 @@ pub(crate) use sources::Sources;
 pub(crate) use summary::kind_name;
 pub use summary::{
     FlightSummary, ImuSwitch, LegSummary, MeasurementSummary, NavigationError, OutageSummary, PartFailure,
+    ReceiverLeftOut,
 };
 pub(crate) use trust::limits_of_a_robot;
 pub(crate) use world::Outages;
@@ -105,6 +107,7 @@ pub(crate) use odometry::check_origin;
 
 use error::Section;
 use legs::PlannedLeg;
+use link::LeavesOut as _;
 pub(crate) use mission::Orders;
 use mission::{Setup, Site};
 use navigation::{EstimatorSetup, Navigation};
@@ -112,6 +115,7 @@ use parts::{AnyAttitudeLaw, AnyCourseLaw};
 use recorder::{Moment, Recorder};
 use start_uncertainty::Shown;
 use summary::FlightTotal;
+pub(crate) use tape::Recorded;
 use vehicle::{Actuators, Aerosonde, SimulatedVehicle, X500};
 use world::{SimulatorFields, Start, simulator_source};
 
@@ -232,6 +236,36 @@ fn run_as(
         VehicleKind::Multirotor => fly::<X500>(config, sources, orders, invited),
         VehicleKind::FixedWing => fly::<Aerosonde>(config, sources, orders, invited),
     }
+}
+
+/// [`run`] for a mission, which also keeps all that the autopilot is given, for a microcontroller that flies on the same.
+pub(crate) fn run_on_tape(config: &FlightConfig) -> Result<(FlightSummary, Recorded), FlightError> {
+    if config.local_frame.is_some() {
+        return Err(
+            Section::new("[navigation]").refuse("the program for a board flies on the Earth, and not in a room")
+        );
+    }
+    let Some(orders) = orders_of(config)? else {
+        let problem = "the program for a board flies from the ground to the ground, so name a mission file";
+        return Err(Section::new("[mission]").refuse(problem));
+    };
+    match config.vehicle.kind() {
+        VehicleKind::Multirotor => fly_on_tape::<X500>(config, orders),
+        VehicleKind::FixedWing => fly_on_tape::<Aerosonde>(config, orders),
+    }
+}
+
+fn fly_on_tape<V: SimulatedVehicle>(
+    config: &FlightConfig,
+    orders: Orders<'_>,
+) -> Result<(FlightSummary, Recorded), FlightError> {
+    let source = simulator_source(&config.source)?;
+    let start = Start::on_the_ground::<V>(&start_of(config, &source)?)?;
+    let setup = mission_setup::<V>(config, &source, Sources::All)?;
+    let briefing = mission::brief(&setup, &orders, &start)?;
+    let settings = tape::settings(config, &start, &briefing)?;
+    let (summary, tape) = mission::fly_on_tape(setup, orders)?;
+    Ok((summary, tape.finish(settings, config)?))
 }
 
 /// The simulated world of `config` before a mission: its x500 stands on the ground with its rotors off, in the same wind
@@ -663,6 +697,7 @@ impl<V: SimulatedVehicle> Flight<V> {
             NavigationFrame::Geodetic,
         )?;
         recorder.start(&estimator_start, &world.state().position, &legs)?;
+        recorder.add_noise(&EstimatorSetup::of(config, source.date).noise(&estimator_start)?)?;
         // It begins in the air, so nobody knows how high the ground is.
         let environment = Environment::new(&Surroundings::default(), None, &<V as SimulatedVehicle>::body());
         recorder.add_scene(
@@ -801,7 +836,8 @@ impl<V: SimulatedVehicle> Flight<V> {
             actuators: V::for_log(&output.actuators),
             leg: self.leg,
             setpoint: output.status.setpoint,
-            sources: OutsideStatus::new(self.world.time(), &output.status),
+            sources: OutsideStatus::new(self.world.time(), &output.status)
+                .with_receivers_left_out(self.autopilot.estimator().receivers_left_out()),
             status: None,
             on_the_path: None,
         };
@@ -890,9 +926,11 @@ fn no_height_warning(config: &FlightConfig) -> Option<&'static str> {
             frame.pose.map_or(from_outside, |pose| pose.shows_height)
         },
     );
-    let is_shown = position_has_height || sensors.baro.is_some() || sensors.range.is_some();
+    // On the Earth, the navigation has no use for a range finder: the ground may be anywhere.
+    let has_range_finder = sensors.range.is_some() && config.local_frame.is_some();
+    let is_shown = position_has_height || sensors.baro.is_some() || has_range_finder;
     (!is_shown).then_some(
-        "nothing shows the vehicle its height, so it doesn't know how fast it comes down, and may never land. Add `[sensors.baro]`",
+        "nothing shows the vehicle its height, so without its navigation it comes down harder than in a landing. Add `[sensors.baro]`",
     )
 }
 

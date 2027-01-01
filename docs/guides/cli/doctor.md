@@ -186,6 +186,13 @@ they have all their digits. A filter that is made of them gives the solutions of
 it has the same versions of all crates. The `Cargo.lock` with those is in the file, too, under `lock_file`. What only
 the start knows, such as the biases that were found on the ground, isn't.
 
+A vehicle whose [IMU is noisier](noisy-imu.md) on the ground than stated tells its filter the noise that it measured. The log has
+that number. Give the log instead of the config to see it:
+
+```bash
+brant doctor settings target/flight/multirotor/flight.mcap
+```
+
 ### See when the sensors measure
 
 Count how often and how late each sensor of a config measures, and what the filter does with that:

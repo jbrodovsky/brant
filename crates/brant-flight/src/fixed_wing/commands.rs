@@ -34,6 +34,19 @@ pub enum FixedWingCommand {
         /// How fast the aircraft should sink. Positive downwards.
         sink_rate: Velocity,
     },
+    /// Sink this fast through the air with the motor on, without the navigation, which doesn't know how fast the aircraft sinks.
+    ///
+    /// The nose and the throttle are where the [properties](super::FixedWingProperties) of the aircraft say, so this is only as exact
+    /// as they are.
+    Sink {
+        /// The true airspeed.
+        airspeed: Velocity,
+        /// How fast the aircraft should sink. Positive downwards.
+        sink_rate: Velocity,
+    },
+    /// Switch the motor off, and keep the nose where it is in level flight. This is for an aircraft that slides over the ground, and
+    /// doesn't need the navigation either.
+    Slide,
 }
 
 impl FromPath for FixedWingCommand {
@@ -61,6 +74,7 @@ pub(super) fn goal_of(
         bank,
         most_thrust: 0.0,
         is_flaring: false,
+        knows_climb: true,
     };
     match command {
         FixedWingCommand::Steer(command) => Goal {
@@ -83,6 +97,19 @@ pub(super) fn goal_of(
         FixedWingCommand::Flare { sink_rate } => Goal {
             climb_rate: -sink_rate.value,
             is_flaring: true,
+            ..straight
+        },
+        FixedWingCommand::Sink { airspeed, sink_rate } => Goal {
+            airspeed: airspeed.value,
+            climb_rate: -sink_rate.value,
+            // With more, the motor would push an aircraft that is on the ground against what brakes it.
+            most_thrust: aircraft.thrust_to_sink(sink_rate.value, airspeed.value, air.density),
+            knows_climb: false,
+            ..straight
+        },
+        FixedWingCommand::Slide => Goal {
+            is_flaring: true,
+            knows_climb: false,
             ..straight
         },
     }

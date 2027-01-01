@@ -15,6 +15,11 @@ rustdocflags = ["--html-in-header", "katex-header.html"]
 [target.'cfg(all())']
 rustflags = ["-C", "llvm-args=-enable-dfa-jump-thread=false"]
 
+# The double-precision FPU of a Cortex-M7, such as that of an STM32H7. Without this, such a chip works out each `f64` in software.
+# These add to the flags above.
+[target.thumbv7em-none-eabihf]
+rustflags = ["-C", "target-cpu=cortex-m7"]
+
 # Cargo ignores an alias that shadows a built-in subcommand, hence `docs` and not `doc`.
 [alias]
 lint = "clippy --workspace --all-targets -- -D warnings"

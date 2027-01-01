@@ -1,12 +1,14 @@
 //! The sensors of a robot, from its config.
 
-use brant_world::{GnssReceiver, LidarConfig, MotionSensors};
+use brant_world::{GnssReceiver, LidarConfig, Magnetometer, MotionSensors};
+use strapdown::Geodetic;
+use strapdown_cli::magnetic_field::earth_magnetic_field;
 use strapdown_physics::ImuErrors;
 
 use super::DriveError;
-use crate::config::{GnssConfig, LidarModel, SensorsConfig};
+use crate::config::{Date, GnssConfig, LidarModel, MagConfig, SensorsConfig};
 use crate::fly::FlightError;
-use crate::fly::sensors::{both_odometry_errors, gnss_delay, gnss_errors, only_imu_errors};
+use crate::fly::sensors::{both_odometry_errors, gnss_delay, gnss_errors, mag_errors, only_imu_errors};
 
 /// The single optional IMU of a drive replay, if `[sensors]` names one. Also validates `[sensors.tags]` if present.
 pub(super) fn imu(config: &SensorsConfig) -> Result<Option<ImuErrors>, DriveError> {
@@ -26,7 +28,13 @@ pub(super) fn check_tags(config: &SensorsConfig) -> Result<(), DriveError> {
 }
 
 /// What shows the robot how it moves.
-pub(super) fn motion(config: &SensorsConfig) -> Result<MotionSensors, DriveError> {
+///
+/// A magnetometer needs to know the Earth's field at the `origin` of the drive on that `date`.
+pub(super) fn motion(
+    config: &SensorsConfig,
+    origin: Option<&Geodetic>,
+    date: Option<Date>,
+) -> Result<MotionSensors, DriveError> {
     refuse_unused(config)?;
     check_tags(config)?;
     if config.odometry.is_empty() {
@@ -39,6 +47,9 @@ pub(super) fn motion(config: &SensorsConfig) -> Result<MotionSensors, DriveError
         imu: only_imu_errors(&config.imu).map_err(refused)?,
         odometry: both_odometry_errors(&config.odometry).map_err(refused)?,
         gnss: config.gnss.as_ref().map(receiver).transpose()?,
+        mag: (config.mag.as_ref())
+            .map(|mag| magnetometer(mag, origin, date))
+            .transpose()?,
     })
 }
 
@@ -55,6 +66,29 @@ fn receiver(config: &GnssConfig) -> Result<GnssReceiver, DriveError> {
         });
     }
     Ok(receiver)
+}
+
+/// The magnetometer, in the field that the World Magnetic Model has for that place and day.
+fn magnetometer(config: &MagConfig, origin: Option<&Geodetic>, date: Option<Date>) -> Result<Magnetometer, DriveError> {
+    let refuse = |problem: &str| DriveError::Sensor {
+        section: "[sensors.mag]".to_owned(),
+        problem: problem.to_owned(),
+    };
+    let origin = origin.ok_or_else(|| {
+        refuse(
+            "a magnetometer shows where north is, but this drive is in a local frame, and nobody knows where north is in that. Set \
+             `frame = \"geodetic\"` in `[navigation]`, and say in `[navigation.origin]` where the origin of the floor plan is. \
+             Or remove `[sensors.mag]`",
+        )
+    })?;
+    let date = date.ok_or_else(|| {
+        refuse("it needs the day of the drive, because the Earth's field changes. Set `date` in `[source]`, such as 2026-06-21")
+    })?;
+    let field = earth_magnetic_field(&origin.to_ecef(), date).map_err(|error| refuse(&error.to_string()))?;
+    Ok(Magnetometer {
+        errors: mag_errors(config).map_err(refused)?,
+        field,
+    })
 }
 
 /// Refuses GNSS for a robot that is nowhere on the Earth.
@@ -84,9 +118,12 @@ pub(super) fn lidar(config: &SensorsConfig) -> Result<LidarConfig, DriveError> {
 
 /// Refuses the sensors that a robot has no use for yet, so that nobody believes that they help.
 fn refuse_unused(config: &SensorsConfig) -> Result<(), DriveError> {
+    if config.baro.is_some() {
+        return Err(problem(
+            "baro: a robot has no use for one, because it drives on level ground and its height doesn't change",
+        ));
+    }
     let unused = [
-        ("baro", config.baro.is_some()),
-        ("mag", config.mag.is_some()),
         ("airspeed", config.airspeed.is_some()),
         ("range", config.range.is_some()),
         ("camera", config.camera.is_some()),

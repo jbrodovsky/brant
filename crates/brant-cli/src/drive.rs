@@ -13,7 +13,7 @@
 //! frame of the plan. Every 10 ms, this happens:
 //!
 //! ```text
-//! wheels, camera, IMU ---------------------------> navigation --> Commander --> CollisionGuard --> wheels
+//! wheels, IMU, compass, ... ---------------------> navigation --> Commander --> CollisionGuard --> wheels
 //!      |                                             ^     |          ^
 //!      +--> motion --> Mapper or Localizer --> fix --+     +--> Guide +
 //! lidar ---------------^                             |          speeds
@@ -22,7 +22,7 @@
 //!
 //! - The **navigation** is a [`PlanarNavigator`] that takes in everything: how the robot moves, and about once a second where the lidar
 //!   has it on the map. [`run_with`] also gives it what you add, such as the tags that a camera sees.
-//! - The **motion** is a second one that knows nothing of the map. The [`Mapper`](brant_map::Mapper) and the
+//! - The **motion** is a second one that knows nothing of the map, nor of GNSS, which would make it jump. The [`Mapper`](brant_map::Mapper) and the
 //!   [`Localizer`](brant_map::Localizer) must not be told what they have found themselves.
 //! - The [`Guide`] finds the way from where the navigation has the robot, and
 //!   [steers](brant_flight::Commander::steer) the commander, which holds. What it says counts until 0.35 s after the last scan.
@@ -294,6 +294,7 @@ impl TryFrom<&DriveFile> for DriveConfig {
     fn try_from(file: &DriveFile) -> Result<Self, DriveError> {
         let DriveSource::Simulator {
             seed,
+            date,
             rooms,
             surroundings,
             gnss_outage,
@@ -307,8 +308,9 @@ impl TryFrom<&DriveFile> for DriveConfig {
         let sensors = file.sensors_on_board();
         let surroundings = around::read_on_level_ground(surroundings.as_deref())?;
         let goals = file.goal.iter().map(|goal| Vector2::new(goal.north_m, goal.east_m));
+        let origin = place::origin(file)?;
         Ok(Self {
-            origin: place::origin(file)?,
+            origin,
             plan: place::with_start(plan, &surroundings, file)?,
             surroundings,
             start: file.map.as_ref().map_or_default(DriveStart::from),
@@ -330,7 +332,7 @@ impl TryFrom<&DriveFile> for DriveConfig {
             manoeuvres: file.manoeuvres.unwrap_or_default(),
             arming: file.arming,
             failsafe: file.failsafe,
-            motion: sensors::motion(&sensors)?,
+            motion: sensors::motion(&sensors, origin.as_ref(), *date)?,
             gnss_outage: *gnss_outage,
             lidar: sensors::lidar(&sensors)?,
             seed: *seed,
@@ -527,7 +529,7 @@ impl<'a> Drive<'a> {
             participation: Participation::default(),
             history: PoseHistory::new(HISTORY),
             finder,
-            fixes: Fixes::new(plane, config.motion.gnss.as_ref()),
+            fixes: Fixes::new(plane),
             outages: outages(config)?,
             guard: guard(&config.lidar)?,
             is_guarded: false,
@@ -690,9 +692,12 @@ impl<'a> Drive<'a> {
         guarded.speeds
     }
 
-    /// Takes what a sensor saw. Only what shows how the robot moves is for all; the navigation gets everything.
+    /// Takes what a sensor saw. Only what shows how the robot moves and where it points is for all; the navigation gets everything.
     fn take_in(&mut self, event: &SensorEvent) -> Result<(), DriveError> {
-        if !matches!(event.sample, SensorSample::Odometry(_) | SensorSample::Imu(_)) {
+        if !matches!(
+            event.sample,
+            SensorSample::Odometry(_) | SensorSample::Imu(_) | SensorSample::Mag(_)
+        ) {
             return Ok(self.recorder.add_event(event, &[])?);
         }
         let mut reports = Vec::new();
