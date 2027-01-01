@@ -870,4 +870,6 @@ pub enum OutsideTrouble {
     Unused,
     /// The vehicle's ranking leaves this source out.
     LeftOut,
+    /// The source moves in another way than the vehicle's IMU has measured.
+    ContradictsImu,
 }

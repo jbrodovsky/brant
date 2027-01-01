@@ -90,6 +90,7 @@ pub mod measured_start;
 pub mod mission;
 pub mod mode;
 pub mod motion;
+mod motion_check;
 pub mod multirotor;
 pub mod navigation_frame;
 pub mod otter;

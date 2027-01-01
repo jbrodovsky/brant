@@ -94,6 +94,8 @@ struct LineUp {
     source: u8,
     /// The number that the program changes when it begins anew.
     reset_counter: u8,
+    /// Whether the program has gone astray since, so that the next message has to be lined up anew.
+    is_over: bool,
     turn: UnitQuaternion<f64>,
     shift: Vector3<f64>,
     /// What the frames were lined up with.
@@ -164,8 +166,8 @@ impl LineUps {
             });
         }
         let before = self.0.iter().flatten().find(|line_up| line_up.source == source);
-        let is_after_reset =
-            has_own_frame && before.is_some_and(|before| before.reset_counter != odometry.reset_counter);
+        let is_after_reset = has_own_frame
+            && before.is_some_and(|before| before.is_over || before.reset_counter != odometry.reset_counter);
         let mut line_up = match before {
             Some(before) if !is_after_reset => *before,
             _ if has_own_frame => {
@@ -180,6 +182,14 @@ impl LineUps {
             odometry,
             is_after_reset,
         })
+    }
+
+    /// Lines `source` up with the vehicle again when its next message comes, if it has a frame of its own.
+    pub(crate) fn begin_anew(&mut self, source: u8) {
+        let line_up = self.0.iter_mut().flatten().find(|line_up| line_up.source == source);
+        if let Some(line_up) = line_up {
+            line_up.is_over = true;
+        }
     }
 
     fn keep(&mut self, line_up: LineUp) -> Result<(), Useless> {
@@ -215,6 +225,7 @@ impl LineUp {
         Ok(Self {
             source,
             reset_counter: odometry.reset_counter,
+            is_over: false,
             turn,
             shift: known.position_ned_m + lever_arm - turn * place,
             known,
@@ -228,6 +239,7 @@ impl LineUp {
         Self {
             source,
             reset_counter: odometry.reset_counter,
+            is_over: false,
             turn: UnitQuaternion::identity(),
             shift: Vector3::zeros(),
             known: KnownPose {

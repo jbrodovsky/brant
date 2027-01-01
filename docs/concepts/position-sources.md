@@ -31,6 +31,9 @@ that it is good. The stated uncertainty only decides whether a source is good en
 - **A better source that comes back corrects the navigation,** also if a worse one has led it astray in the meantime.
   For GNSS, that is up to the estimator: an `Ins` finds back to it after a few fixes that don't fit.
 - **A leader that jumps is rejected,** and after 5 s the next one leads.
+- **A source that falls behind the IMU isn't used,** as lidar odometry does in a bare corridor. If it seems to slow down and the IMU has felt nothing of that, it stays out until it has its
+  speed back. That lasts half a minute at most, because the IMU alone is soon worse. See
+  [how far that gets a vehicle](../guides/extending/lidar-odometry.md#get-through-a-corridor).
 
 An x500 flies along a line, and from 20 s on GNSS moves away to the side by 0.5 m/s. The other source is good to 2 m:
 
