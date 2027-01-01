@@ -230,6 +230,17 @@ impl FlightConfig {
         parts::read_file::<FlightFile>(path)?.read_sensors(path, asked)
     }
 
+    /// Reads the config file at `path` with `number` in place of what it has under `key`, such as `estimator.imu_noise_scale`. In a list of sections,
+    /// such as the IMUs of `[[sensors.imu]]`, each gets the number.
+    ///
+    /// # Errors
+    ///
+    /// As [`read`](Self::read), and a [`ConfigError`] if there is no section for the key.
+    pub fn read_with(path: &Path, key: &str, number: f64) -> Result<Self, ConfigError> {
+        let file = parts::read_file_with::<FlightFile>(path, key, number)?;
+        file.read_sensors(path, None).map(|(config, _)| config)
+    }
+
     /// Reads the config file at `path` as [`read_in`](Self::read_in) does, for a flight in which the
     /// [extension](crate::extension) of this `name` can take part. Also returns the table of that name, if the file has it.
     ///

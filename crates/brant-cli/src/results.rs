@@ -12,9 +12,11 @@ use strapdown::uom::si::f64::{Angle, Length, Velocity};
 use strapdown::uom::si::{angle, length, velocity};
 use strapdown_cli::OutcomeCounts;
 use strapdown_cli::replay::Summary;
+use strapdown_cli::simulation::{BatchReport, ErrorSizes};
 use thiserror::Error;
 
 use crate::budget::{Budget, Measure};
+use crate::consistency::{ConsistencyStudy, ErrorsBeside, Sensitivity};
 use crate::fly::{
     BadEnd, FlightSummary, LegSummary, Medium, MissionSummary, StageSummary, TouchdownSummary, kind_name, what_it_does,
 };
@@ -130,6 +132,8 @@ pub fn flight(summary: &FlightSummary, bad_end: Option<&BadEnd>) -> Value {
         position_error,
         velocity_error,
         attitude_error,
+        // The studies of many runs show it.
+        score: _,
         outage,
         noisy_imu,
         measurements,
@@ -279,6 +283,86 @@ pub fn budget(budget: &Budget) -> Value {
         "left_over_share": budget.left_over(),
         "parts": parts.collect::<Vec<_>>(),
     })
+}
+
+/// Whether an estimator knows how wrong it is, by many runs. The percentiles are over the runs.
+pub fn consistency(study: &ConsistencyStudy) -> Value {
+    let mut results = with_format(study_of_runs(study));
+    if let Some(results) = results.as_object_mut() {
+        results.insert("first_seed".to_owned(), json!(first_seed(study)));
+    }
+    results
+}
+
+/// The same for each value of a number.
+pub fn sensitivity(sensitivity: &Sensitivity) -> Value {
+    let points = sensitivity.points.iter().map(|point| {
+        let (study, problem) = match &point.study {
+            Ok(study) => (Some(study_of_runs(study)), None),
+            Err(cause) => (None, Some(cause)),
+        };
+        json!({ "number": point.number, "study": study, "problem": problem })
+    });
+    json!({
+        "format": FORMAT,
+        "key": sensitivity.key,
+        "most_consistent": sensitivity.most_consistent().map(|point| point.number),
+        "points": points.collect::<Vec<_>>(),
+    })
+}
+
+fn with_format(mut results: Value) -> Value {
+    if let Some(results) = results.as_object_mut() {
+        results.insert("format".to_owned(), json!(FORMAT));
+    }
+    results
+}
+
+/// The seed of the first run, whether it came to its end or not.
+fn first_seed(study: &ConsistencyStudy) -> Option<u64> {
+    let finished = study.batch.runs.iter().map(|run| run.seed);
+    finished.chain(study.failed.iter().map(|run| run.seed)).min()
+}
+
+fn study_of_runs(study: &ConsistencyStudy) -> Value {
+    let failed = study
+        .failed
+        .iter()
+        .map(|run| json!({ "seed": run.seed, "cause": run.cause }));
+    let over_time = study.over_time.iter().map(|moment| {
+        let mut errors = errors_beside(moment);
+        if let Some(errors) = errors.as_object_mut() {
+            errors.insert("time_s".to_owned(), json!(moment.time.as_seconds()));
+        }
+        errors
+    });
+    let mut report = BatchReport::from(&study.batch);
+    if let Some(estimator) = report.estimators.first_mut() {
+        // With the range of chance for a vehicle on a plane.
+        estimator.consistency = study.consistency().as_ref().map(Into::into);
+    }
+    json!({
+        "runs": study.batch.runs.len(),
+        "failed": failed.collect::<Vec<_>>(),
+        "errors": study.over_the_run().as_ref().map(errors_beside),
+        "ratios": study.ratios().map(|[position, velocity, attitude]| {
+            json!({ "position": position, "velocity": velocity, "attitude": attitude })
+        }),
+        "over_time": over_time.collect::<Vec<_>>(),
+        "estimator": report.estimators.first(),
+    })
+}
+
+/// The RMS of each error, and what the estimator said that it is.
+fn errors_beside(errors: &ErrorsBeside) -> Value {
+    let sizes = |sizes: &ErrorSizes| {
+        json!({
+            "position_m": meters(sizes.position),
+            "velocity_m_per_s": meters_per_second(sizes.velocity),
+            "attitude_deg": degrees(sizes.attitude),
+        })
+    };
+    json!({ "rms": sizes(&errors.errors), "stated": sizes(&errors.stated) })
 }
 
 /// How far off the navigation was after losses of GNSS.

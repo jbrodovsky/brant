@@ -87,8 +87,8 @@ use strapdown::uom::si::length::{centimeter, meter};
 use strapdown::uom::si::time::second;
 use strapdown::uom::si::velocity::meter_per_second;
 use strapdown::{
-    Estimator, Geodetic, Micros, NavError, PlanarNavigator, PlanarPose, PlanarStart, SensorEvent, SensorSample,
-    TangentPlane,
+    Estimator, Geodetic, MeasurementReport, Micros, NavError, PlanarNavigator, PlanarPose, PlanarStart, SensorEvent,
+    SensorSample, TangentPlane,
 };
 use strapdown_physics::Seed;
 
@@ -99,6 +99,7 @@ use crate::config::{
 use crate::extension::{Extension, RunStart, Table};
 use crate::participation::Participation;
 use crate::scene::{Environment, MapCells, PlannedPath, ScannedPoints, SceneRecord};
+use crate::score::{Offsets, ScoreTotal};
 use crate::signals::SignalRecorder;
 
 pub use dock::Dock;
@@ -466,6 +467,7 @@ struct Drive<'a> {
     errors: ErrorTotal,
     /// How far its navigation was.
     navigation_errors: ErrorTotal,
+    score: ScoreTotal,
 }
 
 impl<'a> Drive<'a> {
@@ -506,6 +508,7 @@ impl<'a> Drive<'a> {
             signals: SignalRecorder::new(config.signals.as_ref()).map_err(DriveError::Signals)?,
             errors: ErrorTotal::default(),
             navigation_errors: ErrorTotal::default(),
+            score: ScoreTotal::default(),
             motion,
         };
         drive.record_scene(config)?;
@@ -677,6 +680,7 @@ impl<'a> Drive<'a> {
         let mut reports = Vec::new();
         self.pilot
             .step(self.robot.now(), events, &mut |report| reports.push(report))?;
+        self.score(&reports);
         if let Some((plane, path)) = self.pilot.new_mission()? {
             self.recorder
                 .add_scene(self.robot.now(), &plane, &SceneRecord::Mission(path))?;
@@ -687,6 +691,17 @@ impl<'a> Drive<'a> {
             self.recorder.add_items(&items)?;
         }
         Ok(())
+    }
+
+    /// Notes how far off the navigation is after these `reports`.
+    fn score(&mut self, reports: &[MeasurementReport]) {
+        for report in reports {
+            self.score.add_report(report);
+        }
+        let solution = self.pilot.solution();
+        let truth = self.robot.true_state_at(solution.time);
+        let offsets = Offsets::new(&self.plane.axes().inverse(), &truth, solution);
+        self.score.add(solution.time, &offsets, solution);
     }
 
     /// Where the navigation has the robot at a time that is not long ago. How it has moved since, its motion alone says best: that
@@ -1097,6 +1112,7 @@ impl Drive<'_> {
             heading_error: self.errors.heading(),
             navigation_position_error: self.navigation_errors.position(),
             navigation_heading_error: self.navigation_errors.heading(),
+            score: self.score.score(),
             guard: self.guarded,
             extension: self.participation.summary(),
             nearest,
@@ -1106,7 +1122,7 @@ impl Drive<'_> {
 }
 
 /// What can be said to be wrong before anything drives.
-fn check(config: &DriveConfig) -> Result<(), DriveError> {
+pub(crate) fn check(config: &DriveConfig) -> Result<(), DriveError> {
     if let Some(mavlink) = &config.mavlink {
         if !config.goals.is_empty() {
             return Err(DriveError::GoalsAndGroundStation);

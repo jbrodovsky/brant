@@ -1,5 +1,6 @@
 //! Sensors of one's own: a config names a file of parts, and then a part of it as one of strapdown's catalogue.
 
+use std::borrow::Cow;
 use std::fmt;
 use std::fs;
 use std::marker::PhantomData;
@@ -28,22 +29,59 @@ pub(super) fn read_file_and<C: DeserializeOwned>(
     path: &Path,
     name: Option<&str>,
 ) -> Result<(C, Option<Table>), ConfigError> {
-    let text = text_of(path)?;
+    read_changed(path, &text_of(path)?, name, None)
+}
+
+/// Reads the config file at `path` as [`read_file`] does, with `number` under `key`, which has a point after the name of each section: `estimator.imu_noise_scale`. In a
+/// list of sections, each gets the number.
+pub(super) fn read_file_with<C: DeserializeOwned>(path: &Path, key: &str, number: f64) -> Result<C, ConfigError> {
+    // A whole number is written without a point, because it may be meant for a key that counts something.
+    let number = number.to_string();
+    read_changed(path, &text_of(path)?, None, Some((key, &number))).map(|(config, _)| config)
+}
+
+/// Puts `number` into `table` under `key`. `None` if there is no such section.
+fn put<'a>(table: &mut DeTable<'a>, key: &'a str, number: &Spanned<DeValue<'a>>) -> Option<()> {
+    let Some((section, rest)) = key.split_once('.') else {
+        table.insert(Spanned::new(number.span(), Cow::Borrowed(key)), number.clone());
+        return Some(());
+    };
+    match table.get_mut(section)?.get_mut() {
+        DeValue::Table(table) => put(table, rest, number),
+        DeValue::Array(tables) => tables
+            .iter_mut()
+            .try_for_each(|table| put(table_mut(table)?, rest, number)),
+        _ => None,
+    }
+}
+
+/// Reads the `text` of the config file at `path`, with the number of `change` under its key.
+fn read_changed<C: DeserializeOwned>(
+    path: &Path,
+    text: &str,
+    name: Option<&str>,
+    change: Option<(&str, &str)>,
+) -> Result<(C, Option<Table>), ConfigError> {
     let refuse = |mut cause: toml::de::Error| {
         // So that the message shows the line.
-        cause.set_input(Some(&text));
+        cause.set_input(Some(text));
         ConfigError::Toml {
             path: path.to_owned(),
             cause,
         }
     };
-    let mut config = DeTable::parse(&text).map_err(refuse)?;
+    let mut config = DeTable::parse(text).map_err(refuse)?;
     let parts = match config.get_mut().remove(KEY) {
         None => String::new(),
         Some(file) => written(&file_of(file).map_err(refuse)?)?,
     };
     let parts = DeTable::parse(&parts).map_err(refuse)?;
     put_parts(config.get_mut(), parts.get_ref());
+    if let Some((key, number)) = change {
+        let number = DeValue::parse(number).map_err(refuse)?;
+        put(config.get_mut(), key, &number)
+            .ok_or_else(|| refuse(Error::custom(format!("there is no section for `{key}`"))))?;
+    }
     let table = name.and_then(|name| config.get_mut().remove(name));
     let table = table.map(|table| Table::deserialize(ValueDeserializer::from(table)));
     let table = table.transpose().map_err(refuse)?;

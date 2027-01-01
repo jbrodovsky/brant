@@ -13,6 +13,7 @@ use strapdown::{Micros, PlanarPose};
 use strapdown_cli::table::table;
 
 use crate::extension::ExtensionSummary;
+use crate::score::Score;
 use crate::size::{Size, SizeTotal};
 
 /// How the drive to one goal ended.
@@ -220,6 +221,8 @@ pub struct DriveSummary {
     pub navigation_position_error: Size<Length>,
     /// How far it was turned from where its autopilot had it.
     pub navigation_heading_error: Size<Angle>,
+    /// How its navigation did over time. That is for a study of many drives, and isn't printed.
+    pub score: Score,
     /// The least distance from the side of the robot to a wall, or to something else that it could touch, from the start on. Negative
     /// if it touched that.
     pub nearest: Length,

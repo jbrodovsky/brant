@@ -8,9 +8,7 @@
 //! together are the square of the whole. How far that is from true is in the budget as [`left_over`](Budget::left_over).
 
 use std::fmt;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
-use std::{env, fs, process, thread};
+use std::path::Path;
 
 use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length::meter;
@@ -20,6 +18,7 @@ use crate::config::{
     ConfigError, FlightConfig, FlightSource, SailConfig, SailSource, SensorsConfig, from_toml, looks_like_sail, text_of,
 };
 use crate::fly::{ErrorSource, FlightError, FlightSummary, Sources, boat, run_with};
+use crate::study::{OwnFolder, in_parallel};
 
 /// Why there is no budget.
 #[derive(Debug, thiserror::Error)]
@@ -415,49 +414,14 @@ fn mean_squares(
         .iter()
         .flat_map(|sources| (0..runs).map(|run| (*sources, first_seed.wrapping_add(u64::from(run)))))
         .collect();
-    let squares = run_all(&flights, measure, simulate)?;
+    let squares = in_parallel(&flights, |(sources, seed)| {
+        squared_error(*sources, *seed, measure, simulate)
+    })?;
     let per_set = usize::try_from(runs).unwrap_or(usize::MAX);
     Ok(squares
         .chunks(per_set)
         .map(|squares| squares.iter().sum::<f64>() / f64::from(runs))
         .collect())
-}
-
-/// Runs all `flights` on all cores. The squared errors are in the order of the runs. If some fail, the error is that of
-/// the first of them.
-fn run_all(
-    flights: &[(Sources, u64)],
-    measure: Measure,
-    simulate: &(impl Fn(Sources, u64, &Path) -> Result<FlightSummary, FlightError> + Sync),
-) -> Result<Vec<f64>, BudgetError> {
-    let next = AtomicUsize::new(0);
-    let work = || {
-        let mut done = Vec::new();
-        loop {
-            let index = next.fetch_add(1, Ordering::Relaxed);
-            let Some((sources, seed)) = flights.get(index) else {
-                return done;
-            };
-            let flown = squared_error(*sources, *seed, measure, simulate);
-            if flown.is_err() {
-                // The runs before this one are under way already, and no later one matters.
-                next.store(flights.len(), Ordering::Relaxed);
-            }
-            done.push((index, flown));
-        }
-    };
-    let workers = thread::available_parallelism().map_or(1, usize::from);
-    let mut done: Vec<_> = thread::scope(|scope| {
-        let mut others = Vec::new();
-        for _ in 1..workers {
-            others.push(scope.spawn(work));
-        }
-        let mut done = work();
-        done.extend(others.into_iter().filter_map(|other| other.join().ok()).flatten());
-        done
-    });
-    done.sort_by_key(|(index, _)| *index);
-    done.into_iter().map(|(_, flown)| flown).collect()
 }
 
 /// The square of the error of one run, in square metres.
@@ -473,7 +437,7 @@ fn squared_error(
         Sources::Only(source) => format!("only the errors of one source ({})", source.name()),
         Sources::None => "no errors".to_owned(),
     };
-    let summary = simulate(sources, seed, &folder.0).map_err(|cause| BudgetError::Flight {
+    let summary = simulate(sources, seed, folder.path()).map_err(|cause| BudgetError::Flight {
         which: which(),
         seed,
         cause,
@@ -482,24 +446,6 @@ fn squared_error(
         .error_of(&summary)
         .map(square)
         .ok_or_else(|| BudgetError::OutageNotReached { which: which(), seed })
-}
-
-/// A folder for the results of one flight, which nobody looks at. It goes away with this.
-struct OwnFolder(PathBuf);
-
-impl OwnFolder {
-    fn new() -> Self {
-        static COUNT: AtomicU32 = AtomicU32::new(0);
-        let number = COUNT.fetch_add(1, Ordering::Relaxed);
-        Self(env::temp_dir().join(format!("brant-budget-{}-{number}", process::id())))
-    }
-}
-
-impl Drop for OwnFolder {
-    fn drop(&mut self) {
-        // What can't be removed is in the folder for temporary files.
-        fs::remove_dir_all(&self.0).ok();
-    }
 }
 
 fn square(length: Length) -> f64 {
