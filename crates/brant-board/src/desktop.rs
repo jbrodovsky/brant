@@ -1,7 +1,7 @@
 //! Flies a mission on this computer and again on a microcontroller, and says where the two first differ.
 //!
 //! Flight code should do the same wherever it runs. [`compare`] flies the mission in the simulator and keeps all that the autopilot
-//! was given, such as the measurements of its sensors. The program of the crate `brant-board` then flies on the same, on a board or
+//! was given, such as the measurements of its sensors. The program for the chip then flies on the same, on a board or
 //! in an emulator, and sends back what it made of each step: its state, what it set the actuators to, where it thinks the vehicle
 //! is and how sure it is of that. Each of these numbers has to have the same bits.
 
@@ -12,18 +12,14 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 
 use brant::board::{Answer, StepValues};
-use serde::Serialize;
+use brant_cli::config::FlightConfig;
+use brant_cli::fly::{self, FlightError, Recorded};
 use thiserror::Error;
-
-use crate::config::FlightConfig;
-use crate::fly::{self, FlightError, Recorded};
 
 /// What the autopilot was given, for the program on the chip.
 const MISSION: &str = "mission.bin";
 /// What the program on the chip made of it.
 const ANSWERS: &str = "answers.bin";
-/// The files that [`compare`] adds to the output folder.
-pub const FILES: [&str; 2] = [MISSION, ANSWERS];
 /// The emulated board: a Cortex-M7 with enough memory. Its time goes on by 1 ns with each instruction.
 const EMULATOR: [&str; 9] = [
     "qemu-system-arm",
@@ -41,8 +37,7 @@ const INSTRUCTIONS_PER_TICK: u64 = 40;
 
 /// Why a mission couldn't be flown on a board.
 #[derive(Debug, Error)]
-#[non_exhaustive]
-pub enum BoardError {
+pub(crate) enum BoardError {
     /// The flight on this computer didn't come to its end, or can't be flown on a board.
     #[error(transparent)]
     Flight(#[from] FlightError),
@@ -77,61 +72,61 @@ pub enum BoardError {
 
 /// What runs the program on the board.
 #[derive(Clone, Copy, Debug)]
-pub struct Runner<'a> {
-    /// The ELF file of `brant-board`.
-    pub program: &'a Path,
+pub(crate) struct Runner<'a> {
+    /// The program for the chip: an ELF file.
+    pub(crate) program: &'a Path,
     /// The command that runs it on a board and gives it files of this computer by semihosting, without the program's name, which
     /// comes last. Empty for the emulator.
-    pub command: &'a [String],
+    pub(crate) command: &'a [String],
 }
 
 /// Where the two flights first differ.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
-pub struct Difference {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Difference {
     /// The step, counted from 1.
-    pub step: usize,
+    pub(crate) step: usize,
     /// When that was, since the start.
-    pub time_s: f64,
+    pub(crate) time_s: f64,
     /// Which value it is, with its unit.
-    pub value: &'static str,
+    pub(crate) value: &'static str,
     /// What it is on this computer.
-    pub desktop: f64,
+    pub(crate) desktop: f64,
     /// What it is on the board.
-    pub board: f64,
+    pub(crate) board: f64,
 }
 
 /// The step that took the board the longest while the vehicle was armed. Once it has landed, it has all the time it wants to make
 /// itself ready for the next flight.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-pub struct SlowestStep {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct SlowestStep {
     /// The step, counted from 1.
-    pub step: usize,
+    pub(crate) step: usize,
     /// How long it took: processor cycles on a board, and instructions in the emulator, which knows nothing of cycles.
-    pub took: u64,
+    pub(crate) took: u64,
     /// Whether these are instructions.
-    pub is_emulated: bool,
+    pub(crate) is_emulated: bool,
 }
 
 /// How the flight on the board compares with the one on this computer.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
-pub struct Comparison {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Comparison {
     /// How many steps the flight on this computer had.
-    pub steps: usize,
+    pub(crate) steps: usize,
     /// How many of them the board has flown.
-    pub steps_on_board: usize,
+    pub(crate) steps_on_board: usize,
     /// How many numbers were compared at each step.
-    pub values_per_step: usize,
+    pub(crate) values_per_step: usize,
     /// The time from one step to the next.
-    pub step_s: f64,
+    pub(crate) step_s: f64,
     /// Where the flights first differ.
-    pub difference: Option<Difference>,
+    pub(crate) difference: Option<Difference>,
     /// The step that took the board the longest.
-    pub slowest: SlowestStep,
+    pub(crate) slowest: SlowestStep,
 }
 
 impl Comparison {
     /// Whether the board did the same as this computer, bit by bit, until the end.
-    pub const fn is_same(&self) -> bool {
+    pub(crate) const fn is_same(&self) -> bool {
         self.difference.is_none() && self.steps == self.steps_on_board
     }
 }
@@ -196,7 +191,7 @@ impl Display for Comparison {
 /// # Errors
 ///
 /// Returns a [`BoardError`] if one of the two can't fly the mission to its end. A difference between them is no error.
-pub fn compare(config: &FlightConfig, runner: &Runner<'_>) -> Result<Comparison, BoardError> {
+pub(crate) fn compare(config: &FlightConfig, runner: &Runner<'_>) -> Result<Comparison, BoardError> {
     let program = at(runner.program, fs::canonicalize(runner.program))?;
     let (_, Recorded { record, steps }) = fly::run_on_tape(config)?;
     let folder = &config.output.folder;

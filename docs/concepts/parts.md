@@ -63,7 +63,7 @@ Everything else is a module of `brant`, behind a feature of the same name. None 
 |---|---|---|
 | `msgs` | the vehicle's end of the line to a computer that plans | yes |
 | `mavlink` | lets [QGroundControl](../guides/cli/qgroundcontrol.md) and others who speak MAVLink watch, plan and command | yes |
-| `board` | flies a recorded mission again, to [check it on a board](../guides/vehicle/same-on-a-board.md) | yes |
+| `board` | test support, no part of the autopilot: flies a recorded mission again, to [check it on a board](../guides/vehicle/same-on-a-board.md) | yes |
 | `map` | [maps and SLAM](../learn/rooms/maps.md) from the scans of a 2D lidar | no |
 | `route` | [drives a robot](../learn/rooms/driving.md) to a place on such a map | no |
 | `tags` | finds [AprilTags](../guides/extending/tags.md) in the pictures of a camera, and the vehicle by them | no |

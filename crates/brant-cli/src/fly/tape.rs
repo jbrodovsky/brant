@@ -26,11 +26,11 @@ const MOST_HEADING_DEG: f64 = 22.5;
 
 /// What the autopilot was given on a mission, and what it made of it.
 #[derive(Debug)]
-pub(crate) struct Recorded {
+pub struct Recorded {
     /// The record, as the program on the chip reads it.
-    pub(crate) record: Vec<u8>,
+    pub record: Vec<u8>,
     /// What came of each step.
-    pub(crate) steps: Vec<StepValues>,
+    pub steps: Vec<StepValues>,
 }
 
 /// Runs along with a mission.

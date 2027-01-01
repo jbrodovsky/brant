@@ -1,6 +1,6 @@
 [package]
 name = "brant-board"
-description = "Flies a mission again on a microcontroller that was flown on a desktop computer, to compare every step."
+description = "Flies a mission on a desktop computer and again on a microcontroller, and compares every step."
 readme = "README.md"
 version.workspace = true
 authors.workspace = true
@@ -15,7 +15,6 @@ rust-version.workspace = true
 
 [[bin]]
 name = "brant-board"
-test = false
 bench = false
 doc = false
 
@@ -23,9 +22,16 @@ doc = false
 # For the board that QEMU emulates instead of an STM32H743. It has the memory for a filter that goes back in time.
 emulator = ["brant/board-rollback"]
 
-# On a desktop computer, this program is empty.
-[target.'cfg(target_os = "none")'.dependencies]
+[dependencies]
 brant = { workspace = true, features = ["board"] }
+
+# The half on a desktop computer, which flies in the simulator and compares.
+[target.'cfg(not(target_os = "none"))'.dependencies]
+brant-cli.workspace = true
+clap.workspace = true
+thiserror.workspace = true
+
+[target.'cfg(target_os = "none")'.dependencies]
 cortex-m = { version = "0.7", features = ["critical-section-single-core"] }
 cortex-m-rt = "0.7"
 # Reads and writes files of the computer at the other end of the debug probe.

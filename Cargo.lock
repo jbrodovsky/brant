@@ -285,9 +285,12 @@ name = "brant-board"
 version = "0.1.0"
 dependencies = [
  "brant",
+ "brant-cli",
+ "clap",
  "cortex-m",
  "cortex-m-rt",
  "semihosting",
+ "thiserror",
 ]
 
 [[package]]

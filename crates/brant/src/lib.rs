@@ -52,7 +52,7 @@
 //! |---|---|---|
 //! | `msgs` | The vehicle's end of a line to a computer that plans, with the messages of `brant-msgs` | anywhere |
 //! | `mavlink` | An adapter for ground stations, with `msgs` | anywhere |
-//! | `board` | Flies a recorded mission again, to compare a microcontroller with a desktop computer, with `msgs` | anywhere |
+//! | `board` | Test support, no part of the autopilot: flies a recorded mission again, to compare a microcontroller with a desktop computer, with `msgs` | anywhere |
 //! | `map` | Maps and SLAM from the scans of a 2D lidar | a computer |
 //! | `route` | Drives a robot to a place on such a map, with `map` | a computer |
 //! | `tags` | Finds AprilTags in the pictures of a camera, and where the vehicle is by them | a computer |

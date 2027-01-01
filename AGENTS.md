@@ -31,11 +31,12 @@ each that is published has to be maintained. James decides about an exception.
   the autopilot.
 - `crates/brant/src/mavlink/`: the adapter between those messages and MAVLink, for ground stations. `no_std`, but it runs
   beside the flight code and never in it.
-- `crates/brant-cli/`: the `brant` binary with its `setup`, `fly`, `drive`, `sail`, `diagram`, `board`, `convert` and `doctor`
+- `crates/brant-cli/`: the `brant` binary with its `setup`, `fly`, `drive`, `sail`, `diagram`, `convert` and `doctor`
   commands. Vehicle commands accept simulator, recording and hardware sources. Logs, plots and replays use
   `strapdown-cli`.
-- `crates/brant-board/`: the program that flies a recorded mission on a microcontroller, for `brant board`. Not published: who wants it has a clone.
-- `crates/brant/src/board/`: what that program does, without the chip. `no_std`, and the tests of `brant-cli` run it on the desktop. Its navigator has to do what that of `strapdown-cli` does, bit by bit, and `just board` checks it.
+- `crates/brant-board/`: a test of microcontrollers, which `just chip-test` runs. Built for a chip, it flies a recorded mission. Built for a desktop computer, it flies that mission in the
+  simulator of `brant-cli` first, and compares each step. Not published, and no part of `brant`: who wants it has a clone.
+- `crates/brant/src/board/`: what that program does, without the chip. Support for that test, and no part of the autopilot. `no_std`, and the tests of `brant-board` run it on the desktop. Its navigator has to do what that of `strapdown-cli` does, bit by bit, and `just board` checks it.
 - `crates/brant-compare/`: flies the same mission with Brant and with PX4, and scores both. For a desktop computer. PX4 is a
   program of its own that somebody has built elsewhere: nothing of it is in here, and CI doesn't fly it.
 - `crates/brant/src/blocks/`: block diagrams, with the `diagram!` macro. `no_std`, and behind no feature, because the autopilot is made with
@@ -84,7 +85,7 @@ just docs-check   # regenerate CLI/config reference and fail on drift; `just doc
 just user-guide   # the guide, strictly; `just serve` shows it
 just bare-metal   # brant, also with `mavlink`, brant-msgs and brant-drivers for thumbv7em
 just no-c         # no dependency may need a C toolchain
-just board        # the demo missions here and on an emulated Cortex-M7: needs the same QEMU as `just starter`
+just board        # `just chip-test` with the demo missions: here and on an emulated Cortex-M7: needs the same QEMU as `just starter`
 just starter      # `starter/` on three targets, and `examples/own-block/`: `apt install qemu-system-arm`
 just own-navigation   # the example that uses Brant from outside
 just viewer       # format, lint, licenses and tests of viewer/; needs uv
