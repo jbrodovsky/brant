@@ -12,6 +12,7 @@ use strapdown_cli::settings::EstimatorSettings;
 use strapdown_cli::table::table;
 
 use crate::config::{DriveSource, default_hardware_estimator};
+use crate::extension::Extension;
 use crate::states::{AnyConfig, StatesError};
 
 /// The `Cargo.lock` that this program was built with.
@@ -32,13 +33,13 @@ pub enum SettingsError {
 }
 
 /// What the filters of the vehicle in the config at `path` work with: a flight, a drive or a trip. The table of the
-/// [extension](crate::extension) of this name is passed over.
+/// `extension` is passed over, and its blocks can be in the filter.
 ///
 /// # Errors
 ///
 /// Returns a [`SettingsError`] if the file can't be read, isn't such a config, has an estimator with a setting that can't be used, or
 /// if the vehicle has a navigator without such settings.
-pub fn read(path: &Path, extension: Option<&str>) -> Result<Vec<EstimatorSettings>, SettingsError> {
+pub fn read(path: &Path, extension: Option<&dyn Extension>) -> Result<Vec<EstimatorSettings>, SettingsError> {
     let estimators = match AnyConfig::read(path, extension)? {
         AnyConfig::Flight(config) if config.local_frame.is_none() => config.estimators(),
         AnyConfig::Sail(config) if config.local_frame.is_none() => {

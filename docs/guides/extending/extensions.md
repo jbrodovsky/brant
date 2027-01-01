@@ -85,7 +85,8 @@ A flight, a drive or a trip whose config doesn't have the table is the same as w
 
 ## Limits
 
-- Only `brant fly`, `brant drive` and `brant sail` can be extended. The other commands refuse the table.
+- Only `brant fly`, `brant drive` and `brant sail` can be extended. `brant doctor states`, `settings` and `timing` pass over the table, and the
+  other commands refuse it.
 - A program has one extension.
 - What your extension adds is its own. The outages of the config (`gnss_outage`, `mag_outage`) and the hidden height of a room are
   applied before it gets a step, so a fix that it adds during an outage reaches the autopilot, while the summary still names the outage.
@@ -100,5 +101,6 @@ A flight, a drive or a trip whose config doesn't have the table is the same as w
 
 ## Next
 
+- [States of your own](states.md): let the filter find out what is wrong with a sensor of yours.
 - [Sources of positions](outside.md): measurements that you can add, and which source leads.
 - [What a log says about the world](../../reference/world-records.md): the records that `brant-view` draws.

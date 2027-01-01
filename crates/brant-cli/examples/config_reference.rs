@@ -415,7 +415,10 @@ mod tests {
         for entry in fs::read_dir(folder)? {
             let path = entry?.path();
             if path.is_dir() {
-                output.extend(files(&path)?);
+                // A folder with a program of its own can have tables in its configs that only that program knows.
+                if !path.join("Cargo.toml").is_file() {
+                    output.extend(files(&path)?);
+                }
             } else if path.extension().is_some_and(|extension| extension == "toml")
                 && path.file_name().is_some_and(|name| name != "Cargo.toml")
             {

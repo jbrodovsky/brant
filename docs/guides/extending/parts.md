@@ -78,7 +78,8 @@ rate of zero, an Aerosonde flew 26 m beside an orbit instead of 2 m, and no part
 
 There are four ways to one, from the least work to the most freedom:
 
-1. **Give an `Ins` one more measurement.** It needs a model of what you measure.
+1. **Give an `Ins` one more measurement.** It needs a model of what you measure. If the sensor has an error that lasts, give the filter a
+   [state of your own](states.md) for it, too.
 2. **Change what an `Ins` gives out.** Wrap it, and pass the events on.
 3. **Bring a filter of your own.** The `Ins` goes on with the gates, the gaps and the split at a fix.
 4. **Implement `Estimator`.** It has two functions, `handle` and `solution`.

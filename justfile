@@ -18,6 +18,7 @@ fmt:
 # Apply formatting, in viewer/ and python/ too (not a CI job; the fix for a failing `fmt`).
 fmt-fix:
     cargo fmt --all
+    cd examples/own-block && cargo fmt
     cd examples/own-navigation && cargo fmt
     cd viewer && uv run ruff format
     cd python && uv run ruff format
@@ -28,6 +29,7 @@ fmt-fix:
 deny:
     cargo deny --locked check bans licenses sources
     cargo deny --locked --manifest-path starter/Cargo.toml --config deny.toml check bans licenses sources
+    cargo deny --locked --manifest-path examples/own-block/Cargo.toml --config deny.toml check bans licenses sources
     cargo deny --locked --manifest-path examples/own-navigation/Cargo.toml --config deny.toml check bans licenses sources
 
 # Not in `just ci`: the Audit workflow runs it weekly and when dependencies change.
@@ -148,6 +150,20 @@ starter:
     cargo clippy --workspace --all-targets -- -D warnings
     cargo clippy -p board --target thumbv7em-none-eabihf -- -D warnings
     just fly test emulate board companion
+    cd - > /dev/null
+    just own-block
+
+# own block: a program outside of this workspace that brings states of its own, and those states for the three targets.
+own-block:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd examples/own-block
+    cargo metadata --locked --format-version 1 > /dev/null
+    cargo fmt --all --check
+    cargo clippy --workspace --all-targets -- -D warnings
+    CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true cargo test --workspace --release
+    cargo build -p ranging --release --target thumbv7em-none-eabihf
+    cargo build -p ranging --release --features config --target aarch64-unknown-linux-musl
 
 # own navigation: the example that uses Brant from outside of this workspace, with an estimator of its own.
 own-navigation:
