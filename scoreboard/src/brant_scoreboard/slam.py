@@ -57,7 +57,9 @@ def table(path: Path) -> np.ndarray:
 
 def build() -> Path:
     """Builds the program that runs Brant's `Mapper`, and says where it is."""
-    run_command("cargo", "build", "--release", "-p", "brant", "--features", "world", "--example", "recording", folder=BRANT)
+    run_command(
+        "cargo", "build", "--release", "-p", "brant", "--features", "world", "--example", "recording", folder=BRANT
+    )
     metadata = ("cargo", "metadata", "--format-version=1", "--no-deps")
     text = subprocess.run(metadata, cwd=BRANT, capture_output=True, check=True, text=True).stdout
     return Path(json.loads(text)["target_directory"]) / "release/examples/recording"
