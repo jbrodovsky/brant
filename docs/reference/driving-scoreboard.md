@@ -74,6 +74,8 @@ says. How much less wasn't measured.
 - **A drive ends** when the program arrives or gives up, after three minutes, or when the robot touches something. A touch ends the whole course,
   also if the program says at that moment that it has arrived.
 - **The simulator runs at the pace of a clock,** because Nav2 needs that. Both run alone on the computer, one after the other.
+- **Brant preferred 25 cm to each side in these drives.** The default of `GuideConfig::margin` has been 50 cm since then, which [keeps the robot
+  farther from things](../guides/cli/drive.md#tune-the-planner-the-mapping-and-the-localization). These numbers haven't been taken again.
 - **Nav2 runs as a program of its own,** in ROS 2 Jazzy, with a script that passes on what the simulator and Nav2 say. It isn't a bridge
   between Brant and ROS 2: nothing of ROS is in Brant, and Brant doesn't need it.
 
