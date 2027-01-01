@@ -46,7 +46,7 @@ diagram! {
         wire bank -> goal.bank;
         wire now -> present_climb;
         wire goal -> energy.goal;
-        wire present_climb -> energy.present_climb;
+        wire present_climb -> energy.believed_climb;
         wire air -> energy.air;
 
         // The aircraft turns with the bank that it has, and not yet with the one that it should have.
@@ -74,7 +74,11 @@ diagram! {
 fn bank_of(turn: TurnControl, command: FixedWingCommand, now: FlightState, air: Airflow) -> f64 {
     match command {
         FixedWingCommand::Steer(command) => turn.bank(&command, &now, air),
-        FixedWingCommand::ClimbOut { .. } | FixedWingCommand::Glide { .. } | FixedWingCommand::Flare { .. } => 0.0,
+        FixedWingCommand::ClimbOut { .. }
+        | FixedWingCommand::Glide { .. }
+        | FixedWingCommand::Flare { .. }
+        | FixedWingCommand::Sink { .. }
+        | FixedWingCommand::Slide => 0.0,
     }
 }
 

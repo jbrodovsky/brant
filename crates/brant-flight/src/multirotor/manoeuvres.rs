@@ -22,6 +22,18 @@
 //! 3. **When it has let go and still doesn't move up or down for half a second, it stands on the ground.** The motors
 //!    go to idle, and the landing is over. A bounce or a gust that lifts it starts the half second anew.
 //!
+//! # Without a height
+//!
+//! Soon after the last sensor that shows the height is gone, the navigation no longer knows how fast the vehicle sinks. While two
+//! standard deviations of that speed are more than 0.5 m/s, `Descend` goes differently:
+//!
+//! - **The vehicle sinks faster by those two standard deviations,** and so it does sink, whichever way the navigation is wrong. It touches down harder for it.
+//! - **It lets go unless it must be sinking,** even if the navigation is wrong by that much.
+//! - **When it has let go, only a change of the speed counts.** The navigation knows that well for half a second, whatever speed it
+//!   shows. In the air, a vehicle that has let go gets faster at once.
+//!
+//! One vehicle in 44 is farther off than that, if the estimator states its errors well. It may not come down.
+//!
 //! These numbers are those of an x500, from [`x500::manoeuvres`](crate::x500::manoeuvres). The numbers of a vehicle are
 //! all in [`MultirotorManoeuvres`].
 
@@ -130,6 +142,8 @@ pub struct MultirotorMemory {
     is_there: bool,
     /// In a landing: since when it has neither sunk nor been lifted.
     still_since: Option<Time>,
+    /// In a descent without knowing how fast it sinks: when it let go, and the speed that the navigation had then.
+    let_go_at: Option<(Time, Velocity)>,
     /// In a loiter: for how long it has been at its place.
     hovered: Time,
     /// In a loiter: how long that had been going on when this was asked last. `None` if it hasn't been, so that whatever was
@@ -334,8 +348,32 @@ impl MultirotorPilot {
     /// flights) when it stayed level, at 5 m/s when it leaned, and at 8 m/s when it tried to stop. A minute after the
     /// last fix, it was 7, 10 and 12 m/s.
     fn descend(&self, now: &Situation, memory: &mut MultirotorMemory) -> (Order, Progress) {
+        if now.doubts_sink_rate() {
+            return self.descend_in_doubt(now, memory);
+        }
         let sink_rate = self.sink_rate(now.start.height, now);
         self.come_down(MultirotorCommand::Sink(sink_rate), now, memory)
+    }
+
+    /// The same when the navigation may be wrong by so much about how fast the vehicle sinks, as it is soon after the last sensor that
+    /// shows the height is gone. The [module](self) says what differs.
+    fn descend_in_doubt(&self, now: &Situation, memory: &mut MultirotorMemory) -> (Order, Progress) {
+        let doubt = now.sink_rate_doubt();
+        let speed = meters_per_second(now.state.velocity.si().z);
+        if let Some((since, before)) = memory.let_go_at {
+            if (speed - before).abs() >= self.numbers.least_sink_rate {
+                memory.let_go_at = None;
+            } else if now.elapsed - since >= self.numbers.touchdown_time {
+                return (self.idle(), Progress::Done);
+            }
+        }
+        if speed - doubt >= self.numbers.least_sink_rate {
+            let sink = MultirotorCommand::Sink(self.sink_rate(now.start.height, now) + doubt);
+            return (Instruction::Command(sink), Progress::InTheAir);
+        }
+        memory.let_go_at.get_or_insert((now.elapsed, speed));
+        let let_go = MultirotorCommand::LetGo(self.numbers.let_go_thrust);
+        (Instruction::Command(let_go), Progress::InTheAir)
     }
 
     /// The end of every landing: steps 2 and 3 of the [module](self).
@@ -615,9 +653,11 @@ fn level(thrust: Force, now: &FlightState) -> AttitudeThrust {
 mod tests {
     use super::{MultirotorCommand, MultirotorManoeuvres, MultirotorMemory, MultirotorPilot};
     use crate::testing::{meters, seconds, stick};
-    use crate::{FlightState, Manoeuvre, Manoeuvres, Multirotor, PathPoint, Progress, Situation, StickInput, x500};
-    use strapdown::uom::si::f64::Angle;
-    use strapdown::uom::si::length;
+    use crate::{
+        FlightState, Instruction, Manoeuvre, Manoeuvres, Multirotor, PathPoint, Progress, Situation, StickInput, x500,
+    };
+    use strapdown::uom::si::f64::{Angle, Velocity};
+    use strapdown::uom::si::{length, velocity};
     use strapdown::{Micros, Rot, Vec3};
 
     fn point(north: f64, height: f64) -> PathPoint {
@@ -643,6 +683,7 @@ mod tests {
             setpoint: None,
             height_above_ground: None,
             height_deviation: meters(0.0),
+            sink_rate_deviation: Velocity::default(),
             start: point(0.0, 0.0),
             start_heading: Angle::default(),
             elapsed: seconds(elapsed),
@@ -673,6 +714,43 @@ mod tests {
             let mut fly = |now| pilot(reach).fly(&loiter(30.0), &now, &mut memory).1;
             fly(at(108.0, 40.0, 0.0));
             assert_eq!(fly(at(108.0, 40.0, 30.0)), progress);
+        }
+    }
+
+    /// Its navigation may be wrong by 2 m/s, and shows this speed down in m/s.
+    fn in_doubt(sink_rate: f64, elapsed: f64) -> Situation {
+        let mut now = at(0.0, 0.0, elapsed);
+        now.state.velocity = Vec3::north_east_down::<velocity::meter_per_second>(0.0, 0.0, sink_rate);
+        now.sink_rate_deviation = Velocity::new::<velocity::meter_per_second>(1.0);
+        now
+    }
+
+    #[test]
+    fn a_vehicle_in_doubt_sinks_faster_by_what_it_may_be_wrong() {
+        let mut memory = MultirotorMemory::default();
+        let (order, progress) = pilot(5.0).fly(&Manoeuvre::Descend, &in_doubt(2.4, 0.0), &mut memory);
+        let Instruction::Command(MultirotorCommand::Sink(rate)) = order else {
+            panic!("{order:?}")
+        };
+        assert!((rate.value - 2.5).abs() < 1e-9, "{rate:?}");
+        assert_eq!(progress, Progress::InTheAir);
+    }
+
+    /// It stands on the ground, but its navigation shows 1.5 m/s down, or up.
+    #[test]
+    fn a_vehicle_in_doubt_notices_the_ground_by_a_speed_that_stays() {
+        for wrong_by in [1.5, -1.5] {
+            let mut memory = MultirotorMemory::default();
+            let mut fly = |now| pilot(5.0).fly(&Manoeuvre::Descend, &now, &mut memory);
+            let (order, _) = fly(in_doubt(wrong_by, 0.0));
+            assert!(
+                matches!(order, Instruction::Command(MultirotorCommand::LetGo(_))),
+                "{order:?}"
+            );
+            // It still fell at first.
+            assert_eq!(fly(in_doubt(wrong_by + 0.4, 0.4)).1, Progress::InTheAir);
+            assert_eq!(fly(in_doubt(wrong_by + 0.5, 0.8)).1, Progress::InTheAir);
+            assert_eq!(fly(in_doubt(wrong_by + 0.5, 1.0)).1, Progress::Done);
         }
     }
 
