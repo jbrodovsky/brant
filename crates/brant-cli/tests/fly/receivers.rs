@@ -98,7 +98,7 @@ fn an_outage_silences_every_receiver() {
 #[test]
 fn only_a_federation_leaves_out_a_receiver_that_goes_wrong() {
     for receiver in [0, 1] {
-        let [single, federated] = [Scheme::Single, Scheme::Federated].map(|scheme| {
+        let [(single, _), (federated, config)] = [Scheme::Single, Scheme::Federated].map(|scheme| {
             let name = format!("receivers_drift_{receiver}_{scheme:?}");
             let mut config = with_receivers(VehicleKind::Multirotor, scheme, 60.0, &name);
             let FlightSource::Simulator { gnss_drift, .. } = &mut config.source else {
@@ -112,7 +112,6 @@ fn only_a_federation_leaves_out_a_receiver_that_goes_wrong() {
             });
             (fly::run(&config).unwrap(), config)
         });
-        let ((single, _), (federated, config)) = (single, federated);
         assert_eq!(single.receivers_left_out, []);
         let [left_out] = federated.receivers_left_out[..] else {
             panic!("{federated}");
