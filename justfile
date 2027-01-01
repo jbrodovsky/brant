@@ -9,7 +9,11 @@ default:
     @just --list
 
 # Every CI job, in order.
-ci: fmt deny clippy test rustdoc docs-check user-guide bare-metal no-c starter own-navigation viewer python scoreboard-check
+ci: release-scripts fmt deny clippy test rustdoc docs-check user-guide bare-metal no-c starter own-navigation viewer python scoreboard-check
+
+# The scripts that publish a release, without publishing anything. Needs python3 and jq.
+release-scripts:
+    python3 -m unittest discover -s .github/tests
 
 # rustfmt: check formatting.
 fmt:

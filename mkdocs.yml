@@ -1,5 +1,6 @@
 site_name: brant
 site_description: An autopilot for multirotors, fixed-wing aircraft and small robots on wheels, in Rust.
+site_url: https://jbrodovsky.github.io/brant/
 repo_url: https://github.com/jbrodovsky/brant
 repo_name: jbrodovsky/brant
 edit_uri: edit/main/docs/

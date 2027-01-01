@@ -7,6 +7,7 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch: # runs every test on a branch, the long flights too
+  workflow_call: # publish.yml runs all of it before a release
 
 # A newer push stops the run of an older one. This repository is private, so each minute counts, and the tests take most
 # of an hour.
@@ -23,6 +24,13 @@ env:
 # `rust-toolchain.toml` chooses the toolchain, its components and its targets; `rustup show`
 # installs them.
 jobs:
+  release-scripts:
+    name: Release scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 -m unittest discover -s .github/tests
+
   fmt:
     name: Format
     runs-on: ubuntu-latest
