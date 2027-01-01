@@ -796,12 +796,29 @@ fn fly_on_board(options: &BoardOptions, extension: Option<&dyn Extension>) -> Re
     })
 }
 
-/// Checks that a comparison with a board writes each of its files to a place of its own, and none over its config or the program.
+/// The files of the mission, the route, the fences and the surroundings that `config` names.
+fn files_named_in(config: &FlightConfig) -> impl Iterator<Item = &Path> {
+    let route = match &config.route {
+        Some(crate::config::RoutePlanConfig::File(path)) => Some(path.as_path()),
+        _ => None,
+    };
+    let mission = config.mission.as_ref().map(|mission| mission.file.as_path());
+    let fences = config.mavlink.as_ref().and_then(|mavlink| mavlink.fences.as_deref());
+    let surroundings = match &config.source {
+        FlightSource::Simulator { surroundings, .. } => surroundings.as_deref(),
+        _ => None,
+    };
+    [route, mission, fences, surroundings].into_iter().flatten()
+}
+
+/// Checks that a comparison with a board writes each of its files to a place of its own, and none over the program, its config or a
+/// file that the config names.
 fn check_board_paths(options: &BoardOptions, config: &FlightConfig) -> Result<(), Box<dyn Error>> {
     let mission = config.route.is_some().then_some("mission.toml");
     let names = fly::outputs(Medium::Air).into_iter().chain(board::FILES).chain(mission);
     let written = names.map(|name| config.output.folder.join(name));
     let mut taken = files_of(&options.config);
+    taken.extend(files_named_in(config).map(Path::to_owned));
     taken.push(options.program.clone());
     for file in written.chain(options.json.clone()) {
         check_report_paths([Some(&file)], &taken.iter().map(PathBuf::as_path).collect::<Vec<_>>())?;
@@ -932,18 +949,13 @@ fn execute_fly(
         refuse_start_uncertainty(&loaded.start_uncertainty)?;
     }
     replace(&mut loaded.output.folder, output.map(Path::to_owned));
-    let route = match &loaded.route {
-        Some(crate::config::RoutePlanConfig::File(path)) => Some(path.as_path()),
-        _ => None,
-    };
-    let mission = loaded.mission.as_ref().map(|mission| mission.file.as_path());
     let recording = match &loaded.source {
         FlightSource::Recording { path, .. } => Some(path.as_path()),
         _ => None,
     };
     let own = config.map_or_else(Vec::new, files_of);
     let files = own.iter().map(PathBuf::as_path);
-    let protected: Vec<_> = files.chain([route, mission, recording].into_iter().flatten()).collect();
+    let protected: Vec<_> = files.chain(files_named_in(&loaded)).chain(recording).collect();
     check_report_paths([json], &protected)?;
     let tag_report = prepare_tags(loaded.sensors.as_ref(), &loaded.output, &protected, json)?;
     obey_stdin(simulated.is_paced_from_stdin, loaded.mavlink.as_ref())?;

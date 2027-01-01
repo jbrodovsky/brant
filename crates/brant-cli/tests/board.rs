@@ -7,7 +7,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// A folder with a config, and `out` for the results.
+/// Where the example has its mission.
+const MISSION: &str = "examples/demo/mission.toml";
+
+/// A folder with a config and its mission, and `out` for the results.
 fn new_folder(name: &str) -> PathBuf {
     let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("board").join(name);
     if folder.exists() {
@@ -16,13 +19,15 @@ fn new_folder(name: &str) -> PathBuf {
     fs::create_dir_all(folder.join("out")).unwrap();
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/");
     let config = fs::read_to_string(format!("{root}demo/multirotor.toml")).unwrap();
-    fs::write(folder.join("flight.toml"), config.replace("examples/", root)).unwrap();
+    assert!(config.contains(MISSION), "{config}");
+    fs::write(folder.join("flight.toml"), config.replace(MISSION, "mission.toml")).unwrap();
+    fs::copy(format!("{root}demo/mission.toml"), folder.join("mission.toml")).unwrap();
     folder
 }
 
 /// Checks that `brant board` refuses this `program` and summary, and that it leaves all files in `folder` as they were.
 fn check_refused(folder: &Path, program: &str, json: &str) {
-    let files = ["flight.toml", program].map(|name| folder.join(name));
+    let files = ["flight.toml", "mission.toml", program].map(|name| folder.join(name));
     let before = files.each_ref().map(|file| fs::read(file).unwrap());
     let output = Command::new(env!("CARGO_BIN_EXE_brant"))
         .args([
@@ -68,6 +73,19 @@ fn nothing_replaces_the_config_or_another_result() {
     fs::write(folder.join("program"), "the program").unwrap();
     check_refused(&folder, "program", "flight.toml");
     check_refused(&folder, "program", "out/answers.bin");
+}
+
+#[test]
+fn nothing_replaces_a_file_that_the_config_names() {
+    let folder = new_folder("named");
+    fs::write(folder.join("program"), "the program").unwrap();
+    check_refused(&folder, "program", "mission.toml");
+    check_refused(&folder, "program", "out/../mission.toml");
+    let config = fs::read_to_string(folder.join("flight.toml")).unwrap();
+    let orders = "[mission]";
+    assert!(config.contains(orders), "{config}");
+    fs::write(folder.join("flight.toml"), config.replace(orders, "[route]")).unwrap();
+    check_refused(&folder, "program", "mission.toml");
 }
 
 #[cfg(unix)]
