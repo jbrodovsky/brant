@@ -35,6 +35,15 @@ When an IMU is noisier than stated but below `most_imu_noise`, the flight summar
 Warning: IMU 0 is noisier than stated: the noise of its gyroscope is 4.1 times and that of its accelerometer 4.0 times the stated one. The estimator was told the noise that was measured before the take-off.
 ```
 
+The log has the numbers that the estimator was told. See them with `brant doctor settings`:
+
+```bash
+brant doctor settings target/demo/multirotor/flight.mcap
+```
+
+A replay of the log takes them from there, and gives the same solutions as the flight. It says so in a note. As on the
+vehicle, a filter that states more noise than was measured keeps its own.
+
 If the measured noise exceeds `most_imu_noise` (or if the vehicle is actually moving on the ground), the vehicle refuses to
 arm and stays on the ground.
 
@@ -42,8 +51,6 @@ arm and stays on the ground.
 
 - **Only noise at rest is measured.** Motor vibration in flight is not seen before take-off; state in-flight vibration
   explicitly in `[estimator]`.
-- **A replay knows only the stated noise.** Replaying the log later uses the config's stated noise, not the pre-takeoff
-  measurement.
 - **Not in a [local frame](navigation-frame.md).** Nothing measures the noise there, and `most_imu_noise` is refused.
 - **Moving on the ground always blocks arming**, regardless of `most_imu_noise`.
 

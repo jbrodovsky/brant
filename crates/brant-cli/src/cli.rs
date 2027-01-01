@@ -27,6 +27,7 @@ use crate::doctor;
 use crate::drive::{self, DriveConfig, DriveReplayConfig};
 use crate::extension::{BlockKind, Extended, Extension, Table};
 use crate::fly::{self, FlightError, FlightSummary, Medium};
+use crate::imu_noise::{self, ImuNoiseRecord};
 use crate::outage::{self, OutageConfig};
 use crate::poses::{self, PoseAxes, PoseTiming, PosesConfig};
 use crate::record;
@@ -498,8 +499,12 @@ enum DoctorCommand {
     /// Most of them aren't in the config: they are defaults, or come from the data sheets of the sensors. It runs nothing. As JSON, the numbers
     /// have all their digits, and `lock_file` is the `Cargo.lock` that this program was built with: a filter that is made of these numbers
     /// with the same versions of all crates gives the same solutions, to the last bit.
+    ///
+    /// For the log of a flight or a trip, it says the noise of each IMU that the filter worked with. That is more than the config states if the
+    /// vehicle measured more before its start.
     Settings {
-        /// The TOML config file of the flight, drive or trip. Paths in it are relative to the folder in which this command runs.
+        /// The TOML config file of the flight, drive or trip, or the .mcap log of a flight or a trip. Paths in a config are relative to the
+        /// folder in which this command runs.
         config: PathBuf,
         /// Write the same as JSON to this file, too.
         #[arg(long, value_name = "FILE.json")]
@@ -1161,6 +1166,10 @@ fn execute_doctor(command: &DoctorCommand, extension: Option<&dyn Extension>) ->
             let read = states::read(config, extension);
             describe(config, json.as_deref(), &*read?, results::states, states::text_of)?
         }
+        DoctorCommand::Settings { config: log, json } if is_log(log) => {
+            let read = imu_noise::in_log(log);
+            describe(log, json.as_deref(), &read?, results::imu_noise, ImuNoiseRecord::table)?
+        }
         DoctorCommand::Settings { config, json } => {
             let read = settings::read(config, extension);
             describe(config, json.as_deref(), &*read?, results::settings, settings::text_of)?
@@ -1171,6 +1180,12 @@ fn execute_doctor(command: &DoctorCommand, extension: Option<&dyn Extension>) ->
         }
         DoctorCommand::Compare { config, html, json } => replay(config, html.as_deref(), json.as_deref())?.into(),
     })
+}
+
+/// Whether the file at `path` is a log by its name, and not a config.
+fn is_log(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("mcap"))
 }
 
 /// What was `found` in `config`, as text, and as JSON in the file at `json`.
@@ -1747,7 +1762,7 @@ fn replay_one(
     config_path: Option<&Path>,
     json: Option<&Path>,
 ) -> Result<String, Box<dyn Error>> {
-    let config = ReplayConfig {
+    let mut config = ReplayConfig {
         source: Source::Recording {
             path: path.to_owned(),
             date,
@@ -1760,6 +1775,7 @@ fn replay_one(
         output,
     };
     check_replay_paths(path, config_path, &config.output, [json])?;
+    tell_noise(path, &mut config.estimator)?;
     let summaries = replay::run(&config)?;
     for warning in summaries.iter().filter_map(Summary::warning) {
         print_to(io::stderr().lock(), &format!("warning: {warning}\n"))?;
@@ -1770,11 +1786,25 @@ fn replay_one(
     Ok(with_folder(replay::summary_table(&summaries), &config.output))
 }
 
+/// Tells these `filters` the noise of the IMU that the vehicle measured before the start of this `log`, and says so.
+fn tell_noise(log: &Path, filters: &mut [EstimatorConfig]) -> Result<(), Box<dyn Error>> {
+    let Some(noise) = imu_noise::told(log, filters)? else {
+        return Ok(());
+    };
+    let note = format!(
+        "note: the IMU was noisier before the start than stated. As on the vehicle, a filter that states less is told {} m/s²/√Hz for its \
+         accelerometer and {} rad/s/√Hz for its gyroscope.\n",
+        noise.accel_noise_m_s2_per_sqrt_hz, noise.gyro_noise_rad_s_per_sqrt_hz
+    );
+    Ok(print_to(io::stderr().lock(), &note)?)
+}
+
 /// Runs a log through the filters that `config_path` names, and says how they did.
 fn replay(config_path: &Path, html: Option<&Path>, json: Option<&Path>) -> Result<String, Box<dyn Error>> {
-    let config = ReplayConfig::read(config_path)?;
+    let mut config = ReplayConfig::read(config_path)?;
     let Source::Recording { path: input, .. } = &config.source;
     check_replay_paths(input, Some(config_path), &config.output, [html, json])?;
+    tell_noise(input, &mut config.estimator)?;
     let summaries = replay::run(&config)?;
     // These are about recordings, and would say little about errors that were asked for.
     for warning in summaries

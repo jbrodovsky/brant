@@ -152,6 +152,26 @@ fn compare_with_the_flight() {
     }
     assert_eq!(expected.next(), None, "the first one that the filter doesn't have");
     assert!(compared.len() > 100, "{compared:?}");
+    the_log_has_the_noise_of(filter, &path);
+}
+
+/// The IMU of this flight isn't noisier than stated, so the log at `path` has the noise of the `filter` in the config.
+fn the_log_has_the_noise_of(filter: &Value, path: &Path) {
+    let json = folder().join("noise.json");
+    fs::remove_file(&json).ok();
+    let text = brant(&[
+        "doctor",
+        "settings",
+        path.to_str().unwrap(),
+        "--json",
+        json.to_str().unwrap(),
+    ]);
+    assert!(text.contains("as stated"), "{text}");
+    let said: Value = serde_json::from_str(&fs::read_to_string(json).unwrap()).unwrap();
+    let noise = &said["imus"][0];
+    assert_eq!(noise["is_measured"], false);
+    assert_eq!(noise["accel_noise_m_s2_per_sqrt_hz"], filter["noise"]["accel"]);
+    assert_eq!(noise["gyro_noise_rad_s_per_sqrt_hz"], filter["noise"]["gyro"]);
 }
 
 #[test]
