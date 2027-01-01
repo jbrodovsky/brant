@@ -2,8 +2,8 @@
 
 use strapdown::nalgebra::{Matrix2, Matrix2x6, Matrix3, Matrix6, Rotation3, UnitQuaternion, Vector2, Vector3, Vector6};
 
-use crate::Camera;
-use crate::homography::Homography;
+use crate::tags::Camera;
+use crate::tags::homography::Homography;
 
 /// So many times a pose is made better at most.
 const STEPS: u32 = 60;

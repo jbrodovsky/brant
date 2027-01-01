@@ -5,7 +5,7 @@
 use num_traits::ToPrimitive;
 use strapdown::nalgebra::Vector2;
 
-use crate::Picture;
+use crate::tags::Picture;
 
 /// A tile has so many pixels on each side. The brightest and the darkest pixel around it say what is black there.
 const TILE: usize = 4;

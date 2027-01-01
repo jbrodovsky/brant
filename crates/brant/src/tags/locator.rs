@@ -10,8 +10,8 @@ use strapdown::{
 };
 use thiserror::Error;
 
-use crate::pose::{Sight, Solution, rivals, solve};
-use crate::{Camera, SeenTag, Tag, TagError};
+use crate::tags::pose::{Sight, Solution, rivals, solve};
+use crate::tags::{Camera, SeenTag, Tag, TagError};
 
 /// The second pose has to fit this much worse before the first is believed: a thousand times less likely, if the errors in the
 /// picture are as large as the settings say.

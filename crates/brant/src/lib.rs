@@ -54,6 +54,7 @@
 //! | `mavlink` | An adapter for ground stations, with `msgs` | anywhere |
 //! | `map` | Maps and SLAM from the scans of a 2D lidar | a computer |
 //! | `route` | Drives a robot to a place on such a map, with `map` | a computer |
+//! | `tags` | Finds AprilTags in the pictures of a camera, and where the vehicle is by them | a computer |
 //! | `world` | Simulated rooms, with a lidar and a robot that carries it, with `map` | a computer |
 //! | `devices` | Simulated devices that send the same bytes as real ones, with `map` | a computer |
 //! | `logs` | Reads flight logs of PX4, ArduPilot and Brant | a computer |
@@ -136,6 +137,8 @@ mod start_source;
 pub mod state;
 pub mod steering;
 pub mod stick;
+#[cfg(feature = "tags")]
+pub mod tags;
 #[cfg(test)]
 mod testing;
 pub mod vehicle;

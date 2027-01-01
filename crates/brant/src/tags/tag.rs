@@ -6,8 +6,8 @@ use strapdown::uom::si::f64::{Angle, Length};
 use strapdown::uom::si::length::meter;
 use strapdown::{Ltp, Position, Vec3};
 
-use crate::TagError;
-use crate::pose::Square;
+use crate::tags::TagError;
+use crate::tags::pose::Square;
 
 /// A tag that hangs somewhere, and doesn't move.
 #[derive(Clone, Copy, Debug)]

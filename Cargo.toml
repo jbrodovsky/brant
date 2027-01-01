@@ -24,7 +24,6 @@ brant-cli = { path = "crates/brant-cli", version = "=0.1.0" }
 brant-drivers = { path = "crates/brant-drivers", version = "=0.1.0" }
 brant-examples = { path = "crates/brant-examples" }
 brant-msgs = { path = "crates/brant-msgs", version = "=0.1.0" }
-brant-tags = { path = "crates/brant-tags", version = "=0.1.0" }
 # The command line's arguments.
 clap = { version = "4", features = ["derive"] }
 # Marks where a message on the serial line begins and ends. `postcard` uses the same version of it.

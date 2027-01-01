@@ -2,7 +2,7 @@
 
 use strapdown::nalgebra::{Matrix2, Matrix2x3, Vector2, Vector3};
 
-use crate::TagError;
+use crate::tags::TagError;
 
 /// A camera with an ordinary lens, as `OpenCV` and ROS describe it.
 ///
@@ -33,7 +33,7 @@ impl Camera {
     /// # Examples
     ///
     /// ```
-    /// let camera = brant_tags::Camera::from_calibration(
+    /// let camera = brant::tags::Camera::from_calibration(
     ///     "image_width: 640
     /// image_height: 480
     /// camera_name: front
@@ -49,7 +49,7 @@ impl Camera {
     /// ",
     /// )?;
     /// assert_eq!(camera.focal_length, [600.0, 601.0]);
-    /// # Ok::<(), brant_tags::TagError>(())
+    /// # Ok::<(), brant::tags::TagError>(())
     /// ```
     pub fn from_calibration(text: &str) -> Result<Self, TagError> {
         if let Some(model) = value(text, "distortion_model")
@@ -168,7 +168,7 @@ fn numbers(text: &str, name: &str) -> Option<Vec<f64>> {
 #[cfg(test)]
 mod tests {
     use super::Camera;
-    use crate::TagError;
+    use crate::tags::TagError;
     use strapdown::nalgebra::{Vector2, Vector3};
 
     /// As the calibration sample of `OpenCV` writes it.

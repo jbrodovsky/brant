@@ -40,6 +40,8 @@ logs = ["std", "dep:serde", "dep:serde_json", "dep:strapdown-cli", "dep:strapdow
 map = ["std", "dep:thiserror"]
 # Brings a robot to a place on such a map.
 route = ["map"]
+# Finds AprilTags in the pictures of a camera, and where the vehicle is by them.
+tags = ["std", "dep:num-traits", "num-traits/std", "dep:thiserror"]
 # Simulated rooms, with a lidar and a robot that carries it.
 world = [
     "map",
@@ -148,6 +150,11 @@ required-features = ["route", "world"]
 name = "route_guide"
 path = "tests/route/guide/main.rs"
 required-features = ["route", "world"]
+
+[[test]]
+name = "tags_pictures"
+path = "tests/tags/main.rs"
+required-features = ["devices", "tags"]
 
 [[test]]
 name = "world_rooms"

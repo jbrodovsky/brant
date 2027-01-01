@@ -3,10 +3,10 @@
 use num_traits::ToPrimitive;
 use strapdown::nalgebra::{Matrix3, Vector2, Vector3};
 
-use crate::family::{self, Decoded, INSIDE};
-use crate::homography::Homography;
-use crate::quad::{self, Corners};
-use crate::{Picture, regions};
+use crate::tags::family::{self, Decoded, INSIDE};
+use crate::tags::homography::Homography;
+use crate::tags::quad::{self, Corners};
+use crate::tags::{Picture, regions};
 
 /// A tag with its black border is this many cells wide.
 const WIDTH: u32 = INSIDE.saturating_add(2);

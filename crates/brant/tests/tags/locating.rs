@@ -1,7 +1,7 @@
 //! Where the vehicle is by its pictures, and how uncertain.
 
 use crate::scene::{Frame, LENS, SMALL, Scene, Truth, ahead, degrees, on_the_floor, on_the_wall, origin, turn};
-use brant_tags::{Location, Mounting, NoLocation};
+use brant::tags::{Location, Mounting, NoLocation};
 use strapdown::nalgebra::Vector3;
 use strapdown::uom::si::angle::radian;
 use strapdown::uom::si::length::meter;
@@ -156,7 +156,7 @@ fn it_notices_a_wrong_map() {
     };
     let twice = [
         first,
-        brant_tags::SeenTag {
+        brant::tags::SeenTag {
             number: first.number,
             ..second
         },

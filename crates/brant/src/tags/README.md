@@ -1,17 +1,17 @@
-# brant-tags
+# brant::tags
 
 Finds AprilTags in the pictures of a camera. If you say where the tags hang, it also finds the position and the heading of the vehicle
 that carries the camera, and how uncertain they are.
 
-This crate is part of [Brant](../../README.md), and works without the autopilot. It allocates, and is for a computer such as a Raspberry
-Pi and not for a microcontroller. It has no C code in it.
+This module is behind the feature `tags` of [`brant`](../../README.md), and uses nothing else of it. It allocates, and is for a computer
+such as a Raspberry Pi and not for a microcontroller. It has no C code in it.
 
 ```rust
-use brant_tags::strapdown::uom::si::angle::degree;
-use brant_tags::strapdown::uom::si::f64::{Angle, Length};
-use brant_tags::strapdown::uom::si::length::meter;
-use brant_tags::strapdown::{Geodetic, RollPitchHeading, SourceId, Vec3};
-use brant_tags::{
+use brant::strapdown::uom::si::angle::degree;
+use brant::strapdown::uom::si::f64::{Angle, Length};
+use brant::strapdown::uom::si::length::meter;
+use brant::strapdown::{Geodetic, RollPitchHeading, SourceId, Vec3};
+use brant::tags::{
     Camera, DetectorConfig, Location, Locator, LocatorConfig, Mounting, NoLocation, Picture, Tag, TagError, find_tags,
 };
 
@@ -35,7 +35,7 @@ fn locate(locator: &Locator, pixels: &[u8]) -> Result<Result<Location, NoLocatio
 }
 ```
 
-[The guide](../../docs/guides/extending/tags.md) shows a flight using tags and explains how to hang them. Add
+[The guide](../../../../docs/guides/extending/tags.md) shows a flight using tags and explains how to hang them. Add
 `[sensors.tags]` to a vehicle config to locate saved pictures with `brant fly`, `brant drive` or `brant sail`.
 
 ## What it doesn't do
@@ -45,9 +45,9 @@ fn locate(locator: &Locator, pixels: &[u8]) -> Result<Result<Location, NoLocatio
 - **Know the lens of a fisheye.** Only the usual five numbers of `plumb_bob`.
 - **Calibrate the camera.** It reads what the tools of ROS and OpenCV write.
 
-No real picture has been tried yet, only those of a simulated camera that shares no code with this crate.
+No real picture has been tried yet, only those of a simulated camera that shares no code with this module.
 
 ## License
 
-MIT or Apache-2.0, at your option. The patterns of the tags are from the AprilTag library of the University of Michigan, whose license is in
-[`LICENSE-APRILTAG`](LICENSE-APRILTAG).
+The patterns of the tags are from the AprilTag library of the University of Michigan, whose license is in
+[`LICENSE-APRILTAG`](../../LICENSE-APRILTAG).

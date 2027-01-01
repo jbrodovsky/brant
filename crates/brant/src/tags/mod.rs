@@ -10,7 +10,7 @@
 //! 3. If a picture doesn't say enough, [`NoLocation`] says why. A single tag that is small in the picture often looks the same from two
 //!    places. Then the locator names both, and doesn't guess.
 //!
-//! This crate allocates, and is for a computer such as a Raspberry Pi. It opens no camera: the pictures come from wherever you have
+//! This module allocates, and is for a computer such as a Raspberry Pi. It opens no camera: the pictures come from wherever you have
 //! them. It knows the family tag36h11, which most people use. No real picture has been tried yet, only simulated ones.
 
 mod camera;
@@ -30,10 +30,9 @@ pub use detector::{DetectorConfig, SeenTag, find_tags};
 pub use error::TagError;
 pub use locator::{Location, Locator, LocatorConfig, Mounting, NoLocation, Pose};
 pub use picture::Picture;
-pub use strapdown;
 pub use tag::Tag;
 
 /// The README, so that its examples are compiled with the documentation tests.
 #[cfg(doctest)]
-#[doc = include_str!("../README.md")]
+#[doc = include_str!("README.md")]
 struct Readme;

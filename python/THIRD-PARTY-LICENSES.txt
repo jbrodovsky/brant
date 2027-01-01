@@ -9,6 +9,43 @@ Where a text names no copyright holder, the crate came without a text of its own
 `just licenses` writes this file.
 
 --------------------------------------------------------------------------------
+BSD 2-Clause "Simplified" License
+
+  The patterns of the tags in brant::tags, from AprilTag: https://github.com/AprilRobotics/apriltag
+--------------------------------------------------------------------------------
+
+Copyright (C) 2013-2016, The Regents of The University of Michigan.
+All rights reserved.
+
+This software was developed in the APRIL Robotics Lab under the
+direction of Edwin Olson, ebolson@umich.edu. This software may be
+available under alternative licensing terms; contact the address above.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+The views and conclusions contained in the software and documentation are those
+of the authors and should not be interpreted as representing official policies,
+either expressed or implied, of the Regents of The University of Michigan.
+
+--------------------------------------------------------------------------------
 Apache License 2.0
 
   approx 0.5.1, Brendan Zabarauskas <bjzaba@yahoo.com.au>: https://github.com/brendanzab/approx
@@ -2124,7 +2161,6 @@ MIT License
   brant-cli 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
   brant-drivers 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
   brant-msgs 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
-  brant-tags 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
   strapdown-cli 0.9.0, James Brodovsky: https://github.com/jbrodovsky/strapdown-rs
   strapdown-physics 0.9.0, James Brodovsky: https://github.com/jbrodovsky/strapdown-rs
   strapdown 0.9.0, James Brodovsky: https://github.com/jbrodovsky/strapdown-rs

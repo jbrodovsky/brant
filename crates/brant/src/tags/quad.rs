@@ -3,8 +3,8 @@
 use num_traits::ToPrimitive;
 use strapdown::nalgebra::{Matrix2, Vector2};
 
-use crate::Picture;
-use crate::regions::Border;
+use crate::tags::Picture;
+use crate::tags::regions::Border;
 
 /// How far the points of an edge may be from a straight line: the mean of the squares, in pixels squared.
 const LARGEST_SPREAD: f64 = 1.0;

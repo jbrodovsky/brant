@@ -16,12 +16,11 @@ a crate. Everything else is a module of `brant` behind a feature of its name, an
   other way round.
 - `crates/brant/src/route/`: brings a robot to a place on such a map. As `brant::map`, on which it builds.
 - `crates/brant/src/world/`: simulated rooms with a lidar and a robot that carries it. For a desktop computer.
-- `crates/brant-tags/`: finds AprilTags in pictures, and the vehicle by them. As `brant::map`, and it depends on no other crate of
-  Brant.
+- `crates/brant/src/tags/`: finds AprilTags in pictures, and the vehicle by them. As `brant::map`, and it uses no other module.
 - `crates/brant-drivers/`: drivers that turn the bytes of a device into measurements. `no_std`, and it depends on no other crate
   of Brant. Opening a serial port is behind its `serial` feature, and motion capture, which allocates, behind `opti-track`. Its README says which devices have been tried for real.
 - `crates/brant/src/devices/`: simulated devices that send the same bytes, for testing the drivers. For a desktop computer. It must
-  not use `brant-drivers` or `brant-tags` outside of its tests, or a mistake could cancel itself.
+  not use `brant-drivers` or `brant::tags` outside of its tests, or a mistake could cancel itself.
 - `crates/brant-msgs/`: the messages between the microcontroller and a computer that plans. `no_std`, and it depends on no other crate of
   Brant.
 - `crates/brant/src/msgs/`: the vehicle's end of that line, and the messages made of the autopilot's types. `no_std`.

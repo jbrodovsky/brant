@@ -1096,7 +1096,7 @@ fn take_part(config: &DriveConfig, sources: Sources, guest: Option<&Guest<'_>>) 
 ///
 /// It is called every 10 ms with the robot and what its sensors saw in that time, and what it returns takes the place of that. So it
 /// can add something else that finds the robot: a [position](SensorSample::Position) and a [heading](SensorSample::Heading) in the
-/// frame of the floor plan, such as those of a [`Locator::local`](brant_tags::Locator::local), from any source but [`MAP`]. If the plan
+/// frame of the floor plan, such as those of a [`Locator::local`](brant::tags::Locator::local), from any source but [`MAP`]. If the plan
 /// has an [origin](DriveConfig::origin) on the Earth, positions have to be on the Earth as well. The
 /// navigation takes them in. It can also leave something out, to try what the robot does without its lidar.
 ///
