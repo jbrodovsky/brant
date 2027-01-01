@@ -43,6 +43,7 @@ pub mod results;
 pub mod sail;
 pub mod scene;
 pub mod score;
+pub mod settings;
 pub mod setup;
 pub mod signals;
 mod size;

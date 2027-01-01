@@ -50,29 +50,44 @@ pub struct FilterOfImu {
 ///
 /// Returns a [`StatesError`] if the file can't be read, isn't such a config, doesn't say whose recording it plays back, or has an estimator with a setting that can't be used.
 pub fn read(path: &Path, extension: Option<&str>) -> Result<Vec<FilterOfImu>, StatesError> {
-    let file = table_of(path)?;
-    if fits_every_vehicle(&file) {
-        return Err(StatesError::WhichVehicle);
+    match AnyConfig::read(path, extension)? {
+        AnyConfig::Flight(config) => of_a_flight(&config),
+        AnyConfig::Sail(config) => of_a_trip(&config),
+        AnyConfig::Drive(config) => of_a_drive(&config),
     }
-    if looks_like_sail(&file) {
-        let config = match extension {
-            Some(name) => SailConfig::read_extended(path, None, name)?.config,
-            None => SailConfig::read(path)?,
-        };
-        return of_a_trip(&config);
+}
+
+/// A config of any vehicle.
+pub(crate) enum AnyConfig {
+    Flight(Box<FlightConfig>),
+    Sail(Box<SailConfig>),
+    Drive(Box<DriveFile>),
+}
+
+impl AnyConfig {
+    /// Reads the config at `path`, whose table of the name `extension` is passed over.
+    pub(crate) fn read(path: &Path, extension: Option<&str>) -> Result<Self, StatesError> {
+        let file = table_of(path)?;
+        if fits_every_vehicle(&file) {
+            return Err(StatesError::WhichVehicle);
+        }
+        Ok(if looks_like_sail(&file) {
+            Self::Sail(Box::new(match extension {
+                Some(name) => SailConfig::read_extended(path, None, name)?.config,
+                None => SailConfig::read(path)?,
+            }))
+        } else if looks_like_drive(&file) {
+            Self::Drive(Box::new(match extension {
+                Some(name) => DriveFile::read_extended(path, None, name)?.config,
+                None => DriveFile::read(path)?,
+            }))
+        } else {
+            Self::Flight(Box::new(match extension {
+                Some(name) => FlightConfig::read_extended(path, None, name)?.config,
+                None => FlightConfig::read(path)?,
+            }))
+        })
     }
-    if looks_like_drive(&file) {
-        let config = match extension {
-            Some(name) => DriveFile::read_extended(path, None, name)?.config,
-            None => DriveFile::read(path)?,
-        };
-        return of_a_drive(&config);
-    }
-    let config = match extension {
-        Some(name) => FlightConfig::read_extended(path, None, name)?.config,
-        None => FlightConfig::read(path)?,
-    };
-    of_a_flight(&config)
 }
 
 /// The filters of a flight.

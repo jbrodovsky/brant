@@ -7,10 +7,10 @@ estimates, count what it gets, or compare filters on the same recording.
 ## Before you start
 
 Install `brant` by following [Getting started](../../learn/getting-started.md#install). For `check` and `outage`, use a
-PX4 (`.ulg`), ArduPilot (`.bin`) or Brant (`.mcap`) flight log. For `budget`, `consistency`, `sensitivity`, `states` and
-`timing`, use the config of a flight, a [drive](drive.md) or a trip. `observe` and `budget --over-time` are for a flight
-or a trip on the Earth with an extended Kalman filter. For `compare`, use a navigation recording in MCAP format, or
-[convert](convert.md) a flight log.
+PX4 (`.ulg`), ArduPilot (`.bin`) or Brant (`.mcap`) flight log. For `budget`, `consistency`, `sensitivity`, `states`,
+`settings` and `timing`, use the config of a flight, a [drive](drive.md) or a trip. `observe` and `budget --over-time`
+are for a flight or a trip on the Earth with an extended Kalman filter. For `compare`, use a navigation recording in
+MCAP format, or [convert](convert.md) a flight log.
 
 ## Steps
 
@@ -172,6 +172,19 @@ brant doctor states examples/multirotor.toml
 ```
 
 It takes the config of a flight, a drive or a trip. `--json` writes the same for a program.
+
+### Get every number of a filter
+
+List what the filter of a config works with, also what the config leaves to defaults, data sheets and the sensors:
+
+```bash
+brant doctor settings examples/multirotor.toml --json target/settings.json
+```
+
+Take it when you build the filter yourself, for example in firmware. The numbers are in SI units, and in the JSON file
+they have all their digits. A filter that is made of them gives the solutions of the simulated one, to the last bit, if
+it has the same versions of all crates. The `Cargo.lock` with those is in the file, too, under `lock_file`. What only
+the start knows, such as the biases that were found on the ground, isn't.
 
 ### See when the sensors measure
 

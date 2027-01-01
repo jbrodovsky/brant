@@ -209,6 +209,7 @@ Commands:
   consistency  Say whether the navigation filter of a flight, a drive or a trip knows how wrong it is
   sensitivity  Say what it costs to tell the navigation filter a wrong number, and with which one it knows how wrong it is
   states       Say what the navigation filter of a flight, a drive or a trip estimates, and which measurement shows what of it
+  settings     Say every number that the navigation filter of a flight, a drive or a trip works with, for a filter of your own that does the same
   timing       Say how often and how late each sensor of a flight, a drive or a trip measures, and what its filter does with that
   compare      Run a recorded log through the navigation filters that a config file names, and compare how they did
 
@@ -448,6 +449,27 @@ Arguments:
 Options:
       --json <FILE.json>
           Write the filters as JSON to this file, too
+
+  -h, --help
+          Print help (see a summary with '-h')
+```
+
+## `brant doctor settings`
+
+```text
+Say every number that the navigation filter of a flight, a drive or a trip works with, for a filter of your own that does the same.
+
+Most of them aren't in the config: they are defaults, or come from the data sheets of the sensors. It runs nothing. As JSON, the numbers have all their digits, and `lock_file` is the `Cargo.lock` that this program was built with: a filter that is made of these numbers with the same versions of all crates gives the same solutions, to the last bit.
+
+Usage: brant doctor settings [OPTIONS] <CONFIG>
+
+Arguments:
+  <CONFIG>
+          The TOML config file of the flight, drive or trip. Paths in it are relative to the folder in which this command runs
+
+Options:
+      --json <FILE.json>
+          Write the same as JSON to this file, too
 
   -h, --help
           Print help (see a summary with '-h')
