@@ -25,6 +25,8 @@ use crate::scene::TakenPicture;
 /// The folder of the pictures of a flight that came to its end, in that of the flight, and that of one that didn't.
 const FOLDER: &str = "camera";
 const FAILED_FOLDER: &str = "failed-camera";
+/// Both.
+pub(crate) const FOLDERS: [&str; 2] = [FOLDER, FAILED_FOLDER];
 /// What describes the camera, and the list of the pictures.
 const DESCRIPTION: &str = "camera.toml";
 const LIST: &str = "pictures.csv";
