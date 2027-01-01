@@ -63,6 +63,20 @@ The summary has the error of the position. These are the largest ones of the exa
 **Three receivers in one filter don't protect it from one that is wrong.** If its fixes are rejected for long, the filter takes one of
 them all the same, as it would from its only receiver. A federation leaves the receiver out.
 
+The summary names the receiver that a federation has left out. In the example, whose first receiver goes off by half a metre each
+second, that takes 17 s:
+
+```text
+GNSS receiver 0 contradicted the others, and was left out from 107.0 s to the end.
+```
+
+`--json` has the same under `receivers_left_out`, and the log has it on `/extra/sources`. With [MAVLink](qgroundcontrol.md), the ground
+station gets a text, and another one once the receiver agrees with the others again:
+
+```text
+GNSS receiver 0 contradicts the others, and is left out
+```
+
 A vehicle that lacks what a scheme needs is refused before the flight:
 
 ```text
@@ -75,7 +89,6 @@ A vehicle that lacks what a scheme needs is refused before the flight:
   more certain. In the example, it left 504 of 506 of them unused, and its heading was worse than that of one filter.
 - **The estimator knows of errors that last only for the first receiver.** With `lasting` in `[sensors.gnss]`, it takes those of the others for
   noise, and is too sure of itself.
-- **The summary doesn't say which receiver was left out.** Compare the errors with those of another scheme.
 - **A scheme with several filters is for one IMU.** With [several IMUs](multiple-imus.md), each has a filter with all receivers.
 - **Another source of positions can't have the numbers 1 and 2.** With [MAVLink](qgroundcontrol.md), the number of a source is the component id of its sender.
 - **The table is from two simulated flights in each cell**, not from real receivers. A drift of the second receiver was flown with another

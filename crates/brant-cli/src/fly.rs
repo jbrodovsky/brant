@@ -93,6 +93,7 @@ pub(crate) use sources::Sources;
 pub(crate) use summary::kind_name;
 pub use summary::{
     FlightSummary, ImuSwitch, LegSummary, MeasurementSummary, NavigationError, OutageSummary, PartFailure,
+    ReceiverLeftOut,
 };
 pub(crate) use trust::limits_of_a_robot;
 pub(crate) use world::Outages;
@@ -104,6 +105,7 @@ pub(crate) use odometry::check_origin;
 
 use error::Section;
 use legs::PlannedLeg;
+use link::LeavesOut as _;
 pub(crate) use mission::Orders;
 use mission::{Setup, Site};
 use navigation::{EstimatorSetup, Navigation};
@@ -794,7 +796,8 @@ impl<V: SimulatedVehicle> Flight<V> {
             actuators: V::for_log(&output.actuators),
             leg: self.leg,
             setpoint: output.status.setpoint,
-            sources: OutsideStatus::new(self.world.time(), &output.status),
+            sources: OutsideStatus::new(self.world.time(), &output.status)
+                .with_receivers_left_out(self.autopilot.estimator().receivers_left_out()),
             status: None,
             on_the_path: None,
         };

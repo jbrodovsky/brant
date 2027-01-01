@@ -151,6 +151,7 @@ pub fn flight(summary: &FlightSummary, bad_end: Option<&BadEnd>) -> Value {
         noisy_imu,
         measurements,
         imu_switches,
+        receivers_left_out,
         failures,
         extension,
     } = summary;
@@ -191,6 +192,14 @@ pub fn flight(summary: &FlightSummary, bad_end: Option<&BadEnd>) -> Value {
                 "from": switch.from.0,
                 "to": switch.to.0,
                 "cause": switch.why(),
+            }))
+            .collect::<Vec<_>>(),
+        "receivers_left_out": receivers_left_out
+            .iter()
+            .map(|left_out| json!({
+                "receiver": left_out.receiver,
+                "since_s": left_out.since.as_seconds(),
+                "until_s": left_out.until.map(Micros::as_seconds),
             }))
             .collect::<Vec<_>>(),
         "failures": failures

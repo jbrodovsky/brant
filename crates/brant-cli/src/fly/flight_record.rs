@@ -447,6 +447,7 @@ mod tests {
             position_source: Some(PositionSource::Outside(7)),
             gnss: Some(GnssUse::Doubted),
             aids,
+            receivers_left_out_us: [None, Some(148), None],
         };
         for (record, expected_name, expected_time, pointer, value) in [
             (

@@ -11,6 +11,7 @@ use strapdown_cli::config::{Date, Scheme};
 use strapdown_cli::replay::{AnyIns, AnyScheme};
 
 use super::error::{FlightError, Section};
+use super::link::LeavesOut;
 use super::recorder;
 use super::sensors::MOST_RECEIVERS;
 use crate::config::{EstimatorConfig, FlightConfig, ImuKey, SensorsConfig};
@@ -295,6 +296,15 @@ impl Estimator for Navigation {
 
     fn goes_by_imu(&self) -> bool {
         self.estimator().goes_by_imu()
+    }
+}
+
+impl LeavesOut for Navigation {
+    fn receivers_left_out(&self) -> [Option<Micros>; 3] {
+        match self {
+            Self::Several(ins) => [0, 1, 2].map(|receiver| ins.left_out_since(receiver)),
+            _ => [None; 3],
+        }
     }
 }
 

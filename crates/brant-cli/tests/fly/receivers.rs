@@ -3,7 +3,10 @@
 use brant_cli::config::{
     EstimatorKind, FlightConfig, FlightSource, GnssDriftConfig, OutageConfig, Scheme, VehicleKind,
 };
-use brant_cli::fly::{self, FlightSummary};
+use brant_cli::fly::{self, FlightRecord, FlightSummary};
+use brant_cli::results;
+use brant_msgs::message::OutsideStatus;
+use serde_json::Value;
 use strapdown::uom::si::length::meter;
 use strapdown::{Micros, SensorSample};
 use strapdown_cli::log::LogItem;
@@ -40,6 +43,16 @@ fn fixes(config: &FlightConfig) -> Vec<(Micros, u8)> {
         _ => None,
     };
     items.iter().filter_map(fix).collect()
+}
+
+/// The last thing that the log says of the sources of positions.
+fn last_sources(config: &FlightConfig) -> OutsideStatus {
+    let items = read_log(&config.output.folder.join("flight.mcap"));
+    let sources = |item: &LogItem| match FlightRecord::from_item(item).unwrap() {
+        Some(FlightRecord::Sources(sources)) => Some(sources),
+        _ => None,
+    };
+    items.iter().rev().find_map(sources).unwrap()
 }
 
 fn refusal(config: &FlightConfig) -> String {
@@ -97,8 +110,25 @@ fn only_a_federation_leaves_out_a_receiver_that_goes_wrong() {
                 begin_s: 10.0,
                 duration_s: None,
             });
-            fly::run(&config).unwrap()
+            (fly::run(&config).unwrap(), config)
         });
+        let ((single, _), (federated, config)) = (single, federated);
+        assert_eq!(single.receivers_left_out, []);
+        let [left_out] = federated.receivers_left_out[..] else {
+            panic!("{federated}");
+        };
+        assert_eq!((left_out.receiver, left_out.until), (receiver, None));
+        assert!((10.0..30.0).contains(&left_out.since.as_seconds()), "{federated}");
+        assert!(federated.to_string().contains(&left_out.to_string()), "{federated}");
+        let results = &results::flight(&federated, None)["receivers_left_out"][0];
+        assert_eq!(
+            (&results["receiver"], &results["until_s"]),
+            (&receiver.into(), &Value::Null)
+        );
+        let mut expected = [None; 3];
+        expected[usize::from(receiver)] = Some(left_out.since.0);
+        assert_eq!(last_sources(&config).receivers_left_out_us, expected);
+
         let [single, federated] = [single, federated].map(|summary| summary.position_error.size.rms.get::<meter>());
         assert!(federated < 1.5 && single > 2.0 * federated, "{single} {federated}");
     }
