@@ -777,12 +777,7 @@ fn fly_on_board(options: &BoardOptions, extension: Option<&dyn Extension>) -> Re
     };
     replace(seed, options.seed);
     replace(&mut config.output.folder, options.output.clone());
-    let own = files_of(&options.config);
-    check_mission_path(config.route.is_some(), &config.output, &own, options.json.as_deref())?;
-    let protected: Vec<_> = own.iter().map(PathBuf::as_path).collect();
-    check_report_paths([options.json.as_deref()], &protected)?;
-    check_outputs(options.json.as_deref(), &config.output, &fly::outputs(Medium::Air))?;
-    check_outputs(options.json.as_deref(), &config.output, &board::FILES)?;
+    check_board_paths(options, &config)?;
     let runner = Runner {
         program: &options.program,
         command: &options.runner,
@@ -799,6 +794,20 @@ fn fly_on_board(options: &BoardOptions, extension: Option<&dyn Extension>) -> Re
             ExitCode::FAILURE
         },
     })
+}
+
+/// Checks that a comparison with a board writes each of its files to a place of its own, and none over its config or the program.
+fn check_board_paths(options: &BoardOptions, config: &FlightConfig) -> Result<(), Box<dyn Error>> {
+    let mission = config.route.is_some().then_some("mission.toml");
+    let names = fly::outputs(Medium::Air).into_iter().chain(board::FILES).chain(mission);
+    let written = names.map(|name| config.output.folder.join(name));
+    let mut taken = files_of(&options.config);
+    taken.push(options.program.clone());
+    for file in written.chain(options.json.clone()) {
+        check_report_paths([Some(&file)], &taken.iter().map(PathBuf::as_path).collect::<Vec<_>>())?;
+        taken.push(file);
+    }
+    Ok(())
 }
 
 /// Reads a config: `with` the `extension` if there is one, and otherwise the `plain` way. Prints what to say about it.
