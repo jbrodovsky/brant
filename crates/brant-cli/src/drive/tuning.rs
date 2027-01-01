@@ -2,7 +2,7 @@
 
 use brant_flight::DifferentialRobotManoeuvres;
 use brant_map::{GridConfig, LocalizerConfig, MapperConfig, ScanOdometryConfig};
-use brant_route::GuideConfig;
+use brant_route::{GuideConfig, Unseen};
 use brant_world::LidarRobot;
 use strapdown::NavError;
 use strapdown::uom::si::acceleration::meter_per_second_squared;
@@ -15,7 +15,7 @@ use strapdown::uom::si::time::second;
 use strapdown::uom::si::velocity::meter_per_second;
 
 use super::DriveError;
-use crate::config::{DriveRouteConfig, LocalizationConfig, ManoeuvresConfig, MappingConfig};
+use crate::config::{DriveRouteConfig, LocalizationConfig, ManoeuvresConfig, MappingConfig, UnseenGround};
 
 /// What is wrong with a `section`.
 fn wrong(section: &str, problem: impl Into<String>) -> DriveError {
@@ -79,6 +79,10 @@ pub(super) fn guide(route: &DriveRouteConfig) -> Result<GuideConfig, DriveError>
         speeds_tried: route.speeds_tried,
         turns_tried: route.turns_tried,
         look_ahead: Time::new::<second>(route.look_ahead_s),
+        unseen: match route.unseen_ground {
+            UnseenGround::Closed => Unseen::Closed,
+            UnseenGround::Open => Unseen::Open,
+        },
         ..usual
     };
     config.check().map_err(as_whole("route"))?;

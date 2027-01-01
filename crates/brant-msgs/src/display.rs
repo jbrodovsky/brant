@@ -4,6 +4,8 @@ use core::fmt;
 
 use brant_flight as autopilot;
 use strapdown::NavQuantity;
+use strapdown::uom::si::angle::degree;
+use strapdown::uom::si::f64::Angle;
 
 use crate::message::{Doubts, Failsafe, Fault, Missing, MissionRefusal, Mode, NoisyImu, NotReady, Obstacle, Refusal};
 
@@ -88,6 +90,10 @@ impl fmt::Display for Obstacle {
             Self::FencesInOtherFrame => write!(f, "{}", autopilot::Obstacle::FencesInOtherFrame),
             Self::StartInOtherFrame => write!(f, "{}", autopilot::Obstacle::StartInOtherFrame),
             Self::StartUnknown => write!(f, "{}", autopilot::Obstacle::StartUnknown),
+            Self::HeadingTooUncertain { sigma_deg, limit_deg } => {
+                let [sigma, limit] = [*sigma_deg, *limit_deg].map(|number| Angle::new::<degree>(f64::from(number)));
+                write!(f, "{}", autopilot::Obstacle::HeadingTooUncertain { sigma, limit })
+            }
             Self::BelowFloor { item } => {
                 let item = usize::from(*item);
                 write!(f, "{}", autopilot::Obstacle::BelowFloor { item })

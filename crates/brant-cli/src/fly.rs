@@ -50,6 +50,7 @@ mod sources;
 mod start_uncertainty;
 mod summary;
 pub(crate) mod timing;
+mod trust;
 mod tuning;
 mod vehicle;
 mod world;
@@ -68,10 +69,10 @@ use strapdown_physics::{Multirotor, Simulator};
 
 use crate::around::Around;
 use crate::config::{
-    FlightConfig, FlightSource, FlightVehicleConfig, Output as OutputConfig, RouteConfig, RoutePlanConfig,
-    RouteStartConfig, SignalsConfig, StartConfig, VehicleConfig, VehicleKind,
+    FailsafeConfig, FlightConfig, FlightSource, FlightVehicleConfig, MavlinkConfig, Output as OutputConfig,
+    RouteConfig, RoutePlanConfig, RouteStartConfig, SignalsConfig, StartConfig, VehicleConfig, VehicleKind,
 };
-use crate::extension::{Extension, RunStart, Table};
+use crate::extension::{Extension, RunKind, RunStart, Table};
 use crate::participation::{Invited, Participation};
 use crate::plan::{PlanError, plan_mission};
 use crate::scene::{Environment, SceneRecord};
@@ -93,6 +94,8 @@ pub(crate) use summary::kind_name;
 pub use summary::{
     FlightSummary, ImuSwitch, LegSummary, MeasurementSummary, NavigationError, OutageSummary, PartFailure,
 };
+pub(crate) use trust::limits_of_a_robot;
+pub(crate) use world::Outages;
 
 pub(crate) use ground_station::{GroundStation, Pace};
 pub(crate) use link::Link;
@@ -106,9 +109,10 @@ use mission::{Setup, Site};
 use navigation::{EstimatorSetup, Navigation};
 use parts::{AnyAttitudeLaw, AnyCourseLaw};
 use recorder::{Moment, Recorder};
+use start_uncertainty::Shown;
 use summary::FlightTotal;
 use vehicle::{Actuators, Aerosonde, SimulatedVehicle, X500};
-use world::{Outages, SimulatorFields, Start, simulator_source};
+use world::{SimulatorFields, Start, simulator_source};
 
 /// The time from one sample of the IMU to the next, which is also that from one step of the autopilot to the next.
 const SAMPLE: Micros = Micros(4_000);
@@ -180,6 +184,7 @@ pub fn run_extended(
         None => Start::of_the_flight(&start_of(config, &source)?)?.plane,
     };
     let start = RunStart {
+        kind: RunKind::Flight,
         seed: source.seed,
         plane,
     };
@@ -241,7 +246,7 @@ pub fn multirotor_on_the_ground(config: &FlightConfig) -> Result<Simulator<Multi
     }
     let source = simulator_source(&config.source)?;
     let start = Start::on_the_ground::<X500>(&world::stated(source.start, || false)?)?;
-    world::simulator_at_rest::<X500>(config, &source, &start, Sources::All)
+    world::standing::<X500>(&config.sensors_on_board(), &source, &start, Sources::All)
 }
 
 /// How long the flight of `config` will be and how large its log gets, if it takes more than an hour of simulated time.
@@ -269,6 +274,8 @@ fn warning_with(config: &FlightConfig, orders: Option<Orders<'_>>) -> Result<Opt
             .local_frame
             .as_ref()
             .and_then(|frame| room::height_warning(config, frame)),
+        no_position_warning(config),
+        no_height_warning(config).map(str::to_owned),
         warning_for("flight", expected, &config.output),
     ];
     let warnings: Vec<_> = warnings.into_iter().flatten().collect();
@@ -383,10 +390,8 @@ pub(crate) fn orders_of(config: &FlightConfig) -> Result<Option<Orders<'_>>, Fli
         )?))));
     }
     let Some(mavlink) = &config.mavlink else {
-        if config.mission.is_none() && !config.arming.is_usual() {
-            return Err(
-                Section::new("[arming]").refuse("it is for a flight from the ground, and legs begin in the air")
-            );
+        if config.mission.is_none() {
+            refuse_limits_for_legs(config)?;
         }
         if config.mission.is_none() && source.surroundings.is_some() {
             let problem = "surroundings: heights are measured from the ground at the start, and legs begin in the air";
@@ -482,8 +487,9 @@ fn mission_setup<'a, V: SimulatedVehicle>(
     let start = Start::on_the_ground::<V>(&start_of(config, source)?)?;
     let pilot = V::control(&config.vehicle).and_then(V::pilot);
     let pilot = pilot.map_err(gains::refuse)?;
+    let shown = shown_at_the_start(config);
     Ok(Setup {
-        world: world::simulator_at_rest::<V>(config, source, &start, sources)?,
+        world: world::standing::<V>(&config.sensors_on_board(), source, &start, sources)?,
         around: Around {
             surroundings: world::surroundings(source)?,
             plane: start.plane,
@@ -499,7 +505,9 @@ fn mission_setup<'a, V: SimulatedVehicle>(
         wind_speed: world::mean_wind(&source.wind)?.norm(),
         estimator: EstimatorSetup::of(config, source.date),
         arming: &config.arming,
-        start_sigmas: start_uncertainty::at_rest(&config.start_uncertainty)?,
+        failsafe: &config.failsafe,
+        shown,
+        start_sigmas: start_uncertainty::at_rest(&config.start_uncertainty, shown, &config.sensors_on_board().imu)?,
         guidance: &config.guidance,
         signals: config.signals.as_ref(),
         output: &config.output,
@@ -829,6 +837,58 @@ fn events_up_to_sample(
     Ok(events)
 }
 
+/// Legs have no commander, which would hold the limits of `[arming]` and `[failsafe]`.
+fn refuse_limits_for_legs(config: &FlightConfig) -> Result<(), FlightError> {
+    if !config.arming.is_usual() {
+        return Err(Section::new("[arming]").refuse("it is for a flight from the ground, and legs begin in the air"));
+    }
+    if config.failsafe != FailsafeConfig::USUAL {
+        return Err(Section::new("[failsafe]").refuse("legs have no failsafe. It is for a mission"));
+    }
+    Ok(())
+}
+
+/// What shows a vehicle that waits on the Earth its start.
+fn shown_at_the_start(config: &FlightConfig) -> Shown {
+    let from_outside = MavlinkConfig::gives_positions(config.mavlink.as_ref());
+    Shown::on_the_earth(&config.sensors_on_board(), from_outside)
+}
+
+/// What to say if nothing shows a flight where it is.
+fn no_position_warning(config: &FlightConfig) -> Option<String> {
+    let is_shown = config.local_frame.as_ref().map_or_else(
+        || shown_at_the_start(config).position,
+        |frame| frame.pose.is_some() || MavlinkConfig::gives_positions(config.mavlink.as_ref()),
+    );
+    (!is_shown).then(|| {
+        let missing = if config.local_frame.is_some() {
+            "Add `[navigation.pose]`, such as motion capture, tags or a lidar, or let another program send positions, with \
+             `[mavlink.odometry]`"
+        } else {
+            "Add `[sensors.gnss]`, or let another program send positions, with `[mavlink.odometry]`"
+        };
+        format!(
+            "nothing shows the vehicle its position, so that gets more uncertain until `[failsafe]` brings the vehicle down. {missing}"
+        )
+    })
+}
+
+/// What to say if nothing shows a flight its height. What shows its position may leave that out.
+fn no_height_warning(config: &FlightConfig) -> Option<&'static str> {
+    let sensors = config.sensors_on_board();
+    let position_has_height = config.local_frame.as_ref().map_or_else(
+        || shown_at_the_start(config).position,
+        |frame| {
+            let from_outside = MavlinkConfig::gives_positions(config.mavlink.as_ref());
+            frame.pose.map_or(from_outside, |pose| pose.shows_height)
+        },
+    );
+    let is_shown = position_has_height || sensors.baro.is_some() || sensors.range.is_some();
+    (!is_shown).then_some(
+        "nothing shows the vehicle its height, so it doesn't know how fast it comes down, and may never land. Add `[sensors.baro]`",
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -847,7 +907,7 @@ mod tests {
         let source = simulator_source(&config.source).unwrap();
         let start = world::Start::on_the_ground::<X500>(&source.start.unwrap()).unwrap();
         let events = |sources| {
-            let mut world = world::simulator_at_rest::<X500>(&config, &source, &start, sources).unwrap();
+            let mut world = world::standing::<X500>(&config.sensors_on_board(), &source, &start, sources).unwrap();
             let mut imu_failures = ImuFailures::new(&config).unwrap();
             let mut events = Vec::new();
             while world.time() < Micros(1_100_000) {

@@ -20,8 +20,9 @@ A trip as its file has it, before the estimator is told of the sensors.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
-| `arming` | ArmingConfig | `{"height_m":5.0,"most_imu_noise":null,"position_m":3.0}` | none | How well the boat has to know where it is before it is let go. Unit: none (dimensionless or a table). Default: `ArmingConfig::default()`. |
+| `arming` | ArmingConfig | `{"heading_deg":null,"height_m":null,"most_imu_noise":null,"position_m":null,"tilt_deg":null,"velocity_m_s":null}` | none | How well the boat has to know where it is before it is let go. Unit: none (dimensionless or a table). Default: `ArmingConfig::default()`. |
 | `estimator` | EstimatorConfig or null | `null` | none | The estimator with which the autopilot sails, or that replays a recording. Its defaults are those of a flight. Required when `[source]` is `"simulator"`; when replaying a recording, omitting it selects an EKF with rollback. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `failsafe` | FailsafeConfig | `{"heading_deg":null,"height_m":null,"lasting_s":null,"position_m":null,"tilt_deg":null,"velocity_m_s":null}` | none | How uncertain its navigation can get on the way before it stops. Unit: none (dimensionless or a table). Default: `FailsafeConfig::default()`. |
 | `guidance` | GuidanceConfig or null | `null` | none | The law that steers along a line. Required when `[source]` is `"simulator"`; omitted when replaying a recording. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `mavlink` | MavlinkConfig or null | `null` | none | The ground station that plans the mission instead, and commands the boat. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `mission` | MissionSource or null | `null` | none | Where to go, as a mission file. A simulated trip has one of `[mission]`, `[route]` and `[mavlink]`. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
@@ -46,13 +47,16 @@ An airspeed sensor, which measures the pressure of the air that comes from ahead
 
 ### ArmingConfig
 
-How well a vehicle on the ground has to know where it is, by its own account, before it takes off.  The defaults are those of `HealthLimits`, which an ordinary receiver meets. A worse one is off by more for minutes on end. The estimator states that, by its `gnss_lasting_error_ned_m`, and then the vehicle only takes off if these numbers allow for it.  It also says how much noisier than stated the IMU may be.  In a local frame, the vehicle has limits of its own, which are those of a room or a harbour. `position_m` and `height_m` only count there if they are stricter than these.
+How well a waiting vehicle has to know its own state, by its own account, before it takes off or sets out. Each limit is a standard deviation.  **It is the only thing that counts: no limit asks which sensors there are.** A vehicle without GNSS, or with an IMU alone, can go if its state is certain enough. If it isn't, the vehicle says which part of it is too uncertain.  A key that is left out has the limit of the vehicle. Outdoors, that is one which an ordinary receiver meets. A worse one is off by more for minutes on end. The estimator states that, by its `gnss_lasting_error_ned_m`, and then the vehicle only takes off if these numbers allow for it. In a local frame, the limits are those of a room or a harbour, which are much stricter.  It also says how much noisier than stated the IMU may be.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
-| `height_m` | number | `5.0` | m | The largest standard deviation of the height, in metres. Unit: metres. Default: from `HealthLimits::default()`. |
-| `most_imu_noise` | ["number","null"] | `null` | none | How many times the noise that `[estimator]` states each IMU may have, while the vehicle stands. The estimator is told the noise that was measured then, if that is more. With 1, no noise is measured, and an IMU that is clearly noisier keeps the vehicle on the ground. `None` is 5.  It can't be set in a local frame, because no noise is measured there. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
-| `position_m` | number | `3.0` | m | The largest standard deviation of the position on the level, to the north and to the east together, in metres. Unit: metres. Default: from `HealthLimits::default()`. |
+| `heading_deg` | ["number","null"] | `null` | degrees | The largest standard deviation of the heading, in degrees. A vehicle that nothing shows its heading, and that was told none, is uncertain by 104 degrees. **It only goes if you allow that here and in `[failsafe]`, and it goes in any direction.** Unit: degrees. Default: 15 degrees, or 10 degrees for a flight in a local frame. |
+| `height_m` | ["number","null"] | `null` | m | The largest standard deviation of the height, in metres. Not for a robot, which stays on its floor. Unit: metres. Default: 5 m, or 15 cm for a flight in a local frame. |
+| `most_imu_noise` | ["number","null"] | `null` | none | How many times the noise that `[estimator]` states each IMU may have, while the vehicle stands. The estimator is told the noise that was measured then, if that is more. With 1, no noise is measured, and an IMU that is clearly noisier keeps the vehicle on the ground. `None` is 5.  It can't be set in a local frame or for a robot, because no noise is measured there. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `position_m` | ["number","null"] | `null` | m | The largest standard deviation of the position on the level, to the north and to the east together, in metres. Unit: metres. Default: 3 m, 10 cm for a flight in a local frame, 47 cm for a robot. |
+| `tilt_deg` | ["number","null"] | `null` | degrees | The largest standard deviation of how it leans, in degrees. Not for a robot. Unit: degrees. Default: 2 degrees. |
+| `velocity_m_s` | ["number","null"] | `null` | m/s | The largest standard deviation of the velocity, in m/s. Unit: m/s. Default: 0.5 m/s, or 0.2 m/s for a flight in a local frame. |
 
 ### AxisDirection
 
@@ -272,6 +276,19 @@ An extended Kalman filter on the full state, with the attitude as roll, pitch an
 
 ["full_state_ekf"]
 
+### FailsafeConfig
+
+How uncertain the navigation of a vehicle can get on its way until it counts as lost. An aircraft then comes down where it is, and a boat or a robot stops. Each limit is a standard deviation.  A key that is left out has the limit of the vehicle, which depends on whether it is in a local frame. Nothing here may be stricter than its counterpart in `[arming]`, or the vehicle would set out and be lost at once.  **Wider limits keep a vehicle going that knows less and less where it is.** Its fences move with that error.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `heading_deg` | ["number","null"] | `null` | degrees | Of the heading, in degrees. Unit: degrees. Default: 45 degrees, or 20 degrees in a local frame and for a robot whose `unseen_ground` is `"closed"`. |
+| `height_m` | ["number","null"] | `null` | m | Of the height, in metres. Not for a robot, which stays on its floor. Unit: metres. Default: 20 m, or 25 cm for a flight in a local frame. |
+| `lasting_s` | ["number","null"] | `null` | s | How long it has to be that uncertain, without a break, in seconds. Unit: seconds. Default: 5 s, or 1 s for an aircraft or a boat in a local frame. |
+| `position_m` | ["number","null"] | `null` | m | Of the position on the level, to the north and to the east together, in metres. Unit: metres. Default: 50 m for an aircraft, 10 m for a boat. In a local frame 15 cm and 2 m. For a robot 51 cm, or 50 m if `unseen_ground` is `"open"`. |
+| `tilt_deg` | ["number","null"] | `null` | degrees | Of how it leans, in degrees. Not for a robot. Unit: degrees. Default: 5 degrees. |
+| `velocity_m_s` | ["number","null"] | `null` | m/s | Of the velocity, in m/s. Unit: m/s. Default: 5 m/s. In a local frame 0.5 m/s. For a robot 1 m/s, or 5 m/s if `unseen_ground` is `"open"`. |
+
 ### FenceConfig
 
 A `Geofence`.
@@ -424,10 +441,23 @@ An IMU: its noise, and how its biases wander. The biases with which it starts ar
 | `accel_bias_walk_m_s2_per_sqrt_s` | ["number","null"] | `null` | m/s²/√s | The random walk of the accelerometer bias, in m/s^2 per square root of a second. `None` is that of a part of your own, if its file states one, and 0.0001 for any other. Unit: m/s² per square root of s. Default: `0.0001`, or what the file of your own part states. |
 | `accel_noise_m_s2_per_sqrt_hz` | ["number","null"] | `null` | m/s²/√Hz | The noise of the accelerometer, in m/s^2 per square root of a hertz. `None` is that of the model, times `noise_scale`. Unit: m/s² per square root of Hz. Default: the type's `Default` value, listed in the generated reference. |
 | `estimator` | ToldImuConfig or null | `null` | none | What the estimator of this IMU is told of it in place of what is true, `[sensors.imu.estimator]` in a flight. With several IMUs, each can have its own. It wins over what `[estimator]` says about all of them. A drive can't have it. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
-| `gyro_bias_walk_rad_s_per_sqrt_s` | ["number","null"] | `null` | rad/s/√s | The random walk of the gyroscope bias, in rad/s per square root of a second. `None` is that of a part of your own, if its file states one, and 0.000001 for any other. Unit: rad/s per square root of s. Default: `0.000001`, or what the file of your own part states. |
+| `gyro_bias_walk_rad_s_per_sqrt_s` | ["number","null"] | `null` | rad/s/√s | The random walk of the gyroscope bias, in rad/s per square root of a second. `None` is that of a part of your own, if its file states one, that of a grade such as `tactical` if it is less, and 0.000001 for any other. Unit: rad/s per square root of s. Default: `0.000001`, or what a better grade or the file of your own part states. |
 | `gyro_noise_rad_s_per_sqrt_hz` | ["number","null"] | `null` | rad/s/√Hz | The noise of the gyroscope, in rad/s per square root of a hertz. `None` is that of the model, times `noise_scale`. Unit: rad/s per square root of Hz. Default: the type's `Default` value, listed in the generated reference. |
 | `model` | ["lsm6dso","icm20602","icm20649","icm20689","icm42688p","bmi055","bmi088","adis16448","adis16470","adis16495","consumer","industrial","tactical","navigation","strategic"] or string | `"bmi088"` | none | Which one it is, for its noise. In a config file, its name, or that of a part from the file that `parts` names. Unit: none (dimensionless or a table). Default: `"bmi088"`. |
 | `noise_scale` | number | `5.0` | none | What the noise of the model is multiplied by, because the vehicle shakes it. 1 is an IMU on a table. Unit: none (dimensionless or a table). Default: `5.0`. |
+
+### KnownStartConfig
+
+What somebody knows of the vehicle while it stands at the start: its heading, its place, or both.  A place needs all of `latitude_deg`, `longitude_deg`, `height_m` and `position_sigma_m`, and a heading both of its keys. What is stated here comes before what a sensor measures.  If the estimator fails and the vehicle may have moved or turned since, this no longer holds, and the next run starts from the sensors.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `heading_deg` | ["number","null"] | `omit; see description` | degrees | The heading, clockwise from north. `None` if nobody knows. Unit: degrees. Default: omitted; see the description for its effect. |
+| `heading_sigma_deg` | ["number","null"] | `omit; see description` | degrees | How far off that may be, as a standard deviation. Unit: degrees. Default: omitted; required with `heading_deg`. |
+| `height_m` | ["number","null"] | `omit; see description` | m | Its height above the ellipsoid. Unit: metres. Default: omitted; required with `latitude_deg`. |
+| `latitude_deg` | ["number","null"] | `omit; see description` | degrees | The latitude of the IMU, north positive. Unit: degrees. Default: omitted; the position is then measured. |
+| `longitude_deg` | ["number","null"] | `omit; see description` | degrees | Its longitude, east positive. Unit: degrees. Default: omitted; required with `latitude_deg`. |
+| `position_sigma_m` | ["number","null"] | `omit; see description` | m | How far off the place may be along each axis, as a standard deviation. Unit: metres. Default: omitted; required with `latitude_deg`. |
 
 ### LastingErrorConfig
 
@@ -833,11 +863,11 @@ Real sensors connected to a Linux computer, recorded to a `.mcap` log while navi
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
-| `gnss` | ReceiverConfig | `required` | none | The GNSS receiver. Unit: none (dimensionless or a table). Default: required. |
+| `gnss` | ReceiverConfig or null | `null` | none | The GNSS receiver, if there is one. Without it, motion capture shows the position, or `start` says where the boat stands. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `imu` | ImuChipConfig | `required` | none | The IMU. Unit: none (dimensionless or a table). Default: required. |
 | `kind` | ["hardware"] | `required` | none | Selects this variant. |
 | `mocap` | MocapConfig or null | `null` | none | Optional OptiTrack motion capture in a surveyed hall. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
-| `start` | StartHeadingConfig or null | `null` | none | Which way the boat points at the start. `None` if nobody knows: the estimator then finds it once the boat moves. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `start` | KnownStartConfig or null | `null` | none | Where the boat stands at the start and which way it points, as far as somebody knows. A heading that nobody states is taken from motion capture without a receiver, or else found once the boat moves. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 
 ### ScaleBlock
 
@@ -920,14 +950,14 @@ An external sensor package.
 
 ### SensorsConfig
 
-The sensors that a vehicle carries. One that is `None` isn't there.  Some of them are inputs: they show how the vehicle moves, and move the estimate on from one moment to the next. These are the IMU and odometry from wheels or a camera, and a package needs one of them. The others correct the estimate, or tell the autopilot something that the estimator doesn't use.  **The autopilot of a flight moves on with an IMU, so `run` refuses a package without one.** To its estimator, the speeds of odometry are measurements like others. The robot of a drive uses both, in any mix, and no sensor but these and the lidar.  One from the ground also needs the magnetometer and GNSS, to find its heading and its place before it takes off.  In a file, a section without keys is a sensor with the defaults below. A `model` puts the numbers of a datasheet in their place, and a number that is stated wins over both.
+The sensors that a vehicle carries. One that is `None` isn't there.  Some of them are inputs: they show how the vehicle moves, and move the estimate on from one moment to the next. These are the IMU and odometry from wheels or a camera, and a package needs one of them. The others correct the estimate, or tell the autopilot something that the estimator doesn't use.  **The autopilot of a flight moves on with an IMU, so `run` refuses a package without one.** To its estimator, the speeds of odometry are measurements like others. The robot of a drive uses both, in any mix, and no sensor but these and the lidar.  Nothing else is required. A vehicle without a magnetometer or GNSS is told its heading or its place before it takes off.  In a file, a section without keys is a sensor with the defaults below. A `model` puts the numbers of a datasheet in their place, and a number that is stated wins over both.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
 | `airspeed` | AirspeedConfig or null | `null` | none | The airspeed sensor. The fixed-wing holds its speed with it, and the estimator uses it only if its `airspeed` says so. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |
 | `baro` | BaroConfig or null | `null` | none | The barometer. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |
 | `camera` | CameraSensorConfig or null | `null` | none | The camera, whose pictures come beside the log, for whoever works on visual navigation. The estimator doesn't use it, and only a flight with a mission or a ground station can have one. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |
-| `gnss` | GnssConfig or null | `null` | none | The GNSS receiver. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |
+| `gnss` | GnssConfig or null | `null` | none | The GNSS receiver. A drive can have one if it is at a place on the Earth. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |
 | `imu` | ImuConfig or array of ImuConfig | `[]` | none | The IMUs, which measure 250 times a second: up to three, each written `[[imu]]`. A single one can be written `[imu]` too.  With several, a flight has an estimator for each, and leaves the one whose IMU fails. Unit: none (dimensionless or a table). Default: `[]`. |
 | `lidar` | LidarSensorConfig or null | `null` | none | The lidar that turns level, with which a robot maps rooms. A flight can't use one yet. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |
 | `mag` | MagConfig or null | `null` | none | The magnetometer. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |
@@ -971,15 +1001,6 @@ Where a flight starts, and how.  With legs, the vehicle is in the air already, i
 | `longitude_deg` | number | `required` | degrees | The longitude, in degrees. Unit: degrees. Default: required. |
 | `speed_m_s` | ["number","null"] | `null` | m/s | The speed, in m/s: over the ground for a multirotor, and through the air for a fixed-wing. `None` is 0 for the first, and 25 for the second.  With a mission, it is how fast a fixed-wing leaves its launcher, over the ground, and `None` is 24. A multirotor has none then. Unit: m/s. Default: omitted; see the description for its effect. |
 
-### StartHeadingConfig
-
-Which way the vehicle points while it stands at the start.
-
-| Key | Type / values | Default | Unit | Description |
-| --- | --- | --- | --- | --- |
-| `heading_deg` | number | `required` | degrees | The heading in degrees, clockwise from north. Unit: degrees. Default: required. |
-| `heading_sigma_deg` | number | `required` | degrees | How far off that may be, as a standard deviation in degrees. Unit: degrees. Default: required. |
-
 ### StartUncertaintyConfig
 
 How far the estimator's start may be from the truth, as standard deviations that it is told.  It is what the estimator believes. The start and the biases of the simulated sensors stay as they are, so that a study can tell it too little or too much. Every number is more than zero.
@@ -988,10 +1009,10 @@ How far the estimator's start may be from the truth, as standard deviations that
 | --- | --- | --- | --- | --- |
 | `accel_bias_m_s2` | ["number","null"] | `null` | m/s² | Of the bias of each accelerometer, in m/s². Unit: m/s². Default: 0.03 m/s². |
 | `baro_bias_m` | ["number","null"] | `null` | m | Of the bias of the barometer, as a height in metres. A vehicle that waits for a mission on the Earth measures it. Unit: metres. Default: 42 m. |
-| `gyro_bias_rad_s` | ["number","null"] | `null` | rad/s | Of the bias of each gyroscope, in rad/s. A vehicle that waits for a mission measures the bias, and uses this number to tell a bias from a movement. Unit: rad/s. Default: 0.001 rad/s. |
-| `heading_deg` | ["number","null"] | `null` | degrees | Of the heading, in degrees. Only for legs. Unit: degrees. Default: 2 degrees. |
+| `gyro_bias_rad_s` | ["number","null"] | `null` | rad/s | Of the bias of each gyroscope, in rad/s. A vehicle that waits for a mission measures the bias, and uses this number to tell a bias from a movement. Without a magnetometer, it also says whether the vehicle can find north by the rotation of the Earth. Unit: rad/s. Default: 0.001 rad/s, or for a vehicle that waits, that of a better grade of IMU. |
+| `heading_deg` | ["number","null"] | `null` | degrees | Of the heading, in degrees. For legs, and for a vehicle that waits for a mission without a magnetometer or another source of its heading. If you leave this out on the Earth, a vehicle with a `tactical` IMU or a better one finds north by the rotation of the Earth. With any other, its heading is unknown, and `[arming]` keeps it on the ground. Unit: degrees. Default: 2 degrees for legs, 1 degree in a local frame; otherwise see the description. |
 | `mag_bias_ut` | ["number","null"] | `null` | µT | Of the bias of the magnetometer along each axis, in microtesla. Not in a local frame, which has none. Unit: microtesla. Default: 1 µT. |
-| `position_m` | ["number","null"] | `null` | m | Of the position along each axis, in metres. Only for legs: a vehicle that waits for a mission measures where it is. Unit: metres. Default: 2 m. |
+| `position_m` | ["number","null"] | `null` | m | Of the position along each axis, in metres. For legs, and for a vehicle that waits for a mission and that nothing shows where it is. Any other one measures that. Unit: metres. Default: 2 m, or 1 cm in a local frame. |
 | `tilt_deg` | ["number","null"] | `null` | degrees | Of how it leans, in degrees. Only for legs. Unit: degrees. Default: 1 degree. |
 | `velocity_m_s` | ["number","null"] | `null` | m/s | Of the velocity along each axis, in m/s. Only for legs. Unit: m/s. Default: 0.2 m/s. |
 

@@ -1,4 +1,4 @@
-//! Real sensors on a Linux computer: a GNSS receiver, an IMU, and optional OptiTrack motion capture. They are used
+//! Real sensors on a Linux computer: an IMU, and optionally a GNSS receiver and OptiTrack motion capture. They are used
 //! under `[source] kind = "hardware"` and by [`record`](crate::record).
 
 use std::net::Ipv4Addr;
@@ -9,6 +9,10 @@ use serde::Deserialize;
 use super::{ConfigError, EstimatorConfig, EstimatorSection, read_file};
 
 /// The devices of a recording, and the estimator that navigates with them.
+///
+/// **Only the IMU has to be there**, because it moves the estimate on from one moment to the next. The estimator has to know where it
+/// starts, though. That is what [`start`](Self::start) states, or else what the receiver measures, or else what motion capture
+/// does. If there is none of them, the measurements are logged and nothing navigates.
 ///
 /// # Examples
 ///
@@ -25,7 +29,7 @@ use super::{ConfigError, EstimatorConfig, EstimatorSection, read_file};
 ///     y_axis = "left"
 /// "#;
 /// let config: RecordConfig = toml::from_str(file)?;
-/// assert_eq!(config.gnss.baud_rate, None);
+/// assert_eq!(config.gnss.and_then(|gnss| gnss.baud_rate), None);
 /// assert_eq!(config.imu.x_axis, SensorAxis::Forward);
 /// assert_eq!(config.start, None);
 /// # Ok::<(), toml::de::Error>(())
@@ -33,14 +37,14 @@ use super::{ConfigError, EstimatorConfig, EstimatorSection, read_file};
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(try_from = "RecordFile")]
 pub struct RecordConfig {
-    /// The GNSS receiver.
-    pub gnss: ReceiverConfig,
+    /// The GNSS receiver, if there is one.
+    pub gnss: Option<ReceiverConfig>,
     /// The IMU.
     pub imu: ImuChipConfig,
     /// An optional OptiTrack camera system.
     pub mocap: Option<MocapConfig>,
-    /// Which way the vehicle points at the start. `None` if nobody knows: the estimator then finds it once the vehicle moves.
-    pub start: Option<StartHeadingConfig>,
+    /// Where the vehicle stands at the start and which way it points, as far as somebody knows.
+    pub start: Option<KnownStartConfig>,
     /// The filter that navigates while the recording runs.
     pub estimator: EstimatorConfig,
 }
@@ -49,10 +53,10 @@ pub struct RecordConfig {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RecordFile {
-    gnss: ReceiverConfig,
+    gnss: Option<ReceiverConfig>,
     imu: ImuChipConfig,
     mocap: Option<MocapConfig>,
-    start: Option<StartHeadingConfig>,
+    start: Option<KnownStartConfig>,
     estimator: Option<EstimatorSection>,
 }
 
@@ -242,14 +246,31 @@ pub enum SensorAxis {
     Up,
 }
 
-/// Which way the vehicle points while it stands at the start.
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+/// What somebody knows of the vehicle while it stands at the start: its heading, its place, or both.
+///
+/// A place needs all of `latitude_deg`, `longitude_deg`, `height_m` and `position_sigma_m`, and a heading both of its keys.
+/// What is stated here comes before what a sensor measures.
+///
+/// If the estimator fails and the vehicle may have moved or turned since, this no longer holds, and the next run starts from the sensors.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct StartHeadingConfig {
-    /// The heading in degrees, clockwise from north.
-    /// Unit: degrees. Default: required.
-    pub heading_deg: f64,
-    /// How far off that may be, as a standard deviation in degrees.
-    /// Unit: degrees. Default: required.
-    pub heading_sigma_deg: f64,
+pub struct KnownStartConfig {
+    /// The heading, clockwise from north. `None` if nobody knows.
+    /// Unit: degrees. Default: omitted; see the description for its effect.
+    pub heading_deg: Option<f64>,
+    /// How far off that may be, as a standard deviation.
+    /// Unit: degrees. Default: omitted; required with `heading_deg`.
+    pub heading_sigma_deg: Option<f64>,
+    /// The latitude of the IMU, north positive.
+    /// Unit: degrees. Default: omitted; the position is then measured.
+    pub latitude_deg: Option<f64>,
+    /// Its longitude, east positive.
+    /// Unit: degrees. Default: omitted; required with `latitude_deg`.
+    pub longitude_deg: Option<f64>,
+    /// Its height above the ellipsoid.
+    /// Unit: metres. Default: omitted; required with `latitude_deg`.
+    pub height_m: Option<f64>,
+    /// How far off the place may be along each axis, as a standard deviation.
+    /// Unit: metres. Default: omitted; required with `latitude_deg`.
+    pub position_sigma_m: Option<f64>,
 }

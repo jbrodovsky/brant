@@ -7,7 +7,8 @@
 # The end of a key is its unit. An unknown key is an error.
 
 # A GNSS receiver of u-blox: an M9, M10 or F9. It is told what to send, and
-# forgets that without power.
+# forgets that without power. Without a receiver, leave out this section: motion
+# capture then shows where the vehicle is, or [start] says it.
 [gnss]
 # The names in /dev/serial/by-id stay the same when the cable is plugged in again.
 port = "/dev/ttyACM0"
@@ -32,12 +33,20 @@ bus = "/dev/spidev0.0"
 x_axis = "forward"
 y_axis = "left"
 
-# Which way the vehicle points at the start, clockwise from north, and how far off
-# that may be. Without this section, the estimator finds it when the vehicle speeds
-# up or turns.
+# What you know of the start. It comes before what a sensor measures.
 #[start]
+# Which way the vehicle points, clockwise from north, and how far off that may be.
+# Without them, the estimator finds it when the vehicle speeds up or turns, or takes it
+# from motion capture if there is no receiver.
 #heading_deg = 90.0
 #heading_sigma_deg = 5.0
+# Where the IMU is, with its height above the ellipsoid, and how far off that may be
+# along each axis. A vehicle without a receiver and motion capture needs all four to
+# navigate. Otherwise only its measurements are logged.
+#latitude_deg = 45.0
+#longitude_deg = 10.0
+#height_m = 250.0
+#position_sigma_m = 1.0
 
 # Optional OptiTrack motion capture, with the hall surveyed in WGS84.
 #[mocap]

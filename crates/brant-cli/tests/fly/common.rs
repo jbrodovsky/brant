@@ -4,9 +4,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use brant_cli::config::{
-    AirspeedConfig, ArmingConfig, BaroConfig, ControllerConfig, Date, EstimatorConfig, EstimatorKind, FlightConfig,
-    FlightSource, FlightVehicleConfig, GnssConfig, GuidanceConfig, ImuConfig, LateMeasurements, LegConfig, MagConfig,
-    OrbitDirection, Output, SensorsConfig, StartConfig, VehicleKind, WindConfig,
+    AirspeedConfig, ArmingConfig, BaroConfig, ControllerConfig, Date, EstimatorConfig, EstimatorKind, FailsafeConfig,
+    FlightConfig, FlightSource, FlightVehicleConfig, GnssConfig, GuidanceConfig, ImuConfig, LateMeasurements,
+    LegConfig, MagConfig, OrbitDirection, Output, SensorsConfig, StartConfig, VehicleKind, WindConfig,
 };
 use brant_cli::fly::FlightSummary;
 use strapdown::MeasurementKind;
@@ -210,6 +210,7 @@ pub(crate) fn in_code(vehicle: VehicleKind, output: &Path) -> FlightConfig {
         mission: None,
         mavlink: None,
         arming: ArmingConfig::default(),
+        failsafe: FailsafeConfig::default(),
         start_uncertainty: brant_cli::config::StartUncertaintyConfig::default(),
         local_frame: None,
         output: Output::new(output.to_owned()),

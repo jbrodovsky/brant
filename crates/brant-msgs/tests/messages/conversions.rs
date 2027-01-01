@@ -2,6 +2,7 @@
 
 use brant_flight::{ControlFault, Failsafe, GnssUse, Mode, NavigationFrame, Obstacle, PositionSource, Refusal, Status};
 use brant_msgs::message;
+use strapdown::units::degree_per_hour;
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Velocity};
 use strapdown::uom::si::{acceleration, angle, angular_velocity, length, magnetic_flux_density, velocity};
 use strapdown::{
@@ -37,6 +38,7 @@ fn all_missing() -> Vec<Missing> {
         SensorProblem::HeardFor(Micros(3_000_000)),
         SensorProblem::Disagrees(meters(40.4)),
         SensorProblem::DisagreesOnHeading(degrees(25.6)),
+        SensorProblem::DisagreesOnVelocity(Velocity::new::<velocity::meter_per_second>(3.45)),
     ];
     let time = |after| Missing::Time {
         stood: Micros(7_654_321),
@@ -55,6 +57,7 @@ fn all_missing() -> Vec<Missing> {
         },
         time(None),
         Missing::MagneticModel,
+        Missing::RestartUncertainty,
         Missing::FieldTooWeak { sigma: degrees(41.0) },
         Missing::MagBiasTooLarge { sigma: degrees(23.0) },
         Missing::Disturbed {
@@ -81,6 +84,14 @@ fn all_missing() -> Vec<Missing> {
     });
     all.extend([ImuTrouble::Silent, ImuTrouble::Disagrees].map(|trouble| Missing::Imu { imu: ImuId(2), trouble }));
     all.push(Missing::TooNoisy(ExcessNoise { accel: 1.0, gyro: 7.5 }));
+    all.push(Missing::Velocities);
+    all.extend(problems.map(Missing::Carrier));
+    all.push(Missing::GyroTooCoarse { sigma: degrees(91.0) });
+    all.push(Missing::NotTheEarthRate {
+        horizontal: AngularVelocity::new::<degree_per_hour>(40.6),
+        vertical: AngularVelocity::new::<degree_per_hour>(-3.7),
+    });
+    all.push(Missing::HeadingHidden { sigma: degrees(103.0) });
     all
 }
 
@@ -140,6 +151,10 @@ fn a_fence_reads_the_same_on_the_other_side() {
         Obstacle::FencesInOtherFrame,
         Obstacle::StartInOtherFrame,
         Obstacle::StartUnknown,
+        Obstacle::HeadingTooUncertain {
+            sigma: Angle::new::<angle::degree>(104.0),
+            limit: Angle::new::<angle::degree>(30.0),
+        },
         Obstacle::BelowFloor { item: 3 },
         Obstacle::AboveCeiling { item: 3 },
         Obstacle::ReturnsAboveCeiling,

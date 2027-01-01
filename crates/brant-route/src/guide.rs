@@ -4,7 +4,7 @@ use std::borrow::Cow;
 use std::ops::RangeInclusive;
 use std::sync::Arc;
 
-use brant_map::{GridConfig, OccupancyGrid, ScanPoints};
+use brant_map::{GridConfig, MapError, OccupancyGrid, ScanPoints};
 use strapdown::nalgebra::{Rotation2, Vector2};
 use strapdown::uom::si::acceleration::meter_per_second_squared;
 use strapdown::uom::si::angle::{degree, radian};
@@ -61,6 +61,22 @@ pub struct GuideConfig {
     pub turns_tried: u32,
     /// How far ahead it follows each of them. The farther, the longer it takes to its goals.
     pub look_ahead: Time,
+    /// Whether it plans its way over ground that is neither free nor taken on its map.
+    pub unseen: Unseen,
+}
+
+/// What a robot makes of ground that nobody has seen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Unseen {
+    /// It never goes there. That is right in a building, where a map without a hole says where the robot can go.
+    #[default]
+    Closed,
+    /// It goes there, and around what it sees on the way. That is right on open ground: a lidar sees nothing there, so no map
+    /// says that the ground is free, and a goal may be far beyond the map.
+    ///
+    /// The robot may plan a way through a wall that it hasn't seen yet, and finds another one once it has. Nothing tells it of a ditch or
+    /// of a slope. Close such places with a [`Zone`](crate::Zone).
+    Open,
 }
 
 /// How many speeds or turn rates can be tried.
@@ -89,6 +105,7 @@ impl GuideConfig {
             speeds_tried: 7,
             turns_tried: 21,
             look_ahead: Time::new::<second>(1.5),
+            unseen: Unseen::Closed,
         }
     }
 
@@ -197,8 +214,8 @@ struct Trip {
     since: f64,
     /// The least time that was left to turn at the goal.
     least_turn: f64,
-    /// How often a much longer way had to be taken.
-    detours: u32,
+    /// How often a much longer way had to be taken. One that is a little longer counts as a part.
+    detours: f64,
 }
 
 impl Trip {
@@ -210,7 +227,20 @@ impl Trip {
             && self.detours < MOST_DETOURS
         {
             self.least = left;
-            self.detours = self.detours.saturating_add(1);
+            self.detours += 1.0;
+        }
+    }
+
+    /// The same on open ground that nobody has seen. There the robot sees more and more of what is in its way while it drives along it,
+    /// and the way gets a little longer each time. `before` was left from the same place on the old way. So the robot has to come
+    /// nearer by as much as it would have to if it had known all that before.
+    fn notice_discovery(&mut self, before: Option<f64>, left: Option<f64>, patience: f64) {
+        let longer = before.zip(left).map(|(before, left)| left - before);
+        if let Some(longer) = longer.filter(|longer| *longer > 0.0)
+            && self.detours < MOST_DETOURS
+        {
+            self.least += longer;
+            self.detours += (longer / patience).min(1.0);
         }
     }
 
@@ -228,7 +258,9 @@ impl Trip {
 /// By this many seconds it has to come nearer, or else it isn't getting anywhere.
 const NEARER: f64 = 0.5;
 /// After so many detours, longer ways count as no progress. Else a robot could go back and forth between two ways forever.
-const MOST_DETOURS: u32 = 10;
+const MOST_DETOURS: f64 = 10.0;
+/// Where unseen ground is open, a way may go this far beyond everything that the robot has seen and beyond its goal, in metres.
+const AROUND: f64 = 5.0;
 
 /// Brings a robot to goals on a map. It finds the way, sees what is in it, and drives around that.
 ///
@@ -244,7 +276,11 @@ pub struct Guide {
     seen: OccupancyGrid,
     layers: Vec<Arc<dyn Layer>>,
     lanes: Vec<Lane>,
-    /// The same, for each cell of the map.
+    /// The cells on which it plans. They are those of the map, and more where unseen ground is open.
+    frame: Frame,
+    /// Where the robot was at the last scan.
+    place: Option<Vector2<f64>>,
+    /// The same as `lanes`, for each of these cells.
     lane_map: Arc<LaneMap>,
     /// What the layers said when the robot last looked for a way.
     rules: Rules,
@@ -269,6 +305,8 @@ impl Guide {
             layers: Vec::new(),
             lanes: Vec::new(),
             lane_map: Arc::default(),
+            frame: Frame::of(map),
+            place: None,
             rules: Ground::new(map, &[]).rules().clone(),
             driver: Driver::new(limits),
             trip: None,
@@ -301,8 +339,8 @@ impl Guide {
     /// ```
     #[must_use]
     pub fn with_layers(mut self, layers: Vec<Arc<dyn Layer>>) -> Self {
-        self.rules = Ground::new(&self.map, &layers).rules().clone();
         self.layers = layers;
+        self.rules = self.ground().rules().clone();
         self
     }
 
@@ -314,7 +352,7 @@ impl Guide {
     /// A [`Job`](crate::Job) doesn't back up against one either.
     #[must_use]
     pub fn with_lanes(mut self, lanes: Vec<Lane>) -> Self {
-        self.lane_map = Arc::new(LaneMap::of(&lanes, &Frame::of(&self.map)));
+        self.lane_map = Arc::new(LaneMap::of(&lanes, &self.frame));
         self.lanes = lanes;
         self
     }
@@ -324,7 +362,47 @@ impl Guide {
         !self.lanes.is_empty()
     }
 
-    /// Where it can drive by the map and the layers, and what the robot can do.
+    /// Where it can drive by the map and the layers.
+    fn ground(&self) -> Ground {
+        match self.config.unseen {
+            Unseen::Closed => Ground::new(&self.map, &self.layers),
+            Unseen::Open => Ground::with_unseen(&self.map, &self.layers, self.frame),
+        }
+    }
+
+    /// Plans on more cells if unseen ground is open, so that they reach from the robot to its `goal`, and around all that it has seen.
+    fn reach(&mut self, goal: Vector2<f64>) -> Result<(), RouteError> {
+        if self.config.unseen == Unseen::Closed {
+            return Ok(());
+        }
+        let most = self.map.config().most_cells;
+        // All that it knows of may be in the way, and beyond that the ground is open.
+        for known in [Frame::of(&self.map), Frame::of(&self.seen)] {
+            if known.height > 0 {
+                self.frame_reaches(known.south_west, most)?;
+                self.frame_reaches(known.north_east(), most)?;
+            }
+        }
+        for place in self.place.into_iter().chain([goal]) {
+            self.frame_reaches(place, most)?;
+        }
+        self.renew_lanes();
+        Ok(())
+    }
+
+    fn frame_reaches(&mut self, place: Vector2<f64>, most: usize) -> Result<(), MapError> {
+        let larger = self.frame.reaching(place, AROUND, most);
+        self.frame = larger.ok_or(MapError::TooLarge { most })?;
+        Ok(())
+    }
+
+    fn renew_lanes(&mut self) {
+        if !self.lane_map.is_for(&self.frame) {
+            self.lane_map = Arc::new(LaneMap::of(&self.lanes, &self.frame));
+        }
+    }
+
+    /// Where it has seen that it can drive, by the map and the layers, and what the robot can do.
     pub(crate) fn ground_and_limits(&self) -> (Ground, Limits) {
         (Ground::new(&self.map, &self.layers), self.limits)
     }
@@ -337,11 +415,12 @@ impl Guide {
     pub fn renew_map(&mut self, map: &OccupancyGrid) -> Result<(), RouteError> {
         self.seen = nothing_seen(map)?;
         self.map = map.clone();
-        let ground = Ground::new(map, &self.layers);
-        if !self.lane_map.is_for(ground.frame()) {
-            self.lane_map = Arc::new(LaneMap::of(&self.lanes, ground.frame()));
+        self.frame = Frame::of(map);
+        if let Some(goal) = self.trip.as_ref().map(|trip| trip.goal) {
+            self.reach(goal)?;
         }
-        self.rules = ground.rules().clone();
+        self.renew_lanes();
+        self.rules = self.ground().rules().clone();
         if let Some(trip) = &mut self.trip {
             trip.planned = f64::INFINITY;
         }
@@ -352,14 +431,15 @@ impl Guide {
     ///
     /// # Errors
     ///
-    /// Returns [`RouteError::GoalTaken`] if the robot doesn't fit there, by the map and the layers alone, and [`RouteError::Number`] if the
-    /// heading isn't finite. It keeps its old goal then.
+    /// Returns [`RouteError::GoalTaken`] if the robot doesn't fit there, by the map and the layers alone, [`RouteError::Number`] if the
+    /// heading isn't finite, and [`RouteError::Map`] if a goal on [unseen ground](Unseen::Open) is so far off that the map would get too
+    /// large. It keeps its old goal then.
     pub fn go_to(&mut self, goal: Vector2<f64>, heading: Option<Angle>) -> Result<(), RouteError> {
         if heading.is_some_and(|heading| !heading.is_finite()) {
             return Err(NavError::NonFinite { what: "heading" }.into());
         }
-        let ground = Ground::new(&self.map, &self.layers);
-        let ways = Ways::on_lanes(goal, &ground, &self.limits, &self.lane_map).ok_or(RouteError::GoalTaken)?;
+        self.reach(goal)?;
+        let ways = Ways::on_lanes(goal, &self.ground(), &self.limits, &self.lane_map).ok_or(RouteError::GoalTaken)?;
         self.gave_up = None;
         self.driver.renew_goal();
         self.trip = Some(Trip {
@@ -370,7 +450,7 @@ impl Guide {
             least: f64::INFINITY,
             since: 0.0,
             least_turn: f64::INFINITY,
-            detours: 0,
+            detours: 0.0,
         });
         Ok(())
     }
@@ -380,17 +460,19 @@ impl Guide {
     ///
     /// Returns [`RouteError::GoalTaken`] if the robot doesn't fit there. It keeps its old goal then.
     pub(crate) fn move_goal(&mut self, goal: Vector2<f64>, heading: Option<Angle>) -> Result<(), RouteError> {
-        let Some(trip) = &mut self.trip else {
+        if self.trip.is_none() {
             return self.go_to(goal, heading);
-        };
-        let ground = Ground::new(&self.map, &self.layers).without(&self.seen);
+        }
+        self.reach(goal)?;
+        let ground = self.ground().without(&self.seen);
         // Something that was seen there lately may be gone soon. So only the map refuses a goal, as for any other.
         let ways = Ways::on_lanes(goal, &ground, &self.limits, &self.lane_map);
         if ways.is_none() {
-            let ground = Ground::new(&self.map, &self.layers);
-            Ways::to(goal, &ground, &self.limits).ok_or(RouteError::GoalTaken)?;
+            Ways::to(goal, &self.ground(), &self.limits).ok_or(RouteError::GoalTaken)?;
         }
-        (trip.goal, trip.heading, trip.ways) = (goal, heading, ways);
+        if let Some(trip) = &mut self.trip {
+            (trip.goal, trip.heading, trip.ways) = (goal, heading, ways);
+        }
         self.driver.renew_goal();
         Ok(())
     }
@@ -489,6 +571,13 @@ impl Guide {
             self.driver.stop();
             return Err(error.into());
         }
+        self.place = Some(position(pose));
+        if let Some(goal) = self.trip.as_ref().map(|trip| trip.goal)
+            && let Err(error) = self.reach(goal)
+        {
+            self.driver.stop();
+            return Err(error);
+        }
         let Some(mut trip) = self.trip.take() else {
             return Ok(self.gave_up.map_or(Progress::Arrived, Progress::GaveUp));
         };
@@ -496,17 +585,21 @@ impl Guide {
         trip.planned += self.limits.interval;
         trip.since += self.limits.interval;
         let is_new = trip.planned >= self.config.replan.get::<second>();
+        let place = position(pose);
+        let before = trip.ways.as_ref().and_then(|ways| ways.seconds_from(place));
         if is_new {
             trip.planned = 0.0;
-            let ground = Ground::new(&self.map, &self.layers).without(&self.seen);
+            let ground = self.ground().without(&self.seen);
             trip.ways = Ways::on_lanes(trip.goal, &ground, &self.limits, &self.lane_map);
             self.rules = ground.rules().clone();
         }
-        let place = position(pose);
         let is_open = self.rules.fastest_at(place) > 0.0;
         let left = trip.ways.as_ref().and_then(|ways| ways.seconds_from(place));
         if is_new {
-            trip.notice_detour(left, patience);
+            match self.config.unseen {
+                Unseen::Closed => trip.notice_detour(left, patience),
+                Unseen::Open => trip.notice_discovery(before, left, patience),
+            }
         }
         let points = self.in_the_way(scan, pose);
         let drive = if let Some(ways) = trip.ways.as_ref().filter(|_| is_open) {
@@ -550,7 +643,7 @@ fn nothing_seen(map: &OccupancyGrid) -> Result<OccupancyGrid, NavError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{MOST_DETOURS, Trip};
+    use super::Trip;
     use strapdown::nalgebra::Vector2;
 
     fn trip() -> Trip {
@@ -562,7 +655,7 @@ mod tests {
             least: f64::INFINITY,
             since: 0.0,
             least_turn: f64::INFINITY,
-            detours: 0,
+            detours: 0.0,
         }
     }
 
@@ -593,6 +686,20 @@ mod tests {
                 resets += u32::from(trip.since == 0.0);
             }
         }
-        assert_eq!(resets, MOST_DETOURS + 1);
+        assert_eq!(resets, 11);
+    }
+
+    /// It drives along a fence, and each second it sees one more metre of it.
+    #[test]
+    fn a_way_that_gets_longer_with_what_the_robot_sees_is_no_standstill_until_that_has_no_end() {
+        let mut trip = trip();
+        trip.notice_progress(Some(30.0), None);
+        for second in 0..1_000 {
+            trip.since += 1.0;
+            trip.notice_discovery(Some(29.0), Some(30.0), 10.0);
+            trip.notice_progress(Some(30.0 - 0.1), None);
+            assert!(trip.since < 7.0 || second > 90, "{second}");
+        }
+        assert!(trip.since > 800.0, "{}", trip.since);
     }
 }

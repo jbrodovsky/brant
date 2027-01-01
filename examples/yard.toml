@@ -1,0 +1,25 @@
+# What stands in the yard around the shed, for `examples/drive-outdoors.toml`.
+name = "yard"
+
+[[pillar]]      # Trees.
+north_m = 16.0
+east_m = 2.6
+radius_m = 0.3
+
+[[pillar]]
+north_m = 20.0
+east_m = 8.0
+radius_m = 0.25
+
+[[pillar]]
+north_m = 38.0
+east_m = 19.0
+radius_m = 0.3
+
+[[block]]       # A hut.
+corners_m = [[27, 6], [31, 6], [31, 12], [27, 12]]
+top_m = 3.0
+
+[[block]]       # A fence on the way back.
+corners_m = [[22, 22], [22, 36], [22.1, 36], [22.1, 22]]
+top_m = 1.2

@@ -24,12 +24,13 @@ use strapdown::{
     PlanarNavigator, PlanarPose, PlanarStart, SensorEvent, StartState, TangentPlane, Vec3, WheelRates,
 };
 
-use super::DriveError;
 use super::finder::MAP;
 use super::place::FloorAlignment;
+use super::sensors::refused;
 use super::tuning::to_manoeuvres;
-use crate::config::{ManoeuvresConfig, MapConfig, MavlinkConfig};
-use crate::fly::{FenceOrigin, FlightError, GroundStation, Link, Pace, check_origin, fences_for};
+use super::{DriveConfig, DriveError};
+use crate::config::{ManoeuvresConfig, MapConfig, MavlinkConfig, UnseenGround};
+use crate::fly::{FenceOrigin, FlightError, GroundStation, Link, Pace, check_origin, fences_for, limits_of_a_robot};
 use crate::planar::start_on;
 use crate::scene::{FenceVolumes, PlannedPath};
 use crate::signals::{LoopRecord, LoopsError};
@@ -108,15 +109,16 @@ struct End {
 
 impl Pilot {
     /// Arms the robot on these `wheels` at the `start` on the floor `plane`, which nothing has measured. What its motion
-    /// `sensors` are like, its navigation is told.
+    /// `sensors` are like, its navigation is told. How well it has to know its state, `limits` says.
     pub(super) fn arm(
         manoeuvres: DifferentialRobotManoeuvres,
         wheels: DifferentialDrive,
         sensors: &MotionSensors,
         plane: TangentPlane,
         start: &PlanarStart,
+        limits: Limits,
     ) -> Result<Self, DriveError> {
-        let mut commander = commander(manoeuvres, wheels, sensors, plane, start)?;
+        let mut commander = commander(manoeuvres, wheels, sensors, plane, start, limits)?;
         // Goals are places on the map, so that is what the navigation has to fit first. Tags and all else are in reserve.
         commander.rank_sources(SourceRanking::new(&[PositionSource::Outside(MAP)])?);
         commander.load(stay()?)?;
@@ -132,6 +134,7 @@ impl Pilot {
         sensors: &MotionSensors,
         plane: TangentPlane,
         start: &PlanarStart,
+        limits: Limits,
     ) -> Result<Self, DriveError> {
         let refused = |error| DriveError::GroundStation(Box::new(error));
         let origin = if plane.is_local() {
@@ -140,7 +143,7 @@ impl Pilot {
             FenceOrigin::At(Geodetic::from_ecef(&plane.to_ecef(&Vec3::zeros()))?)
         };
         let fences = fences_for(config, origin, false).map_err(refused)?;
-        let mut commander = commander(manoeuvres, wheels, sensors, plane, start)?;
+        let mut commander = commander(manoeuvres, wheels, sensors, plane, start, limits)?;
         commander.rank_sources(SourceRanking::new(&[PositionSource::Outside(MAP)])?);
         commander.set_fences(fences)?;
         let ground = GroundLink::open(config).map_err(refused)?;
@@ -297,6 +300,12 @@ impl Pilot {
         &self.solution
     }
 
+    /// How well the navigation knows where the robot is: the standard deviation of north and east together.
+    pub(super) fn known_to(&self) -> Length {
+        let covariance = self.solution.position_covariance.si();
+        Length::new::<meter>((covariance.m11 + covariance.m22).sqrt())
+    }
+
     /// Whether the robot can be steered.
     pub(super) const fn is_holding(&self) -> bool {
         self.is_holding
@@ -353,6 +362,9 @@ fn health_limits() -> HealthLimits {
 
 /// It stops where it is once it has been this uncertain for 5 s, until something finds it: 51 cm and 20 degrees. The limits for aircraft are 50 m and 45 degrees. A
 /// robot that doesn't know its place to half a metre could be on the other side of a wall, or miss a door that is 1 m wide.
+///
+/// On open ground, there is neither, and half a metre is what an ordinary receiver is good to. There the limits for aircraft hold, and
+/// what the lidar sees keeps the robot from whatever stands around.
 fn limits_to_stop() -> LostLimits {
     let (position, heading) = largest_at_start();
     LostLimits::from(HealthLimits {
@@ -363,12 +375,25 @@ fn limits_to_stop() -> LostLimits {
     })
 }
 
+/// From when on a robot doesn't set out, and from when on it stops.
+pub(super) type Limits = (HealthLimits, LostLimits);
+
+/// Those of `config`. What it doesn't say depends on whether the robot keeps off unseen ground.
+pub(super) fn limits_of(config: &DriveConfig) -> Result<Limits, DriveError> {
+    let lost = match config.route.unseen_ground {
+        UnseenGround::Closed => limits_to_stop(),
+        UnseenGround::Open => lost_limits(),
+    };
+    limits_of_a_robot(&config.arming, &config.failsafe, (health_limits(), lost)).map_err(refused)
+}
+
 fn commander(
     manoeuvres: DifferentialRobotManoeuvres,
     wheels: DifferentialDrive,
     sensors: &MotionSensors,
     plane: TangentPlane,
     start: &PlanarStart,
+    (health_limits, lost_limits): Limits,
 ) -> Result<Box<RobotCommander>, DriveError> {
     let assigned = LocalPose {
         position: Vec3::north_east_down::<meter>(start.pose.north.get::<meter>(), start.pose.east.get::<meter>(), 0.0),
@@ -382,8 +407,8 @@ fn commander(
         frame: NavigationFrame::of(&plane),
         actuators_off: WheelRates::default(),
         samples_per_command: 1,
-        health_limits: health_limits(),
-        lost_limits: limits_to_stop(),
+        health_limits,
+        lost_limits,
         return_height: Length::default(),
         outside: OutsideLimits {
             position: Length::new::<centimeter>(1.0),
