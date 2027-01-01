@@ -458,6 +458,19 @@ impl Guide {
         std::f64::consts::TAU / self.limits.turn
     }
 
+    /// The way that it has in mind from a place to its goal, north and east in metres, as places a few cells of the map apart. It is
+    /// there to be drawn: the robot drives around what comes in between, and may leave it. Empty without a goal, and where no way leads
+    /// there.
+    pub fn way_from(&self, place: Vector2<f64>) -> Vec<Vector2<f64>> {
+        let ways = self.trip.as_ref().and_then(|trip| trip.ways.as_ref());
+        ways.map_or_else(Vec::new, |ways| ways.way_from(place))
+    }
+
+    /// Its settings.
+    pub const fn config(&self) -> &GuideConfig {
+        &self.config
+    }
+
     /// Stops, and forgets the goal.
     pub fn stop(&mut self) {
         self.trip = None;

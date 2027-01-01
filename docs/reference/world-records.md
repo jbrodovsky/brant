@@ -11,6 +11,7 @@ draws them all.
 | `/extra/environment` | the surroundings, the still water and the size of the vehicle | once, at the start |
 | `/extra/fences` | the fences, the floor and the ceiling | at the start, if there are any |
 | `/extra/mission` | the places of the mission | when the vehicle is armed, and when a robot gets new goals |
+| `/extra/way` | the way that a robot has in mind to its next goal | every second while it drives there, and once more when that is over |
 | `/extra/water` | the surface around a boat | every 0.2 s if there are waves |
 | `/extra/map` | the map that a robot has or makes | every 2 s while it changes |
 | `/extra/points` | where the beams of the lidar ended | with each scan |
@@ -56,6 +57,12 @@ To place a point `[north, east, height]` in the log's coordinates, turn `[north,
 
 `items` has for each item its `kind` (`take_off`, `waypoint`, `loiter`, `return` or `land`), `north_m`, `east_m` and `height_m`, and
 `radius_m` if the vehicle has to circle there. The first is number 1, as in the status of the vehicle.
+
+## `/extra/way`
+
+The way that a robot has in mind to its next goal: `way_m` has north and east of places on it, from the robot to the goal. It is empty
+once the robot is there or has given up. `radius_m` is how far the robot reaches to each side, `clearance_m` is the room below which it never
+goes, and `margin_m` is the room that it prefers.
 
 ## `/extra/water`
 

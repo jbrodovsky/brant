@@ -100,7 +100,7 @@ use crate::config::{
 use crate::extension::{Extension, RunStart, Table};
 use crate::fly::Sources;
 use crate::participation::Participation;
-use crate::scene::{Environment, MapCells, PlannedPath, ScannedPoints, SceneRecord};
+use crate::scene::{Environment, MapCells, PlannedPath, PlannedWay, ScannedPoints, SceneRecord};
 use crate::score::{Offsets, ScoreTotal};
 use crate::signals::SignalRecorder;
 
@@ -419,6 +419,8 @@ struct View {
 
 /// The log gets the map so often while it changes.
 const BETWEEN_MAPS: Micros = Micros(2_000_000);
+/// And the way to the goal so often.
+const BETWEEN_WAYS: Micros = Micros(1_000_000);
 
 /// The robot, and what finds it and drives it.
 struct Drive<'a> {
@@ -426,6 +428,8 @@ struct Drive<'a> {
     plane: TangentPlane,
     /// When the log got the map for the last time.
     mapped_at: Option<Micros>,
+    /// When it got the way to the goal.
+    planned_at: Option<Micros>,
     robot: LidarRobot,
     /// Which errors its sensors have.
     sources: Sources,
@@ -484,6 +488,7 @@ impl<'a> Drive<'a> {
         let mut drive = Self {
             plane,
             mapped_at: None,
+            planned_at: None,
             pilot,
             robot,
             sources,
@@ -536,6 +541,35 @@ impl<'a> Drive<'a> {
         self.mapped_at = Some(now);
         let map = SceneRecord::Map(MapCells::from(self.finder.map()?));
         Ok(self.recorder.add_scene(now, &self.plane, &map)?)
+    }
+
+    /// Records the way that the `guide` has in mind from the robot, if it is time for that.
+    fn record_way(&mut self, guide: &Guide, from: Vector2<f64>) -> Result<(), DriveError> {
+        let now = self.robot.now();
+        let is_due = |last: Micros| now.since(last).is_none_or(|time| time >= BETWEEN_WAYS);
+        if !self.planned_at.is_none_or(is_due) {
+            return Ok(());
+        }
+        self.planned_at = Some(now);
+        self.add_way(guide, guide.way_from(from))
+    }
+
+    /// Records that the robot has no way any more, now that it is at its goal or stopped before that. The next goal has another one.
+    fn record_no_way(&mut self, guide: &Guide) -> Result<(), DriveError> {
+        self.planned_at = None;
+        self.add_way(guide, Vec::new())
+    }
+
+    fn add_way(&mut self, guide: &Guide, way: Vec<Vector2<f64>>) -> Result<(), DriveError> {
+        let way = PlannedWay {
+            way_m: way.into_iter().map(Into::into).collect(),
+            radius_m: LidarRobot::radius().get::<meter>(),
+            clearance_m: guide.config().room.get::<meter>(),
+            margin_m: guide.config().margin.get::<meter>(),
+        };
+        Ok(self
+            .recorder
+            .add_scene(self.robot.now(), &self.plane, &SceneRecord::Way(way))?)
     }
 
     /// Records the `points` of a scan that ended at this `pose` on the map, and the map if it is time for that.
@@ -811,6 +845,7 @@ impl<'a> Drive<'a> {
         let mut corrections = self.finder.corrections();
         while !matches!(progress, Progress::Arrived | Progress::GaveUp(_)) {
             if self.stopped.is_some() {
+                self.record_no_way(guide)?;
                 return Ok(None);
             }
             let Some(view) = self.steer_by(progress.speeds())? else {
@@ -821,7 +856,9 @@ impl<'a> Drive<'a> {
                 guide.renew_map(self.finder.map()?)?;
             }
             progress = guide.step(&view.points, &view.pose)?;
+            self.record_way(guide, position(&view.pose))?;
         }
+        self.record_no_way(guide)?;
         Ok(Some(GoalSummary {
             goal,
             gave_up: match progress {

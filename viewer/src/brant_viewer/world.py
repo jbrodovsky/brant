@@ -120,6 +120,15 @@ def add_mission(vehicle: Vehicle, rows: list[Row]) -> None:
         vehicle.show(f"{WORLD}/mission/places", time, marks)
 
 
+def add_way(vehicle: Vehicle, rows: list[Row]) -> None:
+    """Show the way that a robot has in mind to its next goal."""
+    for row in filter(_is_known, rows):
+        way = np.array(row["way_m"], dtype=np.float64).reshape(-1, 2)
+        strips = [_frame(vehicle, row).places(np.column_stack([way, np.zeros(len(way))]))] if len(way) else []
+        line = rr.LineStrips3D(strips, colors=PLANNED, radii=rr.Radius.ui_points(2.0))
+        vehicle.show(f"{WORLD}/way", row["time_us"] / 1e6, line)
+
+
 def _labels(kinds: list[str], places: np.ndarray) -> list[str]:
     """What to write at each place. Items above one another are written at the first, so that they can be read."""
     labels = [""] * len(kinds)
@@ -187,6 +196,7 @@ HANDLERS: dict[str, Handler] = {
     "/extra/environment": add_environment,
     "/extra/fences": add_fences,
     "/extra/mission": add_mission,
+    "/extra/way": add_way,
     "/extra/water": add_water,
     "/extra/map": add_map,
     "/extra/points": add_points,
