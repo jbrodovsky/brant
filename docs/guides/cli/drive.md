@@ -341,8 +341,8 @@ These are the same 360 m without GNSS, in four seeds each. The distance is the f
 
 | | Without a magnetometer | With one |
 |---|---|---|
-| Wheels | 2.8 to 31.5 m | 1.4 to 3.7 m |
-| Wheels and an IMU | 4.7 to 29.6 m | 1.2 to 3.5 m |
+| Wheels | 3.1 to 27.5 m | 1.9 to 3.9 m |
+| Wheels and an IMU | 6.6 to 28.5 m | 1.3 to 3.2 m |
 
 !!! warning "Steel turns a compass"
 
