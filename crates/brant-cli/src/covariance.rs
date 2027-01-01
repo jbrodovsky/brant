@@ -48,7 +48,7 @@ pub struct PlaceAt {
 /// # Errors
 ///
 /// Returns a [`StudyError`] if the vehicle can't get to the end of its way, and if its filter can't be analysed: that needs an extended Kalman filter on
-/// the Earth with the standard states.
+/// the Earth.
 pub fn observe(study: &Study<'_>) -> Result<Observed, StudyError> {
     let filter = AnalysedFilter::of(study.config())?;
     let folder = OwnFolder::new();
@@ -93,7 +93,7 @@ fn places_at(log: &Path, times_s: &[f64]) -> Result<Vec<PlaceAt>, StudyError> {
 ///
 /// # Errors
 ///
-/// Those of [`observe`], and if there are several receivers of GNSS.
+/// Those of [`observe`], and if there are several receivers of GNSS or if the filter has a block of states of one's own.
 pub fn error_budget(study: &Study<'_>) -> Result<BudgetReport, StudyError> {
     let filter = AnalysedFilter::of(study.config())?;
     let errors = all_errors(&filter.sensors)?;
