@@ -76,7 +76,10 @@ pub use sensors::{
     RangeConfig, SensorsConfig, ToldImuConfig,
 };
 pub use signals::SignalsConfig;
-pub use strapdown_cli::config::{Date, EstimatorConfig, EstimatorKind, LateMeasurements, Output, Scheme};
+pub use strapdown_cli::config::{
+    BiasBlock, BlockRole, BlocksConfig, Date, EstimatorConfig, EstimatorKind, GnssDelayBlock, GnssErrorBlock,
+    LateMeasurements, LeverArmBlock, MisalignmentBlock, Output, ScaleBlock, Scheme, WaterCurrentBlock, WindBlock,
+};
 pub use tags::{MountingConfig, Surface, TagConfig, TagUncertaintyConfig, TagsConfig};
 
 /// Why a config file cannot be used. A command checks the values after it has read them, and has its own errors for

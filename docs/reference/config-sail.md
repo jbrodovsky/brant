@@ -114,6 +114,57 @@ A Bosch BMP388, 50 times a second.
 
 ["bmp388"]
 
+### BiasBlock
+
+A block whose numbers are elsewhere: the start says how uncertain it is there, and the config has its random walk as `accel_bias_walk_m_s2_per_sqrt_s` and so on.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `role` | BlockRole | `"estimated"` | none | What the filter does with it. |
+
+### BlockRole
+
+What the filter does with a block of states.
+
+### BlockRole variant 1
+
+It estimates them.
+
+["estimated"]
+
+### BlockRole variant 2
+
+It knows how uncertain they are and what that does to the others, and never corrects them. For a parameter that is too weakly observed to be estimated well.
+
+["considered"]
+
+### BlockRole variant 3
+
+It doesn't know of them. What they stand for counts as zero, and as sure.
+
+["left_out"]
+
+### BlocksConfig
+
+The blocks of states of a filter that are to be otherwise than its sensors ask for.  A block that isn't here is as without this section: the filter estimates the biases of the IMU, those of a barometer and a magnetometer if it uses one of these or an airspeed sensor, the wind if it uses the latter, and the calibration of the IMU if the config says `imu_calibration`. It has none of the others. A block that is here is estimated unless its `role` says otherwise.  **Without any, the filter is the one that it has always been, bit for bit.** With one, it is an `EstimatorKind::Ekf` with room for all blocks, in which those that it doesn't have are held at zero. That is the same filter up to the last digits, and needs room and time for all of them: twice the time of the usual 15 states. For a vehicle, build one with its own list.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `accel_bias` | BiasBlock or null | `null` | none | The bias of the accelerometer. |
+| `accel_misalignment` | MisalignmentBlock or null | `null` | none | The misalignment of the accelerometer. |
+| `accel_scale` | ScaleBlock or null | `null` | none | The scale errors of the accelerometer. |
+| `baro_bias` | BiasBlock or null | `null` | none | The bias of the barometer. |
+| `gnss_delay` | GnssDelayBlock or null | `null` | none | The delay of the GNSS receiver. |
+| `gnss_error` | GnssErrorBlock or null | `null` | none | The error of the GNSS position that lasts. |
+| `gnss_lever_arm` | LeverArmBlock or null | `null` | none | The error of the lever arm of the GNSS antenna. |
+| `gyro_bias` | BiasBlock or null | `null` | none | The bias of the gyroscope. |
+| `gyro_misalignment` | MisalignmentBlock or null | `null` | none | The misalignment of the gyroscope. |
+| `gyro_scale` | ScaleBlock or null | `null` | none | The scale errors of the gyroscope. |
+| `mag_bias` | BiasBlock or null | `null` | none | The bias of the magnetometer. |
+| `odometer_scale` | ScaleBlock or null | `null` | none | The scale error of an odometer. |
+| `water_current` | WaterCurrentBlock or null | `null` | none | The current of the water. |
+| `wind` | WindBlock or null | `null` | none | The wind. |
+
 ### BoatConfig
 
 The boat that sails.
@@ -167,6 +218,7 @@ The settings of one estimator. In a config file, everything but the kind has a d
 | `airspeed` | boolean | `false` | none | Whether an airspeed sensor is used. The estimator then also estimates the wind. With it, the filter has these states, too: barometer bias (1), magnetometer bias (3), wind (2). |
 | `baro` | boolean | `false` | none | Whether a barometer corrects the height. The log's start must state how uncertain the bias is. With it, the filter has these states, too: barometer bias (1), magnetometer bias (3). |
 | `baro_bias_walk_m_per_sqrt_h` | ["number","null"] | `null` | m/√h | The random walk of the barometer's bias, in metres per square root of an hour. `None` is 6, as `InsNoise::baro_bias` suggests for the weather, and the only choice without `baro`. |
+| `blocks` | BlocksConfig | `{"accel_bias":null,"accel_misalignment":null,"accel_scale":null,"baro_bias":null,"gnss_delay":null,"gnss_error":null,"gnss_lever_arm":null,"gyro_bias":null,"gyro_misalignment":null,"gyro_scale":null,"mag_bias":null,"odometer_scale":null,"water_current":null,"wind":null}` | none | The blocks of states of the filter that are to be otherwise than its sensors ask for, such as `[estimator.blocks.gnss_error]`. Only an `Ekf` has the choice. |
 | `gate` | boolean | `true` | none | Whether measurements that look wrong are rejected, as `GateConfig` describes. |
 | `gate_forced_after` | ["integer","null"] | `null` | none | Which failure in a row the gate fuses all the same, as `GateConfig::forced_after` describes. 0 means never. `None` is the default of `GateConfig`, and the only choice without a gate. |
 | `gate_inflation` | ["number","null"] | `null` | none | What the gate multiplies the variance of what was measured by after each rejection: 1 or more. `None` is the default of `GateConfig`, and the only choice without a gate. |
@@ -275,6 +327,27 @@ A GNSS receiver. Each number that is `None` is that of the model.
 | `model` | GnssModel or null or string | `null` | none | Which one it is. `None` is a simple receiver: one fix a second, good to 1.5 m and 0.1 m/s along north and east, and to twice that down. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |
 | `position_ned_m` | array of number | `null` | m | The standard deviations of a fix's position to the north, to the east and down, in metres. Unit: metres. Default: the type's `Default` value, listed in the generated reference. |
 | `velocity_ned_m_s` | array of number | `null` | m/s | The standard deviations of its velocity, in m/s. Unit: m/s. Default: the type's `Default` value, listed in the generated reference. |
+
+### GnssDelayBlock
+
+How much later than the config says the GNSS receiver measures. It stays the same.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `role` | BlockRole | `"estimated"` | none | What the filter does with it. |
+| `start_s` | ["number","null"] | `null` | s | The standard deviation at the start, in seconds. `None` is 0.05. |
+
+### GnssErrorBlock
+
+The error of the GNSS position that lasts from fix to fix, along north, east and down. It wanders about zero.  See `BlockNoise::gnss_error` for which receivers this suits.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `deviation_m` | ["number","null"] | `null` | m | The standard deviation in the long run along each axis, in metres. It has to be less than what the receiver states of a fix. `None` is 1.5. |
+| `role` | BlockRole | `"estimated"` | none | What the filter does with it. |
+| `start_m` | ["number","null"] | `null` | m | The standard deviation at the start along each axis, in metres. `None` is `deviation_m`. |
+| `starts_from_a_fix` | boolean | `false` | none | Whether the position at the start is that of a fix, and so has this error too. See `BlockSigmas::starts_from_a_fix`. |
+| `time_constant_s` | ["number","null"] | `null` | s | How long it takes until 37 % of an error are left, in seconds. `None` is 300. |
 
 ### GnssModel
 
@@ -385,6 +458,15 @@ Has a filter that stays behind by 40 steps. Up to 32 measurements wait for it.
 
 ["delayed_horizon"]
 
+### LeverArmBlock
+
+What the GNSS antenna is away from where the config says it is. It stays the same.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `role` | BlockRole | `"estimated"` | none | What the filter does with it. |
+| `start_m` | ["number","null"] | `null` | m | The standard deviation at the start along each axis of the body, in metres. `None` is 0.1. |
+
 ### LidarModel
 
 The lidars to choose from.
@@ -443,6 +525,15 @@ Opens a flight, a trip or a drive to a ground station that speaks MAVLink, such 
 | `odometry` | OdometryConfig or null | `null` | none | How `ODOMETRY` messages of another program, such as visual odometry, fit the vehicle. Without it, they are refused. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `speed` | number | `1.0` | none | How many seconds of the flight pass in one real second. Unit: none (dimensionless or a table). Default: `1.0`. |
 | `system_id` | integer | `1` | none | The vehicle's system id. Unit: none (dimensionless or a table). Default: `1`. |
+
+### MisalignmentBlock
+
+How far the axes of a sensor lean towards each other. It stays the same.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `role` | BlockRole | `"estimated"` | none | What the filter does with it. |
+| `start_deg` | ["number","null"] | `null` | degrees | The standard deviation at the start, in degrees. `None` is that of the IMU of the config. |
 
 ### MissionSource
 
@@ -746,6 +837,15 @@ Real sensors connected to a Linux computer, recorded to a `.mcap` log while navi
 | `mocap` | MocapConfig or null | `null` | none | Optional OptiTrack motion capture in a surveyed hall. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `start` | StartHeadingConfig or null | `null` | none | Which way the boat points at the start. `None` if nobody knows: the estimator then finds it once the boat moves. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 
+### ScaleBlock
+
+Errors in proportion to what is measured. They stay the same.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `role` | BlockRole | `"estimated"` | none | What the filter does with it. |
+| `start_ratio` | ["number","null"] | `null` | none | The standard deviation at the start, as a ratio: 0.01 is one percent. `None` is that of the IMU of the config, or 0.02 for an odometer. |
+
 ### SensorAxis
 
 A direction of the vehicle.
@@ -954,6 +1054,17 @@ What the estimator of an IMU is told of it. The keys are those of `[estimator]`,
 | `imu` | ["lsm6dso","icm20602","icm20649","icm20689","icm42688p","bmi055","bmi088","adis16448","adis16470","adis16495","consumer","industrial","tactical","navigation","strategic"] or string | `null` | none | Which one it is. Its noise is then that of the model, unless this section states that too. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `imu_noise_scale` | ["number","null"] | `null` | none | What the noise of the model is multiplied by, because the vehicle shakes it. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 
+### WaterCurrentBlock
+
+The current of the water towards the north and the east. It wanders about zero.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `deviation_m_s` | ["number","null"] | `null` | m/s | The standard deviation in the long run along each axis, in m/s. `None` is 0.5. |
+| `role` | BlockRole | `"estimated"` | none | What the filter does with it. |
+| `start_m_s` | ["number","null"] | `null` | m/s | The standard deviation at the start along each axis, in m/s. `None` is `deviation_m_s`. |
+| `time_constant_s` | ["number","null"] | `null` | s | How long it takes until 37 % of a current are left, in seconds. `None` is 3600. |
+
 ### WavesConfig
 
 Waves that all go the same way.
@@ -963,6 +1074,15 @@ Waves that all go the same way.
 | `height_m` | number | `required` | m | The mean height of the highest third of them, from trough to crest, in metres. Unit: metres. Default: required. |
 | `period_s` | number | `required` | s | The time from one crest to the next of the strongest ones, in seconds. Unit: seconds. Default: required. |
 | `towards_deg` | number | `required` | degrees | Where they go, in degrees clockwise from north. Unit: degrees. Default: required. |
+
+### WindBlock
+
+The wind towards the north and the east. Its random walk is `wind_walk_m_s_per_sqrt_s`.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `role` | BlockRole | `"estimated"` | none | What the filter does with it. |
+| `start_m_s` | ["number","null"] | `null` | m/s | The standard deviation at the start along each axis, in m/s. `None` is 10. |
 
 ## Editor completion
 

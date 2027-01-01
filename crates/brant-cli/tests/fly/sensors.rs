@@ -4,7 +4,8 @@ use std::fs;
 use std::path::Path;
 
 use brant_cli::config::{
-    FlightConfig, ImuConfig, LateMeasurements, OdometryKind, OdometrySensorConfig, SensorsConfig, VehicleKind,
+    BlocksConfig, FlightConfig, GnssConfig, GnssErrorBlock, ImuConfig, LastingErrorConfig, LateMeasurements,
+    OdometryKind, OdometrySensorConfig, SensorsConfig, VehicleKind,
 };
 use brant_cli::fly;
 use strapdown::{MeasurementKind, SourceId};
@@ -137,6 +138,44 @@ fn the_estimator_learns_what_it_does_not_say_from_the_sensors() {
     // Without `[sensors]`, nothing changes.
     let without = read("", "");
     assert_eq!((without.imu, without.baro), (None, false));
+}
+
+/// With states for the lasting error of the receiver, the filter averages some of it out. It gets the size of that error from the
+/// sensors, as long as the config says nothing else.
+#[test]
+fn a_filter_with_states_for_the_lasting_error_is_closer() {
+    let folder = folder("lasting");
+    let fly = |name: &str, blocks: BlocksConfig| {
+        let mut config = one_line(VehicleKind::Multirotor, 5.0, &folder.join(name));
+        change_sensors(&mut config, |sensors| {
+            sensors.gnss = Some(GnssConfig {
+                lasting: Some(LastingErrorConfig {
+                    position_ned_m: [2.0; 3],
+                    time_constant_s: 30.0,
+                }),
+                ..GnssConfig::default()
+            });
+        });
+        config.estimator.blocks = blocks;
+        fly::run(&config).unwrap().position_error
+    };
+    let without = fly("without", BlocksConfig::NONE);
+    let with = fly(
+        "with",
+        BlocksConfig {
+            gnss_error: Some(GnssErrorBlock {
+                deviation_m: Some(2.0),
+                time_constant_s: Some(30.0),
+                ..GnssErrorBlock::default()
+            }),
+            ..BlocksConfig::NONE
+        },
+    );
+    assert!(
+        with.size.rms < without.size.rms,
+        "{with:?} is not less than {without:?}"
+    );
+    assert!(with.standard_deviations < 1.5, "{with:?}");
 }
 
 /// The speeds of odometry are measurements to the estimator of a flight. Those of a camera are late, so it goes back for them.

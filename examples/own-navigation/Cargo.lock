@@ -624,7 +624,7 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 [[package]]
 name = "strapdown"
 version = "0.7.1"
-source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=239d6db48694994bfc117fb93fb374dc13a9f33a#239d6db48694994bfc117fb93fb374dc13a9f33a"
+source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=57350d7d7504112a87c2f5b4af92ba2ff29b2f1d#57350d7d7504112a87c2f5b4af92ba2ff29b2f1d"
 dependencies = [
  "estimate",
  "libm",
@@ -635,7 +635,7 @@ dependencies = [
 [[package]]
 name = "strapdown-physics"
 version = "0.7.1"
-source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=239d6db48694994bfc117fb93fb374dc13a9f33a#239d6db48694994bfc117fb93fb374dc13a9f33a"
+source = "git+https://github.com/jbrodovsky/strapdown-rs?rev=57350d7d7504112a87c2f5b4af92ba2ff29b2f1d#57350d7d7504112a87c2f5b4af92ba2ff29b2f1d"
 dependencies = [
  "libm",
  "rand_chacha",

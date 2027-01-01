@@ -237,6 +237,25 @@ No measurement shows 9-11 directly.
 - With several IMUs, each has a filter. On the Earth, `[estimator]` decides what is in it: try `imu_calibration`, or `airspeed`.
   A flight in a [local frame](navigation-frame.md), a boat there and a robot have a filter that no setting changes.
 
+`[estimator.blocks]` chooses states one by one, for `kind = "ekf"`:
+
+```toml
+[estimator.blocks]
+gnss_error = {}                     # the error of the receiver that lasts
+gnss_lever_arm = { start_m = 0.3 }  # the antenna may be 0.3 m beside where the config says
+gyro_bias = { role = "considered" }
+```
+
+- `estimated` is the default role. A `considered` state is never corrected, but the filter counts with how uncertain it is: for
+  what the flight shows too weakly. A `left_out` one counts as zero.
+- A line under the tables says which states are only considered. `--json` has `"considered": true` for each.
+- `gnss_error` takes its size and how long it lasts from `lasting` in `[sensors.gnss]`, unless you state `deviation_m` and
+  `time_constant_s`.
+- What doesn't go together is refused before the run, such as a barometer without a state for its bias. `brant setup` prints all
+  blocks with their defaults.
+- Without this section, the filter is what it was, to the last bit. With it, each step takes about twice as long, because the filter
+  has room for all blocks.
+
 ### Rates and delays
 
 This is a config whose GNSS receiver measures five times a second and needs 0.7 s for each fix:
