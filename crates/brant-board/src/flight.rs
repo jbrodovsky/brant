@@ -116,7 +116,7 @@ where
     pub(crate) fn new(
         settings: &Settings,
         parts: Parts<V>,
-        fences: Fences,
+        fences: &Fences,
         make_navigation: F,
     ) -> Result<Self, SetupError> {
         let metres = Length::new::<meter>;
@@ -151,7 +151,7 @@ where
             config,
         )?;
         commander.wait_for_heading(heading_from == HeadingOrigin::EarthRate);
-        commander.set_fences(fences).map_err(|_| SetupError::Unsupported)?;
+        commander.set_fences(*fences).map_err(|_| SetupError::Unsupported)?;
         Ok(Self {
             commander,
             line: VehicleEnd::new(),
@@ -307,16 +307,18 @@ impl FenceList {
     /// All of them, with the limits of the height.
     pub(crate) fn finish(&self, settings: &Settings) -> Result<Fences, SetupError> {
         let origin = place(settings.origin)?;
-        let mut fences = Fences::default();
         // `Fences` takes a list without holes, and there is no heap to make one of any length on.
-        if let Some(first) = self.fences.iter().flatten().next() {
-            let mut list = [*first; MOST_FENCES];
-            let count = self.fences.iter().flatten().count();
-            for (to, from) in list.iter_mut().zip(self.fences.iter().flatten()) {
-                *to = *from;
+        let fences = match self.fences.iter().flatten().next() {
+            None => Fences::default(),
+            Some(first) => {
+                let mut list = [*first; MOST_FENCES];
+                let count = self.fences.iter().flatten().count();
+                for (to, from) in list.iter_mut().zip(self.fences.iter().flatten()) {
+                    *to = *from;
+                }
+                Fences::new(origin, list.get(..count).unwrap_or(&[]))?
             }
-            fences = Fences::new(origin, list.get(..count).unwrap_or(&[]))?;
-        }
+        };
         let [floor, ceiling] = settings.heights_m.map(|height| height.map(Length::new::<meter>));
         Ok(fences.with_height_limits(HeightLimits::new(floor, ceiling)?))
     }

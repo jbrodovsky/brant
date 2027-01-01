@@ -31,7 +31,9 @@ brant board examples/demo/multirotor.toml --program target/thumbv7em-none-eabihf
 ```
 
 ```text
-OUTPUT
+The same on the board: all 130261 steps, with 48 numbers each, bit by bit
+Slowest step of the flight: 920680 instructions, step 33251
+A step lasts 4.0 ms. At one instruction per cycle, the processor needs 230 MHz for it
 ```
 
 Your computer flies the mission first, in the simulator, and keeps all that the autopilot was given: the measurements, and the bytes of
@@ -61,10 +63,14 @@ late_measurements = "delayed_horizon"
 
 ## Check the result
 
-The exit code is 0 if all steps are the same, and 1 if one differs or the flight failed. When something differs, it says where:
+The exit code is 0 if all steps are the same, and 1 if one differs or the flight failed. When something differs, it says where. Here, the program for the chip had a gain that was 0.1 % larger:
 
 ```text
-DIFFERENT
+Not the same on the board, from step 3256 on, at 13.024 s: actuator 1
+  on this computer  956.3133821225565
+  on the board      956.3237483484669
+Slowest step of the flight: 920680 instructions, step 33251
+A step lasts 4.0 ms. At one instruction per cycle, the processor needs 230 MHz for it
 ```
 
 What differs later mostly follows from that, so look for the cause there. If the actuators differ and the position doesn't, for example, it is in the
@@ -74,10 +80,10 @@ control loops and not in the estimator. `--json` writes the same for other progr
 
 | | Slowest step, in instructions | At one instruction per cycle |
 |---|---|---|
-| Multirotor | 920 400 | 230 MHz |
-| Multirotor, `delayed_horizon` | 423 280 | 106 MHz |
-| Fixed-wing | 895 920 | 224 MHz |
-| Fixed-wing, `delayed_horizon` | 400 480 | 100 MHz |
+| Multirotor | 920 680 | 230 MHz |
+| Multirotor, `delayed_horizon` | 423 520 | 106 MHz |
+| Fixed-wing | 896 080 | 224 MHz |
+| Fixed-wing, `delayed_horizon` | 400 640 | 100 MHz |
 
 It is the slowest one while the vehicle was armed. After the landing, the autopilot makes its estimator ready for the next flight, and a step there may take longer.
 

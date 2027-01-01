@@ -1,5 +1,7 @@
 //! What the autopilot made of one step, as numbers that two computers can be compared by.
 
+use core::iter;
+
 use brant_flight::CommanderStatus;
 use strapdown::{Micros, NavSolution};
 
@@ -162,8 +164,7 @@ fn solution_values(solution: Option<&NavSolution>) -> [f64; 35] {
         return values;
     };
     let attitude = solution.attitude.raw();
-    let states = [solution.time.0 as f64]
-        .into_iter()
+    let states = iter::once(solution.time.0 as f64)
         .chain(solution.position.si().iter().copied())
         .chain(solution.velocity.si().iter().copied())
         .chain([attitude.w, attitude.i, attitude.j, attitude.k])

@@ -269,8 +269,8 @@ fn judge(steps: &[StepValues], answers: &[Answer], is_emulated: bool) -> Option<
         step_s: (second.time_us() - first.time_us()) / 1e6,
         difference: first_difference(steps, answers),
         slowest: SlowestStep {
-            step: index + 1,
-            took: u64::from(slowest.ticks) * scale,
+            step: index.saturating_add(1),
+            took: u64::from(slowest.ticks).saturating_mul(scale),
             is_emulated,
         },
     })
@@ -284,7 +284,7 @@ fn first_difference(steps: &[StepValues], answers: &[Answer]) -> Option<Differen
         .find_map(|(index, (own, answer))| {
             let (value, desktop, board) = own.first_difference(&answer.values)?;
             Some(Difference {
-                step: index + 1,
+                step: index.saturating_add(1),
                 time_s: own.time_us() / 1e6,
                 value,
                 desktop,
@@ -325,7 +325,7 @@ mod tests {
         }
     }
 
-    /// The demo `name` with this `change` to its text.
+    /// The demo `name` with this `change` to its text. If its estimator has no use for a magnetometer, it has none.
     fn demo(name: &str, change: impl FnOnce(String) -> String) -> FlightConfig {
         let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/");
         let text = fs::read_to_string(format!("{root}demo/{name}.toml")).expect("the demo is there");
@@ -337,6 +337,11 @@ mod tests {
         fs::write(&file, text).expect("there is room for a file");
         let mut config = FlightConfig::read(&file).expect("it is a config");
         config.output.folder = folder;
+        if !config.estimator.mag {
+            let mut sensors = config.sensors_on_board();
+            sensors.mag = None;
+            config.sensors = Some(sensors);
+        }
         config
     }
 
@@ -362,7 +367,7 @@ mod tests {
         let mut number = 0;
         let mut ticks = |step: &mut dyn FnMut()| {
             step();
-            number += 1;
+            number = u32::saturating_add(number, 1);
             number
         };
         run(&mut Record(record), &mut answers, &mut ticks).expect("it flies on the same");

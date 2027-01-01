@@ -24,7 +24,7 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
   `brant-flight`.
 - `crates/brant-mavlink/`: the adapter between those messages and MAVLink, for ground stations. `no_std`, but it runs
   beside the flight code and never in it.
-- `crates/brant-cli/`: the `brant` binary with its `setup`, `fly`, `drive`, `sail`, `diagram`, `convert` and `doctor`
+- `crates/brant-cli/`: the `brant` binary with its `setup`, `fly`, `drive`, `sail`, `diagram`, `board`, `convert` and `doctor`
   commands. Vehicle commands accept simulator, recording and hardware sources. Logs, plots and replays use
   `strapdown-cli`.
 - `crates/brant-board/`: the program that flies a recorded mission on a microcontroller, for `brant board`. The library is `no_std` and runs on

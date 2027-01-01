@@ -8,6 +8,7 @@ use brant_flight::{CommanderStatus, Mission};
 use brant_msgs::message::{self, Doubts, Manoeuvre, OutsideStatus, Refusal, Request, RequestAnswer, Solution, Status};
 use brant_msgs::vehicle_end::Decides;
 use brant_msgs::{FromVehicle, LONGEST_FRAME, Message, Reader, Received, ToVehicle, VehicleEnd, upload, write};
+use std::mem;
 use strapdown::{Micros, SensorEvent};
 
 use super::error::BadEnd;
@@ -156,13 +157,15 @@ impl Link {
             send(&Message::ToVehicle(message), &mut self.heard)?;
         }
         let mut events = Vec::new();
-        for index in 0..self.heard.len() {
-            match self.vehicle.receive(self.heard[index], now, commander)? {
+        let heard = mem::take(&mut self.heard);
+        for byte in &heard {
+            match self.vehicle.receive(*byte, now, commander)? {
                 Some(Received::Answer(answer)) => self.answer(&answer)?,
                 Some(Received::Outside(event)) => events.push(event),
                 None => {}
             }
         }
+        self.heard = heard;
         Ok(events)
     }
 

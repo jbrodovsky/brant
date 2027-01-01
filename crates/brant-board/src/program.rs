@@ -122,11 +122,10 @@ pub fn run(
     let Some(Item::Settings(settings)) = items.next()? else {
         return Err(ProgramError::Record);
     };
-    let (first, fences) = fences(&settings, &mut items)?;
+    let fences = fences(&settings, &mut items)?;
     let way = Way {
         settings: &settings,
         fences,
-        first,
         items: &mut items,
         output,
         busy_for,
@@ -149,13 +148,16 @@ pub fn run(
     }
 }
 
-/// The fences in front of the first step, and what comes after them.
-fn fences(settings: &Settings, items: &mut Items<'_, impl Read>) -> Result<(Option<Item>, Fences), ProgramError> {
+/// The fences in front of the first step.
+fn fences(settings: &Settings, items: &mut Items<'_, impl Read>) -> Result<Fences, ProgramError> {
     let mut list = FenceList::default();
     loop {
         match items.next()? {
             Some(Item::Fence(fence)) => list.add(&fence)?,
-            other => return Ok((other, list.finish(settings)?)),
+            other => {
+                items.held = other;
+                return Ok(list.finish(settings)?);
+            }
         }
     }
 }
@@ -164,6 +166,8 @@ fn fences(settings: &Settings, items: &mut Items<'_, impl Read>) -> Result<(Opti
 struct Items<'a, R> {
     input: &'a mut R,
     buffer: [u8; LONGEST_ITEM],
+    /// One that has been read and comes next all the same.
+    held: Option<Item>,
 }
 
 impl<'a, R: Read> Items<'a, R> {
@@ -171,10 +175,14 @@ impl<'a, R: Read> Items<'a, R> {
         Self {
             input,
             buffer: [0; LONGEST_ITEM],
+            held: None,
         }
     }
 
     fn next(&mut self) -> Result<Option<Item>, ProgramError> {
+        if let Some(item) = self.held.take() {
+            return Ok(Some(item));
+        }
         let mut length = [0; LENGTH_BYTES];
         if !self.input.fill(&mut length)? {
             return Ok(None);
@@ -192,8 +200,6 @@ impl<'a, R: Read> Items<'a, R> {
 struct Way<'a, 'b, R, W, B> {
     settings: &'a Settings,
     fences: Fences,
-    /// An item that has been read already.
-    first: Option<Item>,
     items: &'a mut Items<'b, R>,
     output: &'a mut W,
     busy_for: &'a mut B,
@@ -229,23 +235,21 @@ impl<R: Read, W: Write, B: FnMut(&mut dyn FnMut()) -> u32> Way<'_, '_, R, W, B> 
     {
         let settings = self.settings;
         let make = |start: &MeasuredStart| Navigator::<I>::new(&settings.estimator, start);
-        let mut flight = Flight::new(settings, parts, self.fences, make)?;
-        fly(&mut flight, self.first, self.items, self.output, self.busy_for)
+        let mut flight = Flight::new(settings, parts, &self.fences, make)?;
+        fly(&mut flight, self.items, self.output, self.busy_for)
     }
 }
 
-/// Flies until the record is over. `first` is an item that has been read already.
+/// Flies until the record is over.
 fn fly(
     flight: &mut impl Fly,
-    first: Option<Item>,
     items: &mut Items<'_, impl Read>,
     output: &mut impl Write,
     busy_for: &mut impl FnMut(&mut dyn FnMut()) -> u32,
 ) -> Result<(), ProgramError> {
     let mut events = Events::new();
-    let mut item = first;
-    while let Some(next) = item {
-        match next {
+    while let Some(item) = items.next()? {
+        match item {
             Item::Event(measured) => events.add(measured.into())?,
             Item::Line(count, bytes) => flight.hear(bytes.get(..usize::from(count)).ok_or(ProgramError::Record)?),
             Item::Step(now) => {
@@ -257,7 +261,6 @@ fn fly(
             }
             Item::Settings(_) | Item::Fence(_) => return Err(ProgramError::Record),
         }
-        item = items.next()?;
     }
     Ok(())
 }

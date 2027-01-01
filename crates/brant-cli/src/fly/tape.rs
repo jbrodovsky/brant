@@ -10,7 +10,7 @@ use brant_flight::{AttitudeTuning, CommanderStatus, Fences, aerosonde, x500};
 use strapdown::uom::si::angle::degree;
 use strapdown::uom::si::f64::Angle;
 use strapdown::{Geodetic, HeadingOrigin, Micros, NavSolution, PositionOrigin, SensorEvent, StartState};
-use strapdown_cli::config::{EstimatorKind, LateMeasurements as Late, Scheme};
+use strapdown_cli::config::{BlocksConfig, EstimatorKind, LateMeasurements as Late, Scheme};
 use strapdown_cli::magnetic_field::earth_magnetic_field;
 
 use super::error::{FlightError, Section};
@@ -234,22 +234,29 @@ impl EstimatorSetupForABoard {
         let setup = super::EstimatorSetup::of(config, None);
         let [estimator] = <[EstimatorConfig; 1]>::try_from(setup.settings())
             .map_err(|_| section.refuse("the program for a board is for one IMU"))?;
-        let reason = Some("the program for a board has only the extended Kalman filter, `ekf`")
-            .filter(|_| estimator.kind != EstimatorKind::Ekf)
-            .or_else(|| {
-                let is_more = estimator.scheme != Scheme::Single
-                    || estimator.blocks != strapdown_cli::config::BlocksConfig::NONE
-                    || estimator.own_states.is_some()
-                    || estimator.imu_calibration
-                    || estimator.standstill;
-                is_more
-                    .then_some("the program for a board has no `scheme`, `blocks`, `imu_calibration` or `standstill`")
-            })
-            .or_else(|| {
-                let has_none = !estimator.baro && !estimator.mag && !estimator.airspeed;
-                has_none.then_some("the program for a board needs `baro`, `mag` or `airspeed`")
-            });
-        reason.map_or(Ok(Self(estimator)), |reason| Err(section.refuse(reason)))
+        let is_more = estimator.scheme != Scheme::Single
+            || estimator.blocks != BlocksConfig::NONE
+            || estimator.own_states.is_some()
+            || estimator.imu_calibration
+            || estimator.standstill;
+        let reasons = [
+            (
+                estimator.kind != EstimatorKind::Ekf,
+                "the program for a board has only the extended Kalman filter, `ekf`",
+            ),
+            (
+                is_more,
+                "the program for a board has no `scheme`, `blocks`, `imu_calibration` or `standstill`",
+            ),
+            (
+                !estimator.baro && !estimator.mag && !estimator.airspeed,
+                "the program for a board needs `baro`, `mag` or `airspeed`",
+            ),
+        ];
+        reasons
+            .iter()
+            .find(|(is_so, _)| *is_so)
+            .map_or(Ok(Self(estimator)), |(_, reason)| Err(section.refuse(reason)))
     }
 
     fn settings(
