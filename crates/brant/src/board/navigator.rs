@@ -1,7 +1,7 @@
 //! The navigation that a config chooses, without a heap.
 
 use serde::{Deserialize, Serialize};
-#[cfg(any(feature = "emulator", not(target_os = "none")))]
+#[cfg(any(feature = "board-rollback", not(target_os = "none")))]
 use strapdown::RollbackIns;
 use strapdown::estimate::covariance::Dense;
 use strapdown::estimate::gaussian::Ekf;
@@ -13,12 +13,12 @@ use strapdown::{
     NavError, NavSolution, NavState, SensorEvent, SensorSample, StartState,
 };
 
-use brant::MeasuredStart;
+use crate::MeasuredStart;
 
-use crate::settings::EstimatorSettings;
+use crate::board::settings::EstimatorSettings;
 
 // As many steps as the `brant` program stores and stays behind, or the flights would differ.
-#[cfg(any(feature = "emulator", not(target_os = "none")))]
+#[cfg(any(feature = "board-rollback", not(target_os = "none")))]
 const ROLLBACK_STEPS: usize = 64;
 const DELAY_STEPS: usize = 40;
 const WAITING: usize = 32;
@@ -40,7 +40,7 @@ pub struct Sensors {
 /// What the navigation does with measurements that come late.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LateMeasurements {
-    /// It goes back in time. That takes some hundred kilobytes, so only the program for the emulator can do it.
+    /// It goes back in time. That takes some hundred kilobytes, so on a chip it needs the feature `board-rollback`.
     Rollback,
     /// Its filter stays behind.
     DelayedHorizon,
@@ -50,7 +50,7 @@ pub enum LateMeasurements {
 pub(crate) type Delayed<const E: usize, const N: usize> =
     DelayedHorizonIns<Ekf<NavState<f64, E, N>>, f64, E, N, DELAY_STEPS, WAITING>;
 /// A filter that goes back in time. It is a few hundred kilobytes large.
-#[cfg(any(feature = "emulator", not(target_os = "none")))]
+#[cfg(any(feature = "board-rollback", not(target_os = "none")))]
 pub(crate) type Rollback<const E: usize, const N: usize> =
     RollbackIns<Ekf<NavState<f64, E, N>>, f64, E, N, ROLLBACK_STEPS>;
 
@@ -70,7 +70,7 @@ where
     }
 }
 
-#[cfg(any(feature = "emulator", not(target_os = "none")))]
+#[cfg(any(feature = "board-rollback", not(target_os = "none")))]
 impl<const E: usize, const N: usize> History<E, N> for Rollback<E, N>
 where
     Self: Estimator,

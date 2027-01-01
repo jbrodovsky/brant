@@ -1,15 +1,15 @@
 //! The laws of the autopilot that a config chooses: the path law and the attitude controller.
 //!
-//! A [`Commander`](brant::Commander) is generic over its parts, so each kind of part is an `enum` that is a part
+//! A [`Commander`](crate::Commander) is generic over its parts, so each kind of part is an `enum` that is a part
 //! itself. That way there is one program for each vehicle, and not one for each combination.
 
-use brant::orientate::vehicle::path::{
+use crate::orientate::vehicle::path::{
     CourseSetpoint, IntegralLineOfSight, LineOfSight, PathState, PurePursuit, VectorField,
 };
-use brant::orientate::{Guidance, GuidanceError};
-use brant::regulate::geometric::{AttitudeController, AttitudeReference, AttitudeState};
-use brant::regulate::{ControlError, Controller};
-use brant::{AttitudeLaw, ControlLoop, PidAttitude};
+use crate::orientate::{Guidance, GuidanceError};
+use crate::regulate::geometric::{AttitudeController, AttitudeReference, AttitudeState};
+use crate::regulate::{ControlError, Controller};
+use crate::{AttitudeLaw, ControlLoop, PidAttitude};
 use strapdown::nalgebra::Vector3;
 use strapdown::{Body, TorqueVector, Vec3};
 

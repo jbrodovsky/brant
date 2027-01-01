@@ -1,5 +1,4 @@
-#![doc = include_str!("../README.md")]
-#![no_std]
+#![doc = include_str!("README.md")]
 
 mod flight;
 mod laws;

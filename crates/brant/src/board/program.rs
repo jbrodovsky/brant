@@ -2,18 +2,18 @@
 
 use core::fmt;
 
-use brant::{Fences, FromPath, Manoeuvres, MeasuredStart, MotionLaw};
+use crate::{Fences, FromPath, Manoeuvres, MeasuredStart, MotionLaw};
 use strapdown::estimate::gaussian::Ekf;
 use strapdown::{InsFilter, Micros, NavState, SensorEvent, SensorSample};
 
-use crate::flight::{FenceList, Flight, Fly, Parts, Plain, SetupError, fixed_wing, multirotor};
-use crate::laws::AnyAttitudeLaw;
-#[cfg(any(feature = "emulator", not(target_os = "none")))]
-use crate::navigator::Rollback;
-use crate::navigator::{Delayed, History, LateMeasurements, Navigator, Sensors};
-use crate::record::{Item, LENGTH_BYTES, LONGEST_ITEM};
-use crate::settings::{Settings, VehicleSettings};
-use crate::step_values::{STEP_BYTES, StepValues};
+use crate::board::flight::{FenceList, Flight, Fly, Parts, Plain, SetupError, fixed_wing, multirotor};
+use crate::board::laws::AnyAttitudeLaw;
+#[cfg(any(feature = "board-rollback", not(target_os = "none")))]
+use crate::board::navigator::Rollback;
+use crate::board::navigator::{Delayed, History, LateMeasurements, Navigator, Sensors};
+use crate::board::record::{Item, LENGTH_BYTES, LONGEST_ITEM};
+use crate::board::settings::{Settings, VehicleSettings};
+use crate::board::step_values::{STEP_BYTES, StepValues};
 
 /// More events than come in one step.
 const MOST_EVENTS: usize = 16;
@@ -216,9 +216,9 @@ impl<R: Read, W: Write, B: FnMut(&mut dyn FnMut()) -> u32> Way<'_, '_, R, W, B> 
     {
         match self.settings.estimator.late {
             LateMeasurements::DelayedHorizon => self.fly::<Delayed<E, N>, E, N, V>(parts),
-            #[cfg(any(feature = "emulator", not(target_os = "none")))]
+            #[cfg(any(feature = "board-rollback", not(target_os = "none")))]
             LateMeasurements::Rollback => self.fly::<Rollback<E, N>, E, N, V>(parts),
-            #[cfg(not(any(feature = "emulator", not(target_os = "none"))))]
+            #[cfg(not(any(feature = "board-rollback", not(target_os = "none"))))]
             LateMeasurements::Rollback => Err(SetupError::Unsupported.into()),
         }
     }

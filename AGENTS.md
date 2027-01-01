@@ -9,7 +9,7 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
 a crate. Everything else is a module of `brant` behind a feature of its name, and no such feature is on by default. Few crates are better than many:
 each that is published has to be maintained. James decides about an exception.
 
-- `crates/brant/`: the autopilot, missions and failsafes, for all kinds of vehicles. `no_std` without features, and with `msgs`, `mavlink` and `signals`.
+- `crates/brant/`: the autopilot, missions and failsafes, for all kinds of vehicles. `no_std` without features, and with `board`, `msgs`, `mavlink` and `signals`.
   The modules below that need `std` turn on its feature `std`. Nothing of the autopilot may use any module of a feature, and their tests are in
   `tests/<module>/`, with an entry in `Cargo.toml` that names the features. Its control loops are moving onto diagrams of
   `brant::blocks`, one at a time, and each flies the same bits as before.
@@ -34,8 +34,8 @@ each that is published has to be maintained. James decides about an exception.
 - `crates/brant-cli/`: the `brant` binary with its `setup`, `fly`, `drive`, `sail`, `diagram`, `board`, `convert` and `doctor`
   commands. Vehicle commands accept simulator, recording and hardware sources. Logs, plots and replays use
   `strapdown-cli`.
-- `crates/brant-board/`: the program that flies a recorded mission on a microcontroller, for `brant board`. The library is `no_std` and runs on
-  the desktop in tests. Its navigator has to do what that of `strapdown-cli` does, bit by bit, and `just board` checks it.
+- `crates/brant-board/`: the program that flies a recorded mission on a microcontroller, for `brant board`. Not published: who wants it has a clone.
+- `crates/brant/src/board/`: what that program does, without the chip. `no_std`, and the tests of `brant-cli` run it on the desktop. Its navigator has to do what that of `strapdown-cli` does, bit by bit, and `just board` checks it.
 - `crates/brant-compare/`: flies the same mission with Brant and with PX4, and scores both. For a desktop computer. PX4 is a
   program of its own that somebody has built elsewhere: nothing of it is in here, and CI doesn't fly it.
 - `crates/brant/src/blocks/`: block diagrams, with the `diagram!` macro. `no_std`, and behind no feature, because the autopilot is made with

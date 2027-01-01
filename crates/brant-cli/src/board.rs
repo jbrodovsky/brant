@@ -11,7 +11,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 
-use brant_board::{Answer, StepValues};
+use brant::board::{Answer, StepValues};
 use serde::Serialize;
 use thiserror::Error;
 
@@ -265,7 +265,7 @@ fn judge(steps: &[StepValues], answers: &[Answer], is_emulated: bool) -> Option<
     Some(Comparison {
         steps: steps.len(),
         steps_on_board: answers.len(),
-        values_per_step: brant_board::VALUES,
+        values_per_step: brant::board::VALUES,
         step_s: (second.time_us() - first.time_us()) / 1e6,
         difference: first_difference(steps, answers),
         slowest: SlowestStep {
@@ -297,7 +297,7 @@ fn first_difference(steps: &[StepValues], answers: &[Answer]) -> Option<Differen
 mod tests {
     use std::thread;
 
-    use brant_board::{ProgramError, Read, Write, run};
+    use brant::board::{ProgramError, Read, Write, run};
 
     use super::*;
 
@@ -437,7 +437,7 @@ mod tests {
         // The last bit of the third number of the velocity, and after that much of the next step.
         changed[16] = f64::from_bits(changed[16].to_bits() ^ 1);
         let (desktop, board) = (steps[20_000].0[16], changed[16]);
-        answers[20_001].values.0 = [0.0; brant_board::VALUES];
+        answers[20_001].values.0 = [0.0; brant::board::VALUES];
         let comparison = judge(&steps, &answers, false).expect("there are steps");
         let expected = Difference {
             step: 20_001,

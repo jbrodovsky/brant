@@ -2,7 +2,7 @@
 
 use core::num::NonZeroU32;
 
-use brant::{AttitudeTuning, FixedWingResponse, Geofence, GeofenceError, MultirotorResponse, Place};
+use crate::{AttitudeTuning, FixedWingResponse, Geofence, GeofenceError, MultirotorResponse, Place};
 use serde::{Deserialize, Serialize};
 use strapdown::nalgebra::Vector3;
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Time, Velocity};
@@ -13,8 +13,8 @@ use strapdown::{
     NavError, StatedHeading, Vec3, WindWalk,
 };
 
-use crate::laws::AnyCourseLaw;
-use crate::navigator::{LateMeasurements, Sensors};
+use crate::board::laws::AnyCourseLaw;
+use crate::board::navigator::{LateMeasurements, Sensors};
 
 /// What the autopilot of a mission is told before it.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -39,14 +39,14 @@ pub struct Settings {
 /// What flies, and how quickly it gets to where it should be.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum VehicleSettings {
-    /// The [x500](brant::x500).
+    /// The [x500](crate::x500).
     Multirotor {
         /// The time for a position error, for an error of the velocity and for the wind, in seconds.
         times_s: [f64; 3],
         /// The speed at which it comes to a place at most, in m/s.
         approach_speed_m_s: f64,
     },
-    /// The [Aerosonde](brant::aerosonde).
+    /// The [Aerosonde](crate::aerosonde).
     FixedWing {
         /// The time for the course, the height and the airspeed, and the one in which it learns, in seconds.
         times_s: [f64; 4],
@@ -437,7 +437,7 @@ impl InsSettings {
 }
 
 /// How many corners one [`FenceSettings`] holds: as many as a [`Geofence`].
-const CORNERS: usize = brant::MOST_CORNERS;
+const CORNERS: usize = crate::MOST_CORNERS;
 
 /// A geofence as plain numbers, in metres.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]

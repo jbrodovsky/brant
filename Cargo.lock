@@ -264,6 +264,7 @@ dependencies = [
  "mavlink-bindgen",
  "num-traits",
  "orientate",
+ "postcard",
  "rand_chacha",
  "rand_core",
  "rand_distr",
@@ -284,13 +285,9 @@ name = "brant-board"
 version = "0.1.0"
 dependencies = [
  "brant",
- "brant-msgs",
  "cortex-m",
  "cortex-m-rt",
- "postcard",
  "semihosting",
- "serde",
- "strapdown",
 ]
 
 [[package]]
@@ -299,7 +296,6 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "brant",
- "brant-board",
  "brant-diagram-syntax",
  "brant-drivers",
  "brant-examples",

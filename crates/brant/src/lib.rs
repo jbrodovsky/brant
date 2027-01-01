@@ -52,6 +52,7 @@
 //! |---|---|---|
 //! | `msgs` | The vehicle's end of a line to a computer that plans, with the messages of `brant-msgs` | anywhere |
 //! | `mavlink` | An adapter for ground stations, with `msgs` | anywhere |
+//! | `board` | Flies a recorded mission again, to compare a microcontroller with a desktop computer, with `msgs` | anywhere |
 //! | `map` | Maps and SLAM from the scans of a 2D lidar | a computer |
 //! | `route` | Drives a robot to a place on such a map, with `map` | a computer |
 //! | `tags` | Finds AprilTags in the pictures of a camera, and where the vehicle is by them | a computer |
@@ -93,6 +94,8 @@ pub mod arming;
 pub mod attitude;
 pub mod autopilot;
 pub mod blocks;
+#[cfg(feature = "board")]
+pub mod board;
 pub mod boat;
 pub mod collision_guard;
 pub mod commander;

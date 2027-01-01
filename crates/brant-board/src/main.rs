@@ -6,7 +6,7 @@
 
 #[cfg(target_os = "none")]
 mod chip {
-    use brant_board::{Answer, ProgramError, Read, Write, run};
+    use brant::board::{Answer, ProgramError, Read, Write, run};
     #[cfg(not(feature = "emulator"))]
     use cortex_m::peripheral::DWT;
     use cortex_m::peripheral::Peripherals;

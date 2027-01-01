@@ -19,9 +19,8 @@ path = "src/bin/brant.rs"
 doc = false
 
 [dependencies]
-brant = { workspace = true, features = ["doctor", "mavlink", "msgs", "route", "signals", "tags", "world"] }
+brant = { workspace = true, features = ["board", "doctor", "mavlink", "msgs", "route", "signals", "tags", "world"] }
 brant-diagram-syntax.workspace = true
-brant-board.workspace = true
 brant-drivers = { workspace = true, features = ["opti-track", "serial", "u-blox"] }
 brant-msgs.workspace = true
 clap.workspace = true

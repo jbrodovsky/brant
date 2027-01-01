@@ -2214,12 +2214,10 @@ SOFTWARE.
 MIT License
 
   brant 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
-  brant-blocks 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
-  brant-blocks-macros 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
-  brant-blocks-syntax 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
-  brant-board 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
   brant-cli 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
+  brant-diagram-syntax 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
   brant-drivers 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
+  brant-macros 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
   brant-msgs 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
   bimap 0.6.3, Billy Rieger <wrieger@protonmail.com>: https://github.com/billyrieger/bimap-rs/
   binrw 0.15.2, jam1garner <jam@jam1.re>, Colin Snover <github.com@zetafleet.com>, Kitlith <kitlith@kitl.pw>, roblabla <robinlambertz+dev@gmail.com>: https://github.com/jam1garner/binrw

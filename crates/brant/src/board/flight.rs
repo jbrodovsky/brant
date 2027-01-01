@@ -2,11 +2,11 @@
 
 use core::fmt;
 
-use brant::msgs::VehicleEnd;
-use brant::orientate::GuidanceError;
-use brant::orientate::vehicle::path::{IntegralLineOfSight, LineOfSight, PurePursuit, VectorField};
-use brant::regulate::ControlError;
-use brant::{
+use crate::msgs::VehicleEnd;
+use crate::orientate::GuidanceError;
+use crate::orientate::vehicle::path::{IntegralLineOfSight, LineOfSight, PurePursuit, VectorField};
+use crate::regulate::ControlError;
+use crate::{
     Commander, CommanderConfig, ControlFault, Fences, FixedWing, FixedWingActuators, FixedWingPilot, FromPath,
     Geofence, GeofenceError, HeightLimits, HeightLimitsError, LostLimits, MOST_FENCES, Manoeuvres, MeasuredAlignment,
     MeasuredStart, MotionLaw, Multirotor, MultirotorPilot, NavigationFrame, OutsideLimits, PathFollower, Vehicle,
@@ -18,12 +18,12 @@ use strapdown::{
     Alignment, AlignmentConfig, Estimator, HeadingOrigin, Micros, NavError, PositionOrigin, SensorEvent, StatedPosition,
 };
 
-use crate::laws::{AnyAttitudeLaw, AnyCourseLaw};
-use crate::settings::{
+use crate::board::laws::{AnyAttitudeLaw, AnyCourseLaw};
+use crate::board::settings::{
     ControllerSettings, FenceSettings, GuidanceSettings, Settings, ToldPosition, fixed_wing_response,
     multirotor_response, place,
 };
-use crate::step_values::StepValues;
+use crate::board::step_values::StepValues;
 
 /// As the `brant` program flies: after how many samples of the IMU the outer loops run, and how high a return is flown at least.
 const SAMPLES_PER_COMMAND: u32 = 5;

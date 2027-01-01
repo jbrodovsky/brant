@@ -55,7 +55,7 @@ use crate::participation::{Invited, Participation};
 use crate::plan::{PlanError, write_mission};
 use crate::scene::{FenceVolumes, PlannedPath, SceneRecord};
 use crate::signals::SignalRecorder;
-use brant_board::Plain as _;
+use brant::board::Plain as _;
 use strapdown_cli::log::FlightTruth;
 use strapdown_cli::magnetic_field::earth_magnetic_field;
 

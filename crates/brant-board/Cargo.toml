@@ -7,7 +7,8 @@ authors.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-publish.workspace = true
+# Only for who has the repository.
+publish = false
 categories.workspace = true
 keywords.workspace = true
 rust-version.workspace = true
@@ -20,16 +21,11 @@ doc = false
 
 [features]
 # For the board that QEMU emulates instead of an STM32H743. It has the memory for a filter that goes back in time.
-emulator = []
+emulator = ["brant/board-rollback"]
 
-[dependencies]
-brant = { workspace = true, features = ["msgs"] }
-brant-msgs.workspace = true
-postcard.workspace = true
-serde.workspace = true
-strapdown.workspace = true
-
+# On a desktop computer, this program is empty.
 [target.'cfg(target_os = "none")'.dependencies]
+brant = { workspace = true, features = ["board"] }
 cortex-m = { version = "0.7", features = ["critical-section-single-core"] }
 cortex-m-rt = "0.7"
 # Reads and writes files of the computer at the other end of the debug probe.

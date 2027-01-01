@@ -10,7 +10,7 @@ use strapdown::{
     SensorEvent, SensorSample, Vec3,
 };
 
-use crate::settings::{FenceSettings, Settings};
+use crate::board::settings::{FenceSettings, Settings};
 
 /// How many bytes from the line one [`Item::Line`] holds.
 pub const MOST_BYTES: usize = 32;

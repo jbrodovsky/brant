@@ -5,7 +5,7 @@ use std::f64::consts::FRAC_PI_2;
 use brant::PathLaws;
 use brant::orientate::vehicle::path::{IntegralLineOfSight, LineOfSight, PurePursuit, VectorField};
 
-pub(super) use brant_board::{AnyAttitudeLaw, AnyCourseLaw};
+pub(super) use brant::board::{AnyAttitudeLaw, AnyCourseLaw};
 
 use super::error::{FlightError, Section};
 use crate::config::GuidanceConfig;

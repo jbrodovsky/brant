@@ -114,7 +114,7 @@ The [milestones](https://github.com/jbrodovsky/brant/milestones) say what comes 
 | [`brant-msgs`](crates/brant-msgs/) | The messages between the microcontroller that flies and a computer that plans | yes |
 | [`brant-drivers`](crates/brant-drivers/) | Reads what sensors send. So far 2D lidars, a GNSS receiver, an IMU chip, motion capture and a robot base, tried only in simulation | yes |
 | [`brant-cli`](crates/brant-cli/) | The `brant` command: fly in the simulator, plan routes, drive a robot through rooms, sail a boat, and examine logs | no |
-| [`brant-board`](crates/brant-board/) | The program that flies a recorded mission again on a microcontroller, for `brant board` | yes |
+| [`brant-board`](crates/brant-board/) | The program for the chip that `brant board` compares with. It is built from a clone, and not published | yes |
 | [`brant-compare`](crates/brant-compare/) | Flies the same missions with Brant and with PX4, and compares them | no |
 | [`brant-examples`](crates/brant-examples/) | The programs that the guide quotes | no |
 
@@ -125,6 +125,7 @@ nothing of them:
 |---|---|---|
 | `brant::msgs` | The vehicle's end of the line to a computer that plans, with the messages of `brant-msgs` | yes |
 | [`brant::mavlink`](crates/brant/src/mavlink/) | Lets QGroundControl and others who speak MAVLink watch, plan and command | yes |
+| [`brant::board`](crates/brant/src/board/) | Flies a recorded mission again, for `brant board` | yes |
 | [`brant::map`](crates/brant/src/map/) | Maps and SLAM from the scans of a 2D lidar, with or without the autopilot | no |
 | [`brant::route`](crates/brant/src/route/) | Drives a robot to a place on such a map, around what is in the way | no |
 | [`brant::tags`](crates/brant/src/tags/) | Finds AprilTags in the pictures of a camera, and where the vehicle is by them | no |
