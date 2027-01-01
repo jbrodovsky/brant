@@ -1,8 +1,6 @@
 //! What finds the robot by its lidar: the map that it makes, or one that it has already.
 
-use brant_map::{
-    GridConfig, LaserScan, Localizer, LocalizerConfig, Located, MapRecord, Mapper, MapperConfig, OccupancyGrid,
-};
+use brant_map::{LaserScan, Localizer, LocalizerConfig, Located, MapRecord, Mapper, MapperConfig, OccupancyGrid};
 use strapdown::nalgebra::{Matrix3, Vector3};
 use strapdown::uom::si::angle::radian;
 use strapdown::uom::si::f64::{Angle, Length};
@@ -22,10 +20,21 @@ const MAPPED_TO: (f64, f64) = (0.02, 0.01);
 /// How well the robot knows where it is when it stops mapping, in metres and radians.
 const KNOWN_TO: (f64, f64) = (0.05, 0.03);
 
+/// With which settings it does that.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Tuning {
+    pub(super) mapper: MapperConfig,
+    pub(super) localizer: LocalizerConfig,
+}
+
 /// How the lidar knows where the robot is.
 pub(super) enum Finder {
     /// It maps rooms that it doesn't know.
-    Mapping(Box<Mapper>),
+    Mapping {
+        mapper: Box<Mapper>,
+        /// How it finds itself once it keeps the map as it is.
+        tuning: Tuning,
+    },
     /// It has a map.
     OnAMap {
         map: Box<OccupancyGrid>,
@@ -34,6 +43,7 @@ pub(super) enum Finder {
         record: Option<Box<MapRecord>>,
         /// Whether it has been found.
         is_found: bool,
+        tuning: Tuning,
     },
 }
 
@@ -50,30 +60,36 @@ pub(super) struct Fixes {
 
 impl Finder {
     /// Maps from `start` on.
-    pub(super) fn mapping(start: &PlanarStart) -> Result<Self, DriveError> {
-        let mapper = Mapper::new(&start.pose, MapperConfig::default())?;
-        Ok(Self::Mapping(Box::new(mapper)))
+    pub(super) fn mapping(start: &PlanarStart, tuning: Tuning) -> Result<Self, DriveError> {
+        let mapper = Box::new(Mapper::new(&start.pose, tuning.mapper)?);
+        Ok(Self::Mapping { mapper, tuning })
     }
 
     /// Looks for the robot on `map`, near `start` at first.
-    pub(super) fn on_a_map(map: OccupancyGrid, start: &PlanarStart) -> Result<Self, DriveError> {
-        Self::with(map, None, start)
+    pub(super) fn on_a_map(map: OccupancyGrid, start: &PlanarStart, tuning: Tuning) -> Result<Self, DriveError> {
+        Self::with(map, None, start, tuning)
     }
 
     /// The same on the map of this `record`. After [`Self::notice_found`], it maps on.
-    pub(super) fn on_a_record(record: MapRecord, start: &PlanarStart) -> Result<Self, DriveError> {
-        let map = record.map(GridConfig::default())?;
-        Self::with(map, Some(Box::new(record)), start)
+    pub(super) fn on_a_record(record: MapRecord, start: &PlanarStart, tuning: Tuning) -> Result<Self, DriveError> {
+        let map = record.map(tuning.mapper.grid)?;
+        Self::with(map, Some(Box::new(record)), start, tuning)
     }
 
-    fn with(map: OccupancyGrid, record: Option<Box<MapRecord>>, start: &PlanarStart) -> Result<Self, DriveError> {
-        let mut localizer = Localizer::new(&map, LocalizerConfig::default())?;
+    fn with(
+        map: OccupancyGrid,
+        record: Option<Box<MapRecord>>,
+        start: &PlanarStart,
+        tuning: Tuning,
+    ) -> Result<Self, DriveError> {
+        let mut localizer = Localizer::new(&map, tuning.localizer)?;
         localizer.start_at(&start.pose, start.position_sigma, start.heading_sigma)?;
         Ok(Self::OnAMap {
             map: Box::new(map),
             localizer: Box::new(localizer),
             record,
             is_found: false,
+            tuning,
         })
     }
 
@@ -87,7 +103,9 @@ impl Finder {
     /// Keeps the map as it is from now on, and finds the robot on it. A robot that works in one room for long would slowly turn the map
     /// that it makes.
     pub(super) fn keep_map(&mut self) -> Result<(), DriveError> {
-        let Self::Mapping(mapper) = self else { return Ok(()) };
+        let Self::Mapping { mapper, tuning } = self else {
+            return Ok(());
+        };
         let (position, heading) = KNOWN_TO;
         let start = PlanarStart {
             time: Micros(0),
@@ -95,7 +113,7 @@ impl Finder {
             position_sigma: Length::new::<meter>(position),
             heading_sigma: Angle::new::<radian>(heading),
         };
-        *self = Self::on_a_map(mapper.map()?.clone(), &start)?;
+        *self = Self::on_a_map(mapper.map()?.clone(), &start, *tuning)?;
         Ok(())
     }
 
@@ -107,11 +125,12 @@ impl Finder {
         pose_at: impl Fn(Micros) -> PlanarPose,
     ) -> Result<Option<Located>, DriveError> {
         match self {
-            Self::Mapping(mapper) => mapper.step(scan, pose_at)?,
+            Self::Mapping { mapper, .. } => mapper.step(scan, pose_at)?,
             Self::OnAMap {
                 localizer,
                 record,
                 is_found,
+                tuning,
                 ..
             } => {
                 let located = localizer.step(scan, &pose_at)?.located();
@@ -119,9 +138,10 @@ impl Finder {
                     && let Some(located) = located
                     && let Some(record) = record.take()
                 {
-                    let mut mapper = Mapper::go_on(*record, &located, MapperConfig::default())?;
+                    let mut mapper = Mapper::go_on(*record, &located, tuning.mapper)?;
                     mapper.step(scan, pose_at)?;
-                    *self = Self::Mapping(Box::new(mapper));
+                    let (mapper, tuning) = (Box::new(mapper), *tuning);
+                    *self = Self::Mapping { mapper, tuning };
                 }
             }
         }
@@ -131,7 +151,7 @@ impl Finder {
     /// Where the robot was at the end of the last scan, if it knows.
     pub(super) fn located(&self) -> Option<Located> {
         match self {
-            Self::Mapping(mapper) => {
+            Self::Mapping { mapper, .. } => {
                 let (position, heading) = MAPPED_TO;
                 let deviations = Vector3::new(position, position, heading);
                 Some(Located {
@@ -146,19 +166,21 @@ impl Finder {
     /// How often the map was corrected. When this changes, everything that was planned on it is out of date.
     pub(super) const fn corrections(&self) -> u32 {
         match self {
-            Self::Mapping(mapper) => mapper.corrections(),
+            Self::Mapping { mapper, .. } => mapper.corrections(),
             Self::OnAMap { .. } => 0,
         }
     }
 
     /// Whether its map changes.
     pub(super) const fn is_mapping(&self) -> bool {
-        matches!(self, Self::Mapping(_))
+        matches!(self, Self::Mapping { .. })
     }
 
     /// Everything that its map is made of, without what is double. Only while it maps, and once it has seen something.
     pub(super) fn record(&self) -> Option<MapRecord> {
-        let Self::Mapping(mapper) = self else { return None };
+        let Self::Mapping { mapper, .. } = self else {
+            return None;
+        };
         let mut record = mapper.record()?;
         record.thin();
         Some(record)
@@ -166,7 +188,7 @@ impl Finder {
 
     pub(super) fn map(&mut self) -> Result<&OccupancyGrid, DriveError> {
         Ok(match self {
-            Self::Mapping(mapper) => mapper.map()?,
+            Self::Mapping { mapper, .. } => mapper.map()?,
             Self::OnAMap { map, .. } => map,
         })
     }

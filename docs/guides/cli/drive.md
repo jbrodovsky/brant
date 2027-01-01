@@ -201,18 +201,27 @@ The collision guard is off on the last stretch, where it would keep the robot fr
 up to 10 cm before its place. It docks even if it gave up a goal or a part of the floor, but the drive has failed then. As for sweeping, the map stays as it is from then on, and no goal is needed. See
 [onto a dock](../../learn/rooms/driving.md#onto-a-dock) for how it finds the dock.
 
-### Set route preferences
+### Tune the planner, the mapping and the localization
 
-The robot plans a route to each `[[goal]]` after mapping. Add `[route]` to set clearance from walls and closed zones,
-how much room the guide prefers, a speed limit or how long the guide will keep trying without progress:
+The robot plans a route to each `[[goal]]` after mapping. Add `[route]` to say how careful it is and how it drives, `[mapping]` for how it
+makes its map, and `[localization]` for how it finds itself on a map that it has. What you leave out keeps its default:
 
 ```toml
 [route]
-clearance_m = 0.05
-margin_m = 0.25
+margin_m = 0.4             # it prefers this much room to each side
 speed_m_s = 0.4
-patience_s = 10.0
+look_ahead_s = 1.0         # it follows each way that it tries for 1 s
+
+[mapping]
+cell_m = 0.1
+
+[localization]
+smallest_overlap = 0.4     # more of the furniture isn't on the map
 ```
+
+To see what a setting does, drive with the same seed and another number, and compare the results of `--json`. The
+[`drive` config reference](../../reference/config-drive.md#driverouteconfig) says what each of them means.
+`[manoeuvres]` is for a robot that drives the mission of a [ground station](qgroundcontrol.md).
 
 ### Change the sensors
 

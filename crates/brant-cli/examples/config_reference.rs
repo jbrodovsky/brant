@@ -367,6 +367,8 @@ fn unit(key: &str) -> &'static str {
         "µT/√h"
     } else if key.ends_with("_m_s2") {
         "m/s²"
+    } else if key.ends_with("_rad_s2") {
+        "rad/s²"
     } else if key.ends_with("_rad_s") {
         "rad/s"
     } else if key.ends_with("_m_s") {

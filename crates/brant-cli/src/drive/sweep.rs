@@ -11,7 +11,7 @@ use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length::{centimeter, meter};
 
 use super::summary::FloorSummary;
-use super::{Drive, DriveConfig, DriveError, check_route, layers};
+use super::{Drive, DriveConfig, DriveError, layers, tuning};
 use crate::config::CoverConfig;
 use crate::scene::{PlannedPath, SceneRecord};
 
@@ -80,7 +80,7 @@ impl Layer for Area {
 
 /// The settings of the route, but nearer to the walls.
 fn guide_config(config: &DriveConfig) -> Result<GuideConfig, DriveError> {
-    let mut guide = check_route(&config.route)?;
+    let mut guide = tuning::guide(&config.route)?;
     if config.route.margin_m.is_none() {
         guide.margin = Length::new::<centimeter>(MARGIN);
     }

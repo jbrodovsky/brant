@@ -28,6 +28,11 @@ pub(crate) struct Limits {
     pub(crate) nearness: f64,
     pub(crate) alignment: f64,
     pub(crate) interval: f64,
+    /// How many speeds and how many turn rates are tried in each step.
+    pub(crate) speeds: u32,
+    pub(crate) turns: u32,
+    /// How far ahead each is followed, in seconds.
+    pub(crate) ahead: f64,
 }
 
 /// How a robot should move.
@@ -53,7 +58,10 @@ impl Limits {
 
     /// Whether it can be checked in few enough parts that the robot gets past everything.
     pub(crate) fn can_be_checked(&self) -> bool {
-        let longest = self.stopping(self.speed).max(self.stopping_turn(self.turn)).max(AHEAD);
+        let longest = self
+            .stopping(self.speed)
+            .max(self.stopping_turn(self.turn))
+            .max(self.ahead);
         self.parts(self.speed * longest, self.turn * longest) < MOST_PARTS
     }
 
@@ -68,7 +76,7 @@ impl Limits {
 
     /// As far from the robot as this, something can matter to it in the next moment.
     pub(crate) fn view(&self) -> f64 {
-        self.outline.largest() + self.speed * self.stopping(self.speed).max(AHEAD) + self.room.max(PLENTY)
+        self.outline.largest() + self.speed * self.stopping(self.speed).max(self.ahead) + self.room.max(PLENTY)
     }
 
     /// Into how many parts a way of this many metres, with a turn by this many radians, is divided to see if anything is too close to it.
@@ -101,11 +109,7 @@ pub(crate) enum Drive {
     Arrived,
 }
 
-/// How many speeds and how many turn rates are tried in each step.
-const SPEEDS: u32 = 7;
-const TURNS: u32 = 21;
-/// How far ahead each is followed, in seconds, and in how many parts at least.
-const AHEAD: f64 = 1.5;
+/// Each way ahead is followed in so many parts at least.
 const PARTS: u32 = 10;
 /// A robot that needs more parts than this is refused. It drives more than a hundred times its own size in each step.
 const MOST_PARTS: u32 = 1000;
@@ -120,7 +124,7 @@ const SLOWING: f64 = 1.5;
 
 /// Drives a robot that can turn on the spot along the fastest way to a goal.
 ///
-/// In each step, it tries some 150 ways to go on for the next moment, each a short arc that the robot can really drive. It leaves
+/// In each step, it tries many ways to go on for the next moment, 147 by default, each a short arc that the robot can really drive. It leaves
 /// out all on which it couldn't stop before the next obstacle, and takes the one that ends nearest to the goal along the
 /// [`Ways`]. This is the dynamic window approach (Fox, Burgard and Thrun, 1997).
 ///
@@ -276,7 +280,7 @@ impl Driver {
     /// The points that the robot could get to in the next moment, the nearest first.
     fn near(&self, seen: &[Vector2<f64>]) -> Vec<Seen> {
         let limits = &self.limits;
-        let reach = limits.speed * limits.stopping(limits.speed).max(AHEAD) + limits.room.max(PLENTY);
+        let reach = limits.speed * limits.stopping(limits.speed).max(limits.ahead) + limits.room.max(PLENTY);
         let largest = limits.outline.largest();
         let near = seen.iter().map(|point| Seen {
             point: *point,
@@ -305,8 +309,9 @@ impl Driver {
         let fastest = (speed + limits.faster * limits.interval).min(most).max(slowest);
         let change = limits.turning * limits.interval;
         let (left, right) = ((turn - change).max(-limits.turn), (turn + change).min(limits.turn));
-        let speeds = (0..SPEEDS).map(|step| between(slowest, fastest, step, SPEEDS));
-        let choices = speeds.flat_map(|speed| (0..TURNS).map(move |step| (speed, between(left, right, step, TURNS))));
+        let turns = limits.turns;
+        let speeds = (0..limits.speeds).map(|step| between(slowest, fastest, step, limits.speeds));
+        let choices = speeds.flat_map(|speed| (0..turns).map(move |step| (speed, between(left, right, step, turns))));
         let good = choices.filter(|choice| {
             // It may always get slower.
             let is_slow_enough = choice.0 <= slowest || self.keeps_to(rules, *choice, robot);
@@ -378,7 +383,7 @@ impl Driver {
 
     /// How much room there is around the robot if it goes on like this for a moment, in metres.
     fn room_after(&self, (speed, turn): (f64, f64), near: &[Seen]) -> f64 {
-        let robot = Robot::after(speed, turn, AHEAD);
+        let robot = Robot::after(speed, turn, self.limits.ahead);
         let distances = near.iter().map(|seen| self.distance(&robot, seen));
         distances.fold(PLENTY, f64::min)
     }
@@ -389,9 +394,10 @@ impl Driver {
         let mut last = Robot::after(0.0, 0.0, 0.0);
         let mut free = 0_u32;
         let room = self.limits.room.min(self.closest(near));
-        let parts = self.limits.parts(speed * AHEAD, turn * AHEAD);
+        let ahead = self.limits.ahead;
+        let parts = self.limits.parts(speed * ahead, turn * ahead);
         for part in 1..=parts {
-            let time = AHEAD * f64::from(part) / f64::from(parts);
+            let time = ahead * f64::from(part) / f64::from(parts);
             let next = Robot::after(speed, turn, time);
             let mut within = within(near, self.limits.room, speed * time);
             if within.any(|seen| self.distance(&next, seen) < room.min(seen.distance)) {
@@ -412,7 +418,7 @@ impl Driver {
             let way = last.turned.inverse() * (robot.turned.inverse() * way);
             libm::atan2(way.y, way.x).abs()
         });
-        let cut_short = AHEAD * f64::from(parts.saturating_sub(free)) / f64::from(parts);
+        let cut_short = ahead * f64::from(parts.saturating_sub(free)) / f64::from(parts);
         Some(seconds + OFF_THE_WAY * off + cut_short)
     }
 }

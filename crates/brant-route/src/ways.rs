@@ -290,6 +290,9 @@ mod tests {
         nearness: 0.05,
         alignment: 0.05,
         interval: 0.1,
+        speeds: 7,
+        turns: 21,
+        ahead: 1.5,
     };
 
     /// A room of 5 by 8 m. A wall runs through it 4 m from the west, from the south up to `gap` metres before the north.

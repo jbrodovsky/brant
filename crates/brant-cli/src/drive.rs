@@ -69,22 +69,22 @@ mod sensors;
 mod summary;
 mod sweep;
 pub(crate) mod timing;
+mod tuning;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use brant_flight::{CollisionGuard, CollisionGuardConfig, ControlFault, Echo, RobotShape, SpeedTurn};
 use brant_map::{MapRecord, OccupancyGrid, PoseHistory, ScanPoints};
-use brant_route::{Guide, GuideConfig, Lane, Layer, Progress, Rule, Speeds, Traffic, Zone};
+use brant_route::{Guide, Lane, Layer, Progress, Rule, Speeds, Traffic, Zone};
 use brant_world::{
     FloorPlan, LidarConfig, LidarRobot, MotionSensors, Scan, Seen, Surroundings, Touched, position, seen_from,
 };
 use strapdown::nalgebra::{Rotation2, Vector2};
 use strapdown::uom::si::angle::{degree, radian};
 use strapdown::uom::si::angular_velocity::radian_per_second;
-use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, Time, Velocity};
+use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, Velocity};
 use strapdown::uom::si::length::{centimeter, meter};
-use strapdown::uom::si::time::second;
 use strapdown::uom::si::velocity::meter_per_second;
 use strapdown::{
     Estimator, Geodetic, MeasurementReport, Micros, NavError, PlanarNavigator, PlanarPose, PlanarStart, SensorEvent,
@@ -94,7 +94,8 @@ use strapdown_physics::Seed;
 
 use crate::around;
 use crate::config::{
-    DriveFile, DriveRouteConfig, DriveSource, LaneConfig, MapConfig, MavlinkConfig, Output, SignalsConfig, ZoneConfig,
+    DriveFile, DriveRouteConfig, DriveSource, LaneConfig, LocalizationConfig, ManoeuvresConfig, MapConfig,
+    MappingConfig, MavlinkConfig, Output, SignalsConfig, ZoneConfig,
 };
 use crate::extension::{Extension, RunStart, Table};
 use crate::fly::Sources;
@@ -112,7 +113,7 @@ pub use summary::{DockSummary, DriveSummary, FloorSummary, GoalSummary, GuardSum
 pub(crate) use summary::{why_gave_up, why_gave_up_dock};
 pub use sweep::{Area, Sweep};
 
-use finder::{Finder, Fixes};
+use finder::{Finder, Fixes, Tuning};
 use pilot::Pilot;
 use recorder::Recorder;
 use summary::ErrorTotal;
@@ -170,8 +171,14 @@ pub struct DriveConfig {
     /// The ground station that commands the robot, in place of the goals. It then waits at its start until somebody there arms it, and
     /// drives on a mission or as a joystick says, with its collision guard on. It maps what it sees on the way.
     pub mavlink: Option<MavlinkConfig>,
-    /// Route planning preferences for driving on the map.
+    /// How it plans its way on the map and drives along it.
     pub route: DriveRouteConfig,
+    /// How it makes its map.
+    pub mapping: MappingConfig,
+    /// How it finds itself on a map that it has.
+    pub localization: LocalizationConfig,
+    /// How its autopilot drives the mission of a ground station, and when the robot counts as still.
+    pub manoeuvres: ManoeuvresConfig,
     /// What shows the robot how it moves.
     pub motion: MotionSensors,
     /// What lidar the robot has.
@@ -279,8 +286,6 @@ impl TryFrom<&DriveFile> for DriveConfig {
         let plan = dock::with_dock(plan, file.dock.as_ref())?;
         let sensors = file.sensors_on_board();
         let surroundings = around::read_on_level_ground(surroundings.as_deref())?;
-        let route = file.route.unwrap_or_default();
-        check_route(&route)?;
         let goals = file.goal.iter().map(|goal| Vector2::new(goal.north_m, goal.east_m));
         Ok(Self {
             origin: place::origin(file)?,
@@ -299,7 +304,10 @@ impl TryFrom<&DriveFile> for DriveConfig {
             cover: file.cover.as_ref().map(Sweep::try_from).transpose()?,
             dock: file.dock.as_ref().map(Dock::try_from).transpose()?,
             mavlink: file.mavlink.clone(),
-            route,
+            route: file.route.unwrap_or_default(),
+            mapping: file.mapping.unwrap_or_default(),
+            localization: file.localization.unwrap_or_default(),
+            manoeuvres: file.manoeuvres.unwrap_or_default(),
             motion: sensors::motion(&sensors)?,
             lidar: sensors::lidar(&sensors)?,
             seed: *seed,
@@ -314,34 +322,6 @@ impl DriveConfig {
     fn plane(&self) -> TangentPlane {
         self.origin.map_or_else(TangentPlane::local, TangentPlane::new)
     }
-}
-
-/// Checks the optional `[route]` settings and converts them to a [`GuideConfig`].
-fn check_route(route: &DriveRouteConfig) -> Result<GuideConfig, DriveError> {
-    let positive = |key: &str, value: Option<f64>| -> Result<Option<f64>, DriveError> {
-        match value {
-            None => Ok(None),
-            Some(number) if number.is_finite() && number > 0.0 => Ok(Some(number)),
-            Some(_) => Err(DriveError::Sensor {
-                section: "[route]".to_owned(),
-                problem: format!("{key}: it must be finite and more than zero"),
-            }),
-        }
-    };
-    let mut config = GuideConfig::new(LidarRobot::radius());
-    if let Some(clearance_m) = positive("clearance_m", route.clearance_m)? {
-        config.room = Length::new::<meter>(clearance_m);
-    }
-    if let Some(margin_m) = positive("margin_m", route.margin_m)? {
-        config.margin = Length::new::<meter>(margin_m);
-    }
-    if let Some(speed_m_s) = positive("speed_m_s", route.speed_m_s)? {
-        config.speed = Velocity::new::<meter_per_second>(speed_m_s);
-    }
-    if let Some(patience_s) = positive("patience_s", route.patience_s)? {
-        config.patience = Time::new::<second>(patience_s);
-    }
-    Ok(config)
 }
 
 fn zone(config: &ZoneConfig) -> Result<Zone, NavError> {
@@ -480,18 +460,25 @@ impl<'a> Drive<'a> {
     fn new(config: &DriveConfig, sources: Sources, between: &'a mut Between<'a>) -> Result<Self, DriveError> {
         let (plan, plane, seed) = (&config.plan, config.plane(), Seed::single(config.seed));
         let start = config.start.pose(plan)?;
+        let manoeuvres = tuning::manoeuvres(&config.manoeuvres)?;
+        let tuning = Tuning {
+            mapper: tuning::mapper(&config.mapping)?,
+            localizer: tuning::localizer(&config.localization)?,
+        };
         let finder = match &config.start {
-            DriveStart::EmptyMap => Finder::mapping(&start)?,
-            DriveStart::SavedMap { map, .. } if is_record(map) => Finder::on_a_record(MapRecord::load(map)?, &start)?,
-            DriveStart::SavedMap { map, .. } => Finder::on_a_map(OccupancyGrid::load(map)?, &start)?,
+            DriveStart::EmptyMap => Finder::mapping(&start, tuning)?,
+            DriveStart::SavedMap { map, .. } if is_record(map) => {
+                Finder::on_a_record(MapRecord::load(map)?, &start, tuning)?
+            }
+            DriveStart::SavedMap { map, .. } => Finder::on_a_map(OccupancyGrid::load(map)?, &start, tuning)?,
         };
         let motion = config.motion.navigator_on(plane, start)?;
         let (sensors, lidar) = sources.limit_robot(config.motion, config.lidar);
         let mut robot = LidarRobot::on_plane(plan.clone(), plane, lidar, &sensors, seed)?;
         robot.put_among(&config.surroundings);
         let pilot = match &config.mavlink {
-            Some(mavlink) => Pilot::wait_for(mavlink, robot.wheels(), &config.motion, plane, &start)?,
-            None => Pilot::arm(robot.wheels(), &config.motion, plane, &start)?,
+            Some(mavlink) => Pilot::wait_for(mavlink, manoeuvres, robot.wheels(), &config.motion, plane, &start)?,
+            None => Pilot::arm(manoeuvres, robot.wheels(), &config.motion, plane, &start)?,
         };
         let recorder = Recorder::create(&config.output, &config.motion, &plane, &motion.solution())?;
         let mut drive = Self {
@@ -848,7 +835,7 @@ impl<'a> Drive<'a> {
 
     /// A guide on its map, with the zones and lanes of `config`.
     fn guide(&mut self, config: &DriveConfig) -> Result<Guide, DriveError> {
-        let guide = Guide::new(self.finder.map()?, check_route(&config.route)?)?;
+        let guide = Guide::new(self.finder.map()?, tuning::guide(&config.route)?)?;
         Ok(guide.with_layers(layers(config)).with_lanes(config.lanes.clone()))
     }
 
@@ -956,7 +943,7 @@ fn pose_at(place: Vector2<f64>) -> PlanarPose {
 /// # Examples
 ///
 /// ```no_run
-/// use brant_cli::config::{DriveRouteConfig, Output};
+/// use brant_cli::config::{DriveRouteConfig, LocalizationConfig, ManoeuvresConfig, MappingConfig, Output};
 /// use brant_cli::drive::{DriveConfig, DriveError, DriveStart, run};
 /// use brant_world::{FloorPlan, LidarConfig, MotionSensors, Surroundings};
 /// use strapdown::nalgebra::Vector2;
@@ -974,6 +961,9 @@ fn pose_at(place: Vector2<f64>) -> PlanarPose {
 ///     mavlink: None,
 ///     signals: None,
 ///     route: DriveRouteConfig::default(),
+///     mapping: MappingConfig::default(),
+///     localization: LocalizationConfig::default(),
+///     manoeuvres: ManoeuvresConfig::default(),
 ///     motion: MotionSensors::wheels(),
 ///     lidar: LidarConfig::small(),
 ///     seed: 1,
@@ -1150,6 +1140,9 @@ impl Drive<'_> {
 
 /// What can be said to be wrong before anything drives.
 pub(crate) fn check(config: &DriveConfig) -> Result<(), DriveError> {
+    tuning::mapper(&config.mapping)?;
+    tuning::localizer(&config.localization)?;
+    tuning::manoeuvres(&config.manoeuvres)?;
     if let Some(mavlink) = &config.mavlink {
         if !config.goals.is_empty() {
             return Err(DriveError::GoalsAndGroundStation);
@@ -1185,7 +1178,7 @@ pub(crate) fn check(config: &DriveConfig) -> Result<(), DriveError> {
         return Err(DriveError::GoalNotFinite { number, goal: *goal });
     }
     // A drive that stops while it maps would never get to use the settings, and wouldn't say that they are wrong.
-    check_route(&config.route).map(drop)
+    tuning::guide(&config.route).map(drop)
 }
 
 #[cfg(test)]
@@ -1194,7 +1187,7 @@ mod tests {
         Drive, DriveConfig, DriveError, DriveStart, LONGEST_MAPPING, Rule, SpeedTurn, Stopped, Zone, longest_mapping,
         run, run_with,
     };
-    use crate::config::{DriveRouteConfig, MavlinkConfig, Output};
+    use crate::config::{DriveRouteConfig, LocalizationConfig, ManoeuvresConfig, MappingConfig, MavlinkConfig, Output};
     use crate::fly::Sources;
     use crate::person::{Person, stay};
     use brant_mavlink::mavlink::dialects::common::{MavCmd, MavFrame};
@@ -1223,6 +1216,9 @@ mod tests {
             dock: None,
             mavlink: None,
             route: DriveRouteConfig::default(),
+            mapping: MappingConfig::default(),
+            localization: LocalizationConfig::default(),
+            manoeuvres: ManoeuvresConfig::default(),
             motion: MotionSensors::wheels(),
             lidar: LidarConfig::small(),
             seed: 1,
@@ -1411,7 +1407,7 @@ mod tests {
     fn a_ground_station_and_a_route_do_not_go_together() {
         let mut config = in_a_cell("route_by_hand");
         config.mavlink = Some(MavlinkConfig::default());
-        config.route.speed_m_s = Some(0.3);
+        config.route.speed_m_s = 0.3;
         let error = run(&config).unwrap_err().to_string();
         assert!(error.contains("[route]"), "{error}");
     }

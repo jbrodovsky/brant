@@ -33,8 +33,8 @@ use strapdown_cli::table::table;
 use strapdown_physics::{ImuErrors, VehicleId};
 
 use super::summary::ErrorTotal;
-use super::{DriveError, HISTORY, ScanRecord, picture, sensors};
-use crate::config::{DriveFile, DriveSource, Output};
+use super::{DriveError, HISTORY, ScanRecord, picture, sensors, tuning};
+use crate::config::{DriveFile, DriveSource, MappingConfig, Output};
 use crate::results::is_same_file;
 use crate::size::Size;
 
@@ -48,6 +48,8 @@ pub struct DriveReplayConfig {
     pub path: PathBuf,
     /// Optional IMU noise settings (from `[sensors]`), used when the log contains IMU events.
     pub imu: Option<ImuErrors>,
+    /// How the map is made.
+    pub mapping: MappingConfig,
     /// Where `replay.mcap`, `map.yaml`, `map.pgm`, and `track.svg` go.
     pub output: Output,
 }
@@ -64,6 +66,7 @@ impl TryFrom<&DriveFile> for DriveReplayConfig {
         Ok(Self {
             path: path.clone(),
             imu,
+            mapping: file.mapping.unwrap_or_default(),
             output: file.output.clone(),
         })
     }
@@ -122,7 +125,12 @@ struct ReplayState {
 }
 
 impl ReplayState {
-    fn from_start(plane: TangentPlane, state: &StartState, imu: Option<ImuErrors>) -> Result<Self, DriveError> {
+    fn from_start(
+        plane: TangentPlane,
+        state: &StartState,
+        imu: Option<ImuErrors>,
+        mapper: MapperConfig,
+    ) -> Result<Self, DriveError> {
         let pose = planar_pose(&plane, &state.position, &state.attitude);
         let start = PlanarStart {
             time: state.time,
@@ -142,7 +150,7 @@ impl ReplayState {
             plane,
             motion: PlanarNavigator::new(config, start)?,
             history: PoseHistory::new(HISTORY),
-            mapper: Mapper::new(&pose, MapperConfig::default())?,
+            mapper: Mapper::new(&pose, mapper)?,
         })
     }
 }
@@ -269,7 +277,8 @@ pub fn run(config: &DriveReplayConfig) -> Result<DriveReplaySummary, DriveError>
                 } else {
                     TangentPlane::new(Geodetic::from_ecef(&start_state.position)?)
                 };
-                let initialized = ReplayState::from_start(plane, &start_state, config.imu)?;
+                let initialized =
+                    ReplayState::from_start(plane, &start_state, config.imu, tuning::mapper(&config.mapping)?)?;
                 way.push(position(&initialized.motion.pose()));
                 writer.log.write(vehicle, &LogItem::Start(start_state))?;
                 state = Some(initialized);

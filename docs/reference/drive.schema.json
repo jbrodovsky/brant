@@ -499,43 +499,96 @@
       "additionalProperties": {
         "not": {}
       },
-      "description": "Route planning preferences for driving on the map.",
+      "description": "How a robot plans its way on the map, and how it drives along it.\n\nIt is what a [`GuideConfig`](brant_route::GuideConfig) has, for a robot of the shape that it has here.",
       "properties": {
-        "clearance_m": {
-          "default": null,
-          "description": "How close the robot may come to walls and closed zones, in metres. `None` uses the guide's default (0.05 m).\nUnit: metres. Default: omitted; see the description for its effect.",
+        "acceleration_m_s2": {
+          "default": 0.5,
+          "description": "How fast it gets faster.\nUnit: m/s². Default: `0.5`.",
           "format": "double",
-          "type": [
-            "number",
-            "null"
-          ]
+          "type": "number"
+        },
+        "alignment_deg": {
+          "default": 3.0,
+          "description": "At a goal with a heading, such as before its dock, it turns until it points there to this angle.\nUnit: degrees. Default: `3.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "braking_m_s2": {
+          "default": 1.0,
+          "description": "How fast it gets slower. It counts on this to stop in time, so take what it reaches on every floor.\nUnit: m/s². Default: `1.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "clearance_m": {
+          "default": 0.05,
+          "description": "How close the robot may come to walls and closed zones.\nUnit: metres. Default: `0.05`.",
+          "format": "double",
+          "type": "number"
+        },
+        "look_ahead_s": {
+          "default": 1.5,
+          "description": "How far ahead it follows each of them. The farther, the longer it takes to its goals: in the office, 3 s add about\n6 s to each way.\nUnit: seconds. Default: `1.5`.",
+          "format": "double",
+          "type": "number"
         },
         "margin_m": {
           "default": null,
-          "description": "How much room to each side the robot prefers when choosing a way, in metres. `None` uses the guide's default\n(0.25 m).\nUnit: metres. Default: omitted; see the description for its effect.",
+          "description": "How much room to each side the robot prefers when it chooses a way. It goes through narrower places too, but takes a detour if\nthat isn't much longer. `None` is 0.25 m, and 0.1 m while it sweeps the floor.\nUnit: metres. Default: omitted; see the description for its effect.",
           "format": "double",
           "type": [
             "number",
             "null"
           ]
+        },
+        "nearness_m": {
+          "default": 0.05,
+          "description": "It has arrived when it is this near to a goal.\nUnit: metres. Default: `0.05`.",
+          "format": "double",
+          "type": "number"
         },
         "patience_s": {
-          "default": null,
-          "description": "How long the robot tries without getting nearer to a goal before giving it up, in seconds. `None` uses the\nguide's default (10.0 s).\nUnit: seconds. Default: omitted; see the description for its effect.",
+          "default": 10.0,
+          "description": "How long it tries without getting nearer to a goal before it gives that up.\nUnit: seconds. Default: `10.0`.",
           "format": "double",
-          "type": [
-            "number",
-            "null"
-          ]
+          "type": "number"
+        },
+        "replan_s": {
+          "default": 0.5,
+          "description": "How often it looks for a new way.\nUnit: seconds. Default: `0.5`.",
+          "format": "double",
+          "type": "number"
         },
         "speed_m_s": {
-          "default": null,
-          "description": "How fast the robot drives at most, in m/s. `None` uses the guide's default (0.5 m/s).\nUnit: m/s. Default: omitted; see the description for its effect.",
+          "default": 0.5,
+          "description": "How fast the robot drives at most.\nUnit: m/s. Default: `0.5`.",
           "format": "double",
-          "type": [
-            "number",
-            "null"
-          ]
+          "type": "number"
+        },
+        "speeds_tried": {
+          "default": 7,
+          "description": "How many speeds it tries in each step, evenly spread over what it can reach until the next scan. From 3 to 100. With many, each step takes\nlonger. With few, the robot is slower, and may not get to its goal at all.\nUnit: none (dimensionless or a table). Default: `7`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "turn_acceleration_rad_s2": {
+          "default": 3.0,
+          "description": "How fast its turning changes.\nUnit: rad/s². Default: `3.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "turn_rate_rad_s": {
+          "default": 1.0,
+          "description": "How fast it turns at most. Its autopilot never lets it turn faster than 2 rad/s.\nUnit: rad/s. Default: `1.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "turns_tried": {
+          "default": 21,
+          "description": "How many turn rates it tries with each of these speeds. From 3 to 100.\nUnit: none (dimensionless or a table). Default: `21`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
         }
       },
       "type": "object"
@@ -1585,6 +1638,39 @@
       },
       "type": "object"
     },
+    "LocalizationConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "How a robot finds itself on a map that it has: the one of `[map]`, or its own once that stays as it is.\n\nIt is what a [`LocalizerConfig`](brant_map::LocalizerConfig) has.",
+      "properties": {
+        "drift_m": {
+          "default": 0.05,
+          "description": "How far the wheels or the camera are off after a metre, as a standard deviation. After four metres it is twice that.\nUnit: metres. Default: `0.05`.",
+          "format": "double",
+          "type": "number"
+        },
+        "heading_drift_deg": {
+          "default": 1.5,
+          "description": "How far their heading is off after a metre or a turn of one radian.\nUnit: degrees. Default: `1.5`.",
+          "format": "double",
+          "type": "number"
+        },
+        "map_error_m": {
+          "default": 0.02,
+          "description": "How far the walls of the map may be off, as a standard deviation. No position is said to be better than this.\nUnit: metres. Default: `0.02`.",
+          "format": "double",
+          "type": "number"
+        },
+        "smallest_overlap": {
+          "default": 0.5,
+          "description": "At least this part of what the lidar sees has to be on the walls of the map for the robot to find itself. More than 0, and at most 1. The\nmore furniture isn't on the map, the lower this has to be. The lower it is, the more easily the robot takes a place for another.\nUnit: none (dimensionless or a table). Default: `0.5`.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
     "MagConfig": {
       "additionalProperties": {
         "not": {}
@@ -1640,6 +1726,51 @@
         }
       ]
     },
+    "ManoeuvresConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "How the autopilot of a robot drives a mission, and when it takes the robot to stand still.\n\nIt is what [`DifferentialRobotManoeuvres`](brant_flight::DifferentialRobotManoeuvres) has. The first three only count with `[mavlink]`: on the\nway to a `[[goal]]`, `[route]` says how the robot drives.",
+      "properties": {
+        "arrival_distance_m": {
+          "default": 0.1,
+          "description": "It has arrived when it is closer to a place than this. Take at least four times what the position of the navigation usually jumps at a\nfix, or the robot turns round and round to get there.\nUnit: metres. Default: `0.1`.",
+          "format": "double",
+          "type": "number"
+        },
+        "line_speed_m_s": {
+          "default": 0.5,
+          "description": "The speed along a line of a mission.\nUnit: m/s. Default: `0.5`.",
+          "format": "double",
+          "type": "number"
+        },
+        "slowing_time_s": {
+          "default": 1.0,
+          "description": "Near the end of a line, the robot is so slow that it would take this long at its speed to get there.\nUnit: seconds. Default: `1.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "still_speed_m_s": {
+          "default": 0.2,
+          "description": "Slower than this, it counts as still. By a camera alone, the velocity of a robot that stands is off by up to 0.12 m/s.\nUnit: m/s. Default: `0.2`.",
+          "format": "double",
+          "type": "number"
+        },
+        "still_time_s": {
+          "default": 1.0,
+          "description": "For how long it has to be close to a place to have arrived, and still until it is disarmed.\nUnit: seconds. Default: `1.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "waiting_time_s": {
+          "default": 10.0,
+          "description": "For how long it waits for its navigation to come back before it is disarmed.\nUnit: seconds. Default: `10.0`.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
     "MapConfig": {
       "additionalProperties": {
         "not": {}
@@ -1684,6 +1815,63 @@
         "east_m",
         "heading_deg"
       ],
+      "type": "object"
+    },
+    "MappingConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "How a robot makes a map with its lidar.\n\nIt is what a [`MapperConfig`](brant_map::MapperConfig) has. It also counts for the replay of a drive.",
+      "properties": {
+        "cell_m": {
+          "default": 0.05,
+          "description": "The side of a cell of the map. A `map.yaml` that the robot already has keeps its own cells.\nUnit: metres. Default: `0.05`.",
+          "format": "double",
+          "type": "number"
+        },
+        "drift_m": {
+          "default": 0.05,
+          "description": "How far the wheels or the camera are off after a metre, as a standard deviation. After four metres it is twice that. It counts where\nthe walls don't show how the robot moves.\nUnit: metres. Default: `0.05`.",
+          "format": "double",
+          "type": "number"
+        },
+        "heading_drift_deg": {
+          "default": 1.5,
+          "description": "How far their heading is off after a metre or a turn of one radian.\nUnit: degrees. Default: `1.5`.",
+          "format": "double",
+          "type": "number"
+        },
+        "hit_probability": {
+          "default": 0.7,
+          "description": "How probable it is that something is in a cell if a beam ends in it and nothing else is known. More than 0.5.\nUnit: none (dimensionless or a table). Default: `0.7`.",
+          "format": "double",
+          "type": "number"
+        },
+        "miss_probability": {
+          "default": 0.42,
+          "description": "How probable it is that something is in a cell if a beam goes through it and nothing else is known. Less than 0.5.\nUnit: none (dimensionless or a table). Default: `0.42`.",
+          "format": "double",
+          "type": "number"
+        },
+        "smallest_loop_m": {
+          "default": 10.0,
+          "description": "The robot looks for places where it was before, but not for those that it left less than this way ago.\nUnit: metres. Default: `10.0`.",
+          "format": "double",
+          "type": "number"
+        },
+        "smallest_overlap": {
+          "default": 0.7,
+          "description": "Each scan is compared with an older one until less than this part of its points is on the same walls. More than 0, and at most 1.\nUnit: none (dimensionless or a table). Default: `0.7`.",
+          "format": "double",
+          "type": "number"
+        },
+        "surest_probability": {
+          "default": 0.97,
+          "description": "No cell counts as taken with more than this probability, or as free with more than this. The nearer to 1, the longer the map holds on to\nsomething that has gone.\nUnit: none (dimensionless or a table). Default: `0.97`.",
+          "format": "double",
+          "type": "number"
+        }
+      },
       "type": "object"
     },
     "MavlinkConfig": {
@@ -3375,6 +3563,30 @@
       },
       "type": "array"
     },
+    "localization": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/LocalizationConfig"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "How it finds itself on a map that it has.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+    },
+    "manoeuvres": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/ManoeuvresConfig"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "How its autopilot drives the mission of a ground station, and when the robot counts as still.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+    },
     "map": {
       "anyOf": [
         {
@@ -3386,6 +3598,18 @@
       ],
       "default": null,
       "description": "A previously saved map, and optionally the robot's start on it.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+    },
+    "mapping": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/MappingConfig"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "How it makes its map.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
     },
     "mavlink": {
       "anyOf": [
@@ -3437,7 +3661,7 @@
         }
       ],
       "default": null,
-      "description": "Route planning preferences for driving on the map.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+      "description": "How the robot plans its way on the map and drives along it.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
     },
     "sensors": {
       "anyOf": [
