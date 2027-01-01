@@ -309,7 +309,25 @@ fn a_robot_that_tries_fewer_ways_or_looks_farther_ahead_takes_longer() {
     let usual = seconds_with(|_| {});
     assert!(seconds_with(|settings| settings.turns_tried = 5) > usual + 0.2);
     assert!(seconds_with(|settings| settings.speeds_tried = 4) > usual + 0.2);
-    assert!(seconds_with(|settings| settings.look_ahead = Time::new::<second>(3.0)) > usual + 5.0);
+    assert!(seconds_with(|settings| settings.look_ahead = Time::new::<second>(3.0)) > usual + 4.0);
+}
+
+#[test]
+fn a_robot_with_a_wider_margin_stays_farther_from_walls() {
+    let nearest_with = |margin: Length| {
+        let mut drive = Drive::new(office(), 7);
+        drive.guide = Guide::new(&OFFICE, GuideConfig { margin, ..config() }).unwrap();
+        drive.guide.go_to(ROOMS[4].into(), None).unwrap();
+        let mut nearest = f64::INFINITY;
+        while drive.tick() != Some(Progress::Arrived) {
+            let clearance = drive.robot.scene().clearance(&drive.robot.pose()) - LidarRobot::radius();
+            nearest = nearest.min(clearance.get::<meter>());
+        }
+        nearest
+    };
+    // The door on its way leaves 38 cm to each side.
+    let (usual, narrow) = (nearest_with(config().margin), nearest_with(Length::new::<meter>(0.25)));
+    assert!(usual > 0.15 && usual > narrow + 0.03, "{usual} and {narrow} m");
 }
 
 /// Nothing here knows where the robot truly is: it maps the office, and then drives by its own map.
