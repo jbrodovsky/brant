@@ -25,7 +25,7 @@ from the repository, which does need one:
 uv pip install ./python
 ```
 
-The guide has [a page about it](../docs/guides/cli/python.md), and `examples/drift.ipynb` goes from a public log to a plot of the drift.
+The guide has [a page about it](https://jbrodovsky.github.io/brant/guides/cli/python/), and `examples/drift.ipynb` goes from a public log to a plot of the drift.
 `just python` in the repository builds it and runs its checks.
 
 ## License

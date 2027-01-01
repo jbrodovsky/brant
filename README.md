@@ -151,6 +151,7 @@ commands are for Ubuntu, and the recipes need a Linux with bash and coreutils, f
 
 | Tool | Recipes that need it | Install |
 |---|---|---|
+| Python 3 and [jq](https://jqlang.org) | `just release-scripts` | `sudo apt install python3 jq` |
 | [just](https://github.com/casey/just) | all of them | `cargo install --locked just` |
 | [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) 0.19 or newer | `just deny`, `just audit` | `cargo install --locked cargo-deny` |
 | [uv](https://docs.astral.sh/uv/) | `just user-guide`, `just viewer`, `just python`, `just scoreboard-check`, `just serve`, `just view`, `just scoreboard`, `just fmt-fix` | from its site |
