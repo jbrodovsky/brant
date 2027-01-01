@@ -65,6 +65,7 @@ impl strapdown_cli::replay::OwnBlock<1> for RangeOffset {
     type Measurement = Range;
 
     const SEEN_WITH: &'static [strapdown::StateBlock] = &[strapdown::StateBlock::Position];
+    const SOURCES: &'static [SourceId] = &[RADIO];
 }
 // --8<-- [end:config]
 
