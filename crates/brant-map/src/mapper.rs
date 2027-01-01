@@ -9,7 +9,8 @@ use strapdown::{Micros, NavError, PlanarPose};
 use crate::drift::Drift;
 use crate::error::check_positive;
 use crate::graph::Graph;
-use crate::loops::LoopSearch;
+use crate::loops::{LoopSearch, UNKNOWN};
+use crate::matching::covariance_of;
 use crate::place::{Place, Uncertain};
 use crate::record::{Kept, View};
 use crate::{
@@ -90,7 +91,7 @@ const JUST_NOW: usize = 3;
 /// it was before, it recognizes the walls, and spreads the error that has built up over the whole way. So the map changes then.
 ///
 /// A place that only looks like an earlier one must not bend the map. So a match counts only if it is clearly the best one, if
-/// the robot can have got there, and if several in a row agree. If later ones contradict it, it is taken back.
+/// the robot can have got there, if several in a row agree, and if nowhere else fits as well. If later ones contradict it, it is taken back.
 ///
 /// # The autopilot sees no jump
 ///
@@ -252,12 +253,24 @@ impl Mapper {
         });
     }
 
-    /// Where the robot has recognized an earlier place, it is as sure of where it is as it was there.
+    /// Where the robot has recognized an earlier place, it is as sure of where it is as it was there, but for what the walls don't
+    /// show: along a single wall, it may still be anywhere.
     fn notice_return(&mut self) {
         let newest = self.record.graph.last();
         let oldest = newest.saturating_sub(JUST_NOW);
-        let known = self.record.graph.loops().iter().filter(|link| link.to >= oldest);
-        let known = known.filter_map(|link| self.adrift_at.get(link.from)).copied();
+        let graph = &self.record.graph;
+        let known = graph.believed_loops().filter(|link| link.to >= oldest);
+        let known = known.filter_map(|link| {
+            let earlier = Uncertain {
+                place: graph.place(link.from),
+                covariance: *self.adrift_at.get(link.from)?,
+            };
+            let seen = Uncertain {
+                place: link.moved,
+                covariance: covariance_of(&link.information, UNKNOWN),
+            };
+            Some(earlier.then(&seen).covariance)
+        });
         let surest = known.fold(self.adrift.covariance, |surest, other| {
             if other.trace() < surest.trace() { other } else { surest }
         });
