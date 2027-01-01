@@ -89,7 +89,8 @@ It is the slowest one while the vehicle was armed. After the landing, the autopi
 
 ## Limits
 
-- **No real board has flown this yet.** The emulator shows that the program fits and calculates the same. It knows nothing of caches or of how many cycles
+- **No real board has flown this yet.** The emulator shows that the program calculates the same. It has 16 MB of RAM. With the 512 kB of an STM32H743, both demo missions
+  still flew with `delayed_horizon`. It knows nothing of caches or of how many cycles
   an instruction takes, so its MHz are only a guide: a real Cortex-M7 can do two instructions in one cycle, and can wait many cycles for one. Only a board says whether a step is done in time.
 - **The chip is given what the sensors measured.** Drivers, interrupts and wiring aren't part of it.
 - It takes multirotors and fixed-wings on the Earth, with one IMU, one GNSS receiver and the extended Kalman filter, `ekf`. Whatever else a config asks for
