@@ -230,7 +230,7 @@ fn baro_errors(config: &BaroConfig) -> Result<BaroErrors, FlightError> {
     })
 }
 
-fn mag_errors(config: &MagConfig) -> Result<MagErrors, FlightError> {
+pub(crate) fn mag_errors(config: &MagConfig) -> Result<MagErrors, FlightError> {
     let section = Section::new("[sensors.mag]");
     let standard = MagErrors {
         noise: MagneticFluxDensity::new::<microtesla>(0.5),

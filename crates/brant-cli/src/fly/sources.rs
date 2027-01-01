@@ -3,7 +3,7 @@
 use brant_world::{LidarConfig, MotionSensors};
 use strapdown::uom::si::{acceleration, angular_velocity};
 use strapdown::{AccelBiasWalk, AccelNoise, Covariance, FixVelocity, GyroBiasWalk, GyroNoise, SensorSample};
-use strapdown_physics::{GnssErrors, ImuErrors, OdometryErrors, SensorErrors};
+use strapdown_physics::{GnssErrors, ImuErrors, MagErrors, OdometryErrors, SensorErrors};
 
 use super::local::POSE;
 
@@ -158,12 +158,18 @@ impl Sources {
             baro.noise *= NOISE_LEFT;
             baro.bias *= 0.0;
         }
-        if let Some(mag) = errors.mag.as_mut().filter(|_| !self.has(ErrorSource::Mag)) {
-            mag.noise *= NOISE_LEFT;
-            mag.bias *= 0.0;
+        if let Some(mag) = &mut errors.mag {
+            self.limit_mag(mag);
         }
         self.limit_odometry(&mut errors.odometry);
         errors
+    }
+
+    fn limit_mag(self, mag: &mut MagErrors) {
+        if !self.has(ErrorSource::Mag) {
+            mag.noise *= NOISE_LEFT;
+            mag.bias *= 0.0;
+        }
     }
 
     fn limit_gnss(self, gnss: &mut GnssErrors) {
@@ -194,6 +200,9 @@ impl Sources {
         self.limit_odometry(&mut motion.odometry);
         if let Some(receiver) = &mut motion.gnss {
             self.limit_gnss(&mut receiver.errors);
+        }
+        if let Some(mag) = &mut motion.mag {
+            self.limit_mag(&mut mag.errors);
         }
         if !self.has(ErrorSource::Lidar) {
             lidar.noise *= 0.0;

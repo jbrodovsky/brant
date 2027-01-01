@@ -19,6 +19,9 @@ kind = "simulator"
 # The same seed gives the same drive. Another one gives other errors of the
 # sensors.
 seed = 1
+# The day of the drive. Only a robot with a magnetometer needs it, because the Earth's field
+# changes.
+#date = 2026-06-21
 # A floor plan of your own. Without one, it is an office of six rooms.
 #rooms = "my-rooms.toml"
 # What else stands in the rooms, in a file of its own.
@@ -125,6 +128,14 @@ kind = "wheels"
 # How fast the biases wander.
 #accel_bias_walk_m_s2_per_sqrt_s = 1e-4
 #gyro_bias_walk_rad_s_per_sqrt_s = 1e-6
+
+# A magnetometer, for a robot that drives outdoors. It holds the heading, and needs "geodetic"
+# and the origin in `[navigation]`, and the `date` in `[source]`.
+#[sensors.mag]
+# "rm3100" is a PNI RM3100. By default, it is a simple one.
+#model = "rm3100"
+#noise_ut = 0.5
+#interval_s = 0.1
 
 # A GNSS receiver, for a robot that drives outdoors. It is optional there, too, and needs
 # "geodetic" and the origin in `[navigation]`.
