@@ -83,12 +83,14 @@ pub fn states(filters: &[FilterOfImu]) -> Value {
 pub fn timing(timing: &Timing) -> Value {
     let Timing {
         duration_s,
+        estimator_took_s,
         loops,
         sensors,
         measurements,
     } = timing;
     json!({
         "format": FORMAT,
+        "estimator_took_s": estimator_took_s,
         "duration_s": duration_s,
         "loops": loops,
         "sensors": sensors,
@@ -405,6 +407,8 @@ fn study_of_runs(study: &ConsistencyStudy) -> Value {
         // With the range of chance for a vehicle on a plane.
         estimator.consistency = study.consistency().as_ref().map(Into::into);
     }
+    let each_second = BatchReport::from(&study.each_second);
+    let each_second = each_second.estimators.first().map(|one| &one.errors_over_time);
     json!({
         "runs": study.batch.runs.len(),
         "failed": failed.collect::<Vec<_>>(),
@@ -413,6 +417,7 @@ fn study_of_runs(study: &ConsistencyStudy) -> Value {
             json!({ "position": position, "velocity": velocity, "attitude": attitude })
         }),
         "over_time": over_time.collect::<Vec<_>>(),
+        "each_second": each_second,
         "estimator": report.estimators.first(),
     })
 }

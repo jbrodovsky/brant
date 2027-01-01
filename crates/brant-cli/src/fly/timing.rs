@@ -115,7 +115,7 @@ fn tally(mut world: impl World, mut estimator: Navigation, mut shutter: Option<S
         world.advance(Micros(world.time().0.saturating_add(SAMPLE.0)))?;
         while let Some(event) = world.next()? {
             tally.add_event(&event);
-            estimator.handle(&event, &mut |report| tally.add_report(&report))?;
+            tally.estimate(|tally| estimator.handle(&event, &mut |report| tally.add_report(&report)))?;
         }
         // The pictures are for whoever looks at them, and no filter gets them. Nobody has to draw them to count them.
         let now = world.time();
@@ -123,6 +123,6 @@ fn tally(mut world: impl World, mut estimator: Navigation, mut shutter: Option<S
             tally.add(SensorKind::CAMERA, 0, now, now);
         }
     }
-    estimator.finish(&mut |report| tally.add_report(&report))?;
+    tally.estimate(|tally| estimator.finish(&mut |report| tally.add_report(&report)))?;
     Ok(tally)
 }

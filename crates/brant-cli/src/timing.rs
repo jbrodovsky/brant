@@ -6,6 +6,7 @@
 
 use std::fmt;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use strapdown::{MeasurementKind, MeasurementReport, Micros, Observer, Outcome, SensorEvent, SensorSample};
@@ -39,6 +40,9 @@ pub enum TimingError {
 pub struct Timing {
     /// How long the vehicle stood for this, in seconds.
     pub duration_s: f64,
+    /// How long this computer needed for the estimator meanwhile, in seconds, with a filter for each IMU. It is another number
+    /// each time, and on each computer. Compare it with that of another config that was measured there, too.
+    pub estimator_took_s: f64,
     /// What the autopilot repeats.
     pub loops: Vec<LoopTiming>,
     /// The sensors: the IMUs, and then the others in the order in which they first measured something.
@@ -145,6 +149,8 @@ impl SensorKind {
 pub(crate) struct Tally {
     sensors: Vec<((SensorKind, usize), Times)>,
     measurements: Vec<(Observer, Times)>,
+    /// How long the estimator took.
+    estimating: Duration,
 }
 
 /// When something was measured.
@@ -199,6 +205,14 @@ fn of_key<K: PartialEq>(all: &mut Vec<(K, Times)>, key: K, now: Micros) -> Optio
 }
 
 impl Tally {
+    /// Lets the estimator do its `work`, and adds how long that takes.
+    pub(crate) fn estimate<R>(&mut self, work: impl FnOnce(&mut Self) -> R) -> R {
+        let begun_at = Instant::now();
+        let result = work(self);
+        self.estimating = self.estimating.saturating_add(begun_at.elapsed());
+        result
+    }
+
     /// Adds what a sensor measured.
     pub(crate) fn add_event(&mut self, event: &SensorEvent) {
         let before = |number: u8| usize::from(number.saturating_sub(1));
@@ -263,6 +277,7 @@ impl Tally {
         });
         Timing {
             duration_s: DURATION.as_seconds(),
+            estimator_took_s: self.estimating.as_secs_f64(),
             loops,
             sensors: self.sensors.iter().map(sensor).collect(),
             measurements: self.measurements.iter().map(measurement).collect(),
@@ -306,6 +321,11 @@ impl fmt::Display for Timing {
         });
         let measurements: Vec<_> = measurements.collect();
         let table = table(["the filter gets", "per second", "of them left out"], &measurements);
-        write!(f, "{table}")
+        writeln!(f, "{table}")?;
+        write!(
+            f,
+            "The estimator needs {:.2} ms of this computer for each second.",
+            1e3 * self.estimator_took_s / self.duration_s
+        )
     }
 }
