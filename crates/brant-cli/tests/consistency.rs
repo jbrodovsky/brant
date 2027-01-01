@@ -209,6 +209,7 @@ struct Shift(Mutex<Vec<(RunKind, u64, bool)>>);
 
 struct Shifted {
     by: Vec3<Ecef, Position>,
+    is_broken: bool,
 }
 
 impl Extension for Shift {
@@ -219,16 +220,23 @@ impl Extension for Shift {
     fn begin(&self, table: Table, start: &RunStart) -> Result<Box<dyn Participant>, Cause> {
         self.0.lock().unwrap().push((start.kind, start.seed, start.has_errors));
         let north_m: f64 = table.get("north_m").ok_or("no north_m")?.clone().try_into()?;
+        if north_m < 0.0 {
+            return Err("north_m: it has to be at least 0".into());
+        }
         let north_m = if start.has_errors { north_m } else { 0.0 };
         let place = |north_m| start.plane.to_ecef(&Vec3::north_east_down::<meter>(north_m, 0.0, 0.0));
         Ok(Box::new(Shifted {
             by: place(north_m) - place(0.0),
+            is_broken: north_m > 1000.0,
         }))
     }
 }
 
 impl Participant for Shifted {
     fn step(&mut self, step: &mut Step<'_>) -> Result<(), Cause> {
+        if self.is_broken {
+            return Err("it is broken".into());
+        }
         for event in &mut *step.events {
             if let SensorSample::Gnss(fix) = &mut event.sample {
                 fix.position = fix.position + self.by;
@@ -275,6 +283,21 @@ fn the_numbers_of_an_extension_have_a_study() {
         study.over_the_run().unwrap().errors.position.value
     };
     assert!(position(1) > 15.0 && position(0) < 5.0, "{result}");
+}
+
+/// A number that the extension refuses is a mistake in the config. One with which it begins, and each run ends early, is a result.
+#[test]
+fn a_number_that_an_extension_refuses_is_no_result() {
+    let drive = config("refused_drive", "drive.toml", &[]);
+    for path in [flight("refused_flight"), trip("refused_trip"), drive] {
+        let (path, shift) = (shifted(&path), Shift::default());
+        let study = |number| sensitivity(&path, "shift.north_m", &[number], 2, Some(&shift));
+        let error = study(-1.0).unwrap_err().to_string();
+        assert!(error.contains("[shift]") && error.contains("at least 0"), "{error}");
+        let ended_early = study(2000.0).unwrap();
+        let cause = ended_early.points[0].study.as_ref().unwrap_err();
+        assert!(cause.contains("it is broken"), "{cause}");
+    }
 }
 
 /// What the extension gets wrong is a source of errors beside those of the sensors.
