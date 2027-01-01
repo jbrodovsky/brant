@@ -5,15 +5,22 @@
 
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
-use brant::world::{FloorPlan, Lean, Lidar, LidarConfig, LidarRobot, Scan, Scene, Seen, Wall, WorldError, position};
+use brant::world::{
+    FloorPlan, GnssReceiver, Lean, Lidar, LidarConfig, LidarRobot, MotionSensors, Scan, Scene, Seen, Wall, WorldError,
+    position,
+};
 use strapdown::nalgebra::{Vector2, Vector3};
 use strapdown::uom::si::angle::{degree, radian};
 use strapdown::uom::si::angular_velocity::radian_per_second;
-use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, Velocity};
+use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, Time, Velocity};
 use strapdown::uom::si::length::meter;
+use strapdown::uom::si::time::second;
 use strapdown::uom::si::velocity::meter_per_second;
-use strapdown::{Body, Estimator, LinearVelocity, Micros, NavError, PlanarPose, TangentPlane, Vec3};
-use strapdown_physics::Seed;
+use strapdown::{
+    Body, Covariance, Estimator, FixVelocity, Geodetic, GnssFix, LatitudeLongitude, LinearVelocity, Micros, NavError,
+    OdometrySample, PlanarPose, PlanarStart, Reading, SensorEvent, SensorSample, SourceId, TangentPlane, Vec3,
+};
+use strapdown_physics::{GnssErrors, GnssLastingErrors, Seed};
 
 const TICK: u64 = 10_000;
 
@@ -519,4 +526,78 @@ fn the_true_state_of_a_time_is_where_the_robot_was_then() {
     }
     let (now, later) = (Micros(1_000_000), Micros(1_040_000));
     assert_eq!(robot.true_state_at(later), robot.true_state_at(now));
+}
+
+/// A minute of fixes at one place would otherwise make it believe that it knows that to centimetres.
+#[test]
+fn a_robot_knows_that_its_receiver_is_off_for_long() {
+    let place = LatitudeLongitude {
+        latitude: Angle::new::<degree>(40.0),
+        longitude: Angle::new::<degree>(-75.0),
+    };
+    let origin = Geodetic::new(place, meters(12.0)).unwrap();
+    let slow = Reading {
+        value: Velocity::default(),
+        sigma: Velocity::new::<meter_per_second>(0.01),
+    };
+    let at_rest = OdometrySample {
+        source: SourceId(1),
+        forward: Some(slow),
+        right: Some(slow),
+        turn_rate: None,
+    };
+    let position_sigma_with = |lasting| {
+        let errors = GnssErrors {
+            lasting,
+            ..GnssErrors::zed_f9p_rtk()
+        };
+        let sensors = MotionSensors {
+            gnss: Some(GnssReceiver {
+                errors,
+                delay: Micros(0),
+            }),
+            ..MotionSensors::wheels()
+        };
+        let start = PlanarStart {
+            time: Micros(0),
+            pose: pose(0.0, 0.0, 0.0),
+            position_sigma: meters(10.0),
+            heading_sigma: Angle::new::<degree>(1.0),
+        };
+        let mut navigator = sensors.navigator_on(TangentPlane::new(origin), start).unwrap();
+        let fix = GnssFix {
+            position: origin.to_ecef(),
+            position_covariance: Covariance::from_standard_deviations::<meter>([2.5; 3]),
+            has_height: true,
+            velocity: FixVelocity::None,
+        };
+        for tenth in 1..=600 {
+            let time = Micros(tenth * 100_000);
+            let mut samples = vec![SensorSample::Odometry(at_rest)];
+            if tenth % 10 == 0 {
+                samples.push(SensorSample::Gnss(fix));
+            }
+            for sample in samples {
+                let event = SensorEvent {
+                    measured_at: time,
+                    available_at: time,
+                    sample,
+                };
+                navigator.handle(&event, &mut |_| {}).unwrap();
+            }
+        }
+        navigator.solution().position_covariance.standard_deviations::<meter>()[0]
+    };
+    let time_constant = Time::new::<second>(300.0);
+    let lasting = GnssLastingErrors {
+        position_ned: [1.5, 2.0, 3.0].map(meters),
+        position_time_constant: time_constant,
+        velocity_ned: [Velocity::default(); 3],
+        velocity_time_constant: time_constant,
+    };
+    let (without, with) = (position_sigma_with(None), position_sigma_with(Some(lasting)));
+    assert!(
+        without < 1.0 && with > 1.5,
+        "{without} m, and {with} m with a lasting error"
+    );
 }

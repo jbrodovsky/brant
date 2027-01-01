@@ -362,8 +362,8 @@ pub struct InsSettings {
 }
 
 impl InsSettings {
-    /// The numbers of `config`. `None` if it has settings that these can't hold: states of blocks, or limits for a
-    /// standstill.
+    /// The numbers of `config`. `None` if it has settings that these can't hold: states of blocks, limits for a
+    /// standstill, or lasting errors of more GNSS receivers.
     pub fn of(config: &InsConfig) -> Option<Self> {
         let noise = &config.noise;
         let settings = Self {
@@ -383,7 +383,7 @@ impl InsSettings {
                 .map(|gate| (gate.probability, gate.inflation, gate.forced_after)),
             unmodeled_field: config.unmodeled_magnetic_field.value,
             lasting_gnss_error: match config.lasting_gnss_error {
-                LastingGnssError::AsStated => None,
+                LastingGnssError::AsStated | LastingGnssError::AsStatedByMore(_) => None,
                 LastingGnssError::NorthEastDown(axes) => Some(axes.map(|axis| axis.value)),
             },
             gnss_timing_error: config.gnss_timing_error.value,

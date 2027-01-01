@@ -41,6 +41,8 @@ pub struct FlightSummary {
     pub noisy_imu: Option<NoisyImu>,
     /// When the solution went over from one IMU to another, if the vehicle has several.
     pub imu_switches: Vec<ImuSwitch>,
+    /// When a GNSS receiver was left out because it contradicted the others or failed, if the estimator has a filter for each.
+    pub receivers_left_out: Vec<ReceiverLeftOut>,
     /// What became of the measurements, for each kind that there was.
     pub measurements: Vec<MeasurementSummary>,
     /// The parts of the autopilot that failed, if any.
@@ -99,6 +101,17 @@ pub struct ImuSwitch {
     pub to: ImuId,
     /// What was wrong with the old one. `None` if its estimator only fitted the measurements worse than another.
     pub trouble: Option<ImuTrouble>,
+}
+
+/// A GNSS receiver was left out of the solution, because it contradicted the others or its filter failed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReceiverLeftOut {
+    /// Which one it was, counted from 0.
+    pub receiver: u8,
+    /// From when on.
+    pub since: Micros,
+    /// When it agreed with the others again. `None` if it didn't until the end.
+    pub until: Option<Micros>,
 }
 
 /// What became of the measurements of one kind.
@@ -201,6 +214,7 @@ pub(super) struct FlightTotal {
     /// The IMU that the solution went by in the last step.
     imu: Option<ImuId>,
     imu_switches: Vec<ImuSwitch>,
+    receivers_left_out: Vec<ReceiverLeftOut>,
     measurements: Vec<MeasurementSummary>,
     failures: Vec<PartFailure>,
     /// Since when each part has failed that failed in the last step.
@@ -246,7 +260,25 @@ impl FlightTotal {
         self.velocity.add(&offsets.velocity, solution.velocity_covariance.si());
         self.attitude.add(&offsets.attitude, solution.attitude_covariance.si());
         self.score.add(self.end, &offsets, solution);
+        for (receiver, since) in (0..).zip(moment.sources.receivers_left_out_us) {
+            self.add_receiver(receiver, since.map(Micros));
+        }
         Ok(())
+    }
+
+    /// Notes `since` when the receiver has been left out, or that it is in use.
+    fn add_receiver(&mut self, receiver: u8, since: Option<Micros>) {
+        let mut newest_first = self.receivers_left_out.iter_mut().rev();
+        let last = newest_first.find(|last| last.receiver == receiver && last.until.is_none());
+        match (last, since) {
+            (Some(last), None) => last.until = Some(self.end),
+            (None, Some(since)) => self.receivers_left_out.push(ReceiverLeftOut {
+                receiver,
+                since,
+                until: None,
+            }),
+            _ => {}
+        }
     }
 
     /// Counts the measurement that `report` is about.
@@ -323,6 +355,7 @@ impl FlightTotal {
             outage: self.outage.and_then(|outage| outage.summary()),
             noisy_imu: self.noisy_imu,
             imu_switches: self.imu_switches.clone(),
+            receivers_left_out: self.receivers_left_out.clone(),
             measurements: self.measurements.clone(),
             failures: self.failures.clone(),
             score: self.score.score(),
@@ -375,6 +408,9 @@ impl fmt::Display for FlightSummary {
         }
         for switch in &self.imu_switches {
             write!(f, "\n{switch}")?;
+        }
+        for left_out in &self.receivers_left_out {
+            write!(f, "\n{left_out}")?;
         }
         for MeasurementSummary { kind, counts } in &self.measurements {
             // The airspeed is for the autopilot, unless `[estimator]` says that the estimator has a use for it, too.
@@ -431,6 +467,20 @@ impl fmt::Display for ImuSwitch {
         } = self;
         let (time, why) = (time.as_seconds(), self.why());
         write!(f, "At {time:.2} s, IMU {to} took over from IMU {from}, which {why}.")
+    }
+}
+
+impl fmt::Display for ReceiverLeftOut {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (receiver, since) = (self.receiver, self.since.as_seconds());
+        write!(
+            f,
+            "GNSS receiver {receiver} contradicted the others or failed, and was left out from {since:.1} s "
+        )?;
+        match self.until {
+            Some(until) => write!(f, "to {:.1} s.", until.as_seconds()),
+            None => write!(f, "to the end."),
+        }
     }
 }
 

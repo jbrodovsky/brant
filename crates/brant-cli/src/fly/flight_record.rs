@@ -412,6 +412,21 @@ mod tests {
         disarmed(f32::INFINITY).to_item().unwrap_err();
     }
 
+    /// Version 15 of the messages didn't say which receivers are left out.
+    #[test]
+    fn a_log_of_an_older_brant_still_reads() {
+        let sources = brant::msgs::outside_status(Micros(5), &brant::Status::default());
+        let mut item = FlightRecord::Sources(sources).to_item().unwrap();
+        let LogItem::Extra { fields, .. } = &mut item else {
+            panic!("{item:?}");
+        };
+        fields.remove("receivers_left_out_us").unwrap();
+        assert_eq!(
+            FlightRecord::from_item(&item).unwrap(),
+            Some(FlightRecord::Sources(sources))
+        );
+    }
+
     /// These are the messages of the serial line, whose own tests cover all that can be in them.
     #[test]
     fn what_the_vehicle_says_reads_back() {
@@ -447,6 +462,7 @@ mod tests {
             position_source: Some(PositionSource::Outside(7)),
             gnss: Some(GnssUse::Doubted),
             aids,
+            receivers_left_out_us: [None, Some(148), None],
         };
         for (record, expected_name, expected_time, pointer, value) in [
             (

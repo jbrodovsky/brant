@@ -125,6 +125,7 @@ pub(super) fn tell_sources(
         let words = format_args!("GNSS contradicts a better source, and isn't used");
         voice.tell(MavSeverity::MAV_SEVERITY_WARNING, words, out);
     }
+    tell_receivers(voice, before, status, out);
     for aid in status.aids.iter().flatten() {
         let old = before.and_then(|before| {
             let mut aids = before.aids.iter().flatten();
@@ -133,6 +134,30 @@ pub(super) fn tell_sources(
         let is_changed = old.is_none_or(|old| (old.trouble, old.is_in_reserve) != (aid.trouble, aid.is_in_reserve));
         if is_changed && lately.is_news(number_of(aid), now) {
             tell_aid(voice, aid, out);
+        }
+    }
+}
+
+/// Says which GNSS receivers of the vehicle have been left out, and which are in use again.
+fn tell_receivers(
+    voice: &mut Voice,
+    before: Option<&OutsideStatus>,
+    status: &OutsideStatus,
+    out: &mut impl FnMut(Output),
+) {
+    let before = before.map_or_else(Default::default, |before| before.receivers_left_out_us);
+    for (number, (was, is)) in before.iter().zip(&status.receivers_left_out_us).enumerate() {
+        match (was, is) {
+            // If another time is there, it was in use in between, and the status that said so got lost.
+            (_, Some(_)) if was != is => {
+                let words = format_args!("GNSS receiver {number} contradicts the others or failed, and is left out");
+                voice.tell(MavSeverity::MAV_SEVERITY_WARNING, words, out);
+            }
+            (Some(_), None) => {
+                let words = format_args!("GNSS receiver {number} agrees with the others again, and is in use");
+                voice.tell(MavSeverity::MAV_SEVERITY_NOTICE, words, out);
+            }
+            _ => {}
         }
     }
 }

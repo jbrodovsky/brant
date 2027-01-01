@@ -217,6 +217,7 @@ fn drive_to_dock_in(plan: &str, dock: &str, folder: &Path) -> Result<DriveConfig
     let mut file = DriveFile::new(folder.to_owned());
     file.source = DriveSource::Simulator {
         seed: 1,
+        date: None,
         rooms: Some(rooms),
         surroundings: None,
         gnss_outage: None,
@@ -847,7 +848,11 @@ fn it_says_what_is_wrong_with_the_sensors() {
         (wheels.to_owned(), "[sensors]: lidar: a drive needs one"),
         (
             format!("{wheels}{lidar}[sensors.mag]\n"),
-            "[sensors]: mag: a robot can't use one yet",
+            "[sensors.mag]: a magnetometer shows where north is, but this drive is in a local frame",
+        ),
+        (
+            format!("{wheels}{lidar}[sensors.baro]\n"),
+            "[sensors]: baro: a robot has no use for one",
         ),
         (
             format!("{wheels}speed_scale = -1\n{lidar}"),

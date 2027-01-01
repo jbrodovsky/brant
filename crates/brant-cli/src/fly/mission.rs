@@ -12,9 +12,9 @@ use brant::mavlink::{ParameterRefusal, VehicleKind};
 use brant::{
     Armed, Commander, CommanderConfig, CommanderStatus, CourseLaw, Disarmed, Fences, FromPath, Geofence, GeofenceError,
     LostLimits, Manoeuvre, Manoeuvres, Mission, MissionItem, Mode, MotionLaw, NavigationFrame, OutsideLimits,
-    PathFollower, Stage,
+    PathFollower, Stage, Status as AutopilotStatus,
 };
-use brant_msgs::message::{Solution, Status};
+use brant_msgs::message::{OutsideStatus, Solution, Status};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::f64::{Angle, Length, Time, Velocity};
 use strapdown::uom::si::{length, time, velocity};
@@ -29,7 +29,7 @@ use super::error::{BadEnd, FlightError, FlightPart, Section};
 use super::film::{self, Film};
 use super::ground_station::{GroundStation, Pace};
 use super::imu_failure::ImuFailures;
-use super::link::{Link, Locates};
+use super::link::{LeavesOut, Link, Locates};
 use super::local::{LocalNavigation, LocalSite, bias_sigmas, hide_height};
 use super::mission_total::{Medium, MissionTotal};
 use super::mission_vehicle::{Hold, MissionVehicle, PilotActuators, World};
@@ -889,7 +889,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
             actuators: V::for_log(actuators),
             leg: self.mission.count(),
             setpoint: status.setpoint,
-            sources: brant::msgs::outside_status(truth.time, status),
+            sources: self.commander.sources(truth.time, status),
             status: Some(*said),
             on_the_path: closest,
         };
@@ -930,7 +930,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
 
 impl<E, L, A, V, F, G> Locates for Commander<E, L, A, V, F, G>
 where
-    E: Estimator,
+    E: LeavesOut,
     L: CourseLaw + Clone,
     A: MotionLaw<V::Motion> + Clone,
     V: Manoeuvres + Clone,
@@ -944,6 +944,11 @@ where
             Some(estimator) => brant::msgs::solution(&estimator.solution(), self.frame()).ok(),
             None => brant::msgs::solution_at_start(&self.start_state()?, self.frame()).ok(),
         }
+    }
+
+    fn sources(&self, now: Micros, status: &AutopilotStatus) -> OutsideStatus {
+        let left_out = self.estimator().map(LeavesOut::receivers_left_out);
+        brant::msgs::outside_status(now, status).with_receivers_left_out(left_out.unwrap_or_default())
     }
 }
 

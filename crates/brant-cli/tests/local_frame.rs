@@ -11,7 +11,8 @@ use brant_cli::config::{
     ArmingConfig, BaroConfig, BiasBlock, BlockRole, ControllerConfig, CurrentConfig, Date, EstimatorConfig,
     EstimatorKind, FailsafeConfig, FlightConfig, FlightSource, FlightVehicleConfig, GnssConfig, GuidanceConfig,
     LegConfig, LocalFrameConfig, LocalStartConfig, MissionSource, OdometryKind, OdometrySensorConfig, OutageConfig,
-    Output, PoseSensorConfig, SailConfig, SailSource, SensorsConfig, StartConfig, VehicleKind, WavesConfig, WindConfig,
+    Output, PoseSensorConfig, RangeConfig, SailConfig, SailSource, SensorsConfig, StartConfig, VehicleKind,
+    WavesConfig, WindConfig,
 };
 use brant_cli::fly::{FlightError, FlightSummary};
 use brant_cli::{fly, sail};
@@ -314,6 +315,28 @@ fn a_ceiling_is_measured_from_the_origin_of_the_frame() {
     fs::write(mission, ceiling(-0.8)).unwrap();
     let refused = fly::run(&config).unwrap_err().to_string();
     assert!(refused.contains("ceiling"), "{refused}");
+}
+
+/// It has been told where it starts. From then on, only the camera shows how it moves, and the range finder how high it is.
+#[test]
+fn a_camera_on_board_brings_it_through_a_room_that_shows_no_positions() {
+    let camera = OdometrySensorConfig::new(OdometryKind::Visual);
+    let flown = |name, odometry| {
+        let mut config = in_a_room(name, LocalFrameConfig::assigned(IN_THE_ROOM));
+        config.sensors = Some(SensorsConfig {
+            odometry,
+            baro: Some(BaroConfig::default()),
+            range: Some(RangeConfig::default()),
+            ..SensorsConfig::only_imu()
+        });
+        fly::run(&config).unwrap()
+    };
+    let with = flown("camera", vec![camera]);
+    assert_went_well(&with);
+    let largest = with.position_error.size.largest;
+    assert!(largest < Length::new::<meter>(0.5), "{with}");
+    let without = flown("no_camera", Vec::new());
+    assert!(!without.mission.as_ref().unwrap().failsafes.is_empty(), "{without}");
 }
 
 #[test]

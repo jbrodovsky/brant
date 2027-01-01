@@ -12,9 +12,9 @@ use crate as autopilot;
 use crate::NavigationFrame;
 use brant_msgs::message::{
     Aid, Armed, CommanderStatus, Disarmed, Doubted, Doubts, Failsafe, Failure, Failures, Fault, GnssUse, MOST_AIDS,
-    MOST_OBSTACLES, Manoeuvre, MissionItem, MissionRefusal, Mode, NoisyImu, NotReady, Obstacle, OutsideAid, OutsideFix,
-    OutsideMeasurement, OutsideStatus, OutsideTrouble, Place, PositionSource, Refusal, Request, Solution, Stage,
-    Status, Stick,
+    MOST_OBSTACLES, MOST_RECEIVERS, Manoeuvre, MissionItem, MissionRefusal, Mode, NoisyImu, NotReady, Obstacle,
+    OutsideAid, OutsideFix, OutsideMeasurement, OutsideStatus, OutsideTrouble, Place, PositionSource, Refusal, Request,
+    Solution, Stage, Status, Stick,
 };
 
 /// Seven digits are enough for all numbers but a latitude, a longitude and those of a mission.
@@ -555,7 +555,8 @@ pub fn event(fix: &OutsideFix, now: Micros, frame: NavigationFrame) -> SensorEve
     }
 }
 
-/// What to send of an autopilot's `status` at the time `now`.
+/// What to send of an autopilot's `status` at the time `now`. That a receiver is
+/// [left out](OutsideStatus::with_receivers_left_out) isn't in it.
 pub fn outside_status(now: Micros, status: &autopilot::Status) -> OutsideStatus {
     let mut all = status.outside.iter().map(OutsideAid::from);
     OutsideStatus {
@@ -563,6 +564,7 @@ pub fn outside_status(now: Micros, status: &autopilot::Status) -> OutsideStatus 
         position_source: status.position_source.map(Into::into),
         gnss: status.gnss.map(Into::into),
         aids: [(); MOST_AIDS].map(|()| all.next()),
+        receivers_left_out_us: [None; MOST_RECEIVERS],
     }
 }
 

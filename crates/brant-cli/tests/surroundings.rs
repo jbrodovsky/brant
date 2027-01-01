@@ -127,6 +127,7 @@ fn drive_through(folder: &Path) -> Result<DriveSummary, DriveError> {
     let mut file = DriveFile::new(folder.join("out"));
     file.source = DriveSource::Simulator {
         seed: 1,
+        date: None,
         rooms: Some(folder.join("rooms.toml")),
         surroundings: Some(folder.join("around.toml")),
         gnss_outage: None,

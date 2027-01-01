@@ -171,10 +171,17 @@ fn a_recording_needs_its_vehicle() {
     };
     let error = read("any", "").unwrap_err().to_string();
     assert!(error.contains("`kind` in `[vehicle]`"), "{error}");
-    let states = |filters: Vec<FilterOfImu>| filters[0].filter.states.len();
+    let states = |filters: Vec<FilterOfImu>| {
+        filters[0]
+            .filter
+            .states
+            .iter()
+            .map(|state| state.block)
+            .collect::<Vec<_>>()
+    };
     let of_a_drive = states(read("drive", "[vehicle]\nkind = \"differential-drive\"\n").unwrap());
     let of_a_flight = states(read("flight", "[vehicle]\nkind = \"multirotor\"\n").unwrap());
-    assert!(of_a_drive < of_a_flight);
+    assert_ne!(of_a_drive, of_a_flight);
     assert_eq!(
         states(read("estimator", "[estimator]\nkind = \"ekf\"\n").unwrap()),
         of_a_flight

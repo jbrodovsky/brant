@@ -7,7 +7,7 @@ use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, Magn
 use strapdown::uom::si::{acceleration, angle, angular_velocity, length, magnetic_flux_density, velocity};
 use strapdown::{ExcessNoise, ImuId, ImuTrouble, Micros, Movement, SourceId};
 
-use crate::message::{Doubt, HiddenMovement, Missing, SensorProblem};
+use crate::message::{Doubt, HiddenMovement, MOST_RECEIVERS, Missing, OutsideStatus, SensorProblem};
 
 /// Seven digits are enough for all numbers but a latitude, a longitude and those of a mission.
 fn single(number: f64) -> f32 {
@@ -304,6 +304,17 @@ impl From<SensorProblem> for strapdown::SensorProblem {
             SensorProblem::DisagreesOnVelocity { speed_m_s } => {
                 Self::DisagreesOnVelocity(Velocity::new::<velocity::meter_per_second>(f64::from(speed_m_s)))
             }
+        }
+    }
+}
+
+impl OutsideStatus {
+    /// This, with the time since when each GNSS receiver has been left out. Only the navigator knows that, and not the autopilot.
+    #[must_use]
+    pub fn with_receivers_left_out(self, since: [Option<Micros>; MOST_RECEIVERS]) -> Self {
+        Self {
+            receivers_left_out_us: since.map(|since| since.map(|time| time.0)),
+            ..self
         }
     }
 }

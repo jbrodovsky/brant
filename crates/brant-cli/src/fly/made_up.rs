@@ -74,6 +74,7 @@ pub(super) fn moment(seconds: u64) -> Moment {
             position_source: Some(PositionSource::Gnss),
             gnss: Some(GnssUse::InUse),
             aids: [None; MOST_AIDS],
+            receivers_left_out_us: [None; 3],
         },
         status: None,
         on_the_path: None,

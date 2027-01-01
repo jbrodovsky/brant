@@ -259,8 +259,9 @@ model = "ld19"             # or "small"
 ```
 
 The robot requires a lidar and at least one odometry source (`"wheels"` or `"visual"`, which arrives 40 ms late and is
-compared against motion at that time). [GNSS](#drive-outdoors) is optional, and only a robot at a place on the Earth can have it. The robot has no
-use for a barometer, a magnetometer, an airspeed sensor, a range finder or `[sensors.camera]` yet, so these are refused.
+compared against motion at that time). [GNSS and a magnetometer](#drive-outdoors) are optional, and only a robot at a place on the Earth can have them. The robot has no
+use for a barometer, because its height doesn't change on level ground. Nor has it one for an airspeed sensor, a range finder or
+`[sensors.camera]` yet. All of these are refused.
 
 In three seeds of the office drive above with a shaking BMI088 IMU, RMS map error changed little across sensor
 combinations because the lidar does most of the work indoors:
@@ -323,6 +324,11 @@ height_m = 12.0
 
 The simulated receiver works everywhere, even in a building. `gnss_outage` in `[source]` says when it has no fixes.
 
+A real receiver is off by about the same for minutes. [`lasting`](fly.md) in `[sensors.gnss]` simulates that, and the navigation is told how large that error is. In ten
+simulated drives over the field below, with 1.5 m along north and along east for about five minutes, the navigation said from the fifth minute on that it was good to 1.1 to 1.5 m,
+and was off by 1.2 to 1.4 m. Before, it was surer than it should have been: half a minute after the start, the robot was 0.16 m off and said 0.04 m, and for the next two minutes it was up to 1.7
+times as far off as it said.
+
 | | Without GNSS | With GNSS |
 |---|---|---|
 | Where walls surround the robot | the map leads, to a few centimetres | the same |
@@ -337,6 +343,29 @@ its goals with and without GNSS, and at worst 0.7 m off with it and 1.8 m withou
 ![On a field, the robot with GNSS stays within 0.9 m of its four goals. Without, it is up to 30 m off](../../figures/drive-field.svg)
 
 That is `examples/drive-field.toml`, 360 m with and without `[sensors.gnss]`. Without GNSS, the robot believes that it has reached its goals.
+
+**Without GNSS, a magnetometer helps most.** On open ground, a robot gets lost because its heading drifts, and that is what a magnetometer holds. It needs the
+same place on the Earth, and the day, because the Earth's field changes over the years:
+
+```toml
+[source]
+kind = "simulator"
+date = 2026-06-21
+
+[sensors.mag]
+```
+
+These are the same 360 m without GNSS, in four seeds each. The distance is the farthest that the robot was from any of its goals when it took itself to be there:
+
+| | Without a magnetometer | With one |
+|---|---|---|
+| Wheels | 3.1 to 27.5 m | 1.9 to 3.9 m |
+| Wheels and an IMU | 6.6 to 28.5 m | 1.3 to 3.2 m |
+
+!!! warning "Steel turns a compass"
+
+    The simulated field is that of the Earth alone. In a building, beside a car or on a bridge, steel can turn it by any angle. The navigation rejects what is far off
+    and believes what is only a little off. Leave `[sensors.mag]` out if the robot stays in a building.
 
 !!! danger "The lidar doesn't see a ditch"
 
@@ -381,7 +410,7 @@ folder = "target/drive-replay"
 ```
 
 The output folder holds `replay.mcap`, `track.svg`, `map.yaml` and `map.pgm`. Replay follows recorded motion, so goals
-and simulated rooms are unnecessary.
+and simulated rooms are unnecessary. It leaves out a magnetometer, so the way of a drive that had one comes out differently.
 
 ### Record hardware sensors
 
