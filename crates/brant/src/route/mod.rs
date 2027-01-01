@@ -7,7 +7,7 @@
 //!
 //! For a car, which can't turn on the spot, a [`CarPlanner`] finds a path as plain data.
 //!
-//! Like [`crate::map`], this crate allocates and is for a Linux computer. The world is flat, and all positions are north and east on
+//! Like [`crate::map`], this module allocates and is for a Linux computer. The world is flat, and all positions are north and east on
 //! the map.
 
 mod car;

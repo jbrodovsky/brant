@@ -193,6 +193,31 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
 
 [[package]]
+name = "brant"
+version = "0.1.0"
+dependencies = [
+ "brant-blocks",
+ "brant-msgs",
+ "image",
+ "libm",
+ "mavlink",
+ "mavlink-bindgen",
+ "num-traits",
+ "orientate",
+ "rand_chacha",
+ "rand_core",
+ "rand_distr",
+ "regulate",
+ "serde",
+ "serde_json",
+ "strapdown",
+ "strapdown-cli",
+ "strapdown-physics",
+ "thiserror",
+ "toml",
+]
+
+[[package]]
 name = "brant-blocks"
 version = "0.1.0"
 dependencies = [
@@ -225,17 +250,11 @@ name = "brant-cli"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "brant",
  "brant-blocks-syntax",
- "brant-doctor",
  "brant-drivers",
- "brant-flight",
- "brant-logs",
- "brant-map",
- "brant-mavlink",
  "brant-msgs",
- "brant-route",
  "brant-tags",
- "brant-world",
  "clap",
  "embedded-hal",
  "image",
@@ -257,16 +276,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "brant-doctor"
-version = "0.1.0"
-dependencies = [
- "brant-logs",
- "libm",
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "brant-drivers"
 version = "0.1.0"
 dependencies = [
@@ -281,72 +290,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "brant-flight"
-version = "0.1.0"
-dependencies = [
- "brant-blocks",
- "libm",
- "orientate",
- "regulate",
- "strapdown",
-]
-
-[[package]]
-name = "brant-logs"
-version = "0.1.0"
-dependencies = [
- "libm",
- "serde",
- "serde_json",
- "strapdown",
- "strapdown-cli",
- "strapdown-physics",
- "thiserror",
-]
-
-[[package]]
-name = "brant-map"
-version = "0.1.0"
-dependencies = [
- "libm",
- "strapdown",
- "thiserror",
-]
-
-[[package]]
-name = "brant-mavlink"
-version = "0.1.0"
-dependencies = [
- "brant-flight",
- "brant-msgs",
- "libm",
- "mavlink",
- "mavlink-bindgen",
- "num-traits",
- "strapdown",
-]
-
-[[package]]
 name = "brant-msgs"
 version = "0.1.0"
 dependencies = [
- "brant-flight",
  "cobs",
  "crc",
  "postcard",
  "serde",
  "strapdown",
-]
-
-[[package]]
-name = "brant-route"
-version = "0.1.0"
-dependencies = [
- "brant-map",
- "libm",
- "orientate",
- "strapdown",
- "thiserror",
 ]
 
 [[package]]
@@ -356,24 +307,6 @@ dependencies = [
  "num-traits",
  "strapdown",
  "thiserror",
-]
-
-[[package]]
-name = "brant-world"
-version = "0.1.0"
-dependencies = [
- "brant-map",
- "image",
- "libm",
- "num-traits",
- "rand_chacha",
- "rand_core",
- "rand_distr",
- "serde",
- "strapdown",
- "strapdown-physics",
- "thiserror",
- "toml",
 ]
 
 [[package]]

@@ -1,9 +1,9 @@
-# brant-logs
+# brant::logs
 
 Reads what flight logs say about the navigation, in one form for every autopilot: PX4's ULog, ArduPilot's DataFlash, and the
 MCAP logs of Brant.
 
-This crate is part of [Brant](../../README.md), and doesn't depend on its autopilot.
+This module is behind the feature `logs` of [`brant`](../../README.md), and uses nothing of the autopilot.
 
 ```rust,no_run
 let flight = brant::logs::read_flight("flight.ulg".as_ref())?;
@@ -28,7 +28,7 @@ fixes and the times of the sensors' data. Whatever a log lacks is empty or `None
 
 `convert` writes what the sensors measured into a log for `strapdown replay`, so that other filters can run on it.
 
-`read_events` reads the measurements in a [hardware recording](../../docs/guides/vehicle/hardware.md), including
+`read_events` reads the measurements in a [hardware recording](../../../../docs/guides/vehicle/hardware.md), including
 samples recorded while no estimator was running.
 
 `export` writes all numbers over time into one Parquet table, with the same names for every autopilot. The writer is our own, and

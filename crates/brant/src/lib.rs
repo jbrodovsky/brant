@@ -43,6 +43,25 @@
 //! these re-exports to get matching versions. The general control and guidance laws are theirs. What depends
 //! on the kind of vehicle is here.
 //!
+//! # Features
+//!
+//! Without any, this crate is the autopilot. It is `no_std` and has no heap, so it runs on a microcontroller. Each feature adds
+//! the module of the same name:
+//!
+//! | Feature | What it adds | Where it runs |
+//! |---|---|---|
+//! | `msgs` | The vehicle's end of a line to a computer that plans, with the messages of `brant-msgs` | anywhere |
+//! | `mavlink` | An adapter for ground stations, with `msgs` | anywhere |
+//! | `map` | Maps and SLAM from the scans of a 2D lidar | a computer |
+//! | `route` | Drives a robot to a place on such a map, with `map` | a computer |
+//! | `world` | Simulated rooms, with a lidar and a robot that carries it, with `map` | a computer |
+//! | `devices` | Simulated devices that send the same bytes as real ones, with `map` | a computer |
+//! | `logs` | Reads flight logs of PX4, ArduPilot and Brant | a computer |
+//! | `doctor` | Finds what is wrong with the navigation in such a log, with `logs` | a computer |
+//!
+//! `signals` adds no module: the control loops then keep what was on their wires, for a viewer. What is for a computer needs `std` and
+//! a heap, and nothing of the autopilot uses it.
+//!
 //! # Parts of one's own
 //!
 //! No part knows which others it works with, so each can be swapped alone:

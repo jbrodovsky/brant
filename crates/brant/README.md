@@ -2,7 +2,24 @@
 
 From sensor events to actuator settings, with parts that can be swapped. `no_std`.
 
-This crate is the core of [Brant](../../README.md). It has:
+This crate is the core of [Brant](../../README.md), and the one to add for an autopilot of your own. Without any feature, it is the
+autopilot alone, for aircraft, boats and robots on wheels. Each feature adds the module of the same name:
+
+| Feature | What it adds | `no_std` |
+|---|---|---|
+| `msgs` | The vehicle's end of a line to a computer that plans, with the messages of [`brant-msgs`](../brant-msgs/) | yes |
+| [`mavlink`](src/mavlink/) | Lets QGroundControl and others who speak MAVLink watch, plan and command | yes |
+| [`map`](src/map/) | Maps and SLAM from the scans of a 2D lidar | no |
+| [`route`](src/route/) | Drives a robot to a place on such a map, around what is in the way | no |
+| [`world`](src/world/) | Simulated rooms, with a lidar and a robot that carries it | no |
+| [`devices`](src/devices/) | Simulated devices that send the same bytes as real ones, for testing drivers | no |
+| [`logs`](src/logs/) | Reads flight logs of PX4, ArduPilot and Brant | no |
+| [`doctor`](src/doctor/) | Finds what is wrong with the navigation in such a log | no |
+
+The feature `signals` keeps what is on the wires of the control loops, for a viewer. This crate is a library: the command `brant` comes
+with [`brant-cli`](../brant-cli/).
+
+The autopilot has:
 
 - a commander (`Commander`), which takes a vehicle through a whole `Mission`: take off, fly to waypoints, loiter,
   return and land. It aligns the navigation on the ground, says all that still keeps the vehicle from being armed,

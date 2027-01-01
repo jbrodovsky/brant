@@ -1,4 +1,4 @@
-# brant-world
+# brant::world
 
 Simulated rooms for ground robots: floor plans, a 2D lidar that sees them, and a robot that carries it.
 
@@ -12,7 +12,7 @@ Simulated rooms for ground robots: floor plans, a 2D lidar that sees them, and a
 - `LidarRobot`: a small robot on two wheels, with encoders and such a lidar.
 
 Floor plans are seen from above: their walls reach up to any height. For a multirotor, `Lidar::observe_leaning` tilts the beams, so that they
-see the walls too far away, and the floor. The crate allocates and reads files, so it is for simulations on a desktop
+see the walls too far away, and the floor. This module is behind the feature `world` of [`brant`](../../README.md). It allocates and reads files, so it is for simulations on a desktop
 computer and not for a microcontroller.
 
 ```rust
@@ -30,8 +30,4 @@ for seen in robot.drive_to(Vector2::new(5.5, 3.0))? {
 # Ok::<(), brant::world::WorldError>(())
 ```
 
-[The guide](../../docs/learn/rooms/index.md) has more, with figures.
-
-## License
-
-MIT or Apache-2.0, at your option.
+[The guide](../../../../docs/learn/rooms/index.md) has more, with figures.

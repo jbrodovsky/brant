@@ -16,7 +16,7 @@ pub enum ReadError {
         /// What the operating system said.
         cause: std::io::Error,
     },
-    /// The file starts like no log that this crate knows.
+    /// The file starts like no log that this module knows.
     #[error("{}: not a PX4 ULog, an ArduPilot DataFlash log or a Brant log", path.display())]
     UnknownFormat {
         /// The file.

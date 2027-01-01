@@ -11,7 +11,7 @@
 //! A [`MapRecord`] is all that a map was made of. With it, a `Mapper` can go on with the map on another day, and two maps of the
 //! same building can be joined.
 //!
-//! Maps grow with the building, so this crate allocates, and is for a Linux computer. It needs no autopilot, and an autopilot
+//! Maps grow with the building, so this module allocates, and is for a Linux computer. It needs no autopilot, and an autopilot
 //! needs nothing from it but plain numbers. If this computer stops, the vehicle goes on without it.
 //!
 //! The world is flat, and all positions are north and east of a point of your choice.

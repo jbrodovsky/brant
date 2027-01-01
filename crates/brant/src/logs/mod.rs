@@ -62,7 +62,7 @@ const MCAP: [u8; 5] = [0x89, b'M', b'C', b'A', b'P'];
 ///
 /// # Errors
 ///
-/// Returns a [`ReadError`] if the file can't be read, is of no format that this crate knows, or says nothing on
+/// Returns a [`ReadError`] if the file can't be read, is of no format that this module knows, or says nothing on
 /// navigation.
 pub fn read_flight(path: &Path) -> Result<Flight, ReadError> {
     let flight = match read_foreign(path)? {

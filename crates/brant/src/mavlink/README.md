@@ -1,10 +1,10 @@
-# brant-mavlink
+# brant::mavlink
 
 Lets a ground station that speaks [MAVLink](https://mavlink.io), such as QGroundControl, watch a vehicle that Brant
 flies, plan for it and command it. A companion computer or a motion capture system can send positions with `ODOMETRY`.
 
 It stands between two lines. On one side are the messages of `brant-msgs`, which go to the microcontroller, and on the
-other MAVLink 2. So **MAVLink can do nothing that the line to the vehicle can't**: the vehicle decides, and this crate
+other MAVLink 2. So **MAVLink can do nothing that the line to the vehicle can't**: the vehicle decides, and this module
 only translates. Nothing of it runs on the microcontroller, and a simulated vehicle looks the same to it as a real one.
 It has no sockets, no clock and no heap, so whoever uses it brings the bytes and the time.
 

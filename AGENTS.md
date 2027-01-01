@@ -5,9 +5,14 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
 
 ## Layout
 
-- `crates/brant/`: the autopilot, missions and failsafes. `no_std`. Its control loops are moving onto diagrams of
+**What is a crate and what is a module:** something that could be used without the autopilot by somebody else, or is a program of its own, is
+a crate. Everything else is a module of `brant` behind a feature of its name, and no such feature is on by default.
+
+- `crates/brant/`: the autopilot, missions and failsafes, for all kinds of vehicles. `no_std` without features, and with `msgs`, `mavlink` and `signals`.
+  The modules below that need `std` turn on its feature `std`. Nothing of the autopilot may use any module of a feature, and their tests are in
+  `tests/<module>/`, with an entry in `Cargo.toml` that names the features. Its control loops are moving onto diagrams of
   `brant-blocks`, one at a time, and each flies the same bits as before.
-- `crates/brant/src/map/`: maps from the scans of a 2D lidar. For a Linux computer: it allocates. It doesn't depend on `brant`, nor the
+- `crates/brant/src/map/`: maps from the scans of a 2D lidar. For a Linux computer: it allocates. It uses nothing of the autopilot, nor the
   other way round.
 - `crates/brant/src/route/`: brings a robot to a place on such a map. As `brant::map`, on which it builds.
 - `crates/brant/src/world/`: simulated rooms with a lidar and a robot that carries it. For a desktop computer.
@@ -17,11 +22,13 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
   of Brant. Opening a serial port is behind its `serial` feature, and motion capture, which allocates, behind `opti-track`. Its README says which devices have been tried for real.
 - `crates/brant/src/devices/`: simulated devices that send the same bytes, for testing the drivers. For a desktop computer. It must
   not use `brant-drivers` or `brant-tags` outside of its tests, or a mistake could cancel itself.
-- `crates/brant-msgs/`: the messages between the microcontroller and a computer that plans. `no_std`.
+- `crates/brant-msgs/`: the messages between the microcontroller and a computer that plans. `no_std`, and it depends on no other crate of
+  Brant.
+- `crates/brant/src/msgs/`: the vehicle's end of that line, and the messages made of the autopilot's types. `no_std`.
 - `crates/brant/src/logs/`: reads logs of PX4, ArduPilot and Brant into one form. ArduPilot's code is GPL: read its public
   documents, never its source.
-- `crates/brant/src/doctor/`: the rules of `brant doctor` and its reports. Neither this nor `brant::logs` depends on
-  `brant`.
+- `crates/brant/src/doctor/`: the rules of `brant doctor` and its reports. Neither this nor `brant::logs` uses
+  the autopilot.
 - `crates/brant/src/mavlink/`: the adapter between those messages and MAVLink, for ground stations. `no_std`, but it runs
   beside the flight code and never in it.
 - `crates/brant-cli/`: the `brant` binary with its `setup`, `fly`, `drive`, `sail`, `diagram`, `convert` and `doctor`
@@ -71,7 +78,7 @@ just test         # with overflow checks, and the doctests
 just rustdoc
 just docs-check   # regenerate CLI/config reference and fail on drift; `just docs-gen` writes them
 just user-guide   # the guide, strictly; `just serve` shows it
-just bare-metal   # brant, brant-msgs, brant-mavlink, brant-drivers and brant-blocks for thumbv7em
+just bare-metal   # brant, also with `mavlink`, brant-msgs, brant-drivers and brant-blocks for thumbv7em
 just no-c         # no dependency may need a C toolchain
 just starter      # `starter/` on three targets, and `examples/own-block/`: `apt install qemu-system-arm`
 just own-navigation   # the example that uses Brant from outside

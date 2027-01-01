@@ -1,8 +1,8 @@
-# brant-map
+# brant::map
 
 Maps from the scans of a 2D lidar, for robots that drive indoors.
 
-This crate is part of [Brant](../../README.md), and works without the rest of it. It allocates, because maps grow with the building,
+This module is behind the feature `map` of [`brant`](../../README.md), and uses nothing else of it. It allocates, because maps grow with the building,
 so it is for a Linux computer and not for a microcontroller. An autopilot needs nothing from it but plain numbers: if this computer
 stops, the vehicle goes on without it.
 

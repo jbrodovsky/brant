@@ -16,7 +16,7 @@
 //! The rooms are nowhere on the Earth. Positions are metres north, east and down of the origin of the floor plan, in the local frame
 //! of [`TangentPlane::local`](strapdown::TangentPlane::local).
 //!
-//! This is for a simulation on a desktop computer. Unlike the crates that fly, it allocates and reads files.
+//! This is for a simulation on a desktop computer. Unlike what flies, it allocates and reads files.
 
 mod camera;
 mod error;

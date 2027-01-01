@@ -22,6 +22,8 @@ them for this target:
 cargo build -p brant -p brant-msgs --target thumbv7em-none-eabihf
 ```
 
+That is `brant` without features. Of those, only `msgs`, `mavlink` and `signals` build for a microcontroller.
+
 A firmware has to do three things: turn what the drivers read into `SensorEvent`s, call `step` at a fixed rate, and write
 the actuators. `step` is a plain function without threads, a clock or I/O.
 
@@ -51,7 +53,7 @@ between the two:
 |---|---|
 | sign of life, request, mission item, [position or velocity](outside.md) | answer, status, solution, status of those positions |
 
-`VehicleEnd` does the vehicle's side. The crate makes and reads bytes. To move them over a serial line is up to your program.
+`VehicleEnd` in `brant::msgs` does the vehicle's side, with the feature `msgs` of `brant`. `brant-msgs` makes and reads bytes. To move them over a serial line is up to your program.
 
 In `brant fly`, a mission already goes through these bytes, although both sides run in one program.
 [The README](https://github.com/jbrodovsky/brant/blob/main/crates/brant-msgs/README.md) has the frame and the size of each message.

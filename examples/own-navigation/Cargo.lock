@@ -36,6 +36,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3b5a669bcc736fea33ebf6dd91582933f8a3a409fec6b08e0a36d401736a86a6"
 
 [[package]]
+name = "brant"
+version = "0.1.0"
+dependencies = [
+ "brant-blocks",
+ "image",
+ "libm",
+ "num-traits",
+ "orientate",
+ "rand_chacha",
+ "rand_core",
+ "rand_distr",
+ "regulate",
+ "serde",
+ "strapdown",
+ "strapdown-physics",
+ "thiserror",
+ "toml",
+]
+
+[[package]]
 name = "brant-blocks"
 version = "0.1.0"
 dependencies = [
@@ -68,11 +88,8 @@ dependencies = [
 name = "brant-examples"
 version = "0.1.0"
 dependencies = [
+ "brant",
  "brant-blocks",
- "brant-flight",
- "brant-map",
- "brant-route",
- "brant-world",
  "libm",
  "num-traits",
  "plotters",
@@ -81,55 +98,6 @@ dependencies = [
  "rand_distr",
  "strapdown",
  "strapdown-physics",
-]
-
-[[package]]
-name = "brant-flight"
-version = "0.1.0"
-dependencies = [
- "brant-blocks",
- "libm",
- "orientate",
- "regulate",
- "strapdown",
-]
-
-[[package]]
-name = "brant-map"
-version = "0.1.0"
-dependencies = [
- "libm",
- "strapdown",
- "thiserror",
-]
-
-[[package]]
-name = "brant-route"
-version = "0.1.0"
-dependencies = [
- "brant-map",
- "libm",
- "orientate",
- "strapdown",
- "thiserror",
-]
-
-[[package]]
-name = "brant-world"
-version = "0.1.0"
-dependencies = [
- "brant-map",
- "image",
- "libm",
- "num-traits",
- "rand_chacha",
- "rand_core",
- "rand_distr",
- "serde",
- "strapdown",
- "strapdown-physics",
- "thiserror",
- "toml",
 ]
 
 [[package]]
@@ -410,8 +378,8 @@ dependencies = [
 name = "own-navigation"
 version = "0.1.0"
 dependencies = [
+ "brant",
  "brant-examples",
- "brant-flight",
  "rand_chacha",
  "rand_core",
  "rand_distr",
