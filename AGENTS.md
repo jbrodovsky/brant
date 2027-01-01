@@ -22,7 +22,7 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
   documents, never its source.
 - `crates/brant/src/doctor/`: the rules of `brant doctor` and its reports. Neither this nor `brant::logs` depends on
   `brant`.
-- `crates/brant-mavlink/`: the adapter between those messages and MAVLink, for ground stations. `no_std`, but it runs
+- `crates/brant/src/mavlink/`: the adapter between those messages and MAVLink, for ground stations. `no_std`, but it runs
   beside the flight code and never in it.
 - `crates/brant-cli/`: the `brant` binary with its `setup`, `fly`, `drive`, `sail`, `diagram`, `convert` and `doctor`
   commands. Vehicle commands accept simulator, recording and hardware sources. Logs, plots and replays use

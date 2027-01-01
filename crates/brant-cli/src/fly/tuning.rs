@@ -2,7 +2,7 @@
 //! disarmed.
 
 use brant::PathLaws;
-use brant_mavlink::Parameter;
+use brant::mavlink::Parameter;
 use num_traits::AsPrimitive;
 
 use super::FlightError;

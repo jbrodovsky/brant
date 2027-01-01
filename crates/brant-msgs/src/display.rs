@@ -1,12 +1,11 @@
-//! What the refusals and doubts say to a person. Where `strapdown` has words for it, these are the same.
+//! What the refusals and doubts say to a person. Where `strapdown` or the autopilot has words for it, these are the same, and the
+//! tests of `brant::msgs` compare them.
 
 use core::fmt;
 
-use brant as autopilot;
 use strapdown::NavQuantity;
-use strapdown::uom::si::angle::degree;
-use strapdown::uom::si::f64::Angle;
 
+use crate::convert::excess_noise;
 use crate::message::{Doubts, Failsafe, Fault, Missing, MissionRefusal, Mode, NoisyImu, NotReady, Obstacle, Refusal};
 
 /// Writes each of `items`, with "; " in between.
@@ -20,19 +19,18 @@ fn write_list(f: &mut fmt::Formatter<'_>, items: impl Iterator<Item: fmt::Displa
 
 impl fmt::Display for Refusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let original = match *self {
-            Self::NotReady(reasons) => return write!(f, "the vehicle isn't ready: {reasons}"),
-            Self::Fault(fault) => return write!(f, "the vehicle can't do that: {fault}"),
-            Self::Disarmed => autopilot::Refusal::Disarmed,
-            Self::Armed => autopilot::Refusal::Armed,
-            Self::OnTheGround => autopilot::Refusal::OnTheGround,
-            Self::InTheAir => autopilot::Refusal::InTheAir,
-            Self::Committed => autopilot::Refusal::Committed,
-            Self::NothingHeld => autopilot::Refusal::NothingHeld,
-            Self::OutsideFence => autopilot::Refusal::OutsideFence,
-            Self::Already(mode) => autopilot::Refusal::Already(mode.into()),
-        };
-        write!(f, "{original}")
+        match self {
+            Self::Disarmed => write!(f, "the vehicle is disarmed"),
+            Self::Armed => write!(f, "the vehicle is already armed"),
+            Self::OnTheGround => write!(f, "the vehicle is on the ground"),
+            Self::InTheAir => write!(f, "the vehicle is in the air"),
+            Self::Committed => write!(f, "the vehicle can't break off what it does now"),
+            Self::NothingHeld => write!(f, "the vehicle holds nothing that could go on"),
+            Self::OutsideFence => write!(f, "the vehicle is on the wrong side of a fence, or too high or too low"),
+            Self::Already(mode) => write!(f, "the vehicle is already {mode}"),
+            Self::NotReady(reasons) => write!(f, "the vehicle isn't ready: {reasons}"),
+            Self::Fault(fault) => write!(f, "the vehicle can't do that: {fault}"),
+        }
     }
 }
 
@@ -70,7 +68,7 @@ impl fmt::Display for Obstacle {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Alignment(missing) => write!(f, "{missing}"),
-            Self::NoMission => write!(f, "{}", autopilot::Obstacle::NoMission),
+            Self::NoMission => write!(f, "there is no mission"),
             Self::CannotFly { stage, fault } => {
                 let way_back = if stage.mode == Mode::Return {
                     "the way back from "
@@ -83,30 +81,28 @@ impl fmt::Display for Obstacle {
                     stage.item
                 )
             }
-            Self::CrossesFence { item, fence } => {
-                let (item, fence) = (usize::from(*item), usize::from(*fence));
-                write!(f, "{}", autopilot::Obstacle::CrossesFence { item, fence })
-            }
-            Self::FencesInOtherFrame => write!(f, "{}", autopilot::Obstacle::FencesInOtherFrame),
-            Self::StartInOtherFrame => write!(f, "{}", autopilot::Obstacle::StartInOtherFrame),
-            Self::StartUnknown => write!(f, "{}", autopilot::Obstacle::StartUnknown),
-            Self::HeadingTooUncertain { sigma_deg, limit_deg } => {
-                let [sigma, limit] = [*sigma_deg, *limit_deg].map(|number| Angle::new::<degree>(f64::from(number)));
-                write!(f, "{}", autopilot::Obstacle::HeadingTooUncertain { sigma, limit })
-            }
-            Self::BelowFloor { item } => {
-                let item = usize::from(*item);
-                write!(f, "{}", autopilot::Obstacle::BelowFloor { item })
-            }
-            Self::AboveCeiling { item } => {
-                let item = usize::from(*item);
-                write!(f, "{}", autopilot::Obstacle::AboveCeiling { item })
-            }
+            Self::CrossesFence { item, fence } => write!(f, "item {item} of the mission leads across fence {fence}"),
+            Self::BelowFloor { item } => write!(f, "item {item} of the mission isn't above the floor"),
+            Self::AboveCeiling { item } => write!(f, "item {item} of the mission isn't below the ceiling"),
             Self::ReturnsAcrossFence { item, fence } => {
-                let (item, fence) = (usize::from(*item), usize::from(*fence));
-                write!(f, "{}", autopilot::Obstacle::ReturnsAcrossFence { item, fence })
+                write!(
+                    f,
+                    "the way back from item {item} of the mission leads across fence {fence}"
+                )
             }
-            Self::ReturnsAboveCeiling => write!(f, "{}", autopilot::Obstacle::ReturnsAboveCeiling),
+            Self::ReturnsAboveCeiling => write!(f, "the height of the way back isn't below the ceiling"),
+            Self::FencesInOtherFrame => {
+                write!(f, "the fences are in another navigation frame than the vehicle")
+            }
+            Self::StartInOtherFrame => write!(
+                f,
+                "the start is no place in the navigation frame of the vehicle (in a local frame, within 100 km of the origin)"
+            ),
+            Self::StartUnknown => write!(f, "nobody knows where the vehicle is since its last flight"),
+            Self::HeadingTooUncertain { sigma_deg, limit_deg } => write!(
+                f,
+                "the heading at the start is uncertain by {sigma_deg:.0} degrees, and {limit_deg:.0} are allowed"
+            ),
         }
     }
 }
@@ -117,20 +113,18 @@ impl fmt::Display for Failsafe {
             Self::PartFails(failure) => write!(f, "a part of the autopilot fails: {}", failure.fault),
             Self::NavigationLost => write!(f, "the navigation is lost"),
             Self::CannotFollow(failure) => write!(f, "the vehicle can't follow its path: {}", failure.fault),
-            Self::LosesHeight => write!(f, "{}", autopilot::Failsafe::LosesHeight),
-            Self::OutsideFence { fence } => {
-                let fence = usize::from(*fence);
-                write!(f, "{}", autopilot::Failsafe::OutsideFence { fence })
-            }
-            Self::AboveCeiling => write!(f, "{}", autopilot::Failsafe::AboveCeiling),
-            Self::BelowFloor => write!(f, "{}", autopilot::Failsafe::BelowFloor),
+            Self::LosesHeight => write!(f, "the vehicle can't hold its height"),
+            Self::OutsideFence { fence } => write!(f, "the vehicle is on the wrong side of fence {fence}"),
+            Self::AboveCeiling => write!(f, "the vehicle is above its ceiling"),
+            Self::BelowFloor => write!(f, "the vehicle is below its floor"),
         }
     }
 }
 
 impl fmt::Display for NoisyImu {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.as_autopilot())
+        let excess = excess_noise(self.accel, self.gyro);
+        write!(f, "IMU {} is noisier than stated: the noise of {excess}", self.imu)
     }
 }
 
@@ -162,7 +156,23 @@ impl fmt::Display for Fault {
 
 impl fmt::Display for Mode {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", autopilot::Mode::from(*self))
+        f.write_str(match self {
+            Self::TakeOff => "taking off",
+            Self::Mission => "on its mission",
+            Self::Hold => "holding",
+            Self::Return => "returning",
+            Self::Land => "landing",
+            Self::Descend => "coming down",
+        })
+    }
+}
+
+/// A doubt, and what it is about.
+struct Sentence(NavQuantity, strapdown::Doubt);
+
+impl fmt::Display for Sentence {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "the {} {}", self.0, self.1)
     }
 }
 
@@ -178,11 +188,7 @@ impl fmt::Display for Doubts {
         ];
         let sentences = all.into_iter().filter_map(|(quantity, doubted)| {
             let doubted = doubted?;
-            Some(autopilot::Doubted {
-                quantity,
-                doubt: doubted.doubt.into(),
-                since: strapdown::Micros(doubted.since_us),
-            })
+            Some(Sentence(quantity, doubted.doubt.into()))
         });
         write_list(f, sentences)
     }

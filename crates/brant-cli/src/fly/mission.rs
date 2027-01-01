@@ -8,13 +8,13 @@ use std::mem;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use brant::mavlink::{ParameterRefusal, VehicleKind};
 use brant::{
     Armed, Commander, CommanderConfig, CommanderStatus, CourseLaw, Disarmed, Fences, FromPath, Geofence, GeofenceError,
     LostLimits, Manoeuvre, Manoeuvres, Mission, MissionItem, Mode, MotionLaw, NavigationFrame, OutsideLimits,
     PathFollower, Stage,
 };
-use brant_mavlink::{ParameterRefusal, VehicleKind};
-use brant_msgs::message::{OutsideStatus, Solution, Status};
+use brant_msgs::message::{Solution, Status};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::f64::{Angle, Length, Time, Velocity};
 use strapdown::uom::si::{length, time, velocity};
@@ -675,7 +675,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
         let output = self.commander.step(time, &events, &mut |report| reports.push(report));
         if let CommanderStatus::Armed(armed) = &output.status {
             self.part = FlightPart::Item(armed.stage.item);
-            let said = Status::new(time, &output.status);
+            let said = brant::msgs::status(time, &output.status);
             self.record(&events, &reports, armed, &said, &output.actuators)?;
             self.record_signals(time)?;
         } else {
@@ -816,7 +816,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
             actuators: V::for_log(actuators),
             leg: self.mission.count(),
             setpoint: status.setpoint,
-            sources: OutsideStatus::new(truth.time, status),
+            sources: brant::msgs::outside_status(truth.time, status),
             status: Some(*said),
             on_the_path: closest,
         };
@@ -868,8 +868,8 @@ where
     fn solution(&self) -> Option<Solution> {
         // One that makes no sense can't be sent, and the status says what is wrong.
         match self.estimator() {
-            Some(estimator) => Solution::new(&estimator.solution(), self.frame()).ok(),
-            None => Solution::at_start(&self.start_state()?, self.frame()).ok(),
+            Some(estimator) => brant::msgs::solution(&estimator.solution(), self.frame()).ok(),
+            None => brant::msgs::solution_at_start(&self.start_state()?, self.frame()).ok(),
         }
     }
 }

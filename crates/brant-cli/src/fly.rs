@@ -58,7 +58,6 @@ mod world;
 use std::mem;
 
 use brant::{Autopilot, AutopilotConfig, NavigationFrame, Output, PathFollower};
-use brant_msgs::message::OutsideStatus;
 use strapdown::uom::si::f64::{Length, Time, Velocity};
 use strapdown::uom::si::{time, velocity};
 use strapdown::{
@@ -411,8 +410,8 @@ pub(crate) fn orders_of(config: &FlightConfig) -> Result<Option<Orders<'_>>, Fli
         return Err(section.refuse(format!("there is a `[[leg]]` too, {either}")));
     }
     let kind = match config.vehicle.kind() {
-        VehicleKind::Multirotor => brant_mavlink::VehicleKind::Multirotor,
-        VehicleKind::FixedWing => brant_mavlink::VehicleKind::FixedWing,
+        VehicleKind::Multirotor => brant::mavlink::VehicleKind::Multirotor,
+        VehicleKind::FixedWing => brant::mavlink::VehicleKind::FixedWing,
     };
     Ok(Some(Orders::GroundStation(mavlink, kind)))
 }
@@ -795,7 +794,7 @@ impl<V: SimulatedVehicle> Flight<V> {
             actuators: V::for_log(&output.actuators),
             leg: self.leg,
             setpoint: output.status.setpoint,
-            sources: OutsideStatus::new(self.world.time(), &output.status),
+            sources: brant::msgs::outside_status(self.world.time(), &output.status),
             status: None,
             on_the_path: None,
         };

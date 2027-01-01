@@ -2,12 +2,14 @@
 //!
 //! **Linux asks, and the vehicle decides.** Linux can send a mission and [requests](message::Request). It can't send an
 //! actuator setting, and there is nothing that it could send, or stop sending, that makes the vehicle do more than its
-//! own [`Commander`](brant::Commander) allows.
+//! own autopilot allows.
 //!
-//! - [`message`] has every message. A change in `strapdown` or `brant` doesn't change them.
+//! - [`message`] has every message. A change in `strapdown` or in an autopilot doesn't change them.
 //! - [`frame`] turns one into bytes with a version and a checksum, and finds it again in what comes over the line.
 //! - [`upload`](mod@upload) brings a mission over, item by item.
-//! - [`vehicle_end`] gives all that to a commander, and has the answers.
+//!
+//! This crate doesn't know the autopilot. For a vehicle that Brant flies, `brant::msgs` gives all that to its commander, and has the
+//! answers.
 //!
 //! Linux can also send positions and velocities that it has worked out, as an [`OutsideFix`](message::OutsideFix). Those
 //! go to the vehicle's estimator as one more sensor, which the vehicle can do without.
@@ -18,49 +20,20 @@
 //!
 //! # Examples
 //!
-//! Linux asks the vehicle to hold, and the vehicle answers:
+//! Linux asks the vehicle to hold, and finds the same message in the bytes again:
 //!
 //! ```
-//! use strapdown::Micros;
-//! use brant::{Mission, NavigationFrame, Refusal, Request, StickInput};
-//! use brant_msgs::vehicle_end::Decides;
-//! use brant_msgs::{LONGEST_FRAME, Message, Received, ToVehicle, VehicleEnd, message, write};
+//! use brant_msgs::message::Request;
+//! use brant_msgs::{LONGEST_FRAME, Message, Reader, ToVehicle, write};
 //!
-//! /// Stands on the ground. A real vehicle has a `Commander` in this place.
-//! struct Parked;
-//!
-//! impl Decides for Parked {
-//!     fn frame(&self) -> NavigationFrame {
-//!         NavigationFrame::Geodetic
-//!     }
-//!
-//!     fn request(&mut self, _: Request) -> Result<(), Refusal> {
-//!         Err(Refusal::Disarmed)
-//!     }
-//!
-//!     fn load(&mut self, _: Mission) -> Result<(), Refusal> {
-//!         Ok(())
-//!     }
-//!
-//!     fn fly_by_stick(&mut self, _: StickInput, _: Micros) -> Result<(), Refusal> {
-//!         Err(Refusal::Disarmed)
-//!     }
-//! }
-//!
+//! let hold = Message::ToVehicle(ToVehicle::Request(Request::Hold));
 //! let mut buffer = [0; LONGEST_FRAME];
-//! let line = write(&Message::ToVehicle(ToVehicle::Request(message::Request::Hold)), &mut buffer)?;
+//! let line = write(&hold, &mut buffer)?;
 //!
-//! let mut vehicle = VehicleEnd::new();
-//! for byte in line {
-//!     match vehicle.receive(*byte, Micros(0), &mut Parked)? {
-//!         // `write` sends it back.
-//!         Some(Received::Answer(answer)) => println!("{answer:?}"),
-//!         // This is for the next step of the commander, among the events of the sensors.
-//!         Some(Received::Outside(event)) => println!("{event:?}"),
-//!         None => {}
-//!     }
-//! }
-//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! let mut reader = Reader::new();
+//! let received = line.iter().find_map(|byte| reader.push(*byte));
+//! assert_eq!(received, Some(Ok(hold)));
+//! # Ok::<(), brant_msgs::TooLong>(())
 //! ```
 #![no_std]
 
@@ -72,10 +45,11 @@ mod display;
 pub mod frame;
 pub mod message;
 pub mod upload;
-pub mod vehicle_end;
 
-pub use brant;
 pub use frame::{FrameError, LONGEST_FRAME, Reader, TooLong, VERSION, write};
 pub use message::{FromVehicle, Message, ToVehicle};
-pub use upload::{Upload, mission_checksum, upload};
-pub use vehicle_end::{Received, STICK_LASTS, VehicleEnd};
+pub use upload::{mission_checksum, upload};
+
+/// For so long, the vehicle moves as the last [`Stick`](message::Stick) said. If no other comes, it holds: whoever flew it has let go, or
+/// the line is broken.
+pub const STICK_LASTS: strapdown::Micros = strapdown::Micros(500_000);

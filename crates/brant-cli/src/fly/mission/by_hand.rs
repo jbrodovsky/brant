@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use brant_mavlink::mavlink::dialects::common::{MavCmd, MavFrame};
+use brant::mavlink::mavlink::dialects::common::{MavCmd, MavFrame};
 use strapdown::uom::si::velocity::meter_per_second;
 
 use super::*;

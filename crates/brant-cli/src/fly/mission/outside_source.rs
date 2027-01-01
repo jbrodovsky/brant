@@ -6,11 +6,11 @@ use std::collections::VecDeque;
 use std::net::{SocketAddr, UdpSocket};
 use std::path::Path;
 
-use brant_mavlink::mavlink::dialects::common::{
+use brant::mavlink::mavlink::dialects::common::{
     COMMAND_LONG_DATA, MISSION_COUNT_DATA, MISSION_ITEM_INT_DATA, MavCmd, MavFrame, MavMessage, MavMissionResult,
     MavMissionType, ODOMETRY_DATA, TIMESYNC_DATA,
 };
-use brant_mavlink::mavlink::{MAVLinkV2MessageRaw, MavHeader, MavlinkVersion, Message as _};
+use brant::mavlink::mavlink::{MAVLinkV2MessageRaw, MavHeader, MavlinkVersion, Message as _};
 use num_traits::AsPrimitive;
 use rand_chacha::ChaCha8Rng;
 use rand_core::SeedableRng;

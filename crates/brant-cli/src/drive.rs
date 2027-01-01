@@ -1285,8 +1285,8 @@ mod tests {
     };
     use crate::fly::Sources;
     use crate::person::{Person, stay};
+    use brant::mavlink::mavlink::dialects::common::{MavCmd, MavFrame};
     use brant::world::{FloorPlan, LidarConfig, LidarRobot, MotionSensors, Seen, Surroundings, position};
-    use brant_mavlink::mavlink::dialects::common::{MavCmd, MavFrame};
     use std::cell::Cell;
     use std::fs;
     use strapdown::SensorSample;

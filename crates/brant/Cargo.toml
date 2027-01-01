@@ -17,6 +17,10 @@ rust-version.workspace = true
 default = []
 # The control loops keep what was on their wires in the last step, for a viewer. Off, this costs nothing.
 signals = ["brant-blocks/signals"]
+# The vehicle's end of the line to a computer that plans. `no_std`.
+msgs = ["dep:brant-msgs"]
+# Lets a ground station that speaks MAVLink watch, plan for and command the vehicle. `no_std`.
+mavlink = ["msgs", "dep:mavlink", "dep:mavlink-bindgen", "dep:num-traits"]
 # For a computer: the modules below need `std` and a heap. Each has the name of its module.
 # Simulated sensors and robots that send the same bytes as real ones, for testing drivers.
 devices = [
@@ -54,10 +58,12 @@ std = []
 
 [dependencies]
 brant-blocks = { workspace = true, features = ["orientate", "regulate"] }
+brant-msgs = { workspace = true, optional = true }
 embedded-hal = { workspace = true, optional = true }
 # Reads the heights and the picture of real ground.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"], optional = true }
 libm.workspace = true
+mavlink = { workspace = true, optional = true }
 num-traits = { workspace = true, optional = true }
 orientate.workspace = true
 rand_chacha = { workspace = true, optional = true }
@@ -75,10 +81,14 @@ toml = { workspace = true, features = ["display"], optional = true }
 [target.'cfg(target_os = "linux")'.dependencies]
 rustix = { workspace = true, optional = true }
 
+[build-dependencies]
+mavlink-bindgen = { workspace = true, optional = true }
+
 [dev-dependencies]
 brant-drivers = { workspace = true, features = ["opti-track", "serial", "u-blox"] }
 # It makes up logs. A path alone, because it depends on this crate in turn.
 brant-examples = { path = "../brant-examples" }
+crc.workspace = true
 rand_chacha.workspace = true
 rand_core.workspace = true
 rand_distr.workspace = true
@@ -209,6 +219,26 @@ required-features = ["devices", "world"]
 name = "devices_u_blox"
 path = "tests/devices/u_blox.rs"
 required-features = ["devices", "world"]
+
+[[test]]
+name = "mavlink"
+path = "tests/mavlink/scripted/main.rs"
+required-features = ["mavlink"]
+
+[[test]]
+name = "msgs_conversions"
+path = "tests/msgs/conversions.rs"
+required-features = ["msgs"]
+
+[[test]]
+name = "msgs_flight"
+path = "tests/msgs/flight/main.rs"
+required-features = ["msgs"]
+
+[[test]]
+name = "msgs_uploads"
+path = "tests/msgs/uploads.rs"
+required-features = ["msgs"]
 
 [package.metadata.docs.rs]
 all-features = true

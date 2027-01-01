@@ -36,7 +36,7 @@ pub enum ToVehicle {
     Request(Request),
     /// One item of a mission.
     ///
-    /// The vehicle gives it to its [`Upload`](crate::Upload). With the last missing one, it gives the mission to its
+    /// The vehicle collects them. With the last missing one, it gives the mission to its
     /// `Commander`, and sends the answer: a [`FromVehicle::MissionAnswer`].
     MissionItem(NumberedItem),
     /// Where the vehicle is or how fast it moves, from a source that Linux has.

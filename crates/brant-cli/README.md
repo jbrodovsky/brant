@@ -350,7 +350,7 @@ brant fly examples/qgroundcontrol.toml
 With a `[mavlink]` in place of legs, of a `[mission]` or of the goals of a drive, the vehicle stands still until a ground station such
 as QGroundControl sends it a mission and arms it. `brant fly`, `brant sail` and `brant drive` all take it. In Hold, a joystick there
 steers the vehicle, which holds again half a second after the last message. [The guide](../../docs/guides/cli/qgroundcontrol.md) shows it step by step.
-It goes through [`brant-mavlink`](../brant-mavlink/).
+It goes through [`brant::mavlink`](../brant/src/mavlink/).
 
 | Key in `[mavlink]` | Default | Meaning |
 |---|---|---|

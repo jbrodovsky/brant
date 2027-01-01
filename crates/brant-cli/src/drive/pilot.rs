@@ -4,6 +4,7 @@ use std::f64::consts::SQRT_2;
 use std::mem;
 
 use brant::loops::each_loop_of;
+use brant::mavlink::VehicleKind;
 use brant::orientate::vehicle::path::LineOfSight;
 use brant::world::MotionSensors;
 use brant::{
@@ -12,7 +13,6 @@ use brant::{
     HeadingSpeed, LocalPose, LostLimits, Mission, MissionItem, Mode, NavigationFrame, OutsideLimits, PathFollower,
     PositionSource, Refusal, Request, SourceRanking, SpeedTurn, TurnToHeading, lost_limits,
 };
-use brant_mavlink::VehicleKind;
 use strapdown::uom::si::angle::degree;
 use strapdown::uom::si::angular_velocity::radian_per_second;
 use strapdown::uom::si::f64::{Angle, AngularVelocity, Length, Time, Velocity};

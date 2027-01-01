@@ -24,7 +24,6 @@ brant-blocks-syntax = { path = "crates/brant-blocks-syntax" }
 brant-cli = { path = "crates/brant-cli" }
 brant-drivers = { path = "crates/brant-drivers" }
 brant-examples = { path = "crates/brant-examples" }
-brant-mavlink = { path = "crates/brant-mavlink" }
 brant-msgs = { path = "crates/brant-msgs" }
 brant-tags = { path = "crates/brant-tags" }
 # The command line's arguments.
@@ -40,7 +39,7 @@ estimate = "=0.6.2"
 # `no_std` sin, cos, sqrt and similar.
 linux-embedded-hal = { version = "0.5", default-features = false, features = ["spi"] }
 libm = "0.2"
-# The messages of ground stations. The version is exact because the generated types are part of `brant-mavlink`'s public
+# The messages of ground stations. The version is exact because the generated types are part of `brant::mavlink`'s public
 # API. The default features bring in sockets and serial ports, and `embedded` is what it is called without `std`.
 mavlink = { version = "=0.21.0", default-features = false, features = ["dialect-common", "embedded"] }
 # Writes the code of these messages when `mavlink` is built. We name it only to switch on the fields that MAVLink 2 has

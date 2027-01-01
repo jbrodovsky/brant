@@ -4,10 +4,10 @@
 //! and has the vehicle armed when that is ready. In its place, a [`GroundStation`] can bring what a person wants. Here both run in one program, but **every message goes over the line as
 //! bytes**, as it would on a real vehicle.
 
+use brant::msgs::{Decides, Received, VehicleEnd, upload};
 use brant::{CommanderStatus, Mission};
-use brant_msgs::message::{self, Doubts, Manoeuvre, OutsideStatus, Refusal, Request, RequestAnswer, Solution, Status};
-use brant_msgs::vehicle_end::Decides;
-use brant_msgs::{FromVehicle, LONGEST_FRAME, Message, Reader, Received, ToVehicle, VehicleEnd, upload, write};
+use brant_msgs::message::{self, Doubts, Manoeuvre, Refusal, Request, RequestAnswer, Solution};
+use brant_msgs::{FromVehicle, LONGEST_FRAME, Message, Reader, ToVehicle, write};
 use strapdown::{Micros, SensorEvent};
 
 use super::error::BadEnd;
@@ -161,7 +161,7 @@ impl Link {
     /// The vehicle says how it is getting on.
     fn report(&mut self, now: Micros, status: &CommanderStatus, commander: &impl Locates) -> Result<(), BadEnd> {
         if self.status.is_due(now, STATUS_INTERVAL) {
-            self.answer(&FromVehicle::Status(Status::new(now, status)))?;
+            self.answer(&FromVehicle::Status(brant::msgs::status(now, status)))?;
         }
         if matches!(self.linux, LinuxEnd::Companion(_)) {
             return Ok(());
@@ -174,7 +174,10 @@ impl Link {
         if let CommanderStatus::Armed(armed) = status
             && self.outside.is_due(now, OUTSIDE_INTERVAL)
         {
-            self.answer(&FromVehicle::Outside(OutsideStatus::new(now, &armed.autopilot)))?;
+            self.answer(&FromVehicle::Outside(brant::msgs::outside_status(
+                now,
+                &armed.autopilot,
+            )))?;
         }
         Ok(())
     }
@@ -310,7 +313,7 @@ mod tests {
     use brant::{
         Disarmed, MissionItem, NavigationFrame, PositionSource, Refusal as Refused, Request as Requested, StickInput,
     };
-    use brant_msgs::message::{MissionAnswer, Obstacle};
+    use brant_msgs::message::{MissionAnswer, Obstacle, Status};
     use strapdown::uom::si::f64::Length;
     use strapdown::uom::si::length;
 

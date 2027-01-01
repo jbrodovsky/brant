@@ -240,9 +240,13 @@ dependencies = [
  "brant-blocks",
  "brant-drivers",
  "brant-examples",
+ "brant-msgs",
+ "crc",
  "embedded-hal",
  "image",
  "libm",
+ "mavlink",
+ "mavlink-bindgen",
  "num-traits",
  "orientate",
  "rand_chacha",
@@ -300,7 +304,6 @@ dependencies = [
  "brant-blocks-syntax",
  "brant-drivers",
  "brant-examples",
- "brant-mavlink",
  "brant-msgs",
  "brant-tags",
  "clap",
@@ -367,7 +370,6 @@ dependencies = [
  "brant-blocks",
  "brant-cli",
  "brant-drivers",
- "brant-mavlink",
  "brant-msgs",
  "brant-tags",
  "image",
@@ -385,23 +387,9 @@ dependencies = [
 ]
 
 [[package]]
-name = "brant-mavlink"
-version = "0.1.0"
-dependencies = [
- "brant",
- "brant-msgs",
- "libm",
- "mavlink",
- "mavlink-bindgen",
- "num-traits",
- "strapdown",
-]
-
-[[package]]
 name = "brant-msgs"
 version = "0.1.0"
 dependencies = [
- "brant",
  "cobs",
  "crc",
  "postcard",

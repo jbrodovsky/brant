@@ -95,7 +95,7 @@ pub(super) fn would_do_for(config: &FlightConfig) -> bool {
 }
 
 /// What a ground station calls the only vehicle that flies in a room.
-const KIND: brant_mavlink::VehicleKind = brant_mavlink::VehicleKind::Multirotor;
+const KIND: brant::mavlink::VehicleKind = brant::mavlink::VehicleKind::Multirotor;
 
 /// The mission file, or the ground station.
 pub(super) fn orders_of(config: &FlightConfig) -> Result<Orders<'_>, FlightError> {

@@ -8,10 +8,10 @@ use std::fs;
 use std::path::Path;
 
 use brant::NavigationFrame;
-use brant_mavlink::mavlink::dialects::common::{MavFrame, MavMessage, ODOMETRY_DATA};
-use brant_mavlink::mavlink::{MAVLinkV2MessageRaw, MavHeader};
-use brant_mavlink::{Adapter, OdometrySettings, Output, Reader, Settings, VehicleKind};
-use brant_msgs::message::{CommanderStatus, Disarmed, NotReady, Solution, Status};
+use brant::mavlink::mavlink::dialects::common::{MavFrame, MavMessage, ODOMETRY_DATA};
+use brant::mavlink::mavlink::{MAVLinkV2MessageRaw, MavHeader};
+use brant::mavlink::{Adapter, OdometrySettings, Output, Reader, Settings, VehicleKind};
+use brant_msgs::message::{CommanderStatus, Disarmed, NotReady, Status};
 use brant_msgs::{FromVehicle, ToVehicle};
 use num_traits::AsPrimitive;
 use strapdown::nalgebra::{Matrix3, Rotation3, SVD, UnitQuaternion, Vector3};
@@ -251,7 +251,7 @@ impl Link {
                 failed: None,
             }),
         };
-        let solution = Solution::new(&navigator.solution(), NavigationFrame::Local)?;
+        let solution = brant::msgs::solution(&navigator.solution(), NavigationFrame::Local)?;
         for message in [FromVehicle::Status(status), FromVehicle::Solution(solution)] {
             self.adapter.hear_vehicle(now, &message, &mut |_| {});
         }
@@ -289,7 +289,7 @@ impl Link {
             let fixes = &mut self.fixes;
             self.adapter.hear_ground(now, &heard, &mut |output| {
                 if let Output::Vehicle(ToVehicle::Outside(fix)) = output {
-                    fixes.push(fix.to_event(now, NavigationFrame::Local));
+                    fixes.push(brant::msgs::event(&fix, now, NavigationFrame::Local));
                 }
             });
         }

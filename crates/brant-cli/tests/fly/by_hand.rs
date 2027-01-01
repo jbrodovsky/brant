@@ -18,7 +18,6 @@ use brant_cli::config::{
 };
 use brant_cli::fly::{self, ActuatorSettings, FlightRecord};
 use brant_cli::scene::SceneRecord;
-use brant_msgs::message::OutsideStatus;
 use strapdown::nalgebra::{SVector, UnitQuaternion, Vector3};
 use strapdown::uom::si::angle::{degree, radian};
 use strapdown::uom::si::f64::{
@@ -268,7 +267,7 @@ fn check<F, L, A, V>(
                 let leg = number;
                 FlightRecord::Path { time, leg, setpoint }.to_item().unwrap()
             });
-            let sources = FlightRecord::Sources(OutsideStatus::new(time, &output.status));
+            let sources = FlightRecord::Sources(brant::msgs::outside_status(time, &output.status));
             for expected in expected.into_iter().chain(path).chain([sources.to_item().unwrap()]) {
                 assert_eq!(*logged.next().unwrap(), expected);
             }

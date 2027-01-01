@@ -94,11 +94,15 @@ pub mod loops;
 pub mod manoeuvre;
 #[cfg(feature = "map")]
 pub mod map;
+#[cfg(feature = "mavlink")]
+pub mod mavlink;
 pub mod measured_start;
 pub mod mission;
 pub mod mode;
 pub mod motion;
 mod motion_check;
+#[cfg(feature = "msgs")]
+pub mod msgs;
 pub mod multirotor;
 pub mod navigation_frame;
 pub mod otter;

@@ -112,7 +112,7 @@ The [milestones](https://github.com/jbrodovsky/brant/milestones) say what comes 
 |---|---|---|
 | [`brant`](crates/brant/) | The autopilot: guidance, control, mixing, the mission and failsafes | yes |
 | [`brant-msgs`](crates/brant-msgs/) | The messages between the microcontroller that flies and a computer that plans | yes |
-| [`brant-mavlink`](crates/brant-mavlink/) | Lets QGroundControl and others who speak MAVLink watch, plan and command | yes |
+| [`brant::mavlink`](crates/brant/src/mavlink/) | Lets QGroundControl and others who speak MAVLink watch, plan and command | yes |
 | [`brant-blocks`](crates/brant-blocks/) | Block diagrams as Rust code. It works without the autopilot, too | yes |
 | [`brant::map`](crates/brant/src/map/) | Maps and SLAM from the scans of a 2D lidar, with or without the autopilot | no |
 | [`brant::route`](crates/brant/src/route/) | Drives a robot to a place on such a map, around what is in the way | no |
