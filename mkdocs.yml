@@ -154,6 +154,7 @@ nav:
       - Your own vehicle:
           - From numbers to a board: guides/vehicle/index.md
           - Builds: guides/vehicle/builds.md
+          - Check a mission on a board: guides/vehicle/same-on-a-board.md
           - Record real sensors on Linux: guides/vehicle/hardware.md
       - Making it yours:
           - Parts of your own: guides/extending/parts.md

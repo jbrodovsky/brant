@@ -174,12 +174,79 @@ and doesn't find out by how much. With `role = "left_out"`, it has no use for th
 
 These are the seeds 1 to 4 of the example, whose radio measures 4 m too long.
 
+### Study it over many flights
+
+One flight can be luck. [`doctor consistency`, `sensitivity` and `budget`](../cli/doctor.md) fly the config many times, each time with your
+state in the filter and your sensor in the simulation. A sweep can have a key of yours, here how far off the filter expects the radio to be:
+
+```sh
+cargo run --release -- doctor sensitivity beacons.toml --sweep estimator.blocks.range_offset.start_m=0.5,5,50 --runs 8
+```
+
+```text
+estimator.blocks.range_offset.start_m  runs   position (m)  velocity (m/s)  attitude (degrees)              ratios
+0.5                                       8  1.651 (0.477)   0.146 (0.145)       0.802 (1.219)  2.31 / 1.02 / 0.94
+5                                         8  0.490 (0.545)   0.146 (0.146)       0.771 (1.223)  0.96 / 1.01 / 0.94
+50                                        8  0.497 (0.547)   0.146 (0.146)       0.774 (1.222)  0.96 / 1.01 / 0.94
+
+The estimator is most nearly as wrong as it says with estimator.blocks.range_offset.start_m = 50.
+```
+
+The radio is 4 m off. A filter that is told to expect 0.5 m is 2.3 times as far off as it says, and one that is told too much loses nothing.
+
+`doctor observe` says whether the flight shows the state at all. Ask that first if your filter doesn't learn it:
+
+```sh
+cargo run --release -- doctor observe beacons.toml
+```
+
+```text
+state                       at the start        is left  times better        shown the most by
+...
+range offset offset               5.00 m        0.203 m          24.6    speeding up, 0 to 1 s
+```
+
+Here GNSS says where the vehicle is from the first second, so the distances show the offset at once. Only 0.2 m of the 5 m are left.
+
+`doctor budget` says what each sensor costs, and what your extension simulates is the row `extension`:
+
+```sh
+cargo run --release -- doctor budget beacons.toml --runs 8
+```
+
+```text
+The largest error of the position without GNSS is 0.77 m, the RMS of the runs with seeds 1 to 8.
+
+source               alone (m)  share (%)  all, with half of it (m)
+extension                 0.73         89                      0.44
+GNSS                      0.32         17                      0.72
+gyroscope noise           0.18          6                      0.76
+accelerometer bias        0.14          3                      0.76
+accelerometer noise       0.10          2                      0.77
+start in the air          0.09          1                      0.77
+magnetometer              0.06          1                      0.77
+gyroscope bias            0.05          0                      0.77
+barometer                 0.04          0                      0.77
+none of these             0.00          0
+left over                             -19
+```
+
+For this, the extension leaves its errors out when [`RunStart::has_errors`](extensions.md#write-the-extension) is `false`. One that doesn't
+look there has them in `none of these`.
+
+## Have two states, or two sensors
+
+A filter has room for one block of your own, so put all that is yours into one. It can have up to six states, each with its own name and unit.
+`SOURCES` can name several sensors. The type of the measurement is then an enum with one kind for each sensor, and `from_sample` tells them
+apart by the `source` of the sample.
+
 ## Limits
 
-- **Only an EKF can have it**, `kind = "ekf"`, and only one block of your own at a time. In a local frame, and in the drive of a robot, the
-  navigation has no such filter.
-- `brant fly`, `brant sail`, `brant doctor states`, `settings` and `timing` know the block. Other commands, such as `brant doctor covariance`,
-  refuse a config with it.
+- **Only an EKF can have it**, `kind = "ekf"`. The filters of the other kinds have a fixed list of states, and strapdown only puts yours
+  behind that of an EKF. For another kind, bring [an estimator of your own](parts.md#example-an-estimator). In a local frame, and in the
+  drive of a robot, the navigation has no such filter.
+- `budget --over-time` refuses a config with the block. It works out the real error of each state from the config of the sensors, and that doesn't
+  say how far off yours is. `budget` by itself finds it out with many flights.
 - The autopilot doesn't watch your sensor as it does a [source of positions](outside.md). The measurement here says that it shows the position, so
   the autopilot doesn't give up when GNSS is lost, as long as the filter is sure enough.
 - The example is simulated, and its radio has no reflections and no lost distances. The firmware side compiles for a Cortex-M7, and nobody has

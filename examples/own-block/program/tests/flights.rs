@@ -80,6 +80,38 @@ fn a_replay_with_the_same_config_gives_the_same_navigation() {
     assert!(first == navigation(&again.join("replay.mcap")));
 }
 
+/// What `brant doctor` with this `study` and `more` makes of the flight, as JSON.
+fn doctor(study: &str, more: &[&str]) -> Value {
+    let folder = folder(study);
+    fs::create_dir_all(&folder).unwrap();
+    let [config, json] = ["flight.toml", "results.json"].map(|name| folder.join(name));
+    fs::write(&config, CONFIG).unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_brant"));
+    let command = command.args(["doctor", study]).arg(&config).arg("--json").arg(&json);
+    let done = command.args(more).output().unwrap();
+    assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
+    serde_json::from_slice(&fs::read(json).unwrap()).unwrap()
+}
+
+#[test]
+fn the_studies_have_the_radio_in_every_run() {
+    let budget = doctor("budget", &["--runs", "2"]);
+    let parts = budget["parts"].as_array().unwrap();
+    let radio = parts.iter().find(|part| part["source"] == "extension").unwrap();
+    // Nobody finds the way for 50 s without GNSS, unless the distances are there.
+    assert!(budget["whole_m"].as_f64().unwrap() < 5.0, "{budget}");
+    assert!(radio["alone_m"].as_f64().unwrap() > 0.0, "{budget}");
+}
+
+#[test]
+fn the_flight_shows_the_state() {
+    let observed = doctor("observe", &[]);
+    let offset = observed["states"].as_array().unwrap().last().unwrap();
+    assert_eq!(offset["block"], "range offset", "{offset}");
+    let left = offset["left"].as_array().unwrap().last().unwrap();
+    assert!(left.as_f64().unwrap() < 0.1, "{offset}");
+}
+
 #[test]
 fn the_report_of_the_filter_says_what_shows_the_state() {
     let folder = folder("states");

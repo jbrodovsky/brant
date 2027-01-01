@@ -147,7 +147,7 @@ commands are for Ubuntu, and the recipes need a Linux with bash and coreutils, f
 | [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) 0.19 or newer | `just deny`, `just audit` | `cargo install --locked cargo-deny` |
 | [uv](https://docs.astral.sh/uv/) | `just user-guide`, `just viewer`, `just python`, `just scoreboard-check`, `just serve`, `just view`, `just scoreboard`, `just fmt-fix` | from its site |
 | [cargo-about](https://github.com/EmbarkStudios/cargo-about) | `just python` | `cargo install --locked cargo-about --features cli` |
-| [QEMU](https://www.qemu.org) | `just starter`: the starter's flight on an emulated Cortex-M7 | `sudo apt install --no-install-recommends qemu-system-arm` |
+| [QEMU](https://www.qemu.org) | `just starter` and `just board`: flights on an emulated Cortex-M7 | `sudo apt install --no-install-recommends qemu-system-arm` |
 
 The ARM builds need no cross compiler: [`rust-toolchain.toml`](rust-toolchain.toml) adds the `thumbv7em-none-eabihf`
 target with the first `cargo` command, `just bare-metal` builds libraries, which no linker touches, Rust's own linker

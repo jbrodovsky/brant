@@ -133,6 +133,7 @@ jobs:
       - run: cargo build -p brant-drivers --features u-blox --target thumbv7em-none-eabihf
       - run: cargo build -p brant-blocks --target thumbv7em-none-eabihf
       - run: cargo build -p brant-blocks --all-features --target thumbv7em-none-eabihf
+      - run: cargo build --release -p brant-board --target thumbv7em-none-eabihf
 
   no-c:
     name: No C toolchain
@@ -149,6 +150,19 @@ jobs:
             echo "::error::a dependency needs a C toolchain"
             exit 1
           fi
+
+  board:
+    name: The demo missions on an emulated Cortex-M7
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup show
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+      - name: Install QEMU
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-arm
+      - run: just board
 
   starter:
     name: Starter on the desktop, a companion computer and an emulated Cortex-M7

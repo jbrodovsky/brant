@@ -3,7 +3,7 @@
 use brant_world::{LidarConfig, MotionSensors};
 use strapdown::uom::si::{acceleration, angular_velocity};
 use strapdown::{AccelBiasWalk, AccelNoise, Covariance, FixVelocity, GyroBiasWalk, GyroNoise, SensorSample};
-use strapdown_physics::{GnssErrors, ImuErrors, OdometryErrors, SensorErrors};
+use strapdown_physics::{GnssErrors, ImuErrors, MagErrors, OdometryErrors, SensorErrors};
 
 use super::local::POSE;
 
@@ -33,11 +33,13 @@ pub enum ErrorSource {
     /// How far off the estimator starts in the air. A mission from the ground has no such error: there, the vehicle works
     /// its start out with its sensors.
     Start,
+    /// What the [extension](crate::extension) of the program simulates, if it has errors.
+    Extension,
 }
 
 impl ErrorSource {
     /// Every one.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::AccelBias,
         Self::AccelNoise,
         Self::GyroBias,
@@ -49,6 +51,7 @@ impl ErrorSource {
         Self::SecondOdometry,
         Self::Lidar,
         Self::Start,
+        Self::Extension,
     ];
 
     /// What a table calls it.
@@ -65,6 +68,7 @@ impl ErrorSource {
             Self::SecondOdometry => "second odometry",
             Self::Lidar => "lidar",
             Self::Start => "start in the air",
+            Self::Extension => "extension",
         }
     }
 
@@ -77,7 +81,7 @@ impl ErrorSource {
             Self::Mag => Some("sensors.mag"),
             Self::Odometry | Self::SecondOdometry => Some("sensors.odometry"),
             Self::Lidar => Some("sensors.lidar"),
-            Self::Start => None,
+            Self::Start | Self::Extension => None,
         }
     }
 
@@ -154,18 +158,29 @@ impl Sources {
             baro.noise *= NOISE_LEFT;
             baro.bias *= 0.0;
         }
-        if let Some(mag) = errors.mag.as_mut().filter(|_| !self.has(ErrorSource::Mag)) {
-            mag.noise *= NOISE_LEFT;
-            mag.bias *= 0.0;
+        if let Some(mag) = &mut errors.mag {
+            self.limit_mag(mag);
         }
         self.limit_odometry(&mut errors.odometry);
         errors
+    }
+
+    fn limit_mag(self, mag: &mut MagErrors) {
+        if !self.has(ErrorSource::Mag) {
+            mag.noise *= NOISE_LEFT;
+            mag.bias *= 0.0;
+        }
     }
 
     fn limit_gnss(self, gnss: &mut GnssErrors) {
         if !self.has(ErrorSource::Gnss) {
             gnss.position_ned = gnss.position_ned.map(|sigma| sigma * NOISE_LEFT);
             gnss.velocity_ned = gnss.velocity_ned.map(|sigma| sigma * NOISE_LEFT);
+            // The receiver states these, too. So as much of them has to be left, or `restate` would get another sum.
+            if let Some(lasting) = &mut gnss.lasting {
+                lasting.position_ned = lasting.position_ned.map(|sigma| sigma * NOISE_LEFT);
+                lasting.velocity_ned = lasting.velocity_ned.map(|sigma| sigma * NOISE_LEFT);
+            }
         }
     }
 
@@ -190,6 +205,9 @@ impl Sources {
         self.limit_odometry(&mut motion.odometry);
         if let Some(receiver) = &mut motion.gnss {
             self.limit_gnss(&mut receiver.errors);
+        }
+        if let Some(mag) = &mut motion.mag {
+            self.limit_mag(&mut mag.errors);
         }
         if !self.has(ErrorSource::Lidar) {
             lidar.noise *= 0.0;

@@ -213,6 +213,38 @@ fn a_failsafe_is_told_once() {
     );
 }
 
+/// Each change is said once.
+#[test]
+fn a_receiver_that_is_left_out_is_named() {
+    let mut peer = Peer::beside_a_flying_vehicle();
+    let status = |receivers_left_out_us| {
+        FromVehicle::Outside(OutsideStatus {
+            time_us: 0,
+            position_source: None,
+            gnss: None,
+            aids: [None; 6],
+            receivers_left_out_us,
+        })
+    };
+    peer.say(&status([None; 3]));
+    assert_eq!(peer.texts(), [""; 0]);
+    for _ in 0..2 {
+        peer.say(&status([None, Some(7), None]));
+    }
+    let warning = ["GNSS receiver 1 contradicts the others or failed, and is left out"];
+    assert_eq!(peer.texts(), warning);
+    // It was in use in between, but the status that said so got lost.
+    for _ in 0..2 {
+        peer.say(&status([None, Some(9), None]));
+    }
+    assert_eq!(peer.texts(), warning);
+    peer.say(&status([None; 3]));
+    assert_eq!(
+        peer.texts(),
+        ["GNSS receiver 1 agrees with the others again, and is in use"]
+    );
+}
+
 #[test]
 fn a_source_that_is_in_trouble_is_told_but_not_every_second() {
     let mut peer = Peer::beside_a_flying_vehicle();
@@ -231,6 +263,7 @@ fn a_source_that_is_in_trouble_is_told_but_not_every_second() {
             position_source: leader,
             gnss: None,
             aids,
+            receivers_left_out_us: [None; 3],
         })
     };
     let outside = Some(PositionSource::Outside(197));

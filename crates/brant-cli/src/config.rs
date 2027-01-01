@@ -162,12 +162,16 @@ trait HasEstimator {
     fn estimator(&mut self) -> Option<&mut EstimatorSection>;
 }
 
-/// Reads the config file at `path`, and the table of the `extension`, if there is one. It isn't a part of the flight. Its name can't be that
+/// Reads the config file at `path`, with the `number` under its key if there is one, and the table of the `extension`. That isn't a part of the flight. Its name can't be that
 /// of a section of any file in which an extension can have a table, or the extension would get what is meant for the flight.
 fn read_file_and<C: DeserializeOwned + HasEstimator>(
     path: &Path,
-    extension: &dyn Extension,
+    number: Option<(&str, f64)>,
+    extension: Option<&dyn Extension>,
 ) -> Result<(C, Option<Table>), ConfigError> {
+    let Some(extension) = extension else {
+        return parts::read_file_and(path, number, None).map(|(config, _)| (config, None));
+    };
     let taken = [
         sections::names::<FlightFile>(),
         sections::names::<DriveSections>(),
@@ -184,7 +188,7 @@ fn read_file_and<C: DeserializeOwned + HasEstimator>(
             key: block.key().to_owned(),
         });
     }
-    let (mut config, taken) = parts::read_file_and::<C>(path, name, &blocks)?;
+    let (mut config, taken) = parts::read_file_and::<C>(path, number, Some((name, &blocks)))?;
     if let Some(section) = config.estimator() {
         section.config.own_states = taken.own_states;
     }

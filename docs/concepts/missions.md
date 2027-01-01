@@ -55,7 +55,7 @@ ends. Adjust `hover_reach` in `MultirotorManoeuvres` for your vehicle.
 | What goes wrong | What the vehicle does |
 |---|---|
 | A part fails for 0.14 s (`LASTING_FAILURE`), so there is no state, no attitude or no actuator setting | Its actuators go off, wherever it is |
-| Navigation is lost: for some seconds, position is uncertain by 50 m, height by 20 m or tilt by 5° | It comes down level, until navigation can be trusted again |
+| Navigation is lost: for some seconds, position is uncertain by 50 m, height by 20 m or tilt by 5° | It comes down level, until navigation can be trusted again. [Without a height](../guides/cli/any-sensors.md#without-a-height), it touches down harder |
 | It cannot follow its path | It comes down level |
 | It loses height and cannot get back to its leg | It comes down level |
 | It is on the wrong side of a fence, above its ceiling or below its floor | It returns |
