@@ -114,7 +114,6 @@ The [milestones](https://github.com/jbrodovsky/brant/milestones) say what comes 
 | [`brant-msgs`](crates/brant-msgs/) | The messages between the microcontroller that flies and a computer that plans | yes |
 | [`brant-blocks`](crates/brant-blocks/) | Block diagrams as Rust code. It works without the autopilot, too | yes |
 | [`brant-drivers`](crates/brant-drivers/) | Reads what sensors send. So far 2D lidars, a GNSS receiver, an IMU chip, motion capture and a robot base, tried only in simulation | yes |
-| [`brant-tags`](crates/brant-tags/) | Finds AprilTags in the pictures of a camera, and where the vehicle is by them | no |
 | [`brant-cli`](crates/brant-cli/) | The `brant` command: fly in the simulator, plan routes, drive a robot through rooms, sail a boat, and examine logs | no |
 | [`brant-board`](crates/brant-board/) | The program that flies a recorded mission again on a microcontroller, for `brant board` | yes |
 | [`brant-compare`](crates/brant-compare/) | Flies the same missions with Brant and with PX4, and compares them | no |
@@ -129,6 +128,7 @@ nothing of them:
 | [`brant::mavlink`](crates/brant/src/mavlink/) | Lets QGroundControl and others who speak MAVLink watch, plan and command | yes |
 | [`brant::map`](crates/brant/src/map/) | Maps and SLAM from the scans of a 2D lidar, with or without the autopilot | no |
 | [`brant::route`](crates/brant/src/route/) | Drives a robot to a place on such a map, around what is in the way | no |
+| [`brant::tags`](crates/brant/src/tags/) | Finds AprilTags in the pictures of a camera, and where the vehicle is by them | no |
 | [`brant::world`](crates/brant/src/world/) | Simulated rooms, with a lidar and a robot that carries it | no |
 | [`brant::devices`](crates/brant/src/devices/) | Simulated devices that send the same bytes as real ones, for testing drivers | no |
 | [`brant::logs`](crates/brant/src/logs/) | Reads flight logs of PX4, ArduPilot and Brant | no |

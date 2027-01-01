@@ -12,7 +12,7 @@ Simulated devices that send the same bytes as real ones. A driver can't tell the
 - `BadLine`: flips bits, loses bytes and holds them back, as a bad cable or a USB adapter does.
 - `PseudoTerminal`: a serial port of Linux that isn't one, with a cable that can be pulled. Any program can open it.
 
-They share no code with `brant-drivers` and `brant-tags`, so that a mistake in one shows. A mistake in reading the manual can still be in both.
+They share no code with `brant-drivers` and `brant::tags`, so that a mistake in one shows. A mistake in reading the manual can still be in both.
 So each driver is also tested on the examples that the manual gives.
 
 [The guide](../../../../docs/guides/extending/drivers.md) has an example, and says what a simulated device can't show.

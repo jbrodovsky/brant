@@ -10,6 +10,7 @@ autopilot alone, for aircraft, boats and robots on wheels. Each feature adds the
 | `msgs` | The vehicle's end of a line to a computer that plans, with the messages of [`brant-msgs`](../brant-msgs/) | yes |
 | [`mavlink`](src/mavlink/) | Lets QGroundControl and others who speak MAVLink watch, plan and command | yes |
 | [`map`](src/map/) | Maps and SLAM from the scans of a 2D lidar | no |
+| [`tags`](src/tags/) | Finds AprilTags in the pictures of a camera, and where the vehicle is by them | no |
 | [`route`](src/route/) | Drives a robot to a place on such a map, around what is in the way | no |
 | [`world`](src/world/) | Simulated rooms, with a lidar and a robot that carries it | no |
 | [`devices`](src/devices/) | Simulated devices that send the same bytes as real ones, for testing drivers | no |

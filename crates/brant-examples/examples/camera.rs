@@ -32,9 +32,9 @@ mod linux {
     use std::thread::sleep;
     use std::time::Duration;
 
+    use brant::tags::{DetectorConfig, Picture, find_tags};
     use brant_drivers::camera::{Camera, Clock, Config, Shot};
     use brant_examples::ExampleResult;
-    use brant_tags::{DetectorConfig, Picture, find_tags};
     use strapdown::Micros;
     use strapdown::uom::si::f64::Time;
     use strapdown::uom::si::time::millisecond;

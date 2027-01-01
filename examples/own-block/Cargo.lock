@@ -284,7 +284,6 @@ dependencies = [
  "brant-board",
  "brant-drivers",
  "brant-msgs",
- "brant-tags",
  "clap",
  "embedded-hal 1.0.0",
  "image",
@@ -328,15 +327,6 @@ dependencies = [
  "postcard",
  "serde",
  "strapdown",
-]
-
-[[package]]
-name = "brant-tags"
-version = "0.1.0"
-dependencies = [
- "num-traits",
- "strapdown",
- "thiserror",
 ]
 
 [[package]]

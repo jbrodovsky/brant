@@ -79,7 +79,7 @@ fn it_sees_no_tag_where_there_is_none() {
 #[test]
 fn a_tag_that_is_cut_off_is_left_out() {
     let mut scene = Scene::new(SMALL, ahead(), &[on_the_wall(5, 0.2, [0.0; 3])], 1);
-    let middle = |tag: &brant_tags::SeenTag| tag.corners.iter().sum::<Vector2<f64>>() / 4.0;
+    let middle = |tag: &brant::tags::SeenTag| tag.corners.iter().sum::<Vector2<f64>>() / 4.0;
     for step in 0..40_u32 {
         let truth = Truth::looking_north(2.0, degrees(0.0), turn(0.0, 0.0, 0.5 * f64::from(step)));
         for tag in scene.look(truth) {

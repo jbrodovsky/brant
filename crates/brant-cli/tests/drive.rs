@@ -12,6 +12,7 @@ use brant::devices::{PrintedTag, TagCamera, TagCameraConfig};
 use brant::map::{Mapper, MapperConfig, PoseHistory};
 use brant::route::Reason;
 use brant::route::{Lane, Traffic};
+use brant::tags::{Camera, DetectorConfig, Locator, LocatorConfig, Mounting, Picture, Tag, find_tags};
 use brant::world::{FloorPlan, LidarConfig, LidarRobot, MotionSensors, Seen, Surroundings, navigator, position};
 use brant_cli::config::{
     ArmingConfig, DriveFile, DriveRouteConfig, DriveSource, FailsafeConfig, LocalizationConfig, ManoeuvresConfig,
@@ -24,7 +25,6 @@ use brant_cli::extension::{
     Cause, Extended, Extension, ExtensionSummary, Participant, Record, RunKind, RunStart, Step, Table,
 };
 use brant_cli::scene::SceneRecord;
-use brant_tags::{Camera, DetectorConfig, Locator, LocatorConfig, Mounting, Picture, Tag, find_tags};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::angle::degree;
 use strapdown::uom::si::f64::{Angle, Length};

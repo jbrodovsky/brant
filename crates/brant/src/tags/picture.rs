@@ -3,7 +3,7 @@
 use num_traits::ToPrimitive;
 use strapdown::nalgebra::Vector2;
 
-use crate::TagError;
+use crate::tags::TagError;
 
 /// A picture in shades of grey, from black, 0, to white, 255.
 #[derive(Clone, Copy, Debug)]

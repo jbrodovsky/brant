@@ -56,7 +56,6 @@ The other crates work without it, or are programs:
 | `brant-msgs` | [the messages](../guides/extending/firmware.md#with-a-second-computer) between the microcontroller that flies and a computer that plans | yes |
 | `brant-drivers` | reads what [sensors](../guides/extending/drivers.md) send | yes |
 | `brant-blocks` | [block diagrams](../learn/diagrams/index.md) as Rust code | yes |
-| `brant-tags` | finds AprilTags in the pictures of a camera, and the vehicle by them | no |
 | `brant-cli` | [the `brant` command](../guides/cli/index.md) | no |
 
 Everything else is a module of `brant`, behind a feature of the same name. None is on by default:
@@ -67,6 +66,7 @@ Everything else is a module of `brant`, behind a feature of the same name. None 
 | `mavlink` | lets [QGroundControl](../guides/cli/qgroundcontrol.md) and others who speak MAVLink watch, plan and command | yes |
 | `map` | [maps and SLAM](../learn/rooms/maps.md) from the scans of a 2D lidar | no |
 | `route` | [drives a robot](../learn/rooms/driving.md) to a place on such a map | no |
+| `tags` | finds [AprilTags](../guides/extending/tags.md) in the pictures of a camera, and the vehicle by them | no |
 | `world` | [simulated rooms](../learn/rooms/index.md), with a lidar and a robot that carries it | no |
 | `devices` | simulated devices that send the same bytes as real ones, for testing drivers | no |
 | `logs` | reads flight logs of PX4, ArduPilot and Brant | no |
