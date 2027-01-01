@@ -60,13 +60,13 @@ fn a_number_keeps_all_its_bits() {
 fn the_layout_is_that_of_this_version() {
     let all: Vec<u8> = samples::all().iter().flat_map(frame).collect();
     let checksum = Crc::<u32>::new(&CRC_32_ISCSI).checksum(&all);
-    assert_eq!((VERSION, checksum), (14, 0x3252_a25b), "{checksum:#010x}");
+    assert_eq!((VERSION, checksum), (15, 0x76c3_85c8), "{checksum:#010x}");
 }
 
 #[test]
 fn a_frame_is_what_the_readme_says() {
-    // Version 14, to the vehicle, a request, to hold.
-    assert_eq!(frame(&HOLD), frame_with(&[14, 0, 1, 2]));
+    // Version 15, to the vehicle, a request, to hold.
+    assert_eq!(frame(&HOLD), frame_with(&[15, 0, 1, 2]));
     let readme = include_str!("../../README.md");
     let bytes: Vec<String> = frame(&HOLD).iter().map(|byte| format!("{byte:02x}")).collect();
     assert!(readme.contains(&bytes.join(" ")), "{}", bytes.join(" "));
@@ -74,18 +74,18 @@ fn a_frame_is_what_the_readme_says() {
 
 #[test]
 fn another_version_is_refused_and_named() {
-    let later = frame_with(&[15, 0, 1, 2]);
+    let later = frame_with(&[16, 0, 1, 2]);
     let refused = FrameError::OtherVersion {
-        theirs: 15,
+        theirs: 16,
         ours: VERSION,
     };
     assert_eq!(read(&later), [Err(refused)]);
     assert_eq!(
         refused.to_string(),
-        "the other side has version 15 of the protocol, and this side has version 14"
+        "the other side has version 16 of the protocol, and this side has version 15"
     );
     // Even if it says something that this version would understand, or nothing at all.
-    assert_eq!(read(&frame_with(&[15])), [Err(refused)]);
+    assert_eq!(read(&frame_with(&[16])), [Err(refused)]);
     assert_eq!(read(&frame_with(&[0, 0, 0])).len(), 1);
 }
 

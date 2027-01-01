@@ -132,7 +132,7 @@ impl Others {
         let velocity = state.attitude.inverse().raw() * state.velocity.si();
         if let Some(camera) = &mut self.camera {
             let message = camera.see(own_time.saturating_add(ahead), now, &place, &attitude);
-            if camera.drift.in_corridor == InCorridor::IsSilent && is_in_corridor(&place) {
+            if camera.drift.in_corridor == InCorridor::IsSilent && camera.drift.is_in_corridor(&place) {
                 camera.drift.restart = Some(now);
                 return;
             }
@@ -193,7 +193,7 @@ fn items_in_a_room() -> Vec<MISSION_ITEM_INT_DATA> {
     (0..).zip(ways).map(item).collect()
 }
 
-/// What odometry does in a corridor. That is 20 m long, on the first leg, which goes north.
+/// What odometry does in a corridor. That begins 40 m north of the start, where the first leg and the way home go through it.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 enum InCorridor {
     /// It isn't misled.
@@ -203,10 +203,6 @@ enum InCorridor {
     Misses(f64),
     /// It notices, says nothing, and begins anew behind it.
     IsSilent,
-}
-
-fn is_in_corridor(place: &Vector3<f64>) -> bool {
-    (40.0..60.0).contains(&place.x) && place.y.abs() < 3.0
 }
 
 /// How visual or lidar odometry goes wrong.
@@ -224,6 +220,14 @@ struct Drift {
     is_without_imu: bool,
     /// What it does in a corridor, along which everything looks the same.
     in_corridor: InCorridor,
+    /// How long that is.
+    corridor_m: f64,
+}
+
+impl Drift {
+    fn is_in_corridor(&self, place: &Vector3<f64>) -> bool {
+        (40.0..40.0 + self.corridor_m).contains(&place.x) && place.y.abs() < 3.0
+    }
 }
 
 /// Visual odometry that counts from where it was started, with z up, from the pose of a lens. It states no errors.
@@ -272,7 +276,7 @@ impl Camera {
         let (before, believed) = self.last.unwrap_or_else(|| (place, Vector3::zeros()));
         let mut step = place - before;
         if let InCorridor::Misses(share) = self.drift.in_corridor
-            && is_in_corridor(&place)
+            && self.drift.is_in_corridor(&place)
         {
             step.x *= 1.0 - share;
         }
@@ -535,6 +539,7 @@ const TYPICAL: Drift = Drift {
     late: Micros(0),
     is_without_imu: false,
     in_corridor: InCorridor::Goes,
+    corridor_m: 0.0,
 };
 
 /// Odometry of a lidar ten times a second, without an IMU: the scan takes 0.1 s, and matching it another 0.1 s.
@@ -580,32 +585,46 @@ fn late_poses_of_a_lidar_that_knows_no_down_carry_a_vehicle_without_a_receiver()
     assert!(flown.worst < 5.5, "{} m, {:?}", flown.worst, flown.texts);
 }
 
-/// The IMU can't tell for long that the vehicle goes faster than the lidar says.
-#[test]
-fn a_corridor_shifts_the_vehicle_by_what_the_lidar_misses() {
+/// Flies through a corridor of this length with the poses of a lidar.
+fn fly_through_a_corridor(name: &str, corridor_m: f64, in_corridor: InCorridor) -> Flown {
     let drift = Drift {
-        in_corridor: InCorridor::Misses(0.5),
+        in_corridor,
+        corridor_m,
         ..LIDAR
     };
-    let flown = fly_without_a_receiver("corridor", Source::Camera(drift));
+    let flown = fly_without_a_receiver(name, Source::Camera(drift));
     assert_eq!(flown.end, Ok(()), "{:?}", flown.texts);
-    // It misses 10 m.
-    assert!(
-        (8.0..15.0).contains(&flown.worst),
-        "{} m, {:?}",
-        flown.worst,
-        flown.texts
-    );
+    flown
+}
+
+fn warnings_of_a_contradiction(flown: &Flown) -> usize {
+    flown
+        .texts
+        .iter()
+        .filter(|text| text.contains("as the IMU says"))
+        .count()
+}
+
+/// The lidar misses 10 m, or 20 m, on the way there and again on the way home. Without the IMU's word, the vehicle would be off by that.
+#[test]
+fn a_lidar_that_misses_a_part_of_a_corridor_is_noticed_by_the_imu() {
+    for (name, corridor_m, share, most) in [("corridor", 20.0, 0.5, 5.5), ("long_corridor", 40.0, 0.5, 6.5)] {
+        let flown = fly_through_a_corridor(name, corridor_m, InCorridor::Misses(share));
+        assert!(flown.worst < most, "{} m, {:?}", flown.worst, flown.texts);
+        assert!(warnings_of_a_contradiction(&flown) >= 1, "{:?}", flown.texts);
+    }
+}
+
+/// The IMU can hardly tell this from its own errors. The vehicle may be off by the 2 m that the lidar misses, beside the drift.
+#[test]
+fn a_lidar_that_misses_little_of_a_corridor_does_no_more_harm_than_that() {
+    let flown = fly_through_a_corridor("corridor_with_a_little_missing", 20.0, InCorridor::Misses(0.1));
+    assert!(flown.worst < 7.0, "{} m, {:?}", flown.worst, flown.texts);
 }
 
 #[test]
 fn a_lidar_that_is_silent_in_a_corridor_and_then_begins_anew_does_no_harm() {
-    let drift = Drift {
-        in_corridor: InCorridor::IsSilent,
-        ..LIDAR
-    };
-    let flown = fly_without_a_receiver("silent_in_corridor", Source::Camera(drift));
-    assert_eq!(flown.end, Ok(()), "{:?}", flown.texts);
+    let flown = fly_through_a_corridor("silent_in_corridor", 20.0, InCorridor::IsSilent);
     assert!(flown.worst < 5.5, "{} m, {:?}", flown.worst, flown.texts);
 }
 
