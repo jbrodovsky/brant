@@ -18,7 +18,7 @@ use strapdown_cli::simulation::{
 
 use crate::config::{Date, EstimatorConfig, FlightSource, SailSource, SensorsConfig};
 use crate::fly::sensors::all_errors;
-use crate::study::{OwnFolder, StudyConfig, StudyError, without_errors};
+use crate::study::{OwnFolder, Study, StudyConfig, StudyError, without_errors};
 
 /// About so many moments a budget has.
 const MOMENTS: u64 = 100;
@@ -41,7 +41,7 @@ pub struct PlaceAt {
     pub ned_m: [f64; 3],
 }
 
-/// Says which states of the filter in `config` its measurements show, how well, and what the vehicle does that shows them.
+/// Says which states of the filter in `study` its measurements show, how well, and what the vehicle does that shows them.
 ///
 /// It is about the filter of the first IMU. The output folder of the config is left alone.
 ///
@@ -49,10 +49,10 @@ pub struct PlaceAt {
 ///
 /// Returns a [`StudyError`] if the vehicle can't get to the end of its way, and if its filter can't be analysed: that needs an extended Kalman filter on
 /// the Earth with the standard states.
-pub fn observe(config: &StudyConfig) -> Result<Observed, StudyError> {
-    let filter = AnalysedFilter::of(config)?;
+pub fn observe(study: &Study<'_>) -> Result<Observed, StudyError> {
+    let filter = AnalysedFilter::of(study.config())?;
     let folder = OwnFolder::new();
-    let run = without_errors(config, folder.path())?;
+    let run = without_errors(study, folder.path())?;
     let report = first(observability_of_log(&run.log, filter.date, &[filter.estimator])?)?;
     let places = places_at(&run.log, &report.times_s)?;
     Ok(Observed { report, places })
@@ -86,7 +86,7 @@ fn places_at(log: &Path, times_s: &[f64]) -> Result<Vec<PlaceAt>, StudyError> {
     Ok(places)
 }
 
-/// Says how large the errors of the filter in `config` are at each time, how large it says that they are, and what they come from.
+/// Says how large the errors of the filter in `study` are at each time, how large it says that they are, and what they come from.
 ///
 /// There are about a hundred moments, a whole number of seconds apart. It is about the filter of the first IMU, and the output folder of the config is
 /// left alone.
@@ -94,11 +94,11 @@ fn places_at(log: &Path, times_s: &[f64]) -> Result<Vec<PlaceAt>, StudyError> {
 /// # Errors
 ///
 /// Those of [`observe`], and if there are several receivers of GNSS.
-pub fn error_budget(config: &StudyConfig) -> Result<BudgetReport, StudyError> {
-    let filter = AnalysedFilter::of(config)?;
+pub fn error_budget(study: &Study<'_>) -> Result<BudgetReport, StudyError> {
+    let filter = AnalysedFilter::of(study.config())?;
     let errors = all_errors(&filter.sensors)?;
     let folder = OwnFolder::new();
-    let run = without_errors(config, folder.path())?;
+    let run = without_errors(study, folder.path())?;
     let whole_seconds = run.duration.0.div_ceil(1_000_000);
     let interval = Time::new::<second>(whole_seconds.div_ceil(MOMENTS).max(1) as f64);
     first(error_budget_of_log(

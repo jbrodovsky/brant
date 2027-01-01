@@ -32,7 +32,10 @@ pub(crate) const USUAL: [(&str, Message); 10] = [
     ("Solution", solution(HOUR_US, 1.0)),
     (
         "Outside status",
-        outside_status([Some(IN_USE), None, None, None, None, None]),
+        outside_status(
+            [Some(IN_USE), None, None, None, None, None],
+            [None, Some(HOUR_US), None],
+        ),
     ),
 ];
 
@@ -53,7 +56,10 @@ pub(crate) const LONGEST: [(&str, Message); 10] = [
     ),
     ("Status", armed(&LONGEST_ARMED)),
     ("Solution", solution(u64::MAX, f32::MAX)),
-    ("Outside status", outside_status([Some(LONGEST_AID); 6])),
+    (
+        "Outside status",
+        outside_status([Some(LONGEST_AID); 6], [Some(u64::MAX); 3]),
+    ),
 ];
 
 const FLYING: Armed = Armed {
@@ -242,12 +248,13 @@ const LONGEST_AID: OutsideAid = OutsideAid {
     since_us: u64::MAX,
 };
 
-const fn outside_status(aids: [Option<OutsideAid>; 6]) -> Message {
+const fn outside_status(aids: [Option<OutsideAid>; 6], receivers_left_out_us: [Option<u64>; 3]) -> Message {
     Message::FromVehicle(FromVehicle::Outside(OutsideStatus {
         time_us: HOUR_US,
         position_source: Some(PositionSource::Outside(u8::MAX)),
         gnss: Some(GnssUse::LeftOut),
         aids,
+        receivers_left_out_us,
     }))
 }
 
@@ -486,7 +493,7 @@ fn from_outside() -> Vec<Message> {
     });
     let aids = troubled.into_iter().chain([in_reserve]);
     let mut all: Vec<_> = aids
-        .map(|aid| outside_status([None, Some(aid), None, None, None, None]))
+        .map(|aid| outside_status([None, Some(aid), None, None, None, None], [None; 3]))
         .collect();
     let uses = [GnssUse::InUse, GnssUse::InReserve, GnssUse::Doubted, GnssUse::LeftOut];
     let sources = [None, Some(PositionSource::Gnss), Some(PositionSource::Outside(3)), None];
@@ -496,6 +503,7 @@ fn from_outside() -> Vec<Message> {
             position_source,
             gnss: Some(gnss),
             aids: [None; 6],
+            receivers_left_out_us: [None; 3],
         }))
     });
     all.extend(without_aids);

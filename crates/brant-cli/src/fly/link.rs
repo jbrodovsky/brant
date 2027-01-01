@@ -4,11 +4,14 @@
 //! and has the vehicle armed when that is ready. In its place, a [`GroundStation`] can bring what a person wants. Here both run in one program, but **every message goes over the line as
 //! bytes**, as it would on a real vehicle.
 
-use brant_flight::{CommanderStatus, Mission};
-use brant_msgs::message::{self, Doubts, Manoeuvre, OutsideStatus, Refusal, Request, RequestAnswer, Solution, Status};
+use brant_flight::{CommanderStatus, Mission, Status as AutopilotStatus};
+use brant_msgs::message::{
+    self, Doubts, MOST_RECEIVERS, Manoeuvre, OutsideStatus, Refusal, Request, RequestAnswer, Solution, Status,
+};
 use brant_msgs::vehicle_end::Decides;
 use brant_msgs::{FromVehicle, LONGEST_FRAME, Message, Reader, Received, ToVehicle, VehicleEnd, upload, write};
-use strapdown::{Micros, SensorEvent};
+use std::mem;
+use strapdown::{Estimator, Micros, PlanarNavigator, SensorEvent};
 
 use super::error::BadEnd;
 use super::ground_station::GroundStation;
@@ -27,7 +30,21 @@ const OUTSIDE_INTERVAL: Micros = Micros(1_000_000);
 pub(crate) trait Locates: Decides {
     /// Where it is, or would start from. `None` if it doesn't know.
     fn solution(&self) -> Option<Solution>;
+
+    /// How its autopilot is getting on with the sources of positions, by this `status` at the time `now`.
+    fn sources(&self, now: Micros, status: &AutopilotStatus) -> OutsideStatus;
 }
+
+/// An estimator that may leave out a GNSS receiver of the vehicle.
+pub(crate) trait LeavesOut: Estimator {
+    /// Since when each receiver has been left out because it contradicts the others.
+    fn receivers_left_out(&self) -> [Option<Micros>; MOST_RECEIVERS] {
+        [None; MOST_RECEIVERS]
+    }
+}
+
+/// It has no receiver.
+impl LeavesOut for PlanarNavigator {}
 
 /// Says when something is due that comes again and again.
 #[derive(Debug, Default)]
@@ -59,6 +76,8 @@ pub(crate) struct Link {
     reader: Reader,
     watch: Watch,
     to_linux: Vec<u8>,
+    /// What came for the vehicle at the last exchange.
+    heard: Vec<u8>,
     status: Timer,
     solution: Timer,
     outside: Timer,
@@ -83,6 +102,7 @@ impl Link {
             reader: Reader::new(),
             watch: Watch::default(),
             to_linux: Vec::new(),
+            heard: Vec::new(),
             status: Timer::default(),
             solution: Timer::default(),
             outside: Timer::default(),
@@ -93,6 +113,11 @@ impl Link {
     /// What is known of the vehicle at the other end.
     pub(crate) const fn watch(&self) -> &Watch {
         &self.watch
+    }
+
+    /// The bytes that the vehicle got at the last [`exchange`](Self::exchange).
+    pub(crate) fn heard(&self) -> &[u8] {
+        &self.heard
     }
 
     /// From now on, the vehicle only speaks.
@@ -140,21 +165,23 @@ impl Link {
             LinuxEnd::Companion(companion) => companion.listen(now, &messages)?,
             LinuxEnd::GroundStation(ground_station) => ground_station.exchange(now, &messages),
         };
-        let mut to_vehicle = Vec::new();
+        self.heard.clear();
+        if self.is_closed {
+            return Ok(Vec::new());
+        }
         for message in answers {
-            send(&Message::ToVehicle(message), &mut to_vehicle)?;
+            send(&Message::ToVehicle(message), &mut self.heard)?;
         }
         let mut events = Vec::new();
-        if self.is_closed {
-            return Ok(events);
-        }
-        for byte in to_vehicle {
-            match self.vehicle.receive(byte, now, commander)? {
+        let heard = mem::take(&mut self.heard);
+        for byte in &heard {
+            match self.vehicle.receive(*byte, now, commander)? {
                 Some(Received::Answer(answer)) => self.answer(&answer)?,
                 Some(Received::Outside(event)) => events.push(event),
                 None => {}
             }
         }
+        self.heard = heard;
         Ok(events)
     }
 
@@ -174,7 +201,7 @@ impl Link {
         if let CommanderStatus::Armed(armed) = status
             && self.outside.is_due(now, OUTSIDE_INTERVAL)
         {
-            self.answer(&FromVehicle::Outside(OutsideStatus::new(now, &armed.autopilot)))?;
+            self.answer(&FromVehicle::Outside(commander.sources(now, &armed.autopilot)))?;
         }
         Ok(())
     }
@@ -351,6 +378,10 @@ mod tests {
     impl Locates for Desk {
         fn solution(&self) -> Option<Solution> {
             None
+        }
+
+        fn sources(&self, now: Micros, status: &AutopilotStatus) -> OutsideStatus {
+            OutsideStatus::new(now, status)
         }
     }
 

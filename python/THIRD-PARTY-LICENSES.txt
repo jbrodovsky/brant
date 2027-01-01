@@ -1415,7 +1415,7 @@ DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 MIT License
 
-  strapdown-physics 0.7.1, James Brodovsky: https://github.com/jbrodovsky/strapdown-rs
+  strapdown-physics 0.8.0, James Brodovsky: https://github.com/jbrodovsky/strapdown-rs
 --------------------------------------------------------------------------------
 
 Copyright (c) 2018 The Python Packaging Authority
@@ -2116,9 +2116,9 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 MIT License
 
-  strapdown-cli 0.7.1, James Brodovsky: https://github.com/jbrodovsky/strapdown-rs
-  strapdown-physics 0.7.1, James Brodovsky: https://github.com/jbrodovsky/strapdown-rs
-  strapdown 0.7.1, James Brodovsky: https://github.com/jbrodovsky/strapdown-rs
+  strapdown-cli 0.8.0, James Brodovsky: https://github.com/jbrodovsky/strapdown-rs
+  strapdown-physics 0.8.0, James Brodovsky: https://github.com/jbrodovsky/strapdown-rs
+  strapdown 0.8.0, James Brodovsky: https://github.com/jbrodovsky/strapdown-rs
 --------------------------------------------------------------------------------
 
 MIT License
@@ -2179,6 +2179,7 @@ MIT License
   brant-blocks 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
   brant-blocks-macros 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
   brant-blocks-syntax 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
+  brant-board 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
   brant-cli 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
   brant-doctor 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
   brant-drivers 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant

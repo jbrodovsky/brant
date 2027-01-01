@@ -111,8 +111,8 @@ use crate::config::{
     ZoneConfig,
 };
 use crate::extension::{Extension, RunKind, RunStart, Table};
-use crate::fly::{Outages, Sources};
-use crate::participation::Participation;
+use crate::fly::{ErrorSource, Outages, Sources};
+use crate::participation::{Guest, Invited, Participation};
 use crate::scene::{Environment, MapCells, PlannedPath, PlannedWay, ScannedPoints, SceneRecord};
 use crate::score::{Offsets, ScoreTotal};
 use crate::signals::SignalRecorder;
@@ -1074,16 +1074,22 @@ pub fn run(config: &DriveConfig) -> Result<DriveSummary, DriveError> {
 /// Those of [`run`]. It is also a [`DriveError::ExtensionSetting`] if the extension can't use its `table`, and a
 /// [`DriveError::Extension`] if it can't go on.
 pub fn run_extended(config: &DriveConfig, extension: &dyn Extension, table: Table) -> Result<DriveSummary, DriveError> {
-    check(config)?;
+    run_from(config, Sources::All, Some(&Guest { extension, table }))
+}
+
+/// Lets the `guest` begin, if there is one.
+fn take_part(config: &DriveConfig, sources: Sources, guest: Option<&Guest<'_>>) -> Result<Participation, DriveError> {
+    let Some(guest) = guest else {
+        return Ok(Participation::default());
+    };
     let start = RunStart {
         kind: RunKind::Drive,
         seed: config.seed,
         plane: config.plane(),
+        has_errors: sources.has(ErrorSource::Extension),
     };
-    let name = extension.name();
-    let participation =
-        Participation::begin(extension, table, &start).map_err(|cause| DriveError::ExtensionSetting { name, cause })?;
-    run_as(config, Sources::All, &mut |_, seen| seen, participation)
+    let begun = Invited::new(guest, start).begin();
+    begun.map_err(|(name, cause)| DriveError::ExtensionSetting { name, cause })
 }
 
 /// The same with `between` standing between the sensors of the robot and all that uses them.
@@ -1105,10 +1111,14 @@ pub fn run_with(
     run_as(config, Sources::All, &mut between, Participation::default())
 }
 
-/// The drive with only the errors of these `sources`.
-pub(crate) fn run_from(config: &DriveConfig, sources: Sources) -> Result<DriveSummary, DriveError> {
+/// The drive with only the errors of these `sources`, in which a `guest` takes part.
+pub(crate) fn run_from(
+    config: &DriveConfig,
+    sources: Sources,
+    guest: Option<&Guest<'_>>,
+) -> Result<DriveSummary, DriveError> {
     check(config)?;
-    run_as(config, sources, &mut |_, seen| seen, Participation::default())
+    run_as(config, sources, &mut |_, seen| seen, take_part(config, sources, guest)?)
 }
 
 fn run_as<'a>(

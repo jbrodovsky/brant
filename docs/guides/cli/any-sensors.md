@@ -122,14 +122,36 @@ the times count from the take-off:
 | Sensors | Multirotor | Fixed-wing | Boat |
 |---|---|---|---|
 | IMU, barometer and magnetometer, and airspeed for the fixed-wing | lost after 39 s, landed | lost after 52 s, landed | lost after 21 s |
-| IMU alone, told its heading | lost after 38 s, **never landed** | | lost after 21 s |
+| IMU alone, told its heading | lost after 38 s, [landed hard](#without-a-height) | lost after 37 s, [landed hard](#without-a-height) | lost after 21 s |
 | IMU, barometer and visual odometry, told its heading | came back, 1.2 m from its place | | |
 | IMU, barometer, magnetometer and visual odometry | | | came back, 6 m off |
 
+### Without a height
+
+Without a barometer or GNSS, an aircraft soon doesn't know how fast it sinks. Outdoors, a range finder doesn't change that. Once its navigation is lost:
+
+- **A multirotor sinks faster than it otherwise would,** by as much as its navigation may be wrong. On the ground it switches its motors off once
+  its speed stays the same for half a second.
+- **A fixed-wing sinks slowly with its motor on,** wings level and without a flare, and faster after a minute. When something brakes it, and every 10 s, it switches
+  the motor off for a second to see if that is the ground. On ice, which hardly brakes, it slides on with its motor for up to 10 s at a time.
+
+This is how hard simulated aircraft touched the ground that flew 60 m high with an IMU alone, in 12 flights each in still air, in steady wind
+of 6 m/s and in moderate gusts:
+
+| | Down, in m/s | After the navigation was lost |
+|---|---|---|
+| Multirotor | 2.6 to 5.0, mostly 3.9 | 6 to 38 s |
+| Fixed-wing | 0.8 to 4.2, mostly 2.0 | 15 to 58 s |
+
+From 150 m, nine fixed-wings in gusts came down at up to 5.7 m/s, after 61 to 98 s.
+
+**Don't fly low like this.** The failsafe waits until the height is uncertain by 20 m or the position by 50 m. In flights only 30 m high, 4 of 12 multirotors hit the
+ground before that. A lower `height_m` in `[failsafe]` brings them down sooner.
+
 ## Limits
 
-- **An aircraft without anything that shows its height may never land.** The failsafe lets it down at the speed that its navigation believes, and
-  without a barometer that is wrong by more and more. `brant fly` warns of it.
+- **An aircraft without anything that shows its height comes down hard,** and only the failsafe brings it down at all. See
+  [Without a height](#without-a-height). `brant fly` warns of it.
 - **The vehicle goes by what its navigation says of itself.** If you tell it a start or a noise that is better than the truth, no limit helps.
 - **With an unknown heading, it sets out in any direction.** In 16 simulated flights without wind and with GNSS, it was told a heading that was off
   by 104 degrees. All found their heading once they moved, and landed. Until then, a fixed-wing was up to 57 m away from where it took itself to

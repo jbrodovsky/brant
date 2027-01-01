@@ -541,8 +541,11 @@ fn without_a_source_its_status_is_empty() {
         position_source: None,
         gnss: None,
         aids: [None; message::MOST_AIDS],
+        receivers_left_out_us: [None; message::MOST_RECEIVERS],
     };
     assert_eq!(status, empty);
+    let one_left_out = status.with_receivers_left_out([None, Some(Micros(4)), None]);
+    assert_eq!(one_left_out.receivers_left_out_us, [None, Some(4), None]);
 }
 
 #[test]

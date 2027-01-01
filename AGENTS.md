@@ -24,9 +24,11 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
   `brant-flight`.
 - `crates/brant-mavlink/`: the adapter between those messages and MAVLink, for ground stations. `no_std`, but it runs
   beside the flight code and never in it.
-- `crates/brant-cli/`: the `brant` binary with its `setup`, `fly`, `drive`, `sail`, `diagram`, `convert` and `doctor`
+- `crates/brant-cli/`: the `brant` binary with its `setup`, `fly`, `drive`, `sail`, `diagram`, `board`, `convert` and `doctor`
   commands. Vehicle commands accept simulator, recording and hardware sources. Logs, plots and replays use
   `strapdown-cli`.
+- `crates/brant-board/`: the program that flies a recorded mission on a microcontroller, for `brant board`. The library is `no_std` and runs on
+  the desktop in tests. Its navigator has to do what that of `strapdown-cli` does, bit by bit, and `just board` checks it.
 - `crates/brant-compare/`: flies the same mission with Brant and with PX4, and scores both. For a desktop computer. PX4 is a
   program of its own that somebody has built elsewhere: nothing of it is in here, and CI doesn't fly it.
 - `crates/brant-blocks/` and `crates/brant-blocks-macros/`: block diagrams, with the `diagram!` macro. `no_std`. With
@@ -73,6 +75,7 @@ just docs-check   # regenerate CLI/config reference and fail on drift; `just doc
 just user-guide   # the guide, strictly; `just serve` shows it
 just bare-metal   # brant-flight, brant-msgs, brant-mavlink, brant-drivers and brant-blocks for thumbv7em
 just no-c         # no dependency may need a C toolchain
+just board        # the demo missions here and on an emulated Cortex-M7: needs the same QEMU as `just starter`
 just starter      # `starter/` on three targets, and `examples/own-block/`: `apt install qemu-system-arm`
 just own-navigation   # the example that uses Brant from outside
 just viewer       # format, lint, licenses and tests of viewer/; needs uv

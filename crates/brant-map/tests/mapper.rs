@@ -20,12 +20,17 @@ struct Drive {
 
 /// Drives through a building that nobody has a map of. The lidar sees this many metres far.
 fn drive(plan: FloorPlan, way: &[Vector2<f64>], reach: f64) -> Drive {
+    drive_with(1, plan, way, reach)
+}
+
+/// The same with other errors of the sensors.
+fn drive_with(seed: u64, plan: FloorPlan, way: &[Vector2<f64>], reach: f64) -> Drive {
     let start = plan.start();
     let lidar = LidarConfig {
         largest_range: Length::new::<meter>(reach),
         ..LidarConfig::small()
     };
-    let mut robot = LidarRobot::new(plan, lidar, Seed::single(1)).unwrap();
+    let mut robot = LidarRobot::new(plan, lidar, Seed::single(seed)).unwrap();
     let mut seen = robot.wait(20).unwrap();
     for place in way {
         seen.extend(robot.drive_to(*place).unwrap());
@@ -159,6 +164,41 @@ fn corridors_that_look_alike_do_not_bend_the_map() {
     assert!(worst < 0.4, "{worst}");
     let thickest = thickest(&mut drive.mapper, plan.walls());
     assert!(thickest < worst + 0.08, "{thickest}");
+}
+
+/// The huts are 7 m apart. The robot looks into each of them, drives 170 m over a field on which its lidar sees nothing, and looks into
+/// them again. By then it has drifted so far that it may be at any of them.
+#[test]
+fn huts_that_look_alike_are_not_taken_for_each_other() {
+    let souths = [0.0, 7.0, 14.0];
+    let walls = souths.map(|south| {
+        let [door, far_door, north] = [south + 1.8, south + 3.2, south + 5.0];
+        format!(
+            "[[{door}, 0.0], [{south}, 0.0], [{south}, 4.0], [{north}, 4.0], [{north}, 0.0], [{far_door}, 0.0]], \
+             [[{south}, 3.0], [{door}, 3.0], [{door}, 4.0]]"
+        )
+    });
+    let plan = format!(
+        "name = \"huts\"\nstart = {{ north = 2.5, east = -2.5, heading_deg = 90.0 }}\nwalls = [{}]",
+        walls.join(", ")
+    );
+    let plan = FloorPlan::from_toml(&plan).unwrap();
+    let look = |south: f64| {
+        let inside = [[2.5, -1.5], [2.5, 2.0], [4.0, 2.0], [4.0, 3.2], [2.5, 2.0], [2.5, -1.5]];
+        inside.map(|[north, east]| [south + north, east])
+    };
+    let field = [[2.0, -30.0], [40.0, -30.0], [40.0, -45.0], [2.0, -45.0], [2.0, -5.0]];
+    let huts = souths.into_iter().flat_map(look);
+    let way: Vec<_> = huts.clone().chain(field).chain(huts).map(Vector2::from).collect();
+    for seed in [3, 12] {
+        let drive = drive_with(seed, plan.clone(), &way, 8.0);
+        for (error, adrift) in drive.errors.iter().zip(&drive.adrift) {
+            assert!(
+                *error < 3.0 * adrift + 0.3,
+                "seed {seed}: {error} m off, and it says {adrift} m"
+            );
+        }
+    }
 }
 
 #[test]
