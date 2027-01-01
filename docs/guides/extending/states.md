@@ -194,6 +194,20 @@ The estimator is most nearly as wrong as it says with estimator.blocks.range_off
 
 The radio is 4 m off. A filter that is told to expect 0.5 m is 2.3 times as far off as it says, and one that is told too much loses nothing.
 
+`doctor observe` says whether the flight shows the state at all. Ask that first if your filter doesn't learn it:
+
+```sh
+cargo run --release -- doctor observe beacons.toml
+```
+
+```text
+state                       at the start        is left  times better        shown the most by
+...
+range offset offset               5.00 m        0.203 m          24.6    speeding up, 0 to 1 s
+```
+
+Here GNSS says where the vehicle is from the first second, so the distances show the offset at once. Only 0.2 m of the 5 m are left.
+
 `doctor budget` says what each sensor costs, and what your extension simulates is the row `extension`:
 
 ```sh
@@ -231,8 +245,8 @@ apart by the `source` of the sample.
 - **Only an EKF can have it**, `kind = "ekf"`. The filters of the other kinds have a fixed list of states, and strapdown only puts yours
   behind that of an EKF. For another kind, bring [an estimator of your own](parts.md#example-an-estimator). In a local frame, and in the
   drive of a robot, the navigation has no such filter.
-- `brant doctor observe` and `budget --over-time` refuse a config with the block. They calculate with the filter's own arithmetic, which
-  knows no states but those of strapdown.
+- `budget --over-time` refuses a config with the block. It works out the real error of each state from the config of the sensors, and that doesn't
+  say how far off yours is. `budget` by itself finds it out with many flights.
 - The autopilot doesn't watch your sensor as it does a [source of positions](outside.md). The measurement here says that it shows the position, so
   the autopilot doesn't give up when GNSS is lost, as long as the filter is sure enough.
 - The example is simulated, and its radio has no reflections and no lost distances. The firmware side compiles for a Cortex-M7, and nobody has

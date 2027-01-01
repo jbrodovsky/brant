@@ -104,6 +104,15 @@ fn the_studies_have_the_radio_in_every_run() {
 }
 
 #[test]
+fn the_flight_shows_the_state() {
+    let observed = doctor("observe", &[]);
+    let offset = observed["states"].as_array().unwrap().last().unwrap();
+    assert_eq!(offset["block"], "range offset", "{offset}");
+    let left = offset["left"].as_array().unwrap().last().unwrap();
+    assert!(left.as_f64().unwrap() < 0.1, "{offset}");
+}
+
+#[test]
 fn the_report_of_the_filter_says_what_shows_the_state() {
     let folder = folder("states");
     fs::create_dir_all(&folder).unwrap();
