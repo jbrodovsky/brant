@@ -3,10 +3,10 @@
 use std::io::{Write, stdout};
 use std::time::Instant;
 
+use brant::map::{Cell, Mapper, MapperConfig, OccupancyGrid, PoseHistory, ScanOdometry, ScanOdometryConfig};
+use brant::world::{FloorPlan, LidarConfig, LidarRobot, Seen, navigator, position, seen_from};
 use brant_examples::figure::{Color, Corner, Figure, save_panels};
 use brant_examples::{ExampleResult, wants_figure};
-use brant_map::{Cell, Mapper, MapperConfig, OccupancyGrid, PoseHistory, ScanOdometry, ScanOdometryConfig};
-use brant_world::{FloorPlan, LidarConfig, LidarRobot, Seen, navigator, position, seen_from};
 use strapdown::nalgebra::Vector2;
 use strapdown::{Estimator, Micros, PlanarPose};
 use strapdown_physics::Seed;

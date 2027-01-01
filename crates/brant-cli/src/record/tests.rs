@@ -9,8 +9,8 @@ use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use brant_devices::{Icm42688, ImuBus, ImuMotion, OptiTrack, OptiTrackConfig, Truth, UBlox, UpAxis};
-use brant_logs::read_events;
+use brant::devices::{Icm42688, ImuBus, ImuMotion, OptiTrack, OptiTrackConfig, Truth, UBlox, UpAxis};
+use brant::logs::read_events;
 use embedded_hal::delay::DelayNs;
 use embedded_hal::spi::{ErrorType, Operation, SpiDevice};
 use rand_chacha::ChaCha8Rng;
@@ -822,7 +822,7 @@ fn what_was_measured_is_kept_even_if_the_estimator_never_starts() {
     });
     assert!(measured.sum::<f64>() > 18.0, "{lines:#?}");
     // Somebody who knows where it was can start there.
-    let flight = brant_logs::read_flight(&output).unwrap();
+    let flight = brant::logs::read_flight(&output).unwrap();
     assert!(flight.gnss[0].len() > 10 && !flight.streams.is_empty());
     fs::remove_file(output).unwrap();
 }

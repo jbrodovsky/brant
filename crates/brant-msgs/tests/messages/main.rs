@@ -3,10 +3,9 @@
 // Says that the helpers are test code too, so that Clippy lets them unwrap.
 #![cfg(test)]
 
-mod conversions;
 mod damage;
 mod frames;
 mod line;
+mod missing;
 mod samples;
 mod sizes;
-mod uploads;

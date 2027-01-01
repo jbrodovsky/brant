@@ -1,6 +1,6 @@
 //! What the estimator believes of its start: from `[start_uncertainty]` in a config to the standard deviations of strapdown.
 
-use brant_flight::LocalPose;
+use brant::LocalPose;
 use strapdown::uom::si::acceleration::meter_per_second_squared;
 use strapdown::uom::si::angle::degree;
 use strapdown::uom::si::angular_velocity::radian_per_second;

@@ -1,6 +1,6 @@
 //! What a lidar has seen, and the map that has come of it.
 
-use brant_map::{Cell, OccupancyGrid, ScanPoints};
+use brant::map::{Cell, OccupancyGrid, ScanPoints};
 use serde::{Deserialize, Serialize};
 use strapdown::PlanarPose;
 use strapdown::nalgebra::{Rotation2, Vector2};

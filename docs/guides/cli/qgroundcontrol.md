@@ -129,7 +129,7 @@ Brant refuses unsupported MAVLink commands with a reason shown in QGroundControl
 
 ## Next
 
-- Use [`brant-mavlink`](https://github.com/jbrodovsky/brant/tree/main/crates/brant-mavlink) directly over a
+- Use [`brant::mavlink`](https://github.com/jbrodovsky/brant/tree/main/crates/brant/src/mavlink) directly over a
   [microcontroller link](../extending/firmware.md) (it has no sockets or clock of its own).
 - Read [Sources of positions](../extending/outside.md) for external position ranking.
 - Look up `[mavlink]` keys in the [`fly` config reference](../../reference/config-fly.md).

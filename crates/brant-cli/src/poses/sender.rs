@@ -4,8 +4,8 @@ use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use brant_mavlink::mavlink::dialects::common::{MavEstimatorType, MavFrame, MavMessage, ODOMETRY_DATA, TIMESYNC_DATA};
-use brant_mavlink::mavlink::{MAVLinkV2MessageRaw, MavHeader, MavlinkVersion, Message as _};
+use brant::mavlink::mavlink::dialects::common::{MavEstimatorType, MavFrame, MavMessage, ODOMETRY_DATA, TIMESYNC_DATA};
+use brant::mavlink::mavlink::{MAVLinkV2MessageRaw, MavHeader, MavlinkVersion, Message as _};
 use num_traits::AsPrimitive;
 
 use super::line::Pose;

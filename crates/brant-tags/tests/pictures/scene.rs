@@ -1,6 +1,6 @@
 //! A camera, a vehicle and tags on the walls.
 
-use brant_devices::{PrintedTag, TagCamera, TagCameraConfig};
+use brant::devices::{PrintedTag, TagCamera, TagCameraConfig};
 use brant_tags::{
     Camera, DetectorConfig, Location, Locator, LocatorConfig, Mounting, NoLocation, Picture, SeenTag, Tag, find_tags,
 };

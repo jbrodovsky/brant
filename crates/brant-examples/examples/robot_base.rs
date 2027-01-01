@@ -3,16 +3,16 @@
 
 use std::io::{Write, stdout};
 
-use brant_devices::{BadLine, Faults};
+use brant::devices::{BadLine, Faults};
+use brant::map::{LaserScan, Mapper, MapperConfig, PoseHistory, ScanPoints};
+use brant::route::{Guide, GuideConfig, Progress, Speeds};
+use brant::world::{FloorPlan, LidarConfig, LidarRobot, Seen, WHEELS, navigator, position};
 use brant_drivers::create2::{BaseReport, Create2, TICKS_PER_TURN, wheel_radius};
 use brant_drivers::ld19::Ld19;
 use brant_drivers::lidar::{Turn, Turns};
 use brant_drivers::wheels::TestDrive;
 use brant_examples::figure::{Color, Corner, Figure};
 use brant_examples::{ExampleResult, wants_figure};
-use brant_map::{LaserScan, Mapper, MapperConfig, PoseHistory, ScanPoints};
-use brant_route::{Guide, GuideConfig, Progress, Speeds};
-use brant_world::{FloorPlan, LidarConfig, LidarRobot, Seen, WHEELS, navigator, position};
 use strapdown::nalgebra::{Rotation2, Vector2};
 use strapdown::uom::si::angle::{degree, radian, revolution};
 use strapdown::uom::si::angular_velocity::radian_per_second;
@@ -37,8 +37,8 @@ const ROOMS: [[f64; 2]; 6] = [[3.0, 2.5], [3.7, 8.0], [3.0, 13.5], [8.0, 12.5], 
 /// a little further apart than one would measure.
 struct World {
     robot: LidarRobot,
-    base: brant_devices::Create2,
-    lidar: brant_devices::Ld19,
+    base: brant::devices::Create2,
+    lidar: brant::devices::Ld19,
     base_line: BadLine,
     lidar_line: BadLine,
 }
@@ -53,8 +53,8 @@ impl World {
         };
         Ok(Self {
             robot: LidarRobot::with_wheels(FloorPlan::office()?, wheels, LidarConfig::ld19(), Seed::single(1))?,
-            base: brant_devices::Create2::new(),
-            lidar: brant_devices::Ld19::new(),
+            base: brant::devices::Create2::new(),
+            lidar: brant::devices::Ld19::new(),
             base_line: BadLine::new(faults, Seed::single(1)),
             lidar_line: BadLine::new(faults, Seed::single(2)),
         })
@@ -64,7 +64,7 @@ impl World {
     fn tick(&mut self, requests: &[u8]) -> Result<[Vec<(Micros, u8)>; 2]> {
         self.base.receive(requests);
         let seen = self.robot.tick(&self.base.wheel_rates())?;
-        let with_time = |sent: brant_devices::Sent| sent.bytes.into_iter().map(move |byte| (sent.at, byte));
+        let with_time = |sent: brant::devices::Sent| sent.bytes.into_iter().map(move |byte| (sent.at, byte));
         let from_base = self.base.advance(self.robot.now(), self.robot.wheel_rates());
         let from_base = from_base.iter().map(|sent| self.base_line.pass(sent));
         let from_base = from_base.flat_map(with_time).collect();

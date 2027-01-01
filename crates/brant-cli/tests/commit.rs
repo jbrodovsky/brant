@@ -58,7 +58,7 @@ fn a_changed_template_is_no_commit_and_a_changed_guide_still_is() {
     let root = new_folder("commit");
     let own = root.join("crates/brant-cli");
     let template = own.join("templates/flight.toml");
-    let world = root.join("crates/brant-world/plans/office.toml");
+    let world = root.join("crates/brant/plans/office.toml");
     let others = [root.join("docs/index.md"), own.join("tests/fly.rs")];
     write_one(&[template.clone(), world.clone()]);
     write_one(&others);

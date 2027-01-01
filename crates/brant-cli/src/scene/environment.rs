@@ -4,7 +4,7 @@ use std::io::Cursor;
 
 use base64::Engine as _;
 use base64::prelude::BASE64_STANDARD;
-use brant_world::{Body, Footprint, Hill, Surroundings, Terrain};
+use brant::world::{Body, Footprint, Hill, Surroundings, Terrain};
 use image::codecs::jpeg::JpegEncoder;
 use image::imageops::{self, FilterType};
 use serde::{Deserialize, Serialize};

@@ -5,7 +5,7 @@ use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use brant_mavlink::{
+use brant::mavlink::{
     Adapter, Frame, Output, Parameter, ParameterRefusal, ParameterWish, ParametersError, Reader, Settings, VehicleKind,
 };
 use brant_msgs::{FromVehicle, ToVehicle};

@@ -1,6 +1,6 @@
 //! The pictures of a camera.
 
-use brant_world::CameraConfig;
+use brant::world::CameraConfig;
 use serde::{Deserialize, Serialize};
 use strapdown::nalgebra::{UnitQuaternion, Vector3};
 

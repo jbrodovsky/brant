@@ -2,7 +2,7 @@
 
 use core::num::NonZeroU32;
 
-use brant_flight::{AttitudeTuning, FixedWingResponse, Geofence, GeofenceError, MultirotorResponse, Place};
+use brant::{AttitudeTuning, FixedWingResponse, Geofence, GeofenceError, MultirotorResponse, Place};
 use serde::{Deserialize, Serialize};
 use strapdown::nalgebra::Vector3;
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Time, Velocity};
@@ -39,14 +39,14 @@ pub struct Settings {
 /// What flies, and how quickly it gets to where it should be.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum VehicleSettings {
-    /// The [x500](brant_flight::x500).
+    /// The [x500](brant::x500).
     Multirotor {
         /// The time for a position error, for an error of the velocity and for the wind, in seconds.
         times_s: [f64; 3],
         /// The speed at which it comes to a place at most, in m/s.
         approach_speed_m_s: f64,
     },
-    /// The [Aerosonde](brant_flight::aerosonde).
+    /// The [Aerosonde](brant::aerosonde).
     FixedWing {
         /// The time for the course, the height and the airspeed, and the one in which it learns, in seconds.
         times_s: [f64; 4],
@@ -437,7 +437,7 @@ impl InsSettings {
 }
 
 /// How many corners one [`FenceSettings`] holds: as many as a [`Geofence`].
-const CORNERS: usize = brant_flight::MOST_CORNERS;
+const CORNERS: usize = brant::MOST_CORNERS;
 
 /// A geofence as plain numbers, in metres.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]

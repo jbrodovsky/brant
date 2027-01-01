@@ -8,7 +8,7 @@
 //! **None of this has read a real device yet**, only simulated ones that send the same bytes.
 //!
 //! What the sensors measure while no estimator is running is in the log too, but a replay passes over it.
-//! [`read_events`](brant_logs::read_events) gives it.
+//! [`read_events`](brant::logs::read_events) gives it.
 //!
 //! If the estimator fails, for example after a long hole in the IMU data, the vehicle has to stand again, and the same log
 //! goes on with another run.

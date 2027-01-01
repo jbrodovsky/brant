@@ -13,7 +13,7 @@ use strapdown::{
     NavError, NavSolution, NavState, SensorEvent, SensorSample, StartState,
 };
 
-use brant_flight::MeasuredStart;
+use brant::MeasuredStart;
 
 use crate::settings::EstimatorSettings;
 

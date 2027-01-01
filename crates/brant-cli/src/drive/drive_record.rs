@@ -1,6 +1,6 @@
 //! What only the log of a drive has: the scans of the lidar, and where they put the robot on its map.
 
-use brant_map::LaserScan;
+use brant::map::LaserScan;
 use serde::{Deserialize, Serialize, ser};
 use serde_json::Value;
 use strapdown::uom::si::f64::{Angle, Length};
@@ -54,7 +54,7 @@ impl ScanRecord {
         }
     }
 
-    /// The scan, as a [`Mapper`](brant_map::Mapper) takes it.
+    /// The scan, as a [`Mapper`](brant::map::Mapper) takes it.
     pub fn view(&self) -> LaserScan<'_> {
         LaserScan {
             started_at: self.started_at,

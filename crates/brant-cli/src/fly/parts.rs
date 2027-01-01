@@ -2,8 +2,8 @@
 
 use std::f64::consts::FRAC_PI_2;
 
-use brant_flight::PathLaws;
-use brant_flight::orientate::vehicle::path::{IntegralLineOfSight, LineOfSight, PurePursuit, VectorField};
+use brant::PathLaws;
+use brant::orientate::vehicle::path::{IntegralLineOfSight, LineOfSight, PurePursuit, VectorField};
 
 pub(super) use brant_board::{AnyAttitudeLaw, AnyCourseLaw};
 

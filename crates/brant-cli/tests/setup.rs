@@ -9,6 +9,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
+use brant::otter;
 use brant_cli::config::{
     AirspeedConfig, ArmingConfig, BaroConfig, BiasBlock, BlocksConfig, BoatConfig, CameraSensorConfig,
     ControllerConfig, CoverConfig, CurrentConfig, DockConfig, DriveFile, DriveRouteConfig, DriveSource,
@@ -28,7 +29,6 @@ use brant_cli::fly;
 use brant_cli::plan::plan_mission;
 use brant_cli::sail;
 use brant_cli::setup::{FileKind, SetupError, guide, guide_mission, guide_route};
-use brant_flight::otter;
 use serde::de::DeserializeOwned;
 use strapdown::uom::si::length::meter;
 

@@ -3,7 +3,7 @@
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
 
-use brant_flight::{Fences, MOST_FENCES, MOST_ITEMS, Obstacle};
+use brant::{Fences, MOST_FENCES, MOST_ITEMS, Obstacle};
 
 use super::SetupError;
 use super::console::{Choice, Console};

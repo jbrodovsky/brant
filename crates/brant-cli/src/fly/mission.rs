@@ -8,12 +8,12 @@ use std::mem;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use brant_flight::{
+use brant::mavlink::{ParameterRefusal, VehicleKind};
+use brant::{
     Armed, Commander, CommanderConfig, CommanderStatus, CourseLaw, Disarmed, Fences, FromPath, Geofence, GeofenceError,
     LostLimits, Manoeuvre, Manoeuvres, Mission, MissionItem, Mode, MotionLaw, NavigationFrame, OutsideLimits,
     PathFollower, Stage, Status as AutopilotStatus,
 };
-use brant_mavlink::{ParameterRefusal, VehicleKind};
 use brant_msgs::message::{OutsideStatus, Solution, Status};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::f64::{Angle, Length, Time, Velocity};
@@ -745,7 +745,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
         }
         if let CommanderStatus::Armed(armed) = &output.status {
             self.part = FlightPart::Item(armed.stage.item);
-            let said = Status::new(time, &output.status);
+            let said = brant::msgs::status(time, &output.status);
             self.record(&events, &reports, armed, &said, &output.actuators)?;
             self.record_signals(time)?;
         } else {
@@ -941,14 +941,14 @@ where
     fn solution(&self) -> Option<Solution> {
         // One that makes no sense can't be sent, and the status says what is wrong.
         match self.estimator() {
-            Some(estimator) => Solution::new(&estimator.solution(), self.frame()).ok(),
-            None => Solution::at_start(&self.start_state()?, self.frame()).ok(),
+            Some(estimator) => brant::msgs::solution(&estimator.solution(), self.frame()).ok(),
+            None => brant::msgs::solution_at_start(&self.start_state()?, self.frame()).ok(),
         }
     }
 
     fn sources(&self, now: Micros, status: &AutopilotStatus) -> OutsideStatus {
         let left_out = self.estimator().map(LeavesOut::receivers_left_out);
-        OutsideStatus::new(now, status).with_receivers_left_out(left_out.unwrap_or_default())
+        brant::msgs::outside_status(now, status).with_receivers_left_out(left_out.unwrap_or_default())
     }
 }
 

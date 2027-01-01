@@ -1,8 +1,8 @@
 //! The settings of `[guidance]` as the parameters of a ground station: read at any time, and set while the vehicle is
 //! disarmed.
 
-use brant_flight::PathLaws;
-use brant_mavlink::Parameter;
+use brant::PathLaws;
+use brant::mavlink::Parameter;
 use num_traits::AsPrimitive;
 
 use super::FlightError;
@@ -120,7 +120,7 @@ impl Tuning {
 
 #[cfg(test)]
 mod tests {
-    use brant_flight::x500;
+    use brant::x500;
     use strapdown::uom::si::f64::Velocity;
     use strapdown::uom::si::velocity::meter_per_second;
 

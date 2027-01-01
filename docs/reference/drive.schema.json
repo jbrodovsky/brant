@@ -477,7 +477,7 @@
       "additionalProperties": {
         "not": {}
       },
-      "description": "What the robot brings over the whole floor, such as a brush or a sensor that looks down: see [`Coverage`](brant_route::Coverage).",
+      "description": "What the robot brings over the whole floor, such as a brush or a sensor that looks down: see [`Coverage`](brant::route::Coverage).",
       "properties": {
         "corners_m": {
           "default": null,
@@ -511,7 +511,7 @@
       "additionalProperties": {
         "not": {}
       },
-      "description": "Where the robot docks, and what its lidar sees of the dock: see [`Docking`](brant_route::Docking).",
+      "description": "Where the robot docks, and what its lidar sees of the dock: see [`Docking`](brant::route::Docking).",
       "properties": {
         "backwards": {
           "default": false,
@@ -562,7 +562,7 @@
       "additionalProperties": {
         "not": {}
       },
-      "description": "How a robot plans its way on the map, and how it drives along it.\n\nIt is what a [`GuideConfig`](brant_route::GuideConfig) has, for a robot of the shape that it has here.",
+      "description": "How a robot plans its way on the map, and how it drives along it.\n\nIt is what a [`GuideConfig`](brant::route::GuideConfig) has, for a robot of the shape that it has here.",
       "properties": {
         "acceleration_m_s2": {
           "default": 0.5,
@@ -703,7 +703,7 @@
             },
             "rooms": {
               "default": null,
-              "description": "The [floor plan](brant_world::FloorPlan) of the rooms. The path is relative to the folder in which the\nprogram runs. `None` is the [office](brant_world::FloorPlan::office) that comes with it.\nUnit: path. Default: omitted; see the description for its effect.",
+              "description": "The [floor plan](brant::world::FloorPlan) of the rooms. The path is relative to the folder in which the\nprogram runs. `None` is the [office](brant::world::FloorPlan::office) that comes with it.\nUnit: path. Default: omitted; see the description for its effect.",
               "type": [
                 "string",
                 "null"
@@ -717,7 +717,7 @@
             },
             "surroundings": {
               "default": null,
-              "description": "A file that says what is around the vehicle: walls, pillars, buildings and hills, and how the water moves. It is a\n[`Surroundings`](brant_world::Surroundings). The path is relative to the folder in which the program runs.\n\nPlaces are measured from the origin of the floor plan, and heights from the floor. The lidar sees what is at its height,\n17 cm, and the robot touches all that is lower than 19 cm. The hills and the water mean nothing here.\nUnit: path. Default: omitted; see the description for its effect.",
+              "description": "A file that says what is around the vehicle: walls, pillars, buildings and hills, and how the water moves. It is a\n[`Surroundings`](brant::world::Surroundings). The path is relative to the folder in which the program runs.\n\nPlaces are measured from the origin of the floor plan, and heights from the floor. The lidar sees what is at its height,\n17 cm, and the robot touches all that is lower than 19 cm. The hills and the water mean nothing here.\nUnit: path. Default: omitted; see the description for its effect.",
               "type": [
                 "string",
                 "null"
@@ -1704,7 +1704,7 @@
       "additionalProperties": {
         "not": {}
       },
-      "description": "A line on the floor that the robot follows: a [`Lane`](brant_route::Lane).",
+      "description": "A line on the floor that the robot follows: a [`Lane`](brant::route::Lane).",
       "properties": {
         "one_way": {
           "default": false,
@@ -1821,14 +1821,14 @@
       "description": "The lidars to choose from.",
       "oneOf": [
         {
-          "description": "The kind that small robots have: [`LidarConfig::small`](brant_world::LidarConfig::small).",
+          "description": "The kind that small robots have: [`LidarConfig::small`](brant::world::LidarConfig::small).",
           "enum": [
             "small"
           ],
           "type": "string"
         },
         {
-          "description": "About what an LD19 does: [`LidarConfig::ld19`](brant_world::LidarConfig::ld19).",
+          "description": "About what an LD19 does: [`LidarConfig::ld19`](brant::world::LidarConfig::ld19).",
           "enum": [
             "ld19"
           ],
@@ -1858,7 +1858,7 @@
       "additionalProperties": {
         "not": {}
       },
-      "description": "How a robot finds itself on a map that it has: the one of `[map]`, or its own once that stays as it is.\n\nIt is what a [`LocalizerConfig`](brant_map::LocalizerConfig) has.",
+      "description": "How a robot finds itself on a map that it has: the one of `[map]`, or its own once that stays as it is.\n\nIt is what a [`LocalizerConfig`](brant::map::LocalizerConfig) has.",
       "properties": {
         "drift_m": {
           "default": 0.05,
@@ -1946,7 +1946,7 @@
       "additionalProperties": {
         "not": {}
       },
-      "description": "How the autopilot of a robot drives a mission, and when it takes the robot to stand still.\n\nIt is what [`DifferentialRobotManoeuvres`](brant_flight::DifferentialRobotManoeuvres) has. The first three only count with `[mavlink]`: on the\nway to a `[[goal]]`, `[route]` says how the robot drives.",
+      "description": "How the autopilot of a robot drives a mission, and when it takes the robot to stand still.\n\nIt is what [`DifferentialRobotManoeuvres`](brant::DifferentialRobotManoeuvres) has. The first three only count with `[mavlink]`: on the\nway to a `[[goal]]`, `[route]` says how the robot drives.",
       "properties": {
         "arrival_distance_m": {
           "default": 0.1,
@@ -2037,7 +2037,7 @@
       "additionalProperties": {
         "not": {}
       },
-      "description": "How a robot makes a map with its lidar.\n\nIt is what a [`MapperConfig`](brant_map::MapperConfig) has. It also counts for the replay of a drive.",
+      "description": "How a robot makes a map with its lidar.\n\nIt is what a [`MapperConfig`](brant::map::MapperConfig) has. It also counts for the replay of a drive.",
       "properties": {
         "cell_m": {
           "default": 0.05,
@@ -3050,7 +3050,7 @@
       "description": "The robots that can drive.",
       "oneOf": [
         {
-          "description": "A small round robot with two driven wheels: a [`LidarRobot`](brant_world::LidarRobot).",
+          "description": "A small round robot with two driven wheels: a [`LidarRobot`](brant::world::LidarRobot).",
           "enum": [
             "differential-drive"
           ],
@@ -3690,7 +3690,7 @@
       "additionalProperties": {
         "not": {}
       },
-      "description": "A part of the floor with a rule of its own: a [`Zone`](brant_route::Zone).",
+      "description": "A part of the floor with a rule of its own: a [`Zone`](brant::route::Zone).",
       "properties": {
         "corners_m": {
           "description": "Its corners in their order around it, each as `[north, east]` on the floor plan, in metres.\nUnit: metres. Default: required.",

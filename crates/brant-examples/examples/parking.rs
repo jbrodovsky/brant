@@ -3,14 +3,14 @@
 use std::f64::consts::{PI, TAU};
 use std::io::{Write, stdout};
 
+use brant::map::{Cell, GridConfig, OccupancyGrid, ScanPoints};
+use brant::orientate::Guidance;
+use brant::orientate::vehicle::VehicleState;
+use brant::orientate::vehicle::path::{LineOfSight, PathState};
+use brant::route::{CarConfig, CarPath, CarPlanner, Curve, RobotShape, RouteError};
+use brant::world::{FloorPlan, LidarConfig, LidarRobot, Scene, Seen};
 use brant_examples::figure::{Color, Corner, Figure};
 use brant_examples::{ExampleResult, wants_figure};
-use brant_map::{Cell, GridConfig, OccupancyGrid, ScanPoints};
-use brant_route::orientate::Guidance;
-use brant_route::orientate::vehicle::VehicleState;
-use brant_route::orientate::vehicle::path::{LineOfSight, PathState};
-use brant_route::{CarConfig, CarPath, CarPlanner, Curve, RobotShape, RouteError};
-use brant_world::{FloorPlan, LidarConfig, LidarRobot, Scene, Seen};
 use strapdown::PlanarPose;
 use strapdown::nalgebra::{Rotation2, Vector2};
 use strapdown::uom::si::angle::{degree, radian};

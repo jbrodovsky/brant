@@ -4,11 +4,11 @@
 use std::error::Error;
 use std::io::{Write, stdout};
 
+use brant::{Autopilot, AutopilotConfig, Leg, Multirotor, OutsideLimits, PathFollower, x500};
 use brant_examples::figure::{Color, Figure};
 use brant_examples::setup::{meters_per_second, place};
 use brant_examples::x500::{SAMPLE, World, hovering, navigation, plane, point, position};
 use brant_examples::{ExampleResult, wants_figure};
-use brant_flight::{Autopilot, AutopilotConfig, Leg, Multirotor, OutsideLimits, PathFollower, x500};
 use rand_chacha::ChaCha12Rng;
 use rand_core::SeedableRng;
 use rand_distr::{Distribution, StandardNormal};

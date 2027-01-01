@@ -2,16 +2,16 @@
 
 use core::fmt;
 
-use brant_flight::orientate::GuidanceError;
-use brant_flight::orientate::vehicle::path::{IntegralLineOfSight, LineOfSight, PurePursuit, VectorField};
-use brant_flight::regulate::ControlError;
-use brant_flight::{
+use brant::msgs::VehicleEnd;
+use brant::orientate::GuidanceError;
+use brant::orientate::vehicle::path::{IntegralLineOfSight, LineOfSight, PurePursuit, VectorField};
+use brant::regulate::ControlError;
+use brant::{
     Commander, CommanderConfig, ControlFault, Fences, FixedWing, FixedWingActuators, FixedWingPilot, FromPath,
     Geofence, GeofenceError, HeightLimits, HeightLimitsError, LostLimits, MOST_FENCES, Manoeuvres, MeasuredAlignment,
     MeasuredStart, MotionLaw, Multirotor, MultirotorPilot, NavigationFrame, OutsideLimits, PathFollower, Vehicle,
     aerosonde, x500,
 };
-use brant_msgs::VehicleEnd;
 use strapdown::uom::si::f64::{AngularVelocity, Length};
 use strapdown::uom::si::length::meter;
 use strapdown::{

@@ -5,9 +5,9 @@ use std::error::Error;
 use std::num::NonZeroUsize;
 use std::thread;
 
-use brant_flight::orientate::vehicle::path::LineOfSight;
-use brant_flight::regulate::geometric::AttitudeController;
-use brant_flight::{
+use brant::orientate::vehicle::path::LineOfSight;
+use brant::regulate::geometric::AttitudeController;
+use brant::{
     Commander, CommanderConfig, CommanderStatus, Disarmed, Fences, Mission, Multirotor, MultirotorPilot,
     NavigationFrame, OutsideLimits, PathFollower, PathPoint, Refusal, Request, lost_limits, x500,
 };

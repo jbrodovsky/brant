@@ -86,7 +86,7 @@ There are four ways to one, from the least work to the most freedom:
 
 The first and the last are in [`examples/own-navigation`](https://github.com/jbrodovsky/brant/tree/main/examples/own-navigation),
 a package of its own outside of Brant's workspace, as yours would be. The other two are in
-[`own_estimators.rs`](https://github.com/jbrodovsky/brant/blob/main/crates/brant-flight/tests/closed_loop/own_estimators.rs).
+[`own_estimators.rs`](https://github.com/jbrodovsky/brant/blob/main/crates/brant/tests/closed_loop/own_estimators.rs).
 
 The commander takes either in the same place. It makes a new estimator with every arming, from what the
 [alignment](../../concepts/missions.md) has found out on the ground:

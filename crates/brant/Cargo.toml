@@ -1,0 +1,247 @@
+[package]
+name = "brant"
+description = "An autopilot for aircraft, boats and robots on wheels: missions, control and failsafes on inertial navigation, no_std by default."
+readme = "README.md"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+categories.workspace = true
+keywords.workspace = true
+rust-version.workspace = true
+
+[features]
+# Without any of these, the crate is the autopilot, `no_std` and without a heap, for a microcontroller.
+default = []
+# The control loops keep what was on their wires in the last step, for a viewer. Off, this costs nothing.
+signals = ["brant-blocks/signals"]
+# The vehicle's end of the line to a computer that plans. `no_std`.
+msgs = ["dep:brant-msgs"]
+# Lets a ground station that speaks MAVLink watch, plan for and command the vehicle. `no_std`.
+mavlink = ["msgs", "dep:mavlink", "dep:mavlink-bindgen", "dep:num-traits"]
+# For a computer: the modules below need `std` and a heap. Each has the name of its module.
+# Simulated sensors and robots that send the same bytes as real ones, for testing drivers.
+devices = [
+    "map",
+    "dep:embedded-hal",
+    "dep:num-traits",
+    "dep:rand_chacha",
+    "dep:rand_core",
+    "dep:rand_distr",
+    "dep:rustix",
+    "dep:strapdown-physics",
+]
+# What is wrong with the navigation in a flight log.
+doctor = ["logs"]
+# Reads flight logs of PX4, ArduPilot and Brant.
+logs = ["std", "dep:serde", "dep:serde_json", "dep:strapdown-cli", "dep:strapdown-physics", "dep:thiserror"]
+# Maps from the scans of a 2D lidar.
+map = ["std", "dep:thiserror"]
+# Brings a robot to a place on such a map.
+route = ["map"]
+# Simulated rooms, with a lidar and a robot that carries it.
+world = [
+    "map",
+    "dep:image",
+    "dep:num-traits",
+    "dep:rand_chacha",
+    "dep:rand_core",
+    "dep:rand_distr",
+    "dep:serde",
+    "dep:strapdown-physics",
+    "dep:toml",
+]
+# The others turn this on. There is no use for it alone.
+std = []
+
+[dependencies]
+brant-blocks = { workspace = true, features = ["orientate", "regulate"] }
+brant-msgs = { workspace = true, optional = true }
+embedded-hal = { workspace = true, optional = true }
+# Reads the heights and the picture of real ground.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"], optional = true }
+libm.workspace = true
+mavlink = { workspace = true, optional = true }
+num-traits = { workspace = true, optional = true }
+orientate.workspace = true
+rand_chacha = { workspace = true, optional = true }
+rand_core = { workspace = true, optional = true }
+rand_distr = { workspace = true, optional = true }
+regulate.workspace = true
+serde = { workspace = true, features = ["std"], optional = true }
+serde_json = { workspace = true, optional = true }
+strapdown.workspace = true
+strapdown-cli = { workspace = true, optional = true }
+strapdown-physics = { workspace = true, optional = true }
+thiserror = { workspace = true, optional = true }
+toml = { workspace = true, features = ["display"], optional = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { workspace = true, optional = true }
+
+[build-dependencies]
+mavlink-bindgen = { workspace = true, optional = true }
+
+[dev-dependencies]
+brant-drivers = { workspace = true, features = ["opti-track", "serial", "u-blox"] }
+# It makes up logs. A path alone, because it depends on this crate in turn.
+brant-examples = { path = "../brant-examples" }
+crc.workspace = true
+rand_chacha.workspace = true
+rand_core.workspace = true
+rand_distr.workspace = true
+strapdown-physics.workspace = true
+tempfile = "3"
+
+[[example]]
+name = "recording"
+required-features = ["map"]
+
+# It has a test of how it scores.
+[[example]]
+name = "rooms"
+required-features = ["route", "world"]
+test = true
+
+[[test]]
+name = "map_grid"
+path = "tests/map/grid.rs"
+required-features = ["world"]
+
+[[test]]
+name = "map_localizer"
+path = "tests/map/localizer.rs"
+required-features = ["world"]
+
+[[test]]
+name = "map_mapper"
+path = "tests/map/mapper.rs"
+required-features = ["world"]
+
+[[test]]
+name = "map_record"
+path = "tests/map/record.rs"
+required-features = ["world"]
+
+[[test]]
+name = "map_scan_odometry"
+path = "tests/map/scan_odometry.rs"
+required-features = ["world"]
+
+[[test]]
+name = "route_car"
+path = "tests/route/car/main.rs"
+required-features = ["route", "world"]
+
+[[test]]
+name = "route_cover"
+path = "tests/route/cover/main.rs"
+required-features = ["route", "world"]
+
+[[test]]
+name = "route_dock"
+path = "tests/route/dock/main.rs"
+required-features = ["route", "world"]
+
+[[test]]
+name = "route_guide"
+path = "tests/route/guide/main.rs"
+required-features = ["route", "world"]
+
+[[test]]
+name = "world_rooms"
+path = "tests/world/rooms.rs"
+required-features = ["world"]
+
+[[test]]
+name = "logs_ardupilot"
+path = "tests/logs/ardupilot.rs"
+required-features = ["logs"]
+
+[[test]]
+name = "logs_convert"
+path = "tests/logs/convert.rs"
+required-features = ["logs"]
+
+[[test]]
+name = "logs_export"
+path = "tests/logs/export.rs"
+required-features = ["logs"]
+
+[[test]]
+name = "logs_local"
+path = "tests/logs/local.rs"
+required-features = ["logs"]
+
+[[test]]
+name = "logs_px4"
+path = "tests/logs/px4.rs"
+required-features = ["logs"]
+
+[[test]]
+name = "doctor_faults"
+path = "tests/doctor/faults.rs"
+required-features = ["doctor"]
+
+[[test]]
+name = "doctor_reports"
+path = "tests/doctor/reports.rs"
+required-features = ["doctor"]
+
+[[test]]
+name = "devices_create2"
+path = "tests/devices/create2.rs"
+required-features = ["devices", "world"]
+
+[[test]]
+name = "devices_icm42688"
+path = "tests/devices/icm42688.rs"
+required-features = ["devices", "world"]
+
+[[test]]
+name = "devices_ld19"
+path = "tests/devices/ld19.rs"
+required-features = ["devices", "world"]
+
+[[test]]
+name = "devices_opti_track"
+path = "tests/devices/opti_track.rs"
+required-features = ["devices", "world"]
+
+[[test]]
+name = "devices_rplidar"
+path = "tests/devices/rplidar.rs"
+required-features = ["devices", "world"]
+
+[[test]]
+name = "devices_u_blox"
+path = "tests/devices/u_blox.rs"
+required-features = ["devices", "world"]
+
+[[test]]
+name = "mavlink"
+path = "tests/mavlink/scripted/main.rs"
+required-features = ["mavlink"]
+
+[[test]]
+name = "msgs_conversions"
+path = "tests/msgs/conversions.rs"
+required-features = ["msgs"]
+
+[[test]]
+name = "msgs_flight"
+path = "tests/msgs/flight/main.rs"
+required-features = ["msgs"]
+
+[[test]]
+name = "msgs_uploads"
+path = "tests/msgs/uploads.rs"
+required-features = ["msgs"]
+
+[package.metadata.docs.rs]
+all-features = true
+
+[lints]
+workspace = true

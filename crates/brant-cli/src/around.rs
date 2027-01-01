@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use brant_world::{Body, Surroundings, SurroundingsError, Touched, WorldError};
+use brant::world::{Body, Surroundings, SurroundingsError, Touched, WorldError};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::angle::{degree, radian};
 use strapdown::uom::si::f64::Length;

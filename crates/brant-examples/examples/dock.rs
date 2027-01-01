@@ -2,11 +2,11 @@
 
 use std::io::{Write, stdout};
 
+use brant::map::{GridConfig, OccupancyGrid, ScanPoints};
+use brant::route::{DockConfig, DockProgress, DockShape, DockWay, Docking, Guide, GuideConfig};
+use brant::world::{FloorPlan, LidarConfig, LidarRobot, Scan, Seen, Wall, position};
 use brant_examples::figure::{Color, Corner, Figure};
 use brant_examples::{ExampleResult, wants_figure};
-use brant_map::{GridConfig, OccupancyGrid, ScanPoints};
-use brant_route::{DockConfig, DockProgress, DockShape, DockWay, Docking, Guide, GuideConfig};
-use brant_world::{FloorPlan, LidarConfig, LidarRobot, Scan, Seen, Wall, position};
 use strapdown::PlanarPose;
 use strapdown::nalgebra::{Rotation2, Vector2};
 use strapdown::uom::si::angle::{degree, radian};

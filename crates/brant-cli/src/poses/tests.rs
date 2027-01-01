@@ -4,8 +4,8 @@ use std::sync::mpsc::{Receiver, channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use brant_mavlink::mavlink::dialects::common::{MavFrame, MavMessage, ODOMETRY_DATA, TIMESYNC_DATA};
-use brant_mavlink::mavlink::{MAVLinkV2MessageRaw, MavHeader, MavlinkVersion, Message as _};
+use brant::mavlink::mavlink::dialects::common::{MavFrame, MavMessage, ODOMETRY_DATA, TIMESYNC_DATA};
+use brant::mavlink::mavlink::{MAVLinkV2MessageRaw, MavHeader, MavlinkVersion, Message as _};
 
 use super::line::{Line, Pose, Problem, read};
 use super::*;

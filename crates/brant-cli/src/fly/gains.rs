@@ -1,7 +1,7 @@
 //! From the gains and the response in a config to those of the autopilot: what the config leaves out is that of the vehicle.
 
-use brant_flight::otter::SteeringTuning;
-use brant_flight::{AttitudeTuning, ControlFault, FixedWingResponse, MultirotorResponse, aerosonde, otter, x500};
+use brant::otter::SteeringTuning;
+use brant::{AttitudeTuning, ControlFault, FixedWingResponse, MultirotorResponse, aerosonde, otter, x500};
 use strapdown::nalgebra::Matrix3;
 use strapdown::uom::si::f64::{Time, Velocity};
 use strapdown::uom::si::time::second;

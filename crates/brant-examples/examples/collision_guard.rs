@@ -2,10 +2,10 @@
 
 use std::io::{Write, stdout};
 
+use brant::world::{FloorPlan, LidarConfig, LidarRobot, Seen, position};
+use brant::{CollisionGuard, CollisionGuardConfig, Echo, GuardReason, RobotShape, SpeedTurn};
 use brant_examples::figure::{Color, Figure};
 use brant_examples::{ExampleResult, wants_figure};
-use brant_flight::{CollisionGuard, CollisionGuardConfig, Echo, GuardReason, RobotShape, SpeedTurn};
-use brant_world::{FloorPlan, LidarConfig, LidarRobot, Seen, position};
 use strapdown::SensorSample;
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::angular_velocity::radian_per_second;

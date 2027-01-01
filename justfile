@@ -51,7 +51,7 @@ clippy:
 test:
     cargo metadata --locked --format-version 1 > /dev/null
     CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true cargo test --workspace --all-features --release
-    cargo test --release -p brant-blocks -p brant-flight --test drawing --test diagram --test loops
+    cargo test --release -p brant-blocks -p brant --test drawing --test diagram --test loops
     RUSTC_BOOTSTRAP=1 cargo test --doc --workspace --all-features
 
 # examples: run every program that the user guide quotes (not a CI job).
@@ -99,8 +99,8 @@ serve port="8000":
 
 # bare metal (thumbv7em-none-eabihf): any use of std in the no_std crates fails to build.
 bare-metal:
-    cargo build -p brant-flight -p brant-msgs -p brant-mavlink -p brant-drivers --target thumbv7em-none-eabihf
-    cargo build -p brant-flight --features signals --target thumbv7em-none-eabihf
+    cargo build -p brant -p brant-msgs -p brant-drivers --target thumbv7em-none-eabihf
+    cargo build -p brant --features mavlink,signals --target thumbv7em-none-eabihf
     cargo build -p brant-drivers --features u-blox --target thumbv7em-none-eabihf
     cargo build -p brant-blocks --target thumbv7em-none-eabihf
     cargo build -p brant-blocks --all-features --target thumbv7em-none-eabihf

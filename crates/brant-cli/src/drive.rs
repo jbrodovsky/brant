@@ -7,7 +7,7 @@
 //!
 //! # What drives it
 //!
-//! The same [`Commander`](brant_flight::Commander) as in an aircraft, in a [local frame](brant_flight::NavigationFrame::Local): that
+//! The same [`Commander`](brant::Commander) as in an aircraft, in a [local frame](brant::NavigationFrame::Local): that
 //! of the floor plan. If the config says where the [origin](DriveConfig::origin) of that is on the Earth, the commander, the log and the
 //! simulation are there, on a level plane through that point. The map, the guide and the goals stay in the
 //! frame of the plan. Every 10 ms, this happens:
@@ -22,10 +22,10 @@
 //!
 //! - The **navigation** is a [`PlanarNavigator`] that takes in everything: how the robot moves, and about once a second where the lidar
 //!   has it on the map. [`run_with`] also gives it what you add, such as the tags that a camera sees.
-//! - The **motion** is a second one that knows nothing of the map, nor of GNSS, which would make it jump. The [`Mapper`](brant_map::Mapper) and the
-//!   [`Localizer`](brant_map::Localizer) must not be told what they have found themselves.
+//! - The **motion** is a second one that knows nothing of the map, nor of GNSS, which would make it jump. The [`Mapper`](brant::map::Mapper) and the
+//!   [`Localizer`](brant::map::Localizer) must not be told what they have found themselves.
 //! - The [`Guide`] finds the way from where the navigation has the robot, and
-//!   [steers](brant_flight::Commander::steer) the commander, which holds. What it says counts until 0.35 s after the last scan.
+//!   [steers](brant::Commander::steer) the commander, which holds. What it says counts until 0.35 s after the last scan.
 //! - The [`CollisionGuard`] is the last before the wheels, whatever the commander wants. It lets go only while a person steers.
 //!
 //! # When it doesn't go on
@@ -86,12 +86,12 @@ mod tuning;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use brant_flight::{CollisionGuard, CollisionGuardConfig, ControlFault, Echo, RobotShape, SpeedTurn};
-use brant_map::{MapRecord, OccupancyGrid, PoseHistory, ScanPoints};
-use brant_route::{Guide, Lane, Layer, Progress, Rule, Speeds, Traffic, Zone};
-use brant_world::{
+use brant::map::{MapRecord, OccupancyGrid, PoseHistory, ScanPoints};
+use brant::route::{Guide, Lane, Layer, Progress, Rule, Speeds, Traffic, Zone};
+use brant::world::{
     FloorPlan, LidarConfig, LidarRobot, MotionSensors, Scan, Seen, Surroundings, Touched, position, seen_from,
 };
+use brant::{CollisionGuard, CollisionGuardConfig, ControlFault, Echo, RobotShape, SpeedTurn};
 use strapdown::nalgebra::{Rotation2, Vector2};
 use strapdown::uom::si::angle::{degree, radian};
 use strapdown::uom::si::angular_velocity::radian_per_second;
@@ -1032,7 +1032,7 @@ fn pose_at(place: Vector2<f64>) -> PlanarPose {
 ///     ArmingConfig, DriveRouteConfig, FailsafeConfig, LocalizationConfig, ManoeuvresConfig, MappingConfig, Output,
 /// };
 /// use brant_cli::drive::{DriveConfig, DriveError, DriveStart, run};
-/// use brant_world::{FloorPlan, LidarConfig, MotionSensors, Surroundings};
+/// use brant::world::{FloorPlan, LidarConfig, MotionSensors, Surroundings};
 /// use strapdown::nalgebra::Vector2;
 ///
 /// let summary = run(&DriveConfig {
@@ -1300,8 +1300,8 @@ mod tests {
     };
     use crate::fly::Sources;
     use crate::person::{Person, stay};
-    use brant_mavlink::mavlink::dialects::common::{MavCmd, MavFrame};
-    use brant_world::{FloorPlan, LidarConfig, LidarRobot, MotionSensors, Seen, Surroundings, position};
+    use brant::mavlink::mavlink::dialects::common::{MavCmd, MavFrame};
+    use brant::world::{FloorPlan, LidarConfig, LidarRobot, MotionSensors, Seen, Surroundings, position};
     use std::cell::Cell;
     use std::fs;
     use strapdown::SensorSample;

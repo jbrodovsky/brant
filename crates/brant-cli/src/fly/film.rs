@@ -6,7 +6,7 @@ use std::fs::{self, File};
 use std::io::{BufWriter, ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 
-use brant_world::{Camera, CameraConfig, camera_to_body};
+use brant::world::{Camera, CameraConfig, camera_to_body};
 use image::codecs::jpeg::JpegEncoder;
 use strapdown::Micros;
 use strapdown::nalgebra::{UnitQuaternion, Vector3};

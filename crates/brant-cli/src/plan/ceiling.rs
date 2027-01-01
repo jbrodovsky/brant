@@ -1,6 +1,6 @@
 //! The greatest height that a route may use, and what the vehicle can fly below it.
 
-use brant_flight::PathPoint;
+use brant::PathPoint;
 use strapdown::uom::si::f64::Length;
 
 use super::rule::FlightRule;

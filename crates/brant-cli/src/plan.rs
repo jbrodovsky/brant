@@ -29,7 +29,7 @@ mod mission;
 mod rule;
 mod search;
 
-use brant_flight::{Geofence, PathPoint};
+use brant::{Geofence, PathPoint};
 use strapdown::uom::si::f64::{Length, Velocity};
 use strapdown::uom::si::length::meter;
 
@@ -85,9 +85,9 @@ pub struct RouteRequest {
 /// Past an area that is forbidden, and over flat ground:
 ///
 /// ```
-/// use brant_flight::strapdown::uom::si::f64::{Length, Velocity};
-/// use brant_flight::strapdown::uom::si::{length, velocity};
-/// use brant_flight::{Geofence, PathPoint, Place};
+/// use brant::strapdown::uom::si::f64::{Length, Velocity};
+/// use brant::strapdown::uom::si::{length, velocity};
+/// use brant::{Geofence, PathPoint, Place};
 /// use brant_cli::config::VehicleKind;
 /// use brant_cli::plan::{GroundMap, RouteRequest, plan_route};
 ///

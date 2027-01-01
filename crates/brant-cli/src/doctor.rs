@@ -4,8 +4,8 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use brant_doctor::{Diagnosis, diagnose, report};
-use brant_logs::read_flight;
+use brant::doctor::{Diagnosis, diagnose, report};
+use brant::logs::read_flight;
 use thiserror::Error;
 
 /// Why a log could not be examined, or a report not be written.
@@ -14,7 +14,7 @@ use thiserror::Error;
 pub enum DoctorError {
     /// The log could not be read.
     #[error(transparent)]
-    Log(#[from] brant_logs::ReadError),
+    Log(#[from] brant::logs::ReadError),
     /// A report could not be written.
     #[error("{}: {cause}", path.display())]
     Write {

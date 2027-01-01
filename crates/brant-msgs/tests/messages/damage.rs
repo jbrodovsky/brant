@@ -1,7 +1,7 @@
 //! Lost, damaged and invented bytes.
 
 use brant_msgs::message::Request;
-use brant_msgs::{FrameError, Message, ToVehicle, Upload};
+use brant_msgs::{FrameError, Message, ToVehicle};
 use rand_chacha::ChaCha12Rng;
 use rand_chacha::rand_core::{Rng, SeedableRng};
 
@@ -110,7 +110,6 @@ fn wrong_content_with_the_right_checksum_does_no_harm() {
     let mut random = ChaCha12Rng::seed_from_u64(3);
     let mut below = |limit: usize| usize::try_from(random.next_u32()).unwrap() % limit;
     let samples = samples::all();
-    let mut upload = Upload::new();
     let mut understood = 0;
     for _ in 0..200_000 {
         let mut content = content(&frame(&samples[below(samples.len())]));
@@ -121,9 +120,6 @@ fn wrong_content_with_the_right_checksum_does_no_harm() {
         for message in messages(&frame_with(&content)) {
             understood += 1;
             assert_eq!(messages(&frame(&message)).len(), 1);
-            if let Message::ToVehicle(ToVehicle::MissionItem(item)) = message {
-                let _ = upload.add(&item);
-            }
         }
     }
     println!("{understood} messages");

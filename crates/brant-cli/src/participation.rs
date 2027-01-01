@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use brant_world::Scan;
+use brant::world::Scan;
 use serde_json::{Map, Value};
 use strapdown::{Micros, NavSolution, SensorEvent, SensorSample};
 use strapdown_cli::log::LogItem;

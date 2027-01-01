@@ -8,6 +8,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{self, Command};
 
+use brant::devices::{PrintedTag, TagCamera, TagCameraConfig};
+use brant::map::{Mapper, MapperConfig, PoseHistory};
+use brant::route::Reason;
+use brant::route::{Lane, Traffic};
+use brant::world::{FloorPlan, LidarConfig, LidarRobot, MotionSensors, Seen, Surroundings, navigator, position};
 use brant_cli::config::{
     ArmingConfig, DriveFile, DriveRouteConfig, DriveSource, FailsafeConfig, LocalizationConfig, ManoeuvresConfig,
     MapConfig, MappingConfig, MavlinkConfig, Output, PlaceConfig,
@@ -19,12 +24,7 @@ use brant_cli::extension::{
     Cause, Extended, Extension, ExtensionSummary, Participant, Record, RunKind, RunStart, Step, Table,
 };
 use brant_cli::scene::SceneRecord;
-use brant_devices::{PrintedTag, TagCamera, TagCameraConfig};
-use brant_map::{Mapper, MapperConfig, PoseHistory};
-use brant_route::Reason;
-use brant_route::{Lane, Traffic};
 use brant_tags::{Camera, DetectorConfig, Locator, LocatorConfig, Mounting, Picture, Tag, find_tags};
-use brant_world::{FloorPlan, LidarConfig, LidarRobot, MotionSensors, Seen, Surroundings, navigator, position};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::angle::degree;
 use strapdown::uom::si::f64::{Angle, Length};

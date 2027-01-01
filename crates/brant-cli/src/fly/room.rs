@@ -1,6 +1,6 @@
 //! The flight of a multirotor in a room, in a frame that is nowhere on the Earth.
 
-use brant_flight::{ControlFault, MultirotorPilot, indoor_health_limits, indoor_lost_limits, x500};
+use brant::{ControlFault, MultirotorPilot, indoor_health_limits, indoor_lost_limits, x500};
 use strapdown::nalgebra::SVector;
 use strapdown::uom::si::f64::{Length, Time};
 use strapdown::uom::si::length;
@@ -95,7 +95,7 @@ pub(super) fn would_do_for(config: &FlightConfig) -> bool {
 }
 
 /// What a ground station calls the only vehicle that flies in a room.
-const KIND: brant_mavlink::VehicleKind = brant_mavlink::VehicleKind::Multirotor;
+const KIND: brant::mavlink::VehicleKind = brant::mavlink::VehicleKind::Multirotor;
 
 /// The mission file, or the ground station.
 pub(super) fn orders_of(config: &FlightConfig) -> Result<Orders<'_>, FlightError> {

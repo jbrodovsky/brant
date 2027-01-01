@@ -145,7 +145,7 @@ fn plain(word: &str) -> Value {
 
 #[cfg(test)]
 mod tests {
-    use brant_flight::{FlightState, YawThrust};
+    use brant::{FlightState, YawThrust};
     use serde_json::{Value, json};
     use strapdown::nalgebra::{UnitQuaternion, Vector3};
     use strapdown::uom::si::f64::{Force, Length, Torque};

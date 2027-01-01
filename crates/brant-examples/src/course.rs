@@ -6,9 +6,9 @@ use std::error::Error;
 use std::fmt;
 use std::thread;
 
-use brant_map::{LaserScan, PoseHistory, ScanPoints};
-use brant_route::Speeds;
-use brant_world::{FloorPlan, LidarConfig, LidarRobot, Seen, navigator, position};
+use brant::map::{LaserScan, PoseHistory, ScanPoints};
+use brant::route::Speeds;
+use brant::world::{FloorPlan, LidarConfig, LidarRobot, Seen, navigator, position};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::f64::{Angle, Length};
 use strapdown::uom::si::length::meter;

@@ -4,12 +4,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use brant_cli::config::{FenceConfig, FenceKind, HillConfig, ItemConfig, MissionConfig, RouteConfig, VehicleKind};
-use brant_cli::plan::plan_mission;
-use brant_flight::{
+use brant::{
     FixedWing, FixedWingPilot, Manoeuvre, Manoeuvres, MissionItem, Multirotor, MultirotorPilot, PathPoint, aerosonde,
     x500,
 };
+use brant_cli::config::{FenceConfig, FenceKind, HillConfig, ItemConfig, MissionConfig, RouteConfig, VehicleKind};
+use brant_cli::plan::plan_mission;
 use strapdown::uom::si::f64::Length;
 
 use crate::common::meters;

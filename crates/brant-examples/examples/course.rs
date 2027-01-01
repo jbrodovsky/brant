@@ -3,9 +3,9 @@
 use std::f64::consts::PI;
 use std::io::{Write, stdout};
 
+use brant::map::{Mapper, MapperConfig};
+use brant::route::Speeds;
 use brant_examples::course::{Result, Steering, Task, View, score};
-use brant_map::{Mapper, MapperConfig};
-use brant_route::Speeds;
 use strapdown::PlanarPose;
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::angle::radian;

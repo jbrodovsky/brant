@@ -1242,7 +1242,7 @@
             },
             "surroundings": {
               "default": null,
-              "description": "A file that says what is around the vehicle: walls, pillars, buildings and hills, and how the water moves. It is a\n[`Surroundings`](brant_world::Surroundings). The path is relative to the folder in which the program runs.\n\nThe flight ends badly if the vehicle touches something of that. It doesn't see any of it: the fences of its mission\nare what it knows. Places and heights are measured as those of the fences are, so from the start, or in a local frame\nfrom its origin. A flight of `[[leg]]` can't have one.\nUnit: path. Default: omitted; see the description for its effect.",
+              "description": "A file that says what is around the vehicle: walls, pillars, buildings and hills, and how the water moves. It is a\n[`Surroundings`](brant::world::Surroundings). The path is relative to the folder in which the program runs.\n\nThe flight ends badly if the vehicle touches something of that. It doesn't see any of it: the fences of its mission\nare what it knows. Places and heights are measured as those of the fences are, so from the start, or in a local frame\nfrom its origin. A flight of `[[leg]]` can't have one.\nUnit: path. Default: omitted; see the description for its effect.",
               "type": [
                 "string",
                 "null"
@@ -2508,14 +2508,14 @@
       "description": "The lidars to choose from.",
       "oneOf": [
         {
-          "description": "The kind that small robots have: [`LidarConfig::small`](brant_world::LidarConfig::small).",
+          "description": "The kind that small robots have: [`LidarConfig::small`](brant::world::LidarConfig::small).",
           "enum": [
             "small"
           ],
           "type": "string"
         },
         {
-          "description": "About what an LD19 does: [`LidarConfig::ld19`](brant_world::LidarConfig::ld19).",
+          "description": "About what an LD19 does: [`LidarConfig::ld19`](brant::world::LidarConfig::ld19).",
           "enum": [
             "ld19"
           ],

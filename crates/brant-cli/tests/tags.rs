@@ -7,7 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use brant_devices::{PrintedTag, TagCamera, TagCameraConfig};
+use brant::devices::{PrintedTag, TagCamera, TagCameraConfig};
 use strapdown::uom::si::angle::degree;
 use strapdown::uom::si::f64::{Angle, Length};
 use strapdown::uom::si::length::meter;

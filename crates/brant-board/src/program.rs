@@ -2,7 +2,7 @@
 
 use core::fmt;
 
-use brant_flight::{Fences, FromPath, Manoeuvres, MeasuredStart, MotionLaw};
+use brant::{Fences, FromPath, Manoeuvres, MeasuredStart, MotionLaw};
 use strapdown::estimate::gaussian::Ekf;
 use strapdown::{InsFilter, Micros, NavState, SensorEvent, SensorSample};
 

@@ -14,10 +14,10 @@ use std::error::Error;
 use std::io::{Write, stdout};
 use std::path::Path;
 
+use brant::mavlink::{Direction, OdometryErrors, OdometryOrigin, OdometrySensor, OdometrySettings, OdometryStart};
 use brant_examples::figure::{Color, Corner, Figure};
 use brant_examples::setup::{degrees, meters, meters_per_second, start_sigmas};
 use brant_examples::{ExampleResult, wants_figure};
-use brant_mavlink::{Direction, OdometryErrors, OdometryOrigin, OdometrySensor, OdometrySettings, OdometryStart};
 use strapdown::nalgebra::Vector3;
 use strapdown::uom::si::f64::{Acceleration, AngularVelocity};
 use strapdown::uom::si::{acceleration, angular_velocity, length, magnetic_flux_density};

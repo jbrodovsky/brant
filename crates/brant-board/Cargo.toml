@@ -23,7 +23,7 @@ doc = false
 emulator = []
 
 [dependencies]
-brant-flight.workspace = true
+brant = { workspace = true, features = ["msgs"] }
 brant-msgs.workspace = true
 postcard.workspace = true
 serde.workspace = true

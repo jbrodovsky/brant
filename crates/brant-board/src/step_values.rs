@@ -2,7 +2,7 @@
 
 use core::iter;
 
-use brant_flight::CommanderStatus;
+use brant::CommanderStatus;
 use strapdown::{Micros, NavSolution};
 
 /// How many numbers there are for each step.

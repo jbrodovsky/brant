@@ -4,8 +4,8 @@
 
 use std::ops::Range;
 
-use brant_flight::{CollisionGuard, CollisionGuardConfig, Echo, RobotShape, SpeedTurn};
-use brant_world::{FloorPlan, LidarConfig, LidarRobot, Seen};
+use brant::world::{FloorPlan, LidarConfig, LidarRobot, Seen};
+use brant::{CollisionGuard, CollisionGuardConfig, Echo, RobotShape, SpeedTurn};
 use rand_chacha::ChaCha12Rng;
 use rand_core::{Rng, SeedableRng};
 use strapdown::SensorSample;

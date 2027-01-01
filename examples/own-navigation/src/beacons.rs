@@ -4,16 +4,16 @@
 
 use std::cell::Cell;
 
-use brant_examples::x500::navigation_config;
-use brant_flight::strapdown::estimate::FilterError;
-use brant_flight::strapdown::estimate::covariance::Dense;
-use brant_flight::strapdown::estimate::gaussian::Ekf;
-use brant_flight::strapdown::estimate::model::{GaussianMeasurement, LinearizeMeasurement, MeasurementModel};
-use brant_flight::strapdown::nalgebra::{SMatrix, Vector4};
-use brant_flight::strapdown::{
+use brant::strapdown::estimate::FilterError;
+use brant::strapdown::estimate::covariance::Dense;
+use brant::strapdown::estimate::gaussian::Ekf;
+use brant::strapdown::estimate::model::{GaussianMeasurement, LinearizeMeasurement, MeasurementModel};
+use brant::strapdown::nalgebra::{SMatrix, Vector4};
+use brant::strapdown::{
     CustomMeasurement, CustomUpdate, Ecef, Estimator, Fused, Ins, MeasurementKind, MeasurementReport, Micros, NavError,
     NavSolution, NavState19, Position, SensorEvent, SensorSample, SourceId, StartState, Vec3,
 };
+use brant_examples::x500::navigation_config;
 
 /// The beacons, as a source of positions.
 pub const BEACONS: SourceId = SourceId(7);
