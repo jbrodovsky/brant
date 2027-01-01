@@ -3,7 +3,7 @@
 //! The vehicle stands still until it knows how it is turned and where it is. Then the program at the other end of the
 //! [line](super::link) has it armed. The log begins there, because that is where the flight's estimator begins.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::mem;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -50,6 +50,7 @@ use crate::config::{
     ArmingConfig, EstimatorConfig, FailsafeConfig, GuidanceConfig, MavlinkConfig, MissionConfig, MissionSource, Output,
     SignalsConfig,
 };
+use crate::imu_noise::ImuNoiseRecord;
 use crate::participation::{Invited, Participation};
 use crate::plan::{PlanError, write_mission};
 use crate::scene::{FenceVolumes, PlannedPath, SceneRecord};
@@ -293,7 +294,7 @@ pub(super) fn check<V: MissionVehicle>(setup: &Setup<'_, V>, orders: Orders<'_>)
     if let Some(camera) = &setup.estimator.sensors.camera {
         film::camera(camera, &setup.around, setup.seed)?;
     }
-    commander(setup, Rc::new(Cell::new(None)))?;
+    commander(setup, EstimatorStart::default())?;
     Ok(())
 }
 
@@ -420,8 +421,8 @@ struct MissionFlight<V: MissionVehicle> {
     is_free: bool,
     /// When the vehicle said for the last time that it stands on the ground.
     last_on_the_ground: Micros,
-    /// Where the estimator of the flight started.
-    estimator_start: Rc<Cell<Option<StartState>>>,
+    /// What the estimator of the flight began with, until the log has it.
+    estimator_start: EstimatorStart,
     /// Which errors the sensors have.
     sources: Sources,
     outages: Outages,
@@ -479,7 +480,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
         };
         setup.check_room()?;
         setup.check_estimator()?;
-        let estimator_start = Rc::new(Cell::new(None));
+        let estimator_start = EstimatorStart::default();
         let (mut commander, longest_wait) = commander(&setup, Rc::clone(&estimator_start))?;
         let guidance = Section::new("[guidance]");
         let laws = V::path_laws(setup.speed()).map_err(|fault| guidance.refuse(fault))?;
@@ -578,7 +579,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
     }
 
     fn wait_and_fly(&mut self) -> Result<(), BadEnd> {
-        while self.estimator_start.get().is_none() {
+        while self.estimator_start.borrow().is_none() {
             self.step()?;
             if self.expected.is_some() && self.world.time() >= self.longest_wait {
                 return Err(BadEnd::NotReady {
@@ -628,7 +629,7 @@ impl<V: MissionVehicle> MissionFlight<V> {
 
     /// The estimator has just been made, so the log begins.
     fn begin_log(&mut self) -> Result<(), BadEnd> {
-        let Some(start) = self.estimator_start.get() else {
+        let Some(Begun { start, noise }) = self.estimator_start.take() else {
             return Ok(());
         };
         self.plane = self.frame.plane_at(&start.position)?;
@@ -637,6 +638,9 @@ impl<V: MissionVehicle> MissionFlight<V> {
         self.has_log = true;
         if let Some(tape) = &self.tape {
             tape.borrow_mut().begin(start);
+        }
+        if let Some(noise) = &noise {
+            self.recorder.add_noise(noise)?;
         }
         self.record_scene(start.time)?;
         let items = self.participation.introduce(start.time)?;
@@ -972,6 +976,16 @@ fn check_most_imu_noise(config: &ArmingConfig) -> Result<(), FlightError> {
     Ok(())
 }
 
+/// What an estimator began with.
+struct Begun {
+    start: StartState,
+    /// The noise of the IMUs that it was told. `None` in a local frame, where it is the stated one.
+    noise: Option<ImuNoiseRecord>,
+}
+
+/// What the newest estimator began with, for whoever begins the log.
+type EstimatorStart = Rc<RefCell<Option<Begun>>>;
+
 /// What of a commander isn't the same on the Earth and in a local frame.
 struct FrameParts<P> {
     pilot: P,
@@ -989,7 +1003,7 @@ struct FrameParts<P> {
 /// to `estimator_start`.
 fn commander<V: MissionVehicle>(
     setup: &Setup<'_, V>,
-    estimator_start: Rc<Cell<Option<StartState>>>,
+    estimator_start: EstimatorStart,
 ) -> Result<(AnyCommander<V>, Micros), FlightError> {
     let guidance = Section::new("[guidance]");
     let laws = V::path_laws(setup.speed()).map_err(|fault| guidance.refuse(fault))?;
@@ -1089,7 +1103,7 @@ fn parts_on_the_earth<V: MissionVehicle>(
     setup: &Setup<'_, V>,
     start: &Start,
     pilot: &V::Pilot,
-    estimator_start: Rc<Cell<Option<StartState>>>,
+    estimator_start: EstimatorStart,
 ) -> Result<FrameParts<V::Pilot>, FlightError> {
     check_most_imu_noise(setup.arming)?;
     setup.estimator.check_scheme()?;
@@ -1120,7 +1134,10 @@ fn parts_on_the_earth<V: MissionVehicle>(
     let date = setup.estimator.date;
     let make_estimator: MakeEstimator = Box::new(move |starts| {
         let estimator = Navigation::new(&settings, starts, date)?;
-        estimator_start.set(Some(*starts.as_ref()));
+        estimator_start.replace(Some(Begun {
+            start: *starts.as_ref(),
+            noise: Some(starts.noise(&settings)?),
+        }));
         Ok(estimator)
     });
     Ok(FrameParts {
@@ -1165,7 +1182,7 @@ fn check_noise_is_stated(config: &ArmingConfig) -> Result<(), FlightError> {
 fn parts_in_a_local_frame<V: MissionVehicle>(
     setup: &Setup<'_, V>,
     site: &LocalSite<V::Pilot>,
-    estimator_start: Rc<Cell<Option<StartState>>>,
+    estimator_start: EstimatorStart,
 ) -> Result<FrameParts<V::Pilot>, FlightError> {
     let style = &site.style;
     let noise = LocalNavigation::noise(setup.estimator.config)?;
@@ -1181,7 +1198,10 @@ fn parts_in_a_local_frame<V: MissionVehicle>(
             }
             LocalNavigation::OnWater => Navigation::Planar(Box::new(LocalNavigation::on_water(start)?)),
         };
-        estimator_start.set(Some(*start));
+        estimator_start.replace(Some(Begun {
+            start: *start,
+            noise: None,
+        }));
         Ok(navigation)
     });
     check_noise_is_stated(setup.arming)?;

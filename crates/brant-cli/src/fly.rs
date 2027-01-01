@@ -695,6 +695,7 @@ impl<V: SimulatedVehicle> Flight<V> {
             NavigationFrame::Geodetic,
         )?;
         recorder.start(&estimator_start, &world.state().position, &legs)?;
+        recorder.add_noise(&EstimatorSetup::of(config, source.date).noise(&estimator_start)?)?;
         // It begins in the air, so nobody knows how high the ground is.
         let environment = Environment::new(&Surroundings::default(), None, &<V as SimulatedVehicle>::body());
         recorder.add_scene(

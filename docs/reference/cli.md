@@ -502,11 +502,13 @@ Say every number that the navigation filter of a flight, a drive or a trip works
 
 Most of them aren't in the config: they are defaults, or come from the data sheets of the sensors. It runs nothing. As JSON, the numbers have all their digits, and `lock_file` is the `Cargo.lock` that this program was built with: a filter that is made of these numbers with the same versions of all crates gives the same solutions, to the last bit.
 
+For the log of a flight or a trip, it says the noise of each IMU that the filter worked with. That is more than the config states if the vehicle measured more before its start.
+
 Usage: brant doctor settings [OPTIONS] <CONFIG>
 
 Arguments:
   <CONFIG>
-          The TOML config file of the flight, drive or trip. Paths in it are relative to the folder in which this command runs
+          The TOML config file of the flight, drive or trip, or the .mcap log of a flight or a trip. Paths in a config are relative to the folder in which this command runs
 
 Options:
       --json <FILE.json>
