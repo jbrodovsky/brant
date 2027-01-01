@@ -23,6 +23,9 @@ seed = 1
 #rooms = "my-rooms.toml"
 # What else stands in the rooms, in a file of its own.
 #surroundings = "my-surroundings.toml"
+# A time without GNSS, from the start of the simulation on, such as in a building. By default,
+# there is none.
+#gnss_outage = { begin_s = 0.0, duration_s = 12.0 }
 # Only with `kind = "recording"`: the recorded .mcap drive log to replay.
 #path = "drive.mcap"
 
@@ -122,6 +125,25 @@ kind = "wheels"
 # How fast the biases wander.
 #accel_bias_walk_m_s2_per_sqrt_s = 1e-4
 #gyro_bias_walk_rad_s_per_sqrt_s = 1e-6
+
+# A GNSS receiver, for a robot that drives outdoors. It is optional there, too, and needs
+# "geodetic" and the origin in `[navigation]`.
+#[sensors.gnss]
+# "zedf9p-rtk" is a u-blox ZED-F9P with an RTK fix. By default, it is a simple receiver.
+#model = "zedf9p-rtk"
+# Standard deviations of a fix, to the north, to the east and down.
+#position_ned_m = [1.5, 1.5, 3.0]
+#velocity_ned_m_s = [0.1, 0.1, 0.2]
+# Errors that drift over minutes, on top of that noise, as those of a real receiver do. By
+# default, there are none.
+#lasting = { position_ned_m = [1.5, 1.5, 3.0], time_constant_s = 300.0 }
+# The time from one fix to the next, and how long the receiver calculates before one comes out.
+#interval_s = 1.0
+#delay_s = 0.0
+# From the middle of the robot to the antenna, forward, to the right and down.
+#lever_arm_m = [0.0, 0.0, -0.1]
+# A drive can only use one yet.
+#receivers = 1
 
 # What maps the rooms. A drive needs it.
 [sensors.lidar]
@@ -307,6 +329,9 @@ east_m = 1.0
 #speeds_tried = 7
 #turns_tried = 21
 #look_ahead_s = 1.5
+# What it makes of ground of which its map says nothing. "closed" is for buildings: it never goes
+# there. "open" is for outdoors: it goes there, and around what it sees on the way.
+#unseen_ground = "closed"
 
 # How it makes its map.
 #[mapping]

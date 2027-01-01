@@ -13,6 +13,8 @@ use super::DriveConfig;
 const SCALE: f64 = 50.0;
 /// Around the map, in pixels. The numbers of the axes stand there.
 const MARGIN: f64 = 40.0;
+/// Around a place that isn't on the map, in metres.
+const ROOM: f64 = 0.5;
 /// Below the map for the legend, in pixels.
 const LEGEND: f64 = 30.0;
 /// The least width of the picture, in pixels, so that the legend fits below a narrow map.
@@ -47,6 +49,20 @@ impl Frame {
         }
     }
 
+    /// Grows until it has these `places`, too, with a little room around them. On open ground, most of them aren't on the map.
+    fn with(mut self, places: impl IntoIterator<Item = Vector2<f64>>) -> Self {
+        let room = Vector2::repeat(ROOM);
+        for place in places {
+            let north_east = self.south_west + self.size;
+            if place >= self.south_west && place <= north_east {
+                continue;
+            }
+            self.south_west = self.south_west.inf(&(place - room));
+            self.size = north_east.sup(&(place + room)) - self.south_west;
+        }
+        self
+    }
+
     fn x(&self, east: f64) -> f64 {
         (east - self.south_west.y).mul_add(SCALE, MARGIN)
     }
@@ -64,7 +80,8 @@ pub(super) fn svg(
     left: &[Vector2<f64>],
     config: &DriveConfig,
 ) -> String {
-    let frame = Frame::around(map);
+    let places = mapping.iter().chain(driving).chain(&config.goals);
+    let frame = Frame::around(map).with(places.copied());
     let width = frame.size.y.mul_add(SCALE, 2.0 * MARGIN).max(LEAST_WIDTH);
     let height = frame.size.x.mul_add(SCALE, 2.0 * MARGIN) + LEGEND;
     let mut text = format!(
@@ -97,7 +114,7 @@ pub(super) fn svg(
 
 /// Draws `map` and the replayed `way` (with `truth` underneath if non-empty) from above.
 pub(super) fn replay_svg(map: &OccupancyGrid, way: &[Vector2<f64>], truth: &[Vector2<f64>]) -> String {
-    let frame = Frame::around(map);
+    let frame = Frame::around(map).with(way.iter().chain(truth).copied());
     let width = frame.size.y.mul_add(SCALE, 2.0 * MARGIN).max(LEAST_WIDTH);
     let height = frame.size.x.mul_add(SCALE, 2.0 * MARGIN) + LEGEND;
     let mut text = format!(

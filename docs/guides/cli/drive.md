@@ -243,7 +243,8 @@ model = "ld19"             # or "small"
 ```
 
 The robot requires a lidar and at least one odometry source (`"wheels"` or `"visual"`, which arrives 40 ms late and is
-compared against motion at that time). Sensors unusable indoors, such as GNSS, are refused.
+compared against motion at that time). [GNSS](#drive-outdoors) is optional, and only a robot at a place on the Earth can have it. The robot has no
+use for a barometer, a magnetometer, an airspeed sensor, a range finder or `[sensors.camera]` yet, so these are refused.
 
 In three seeds of the office drive above with a shaking BMI088 IMU, RMS map error changed little across sensor
 combinations because the lidar does most of the work indoors:
@@ -259,6 +260,70 @@ combinations because the lidar does most of the work indoors:
 
 Use [`[sensors.tags]`](../extending/tags.md#locate-pictures-from-a-vehicle-config) to locate pictures against a surveyed
 AprilTag map.
+
+### Drive outdoors
+
+A robot can leave its building. `examples/drive-outdoors.toml` starts in a shed, crosses a yard to two places and comes back:
+
+```bash
+brant drive examples/drive-outdoors.toml
+```
+
+![The robot leaves a shed, passes trees, a hut and a fence on its way to two places in a yard, and comes back to the door](../../figures/drive-outdoors.svg)
+
+Two things differ from a drive in a building:
+
+```toml
+[route]
+unseen_ground = "open"
+
+[mapping]
+cell_m = 0.1
+```
+
+- **`unseen_ground = "open"` lets the robot go where its map says nothing.** On open ground a lidar has nothing to see, so the map never says that the
+  ground is free. The robot heads for its goal, and plans a new way around whatever turns up. It also sets out without being steered around first if the floor plan has no `way`.
+- **A larger `cell_m` saves time.** The robot plans on a grid that covers everything from itself to its goal. Cells of 10 cm are enough for a yard.
+  Set `nearness_m` in `[route]` to at least the size of a cell if that is larger, or the robot can circle around its goal and give up.
+- **The robot goes on when it isn't sure of its place.** In a building, it stops if its position is good to less than 51 cm. On open ground it may
+  be 50 m, as for an aircraft.
+
+**GNSS is optional.** Add it with `[sensors.gnss]`, whose settings are those of [`brant fly`](fly.md). It needs a
+[place on the Earth](navigation-frame.md#drive-on-the-earth), because that is what a receiver measures:
+
+```toml
+[navigation]
+frame = "geodetic"
+
+[navigation.origin]
+latitude_deg = 39.98
+longitude_deg = -75.16
+height_m = 12.0
+
+[sensors.gnss]
+```
+
+The simulated receiver works everywhere, even in a building. `gnss_outage` in `[source]` says when it has no fixes.
+
+| | Without GNSS | With GNSS |
+|---|---|---|
+| Where walls surround the robot | the map leads, to a few centimetres | the same |
+| Where the lidar sees nothing | the robot goes by its wheels, and drifts without a limit | it is as good as its receiver |
+| Where it comes back to what is on its map | it finds itself on the map again | the same, if GNSS agrees |
+| When GNSS goes, or the navigation rejects it for 10 s, on open ground | | it goes on by its motion, for as long as that is better than its map |
+
+We recommend GNSS, or another source of positions such as [motion capture or tags](../extending/outside.md), wherever the robot drives far
+from anything that its lidar can see. In the yard above it makes no difference: with and without GNSS, the robot was at most 0.7 m off its goals in eight
+seeds each. On a field with nothing on it, it does:
+
+![On a field, the robot with GNSS stays within 0.9 m of its four goals. Without, it is up to 30 m off](../../figures/drive-field.svg)
+
+That is `examples/drive-field.toml`, 360 m with and without `[sensors.gnss]`. Without GNSS, the robot believes that it has reached its goals.
+
+!!! danger "The lidar doesn't see a ditch"
+
+    It looks level. Nothing tells the robot of a hole, a kerb, a slope or a road, and the simulated ground has none. Close such places with a
+    [`[[zone]]`](#close-a-part-of-the-floor).
 
 ### Change the rooms
 

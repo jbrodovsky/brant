@@ -151,7 +151,7 @@ fn imu_errors(section: &Section, config: &ImuConfig) -> Result<ImuErrors, Flight
     })
 }
 
-fn gnss_errors(config: &GnssConfig) -> Result<GnssErrors, FlightError> {
+pub(crate) fn gnss_errors(config: &GnssConfig) -> Result<GnssErrors, FlightError> {
     let section = Section::new("[sensors.gnss]");
     if !(1..=MOST_RECEIVERS).contains(&config.receivers) {
         return Err(section.refuse(format!("receivers: it has to be from 1 to {MOST_RECEIVERS}")));
@@ -206,7 +206,7 @@ fn lasting_errors(config: &LastingErrorConfig, section: &Section) -> Result<Gnss
 }
 
 /// How late the fixes of the receiver come.
-fn gnss_delay(config: &GnssConfig) -> Result<Micros, FlightError> {
+pub(crate) fn gnss_delay(config: &GnssConfig) -> Result<Micros, FlightError> {
     delay(&Section::new("[sensors.gnss]"), config.delay_s)
 }
 

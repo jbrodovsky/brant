@@ -30,7 +30,7 @@ pub use cover::Coverage;
 pub use dock::{DockConfig, DockProgress, DockShape, DockWay, Docking};
 pub use driver::Speeds;
 pub use error::RouteError;
-pub use guide::{Guide, GuideConfig, Progress, Reason};
+pub use guide::{Guide, GuideConfig, Progress, Reason, Unseen};
 pub use job::{Attempt, Job, JobProgress, Stop};
 pub use lane::{Lane, Traffic};
 pub use layer::{Layer, Rule, Zone};

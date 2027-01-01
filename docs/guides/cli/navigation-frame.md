@@ -117,6 +117,8 @@ height_m = 112.0           # of the floor, above the ellipsoid
 The simulated sensors then feel how the Earth turns, and `drive.mcap` has places on the Earth. The goals, the zones, `[map]` and the map that
 the robot makes stay in metres on the floor plan, so a map is good for both frames.
 
+Only here can the robot have `[sensors.gnss]`, and it doesn't need it: see [Drive outdoors](drive.md#drive-outdoors).
+
 ### Start a drive elsewhere
 
 In a local frame, `[navigation.start]` puts the robot somewhere else than the `start` of the floor plan, and tells it so. With

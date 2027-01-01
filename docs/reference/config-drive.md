@@ -213,6 +213,7 @@ How a robot plans its way on the map, and how it drives along it.  It is what a 
 | `turn_acceleration_rad_s2` | number | `3.0` | rad/s² | How fast its turning changes. Unit: rad/s². Default: `3.0`. |
 | `turn_rate_rad_s` | number | `1.0` | rad/s | How fast it turns at most. Its autopilot never lets it turn faster than 2 rad/s. Unit: rad/s. Default: `1.0`. |
 | `turns_tried` | integer | `21` | none | How many turn rates it tries with each of these speeds. From 3 to 100. Unit: none (dimensionless or a table). Default: `21`. |
+| `unseen_ground` | UnseenGround | `"closed"` | none | What the robot makes of ground of which its map says nothing.  - `"closed"`: it never goes there. That is right in a building, whose rooms it has seen before it sets out. - `"open"`: it goes there, and around what its lidar sees on the way. That is right outdoors, where there is nothing around the   robot that a lidar could see. It then needs no `way` in the floor plan, and a goal may be far beyond the map. Nothing tells it of a   ditch or a slope: close such places with a `[[zone]]`.  Unit: none (dimensionless or a table). Default: `"closed"`. |
 
 ### DriveSource
 
@@ -224,6 +225,7 @@ The simulated rooms, with their random numbers.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
+| `gnss_outage` | OutageConfig or null | `null` | none | A time without fixes of the GNSS receiver, such as in a building. Without `[sensors.gnss]` there are none at any time. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `kind` | ["simulator"] | `required` | none | Selects this variant. |
 | `rooms` | ["string","null"] | `null` | path | The floor plan of the rooms. The path is relative to the folder in which the program runs. `None` is the office that comes with it. Unit: path. Default: omitted; see the description for its effect. |
 | `seed` | integer | `required` | none | Which random numbers the sensors get. The same config with the same seed gives the same drive, bit for bit. Unit: none (dimensionless or a table). Default: required. |
@@ -920,7 +922,7 @@ The sensors that a vehicle carries. One that is `None` isn't there.  Some of the
 | `airspeed` | AirspeedConfig or null | `null` | none | The airspeed sensor. The fixed-wing holds its speed with it, and the estimator uses it only if its `airspeed` says so. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |
 | `baro` | BaroConfig or null | `null` | none | The barometer. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |
 | `camera` | CameraSensorConfig or null | `null` | none | The camera, whose pictures come beside the log, for whoever works on visual navigation. The estimator doesn't use it, and only a flight with a mission or a ground station can have one. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |
-| `gnss` | GnssConfig or null | `null` | none | The GNSS receiver. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |
+| `gnss` | GnssConfig or null | `null` | none | The GNSS receiver. A drive can have one if it is at a place on the Earth. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |
 | `imu` | ImuConfig or array of ImuConfig | `[]` | none | The IMUs, which measure 250 times a second: up to three, each written `[[imu]]`. A single one can be written `[imu]` too.  With several, a flight has an estimator for each, and leaves the one whose IMU fails. Unit: none (dimensionless or a table). Default: `[]`. |
 | `lidar` | LidarSensorConfig or null | `null` | none | The lidar that turns level, with which a robot maps rooms. A flight can't use one yet. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |
 | `mag` | MagConfig or null | `null` | none | The magnetometer. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |
@@ -1031,6 +1033,22 @@ What the estimator of an IMU is told of it. The keys are those of `[estimator]`,
 | `gyro_noise_rad_s_per_sqrt_hz` | ["number","null"] | `null` | rad/s/√Hz | The noise of the gyroscope, in rad/s per square root of a hertz. Unit: rad/s per square root of Hz. Default: omitted; see the description for its effect. |
 | `imu` | ["lsm6dso","icm20602","icm20649","icm20689","icm42688p","bmi055","bmi088","adis16448","adis16470","adis16495","consumer","industrial","tactical","navigation","strategic"] or string | `null` | none | Which one it is. Its noise is then that of the model, unless this section states that too. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `imu_noise_scale` | ["number","null"] | `null` | none | What the noise of the model is multiplied by, because the vehicle shakes it. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+
+### UnseenGround
+
+What a robot makes of ground that nobody has seen.
+
+### UnseenGround variant 1
+
+It never goes there.
+
+["closed"]
+
+### UnseenGround variant 2
+
+It goes there, and around what it sees on the way.
+
+["open"]
 
 ### WaterCurrentBlock
 

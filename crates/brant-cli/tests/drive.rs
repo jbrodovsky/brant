@@ -15,7 +15,9 @@ use brant_cli::config::{
 use brant_cli::drive::{
     Area, DriveConfig, DriveError, DriveStart, DriveSummary, ScanRecord, Stopped, Sweep, run, run_extended, run_with,
 };
-use brant_cli::extension::{Cause, Extended, Extension, ExtensionSummary, Participant, Record, RunStart, Step, Table};
+use brant_cli::extension::{
+    Cause, Extended, Extension, ExtensionSummary, Participant, Record, RunKind, RunStart, Step, Table,
+};
 use brant_cli::scene::SceneRecord;
 use brant_devices::{PrintedTag, TagCamera, TagCameraConfig};
 use brant_map::{Mapper, MapperConfig, PoseHistory};
@@ -80,6 +82,7 @@ fn drive(plan: &str, goals: &[[f64; 2]], output: &Path) -> DriveConfig {
         dock: None,
         mavlink: None,
         motion: MotionSensors::wheels(),
+        gnss_outage: None,
         lidar: LidarConfig::small(),
         seed: 1,
         signals: None,
@@ -214,6 +217,7 @@ fn drive_to_dock_in(plan: &str, dock: &str, folder: &Path) -> Result<DriveConfig
         seed: 1,
         rooms: Some(rooms),
         surroundings: None,
+        gnss_outage: None,
     };
     let config: toml::Table = toml::from_str(dock).unwrap();
     file.dock = Some(config["dock"].clone().try_into().unwrap());
@@ -838,8 +842,8 @@ fn it_says_what_is_wrong_with_the_sensors() {
         ),
         (wheels.to_owned(), "[sensors]: lidar: a drive needs one"),
         (
-            format!("{wheels}{lidar}[sensors.gnss]\n"),
-            "[sensors]: gnss: a robot in rooms can't use one yet",
+            format!("{wheels}{lidar}[sensors.mag]\n"),
+            "[sensors]: mag: a robot can't use one yet",
         ),
         (
             format!("{wheels}speed_scale = -1\n{lidar}"),
@@ -1445,6 +1449,9 @@ impl Extension for Smoke {
     }
 
     fn begin(&self, table: Table, start: &RunStart) -> Result<Box<dyn Participant>, Cause> {
+        if start.kind != RunKind::Drive {
+            return Err("another command says that it runs this".into());
+        }
         if !start.plane.is_local() {
             return Err("it is only for rooms".into());
         }

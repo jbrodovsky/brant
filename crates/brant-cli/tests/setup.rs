@@ -284,6 +284,7 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
         ("", keys::<DriveFile>()),
         ("sensors.imu", imu_of_a_drive()),
         ("sensors.odometry", keys::<OdometrySensorConfig>()),
+        ("sensors.gnss", keys::<GnssConfig>()),
         ("sensors.lidar", keys::<LidarSensorConfig>()),
         ("vehicle", keys::<RobotConfig>()),
         ("navigation", navigation_of_a_drive()),
@@ -327,6 +328,7 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
         ![
             "sensors",
             "sensors.imu",
+            "sensors.gnss",
             "navigation.start",
             "source.gnss",
             "source.imu",
@@ -347,6 +349,8 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
     assert_eq!((options.motion, options.lidar), (config.motion, config.lidar));
     assert_eq!(options.output, config.output);
     assert_eq!((options.zones.len(), config.zones.len()), (1, 0));
+    let outdoors = DriveConfig::try_from(&with(&|section, _| section == "sensors.gnss")).unwrap();
+    assert!(config.motion.gnss.is_none() && outdoors.motion.gnss.is_some());
     // The noise is that of the IMU's model to two digits.
     let imu = with(&|section, key| section == "sensors.imu" && !key.contains("_noise_"));
     let default = ImuConfig::default();

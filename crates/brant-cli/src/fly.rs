@@ -71,7 +71,7 @@ use crate::config::{
     FlightConfig, FlightSource, FlightVehicleConfig, Output as OutputConfig, RouteConfig, RoutePlanConfig,
     RouteStartConfig, SignalsConfig, StartConfig, VehicleConfig, VehicleKind,
 };
-use crate::extension::{Extension, RunStart, Table};
+use crate::extension::{Extension, RunKind, RunStart, Table};
 use crate::participation::{Invited, Participation};
 use crate::plan::{PlanError, plan_mission};
 use crate::scene::{Environment, SceneRecord};
@@ -93,6 +93,7 @@ pub(crate) use summary::kind_name;
 pub use summary::{
     FlightSummary, ImuSwitch, LegSummary, MeasurementSummary, NavigationError, OutageSummary, PartFailure,
 };
+pub(crate) use world::Outages;
 
 pub(crate) use ground_station::{GroundStation, Pace};
 pub(crate) use link::Link;
@@ -108,7 +109,7 @@ use parts::{AnyAttitudeLaw, AnyCourseLaw};
 use recorder::{Moment, Recorder};
 use summary::FlightTotal;
 use vehicle::{Actuators, Aerosonde, SimulatedVehicle, X500};
-use world::{Outages, SimulatorFields, Start, simulator_source};
+use world::{SimulatorFields, Start, simulator_source};
 
 /// The time from one sample of the IMU to the next, which is also that from one step of the autopilot to the next.
 const SAMPLE: Micros = Micros(4_000);
@@ -180,6 +181,7 @@ pub fn run_extended(
         None => Start::of_the_flight(&start_of(config, &source)?)?.plane,
     };
     let start = RunStart {
+        kind: RunKind::Flight,
         seed: source.seed,
         plane,
     };

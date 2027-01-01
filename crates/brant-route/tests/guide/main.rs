@@ -6,6 +6,7 @@
 mod job;
 mod lanes;
 mod shape;
+mod unseen;
 mod zones;
 
 use std::sync::LazyLock;
