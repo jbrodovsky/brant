@@ -797,8 +797,8 @@ pub struct OutsideStatus {
     pub gnss: Option<GnssUse>,
     /// Each kind of message of each source. The last places can be empty.
     pub aids: [Option<OutsideAid>; MOST_AIDS],
-    /// Since when each GNSS receiver of the vehicle has been left out, because it contradicts the others. `None` for one that hasn't been,
-    /// or that the vehicle doesn't have. Only a navigator with a filter for each receiver leaves one out.
+    /// Since when each GNSS receiver of the vehicle has been left out, because it contradicts the others or because its filter failed. `None` for
+    /// one that hasn't been, or that the vehicle doesn't have. Only a navigator with a filter for each receiver leaves one out.
     #[serde(default)]
     pub receivers_left_out_us: [Option<u64>; MOST_RECEIVERS],
 }

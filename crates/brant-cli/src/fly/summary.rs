@@ -41,7 +41,7 @@ pub struct FlightSummary {
     pub noisy_imu: Option<NoisyImu>,
     /// When the solution went over from one IMU to another, if the vehicle has several.
     pub imu_switches: Vec<ImuSwitch>,
-    /// When a GNSS receiver was left out because it contradicted the others, if the estimator has a filter for each.
+    /// When a GNSS receiver was left out because it contradicted the others or failed, if the estimator has a filter for each.
     pub receivers_left_out: Vec<ReceiverLeftOut>,
     /// What became of the measurements, for each kind that there was.
     pub measurements: Vec<MeasurementSummary>,
@@ -103,7 +103,7 @@ pub struct ImuSwitch {
     pub trouble: Option<ImuTrouble>,
 }
 
-/// A GNSS receiver was left out of the solution, because it contradicted the others.
+/// A GNSS receiver was left out of the solution, because it contradicted the others or its filter failed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReceiverLeftOut {
     /// Which one it was, counted from 0.
@@ -475,7 +475,7 @@ impl fmt::Display for ReceiverLeftOut {
         let (receiver, since) = (self.receiver, self.since.as_seconds());
         write!(
             f,
-            "GNSS receiver {receiver} contradicted the others, and was left out from {since:.1} s "
+            "GNSS receiver {receiver} contradicted the others or failed, and was left out from {since:.1} s "
         )?;
         match self.until {
             Some(until) => write!(f, "to {:.1} s.", until.as_seconds()),

@@ -67,14 +67,14 @@ The summary names the receiver that a federation has left out. In the example, w
 second, that takes 17 s:
 
 ```text
-GNSS receiver 0 contradicted the others, and was left out from 107.0 s to the end.
+GNSS receiver 0 contradicted the others or failed, and was left out from 107.0 s to the end.
 ```
 
 `--json` has the same under `receivers_left_out`, and the log has it on `/extra/sources`. With [MAVLink](qgroundcontrol.md), the ground
 station gets a text, and another one once the receiver agrees with the others again:
 
 ```text
-GNSS receiver 0 contradicts the others, and is left out
+GNSS receiver 0 contradicts the others or failed, and is left out
 ```
 
 A vehicle that lacks what a scheme needs is refused before the flight:
@@ -87,8 +87,6 @@ A vehicle that lacks what a scheme needs is refused before the flight:
 
 - **A cascade is for studies.** Its second filter has no magnetometer, and it only takes the solution of the first one if that makes it
   more certain. In the example, it left 504 of 506 of them unused, and its heading was worse than that of one filter.
-- **The estimator knows of errors that last only for the first receiver.** With `lasting` in `[sensors.gnss]`, it takes those of the others for
-  noise, and is too sure of itself.
 - **A scheme with several filters is for one IMU.** With [several IMUs](multiple-imus.md), each has a filter with all receivers.
 - **Another source of positions can't have the numbers 1 and 2.** With [MAVLink](qgroundcontrol.md), the number of a source is the component id of its sender.
 - **The table is from two simulated flights in each cell**, not from real receivers. A drift of the second receiver was flown with another

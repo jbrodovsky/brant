@@ -231,10 +231,13 @@ fn a_receiver_that_is_left_out_is_named() {
     for _ in 0..2 {
         peer.say(&status([None, Some(7), None]));
     }
-    assert_eq!(
-        peer.texts(),
-        ["GNSS receiver 1 contradicts the others, and is left out"]
-    );
+    let warning = ["GNSS receiver 1 contradicts the others or failed, and is left out"];
+    assert_eq!(peer.texts(), warning);
+    // It was in use in between, but the status that said so got lost.
+    for _ in 0..2 {
+        peer.say(&status([None, Some(9), None]));
+    }
+    assert_eq!(peer.texts(), warning);
     peer.say(&status([None; 3]));
     assert_eq!(
         peer.texts(),

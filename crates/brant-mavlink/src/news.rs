@@ -148,8 +148,9 @@ fn tell_receivers(
     let before = before.map_or_else(Default::default, |before| before.receivers_left_out_us);
     for (number, (was, is)) in before.iter().zip(&status.receivers_left_out_us).enumerate() {
         match (was, is) {
-            (None, Some(_)) => {
-                let words = format_args!("GNSS receiver {number} contradicts the others, and is left out");
+            // If another time is there, it was in use in between, and the status that said so got lost.
+            (_, Some(_)) if was != is => {
+                let words = format_args!("GNSS receiver {number} contradicts the others or failed, and is left out");
                 voice.tell(MavSeverity::MAV_SEVERITY_WARNING, words, out);
             }
             (Some(_), None) => {
