@@ -171,16 +171,18 @@ fn corridors_that_look_alike_do_not_bend_the_map() {
 #[test]
 fn huts_that_look_alike_are_not_taken_for_each_other() {
     let souths = [0.0, 7.0, 14.0];
-    let mut plan =
-        String::from("name = \"huts\"\nstart = { north = 2.5, east = -2.5, heading_deg = 90.0 }\nwalls = [\n");
-    for south in souths {
+    let walls = souths.map(|south| {
         let [door, far_door, north] = [south + 1.8, south + 3.2, south + 5.0];
-        plan += &format!(
-            "[[{door}, 0.0], [{south}, 0.0], [{south}, 4.0], [{north}, 4.0], [{north}, 0.0], [{far_door}, 0.0]],\n"
-        );
-        plan += &format!("[[{south}, 3.0], [{door}, 3.0], [{door}, 4.0]],\n");
-    }
-    let plan = FloorPlan::from_toml(&(plan + "]")).unwrap();
+        format!(
+            "[[{door}, 0.0], [{south}, 0.0], [{south}, 4.0], [{north}, 4.0], [{north}, 0.0], [{far_door}, 0.0]], \
+             [[{south}, 3.0], [{door}, 3.0], [{door}, 4.0]]"
+        )
+    });
+    let plan = format!(
+        "name = \"huts\"\nstart = {{ north = 2.5, east = -2.5, heading_deg = 90.0 }}\nwalls = [{}]",
+        walls.join(", ")
+    );
+    let plan = FloorPlan::from_toml(&plan).unwrap();
     let look = |south: f64| {
         let inside = [[2.5, -1.5], [2.5, 2.0], [4.0, 2.0], [4.0, 3.2], [2.5, 2.0], [2.5, -1.5]];
         inside.map(|[north, east]| [south + north, east])
@@ -188,7 +190,7 @@ fn huts_that_look_alike_are_not_taken_for_each_other() {
     let field = [[2.0, -30.0], [40.0, -30.0], [40.0, -45.0], [2.0, -45.0], [2.0, -5.0]];
     let huts = souths.into_iter().flat_map(look);
     let way: Vec<_> = huts.clone().chain(field).chain(huts).map(Vector2::from).collect();
-    for seed in [3, 8] {
+    for seed in [3, 12] {
         let drive = drive_with(seed, plan.clone(), &way, 8.0);
         for (error, adrift) in drive.errors.iter().zip(&drive.adrift) {
             assert!(

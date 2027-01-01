@@ -86,7 +86,12 @@ impl LoopSearch {
             first,
             |best, other| if other.overlap > best.overlap { other } else { best },
         );
-        let is_here = |other: &&Found| self.agree(record, &best.link, &other.link);
+        let puts = |link: &Link| record.graph.place(link.from).then(&link.moved).position;
+        // Where all see only one long wall, the places agree however far they are apart along it.
+        let is_here = |other: &&Found| {
+            let apart = (puts(&best.link) - puts(&other.link)).norm();
+            apart < APART && self.agree(record, &best.link, &other.link)
+        };
         if all().any(|other| !is_here(&other) && other.overlap > best.overlap - AS_WELL) {
             return Vec::new();
         }
