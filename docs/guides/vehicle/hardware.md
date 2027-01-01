@@ -61,7 +61,7 @@ Ensure your user can open both devices (typically the `dialout` and `spi` groups
    `position_sigma_m` and `heading_sigma_deg`. The receiver still needs GNSS to align.
 
 2. Start recording and let the vehicle stand still for 10 s while the estimator aligns tilt and gyroscope bias and the
-   receiver acquires fixes:
+   receiver acquires fixes. If it can't stand, as a boat on the water, speed up and turn until the status line says that it navigates:
 
    ```bash
    brant fly hardware.toml
@@ -84,7 +84,7 @@ Status lines report alignment progress and live navigation:
 The output folder contains `flight.mcap`, `drive.mcap` or `sail.mcap`, according to the vehicle command. The recorder
 logs raw measurements before alignment. Use [`brant doctor check`](../cli/doctor.md#check-a-flight-log) to inspect the log,
 or `brant_logs::read_events` to read the events in Rust. If a sensor disconnects, the recorder reports the fault and
-reinitializes the sensor when it returns. If the estimator fails, stand still for another 10 s to start a new run.
+reinitializes the sensor when it returns. If the estimator fails, stand still for another 10 s, or speed up and turn, to start a new run.
 
 Replay a GNSS and IMU hardware capture with `fly` or `sail` using matching estimator settings. For the default hardware
 settings, save this as `replay.toml` and run `brant fly replay.toml`:

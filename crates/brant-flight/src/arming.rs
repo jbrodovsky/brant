@@ -2,11 +2,16 @@
 
 use core::fmt;
 
-use strapdown::uom::si::f64::Length;
-use strapdown::{Missing, NotAligned, StartState};
+use strapdown::uom::si::angle::degree;
+use strapdown::uom::si::f64::{Angle, Length};
+use strapdown::{HealthLimits, Missing, NotAligned, StartState};
 
 use crate::route::Route;
 use crate::{ControlFault, Manoeuvres, Mission, Mode, NavigationFrame, Stage};
+
+/// The largest standard deviation of a start heading that later measurements can still correct, in degrees. An alignment with a
+/// magnetometer or another source of headings refuses one with more.
+const CORRECTABLE_HEADING: f64 = 30.0;
 
 /// One thing that keeps a vehicle from being armed. It prints as a sentence for whoever waits for it.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -61,6 +66,14 @@ pub enum Obstacle {
     /// [`LocalAlignment`](crate::LocalAlignment) with an assigned pose says so after a flight that ended without a solution. Make a
     /// new one, with the pose that the vehicle has.
     StartUnknown,
+    /// The heading at the start is too uncertain, as for a vehicle that has no magnetometer and was told no heading either. Whoever
+    /// wants to go all the same can allow more, with the heading of [`health_limits`](crate::CommanderConfig::health_limits).
+    HeadingTooUncertain {
+        /// Its standard deviation.
+        sigma: Angle,
+        /// The largest that is allowed.
+        limit: Angle,
+    },
 }
 
 impl fmt::Display for Obstacle {
@@ -98,6 +111,12 @@ impl fmt::Display for Obstacle {
                 "the start is no place in the navigation frame of the vehicle (in a local frame, within 100 km of the origin)"
             ),
             Self::StartUnknown => write!(f, "nobody knows where the vehicle is since its last flight"),
+            Self::HeadingTooUncertain { sigma, limit } => write!(
+                f,
+                "the heading at the start is uncertain by {:.0} degrees, and {:.0} are allowed",
+                sigma.get::<degree>(),
+                limit.get::<degree>()
+            ),
         }
     }
 }
@@ -129,6 +148,12 @@ impl fmt::Display for NotReady {
 
 impl core::error::Error for NotReady {}
 
+/// The largest standard deviation of the heading with which a vehicle with these `limits` starts. It may be more than they allow
+/// if measurements can still bring it down before the take-off. That waits until they have.
+pub(crate) fn most_start_heading(limits: &HealthLimits) -> Angle {
+    limits.heading.max(Angle::new::<degree>(CORRECTABLE_HEADING))
+}
+
 /// What `vehicle` starts from and what it flies, or all that keeps it from that. `return_height` is above the start, and
 /// `obstructing_fence` is what the fences have against the mission.
 ///
@@ -136,6 +161,7 @@ impl core::error::Error for NotReady {}
 pub(crate) fn check<S: AsRef<StartState>>(
     aligned: Result<S, NotAligned>,
     frame: NavigationFrame,
+    most_heading: Angle,
     mission: Option<&Mission>,
     obstructing_fence: Option<Obstacle>,
     return_height: Length,
@@ -143,7 +169,7 @@ pub(crate) fn check<S: AsRef<StartState>>(
 ) -> Result<(S, Route), NotReady> {
     let height = aligned.as_ref().map_or_else(
         |_| Ok(Length::default()),
-        |start| height_of_start(start.as_ref(), frame),
+        |start| height_of_start(start.as_ref(), frame, most_heading),
     );
     let route = height.and_then(|height| {
         let route = Route::new(mission.ok_or(Obstacle::NoMission)?, height, return_height);
@@ -161,10 +187,17 @@ pub(crate) fn check<S: AsRef<StartState>>(
 }
 
 /// How high the vehicle starts, if it can start there.
-fn height_of_start(start: &StartState, frame: NavigationFrame) -> Result<Length, Obstacle> {
+fn height_of_start(start: &StartState, frame: NavigationFrame, most_heading: Angle) -> Result<Length, Obstacle> {
     let StartState { position, sigmas, .. } = start;
     if !(sigmas.position.is_finite() && sigmas.heading.is_finite()) {
         return Err(Obstacle::StartUnknown);
+    }
+    // An alignment may allow exactly as much, and then a rounding error shouldn't count.
+    if sigmas.heading > most_heading * (1.0 + 1e-9) {
+        return Err(Obstacle::HeadingTooUncertain {
+            sigma: sigmas.heading,
+            limit: most_heading,
+        });
     }
     let height = frame.height_of(position).ok();
     height

@@ -7,8 +7,8 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use brant_cli::config::{
-    DriveRouteConfig, FlightConfig, LocalizationConfig, ManoeuvresConfig, MappingConfig, MavlinkConfig, MissionSource,
-    Output,
+    ArmingConfig, DriveRouteConfig, FailsafeConfig, FlightConfig, LocalizationConfig, ManoeuvresConfig, MappingConfig,
+    MavlinkConfig, MissionSource, Output,
 };
 use brant_cli::drive::{self, DriveConfig, DriveStart};
 use brant_cli::extension::Table;
@@ -510,6 +510,8 @@ fn drive_in_the_corridor(start: DriveStart, folder: PathBuf) -> DriveConfig {
         mapping: MappingConfig::default(),
         localization: LocalizationConfig::default(),
         manoeuvres: ManoeuvresConfig::default(),
+        arming: ArmingConfig::default(),
+        failsafe: FailsafeConfig::default(),
         plan: FloorPlan::from_toml(CORRIDOR).unwrap(),
         surroundings: Surroundings::default(),
         origin: Some(Geodetic::new(origin, Length::default()).unwrap()),

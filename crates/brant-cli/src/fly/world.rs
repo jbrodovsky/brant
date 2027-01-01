@@ -24,8 +24,8 @@ use super::sources::{ErrorSource, Sources};
 use super::vehicle::{SimulatedVehicle, SteadyFlight};
 use crate::around;
 use crate::config::{
-    Date, FlightConfig, FlightSource, GnssDriftConfig, ImuFailureConfig, MavlinkConfig, OutageConfig, SensorsConfig,
-    StartConfig, WindConfig,
+    Date, FlightConfig, FlightSource, GnssDriftConfig, ImuFailureConfig, OutageConfig, SensorsConfig, StartConfig,
+    WindConfig,
 };
 use strapdown_cli::magnetic_field::earth_magnetic_field;
 
@@ -359,21 +359,7 @@ fn broken_surroundings(error: &WorldError) -> FlightError {
     Section::new("[source]").refuse(format!("surroundings: {error}"))
 }
 
-/// The vehicle at rest at `start` before its mission, with everything around it. It is refused if it lacks a sensor without
-/// which it would never get ready.
-pub(super) fn simulator_at_rest<V: SimulatedVehicle>(
-    config: &FlightConfig,
-    source: &SimulatorFields<'_>,
-    start: &Start,
-    sources: Sources,
-) -> Result<Simulator<V::Airframe, 4>, FlightError> {
-    let on_board = config.sensors_on_board();
-    let positions_from_outside = MavlinkConfig::gives_positions(config.mavlink.as_ref());
-    sensors::check_for_mission(&on_board, positions_from_outside)?;
-    standing::<V>(&on_board, source, start, sources)
-}
-
-/// The same with the sensors that are `on_board`, whether it would ever get ready with them or not.
+/// The vehicle at rest at `start` before its mission, with everything around it and the sensors that are `on_board`.
 pub(super) fn standing<V: SimulatedVehicle>(
     on_board: &SensorsConfig,
     source: &SimulatorFields<'_>,

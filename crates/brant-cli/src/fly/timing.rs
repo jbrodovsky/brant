@@ -11,7 +11,9 @@ use super::navigation::{EstimatorSetup, Navigation};
 use super::sources::Sources;
 use super::vehicle::{Aerosonde, SimulatedVehicle, X500};
 use super::world::{self, Start, simulator_source};
-use super::{SAMPLE, SAMPLES_PER_COMMAND, refuse_camera_on_legs, room, start_of, start_uncertainty};
+use super::{
+    SAMPLE, SAMPLES_PER_COMMAND, refuse_camera_on_legs, room, shown_at_the_start, start_of, start_uncertainty,
+};
 use crate::config::{FlightConfig, SailConfig, VehicleKind};
 use crate::timing::{DURATION, LoopTiming, SensorKind, Tally, Timing};
 
@@ -42,16 +44,14 @@ pub(crate) fn of_a_trip(config: &SailConfig) -> Result<Timing, FlightError> {
 fn on_the_earth<V: SimulatedVehicle>(config: &FlightConfig) -> Result<Timing, FlightError> {
     let source = simulator_source(&config.source)?;
     let start = Start::on_the_ground::<V>(&start_of(config, &source)?)?;
-    let world = if config.leg.is_empty() {
-        world::simulator_at_rest::<V>(config, &source, &start, Sources::All)?
-    } else {
+    if !config.leg.is_empty() {
         refuse_camera_on_legs(config)?;
-        // It is in the air from the start, and needs no sensor to get there.
-        world::standing::<V>(&config.sensors_on_board(), &source, &start, Sources::All)?
-    };
+    }
+    let world = world::standing::<V>(&config.sensors_on_board(), &source, &start, Sources::All)?;
     let setup = EstimatorSetup::of(config, source.date);
     let sigmas = if config.leg.is_empty() {
-        start_uncertainty::at_rest(&config.start_uncertainty)?
+        let imus = config.sensors_on_board().imu;
+        start_uncertainty::at_rest(&config.start_uncertainty, shown_at_the_start(config), &imus)?
     } else {
         start_uncertainty::in_the_air(&config.start_uncertainty)?
     };

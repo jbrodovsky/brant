@@ -223,7 +223,7 @@ fn what_it_cannot_do_is_refused() {
     );
     assert_refused(
         "arming",
-        |config| config.arming.position_m = 0.0,
+        |config| config.arming.position_m = Some(0.0),
         &["[arming]", "position_m"],
     );
     assert_refused(

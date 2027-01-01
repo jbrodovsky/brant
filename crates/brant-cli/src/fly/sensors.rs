@@ -82,25 +82,6 @@ pub(super) fn pose_errors(config: &PoseSensorConfig) -> Result<PoseErrors, Fligh
     })
 }
 
-/// Refuses sensors with which a vehicle on the ground can't find out where it is and where it points. It would wait for them
-/// and never take off.
-pub(super) fn check_for_mission(config: &SensorsConfig, positions_from_outside: bool) -> Result<(), FlightError> {
-    let refuse = |problem: &str| Err(Section::new("[sensors]").refuse(problem));
-    if config.mag.is_none() {
-        return refuse(
-            "mag: a flight from the ground needs a magnetometer to find its heading before it takes off, also if its \
-             estimator doesn't use it in the air. Add `[sensors.mag]`, or `[mag]` in a file of its own",
-        );
-    }
-    if config.gnss.is_none() && !positions_from_outside {
-        return refuse(
-            "gnss: a flight from the ground needs its position before it takes off. Add `[sensors.gnss]`, or `[gnss]` in \
-             a file of its own, or let another program send it, with `[mavlink.odometry]`",
-        );
-    }
-    Ok(())
-}
-
 /// The errors of the first IMU and of the spare ones.
 fn all_imu_errors(configs: &[ImuConfig]) -> Result<(ImuErrors, [Option<ImuErrors>; 2]), FlightError> {
     let numbered = |number, config| imu_errors(&Section::new(&format!("`[[sensors.imu]]` number {number}")), config);
@@ -144,7 +125,7 @@ fn imu_errors(section: &Section, config: &ImuConfig) -> Result<ImuErrors, Flight
             GyroNoise::per_root_hertz::<angular_velocity::radian_per_second>,
         ),
         accel_turn_on: sigmas.accel_bias,
-        gyro_turn_on: sigmas.gyro_bias,
+        gyro_turn_on: AngularVelocity::new::<angular_velocity::radian_per_second>(config.gyro_bias()),
         accel_bias_walk: AccelBiasWalk::per_root_second::<acceleration::meter_per_second_squared>(accel_walk),
         gyro_bias_walk: GyroBiasWalk::per_root_second::<angular_velocity::radian_per_second>(gyro_walk),
         ..model

@@ -125,6 +125,31 @@ fn it_flies_a_mission_and_lands_with_every_source_and_height_sensor() {
     }
 }
 
+/// With an IMU, a barometer and a range finder. It takes off, because its navigation is certain enough then, and it comes down as
+/// soon as that isn't so any more.
+#[test]
+fn without_any_source_it_flies_until_its_navigation_is_too_uncertain() {
+    let setup = Setup {
+        is_assigned: true,
+        goes_without_sources: true,
+        ..WITH_CAMERAS
+    };
+    let mut copter = setup.stand(&mission());
+    copter.is_lost = is_from_eyes;
+    copter.arm();
+    let end = copter.finish();
+    assert_eq!((end.failed, end.gave_up), (None, None));
+    let highest = copter.most(|moment| moment.place.z);
+    let first = copter.moments.iter().find_map(|now| now.armed.failsafe);
+    assert!(highest > 0.3, "{highest} m");
+    let Some(Failsafe::NavigationLost(doubted)) = first else {
+        panic!("{first:?}")
+    };
+    assert_eq!(doubted.doubt, Doubt::TooUncertain);
+    let sink = copter.touched_down_at.unwrap();
+    assert!(sink < 0.8, "{sink} m/s");
+}
+
 /// Nobody would see it in the air. If it was told where it stands, that is no reason to take off.
 #[test]
 fn it_stays_on_the_floor_until_something_shows_its_place_and_its_height() {

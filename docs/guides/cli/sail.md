@@ -28,7 +28,7 @@ starter file with [`brant setup sail`](setup.md).
    [mission file format](../../concepts/missions.md) as an aircraft, ignoring heights, holding position where an aircraft
    loiters and mooring where an aircraft lands (see [Boats](../../learn/flight/boats.md)).
 
-3. To sail without GNSS and without a place on the Earth, use `frame = "local"` in `[navigation]`, or `--planar`, as
+3. To sail without GNSS, leave out `[sensors.gnss]`: see [Choose any sensors](any-sensors.md). To sail without a place on the Earth, too, use `frame = "local"` in `[navigation]`, or `--planar`, as
    `examples/harbour.toml` does. [Choose the frame](navigation-frame.md) says what the trip needs then.
 
 Override `--seed`, `--output` or `--json` on the command line; see the

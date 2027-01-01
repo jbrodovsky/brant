@@ -66,6 +66,15 @@ pub(crate) enum End {
     Failed(Failure),
 }
 
+/// Where the position of a start is from.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Origin {
+    /// `None` if it was only told.
+    pub(crate) source: Option<PositionSource>,
+    /// Whether the vehicle may fly in a local frame though no source shows its position and its height.
+    pub(crate) goes_without: bool,
+}
+
 /// The parts of an autopilot that each flight begins with.
 #[derive(Debug, Clone)]
 pub(crate) struct Parts<L, A, V> {
@@ -180,7 +189,7 @@ where
     V: Manoeuvres,
     V::Command: FromPath,
 {
-    /// Arms a vehicle at `start` to fly `route`. The position of the start is from `source`, or from none if it was assigned.
+    /// Arms a vehicle at `start`, whose position is from `origin`, to fly `route`.
     ///
     /// # Errors
     ///
@@ -190,17 +199,12 @@ where
         parts: Parts<L, A, V>,
         config: &CommanderConfig<V::Actuators>,
         start: &StartState,
-        source: Option<PositionSource>,
+        origin: Origin,
         route: &Route,
     ) -> Result<Self, ControlFault> {
         let plane = config.frame.plane_at(&start.position)?;
         check_begins_at(start, &estimator)?;
-        // Something always has to see a vehicle that can lose height, and one that has started from a source.
-        let goes_by = match (parts.vehicle.can_lose_height(), source) {
-            (true, _) if config.frame == NavigationFrame::Local => GoesBy::Sources,
-            (false, None) => GoesBy::Motion,
-            _ => GoesBy::Measurements,
-        };
+        let goes_by = goes_by(origin, config.frame, parts.vehicle.can_lose_height());
         let health = HealthWatch::new(config.health_limits, &estimator.solution(), goes_by)?;
         let watch = Watch {
             health: NavHealth::new(config.lost_limits.uncertainty, &estimator.solution())?,
@@ -227,7 +231,7 @@ where
         } = parts;
         let start_place = PathPoint::start(config.frame.height_of(&start.position)?);
         let mut autopilot = Autopilot::new(estimator, follower, motion_law, vehicle, autopilot_config)?;
-        if let Some(source) = source {
+        if let Some(source) = origin.source {
             autopilot.start_from(source);
         }
         Ok(Self {
@@ -731,4 +735,16 @@ fn check_begins_at(start: &StartState, estimator: &impl Estimator) -> Result<(),
         return Err(ControlFault::Setting(why));
     }
     Ok(())
+}
+
+/// What a vehicle that starts from `origin` goes by. One that has started from a source always needs measurements. In a local
+/// frame, one that can lose height also needs them if it was only told its start, unless it may go without.
+fn goes_by(origin: Origin, frame: NavigationFrame, can_lose_height: bool) -> GoesBy {
+    if can_lose_height && frame == NavigationFrame::Local && !origin.goes_without {
+        return GoesBy::Sources;
+    }
+    match origin.source {
+        Some(_) => GoesBy::Measurements,
+        None => GoesBy::Motion,
+    }
 }

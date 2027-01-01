@@ -106,8 +106,9 @@ use strapdown_physics::Seed;
 
 use crate::around;
 use crate::config::{
-    DriveFile, DriveRouteConfig, DriveSource, LaneConfig, LocalizationConfig, ManoeuvresConfig, MapConfig,
-    MappingConfig, MavlinkConfig, OutageConfig, Output, SignalsConfig, UnseenGround, ZoneConfig,
+    ArmingConfig, DriveFile, DriveRouteConfig, DriveSource, FailsafeConfig, LaneConfig, LocalizationConfig,
+    ManoeuvresConfig, MapConfig, MappingConfig, MavlinkConfig, OutageConfig, Output, SignalsConfig, UnseenGround,
+    ZoneConfig,
 };
 use crate::extension::{Extension, RunKind, RunStart, Table};
 use crate::fly::{Outages, Sources};
@@ -191,6 +192,10 @@ pub struct DriveConfig {
     pub localization: LocalizationConfig,
     /// How its autopilot drives the mission of a ground station, and when the robot counts as still.
     pub manoeuvres: ManoeuvresConfig,
+    /// How well the robot has to know where it is before it sets out.
+    pub arming: ArmingConfig,
+    /// How uncertain its navigation can get on the way before it stops.
+    pub failsafe: FailsafeConfig,
     /// What shows the robot how it moves.
     pub motion: MotionSensors,
     /// A time in which its GNSS receiver has no fixes, if it has one.
@@ -323,6 +328,8 @@ impl TryFrom<&DriveFile> for DriveConfig {
             mapping: file.mapping.unwrap_or_default(),
             localization: file.localization.unwrap_or_default(),
             manoeuvres: file.manoeuvres.unwrap_or_default(),
+            arming: file.arming,
+            failsafe: file.failsafe,
             motion: sensors::motion(&sensors)?,
             gnss_outage: *gnss_outage,
             lidar: sensors::lidar(&sensors)?,
@@ -503,10 +510,10 @@ impl<'a> Drive<'a> {
         let (sensors, lidar) = sources.limit_robot(config.motion, config.lidar);
         let mut robot = LidarRobot::on_plane(plan.clone(), plane, lidar, &sensors, seed)?;
         robot.put_among(&config.surroundings);
-        let (wheels, unseen) = (robot.wheels(), config.route.unseen_ground);
+        let (wheels, limits) = (robot.wheels(), pilot::limits_of(config)?);
         let pilot = match &config.mavlink {
-            Some(mavlink) => Pilot::wait_for(mavlink, manoeuvres, wheels, &config.motion, plane, &start)?,
-            None => Pilot::arm(manoeuvres, wheels, &config.motion, plane, &start, unseen)?,
+            Some(mavlink) => Pilot::wait_for(mavlink, manoeuvres, wheels, &config.motion, plane, &start, limits)?,
+            None => Pilot::arm(manoeuvres, wheels, &config.motion, plane, &start, limits)?,
         };
         let recorder = Recorder::create(&config.output, &config.motion, &plane, &motion.solution())?;
         let mut drive = Self {
@@ -1016,7 +1023,9 @@ fn pose_at(place: Vector2<f64>) -> PlanarPose {
 /// # Examples
 ///
 /// ```no_run
-/// use brant_cli::config::{DriveRouteConfig, LocalizationConfig, ManoeuvresConfig, MappingConfig, Output};
+/// use brant_cli::config::{
+///     ArmingConfig, DriveRouteConfig, FailsafeConfig, LocalizationConfig, ManoeuvresConfig, MappingConfig, Output,
+/// };
 /// use brant_cli::drive::{DriveConfig, DriveError, DriveStart, run};
 /// use brant_world::{FloorPlan, LidarConfig, MotionSensors, Surroundings};
 /// use strapdown::nalgebra::Vector2;
@@ -1037,6 +1046,8 @@ fn pose_at(place: Vector2<f64>) -> PlanarPose {
 ///     mapping: MappingConfig::default(),
 ///     localization: LocalizationConfig::default(),
 ///     manoeuvres: ManoeuvresConfig::default(),
+///     arming: ArmingConfig::default(),
+///     failsafe: FailsafeConfig::default(),
 ///     motion: MotionSensors::wheels(),
 ///     gnss_outage: None,
 ///     lidar: LidarConfig::small(),
@@ -1222,6 +1233,7 @@ pub(crate) fn check(config: &DriveConfig) -> Result<(), DriveError> {
     tuning::mapper(&config.mapping)?;
     tuning::localizer(&config.localization)?;
     tuning::manoeuvres(&config.manoeuvres)?;
+    pilot::limits_of(config)?;
     if let Some(mavlink) = &config.mavlink {
         if !config.goals.is_empty() {
             return Err(DriveError::GoalsAndGroundStation);
@@ -1267,7 +1279,10 @@ mod tests {
         Drive, DriveConfig, DriveError, DriveStart, LONGEST_MAPPING, Rule, SpeedTurn, Stopped, Zone, longest_mapping,
         run, run_with,
     };
-    use crate::config::{DriveRouteConfig, LocalizationConfig, ManoeuvresConfig, MappingConfig, MavlinkConfig, Output};
+    use crate::config::{
+        ArmingConfig, DriveRouteConfig, FailsafeConfig, LocalizationConfig, ManoeuvresConfig, MappingConfig,
+        MavlinkConfig, Output,
+    };
     use crate::fly::Sources;
     use crate::person::{Person, stay};
     use brant_mavlink::mavlink::dialects::common::{MavCmd, MavFrame};
@@ -1299,6 +1314,8 @@ mod tests {
             mapping: MappingConfig::default(),
             localization: LocalizationConfig::default(),
             manoeuvres: ManoeuvresConfig::default(),
+            arming: ArmingConfig::default(),
+            failsafe: FailsafeConfig::default(),
             motion: MotionSensors::wheels(),
             gnss_outage: None,
             lidar: LidarConfig::small(),

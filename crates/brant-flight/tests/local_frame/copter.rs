@@ -65,6 +65,8 @@ pub(crate) struct Setup {
     pub(crate) table: Option<Table>,
     /// Whether the navigation is told of the floor. If it isn't, it has no use for the range finder.
     pub(crate) knows_floor: bool,
+    /// Whether it may fly though no source shows its place and its height.
+    pub(crate) goes_without_sources: bool,
     pub(crate) seed: u64,
 }
 
@@ -78,6 +80,7 @@ pub(crate) const WITH_CAMERAS: Setup = Setup {
     floor: 0.0,
     table: None,
     knows_floor: true,
+    goes_without_sources: false,
     seed: 1,
 };
 
@@ -263,6 +266,7 @@ impl Setup {
     pub(crate) fn stand(&self, items: &[MissionItem]) -> Copter {
         let mut commander = self.commander();
         commander.load(Mission::new(items).unwrap()).unwrap();
+        commander.go_without_sources(self.goes_without_sources);
         Copter {
             world: self.world(),
             commander,

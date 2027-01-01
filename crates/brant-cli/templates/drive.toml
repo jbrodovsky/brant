@@ -365,6 +365,21 @@ east_m = 1.0
 #still_time_s = 1.0
 #waiting_time_s = 10.0
 
+# How well the robot has to know its own state before it sets out, as standard
+# deviations; that of the position is for north and east together.
+#[arming]
+#position_m = 0.47
+#velocity_m_s = 0.5
+#heading_deg = 15.0
+
+# How uncertain its navigation can get on the way. Beyond that for so many seconds, it
+# stops. With `unseen_ground = "open"`, that is 50 m, 5 m/s and 45 degrees.
+#[failsafe]
+#position_m = 0.51
+#velocity_m_s = 1.0
+#heading_deg = 20.0
+#lasting_s = 5.0
+
 # Optional estimator for a hardware recording.
 #[estimator]
 #kind = "ekf"

@@ -29,17 +29,29 @@
       "additionalProperties": {
         "not": {}
       },
-      "description": "How well a vehicle on the ground has to know where it is, by its own account, before it takes off.\n\nThe defaults are those of [`HealthLimits`], which an ordinary receiver meets. A worse one is off by more for minutes on\nend. The estimator states that, by its `gnss_lasting_error_ned_m`, and then the vehicle only takes off if these numbers\nallow for it.\n\nIt also says how much noisier than stated the IMU may be.\n\nIn a local frame, the vehicle has limits of its own, which are those of a room or a harbour. `position_m` and `height_m` only count\nthere if they are stricter than these.",
+      "description": "How well a waiting vehicle has to know its own state, by its own account, before it takes off or sets out. Each limit is a standard\ndeviation.\n\n**It is the only thing that counts: no limit asks which sensors there are.** A vehicle without GNSS, or with an IMU alone, can go if\nits state is certain enough. If it isn't, the vehicle says which part of it is too uncertain.\n\nA key that is left out has the limit of the vehicle. Outdoors, that is one which an ordinary receiver meets. A worse one is off by more\nfor minutes on end. The estimator states that, by its `gnss_lasting_error_ned_m`, and then the vehicle only takes off if these numbers\nallow for it. In a local frame, the limits are those of a room or a harbour, which are much stricter.\n\nIt also says how much noisier than stated the IMU may be.",
       "properties": {
-        "height_m": {
-          "default": 5.0,
-          "description": "The largest standard deviation of the height, in metres.\nUnit: metres. Default: from `HealthLimits::default()`.",
+        "heading_deg": {
+          "default": null,
+          "description": "The largest standard deviation of the heading, in degrees. A vehicle that nothing shows its heading, and that was told none,\nis uncertain by 104 degrees. **It only goes if you allow that here and in `[failsafe]`, and it goes in any direction.**\nUnit: degrees. Default: 15 degrees, or 10 degrees for a flight in a local frame.",
           "format": "double",
-          "type": "number"
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "height_m": {
+          "default": null,
+          "description": "The largest standard deviation of the height, in metres. Not for a robot, which stays on its floor.\nUnit: metres. Default: 5 m, or 15 cm for a flight in a local frame.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
         },
         "most_imu_noise": {
           "default": null,
-          "description": "How many times the noise that `[estimator]` states each IMU may have, while the vehicle stands. The estimator is\ntold the noise that was measured then, if that is more. With 1, no noise is measured, and an IMU that\nis clearly noisier keeps the vehicle on the ground. `None` is [5](Self::USUAL_MOST_IMU_NOISE).\n\nIt can't be set in a local frame, because no noise is measured there.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect.",
+          "description": "How many times the noise that `[estimator]` states each IMU may have, while the vehicle stands. The estimator is\ntold the noise that was measured then, if that is more. With 1, no noise is measured, and an IMU that\nis clearly noisier keeps the vehicle on the ground. `None` is [5](Self::USUAL_MOST_IMU_NOISE).\n\nIt can't be set in a local frame or for a robot, because no noise is measured there.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect.",
           "format": "double",
           "type": [
             "number",
@@ -47,10 +59,31 @@
           ]
         },
         "position_m": {
-          "default": 3.0,
-          "description": "The largest standard deviation of the position on the level, to the north and to the east together, in metres.\nUnit: metres. Default: from `HealthLimits::default()`.",
+          "default": null,
+          "description": "The largest standard deviation of the position on the level, to the north and to the east together, in metres.\nUnit: metres. Default: 3 m, 10 cm for a flight in a local frame, 47 cm for a robot.",
           "format": "double",
-          "type": "number"
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "tilt_deg": {
+          "default": null,
+          "description": "The largest standard deviation of how it leans, in degrees. Not for a robot.\nUnit: degrees. Default: 2 degrees.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "velocity_m_s": {
+          "default": null,
+          "description": "The largest standard deviation of the velocity, in m/s.\nUnit: m/s. Default: 0.5 m/s, or 0.2 m/s for a flight in a local frame.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
         }
       },
       "type": "object"
@@ -919,6 +952,69 @@
         }
       ]
     },
+    "FailsafeConfig": {
+      "additionalProperties": {
+        "not": {}
+      },
+      "description": "How uncertain the navigation of a vehicle can get on its way until it counts as lost. An aircraft then comes down where it is, and\na boat or a robot stops. Each limit is a standard deviation.\n\nA key that is left out has the limit of the vehicle, which depends on whether it is in a local frame. Nothing here may be stricter\nthan its counterpart in `[arming]`, or the vehicle would set out and be lost at once.\n\n**Wider limits keep a vehicle going that knows less and less where it is.** Its fences move with that error.",
+      "properties": {
+        "heading_deg": {
+          "default": null,
+          "description": "Of the heading, in degrees.\nUnit: degrees. Default: 45 degrees, or 20 degrees in a local frame and for a robot whose `unseen_ground` is `\"closed\"`.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "height_m": {
+          "default": null,
+          "description": "Of the height, in metres. Not for a robot, which stays on its floor.\nUnit: metres. Default: 20 m, or 25 cm for a flight in a local frame.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "lasting_s": {
+          "default": null,
+          "description": "How long it has to be that uncertain, without a break, in seconds.\nUnit: seconds. Default: 5 s, or 1 s for an aircraft or a boat in a local frame.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "position_m": {
+          "default": null,
+          "description": "Of the position on the level, to the north and to the east together, in metres.\nUnit: metres. Default: 50 m for an aircraft, 10 m for a boat. In a local frame 15 cm and 2 m. For a robot 51 cm, or 50 m if\n`unseen_ground` is `\"open\"`.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "tilt_deg": {
+          "default": null,
+          "description": "Of how it leans, in degrees. Not for a robot.\nUnit: degrees. Default: 5 degrees.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "velocity_m_s": {
+          "default": null,
+          "description": "Of the velocity, in m/s.\nUnit: m/s. Default: 5 m/s. In a local frame 0.5 m/s. For a robot 1 m/s, or 5 m/s if `unseen_ground` is `\"open\"`.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "FenceConfig": {
       "additionalProperties": {
         "not": {}
@@ -1423,7 +1519,7 @@
         },
         "gyro_bias_walk_rad_s_per_sqrt_s": {
           "default": null,
-          "description": "The random walk of the gyroscope bias, in rad/s per square root of a second. `None` is that of a part of your own, if its file\nstates one, and 0.000001 for any other.\nUnit: rad/s per square root of s. Default: `0.000001`, or what the file of your own part states.",
+          "description": "The random walk of the gyroscope bias, in rad/s per square root of a second. `None` is that of a part of your own, if its file\nstates one, that of a grade such as `tactical` if it is less, and 0.000001 for any other.\nUnit: rad/s per square root of s. Default: `0.000001`, or what a better grade or the file of your own part states.",
           "format": "double",
           "type": [
             "number",
@@ -3213,7 +3309,7 @@
         },
         "gyro_bias_rad_s": {
           "default": null,
-          "description": "Of the bias of each gyroscope, in rad/s. A vehicle that waits for a mission measures the bias, and uses this\nnumber to tell a bias from a movement.\nUnit: rad/s. Default: 0.001 rad/s.",
+          "description": "Of the bias of each gyroscope, in rad/s. A vehicle that waits for a mission measures the bias, and uses this\nnumber to tell a bias from a movement. Without a magnetometer, it also says whether the vehicle can find north by the\nrotation of the Earth.\nUnit: rad/s. Default: 0.001 rad/s, or for a vehicle that waits, that of a better grade of IMU.",
           "format": "double",
           "type": [
             "number",
@@ -3222,7 +3318,7 @@
         },
         "heading_deg": {
           "default": null,
-          "description": "Of the heading, in degrees. Only for legs.\nUnit: degrees. Default: 2 degrees.",
+          "description": "Of the heading, in degrees. For legs, and for a vehicle that waits for a mission without a magnetometer or another source of\nits heading. If you leave this out on the Earth, a vehicle with a `tactical` IMU or a better one finds north by the rotation\nof the Earth. With any other, its heading is unknown, and `[arming]` keeps it on the ground.\nUnit: degrees. Default: 2 degrees for legs, 1 degree in a local frame; otherwise see the description.",
           "format": "double",
           "type": [
             "number",
@@ -3240,7 +3336,7 @@
         },
         "position_m": {
           "default": null,
-          "description": "Of the position along each axis, in metres. Only for legs: a vehicle that waits for a mission measures where it is.\nUnit: metres. Default: 2 m.",
+          "description": "Of the position along each axis, in metres. For legs, and for a vehicle that waits for a mission and that nothing shows where it\nis. Any other one measures that.\nUnit: metres. Default: 2 m, or 1 cm in a local frame.",
           "format": "double",
           "type": [
             "number",
@@ -3688,9 +3784,12 @@
         }
       ],
       "default": {
-        "height_m": 5.0,
+        "heading_deg": null,
+        "height_m": null,
         "most_imu_noise": null,
-        "position_m": 3.0
+        "position_m": null,
+        "tilt_deg": null,
+        "velocity_m_s": null
       },
       "description": "How well the boat has to know where it is before it is let go.\nUnit: none (dimensionless or a table). Default: `ArmingConfig::default()`."
     },
@@ -3705,6 +3804,22 @@
       ],
       "default": null,
       "description": "The estimator with which the autopilot sails, or that replays a recording. Its defaults are those of a flight.\nRequired when `[source]` is `\"simulator\"`; when replaying a recording, omitting it selects an EKF with rollback.\nUnit: none (dimensionless or a table). Default: omitted; see the description for its effect."
+    },
+    "failsafe": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/FailsafeConfig"
+        }
+      ],
+      "default": {
+        "heading_deg": null,
+        "height_m": null,
+        "lasting_s": null,
+        "position_m": null,
+        "tilt_deg": null,
+        "velocity_m_s": null
+      },
+      "description": "How uncertain its navigation can get on the way before it stops.\nUnit: none (dimensionless or a table). Default: `FailsafeConfig::default()`."
     },
     "guidance": {
       "anyOf": [
