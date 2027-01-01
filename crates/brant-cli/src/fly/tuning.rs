@@ -6,7 +6,7 @@ use brant_mavlink::Parameter;
 use num_traits::AsPrimitive;
 
 use super::FlightError;
-use super::parts::AnyCourseLaw;
+use super::parts::{AnyCourseLaw, course_law};
 use crate::config::{GuidanceConfig, guidance_parameter};
 
 /// A ground station can make a setting this many times larger or smaller than it is, and not more: a field there is
@@ -34,7 +34,7 @@ impl Tuning {
 
     /// The law with these settings.
     pub(super) fn law(&self) -> Result<AnyCourseLaw, FlightError> {
-        AnyCourseLaw::new(&self.guidance, &self.defaults)
+        course_law(&self.guidance, &self.defaults)
     }
 
     /// The same law, as the vehicle's own settings and as the config makes it. Each is what a ground station can go away from.

@@ -16,6 +16,7 @@ use strapdown_cli::settings::EstimatorSettings;
 use strapdown_cli::simulation::{BatchReport, BudgetReport, ErrorSizes, Parts};
 use thiserror::Error;
 
+use crate::board::Comparison;
 use crate::budget::{Budget, Measure};
 use crate::consistency::{ConsistencyStudy, ErrorsBeside, Sensitivity};
 use crate::covariance::Observed;
@@ -25,6 +26,7 @@ use crate::extension::ExtensionSummary;
 use crate::fly::{
     BadEnd, FlightSummary, LegSummary, Medium, MissionSummary, StageSummary, TouchdownSummary, kind_name, what_it_does,
 };
+use crate::imu_noise::ImuNoiseRecord;
 use crate::outage::Outages;
 use crate::record::RecordSummary;
 use crate::settings::LOCK_FILE;
@@ -78,6 +80,11 @@ pub fn write_without_replacing(results: &Value, input: &Path, path: &Path) -> Re
     write(results, path)
 }
 
+/// How a flight on a board compares with the one on this computer.
+pub fn board(comparison: &Comparison) -> Value {
+    json!({"format": FORMAT, "is_same": comparison.is_same(), "flights": comparison})
+}
+
 /// Which states the filters have, and what each measurement shows of them.
 pub fn states(filters: &[FilterOfImu]) -> Value {
     json!({"format": FORMAT, "filters": filters})
@@ -86,6 +93,11 @@ pub fn states(filters: &[FilterOfImu]) -> Value {
 /// What the filters work with, and the [`Cargo.lock`](crate::settings::LOCK_FILE) of the program that says so.
 pub fn settings(filters: &[EstimatorSettings]) -> Value {
     json!({"format": FORMAT, "filters": filters, "lock_file": LOCK_FILE})
+}
+
+/// What `brant doctor settings` says for a log.
+pub fn imu_noise(noise: &ImuNoiseRecord) -> Value {
+    json!({"format": FORMAT, "imus": noise.imus})
 }
 
 /// What `brant doctor timing` found.
@@ -109,31 +121,48 @@ pub fn timing(timing: &Timing) -> Value {
 
 /// Whether two paths resolve to the same file, including aliases through an existing parent directory.
 pub fn is_same_file(first: &Path, second: &Path) -> bool {
-    fn resolved(path: &Path, remaining: usize) -> Option<PathBuf> {
-        if remaining == 0 {
-            return None;
-        }
-        let path = std::path::absolute(path).ok()?;
-        if let Ok(target) = fs::read_link(&path) {
-            return resolved(&path.parent()?.join(target), remaining.saturating_sub(1));
-        }
-        if let Ok(existing) = path.canonicalize() {
-            return Some(existing);
-        }
-        let parent = resolved(path.parent()?, remaining.saturating_sub(1))?;
-        match path.components().next_back()? {
-            std::path::Component::ParentDir => Some(parent.parent()?.to_owned()),
-            tail => Some(parent.join(tail)),
-        }
-    }
-
     #[cfg(unix)]
     if let (Ok(first), Ok(second)) = (first.metadata(), second.metadata()) {
         use std::os::unix::fs::MetadataExt;
         return first.dev() == second.dev() && first.ino() == second.ino();
     }
 
-    first == second || resolved(first, 256).is_some_and(|first| Some(first) == resolved(second, 256))
+    first == second || resolved(first).is_some_and(|first| Some(first) == resolved(second))
+}
+
+/// Whether a file at this `path` would be in the `folder` or anywhere below it, or replace a link that is right in it.
+pub(crate) fn is_within(path: &Path, folder: &Path) -> bool {
+    let beside = std::path::absolute(path).ok();
+    let beside = beside.as_deref().and_then(Path::parent);
+    let target = resolved(path);
+    let above = target.as_deref().into_iter().flat_map(Path::ancestors).skip(1);
+    beside
+        .into_iter()
+        .chain(above)
+        .any(|parent| is_same_file(parent, folder))
+}
+
+/// Where a path leads, through links and even if nothing is there yet.
+fn resolved(path: &Path) -> Option<PathBuf> {
+    fn follow(path: &Path, remaining: usize) -> Option<PathBuf> {
+        if remaining == 0 {
+            return None;
+        }
+        let path = std::path::absolute(path).ok()?;
+        if let Ok(target) = fs::read_link(&path) {
+            return follow(&path.parent()?.join(target), remaining.saturating_sub(1));
+        }
+        if let Ok(existing) = path.canonicalize() {
+            return Some(existing);
+        }
+        let parent = follow(path.parent()?, remaining.saturating_sub(1))?;
+        match path.components().next_back()? {
+            std::path::Component::ParentDir => Some(parent.parent()?.to_owned()),
+            tail => Some(parent.join(tail)),
+        }
+    }
+
+    follow(path, 256)
 }
 
 /// How a flight went. If it ended badly, `bad_end` says why, and the rest is about the flight until then.

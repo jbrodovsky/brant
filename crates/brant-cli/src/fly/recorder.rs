@@ -18,6 +18,7 @@ use super::flight_record::{ActuatorSettings, FlightRecord};
 use super::legs::PlannedLeg;
 use super::mission_total::Medium;
 use crate::config::Output;
+use crate::imu_noise::ImuNoiseRecord;
 use crate::scene::SceneRecord;
 use strapdown_cli::files::{FileError, Unfinished, io_error};
 use strapdown_cli::log::{FlightTruth, LogError, LogItem, LogWriter, SolutionInterval};
@@ -187,6 +188,16 @@ impl Recorder {
             self.track.add_line(PATH, &leg.outline);
         }
         self.log.write(VEHICLE, &LogItem::Start(*start))
+    }
+
+    /// Records the noise of the IMUs that the estimator was told.
+    pub(super) fn add_noise(&mut self, noise: &ImuNoiseRecord) -> Result<(), LogError> {
+        let item = noise.to_item().map_err(|cause| LogError::Encode {
+            path: self.unfinished_log.path().to_owned(),
+            channel: "/extra/imu_noise".to_owned(),
+            cause,
+        })?;
+        self.log.write(VEHICLE, &item)
     }
 
     /// Records something to draw, whose places are on this `plane`.

@@ -120,6 +120,55 @@ fn a_flight_that_ends_badly_says_why() {
     assert_ne!(flight["bad_end"].as_str().unwrap(), "");
 }
 
+/// The list of the pictures is as easy to reach by another way: from within its folder, or through a link.
+#[cfg(unix)]
+#[test]
+fn no_summary_gets_among_the_pictures_by_another_way() {
+    use std::os::unix::fs::symlink;
+    let folder = new_folder("among-pictures");
+    let text = fs::read_to_string(example()).unwrap();
+    let (head, _) = text.split_once("[[leg]]").unwrap();
+    let mission = "[[item]]\nkind = \"take-off\"\nheight_m = 5.0\n[[item]]\nkind = \"land\"\n";
+    let mission_file = folder.join("short.toml");
+    fs::write(&mission_file, mission).unwrap();
+    let camera = format!(
+        "[sensors.camera]\nwidth_px = 16\nheight_px = 12\n[mission]\nfile = {mission_file:?}\n[output]\nfolder = \"out\"\n"
+    );
+    let config = folder.join("camera.toml");
+    fs::write(&config, format!("{head}\n{camera}")).unwrap();
+    let run = |within: &str, out: &str, json: &str| {
+        let output = Command::new(env!("CARGO_BIN_EXE_brant"))
+            .arg("fly")
+            .arg(&config)
+            .args(["-o", out, "--json", json])
+            .current_dir(folder.join(within))
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&output.stderr).into_owned()
+    };
+    for pictures in ["camera", "failed-camera"] {
+        let inside = folder.join("out").join(pictures);
+        fs::create_dir_all(inside.join("deeper")).unwrap();
+        let link = format!("to-{pictures}.json");
+        symlink(format!("out/{pictures}/pictures.csv"), folder.join(&link)).unwrap();
+        // The link itself would go with the folder.
+        symlink("../../summary.json", inside.join("link.json")).unwrap();
+        for (within, out, json) in [
+            (format!("out/{pictures}"), "..", "pictures.csv".to_owned()),
+            (String::new(), "out", link),
+            (String::new(), "out", format!("out/{pictures}/link.json")),
+            (String::new(), "out", format!("out/{pictures}/deeper/summary.json")),
+        ] {
+            let said = run(&within, out, &json);
+            let expected = format!("{json}: choose a separate path");
+            assert!(said.contains(&expected), "{within} {json}: {said}");
+        }
+    }
+    let said = run("", "out", "out/camera/../summary.json");
+    assert!(!said.contains("choose a separate path"), "{said}");
+    assert!(folder.join("out/summary.json").exists(), "{said}");
+}
+
 /// The summary comes last, so it would replace the log, the plot or the map that the run has just written.
 #[test]
 fn no_summary_replaces_an_output_of_the_run() {
@@ -136,6 +185,17 @@ fn no_summary_replaces_an_output_of_the_run() {
         assert!(said.contains("choose a separate path"), "{arguments:?} {json}: {said}");
         assert!(!folder.join(json).exists(), "{arguments:?} {json}");
     };
+    let text = fs::read_to_string(example()).unwrap();
+    let (head, _) = text.split_once("[[leg]]").unwrap();
+    let mission = "[[item]]\nkind = \"take-off\"\nheight_m = 5.0\n[[item]]\nkind = \"land\"\n";
+    fs::write(folder.join("short.toml"), mission).unwrap();
+    let camera = "[sensors.camera]\nwidth_px = 16\nheight_px = 12\n[mission]\nfile = \"short.toml\"\n[output]\nfolder = \"out\"\n";
+    fs::write(folder.join("camera.toml"), format!("{head}\n{camera}")).unwrap();
+    for name in ["pictures.csv", "camera.toml", "000001.jpg"] {
+        for pictures in ["camera", "failed-camera"] {
+            refused(&["fly", "camera.toml", "-o", "out"], &format!("out/{pictures}/{name}"));
+        }
+    }
     let other = |name: &str| example().replace("multirotor.toml", name);
     for name in ["drive.mcap", "track.svg", "map.yaml", "map.pgm", "map.record"] {
         refused(&["drive", &other("drive.toml"), "-o", "out"], &format!("out/{name}"));

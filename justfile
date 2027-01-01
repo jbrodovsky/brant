@@ -9,7 +9,7 @@ default:
     @just --list
 
 # Every CI job, in order.
-ci: fmt deny clippy test rustdoc docs-check user-guide bare-metal no-c starter own-navigation viewer python scoreboard-check
+ci: fmt deny clippy test rustdoc docs-check user-guide bare-metal no-c board starter own-navigation viewer python scoreboard-check
 
 # rustfmt: check formatting.
 fmt:
@@ -100,6 +100,22 @@ bare-metal:
     cargo build -p brant-drivers --features u-blox --target thumbv7em-none-eabihf
     cargo build -p brant-blocks --target thumbv7em-none-eabihf
     cargo build -p brant-blocks --all-features --target thumbv7em-none-eabihf
+    cargo build --release -p brant-board --target thumbv7em-none-eabihf
+
+# Both demo missions, on this computer and on an emulated Cortex-M7, have to give the same bits. Needs `qemu-system-arm`.
+# board: fly the demo missions here and on an emulated chip, and fail if one number differs.
+board:
+    cargo build --release -p brant-board --features emulator --target thumbv7em-none-eabihf
+    cargo build --release -p brant-cli
+    just fly-on-board examples/demo/multirotor.toml
+    just fly-on-board examples/demo/fixed-wing.toml
+
+[private]
+fly-on-board config:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    target=$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')
+    "$target/release/brant" board "{{config}}" --program "$target/thumbv7em-none-eabihf/release/brant-board"
 
 # no C toolchain: fails if a dependency builds or binds C code.
 no-c:

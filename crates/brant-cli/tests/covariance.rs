@@ -9,7 +9,7 @@ use std::process::Command;
 
 use brant_cli::consistency::consistency;
 use brant_cli::covariance::{error_budget, observe, section_of};
-use brant_cli::study::{StudyConfig, StudyError};
+use brant_cli::study::{Study, StudyError};
 use serde_json::Value;
 
 /// A config in a folder of its own, made from an example.
@@ -27,12 +27,12 @@ fn config(name: &str, example: &str, changes: &[(&str, &str)]) -> PathBuf {
     path
 }
 
-fn read(name: &str, example: &str, changes: &[(&str, &str)]) -> StudyConfig {
-    StudyConfig::read(&config(name, example, changes)).unwrap()
+fn read(name: &str, example: &str, changes: &[(&str, &str)]) -> Study<'static> {
+    Study::read(&config(name, example, changes), None).unwrap()
 }
 
 /// The boat, whose mission is in a file of its own.
-fn trip(name: &str) -> StudyConfig {
+fn trip(name: &str) -> Study<'static> {
     let mission = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sail-mission.toml");
     let mission = mission.to_str().unwrap().replace('\\', "/");
     read(name, "sail.toml", &[("examples/sail-mission.toml", &mission)])
