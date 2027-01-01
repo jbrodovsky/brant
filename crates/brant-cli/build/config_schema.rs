@@ -3,9 +3,11 @@
 //! Only the reference example uses these models. Custom TOML readers have adapters below;
 //! all ordinary fields, variants, docs and serde names are copied directly from their source.
 //!
-//! `cargo metadata --locked --offline` resolves the same strapdown source Cargo is compiling, rather
-//! than finding an arbitrary checkout. Its config source is a tracked build input. Moving the pinned
-//! revision therefore updates the model as well. Neither the model nor schemars is in the `brant` binary.
+//! `cargo metadata --locked` resolves the same strapdown source Cargo is compiling, rather than finding
+//! an arbitrary checkout. It lists the crates of every platform, so it isn't `--offline`: on a clean
+//! computer, Cargo has only downloaded those that it compiles. Its config source is a tracked build
+//! input. Moving the pinned revision therefore updates the model as well. Neither the model nor
+//! schemars is in the `brant` binary.
 //!
 //! File wrappers replace the runtime `try_from` types; `remote = "Self"` enums use the `kind` selector
 //! of `part_section`; the example handles the single-or-list IMU reader. Numeric defaults are read
@@ -115,7 +117,7 @@ pub(super) fn generate() -> Result<()> {
 /// The folder of the source of `strapdown-cli`.
 fn dependency_source() -> Result<PathBuf> {
     let output = Command::new(std::env::var("CARGO")?)
-        .args(["metadata", "--format-version", "1", "--locked", "--offline"])
+        .args(["metadata", "--format-version", "1", "--locked"])
         .output()?;
     if !output.status.success() {
         return Err(String::from_utf8(output.stderr)?.into());
