@@ -2,20 +2,20 @@
 //!
 //! Positions and velocities are `[north, east]`, in m and m/s. Angles are in rad, clockwise from north.
 
-use brant_blocks::control::Simulated;
-use brant_blocks::diagram;
-use brant_blocks::elements::{Difference, Gain, Integrator, Limit};
-use brant_blocks::estimate::FilterError;
-use brant_blocks::estimate::covariance::Dense;
-use brant_blocks::estimate::gaussian::Ekf;
-use brant_blocks::estimate::model::{LinearMeasurement, LinearProcess};
-use brant_blocks::estimate::nalgebra::{Const, Matrix2, Matrix2x4, Matrix4, Matrix4x2, Vector2, Vector4};
-use brant_blocks::estimation::Estimator;
-use brant_blocks::guidance::Guide;
-use brant_blocks::orientate::vehicle::path::{CourseRateLimiter, CourseSetpoint, Line, PathState};
-use brant_blocks::orientate::vehicle::{VehicleState, wrap_angle};
-use brant_blocks::orientate::{Guidance, GuidanceError};
-use brant_blocks::regulate::plants::Plant;
+use brant::blocks::control::Simulated;
+use brant::blocks::diagram;
+use brant::blocks::elements::{Difference, Gain, Integrator, Limit};
+use brant::blocks::estimation::Estimator;
+use brant::blocks::guidance::Guide;
+use brant::orientate::vehicle::path::{CourseRateLimiter, CourseSetpoint, Line, PathState};
+use brant::orientate::vehicle::{VehicleState, wrap_angle};
+use brant::orientate::{Guidance, GuidanceError};
+use brant::regulate::plants::Plant;
+use brant::strapdown::estimate::FilterError;
+use brant::strapdown::estimate::covariance::Dense;
+use brant::strapdown::estimate::gaussian::Ekf;
+use brant::strapdown::estimate::model::{LinearMeasurement, LinearProcess};
+use brant::strapdown::estimate::nalgebra::{Const, Matrix2, Matrix2x4, Matrix4, Matrix4x2, Vector2, Vector4};
 
 /// The time from one step to the next, in s.
 pub const STEP: f64 = 0.1;
@@ -123,7 +123,7 @@ pub const RUDDER_STOP: f64 = 0.6;
 /// # Errors
 ///
 /// Returns an error if a limit is out of its range.
-pub fn rudder_servo() -> Result<RudderServo, brant_blocks::BlockError> {
+pub fn rudder_servo() -> Result<RudderServo, brant::blocks::BlockError> {
     Ok(RudderServo::new(RudderServoBlocks {
         error: Difference::new(),
         gain: Gain::new(5.0),
@@ -171,7 +171,7 @@ fn shortest_turn(from: f64, to: f64) -> f64 {
 /// # Errors
 ///
 /// Returns an error if a limit is out of its range.
-pub fn heading_hold() -> Result<HeadingHold, brant_blocks::BlockError> {
+pub fn heading_hold() -> Result<HeadingHold, brant::blocks::BlockError> {
     Ok(HeadingHold::new(HeadingHoldBlocks {
         stiffness: Gain::new(1.2),
         damping: Gain::new(1.0),
@@ -329,8 +329,8 @@ pub fn navigation(position: Vector2<f64>) -> Result<Navigation, FilterError> {
 mod tests {
     use super::{Boat, HeadingHoldInput, STEP, heading_hold, navigation, rudder_servo};
     use crate::boat::{NavigationInput, RUDDER_STOP};
-    use brant_blocks::estimate::nalgebra::Vector2;
-    use brant_blocks::{Block, StateBlock};
+    use brant::blocks::{Block, StateBlock};
+    use brant::strapdown::estimate::nalgebra::Vector2;
 
     #[test]
     fn the_boat_turns_over_north_on_the_short_side() {

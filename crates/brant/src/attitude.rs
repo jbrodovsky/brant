@@ -10,8 +10,8 @@
 //! Both turn the shortest way to the wanted attitude. From exactly half a turn off, no way is the shortest, and
 //! they can hang there.
 
-use brant_blocks::control::Inhibited;
-use brant_blocks::{Atomic, Block, diagram};
+use crate::blocks::control::Inhibited;
+use crate::blocks::{Atomic, Block, diagram};
 use regulate::geometric::{AttitudeController, AttitudeReference, AttitudeState, attitude_error};
 use regulate::limits::Saturation;
 use regulate::pid::Pid;

@@ -39,7 +39,7 @@ checksum = "3b5a669bcc736fea33ebf6dd91582933f8a3a409fec6b08e0a36d401736a86a6"
 name = "brant"
 version = "0.1.0"
 dependencies = [
- "brant-blocks",
+ "brant-macros",
  "image",
  "libm",
  "num-traits",
@@ -56,27 +56,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "brant-blocks"
-version = "0.1.0"
-dependencies = [
- "brant-blocks-macros",
- "estimate",
- "orientate",
- "regulate",
-]
-
-[[package]]
-name = "brant-blocks-macros"
-version = "0.1.0"
-dependencies = [
- "brant-blocks-syntax",
- "proc-macro2",
- "quote",
- "syn 3.0.10",
-]
-
-[[package]]
-name = "brant-blocks-syntax"
+name = "brant-diagram-syntax"
 version = "0.1.0"
 dependencies = [
  "proc-macro2",
@@ -89,7 +69,6 @@ name = "brant-examples"
 version = "0.1.0"
 dependencies = [
  "brant",
- "brant-blocks",
  "libm",
  "num-traits",
  "plotters",
@@ -98,6 +77,16 @@ dependencies = [
  "rand_distr",
  "strapdown",
  "strapdown-physics",
+]
+
+[[package]]
+name = "brant-macros"
+version = "0.1.0"
+dependencies = [
+ "brant-diagram-syntax",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
 ]
 
 [[package]]

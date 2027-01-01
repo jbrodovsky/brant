@@ -20,8 +20,8 @@
 use core::f64::consts::TAU;
 use core::fmt::Debug;
 
-use brant_blocks::guidance::Guide;
-use brant_blocks::{Block, Diagram, Drawing, LastSignals, diagram};
+use crate::blocks::guidance::Guide;
+use crate::blocks::{Block, Diagram, Drawing, LastSignals, diagram};
 use orientate::vehicle::VehicleState;
 use orientate::vehicle::path::{
     CourseRateLimiter, CourseSetpoint, IntegralLineOfSight, Line, LineOfSight, Loiter, LoiterLimit, Orbit,

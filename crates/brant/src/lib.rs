@@ -30,7 +30,7 @@
 //! A [`Geofence`] says where a vehicle may be, and how far a straight leg stays from the border of that area.
 //!
 //! The [`PathFollower`], [`PidAttitude`], [`PidSteering`] and the motion of a [`Multirotor`] and of a [`FixedWing`] are block diagrams, made with
-//! `brant-blocks`. Each has a constant `DIAGRAM` with a drawing.
+//! [`blocks`]. Each has a constant `DIAGRAM` with a drawing.
 //!
 //! All of them work on a [`FlightState`], which comes from a `strapdown` navigation solution. A part that fails
 //! returns a [`ControlFault`], and the autopilot's [`Status`] says which one that is, and since when.
@@ -52,6 +52,7 @@
 //! |---|---|---|
 //! | `msgs` | The vehicle's end of a line to a computer that plans, with the messages of `brant-msgs` | anywhere |
 //! | `mavlink` | An adapter for ground stations, with `msgs` | anywhere |
+//! | `board` | Test support, no part of the autopilot: flies a recorded mission again, to compare a microcontroller with a desktop computer, with `msgs` | anywhere |
 //! | `map` | Maps and SLAM from the scans of a 2D lidar | a computer |
 //! | `route` | Drives a robot to a place on such a map, with `map` | a computer |
 //! | `tags` | Finds AprilTags in the pictures of a camera, and where the vehicle is by them | a computer |
@@ -82,6 +83,9 @@
 
 #![cfg_attr(not(feature = "std"), no_std)]
 
+// The code that `diagram!` makes names this crate, also where it is used in here.
+extern crate self as brant;
+
 #[cfg(all(test, not(feature = "std")))]
 extern crate std;
 
@@ -89,6 +93,9 @@ pub mod aerosonde;
 pub mod arming;
 pub mod attitude;
 pub mod autopilot;
+pub mod blocks;
+#[cfg(feature = "board")]
+pub mod board;
 pub mod boat;
 pub mod collision_guard;
 pub mod commander;
@@ -152,7 +159,6 @@ pub use attitude::{AttitudeLaw, AttitudeTuning, PidAttitude, torque_and_thrust, 
 pub use autopilot::{Autopilot, AutopilotConfig, Failure, Output, Status};
 pub use boat::pilot::{PropellerBoatManoeuvres, PropellerBoatMemory, PropellerBoatPilot};
 pub use boat::{PropellerBoat, PropellerBoatProperties, PropellerSpeeds};
-pub use brant_blocks;
 pub use collision_guard::{CollisionGuard, CollisionGuardConfig, Echo, GuardReason, Guarded, RobotShape};
 pub use commander::{Commander, CommanderConfig, CommanderOutput, CommanderStatus, Disarmed, NoisyImu};
 pub use doubts::{Doubted, Doubts, LASTING_DOUBT};

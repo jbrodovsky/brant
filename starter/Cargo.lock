@@ -195,7 +195,7 @@ dependencies = [
 name = "brant"
 version = "0.1.0"
 dependencies = [
- "brant-blocks",
+ "brant-macros",
  "libm",
  "orientate",
  "regulate",
@@ -203,28 +203,19 @@ dependencies = [
 ]
 
 [[package]]
-name = "brant-blocks"
+name = "brant-diagram-syntax"
 version = "0.1.0"
 dependencies = [
- "brant-blocks-macros",
- "orientate",
- "regulate",
-]
-
-[[package]]
-name = "brant-blocks-macros"
-version = "0.1.0"
-dependencies = [
- "brant-blocks-syntax",
  "proc-macro2",
  "quote",
  "syn 3.0.10",
 ]
 
 [[package]]
-name = "brant-blocks-syntax"
+name = "brant-macros"
 version = "0.1.0"
 dependencies = [
+ "brant-diagram-syntax",
  "proc-macro2",
  "quote",
  "syn 3.0.10",

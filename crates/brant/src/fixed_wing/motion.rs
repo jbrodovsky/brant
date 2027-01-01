@@ -1,7 +1,7 @@
 //! From a command to an attitude and a thrust, as a diagram: the turn and the energy control side by side.
 
-use brant_blocks::diagram;
-use brant_blocks::elements::TimeStep;
+use crate::blocks::diagram;
+use crate::blocks::elements::TimeStep;
 use strapdown::uom::si::f64::{Angle, Force};
 use strapdown::uom::si::{angle, angular_velocity, force};
 use strapdown::{AngularRate, Ltp, RollPitchHeading, Rot, Vec3};

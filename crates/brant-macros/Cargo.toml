@@ -1,0 +1,26 @@
+[package]
+name = "brant-macros"
+description = "The `diagram!` macro of the `brant` crate."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lib]
+proc-macro = true
+
+[dependencies]
+brant-diagram-syntax.workspace = true
+# What every procedural macro is made with. They run in the compiler, and nothing of them gets into the program.
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "3", features = ["full", "visit"] }
+
+# docs.rs builds from the packaged crate, without the flags of the workspace.
+[package.metadata.docs.rs]
+rustdoc-args = ["--html-in-header", "katex-header.html"]
+
+[lints]
+workspace = true

@@ -32,9 +32,9 @@
 //! Both parts fall with the density of the air. The second one grows with the dynamic pressure, as the drag does. So it
 //! counts as drag here, and the thrust is the first part alone.
 
-use brant_blocks::control::ControlInput;
-use brant_blocks::elements::{Delay, TimeStep};
-use brant_blocks::{Enabled, EnabledInput, diagram};
+use crate::blocks::control::ControlInput;
+use crate::blocks::elements::{Delay, TimeStep};
+use crate::blocks::{Enabled, EnabledInput, diagram};
 use regulate::pid::{Gains, Pid};
 use regulate::{ControlError, OutputLimits};
 

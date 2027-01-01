@@ -3,7 +3,7 @@
 //! [`Commander::each_loop`](crate::Commander::each_loop) and [`Autopilot::each_loop`](crate::Autopilot::each_loop) go
 //! through them from the outside in: from the path, over the motion of the vehicle, to its actuators.
 
-use brant_blocks::Diagram;
+use crate::blocks::Diagram;
 
 use crate::{CourseLaw, MotionLaw, PathFollower, Vehicle};
 
@@ -13,7 +13,7 @@ pub struct ControlLoop<'a> {
     /// What it does, such as `attitude`. A loop inside of another one has the name of that in front: `motion.energy`.
     pub name: &'static str,
     /// How it is wired and what is on its wires, or `None` if it isn't written as a
-    /// [`diagram!`](brant_blocks::diagram).
+    /// [`diagram!`](crate::blocks::diagram).
     ///
     /// The values are only there with the feature `signals`. [`Diagram::each_signal`] says more.
     pub diagram: Option<&'a dyn Diagram>,

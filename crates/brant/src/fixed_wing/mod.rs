@@ -12,7 +12,7 @@
 //!    elevator and the rudder. The throttle follows from the thrust.
 //!
 //! The first two are [`Vehicle::motion`], and the last is [`Vehicle::allocate`]. The first two are wired up as a diagram
-//! of [`brant_blocks`], which [`FixedWing::DIAGRAM`] draws.
+//! of [`crate::blocks`], which [`FixedWing::DIAGRAM`] draws.
 //!
 //! # Airspeeds and height
 //!
@@ -199,8 +199,8 @@ mod surfaces;
 mod turn;
 pub mod wind;
 
-use brant_blocks::Atomic;
-use brant_blocks::elements::TimeStep;
+use crate::blocks::Atomic;
+use crate::blocks::elements::TimeStep;
 use regulate::ControlError;
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::f64::{Angle, AngularVelocity, Force, Length, Mass, Time, Velocity};

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 
-use brant_blocks_syntax::syntax::{Diagram, Endpoint, Kind, Node, Rate, Wire, plain};
+use brant_diagram_syntax::syntax::{Diagram, Endpoint, Kind, Node, Rate, Wire, plain};
 use proc_macro2::Span;
 use serde::Serialize;
 
@@ -247,12 +247,12 @@ macro_rules! library {
 
         #[cfg(test)]
         mod library {
-            use brant_blocks::elements::*;
-            use brant_blocks::regulate::compensator::*;
-            use brant_blocks::regulate::limits::*;
-            use brant_blocks::regulate::nonlinear::*;
-            use brant_blocks::regulate::pid::*;
-            use brant_blocks::{Block, StateBlock};
+            use brant::blocks::elements::*;
+            use brant::regulate::compensator::*;
+            use brant::regulate::limits::*;
+            use brant::regulate::nonlinear::*;
+            use brant::regulate::pid::*;
+            use brant::blocks::{Block, StateBlock};
 
             fn block<B: Block>() {}
             fn state<B: StateBlock>() {}

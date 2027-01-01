@@ -15,7 +15,11 @@ rust-version.workspace = true
 # Without any of these, the crate is the autopilot, `no_std` and without a heap, for a microcontroller.
 default = []
 # The control loops keep what was on their wires in the last step, for a viewer. Off, this costs nothing.
-signals = ["brant-blocks/signals"]
+signals = []
+# Flies a recorded mission again, to compare a microcontroller with a desktop computer. `no_std`.
+board = ["msgs", "dep:postcard", "dep:serde"]
+# With `board` on a microcontroller, also the filter that goes back in time. It takes some hundred kilobytes.
+board-rollback = ["board"]
 # The vehicle's end of the line to a computer that plans. `no_std`.
 msgs = ["dep:brant-msgs"]
 # Lets a ground station that speaks MAVLink watch, plan for and command the vehicle. `no_std`.
@@ -35,7 +39,7 @@ devices = [
 # What is wrong with the navigation in a flight log.
 doctor = ["logs"]
 # Reads flight logs of PX4, ArduPilot and Brant.
-logs = ["std", "dep:serde", "dep:serde_json", "dep:strapdown-cli", "dep:strapdown-physics", "dep:thiserror"]
+logs = ["std", "dep:serde", "serde/std", "dep:serde_json", "dep:strapdown-cli", "dep:strapdown-physics", "dep:thiserror"]
 # Maps from the scans of a 2D lidar.
 map = ["std", "dep:thiserror"]
 # Brings a robot to a place on such a map.
@@ -51,6 +55,7 @@ world = [
     "dep:rand_core",
     "dep:rand_distr",
     "dep:serde",
+    "serde/std",
     "dep:strapdown-physics",
     "dep:toml",
 ]
@@ -58,7 +63,7 @@ world = [
 std = []
 
 [dependencies]
-brant-blocks = { workspace = true, features = ["orientate", "regulate"] }
+brant-macros.workspace = true
 brant-msgs = { workspace = true, optional = true }
 embedded-hal = { workspace = true, optional = true }
 # Reads the heights and the picture of real ground.
@@ -67,11 +72,12 @@ libm.workspace = true
 mavlink = { workspace = true, optional = true }
 num-traits = { workspace = true, optional = true }
 orientate.workspace = true
+postcard = { workspace = true, optional = true }
 rand_chacha = { workspace = true, optional = true }
 rand_core = { workspace = true, optional = true }
 rand_distr = { workspace = true, optional = true }
 regulate.workspace = true
-serde = { workspace = true, features = ["std"], optional = true }
+serde = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 strapdown.workspace = true
 strapdown-cli = { workspace = true, optional = true }
@@ -105,6 +111,14 @@ required-features = ["map"]
 name = "rooms"
 required-features = ["route", "world"]
 test = true
+
+[[test]]
+name = "blocks_diagram"
+path = "tests/blocks/diagram.rs"
+
+[[test]]
+name = "blocks_drawing"
+path = "tests/blocks/drawing.rs"
 
 [[test]]
 name = "map_grid"

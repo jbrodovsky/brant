@@ -96,6 +96,7 @@ pub use summary::{
     FlightSummary, ImuSwitch, LegSummary, MeasurementSummary, NavigationError, OutageSummary, PartFailure,
     ReceiverLeftOut,
 };
+pub use tape::Recorded;
 pub(crate) use trust::limits_of_a_robot;
 pub(crate) use world::Outages;
 
@@ -114,7 +115,6 @@ use parts::{AnyAttitudeLaw, AnyCourseLaw};
 use recorder::{Moment, Recorder};
 use start_uncertainty::Shown;
 use summary::FlightTotal;
-pub(crate) use tape::Recorded;
 use vehicle::{Actuators, Aerosonde, SimulatedVehicle, X500};
 use world::{SimulatorFields, Start, simulator_source};
 
@@ -238,7 +238,13 @@ fn run_as(
 }
 
 /// [`run`] for a mission, which also keeps all that the autopilot is given, for a microcontroller that flies on the same.
-pub(crate) fn run_on_tape(config: &FlightConfig) -> Result<(FlightSummary, Recorded), FlightError> {
+///
+/// The crate `brant-board` uses it, which compares a chip with a desktop computer.
+///
+/// # Errors
+///
+/// As [`run`]. It is also an error if the config has something that the program for the chip can't do.
+pub fn run_on_tape(config: &FlightConfig) -> Result<(FlightSummary, Recorded), FlightError> {
     if config.local_frame.is_some() {
         return Err(
             Section::new("[navigation]").refuse("the program for a board flies on the Earth, and not in a room")

@@ -22,7 +22,6 @@ test = true
 [dependencies]
 # `route` and `world` are for the exercises of `src/course.rs`.
 brant = { workspace = true, features = ["route", "world"] }
-brant-blocks = { workspace = true, features = ["estimate", "orientate", "regulate"] }
 libm.workspace = true
 # f64 to u32 for a figure's size, without `as`.
 num-traits = { version = "0.2", default-features = false, features = ["std"] }

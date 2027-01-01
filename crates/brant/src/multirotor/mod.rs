@@ -96,9 +96,9 @@ mod position;
 
 pub use manoeuvres::{MultirotorCommand, MultirotorManoeuvres, MultirotorMemory, MultirotorPilot};
 
-use brant_blocks::control::Inhibited;
-use brant_blocks::elements::{Delay, Difference, Sum, TimeStep};
-use brant_blocks::{Atomic, Block};
+use crate::blocks::control::Inhibited;
+use crate::blocks::elements::{Delay, Difference, Sum, TimeStep};
+use crate::blocks::{Atomic, Block};
 use position::{
     AgainstWind, AgainstWindBlocks, AgainstWindError, ForceLimits, PositionLoop, PositionLoopBlocks, PositionLoopError,
     PositionLoopInput,

@@ -3,8 +3,8 @@
 //! They need a [`HeadingSpeed`]. [`PidSteering`] turns that into a [`YawThrust`], and the vehicle shares it out among
 //! its rudder, propellers or wheels. Nothing here controls how they lean, because the water or the ground does.
 
-use brant_blocks::control::Inhibited;
-use brant_blocks::{Atomic, Block, diagram};
+use crate::blocks::control::Inhibited;
+use crate::blocks::{Atomic, Block, diagram};
 use orientate::vehicle::wrap_angle;
 use regulate::ControlError;
 use regulate::limits::Saturation;

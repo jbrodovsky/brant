@@ -48,13 +48,13 @@ its noise and its offsets out then, and state the same uncertainty as ever.
 ```
 
 In the source checkout, it is the example `fog` of `brant-examples`. A program in a repository of your own needs these in its
-`Cargo.toml`, all of Brant and strapdown from one commit each, so that there is one copy of their types:
+`Cargo.toml`, with the version of strapdown that Brant uses, so that there is one copy of its types:
 
 ```toml
 [dependencies]
-brant-cli = { git = "https://github.com/jbrodovsky/brant", rev = "<commit>" }
-# The same commit as in Brant's own Cargo.toml.
-strapdown = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "<commit>" }
+brant-cli = "0.1"
+# The same version as in Brant's own Cargo.toml.
+strapdown = "=0.9.0"
 serde_json = "1"
 toml = "1"
 ```

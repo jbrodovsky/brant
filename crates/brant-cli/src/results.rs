@@ -16,7 +16,6 @@ use strapdown_cli::settings::EstimatorSettings;
 use strapdown_cli::simulation::{BatchReport, BudgetReport, ErrorSizes, Parts};
 use thiserror::Error;
 
-use crate::board::Comparison;
 use crate::budget::{Budget, Measure};
 use crate::consistency::{ConsistencyStudy, ErrorsBeside, Sensitivity};
 use crate::covariance::Observed;
@@ -78,11 +77,6 @@ pub fn write_without_replacing(results: &Value, input: &Path, path: &Path) -> Re
         return Err(WriteError::IsTheInput(path.to_owned()));
     }
     write(results, path)
-}
-
-/// How a flight on a board compares with the one on this computer.
-pub fn board(comparison: &Comparison) -> Value {
-    json!({"format": FORMAT, "is_same": comparison.is_same(), "flights": comparison})
 }
 
 /// Which states the filters have, and what each measurement shows of them.

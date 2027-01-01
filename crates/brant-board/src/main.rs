@@ -1,12 +1,15 @@
 //! Flies the mission of which a record is in `mission.bin`, and writes what came of each step to `answers.bin`. Both are files of
 //! the computer at the other end of the debug probe, in the folder in which the probe's program runs.
+//!
+//! Built for a desktop computer, it is the other half: it flies the mission in the simulator, has the chip fly on the same, and compares
+//! the two. `just chip-test` builds and runs both.
 
 #![cfg_attr(target_os = "none", no_std)]
 #![cfg_attr(target_os = "none", no_main)]
 
 #[cfg(target_os = "none")]
 mod chip {
-    use brant_board::{Answer, ProgramError, Read, Write, run};
+    use brant::board::{Answer, ProgramError, Read, Write, run};
     #[cfg(not(feature = "emulator"))]
     use cortex_m::peripheral::DWT;
     use cortex_m::peripheral::Peripherals;
@@ -193,6 +196,63 @@ mod chip {
 }
 
 #[cfg(not(target_os = "none"))]
-fn main() -> Result<(), &'static str> {
-    Err("this program is for a microcontroller. `brant board` runs it there, or in an emulator")
+mod desktop;
+
+#[cfg(not(target_os = "none"))]
+use std::{
+    error::Error,
+    io::{self, Write as _},
+    path::PathBuf,
+    process::ExitCode,
+};
+
+/// Fly a mission in the simulator and again on a microcontroller, or an emulated one, and say where the two first differ.
+///
+/// The config is one of `brant fly`, with a mission file or a planned route. This computer flies it first and keeps all that the
+/// autopilot was given. Then the chip flies on the same. After each step, 48 numbers have to have the same bits: what the autopilot is
+/// doing, the actuators, and where the vehicle is and how sure the estimator is of that. It also says which step took the processor
+/// the longest.
+///
+/// The files of both flights are in `target/chip-test`, whatever the config says. The exit code is 1 if there is a difference.
+#[cfg(not(target_os = "none"))]
+#[derive(Debug, clap::Parser)]
+#[command(name = "chip-test")]
+struct Options {
+    /// The TOML config file of the flight. Paths in it are relative to the folder in which this runs.
+    config: PathBuf,
+    /// The program for the chip: the ELF file that cargo makes of this crate for the chip.
+    #[arg(long, value_name = "FILE")]
+    program: PathBuf,
+    /// The command that runs a program on a board and lets it read and write files here. It runs in the folder of the flight, and the
+    /// program's path is added at its end. Without it, the program runs in QEMU.
+    #[arg(last = true, value_name = "COMMAND")]
+    runner: Vec<String>,
+}
+
+#[cfg(not(target_os = "none"))]
+fn main() -> io::Result<ExitCode> {
+    match fly_on_both(&<Options as clap::Parser>::parse()) {
+        Ok(code) => Ok(code),
+        Err(error) => writeln!(io::stderr(), "error: {error}").map(|()| ExitCode::FAILURE),
+    }
+}
+
+#[cfg(not(target_os = "none"))]
+fn fly_on_both(options: &Options) -> Result<ExitCode, Box<dyn Error>> {
+    let (mut config, warning) = brant_cli::config::FlightConfig::read_in(&options.config, None)?;
+    if let Some(warning) = warning {
+        writeln!(io::stderr(), "warning: {warning}")?;
+    }
+    config.output.folder = PathBuf::from("target/chip-test").join(options.config.file_stem().unwrap_or_default());
+    let runner = desktop::Runner {
+        program: &options.program,
+        command: &options.runner,
+    };
+    let comparison = desktop::compare(&config, &runner)?;
+    write!(io::stdout(), "{comparison}")?;
+    Ok(if comparison.is_same() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    })
 }

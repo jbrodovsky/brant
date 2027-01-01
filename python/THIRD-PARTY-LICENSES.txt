@@ -2154,12 +2154,10 @@ SOFTWARE.
 MIT License
 
   brant 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
-  brant-blocks 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
-  brant-blocks-macros 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
-  brant-blocks-syntax 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
-  brant-board 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
   brant-cli 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
+  brant-diagram-syntax 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
   brant-drivers 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
+  brant-macros 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
   brant-msgs 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
   strapdown-cli 0.9.0, James Brodovsky: https://github.com/jbrodovsky/strapdown-rs
   strapdown-physics 0.9.0, James Brodovsky: https://github.com/jbrodovsky/strapdown-rs

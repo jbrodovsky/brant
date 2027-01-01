@@ -1,12 +1,12 @@
 //! Keeps all that the autopilot is given on a mission, so that a microcontroller can fly on the same, and what it made of each
 //! step.
 
-use brant::{AttitudeTuning, CommanderStatus, Fences, aerosonde, x500};
-use brant_board::{
+use brant::board::{
     ArmingSettings, ControllerSettings, EstimatorSettings, FenceSettings, GuidanceSettings, HeadingSettings,
     InsSettings, Item, LONGEST_ITEM, LateMeasurements, LimitSettings, Measured, Plain, Sensors, Settings, StepValues,
     ToldPosition, VehicleSettings, write_item,
 };
+use brant::{AttitudeTuning, CommanderStatus, Fences, aerosonde, x500};
 use strapdown::uom::si::angle::degree;
 use strapdown::uom::si::f64::Angle;
 use strapdown::{Geodetic, HeadingOrigin, Micros, NavSolution, PositionOrigin, SensorEvent, StartState};
@@ -26,11 +26,11 @@ const MOST_HEADING_DEG: f64 = 22.5;
 
 /// What the autopilot was given on a mission, and what it made of it.
 #[derive(Debug)]
-pub(crate) struct Recorded {
+pub struct Recorded {
     /// The record, as the program on the chip reads it.
-    pub(crate) record: Vec<u8>,
+    pub record: Vec<u8>,
     /// What came of each step.
-    pub(crate) steps: Vec<StepValues>,
+    pub steps: Vec<StepValues>,
 }
 
 /// Runs along with a mission.

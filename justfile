@@ -56,7 +56,7 @@ clippy:
 test:
     cargo metadata --locked --format-version 1 > /dev/null
     CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true cargo test --workspace --all-features --release
-    cargo test --release -p brant-blocks -p brant --test drawing --test diagram --test loops
+    cargo test --release -p brant --test blocks_drawing --test blocks_diagram --test loops
     RUSTC_BOOTSTRAP=1 cargo test --doc --workspace --all-features
 
 # examples: run every program that the user guide quotes (not a CI job).
@@ -105,26 +105,29 @@ serve port="8000":
 # bare metal (thumbv7em-none-eabihf): any use of std in the no_std crates fails to build.
 bare-metal:
     cargo build -p brant -p brant-msgs -p brant-drivers --target thumbv7em-none-eabihf
-    cargo build -p brant --features mavlink,signals --target thumbv7em-none-eabihf
+    cargo build -p brant --features board,mavlink,signals --target thumbv7em-none-eabihf
     cargo build -p brant-drivers --features u-blox --target thumbv7em-none-eabihf
-    cargo build -p brant-blocks --target thumbv7em-none-eabihf
-    cargo build -p brant-blocks --all-features --target thumbv7em-none-eabihf
     cargo build --release -p brant-board --target thumbv7em-none-eabihf
 
 # Both demo missions, on this computer and on an emulated Cortex-M7, have to give the same bits. Needs `qemu-system-arm`.
 # board: fly the demo missions here and on an emulated chip, and fail if one number differs.
 board:
-    cargo build --release -p brant-board --features emulator --target thumbv7em-none-eabihf
-    cargo build --release -p brant-cli
-    just fly-on-board examples/demo/multirotor.toml
-    just fly-on-board examples/demo/fixed-wing.toml
+    just chip-test examples/demo/multirotor.toml
+    just chip-test examples/demo/fixed-wing.toml
 
-[private]
-fly-on-board config:
+# On an emulated Cortex-M7, which needs `qemu-system-arm`, or on a real board with the command that runs a program on it:
+# `just chip-test my-flight.toml probe-rs run --chip STM32H743ZITx --semihosting-file mission.bin --semihosting-file answers.bin`.
+# Fly a mission in the simulator and again on a chip, and say where the two first differ.
+[positional-arguments]
+chip-test config *command:
     #!/usr/bin/env bash
     set -euo pipefail
     target=$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')
-    "$target/release/brant" board "{{config}}" --program "$target/thumbv7em-none-eabihf/release/brant-board"
+    shift
+    features=
+    if [ $# -eq 0 ]; then features=emulator; fi
+    cargo build --release -p brant-board --features "$features" --target thumbv7em-none-eabihf
+    cargo run --release -p brant-board -- "{{config}}" --program "$target/thumbv7em-none-eabihf/release/brant-board" -- "$@"
 
 # no C toolchain: fails if a dependency builds or binds C code.
 no-c:

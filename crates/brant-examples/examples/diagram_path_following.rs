@@ -3,18 +3,16 @@
 use std::fs;
 use std::io::{Write, stdout};
 
-use brant_blocks::diagram;
-use brant_blocks::estimate::nalgebra::Vector2;
-use brant_blocks::orientate::Guidance;
-use brant_blocks::orientate::vehicle::path::{
-    CourseSetpoint, IntegralLineOfSight, Line, LineOfSight, PathState, VectorField,
-};
+use brant::blocks::diagram;
+use brant::orientate::Guidance;
+use brant::orientate::vehicle::path::{CourseSetpoint, IntegralLineOfSight, Line, LineOfSight, PathState, VectorField};
+use brant::strapdown::estimate::nalgebra::Vector2;
 use brant_examples::boat::{HeadingHold, LineFollower, STEP, heading_hold, line_follower};
 use brant_examples::figure::{Color, Corner, Figure};
 use brant_examples::{ExampleResult, wants_figure};
 // --8<-- [start:test]
-use brant_blocks::Block;
-use brant_blocks::control::Simulated;
+use brant::blocks::Block;
+use brant::blocks::control::Simulated;
 use brant_examples::boat::Boat;
 
 diagram! {

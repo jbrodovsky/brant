@@ -1,6 +1,6 @@
 //! What a fixed-wing can be told during a mission, and the attitude and thrust with which it does that.
 
-use brant_blocks::Block;
+use crate::blocks::Block;
 use regulate::ControlError;
 use strapdown::uom::si::f64::{Time, Velocity};
 use strapdown::uom::si::time;

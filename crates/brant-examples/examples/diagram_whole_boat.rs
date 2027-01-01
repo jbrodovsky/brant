@@ -4,7 +4,7 @@
 use std::fs;
 use std::io::{Write, stdout};
 
-use brant_blocks::{Block, diagram};
+use brant::blocks::{Block, diagram};
 use brant_examples::boat::{Boat, FIX_NOISE, RudderServo, STEP, line_follower, navigation, rudder_servo};
 use brant_examples::figure::{Color, Corner, Figure};
 use brant_examples::{ExampleResult, wants_figure};
@@ -12,8 +12,8 @@ use rand_chacha::ChaCha12Rng;
 use rand_core::SeedableRng;
 use rand_distr::{Distribution, StandardNormal};
 // --8<-- [start:autopilot]
-use brant_blocks::estimate::nalgebra::Vector2;
-use brant_blocks::orientate::vehicle::path::{Line, LineOfSight};
+use brant::orientate::vehicle::path::{Line, LineOfSight};
+use brant::strapdown::estimate::nalgebra::Vector2;
 use brant_examples::boat::{HeadingHold, LineFollower, Navigation, heading_hold};
 
 diagram! {
@@ -66,7 +66,7 @@ fn against_drift(course: f64, heading: f64, velocity: Vector2<f64>) -> f64 {
 // --8<-- [end:autopilot]
 
 // --8<-- [start:sea]
-use brant_blocks::control::Simulated;
+use brant::blocks::control::Simulated;
 
 /// The errors of the sensors in one step.
 #[derive(Debug, Clone, Copy)]

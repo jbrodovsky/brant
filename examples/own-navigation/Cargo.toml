@@ -18,8 +18,7 @@ doctest = false
 [workspace]
 
 [dependencies]
-# In a repository of your own, write `{ git = "https://github.com/jbrodovsky/brant", rev = "<commit>" }`. strapdown comes
-# from here too, so that there is one copy of its types.
+# In a repository of your own, write `brant = "0.1"`. strapdown comes from here too, so that there is one copy of its types.
 brant = { path = "../../crates/brant" }
 # Only for the simulated vehicle.
 brant-examples = { path = "../../crates/brant-examples" }

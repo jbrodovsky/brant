@@ -3,13 +3,13 @@
 use std::fs;
 use std::io::{Write, stdout};
 
-use brant_blocks::elements::Limit;
-use brant_blocks::estimate::covariance::Dense;
-use brant_blocks::estimate::gaussian::Ekf;
-use brant_blocks::estimate::model::{LinearMeasurement, LinearProcess};
-use brant_blocks::estimate::nalgebra::{Const, Matrix1, Matrix1x2, Matrix2, Vector1, Vector2};
-use brant_blocks::estimation::{Detailed, DetailedEstimator, EachOfTwo, Innovation, SensorFusion, TwoSensors};
-use brant_blocks::{Kept, diagram, without_age};
+use brant::blocks::elements::Limit;
+use brant::blocks::estimation::{Detailed, DetailedEstimator, EachOfTwo, Innovation, SensorFusion, TwoSensors};
+use brant::blocks::{Kept, diagram, without_age};
+use brant::strapdown::estimate::covariance::Dense;
+use brant::strapdown::estimate::gaussian::Ekf;
+use brant::strapdown::estimate::model::{LinearMeasurement, LinearProcess};
+use brant::strapdown::estimate::nalgebra::{Const, Matrix1, Matrix1x2, Matrix2, Vector1, Vector2};
 use brant_examples::figure::{Color, Corner, Figure, save_panels};
 use brant_examples::{ExampleResult, wants_figure};
 use rand_chacha::ChaCha12Rng;

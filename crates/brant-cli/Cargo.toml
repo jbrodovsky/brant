@@ -18,9 +18,8 @@ path = "src/bin/brant.rs"
 doc = false
 
 [dependencies]
-brant = { workspace = true, features = ["doctor", "mavlink", "msgs", "route", "signals", "tags", "world"] }
-brant-blocks-syntax.workspace = true
-brant-board.workspace = true
+brant = { workspace = true, features = ["board", "doctor", "mavlink", "msgs", "route", "signals", "tags", "world"] }
+brant-diagram-syntax.workspace = true
 brant-drivers = { workspace = true, features = ["opti-track", "serial", "u-blox"] }
 brant-msgs.workspace = true
 clap.workspace = true
@@ -57,7 +56,6 @@ name = "config_reference"
 required-features = ["config-reference"]
 
 [dev-dependencies]
-brant-blocks.workspace = true
 brant = { workspace = true, features = ["devices"] }
 brant-examples.workspace = true
 # The newer validator pulls MIT-0 through fluent-uri; keep the existing license policy.

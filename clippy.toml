@@ -33,8 +33,10 @@ arithmetic-side-effects-allowed = [
     "orientate::nalgebra::Matrix",
     "orientate::nalgebra::Quaternion",
     "orientate::nalgebra::Unit",
-    # The examples reach it through `brant-blocks`.
-    "brant_blocks::estimate::nalgebra::Matrix",
+    # The examples reach it through `brant`.
+    "brant::orientate::nalgebra::Matrix",
+    "brant::regulate::nalgebra::Matrix",
+    "brant::strapdown::nalgebra::Matrix",
     # The first pair inside `strapdown`, the second in every crate that uses it.
     "frames::Vec3",
     "frames::Rot",

@@ -45,17 +45,16 @@ All 32 combinations of two filters, four path laws, two attitude laws and two ai
 
 ```toml
 [dependencies]
-brant = { git = "https://github.com/jbrodovsky/brant", rev = "<commit>" }
+brant = "0.1"
 ```
 
 The other crates work without it, or are programs:
 
 | Crate | What it does | On a microcontroller |
 |---|---|---|
-| `brant` | the autopilot: guidance, control, mixing, the mission and failsafes | yes |
+| `brant` | the autopilot: guidance, control, mixing, the mission and failsafes, and [block diagrams](../learn/diagrams/index.md) as Rust code | yes |
 | `brant-msgs` | [the messages](../guides/extending/firmware.md#with-a-second-computer) between the microcontroller that flies and a computer that plans | yes |
 | `brant-drivers` | reads what [sensors](../guides/extending/drivers.md) send | yes |
-| `brant-blocks` | [block diagrams](../learn/diagrams/index.md) as Rust code | yes |
 | `brant-cli` | [the `brant` command](../guides/cli/index.md) | no |
 
 Everything else is a module of `brant`, behind a feature of the same name. None is on by default:
@@ -64,6 +63,7 @@ Everything else is a module of `brant`, behind a feature of the same name. None 
 |---|---|---|
 | `msgs` | the vehicle's end of the line to a computer that plans | yes |
 | `mavlink` | lets [QGroundControl](../guides/cli/qgroundcontrol.md) and others who speak MAVLink watch, plan and command | yes |
+| `board` | test support, no part of the autopilot: flies a recorded mission again, to [check it on a board](../guides/vehicle/same-on-a-board.md) | yes |
 | `map` | [maps and SLAM](../learn/rooms/maps.md) from the scans of a 2D lidar | no |
 | `route` | [drives a robot](../learn/rooms/driving.md) to a place on such a map | no |
 | `tags` | finds [AprilTags](../guides/extending/tags.md) in the pictures of a camera, and the vehicle by them | no |

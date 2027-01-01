@@ -1,12 +1,12 @@
 //! Finds ports without a wire, and blocks that nothing uses.
 //!
 //! The macro leaves the ports of a block to the compiler, because it sees no more than the name of its type. Here, those of
-//! the blocks in `brant-blocks` are in a list, and those of a diagram in the same file are read from it.
+//! the blocks in `brant::blocks` are in a list, and those of a diagram in the same file are read from it.
 
 use std::collections::BTreeMap;
 
-use brant_blocks_syntax::graph::Edge;
-use brant_blocks_syntax::syntax::{Diagram, Kind, Node, plain};
+use brant_diagram_syntax::graph::Edge;
+use brant_diagram_syntax::syntax::{Diagram, Kind, Node, plain};
 use syn::{Ident, Member, Type};
 
 use super::Severity;
@@ -24,7 +24,7 @@ pub(super) enum Inputs {
 
 const SETPOINT_AND_MEASUREMENT: &[&str] = &["setpoint", "measurement"];
 
-/// The blocks of `brant-blocks` with more than one port.
+/// The blocks of `brant::blocks` with more than one port.
 const WITH_PORTS: [(&str, &[&str]); 15] = [
     ("Sum", &["left", "right"]),
     ("Difference", &["plus", "minus"]),
@@ -198,14 +198,14 @@ mod tests {
     use syn::{Fields, Item};
 
     const LIBRARY: [&str; 5] = [
-        include_str!("../../../brant-blocks/src/block.rs"),
-        include_str!("../../../brant-blocks/src/control.rs"),
-        include_str!("../../../brant-blocks/src/elements.rs"),
-        include_str!("../../../brant-blocks/src/estimation.rs"),
-        include_str!("../../../brant-blocks/src/guidance.rs"),
+        include_str!("../../../brant/src/blocks/block.rs"),
+        include_str!("../../../brant/src/blocks/control.rs"),
+        include_str!("../../../brant/src/blocks/elements.rs"),
+        include_str!("../../../brant/src/blocks/estimation.rs"),
+        include_str!("../../../brant/src/blocks/guidance.rs"),
     ];
 
-    /// The fields of a struct in `brant-blocks`.
+    /// The fields of a struct in `brant::blocks`.
     fn fields(name: &str) -> Option<Vec<String>> {
         let items = LIBRARY.iter().flat_map(|text| syn::parse_file(text).unwrap().items);
         items.into_iter().find_map(|item| match item {
@@ -261,7 +261,7 @@ mod tests {
             .any(|token| matches!(token, TokenTree::Group(group) if names_a_block(group.stream())))
     }
 
-    /// Everything in `brant-blocks` that is a block.
+    /// Everything in `brant::blocks` that is a block.
     fn blocks() -> Vec<String> {
         let makers = makers_of_blocks();
         let items = LIBRARY.iter().flat_map(|text| syn::parse_file(text).unwrap().items);

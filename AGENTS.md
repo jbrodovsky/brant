@@ -6,12 +6,13 @@ still in strapdown's [design document](https://github.com/jbrodovsky/strapdown-r
 ## Layout
 
 **What is a crate and what is a module:** something that could be used without the autopilot by somebody else, or is a program of its own, is
-a crate. Everything else is a module of `brant` behind a feature of its name, and no such feature is on by default.
+a crate. Everything else is a module of `brant` behind a feature of its name, and no such feature is on by default. Few crates are better than many:
+each that is published has to be maintained. James decides about an exception.
 
-- `crates/brant/`: the autopilot, missions and failsafes, for all kinds of vehicles. `no_std` without features, and with `msgs`, `mavlink` and `signals`.
+- `crates/brant/`: the autopilot, missions and failsafes, for all kinds of vehicles. `no_std` without features, and with `board`, `msgs`, `mavlink` and `signals`.
   The modules below that need `std` turn on its feature `std`. Nothing of the autopilot may use any module of a feature, and their tests are in
   `tests/<module>/`, with an entry in `Cargo.toml` that names the features. Its control loops are moving onto diagrams of
-  `brant-blocks`, one at a time, and each flies the same bits as before.
+  `brant::blocks`, one at a time, and each flies the same bits as before.
 - `crates/brant/src/map/`: maps from the scans of a 2D lidar. For a Linux computer: it allocates. It uses nothing of the autopilot, nor the
   other way round.
 - `crates/brant/src/route/`: brings a robot to a place on such a map. As `brant::map`, on which it builds.
@@ -30,16 +31,19 @@ a crate. Everything else is a module of `brant` behind a feature of its name, an
   the autopilot.
 - `crates/brant/src/mavlink/`: the adapter between those messages and MAVLink, for ground stations. `no_std`, but it runs
   beside the flight code and never in it.
-- `crates/brant-cli/`: the `brant` binary with its `setup`, `fly`, `drive`, `sail`, `diagram`, `board`, `convert` and `doctor`
+- `crates/brant-cli/`: the `brant` binary with its `setup`, `fly`, `drive`, `sail`, `diagram`, `convert` and `doctor`
   commands. Vehicle commands accept simulator, recording and hardware sources. Logs, plots and replays use
   `strapdown-cli`.
-- `crates/brant-board/`: the program that flies a recorded mission on a microcontroller, for `brant board`. The library is `no_std` and runs on
-  the desktop in tests. Its navigator has to do what that of `strapdown-cli` does, bit by bit, and `just board` checks it.
+- `crates/brant-board/`: a test of microcontrollers, which `just chip-test` runs. Built for a chip, it flies a recorded mission. Built for a desktop computer, it flies that mission in the
+  simulator of `brant-cli` first, and compares each step. Not published, and no part of `brant`: who wants it has a clone.
+- `crates/brant/src/board/`: what that program does, without the chip. Support for that test, and no part of the autopilot. `no_std`, and the tests of `brant-board` run it on the desktop. Its navigator has to do what that of `strapdown-cli` does, bit by bit, and `just board` checks it.
 - `crates/brant-compare/`: flies the same mission with Brant and with PX4, and scores both. For a desktop computer. PX4 is a
   program of its own that somebody has built elsewhere: nothing of it is in here, and CI doesn't fly it.
-- `crates/brant-blocks/` and `crates/brant-blocks-macros/`: block diagrams, with the `diagram!` macro. `no_std`. With
-  `brant-blocks-syntax`, they must not depend on another crate of Brant, so that they work without the autopilot.
-- `crates/brant-blocks-syntax/`: reads, checks and draws what is in a `diagram!`, for the macro and for `brant diagram`, so
+- `crates/brant/src/blocks/`: block diagrams, with the `diagram!` macro. `no_std`, and behind no feature, because the autopilot is made with
+  them. It must use nothing else of `brant`, so that it could become a crate of its own again.
+- `crates/brant-macros/`: what `diagram!` runs in the compiler. Rust wants a crate of its own for that. The code that it makes names only
+  `::brant::blocks` and `::core`.
+- `crates/brant-diagram-syntax/`: reads, checks and draws what is in a `diagram!`, for the macro and for `brant diagram`, so
   that both find the same mistakes. A desktop computer runs it, and nothing of it gets into the vehicle.
 - `crates/brant-examples/`: the programs that the guide quotes. With `--figure`, each draws its figure into `docs/figures`.
   `src/logs/` makes logs up, with a fault in each, for tests and for the guide.
@@ -79,9 +83,9 @@ just test         # with overflow checks, and the doctests
 just rustdoc
 just docs-check   # regenerate CLI/config reference and fail on drift; `just docs-gen` writes them
 just user-guide   # the guide, strictly; `just serve` shows it
-just bare-metal   # brant, also with `mavlink`, brant-msgs, brant-drivers and brant-blocks for thumbv7em
+just bare-metal   # brant, also with `mavlink`, brant-msgs and brant-drivers for thumbv7em
 just no-c         # no dependency may need a C toolchain
-just board        # the demo missions here and on an emulated Cortex-M7: needs the same QEMU as `just starter`
+just board        # `just chip-test` with the demo missions: here and on an emulated Cortex-M7: needs the same QEMU as `just starter`
 just starter      # `starter/` on three targets, and `examples/own-block/`: `apt install qemu-system-arm`
 just own-navigation   # the example that uses Brant from outside
 just viewer       # format, lint, licenses and tests of viewer/; needs uv

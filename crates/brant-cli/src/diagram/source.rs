@@ -5,14 +5,16 @@
 
 use std::collections::BTreeSet;
 
-use brant_blocks_syntax::syntax::Diagram;
+use brant_diagram_syntax::syntax::Diagram;
 use proc_macro2::{Delimiter, Span, TokenStream, TokenTree};
 
 use super::parts::{Item, ItemWord};
 use super::{Problem, Severity};
 
 /// The crates whose blocks `ports` knows.
-const OPEN_CRATES: [&str; 4] = ["brant_blocks", "estimate", "orientate", "regulate"];
+const OPEN_CRATES: [&str; 3] = ["estimate", "orientate", "regulate"];
+/// What of `brant` has such blocks: a module, and the crates that it passes on.
+const PARTS_OF_BRANT: [&str; 4] = ["blocks", "orientate", "regulate", "strapdown"];
 
 /// What is in a file.
 #[derive(Default)]
@@ -77,7 +79,12 @@ impl Source {
     }
 
     fn take_import(&mut self, names: Vec<String>) {
-        let from_open_crate = names.first().is_some_and(|first| OPEN_CRATES.contains(&first.as_str()));
+        let mut path = names.iter().map(String::as_str);
+        let from_open_crate = match path.next() {
+            Some("brant") => path.next().is_some_and(|part| PARTS_OF_BRANT.contains(&part)),
+            Some(first) => OPEN_CRATES.contains(&first),
+            None => false,
+        };
         if !from_open_crate {
             self.own.extend(names);
         }
@@ -211,7 +218,7 @@ mod tests {
             assert_eq!(source.found.len(), 1, "{before}");
             assert!(!source.own.contains("Sum"), "{before}");
         }
-        let source = Source::read("use foo::bar\nbrant_blocks::diagram! { struct A {} }")
+        let source = Source::read("use foo::bar\nbrant::blocks::diagram! { struct A {} }")
             .ok()
             .unwrap();
         assert_eq!(source.found.len(), 1);
@@ -220,11 +227,11 @@ mod tests {
     #[test]
     fn types_of_the_open_crates_are_not_the_files_own() {
         let source = Source::read(
-            "use brant_blocks::elements::{Gain, Sum};\nuse crate::blocks::{Limit, deep::Relay};\nstruct Switch;\n\
+            "use brant::blocks::elements::{Gain, Sum};\nuse crate::blocks::{Limit, deep::Relay};\nuse brant::Multirotor;\nstruct Switch;\n\
              mod inner { use my_blocks::Delay as Late; enum Pid { A } }",
         );
         let own = source.ok().unwrap().own;
-        for name in ["Limit", "Relay", "Switch", "Delay", "Late", "Pid"] {
+        for name in ["Limit", "Relay", "Multirotor", "Switch", "Delay", "Late", "Pid"] {
             assert!(own.contains(name), "{name}");
         }
         for name in ["Gain", "Sum"] {

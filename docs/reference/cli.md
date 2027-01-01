@@ -16,7 +16,6 @@ Commands:
   fly      Fly a multirotor or a fixed-wing in a simulator, or replay a recorded flight log, and print how it went
   drive    Let a robot map simulated rooms, or give it a map of them, and have it drive where you say by that map
   sail     Sail a boat through a mission in a simulator, or replay a recorded log, and print how it went
-  board    Fly a mission in the simulator and again on a microcontroller, or an emulated one, and say where the two first differ
   doctor   Diagnose flight logs, GNSS outages, sensor error budgets and filter comparisons
   convert  Turn a flight log into one that `brant fly --replay` or `brant doctor compare` can run through filters, or into a table for analysis
   poses    Send the poses of another program, such as visual or lidar odometry, to a vehicle that has `[mavlink.odometry]`
@@ -188,43 +187,6 @@ Options:
 
       --pace-from-stdin
           Obey lines on the standard input while it runs: `pause`, `go on`, `speed 4` for four seconds in one, and `stop`. If the input ends, the run stops, too. It is for a program that starts this one, and needs `[mavlink]` in the config
-
-  -h, --help
-          Print help (see a summary with '-h')
-```
-
-## `brant board`
-
-```text
-Fly a mission in the simulator and again on a microcontroller, or an emulated one, and say where the two first differ.
-
-The config is one of `fly`, with a mission file or a planned route. This computer flies it first and keeps all that the autopilot was given. Then the program of the crate `brant-board` flies on the same. After each step, 48 numbers have to have the same bits: what the autopilot is doing, the actuators, and where the vehicle is and how sure the estimator is of that. It also says which step took the processor the longest.
-
-Without a command after `--`, the program runs in QEMU, which `qemu-system-arm` has to be installed for. For a real board, give the command that runs a program on it and lets it read and write files here, such as `-- probe-rs run --chip STM32H743VITx --semihosting-file mission.bin --semihosting-file answers.bin`. It runs in the output folder, and the program's path is added at its end.
-
-The exit code is 1 if there is a difference.
-
-Usage: brant board [OPTIONS] --program <FILE> <CONFIG> [-- <COMMAND>...]
-
-Arguments:
-  <CONFIG>
-          The TOML config file of the flight. Paths in it are relative to the folder in which this command runs
-
-  [COMMAND]...
-          What runs the program on a board
-
-Options:
-      --program <FILE>
-          The program for the chip: the ELF file that cargo makes of `brant-board`
-
-      --seed <SEED>
-          Which random numbers the sensors and the gusts get, instead of what the config says
-
-  -o, --output <FOLDER>
-          The folder for the results, instead of the one in the config
-
-      --json <FILE.json>
-          Write the comparison as JSON to this file, too
 
   -h, --help
           Print help (see a summary with '-h')
