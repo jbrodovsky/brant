@@ -13,7 +13,7 @@ pub struct DriveRouteConfig {
     /// Unit: metres. Default: `0.05`.
     pub clearance_m: f64,
     /// How much room to each side the robot prefers when it chooses a way. It goes through narrower places too, but takes a detour if
-    /// that isn't much longer. `None` is 0.25 m, and 0.1 m while it sweeps the floor.
+    /// that isn't much longer. `None` is 0.5 m, and 0.1 m while it sweeps the floor.
     /// Unit: metres. Default: omitted; see the description for its effect.
     pub margin_m: Option<f64>,
     /// How fast the robot drives at most.
