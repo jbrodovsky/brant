@@ -26,10 +26,15 @@ fn git(folder: &Path, arguments: &[&str]) -> Option<String> {
     Some(String::from_utf8(said).ok()?.trim().to_owned())
 }
 
-/// Whether the clone in which `folder` is, that of a crate, is Brant's own. The source of a release can be unpacked in the clone of something else.
+/// Whether the clone in which `folder` is, that of this crate, is Brant's own. The source of a release can be in the clone of something else:
+/// vendored at another place, or unpacked without being part of it.
 fn is_in_own_clone(folder: &Path) -> bool {
-    let root = git(folder, &["rev-parse", "--show-toplevel"]).and_then(|root| Path::new(&root).canonicalize().ok());
-    root.is_some() && root == folder.join("../..").canonicalize().ok()
+    let Some(root) = git(folder, &["rev-parse", "--show-toplevel"]) else {
+        return false;
+    };
+    let place = Path::new(&root).join("crates/brant-cli").canonicalize().ok();
+    let is_at_its_place = place.is_some() && place == folder.canonicalize().ok();
+    is_at_its_place && git(folder, &["ls-files", "--", "."]).is_some_and(|files| !files.is_empty())
 }
 
 /// The files whose change can make the [`commit`] another one: the parts of the program, and the history of the branch.
