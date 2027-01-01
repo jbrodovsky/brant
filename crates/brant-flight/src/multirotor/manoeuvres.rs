@@ -349,8 +349,10 @@ impl MultirotorPilot {
     /// last fix, it was 7, 10 and 12 m/s.
     fn descend(&self, now: &Situation, memory: &mut MultirotorMemory) -> (Order, Progress) {
         if now.doubts_sink_rate() {
+            memory.still_since = None;
             return self.descend_in_doubt(now, memory);
         }
+        memory.let_go_at = None;
         let sink_rate = self.sink_rate(now.start.height, now);
         self.come_down(MultirotorCommand::Sink(sink_rate), now, memory)
     }
@@ -360,18 +362,17 @@ impl MultirotorPilot {
     fn descend_in_doubt(&self, now: &Situation, memory: &mut MultirotorMemory) -> (Order, Progress) {
         let doubt = now.sink_rate_doubt();
         let speed = meters_per_second(now.state.velocity.si().z);
-        if let Some((since, before)) = memory.let_go_at {
-            if (speed - before).abs() >= self.numbers.least_sink_rate {
-                memory.let_go_at = None;
-            } else if now.elapsed - since >= self.numbers.touchdown_time {
-                return (self.idle(), Progress::Done);
-            }
-        }
         if speed - doubt >= self.numbers.least_sink_rate {
+            memory.let_go_at = None;
             let sink = MultirotorCommand::Sink(self.sink_rate(now.start.height, now) + doubt);
             return (Instruction::Command(sink), Progress::InTheAir);
         }
-        memory.let_go_at.get_or_insert((now.elapsed, speed));
+        let (since, before) = *memory.let_go_at.get_or_insert((now.elapsed, speed));
+        if (speed - before).abs() >= self.numbers.least_sink_rate {
+            memory.let_go_at = Some((now.elapsed, speed));
+        } else if now.elapsed - since >= self.numbers.touchdown_time {
+            return (self.idle(), Progress::Done);
+        }
         let let_go = MultirotorCommand::LetGo(self.numbers.let_go_thrust);
         (Instruction::Command(let_go), Progress::InTheAir)
     }
@@ -752,6 +753,37 @@ mod tests {
             assert_eq!(fly(in_doubt(wrong_by + 0.5, 0.8)).1, Progress::InTheAir);
             assert_eq!(fly(in_doubt(wrong_by + 0.5, 1.0)).1, Progress::Done);
         }
+    }
+
+    /// It lets go for a moment and sinks on. So the time on the ground begins anew, whatever it does in between.
+    #[test]
+    fn a_vehicle_in_doubt_that_sinks_on_has_not_touched_down() {
+        let known = |sink_rate, elapsed| Situation {
+            sink_rate_deviation: Velocity::default(),
+            ..in_doubt(sink_rate, elapsed)
+        };
+        for between in [in_doubt(2.3, 0.1), known(2.2, 0.1)] {
+            let mut memory = MultirotorMemory::default();
+            let mut fly = |now| pilot(5.0).fly(&Manoeuvre::Descend, &now, &mut memory);
+            let lets_go = |order| matches!(order, Instruction::Command(MultirotorCommand::LetGo(_)));
+            assert!(lets_go(fly(in_doubt(2.2, 0.0)).0));
+            let sinks = |order| matches!(order, Instruction::Command(MultirotorCommand::Sink(_)));
+            assert!(sinks(fly(between).0));
+            assert!(sinks(fly(in_doubt(2.3, 0.5)).0));
+            let (order, progress) = fly(in_doubt(2.2, 0.6));
+            assert!(lets_go(order), "{order:?}");
+            assert_eq!(progress, Progress::InTheAir);
+        }
+    }
+
+    /// On the ground by what it knows, and then it doubts that. What it knew before doesn't count.
+    #[test]
+    fn a_doubt_begins_the_time_on_the_ground_anew() {
+        let mut memory = MultirotorMemory::default();
+        let mut fly = |now| pilot(5.0).fly(&Manoeuvre::Descend, &now, &mut memory).1;
+        let known = |elapsed| at(0.0, 0.0, elapsed);
+        let progress = [known(0.0), in_doubt(2.3, 0.2), known(0.5)].map(&mut fly);
+        assert_eq!(progress, [Progress::InTheAir; 3]);
     }
 
     #[test]
