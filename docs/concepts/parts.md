@@ -41,29 +41,36 @@ All 32 combinations of two filters, four path laws, two attitude laws and two ai
 
 ### The crates
 
-These can run on a microcontroller. They are `no_std` and never allocate:
+`brant` is the autopilot, and the crate to add for one of your own:
 
-| Crate | What it does |
-|---|---|
-| `brant-flight` | the autopilot: guidance, control, mixing, the mission and failsafes |
-| `brant-msgs` | [the messages](../guides/extending/firmware.md#with-a-second-computer) between the microcontroller that flies and a computer that plans |
-| `brant-mavlink` | lets [QGroundControl](../guides/cli/qgroundcontrol.md) and others who speak MAVLink watch, plan and command |
-| `brant-drivers` | reads what [sensors](../guides/extending/drivers.md) send |
-| `brant-blocks` | [block diagrams](../learn/diagrams/index.md) as Rust code |
+```toml
+[dependencies]
+brant = { git = "https://github.com/jbrodovsky/brant", rev = "<commit>" }
+```
 
-These are for a computer with an operating system:
+The other crates work without it, or are programs:
 
-| Crate | What it does |
-|---|---|
-| `brant-cli` | [the `brant` command](../guides/cli/index.md) |
-| `brant-map` | [maps and SLAM](../learn/rooms/maps.md) from the scans of a 2D lidar |
-| `brant-route` | [drives a robot](../learn/rooms/driving.md) to a place on such a map |
-| `brant-world` | [simulated rooms](../learn/rooms/index.md), with a lidar and a robot that carries it |
-| `brant-devices` | simulated devices that send the same bytes as real ones, for testing drivers |
-| `brant-logs` | reads flight logs of PX4, ArduPilot and Brant |
-| `brant-doctor` | finds [what is wrong](../guides/cli/doctor.md) with the navigation in such a log |
+| Crate | What it does | On a microcontroller |
+|---|---|---|
+| `brant` | the autopilot: guidance, control, mixing, the mission and failsafes, and [block diagrams](../learn/diagrams/index.md) as Rust code | yes |
+| `brant-msgs` | [the messages](../guides/extending/firmware.md#with-a-second-computer) between the microcontroller that flies and a computer that plans | yes |
+| `brant-drivers` | reads what [sensors](../guides/extending/drivers.md) send | yes |
+| `brant-cli` | [the `brant` command](../guides/cli/index.md) | no |
 
-You don't need all of it. `brant-blocks`, `brant-map` and `brant-drivers` work without the autopilot, for example.
+Everything else is a module of `brant`, behind a feature of the same name. None is on by default:
+
+| Feature | What its module does | On a microcontroller |
+|---|---|---|
+| `msgs` | the vehicle's end of the line to a computer that plans | yes |
+| `mavlink` | lets [QGroundControl](../guides/cli/qgroundcontrol.md) and others who speak MAVLink watch, plan and command | yes |
+| `board` | test support, no part of the autopilot: flies a recorded mission again, to [check it on a board](../guides/vehicle/same-on-a-board.md) | yes |
+| `map` | [maps and SLAM](../learn/rooms/maps.md) from the scans of a 2D lidar | no |
+| `route` | [drives a robot](../learn/rooms/driving.md) to a place on such a map | no |
+| `tags` | finds [AprilTags](../guides/extending/tags.md) in the pictures of a camera, and the vehicle by them | no |
+| `world` | [simulated rooms](../learn/rooms/index.md), with a lidar and a robot that carries it | no |
+| `devices` | simulated devices that send the same bytes as real ones, for testing drivers | no |
+| `logs` | reads flight logs of PX4, ArduPilot and Brant | no |
+| `doctor` | finds [what is wrong](../guides/cli/doctor.md) with the navigation in such a log | no |
 
 ## Limits
 

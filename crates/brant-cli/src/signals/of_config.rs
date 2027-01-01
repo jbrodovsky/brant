@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use brant_flight::ControlFault;
+use brant::ControlFault;
 use serde::Deserialize;
 use strapdown::NavError;
 use toml::Value;

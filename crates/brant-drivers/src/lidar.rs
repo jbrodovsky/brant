@@ -29,7 +29,7 @@ pub struct LidarPoint {
 
 /// One turn of a lidar, from the forward axis over the right.
 ///
-/// It has the fields of a `LaserScan` of `brant-map`, apart from the limits of the lidar's range. The beams are the same time and
+/// It has the fields of a `LaserScan` of `brant::map`, apart from the limits of the lidar's range. The beams are the same time and
 /// the same angle apart. That is so for a lidar that turns steadily.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Turn<'a> {

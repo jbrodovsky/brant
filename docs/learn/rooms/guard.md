@@ -39,7 +39,7 @@ And give the motors what it makes of each command, at least every tenth of a sec
 | `LidarQuiet`, `WheelsQuiet` | It stops, because it has heard nothing from that sensor for 0.35 s |
 | `NotANumber` | It stops, because the planner asked for a speed that isn't a number |
 
-It is in `brant-flight`, needs no heap, and takes about the same time for each command, so it can run on the microcontroller.
+It is in `brant`, needs no heap, and takes about the same time for each command, so it can run on the microcontroller.
 [`brant drive`](../../guides/cli/drive.md) has it between its autopilot and the wheels, too.
 
 ### Set it up for your robot

@@ -3,14 +3,14 @@
 use std::error::Error;
 use std::io::{Write, stdout};
 
-use brant_examples::figure::{Color, Corner, Figure};
-use brant_examples::setup::{degrees, meters, meters_per_second};
-use brant_examples::{ExampleResult, wants_figure};
-use brant_flight::orientate::vehicle::path::LineOfSight;
-use brant_flight::{
+use brant::orientate::vehicle::path::LineOfSight;
+use brant::{
     Autopilot, AutopilotConfig, DifferentialRobot, DifferentialRobotProperties, Leg, OutsideLimits, PathFollower,
     PathPoint, Turn, TurnToHeading,
 };
+use brant_examples::figure::{Color, Corner, Figure};
+use brant_examples::setup::{degrees, meters, meters_per_second};
+use brant_examples::{ExampleResult, wants_figure};
 use strapdown::uom::si::f64::{AngularVelocity, Length, Time};
 use strapdown::uom::si::{angular_velocity, length, time};
 use strapdown::{

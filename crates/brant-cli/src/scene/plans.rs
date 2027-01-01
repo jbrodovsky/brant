@@ -1,6 +1,6 @@
 //! Where a vehicle should go, and where it may not.
 
-use brant_flight::{Fences, Geofence, Mission, MissionItem};
+use brant::{Fences, Geofence, Mission, MissionItem};
 use serde::{Deserialize, Serialize};
 use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length::meter;
@@ -115,7 +115,7 @@ impl FenceVolumes {
 
 impl From<&Geofence> for FenceVolume {
     fn from(fence: &Geofence) -> Self {
-        let corner = |place: brant_flight::Place| [place.north, place.east].map(|side| side.get::<meter>());
+        let corner = |place: brant::Place| [place.north, place.east].map(|side| side.get::<meter>());
         Self {
             is_keep_in: fence.is_keep_in(),
             corners_m: fence.places().map(corner).collect(),

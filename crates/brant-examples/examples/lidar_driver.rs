@@ -2,20 +2,20 @@
 
 use std::io::{Write, stdout};
 
-use brant_devices::{BadLine, Faults, Sent};
+use brant::devices::{BadLine, Faults, Sent};
+use brant::map::{LaserScan, Mapper, MapperConfig, PoseHistory};
+use brant::world::{FloorPlan, LidarConfig, LidarRobot, Seen, navigator, position};
 use brant_drivers::ld19::Ld19;
 use brant_drivers::lidar::{Turn, Turns};
 use brant_examples::figure::{Color, Corner, Figure};
 use brant_examples::{ExampleResult, wants_figure};
-use brant_map::{LaserScan, Mapper, MapperConfig, PoseHistory};
-use brant_world::{FloorPlan, LidarConfig, LidarRobot, Seen, navigator, position};
 use strapdown::uom::si::f64::Length;
 use strapdown::uom::si::length::{centimeter, meter};
 use strapdown::{Estimator, Micros, NavError, PlanarPose};
 use strapdown_physics::Seed;
 
 // --8<-- [start:scan]
-/// A turn of the lidar as `brant-map` takes it.
+/// A turn of the lidar as `brant::map` takes it.
 fn as_scan<'a>(turn: &Turn<'a>) -> LaserScan<'a> {
     LaserScan {
         started_at: turn.started_at,
@@ -86,7 +86,7 @@ fn main() -> ExampleResult {
     for place in plan.way() {
         seen.extend(robot.drive_to(*place)?);
     }
-    let mut device = brant_devices::Ld19::new();
+    let mut device = brant::devices::Ld19::new();
     let faults = Faults {
         flipped: 1e-4,
         lost: 1e-4,

@@ -2,7 +2,7 @@
 
 use std::iter;
 
-use brant_flight::{LocalAlignment, OutsideLimits};
+use brant::{LocalAlignment, OutsideLimits};
 use strapdown::uom::si::f64::Length;
 use strapdown::{
     Aligner, Alignment, AngularRate, Body, Estimator, ExcessNoise, ImuId, ImuTrouble, InsNoise, LocalNavigator,

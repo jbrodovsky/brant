@@ -1,13 +1,13 @@
 //! Where pictures were taken, by the tags in them.
 //!
 //! When a vehicle config names AprilTag images, [`tag_locator`] makes a [`Locator`] of a config, and [`locate_picture`] looks at one
-//! picture. `brant_tags` has the parts for a program that takes the pictures itself.
+//! picture. `brant::tags` has the parts for a program that takes the pictures itself.
 
 use std::fmt::Write;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use brant_tags::{
+use brant::tags::{
     Camera, DetectorConfig, Location, Locator, LocatorConfig, Mounting, NoLocation, Picture, Pose, Tag, TagError,
     find_tags,
 };

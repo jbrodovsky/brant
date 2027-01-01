@@ -2,11 +2,11 @@
 
 use std::io::{Write, stdout};
 
+use brant::map::{Cell, GridConfig, OccupancyGrid, ScanPoints};
+use brant::route::{Attempt, Guide, GuideConfig, Job, JobProgress, Speeds, Stop};
+use brant::world::{FloorPlan, LidarConfig, LidarRobot, Scan, Seen, Wall, position};
 use brant_examples::figure::{Color, Corner, Figure};
 use brant_examples::{ExampleResult, wants_figure};
-use brant_map::{Cell, GridConfig, OccupancyGrid, ScanPoints};
-use brant_route::{Attempt, Guide, GuideConfig, Job, JobProgress, Speeds, Stop};
-use brant_world::{FloorPlan, LidarConfig, LidarRobot, Scan, Seen, Wall, position};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::time::second;
 use strapdown::{Micros, PlanarPose};

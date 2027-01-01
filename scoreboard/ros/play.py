@@ -6,7 +6,7 @@ installed.
 
     python3 play.py <folder with scans.csv and odometry.csv> <folder for the results> [--rate 1]
 
-It writes `live.csv` and `final.csv`, as the example `recording` of brant-map does, and `cost.json`.
+It writes `live.csv` and `final.csv`, as the example `recording` of brant does, and `cost.json`.
 """
 
 import argparse

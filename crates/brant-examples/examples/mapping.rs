@@ -2,10 +2,10 @@
 
 use std::io::{Write, stdout};
 
+use brant::map::{Cell, GridConfig, OccupancyGrid, ScanPoints};
+use brant::world::{FloorPlan, LidarConfig, LidarRobot, Seen};
 use brant_examples::figure::{Color, Corner, Figure};
 use brant_examples::{ExampleResult, wants_figure};
-use brant_map::{Cell, GridConfig, OccupancyGrid, ScanPoints};
-use brant_world::{FloorPlan, LidarConfig, LidarRobot, Seen};
 use strapdown::PlanarPose;
 use strapdown::nalgebra::Vector2;
 use strapdown_physics::Seed;

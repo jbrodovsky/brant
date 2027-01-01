@@ -1,6 +1,6 @@
 //! A simulated x500 in the air, for the programs that fly.
 
-use brant_flight::{PathPoint, x500};
+use brant::{PathPoint, x500};
 use strapdown::estimate::covariance::Dense;
 use strapdown::estimate::gaussian::Ekf;
 use strapdown::nalgebra::SVector;

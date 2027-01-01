@@ -3,10 +3,11 @@
 Messages between the two computers of a vehicle: a microcontroller that flies it, and a Linux computer that plans.
 `no_std`, without allocation.
 
-This crate is part of [Brant](../../README.md).
+This crate is part of [Brant](../../README.md), and doesn't depend on its autopilot, so any program can speak with a vehicle. For a
+vehicle that Brant flies, the module `brant::msgs` has its end of the line.
 
 **Linux asks, and the vehicle decides.** Linux never sends an actuator setting. Every request and every mission goes to
-the vehicle's `Commander`, which can refuse it, and the vehicle flies on without Linux.
+the vehicle's commander, which can refuse it, and the vehicle flies on without Linux.
 
 For now, both sides run in one desktop program, and every message still goes through its bytes. So the split is real
 before there is a board.
@@ -39,7 +40,7 @@ before there is a board.
   they let go, or the line breaks, the vehicle holds half a second later. There is no answer to a stick.
 - **`Ok` to a mission says that it is stored,** not that this vehicle can fly it. The next status says that.
 
-`VehicleEnd` does this on the vehicle. It hands outside fixes to the program, for the next step of the `Commander`. On Linux, `upload` makes the messages of a mission, `write` makes the bytes
+`brant::msgs::VehicleEnd` does this on the vehicle. It hands outside fixes to the program, for the next step of the `Commander`. On Linux, `upload` makes the messages of a mission (`brant::msgs::upload` takes a `Mission` of Brant), `write` makes the bytes
 of a message, and a `Reader` finds the messages in what comes back.
 
 ## A frame

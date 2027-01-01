@@ -192,42 +192,33 @@ dependencies = [
 ]
 
 [[package]]
-name = "brant-blocks"
+name = "brant"
 version = "0.1.0"
 dependencies = [
- "brant-blocks-macros",
- "orientate",
- "regulate",
-]
-
-[[package]]
-name = "brant-blocks-macros"
-version = "0.1.0"
-dependencies = [
- "brant-blocks-syntax",
- "proc-macro2",
- "quote",
- "syn 3.0.10",
-]
-
-[[package]]
-name = "brant-blocks-syntax"
-version = "0.1.0"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 3.0.10",
-]
-
-[[package]]
-name = "brant-flight"
-version = "0.1.0"
-dependencies = [
- "brant-blocks",
+ "brant-macros",
  "libm",
  "orientate",
  "regulate",
  "strapdown",
+]
+
+[[package]]
+name = "brant-diagram-syntax"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
+name = "brant-macros"
+version = "0.1.0"
+dependencies = [
+ "brant-diagram-syntax",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -1183,7 +1174,7 @@ checksum = "77439c1b53d2303b20d9459b1ade71a83c716e3f9c34f3228c00e6f185d6c002"
 name = "vehicle"
 version = "0.1.0"
 dependencies = [
- "brant-flight",
+ "brant",
  "strapdown",
  "strapdown-physics",
 ]

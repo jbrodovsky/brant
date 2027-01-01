@@ -2,11 +2,11 @@
 
 use std::path::PathBuf;
 
-use brant_flight::{
+use brant::mavlink::VehicleKind;
+use brant::world::{Body, Current, Footprint, MovingWater, Surroundings, WavesTowards};
+use brant::{
     ControlFault, LostLimits, PathLaws, PidSteering, PropellerBoat, PropellerBoatPilot, PropellerSpeeds, otter,
 };
-use brant_mavlink::VehicleKind;
-use brant_world::{Body, Current, Footprint, MovingWater, Surroundings, WavesTowards};
 use strapdown::nalgebra::SVector;
 use strapdown::uom::si::f64::{Angle, Length, Time, Velocity};
 use strapdown::uom::si::{angle, length, time, velocity};

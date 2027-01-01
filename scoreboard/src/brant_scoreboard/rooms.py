@@ -1,6 +1,6 @@
 """Driving from room to room: Brant and Nav2 with the same simulated robot.
 
-The example `rooms` of brant-route simulates the robot, and starts the program that drives it. For Nav2, that is
+The example `rooms` of brant simulates the robot, and starts the program that drives it. For Nav2, that is
 `ros/drive.py`, which starts Nav2 in ROS 2 as a program of its own.
 """
 
@@ -51,7 +51,7 @@ Runs = dict[str, list[Run]]
 
 def build() -> Path:
     """Builds the simulator, and says where it is."""
-    run_command("cargo", "build", "--release", "-p", "brant-route", "--example", "rooms", folder=BRANT)
+    run_command("cargo", "build", "--release", "-p", "brant", "--features", "world", "--example", "rooms", folder=BRANT)
     metadata = ("cargo", "metadata", "--format-version=1", "--no-deps")
     text = subprocess.run(metadata, cwd=BRANT, capture_output=True, check=True, text=True).stdout
     return Path(json.loads(text)["target_directory"]) / "release/examples/rooms"

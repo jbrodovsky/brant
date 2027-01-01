@@ -804,10 +804,10 @@ pub struct LidarSensorConfig {
 #[serde(rename_all = "lowercase")]
 #[non_exhaustive]
 pub enum LidarModel {
-    /// The kind that small robots have: [`LidarConfig::small`](brant_world::LidarConfig::small).
+    /// The kind that small robots have: [`LidarConfig::small`](brant::world::LidarConfig::small).
     #[default]
     Small,
-    /// About what an LD19 does: [`LidarConfig::ld19`](brant_world::LidarConfig::ld19).
+    /// About what an LD19 does: [`LidarConfig::ld19`](brant::world::LidarConfig::ld19).
     Ld19,
 }
 

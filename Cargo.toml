@@ -17,23 +17,13 @@ publish = false
 rust-version = "1.100"
 
 [workspace.dependencies]
-brant-board = { path = "crates/brant-board" }
-brant-blocks = { path = "crates/brant-blocks" }
-brant-blocks-macros = { path = "crates/brant-blocks-macros" }
-brant-blocks-syntax = { path = "crates/brant-blocks-syntax" }
+brant = { path = "crates/brant" }
+brant-macros = { path = "crates/brant-macros" }
+brant-diagram-syntax = { path = "crates/brant-diagram-syntax" }
 brant-cli = { path = "crates/brant-cli" }
-brant-devices = { path = "crates/brant-devices" }
-brant-doctor = { path = "crates/brant-doctor" }
 brant-drivers = { path = "crates/brant-drivers" }
 brant-examples = { path = "crates/brant-examples" }
-brant-flight = { path = "crates/brant-flight" }
-brant-logs = { path = "crates/brant-logs" }
-brant-map = { path = "crates/brant-map" }
-brant-mavlink = { path = "crates/brant-mavlink" }
 brant-msgs = { path = "crates/brant-msgs" }
-brant-route = { path = "crates/brant-route" }
-brant-tags = { path = "crates/brant-tags" }
-brant-world = { path = "crates/brant-world" }
 # The command line's arguments.
 clap = { version = "4", features = ["derive"] }
 # Marks where a message on the serial line begins and ends. `postcard` uses the same version of it.
@@ -42,12 +32,10 @@ cobs = { version = "0.3", default-features = false }
 crc = "3.4"
 # How a driver reaches an SPI bus, on a microcontroller and on Linux.
 embedded-hal = "1.0"
-# Filters, for the blocks of `brant-blocks`. The version is the one that strapdown uses, so that there is one copy.
-estimate = "=0.6.2"
 # `no_std` sin, cos, sqrt and similar.
 linux-embedded-hal = { version = "0.5", default-features = false, features = ["spi"] }
 libm = "0.2"
-# The messages of ground stations. The version is exact because the generated types are part of `brant-mavlink`'s public
+# The messages of ground stations. The version is exact because the generated types are part of `brant::mavlink`'s public
 # API. The default features bring in sockets and serial ports, and `embedded` is what it is called without `std`.
 mavlink = { version = "=0.21.0", default-features = false, features = ["dialect-common", "embedded"] }
 # Writes the code of these messages when `mavlink` is built. We name it only to switch on the fields that MAVLink 2 has
@@ -95,7 +83,7 @@ strapdown-cli = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "0c6
 strapdown-physics = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "0c69cb99e5055304793e3de381e0568046df7f65" }
 # Emits schema models from the parsed config source during documentation generation.
 quote = "1"
-# Parses these tokens. `brant-blocks-syntax` uses the same version of it.
+# Parses these tokens. `brant-diagram-syntax` uses the same version of it.
 syn = "3"
 thiserror = "2"
 # Config files.

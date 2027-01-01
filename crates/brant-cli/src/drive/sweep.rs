@@ -2,9 +2,9 @@
 
 use std::sync::Arc;
 
-use brant_map::ScanPoints;
-use brant_route::{Coverage, Guide, GuideConfig, Job, JobProgress, Layer, RouteError, Rule, Zone};
-use brant_world::position;
+use brant::map::ScanPoints;
+use brant::route::{Coverage, Guide, GuideConfig, Job, JobProgress, Layer, RouteError, Rule, Zone};
+use brant::world::position;
 use strapdown::PlanarPose;
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::f64::Length;
@@ -165,7 +165,7 @@ fn next(
 #[cfg(test)]
 mod tests {
     use super::Area;
-    use brant_route::{Layer, Rule};
+    use brant::route::{Layer, Rule};
     use strapdown::nalgebra::Vector2;
 
     #[test]

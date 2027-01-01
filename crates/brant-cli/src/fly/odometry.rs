@@ -1,6 +1,6 @@
 //! What `[mavlink.odometry]` means for the vehicle.
 
-use brant_mavlink::{
+use brant::mavlink::{
     Direction, OdometryErrors, OdometryOrigin, OdometrySensor, OdometrySettings, OdometryStart, Origin,
 };
 

@@ -1,7 +1,7 @@
 //! What only the log of a flight has: the actuators, what the path asked for, what the vehicle was doing, and where it
 //! had its position from.
 
-use brant_flight::{FixedWingActuators, PathPoint, PathSetpoint, PropellerSpeeds};
+use brant::{FixedWingActuators, PathPoint, PathSetpoint, PropellerSpeeds};
 use brant_msgs::message::{OutsideStatus, Status};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize, Serializer, ser};
@@ -26,7 +26,7 @@ const TIME: &str = "time_us";
 /// What the actuators of a vehicle are set to.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ActuatorSettings {
-    /// The speed of each rotor of a multirotor, in the order of [`brant_flight::multirotor`].
+    /// The speed of each rotor of a multirotor, in the order of [`brant::multirotor`].
     Multirotor([AngularVelocity; 4]),
     /// The control surfaces and the throttle of a fixed-wing.
     FixedWing(FixedWingActuators),
@@ -415,7 +415,7 @@ mod tests {
     /// Version 15 of the messages didn't say which receivers are left out.
     #[test]
     fn a_log_of_an_older_brant_still_reads() {
-        let sources = OutsideStatus::new(Micros(5), &brant_flight::Status::default());
+        let sources = brant::msgs::outside_status(Micros(5), &brant::Status::default());
         let mut item = FlightRecord::Sources(sources).to_item().unwrap();
         let LogItem::Extra { fields, .. } = &mut item else {
             panic!("{item:?}");

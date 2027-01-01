@@ -143,7 +143,7 @@ fn source_items(manifest: &Path) -> Result<BTreeMap<String, Item>> {
     let mut items = BTreeMap::new();
     let source = dependency_source()?;
     let external = ["config.rs", "config/blocks.rs"].map(|name| source.join(name));
-    let surroundings = ["surroundings", "terrain"].map(|name| manifest.join(format!("../brant-world/src/{name}.rs")));
+    let surroundings = ["surroundings", "terrain"].map(|name| manifest.join(format!("../brant/src/world/{name}.rs")));
     for path in [
         "flight",
         "drive",
@@ -583,7 +583,7 @@ fn default_expression(ty: &Type) -> String {
     } else if name == "WindConfig" {
         "serde_json::json!({\"kind\": \"none\"})".into()
     } else if name == "Current" {
-        "serde_json::json!(brant_world::Current::default())".into()
+        "serde_json::json!(brant::world::Current::default())".into()
     } else if name == "MocapUp" {
         let value = quote!(brant_cli::config::MocapUp::default());
         format!("serde_json::json!(format!(\"{{:?}}\", {value}).to_lowercase())")

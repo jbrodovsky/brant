@@ -2,9 +2,9 @@
 
 use std::fmt::{self, Display, Formatter};
 
-use brant_flight::GuardReason;
-use brant_route::{DockProgress, Reason};
-use brant_world::{Touched, position, seen_from};
+use brant::GuardReason;
+use brant::route::{DockProgress, Reason};
+use brant::world::{Touched, position, seen_from};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::angle::{self, radian};
 use strapdown::uom::si::f64::{Angle, Length};
@@ -461,7 +461,7 @@ impl DriveSummary {
 #[cfg(test)]
 mod tests {
     use super::GuardSummary;
-    use brant_flight::GuardReason::{Blocked, LidarQuiet, Slowed};
+    use brant::GuardReason::{Blocked, LidarQuiet, Slowed};
 
     #[test]
     fn each_time_that_the_guard_steps_in_counts_once() {

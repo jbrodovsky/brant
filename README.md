@@ -66,7 +66,7 @@ To swap a part, change a word in the config file:
 | Attitude controller | `kind` in `[controller]` | `"geometric"`, `"pid"` |
 
 All 32 combinations of these with the two vehicles and the first two filters fly in the tests. A part of your own is a trait to implement:
-[here is an example of each](crates/brant-flight/README.md#parts-of-your-own).
+[here is an example of each](crates/brant/README.md#parts-of-your-own).
 
 ## A robot in rooms
 
@@ -110,20 +110,29 @@ The [milestones](https://github.com/jbrodovsky/brant/milestones) say what comes 
 
 | Crate | What it does | `no_std` |
 |---|---|---|
-| [`brant-flight`](crates/brant-flight/) | The autopilot: guidance, control, mixing, the mission and failsafes | yes |
+| [`brant`](crates/brant/) | The autopilot: guidance, control, mixing, the mission and failsafes, and [block diagrams](crates/brant/src/blocks/) as Rust code. Add this one to build your own | yes |
 | [`brant-msgs`](crates/brant-msgs/) | The messages between the microcontroller that flies and a computer that plans | yes |
-| [`brant-mavlink`](crates/brant-mavlink/) | Lets QGroundControl and others who speak MAVLink watch, plan and command | yes |
-| [`brant-blocks`](crates/brant-blocks/) | Block diagrams as Rust code. It works without the autopilot, too | yes |
-| [`brant-map`](crates/brant-map/) | Maps and SLAM from the scans of a 2D lidar, with or without the autopilot | no |
-| [`brant-route`](crates/brant-route/) | Drives a robot to a place on such a map, around what is in the way | no |
-| [`brant-world`](crates/brant-world/) | Simulated rooms, with a lidar and a robot that carries it | no |
 | [`brant-drivers`](crates/brant-drivers/) | Reads what sensors send. So far 2D lidars, a GNSS receiver, an IMU chip, motion capture and a robot base, tried only in simulation | yes |
-| [`brant-tags`](crates/brant-tags/) | Finds AprilTags in the pictures of a camera, and where the vehicle is by them | no |
-| [`brant-devices`](crates/brant-devices/) | Simulated devices that send the same bytes as real ones, for testing drivers | no |
-| [`brant-logs`](crates/brant-logs/) | Reads flight logs of PX4, ArduPilot and Brant | no |
-| [`brant-doctor`](crates/brant-doctor/) | Finds what is wrong with the navigation in such a log | no |
 | [`brant-cli`](crates/brant-cli/) | The `brant` command: fly in the simulator, plan routes, drive a robot through rooms, sail a boat, and examine logs | no |
+| [`brant-board`](crates/brant-board/) | Flies a mission on a desktop computer and again on a chip, and compares the two, with `just chip-test`. It is built from a clone, and not published | yes |
+| [`brant-compare`](crates/brant-compare/) | Flies the same missions with Brant and with PX4, and compares them | no |
 | [`brant-examples`](crates/brant-examples/) | The programs that the guide quotes | no |
+
+The rest are modules of `brant`, each behind a feature of its name. None is on by default, so an autopilot for a microcontroller has
+nothing of them:
+
+| Module | What it does | `no_std` |
+|---|---|---|
+| `brant::msgs` | The vehicle's end of the line to a computer that plans, with the messages of `brant-msgs` | yes |
+| [`brant::mavlink`](crates/brant/src/mavlink/) | Lets QGroundControl and others who speak MAVLink watch, plan and command | yes |
+| [`brant::board`](crates/brant/src/board/) | Test support, no part of the autopilot: flies a recorded mission again, for `just chip-test` | yes |
+| [`brant::map`](crates/brant/src/map/) | Maps and SLAM from the scans of a 2D lidar, with or without the autopilot | no |
+| [`brant::route`](crates/brant/src/route/) | Drives a robot to a place on such a map, around what is in the way | no |
+| [`brant::tags`](crates/brant/src/tags/) | Finds AprilTags in the pictures of a camera, and where the vehicle is by them | no |
+| [`brant::world`](crates/brant/src/world/) | Simulated rooms, with a lidar and a robot that carries it | no |
+| [`brant::devices`](crates/brant/src/devices/) | Simulated devices that send the same bytes as real ones, for testing drivers | no |
+| [`brant::logs`](crates/brant/src/logs/) | Reads flight logs of PX4, ArduPilot and Brant | no |
+| [`brant::doctor`](crates/brant/src/doctor/) | Finds what is wrong with the navigation in such a log | no |
 
 The guide is in [`docs/`](docs/index.md). `uvx --with-requirements docs/requirements.txt mkdocs serve` shows it.
 
@@ -147,7 +156,7 @@ commands are for Ubuntu, and the recipes need a Linux with bash and coreutils, f
 | [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) 0.19 or newer | `just deny`, `just audit` | `cargo install --locked cargo-deny` |
 | [uv](https://docs.astral.sh/uv/) | `just user-guide`, `just viewer`, `just python`, `just scoreboard-check`, `just serve`, `just view`, `just scoreboard`, `just fmt-fix` | from its site |
 | [cargo-about](https://github.com/EmbarkStudios/cargo-about) | `just python` | `cargo install --locked cargo-about --features cli` |
-| [QEMU](https://www.qemu.org) | `just starter` and `just board`: flights on an emulated Cortex-M7 | `sudo apt install --no-install-recommends qemu-system-arm` |
+| [QEMU](https://www.qemu.org) | `just starter`, `just board` and `just chip-test`: flights on an emulated Cortex-M7 | `sudo apt install --no-install-recommends qemu-system-arm` |
 
 The ARM builds need no cross compiler: [`rust-toolchain.toml`](rust-toolchain.toml) adds the `thumbv7em-none-eabihf`
 target with the first `cargo` command, `just bare-metal` builds libraries, which no linker touches, Rust's own linker

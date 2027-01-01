@@ -5,9 +5,9 @@ use std::num::NonZeroUsize;
 use std::thread;
 use std::time::Instant;
 
+use brant::{CommanderStatus, Disarmed, Fences, Geofence, Mission, MissionItem, Place, Request};
 use brant_examples::fleet::{FleetError, Vehicle, advance};
 use brant_examples::setup::{meters, place};
-use brant_flight::{CommanderStatus, Disarmed, Fences, Geofence, Mission, MissionItem, Place, Request};
 use strapdown::uom::si::length;
 
 /// Steps in a second.

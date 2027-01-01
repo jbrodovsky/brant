@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use brant_flight::{Armed, ControlFault, Failsafe, Leg, LegDistance, Manoeuvre, Mode, PathPoint, Stage};
+use brant::{Armed, ControlFault, Failsafe, Leg, LegDistance, Manoeuvre, Mode, PathPoint, Stage};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::f64::{Angle, Length, Time, Velocity};
 use strapdown::uom::si::{angle, length, velocity};
@@ -382,7 +382,7 @@ impl fmt::Display for TouchdownSummary {
 
 #[cfg(test)]
 mod tests {
-    use brant_flight::{Doubts, Status};
+    use brant::{Doubts, Status};
     use strapdown::nalgebra::UnitQuaternion;
     use strapdown::uom::si::time;
     use strapdown::{Micros, Rot};

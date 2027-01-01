@@ -3,21 +3,21 @@
 use std::error::Error;
 use std::io::{Write, stdout};
 
-use brant_devices::{PrintedTag, TagCamera, TagCameraConfig};
-use brant_examples::figure::{Color, Corner, Figure};
-use brant_examples::setup::{degrees, ins_config, meters, start_sigmas};
-use brant_examples::x500::{SAMPLE, World, sensor_errors};
-use brant_examples::{ExampleResult, wants_figure};
-use brant_flight::orientate::vehicle::path::LineOfSight;
-use brant_flight::regulate::geometric::AttitudeController;
-use brant_flight::{
+use brant::devices::{PrintedTag, TagCamera, TagCameraConfig};
+use brant::map::{Localizer, LocalizerConfig, Located, Mapper, MapperConfig, OccupancyGrid, PoseHistory, Whereabouts};
+use brant::orientate::vehicle::path::LineOfSight;
+use brant::regulate::geometric::AttitudeController;
+use brant::tags::{Camera, DetectorConfig, Locator, LocatorConfig, Mounting, Picture, Tag, find_tags};
+use brant::world::{FloorPlan, Lean, Lidar, LidarConfig, LidarRobot, Scene, Seen, Wall, navigator};
+use brant::{
     Commander, CommanderConfig, CommanderStatus, Disarmed, Failsafe, LocalAlignment, LocalAlignmentConfig, LocalPose,
     Mission, MissionItem, Mode, MultirotorPilot, NavigationFrame, OutsideLimits, PathFollower, Request,
     indoor_health_limits, indoor_lost_limits, x500,
 };
-use brant_map::{Localizer, LocalizerConfig, Located, Mapper, MapperConfig, OccupancyGrid, PoseHistory, Whereabouts};
-use brant_tags::{Camera, DetectorConfig, Locator, LocatorConfig, Mounting, Picture, Tag, find_tags};
-use brant_world::{FloorPlan, Lean, Lidar, LidarConfig, LidarRobot, Scene, Seen, Wall, navigator};
+use brant_examples::figure::{Color, Corner, Figure};
+use brant_examples::setup::{degrees, ins_config, meters, start_sigmas};
+use brant_examples::x500::{SAMPLE, World, sensor_errors};
+use brant_examples::{ExampleResult, wants_figure};
 use strapdown::nalgebra::{SVector, Vector2};
 use strapdown::uom::si::angle::radian;
 use strapdown::uom::si::angular_velocity::radian_per_second;
@@ -263,7 +263,7 @@ fn mounting() -> Mounting {
 }
 
 /// Three tags of 50 cm on each wall. The map says where they should be, and each hangs up to 1 cm beside that.
-fn tags() -> Result<(Vec<PrintedTag>, Vec<Tag>), brant_tags::TagError> {
+fn tags() -> Result<(Vec<PrintedTag>, Vec<Tag>), brant::tags::TagError> {
     let [north, east] = ROOM;
     let walls = [
         ([north, east / 2.0], [0.0, 1.0], 180.0),
@@ -457,7 +457,7 @@ fn commander(finds_the_start: bool) -> Result<Box<RoomCommander>, Box<dyn Error>
         },
     };
     let manoeuvres = x500::indoor_manoeuvres();
-    let control = brant_flight::Multirotor::new(&x500::properties(), &x500::response())?;
+    let control = brant::Multirotor::new(&x500::properties(), &x500::response())?;
     let commander = Commander::new(
         alignment(finds_the_start)?,
         navigator_from as MakeNavigator,

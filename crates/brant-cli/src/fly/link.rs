@@ -4,12 +4,12 @@
 //! and has the vehicle armed when that is ready. In its place, a [`GroundStation`] can bring what a person wants. Here both run in one program, but **every message goes over the line as
 //! bytes**, as it would on a real vehicle.
 
-use brant_flight::{CommanderStatus, Mission, Status as AutopilotStatus};
+use brant::msgs::{Decides, Received, VehicleEnd, upload};
+use brant::{CommanderStatus, Mission, Status as AutopilotStatus};
 use brant_msgs::message::{
-    self, Doubts, MOST_RECEIVERS, Manoeuvre, OutsideStatus, Refusal, Request, RequestAnswer, Solution, Status,
+    self, Doubts, MOST_RECEIVERS, Manoeuvre, OutsideStatus, Refusal, Request, RequestAnswer, Solution,
 };
-use brant_msgs::vehicle_end::Decides;
-use brant_msgs::{FromVehicle, LONGEST_FRAME, Message, Reader, Received, ToVehicle, VehicleEnd, upload, write};
+use brant_msgs::{FromVehicle, LONGEST_FRAME, Message, Reader, ToVehicle, write};
 use std::mem;
 use strapdown::{Estimator, Micros, PlanarNavigator, SensorEvent};
 
@@ -188,7 +188,7 @@ impl Link {
     /// The vehicle says how it is getting on.
     fn report(&mut self, now: Micros, status: &CommanderStatus, commander: &impl Locates) -> Result<(), BadEnd> {
         if self.status.is_due(now, STATUS_INTERVAL) {
-            self.answer(&FromVehicle::Status(Status::new(now, status)))?;
+            self.answer(&FromVehicle::Status(brant::msgs::status(now, status)))?;
         }
         if matches!(self.linux, LinuxEnd::Companion(_)) {
             return Ok(());
@@ -334,10 +334,10 @@ fn waits_for_its_launch(armed: &message::Armed) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use brant_flight::{
+    use brant::{
         Disarmed, MissionItem, NavigationFrame, PositionSource, Refusal as Refused, Request as Requested, StickInput,
     };
-    use brant_msgs::message::{MissionAnswer, Obstacle};
+    use brant_msgs::message::{MissionAnswer, Obstacle, Status};
     use strapdown::uom::si::f64::Length;
     use strapdown::uom::si::length;
 
@@ -381,7 +381,7 @@ mod tests {
         }
 
         fn sources(&self, now: Micros, status: &AutopilotStatus) -> OutsideStatus {
-            OutsideStatus::new(now, status)
+            brant::msgs::outside_status(now, status)
         }
     }
 

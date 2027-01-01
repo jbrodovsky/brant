@@ -6,6 +6,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use brant::world::{Body, Footprint, Surroundings};
 use brant_cli::config::{
     CameraSensorConfig, CurrentConfig, DriveFile, DriveSource, FlightConfig, FlightSource, MissionSource, SailConfig,
     SailSource, WavesConfig, WindConfig,
@@ -15,7 +16,6 @@ use brant_cli::fly::{self, BadEnd, FlightError, FlightPart, FlightSummary};
 use brant_cli::sail;
 use brant_cli::scene::Environment;
 use brant_cli::scene::{SceneRecord, TakenPicture};
-use brant_world::{Body, Footprint, Surroundings};
 use strapdown::Geodetic;
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::angle::degree;

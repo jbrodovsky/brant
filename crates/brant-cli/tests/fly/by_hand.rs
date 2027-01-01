@@ -2,11 +2,16 @@
 //! a setting that doesn't arrive, or arrives in the wrong place, shows.
 //!
 //! There are two kinds. In one, the config says no more than it must, and the numbers here are those of the autopilot's
-//! own tests in `brant-flight/tests/closed_loop`. In the other, each key has a number that isn't its default.
+//! own tests in `brant/tests/closed_loop`. In the other, each key has a number that isn't its default.
 
 use std::f64::consts::{FRAC_PI_2, TAU};
 use std::fs;
 
+use brant::orientate::vehicle::path::{IntegralLineOfSight, LineOfSight, PurePursuit, VectorField};
+use brant::{
+    AttitudeLaw, AttitudeThrust, Autopilot, AutopilotConfig, CourseLaw, FixedWing, FixedWingActuators, FromPath, Leg,
+    Multirotor, OutsideLimits, PathFollower, PathPoint, Turn, Vehicle, aerosonde, x500,
+};
 use brant_cli::config::{
     BlocksConfig, ControllerConfig, Date, EstimatorConfig, EstimatorKind, FlightConfig, GnssConfig, GuidanceConfig,
     ImuConfig, LateMeasurements, Scheme, SensorsConfig, VehicleKind,
@@ -14,12 +19,6 @@ use brant_cli::config::{
 use brant_cli::fly::{self, ActuatorSettings, FlightRecord};
 use brant_cli::imu_noise::ImuNoiseRecord;
 use brant_cli::scene::SceneRecord;
-use brant_flight::orientate::vehicle::path::{IntegralLineOfSight, LineOfSight, PurePursuit, VectorField};
-use brant_flight::{
-    AttitudeLaw, AttitudeThrust, Autopilot, AutopilotConfig, CourseLaw, FixedWing, FixedWingActuators, FromPath, Leg,
-    Multirotor, OutsideLimits, PathFollower, PathPoint, Turn, Vehicle, aerosonde, x500,
-};
-use brant_msgs::message::OutsideStatus;
 use strapdown::nalgebra::{SVector, UnitQuaternion, Vector3};
 use strapdown::uom::si::angle::{degree, radian};
 use strapdown::uom::si::f64::{
@@ -271,7 +270,7 @@ fn check<F, L, A, V>(
                 let leg = number;
                 FlightRecord::Path { time, leg, setpoint }.to_item().unwrap()
             });
-            let sources = FlightRecord::Sources(OutsideStatus::new(time, &output.status));
+            let sources = FlightRecord::Sources(brant::msgs::outside_status(time, &output.status));
             for expected in expected.into_iter().chain(path).chain([sources.to_item().unwrap()]) {
                 assert_eq!(*logged.next().unwrap(), expected);
             }

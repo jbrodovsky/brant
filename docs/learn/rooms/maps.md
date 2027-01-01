@@ -1,6 +1,6 @@
 # Maps
 
-`brant-map` makes maps from the scans of a 2D lidar. It runs on a Linux computer, beside the autopilot or without one. The autopilot
+`brant::map` makes maps from the scans of a 2D lidar. It comes with the feature `map` of `brant`. It runs on a Linux computer, beside the autopilot or without one. The autopilot
 never waits for it. In this exercise you build an occupancy grid from scans whose poses are known and save it as a map file.
 
 ## Before you start

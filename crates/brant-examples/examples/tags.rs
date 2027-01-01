@@ -3,16 +3,16 @@
 use std::error::Error;
 use std::io::{Write, stdout};
 
-use brant_devices::{PrintedTag, TagCamera, TagCameraConfig};
+use brant::devices::{PrintedTag, TagCamera, TagCameraConfig};
+use brant::tags::{Camera, DetectorConfig, Locator, LocatorConfig, Mounting, Picture, Tag, find_tags};
+use brant::{
+    Commander, CommanderConfig, CommanderStatus, Disarmed, Mission, MissionItem, MultirotorPilot, NavigationFrame,
+    OutsideLimits, PathFollower, PositionSource, Request, SourceRanking, lost_limits, x500,
+};
 use brant_examples::figure::{Color, Corner, Figure};
 use brant_examples::setup::{degrees, meters, meters_per_second, place, start_sigmas};
 use brant_examples::x500::{SAMPLE, World, navigation_config, navigation_from, plane, standing_in_a_hall};
 use brant_examples::{ExampleResult, wants_figure};
-use brant_flight::{
-    Commander, CommanderConfig, CommanderStatus, Disarmed, Mission, MissionItem, MultirotorPilot, NavigationFrame,
-    OutsideLimits, PathFollower, PositionSource, Request, SourceRanking, lost_limits, x500,
-};
-use brant_tags::{Camera, DetectorConfig, Locator, LocatorConfig, Mounting, Picture, Tag, find_tags};
 use strapdown::uom::si::angle::degree;
 use strapdown::uom::si::f64::{Angle, AngularVelocity};
 use strapdown::uom::si::length::{centimeter, meter};
@@ -68,7 +68,7 @@ fn mounting() -> Mounting {
 }
 
 /// Three tags of 50 cm on each wall. The map says where they should be, and each hangs up to 1 cm beside that.
-fn tags() -> Result<(Vec<PrintedTag>, Vec<Tag>), brant_tags::TagError> {
+fn tags() -> Result<(Vec<PrintedTag>, Vec<Tag>), brant::tags::TagError> {
     let [north, east, south, west] = WALLS;
     let (mut printed, mut known) = (Vec::new(), Vec::new());
     let walls = [
@@ -231,7 +231,7 @@ fn fly() -> Result<Flight, Box<dyn Error>> {
         PathFollower::new(x500::path_laws(meters_per_second(1.0))?.line_of_sight),
         x500::geometric()?,
         MultirotorPilot::new(
-            brant_flight::Multirotor::new(&x500::properties(), &x500::response())?,
+            brant::Multirotor::new(&x500::properties(), &x500::response())?,
             x500::manoeuvres(),
         )?,
         config,

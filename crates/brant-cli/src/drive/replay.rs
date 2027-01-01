@@ -17,8 +17,8 @@ use std::fs::{self, File};
 use std::io::Write as _;
 use std::path::PathBuf;
 
-use brant_map::{Mapper, MapperConfig, PoseHistory};
-use brant_world::position;
+use brant::map::{Mapper, MapperConfig, PoseHistory};
+use brant::world::position;
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::angle::{self, radian};
 use strapdown::uom::si::f64::{Angle, Length};
@@ -212,7 +212,7 @@ impl ReplayWriter {
     fn finish(
         mut self,
         plot: &str,
-        map: &brant_map::OccupancyGrid,
+        map: &brant::map::OccupancyGrid,
         folder: &std::path::Path,
     ) -> Result<(), DriveError> {
         if let Some((vehicle, solution)) = self

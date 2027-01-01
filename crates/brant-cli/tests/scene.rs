@@ -7,6 +7,7 @@ use std::f64::consts::SQRT_2;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use brant::world::{Body, FloorPlan, Footprint, Surroundings};
 use brant_cli::config::{
     DriveFile, DriveRouteConfig, FlightConfig, FlightSource, MissionSource, PlaceConfig, SailConfig, SailSource,
     WavesConfig,
@@ -14,7 +15,6 @@ use brant_cli::config::{
 use brant_cli::drive::{self, DriveConfig};
 use brant_cli::scene::{Environment, FenceVolumes, Frame, ItemKind, PlannedPath, SceneRecord, WaterSurface};
 use brant_cli::{fly, sail};
-use brant_world::{Body, FloorPlan, Footprint, Surroundings};
 use strapdown::Micros;
 use strapdown::nalgebra::{Quaternion, UnitQuaternion, Vector3};
 use strapdown::uom::si::f64::Length;

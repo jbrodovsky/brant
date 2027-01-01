@@ -2,8 +2,8 @@
 
 use std::path::Path;
 
-use brant_flight::PathPoint;
-use brant_world::{Surroundings, WorldError};
+use brant::PathPoint;
+use brant::world::{Surroundings, WorldError};
 use strapdown::nalgebra::{UnitQuaternion, Vector3};
 use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Velocity};
 use strapdown::uom::si::magnetic_flux_density::microtesla;

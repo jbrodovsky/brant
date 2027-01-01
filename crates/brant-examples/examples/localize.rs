@@ -3,10 +3,10 @@
 use std::io::{Write, stdout};
 use std::path::Path;
 
+use brant::map::{Cell, Localizer, LocalizerConfig, Mapper, MapperConfig, OccupancyGrid, PoseHistory};
+use brant::world::{FloorPlan, LidarConfig, LidarRobot, Seen, navigator, position, seen_from};
 use brant_examples::figure::{Color, Corner, Figure, save_panels};
 use brant_examples::{ExampleResult, wants_figure};
-use brant_map::{Cell, Localizer, LocalizerConfig, Mapper, MapperConfig, OccupancyGrid, PoseHistory};
-use brant_world::{FloorPlan, LidarConfig, LidarRobot, Seen, navigator, position, seen_from};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::angle::degree;
 use strapdown::uom::si::f64::{Angle, Length};

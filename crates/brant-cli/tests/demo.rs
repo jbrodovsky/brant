@@ -8,6 +8,7 @@ use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::thread;
 
+use brant::{ControlFault, Manoeuvre, Mode, Place};
 use brant_cli::config::{
     ArmingConfig, ControllerConfig, Date, EstimatorConfig, EstimatorKind, FailsafeConfig, FlightConfig, FlightSource,
     FlightVehicleConfig, GuidanceConfig, ImuKey, LateMeasurements, MissionSource, OutageConfig, Output, RouteConfig,
@@ -16,7 +17,6 @@ use brant_cli::config::{
 use brant_cli::fly::{self, BadEnd, FlightError, FlightPart, FlightSummary, StageSummary};
 use brant_cli::imu_noise;
 use brant_cli::plan::plan_mission;
-use brant_flight::{ControlFault, Manoeuvre, Mode, Place};
 use strapdown::uom::si::f64::{Length, Velocity};
 use strapdown::uom::si::{angle, length, velocity};
 use strapdown::{Geodetic, Micros, SensorSample, TangentPlane};

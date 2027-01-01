@@ -11,8 +11,6 @@ publish.workspace = true
 categories.workspace = true
 keywords.workspace = true
 rust-version.workspace = true
-# This test flies the vehicle of the tests of `brant-flight`, which the published crate can't reach.
-exclude = ["tests/flight"]
 
 [dependencies]
 cobs.workspace = true
@@ -20,7 +18,6 @@ crc.workspace = true
 postcard.workspace = true
 serde.workspace = true
 strapdown.workspace = true
-brant-flight.workspace = true
 
 [dev-dependencies]
 rand_chacha.workspace = true

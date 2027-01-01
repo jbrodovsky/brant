@@ -10,7 +10,7 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use brant_logs::{ConvertError, ReadError, Run, Span, is_within, read_flight, read_runs};
+use brant::logs::{ConvertError, ReadError, Run, Span, is_within, read_flight, read_runs};
 use strapdown::uom::si::length::meter;
 use strapdown::{Estimator, Geodetic, Micros, NavError, NavSolution, SensorSample};
 use strapdown_cli::config::{EstimatorConfig, EstimatorKind};
@@ -402,7 +402,7 @@ impl fmt::Display for Outages {
 
 #[cfg(test)]
 mod tests {
-    use brant_logs::{Run, Span};
+    use brant::logs::{Run, Span};
     use strapdown::uom::si::f64::{Acceleration, Angle, AngularVelocity, Length, MagneticFluxDensity, Velocity};
     use strapdown::uom::si::{acceleration, angle, angular_velocity, length, velocity};
     use strapdown::{

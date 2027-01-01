@@ -2,9 +2,9 @@
 
 use std::io::{Write, stdout};
 
+use brant::world::{FloorPlan, LidarConfig, LidarRobot, Scan, Seen, position};
 use brant_examples::figure::{Color, Corner, Figure};
 use brant_examples::{ExampleResult, wants_figure};
-use brant_world::{FloorPlan, LidarConfig, LidarRobot, Scan, Seen, position};
 use strapdown::PlanarPose;
 use strapdown::nalgebra::{Rotation2, Vector2};
 use strapdown::uom::si::angle::radian;

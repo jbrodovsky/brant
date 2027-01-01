@@ -4,10 +4,10 @@ use std::fmt::{self, Display};
 use std::ops::RangeInclusive;
 use std::path::PathBuf;
 
-use brant_flight::{ControlFault, Failure};
+use brant::world::Touched;
+use brant::{ControlFault, Failure};
 use brant_msgs::message::{Missing, Obstacle};
 use brant_msgs::{FrameError, TooLong, message};
-use brant_world::Touched;
 use strapdown::uom::si::f64::{Length, Time, Velocity};
 use strapdown::uom::si::{length, time, velocity};
 use strapdown::{Micros, NavError};

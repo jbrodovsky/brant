@@ -20,7 +20,8 @@ name = "indoors"
 test = true
 
 [dependencies]
-brant-blocks = { workspace = true, features = ["estimate", "orientate", "regulate"] }
+# `route` and `world` are for the exercises of `src/course.rs`.
+brant = { workspace = true, features = ["route", "world"] }
 libm.workspace = true
 # f64 to u32 for a figure's size, without `as`.
 num-traits = { version = "0.2", default-features = false, features = ["std"] }
@@ -29,11 +30,6 @@ rand_chacha.workspace = true
 rand_core.workspace = true
 rand_distr.workspace = true
 strapdown.workspace = true
-brant-flight.workspace = true
-# The exercises of `src/course.rs`.
-brant-map.workspace = true
-brant-route.workspace = true
-brant-world.workspace = true
 strapdown-physics.workspace = true
 
 [dev-dependencies]
@@ -44,11 +40,9 @@ strapdown-cli.workspace = true
 # The example `fog`, an extension of the command line, reads its table and writes records.
 serde_json.workspace = true
 toml.workspace = true
-brant-devices.workspace = true
+brant = { workspace = true, features = ["devices", "mavlink", "tags"] }
 brant-drivers = { workspace = true, features = ["camera", "opti-track"] }
-brant-tags.workspace = true
 # Poses of a recording, in `examples/recorded/`, come as they come to a vehicle, over MAVLink.
-brant-mavlink.workspace = true
 brant-msgs.workspace = true
 # The example `camera` saves its last picture.
 image = { version = "0.25", default-features = false, features = ["png"] }

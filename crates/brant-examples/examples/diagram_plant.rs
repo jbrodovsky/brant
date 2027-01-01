@@ -3,14 +3,14 @@
 use std::fs;
 use std::io::{Write, stdout};
 
-use brant_blocks::estimate::nalgebra::Vector2;
+use brant::strapdown::estimate::nalgebra::Vector2;
 use brant_examples::boat::{Boat, RudderServo, STEP, rudder_servo};
 use brant_examples::figure::{Color, Corner, Figure};
 use brant_examples::{ExampleResult, wants_figure};
 // --8<-- [start:zigzag]
-use brant_blocks::control::Simulated;
-use brant_blocks::elements::{Relay, Switch};
-use brant_blocks::{Block, diagram};
+use brant::blocks::control::Simulated;
+use brant::blocks::elements::{Relay, Switch};
+use brant::blocks::{Block, diagram};
 
 diagram! {
     /// Rudder to the right until the heading has changed by so much, then to the left, and so on.

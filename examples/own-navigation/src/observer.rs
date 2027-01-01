@@ -3,10 +3,10 @@
 //! It adds up what the IMU measures, and with each measurement it takes back a fixed part of the difference. It has no
 //! covariance to calculate, so it says how good it is from what was tried and from how long it has been without a fix.
 
-use brant_flight::strapdown::nalgebra::{UnitQuaternion, Vector3};
-use brant_flight::strapdown::uom::si::f64::{Length, Time};
-use brant_flight::strapdown::uom::si::{angle, length, time, velocity};
-use brant_flight::strapdown::{
+use brant::strapdown::nalgebra::{UnitQuaternion, Vector3};
+use brant::strapdown::uom::si::f64::{Length, Time};
+use brant::strapdown::uom::si::{angle, length, time, velocity};
+use brant::strapdown::{
     BaroSample, Covariance, Ecef, Estimator, FixVelocity, Geodetic, GnssFix, ImuIncrement, MagModel, MagSample,
     MagneticField, MeasurementKind, MeasurementReport, Micros, Motion, NavError, NavSolution, NavState19, Ned, Outcome,
     Rot, RotationVector, SensorEvent, SensorSample, StartState, Vec3, mechanize, pressure_height,
@@ -231,9 +231,9 @@ impl Observer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use brant::strapdown::uom::si::f64::MagneticFluxDensity;
+    use brant::strapdown::uom::si::magnetic_flux_density;
     use brant_examples::x500::{navigation_config, standing};
-    use brant_flight::strapdown::uom::si::f64::MagneticFluxDensity;
-    use brant_flight::strapdown::uom::si::magnetic_flux_density;
 
     /// An observer of a vehicle that stands still, from the time zero on.
     fn at_rest() -> Observer {

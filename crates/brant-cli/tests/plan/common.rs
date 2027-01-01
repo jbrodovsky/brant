@@ -1,8 +1,8 @@
 //! A map that a test can write down in metres, and the request that it makes.
 
+use brant::{Geofence, PathPoint, Place};
 use brant_cli::config::VehicleKind;
 use brant_cli::plan::{GroundMap, Hill, RouteError, RouteRequest, plan_route};
-use brant_flight::{Geofence, PathPoint, Place};
 use strapdown::uom::si::f64::{Length, Velocity};
 use strapdown::uom::si::{length, velocity};
 

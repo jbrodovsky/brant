@@ -15,7 +15,7 @@ mod viewer;
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
-use brant_blocks_syntax::{graph, mermaid, syntax};
+use brant_diagram_syntax::{graph, mermaid, syntax};
 use proc_macro2::Span;
 use serde::Serialize;
 use syn::{Attribute, Expr, Lit, Meta};
@@ -33,7 +33,7 @@ pub struct Sheet {
     pub problem: Option<Problem>,
     /// The diagrams in their order.
     pub diagrams: Vec<Drawing>,
-    /// Blocks of `brant-blocks` that a diagram could have, too.
+    /// Blocks of `brant::blocks` that a diagram could have, too.
     pub library: Vec<LibraryBlock>,
 }
 
@@ -276,7 +276,7 @@ mod tests {
         let sheet = Sheet::of(
             "/// Not one: diagram! { struct A {} }\nmod inner {\n    diagram! {\n        /// Doubles.\n        ///\n\
              \x20       /// Twice.\n        struct Double { input u: f64; output y: f64; wire u -> y; }\n    }\n}\n\
-             brant_blocks::diagram! { struct Second { input u: f64; output y: f64; wire u -> y; } }",
+             brant::blocks::diagram! { struct Second { input u: f64; output y: f64; wire u -> y; } }",
         );
         let found: Vec<_> = sheet.diagrams.iter().map(|one| (one.name.as_str(), one.line)).collect();
         assert_eq!(found, [("Double", 3), ("Second", 10)]);

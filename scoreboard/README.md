@@ -28,11 +28,11 @@ three hours and 1 GB. slam_toolbox is under the LGPL, so it runs as a program of
 recording to it and writes what it says. The rest of the package only starts that script. slam_toolbox isn't run again where it
 has results in `target/scoreboard/slam_toolbox`.
 
-Brant's side is the example `recording` of `brant-map`.
+Brant's side is the example `recording` of `brant::map`.
 
 ## Driving
 
-`just driving-scoreboard` needs ROS 2 with Nav2, and takes `--ros` as above. The example `rooms` of `brant-route` simulates the robot and starts the program
+`just driving-scoreboard` needs ROS 2 with Nav2, and takes `--ros` as above. The example `rooms` of `brant::route` simulates the robot and starts the program
 that drives it: itself, or `ros/drive.py`, a script for the Python of ROS 2 that starts Nav2. `src/brant_scoreboard/courses.py` makes the courses
 from their numbers. It runs in real time and needs the computer for itself.
 

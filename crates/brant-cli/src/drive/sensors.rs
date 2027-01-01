@@ -1,6 +1,6 @@
 //! The sensors of a robot, from its config.
 
-use brant_world::{GnssReceiver, LidarConfig, Magnetometer, MotionSensors};
+use brant::world::{GnssReceiver, LidarConfig, Magnetometer, MotionSensors};
 use strapdown::Geodetic;
 use strapdown_cli::magnetic_field::earth_magnetic_field;
 use strapdown_physics::ImuErrors;

@@ -9,6 +9,43 @@ Where a text names no copyright holder, the crate came without a text of its own
 `just licenses` writes this file.
 
 --------------------------------------------------------------------------------
+BSD 2-Clause "Simplified" License
+
+  The patterns of the tags in brant::tags, from AprilTag: https://github.com/AprilRobotics/apriltag
+--------------------------------------------------------------------------------
+
+Copyright (C) 2013-2016, The Regents of The University of Michigan.
+All rights reserved.
+
+This software was developed in the APRIL Robotics Lab under the
+direction of Edwin Olson, ebolson@umich.edu. This software may be
+available under alternative licensing terms; contact the address above.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+The views and conclusions contained in the software and documentation are those
+of the authors and should not be interpreted as representing official policies,
+either expressed or implied, of the Regents of The University of Michigan.
+
+--------------------------------------------------------------------------------
 Apache License 2.0
 
   approx 0.5.1, Brendan Zabarauskas <bjzaba@yahoo.com.au>: https://github.com/brendanzab/approx
@@ -2176,21 +2213,12 @@ SOFTWARE.
 --------------------------------------------------------------------------------
 MIT License
 
-  brant-blocks 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
-  brant-blocks-macros 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
-  brant-blocks-syntax 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
-  brant-board 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
+  brant 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
   brant-cli 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
-  brant-doctor 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
+  brant-diagram-syntax 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
   brant-drivers 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
-  brant-flight 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
-  brant-logs 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
-  brant-map 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
-  brant-mavlink 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
+  brant-macros 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
   brant-msgs 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
-  brant-route 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
-  brant-tags 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
-  brant-world 0.1.0, James Brodovsky: https://github.com/jbrodovsky/brant
   bimap 0.6.3, Billy Rieger <wrieger@protonmail.com>: https://github.com/billyrieger/bimap-rs/
   binrw 0.15.2, jam1garner <jam@jam1.re>, Colin Snover <github.com@zetafleet.com>, Kitlith <kitlith@kitl.pw>, roblabla <robinlambertz+dev@gmail.com>: https://github.com/jam1garner/binrw
   binrw_derive 0.15.2, jam1garner <jam@jam1.re>, Colin Snover <github.com@zetafleet.com>, Kitlith <kitlith@kitl.pw>, roblabla <robinlambertz+dev@gmail.com>: https://github.com/jam1garner/binrw

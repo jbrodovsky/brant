@@ -79,9 +79,9 @@ It reads only the vehicle and its controller, so the rest of the config can be u
 
 ## In your own code
 
-- `Commander::each_loop` of `brant-flight` goes through the same loops. `Diagram` of `brant-blocks`, which every `diagram!` implements,
+- `Commander::each_loop` of `brant` goes through the same loops. `Diagram` of `brant::blocks`, which every `diagram!` implements,
   gives the wires as data.
-- The signals are there only with the feature `signals` of `brant-flight`. Without it, a diagram keeps nothing, takes no memory for it
+- The signals are there only with the feature `signals` of `brant`. Without it, a diagram keeps nothing, takes no memory for it
   and does no work. `brant` has it on, and a build for a microcontroller doesn't unless you ask for it.
 
 ## Limits

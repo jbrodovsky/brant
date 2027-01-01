@@ -3,13 +3,13 @@
 use std::f64::consts::FRAC_PI_4;
 use std::io::{Write, stdout};
 
+use brant::orientate::vehicle::path::{CourseSetpoint, PathState};
+use brant::orientate::{Guidance, GuidanceError};
+use brant::{Autopilot, AutopilotConfig, CourseLaw, Leg, Multirotor, OutsideLimits, PathFollower, x500};
 use brant_examples::figure::{Color, Corner, Figure};
 use brant_examples::setup::meters_per_second;
 use brant_examples::x500::{SAMPLE, hovering, navigation, plane, point, position};
 use brant_examples::{ExampleResult, wants_figure};
-use brant_flight::orientate::vehicle::path::{CourseSetpoint, PathState};
-use brant_flight::orientate::{Guidance, GuidanceError};
-use brant_flight::{Autopilot, AutopilotConfig, CourseLaw, Leg, Multirotor, OutsideLimits, PathFollower, x500};
 use strapdown::uom::si::length;
 use strapdown::{Micros, Plant, SensorSource};
 

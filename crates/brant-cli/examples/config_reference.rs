@@ -476,7 +476,7 @@ mod tests {
                     brant_cli::config::MissionConfig::read(&path)?;
                 }
                 "surroundings" => {
-                    brant_world::Surroundings::load(&path)?;
+                    brant::world::Surroundings::load(&path)?;
                 }
                 _ => {
                     brant_cli::config::RouteConfig::read(&path)?;

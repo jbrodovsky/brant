@@ -4,8 +4,8 @@ use std::fs;
 use std::io::{Write, stdout};
 
 // --8<-- [start:loop]
-use brant_blocks::elements::{Difference, Gain, Integrator};
-use brant_blocks::{Block, diagram};
+use brant::blocks::elements::{Difference, Gain, Integrator};
+use brant::blocks::{Block, diagram};
 
 diagram! {
     /// Turns to a heading, faster the further there is to go.
@@ -23,7 +23,7 @@ diagram! {
     }
 }
 // --8<-- [end:loop]
-use brant_blocks::elements::Limit;
+use brant::blocks::elements::Limit;
 use brant_examples::figure::{Color, Corner, Figure, save_panels};
 use brant_examples::{ExampleResult, wants_figure};
 

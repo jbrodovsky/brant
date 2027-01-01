@@ -3,8 +3,8 @@
 use std::fs;
 use std::io::{Write, stdout};
 
-use brant_blocks::estimate::nalgebra::Vector2;
-use brant_blocks::{Block, StateBlock};
+use brant::blocks::{Block, StateBlock};
+use brant::strapdown::estimate::nalgebra::Vector2;
 use brant_examples::boat::{Boat, FIX_NOISE, Navigation, NavigationInput, STEP, navigation};
 use brant_examples::figure::{Color, Corner, Figure, save_panels};
 use brant_examples::{ExampleResult, wants_figure};

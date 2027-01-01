@@ -5,14 +5,14 @@ use std::error::Error;
 use std::io::{Write, stdout};
 use std::iter;
 
+use brant::{
+    Commander, CommanderConfig, CommanderStatus, Disarmed, Mission, MissionItem, MultirotorPilot, NavigationFrame,
+    OutsideLimits, PathFollower, PositionSource, Request, SourceRanking, lost_limits, x500,
+};
 use brant_examples::figure::{Color, Corner, Figure};
 use brant_examples::setup::{meters, meters_per_second, place, start_sigmas};
 use brant_examples::x500::{SAMPLE, World, navigation_config, navigation_from, position, standing};
 use brant_examples::{ExampleResult, wants_figure};
-use brant_flight::{
-    Commander, CommanderConfig, CommanderStatus, Disarmed, Mission, MissionItem, MultirotorPilot, NavigationFrame,
-    OutsideLimits, PathFollower, PositionSource, Request, SourceRanking, lost_limits, x500,
-};
 use rand_chacha::ChaCha12Rng;
 use rand_core::SeedableRng;
 use rand_distr::{Distribution, StandardNormal};
@@ -123,7 +123,7 @@ fn fly(out: &mut impl Write) -> Result<Places, Box<dyn Error>> {
         PathFollower::new(x500::path_laws(meters_per_second(5.0))?.line_of_sight),
         x500::geometric()?,
         MultirotorPilot::new(
-            brant_flight::Multirotor::new(&x500::properties(), &x500::response())?,
+            brant::Multirotor::new(&x500::properties(), &x500::response())?,
             x500::manoeuvres(),
         )?,
         config,

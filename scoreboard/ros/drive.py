@@ -1,4 +1,4 @@
-"""Has Nav2 drive the robot of the example `rooms` of brant-route.
+"""Has Nav2 drive the robot of the example `rooms` of brant.
 
 Nav2 runs as a program of its own, with the settings that it comes with, except for those in `for_this_robot`. So this
 is a script by itself, which the rest of the package starts but never imports. It needs the Python of ROS 2 with Nav2
@@ -7,7 +7,7 @@ installed.
     rooms simulate <course> <out> python3 drive.py
 
 It isn't a bridge between Brant and ROS 2. It passes on the few lines of text that
-`crates/brant-route/examples/rooms/talk.rs` describes, for this comparison only, and writes `cost.json` and
+`crates/brant/examples/rooms/talk.rs` describes, for this comparison only, and writes `cost.json` and
 `nav2_params.yaml` beside the other results.
 """
 
@@ -41,7 +41,7 @@ from sensor_msgs.msg import LaserScan
 from tf2_msgs.msg import TFMessage
 
 RADIUS_M, LIDAR_UP_M = 0.12, 0.17
-"""The robot of brant-world."""
+"""The robot of brant."""
 FASTEST, TURNS = 0.5, 1.0
 """In m/s and rad/s, as in Brant's `GuideConfig::new`."""
 NEAR_M = 0.05

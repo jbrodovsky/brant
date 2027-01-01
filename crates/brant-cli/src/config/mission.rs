@@ -3,9 +3,7 @@
 use std::fmt;
 use std::path::Path;
 
-use brant_flight::{
-    Geofence, GeofenceError, HeightLimits, HeightLimitsError, Mission, MissionError, MissionItem, Place,
-};
+use brant::{Geofence, GeofenceError, HeightLimits, HeightLimitsError, Mission, MissionError, MissionItem, Place};
 use serde::{Deserialize, Deserializer};
 use strapdown::uom::si::f64::{Length, Time};
 use strapdown::uom::si::{length, time};
@@ -205,7 +203,7 @@ impl MissionConfig {
         super::read_file(path)
     }
 
-    /// The mission, for a [`Commander`](brant_flight::Commander).
+    /// The mission, for a [`Commander`](brant::Commander).
     ///
     /// # Errors
     ///

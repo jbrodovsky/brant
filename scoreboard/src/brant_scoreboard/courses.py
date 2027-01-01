@@ -8,7 +8,7 @@ import numpy as np
 
 from brant_scoreboard.filters import BRANT
 
-OFFICE = BRANT / "crates/brant-world/plans/office.toml"
+OFFICE = BRANT / "crates/brant/plans/office.toml"
 ROOMS = ((3.0, 2.5), (3.7, 8.0), (3.0, 13.5), (8.0, 3.5), (7.5, 9.5), (8.0, 12.5))
 """A place in each of the six rooms, north and east in metres."""
 CORRIDOR = ((4.6, 2.0), (6.4, 15.0))
@@ -36,7 +36,7 @@ class Course:
     goals: tuple[tuple[float, float], ...]
 
     def text(self) -> str:
-        """As the example `rooms` of brant-route reads it."""
+        """As the example `rooms` of brant reads it."""
         boxes = [f"box {' '.join(map(str, box))}" for box in self.boxes]
         goals = [f"goal {north} {east}" for north, east in self.goals]
         return "\n".join([f"seed {self.seed}", *boxes, *goals]) + "\n"

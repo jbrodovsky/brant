@@ -24,7 +24,7 @@ These parts of the autopilot are diagrams themselves:
 This is the code of `PidAttitude` that flies:
 
 ```rust
---8<-- "crates/brant-flight/src/attitude.rs:diagram"
+--8<-- "crates/brant/src/attitude.rs:diagram"
 ```
 
 ```mermaid
@@ -57,7 +57,7 @@ A diagram can have type parameters. This one follows a leg with any path law, al
 [one of your own](../flight/paths.md):
 
 ```rust
---8<-- "crates/brant-flight/src/path.rs:diagram"
+--8<-- "crates/brant/src/path.rs:diagram"
 ```
 
 ```mermaid

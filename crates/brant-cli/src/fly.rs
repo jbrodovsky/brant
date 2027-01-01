@@ -58,8 +58,7 @@ mod world;
 
 use std::mem;
 
-use brant_flight::{Autopilot, AutopilotConfig, NavigationFrame, Output, PathFollower};
-use brant_msgs::message::OutsideStatus;
+use brant::{Autopilot, AutopilotConfig, NavigationFrame, Output, PathFollower};
 use strapdown::uom::si::f64::{Length, Time, Velocity};
 use strapdown::uom::si::{time, velocity};
 use strapdown::{
@@ -78,7 +77,7 @@ use crate::participation::{Guest, Invited, Participation};
 use crate::plan::{PlanError, plan_mission};
 use crate::scene::{Environment, SceneRecord};
 use crate::signals::SignalRecorder;
-use brant_world::Surroundings;
+use brant::world::Surroundings;
 use strapdown_cli::log::FlightTruth;
 
 pub use crate::size::Size;
@@ -97,6 +96,7 @@ pub use summary::{
     FlightSummary, ImuSwitch, LegSummary, MeasurementSummary, NavigationError, OutageSummary, PartFailure,
     ReceiverLeftOut,
 };
+pub use tape::Recorded;
 pub(crate) use trust::limits_of_a_robot;
 pub(crate) use world::Outages;
 
@@ -115,7 +115,6 @@ use parts::{AnyAttitudeLaw, AnyCourseLaw};
 use recorder::{Moment, Recorder};
 use start_uncertainty::Shown;
 use summary::FlightTotal;
-pub(crate) use tape::Recorded;
 use vehicle::{Actuators, Aerosonde, SimulatedVehicle, X500};
 use world::{SimulatorFields, Start, simulator_source};
 
@@ -239,7 +238,13 @@ fn run_as(
 }
 
 /// [`run`] for a mission, which also keeps all that the autopilot is given, for a microcontroller that flies on the same.
-pub(crate) fn run_on_tape(config: &FlightConfig) -> Result<(FlightSummary, Recorded), FlightError> {
+///
+/// The crate `brant-board` uses it, which compares a chip with a desktop computer.
+///
+/// # Errors
+///
+/// As [`run`]. It is also an error if the config has something that the program for the chip can't do.
+pub fn run_on_tape(config: &FlightConfig) -> Result<(FlightSummary, Recorded), FlightError> {
     if config.local_frame.is_some() {
         return Err(
             Section::new("[navigation]").refuse("the program for a board flies on the Earth, and not in a room")
@@ -451,8 +456,8 @@ pub(crate) fn orders_of(config: &FlightConfig) -> Result<Option<Orders<'_>>, Fli
         return Err(section.refuse(format!("there is a `[[leg]]` too, {either}")));
     }
     let kind = match config.vehicle.kind() {
-        VehicleKind::Multirotor => brant_mavlink::VehicleKind::Multirotor,
-        VehicleKind::FixedWing => brant_mavlink::VehicleKind::FixedWing,
+        VehicleKind::Multirotor => brant::mavlink::VehicleKind::Multirotor,
+        VehicleKind::FixedWing => brant::mavlink::VehicleKind::FixedWing,
     };
     Ok(Some(Orders::GroundStation(mavlink, kind)))
 }
@@ -836,7 +841,7 @@ impl<V: SimulatedVehicle> Flight<V> {
             actuators: V::for_log(&output.actuators),
             leg: self.leg,
             setpoint: output.status.setpoint,
-            sources: OutsideStatus::new(self.world.time(), &output.status)
+            sources: brant::msgs::outside_status(self.world.time(), &output.status)
                 .with_receivers_left_out(self.autopilot.estimator().receivers_left_out()),
             status: None,
             on_the_path: None,

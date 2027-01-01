@@ -1,6 +1,6 @@
 # Flight settings
 
-Lookup reference for the Rust-API settings in `brant-flight` and `strapdown` that are used across the Flight tutorials and
+Lookup reference for the Rust-API settings in `brant` and `strapdown` that are used across the Flight tutorials and
 not covered by CLI config files. For CLI config files, see [Fly](../guides/cli/fly.md), [Drive](../guides/cli/drive.md) and
 [Sail](../guides/cli/sail.md).
 
@@ -9,22 +9,22 @@ not covered by CLI config files. For CLI config files, see [Fly](../guides/cli/f
 ### Preset vehicles
 
 A part's settings depend on the other parts—for example, the attitude controller must be faster than position control.
-Three modules in `brant_flight` supply matched sets of settings that have been flown together in simulation:
+Three modules in `brant` supply matched sets of settings that have been flown together in simulation:
 
 | Module | Vehicle | What it supplies |
 |---|---|---|
-| `brant_flight::x500` | Simulated 2 kg quadrotor | `properties()`, `response()`, attitude, path-law and manoeuvre settings |
-| `brant_flight::aerosonde` | Simulated 2.9 m fixed-wing | `properties()`, `response()`, `path_laws()`, attitude and landing procedures |
-| `brant_flight::otter` | Simulated 2 m two-propeller boat | `properties()`, steering, path-law and manoeuvre settings (doc comments explain each number) |
+| `brant::x500` | Simulated 2 kg quadrotor | `properties()`, `response()`, attitude, path-law and manoeuvre settings |
+| `brant::aerosonde` | Simulated 2.9 m fixed-wing | `properties()`, `response()`, `path_laws()`, attitude and landing procedures |
+| `brant::otter` | Simulated 2 m two-propeller boat | `properties()`, steering, path-law and manoeuvre settings (doc comments explain each number) |
 
 ### Attitude and steering laws
 
 | Type | Crate | Vehicle kind | Key behavior |
 |---|---|---|---|
 | `AttitudeController` | `regulate` | Aircraft | Works on the rotation directly; requires vehicle inertia; anti-windup via `hold_integrals` |
-| `PidAttitude` | `brant_flight` | Aircraft | Per-axis PID; cancels steady torque over time; anti-windup via `hold_integrals` |
-| `TurnToHeading` | `brant_flight` | Differential robot (speed-controlled wheels) | `time_constant` (s) and `max_turn_rate` (rad/s); scales forward speed by $\cos(\text{heading error})$ |
-| `PidSteering` | `brant_flight` | Boat or force/torque rover | Turns `HeadingSpeed` into `YawThrust` (torque and thrust) |
+| `PidAttitude` | `brant` | Aircraft | Per-axis PID; cancels steady torque over time; anti-windup via `hold_integrals` |
+| `TurnToHeading` | `brant` | Differential robot (speed-controlled wheels) | `time_constant` (s) and `max_turn_rate` (rad/s); scales forward speed by $\cos(\text{heading error})$ |
+| `PidSteering` | `brant` | Boat or force/torque rover | Turns `HeadingSpeed` into `YawThrust` (torque and thrust) |
 
 ### Autopilot and commander configuration
 
@@ -108,7 +108,7 @@ start within 100 km of the origin.
 ## Limits
 
 - This page summarizes the key Rust settings referenced in the Flight tutorials; for complete field lists, types and
-  validation errors, build the local rustdoc (`just rustdoc`) or inspect `crates/brant-flight/src/`.
+  validation errors, build the local rustdoc (`just rustdoc`) or inspect `crates/brant/src/`.
 - All preset values (`x500`, `aerosonde`, `otter`) have been flown in simulation only.
 
 ## Related pages
@@ -116,4 +116,4 @@ start within 100 km of the origin.
 - [Flight](../learn/flight/index.md): tutorial sequence for all vehicle types.
 - [Missions and failsafes](../concepts/missions.md): how `CommanderConfig` and `lost_limits` govern a flight.
 - [Fly](../guides/cli/fly.md), [Drive](../guides/cli/drive.md), [Sail](../guides/cli/sail.md): CLI configuration files.
-- [Rust API source](https://github.com/jbrodovsky/brant/tree/main/crates/brant-flight/src): full struct definitions.
+- [Rust API source](https://github.com/jbrodovsky/brant/tree/main/crates/brant/src): full struct definitions.

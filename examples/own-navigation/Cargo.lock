@@ -36,27 +36,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3b5a669bcc736fea33ebf6dd91582933f8a3a409fec6b08e0a36d401736a86a6"
 
 [[package]]
-name = "brant-blocks"
+name = "brant"
 version = "0.1.0"
 dependencies = [
- "brant-blocks-macros",
- "estimate",
+ "brant-macros",
+ "image",
+ "libm",
+ "num-traits",
  "orientate",
+ "rand_chacha",
+ "rand_core",
+ "rand_distr",
  "regulate",
+ "serde",
+ "strapdown",
+ "strapdown-physics",
+ "thiserror",
+ "toml",
 ]
 
 [[package]]
-name = "brant-blocks-macros"
-version = "0.1.0"
-dependencies = [
- "brant-blocks-syntax",
- "proc-macro2",
- "quote",
- "syn 3.0.10",
-]
-
-[[package]]
-name = "brant-blocks-syntax"
+name = "brant-diagram-syntax"
 version = "0.1.0"
 dependencies = [
  "proc-macro2",
@@ -68,11 +68,7 @@ dependencies = [
 name = "brant-examples"
 version = "0.1.0"
 dependencies = [
- "brant-blocks",
- "brant-flight",
- "brant-map",
- "brant-route",
- "brant-world",
+ "brant",
  "libm",
  "num-traits",
  "plotters",
@@ -84,52 +80,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "brant-flight"
+name = "brant-macros"
 version = "0.1.0"
 dependencies = [
- "brant-blocks",
- "libm",
- "orientate",
- "regulate",
- "strapdown",
-]
-
-[[package]]
-name = "brant-map"
-version = "0.1.0"
-dependencies = [
- "libm",
- "strapdown",
- "thiserror",
-]
-
-[[package]]
-name = "brant-route"
-version = "0.1.0"
-dependencies = [
- "brant-map",
- "libm",
- "orientate",
- "strapdown",
- "thiserror",
-]
-
-[[package]]
-name = "brant-world"
-version = "0.1.0"
-dependencies = [
- "brant-map",
- "image",
- "libm",
- "num-traits",
- "rand_chacha",
- "rand_core",
- "rand_distr",
- "serde",
- "strapdown",
- "strapdown-physics",
- "thiserror",
- "toml",
+ "brant-diagram-syntax",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -410,8 +367,8 @@ dependencies = [
 name = "own-navigation"
 version = "0.1.0"
 dependencies = [
+ "brant",
  "brant-examples",
- "brant-flight",
  "rand_chacha",
  "rand_core",
  "rand_distr",

@@ -2,11 +2,11 @@
 
 use std::io::{Write, stdout};
 
+use brant::{Autopilot, AutopilotConfig, Leg, Multirotor, OutsideLimits, PathFollower, PathPoint, Turn, x500};
 use brant_examples::figure::{Color, Figure};
 use brant_examples::setup::{meters, meters_per_second};
 use brant_examples::x500::{SAMPLE, hovering, navigation, plane, point, position};
 use brant_examples::{ExampleResult, wants_figure};
-use brant_flight::{Autopilot, AutopilotConfig, Leg, Multirotor, OutsideLimits, PathFollower, PathPoint, Turn, x500};
 use strapdown::uom::si::length;
 use strapdown::{Micros, Plant, SensorSource};
 
