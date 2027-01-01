@@ -407,6 +407,11 @@ impl MotionCheck {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn latest(&self) -> std::string::String {
+        std::format!("{:?}", self.now)
+    }
+
     /// Without the IMU there is nothing to compare with.
     const fn forget(&mut self) {
         self.paces = [None; PACES];

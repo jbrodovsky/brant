@@ -39,6 +39,28 @@ brant diagram my_controller.rs
 See the [command-line reference](../../reference/cli.md#brant-diagram) for all options (`--port`, `--no-open` and
 `--watch`).
 
+### From another program
+
+With `--json`, `brant diagram` prints what it found as data, for an editor or a check of your own:
+
+```bash
+brant diagram my_controller.rs --json
+```
+
+Each entry of `diagrams` has its `name`, `line`, `problems` and the picture as a [Mermaid](https://mermaid.js.org) flowchart.
+A problem has its line and column, and for a loop the names `around` it.
+Its `parts` say where the `rates`, `nodes` and `wires` stand in the file, so that a program can change one and leave the rest
+as it is:
+
+```json
+{ "name": "gain", "kind": "block", "detail": "Gain<f64>", "rate": "slow", "ports": [""],
+  "place": { "start": 412, "end": 443 }, "name_place": { "start": 418, "end": 422 } }
+```
+
+A place counts the bytes from the start of the file, and `end` is the first byte after the part. `ports` has the names at
+which a wire can end: an empty name is the whole input, and `null` says that only the compiler knows them. `parts` is `null`
+while the text between the braces can't be read. `library` lists blocks of `brant-blocks` that a diagram could have, too.
+
 ## Check the result
 
 Mistakes (which will not compile) are drawn in red and listed with line and column numbers; questions (such as unused

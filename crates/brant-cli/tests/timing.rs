@@ -109,6 +109,7 @@ fn every_kind_of_vehicle_has_a_timing() {
         let left_out: f64 = timing.measurements.iter().map(|one| one.left_out_per_second).sum();
         assert!(left_out < 1e-9, "{name}: {timing:?}");
         assert!(!timing.loops.is_empty(), "{name}");
+        assert!(timing.estimator_took_s > 0.0, "{name}");
         assert!(
             timing.measurements.iter().any(|one| one.per_second > 0.0),
             "{name}: {timing:?}"
@@ -136,6 +137,19 @@ fn the_camera_is_among_the_sensors() {
         .unwrap_err()
         .to_string();
     assert!(error.contains("camera: only a flight with a mission"), "{error}");
+}
+
+/// With room for all blocks, a step is more work than with 15 states. The least of some tries counts, for the computer has other things
+/// to do, too.
+#[test]
+fn a_filter_with_more_states_takes_longer() {
+    let took = |changes: &[(&str, &str)]| {
+        let tries = (0..5).map(|_| timing_of("cost", "multirotor.toml", changes).unwrap().estimator_took_s);
+        tries.fold(f64::INFINITY, f64::min)
+    };
+    let usual = took(&[]);
+    let composed = took(&[("[estimator]\n", "[estimator]\nblocks = { gnss_error = {} }\n")]);
+    assert!(composed > usual, "{composed} s is not more than {usual} s");
 }
 
 /// It is what a flight would say, too.
@@ -173,5 +187,7 @@ fn the_command_says_it_to_a_person_and_to_a_program() {
     );
     let written: Value = serde_json::from_str(&fs::read_to_string(&json).unwrap()).unwrap();
     assert_eq!(written["format"], 1);
+    assert!(said.contains("The estimator needs "), "{said}");
+    assert!(written["estimator_took_s"].as_f64().is_some_and(|took| took > 0.0));
     assert!(written["sensors"].as_array().is_some_and(|sensors| sensors.len() >= 4));
 }

@@ -7,13 +7,14 @@ use strapdown::{
     BiasSigmas, Covariance, HealthLimits, InsNoise, LocalConfig, LocalNavigator, NavError, PlanarNavigator,
     SensorEvent, SensorSample, SourceId, StartSigmas, StartState, TangentPlane,
 };
+use strapdown_cli::config::Scheme;
 use strapdown_physics::{BodyState, PoseErrors, SensorSuite, StartPlace};
 
 use super::error::{FlightError, Section};
 use super::sensors;
 use super::world::Outages;
 use crate::config::{
-    ArmingConfig, EstimatorConfig, EstimatorKind, LocalFrameConfig, MavlinkConfig, NavigationStartConfig, OutageConfig,
+    ArmingConfig, BlocksConfig, EstimatorConfig, EstimatorKind, LocalFrameConfig, MavlinkConfig, NavigationStartConfig,
     PoseSensorConfig, SensorsConfig,
 };
 use crate::planar::start_on;
@@ -82,10 +83,10 @@ impl LocalFrame {
         self.outages
     }
 
-    /// Refuses an outage of a sensor that only exists on the Earth.
-    pub(super) fn check_outages(outages: &[(&str, Option<OutageConfig>)]) -> Result<(), FlightError> {
-        for (key, outage) in outages {
-            if outage.is_some() {
+    /// Refuses a fault of a sensor that only exists on the Earth.
+    pub(super) fn check_faults(faults: &[(&str, bool)]) -> Result<(), FlightError> {
+        for (key, is_asked_for) in faults {
+            if *is_asked_for {
                 let problem = format!("{key}: a vehicle in a local frame has no such sensor. Remove it");
                 return Err(Section::new("[source]").refuse(problem));
             }
@@ -125,12 +126,12 @@ impl LocalFrame {
         estimator: &EstimatorConfig,
         arming: &ArmingConfig,
         sensors: Option<&SensorsConfig>,
-        outages: &[(&str, Option<OutageConfig>)],
+        faults: &[(&str, bool)],
     ) -> bool {
         LocalNavigation::noise(estimator).is_ok()
             && arming.most_imu_noise.is_none()
             && sensors.is_none_or(|sensors| Self::check_sensors(sensors).is_ok())
-            && Self::check_outages(outages).is_ok()
+            && Self::check_faults(faults).is_ok()
     }
 
     /// Refuses a start that nothing shows: the autopilot only looks for it in the poses of the `[navigation.pose]`.
@@ -249,6 +250,19 @@ impl LocalNavigation {
         let section = Section::new("[estimator]");
         if settings.kind != EstimatorKind::Ekf {
             return Err(section.refuse("kind: in a local frame, there is only `ekf`"));
+        }
+        if settings.blocks != BlocksConfig::NONE {
+            let problem = "blocks: the navigator for a local frame always has the same states. Remove this";
+            return Err(section.refuse(problem));
+        }
+        if let Some(own) = &settings.own_states {
+            let name = own.states().name;
+            let problem =
+                format!("blocks: the navigator for a local frame can't have the states of `{name}`. Remove them");
+            return Err(section.refuse(problem));
+        }
+        if settings.scheme != Scheme::Single {
+            return Err(section.refuse("scheme: a local frame has no GNSS receivers, so there is only `single`"));
         }
         settings
             .ins_config()

@@ -624,7 +624,10 @@ where
     fn align_with(&mut self, event: &SensorEvent) -> Result<(), NavError> {
         let is_left_out = match event.sample {
             SensorSample::Gnss(_) => !self.ranking.allows(PositionSource::Gnss),
-            SensorSample::Position(fix) => !self.ranking.allows(PositionSource::Outside(fix.source)),
+            SensorSample::Position(fix) => {
+                let source = self.config.outside.ranked(PositionSource::Outside(fix.source));
+                !self.ranking.allows(source)
+            }
             _ => false,
         };
         if is_left_out {
@@ -647,7 +650,7 @@ where
 
     /// Has the alignment take the position from the best source, and says whether that is another one than before.
     fn choose_start_source(&mut self) -> bool {
-        let Some(best) = self.start_sources.best(self.now, &self.ranking) else {
+        let Some(best) = self.start_sources.best(self.now, &self.ranking, &self.config.outside) else {
             return false;
         };
         let before = self.alignment.position_from();

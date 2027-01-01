@@ -20,22 +20,26 @@ use crate::config::{
     ConfigError, Date, DriveFile, DriveSource, EstimatorConfig, FlightConfig, FlightSource, FrameKind, MavlinkConfig,
     Output, PlaceConfig, RecordConfig, SailConfig, SailSource, SensorsConfig, StartUncertaintyConfig, files_of,
 };
+use crate::consistency;
+use crate::covariance;
 use crate::diagram::{Sheet, Viewer};
 use crate::doctor;
-use crate::drive::{self, DriveConfig, DriveReplayConfig, Stopped};
-use crate::extension::{Extended, Extension, Table};
-use crate::fly::{self, FlightError, FlightSummary};
+use crate::drive::{self, DriveConfig, DriveReplayConfig};
+use crate::extension::{BlockKind, Extended, Extension, Table};
+use crate::fly::{self, FlightError, FlightSummary, Medium};
 use crate::outage::{self, OutageConfig};
 use crate::poses::{self, PoseAxes, PoseTiming, PosesConfig};
 use crate::record;
 use crate::reference;
 use crate::results;
 use crate::sail;
+use crate::settings;
 use crate::setup::{self, FileKind};
 use crate::signals::{self, LoopRecord};
 use crate::states;
+use crate::study::StudyConfig;
 use crate::tags::{self, LOCATION_HEADS};
-use crate::timing;
+use crate::timing::{self, Timing};
 use brant_doctor::{Severity, report};
 use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum};
 use serde::Serialize;
@@ -157,6 +161,9 @@ enum Command {
         /// target/replay with --replay).
         #[arg(short, long, value_name = "FOLDER")]
         output: Option<PathBuf>,
+        /// Write how it went as JSON to this file, too. Also if the drive ends badly.
+        #[arg(long, value_name = "FILE.json")]
+        json: Option<PathBuf>,
         /// Obey lines on the standard input while it runs: `pause`, `go on`, `speed 4` for four seconds in one, and `stop`. If the
         /// input ends, the run stops, too. It is for a program that starts this one, and needs `[mavlink]` in the config.
         #[arg(long)]
@@ -205,8 +212,9 @@ enum Command {
     /// Giving a log directly (`brant doctor <LOG>`) is shorthand for `brant doctor check <LOG>`: twelve rules look at a
     /// flight log of PX4, ArduPilot or Brant, and each finding comes with its evidence, likely causes and what to do.
     ///
-    /// Subcommands also measure drift without GNSS (`outage`), find which sensor error costs a simulated flight or boat
-    /// trip the most (`budget`), and compare navigation filters on a recorded log (`compare`).
+    /// Subcommands also measure drift without GNSS (`outage`), find which sensor error costs a simulated flight,
+    /// drive or trip the most (`budget`), check over many runs that a filter knows how wrong it is (`consistency`, `sensitivity`), say what a flight shows it (`observe`), and
+    /// compare navigation filters on a recorded log (`compare`).
     #[command(
         args_conflicts_with_subcommands = true,
         subcommand_negates_reqs = true,
@@ -271,9 +279,14 @@ enum Command {
     #[command(hide = true)]
     Reference,
     /// Print what has been added to this program, as JSON: the name of the extension, which is that of its table in the config of a
-    /// flight, a drive or a trip, and a JSON Schema of that table. It is `null` if there is nothing.
+    /// flight, a drive or a trip, a JSON Schema of that table, and the blocks of states that `[estimator.blocks]` can have. It is
+    /// `null` if there is nothing.
     #[command(hide = true)]
     Extension,
+    /// Print where the source of this program is, as JSON: the repository, the commit, and the `Cargo.lock` that it was built with. A
+    /// program of your own can then be built on the same versions. The commit is `null` if nobody knows it.
+    #[command(hide = true)]
+    Source,
 }
 
 /// Options of `brant poses`.
@@ -386,16 +399,22 @@ enum DoctorCommand {
         #[arg(long, value_name = "SECONDS")]
         gnss_delay_s: Option<f64>,
     },
-    /// Say which error of a sensor costs a simulated flight or boat trip the most.
+    /// Say which error of a sensor costs a simulated flight, drive or trip the most.
     ///
     /// It runs the config many times: with all errors, with each source of errors alone, and with none. The table has what
     /// each one costs, and how large the whole error would be with half of it, as with a better sensor. With `gnss_outage`
     /// in the config, that is the largest error of the position in the outage, and otherwise the RMS over the run.
     ///
-    /// It works on flight and sail configs, uses all cores of the computer, and writes reports when `--html` or `--json` is given.
+    /// It uses all cores of the computer, and writes reports when `--html` or `--json` is given.
+    ///
+    /// With `--over-time`, a single run is enough: the filter's own arithmetic says how each error grows and fades. The tables then have the
+    /// position, the height, the velocity, the tilt and the heading. That works for an extended Kalman filter on the Earth.
     Budget {
-        /// The TOML config file of the flight or boat trip. Paths in it are relative to the folder in which this command runs.
+        /// The TOML config file of the flight, drive or trip. Paths in it are relative to the folder in which this command runs.
         config: PathBuf,
+        /// Say how large the errors are at each time of the run, how large the filter says that they are, and what they come from.
+        #[arg(long, conflicts_with = "runs")]
+        over_time: bool,
         /// How many runs to simulate with each set of errors. The first has the seed of the config, and the next one the next.
         #[arg(long, default_value_t = 20)]
         runs: u32,
@@ -403,6 +422,62 @@ enum DoctorCommand {
         #[arg(long, value_name = "FILE.html")]
         html: Option<PathBuf>,
         /// Write the error budget as JSON to this file, too.
+        #[arg(long, value_name = "FILE.json")]
+        json: Option<PathBuf>,
+    },
+    /// Say what a flight or a trip shows its navigation filter: which states, how well, and what the vehicle does that shows them.
+    ///
+    /// A filter can only know what its measurements show. The heading, say, shows when a vehicle without a magnetometer speeds up or turns. The config runs once,
+    /// without any errors, and the output folder of the config is left alone. The table has how well each state is known at the start and at the end, and below it is what the
+    /// measurements can't tell apart. It works for an extended Kalman filter on the Earth.
+    Observe {
+        /// The TOML config file of the flight or trip. Paths in it are relative to the folder in which this command runs.
+        config: PathBuf,
+        /// Write the summary as an HTML page.
+        #[arg(long, value_name = "FILE.html")]
+        html: Option<PathBuf>,
+        /// Write the same as JSON to this file, too, with how well each state is known over time.
+        #[arg(long, value_name = "FILE.json")]
+        json: Option<PathBuf>,
+    },
+    /// Say whether the navigation filter of a flight, a drive or a trip knows how wrong it is.
+    ///
+    /// It runs the config many times with other random numbers and compares the errors with what the filter says of them. A filter that is
+    /// too sure of itself looks good in a single run and refuses good measurements in another one. The tables have the errors over time, how many
+    /// times as large as stated they are, and the same for the measurements of each sensor, with what chance explains.
+    ///
+    /// It uses all cores of the computer, and leaves the output folder of the config alone.
+    Consistency {
+        /// The TOML config file of the flight, drive or trip. Paths in it are relative to the folder in which this command runs.
+        config: PathBuf,
+        /// How many runs to simulate. The first has the seed of the config, and the next one the next.
+        #[arg(long, default_value_t = 20)]
+        runs: u32,
+        /// Write the summary as an HTML page.
+        #[arg(long, value_name = "FILE.html")]
+        html: Option<PathBuf>,
+        /// Write the same as JSON to this file, too, with percentiles over the runs.
+        #[arg(long, value_name = "FILE.json")]
+        json: Option<PathBuf>,
+    },
+    /// Say what it costs to tell the navigation filter a wrong number, and with which one it knows how wrong it is.
+    ///
+    /// It does what `doctor consistency` does for several values of one number in the config, with the same seeds for each. The table has
+    /// the errors beside what the filter says of them. A key in `[estimator]` changes only what the filter is told, and one in `[sensors]` changes the
+    /// sensor.
+    Sensitivity {
+        /// The TOML config file of the flight, drive or trip. Paths in it are relative to the folder in which this command runs.
+        config: PathBuf,
+        /// The number, and the values that it gets one after the other, such as `estimator.imu_noise_scale=1,2,5,10`.
+        #[arg(long, value_name = "SECTION.KEY=NUMBER,...", value_parser = values_of_a_key)]
+        sweep: (String, Vec<f64>),
+        /// How many runs to simulate for each value.
+        #[arg(long, default_value_t = 20)]
+        runs: u32,
+        /// Write the summary as an HTML page.
+        #[arg(long, value_name = "FILE.html")]
+        html: Option<PathBuf>,
+        /// Write the same as JSON to this file, too, with the errors over time.
         #[arg(long, value_name = "FILE.json")]
         json: Option<PathBuf>,
     },
@@ -415,6 +490,18 @@ enum DoctorCommand {
         /// The TOML config file of the flight, drive or trip. Paths in it are relative to the folder in which this command runs.
         config: PathBuf,
         /// Write the filters as JSON to this file, too.
+        #[arg(long, value_name = "FILE.json")]
+        json: Option<PathBuf>,
+    },
+    /// Say every number that the navigation filter of a flight, a drive or a trip works with, for a filter of your own that does the same.
+    ///
+    /// Most of them aren't in the config: they are defaults, or come from the data sheets of the sensors. It runs nothing. As JSON, the numbers
+    /// have all their digits, and `lock_file` is the `Cargo.lock` that this program was built with: a filter that is made of these numbers
+    /// with the same versions of all crates gives the same solutions, to the last bit.
+    Settings {
+        /// The TOML config file of the flight, drive or trip. Paths in it are relative to the folder in which this command runs.
+        config: PathBuf,
+        /// Write the same as JSON to this file, too.
         #[arg(long, value_name = "FILE.json")]
         json: Option<PathBuf>,
     },
@@ -528,6 +615,7 @@ fn execute(command: &Command, extension: Option<&dyn Extension>) -> Result<Resul
         )?
         .into(),
         Command::Extension => format!("{:#}\n", describe_extension(extension)).into(),
+        Command::Source => format!("{:#}\n", settings::source()).into(),
         Command::Reference => reference::markdown(&Arguments::command()).into(),
         Command::Drive {
             config,
@@ -538,6 +626,7 @@ fn execute(command: &Command, extension: Option<&dyn Extension>) -> Result<Resul
             rooms,
             seed,
             output,
+            json,
             pace_from_stdin,
         } => execute_drive(
             config.as_deref(),
@@ -551,6 +640,7 @@ fn execute(command: &Command, extension: Option<&dyn Extension>) -> Result<Resul
             to,
             rooms.as_deref(),
             output.as_deref(),
+            json.as_deref(),
         )?
         .into(),
         Command::Sail {
@@ -638,14 +728,14 @@ const fn asked_frame(planar: bool, geodetic: bool) -> Option<FrameKind> {
     }
 }
 
-/// Reads a config: `with` the name of the `extension` if there is one, and otherwise the `plain` way. Prints what to say about it.
+/// Reads a config: `with` the `extension` if there is one, and otherwise the `plain` way. Prints what to say about it.
 fn read_for<C>(
     extension: Option<&dyn Extension>,
-    with: impl FnOnce(&str) -> Result<Extended<C>, ConfigError>,
+    with: impl FnOnce(&dyn Extension) -> Result<Extended<C>, ConfigError>,
     plain: impl FnOnce() -> Result<(C, Option<String>), ConfigError>,
 ) -> Result<(C, Option<Table>), Box<dyn Error>> {
     let (config, unused, table) = if let Some(extension) = extension {
-        let Extended { config, unused, table } = with(extension.name())?;
+        let Extended { config, unused, table } = with(extension)?;
         (config, unused, table)
     } else {
         let (config, unused) = plain()?;
@@ -657,10 +747,10 @@ fn read_for<C>(
 
 /// What a program can ask about the `extension`.
 fn describe_extension(extension: Option<&dyn Extension>) -> Value {
-    extension.map_or(
-        Value::Null,
-        |extension| json!({"name": extension.name(), "schema": extension.schema()}),
-    )
+    extension.map_or(Value::Null, |extension| {
+        let blocks: Vec<_> = extension.blocks().iter().map(BlockKind::describe).collect();
+        json!({"name": extension.name(), "schema": extension.schema(), "blocks": blocks})
+    })
 }
 
 /// The config of a flight from the file at `path`, in the frame that somebody `asked` for, with the table of the `extension`.
@@ -671,7 +761,7 @@ fn flight_file(
 ) -> Result<(FlightConfig, Option<Table>), Box<dyn Error>> {
     read_for(
         extension,
-        |name| FlightConfig::read_extended(path, asked, name),
+        |extension| FlightConfig::read_extended(path, asked, extension),
         || FlightConfig::read_in(path, asked),
     )
 }
@@ -684,7 +774,7 @@ fn sail_file(
 ) -> Result<(SailConfig, Option<Table>), Box<dyn Error>> {
     read_for(
         extension,
-        |name| SailConfig::read_extended(path, asked, name),
+        |extension| SailConfig::read_extended(path, asked, extension),
         || SailConfig::read_in(path, asked),
     )
 }
@@ -703,7 +793,7 @@ fn drive_file(
     };
     read_for(
         extension,
-        |name| DriveFile::read_extended(path, asked, name),
+        |extension| DriveFile::read_extended(path, asked, extension),
         || DriveFile::read_in(path, asked),
     )
 }
@@ -779,6 +869,7 @@ fn execute_fly(
         FlightSource::Simulator { seed: config_seed, .. } => {
             replace(config_seed, simulated.seed);
             check_mission_path(loaded.route.is_some(), &loaded.output, &own, json)?;
+            check_outputs(json, &loaded.output, &fly::outputs(Medium::Air))?;
             fly_as(&loaded, simulated.extension.zip(table), json)
         }
         FlightSource::Recording { path, date, align } => {
@@ -817,6 +908,7 @@ fn execute_drive(
     to: &[PlaceConfig],
     rooms: Option<&Path>,
     output: Option<&Path>,
+    json: Option<&Path>,
 ) -> Result<String, Box<dyn Error>> {
     if simulated.frame.is_some() && replay.is_some() {
         return Err("choose a navigation frame only for a simulation".into());
@@ -839,8 +931,11 @@ fn execute_drive(
         DriveSource::Hardware { .. } => None,
     };
     let own = config.map_or_else(Vec::new, files_of);
-    let protected: Vec<_> = own.iter().map(PathBuf::as_path).chain(source_file).collect();
-    let tag_report = prepare_tags(loaded.sensors.as_ref(), &loaded.output, &protected, None)?;
+    let map = loaded.map.as_ref().map(|map| map.file.as_path());
+    let files = own.iter().map(PathBuf::as_path);
+    let protected: Vec<_> = files.chain(source_file).chain(map).collect();
+    check_report_paths([json], &protected)?;
+    let tag_report = prepare_tags(loaded.sensors.as_ref(), &loaded.output, &protected, json)?;
     obey_stdin(simulated.is_paced_from_stdin, loaded.mavlink.as_ref())?;
     let result = match &mut loaded.source {
         DriveSource::Simulator {
@@ -851,7 +946,8 @@ fn execute_drive(
             replace(&mut loaded.goal, (!to.is_empty()).then(|| to.to_vec()));
             replace(config_seed, simulated.seed);
             *config_rooms = rooms.map(Path::to_owned).or_else(|| config_rooms.take());
-            drive_as(&DriveConfig::try_from(&loaded)?, simulated.extension.zip(table))
+            check_outputs(json, &loaded.output, &drive::OUTPUTS)?;
+            drive_as(&DriveConfig::try_from(&loaded)?, simulated.extension.zip(table), json)
         }
         DriveSource::Recording { .. } => {
             if !to.is_empty() {
@@ -864,15 +960,15 @@ fn execute_drive(
                 return Err("--seed is only for a simulated drive".into());
             }
             let replay_config = DriveReplayConfig::try_from(&loaded)?;
-            let outputs: Vec<_> = ["replay.mcap", "track.svg", "map.yaml", "map.pgm"]
-                .map(|name| replay_config.output.folder.join(name))
-                .into_iter()
-                .collect();
             let protected: Vec<_> = own.iter().map(PathBuf::as_path).collect();
-            for path in &outputs {
-                check_report_paths([Some(path.as_path())], &protected)?;
+            for name in drive::replay::OUTPUTS {
+                check_report_paths([Some(&replay_config.output.folder.join(name))], &protected)?;
             }
+            check_outputs(json, &replay_config.output, &drive::replay::OUTPUTS)?;
             let summary = drive::replay::run(&replay_config)?;
+            if let Some(path) = json {
+                results::write(&results::drive_replay(&summary), path)?;
+            }
             Ok(with_folder(summary, &replay_config.output))
         }
         DriveSource::Hardware {
@@ -891,7 +987,7 @@ fn execute_drive(
                 mocap: *mocap,
                 estimator: loaded.estimator.ok_or("hardware drive needs an estimator")?,
             };
-            record_vehicle(&devices, &loaded.output, "drive.mcap", config, None)
+            record_vehicle(&devices, &loaded.output, "drive.mcap", config, json)
         }
     };
     finish_vehicle(result, tag_report)
@@ -947,6 +1043,7 @@ fn execute_sail(
         SailSource::Simulator { seed: config_seed, .. } => {
             replace(config_seed, simulated.seed);
             check_mission_path(loaded.route.is_some(), &loaded.output, &own, json)?;
+            check_outputs(json, &loaded.output, &fly::outputs(Medium::Water))?;
             sail_as(&loaded, simulated.extension.zip(table), json)
         }
         SailSource::Recording { path, date, align } => {
@@ -992,63 +1089,192 @@ fn execute_doctor(command: &DoctorCommand, extension: Option<&dyn Extension>) ->
             json,
             gnss_delay_s,
         } => {
-            check_report_paths([plot.as_deref(), html.as_deref(), json.as_deref()], &[log])?;
             let config = OutageConfig {
                 length_s: *length_s,
                 every_s: *every_s,
             };
-            let outages = outage::examine(log, config, *gnss_delay_s)?;
-            let text = outages.to_string();
-            if let Some(path) = plot {
-                outage::write_plot(&outages, log, path)?;
-            }
-            if let Some(path) = html {
-                doctor::write_summary_html("GNSS outage drift", &text, log, path)?;
-            }
-            if let Some(path) = json {
-                results::write_without_replacing(&results::outages(&outages), log, path)?;
-            }
-            text.into()
+            let reports = [plot.as_deref(), html.as_deref(), json.as_deref()];
+            lose_gnss(log, config, *gnss_delay_s, reports)?
         }
         DoctorCommand::Budget {
+            config,
+            over_time: true,
+            html,
+            json,
+            ..
+        } => {
+            let loaded = StudyConfig::read(config)?;
+            let reports = Reports::new(config, &loaded, html.as_deref(), json.as_deref())?;
+            let budget = covariance::error_budget(&loaded)?;
+            let text = covariance::text_of(&budget);
+            reports.write("Error budget over time", text, &results::budget_over_time(&budget))?
+        }
+        DoctorCommand::Observe { config, html, json } => {
+            let loaded = StudyConfig::read(config)?;
+            let reports = Reports::new(config, &loaded, html.as_deref(), json.as_deref())?;
+            let observed = covariance::observe(&loaded)?;
+            reports.write(
+                "What the measurements show",
+                observed.report.to_string(),
+                &results::observability(&observed),
+            )?
+        }
+        DoctorCommand::Budget {
+            config,
+            over_time: false,
+            runs,
+            html,
+            json,
+        } => budget_by_runs(config, *runs, html.as_deref(), json.as_deref())?,
+        DoctorCommand::Consistency {
             config,
             runs,
             html,
             json,
         } => {
-            let loaded = budget::BudgetConfig::read(config)?;
-            let own = files_of(config);
-            let files = own.iter().map(PathBuf::as_path);
-            let protected: Vec<_> = files.chain(loaded.mission_file()).chain(loaded.route_file()).collect();
-            check_report_paths([html.as_deref(), json.as_deref()], &protected)?;
-            let summary = loaded.run(*runs)?;
-            let text = summary.to_string();
-            if let Some(path) = html {
-                doctor::write_summary_html("Sensor error budget", &text, config, path)?;
-            }
-            if let Some(path) = json {
-                results::write_without_replacing(&results::budget(&summary), config, path)?;
-            }
-            text.into()
+            let loaded = StudyConfig::read(config)?;
+            let reports = Reports::new(config, &loaded, html.as_deref(), json.as_deref())?;
+            let study = consistency::consistency(&loaded, *runs)?;
+            reports.write(
+                "Consistency over many runs",
+                study.to_string(),
+                &results::consistency(&study),
+            )?
+        }
+        DoctorCommand::Sensitivity {
+            config,
+            sweep: (key, numbers),
+            runs,
+            html,
+            json,
+        } => {
+            let loaded = StudyConfig::read(config)?;
+            let reports = Reports::new(config, &loaded, html.as_deref(), json.as_deref())?;
+            let study = consistency::sensitivity(config, key, numbers, *runs)?;
+            reports.write(
+                "Sensitivity to a number",
+                study.to_string(),
+                &results::sensitivity(&study),
+            )?
         }
         DoctorCommand::States { config, json } => {
-            check_config_reports([json.as_deref()], config)?;
-            let filters = states::read(config, extension.map(Extension::name))?;
-            if let Some(path) = json {
-                results::write_without_replacing(&results::states(&filters), config, path)?;
-            }
-            states::text_of(&filters).into()
+            let read = states::read(config, extension);
+            describe(config, json.as_deref(), &*read?, results::states, states::text_of)?
+        }
+        DoctorCommand::Settings { config, json } => {
+            let read = settings::read(config, extension);
+            describe(config, json.as_deref(), &*read?, results::settings, settings::text_of)?
         }
         DoctorCommand::Timing { config, json } => {
-            check_config_reports([json.as_deref()], config)?;
-            let timing = timing::read(config, extension.map(Extension::name))?;
-            if let Some(path) = json {
-                results::write_without_replacing(&results::timing(&timing), config, path)?;
-            }
-            timing.to_string().into()
+            let read = timing::read(config, extension);
+            describe(config, json.as_deref(), &read?, results::timing, Timing::to_string)?
         }
         DoctorCommand::Compare { config, html, json } => replay(config, html.as_deref(), json.as_deref())?.into(),
     })
+}
+
+/// What was `found` in `config`, as text, and as JSON in the file at `json`.
+fn describe<T: ?Sized>(
+    config: &Path,
+    json: Option<&Path>,
+    found: &T,
+    as_json: impl FnOnce(&T) -> Value,
+    as_text: impl FnOnce(&T) -> String,
+) -> Result<Results, Box<dyn Error>> {
+    check_config_reports([json], config)?;
+    if let Some(path) = json {
+        results::write_without_replacing(&as_json(found), config, path)?;
+    }
+    Ok(as_text(found).into())
+}
+
+/// Replays `log` without GNSS for a while, again and again. The `reports` are the plot, the HTML page and the JSON file.
+fn lose_gnss(
+    log: &Path,
+    config: OutageConfig,
+    gnss_delay_s: Option<f64>,
+    reports: [Option<&Path>; 3],
+) -> Result<Results, Box<dyn Error>> {
+    check_report_paths(reports, &[log])?;
+    let [plot, html, json] = reports;
+    let outages = outage::examine(log, config, gnss_delay_s)?;
+    let text = outages.to_string();
+    if let Some(path) = plot {
+        outage::write_plot(&outages, log, path)?;
+    }
+    if let Some(path) = html {
+        doctor::write_summary_html("GNSS outage drift", &text, log, path)?;
+    }
+    if let Some(path) = json {
+        results::write_without_replacing(&results::outages(&outages), log, path)?;
+    }
+    Ok(text.into())
+}
+
+/// Runs `config` many times with all the errors of its sensors, with each of them alone, and with none.
+fn budget_by_runs(
+    config: &Path,
+    runs: u32,
+    html: Option<&Path>,
+    json: Option<&Path>,
+) -> Result<Results, Box<dyn Error>> {
+    check_config_reports([html, json], config)?;
+    let loaded = budget::BudgetConfig::read(config)?;
+    check_report_paths([html, json], &loaded.files())?;
+    let summary = loaded.run(runs)?;
+    let text = summary.to_string();
+    if let Some(path) = html {
+        doctor::write_summary_html("Sensor error budget", &text, config, path)?;
+    }
+    if let Some(path) = json {
+        results::write_without_replacing(&results::budget(&summary), config, path)?;
+    }
+    Ok(text.into())
+}
+
+/// Where the results of a study go beside the terminal.
+struct Reports<'a> {
+    config: &'a Path,
+    html: Option<&'a Path>,
+    json: Option<&'a Path>,
+}
+
+impl<'a> Reports<'a> {
+    /// Checks that no report would overwrite the `config`, a file that it names, or the other report.
+    fn new(
+        config: &'a Path,
+        loaded: &StudyConfig,
+        html: Option<&'a Path>,
+        json: Option<&'a Path>,
+    ) -> Result<Self, Box<dyn Error>> {
+        check_config_reports([html, json], config)?;
+        check_report_paths([html, json], &loaded.files())?;
+        Ok(Self { config, html, json })
+    }
+
+    /// Writes the `text` as a page and the `results` as JSON, if they are wanted, and gives the text back to print it.
+    fn write(&self, title: &str, text: String, results: &Value) -> Result<Results, Box<dyn Error>> {
+        if let Some(path) = self.html {
+            doctor::write_summary_html(title, &text, self.config, path)?;
+        }
+        if let Some(path) = self.json {
+            results::write_without_replacing(results, self.config, path)?;
+        }
+        Ok(text.into())
+    }
+}
+
+/// The key and the numbers in a text such as `estimator.imu_noise_scale=1,2,5`.
+fn values_of_a_key(text: &str) -> Result<(String, Vec<f64>), String> {
+    let (key, numbers) = text
+        .split_once('=')
+        .ok_or("it needs a key and numbers, as in estimator.imu_noise_scale=1,2,5")?;
+    let number = |text: &str| match text.trim().parse::<f64>() {
+        Ok(number) if number.is_finite() => Ok(number),
+        _ => Err(format!("`{}` is no number", text.trim())),
+    };
+    let numbers = numbers.split(',').map(number).collect::<Result<_, _>>()?;
+    Ok((key.trim().to_owned(), numbers))
 }
 
 /// A replay begins with the start in its log, and real sensors with the first fix. Neither is told of another one, so nobody should
@@ -1090,6 +1316,12 @@ fn check_config_reports<const COUNT: usize>(
 ) -> Result<(), Box<dyn Error>> {
     let files = files_of(config);
     check_report_paths(reports, &files.iter().map(PathBuf::as_path).collect::<Vec<_>>())
+}
+
+/// Checks that the `report` replaces none of the files with these `names` that the run itself writes.
+fn check_outputs(report: Option<&Path>, output: &Output, names: &[&str]) -> Result<(), Box<dyn Error>> {
+    let files: Vec<_> = names.iter().map(|name| output.folder.join(name)).collect();
+    check_report_paths([report], &files.iter().map(PathBuf::as_path).collect::<Vec<_>>())
 }
 
 /// Keeps a generated mission file separate from the `inputs` of the run and the JSON summary.
@@ -1343,25 +1575,25 @@ fn examine(
 }
 
 /// Drives as `config` says. Returns the summary, or prints it if the robot didn't get everywhere without touching something.
-fn drive_as(config: &DriveConfig, extension: Option<(&dyn Extension, Table)>) -> Result<String, Box<dyn Error>> {
+fn drive_as(
+    config: &DriveConfig,
+    extension: Option<(&dyn Extension, Table)>,
+    json: Option<&Path>,
+) -> Result<String, Box<dyn Error>> {
     tell_of(config.mavlink.as_ref())?;
     let summary = match extension {
         Some((extension, table)) => drive::run_extended(config, extension, table),
         None => drive::run(config),
     }?;
+    if let Some(path) = json {
+        results::write(&results::drive(&summary), path)?;
+    }
     let text = with_folder(&summary, &config.output);
-    if summary.is_success() {
+    let Some(bad_end) = summary.bad_end() else {
         return Ok(text);
-    }
+    };
     print_to(io::stdout().lock(), &text)?;
-    Err(match &summary.stopped {
-        Some(why @ Stopped::StillArmed) => format!("the drive has no end: {why}"),
-        Some(why) if summary.is_commanded => format!("the robot stopped: {why}"),
-        Some(why) => format!("the robot stopped before its last goal: {why}"),
-        None if summary.is_commanded => "the robot touched something".to_owned(),
-        None => "the robot gave a goal up or touched something".to_owned(),
-    }
-    .into())
+    Err(bad_end.into())
 }
 
 /// Locates the vehicle in each configured picture before running the vehicle command.

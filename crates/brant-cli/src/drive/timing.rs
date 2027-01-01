@@ -28,7 +28,7 @@ pub(crate) fn of_a_drive(file: &DriveFile) -> Result<Timing, DriveError> {
             match seen {
                 Seen::Sensor(event) => {
                     tally.add_event(&event);
-                    navigator.handle(&event, &mut |report| tally.add_report(&report))?;
+                    tally.estimate(|tally| navigator.handle(&event, &mut |report| tally.add_report(&report)))?;
                 }
                 Seen::Scan(scan) => tally.add(
                     SensorKind::LIDAR,
@@ -40,7 +40,7 @@ pub(crate) fn of_a_drive(file: &DriveFile) -> Result<Timing, DriveError> {
         }
         step = step.or_else(|| robot.now().since(begin));
     }
-    navigator.finish(&mut |report| tally.add_report(&report))?;
+    tally.estimate(|tally| navigator.finish(&mut |report| tally.add_report(&report)))?;
     let loops = step.map(|step| LoopTiming::new("motion control", step));
     Ok(tally.timing(loops.into_iter().collect()))
 }

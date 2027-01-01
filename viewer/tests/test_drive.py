@@ -66,6 +66,13 @@ def test_the_way_on_the_map_is_the_true_one(shown):
     assert np.allclose(ways["on_the_map"].min(axis=0), ways["truth"].min(axis=0), atol=0.05)
 
 
+def test_the_way_that_it_has_in_mind_leads_to_each_goal(shown):
+    ways = [np.array(strip)[:, :2] + START for row in shown["world/vehicle_0/way"] for strip in row]
+    assert len(ways) > 20
+    for goal in ([7.5, 9.5], [3.0, 13.5]):
+        assert any(np.allclose(way[-1], goal, atol=1e-6) for way in ways), goal
+
+
 class Sheet:
     """Takes the place of a vehicle in the viewer, and keeps the points that it is to show."""
 

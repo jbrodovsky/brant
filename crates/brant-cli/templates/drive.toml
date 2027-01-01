@@ -285,12 +285,60 @@ east_m = 1.0
 #pitch_deg = 0.0
 #heading_deg = 0.0
 
-# Optional planner preferences for the goals, zones and lanes above.
+# How the robot plans its way to the goals above, and how it drives along it.
 #[route]
+# It never comes closer to a wall or a closed zone than this, and prefers the margin.
 #clearance_m = 0.05
 #margin_m = 0.25
 #speed_m_s = 0.5
+#turn_rate_rad_s = 1.0
+#acceleration_m_s2 = 0.5
+# It counts on this to stop in time.
+#braking_m_s2 = 1.0
+#turn_acceleration_rad_s2 = 3.0
+# It has arrived when it is this near, and points this well where it should.
+#nearness_m = 0.05
+#alignment_deg = 3.0
+# How often it looks for a new way, and how long it tries before it gives a goal up.
+#replan_s = 0.5
 #patience_s = 10.0
+# In each step it tries so many speeds, each with so many turn rates, and follows
+# each of them so far ahead.
+#speeds_tried = 7
+#turns_tried = 21
+#look_ahead_s = 1.5
+
+# How it makes its map.
+#[mapping]
+#cell_m = 0.05
+# How probable something is in a cell in which a beam ends, and through which one goes.
+#hit_probability = 0.7
+#miss_probability = 0.42
+# No cell is surer than this. The nearer to 1, the longer the map keeps what has gone.
+#surest_probability = 0.97
+# How far the wheels or the camera are off after a metre.
+#drift_m = 0.05
+#heading_drift_deg = 1.5
+#smallest_loop_m = 10.0
+#smallest_overlap = 0.7
+
+# How it finds itself on a map that it has.
+#[localization]
+#drift_m = 0.05
+#heading_drift_deg = 1.5
+#map_error_m = 0.02
+# This part of what the lidar sees has to be on the map.
+#smallest_overlap = 0.5
+
+# How the autopilot drives the mission of a ground station, and when the robot counts
+# as still.
+#[manoeuvres]
+#line_speed_m_s = 0.5
+#slowing_time_s = 1.0
+#arrival_distance_m = 0.1
+#still_speed_m_s = 0.2
+#still_time_s = 1.0
+#waiting_time_s = 10.0
 
 # Optional estimator for a hardware recording.
 #[estimator]

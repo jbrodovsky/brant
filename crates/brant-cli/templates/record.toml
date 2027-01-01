@@ -110,3 +110,28 @@ kind = "ekf"
 #gate_inflation = 4.0
 # Which failure in a row it uses all the same. 0 is never.
 #gate_forced_after = 5
+
+# Which states the filter has, for `kind = "ekf"` alone. If a block is off, the options
+# above decide. `role` is "estimated", "considered" (the filter knows how uncertain it
+# is, and never corrects it) or "left_out" (the filter counts it as zero). `start_` is
+# the standard deviation at the start. Such a filter takes about twice as long.
+#[estimator.blocks]
+# The biases of the IMU, which the filter has by default. The options above say how
+# fast they wander.
+#accel_bias = { role = "estimated" }
+#gyro_bias = { role = "estimated" }
+# The scale errors and the misalignment of the IMU. By default, the filter has them with
+# `imu_calibration`, and starts them as is usual for its IMU.
+#accel_scale = { role = "estimated", start_ratio = 0.003 }
+#accel_misalignment = { role = "estimated", start_deg = 0.17 }
+#gyro_scale = { role = "estimated", start_ratio = 0.005 }
+#gyro_misalignment = { role = "estimated", start_deg = 0.29 }
+# The error of `gnss_lever_arm_m`. This and the rest are off by default.
+#gnss_lever_arm = { role = "estimated", start_m = 0.1 }
+# The error of the receiver that lasts for longer than one fix: how large it is in the
+# long run, and after how long 37 % of it are left. It takes the place of
+# `gnss_lasting_error_ned_m`.
+# With `starts_from_a_fix = true`, the position at the start has this error too.
+#gnss_error = { start_m = 1.5, deviation_m = 1.5, time_constant_s = 300.0 }
+# How much later than it says the receiver measures.
+#gnss_delay = { role = "estimated", start_s = 0.05 }

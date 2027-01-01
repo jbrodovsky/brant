@@ -367,6 +367,8 @@ fn unit(key: &str) -> &'static str {
         "µT/√h"
     } else if key.ends_with("_m_s2") {
         "m/s²"
+    } else if key.ends_with("_rad_s2") {
+        "rad/s²"
     } else if key.ends_with("_rad_s") {
         "rad/s"
     } else if key.ends_with("_m_s") {
@@ -415,7 +417,10 @@ mod tests {
         for entry in fs::read_dir(folder)? {
             let path = entry?.path();
             if path.is_dir() {
-                output.extend(files(&path)?);
+                // A folder with a program of its own can have tables in its configs that only that program knows.
+                if !path.join("Cargo.toml").is_file() {
+                    output.extend(files(&path)?);
+                }
             } else if path.extension().is_some_and(|extension| extension == "toml")
                 && path.file_name().is_some_and(|name| name != "Cargo.toml")
             {

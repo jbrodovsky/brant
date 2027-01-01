@@ -8,7 +8,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{self, Command};
 
-use brant_cli::config::{DriveFile, DriveRouteConfig, DriveSource, MapConfig, MavlinkConfig, Output, PlaceConfig};
+use brant_cli::config::{
+    DriveFile, DriveRouteConfig, DriveSource, LocalizationConfig, ManoeuvresConfig, MapConfig, MappingConfig,
+    MavlinkConfig, Output, PlaceConfig,
+};
 use brant_cli::drive::{
     Area, DriveConfig, DriveError, DriveStart, DriveSummary, ScanRecord, Stopped, Sweep, run, run_extended, run_with,
 };
@@ -63,6 +66,9 @@ fn folder(name: &str) -> PathBuf {
 fn drive(plan: &str, goals: &[[f64; 2]], output: &Path) -> DriveConfig {
     DriveConfig {
         route: DriveRouteConfig::default(),
+        mapping: MappingConfig::default(),
+        localization: LocalizationConfig::default(),
+        manoeuvres: ManoeuvresConfig::default(),
         plan: FloorPlan::from_toml(plan).unwrap(),
         surroundings: Surroundings::default(),
         origin: None,
@@ -495,7 +501,7 @@ fn it_says_what_is_wrong_with_the_settings() {
     assert_eq!(error, "[output]: solution_interval_s: it must be zero or more seconds");
     let output = folder("route-without-speed");
     let mut config = drive(TWO_ROOMS, &[[1.0, 1.0]], &output);
-    config.route.speed_m_s = Some(0.0);
+    config.route.speed_m_s = 0.0;
     // Without its lidar, it would stop long before it needs to know a way.
     let error = run_with(&config, |_, _| Vec::new()).unwrap_err().to_string();
     assert_eq!(error, "[route]: speed_m_s: it must be finite and more than zero");
@@ -530,6 +536,106 @@ fn the_command_takes_goals_and_rooms_and_says_where_the_results_are() {
     let last = format!("\nThe log and the plots are in {}.\n", folder.display());
     assert!(printed.ends_with(&last), "{printed}");
     assert!(folder.join("track.svg").exists());
+}
+
+/// Runs `brant drive` in the two rooms with `--json`, and returns what that wrote and whether the command succeeded.
+fn results_of(folder: &Path, plan: &str, goals: &[&str]) -> (serde_json::Value, bool) {
+    fs::create_dir_all(folder).unwrap();
+    let (rooms, json) = (folder.join("rooms.toml"), folder.join("drive.json"));
+    fs::write(&rooms, plan).unwrap();
+    let paths = [&rooms, folder, &json].map(|path| path.to_str().unwrap());
+    let goals = goals.iter().flat_map(|goal| ["--to", goal]);
+    let options = ["--rooms", paths[0], "-o", paths[1], "--json", paths[2]];
+    let done = brant_drive(&goals.chain(options).collect::<Vec<_>>());
+    let results = fs::read_to_string(&json).unwrap_or_else(|_| panic!("{}", String::from_utf8_lossy(&done.stderr)));
+    (serde_json::from_str(&results).unwrap(), done.status.success())
+}
+
+#[test]
+fn the_command_writes_how_it_went_as_json() {
+    let (results, is_success) = results_of(&folder("json"), TWO_ROOMS, &["1,1", "3,7"]);
+    assert!(is_success);
+    let number = |pointer: &str| results.pointer(pointer).unwrap().as_f64().unwrap();
+    assert_eq!(results["bad_end"], serde_json::Value::Null);
+    assert_eq!((number("/goals_reached"), number("/goals/1/north_m")), (2.0, 3.0));
+    assert!(number("/mapped_s") < number("/goals/0/end_s") && number("/goals/1/end_s") < number("/duration_s"));
+    assert!(number("/goals/1/off_m") < 0.1);
+    // Along the way of the plan, back to the first goal and to the second one, it is a bit more than 6, 7 and 6 m.
+    assert!((17.0..25.0).contains(&number("/driven_m")), "{}", number("/driven_m"));
+    assert!((0.05..0.5).contains(&number("/nearest_m")));
+    for error in ["map_position_error", "position_error"] {
+        let [rms, largest] = ["rms", "largest"].map(|size| number(&format!("/{error}_{size}_m")));
+        assert!(0.0 < rms && rms < largest && largest < 0.3, "{error}: {rms}, {largest}");
+    }
+    assert!(number("/map_heading_error_rms_deg") < 3.0 && number("/heading_error_rms_deg") < 3.0);
+    assert_eq!(number("/guard/stopped"), 0.0);
+}
+
+#[test]
+fn the_json_of_a_bad_drive_says_why_it_was_bad() {
+    let plan = with_a_gap_in_the_closet();
+    let (results, is_success) = results_of(&folder("bad-json"), &plan, &["0.8,7.2", "1,1"]);
+    assert!(!is_success);
+    assert_eq!(results["bad_end"], "the robot gave a goal up or touched something");
+    assert_eq!(results["goals_reached"], 1);
+    assert_eq!(results["goals"][0]["gave_up"], "there is no way");
+    assert_eq!(results["goals"][1]["gave_up"], serde_json::Value::Null);
+}
+
+#[test]
+fn the_json_must_not_take_the_place_of_the_config() {
+    let folder = folder("json-over-config");
+    fs::create_dir_all(&folder).unwrap();
+    let file = config_file(&folder);
+    let text = fs::read_to_string(&file).unwrap();
+    let path = file.to_str().unwrap();
+    assert!(!brant_drive(&[path, "--json", path]).status.success());
+    assert_eq!(fs::read_to_string(&file).unwrap(), text);
+}
+
+/// Drives as the config file of the two rooms says with these sections in addition, into a folder of that name.
+fn drive_with_sections(folder: &Path, name: &str, sections: &str) -> DriveSummary {
+    fs::create_dir_all(folder).unwrap();
+    let file = config_file(folder);
+    let text = format!("{}\n{sections}", fs::read_to_string(&file).unwrap());
+    fs::write(&file, text).unwrap();
+    let mut config = DriveConfig::try_from(&DriveFile::read(&file).unwrap()).unwrap();
+    config.output.folder = folder.join(name);
+    run(&config).unwrap()
+}
+
+/// The room to the walls is what the margin is for, and the same seed makes the drives comparable.
+#[test]
+fn the_sections_of_a_config_file_say_how_the_robot_drives_and_maps() {
+    let folder = folder("tuned");
+    let usual = drive_with_sections(&folder, "usual", "");
+    let seconds = |summary: &DriveSummary| summary.duration.as_seconds();
+    let on_the_way = |summary: &DriveSummary| seconds(summary) - summary.mapped.as_seconds();
+    let slow = drive_with_sections(&folder, "slow", "[route]\nspeed_m_s = 0.25");
+    assert!(usual.is_success() && slow.is_success(), "{usual}\n{slow}");
+    assert_eq!(usual.mapped, slow.mapped);
+    assert!(on_the_way(&slow) > 1.5 * on_the_way(&usual), "{usual}\n{slow}");
+    let calm = drive_with_sections(&folder, "calm", "[manoeuvres]\nstill_time_s = 5.0");
+    assert!((3.5..4.5).contains(&(seconds(&calm) - seconds(&usual))), "{calm}");
+
+    let resolution = |name: &str| {
+        let map = fs::read_to_string(folder.join(name).join("map.yaml")).unwrap();
+        map.lines()
+            .find(|line| line.starts_with("resolution"))
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(resolution("usual"), "resolution: 0.05");
+    drive_with_sections(&folder, "coarse", "[mapping]\ncell_m = 0.1");
+    assert_eq!(resolution("coarse"), "resolution: 0.1");
+    let map = folder.join("usual").join("map.yaml");
+    let on_it = format!("[map]\nfile = {map:?}\nnorth_m = 1.05\neast_m = 1.0\nheading_deg = 0.0\n");
+    let found = drive_with_sections(&folder, "found", &on_it);
+    assert!(found.is_success(), "{found}");
+    // No scan is all on the map.
+    let strict = format!("{on_it}[localization]\nsmallest_overlap = 1.0");
+    let lost = drive_with_sections(&folder, "lost", &strict);
+    assert_eq!(lost.stopped, Some(Stopped::NotFound), "{lost}");
 }
 
 /// The example names its sensors, so it shows that they are read.
@@ -654,6 +760,9 @@ fn drive_with(sensors: &str, output: &Path) -> Result<DriveConfig, DriveError> {
     let by_file = DriveConfig::try_from(&toml::from_str::<DriveFile>(&text).unwrap())?;
     Ok(DriveConfig {
         route: DriveRouteConfig::default(),
+        mapping: MappingConfig::default(),
+        localization: LocalizationConfig::default(),
+        manoeuvres: ManoeuvresConfig::default(),
         motion: by_file.motion,
         lidar: by_file.lidar,
         ..drive(TWO_ROOMS, &[[3.0, 7.0]], output)
@@ -1173,6 +1282,16 @@ fn a_robot_whose_drive_is_stopped_writes_what_it_has() {
     assert!(LogReader::open(&output.join("drive.mcap")).unwrap().count() > 100);
 }
 
+/// How many places each way has that the log in this `folder` holds.
+fn planned_ways(folder: &Path) -> Vec<usize> {
+    let log = LogReader::open(&folder.join("drive.mcap")).unwrap();
+    let ways = log.filter_map(|record| match SceneRecord::from_item(&record.unwrap().item).unwrap() {
+        Some((_, SceneRecord::Way(way))) => Some(way.way_m.len()),
+        _ => None,
+    });
+    ways.collect()
+}
+
 #[test]
 fn a_robot_that_loses_its_lidar_stands_still_and_gives_up() {
     // While somebody steers it, and on its way to the first goal.
@@ -1196,6 +1315,10 @@ fn a_robot_that_loses_its_lidar_stands_still_and_gives_up() {
         assert!((lost_at + 10.0..lost_at + 13.0).contains(&end), "{name}: {end} s");
         assert!(folder_has_results(name));
     }
+    // It was on its way to a goal, and has none any more. Else a viewer shows the last one up to the end of the log.
+    let ways = planned_ways(&Path::new(env!("CARGO_TARGET_TMPDIR")).join("drive/blind-driving"));
+    assert!(ways.iter().any(|places| *places > 1), "{ways:?}");
+    assert_eq!(ways.last(), Some(&0), "{ways:?}");
     // It has no map then, and not a single number in the plot is one of a map.
     let (summary, _) = drive_without_scans("blind-from-the-start", |_| true);
     assert_eq!(summary.stopped, Some(Stopped::NoLidar), "{summary}");
@@ -1472,7 +1595,7 @@ fn the_config_of_a_drive_can_have_the_table_of_an_extension() {
     let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/drive.toml");
     let plain = fs::read_to_string(&example).unwrap();
     fs::write(&path, format!("{plain}\n[smoke]\nfrom_s = 1.0\n")).unwrap();
-    let Extended { config, table, .. } = DriveFile::read_extended(&path, None, "smoke").unwrap();
+    let Extended { config, table, .. } = DriveFile::read_extended(&path, None, &Smoke).unwrap();
     assert_eq!(config, DriveFile::read(&example).unwrap());
     assert_eq!(table.unwrap()["from_s"].as_float(), Some(1.0));
     let error = DriveFile::read(&path).unwrap_err().to_string();

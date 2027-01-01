@@ -12,14 +12,22 @@ use strapdown::uom::si::f64::{Angle, Length, Velocity};
 use strapdown::uom::si::{angle, length, velocity};
 use strapdown_cli::OutcomeCounts;
 use strapdown_cli::replay::Summary;
+use strapdown_cli::settings::EstimatorSettings;
+use strapdown_cli::simulation::{BatchReport, BudgetReport, ErrorSizes, Parts};
 use thiserror::Error;
 
 use crate::budget::{Budget, Measure};
+use crate::consistency::{ConsistencyStudy, ErrorsBeside, Sensitivity};
+use crate::covariance::Observed;
+use crate::covariance::section_of;
+use crate::drive::{DriveReplaySummary, DriveSummary, why_gave_up, why_gave_up_dock};
+use crate::extension::ExtensionSummary;
 use crate::fly::{
     BadEnd, FlightSummary, LegSummary, Medium, MissionSummary, StageSummary, TouchdownSummary, kind_name, what_it_does,
 };
 use crate::outage::Outages;
 use crate::record::RecordSummary;
+use crate::settings::LOCK_FILE;
 use crate::size::Size;
 use crate::states::FilterOfImu;
 use crate::timing::Timing;
@@ -75,16 +83,23 @@ pub fn states(filters: &[FilterOfImu]) -> Value {
     json!({"format": FORMAT, "filters": filters})
 }
 
+/// What the filters work with, and the [`Cargo.lock`](crate::settings::LOCK_FILE) of the program that says so.
+pub fn settings(filters: &[EstimatorSettings]) -> Value {
+    json!({"format": FORMAT, "filters": filters, "lock_file": LOCK_FILE})
+}
+
 /// What `brant doctor timing` found.
 pub fn timing(timing: &Timing) -> Value {
     let Timing {
         duration_s,
+        estimator_took_s,
         loops,
         sensors,
         measurements,
     } = timing;
     json!({
         "format": FORMAT,
+        "estimator_took_s": estimator_took_s,
         "duration_s": duration_s,
         "loops": loops,
         "sensors": sensors,
@@ -130,6 +145,8 @@ pub fn flight(summary: &FlightSummary, bad_end: Option<&BadEnd>) -> Value {
         position_error,
         velocity_error,
         attitude_error,
+        // The studies of many runs show it.
+        score: _,
         outage,
         noisy_imu,
         measurements,
@@ -186,11 +203,81 @@ pub fn flight(summary: &FlightSummary, bad_end: Option<&BadEnd>) -> Value {
             }))
             .collect::<Vec<_>>(),
     });
-    // Without an extension, the results don't mention any.
+    insert_extension(&mut results, extension.as_ref());
+    results
+}
+
+/// How a drive went. If it ended badly, `bad_end` says why, and the rest is about the drive until then.
+///
+/// As in the results of a flight, `position_error` is that of the navigation of the autopilot. `map_position_error` is how far off the
+/// robot was on its map.
+pub fn drive(summary: &DriveSummary) -> Value {
+    let goals = summary.goals.iter().map(|goal| {
+        json!({
+            "north_m": goal.goal.x,
+            "east_m": goal.goal.y,
+            "end_s": goal.end.as_seconds(),
+            "off_m": meters(goal.off),
+            "gave_up": goal.gave_up.map(why_gave_up),
+        })
+    });
+    let reached = summary.goals.iter().filter(|goal| goal.gave_up.is_none()).count();
+    let mut results = json!({
+        "format": FORMAT,
+        "bad_end": summary.bad_end(),
+        "duration_s": summary.duration.as_seconds(),
+        "mapped_s": summary.mapped.as_seconds(),
+        "knows_rooms": summary.knows_rooms,
+        "goals_reached": reached,
+        "goals": goals.collect::<Vec<_>>(),
+        "driven_m": meters(summary.driven),
+        "nearest_m": meters(summary.nearest),
+        "touched": summary.touched.as_ref().map(ToString::to_string),
+        "map_position_error_rms_m": meters(summary.position_error.rms),
+        "map_position_error_largest_m": meters(summary.position_error.largest),
+        "map_heading_error_rms_deg": degrees(summary.heading_error.rms),
+        "map_heading_error_largest_deg": degrees(summary.heading_error.largest),
+        "position_error_rms_m": meters(summary.navigation_position_error.rms),
+        "position_error_largest_m": meters(summary.navigation_position_error.largest),
+        "heading_error_rms_deg": degrees(summary.navigation_heading_error.rms),
+        "heading_error_largest_deg": degrees(summary.navigation_heading_error.largest),
+        "guard": {"slowed": summary.guard.slowed, "stopped": summary.guard.stopped},
+        "floor": summary.floor.as_ref().map(|floor| json!({
+            "tool_width_m": meters(floor.tool),
+            "done": floor.done,
+            "is_finished": floor.is_finished,
+            "end_s": floor.end.as_seconds(),
+        })),
+        "dock": summary.docked.map(|dock| json!({
+            "gave_up": dock.gave_up.map(why_gave_up_dock),
+            "end_s": dock.end.as_seconds(),
+            "ahead_m": meters(dock.off[0]),
+            "right_m": meters(dock.off[1]),
+            "askew_deg": degrees(dock.askew),
+        })),
+    });
+    insert_extension(&mut results, summary.extension.as_ref());
+    results
+}
+
+/// What the mapping made of a recorded drive. Without the truth in the recording, nobody knows the errors.
+pub fn drive_replay(summary: &DriveReplaySummary) -> Value {
+    json!({
+        "format": FORMAT,
+        "duration_s": summary.duration.as_seconds(),
+        "scans": summary.scans,
+        "map_position_error_rms_m": summary.position_error.map(|error| meters(error.rms)),
+        "map_position_error_largest_m": summary.position_error.map(|error| meters(error.largest)),
+        "map_heading_error_rms_deg": summary.heading_error.map(|error| degrees(error.rms)),
+        "map_heading_error_largest_deg": summary.heading_error.map(|error| degrees(error.largest)),
+    })
+}
+
+/// Adds what an extension says. Without one, the results don't mention any.
+fn insert_extension(results: &mut Value, extension: Option<&(&'static str, ExtensionSummary)>) {
     if let (Some((name, said)), Some(results)) = (extension, results.as_object_mut()) {
         results.insert("extension".into(), json!({"name": name, "results": said.results}));
     }
-    results
 }
 
 /// The contents of a live hardware recording.
@@ -255,7 +342,8 @@ fn touchdown(summary: &TouchdownSummary) -> Value {
     })
 }
 
-/// Which source of errors costs a flight or boat trip how much.
+/// Which source of errors costs a run how much. The `section` of each is that of the config that has the sensor, and the `number` says which of several
+/// it is.
 pub fn budget(budget: &Budget) -> Value {
     let measure = match budget.measure {
         Measure::LargestInOutage => "largest_in_outage",
@@ -264,6 +352,8 @@ pub fn budget(budget: &Budget) -> Value {
     let parts = budget.parts.iter().map(|part| {
         json!({
             "source": part.source.name(),
+            "section": part.source.section(),
+            "number": part.source.number(),
             "alone_m": meters(part.alone),
             "share": budget.share(part),
             "whole_with_half_m": meters(budget.whole_with(part, 0.5)),
@@ -279,6 +369,148 @@ pub fn budget(budget: &Budget) -> Value {
         "left_over_share": budget.left_over(),
         "parts": parts.collect::<Vec<_>>(),
     })
+}
+
+/// How large the errors are at each time, and what each of them comes from. A `share` is of the variance, and the `section` of its source is that of
+/// the config that has the sensor.
+pub fn budget_over_time(budget: &BudgetReport) -> Value {
+    let moments = budget.moments.iter().map(|moment| {
+        let sources = moment.sources.iter().map(|share| {
+            json!({
+                "source": share.source,
+                "section": section_of(share.source),
+                "share": numbers(&share.parts),
+            })
+        });
+        json!({
+            "time_s": moment.time_s,
+            "real": deviations(&moment.deviations),
+            "stated": deviations(&moment.stated),
+            "sources": sources.collect::<Vec<_>>(),
+        })
+    });
+    json!({
+        "format": FORMAT,
+        "estimator": budget.name,
+        "moments": moments.collect::<Vec<_>>(),
+        "left_out": budget.left_out,
+    })
+}
+
+fn numbers(parts: &Parts) -> Value {
+    json!({
+        "horizontal": parts.horizontal,
+        "height": parts.height,
+        "velocity": parts.velocity,
+        "tilt": parts.tilt,
+        "heading": parts.heading,
+    })
+}
+
+fn deviations(parts: &Parts) -> Value {
+    json!({
+        "horizontal_m": parts.horizontal,
+        "height_m": parts.height,
+        "velocity_m_per_s": parts.velocity,
+        "tilt_deg": parts.tilt,
+        "heading_deg": parts.heading,
+    })
+}
+
+/// Which states of a filter its measurements show, and what the vehicle does that shows them.
+pub fn observability(observed: &Observed) -> Value {
+    let places = observed.places.iter().map(|place| {
+        let [north_m, east_m, down_m] = place.ned_m;
+        json!({ "time_s": place.time.as_seconds(), "north_m": north_m, "east_m": east_m, "down_m": down_m })
+    });
+    let mut results = with_format(json!(observed.report));
+    if let Some(results) = results.as_object_mut() {
+        results.insert("places".to_owned(), json!(places.collect::<Vec<_>>()));
+    }
+    results
+}
+
+/// Whether an estimator knows how wrong it is, by many runs. The percentiles are over the runs.
+pub fn consistency(study: &ConsistencyStudy) -> Value {
+    let mut results = with_format(study_of_runs(study));
+    if let Some(results) = results.as_object_mut() {
+        results.insert("first_seed".to_owned(), json!(first_seed(study)));
+    }
+    results
+}
+
+/// The same for each value of a number.
+pub fn sensitivity(sensitivity: &Sensitivity) -> Value {
+    let points = sensitivity.points.iter().map(|point| {
+        let (study, problem) = match &point.study {
+            Ok(study) => (Some(study_of_runs(study)), None),
+            Err(cause) => (None, Some(cause)),
+        };
+        json!({ "number": point.number, "study": study, "problem": problem })
+    });
+    json!({
+        "format": FORMAT,
+        "key": sensitivity.key,
+        "most_consistent": sensitivity.most_consistent().map(|point| point.number),
+        "points": points.collect::<Vec<_>>(),
+    })
+}
+
+fn with_format(mut results: Value) -> Value {
+    if let Some(results) = results.as_object_mut() {
+        results.insert("format".to_owned(), json!(FORMAT));
+    }
+    results
+}
+
+/// The seed of the first run, whether it came to its end or not.
+fn first_seed(study: &ConsistencyStudy) -> Option<u64> {
+    let finished = study.batch.runs.iter().map(|run| run.seed);
+    finished.chain(study.failed.iter().map(|run| run.seed)).min()
+}
+
+fn study_of_runs(study: &ConsistencyStudy) -> Value {
+    let failed = study
+        .failed
+        .iter()
+        .map(|run| json!({ "seed": run.seed, "cause": run.cause }));
+    let over_time = study.over_time.iter().map(|moment| {
+        let mut errors = errors_beside(moment);
+        if let Some(errors) = errors.as_object_mut() {
+            errors.insert("time_s".to_owned(), json!(moment.time.as_seconds()));
+        }
+        errors
+    });
+    let mut report = BatchReport::from(&study.batch);
+    if let Some(estimator) = report.estimators.first_mut() {
+        // With the range of chance for a vehicle on a plane.
+        estimator.consistency = study.consistency().as_ref().map(Into::into);
+    }
+    let each_second = BatchReport::from(&study.each_second);
+    let each_second = each_second.estimators.first().map(|one| &one.errors_over_time);
+    json!({
+        "runs": study.batch.runs.len(),
+        "failed": failed.collect::<Vec<_>>(),
+        "errors": study.over_the_run().as_ref().map(errors_beside),
+        "ratios": study.ratios().map(|[position, velocity, attitude]| {
+            json!({ "position": position, "velocity": velocity, "attitude": attitude })
+        }),
+        "over_time": over_time.collect::<Vec<_>>(),
+        "each_second": each_second,
+        "estimator": report.estimators.first(),
+    })
+}
+
+/// The RMS of each error, and what the estimator said that it is.
+fn errors_beside(errors: &ErrorsBeside) -> Value {
+    let sizes = |sizes: &ErrorSizes| {
+        json!({
+            "position_m": meters(sizes.position),
+            "velocity_m_per_s": meters_per_second(sizes.velocity),
+            "attitude_deg": degrees(sizes.attitude),
+        })
+    };
+    json!({ "rms": sizes(&errors.errors), "stated": sizes(&errors.stated) })
 }
 
 /// How far off the navigation was after losses of GNSS.

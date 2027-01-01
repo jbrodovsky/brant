@@ -45,11 +45,17 @@ const SPEED: usize = 0;
 const HEADING: usize = 1;
 
 /// The names of the log, of a log that is kept after a bad end, and of the plot over time.
-const fn file_names(medium: Medium) -> [&'static str; 3] {
+pub(crate) const fn file_names(medium: Medium) -> [&'static str; 3] {
     match medium {
         Medium::Air => ["flight.mcap", "failed-flight.mcap", "height-airspeed.svg"],
         Medium::Water => ["sail.mcap", "failed-sail.mcap", "speed-heading.svg"],
     }
+}
+
+/// The names of all files of a flight or a trip that ends well or badly.
+pub(crate) const fn outputs(medium: Medium) -> [&'static str; 4] {
+    let [log, failed_log, plot] = file_names(medium);
+    [log, failed_log, plot, "track.svg"]
 }
 
 /// What is true after one step of the autopilot, and what the autopilot made of it.

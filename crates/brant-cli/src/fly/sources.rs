@@ -1,10 +1,13 @@
 //! What makes the estimator of a flight wrong, and flights in which only a part of that does.
 
+use brant_world::{LidarConfig, MotionSensors};
 use strapdown::uom::si::{acceleration, angular_velocity};
 use strapdown::{AccelBiasWalk, AccelNoise, Covariance, FixVelocity, GyroBiasWalk, GyroNoise, SensorSample};
-use strapdown_physics::{ImuErrors, SensorErrors};
+use strapdown_physics::{ImuErrors, OdometryErrors, SensorErrors};
 
-/// Something that makes the estimator of a flight wrong.
+use super::local::POSE;
+
+/// Something that makes the estimator of a vehicle wrong.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorSource {
     /// The bias of the accelerometer: the one at the start, and how it wanders.
@@ -21,6 +24,12 @@ pub enum ErrorSource {
     Baro,
     /// The noise and the bias of the magnetometer.
     Mag,
+    /// The errors of the first odometry: its noise, and by how much it takes every way and every turn to be too long.
+    Odometry,
+    /// Those of the second one.
+    SecondOdometry,
+    /// The noise of the ranges of the lidar, and the beams that don't come back.
+    Lidar,
     /// How far off the estimator starts in the air. A mission from the ground has no such error: there, the vehicle works
     /// its start out with its sensors.
     Start,
@@ -28,7 +37,7 @@ pub enum ErrorSource {
 
 impl ErrorSource {
     /// Every one.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 11] = [
         Self::AccelBias,
         Self::AccelNoise,
         Self::GyroBias,
@@ -36,6 +45,9 @@ impl ErrorSource {
         Self::Gnss,
         Self::Baro,
         Self::Mag,
+        Self::Odometry,
+        Self::SecondOdometry,
+        Self::Lidar,
         Self::Start,
     ];
 
@@ -49,7 +61,41 @@ impl ErrorSource {
             Self::Gnss => "GNSS",
             Self::Baro => "barometer",
             Self::Mag => "magnetometer",
+            Self::Odometry => "odometry",
+            Self::SecondOdometry => "second odometry",
+            Self::Lidar => "lidar",
             Self::Start => "start in the air",
+        }
+    }
+
+    /// The section of the config that has the sensor. `None` for what isn't one.
+    pub const fn section(self) -> Option<&'static str> {
+        match self {
+            Self::AccelBias | Self::AccelNoise | Self::GyroBias | Self::GyroNoise => Some("sensors.imu"),
+            Self::Gnss => Some("sensors.gnss"),
+            Self::Baro => Some("sensors.baro"),
+            Self::Mag => Some("sensors.mag"),
+            Self::Odometry | Self::SecondOdometry => Some("sensors.odometry"),
+            Self::Lidar => Some("sensors.lidar"),
+            Self::Start => None,
+        }
+    }
+
+    /// The number of the sensor among those of its section, for one of which there can be two. It counts from 1.
+    pub const fn number(self) -> Option<u8> {
+        match self {
+            Self::Odometry => Some(1),
+            Self::SecondOdometry => Some(2),
+            _ => None,
+        }
+    }
+
+    /// The source for the odometry with this number.
+    const fn of_odometry(number: u8) -> Self {
+        if number == 1 {
+            Self::Odometry
+        } else {
+            Self::SecondOdometry
         }
     }
 }
@@ -100,7 +146,8 @@ impl Sources {
         for imu in errors.spare_imus.iter_mut().flatten() {
             self.limit_imu(imu);
         }
-        if let Some(gnss) = errors.gnss.as_mut().filter(|_| !self.has(ErrorSource::Gnss)) {
+        let receivers = errors.gnss.iter_mut().chain(errors.more_gnss.iter_mut().flatten());
+        for gnss in receivers.filter(|_| !self.has(ErrorSource::Gnss)) {
             gnss.position_ned = gnss.position_ned.map(|sigma| sigma * NOISE_LEFT);
             gnss.velocity_ned = gnss.velocity_ned.map(|sigma| sigma * NOISE_LEFT);
         }
@@ -112,12 +159,39 @@ impl Sources {
             mag.noise *= NOISE_LEFT;
             mag.bias *= 0.0;
         }
+        self.limit_odometry(&mut errors.odometry);
         errors
+    }
+
+    fn limit_odometry(self, both: &mut [Option<OdometryErrors>; 2]) {
+        for odometry in both.iter_mut().flatten() {
+            if self.has(ErrorSource::of_odometry(odometry.source.0)) {
+                continue;
+            }
+            odometry.forward = odometry.forward.map(|sigma| sigma * NOISE_LEFT);
+            odometry.right = odometry.right.map(|sigma| sigma * NOISE_LEFT);
+            odometry.turn_rate = odometry.turn_rate.map(|sigma| sigma * NOISE_LEFT);
+            odometry.speed_scale = 0.0;
+            odometry.turn_scale = 0.0;
+        }
+    }
+
+    /// The sensors of a robot in rooms with the errors that these sources leave. The samples then need [`restate`](Self::restate).
+    pub(crate) fn limit_robot(self, mut motion: MotionSensors, mut lidar: LidarConfig) -> (MotionSensors, LidarConfig) {
+        if let Some(imu) = &mut motion.imu {
+            self.limit_imu(imu);
+        }
+        self.limit_odometry(&mut motion.odometry);
+        if !self.has(ErrorSource::Lidar) {
+            lidar.noise *= 0.0;
+            lidar.missing = 0.0;
+        }
+        (motion, lidar)
     }
 
     /// Makes `sample` state the noise that its sensor has with all sources. So the estimator weighs it as in any other flight,
     /// and only what it reads is different.
-    pub(super) fn restate(self, sample: &mut SensorSample) {
+    pub(crate) fn restate(self, sample: &mut SensorSample) {
         match sample {
             SensorSample::Gnss(fix) if !self.has(ErrorSource::Gnss) => {
                 let factor = NOISE_LEFT.powi(-2);
@@ -132,8 +206,22 @@ impl Sources {
                     }
                 }
             }
+            SensorSample::Position(fix) if !self.has(ErrorSource::Gnss) && fix.source != POSE => {
+                fix.covariance = Covariance::from_si(fix.covariance.si() * NOISE_LEFT.powi(-2));
+            }
+            SensorSample::Velocity(fix) if !self.has(ErrorSource::Gnss) => {
+                fix.covariance = Covariance::from_si(fix.covariance.si() * NOISE_LEFT.powi(-2));
+            }
             SensorSample::Baro(baro) if !self.has(ErrorSource::Baro) => baro.sigma /= NOISE_LEFT,
             SensorSample::Mag(mag) if !self.has(ErrorSource::Mag) => mag.sigma /= NOISE_LEFT,
+            SensorSample::Odometry(odometry) if !self.has(ErrorSource::of_odometry(odometry.source.0)) => {
+                for speed in [&mut odometry.forward, &mut odometry.right].into_iter().flatten() {
+                    speed.sigma /= NOISE_LEFT;
+                }
+                if let Some(turn_rate) = &mut odometry.turn_rate {
+                    turn_rate.sigma /= NOISE_LEFT;
+                }
+            }
             _ => {}
         }
     }

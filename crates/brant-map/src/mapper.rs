@@ -46,7 +46,12 @@ impl Default for MapperConfig {
 }
 
 impl MapperConfig {
-    pub(crate) fn check(&self) -> Result<(), NavError> {
+    /// Whether a map can be made with these settings.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`NavError`] that names the setting that is wrong.
+    pub fn check(&self) -> Result<(), NavError> {
         self.grid.check()?;
         check_positive(self.drift.get::<meter>(), "drift")?;
         check_positive(self.heading_drift.get::<radian>(), "heading drift")?;

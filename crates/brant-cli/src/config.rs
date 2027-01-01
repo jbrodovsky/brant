@@ -23,6 +23,7 @@ mod navigation;
 mod pace;
 mod parts;
 mod record;
+mod robot;
 mod route;
 mod sail;
 mod sections;
@@ -39,19 +40,19 @@ use serde::de::{DeserializeOwned, DeserializeSeed, IntoDeserializer, MapAccess, 
 use serde::{Deserialize, Deserializer};
 use strapdown_physics::sensors::ImuModel;
 
-use crate::extension::Table;
+use crate::extension::{Extension, Table};
 
 use drive::DriveSections;
 use flight::FlightFile;
 use sail::SailFile;
 
 pub use drive::{
-    CoverConfig, DockConfig, DriveFile, DriveRouteConfig, DriveSource, LaneConfig, MapConfig, PlaceConfig, RobotConfig,
-    RobotKind, ZoneConfig,
+    CoverConfig, DockConfig, DriveFile, DriveSource, LaneConfig, MapConfig, PlaceConfig, RobotConfig, RobotKind,
+    ZoneConfig,
 };
 pub use flight::{
     ArmingConfig, ControllerConfig, FixedWingResponseConfig, FlightConfig, FlightSource, FlightVehicleConfig,
-    GUIDANCE_PARAMETERS, GuidanceConfig, ImuFailureConfig, ImuFailureKind, LegConfig, MissionSource,
+    GUIDANCE_PARAMETERS, GnssDriftConfig, GuidanceConfig, ImuFailureConfig, ImuFailureKind, LegConfig, MissionSource,
     MultirotorResponseConfig, OrbitDirection, OutageConfig, StartConfig, StartUncertaintyConfig, VehicleConfig,
     VehicleKind, WindConfig, guidance_parameter,
 };
@@ -63,6 +64,7 @@ pub use navigation::{FrameKind, NavigationConfig, NavigationStartConfig, OriginC
 pub use pace::{PaceControl, PaceError};
 pub(crate) use parts::files_of;
 pub use record::{ImuChipConfig, MocapConfig, MocapUp, ReceiverConfig, RecordConfig, SensorAxis, StartHeadingConfig};
+pub use robot::{DriveRouteConfig, LocalizationConfig, ManoeuvresConfig, MappingConfig};
 pub use route::{
     GoalConfig, GroundConfig, HillConfig, InlineRouteConfig, RouteConfig, RoutePlanConfig, RouteStartConfig,
 };
@@ -76,7 +78,10 @@ pub use sensors::{
     RangeConfig, SensorsConfig, ToldImuConfig,
 };
 pub use signals::SignalsConfig;
-pub use strapdown_cli::config::{Date, EstimatorConfig, EstimatorKind, LateMeasurements, Output, Scheme};
+pub use strapdown_cli::config::{
+    BiasBlock, BlockRole, BlocksConfig, Date, EstimatorConfig, EstimatorKind, GnssDelayBlock, GnssErrorBlock,
+    LateMeasurements, LeverArmBlock, MisalignmentBlock, Output, ScaleBlock, Scheme, WaterCurrentBlock, WindBlock,
+};
 pub use tags::{MountingConfig, Surface, TagConfig, TagUncertaintyConfig, TagsConfig};
 
 /// Why a config file cannot be used. A command checks the values after it has read them, and has its own errors for
@@ -112,6 +117,12 @@ pub enum ConfigError {
         /// Which setting, and what to do.
         problem: String,
     },
+    /// A [block](crate::extension::BlockKind) of the program has the name of one that every config can have.
+    #[error("a block of states of one's own can't be called `{key}`: `[estimator.blocks]` has such a block itself")]
+    ReservedBlock {
+        /// The name of the block.
+        key: String,
+    },
     /// The [extension](crate::extension) of the program has the name of a section that a flight, a drive or a trip has anyway.
     #[error("an extension can't be called `{name}`: that is a section of the config files of `brant` itself")]
     ReservedName {
@@ -143,18 +154,39 @@ pub(crate) fn from_toml<C: DeserializeOwned>(path: &Path, text: &str) -> Result<
     })
 }
 
-/// Reads the config file at `path`, and the table of this `name`, if there is one. It isn't a part of the flight. The name can't be that
+/// A config file that can have an `[estimator]`.
+trait HasEstimator {
+    /// The section, if the file has one.
+    fn estimator(&mut self) -> Option<&mut EstimatorSection>;
+}
+
+/// Reads the config file at `path`, and the table of the `extension`, if there is one. It isn't a part of the flight. Its name can't be that
 /// of a section of any file in which an extension can have a table, or the extension would get what is meant for the flight.
-fn read_file_and<C: DeserializeOwned>(path: &Path, name: &str) -> Result<(C, Option<Table>), ConfigError> {
+fn read_file_and<C: DeserializeOwned + HasEstimator>(
+    path: &Path,
+    extension: &dyn Extension,
+) -> Result<(C, Option<Table>), ConfigError> {
     let taken = [
         sections::names::<FlightFile>(),
         sections::names::<DriveSections>(),
         sections::names::<SailFile>(),
     ];
+    let name = extension.name();
     if taken.concat().contains(&name) {
         return Err(ConfigError::ReservedName { name: name.to_owned() });
     }
-    parts::read_file_and(path, Some(name))
+    let blocks = extension.blocks();
+    let reserved = sections::names::<BlocksConfig>();
+    if let Some(block) = blocks.iter().find(|block| reserved.contains(&block.key())) {
+        return Err(ConfigError::ReservedBlock {
+            key: block.key().to_owned(),
+        });
+    }
+    let (mut config, taken) = parts::read_file_and::<C>(path, name, &blocks)?;
+    if let Some(section) = config.estimator() {
+        section.config.own_states = taken.own_states;
+    }
+    Ok((config, taken.table))
 }
 
 /// The file at `path`, whatever is in it.
@@ -226,14 +258,33 @@ impl EstimatorSection {
     }
 
     /// Estimator settings for a `[source] kind = "hardware"` recording, matching [`RecordConfig`].
-    pub(super) fn for_hardware(section: Option<Self>) -> EstimatorConfig {
-        section.map_or_else(default_hardware_estimator, |section| {
+    ///
+    /// # Errors
+    ///
+    /// Says so if the section asks for several navigators, which need more receivers than a recording has.
+    pub(super) fn for_hardware(section: Option<Self>) -> Result<EstimatorConfig, String> {
+        if let Some(problem) = section.as_ref().and_then(Self::refuse_scheme) {
+            return Err(problem);
+        }
+        Ok(section.map_or_else(default_hardware_estimator, |section| {
             let says_noise = HARDWARE_NOISE_KEYS.iter().any(|key| section.is_stated(key));
             let mut config = section.for_flight(None);
             if !says_noise {
                 config.imu = Some(ImuModel::Icm42688p.into());
             }
             config
+        }))
+    }
+
+    /// What is wrong with the `scheme` for something that has one GNSS receiver at most. `None` if nothing is.
+    pub(super) fn refuse_scheme(&self) -> Option<String> {
+        let scheme = self.config.scheme;
+        (scheme != Scheme::Single).then(|| {
+            format!(
+                "scheme in `[estimator]`: `{}` is for a vehicle with several GNSS receivers, and this one can't have them. \
+                 Remove it",
+                scheme.name()
+            )
         })
     }
 
@@ -252,7 +303,8 @@ impl EstimatorSection {
     /// The settings for a flight. What the section leaves out is as the `sensors` are, if the flight describes them.
     fn for_flight(self, sensors: Option<&SensorsConfig>) -> EstimatorConfig {
         let mut config = self.config.clone();
-        if !self.is_stated(LATE_MEASUREMENTS) {
+        // A cascade refuses them.
+        if !self.is_stated(LATE_MEASUREMENTS) && config.scheme != Scheme::Cascaded {
             config.late_measurements = LATE_BY_DEFAULT;
         }
         if let Some(sensors) = sensors {
@@ -311,13 +363,6 @@ impl<'de> Deserialize<'de> for EstimatorSection {
                     stated: &mut stated,
                 };
                 let config = EstimatorConfig::deserialize(MapAccessDeserializer::new(keys))?;
-                if config.scheme != Scheme::Single {
-                    return Err(serde::de::Error::custom(format_args!(
-                        "scheme: `{}` is for a vehicle with several GNSS receivers, and Brant's have one. Remove it, or use \
-                         `strapdown` for such a study",
-                        config.scheme.name()
-                    )));
-                }
                 Ok(EstimatorSection { config, stated })
             }
         }

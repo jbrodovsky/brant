@@ -6,8 +6,9 @@
 use std::collections::BTreeSet;
 
 use brant_blocks_syntax::syntax::Diagram;
-use proc_macro2::{Span, TokenStream, TokenTree};
+use proc_macro2::{Delimiter, Span, TokenStream, TokenTree};
 
+use super::parts::{Item, ItemWord};
 use super::{Problem, Severity};
 
 /// The crates whose blocks `ports` knows.
@@ -117,9 +118,55 @@ fn names_in(tokens: TokenStream, names: &mut Vec<String>) {
     }
 }
 
+/// One declaration or wire, from its `tokens` and the semicolon after them.
+fn item_of(tokens: &[TokenTree], end: Span) -> Option<Item> {
+    let documentation = tokens
+        .chunks(2)
+        .take_while(|pair| matches!(pair, [mark, _] if is(mark, "#")));
+    let written = tokens.get(documentation.count().saturating_mul(2)..)?;
+    let word = match written.first()? {
+        word if is(word, "rate") => ItemWord::Rate,
+        word if is(word, "wire") => ItemWord::Wire,
+        _ => ItemWord::Node,
+    };
+    // `block`, a name and a colon. An `@` can't be in a type.
+    let detail = written.get(3..).unwrap_or_default();
+    let detail = detail.split(|token| is(token, "@")).next().unwrap_or_default();
+    Some(Item {
+        start: tokens.first()?.span(),
+        detail: (
+            detail.first().map_or(end, TokenTree::span),
+            detail.last().map_or(end, TokenTree::span),
+        ),
+        end,
+        word,
+    })
+}
+
 impl Found {
     pub(super) fn parse(&self) -> syn::Result<Diagram> {
         syn::parse2(self.body.clone())
+    }
+
+    /// The brace at the start, all declarations and wires, and the brace at the end. `None` if there are no braces.
+    pub(super) fn items(&self) -> Option<(Span, Vec<Item>, Span)> {
+        let tokens = self.body.clone().into_iter();
+        let braces = tokens.filter_map(|token| match token {
+            TokenTree::Group(group) if group.delimiter() == Delimiter::Brace => Some(group),
+            _ => None,
+        });
+        let group = braces.last()?;
+        let mut items = Vec::new();
+        let mut before = Vec::new();
+        for token in group.stream() {
+            if is(&token, ";") {
+                items.extend(item_of(&before, token.span()));
+                before.clear();
+            } else {
+                before.push(token);
+            }
+        }
+        Some((group.span_open(), items, group.span_close()))
     }
 
     /// The line of the word `diagram`.

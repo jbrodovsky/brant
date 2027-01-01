@@ -949,6 +949,7 @@ fn parts_on_the_earth<V: MissionVehicle>(
     estimator_start: Rc<Cell<Option<StartState>>>,
 ) -> Result<FrameParts<V::Pilot>, FlightError> {
     check_most_imu_noise(setup.arming)?;
+    setup.estimator.check_scheme()?;
     let section = Section::new("[estimator]");
     // The alignment finds the heading with it, also for an estimator that doesn't use the magnetometer in flight.
     let field = earth_magnetic_field(&start.place.to_ecef(), world::date(setup.estimator.date)?);
@@ -983,7 +984,7 @@ fn parts_on_the_earth<V: MissionVehicle>(
         health_limits: health_limits(setup.arming)?,
         lost_limits: V::lost(),
         return_height: Length::new::<length::meter>(RETURN_HEIGHT),
-        outside: OutsideLimits::default(),
+        outside: setup.estimator.outside(),
     })
 }
 

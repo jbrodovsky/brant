@@ -141,6 +141,9 @@ Options:
   -o, --output <FOLDER>
           The folder for the results, instead of the one in the config. Without a config, it is target/drive (or target/replay with --replay)
 
+      --json <FILE.json>
+          Write how it went as JSON to this file, too. Also if the drive ends badly
+
       --pace-from-stdin
           Obey lines on the standard input while it runs: `pause`, `go on`, `speed 4` for four seconds in one, and `stop`. If the input ends, the run stops, too. It is for a program that starts this one, and needs `[mavlink]` in the config
 
@@ -196,18 +199,22 @@ Diagnose flight logs, GNSS outages, sensor error budgets and filter comparisons.
 
 Giving a log directly (`brant doctor <LOG>`) is shorthand for `brant doctor check <LOG>`: twelve rules look at a flight log of PX4, ArduPilot or Brant, and each finding comes with its evidence, likely causes and what to do.
 
-Subcommands also measure drift without GNSS (`outage`), find which sensor error costs a simulated flight or boat trip the most (`budget`), and compare navigation filters on a recorded log (`compare`).
+Subcommands also measure drift without GNSS (`outage`), find which sensor error costs a simulated flight, drive or trip the most (`budget`), check over many runs that a filter knows how wrong it is (`consistency`, `sensitivity`), say what a flight shows it (`observe`), and compare navigation filters on a recorded log (`compare`).
 
 Usage: brant doctor [OPTIONS] <LOG>
        brant doctor <COMMAND>
 
 Commands:
-  check    Say what is wrong with the navigation in a flight log of PX4, ArduPilot or Brant, and how it shows
-  outage   Say how far off the navigation in a flight log would have been without GNSS
-  budget   Say which error of a sensor costs a simulated flight or boat trip the most
-  states   Say what the navigation filter of a flight, a drive or a trip estimates, and which measurement shows what of it
-  timing   Say how often and how late each sensor of a flight, a drive or a trip measures, and what its filter does with that
-  compare  Run a recorded log through the navigation filters that a config file names, and compare how they did
+  check        Say what is wrong with the navigation in a flight log of PX4, ArduPilot or Brant, and how it shows
+  outage       Say how far off the navigation in a flight log would have been without GNSS
+  budget       Say which error of a sensor costs a simulated flight, drive or trip the most
+  observe      Say what a flight or a trip shows its navigation filter: which states, how well, and what the vehicle does that shows them
+  consistency  Say whether the navigation filter of a flight, a drive or a trip knows how wrong it is
+  sensitivity  Say what it costs to tell the navigation filter a wrong number, and with which one it knows how wrong it is
+  states       Say what the navigation filter of a flight, a drive or a trip estimates, and which measurement shows what of it
+  settings     Say every number that the navigation filter of a flight, a drive or a trip works with, for a filter of your own that does the same
+  timing       Say how often and how late each sensor of a flight, a drive or a trip measures, and what its filter does with that
+  compare      Run a recorded log through the navigation filters that a config file names, and compare how they did
 
 Arguments:
   <LOG>
@@ -309,19 +316,24 @@ Options:
 ## `brant doctor budget`
 
 ```text
-Say which error of a sensor costs a simulated flight or boat trip the most.
+Say which error of a sensor costs a simulated flight, drive or trip the most.
 
 It runs the config many times: with all errors, with each source of errors alone, and with none. The table has what each one costs, and how large the whole error would be with half of it, as with a better sensor. With `gnss_outage` in the config, that is the largest error of the position in the outage, and otherwise the RMS over the run.
 
-It works on flight and sail configs, uses all cores of the computer, and writes reports when `--html` or `--json` is given.
+It uses all cores of the computer, and writes reports when `--html` or `--json` is given.
+
+With `--over-time`, a single run is enough: the filter's own arithmetic says how each error grows and fades. The tables then have the position, the height, the velocity, the tilt and the heading. That works for an extended Kalman filter on the Earth.
 
 Usage: brant doctor budget [OPTIONS] <CONFIG>
 
 Arguments:
   <CONFIG>
-          The TOML config file of the flight or boat trip. Paths in it are relative to the folder in which this command runs
+          The TOML config file of the flight, drive or trip. Paths in it are relative to the folder in which this command runs
 
 Options:
+      --over-time
+          Say how large the errors are at each time of the run, how large the filter says that they are, and what they come from
+
       --runs <RUNS>
           How many runs to simulate with each set of errors. The first has the seed of the config, and the next one the next
 
@@ -332,6 +344,93 @@ Options:
 
       --json <FILE.json>
           Write the error budget as JSON to this file, too
+
+  -h, --help
+          Print help (see a summary with '-h')
+```
+
+## `brant doctor observe`
+
+```text
+Say what a flight or a trip shows its navigation filter: which states, how well, and what the vehicle does that shows them.
+
+A filter can only know what its measurements show. The heading, say, shows when a vehicle without a magnetometer speeds up or turns. The config runs once, without any errors, and the output folder of the config is left alone. The table has how well each state is known at the start and at the end, and below it is what the measurements can't tell apart. It works for an extended Kalman filter on the Earth.
+
+Usage: brant doctor observe [OPTIONS] <CONFIG>
+
+Arguments:
+  <CONFIG>
+          The TOML config file of the flight or trip. Paths in it are relative to the folder in which this command runs
+
+Options:
+      --html <FILE.html>
+          Write the summary as an HTML page
+
+      --json <FILE.json>
+          Write the same as JSON to this file, too, with how well each state is known over time
+
+  -h, --help
+          Print help (see a summary with '-h')
+```
+
+## `brant doctor consistency`
+
+```text
+Say whether the navigation filter of a flight, a drive or a trip knows how wrong it is.
+
+It runs the config many times with other random numbers and compares the errors with what the filter says of them. A filter that is too sure of itself looks good in a single run and refuses good measurements in another one. The tables have the errors over time, how many times as large as stated they are, and the same for the measurements of each sensor, with what chance explains.
+
+It uses all cores of the computer, and leaves the output folder of the config alone.
+
+Usage: brant doctor consistency [OPTIONS] <CONFIG>
+
+Arguments:
+  <CONFIG>
+          The TOML config file of the flight, drive or trip. Paths in it are relative to the folder in which this command runs
+
+Options:
+      --runs <RUNS>
+          How many runs to simulate. The first has the seed of the config, and the next one the next
+
+          [default: 20]
+
+      --html <FILE.html>
+          Write the summary as an HTML page
+
+      --json <FILE.json>
+          Write the same as JSON to this file, too, with percentiles over the runs
+
+  -h, --help
+          Print help (see a summary with '-h')
+```
+
+## `brant doctor sensitivity`
+
+```text
+Say what it costs to tell the navigation filter a wrong number, and with which one it knows how wrong it is.
+
+It does what `doctor consistency` does for several values of one number in the config, with the same seeds for each. The table has the errors beside what the filter says of them. A key in `[estimator]` changes only what the filter is told, and one in `[sensors]` changes the sensor.
+
+Usage: brant doctor sensitivity [OPTIONS] --sweep <SECTION.KEY=NUMBER,...> <CONFIG>
+
+Arguments:
+  <CONFIG>
+          The TOML config file of the flight, drive or trip. Paths in it are relative to the folder in which this command runs
+
+Options:
+      --sweep <SECTION.KEY=NUMBER,...>
+          The number, and the values that it gets one after the other, such as `estimator.imu_noise_scale=1,2,5,10`
+
+      --runs <RUNS>
+          How many runs to simulate for each value
+
+          [default: 20]
+
+      --html <FILE.html>
+          Write the summary as an HTML page
+
+      --json <FILE.json>
+          Write the same as JSON to this file, too, with the errors over time
 
   -h, --help
           Print help (see a summary with '-h')
@@ -353,6 +452,27 @@ Arguments:
 Options:
       --json <FILE.json>
           Write the filters as JSON to this file, too
+
+  -h, --help
+          Print help (see a summary with '-h')
+```
+
+## `brant doctor settings`
+
+```text
+Say every number that the navigation filter of a flight, a drive or a trip works with, for a filter of your own that does the same.
+
+Most of them aren't in the config: they are defaults, or come from the data sheets of the sensors. It runs nothing. As JSON, the numbers have all their digits, and `lock_file` is the `Cargo.lock` that this program was built with: a filter that is made of these numbers with the same versions of all crates gives the same solutions, to the last bit.
+
+Usage: brant doctor settings [OPTIONS] <CONFIG>
+
+Arguments:
+  <CONFIG>
+          The TOML config file of the flight, drive or trip. Paths in it are relative to the folder in which this command runs
+
+Options:
+      --json <FILE.json>
+          Write the same as JSON to this file, too
 
   -h, --help
           Print help (see a summary with '-h')

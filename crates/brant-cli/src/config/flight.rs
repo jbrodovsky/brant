@@ -10,11 +10,11 @@ use strapdown::uom::si::length;
 use super::sections::{numbered_sections, part_section};
 use super::sensors::SensorsSection;
 use super::{
-    ConfigError, Date, EstimatorConfig, EstimatorKind, EstimatorSection, FrameKind, ImuChipConfig, ImuKey,
-    LATE_BY_DEFAULT, LocalFrameConfig, MavlinkConfig, MocapConfig, NavigationConfig, Output, Read, ReceiverConfig,
-    RoutePlanConfig, SensorsConfig, SignalsConfig, StartHeadingConfig, parts, read_file_and,
+    ConfigError, Date, EstimatorConfig, EstimatorKind, EstimatorSection, FrameKind, HasEstimator, ImuChipConfig,
+    ImuKey, LATE_BY_DEFAULT, LocalFrameConfig, MavlinkConfig, MocapConfig, NavigationConfig, Output, Read,
+    ReceiverConfig, RoutePlanConfig, SensorsConfig, SignalsConfig, StartHeadingConfig, parts, read_file_and,
 };
-use crate::extension::Extended;
+use crate::extension::{Extended, Extension};
 
 /// The settings of a flight in the simulator, a single-estimator replay of a recorded log, or hardware recording on
 /// Linux.
@@ -50,6 +50,7 @@ use crate::extension::Extended;
 ///         wind: WindConfig::Steady { to_north_m_s: 3.0, to_east_m_s: -4.0 },
 ///         gnss_outage: None,
 ///         mag_outage: None,
+///         gnss_drift: None,
 ///         imu_failure: Vec::new(),
 ///     },
 ///     sensors: None,
@@ -230,15 +231,31 @@ impl FlightConfig {
         parts::read_file::<FlightFile>(path)?.read_sensors(path, asked)
     }
 
-    /// Reads the config file at `path` as [`read_in`](Self::read_in) does, for a flight in which the
-    /// [extension](crate::extension) of this `name` can take part. Also returns the table of that name, if the file has it.
+    /// Reads the config file at `path` with `number` in place of what it has under `key`, such as `estimator.imu_noise_scale`. In a list of sections,
+    /// such as the IMUs of `[[sensors.imu]]`, each gets the number.
     ///
     /// # Errors
     ///
-    /// As [`read`](Self::read). It is also an error if the name is that of a section of `brant` itself, whether or not the file has it.
+    /// As [`read`](Self::read), and a [`ConfigError`] if there is no section for the key.
+    pub fn read_with(path: &Path, key: &str, number: f64) -> Result<Self, ConfigError> {
+        let file = parts::read_file_with::<FlightFile>(path, key, number)?;
+        file.read_sensors(path, None).map(|(config, _)| config)
+    }
+
+    /// Reads the config file at `path` as [`read_in`](Self::read_in) does, for a flight in which the
+    /// `extension` can take part and whose filter can have one of its [blocks](Extension::blocks). Also returns the table of the extension, if the file has it.
+    ///
+    /// # Errors
+    ///
+    /// As [`read`](Self::read). It is also an error if the name of the extension is that of a section of `brant` itself, or the key of a block
+    /// that of a block of `strapdown`, whether or not the file has it.
     /// What is in the table isn't checked.
-    pub fn read_extended(path: &Path, asked: Option<FrameKind>, name: &str) -> Result<Extended<Self>, ConfigError> {
-        let (file, table) = read_file_and::<FlightFile>(path, name)?;
+    pub fn read_extended(
+        path: &Path,
+        asked: Option<FrameKind>,
+        extension: &dyn Extension,
+    ) -> Result<Extended<Self>, ConfigError> {
+        let (file, table) = read_file_and::<FlightFile>(path, extension)?;
         let (config, unused) = file.read_sensors(path, asked)?;
         Ok(Extended { config, unused, table })
     }
@@ -315,6 +332,12 @@ pub(super) struct FlightFile {
     output: Output,
 }
 
+impl HasEstimator for FlightFile {
+    fn estimator(&mut self) -> Option<&mut EstimatorSection> {
+        self.estimator.as_mut()
+    }
+}
+
 impl FlightFile {
     /// The flight in the file at `path`, with the file of its sensors if it names one.
     fn read_sensors(mut self, path: &Path, asked: Option<FrameKind>) -> Read<FlightConfig> {
@@ -377,7 +400,7 @@ impl FlightFile {
                     self.vehicle
                         .unwrap_or_else(|| FlightVehicleConfig::of(VehicleKind::Multirotor)),
                     for_every_imu,
-                    EstimatorSection::for_hardware(self.estimator),
+                    EstimatorSection::for_hardware(self.estimator)?,
                     self.guidance
                         .unwrap_or(GuidanceConfig::LineOfSight { lookahead_m: None }),
                     self.controller.unwrap_or(ControllerConfig::GEOMETRIC),
@@ -569,6 +592,10 @@ pub enum FlightSource {
         #[serde(default)]
         /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
         mag_outage: Option<OutageConfig>,
+        /// A time in which the positions of one GNSS receiver go off ever further, and it doesn't say so.
+        #[serde(default)]
+        /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+        gnss_drift: Option<GnssDriftConfig>,
         /// The failures of IMUs, each written `[[source.imu_failure]]`.
         #[serde(default, deserialize_with = "imu_failure_sections")]
         /// Unit: none (dimensionless or a table). Default: `[]`.
@@ -717,6 +744,26 @@ pub struct OutageConfig {
     /// How long it is, in seconds.
     /// Unit: seconds. Default: required.
     pub duration_s: f64,
+}
+
+/// A GNSS receiver whose positions go off ever further. Its velocities stay right, and so do the other receivers.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GnssDriftConfig {
+    /// Which receiver: 0 is the first, and 1 and 2 are the ones after it.
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: `0`.
+    pub receiver: u8,
+    /// How much further each second, in m/s to the north, to the east and down.
+    /// Unit: m/s. Default: required.
+    pub drift_ned_m_s: [f64; 3],
+    /// When it begins, in seconds from the start of the simulation, as in an [`OutageConfig`].
+    /// Unit: seconds. Default: required.
+    pub begin_s: f64,
+    /// How long it lasts, in seconds. The positions are then right at once. `None` is to the end of the flight.
+    #[serde(default)]
+    /// Unit: seconds. Default: omitted; see the description for its effect.
+    pub duration_s: Option<f64>,
 }
 
 /// A failure of one IMU. The others go on as they were.

@@ -8,8 +8,8 @@ use std::f64::consts::{FRAC_PI_2, TAU};
 use std::fs;
 
 use brant_cli::config::{
-    ControllerConfig, Date, EstimatorConfig, EstimatorKind, FlightConfig, GnssConfig, GuidanceConfig, ImuConfig,
-    LateMeasurements, Scheme, SensorsConfig, VehicleKind,
+    BlocksConfig, ControllerConfig, Date, EstimatorConfig, EstimatorKind, FlightConfig, GnssConfig, GuidanceConfig,
+    ImuConfig, LateMeasurements, Scheme, SensorsConfig, VehicleKind,
 };
 use brant_cli::fly::{self, ActuatorSettings, FlightRecord};
 use brant_cli::scene::SceneRecord;
@@ -444,6 +444,8 @@ fn assert_no_defaults(config: &FlightConfig) {
         interval_s,
         delay_s,
         lever_arm_m,
+        // See `receivers.rs`.
+        receivers: _,
     } = gnss.unwrap();
     assert!(position_ned_m.is_some() && velocity_ned_m_s.is_some() && interval_s.is_some());
     let default = GnssConfig::default();
@@ -666,6 +668,7 @@ fn multirotor<L: CourseLaw>(law: L) -> ByHand<physics::Multirotor, L, impl Attit
         estimator: EstimatorConfig {
             name: Some("mine".to_owned()),
             kind: EstimatorKind::Ukf,
+            own_states: None,
             imu: None,
             imu_noise_scale: None,
             accel_noise_m_s2_per_sqrt_hz: Some(0.02),
@@ -699,6 +702,7 @@ fn multirotor<L: CourseLaw>(law: L) -> ByHand<physics::Multirotor, L, impl Attit
             late_measurements: LateMeasurements::Rollback,
             heading_search: true,
             scheme: Scheme::Single,
+            blocks: BlocksConfig::NONE,
         },
         path_law: law,
         attitude_law: x500::pid().unwrap(),
@@ -908,6 +912,7 @@ fn every_key_of_a_fixed_wing_arrives() {
         estimator: EstimatorConfig {
             name: Some("mine".to_owned()),
             kind: EstimatorKind::Ukf,
+            own_states: None,
             imu: None,
             imu_noise_scale: None,
             accel_noise_m_s2_per_sqrt_hz: Some(0.03),
@@ -941,6 +946,7 @@ fn every_key_of_a_fixed_wing_arrives() {
             late_measurements: LateMeasurements::DelayedHorizon,
             heading_search: true,
             scheme: Scheme::Single,
+            blocks: BlocksConfig::NONE,
         },
         path_law: law,
         attitude_law: aerosonde::geometric().unwrap(),

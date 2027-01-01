@@ -7,7 +7,9 @@ use std::path::{Path, PathBuf};
 
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer};
+use strapdown::nalgebra::Vector3;
 use strapdown::{AccelBiasWalk, GyroBiasWalk};
+use strapdown_cli::config::{BlockRole, GnssErrorBlock};
 use strapdown_cli::parts::ImuPart;
 use strapdown_physics::{BaroErrors, GnssErrors, ImuErrors, ImuModel, MagErrors};
 
@@ -153,6 +155,11 @@ impl SensorsConfig {
         }
     }
 
+    /// How many GNSS receivers there are.
+    pub(crate) fn receivers(&self) -> u8 {
+        self.gnss.as_ref().map_or(0, |gnss| gnss.receivers)
+    }
+
     /// Tells an estimator of these sensors, but for the keys that its section has: `is_stated` says whether it has one.
     /// If there are several IMUs, this is about the first.
     pub(super) fn describe_to(&self, estimator: &mut EstimatorConfig, is_stated: impl Fn(&str) -> bool) {
@@ -163,7 +170,14 @@ impl SensorsConfig {
             if !is_stated("gnss_lever_arm_m") {
                 estimator.gnss_lever_arm_m = gnss.lever_arm_m;
             }
-            if !is_stated("gnss_lasting_error_ned_m") {
+            if let Some(block) = estimator
+                .blocks
+                .gnss_error
+                .as_mut()
+                .filter(|block| block.role != BlockRole::LeftOut)
+            {
+                gnss.describe_lasting_error_to(block);
+            } else if !is_stated("gnss_lasting_error_ned_m") {
                 estimator.gnss_lasting_error_ned_m = Some(gnss.lasting_position_error());
             }
         }
@@ -541,6 +555,11 @@ pub struct GnssConfig {
     /// From the centre of mass to the antenna, in metres forward, to the right and down.
     /// Unit: metres. Default: `[0.0,0.0,-0.1]`.
     pub lever_arm_m: [f64; 3],
+    /// How many such receivers the vehicle has, from 1 to 3, each with errors of its own. The estimator uses all of them, and its
+    /// `scheme` says whether together or each by itself. In the log, the first one sends fixes, and the others send positions and
+    /// velocities with the sources 1 and 2.
+    /// Unit: receivers. Default: `1`.
+    pub receivers: u8,
 }
 
 impl Default for GnssConfig {
@@ -553,6 +572,7 @@ impl Default for GnssConfig {
             interval_s: None,
             delay_s: 0.0,
             lever_arm_m: [0.0, 0.0, -0.1],
+            receivers: 1,
         }
     }
 }
@@ -561,6 +581,19 @@ impl GnssConfig {
     /// The standard deviations of the errors that last. Without [`lasting`](Self::lasting), all errors are new in every fix.
     fn lasting_position_error(&self) -> [f64; 3] {
         self.lasting.map_or([0.0; 3], |lasting| lasting.position_ned_m)
+    }
+
+    /// Tells the states of an estimator for this error how large it is and how long it lasts, but for what the config says of
+    /// them. They have one number for all three axes, so they get the root mean square.
+    fn describe_lasting_error_to(&self, block: &mut GnssErrorBlock) {
+        let Some(lasting) = &self.lasting else {
+            return;
+        };
+        let deviation = Vector3::from(lasting.position_ned_m).norm() / 3_f64.sqrt();
+        if deviation > 0.0 {
+            block.deviation_m.get_or_insert(deviation);
+            block.time_constant_s.get_or_insert(lasting.time_constant_s);
+        }
     }
 }
 
@@ -840,6 +873,29 @@ mod tests {
         assert_eq!(told(Some(lasting), false), Some([1.0, 2.0, 3.0]));
         // The section has another opinion, which here is the one of the receiver itself.
         assert_eq!(told(Some(lasting), true), None);
+    }
+
+    /// An estimator with states for the lasting error is told of it there, and not a second time.
+    #[test]
+    fn the_states_for_the_lasting_error_get_its_numbers() {
+        let sensors = "[gnss.lasting]\nposition_ned_m = [1.0, 2.0, 2.0]\ntime_constant_s = 200.0";
+        let sensors: SensorsConfig = toml::from_str(sensors).unwrap();
+        let told = |block: &str| {
+            let mut estimator: EstimatorConfig =
+                toml::from_str(&format!("kind = 'ekf'\n[blocks]\ngnss_error = {block}")).unwrap();
+            sensors.describe_to(&mut estimator, |key| key == "blocks");
+            estimator
+        };
+        let estimator = told("{}");
+        let block = estimator.blocks.gnss_error.unwrap();
+        assert!((block.deviation_m.unwrap() - 3_f64.sqrt()).abs() < 1e-12);
+        assert_eq!(block.time_constant_s, Some(200.0));
+        assert_eq!(estimator.gnss_lasting_error_ned_m, None);
+        let estimator = told("{ deviation_m = 5.0 }");
+        let block = estimator.blocks.gnss_error.unwrap();
+        assert_eq!((block.deviation_m, block.time_constant_s), (Some(5.0), Some(200.0)));
+        let estimator = told("{ role = 'left_out' }");
+        assert_eq!(estimator.gnss_lasting_error_ned_m, Some([1.0, 2.0, 2.0]));
     }
 
     #[test]

@@ -27,7 +27,8 @@ use strapdown::{
 use super::DriveError;
 use super::finder::MAP;
 use super::place::FloorAlignment;
-use crate::config::{MapConfig, MavlinkConfig};
+use super::tuning::to_manoeuvres;
+use crate::config::{ManoeuvresConfig, MapConfig, MavlinkConfig};
 use crate::fly::{FenceOrigin, FlightError, GroundStation, Link, Pace, check_origin, fences_for};
 use crate::planar::start_on;
 use crate::scene::{FenceVolumes, PlannedPath};
@@ -109,12 +110,13 @@ impl Pilot {
     /// Arms the robot on these `wheels` at the `start` on the floor `plane`, which nothing has measured. What its motion
     /// `sensors` are like, its navigation is told.
     pub(super) fn arm(
+        manoeuvres: DifferentialRobotManoeuvres,
         wheels: DifferentialDrive,
         sensors: &MotionSensors,
         plane: TangentPlane,
         start: &PlanarStart,
     ) -> Result<Self, DriveError> {
-        let mut commander = commander(wheels, sensors, plane, start)?;
+        let mut commander = commander(manoeuvres, wheels, sensors, plane, start)?;
         // Goals are places on the map, so that is what the navigation has to fit first. Tags and all else are in reserve.
         commander.rank_sources(SourceRanking::new(&[PositionSource::Outside(MAP)])?);
         commander.load(stay()?)?;
@@ -125,6 +127,7 @@ impl Pilot {
     /// Lets the ground station of the `config` arm and command the robot.
     pub(super) fn wait_for(
         config: &MavlinkConfig,
+        manoeuvres: DifferentialRobotManoeuvres,
         wheels: DifferentialDrive,
         sensors: &MotionSensors,
         plane: TangentPlane,
@@ -137,7 +140,7 @@ impl Pilot {
             FenceOrigin::At(Geodetic::from_ecef(&plane.to_ecef(&Vec3::zeros()))?)
         };
         let fences = fences_for(config, origin, false).map_err(refused)?;
-        let mut commander = commander(wheels, sensors, plane, start)?;
+        let mut commander = commander(manoeuvres, wheels, sensors, plane, start)?;
         commander.rank_sources(SourceRanking::new(&[PositionSource::Outside(MAP)])?);
         commander.set_fences(fences)?;
         let ground = GroundLink::open(config).map_err(refused)?;
@@ -361,6 +364,7 @@ fn limits_to_stop() -> LostLimits {
 }
 
 fn commander(
+    manoeuvres: DifferentialRobotManoeuvres,
     wheels: DifferentialDrive,
     sensors: &MotionSensors,
     plane: TangentPlane,
@@ -384,6 +388,7 @@ fn commander(
         outside: OutsideLimits {
             position: Length::new::<centimeter>(1.0),
             velocity: Velocity::new::<centimeter_per_second>(1.0),
+            ..OutsideLimits::default()
         },
     };
     let commander = Commander::new(
@@ -391,7 +396,7 @@ fn commander(
         make_navigator,
         follower()?,
         law()?,
-        vehicle(wheels)?,
+        vehicle(wheels, manoeuvres)?,
         config,
     )?;
     Ok(Box::new(commander))
@@ -410,32 +415,22 @@ fn law() -> Result<TurnToHeading, ControlFault> {
 pub(crate) fn loops() -> Result<Vec<LoopRecord>, LoopsError> {
     // The wires are the same with all wheels.
     let wheels = DifferentialDrive::new(Length::new::<centimeter>(3.0), Length::new::<centimeter>(16.0))?;
-    let vehicle = vehicle(wheels)?;
+    let vehicle = vehicle(wheels, to_manoeuvres(&ManoeuvresConfig::default()))?;
     let mut loops = Vec::new();
     each_loop_of(&follower()?, &law()?, &vehicle, &mut |shown| loops.push(shown.into()));
     Ok(loops)
 }
 
-fn vehicle(wheels: DifferentialDrive) -> Result<DifferentialRobotPilot, ControlFault> {
+fn vehicle(
+    wheels: DifferentialDrive,
+    manoeuvres: DifferentialRobotManoeuvres,
+) -> Result<DifferentialRobotPilot, ControlFault> {
     let robot = DifferentialRobot::new(&DifferentialRobotProperties {
         drive: wheels,
         max_wheel_rate: AngularVelocity::new::<radian_per_second>(20.0),
         max_turn_rate: AngularVelocity::new::<radian_per_second>(FASTEST_TURN),
     })?;
-    let seconds = Time::new::<second>;
-    DifferentialRobotPilot::new(
-        robot,
-        DifferentialRobotManoeuvres {
-            line_speed: Velocity::new::<meter_per_second>(0.5),
-            slowing_time: seconds(1.0),
-            arrival_distance: Length::new::<centimeter>(10.0),
-            // By a camera alone, the velocity of a robot that stands is off by up to 12 cm/s. A robot
-            // that rolls on more slowly than this counts as standing, but its wheels have been told to stand by then.
-            still_speed: Velocity::new::<centimeter_per_second>(20.0),
-            still_time: seconds(1.0),
-            waiting_time: seconds(10.0),
-        },
-    )
+    DifferentialRobotPilot::new(robot, manoeuvres)
 }
 
 /// A mission that goes nowhere. The height is one of an aircraft, which means nothing to a robot.

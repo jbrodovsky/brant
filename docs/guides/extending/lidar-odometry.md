@@ -145,7 +145,8 @@ between 100 and 150 m, where the car drove at about 8 m/s. With 10 % missing, no
 - **No real vehicle has flown on this.** The lidar, the IMU and the poses of the recording are real, but of a car that somebody drove. The
   flights are simulated.
 - **Some corridors still go unnoticed.** That is so if the program is wrong by less than about 1 m/s, or if it begins to miss it little by little and not at once.
-  A slow robot is always in the first case. Then the vehicle is off by what is missing. The same goes for a rover on flat ground that navigates without height, whose IMU can't tell a slope from braking.
+  A slow robot is always in the first case. Then the vehicle is off by what is missing. The same goes for a rover on flat ground that navigates without height, whose IMU can't tell a slope from braking,
+  and for a vehicle that navigates by several IMUs.
 - **Nothing takes the drift away** but another source that knows the place.
 - What [Connect visual odometry](visual-odometry.md#limits) says about the heading, the start, the mounting and the link holds here, too.
 

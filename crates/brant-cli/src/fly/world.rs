@@ -17,13 +17,15 @@ use strapdown_physics::{
 };
 
 use super::error::{FlightError, Section};
+use super::gnss_drift::GnssDrift;
+use super::local::POSE;
 use super::sensors;
 use super::sources::{ErrorSource, Sources};
 use super::vehicle::{SimulatedVehicle, SteadyFlight};
 use crate::around;
 use crate::config::{
-    Date, FlightConfig, FlightSource, ImuFailureConfig, MavlinkConfig, OutageConfig, SensorsConfig, StartConfig,
-    WindConfig,
+    Date, FlightConfig, FlightSource, GnssDriftConfig, ImuFailureConfig, MavlinkConfig, OutageConfig, SensorsConfig,
+    StartConfig, WindConfig,
 };
 use strapdown_cli::magnetic_field::earth_magnetic_field;
 
@@ -36,6 +38,7 @@ pub(super) struct SimulatorFields<'a> {
     pub(super) wind: WindConfig,
     pub(super) gnss_outage: Option<OutageConfig>,
     pub(super) mag_outage: Option<OutageConfig>,
+    pub(super) gnss_drift: Option<GnssDriftConfig>,
     pub(super) imu_failure: &'a [ImuFailureConfig],
 }
 
@@ -50,6 +53,7 @@ pub(super) fn simulator_source(source: &FlightSource) -> Result<SimulatorFields<
             wind,
             gnss_outage,
             mag_outage,
+            gnss_drift,
             imu_failure,
         } => Ok(SimulatorFields {
             seed: *seed,
@@ -59,6 +63,7 @@ pub(super) fn simulator_source(source: &FlightSource) -> Result<SimulatorFields<
             wind: *wind,
             gnss_outage: *gnss_outage,
             mag_outage: *mag_outage,
+            gnss_drift: *gnss_drift,
             imu_failure,
         }),
         FlightSource::Recording { .. } | FlightSource::Hardware { .. } => {
@@ -251,8 +256,8 @@ impl Outage {
     }
 }
 
-/// The outages of a flight.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// The outages of a flight, and a receiver that goes wrong.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(super) struct Outages {
     pub(super) gnss: Option<Outage>,
     pub(super) mag: Option<Outage>,
@@ -260,6 +265,8 @@ pub(super) struct Outages {
     pub(super) pose: Option<Outage>,
     /// Of the barometer and the range finder.
     pub(super) height: Option<Outage>,
+    /// A receiver that is wrong, and doesn't fall silent.
+    drift: Option<GnssDrift>,
 }
 
 impl Outages {
@@ -275,6 +282,15 @@ impl Outages {
         })
     }
 
+    /// Those of `source`, for a vehicle with so many GNSS `receivers`.
+    pub(super) fn of(source: &SimulatorFields<'_>, receivers: u8) -> Result<Self, FlightError> {
+        let drift = source.gnss_drift.as_ref();
+        Ok(Self {
+            drift: drift.map(|drift| GnssDrift::new(drift, receivers)).transpose()?,
+            ..Self::new(source.gnss_outage, source.mag_outage)?
+        })
+    }
+
     /// Those of a local frame, which has them as `pose_outage` and `height_outage`.
     pub(super) fn without(pose: Option<OutageConfig>, height: Option<OutageConfig>) -> Result<Self, FlightError> {
         let section = Section::new("[navigation]");
@@ -287,16 +303,33 @@ impl Outages {
         })
     }
 
-    /// Whether the sensor of `event` had an outage when it measured.
-    pub(super) fn withhold(&self, event: &SensorEvent) -> bool {
+    /// What comes of an `event`, or `None` if its sensor had an outage when it measured.
+    pub(super) fn change(&self, mut event: SensorEvent) -> Option<SensorEvent> {
+        if let Some(drift) = &self.drift {
+            drift.change(&mut event);
+        }
+        (!self.withhold(&event)).then_some(event)
+    }
+
+    fn withhold(&self, event: &SensorEvent) -> bool {
         let outage = match event.sample {
             SensorSample::Gnss(_) => self.gnss,
+            sample if is_from_a_further_receiver(&sample) => self.gnss,
             SensorSample::Mag(_) => self.mag,
             SensorSample::Position(_) | SensorSample::Heading(_) => self.pose,
             SensorSample::Baro(_) | SensorSample::Range(_) => self.height,
             _ => None,
         };
         outage.is_some_and(|outage| outage.contains(event.measured_at))
+    }
+}
+
+/// Whether a simulated `sample` is from a GNSS receiver other than the first.
+pub(super) fn is_from_a_further_receiver(sample: &SensorSample) -> bool {
+    match sample {
+        SensorSample::Position(fix) => fix.source != POSE,
+        SensorSample::Velocity(fix) => fix.source != POSE,
+        _ => false,
     }
 }
 

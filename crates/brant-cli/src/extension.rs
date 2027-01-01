@@ -21,6 +21,9 @@
 //! [`fly::run_extended`](crate::fly::run_extended), [`drive::run_extended`](crate::drive::run_extended) and
 //! [`sail::run_extended`](crate::sail::run_extended).
 //!
+//! An extension can also bring [blocks of states](BlockKind) for the filter of the autopilot, and give the numbers of the sensor that
+//! shows them. The rest of the navigation stays that of Brant.
+//!
 //! What an extension adds is its own: the outages of the config and the hidden height of a room are applied before it gets a
 //! step, and not to what it adds.
 //!
@@ -64,6 +67,8 @@
 //! }
 //! ```
 
+mod blocks;
+
 use std::error::Error;
 use std::fmt;
 
@@ -73,7 +78,9 @@ use serde_json::{Map, Value};
 use strapdown::{Micros, NavSolution, SensorEvent, TangentPlane};
 use strapdown_physics::BodyState;
 
+pub use blocks::BlockKind;
 pub use brant_flight::{PositionSource, SourceRanking};
+pub use strapdown_cli::replay::OwnBlock;
 pub use toml::Table;
 
 /// Why an extension can't take part, or can't go on.
@@ -88,6 +95,12 @@ pub trait Extension {
     /// A JSON Schema of its table, for a program that shows the settings. The hidden command `brant extension` prints it.
     fn schema(&self) -> Option<Value> {
         None
+    }
+
+    /// The blocks of states that it brings for the filter. A config names them under `[estimator.blocks]`, whether or not it has the
+    /// table of the extension.
+    fn blocks(&self) -> Vec<BlockKind> {
+        Vec::new()
     }
 
     /// Gets ready for a flight, a drive or a trip whose config has this `table`.

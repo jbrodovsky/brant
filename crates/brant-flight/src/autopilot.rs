@@ -740,9 +740,9 @@ where
         });
 
         let (added, handled) = self.take_in_motion(now, event, event.measured_at, report);
-        self.listener
-            .follow_imu(event.measured_at, sample, &self.estimator.solution());
         if added > Micros(0) {
+            self.listener
+                .follow_imu(event.measured_at, sample, &self.estimator.solution());
             self.newest_sample = Some(*sample);
             self.samples_since_command = self.samples_since_command.saturating_add(1);
         }
@@ -2119,7 +2119,11 @@ mod tests {
         let mut bench = Bench::new();
         let before = bench.steps(7);
         bench.autopilot.estimator.data_end = Some(time_of(7));
+        let imu_way = bench.autopilot.listener.imu_way();
         let output = bench.step_with(time_of(7), &[sample(time_of(7))]);
+        bench.step_with(time_of(7), &[sample(time_of(6))]);
+        // The sources from outside are compared with the same motion that the estimator knows.
+        assert_eq!(bench.autopilot.listener.imu_way(), imu_way);
         assert_eq!(output.actuators, before.actuators);
         assert_eq!(output.status.attitude, None);
         assert!(output.status.event.is_some());

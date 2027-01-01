@@ -12,7 +12,7 @@ use std::sync::LazyLock;
 
 use brant_map::{GridConfig, Mapper, MapperConfig, OccupancyGrid, PoseHistory, ScanPoints};
 use brant_route::{Guide, GuideConfig, Progress, Reason, RouteError, Speeds};
-use brant_world::{FloorPlan, LidarConfig, LidarRobot, Scan, Seen, Wall, navigator, position};
+use brant_world::{FloorPlan, LidarConfig, LidarRobot, Scan, Seen, Surroundings, Wall, navigator, position};
 use strapdown::nalgebra::Vector2;
 use strapdown::uom::si::angle::{degree, radian};
 use strapdown::uom::si::angular_velocity::degree_per_second;
@@ -246,9 +246,69 @@ fn settings_that_make_no_sense_are_refused() {
             speed: Velocity::default() / 0.0,
             ..config()
         },
+        GuideConfig {
+            speeds_tried: 2,
+            ..config()
+        },
+        GuideConfig {
+            turns_tried: 101,
+            ..config()
+        },
+        GuideConfig {
+            look_ahead: Time::default(),
+            ..config()
+        },
     ] {
         assert!(matches!(Guide::new(&OFFICE, wrong), Err(RouteError::Number(_))));
     }
+}
+
+#[test]
+fn the_way_that_it_has_in_mind_leads_to_the_goal_and_keeps_clear_of_the_walls() {
+    let mut drive = Drive::new(office(), 7);
+    let start = position(&drive.robot.pose());
+    assert_eq!(
+        drive.guide.way_from(start),
+        Vec::<Vector2<f64>>::new(),
+        "it has no goal"
+    );
+    let goal = Vector2::from(ROOMS[4]);
+    drive.guide.go_to(goal, None).unwrap();
+    let way = drive.guide.way_from(start);
+    assert_eq!((way.first(), way.last()), (Some(&start), Some(&goal)));
+    let office = LidarRobot::scene_among(office(), &Surroundings::default());
+    let least = config().room + LidarRobot::radius() - Length::new::<meter>(0.1);
+    for (from, to) in way.iter().zip(&way[1..]) {
+        assert!((to - from).norm() < 0.25, "{from} to {to}");
+        let there = PlanarPose {
+            north: Length::new::<meter>(to.x),
+            east: Length::new::<meter>(to.y),
+            ..PlanarPose::default()
+        };
+        assert!(office.clearance(&there) > least, "{to}");
+    }
+    let outside = Vector2::new(-50.0, 0.0);
+    assert_eq!(
+        drive.guide.way_from(outside),
+        Vec::<Vector2<f64>>::new(),
+        "no way leads there"
+    );
+}
+
+#[test]
+fn a_robot_that_tries_fewer_ways_or_looks_farther_ahead_takes_longer() {
+    let seconds_with = |change: fn(&mut GuideConfig)| {
+        let mut drive = Drive::new(office(), 7);
+        let mut settings = config();
+        change(&mut settings);
+        drive.guide = Guide::new(&OFFICE, settings).unwrap();
+        assert_eq!(drive.go_to(ROOMS[4], None), Progress::Arrived);
+        drive.robot.now().as_seconds()
+    };
+    let usual = seconds_with(|_| {});
+    assert!(seconds_with(|settings| settings.turns_tried = 5) > usual + 0.2);
+    assert!(seconds_with(|settings| settings.speeds_tried = 4) > usual + 0.2);
+    assert!(seconds_with(|settings| settings.look_ahead = Time::new::<second>(3.0)) > usual + 5.0);
 }
 
 /// Nothing here knows where the robot truly is: it maps the office, and then drives by its own map.

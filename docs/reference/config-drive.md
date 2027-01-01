@@ -23,12 +23,15 @@ A drive as its file has it, before the file of the sensors is read.
 | `estimator` | EstimatorConfig or null | `null` | none | The estimator used when recording real hardware (`[source] kind = "hardware"`). Omitted for simulated drives and replays; when recording hardware without it, defaults to an EKF with the ICM-42688-P noise model and rollback. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `goal` | array of PlaceConfig | `[]` | none | Where to go, one after the other. Unit: none (dimensionless or a table). Default: empty list. |
 | `lane` | array of LaneConfig | `[]` | none | Lanes to which the robot keeps on its way to a goal, where there are any. They hold once it has mapped the rooms. Unit: none (dimensionless or a table). Default: empty list. |
+| `localization` | LocalizationConfig or null | `null` | none | How it finds itself on a map that it has. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `manoeuvres` | ManoeuvresConfig or null | `null` | none | How its autopilot drives the mission of a ground station, and when the robot counts as still. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `map` | MapConfig or null | `null` | none | A previously saved map, and optionally the robot's start on it. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `mapping` | MappingConfig or null | `null` | none | How it makes its map. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `mavlink` | MavlinkConfig or null | `null` | none | The ground station that plans a mission or steers the robot, in place of the goals. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `navigation` | NavigationConfig or null | `null` | none | The frame of the simulation. By default this is the local frame of the floor plan. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `output` | Output | `required` | none | Where the results go. Unit: none (dimensionless or a table). Default: required. |
 | `parts` | ["string","null"] | `null` | none | A file with sensors of your own, which the config can then name as those that `strapdown parts` lists. Its path is relative to the folder in which the program runs. Unit: path. Default: omitted; see the description for its effect. |
-| `route` | DriveRouteConfig or null | `null` | none | Route planning preferences for driving on the map. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+| `route` | DriveRouteConfig or null | `null` | none | How the robot plans its way on the map and drives along it. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `sensors` | SensorsSection or null | `null` | none | What the robot carries. `None` is the standard one. A file can name another file here, which `read` reads. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `signals` | SignalsConfig or null | `null` | none | Writes what is on the wires of the control loops into the log, for a program that shows them. Without it, the log has nothing about them. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `source` | DriveSource | `required` | none | The simulated rooms or a recorded drive log to replay. Unit: none (dimensionless or a table). Default: required. |
@@ -104,6 +107,57 @@ A Bosch BMP388, 50 times a second.
 
 ["bmp388"]
 
+### BiasBlock
+
+A block whose numbers are elsewhere: the start says how uncertain it is there, and the config has its random walk as `accel_bias_walk_m_s2_per_sqrt_s` and so on.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `role` | BlockRole | `"estimated"` | none | What the filter does with it. |
+
+### BlockRole
+
+What the filter does with a block of states.
+
+### BlockRole variant 1
+
+It estimates them.
+
+["estimated"]
+
+### BlockRole variant 2
+
+It knows how uncertain they are and what that does to the others, and never corrects them. For a parameter that is too weakly observed to be estimated well.
+
+["considered"]
+
+### BlockRole variant 3
+
+It doesn't know of them. What they stand for counts as zero, and as sure.
+
+["left_out"]
+
+### BlocksConfig
+
+The blocks of states of a filter that are to be otherwise than its sensors ask for.  A block that isn't here is as without this section: the filter estimates the biases of the IMU, those of a barometer and a magnetometer if it uses one of these or an airspeed sensor, the wind if it uses the latter, and the calibration of the IMU if the config says `imu_calibration`. It has none of the others. A block that is here is estimated unless its `role` says otherwise.  **Without any, the filter is the one that it has always been, bit for bit.** With one, it is an `EstimatorKind::Ekf` with room for all blocks, in which those that it doesn't have are held at zero. That is the same filter up to the last digits, and needs room and time for all of them: twice the time of the usual 15 states. For a vehicle, build one with its own list.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `accel_bias` | BiasBlock or null | `null` | none | The bias of the accelerometer. |
+| `accel_misalignment` | MisalignmentBlock or null | `null` | none | The misalignment of the accelerometer. |
+| `accel_scale` | ScaleBlock or null | `null` | none | The scale errors of the accelerometer. |
+| `baro_bias` | BiasBlock or null | `null` | none | The bias of the barometer. |
+| `gnss_delay` | GnssDelayBlock or null | `null` | none | The delay of the GNSS receiver. |
+| `gnss_error` | GnssErrorBlock or null | `null` | none | The error of the GNSS position that lasts. |
+| `gnss_lever_arm` | LeverArmBlock or null | `null` | none | The error of the lever arm of the GNSS antenna. |
+| `gyro_bias` | BiasBlock or null | `null` | none | The bias of the gyroscope. |
+| `gyro_misalignment` | MisalignmentBlock or null | `null` | none | The misalignment of the gyroscope. |
+| `gyro_scale` | ScaleBlock or null | `null` | none | The scale errors of the gyroscope. |
+| `mag_bias` | BiasBlock or null | `null` | none | The bias of the magnetometer. |
+| `odometer_scale` | ScaleBlock or null | `null` | none | The scale error of an odometer. |
+| `water_current` | WaterCurrentBlock or null | `null` | none | The current of the water. |
+| `wind` | WindBlock or null | `null` | none | The wind. |
+
 ### CameraSensorConfig
 
 A camera that takes pictures of what stands around the vehicle, without distortion or blur.
@@ -141,14 +195,24 @@ Where the robot docks, and what its lidar sees of the dock: see `Docking`.
 
 ### DriveRouteConfig
 
-Route planning preferences for driving on the map.
+How a robot plans its way on the map, and how it drives along it.  It is what a `GuideConfig` has, for a robot of the shape that it has here.
 
 | Key | Type / values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
-| `clearance_m` | ["number","null"] | `null` | m | How close the robot may come to walls and closed zones, in metres. `None` uses the guide's default (0.05 m). Unit: metres. Default: omitted; see the description for its effect. |
-| `margin_m` | ["number","null"] | `null` | m | How much room to each side the robot prefers when choosing a way, in metres. `None` uses the guide's default (0.25 m). Unit: metres. Default: omitted; see the description for its effect. |
-| `patience_s` | ["number","null"] | `null` | s | How long the robot tries without getting nearer to a goal before giving it up, in seconds. `None` uses the guide's default (10.0 s). Unit: seconds. Default: omitted; see the description for its effect. |
-| `speed_m_s` | ["number","null"] | `null` | m/s | How fast the robot drives at most, in m/s. `None` uses the guide's default (0.5 m/s). Unit: m/s. Default: omitted; see the description for its effect. |
+| `acceleration_m_s2` | number | `0.5` | m/s² | How fast it gets faster. Unit: m/s². Default: `0.5`. |
+| `alignment_deg` | number | `3.0` | degrees | At a goal with a heading, such as before its dock, it turns until it points there to this angle. Unit: degrees. Default: `3.0`. |
+| `braking_m_s2` | number | `1.0` | m/s² | How fast it gets slower. It counts on this to stop in time, so take what it reaches on every floor. Unit: m/s². Default: `1.0`. |
+| `clearance_m` | number | `0.05` | m | How close the robot may come to walls and closed zones. Unit: metres. Default: `0.05`. |
+| `look_ahead_s` | number | `1.5` | s | How far ahead it follows each of them. The farther, the longer it takes to its goals: in the office, 3 s add about 6 s to each way. Unit: seconds. Default: `1.5`. |
+| `margin_m` | ["number","null"] | `null` | m | How much room to each side the robot prefers when it chooses a way. It goes through narrower places too, but takes a detour if that isn't much longer. `None` is 0.25 m, and 0.1 m while it sweeps the floor. Unit: metres. Default: omitted; see the description for its effect. |
+| `nearness_m` | number | `0.05` | m | It has arrived when it is this near to a goal. Unit: metres. Default: `0.05`. |
+| `patience_s` | number | `10.0` | s | How long it tries without getting nearer to a goal before it gives that up. Unit: seconds. Default: `10.0`. |
+| `replan_s` | number | `0.5` | s | How often it looks for a new way. Unit: seconds. Default: `0.5`. |
+| `speed_m_s` | number | `0.5` | m/s | How fast the robot drives at most. Unit: m/s. Default: `0.5`. |
+| `speeds_tried` | integer | `7` | none | How many speeds it tries in each step, evenly spread over what it can reach until the next scan. From 3 to 100. With many, each step takes longer. With few, the robot is slower, and may not get to its goal at all. Unit: none (dimensionless or a table). Default: `7`. |
+| `turn_acceleration_rad_s2` | number | `3.0` | rad/s² | How fast its turning changes. Unit: rad/s². Default: `3.0`. |
+| `turn_rate_rad_s` | number | `1.0` | rad/s | How fast it turns at most. Its autopilot never lets it turn faster than 2 rad/s. Unit: rad/s. Default: `1.0`. |
+| `turns_tried` | integer | `21` | none | How many turn rates it tries with each of these speeds. From 3 to 100. Unit: none (dimensionless or a table). Default: `21`. |
 
 ### DriveSource
 
@@ -197,6 +261,7 @@ The settings of one estimator. In a config file, everything but the kind has a d
 | `airspeed` | boolean | `false` | none | Whether an airspeed sensor is used. The estimator then also estimates the wind. With it, the filter has these states, too: barometer bias (1), magnetometer bias (3), wind (2). |
 | `baro` | boolean | `false` | none | Whether a barometer corrects the height. The log's start must state how uncertain the bias is. With it, the filter has these states, too: barometer bias (1), magnetometer bias (3). |
 | `baro_bias_walk_m_per_sqrt_h` | ["number","null"] | `null` | m/√h | The random walk of the barometer's bias, in metres per square root of an hour. `None` is 6, as `InsNoise::baro_bias` suggests for the weather, and the only choice without `baro`. |
+| `blocks` | BlocksConfig | `{"accel_bias":null,"accel_misalignment":null,"accel_scale":null,"baro_bias":null,"gnss_delay":null,"gnss_error":null,"gnss_lever_arm":null,"gyro_bias":null,"gyro_misalignment":null,"gyro_scale":null,"mag_bias":null,"odometer_scale":null,"water_current":null,"wind":null}` | none | The blocks of states of the filter that are to be otherwise than its sensors ask for, such as `[estimator.blocks.gnss_error]`. Only an `Ekf` has the choice. |
 | `gate` | boolean | `true` | none | Whether measurements that look wrong are rejected, as `GateConfig` describes. |
 | `gate_forced_after` | ["integer","null"] | `null` | none | Which failure in a row the gate fuses all the same, as `GateConfig::forced_after` describes. 0 means never. `None` is the default of `GateConfig`, and the only choice without a gate. |
 | `gate_inflation` | ["number","null"] | `null` | none | What the gate multiplies the variance of what was measured by after each rejection: 1 or more. `None` is the default of `GateConfig`, and the only choice without a gate. |
@@ -219,6 +284,7 @@ The settings of one estimator. In a config file, everything but the kind has a d
 | `mag_bias_walk_ut_per_sqrt_h` | ["number","null"] | `null` | µT/√h | The random walk of the magnetometer's bias, in microteslas per square root of an hour. `None` is 0, for a bias that stays the same, and the only choice without `mag`. |
 | `moves_nose_first` | boolean | `false` | none | Whether the vehicle only moves along its nose, as a rover and most boats do. The estimator then learns how much it accelerates. It needs `unaided_acceleration_m_s2`. See `InsConfig::moves_nose_first`. |
 | `name` | ["string","null"] | `null` | none | What the output calls the estimator, or `None` for the name of its scheme if it has several navigators, and otherwise that of its kind. |
+| `scheme` | Scheme | `"single"` | none | Whether it is one INS, or several that work together. The settings here are then those of each. |
 | `sideslip_deg` | ["number","null"] | `null` | degrees | For an **aircraft that flies on its wings**: how far its nose is off from where it flies to through the air, as a standard deviation in degrees. `None` makes no use of that, as it has to be for a multirotor, and is the only choice without `airspeed`. See `InsConfig::sideslip`. |
 | `standstill` | boolean | `false` | none | For a vehicle on the ground: whether to make use of it when it stands still. The noise at rest and the deviations of the biases at the start say what counts as standing. |
 | `standstill_accel_noise_m_s2_per_sqrt_hz` | ["number","null"] | `null` | m/s²/√Hz | Accelerometer noise while the vehicle stands with its engine running, in m/s^2 per square root of a hertz. `None` is 0.006, which suits a phone in a car, and the only choice without `standstill`. With too much, a car that creeps passes for one that stands. |
@@ -277,7 +343,29 @@ A GNSS receiver. Each number that is `None` is that of the model.
 | `lever_arm_m` | array of number | `[0.0,0.0,-0.1]` | m | From the centre of mass to the antenna, in metres forward, to the right and down. Unit: metres. Default: `[0.0,0.0,-0.1]`. |
 | `model` | GnssModel or null or string | `null` | none | Which one it is. `None` is a simple receiver: one fix a second, good to 1.5 m and 0.1 m/s along north and east, and to twice that down. Unit: none (dimensionless or a table). Default: the type's `Default` value, listed in the generated reference. |
 | `position_ned_m` | array of number | `null` | m | The standard deviations of a fix's position to the north, to the east and down, in metres. Unit: metres. Default: the type's `Default` value, listed in the generated reference. |
+| `receivers` | integer | `1` | none | How many such receivers the vehicle has, from 1 to 3, each with errors of its own. The estimator uses all of them, and its `scheme` says whether together or each by itself. In the log, the first one sends fixes, and the others send positions and velocities with the sources 1 and 2. Unit: receivers. Default: `1`. |
 | `velocity_ned_m_s` | array of number | `null` | m/s | The standard deviations of its velocity, in m/s. Unit: m/s. Default: the type's `Default` value, listed in the generated reference. |
+
+### GnssDelayBlock
+
+How much later than the config says the GNSS receiver measures. It stays the same.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `role` | BlockRole | `"estimated"` | none | What the filter does with it. |
+| `start_s` | ["number","null"] | `null` | s | The standard deviation at the start, in seconds. `None` is 0.05. |
+
+### GnssErrorBlock
+
+The error of the GNSS position that lasts from fix to fix, along north, east and down. It wanders about zero.  See `BlockNoise::gnss_error` for which receivers this suits.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `deviation_m` | ["number","null"] | `null` | m | The standard deviation in the long run along each axis, in metres. It has to be less than what the receiver states of a fix. `None` is 1.5. |
+| `role` | BlockRole | `"estimated"` | none | What the filter does with it. |
+| `start_m` | ["number","null"] | `null` | m | The standard deviation at the start along each axis, in metres. `None` is `deviation_m`. |
+| `starts_from_a_fix` | boolean | `false` | none | Whether the position at the start is that of a fix, and so has this error too. See `BlockSigmas::starts_from_a_fix`. |
+| `time_constant_s` | ["number","null"] | `null` | s | How long it takes until 37 % of an error are left, in seconds. `None` is 300. |
 
 ### GnssModel
 
@@ -356,6 +444,15 @@ Has a filter that stays behind by 40 steps. Up to 32 measurements wait for it.
 
 ["delayed_horizon"]
 
+### LeverArmBlock
+
+What the GNSS antenna is away from where the config says it is. It stays the same.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `role` | BlockRole | `"estimated"` | none | What the filter does with it. |
+| `start_m` | ["number","null"] | `null` | m | The standard deviation at the start along each axis of the body, in metres. `None` is 0.1. |
+
 ### LidarModel
 
 The lidars to choose from.
@@ -380,6 +477,17 @@ A lidar that turns level.
 | --- | --- | --- | --- | --- |
 | `model` | LidarModel | `"small"` | none | Which one it is. Unit: none (dimensionless or a table). Default: `"small"`. |
 
+### LocalizationConfig
+
+How a robot finds itself on a map that it has: the one of `[map]`, or its own once that stays as it is.  It is what a `LocalizerConfig` has.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `drift_m` | number | `0.05` | m | How far the wheels or the camera are off after a metre, as a standard deviation. After four metres it is twice that. Unit: metres. Default: `0.05`. |
+| `heading_drift_deg` | number | `1.5` | degrees | How far their heading is off after a metre or a turn of one radian. Unit: degrees. Default: `1.5`. |
+| `map_error_m` | number | `0.02` | m | How far the walls of the map may be off, as a standard deviation. No position is said to be better than this. Unit: metres. Default: `0.02`. |
+| `smallest_overlap` | number | `0.5` | none | At least this part of what the lidar sees has to be on the walls of the map for the robot to find itself. More than 0, and at most 1. The more furniture isn't on the map, the lower this has to be. The lower it is, the more easily the robot takes a place for another. Unit: none (dimensionless or a table). Default: `0.5`. |
+
 ### MagConfig
 
 A magnetometer. Each number that is `None` is that of the model.
@@ -400,6 +508,19 @@ A PNI RM3100, 100 times a second.
 
 ["rm3100"]
 
+### ManoeuvresConfig
+
+How the autopilot of a robot drives a mission, and when it takes the robot to stand still.  It is what `DifferentialRobotManoeuvres` has. The first three only count with `[mavlink]`: on the way to a `[[goal]]`, `[route]` says how the robot drives.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `arrival_distance_m` | number | `0.1` | m | It has arrived when it is closer to a place than this. Take at least four times what the position of the navigation usually jumps at a fix, or the robot turns round and round to get there. Unit: metres. Default: `0.1`. |
+| `line_speed_m_s` | number | `0.5` | m/s | The speed along a line of a mission. Unit: m/s. Default: `0.5`. |
+| `slowing_time_s` | number | `1.0` | s | Near the end of a line, the robot is so slow that it would take this long at its speed to get there. Unit: seconds. Default: `1.0`. |
+| `still_speed_m_s` | number | `0.2` | m/s | Slower than this, it counts as still. By a camera alone, the velocity of a robot that stands is off by up to 0.12 m/s. Unit: m/s. Default: `0.2`. |
+| `still_time_s` | number | `1.0` | s | For how long it has to be close to a place to have arrived, and still until it is disarmed. Unit: seconds. Default: `1.0`. |
+| `waiting_time_s` | number | `10.0` | s | For how long it waits for its navigation to come back before it is disarmed. Unit: seconds. Default: `10.0`. |
+
 ### MapConfig
 
 A map that a robot has before it sets out, and where it stands on it.
@@ -412,6 +533,21 @@ A map that a robot has before it sets out, and where it stands on it.
 | `heading_sigma_deg` | number | `5.0` | degrees | How far the heading may be off, as a standard deviation. At most 10. Unit: degrees. Default: `5.0`. |
 | `north_m` | number | `required` | m | How far to the north of the origin of the map the robot stands, in metres, as far as you know. Unit: metres. Default: required. |
 | `position_sigma_m` | number | `0.1` | m | How far the place may be off along each axis, as a standard deviation. At most 0.3. Unit: metres. Default: `0.1`. |
+
+### MappingConfig
+
+How a robot makes a map with its lidar.  It is what a `MapperConfig` has. It also counts for the replay of a drive.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `cell_m` | number | `0.05` | m | The side of a cell of the map. A `map.yaml` that the robot already has keeps its own cells. Unit: metres. Default: `0.05`. |
+| `drift_m` | number | `0.05` | m | How far the wheels or the camera are off after a metre, as a standard deviation. After four metres it is twice that. It counts where the walls don't show how the robot moves. Unit: metres. Default: `0.05`. |
+| `heading_drift_deg` | number | `1.5` | degrees | How far their heading is off after a metre or a turn of one radian. Unit: degrees. Default: `1.5`. |
+| `hit_probability` | number | `0.7` | none | How probable it is that something is in a cell if a beam ends in it and nothing else is known. More than 0.5. Unit: none (dimensionless or a table). Default: `0.7`. |
+| `miss_probability` | number | `0.42` | none | How probable it is that something is in a cell if a beam goes through it and nothing else is known. Less than 0.5. Unit: none (dimensionless or a table). Default: `0.42`. |
+| `smallest_loop_m` | number | `10.0` | m | The robot looks for places where it was before, but not for those that it left less than this way ago. Unit: metres. Default: `10.0`. |
+| `smallest_overlap` | number | `0.7` | none | Each scan is compared with an older one until less than this part of its points is on the same walls. More than 0, and at most 1. Unit: none (dimensionless or a table). Default: `0.7`. |
+| `surest_probability` | number | `0.97` | none | No cell counts as taken with more than this probability, or as free with more than this. The nearer to 1, the longer the map holds on to something that has gone. Unit: none (dimensionless or a table). Default: `0.97`. |
 
 ### MavlinkConfig
 
@@ -427,6 +563,15 @@ Opens a flight, a trip or a drive to a ground station that speaks MAVLink, such 
 | `odometry` | OdometryConfig or null | `null` | none | How `ODOMETRY` messages of another program, such as visual odometry, fit the vehicle. Without it, they are refused. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `speed` | number | `1.0` | none | How many seconds of the flight pass in one real second. Unit: none (dimensionless or a table). Default: `1.0`. |
 | `system_id` | integer | `1` | none | The vehicle's system id. Unit: none (dimensionless or a table). Default: `1`. |
+
+### MisalignmentBlock
+
+How far the axes of a sensor lean towards each other. It stays the same.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `role` | BlockRole | `"estimated"` | none | What the filter does with it. |
+| `start_deg` | ["number","null"] | `null` | degrees | The standard deviation at the start, in degrees. `None` is that of the IMU of the config. |
 
 ### MocapConfig
 
@@ -687,6 +832,37 @@ A small round robot with two driven wheels: a `LidarRobot`.
 
 ["differential-drive"]
 
+### ScaleBlock
+
+Errors in proportion to what is measured. They stay the same.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `role` | BlockRole | `"estimated"` | none | What the filter does with it. |
+| `start_ratio` | ["number","null"] | `null` | none | The standard deviation at the start, as a ratio: 0.01 is one percent. `None` is that of the IMU of the config, or 0.02 for an odometer. |
+
+### Scheme
+
+How many navigators an estimator has, and how they work together.  Those with several are for a vehicle with several GNSS receivers. The first receiver sends each `GnssFix`. The others send a `PositionFix` and a `VelocityFix` with the source 1 and 2.
+
+### Scheme variant 1
+
+One INS, which gets all measurements.
+
+["single"]
+
+### Scheme variant 2
+
+An INS for each of three receivers, and a solution from all of them. One that contradicts the others is left out: see `FederatedIns`. The barometer, the magnetometer and the airspeed sensor are for all three.
+
+["federated"]
+
+### Scheme variant 3
+
+An INS with the first receiver and all other sensors, which gives its solution once a second to another with the other receivers: see `CascadedIns`. The second one is an EKF with 15 states.
+
+["cascaded"]
+
 ### SensorAxis
 
 A direction of the vehicle.
@@ -855,6 +1031,26 @@ What the estimator of an IMU is told of it. The keys are those of `[estimator]`,
 | `gyro_noise_rad_s_per_sqrt_hz` | ["number","null"] | `null` | rad/s/√Hz | The noise of the gyroscope, in rad/s per square root of a hertz. Unit: rad/s per square root of Hz. Default: omitted; see the description for its effect. |
 | `imu` | ["lsm6dso","icm20602","icm20649","icm20689","icm42688p","bmi055","bmi088","adis16448","adis16470","adis16495","consumer","industrial","tactical","navigation","strategic"] or string | `null` | none | Which one it is. Its noise is then that of the model, unless this section states that too. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
 | `imu_noise_scale` | ["number","null"] | `null` | none | What the noise of the model is multiplied by, because the vehicle shakes it. Unit: none (dimensionless or a table). Default: omitted; see the description for its effect. |
+
+### WaterCurrentBlock
+
+The current of the water towards the north and the east. It wanders about zero.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `deviation_m_s` | ["number","null"] | `null` | m/s | The standard deviation in the long run along each axis, in m/s. `None` is 0.5. |
+| `role` | BlockRole | `"estimated"` | none | What the filter does with it. |
+| `start_m_s` | ["number","null"] | `null` | m/s | The standard deviation at the start along each axis, in m/s. `None` is `deviation_m_s`. |
+| `time_constant_s` | ["number","null"] | `null` | s | How long it takes until 37 % of a current are left, in seconds. `None` is 3600. |
+
+### WindBlock
+
+The wind towards the north and the east. Its random walk is `wind_walk_m_s_per_sqrt_s`.
+
+| Key | Type / values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `role` | BlockRole | `"estimated"` | none | What the filter does with it. |
+| `start_m_s` | ["number","null"] | `null` | m/s | The standard deviation at the start along each axis, in m/s. `None` is 10. |
 
 ### ZoneConfig
 

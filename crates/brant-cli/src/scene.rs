@@ -8,6 +8,7 @@
 //! | `/extra/environment` | An [`Environment`] | Once, at the start |
 //! | `/extra/fences` | The [`FenceVolumes`] | At the start, if there are any |
 //! | `/extra/mission` | The [`PlannedPath`] | When the vehicle is armed for it, or a robot gets its goals |
+//! | `/extra/way` | The [`PlannedWay`] | Every second while a robot drives to a goal, and once it has none |
 //! | `/extra/water` | The [`WaterSurface`] around a boat | Every 0.2 s if there are waves |
 //! | `/extra/map` | The [`MapCells`] | Every 2 s while the map changes |
 //! | `/extra/points` | The [`ScannedPoints`] | With each scan |
@@ -40,7 +41,7 @@ mod plans;
 pub use camera::TakenPicture;
 pub use environment::{Environment, HillMesh, TerrainMesh, VehicleShape, WaterSurface};
 pub use map::{MapCells, ScannedPoints};
-pub use plans::{FenceVolume, FenceVolumes, ItemKind, PlannedItem, PlannedPath};
+pub use plans::{FenceVolume, FenceVolumes, ItemKind, PlannedItem, PlannedPath, PlannedWay};
 
 /// The version of the records that this program writes.
 pub const VERSION: u32 = 1;
@@ -75,6 +76,8 @@ pub enum SceneRecord {
     Fences(FenceVolumes),
     /// Where it should go.
     Mission(PlannedPath),
+    /// The way that a robot has in mind to its next goal.
+    Way(PlannedWay),
     /// The water around it.
     Water(WaterSurface),
     /// The map that it makes, or has.
@@ -101,6 +104,7 @@ impl SceneRecord {
             Self::Environment(_) => ENVIRONMENT,
             Self::Fences(_) => FENCES,
             Self::Mission(_) => MISSION,
+            Self::Way(_) => WAY,
             Self::Water(_) => WATER,
             Self::Map(_) => MAP,
             Self::Points(_) => POINTS,
@@ -122,6 +126,7 @@ impl SceneRecord {
             Self::Environment(record) => fields(frame, record),
             Self::Fences(record) => fields(frame, record),
             Self::Mission(record) => fields(frame, record),
+            Self::Way(record) => fields(frame, record),
             Self::Water(record) => fields(frame, record),
             Self::Map(record) => fields(frame, record),
             Self::Points(record) => fields(frame, record),
@@ -137,6 +142,7 @@ impl SceneRecord {
             Self::Environment(record) => record.is_finite(),
             Self::Fences(record) => record.is_finite(),
             Self::Mission(record) => record.is_finite(),
+            Self::Way(record) => record.is_finite(),
             Self::Water(record) => record.is_finite(),
             Self::Map(record) => record.is_finite(),
             Self::Points(record) => record.is_finite(),
@@ -157,6 +163,7 @@ impl SceneRecord {
             ENVIRONMENT => Some(read(fields, Self::Environment)?),
             FENCES => Some(read(fields, Self::Fences)?),
             MISSION => Some(read(fields, Self::Mission)?),
+            WAY => Some(read(fields, Self::Way)?),
             WATER => Some(read(fields, Self::Water)?),
             MAP => Some(read(fields, Self::Map)?),
             POINTS => Some(read(fields, Self::Points)?),
@@ -169,6 +176,7 @@ impl SceneRecord {
 const ENVIRONMENT: &str = "environment";
 const FENCES: &str = "fences";
 const MISSION: &str = "mission";
+const WAY: &str = "way";
 const WATER: &str = "water";
 const MAP: &str = "map";
 const POINTS: &str = "points";

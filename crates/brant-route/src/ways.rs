@@ -12,6 +12,8 @@ use crate::lane::LaneMap;
 
 /// How many times longer the narrowest place counts, in addition.
 const NARROW: f64 = 4.0;
+/// How many cells apart the places of a way are.
+const CELLS_APART: usize = 4;
 
 /// How long it takes from every place on the ground to one goal, on the fastest way.
 ///
@@ -231,6 +233,44 @@ impl Ways {
         Vector2::new(north, east).try_normalize(f64::MIN_POSITIVE)
     }
 
+    /// The fastest way from a place to the goal, as places a few cells apart. Empty if no way leads there.
+    ///
+    /// It ends after as many steps as there are cells, whatever the map is like.
+    pub(crate) fn way_from(&self, place: Vector2<f64>) -> Vec<Vector2<f64>> {
+        let (cell, mut at) = (self.frame.cell, place);
+        let end = self.frame.index(self.goal);
+        let mut way = Vec::new();
+        for step in 0..self.times.len() {
+            if self.frame.index(at) == end || (self.goal - at).norm() <= cell {
+                break;
+            }
+            let Some(direction) = self.direction_at(at) else {
+                return Vec::new();
+            };
+            if step % CELLS_APART == 0 {
+                way.push(at);
+            }
+            at = self.beyond(at, at + direction * cell);
+        }
+        if way.is_empty() && !self.fits_at(place) {
+            return way;
+        }
+        way.push(self.goal);
+        way
+    }
+
+    /// The `next` place after `at`, or if the robot doesn't get to the goal from there, as beside the corner of a wall, the middle of the
+    /// cell beside that is the nearest to the goal.
+    fn beyond(&self, at: Vector2<f64>, next: Vector2<f64>) -> Vector2<f64> {
+        if self.frame.index(next).is_some_and(|index| self.gets_to(index)) {
+            return next;
+        }
+        let here = self.frame.index(at);
+        let beside = here.into_iter().flat_map(|index| self.frame.beside(index)).flatten();
+        let nearest = beside.min_by(|one, other| self.time_at(*one).total_cmp(&self.time_at(*other)));
+        nearest.map_or(next, |index| self.frame.middle(index))
+    }
+
     /// How many seconds it takes from a place to the goal, or `None` if no way leads there. Little room counts as more time, but
     /// lanes don't.
     pub(crate) fn seconds_from(&self, place: Vector2<f64>) -> Option<f64> {
@@ -290,6 +330,9 @@ mod tests {
         nearness: 0.05,
         alignment: 0.05,
         interval: 0.1,
+        speeds: 7,
+        turns: 21,
+        ahead: 1.5,
     };
 
     /// A room of 5 by 8 m. A wall runs through it 4 m from the west, from the south up to `gap` metres before the north.

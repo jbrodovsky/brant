@@ -1,0 +1,24 @@
+[package]
+name = "ranging"
+description = "A state for the offset of a radio that measures distances to beacons, and the measurement that shows it."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# There is no example in its documentation, and in Brant's folder, rustdoc would look for a file of the repository around it.
+[lib]
+doctest = false
+
+[features]
+# Lets a config file name the block. Leave it out on a microcontroller, which has no config files.
+config = ["dep:serde", "dep:strapdown-cli"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"], optional = true }
+strapdown.workspace = true
+strapdown-cli = { workspace = true, optional = true }
+
+[lints]
+workspace = true

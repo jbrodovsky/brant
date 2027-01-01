@@ -13,6 +13,7 @@ use strapdown::{Micros, PlanarPose};
 use strapdown_cli::table::table;
 
 use crate::extension::ExtensionSummary;
+use crate::score::Score;
 use crate::size::{Size, SizeTotal};
 
 /// How the drive to one goal ended.
@@ -117,10 +118,25 @@ impl Display for DockSummary {
                     self.end.as_seconds()
                 );
             }
-            Some(Reason::NoWay) => "there is no way",
-            Some(Reason::Blocked) => "something is in the way, or it missed it each time",
+            Some(reason) => why_gave_up_dock(reason),
         };
         write!(f, "It gave up its dock: {why}.")
+    }
+}
+
+/// Why the robot gave up a goal, in words that go on after a colon.
+pub(crate) const fn why_gave_up(reason: Reason) -> &'static str {
+    match reason {
+        Reason::NoWay => "there is no way",
+        Reason::Blocked => "something is in the way",
+    }
+}
+
+/// The same for its dock.
+pub(crate) const fn why_gave_up_dock(reason: Reason) -> &'static str {
+    match reason {
+        Reason::NoWay => "there is no way",
+        Reason::Blocked => "something is in the way, or it missed it each time",
     }
 }
 
@@ -220,6 +236,10 @@ pub struct DriveSummary {
     pub navigation_position_error: Size<Length>,
     /// How far it was turned from where its autopilot had it.
     pub navigation_heading_error: Size<Angle>,
+    /// How its navigation did over time. That is for a study of many drives, and isn't printed.
+    pub score: Score,
+    /// How far the robot truly drove, with the mapping.
+    pub driven: Length,
     /// The least distance from the side of the robot to a wall, or to something else that it could touch, from the start on. Negative
     /// if it touched that.
     pub nearest: Length,
@@ -269,6 +289,20 @@ impl DriveSummary {
             && is_docked
             && self.touched.is_none()
             && self.nearest > Length::default()
+    }
+
+    /// Why the drive ended badly, as `brant drive` says it. `None` if it was a [success](Self::is_success).
+    pub fn bad_end(&self) -> Option<String> {
+        if self.is_success() {
+            return None;
+        }
+        Some(match &self.stopped {
+            Some(why @ Stopped::StillArmed) => format!("the drive has no end: {why}"),
+            Some(why) if self.is_commanded => format!("the robot stopped: {why}"),
+            Some(why) => format!("the robot stopped before its last goal: {why}"),
+            None if self.is_commanded => "the robot touched something".to_owned(),
+            None => "the robot gave a goal up or touched something".to_owned(),
+        })
     }
 
     fn goals_table(&self) -> String {
@@ -339,8 +373,7 @@ impl Display for DriveSummary {
         for (number, goal) in (1_usize..).zip(&self.goals) {
             match goal.gave_up {
                 None => {}
-                Some(Reason::NoWay) => writeln!(f, "It gave up goal {number}: there is no way.")?,
-                Some(Reason::Blocked) => writeln!(f, "It gave up goal {number}: something is in the way.")?,
+                Some(reason) => writeln!(f, "It gave up goal {number}: {}.", why_gave_up(reason))?,
             }
         }
         if let Some(floor) = &self.floor {

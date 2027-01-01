@@ -31,7 +31,7 @@ use super::{ConfigError, EstimatorConfig, EstimatorSection, read_file};
 /// # Ok::<(), toml::de::Error>(())
 /// ```
 #[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(from = "RecordFile")]
+#[serde(try_from = "RecordFile")]
 pub struct RecordConfig {
     /// The GNSS receiver.
     pub gnss: ReceiverConfig,
@@ -56,15 +56,17 @@ struct RecordFile {
     estimator: Option<EstimatorSection>,
 }
 
-impl From<RecordFile> for RecordConfig {
-    fn from(file: RecordFile) -> Self {
-        Self {
+impl TryFrom<RecordFile> for RecordConfig {
+    type Error = String;
+
+    fn try_from(file: RecordFile) -> Result<Self, String> {
+        Ok(Self {
             gnss: file.gnss,
             imu: file.imu,
             mocap: file.mocap,
             start: file.start,
-            estimator: EstimatorSection::for_hardware(file.estimator),
-        }
+            estimator: EstimatorSection::for_hardware(file.estimator)?,
+        })
     }
 }
 

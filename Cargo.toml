@@ -1,7 +1,7 @@
 [workspace]
 members = ["crates/*"]
 resolver = "3"
-exclude = ["starter", "examples/own-navigation"]
+exclude = ["starter", "examples/own-block", "examples/own-navigation"]
 
 [workspace.package]
 version = "0.1.0"
@@ -89,9 +89,9 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 signal-hook = { version = "0.4", default-features = false }
 # Inertial navigation and the simulator. All three are from the same commit, so that there is one copy of each type.
 # They become ordinary versions once strapdown 2 is on crates.io.
-strapdown = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "239d6db48694994bfc117fb93fb374dc13a9f33a" }
-strapdown-cli = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "239d6db48694994bfc117fb93fb374dc13a9f33a" }
-strapdown-physics = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "239d6db48694994bfc117fb93fb374dc13a9f33a" }
+strapdown = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "3d6e0fed34486d5c9ee5b2a4a0a6fcd3ca078c32" }
+strapdown-cli = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "3d6e0fed34486d5c9ee5b2a4a0a6fcd3ca078c32" }
+strapdown-physics = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "3d6e0fed34486d5c9ee5b2a4a0a6fcd3ca078c32" }
 # Emits schema models from the parsed config source during documentation generation.
 quote = "1"
 # Parses these tokens. `brant-blocks-syntax` uses the same version of it.

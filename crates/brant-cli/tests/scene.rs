@@ -8,7 +8,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use brant_cli::config::{
-    DriveFile, FlightConfig, FlightSource, MissionSource, PlaceConfig, SailConfig, SailSource, WavesConfig,
+    DriveFile, DriveRouteConfig, FlightConfig, FlightSource, MissionSource, PlaceConfig, SailConfig, SailSource,
+    WavesConfig,
 };
 use brant_cli::drive::{self, DriveConfig};
 use brant_cli::scene::{Environment, FenceVolumes, Frame, ItemKind, PlannedPath, SceneRecord, WaterSurface};
@@ -258,6 +259,33 @@ fn a_trip_on_waves_has_the_water_that_the_boat_floats_on() {
     let spread = above.iter().map(|height| (height - mean).abs()).fold(0.0, f64::max);
     // The middle of the grid is up to 1.4 m from the boat, where such a wave is up to 7 cm higher.
     assert!(spread < 0.15, "{spread} m around {mean} m");
+}
+
+#[test]
+fn a_drive_has_the_way_that_the_robot_had_in_mind_to_each_goal() {
+    let folder = new_folder("planned-way");
+    let mut file = DriveFile::new(folder.clone());
+    let goals = [[5.5, 4.0], [3.0, 2.5]];
+    file.goal = goals.map(|[north_m, east_m]| PlaceConfig { north_m, east_m }).to_vec();
+    file.route = Some(DriveRouteConfig {
+        margin_m: Some(0.3),
+        ..DriveRouteConfig::default()
+    });
+    drive::run(&DriveConfig::try_from(&file).unwrap()).unwrap();
+    let drawn = Drawn::read(&folder.join("drive.mcap"));
+    let ways = drawn.records.iter().filter_map(|(_, _, record)| match record {
+        SceneRecord::Way(way) => Some(way),
+        _ => None,
+    });
+    let mut ends = Vec::new();
+    for way in ways {
+        assert_eq!((way.clearance_m, way.margin_m), (0.05, 0.3));
+        if ends.last() != Some(&way.way_m.last().copied()) {
+            ends.push(way.way_m.last().copied());
+        }
+    }
+    // One to each goal, and none once it is there.
+    assert_eq!(ends, [Some(goals[0]), None, Some(goals[1]), None]);
 }
 
 #[test]

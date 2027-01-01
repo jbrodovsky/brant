@@ -7,6 +7,7 @@
 //! The other way round, only the compiler knows the types of the signals, and the ports of most blocks.
 
 mod marks;
+mod parts;
 mod ports;
 mod source;
 mod viewer;
@@ -20,6 +21,7 @@ use serde::Serialize;
 use syn::{Attribute, Expr, Lit, Meta};
 
 use marks::Finding;
+pub use parts::{EndPart, LibraryBlock, NodePart, Parts, Place, RatePart, WirePart};
 use ports::Inputs;
 use source::{Found, Source};
 pub use viewer::Viewer;
@@ -31,6 +33,8 @@ pub struct Sheet {
     pub problem: Option<Problem>,
     /// The diagrams in their order.
     pub diagrams: Vec<Drawing>,
+    /// Blocks of `brant-blocks` that a diagram could have, too.
+    pub library: Vec<LibraryBlock>,
 }
 
 /// One diagram.
@@ -46,6 +50,8 @@ pub struct Drawing {
     pub mermaid: Option<String>,
     /// What is wrong with it, or may be.
     pub problems: Vec<Problem>,
+    /// Where its declarations and wires stand in the file. `None` if they aren't written like some.
+    pub parts: Option<Parts>,
 }
 
 /// Something that is wrong, or may be.
@@ -59,6 +65,8 @@ pub struct Problem {
     pub severity: Severity,
     /// What it is, in words.
     pub message: String,
+    /// For a loop, the nodes that it goes through, with the first one again at the end. Otherwise empty.
+    pub around: Vec<String>,
 }
 
 /// How sure it is that something is wrong.
@@ -79,6 +87,7 @@ impl Problem {
             column: start.column.saturating_add(1),
             severity,
             message,
+            around: Vec::new(),
         }
     }
 }
@@ -93,20 +102,25 @@ impl Sheet {
         let parsed: Vec<_> = source.found.iter().map(Found::parse).collect();
         let known = ports::known(&source, parsed.iter().flatten());
         let drawings = source.found.iter().zip(&parsed).map(|(found, parsed)| match parsed {
-            Ok(diagram) => drawing(found, diagram, &known),
+            Ok(diagram) => Drawing {
+                parts: parts::of(text, found, diagram, &known),
+                ..drawing(found, diagram, &known)
+            },
             Err(error) => undrawn(found, error),
         });
         Self {
             problem: None,
             diagrams: drawings.collect(),
+            library: parts::library(),
         }
     }
 
     /// A file that can't be read.
-    pub const fn unreadable(problem: Problem) -> Self {
+    pub fn unreadable(problem: Problem) -> Self {
         Self {
             problem: Some(problem),
             diagrams: Vec::new(),
+            library: parts::library(),
         }
     }
 
@@ -202,6 +216,7 @@ fn drawing(found: &Found, diagram: &syntax::Diagram, known: &BTreeMap<String, In
         documentation: documentation(&diagram.attributes),
         mermaid: picture,
         problems,
+        parts: None,
     }
 }
 
@@ -217,6 +232,7 @@ fn undrawn(found: &Found, error: &syn::Error) -> Drawing {
         documentation: String::new(),
         mermaid: None,
         problems: problems.collect(),
+        parts: None,
     }
 }
 
@@ -318,6 +334,8 @@ mod tests {
             "input u: f64; output y: f64; block a: Sum<f64>; block b: Gain<f64>;
             wire u -> a.left; wire a -> b -> a.right; wire b -> y;",
         );
+        assert_eq!(drawing.problems[0].around.first(), drawing.problems[0].around.last());
+        assert_eq!(drawing.problems[0].around.len(), 3);
         let picture = drawing.mermaid.unwrap();
         assert!(picture.contains("class a_,b_ mistake\n"), "{picture}");
         assert!(picture.contains("linkStyle 1,2 stroke:"), "{picture}");

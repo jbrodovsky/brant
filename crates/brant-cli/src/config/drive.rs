@@ -9,18 +9,19 @@ use super::navigation::not_on_the_earth;
 use super::sections::{numbered_sections, part_section};
 use super::sensors::SensorsSection;
 use super::{
-    ConfigError, EstimatorConfig, EstimatorSection, FrameKind, ImuChipConfig, MavlinkConfig, MocapConfig,
-    NavigationConfig, Output, Read, ReceiverConfig, SensorsConfig, SignalsConfig, StartHeadingConfig, parts,
-    read_file_and,
+    ConfigError, DriveRouteConfig, EstimatorConfig, EstimatorSection, FrameKind, HasEstimator, ImuChipConfig,
+    LocalizationConfig, ManoeuvresConfig, MappingConfig, MavlinkConfig, MocapConfig, NavigationConfig, Output, Read,
+    ReceiverConfig, SensorsConfig, SignalsConfig, StartHeadingConfig, parts, read_file_and,
 };
-use crate::extension::Extended;
+use crate::extension::{Extended, Extension};
 
 /// The settings of a drive through simulated rooms, a replay of a recorded drive log, or hardware recording on Linux.
 /// The sections have the names of those of a [`FlightConfig`](super::FlightConfig).
 ///
 /// [`DriveConfig`](crate::drive::DriveConfig) is what [`run`](crate::drive::run) takes, and this can be turned into it
 /// when `[source]` is simulated. When `[source]` has `kind = "recording"` or `kind = "hardware"`, simulation-only
-/// sections (`[vehicle]`, `[[goal]]`, `[[zone]]`, `[[lane]]`, `[cover]`, `[dock]`, `[route]`) may be omitted.
+/// sections (`[vehicle]`, `[[goal]]`, `[[zone]]`, `[[lane]]`, `[cover]`, `[dock]`, `[route]`, `[localization]`,
+/// `[manoeuvres]`) may be omitted.
 ///
 /// # Examples
 ///
@@ -105,9 +106,18 @@ pub struct DriveFile {
     /// The ground station that plans a mission or steers the robot, in place of the goals.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub mavlink: Option<MavlinkConfig>,
-    /// Route planning preferences for driving on the map.
+    /// How the robot plans its way on the map and drives along it.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     pub route: Option<DriveRouteConfig>,
+    /// How it makes its map.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub mapping: Option<MappingConfig>,
+    /// How it finds itself on a map that it has.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub localization: Option<LocalizationConfig>,
+    /// How its autopilot drives the mission of a ground station, and when the robot counts as still.
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    pub manoeuvres: Option<ManoeuvresConfig>,
     /// Writes what is on the wires of the control loops into the log, for a program that shows them. Without it, the log
     /// has nothing about them.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
@@ -118,6 +128,16 @@ pub struct DriveFile {
 }
 
 impl DriveFile {
+    /// The other files that it reads: its rooms and its map. No report may overwrite them.
+    pub(crate) fn files(&self) -> Vec<&Path> {
+        let rooms = match &self.source {
+            DriveSource::Simulator { rooms, .. } => rooms.as_deref(),
+            DriveSource::Recording { .. } | DriveSource::Hardware { .. } => None,
+        };
+        let map = self.map.as_ref().map(|map| map.file.as_path());
+        rooms.into_iter().chain(map).collect()
+    }
+
     /// A drive through the office with the first seed and the results in `folder`. It has no goal yet.
     pub const fn new(folder: PathBuf) -> Self {
         Self {
@@ -147,6 +167,9 @@ impl DriveFile {
             dock: None,
             mavlink: None,
             route: None,
+            mapping: None,
+            localization: None,
+            manoeuvres: None,
             signals: None,
             output: Output::new(folder),
         }
@@ -177,6 +200,9 @@ impl DriveFile {
             dock: None,
             mavlink: None,
             route: None,
+            mapping: None,
+            localization: None,
+            manoeuvres: None,
             signals: None,
             output: Output::new(folder),
         }
@@ -201,15 +227,31 @@ impl DriveFile {
         parts::read_file::<DriveSections>(path)?.read_sensors(path, asked)
     }
 
-    /// Reads the config file at `path` as [`read_in`](Self::read_in) does, for a drive in which the
-    /// [extension](crate::extension) of this `name` can take part. Also returns the table of that name, if the file has it.
+    /// Reads the config file at `path` with `number` in place of what it has under `key`, such as `estimator.imu_noise_scale`. In a list of sections,
+    /// such as the IMUs of `[[sensors.imu]]`, each gets the number.
     ///
     /// # Errors
     ///
-    /// As [`read`](Self::read). It is also an error if the name is that of a section of `brant` itself, whether or not the file has it.
+    /// As [`read`](Self::read), and a [`ConfigError`] if there is no section for the key.
+    pub fn read_with(path: &Path, key: &str, number: f64) -> Result<Self, ConfigError> {
+        let file = parts::read_file_with::<DriveSections>(path, key, number)?;
+        file.read_sensors(path, None).map(|(config, _)| config)
+    }
+
+    /// Reads the config file at `path` as [`read_in`](Self::read_in) does, for a drive in which the
+    /// `extension` can take part and whose filter can have one of its [blocks](Extension::blocks). Also returns the table of the extension, if the file has it.
+    ///
+    /// # Errors
+    ///
+    /// As [`read`](Self::read). It is also an error if the name of the extension is that of a section of `brant` itself, or the key of a block
+    /// that of a block of `strapdown`, whether or not the file has it.
     /// What is in the table isn't checked.
-    pub fn read_extended(path: &Path, asked: Option<FrameKind>, name: &str) -> Result<Extended<Self>, ConfigError> {
-        let (file, table) = read_file_and::<DriveSections>(path, name)?;
+    pub fn read_extended(
+        path: &Path,
+        asked: Option<FrameKind>,
+        extension: &dyn Extension,
+    ) -> Result<Extended<Self>, ConfigError> {
+        let (file, table) = read_file_and::<DriveSections>(path, extension)?;
         let (config, unused) = file.read_sensors(path, asked)?;
         Ok(Extended { config, unused, table })
     }
@@ -268,12 +310,27 @@ pub(super) struct DriveSections {
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     route: Option<DriveRouteConfig>,
     #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    mapping: Option<MappingConfig>,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    localization: Option<LocalizationConfig>,
+    #[serde(default)]
+    /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
+    manoeuvres: Option<ManoeuvresConfig>,
+    #[serde(default)]
     /// Writes what is on the wires of the control loops into the log, for a program that shows them. Without it, the log
     /// has nothing about them.
     /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
     signals: Option<SignalsConfig>,
     /// Unit: none (dimensionless or a table). Default: required.
     output: Output,
+}
+
+impl HasEstimator for DriveSections {
+    fn estimator(&mut self) -> Option<&mut EstimatorSection> {
+        self.estimator.as_mut()
+    }
 }
 
 impl DriveSections {
@@ -305,6 +362,10 @@ impl DriveSections {
         if imus.any(|imu| imu.estimator.is_some()) {
             return Err("`[sensors.imu.estimator]`: the navigation of a drive knows its IMU as it is".to_owned());
         }
+        let refused = self.estimator.as_ref().and_then(EstimatorSection::refuse_scheme);
+        if let Some(problem) = refused {
+            return Err(problem);
+        }
         let (vehicle, estimator) = match &self.source {
             DriveSource::Simulator { .. } => (
                 self.vehicle.ok_or_else(|| "missing field `vehicle`".to_owned())?,
@@ -320,7 +381,7 @@ impl DriveSections {
                 self.vehicle.unwrap_or(RobotConfig {
                     kind: RobotKind::DifferentialDrive,
                 }),
-                Some(EstimatorSection::for_hardware(self.estimator)),
+                Some(EstimatorSection::for_hardware(self.estimator)?),
             ),
         };
         Ok(DriveFile {
@@ -337,6 +398,9 @@ impl DriveSections {
             dock: self.dock,
             mavlink: self.mavlink,
             route: self.route,
+            mapping: self.mapping,
+            localization: self.localization,
+            manoeuvres: self.manoeuvres,
             signals: self.signals,
             output: self.output,
         })
@@ -414,26 +478,6 @@ pub enum DriveSource {
         /// Unit: none (dimensionless or a table). Default: omitted; see the description for its effect.
         mocap: Option<MocapConfig>,
     },
-}
-
-/// Route planning preferences for driving on the map.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct DriveRouteConfig {
-    /// How close the robot may come to walls and closed zones, in metres. `None` uses the guide's default (0.05 m).
-    /// Unit: metres. Default: omitted; see the description for its effect.
-    pub clearance_m: Option<f64>,
-    /// How much room to each side the robot prefers when choosing a way, in metres. `None` uses the guide's default
-    /// (0.25 m).
-    /// Unit: metres. Default: omitted; see the description for its effect.
-    pub margin_m: Option<f64>,
-    /// How fast the robot drives at most, in m/s. `None` uses the guide's default (0.5 m/s).
-    /// Unit: m/s. Default: omitted; see the description for its effect.
-    pub speed_m_s: Option<f64>,
-    /// How long the robot tries without getting nearer to a goal before giving it up, in seconds. `None` uses the
-    /// guide's default (10.0 s).
-    /// Unit: seconds. Default: omitted; see the description for its effect.
-    pub patience_s: Option<f64>,
 }
 
 impl<'de> Deserialize<'de> for DriveSource {

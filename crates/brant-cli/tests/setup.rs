@@ -10,14 +10,15 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use brant_cli::config::{
-    AirspeedConfig, ArmingConfig, BaroConfig, BoatConfig, CameraSensorConfig, ControllerConfig, CoverConfig,
-    CurrentConfig, DockConfig, DriveFile, DriveRouteConfig, DriveSource, EstimatorConfig, FenceConfig,
-    FixedWingResponseConfig, FlightConfig, FlightSource, FlightVehicleConfig, GnssConfig, GoalConfig, GroundConfig,
-    GuidanceConfig, HeightsConfig, HillConfig, ImuChipConfig, ImuConfig, ImuFailureConfig, ImuFailureKind, ItemConfig,
-    LaneConfig, LegConfig, LidarSensorConfig, LocalFrameConfig, MagConfig, MapConfig, MavlinkConfig, MissionConfig,
-    MissionSource, MountingConfig, MultirotorResponseConfig, NavigationConfig, NavigationStartConfig, OdometryConfig,
-    OdometryKind, OdometryMountingConfig, OdometrySensorConfig, OdometryStartConfig, OriginConfig, OutageConfig,
-    PlaceConfig, PoseConfig, PoseSensorConfig, RangeConfig, ReceiverConfig, RecordConfig, RobotConfig, RouteConfig,
+    AirspeedConfig, ArmingConfig, BaroConfig, BiasBlock, BlocksConfig, BoatConfig, CameraSensorConfig,
+    ControllerConfig, CoverConfig, CurrentConfig, DockConfig, DriveFile, DriveRouteConfig, DriveSource,
+    EstimatorConfig, FenceConfig, FixedWingResponseConfig, FlightConfig, FlightSource, FlightVehicleConfig, GnssConfig,
+    GoalConfig, GroundConfig, GuidanceConfig, HeightsConfig, HillConfig, ImuChipConfig, ImuConfig, ImuFailureConfig,
+    ImuFailureKind, ItemConfig, LaneConfig, LegConfig, LidarSensorConfig, LocalFrameConfig, LocalizationConfig,
+    MagConfig, ManoeuvresConfig, MapConfig, MappingConfig, MavlinkConfig, MissionConfig, MissionSource, MountingConfig,
+    MultirotorResponseConfig, NavigationConfig, NavigationStartConfig, OdometryConfig, OdometryKind,
+    OdometryMountingConfig, OdometrySensorConfig, OdometryStartConfig, OriginConfig, OutageConfig, PlaceConfig,
+    PoseConfig, PoseSensorConfig, RangeConfig, ReceiverConfig, RecordConfig, RobotConfig, RouteConfig,
     RouteStartConfig, SailConfig, SailSource, SensorsConfig, SignalsConfig, StartConfig, StartHeadingConfig,
     SteeringConfig, TagConfig, TagUncertaintyConfig, TagsConfig, ToldImuConfig, VehicleConfig, WavesConfig, WindConfig,
     ZoneConfig,
@@ -115,8 +116,8 @@ fn assert_has_kinds(template: &str, section: &str, kinds: &[(String, Vec<String>
     }
 }
 
-/// The keys of the estimator without `scheme`, whose choices need several GNSS receivers.
-fn estimator() -> Vec<String> {
+/// The keys of the estimator of a recording: without `scheme`, whose other choices need several GNSS receivers.
+fn estimator_of_a_recording() -> Vec<String> {
     let mut keys = keys::<EstimatorConfig>();
     keys.retain(|key| key != "scheme");
     keys
@@ -159,7 +160,9 @@ fn navigation_of_a_drive() -> Vec<String> {
 
 /// The keys of an estimator, but for those that only a vehicle on wheels has a use for.
 fn keys_of_an_estimator() -> Vec<String> {
-    let (on_wheels, keys): (Vec<_>, Vec<_>) = estimator().into_iter().partition(|key| key.starts_with("standstill"));
+    let (on_wheels, keys): (Vec<_>, Vec<_>) = keys::<EstimatorConfig>()
+        .into_iter()
+        .partition(|key| key.starts_with("standstill"));
     assert_eq!(on_wheels.len(), 3);
     keys
 }
@@ -187,6 +190,7 @@ fn the_template_of_a_flight_has_every_key_and_every_choice() {
         ("vehicle.response", keys::<FixedWingResponseConfig>()),
         ("sensors.camera", keys::<CameraSensorConfig>()),
         ("estimator", keys_of_an_estimator()),
+        ("estimator.blocks", keys::<BlocksConfig>()),
         ("arming", keys::<ArmingConfig>()),
         ("mission", keys::<MissionSource>()),
         ("mavlink", keys::<MavlinkConfig>()),
@@ -286,6 +290,9 @@ fn the_template_of_a_drive_has_every_key_and_every_choice() {
         ("navigation.origin", keys::<OriginConfig>()),
         ("map", keys::<MapConfig>()),
         ("route", keys::<DriveRouteConfig>()),
+        ("mapping", keys::<MappingConfig>()),
+        ("localization", keys::<LocalizationConfig>()),
+        ("manoeuvres", keys::<ManoeuvresConfig>()),
         ("goal", keys::<PlaceConfig>()),
         ("zone", keys::<ZoneConfig>()),
         ("lane", keys::<LaneConfig>()),
@@ -374,6 +381,7 @@ fn the_template_of_a_trip_has_every_key_and_the_true_defaults() {
         ("vehicle", keys::<BoatConfig>()),
         ("vehicle.steering", keys::<SteeringConfig>()),
         ("estimator", keys_of_an_estimator()),
+        ("estimator.blocks", keys::<BlocksConfig>()),
         ("arming", keys::<ArmingConfig>()),
         ("mission", keys::<MissionSource>()),
         ("mavlink", keys::<MavlinkConfig>()),
@@ -457,11 +465,12 @@ fn the_template_of_a_recording_has_every_key_and_the_true_defaults() {
         ("imu", keys::<ImuChipConfig>()),
         ("start", keys::<StartHeadingConfig>()),
         ("mocap", keys::<brant_cli::config::MocapConfig>()),
-        ("estimator", estimator()),
+        ("estimator", estimator_of_a_recording()),
+        ("estimator.blocks", keys::<BlocksConfig>()),
     ] {
         // No recording has these sensors.
         let of_another = |key: &String| {
-            ["baro", "mag", "airspeed", "wind", "sideslip"]
+            ["baro", "mag", "airspeed", "wind", "sideslip", "odometer", "water"]
                 .iter()
                 .any(|word| key.contains(word))
         };
@@ -492,7 +501,9 @@ fn the_template_of_a_recording_has_every_key_and_the_true_defaults() {
         let has_none = |key: &str| ["gnss_lasting_error_ned_m", "unaided_acceleration_m_s2"].contains(&key);
         let is_default = |key: &str| is_default(key) && !has_none(key);
         let is_default = |key: &str| is_default(key) && !key.starts_with("standstill_") && key != "baud_rate";
-        section != "mocap" && (*line == "#[start]" || line.starts_with('#') && key_of(line).is_some_and(is_default))
+        // A filter with chosen blocks is another kind of filter.
+        let is_meant = section != "mocap" && section != "estimator.blocks";
+        is_meant && (*line == "#[start]" || line.starts_with('#') && key_of(line).is_some_and(is_default))
     }));
     assert_eq!((&everything.gnss, &everything.imu), (&config.gnss, &config.imu));
     assert!(everything.start.is_some() && config.start.is_none());
@@ -502,6 +513,11 @@ fn the_template_of_a_recording_has_every_key_and_the_true_defaults() {
         section == "mocap" && (*line == "#[mocap]" || key_of(line).is_some())
     }));
     assert!(with_mocap.mocap.is_some());
+    let with_blocks: RecordConfig = read(&with_options(template, |number| {
+        sections[number].0 == "estimator.blocks" && key_of(sections[number].1).is_some()
+            || sections[number].1 == "#[estimator.blocks]"
+    }));
+    assert_eq!(with_blocks.estimator.blocks.accel_bias, Some(BiasBlock::default()));
     let settings = |config: &RecordConfig| format!("{:?}", config.estimator.ins_config().unwrap());
     assert_eq!(settings(&everything), settings(&config));
     assert_eq!(
@@ -582,6 +598,7 @@ fn each_option_that_is_commented_out_has_its_default() {
             "source.imu_failure",
             "navigation.start",
             "navigation.pose",
+            "estimator.blocks",
         ];
         let is_in_a_room = section == "navigation" && key.ends_with("_outage");
         if is_in_a_room
@@ -607,6 +624,26 @@ fn each_option_that_is_commented_out_has_its_default() {
         count += 1;
     }
     assert!(count > 20, "only {count}");
+}
+
+/// Whoever takes in the biases gets what the filter has anyway.
+#[test]
+fn the_biases_of_the_filter_have_their_defaults() {
+    for kind in [FileKind::Flight, FileKind::Sail] {
+        let sections = with_sections(kind.template());
+        let text = with_options(kind.template(), |number| {
+            let (section, line) = &sections[number];
+            let is_bias = key_of(line).is_some_and(|key| key.ends_with("_bias"));
+            section == "estimator.blocks" && (is_bias || *line == "#[estimator.blocks]")
+        });
+        let blocks = match kind {
+            FileKind::Flight => read::<FlightConfig>(&text).estimator.blocks,
+            _ => read::<SailConfig>(&text).estimator.blocks,
+        };
+        let default = Some(BiasBlock::default());
+        let biases = [blocks.accel_bias, blocks.gyro_bias, blocks.baro_bias, blocks.mag_bias];
+        assert_eq!(biases, [default; 4], "{kind:?}");
+    }
 }
 
 /// Whoever takes these lines in tells the estimator what it knew anyway.

@@ -19,6 +19,9 @@ use crate::config::{
     OdometryKind, OdometrySensorConfig, PoseSensorConfig, RangeConfig, SensorsConfig,
 };
 
+/// The most GNSS receivers of a vehicle.
+pub(super) const MOST_RECEIVERS: u8 = 3;
+
 /// The simulated sensors that `config` asks for, with only these `sources` of errors.
 pub(super) fn suite(config: &SensorsConfig, sources: Sources, seed: u64) -> Result<SensorSuite, FlightError> {
     let errors = sources.limit(all_errors(config)?);
@@ -38,7 +41,7 @@ pub(super) fn suite_with(
     SensorSuite::new(errors, Seed::single(seed)).map_err(|error| Section::new("[sensors]").refuse(error))
 }
 
-fn all_errors(config: &SensorsConfig) -> Result<SensorErrors, FlightError> {
+pub(crate) fn all_errors(config: &SensorsConfig) -> Result<SensorErrors, FlightError> {
     let section = Section::new("[sensors]");
     let (imu, spare_imus) = all_imu_errors(&config.imu)?;
     if config.lidar.is_some() {
@@ -47,9 +50,11 @@ fn all_errors(config: &SensorsConfig) -> Result<SensorErrors, FlightError> {
     if let Some(tags) = &config.tags {
         crate::tags::tag_locator(tags).map_err(|error| Section::new("[sensors.tags]").refuse(error))?;
     }
+    let gnss = config.gnss.as_ref().map(gnss_errors).transpose()?;
     let gnss_delay = config.gnss.as_ref().map_or(Ok(Micros(0)), gnss_delay)?;
     Ok(SensorErrors {
-        gnss: config.gnss.as_ref().map(gnss_errors).transpose()?,
+        gnss,
+        more_gnss: [1, 2].map(|others| gnss.filter(|_| config.receivers() > others)),
         gnss_delay,
         baro: config.baro.as_ref().map(baro_errors).transpose()?,
         mag: config.mag.as_ref().map(mag_errors).transpose()?,
@@ -148,6 +153,9 @@ fn imu_errors(section: &Section, config: &ImuConfig) -> Result<ImuErrors, Flight
 
 fn gnss_errors(config: &GnssConfig) -> Result<GnssErrors, FlightError> {
     let section = Section::new("[sensors.gnss]");
+    if !(1..=MOST_RECEIVERS).contains(&config.receivers) {
+        return Err(section.refuse(format!("receivers: it has to be from 1 to {MOST_RECEIVERS}")));
+    }
     let model = match config.model {
         None => GnssErrors {
             position_ned: [1.5, 1.5, 3.0].map(meters),

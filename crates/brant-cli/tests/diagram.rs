@@ -73,7 +73,13 @@ fn what_was_found_in_a_file_can_be_json() {
     let output = brant(&file("json", GOOD), &["--json"]).output().unwrap();
     assert!(output.status.success());
     let sheet: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(sheet["diagrams"][0]["name"], "Double");
+    let diagram = &sheet["diagrams"][0];
+    assert_eq!(diagram["name"], "Double");
+    // Each part says where it is, so that a program can change it.
+    let node = &diagram["parts"]["nodes"][0];
+    let place = |end: &str| usize::try_from(node["name_place"][end].as_u64().unwrap()).unwrap();
+    assert_eq!(GOOD.get(place("start")..place("end")), node["name"].as_str());
+    assert_eq!(sheet["library"][0]["detail"], "Sum<f64>");
 }
 
 /// `brant diagram` for a config with this text.
