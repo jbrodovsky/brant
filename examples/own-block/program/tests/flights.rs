@@ -79,3 +79,26 @@ fn a_replay_with_the_same_config_gives_the_same_navigation() {
     assert!(first[1].iter().any(|item| item.contains("Position(SourceId(20))")));
     assert!(first == navigation(&again.join("replay.mcap")));
 }
+
+#[test]
+fn the_report_of_the_filter_says_what_shows_the_state() {
+    let folder = folder("states");
+    fs::create_dir_all(&folder).unwrap();
+    let [config, json] = ["flight.toml", "states.json"].map(|name| folder.join(name));
+    fs::write(&config, CONFIG).unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_brant"));
+    let command = command.args(["doctor", "states"]).arg(&config).arg("--json").arg(&json);
+    let done = command.output().unwrap();
+    assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
+    let report: Value = serde_json::from_slice(&fs::read(json).unwrap()).unwrap();
+    let filter = &report["filters"][0];
+    let offset = &filter["states"].as_array().unwrap().last().unwrap()["index"];
+    let measurements = filter["measurements"].as_array().unwrap();
+    let shows_it = |measurement: &&Value| measurement["shows"].as_array().unwrap().contains(offset);
+    let names: Vec<_> = measurements
+        .iter()
+        .filter(shows_it)
+        .map(|measurement| &measurement["name"])
+        .collect();
+    assert_eq!(names, ["custom"]);
+}

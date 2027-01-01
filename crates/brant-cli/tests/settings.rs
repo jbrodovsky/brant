@@ -197,3 +197,19 @@ fn a_program_can_be_built_on_the_same_source() {
     let is_a_hash = |commit: &str| commit.len() == 40 && commit.bytes().all(|digit| digit.is_ascii_hexdigit());
     assert!(source["commit"].as_str().is_none_or(is_a_hash), "{source}");
 }
+
+/// A filter without the bias has no walk of it either, whatever the config says of one.
+#[test]
+fn a_block_that_is_left_out_has_no_noise() {
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/multirotor.toml");
+    let walk = "kind = \"ekf\"\ngyro_bias_walk_rad_s_per_sqrt_s = 1e-5";
+    let text = fs::read_to_string(example).unwrap().replacen("kind = \"ekf\"", walk, 1);
+    let noise = |name: &str, block: &str| {
+        let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+        fs::write(&path, format!("{text}\n{block}")).unwrap();
+        settings::read(&path, None).unwrap()[0].noise.gyro_bias
+    };
+    assert_eq!(noise("with_bias.toml", ""), 1e-5);
+    let left_out = "[estimator.blocks.gyro_bias]\nrole = \"left_out\"\n";
+    assert_eq!(noise("without_bias.toml", left_out), 0.0);
+}
