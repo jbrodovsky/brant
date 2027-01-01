@@ -452,3 +452,29 @@ fn a_drive_has_a_budget_that_names_its_sections() {
     let worse = config(0.1).run(2).unwrap();
     assert!(odometry(&worse) > odometry(&budget), "{budget}{worse}");
 }
+
+/// An error that lasts is one of the receiver, as its noise is: nothing of it is in the row of another sensor, nor in a flight without errors.
+#[test]
+fn the_lasting_error_of_a_receiver_counts_for_the_receiver_alone() {
+    let folder = new_folder("lasting");
+    let path = folder.join("flight.toml");
+    let receiver = r#"
+[sensors.imu]
+model = "industrial"
+
+[sensors.gnss]
+lasting = { position_ned_m = [3.0, 3.0, 3.0], time_constant_s = 1000 }
+
+[sensors.mag]
+
+[sensors.baro]
+"#;
+    fs::write(&path, format!("{SHORT_FLIGHT}{receiver}")).unwrap();
+    let budget = BudgetConfig::read(&path).unwrap().run(2).unwrap();
+    let metres = |length: Length| length.get::<meter>();
+    assert!(metres(budget.without_any) < 0.1, "{budget}");
+    for part in &budget.parts {
+        let is_of_the_receiver = part.source == ErrorSource::Gnss;
+        assert_eq!(metres(part.alone) > 2.5, is_of_the_receiver, "{budget}");
+    }
+}

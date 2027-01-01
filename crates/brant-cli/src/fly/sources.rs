@@ -172,6 +172,11 @@ impl Sources {
         if !self.has(ErrorSource::Gnss) {
             gnss.position_ned = gnss.position_ned.map(|sigma| sigma * NOISE_LEFT);
             gnss.velocity_ned = gnss.velocity_ned.map(|sigma| sigma * NOISE_LEFT);
+            // The receiver states these, too. So as much of them has to be left, or `restate` would get another sum.
+            if let Some(lasting) = &mut gnss.lasting {
+                lasting.position_ned = lasting.position_ned.map(|sigma| sigma * NOISE_LEFT);
+                lasting.velocity_ned = lasting.velocity_ned.map(|sigma| sigma * NOISE_LEFT);
+            }
         }
     }
 
