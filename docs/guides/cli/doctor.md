@@ -356,8 +356,8 @@ gyro_bias = { role = "considered" }
   `time_constant_s`.
 - What doesn't go together is refused before the run, such as a barometer without a state for its bias. `brant setup` prints all
   blocks with their defaults.
-- [`brant doctor observe`](#see-what-a-flight-shows-its-filter) says whether the flight shows a state that you add, and `budget --over-time` what it
-  costs to leave one out.
+- [`brant doctor observe`](#see-what-a-flight-shows-its-filter) says whether the flight shows a state that you add, and for a block from this list, `budget --over-time` says
+  what it costs to leave one out. It refuses a block that [an extension brings](../extending/states.md): use `budget` by itself, with many runs.
 - Without this section, the filter is what it was, to the last bit. With it, each step takes about twice as long, because the filter
   has room for all blocks.
 
