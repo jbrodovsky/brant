@@ -2,13 +2,13 @@
 
 use core::fmt::Debug;
 
-/// A diagram that can be shown. [`diagram!`](crate::diagram) implements it.
+/// A diagram that can be shown. [`diagram!`](crate::blocks::diagram) implements it.
 ///
 /// # Examples
 ///
 /// ```
-/// use brant_blocks::elements::Gain;
-/// use brant_blocks::{Block, Diagram, diagram};
+/// use brant::blocks::elements::Gain;
+/// use brant::blocks::{Block, Diagram, diagram};
 ///
 /// diagram! {
 ///     /// Twice the input.

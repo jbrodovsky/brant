@@ -12,7 +12,7 @@ mod of_config;
 mod value;
 
 use brant::ControlLoop;
-use brant::brant_blocks::{Drawing, NodeKind};
+use brant::blocks::{Drawing, NodeKind};
 pub use of_config::{LoopsError, loops_of};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -234,8 +234,8 @@ fn fields(loops: Value) -> Map<String, Value> {
 #[cfg(test)]
 mod tests {
     use brant::ControlLoop;
-    use brant::brant_blocks::elements::Limit;
-    use brant::brant_blocks::{Block, diagram};
+    use brant::blocks::elements::Limit;
+    use brant::blocks::{Block, diagram};
     use serde_json::{Value, json};
     use strapdown::Micros;
     use strapdown_cli::log::LogItem;

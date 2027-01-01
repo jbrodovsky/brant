@@ -1,6 +1,6 @@
 [package]
-name = "brant-blocks-macros"
-description = "The `diagram!` macro of the `brant-blocks` crate."
+name = "brant-macros"
+description = "The `diagram!` macro of the `brant` crate."
 version.workspace = true
 authors.workspace = true
 edition.workspace = true
@@ -13,7 +13,7 @@ rust-version.workspace = true
 proc-macro = true
 
 [dependencies]
-brant-blocks-syntax.workspace = true
+brant-diagram-syntax.workspace = true
 # What every procedural macro is made with. They run in the compiler, and nothing of them gets into the program.
 proc-macro2 = "1"
 quote = "1"

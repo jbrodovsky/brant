@@ -89,7 +89,7 @@ jobs:
         env:
           CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS: true
       # What a microcontroller gets: diagrams that keep no signals.
-      - run: cargo test --release -p brant-blocks -p brant --test drawing --test diagram --test loops
+      - run: cargo test --release -p brant --test blocks_drawing --test blocks_diagram --test loops
       # Stable Rust doesn't check the error codes of `compile_fail` tests.
       - run: RUSTC_BOOTSTRAP=1 cargo test --doc --workspace --all-features
 
@@ -131,8 +131,6 @@ jobs:
       - run: cargo build -p brant -p brant-msgs -p brant-drivers --target thumbv7em-none-eabihf
       - run: cargo build -p brant --features mavlink,signals --target thumbv7em-none-eabihf
       - run: cargo build -p brant-drivers --features u-blox --target thumbv7em-none-eabihf
-      - run: cargo build -p brant-blocks --target thumbv7em-none-eabihf
-      - run: cargo build -p brant-blocks --all-features --target thumbv7em-none-eabihf
       - run: cargo build --release -p brant-board --target thumbv7em-none-eabihf
 
   no-c:

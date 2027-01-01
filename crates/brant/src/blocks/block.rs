@@ -7,7 +7,7 @@ use core::fmt::Debug;
 /// A block whose output depends on its input of the same step, such as a controller.
 ///
 /// Each step computes $y_k = f(x_k, u_k)$ and $x_{k+1} = g(x_k, u_k)$, for the input $u$, the output $y$ and what the
-/// block remembers, $x$. A diagram made with [`diagram!`](crate::diagram) is such a block, too.
+/// block remembers, $x$. A diagram made with [`diagram!`](crate::blocks::diagram) is such a block, too.
 ///
 /// # For implementors
 ///
@@ -19,7 +19,7 @@ use core::fmt::Debug;
 ///
 /// ```
 /// use core::convert::Infallible;
-/// use brant_blocks::Block;
+/// use brant::blocks::Block;
 ///
 /// /// Counts the steps in which its input was true.
 /// #[derive(Debug, Clone, Default)]
@@ -73,14 +73,14 @@ pub trait Block {
 /// Its output $y_k = h(x_k)$ is known before anything else has run. So it can stand in a feedback loop, and every loop
 /// needs one: without it, each block of the loop would wait for the one before.
 ///
-/// In a [`diagram!`](crate::diagram), these blocks are declared with `state`. The diagram calls
+/// In a [`diagram!`](crate::blocks::diagram), these blocks are declared with `state`. The diagram calls
 /// [`output`](Self::output) at the start of a step and [`update`](Self::update) at its end.
 ///
 /// # Examples
 ///
 /// ```
-/// use brant_blocks::StateBlock;
-/// use brant_blocks::elements::Delay;
+/// use brant::blocks::StateBlock;
+/// use brant::blocks::elements::Delay;
 ///
 /// let mut delay = Delay::new(0.0);
 /// assert_eq!(delay.output(), 0.0);
@@ -119,9 +119,9 @@ pub trait StateBlock {
 /// # Examples
 ///
 /// ```
-/// assert!(brant_blocks::is_time_step(0.01));
-/// assert!(!brant_blocks::is_time_step(0.0));
-/// assert!(!brant_blocks::is_time_step(f64::NAN));
+/// assert!(brant::blocks::is_time_step(0.01));
+/// assert!(!brant::blocks::is_time_step(0.0));
+/// assert!(!brant::blocks::is_time_step(f64::NAN));
 /// ```
 #[must_use]
 pub const fn is_time_step(time_step: f64) -> bool {
@@ -158,8 +158,8 @@ pub const fn unwired<T: NoInput>() -> T {
 /// # Examples
 ///
 /// ```
-/// use brant_blocks::{Atomic, Block, diagram};
-/// use brant_blocks::elements::{Limit, Relay};
+/// use brant::blocks::{Atomic, Block, diagram};
+/// use brant::blocks::elements::{Limit, Relay};
 ///
 /// diagram! {
 ///     #[derive(Debug, Clone)]
@@ -241,8 +241,8 @@ pub struct EnabledInput<I> {
 /// # Examples
 ///
 /// ```
-/// use brant_blocks::{Block, Enabled, EnabledInput};
-/// use brant_blocks::elements::Gain;
+/// use brant::blocks::{Block, Enabled, EnabledInput};
+/// use brant::blocks::elements::Gain;
 ///
 /// let mut brake = Enabled::new(Gain::new(2.0), 0.0);
 /// assert_eq!(brake.step(EnabledInput { enabled: true, input: 3.0 }, 0.01), Ok(6.0));

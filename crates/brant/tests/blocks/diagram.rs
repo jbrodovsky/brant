@@ -1,16 +1,15 @@
 //! What `diagram!` makes does the same as code written by hand.
-#![cfg(feature = "regulate")]
 
 #[cfg(test)]
 mod tests {
-    use brant_blocks::control::{Inhibited, InhibitedInput, Simulated};
-    use brant_blocks::elements::{Delay, Integrator, Limit};
-    use brant_blocks::regulate::limits::Saturation;
-    use brant_blocks::regulate::loops::Inhibit;
-    use brant_blocks::regulate::pid::{Gains, Pid};
-    use brant_blocks::regulate::plants::DcMotor;
-    use brant_blocks::regulate::{ControlError, Controller, OutputLimits};
-    use brant_blocks::{Atomic, Block, BlockError, Rate, StateBlock, diagram};
+    use brant::blocks::control::{Inhibited, InhibitedInput, Simulated};
+    use brant::blocks::elements::{Delay, Integrator, Limit};
+    use brant::blocks::{Atomic, Block, BlockError, Rate, StateBlock, diagram};
+    use brant::regulate::limits::Saturation;
+    use brant::regulate::loops::Inhibit;
+    use brant::regulate::pid::{Gains, Pid};
+    use brant::regulate::plants::DcMotor;
+    use brant::regulate::{ControlError, Controller, OutputLimits};
 
     const STEP: f64 = 0.001;
 
@@ -546,7 +545,7 @@ mod tests {
 }
 
 mod kept {
-    use brant_blocks::{Block, Kept, diagram, without_age};
+    use brant::blocks::{Block, Kept, diagram, without_age};
 
     diagram! {
         /// Adds up measurements that come now and then, at a slower rate than they can come.

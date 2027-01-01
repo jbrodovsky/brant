@@ -35,19 +35,19 @@ For a lookup of every declaration, elementary block, Simulink equivalent and com
 
 ## In a project of your own
 
-It all comes from the crate `brant-blocks`. It works without the autopilot, on a microcontroller as on a desktop: it needs no
-operating system and allocates no memory. It isn't on crates.io yet, so take it from the repository:
+It all comes from the module `blocks` of the crate `brant`. You can use it without the autopilot, on a microcontroller as on a desktop: it
+needs no operating system and allocates no memory, and what you don't use doesn't get into your program. It isn't on crates.io yet, so take
+it from the repository:
 
 ```toml
-[dependencies.brant-blocks]
-git = "https://github.com/jbrodovsky/brant"
-features = ["regulate", "orientate", "estimate"]
+[dependencies]
+brant = { git = "https://github.com/jbrodovsky/brant" }
 ```
 
-Each feature brings the blocks of one library, and none is needed for the elementary ones:
+The blocks of three other libraries are in it, and `brant` passes these on, so you need no other crate:
 
-| Feature | Blocks |
+| Library | Blocks |
 |---|---|
-| `regulate` | controllers, filters and plants of [regulate](https://jbrodovsky.github.io/regulate/) |
-| `orientate` | guidance laws of [orientate](https://jbrodovsky.github.io/orientate/) |
-| `estimate` | Kalman filters and the others of [estimate](https://jbrodovsky.github.io/estimate/) |
+| `brant::regulate` | controllers, filters and plants of [regulate](https://jbrodovsky.github.io/regulate/) |
+| `brant::orientate` | guidance laws of [orientate](https://jbrodovsky.github.io/orientate/) |
+| `brant::strapdown::estimate` | Kalman filters and the others of [estimate](https://jbrodovsky.github.io/estimate/) |

@@ -24,11 +24,11 @@ its input is a struct, and `b.port` is one of them. In a longer wire, `a -> b ->
 Both ends must have the same type. So a speed doesn't fit on a port for a length, if both are quantities with units:
 
 ```compile_fail,E0308
-# use brant_blocks::elements::Gain;
+# use brant::blocks::elements::Gain;
 # #[derive(Debug, Clone, Copy)] struct Meters(f64);
 # #[derive(Debug, Clone, Copy)] struct MetersPerSecond(f64);
 # impl core::ops::Mul<f64> for Meters { type Output = Self; fn mul(self, gain: f64) -> Self { Self(self.0 * gain) } }
-brant_blocks::diagram! {
+brant::blocks::diagram! {
     struct Wrong {
         input speed: MetersPerSecond;
         output half: Meters;
@@ -41,8 +41,8 @@ brant_blocks::diagram! {
 Every port needs one wire:
 
 ```compile_fail,E0063
-# use brant_blocks::elements::Difference;
-brant_blocks::diagram! {
+# use brant::blocks::elements::Difference;
+brant::blocks::diagram! {
     struct Open {
         input wanted: f64;
         output y: f64;
@@ -56,8 +56,8 @@ brant_blocks::diagram! {
 A `keep` is for a measurement that comes now and then, so its wire carries an `Option`:
 
 ```compile_fail,E0277
-# use brant_blocks::elements::Gain;
-brant_blocks::diagram! {
+# use brant::blocks::elements::Gain;
+brant::blocks::diagram! {
     struct Always {
         input u: f64;
         output y: f64;
@@ -75,8 +75,8 @@ Every loop needs a `state` block. Without one, each block would wait for the out
 them: ``algebraic loop: error -> gain -> error``.
 
 ```compile_fail
-# use brant_blocks::elements::{Difference, Gain};
-brant_blocks::diagram! {
+# use brant::blocks::elements::{Difference, Gain};
+brant::blocks::diagram! {
     struct Loop {
         input wanted: f64;
         output y: f64;
@@ -89,12 +89,12 @@ brant_blocks::diagram! {
 }
 ```
 
-A [`Delay`](crate::elements::Delay) is the simplest one. A block that needs its input at once can't be declared as a
+A [`Delay`](crate::blocks::elements::Delay) is the simplest one. A block that needs its input at once can't be declared as a
 `state`, so the word can't be wrong:
 
 ```compile_fail,E0277
-# use brant_blocks::elements::Gain;
-brant_blocks::diagram! {
+# use brant::blocks::elements::Gain;
+brant::blocks::diagram! {
     struct Wrong {
         input u: f64;
         output y: f64;
@@ -110,7 +110,7 @@ If a function is declared with `-> Result<T, E>`, its wire carries the `T`, and 
 block:
 
 ```
-use brant_blocks::{Block, BlockError, diagram};
+use brant::blocks::{Block, BlockError, diagram};
 
 diagram! {
     struct Share {
@@ -140,10 +140,10 @@ assert_eq!(diagram.step(1.0, 0.01), Err(ShareError::Divided(BlockError::NonFinit
 A diagram can have type parameters, so that one works with any controller or law:
 
 ```
-use brant_blocks::control::Control;
-use brant_blocks::regulate::pid::{Gains, Pid};
-use brant_blocks::regulate::{Controller, OutputLimits};
-use brant_blocks::{Block, diagram};
+use brant::blocks::control::Control;
+use brant::regulate::pid::{Gains, Pid};
+use brant::regulate::{Controller, OutputLimits};
+use brant::blocks::{Block, diagram};
 
 diagram! {
     struct Speed<C>
@@ -185,11 +185,11 @@ ran as its `time_step`. Wherever a wire goes from one rate to another, it says s
 - `slow -> hold -> fast`: the fast block reads the last output of the slow one until there is a new one.
 - `fast -> sample -> slow`: the slow block reads what the fast one says when it is due, and misses the rest.
 - `fast -> keep -> slow`: for an `Option<T>`, such as a measurement that comes now and then. The slow block gets the last
-  `Some` since it last ran, once. It comes as a [`Kept`](crate::Kept) with its age, in an `Option`.
+  `Some` since it last ran, once. It comes as a [`Kept`](crate::blocks::Kept) with its age, in an `Option`.
 
 ```
-use brant_blocks::elements::Gain;
-use brant_blocks::{Block, diagram};
+use brant::blocks::elements::Gain;
+use brant::blocks::{Block, diagram};
 
 diagram! {
     struct TwoRates {
@@ -210,7 +210,7 @@ assert_eq!(outputs, [Ok(10.0), Ok(10.0), Ok(10.0), Ok(40.0), Ok(40.0)]);
 A measurement in step 1 isn't lost, although the slow block only runs in steps 0 and 3:
 
 ```
-use brant_blocks::{Block, Kept, diagram};
+use brant::blocks::{Block, Kept, diagram};
 
 diagram! {
     struct Slow {
@@ -232,7 +232,7 @@ let outputs = [None, Some(10.0), None, None].map(|fix| diagram.step(fix, 0.5));
 assert_eq!(outputs[3], Ok(12.0));
 ```
 
-A block that doesn't care for the age gets the measurement through [`without_age`](crate::without_age), as a `function`.
+A block that doesn't care for the age gets the measurement through [`without_age`](crate::blocks::without_age), as a `function`.
 
 Nothing runs in another thread. All rates that are due run one after the other within the same step, so the longest step
 is one in which all are due.
@@ -257,4 +257,4 @@ A `#[derive(...)]` on `Name` also goes to `NameBlocks`, and documentation goes t
 A step stops at the first block or function that fails. The blocks before it have made their step. The `state` blocks
 are updated last, in the order of their declarations: if a `block` or a `function` fails, none of them is, and if a
 `state` block refuses its input, those before it are. The rates don't go on, so the next step does the same again. If a
-diagram has to stay as it was, put it into [`Atomic`](crate::Atomic).
+diagram has to stay as it was, put it into [`Atomic`](crate::blocks::Atomic).

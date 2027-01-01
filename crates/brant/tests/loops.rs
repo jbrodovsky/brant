@@ -2,7 +2,7 @@
 
 #[cfg(test)]
 mod tests {
-    use brant::brant_blocks::Diagram;
+    use brant::blocks::Diagram;
     use brant::regulate::Controller;
     use brant::regulate::geometric::{AttitudeReference, AttitudeState};
     use brant::strapdown::nalgebra::{UnitQuaternion, Vector3};

@@ -52,10 +52,9 @@ The other crates work without it, or are programs:
 
 | Crate | What it does | On a microcontroller |
 |---|---|---|
-| `brant` | the autopilot: guidance, control, mixing, the mission and failsafes | yes |
+| `brant` | the autopilot: guidance, control, mixing, the mission and failsafes, and [block diagrams](../learn/diagrams/index.md) as Rust code | yes |
 | `brant-msgs` | [the messages](../guides/extending/firmware.md#with-a-second-computer) between the microcontroller that flies and a computer that plans | yes |
 | `brant-drivers` | reads what [sensors](../guides/extending/drivers.md) send | yes |
-| `brant-blocks` | [block diagrams](../learn/diagrams/index.md) as Rust code | yes |
 | `brant-cli` | [the `brant` command](../guides/cli/index.md) | no |
 
 Everything else is a module of `brant`, behind a feature of the same name. None is on by default:

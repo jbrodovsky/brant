@@ -2,8 +2,8 @@
 
 #[cfg(test)]
 mod tests {
-    use brant_blocks::elements::{Delay, Integrator, Limit};
-    use brant_blocks::{Block, Diagram, NodeKind, diagram};
+    use brant::blocks::elements::{Delay, Integrator, Limit};
+    use brant::blocks::{Block, Diagram, NodeKind, diagram};
 
     const STEP: f64 = 0.1;
 

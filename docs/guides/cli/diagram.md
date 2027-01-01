@@ -59,7 +59,7 @@ as it is:
 
 A place counts the bytes from the start of the file, and `end` is the first byte after the part. `ports` has the names at
 which a wire can end: an empty name is the whole input, and `null` says that only the compiler knows them. `parts` is `null`
-while the text between the braces can't be read. `library` lists blocks of `brant-blocks` that a diagram could have, too.
+while the text between the braces can't be read. `library` lists blocks of `brant::blocks` that a diagram could have, too.
 
 ## Check the result
 
@@ -90,7 +90,7 @@ Checks include:
 
 - **No type or unit checking.** A diagram with zero mistakes here may still fail to compile once Rust checks signal types
   and units.
-- **Custom block ports are not known.** Ports are known for functions, `brant-blocks` primitives and other diagrams in the
+- **Custom block ports are not known.** Ports are known for functions, the blocks of `brant::blocks` and other diagrams in the
   same file, but not for custom blocks defined elsewhere.
 - **Does not execute the diagram.** To test dynamic response, [step it on a test bench](../../learn/diagrams/control.md#a-test-bench).
 

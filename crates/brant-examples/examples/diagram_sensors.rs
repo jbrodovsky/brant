@@ -10,9 +10,9 @@ use rand_chacha::ChaCha12Rng;
 use rand_core::SeedableRng;
 use rand_distr::{Distribution, StandardNormal};
 // --8<-- [start:diagram]
-use brant_blocks::diagram;
-use brant_blocks::elements::Relay;
-use brant_blocks::regulate::compensator::{LowPass, Notch, SecondOrderLowPass};
+use brant::blocks::diagram;
+use brant::blocks::elements::Relay;
+use brant::regulate::compensator::{LowPass, Notch, SecondOrderLowPass};
 
 diagram! {
     /// From a gyro at 1000 Hz to a turn rate at 100 Hz that a controller can use.
@@ -53,7 +53,7 @@ fn distance(raw: f64, clean: f64) -> f64 {
 // --8<-- [end:diagram]
 
 // --8<-- [start:own_block]
-use brant_blocks::{Block, BlockError, is_time_step};
+use brant::blocks::{Block, BlockError, is_time_step};
 
 /// For how long its input has been true, in s.
 #[derive(Debug, Clone, Default)]

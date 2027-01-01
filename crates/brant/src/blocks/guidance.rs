@@ -1,4 +1,4 @@
-//! The guidance laws of `orientate` as blocks. Needs the feature `orientate`.
+//! The guidance laws of `orientate` as blocks.
 //!
 //! | In `orientate` | As a block |
 //! |---|---|
@@ -11,16 +11,14 @@
 
 use core::fmt::Debug;
 
-use ::orientate::vehicle::formation::{CourseLeaderFollower, LeaderFollower};
-use ::orientate::vehicle::path::{
-    CourseRateLimiter, IntegralLineOfSight, LineOfSight, Loiter, PurePursuit, VectorField,
-};
-use ::orientate::vehicle::pronav::{
+use orientate::vehicle::formation::{CourseLeaderFollower, LeaderFollower};
+use orientate::vehicle::path::{CourseRateLimiter, IntegralLineOfSight, LineOfSight, Loiter, PurePursuit, VectorField};
+use orientate::vehicle::pronav::{
     AugmentedProportionalNavigation, PureProportionalNavigation, TerminalAngleGuidance, TrueProportionalNavigation,
 };
-use ::orientate::{Guidance, GuidanceError};
+use orientate::{Guidance, GuidanceError};
 
-use crate::Block;
+use crate::blocks::Block;
 
 /// Any [`Guidance`] law as a block. The laws for vehicles in `orientate` don't need it.
 ///
@@ -29,13 +27,13 @@ use crate::Block;
 /// A sampler of a trajectory reads nothing, so no wire ends at it:
 ///
 /// ```
-/// use brant_blocks::{Block, diagram};
-/// use brant_blocks::guidance::Guide;
-/// use brant_blocks::orientate::Setpoint;
-/// use brant_blocks::orientate::nalgebra::Vector1;
-/// use brant_blocks::orientate::reference::Sampler;
-/// use brant_blocks::orientate::segment::LinearSegment;
-/// use brant_blocks::orientate::time_scaling::MinimumJerk;
+/// use brant::blocks::{Block, diagram};
+/// use brant::blocks::guidance::Guide;
+/// use brant::orientate::Setpoint;
+/// use brant::orientate::nalgebra::Vector1;
+/// use brant::orientate::reference::Sampler;
+/// use brant::orientate::segment::LinearSegment;
+/// use brant::orientate::time_scaling::MinimumJerk;
 ///
 /// type Segment = LinearSegment<Vector1<f64>, MinimumJerk<f64>>;
 ///

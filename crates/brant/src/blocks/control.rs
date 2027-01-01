@@ -1,4 +1,4 @@
-//! The controllers, filters and plants of `regulate` as blocks. Needs the feature `regulate`.
+//! The controllers, filters and plants of `regulate` as blocks.
 //!
 //! | In `regulate` | As a block |
 //! |---|---|
@@ -12,17 +12,17 @@
 
 use core::fmt::Debug;
 
-use ::regulate::compensator::{FilteredDerivative, LeadLag, LowPass, Notch, SecondOrderLowPass};
-use ::regulate::geometric::{AttitudeController, PoseController, TranslationController};
-use ::regulate::limits::{RateLimiter, Saturation};
-use ::regulate::linear::{Lqi, StateFeedback};
-use ::regulate::loops::{Inhibit, Interpolate, Schedule};
-use ::regulate::nonlinear::{Indi, SlidingMode};
-use ::regulate::pid::Pid;
-use ::regulate::plants::{Plant, rk4_step};
-use ::regulate::{ControlError, Controller};
+use regulate::compensator::{FilteredDerivative, LeadLag, LowPass, Notch, SecondOrderLowPass};
+use regulate::geometric::{AttitudeController, PoseController, TranslationController};
+use regulate::limits::{RateLimiter, Saturation};
+use regulate::linear::{Lqi, StateFeedback};
+use regulate::loops::{Inhibit, Interpolate, Schedule};
+use regulate::nonlinear::{Indi, SlidingMode};
+use regulate::pid::Pid;
+use regulate::plants::{Plant, rk4_step};
+use regulate::{ControlError, Controller};
 
-use crate::{Block, BlockError, StateBlock, is_time_step};
+use crate::blocks::{Block, BlockError, StateBlock, is_time_step};
 
 /// The input of a controller.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,9 +38,9 @@ pub struct ControlInput<S, M> {
 /// # Examples
 ///
 /// ```
-/// use brant_blocks::Block;
-/// use brant_blocks::control::{Control, ControlInput};
-/// use brant_blocks::regulate::{ControlError, Controller};
+/// use brant::blocks::Block;
+/// use brant::blocks::control::{Control, ControlInput};
+/// use brant::regulate::{ControlError, Controller};
 ///
 /// /// Pushes with all its force to the side of the setpoint.
 /// struct BangBang(f64);
@@ -122,16 +122,16 @@ pub struct InhibitedInput<S, M> {
 /// A controller whose integral stops while the actuator behind it is at its limit.
 ///
 /// A [`Pid`] knows its own limits. This is for a limit that is further down, such as the one of the inner loop of a
-/// cascade. The wire back from there closes a loop, so it needs a [`Delay`](crate::elements::Delay).
+/// cascade. The wire back from there closes a loop, so it needs a [`Delay`](crate::blocks::elements::Delay).
 ///
 /// # Examples
 ///
 /// ```
-/// use brant_blocks::Block;
-/// use brant_blocks::control::{Inhibited, InhibitedInput};
-/// use brant_blocks::regulate::limits::Saturation;
-/// use brant_blocks::regulate::OutputLimits;
-/// use brant_blocks::regulate::pid::{Gains, Pid};
+/// use brant::blocks::Block;
+/// use brant::blocks::control::{Inhibited, InhibitedInput};
+/// use brant::regulate::limits::Saturation;
+/// use brant::regulate::OutputLimits;
+/// use brant::regulate::pid::{Gains, Pid};
 ///
 /// // An integral only.
 /// let pid = Pid::new(Gains::parallel(0.0, 1.0, 0.0)?, OutputLimits::symmetric(10.0)?);
@@ -139,7 +139,7 @@ pub struct InhibitedInput<S, M> {
 /// let input = |saturation| InhibitedInput { setpoint: 1.0, measurement: 0.0, saturation };
 /// assert_eq!(block.step(input(Saturation::Unsaturated), 0.5)?, 0.5);
 /// assert_eq!(block.step(input(Saturation::Upper), 0.5)?, 0.5);
-/// # Ok::<(), brant_blocks::regulate::ControlError>(())
+/// # Ok::<(), brant::regulate::ControlError>(())
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Inhibited<C>(pub C);
@@ -202,9 +202,9 @@ impl<V: Interpolate<f64> + Copy + Debug, const N: usize> Block for Schedule<f64,
 /// # Examples
 ///
 /// ```
-/// use brant_blocks::StateBlock;
-/// use brant_blocks::control::Simulated;
-/// use brant_blocks::regulate::plants::FirstOrderLag;
+/// use brant::blocks::StateBlock;
+/// use brant::blocks::control::Simulated;
+/// use brant::regulate::plants::FirstOrderLag;
 ///
 /// let mut plant = Simulated::new(FirstOrderLag::new(2.0, 0.5)?, [0.0]);
 /// for _ in 0..500 {
@@ -261,7 +261,7 @@ impl<P: Plant<f64, Output: Copy + Debug>> StateBlock for Simulated<P, P::State> 
 #[cfg(test)]
 mod tests {
     use super::{Inhibited, InhibitedInput};
-    use crate::Block;
+    use crate::blocks::Block;
     use regulate::OutputLimits;
     use regulate::limits::Saturation;
     use regulate::pid::{Gains, Pid};

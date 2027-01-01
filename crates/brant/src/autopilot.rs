@@ -450,7 +450,7 @@ where
     }
 
     /// Shows `see` the control loops for a viewer, from the path to the actuators. Each says whether it is a diagram.
-    /// With the feature `signals`, those also have [what was on their wires](brant_blocks::Diagram::each_signal) when
+    /// With the feature `signals`, those also have [what was on their wires](crate::blocks::Diagram::each_signal) when
     /// they last ran.
     ///
     /// The estimator is not among them.

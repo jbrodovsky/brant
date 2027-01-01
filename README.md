@@ -110,9 +110,8 @@ The [milestones](https://github.com/jbrodovsky/brant/milestones) say what comes 
 
 | Crate | What it does | `no_std` |
 |---|---|---|
-| [`brant`](crates/brant/) | The autopilot: guidance, control, mixing, the mission and failsafes. Add this one to build your own | yes |
+| [`brant`](crates/brant/) | The autopilot: guidance, control, mixing, the mission and failsafes, and [block diagrams](crates/brant/src/blocks/) as Rust code. Add this one to build your own | yes |
 | [`brant-msgs`](crates/brant-msgs/) | The messages between the microcontroller that flies and a computer that plans | yes |
-| [`brant-blocks`](crates/brant-blocks/) | Block diagrams as Rust code. It works without the autopilot, too | yes |
 | [`brant-drivers`](crates/brant-drivers/) | Reads what sensors send. So far 2D lidars, a GNSS receiver, an IMU chip, motion capture and a robot base, tried only in simulation | yes |
 | [`brant-cli`](crates/brant-cli/) | The `brant` command: fly in the simulator, plan routes, drive a robot through rooms, sail a boat, and examine logs | no |
 | [`brant-board`](crates/brant-board/) | The program that flies a recorded mission again on a microcontroller, for `brant board` | yes |

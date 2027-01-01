@@ -19,9 +19,8 @@ rust-version = "1.100"
 [workspace.dependencies]
 brant = { path = "crates/brant" }
 brant-board = { path = "crates/brant-board" }
-brant-blocks = { path = "crates/brant-blocks" }
-brant-blocks-macros = { path = "crates/brant-blocks-macros" }
-brant-blocks-syntax = { path = "crates/brant-blocks-syntax" }
+brant-macros = { path = "crates/brant-macros" }
+brant-diagram-syntax = { path = "crates/brant-diagram-syntax" }
 brant-cli = { path = "crates/brant-cli" }
 brant-drivers = { path = "crates/brant-drivers" }
 brant-examples = { path = "crates/brant-examples" }
@@ -34,8 +33,6 @@ cobs = { version = "0.3", default-features = false }
 crc = "3.4"
 # How a driver reaches an SPI bus, on a microcontroller and on Linux.
 embedded-hal = "1.0"
-# Filters, for the blocks of `brant-blocks`. The version is the one that strapdown uses, so that there is one copy.
-estimate = "=0.6.2"
 # `no_std` sin, cos, sqrt and similar.
 linux-embedded-hal = { version = "0.5", default-features = false, features = ["spi"] }
 libm = "0.2"
@@ -87,7 +84,7 @@ strapdown-cli = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "0c6
 strapdown-physics = { git = "https://github.com/jbrodovsky/strapdown-rs", rev = "0c69cb99e5055304793e3de381e0568046df7f65" }
 # Emits schema models from the parsed config source during documentation generation.
 quote = "1"
-# Parses these tokens. `brant-blocks-syntax` uses the same version of it.
+# Parses these tokens. `brant-diagram-syntax` uses the same version of it.
 syn = "3"
 thiserror = "2"
 # Config files.

@@ -1,8 +1,8 @@
 # Block diagrams
 
 Lookup reference for the `diagram!` macro, generated types, elementary blocks, Simulink equivalents and compiler diagnostics
-from `brant-blocks`. For full API documentation with an example for each item, run
-`cargo doc -p brant-blocks --all-features --no-deps --open`.
+from `brant::blocks`. For full API documentation with an example for each item, run
+`cargo doc -p brant --no-deps --open`.
 
 ## Entries
 
@@ -34,7 +34,7 @@ For `struct Turn`:
 | `TurnInput`, `TurnOutput` | its ports. One alone has no struct, and is the signal itself |
 | `TurnSignals` | what was on every wire |
 | `TurnError` | why a step failed, with the block or the function that refused it |
-| `Diagram`, which `Turn` implements | how it is wired, as data. With the feature `signals` of `brant-blocks`, also what was on every wire in the last step. A diagram with a signal that needs a bound after its `where` never shows any: `keeps_signals` says so, and the bound beside the parameter instead of after `where` helps |
+| `Diagram`, which `Turn` implements | how it is wired, as data. With the feature `signals` of `brant`, also what was on every wire in the last step. A diagram with a signal that needs a bound after its `where` never shows any: `keeps_signals` says so, and the bound beside the parameter instead of after `where` helps |
 | `Turn::MERMAID` | the drawing, as text for [Mermaid](https://mermaid.js.org). GitHub and this guide show it as a picture |
 
 ### Elementary blocks
@@ -110,4 +110,4 @@ input of the same step. [Sensors and filters](../learn/diagrams/sensors.md#a-blo
 
 - [Block diagrams course](../learn/diagrams/index.md): start with [A first loop](../learn/diagrams/first-loop.md) and build up to a whole vehicle.
 - [Diagram](../guides/cli/diagram.md): preview diagrams and catch wiring errors in the browser with `brant diagram --watch`.
-- [`brant-blocks` source](https://github.com/jbrodovsky/brant/tree/main/crates/brant-blocks): crate implementation and rustdoc.
+- [`brant::blocks` source](https://github.com/jbrodovsky/brant/tree/main/crates/brant/src/blocks): implementation and rustdoc.

@@ -1,12 +1,12 @@
-# brant-blocks
+# brant::blocks
 
 Block diagrams as plain Rust. You wire estimators, controllers and guidance laws together as in Simulink, and what comes
 out is ordinary code that runs on a microcontroller as it is: `no_std`, without a heap, and without a code generator
 between the model and the vehicle.
 
 ```rust
-use brant_blocks::elements::{Difference, Gain, Integrator};
-use brant_blocks::{Block, diagram};
+use brant::blocks::elements::{Difference, Gain, Integrator};
+use brant::blocks::{Block, diagram};
 
 diagram! {
     /// Fills a tank up to a level.
@@ -41,14 +41,15 @@ assert!((level - 3.0).abs() < 1e-3);
 A diagram that is wired wrongly doesn't compile, and the error is at the wire: another unit or frame than the port takes,
 a port without a wire, a loop in which every block waits for the next, or a change of rate that isn't written down.
 
-## Features
+## Blocks
 
-| Feature | Blocks |
+| Module | Blocks |
 |---|---|
-| none | the elementary ones: sums, gains, limits, switches, delays, integrators |
-| `regulate` | the controllers, filters and plants of [`regulate`](https://crates.io/crates/regulate) |
-| `orientate` | the guidance laws of [`orientate`](https://crates.io/crates/orientate) |
-| `estimate` | the filters of [`estimate`](https://crates.io/crates/estimate) |
+| `elements` | the elementary ones: sums, gains, limits, switches, delays, integrators |
+| `control` | the controllers, filters and plants of [`regulate`](https://crates.io/crates/regulate) |
+| `guidance` | the guidance laws of [`orientate`](https://crates.io/crates/orientate) |
+| `estimation` | the filters of [`estimate`](https://crates.io/crates/estimate) |
 
 Your own blocks implement the trait `Block`, or `StateBlock` if their output doesn't depend on their input of the same
-step. The three crates don't know this one, and it depends on no autopilot.
+step. The three crates don't know these blocks. The module uses nothing else of `brant`: the
+control loops of the autopilot are made with it, and you can use it without them.

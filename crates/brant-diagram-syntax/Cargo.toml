@@ -1,6 +1,6 @@
 [package]
-name = "brant-blocks-syntax"
-description = "Reads, checks and draws the diagrams of the `diagram!` macro of `brant-blocks`."
+name = "brant-diagram-syntax"
+description = "Reads, checks and draws the diagrams of the `diagram!` macro of `brant`."
 version.workspace = true
 authors.workspace = true
 edition.workspace = true

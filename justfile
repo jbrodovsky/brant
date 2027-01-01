@@ -51,7 +51,7 @@ clippy:
 test:
     cargo metadata --locked --format-version 1 > /dev/null
     CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true cargo test --workspace --all-features --release
-    cargo test --release -p brant-blocks -p brant --test drawing --test diagram --test loops
+    cargo test --release -p brant --test blocks_drawing --test blocks_diagram --test loops
     RUSTC_BOOTSTRAP=1 cargo test --doc --workspace --all-features
 
 # examples: run every program that the user guide quotes (not a CI job).
@@ -102,8 +102,6 @@ bare-metal:
     cargo build -p brant -p brant-msgs -p brant-drivers --target thumbv7em-none-eabihf
     cargo build -p brant --features mavlink,signals --target thumbv7em-none-eabihf
     cargo build -p brant-drivers --features u-blox --target thumbv7em-none-eabihf
-    cargo build -p brant-blocks --target thumbv7em-none-eabihf
-    cargo build -p brant-blocks --all-features --target thumbv7em-none-eabihf
     cargo build --release -p brant-board --target thumbv7em-none-eabihf
 
 # Both demo missions, on this computer and on an emulated Cortex-M7, have to give the same bits. Needs `qemu-system-arm`.

@@ -16,7 +16,7 @@ rust-version.workspace = true
 # Without any of these, the crate is the autopilot, `no_std` and without a heap, for a microcontroller.
 default = []
 # The control loops keep what was on their wires in the last step, for a viewer. Off, this costs nothing.
-signals = ["brant-blocks/signals"]
+signals = []
 # The vehicle's end of the line to a computer that plans. `no_std`.
 msgs = ["dep:brant-msgs"]
 # Lets a ground station that speaks MAVLink watch, plan for and command the vehicle. `no_std`.
@@ -59,7 +59,7 @@ world = [
 std = []
 
 [dependencies]
-brant-blocks = { workspace = true, features = ["orientate", "regulate"] }
+brant-macros.workspace = true
 brant-msgs = { workspace = true, optional = true }
 embedded-hal = { workspace = true, optional = true }
 # Reads the heights and the picture of real ground.
@@ -106,6 +106,14 @@ required-features = ["map"]
 name = "rooms"
 required-features = ["route", "world"]
 test = true
+
+[[test]]
+name = "blocks_diagram"
+path = "tests/blocks/diagram.rs"
+
+[[test]]
+name = "blocks_drawing"
+path = "tests/blocks/drawing.rs"
 
 [[test]]
 name = "map_grid"

@@ -3,9 +3,9 @@
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
-use brant_blocks_syntax::graph::{self, Edge};
-use brant_blocks_syntax::mermaid::identifier;
-use brant_blocks_syntax::syntax::{Diagram, Node, plain};
+use brant_diagram_syntax::graph::{self, Edge};
+use brant_diagram_syntax::mermaid::identifier;
+use brant_diagram_syntax::syntax::{Diagram, Node, plain};
 use proc_macro2::{LineColumn, Span};
 use syn::Ident;
 

@@ -12,9 +12,9 @@ use quote::{ToTokens, format_ident, quote, quote_spanned};
 use syn::{Attribute, Generics, Ident, Type};
 
 use crate::generics;
-use brant_blocks_syntax::graph::{Edge, Feed, Schedule};
-use brant_blocks_syntax::mermaid;
-use brant_blocks_syntax::syntax::{Diagram, Kind, Node, plain};
+use brant_diagram_syntax::graph::{Edge, Feed, Schedule};
+use brant_diagram_syntax::mermaid;
+use brant_diagram_syntax::syntax::{Diagram, Kind, Node, plain};
 
 /// Writes all items of one diagram.
 pub(crate) fn emit(diagram: &Diagram, schedule: &Schedule) -> TokenStream {
@@ -280,18 +280,18 @@ fn diagram_struct(diagram: &Diagram, schedule: &Schedule, names: &Names) -> Toke
     });
     let kept = kept(&schedule.edges).filter_map(|(number, edge)| {
         let (field, signal) = (kept_field(number), signal_type(diagram.find(&edge.source.name)?));
-        Some(quote_spanned! { edge.span => #field: ::brant_blocks::Keeper<#signal> })
+        Some(quote_spanned! { edge.span => #field: ::brant::blocks::Keeper<#signal> })
     });
     let marker = marker(diagram).map(|marker| quote! { parameters: #marker, });
     let last_signals = names.keeps_signals().then(|| {
         let signals = names.signals.with_parameters();
-        quote! { last_signals: ::brant_blocks::LastSignals<#signals>, }
+        quote! { last_signals: ::brant::blocks::LastSignals<#signals>, }
     });
     quote! {
         #(#attributes)*
         #visibility struct #name #parameters {
             blocks: #blocks,
-            #(#rates: ::brant_blocks::Rate,)*
+            #(#rates: ::brant::blocks::Rate,)*
             #(#held,)*
             #(#kept,)*
             #last_signals
@@ -515,9 +515,9 @@ fn error_traits(diagram: &Diagram, names: &Names) -> (TokenStream, TokenStream) 
 fn block_trait(node: &Node) -> TokenStream {
     let span = node.name.span();
     if matches!(node.kind, Kind::State(_)) {
-        quote_spanned! { span => ::brant_blocks::StateBlock }
+        quote_spanned! { span => ::brant::blocks::StateBlock }
     } else {
-        quote_spanned! { span => ::brant_blocks::Block }
+        quote_spanned! { span => ::brant::blocks::Block }
     }
 }
 
@@ -540,13 +540,13 @@ fn inherent_impl(diagram: &Diagram, schedule: &Schedule, names: &Names) -> Token
     let picture = mermaid::draw(diagram, &schedule.edges);
     let rates = diagram.rates.iter().map(|rate| {
         let (field, every) = (rate_field(&rate.name), rate.every);
-        quote! { #field: ::brant_blocks::Rate::every(#every) }
+        quote! { #field: ::brant::blocks::Rate::every(#every) }
     });
     let held = slow(diagram).map(|(node, _)| held(&node.name));
     let kept = kept(&schedule.edges).map(|(number, _)| kept_field(number));
     let body = step_body(diagram, schedule, names);
     let marker = marker(diagram).map(|_| quote! { parameters: ::core::marker::PhantomData, });
-    let last_signals = (names.keeps_signals()).then(|| quote! { last_signals: ::brant_blocks::LastSignals::new(), });
+    let last_signals = (names.keeps_signals()).then(|| quote! { last_signals: ::brant::blocks::LastSignals::new(), });
     quote! {
         impl #parameters #name #clause {
             /// The diagram as a flowchart in the language of Mermaid.
@@ -559,7 +559,7 @@ fn inherent_impl(diagram: &Diagram, schedule: &Schedule, names: &Names) -> Token
                     blocks,
                     #(#rates,)*
                     #(#held: ::core::option::Option::None,)*
-                    #(#kept: ::brant_blocks::Keeper::new(),)*
+                    #(#kept: ::brant::blocks::Keeper::new(),)*
                     #last_signals
                     #marker
                 }
@@ -577,7 +577,7 @@ fn inherent_impl(diagram: &Diagram, schedule: &Schedule, names: &Names) -> Token
                 &mut self.blocks
             }
 
-            /// Runs one step like [`step`](::brant_blocks::Block::step), and also returns what was on each wire, for
+            /// Runs one step like [`step`](::brant::blocks::Block::step), and also returns what was on each wire, for
             /// a log or a test.
             ///
             /// # Errors
@@ -596,7 +596,7 @@ fn inherent_impl(diagram: &Diagram, schedule: &Schedule, names: &Names) -> Token
 }
 
 fn block_impl(diagram: &Diagram, schedule: &Schedule, names: &Names) -> TokenStream {
-    let start = names.diagram.implementation(&quote! { ::brant_blocks::Block });
+    let start = names.diagram.implementation(&quote! { ::brant::blocks::Block });
     let error = names.error.with_parameters();
     let input = ports_type(&names.input, &inputs(diagram));
     let output = ports_type(&names.output, &outputs(diagram));
@@ -608,7 +608,7 @@ fn block_impl(diagram: &Diagram, schedule: &Schedule, names: &Names) -> TokenStr
     let held = slow(diagram).map(|(node, _)| held(&node.name));
     let kept = kept(&schedule.edges).map(|(number, _)| kept_field(number));
     let last_signals =
-        (names.keeps_signals()).then(|| quote! { self.last_signals = ::brant_blocks::LastSignals::new(); });
+        (names.keeps_signals()).then(|| quote! { self.last_signals = ::brant::blocks::LastSignals::new(); });
     quote! {
         #start {
             type Input = #input;
@@ -628,7 +628,7 @@ fn block_impl(diagram: &Diagram, schedule: &Schedule, names: &Names) -> TokenStr
                 #(#resets)*
                 #(self.#rates.reset();)*
                 #(self.#held = ::core::option::Option::None;)*
-                #(self.#kept = ::brant_blocks::Keeper::new();)*
+                #(self.#kept = ::brant::blocks::Keeper::new();)*
                 #last_signals
             }
         }
@@ -637,11 +637,11 @@ fn block_impl(diagram: &Diagram, schedule: &Schedule, names: &Names) -> TokenStr
 
 /// What a viewer asks for: how the diagram is wired, and what was on its wires.
 fn diagram_impl(diagram: &Diagram, schedule: &Schedule, names: &Names) -> TokenStream {
-    let start = names.diagram.implementation(&quote! { ::brant_blocks::Diagram });
+    let start = names.diagram.implementation(&quote! { ::brant::blocks::Diagram });
     let name = names.diagram.name.to_string();
     let rates = diagram.rates.iter().map(|rate| {
         let (name, every) = (plain(&rate.name), rate.every);
-        quote! { ::brant_blocks::DrawnRate { name: #name, every: #every } }
+        quote! { ::brant::blocks::DrawnRate { name: #name, every: #every } }
     });
     let nodes = diagram.nodes.iter().map(drawn_node);
     let wires = schedule.edges.iter().map(|edge| {
@@ -649,7 +649,7 @@ fn diagram_impl(diagram: &Diagram, schedule: &Schedule, names: &Names) -> TokenS
         let (part, port) = (edge.source.path(), edge.destination.path());
         let transition = optional(edge.transition.as_ref());
         quote! {
-            ::brant_blocks::DrawnWire { from: #from, part: #part, to: #to, port: #port, transition: #transition }
+            ::brant::blocks::DrawnWire { from: #from, part: #part, to: #to, port: #port, transition: #transition }
         }
     });
     let (fields, texts): (Vec<_>, Vec<_>) = signal_nodes(diagram)
@@ -671,8 +671,8 @@ fn diagram_impl(diagram: &Diagram, schedule: &Schedule, names: &Names) -> TokenS
     });
     quote! {
         #start {
-            fn drawing(&self) -> &'static ::brant_blocks::Drawing {
-                const DRAWING: &::brant_blocks::Drawing = &::brant_blocks::Drawing {
+            fn drawing(&self) -> &'static ::brant::blocks::Drawing {
+                const DRAWING: &::brant::blocks::Drawing = &::brant::blocks::Drawing {
                     name: #name,
                     rates: &[#(#rates,)*],
                     nodes: &[#(#nodes,)*],
@@ -707,7 +707,7 @@ fn drawn_node(node: &Node) -> TokenStream {
     let (name, kind) = (plain(&node.name), format_ident!("{kind}"));
     let rate = optional(node.rate.as_ref());
     quote! {
-        ::brant_blocks::DrawnNode { name: #name, kind: ::brant_blocks::NodeKind::#kind, detail: #detail, rate: #rate }
+        ::brant::blocks::DrawnNode { name: #name, kind: ::brant::blocks::NodeKind::#kind, detail: #detail, rate: #rate }
     }
 }
 
@@ -749,7 +749,7 @@ fn step_body(diagram: &Diagram, schedule: &Schedule, names: &Names) -> TokenStre
         .keeps_signals()
         .then(|| quote! { self.last_signals.set(&signals); });
     quote! {
-        if !::brant_blocks::is_time_step(time_step) {
+        if !::brant::blocks::is_time_step(time_step) {
             return ::core::result::Result::Err(#error::TimeStep);
         }
         #(#bindings)*
@@ -848,7 +848,7 @@ fn state_output(node: &Node) -> Option<TokenStream> {
         return None;
     };
     let name = &node.name;
-    let value = quote! { <#block as ::brant_blocks::StateBlock>::output(&self.blocks.#name) };
+    let value = quote! { <#block as ::brant::blocks::StateBlock>::output(&self.blocks.#name) };
     Some(at_its_rate(node, &value))
 }
 
@@ -859,7 +859,7 @@ fn state_update(diagram: &Diagram, node: &Node, schedule: &Schedule, error: &Ide
     let (name, variant, time_step) = (&node.name, variant(node), time_step_of(node));
     let input = block_input(diagram, node, block, schedule);
     let update = quote! {
-        <#block as ::brant_blocks::StateBlock>::update(&mut self.blocks.#name, #input, #time_step)
+        <#block as ::brant::blocks::StateBlock>::update(&mut self.blocks.#name, #input, #time_step)
             .map_err(#error::#variant)?;
     };
     Some(node.rate.as_ref().map_or_else(
@@ -892,7 +892,7 @@ fn run(diagram: &Diagram, node: &Node, schedule: &Schedule, error: &Ident) -> To
         Kind::Block(block) => {
             let (variant, input) = (variant(node), block_input(diagram, node, block, schedule));
             quote! {
-                <#block as ::brant_blocks::Block>::step(&mut self.blocks.#name, #input, #time_step)
+                <#block as ::brant::blocks::Block>::step(&mut self.blocks.#name, #input, #time_step)
                     .map_err(#error::#variant)?
             }
         }
@@ -979,7 +979,7 @@ fn block_input(diagram: &Diagram, node: &Node, block: &Type, schedule: &Schedule
             quote_spanned! { node.name.span() => (#(#elements,)*) }
         }
         Some(Feed::Nothing) | None => {
-            quote_spanned! { node.name.span() => ::brant_blocks::unwired::<<#block as #block_trait>::Input>() }
+            quote_spanned! { node.name.span() => ::brant::blocks::unwired::<<#block as #block_trait>::Input>() }
         }
     }
 }

@@ -2,9 +2,9 @@
 //!
 //! Forces are in N along the axes of the tangent plane, whose third one points down.
 
-use brant_blocks::control::Inhibited;
-use brant_blocks::diagram;
-use brant_blocks::elements::{Delay, Difference, Sum, TimeStep};
+use crate::blocks::control::Inhibited;
+use crate::blocks::diagram;
+use crate::blocks::elements::{Delay, Difference, Sum, TimeStep};
 use orientate::vehicle::wrap_angle;
 use regulate::ControlError;
 use regulate::geometric::{

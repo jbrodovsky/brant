@@ -2,12 +2,12 @@
 
 /// Says when the blocks of a slower rate are due, and how much time has passed for them.
 ///
-/// [`diagram!`](crate::diagram) makes one for each `rate`. All rates are due in the first step.
+/// [`diagram!`](crate::blocks::diagram) makes one for each `rate`. All rates are due in the first step.
 ///
 /// # Examples
 ///
 /// ```
-/// use brant_blocks::Rate;
+/// use brant::blocks::Rate;
 ///
 /// let mut rate = Rate::every(3);
 /// let mut due = [false; 6];
@@ -87,7 +87,7 @@ pub struct Kept<T> {
 /// # Examples
 ///
 /// ```
-/// use brant_blocks::{Kept, without_age};
+/// use brant::blocks::{Kept, without_age};
 ///
 /// assert_eq!(without_age(Some(Kept { value: 5.0, age: 0.02 })), Some(5.0));
 /// assert_eq!(without_age::<f64>(None), None);

@@ -1,17 +1,17 @@
-//! The filters of `estimate` as a block. Needs the feature `estimate`.
+//! The filters of `estimate` as a block.
 
 use core::fmt::Debug;
 
-use ::estimate::FilterError;
-use ::estimate::covariance::Covariance;
-use ::estimate::filter::{Estimate, Filter, Predict, Update};
-use ::estimate::gaussian::{Gaussian, GaussianReport};
-use ::estimate::manifold::Manifold;
-use ::estimate::model::{MeasurementModel, ProcessModel};
-use ::estimate::nalgebra::allocator::Allocator;
-use ::estimate::nalgebra::{DefaultAllocator, DimName, OMatrix, OVector, RealField};
+use strapdown::estimate::FilterError;
+use strapdown::estimate::covariance::Covariance;
+use strapdown::estimate::filter::{Estimate, Filter, Predict, Update};
+use strapdown::estimate::gaussian::{Gaussian, GaussianReport};
+use strapdown::estimate::manifold::Manifold;
+use strapdown::estimate::model::{MeasurementModel, ProcessModel};
+use strapdown::estimate::nalgebra::allocator::Allocator;
+use strapdown::estimate::nalgebra::{DefaultAllocator, DimName, OMatrix, OVector, RealField};
 
-use crate::Block;
+use crate::blocks::Block;
 
 /// The input of an [`Estimator`] with one sensor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -145,12 +145,12 @@ several_sensors!("four", FourSensors, FourSensorsInput, EachOfFour, first: A, se
 /// The speed of a cart, from the push that it gets and from its position:
 ///
 /// ```
-/// use brant_blocks::{Block, diagram};
-/// use brant_blocks::estimate::covariance::Dense;
-/// use brant_blocks::estimate::gaussian::Ekf;
-/// use brant_blocks::estimate::model::{LinearMeasurement, LinearProcess};
-/// use brant_blocks::estimation::Estimator;
-/// use nalgebra::{Const, Matrix1, Matrix1x2, Matrix2, Vector1, Vector2};
+/// use brant::blocks::{Block, diagram};
+/// use brant::strapdownstrapdown::estimate::covariance::Dense;
+/// use brant::strapdownstrapdown::estimate::gaussian::Ekf;
+/// use brant::strapdownstrapdown::estimate::model::{LinearMeasurement, LinearProcess};
+/// use brant::blocks::estimation::Estimator;
+/// use brant::strapdown::nalgebra::{Const, Matrix1, Matrix1x2, Matrix2, Vector1, Vector2};
 ///
 /// type Filter = Ekf<Vector2<f64>>;
 /// type Process = LinearProcess<f64, Const<2>, Const<1>>;
@@ -206,12 +206,12 @@ pub type Estimator<F, P, H> = SensorFusion<F, P, OneSensor<H>>;
 /// A boat's position from a GNSS fix once a second, and its speed ten times a second:
 ///
 /// ```
-/// use brant_blocks::{Block, diagram};
-/// use brant_blocks::estimate::covariance::Dense;
-/// use brant_blocks::estimate::gaussian::Ekf;
-/// use brant_blocks::estimate::model::{LinearMeasurement, LinearProcess};
-/// use brant_blocks::estimation::{SensorFusion, TwoSensors};
-/// use nalgebra::{Const, Matrix1, Matrix1x2, Matrix2, Vector1, Vector2};
+/// use brant::blocks::{Block, diagram};
+/// use brant::strapdownstrapdown::estimate::covariance::Dense;
+/// use brant::strapdownstrapdown::estimate::gaussian::Ekf;
+/// use brant::strapdownstrapdown::estimate::model::{LinearMeasurement, LinearProcess};
+/// use brant::blocks::estimation::{SensorFusion, TwoSensors};
+/// use brant::strapdown::nalgebra::{Const, Matrix1, Matrix1x2, Matrix2, Vector1, Vector2};
 ///
 /// type Filter = Ekf<Vector2<f64>>;
 /// type Process = LinearProcess<f64, Const<2>, Const<1>>;
@@ -398,12 +398,12 @@ pub struct Detailed<X, C, I> {
 /// # Examples
 ///
 /// ```
-/// use brant_blocks::Block;
-/// use brant_blocks::estimate::covariance::Dense;
-/// use brant_blocks::estimate::gaussian::Ekf;
-/// use brant_blocks::estimate::model::{LinearMeasurement, LinearProcess};
-/// use brant_blocks::estimation::{DetailedEstimator, SensorFusion, TwoSensors, TwoSensorsInput};
-/// use nalgebra::{Matrix1, Vector1};
+/// use brant::blocks::Block;
+/// use brant::strapdownstrapdown::estimate::covariance::Dense;
+/// use brant::strapdownstrapdown::estimate::gaussian::Ekf;
+/// use brant::strapdownstrapdown::estimate::model::{LinearMeasurement, LinearProcess};
+/// use brant::blocks::estimation::{DetailedEstimator, SensorFusion, TwoSensors, TwoSensorsInput};
+/// use brant::strapdown::nalgebra::{Matrix1, Vector1};
 ///
 /// // A tank whose level doesn't change, and two gauges. The second is ten times better.
 /// let one = Matrix1::new(1.0);
@@ -421,7 +421,7 @@ pub struct Detailed<X, C, I> {
 /// assert!((known.covariance.x - 0.5_f64).abs() < 1e-12);
 /// assert_eq!(known.innovation.first.map(|innovation| innovation.value.x), Some(2.0));
 /// assert_eq!(known.innovation.second, None);
-/// # Ok::<(), brant_blocks::estimate::FilterError>(())
+/// # Ok::<(), brant::strapdownstrapdown::estimate::FilterError>(())
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DetailedEstimator<F, P, S>(pub SensorFusion<F, P, S>);
