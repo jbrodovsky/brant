@@ -63,6 +63,9 @@ pub struct LandingProcedure {
 
     /// How fast the aircraft should sink when it touches down.
     pub touchdown_sink_rate: Velocity,
+    /// How fast the aircraft sinks, and so touches down, if its navigation knows neither its height nor how fast it sinks. It has to
+    /// be more than what the [properties](super::FixedWingProperties) get wrong, or the aircraft doesn't come down.
+    pub blind_sink_rate: Velocity,
     /// In the flare, the aircraft sinks at the touchdown sink rate and its height divided by this time.
     pub flare_time: Time,
     /// The flare begins at this height at the latest, even if the aircraft sinks slowly enough. The motor is off from
@@ -122,6 +125,10 @@ impl FixedWingProcedures {
             (
                 landing.touchdown_sink_rate.value,
                 "landing.touchdown_sink_rate isn't more than zero",
+            ),
+            (
+                landing.blind_sink_rate.value,
+                "landing.blind_sink_rate isn't more than zero",
             ),
             (landing.flare_time.value, "landing.flare_time isn't more than zero"),
             (landing.latest_flare.value, "landing.latest_flare isn't more than zero"),

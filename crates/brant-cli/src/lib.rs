@@ -8,6 +8,7 @@
 //! The log of a flight has the format of [`strapdown_cli::log`], so `strapdown replay` can replay it.
 //! What is wrong with the navigation in such a log, or in one of PX4 or ArduPilot, says [`doctor`].
 //! How far its navigation would have drifted without GNSS says [`outage`].
+//! Whether a microcontroller flies a mission as this computer does says [`mod@board`].
 //! The block diagrams in a Rust file are checked and drawn by [`mod@diagram`], without compiling them.
 //! Real sensors of a Linux computer are read, logged and navigated with by [`mod@record`].
 //! Where pictures were taken, by the tags in them, says [`mod@tags`].
@@ -21,6 +22,7 @@
 //! The reference of the command line, from the definitions of its options, is written by [`mod@reference`].
 
 mod around;
+pub mod board;
 pub mod budget;
 pub mod cli;
 pub mod config;

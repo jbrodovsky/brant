@@ -17,6 +17,12 @@ const NEAR: f64 = 2.0;
 const AROUND: usize = 4;
 /// At most so many places are tried for each new one.
 const MOST_TRIED: usize = 2;
+/// Once the robot seems to be back at one of them, it might also be at one that looks the same. So places at least this many metres apart
+/// are tried, too, but no more than so many.
+const APART: f64 = 2.0;
+const MOST_ALIKE: usize = 16;
+/// The newest fits as well at one of those if no more than this part of its points fewer are on walls there.
+const AS_WELL: f64 = 0.05;
 /// A scan has to fit this well to those walls, and a second place where it fits has to be this much worse.
 const LEAST_SCORE: f64 = 0.55;
 const CLEARLY: f64 = 0.85;
@@ -37,7 +43,7 @@ const IN_A_ROW: usize = 8;
 /// The deviations of a found place that no scan shows: 1 cm, and a quarter of a degree.
 const HIDDEN: (f64, f64) = (0.01, 0.005);
 /// The deviation in a direction of which the walls say nothing, in metres and radians.
-const UNKNOWN: f64 = 10.0;
+pub(crate) const UNKNOWN: f64 = 10.0;
 
 /// Compares places with earlier ones, and closes a loop once enough of them agree.
 #[derive(Clone, Debug)]
@@ -62,12 +68,35 @@ impl LoopSearch {
 
     /// Compares a place with those before `end` that may be near. Returns whether the poses have changed.
     pub(crate) fn look(&mut self, record: &mut MapRecord, newest: usize, end: usize) -> bool {
-        for (at, seen) in near(record, newest, end) {
-            self.candidates.extend(compare(record, at, newest, end, &seen));
-        }
+        self.candidates.extend(self.recognize(record, newest, end));
         let oldest = newest.saturating_sub(IN_A_ROW);
         self.candidates.retain(|candidate| candidate.to >= oldest);
         self.close(record)
+    }
+
+    /// The earlier places from which the newest is recognized. None if it fits as well somewhere else.
+    fn recognize(&self, record: &MapRecord, newest: usize, end: usize) -> Vec<Link> {
+        let near = near(record, newest, end);
+        let find = |(at, seen): &(usize, Uncertain)| compare(record, *at, newest, end, seen);
+        let found: Vec<_> = nearest(&near).filter_map(find).collect();
+        let Some(first) = found.first() else { return Vec::new() };
+        let others: Vec<_> = alike(record, &near, first.link.from).filter_map(find).collect();
+        let all = || found.iter().chain(&others);
+        let best = all().fold(
+            first,
+            |best, other| if other.overlap > best.overlap { other } else { best },
+        );
+        let puts = |link: &Link| record.graph.place(link.from).then(&link.moved).position;
+        // Where all see only one long wall, the places agree however far they are apart along it.
+        let is_here = |other: &&Found| {
+            let apart = (puts(&best.link) - puts(&other.link)).norm();
+            apart < APART && self.agree(record, &best.link, &other.link)
+        };
+        if all().any(|other| !is_here(&other) && other.overlap > best.overlap - AS_WELL) {
+            return Vec::new();
+        }
+        let here: Vec<_> = found.iter().filter(is_here).map(|found| found.link).collect();
+        if here.is_empty() { vec![best.link] } else { here }
     }
 
     /// Closes the loops of all candidates of which enough agree.
@@ -138,17 +167,51 @@ fn near(record: &MapRecord, newest: usize, end: usize) -> Vec<(usize, Uncertain)
         .filter(|(_, seen)| seen.place.position.norm() < NEAR + 2.0 * seen.deviation())
         .collect();
     near.sort_by(|(_, one), (_, other)| one.place.position.norm().total_cmp(&other.place.position.norm()));
-    let mut tried: Vec<(usize, Uncertain)> = Vec::new();
-    for (at, seen) in near {
-        if tried.len() < MOST_TRIED && tried.iter().all(|(other, _)| at.abs_diff(*other) > AROUND) {
-            tried.push((at, seen.back()));
+    near.into_iter().map(|(at, seen)| (at, seen.back())).collect()
+}
+
+/// The nearest of them that aren't next to each other on the way.
+fn nearest(near: &[(usize, Uncertain)]) -> impl Iterator<Item = &(usize, Uncertain)> {
+    let mut tried: Vec<usize> = Vec::new();
+    let is_new = move |(at, _): &&(usize, Uncertain)| {
+        let is_new = tried.iter().all(|other| at.abs_diff(*other) > AROUND);
+        if is_new {
+            tried.push(*at);
         }
-    }
-    tried
+        is_new
+    };
+    near.iter().filter(is_new).take(MOST_TRIED)
+}
+
+/// Those of them that stand apart from each other and from the place `found`, and saw enough to be taken for it.
+fn alike<'a>(
+    record: &'a MapRecord,
+    near: &'a [(usize, Uncertain)],
+    found: usize,
+) -> impl Iterator<Item = &'a (usize, Uncertain)> {
+    let position = |at: usize| record.graph.place(at).position;
+    let mut tried = vec![position(found)];
+    let is_new = move |(at, _): &&(usize, Uncertain)| {
+        let here = position(*at);
+        let sees = record.views.get(*at).is_some_and(|view| view.walls.len() >= FEWEST);
+        let is_new = sees && tried.iter().all(|other| (here - other).norm() > APART);
+        if is_new {
+            tried.push(here);
+        }
+        is_new
+    };
+    near.iter().filter(is_new).take(MOST_ALIKE)
+}
+
+/// An earlier place that looks like the newest.
+struct Found {
+    link: Link,
+    /// The part of the points of the newest that is on walls there.
+    overlap: f64,
 }
 
 /// Looks for the newest place near an earlier one.
-fn compare(record: &MapRecord, at: usize, newest: usize, end: usize, seen: &Uncertain) -> Option<Link> {
+fn compare(record: &MapRecord, at: usize, newest: usize, end: usize, seen: &Uncertain) -> Option<Found> {
     let is_near = |point: &Vector2<f64>| point.norm() < FARTHEST;
     let view = record.views.get(newest)?;
     let mut points = view.points().to_vec();
@@ -175,7 +238,10 @@ fn compare(record: &MapRecord, at: usize, newest: usize, end: usize, seen: &Unce
         moved: found.place,
         information: less_sure(&found.information, &Matrix3::from_diagonal(&hidden)),
     };
-    (found.overlap >= LEAST_OVERLAP && is_possible(&link, seen)).then_some(link)
+    (found.overlap >= LEAST_OVERLAP && is_possible(&link, seen)).then_some(Found {
+        link,
+        overlap: found.overlap,
+    })
 }
 
 /// The walls that were seen around an earlier place on the same drive, as seen from there. Only the places before `end` count.

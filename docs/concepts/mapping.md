@@ -20,13 +20,18 @@ way. The map changes when that happens, and `mapper.corrections()` goes up so a 
 A place that only looks like an earlier one must not bend the map. A match counts only if:
 
 - it is clearly the best candidate,
-- the robot could have reached that place given its motion, and
-- several scans in a row agree.
+- the robot could have reached that place given its motion,
+- several scans in a row agree, and
+- no other place that the robot could have reached fits about as well.
+
+The last one matters where rooms or huts look alike and the robot may have drifted from one to the next. Then the loop stays open until the
+robot sees something that tells them apart. Until then the map has the place twice, and `mapper.adrift()` says how far off the robot may be.
 
 A wall between two rooms has two sides, a few centimetres apart. If the robot was on the other side before, that side doesn't count, or the
 map would turn a little with each loop.
 
-If later scans contradict a match, it is taken back.
+If later matches contradict one, it is taken back. Nothing else undoes a wrong loop: the robot doesn't notice that a wall which should be there is
+missing.
 
 ### Keeping the autopilot free of jumps
 
@@ -56,6 +61,9 @@ What a place that goes was linked to is linked to its neighbour instead, so the 
 
 - **Drive in loops.** Without returning to an earlier place, drift grows with the distance driven.
 - **Bare corridors longer than lidar range.** Where walls provide no longitudinal features, distance is only as accurate as the wheels say.
+- **A new place can be taken for an old one** if the two look alike, and the robot has drifted so far that it may be at either. That takes open
+  ground or a long bare corridor between them: in a building whose walls it sees all the way, the robot doesn't drift that far. Where it
+  matters, give it [GNSS](../guides/cli/drive.md#drive-outdoors) or [tags](../guides/extending/tags.md).
 - **Memory grows with distance** during a drive. `Mapper` keeps every scan it needs for the map so it can rebuild after loop closures.
   `thin` takes out what is double after it.
 - **One flat floor.** The 2D model assumes level ground; ramps and stairs bend the map.
